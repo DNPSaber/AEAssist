@@ -1,0 +1,73 @@
+name: Sync AEAssist upstream
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync-upstream.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aeassist-sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'DNPSaber/AEAssist' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Sync AEAssistDev/AEAssist main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=.github/workflows/sync-upstream.yml
+          fork_url=https://github.com/DNPSaber/AEAssist.git
+          upstream_url=https://github.com/AEAssistDev/AEAssist.git
+
+          # 没有上游更新时只调用一次 API。
+          ahead=$(gh api 'repos/DNPSaber/AEAssist/compare/main...AEAssistDev:main?per_page=1' --jq '.ahead_by')
+          if [[ "$ahead" == 0 ]]; then
+            echo 'Already up to date with AEAssistDev/AEAssist:main.'
+            exit 0
+          fi
+
+          # 只操作 Git 对象和索引，不检出或运行上游代码。
+          cd "$(mktemp -d)"
+          git init -q
+          git fetch -q --no-tags "$fork_url" refs/heads/main
+          ours=$(git rev-parse FETCH_HEAD)
+          git fetch -q --no-tags "$upstream_url" refs/heads/main
+          theirs=$(git rev-parse FETCH_HEAD)
+          base=$(git merge-base "$ours" "$theirs")
+          if [[ "$base" == "$theirs" ]]; then
+            echo 'Another sync already brought main up to date.'
+            exit 0
+          fi
+          if ! git diff --quiet "$base" "$ours" -- ":(exclude)$file"; then
+            echo '::error::Fork has local changes outside the sync workflow. Resolve them before syncing.'
+            exit 1
+          fi
+          if git cat-file -e "$theirs:$file" 2>/dev/null; then
+            echo '::error::Upstream now owns the sync workflow path. Rename the fork workflow first.'
+            exit 1
+          fi
+
+          # 以上游目录树为准，仅保留本仓库的同步任务。
+          blob=$(git rev-parse "$ours:$file")
+          git read-tree "$theirs"
+          git update-index --add --cacheinfo "100644,$blob,$file"
+          tree=$(git write-tree)
+          git diff --quiet "$theirs" "$tree" -- ":(exclude)$file"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$tree" -p "$ours" -p "$theirs" -m "chore(repo): 同步 AEAssist 上游 $(git rev-parse --short "$theirs")")
+          # 普通推送会在远端分支已分叉时拒绝写入。
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push "$fork_url" "$commit:refs/heads/main"
+          echo "Synced upstream $theirs into $commit."
