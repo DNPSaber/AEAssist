@@ -84,6 +84,8 @@ internal sealed class ScholarSimulationHooks : IJobSimulationHooks
             case 185: // 鼓舞激励之策
             case 186: // 士气高扬之策
             case ConcitationId: // 意气轩昂之策
+            case ManifestationId: // 显灵之策
+            case AccessionId: // 降临之策
                 if (world.HasPlayerStatus(RecitationStatus))
                     mutator.RemovePlayerStatus(RecitationStatus);
                 if (world.HasPlayerStatus(EmergencyTacticsStatus))
@@ -116,8 +118,8 @@ internal sealed class ScholarSimulationHooks : IJobSimulationHooks
         or 17864 or 17865 or 16540 // 毒菌 -> 蛊毒法
         or 17870 // 毁坏
         or 16539 or 25866 // 破阵法 -> 裂阵法
-        or 190 or 185 or 186 or ConcitationId // 治疗魔法
-        or 17215 or 7568; // 朝日召唤 / 康复
+        or 190 or 185 or 186 or ConcitationId or ManifestationId or AccessionId // 治疗魔法
+        or ResurrectionId or 17215 or 7568; // 复生 / 朝日召唤 / 康复
 
     private static int Read(ISimulatedWorldView world, byte slot) =>
         world.TryReadCustomGaugeField(slot, out var value) ? value : 0;

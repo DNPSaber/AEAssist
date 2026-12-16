@@ -47,12 +47,13 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         }
 
         var canMitigateTankBuster = allowTankBuster && frame.Player.ObjectId > 0;
-        var knownAoeActions = (allowAoe || canMitigateTankBuster) ? aoeActions?.Invoke() : null;
-        var knownTankBusters = canMitigateTankBuster ? tankBusterActions?.Invoke() : null;
+        var observeThreats = allowAoe || canMitigateTankBuster;
+        var knownAoeActions = observeThreats ? aoeActions?.Invoke() : null;
+        var knownTankBusters = observeThreats ? tankBusterActions?.Invoke() : null;
         IReadOnlyList<TimelineEncounterEvent>? globalEvents = null;
         TimelinePhase? activePhase = null;
         TimelinePhaseState activePhaseState = default;
-        if (allowAoe || canMitigateTankBuster)
+        if (observeThreats)
         {
             if (timelineContext is not null)
             {
@@ -69,16 +70,19 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         }
         var phaseEvents = activePhase?.Events;
         var partyMarker = allowAoe ? damageMarkers?.Party : null;
-        var tankMarkers = canMitigateTankBuster && damageMarkers is not null ? damageMarkers.TankBusters : [];
+        var tankMarkers = observeThreats && damageMarkers is not null ? damageMarkers.TankBusters : [];
         Span<bool> matchedTankMarkers = stackalloc bool[tankMarkers.Length];
         matchedTankMarkers.Clear();
+        Span<ObservedBusterImpact> observedBusters = stackalloc ObservedBusterImpact[16];
+        var observedBusterCount = 0;
 
         IncomingMitigation? earliestTankBuster = null;
         IncomingMitigation? earliestAllyTankBuster = null;
         IncomingMitigation? earliestAoe = null;
         var effectiveBusterLeadMs = canMitigateTankBuster ? Math.Max(leadMs, tankBusterLeadMs) : leadMs;
-        var matchBmrBuster = canMitigateTankBuster && tankBusterAtMs is { } bmrImpact
-            && bmrImpact - now > ApplicationMarginMs && bmrImpact - now <= effectiveBusterLeadMs;
+        var observeBusterLeadMs = Math.Max(leadMs, Math.Max(tankBusterLeadMs, TankBusterLeadMs));
+        var matchBmrBuster = observeThreats && tankBusterAtMs is { } bmrImpact
+            && bmrImpact - now > ApplicationMarginMs && bmrImpact - now <= observeBusterLeadMs;
         EntitySnapshot? matchingCast = null;
         var ambiguous = false;
         foreach (ref readonly var enemy in frame.Entities.Span)
@@ -89,13 +93,38 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 continue;
 
             var withinAoeWindow = remaining <= leadMs;
+            var withinBusterObserveWindow = remaining <= observeBusterLeadMs;
             var withinBusterWindow = remaining <= effectiveBusterLeadMs;
             var timelineEvent = FindTimelineEvent(phaseEvents, globalEvents, activePhaseState.PhaseId, actionId);
             var listedAoe = knownAoeActions?.Contains(actionId) == true;
             var timelineAoe = timelineEvent is { Kind: TimelineEncounterEventKind.Raidwide or TimelineEncounterEventKind.MultiHit
                 or TimelineEncounterEventKind.Bleed or TimelineEncounterEventKind.Stack or TimelineEncounterEventKind.Spread };
-            if (!withinAoeWindow && allowAoe && (listedAoe || timelineAoe) && partyMarker is { } earlyPartyMarker
-                && MatchesPartyMarker(new MitigationRequest(enemy.ObjectId, actionId, now + remaining), enemy.CastTargetObjectId, earlyPartyMarker))
+            var listedBuster = knownTankBusters?.Contains(actionId) == true;
+            var timelineBuster = timelineEvent is { Kind: TimelineEncounterEventKind.TankBuster };
+            var impactAtMs = now + remaining;
+            var request = new MitigationRequest(enemy.ObjectId, actionId, impactAtMs);
+            var explicitCastTarget = enemy.CastTargetObjectId ?? 0UL;
+            var hasExplicitTarget = explicitCastTarget != 0 && explicitCastTarget != enemy.ObjectId;
+            var targetsPartyTank = hasExplicitTarget && IsPartyTank(frame, explicitCastTarget);
+            var hasMatchingPartyMarker = partyMarker is { } earlyOrActivePartyMarker
+                && MatchesPartyMarker(request, enemy.CastTargetObjectId, earlyOrActivePartyMarker);
+            var hasMatchingTankMarker = HasMatchingTankMarker(request, enemy.CastTargetObjectId, hasExplicitTarget, tankMarkers);
+            var matchesBmrBusterOnly = tankBusterAtMs is { } bmrTb && SameImpact(impactAtMs, bmrTb)
+                && (raidwideAtMs is not { } bmrRw || !SameImpact(impactAtMs, bmrRw))
+                && hasExplicitTarget
+                && DamageMarkerTracker.IsPartyRecipient(frame, explicitCastTarget);
+            var matchesBmrRaidwideOnly = raidwideAtMs is { } bmrRwOnly && SameImpact(impactAtMs, bmrRwOnly)
+                && (tankBusterAtMs is not { } bmrTbOnly || !SameImpact(impactAtMs, bmrTbOnly));
+            var isConfirmedTankBusterCast = timelineBuster
+                || (!timelineAoe && (listedBuster || hasMatchingTankMarker || matchesBmrBusterOnly));
+            var isTankBusterCast = isConfirmedTankBusterCast
+                || (!timelineAoe && targetsPartyTank && !hasMatchingPartyMarker && !matchesBmrRaidwideOnly);
+            var isEffectiveAoe = timelineAoe || (listedAoe && !isTankBusterCast);
+
+            if (isConfirmedTankBusterCast && withinBusterObserveWindow)
+                AddObservedBuster(observedBusters, ref observedBusterCount, impactAtMs, isMarkerOnly: false);
+
+            if (!withinAoeWindow && allowAoe && isEffectiveAoe && hasMatchingPartyMarker)
             {
                 // 长读条团伤尚未进入 leadMs 减伤窗口时暂缓同机制特效标记单独触发，待读条进入窗口后合并提交。
                 partyMarker = null;
@@ -103,7 +132,6 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             if (!withinAoeWindow && !withinBusterWindow)
                 continue;
 
-            var request = new MitigationRequest(enemy.ObjectId, actionId, now + remaining);
             if (timelineEvent is not null)
             {
                 request = request with
@@ -114,13 +142,13 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 };
             }
 
-            if (withinBusterWindow && matchBmrBuster && SameImpact(request.ImpactAtMs, tankBusterAtMs!.Value))
+            if (withinBusterObserveWindow && matchBmrBuster && SameImpact(request.ImpactAtMs, tankBusterAtMs!.Value))
             {
                 ambiguous |= matchingCast.HasValue;
                 matchingCast = enemy;
             }
 
-            if (allowAoe && withinAoeWindow && (listedAoe || timelineAoe))
+            if (allowAoe && withinAoeWindow && isEffectiveAoe)
             {
                 var source = listedAoe ? MitigationHintSource.EnemyCast : MitigationHintSource.TimelineEvent;
                 Consider(WithMatchingPartyMarker(request, enemy.CastTargetObjectId, ref partyMarker), ref earliestAoe, now, source);
@@ -129,11 +157,9 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             if (!canMitigateTankBuster || !withinBusterWindow)
                 continue;
 
-            var listedBuster = knownTankBusters?.Contains(actionId) == true;
-            var timelineBuster = timelineEvent is { Kind: TimelineEncounterEventKind.TankBuster };
             var unlistedBossBuster = !listedBuster && !timelineBuster
                 && enemy.IsBoss == true && enemy.IsCastInterruptible != true && enemy.InCombat != false
-                && !listedAoe && !timelineAoe;
+                && !timelineAoe && !hasMatchingPartyMarker && !matchesBmrRaidwideOnly;
 
             ulong? resolvedTarget = null;
             if (listedBuster || timelineBuster)
@@ -143,14 +169,14 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                     resolvedTarget = castTarget;
                 else if (enemy.IsBoss == true && (enemy.CastTargetObjectId is null or 0 || enemy.CastTargetObjectId == enemy.ObjectId)
                     && enemy.CurrentTargetObjectId is > 0 and var aggroTarget
-                    && (aggroTarget == frame.Player.ObjectId && frame.Player.Role == JobRole.Tank
+                    && (aggroTarget == frame.Player.ObjectId && IsTankMember(frame.Player.Role, frame.Player.JobId)
                         || includePartyTargets && IsPartyTank(frame, aggroTarget)))
                     resolvedTarget = aggroTarget;
             }
             else if (unlistedBossBuster
                 && enemy.CastTargetObjectId is > 0 and var bossTarget
                 && bossTarget != enemy.ObjectId
-                && (bossTarget == frame.Player.ObjectId && frame.Player.Role == JobRole.Tank
+                && (bossTarget == frame.Player.ObjectId && IsTankMember(frame.Player.Role, frame.Player.JobId)
                     || includePartyTargets && IsPartyTank(frame, bossTarget)))
             {
                 resolvedTarget = bossTarget;
@@ -174,18 +200,20 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 Consider(buster, ref earliest, now, busterSource);
             }
         }
-        if (activePhaseState.PhaseId is { } activePhaseId && (allowAoe || canMitigateTankBuster))
+        if (activePhaseState.PhaseId is { } activePhaseId && observeThreats)
         {
             var primaryBoss = FindPrimaryBoss(in frame);
             ObservePhaseTimelineEvents(
                 in frame, phaseEvents, requirePhaseMatch: false, activePhaseId, activePhaseState.PhaseElapsedMs,
-                now, allowAoe, canMitigateTankBuster, includePartyTargets, leadMs, effectiveBusterLeadMs,
+                now, allowAoe, canMitigateTankBuster, includePartyTargets, leadMs, effectiveBusterLeadMs, observeBusterLeadMs,
                 primaryBoss, tankMarkers, matchedTankMarkers, ref partyMarker,
+                observedBusters, ref observedBusterCount,
                 ref earliestTankBuster, ref earliestAllyTankBuster, ref earliestAoe);
             ObservePhaseTimelineEvents(
                 in frame, globalEvents, requirePhaseMatch: true, activePhaseId, activePhaseState.PhaseElapsedMs,
-                now, allowAoe, canMitigateTankBuster, includePartyTargets, leadMs, effectiveBusterLeadMs,
+                now, allowAoe, canMitigateTankBuster, includePartyTargets, leadMs, effectiveBusterLeadMs, observeBusterLeadMs,
                 primaryBoss, tankMarkers, matchedTankMarkers, ref partyMarker,
+                observedBusters, ref observedBusterCount,
                 ref earliestTankBuster, ref earliestAllyTankBuster, ref earliestAoe);
         }
         for (var i = 0; i < tankMarkers.Length; i++)
@@ -193,6 +221,9 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             if (matchedTankMarkers[i])
                 continue;
             var marker = tankMarkers[i];
+            AddObservedBuster(observedBusters, ref observedBusterCount, marker.ImpactAtMs, isMarkerOnly: true);
+            if (!canMitigateTankBuster)
+                continue;
             if (marker.TargetObjectId == frame.Player.ObjectId)
                 Consider(marker, ref earliestTankBuster, now);
             else if (includePartyTargets)
@@ -203,19 +234,31 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         // 倒计时没有目标，也不能用仇恨目标代替。只接收同一时间唯一的敌方读条及其实际受击目标。
         if (!ambiguous && matchingCast is { CastTargetObjectId: > 0 and var bmrTarget,
                 CastActionId: { } bmrAction, CastRemainingMs: { } bmrRemaining } caster
-            && bmrTarget != caster.ObjectId && knownTankBusters?.Contains(bmrAction) != true
-            && knownAoeActions?.Contains(bmrAction) != true
-            && (bmrTarget == frame.Player.ObjectId || includePartyTargets && DamageMarkerTracker.IsPartyRecipient(frame, bmrTarget)))
+            && bmrTarget != caster.ObjectId
+            && DamageMarkerTracker.IsPartyRecipient(frame, bmrTarget))
         {
-            var buster = new MitigationRequest(caster.ObjectId, bmrAction, now + bmrRemaining) { TargetObjectId = bmrTarget };
-            ref var earliest = ref (bmrTarget == frame.Player.ObjectId ? ref earliestTankBuster : ref earliestAllyTankBuster);
-            if (earliest is not { } localBuster || localBuster.Request.TargetObjectId != bmrTarget
-                || !SameImpact(buster.ImpactAtMs, localBuster.Request.ImpactAtMs))
-                Consider(buster, ref earliest, now, MitigationHintSource.BossModTankBuster);
+            var bmrCastImpactAtMs = now + bmrRemaining;
+            if (knownAoeActions?.Contains(bmrAction) != true || IsPartyTank(frame, bmrTarget))
+                AddObservedBuster(observedBusters, ref observedBusterCount, bmrCastImpactAtMs, isMarkerOnly: false);
+
+            if (canMitigateTankBuster
+                && bmrRemaining <= effectiveBusterLeadMs
+                && tankBusterAtMs!.Value - now <= effectiveBusterLeadMs
+                && knownTankBusters?.Contains(bmrAction) != true
+                && knownAoeActions?.Contains(bmrAction) != true
+                && (bmrTarget == frame.Player.ObjectId || includePartyTargets))
+            {
+                var buster = new MitigationRequest(caster.ObjectId, bmrAction, bmrCastImpactAtMs) { TargetObjectId = bmrTarget };
+                ref var earliest = ref (bmrTarget == frame.Player.ObjectId ? ref earliestTankBuster : ref earliestAllyTankBuster);
+                if (earliest is not { } localBuster || localBuster.Request.TargetObjectId != bmrTarget
+                    || !SameImpact(buster.ImpactAtMs, localBuster.Request.ImpactAtMs))
+                    Consider(buster, ref earliest, now, MitigationHintSource.BossModTankBuster);
+            }
         }
         // BMR 只给出命中时间。相近的本地读条或标记保留其来源信息，供职业选择定向减伤。
         if (allowAoe && raidwideAtMs is { } impact && impact - now <= leadMs
-            && (earliestAoe is not { } local || !SameImpact(impact, local.Request.ImpactAtMs)))
+            && (earliestAoe is not { } local || !SameImpact(impact, local.Request.ImpactAtMs))
+            && !MatchesObservedBuster(impact, observedBusters[..observedBusterCount]))
             Consider(new MitigationRequest(0, 0, impact), ref earliestAoe, now, MitigationHintSource.BossModRaidwide);
         return (earliestTankBuster, earliestAoe, earliestAllyTankBuster);
     }
@@ -232,10 +275,13 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         bool includePartyTargets,
         long leadMs,
         long effectiveBusterLeadMs,
+        long observeBusterLeadMs,
         EntitySnapshot? primaryBoss,
         ReadOnlySpan<MitigationRequest> tankMarkers,
         Span<bool> matchedTankMarkers,
         ref MitigationRequest? partyMarker,
+        Span<ObservedBusterImpact> observedBusters,
+        ref int observedBusterCount,
         ref IncomingMitigation? earliestTankBuster,
         ref IncomingMitigation? earliestAllyTankBuster,
         ref IncomingMitigation? earliestAoe)
@@ -272,14 +318,17 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
                 };
                 Consider(WithMatchingPartyMarker(request, null, ref partyMarker), ref earliestAoe, now, MitigationHintSource.TimelineEvent);
             }
-            else if (ev.Kind == TimelineEncounterEventKind.TankBuster && canMitigateTankBuster && remainingToImpact <= effectiveBusterLeadMs)
+            else if (ev.Kind == TimelineEncounterEventKind.TankBuster && remainingToImpact <= observeBusterLeadMs)
             {
+                AddObservedBuster(observedBusters, ref observedBusterCount, now + remainingToImpact, isMarkerOnly: false);
+                if (!canMitigateTankBuster || remainingToImpact > effectiveBusterLeadMs)
+                    continue;
                 if (primaryBoss is not { CurrentTargetObjectId: > 0 and var aggroTarget } boss)
                 {
                     EmitSkip(now, "no_boss_target", ev.ActionId, 0UL);
                     continue;
                 }
-                if (!(aggroTarget == frame.Player.ObjectId && frame.Player.Role == JobRole.Tank
+                if (!(aggroTarget == frame.Player.ObjectId && IsTankMember(frame.Player.Role, frame.Player.JobId)
                         || includePartyTargets && IsPartyTank(frame, aggroTarget)))
                 {
                     EmitSkip(now, "non_tank_target", ev.ActionId, aggroTarget);
@@ -378,15 +427,68 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         return null;
     }
 
-    private static bool IsPartyTank(in CombatFrame frame, ulong target)
+    private static bool IsTankMember(JobRole? role, JobId? jobId) =>
+        role == JobRole.Tank
+        || jobId is JobId.Gladiator or JobId.Marauder or JobId.Paladin or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker;
+
+    internal static bool IsPartyTank(in CombatFrame frame, ulong target)
     {
         if (target == 0)
             return false;
         if (target == frame.Player.ObjectId)
-            return frame.Player.Role == JobRole.Tank;
+            return IsTankMember(frame.Player.Role, frame.Player.JobId);
         foreach (ref readonly var member in frame.Party.Span)
-            if (member.ObjectId == target && member.IsDead == false && member.Role == JobRole.Tank)
+            if (member.ObjectId == target && member.IsDead != true && IsTankMember(member.Role, member.JobId))
                 return true;
+        return false;
+    }
+
+    private static bool HasMatchingTankMarker(
+        MitigationRequest cast,
+        ulong? castTarget,
+        bool hasExplicitTarget,
+        ReadOnlySpan<MitigationRequest> tankMarkers)
+    {
+        for (var i = 0; i < tankMarkers.Length; i++)
+        {
+            var marker = tankMarkers[i];
+            if (hasExplicitTarget)
+            {
+                if (MatchesTankMarker(cast, castTarget!.Value, marker))
+                    return true;
+            }
+            else if ((castTarget is null or 0 || castTarget == cast.CasterObjectId)
+                && MatchesCastAndMarkerImpact(cast.ImpactAtMs, marker.ImpactAtMs))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void AddObservedBuster(
+        Span<ObservedBusterImpact> buffer,
+        ref int count,
+        long impactAtMs,
+        bool isMarkerOnly)
+    {
+        if (count >= buffer.Length)
+            return;
+        buffer[count++] = new(impactAtMs, isMarkerOnly);
+    }
+
+    private static bool MatchesObservedBuster(long impactAtMs, ReadOnlySpan<ObservedBusterImpact> buffer)
+    {
+        for (var i = 0; i < buffer.Length; i++)
+        {
+            var entry = buffer[i];
+            if (entry.IsMarkerOnly
+                ? MatchesCastAndMarkerImpact(impactAtMs, entry.ImpactAtMs)
+                : SameImpact(impactAtMs, entry.ImpactAtMs))
+            {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -557,4 +659,6 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
 
     // 用预计结束时间区分同一敌人连续读同一个技能；容忍采样时钟与读条读数的误差。
     private readonly record struct Reaction(MitigationRequest Request, AttemptId? Attempt, long RetryAtMs, bool IsPreparation);
+
+    private readonly record struct ObservedBusterImpact(long ImpactAtMs, bool IsMarkerOnly);
 }

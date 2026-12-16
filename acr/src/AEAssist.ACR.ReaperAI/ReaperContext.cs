@@ -1,124 +1,158 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Reaper;
+using static AEAssist4.Jobs.Reaper.ReaperActions;
+using static AEAssist4.Jobs.Reaper.ReaperJobFacts;
 
 namespace AEAssist.ACR.ReaperAI;
 
-/// <summary>钐镰客单帧 GCD 栈上求值上下文（零堆分配）。</summary>
+/// <summary>钐镰客单帧 GCD 栈上求值上下文（轻量帧核与按需只读属性，零堆分配）。</summary>
 internal readonly ref struct ReaperGcdContext(
     ICombatFrame frame,
+    ICallbackContext? callbackContext,
+    ReaperPolicy policy,
     byte level,
-    in ReaperGauge gauge,
+    ReaperGauge gauge,
     EntitySnapshot target,
-    ActionTarget hostile,
     ulong? native,
-    float? distance,
-    bool withinMelee,
-    bool withinRanged,
-    bool moving,
-    bool saveTrashBurst,
-    bool packDying,
-    int circleHits,
-    int coneHits,
-    long fightRemainingMs,
-    long downtimeInMs,
-    bool fightEnding,
-    bool downtimeSoon,
-    long nextGcdMs,
-    bool inBurst,
-    long arcaneCircleCd,
-    long ddRemaining,
-    bool recentlyAppliedDd,
-    bool enshrouded,
-    bool hasExecutioner,
-    bool hasSoulReaver,
-    long perfectioLeft,
-    bool forecast)
+    GcdEvalMode evalMode)
 {
-    public ICombatFrame Frame { get; } = frame;
-    public byte Level { get; } = level;
-    public ReaperGauge Gauge { get; } = gauge;
-    public EntitySnapshot Target { get; } = target;
-    public ActionTarget Hostile { get; } = hostile;
-    public ulong? Native { get; } = native;
-    public float? Distance { get; } = distance;
-    public bool WithinMelee { get; } = withinMelee;
-    public bool WithinRanged { get; } = withinRanged;
-    public bool Moving { get; } = moving;
-    public bool SaveTrashBurst { get; } = saveTrashBurst;
-    public bool PackDying { get; } = packDying;
-    public int CircleHits { get; } = circleHits;
-    public int ConeHits { get; } = coneHits;
-    public long FightRemainingMs { get; } = fightRemainingMs;
-    public long DowntimeInMs { get; } = downtimeInMs;
-    public bool FightEnding { get; } = fightEnding;
-    public bool DowntimeSoon { get; } = downtimeSoon;
-    public long NextGcdMs { get; } = nextGcdMs;
-    public bool InBurst { get; } = inBurst;
-    public long ArcaneCircleCd { get; } = arcaneCircleCd;
-    public long DdRemaining { get; } = ddRemaining;
-    public bool RecentlyAppliedDd { get; } = recentlyAppliedDd;
-    public bool Enshrouded { get; } = enshrouded;
-    public bool HasExecutioner { get; } = hasExecutioner;
-    public bool HasSoulReaver { get; } = hasSoulReaver;
+    public readonly ICombatFrame Frame = frame;
+    public readonly ICallbackContext? CallbackContext = callbackContext;
+    public readonly ReaperPolicy Policy = policy;
+    public readonly byte Level = level;
+    public readonly ReaperGauge Gauge = gauge;
+    public readonly EntitySnapshot Target = target;
+    public readonly ulong? Native = native;
+    public readonly GcdEvalMode EvalMode = evalMode;
+
+    public bool Forecast => EvalMode != GcdEvalMode.Execute;
+    public ActionTarget Hostile => ActionTarget.ForObjectId(Target.ObjectId);
+    public float? Distance => FrameQuery.HitboxDistanceYalms(Frame.Player, Target);
+    public bool WithinMelee => ReaperPolicy.CanReach(Frame, Slice, Target, Distance is <= MeleeRange);
+    public bool WithinRanged => Distance is <= RangedRange;
+    public bool Moving => EvalMode != GcdEvalMode.ForecastUnconstrained && FrameQuery.CannotHardcast(Frame);
+
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, ReaperSettings.DungeonSaveBurst, true);
+    public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
+    public bool SaveTrashBurst => Pack.IsDungeonTrash && SaveBurst;
+    public bool PackDying => SaveTrashBurst && Pack.IsDyingPack();
+
+    public int CircleHits => Frame.AoeDisabled
+        ? 0
+        : TargetQuery.CountHostileInCircle(Frame.Entities.Span, Frame.Player.PositionYalms, CircleRadius);
+
+    public int ConeHits => Frame.AoeDisabled
+        ? 0
+        : ReaperPolicy.CountHostileInCone(Frame, Target, ConeRange, ConeHalfAngleRadians);
+
+    public long NowMs => Policy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
+    public long DowntimeInMs => Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
+    public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
+    public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;
+
+    public long GcdLeadMs => Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
+    public long NextGcdMs => Forecast ? GcdLeadMs : 0;
+    public long ArcaneCircleLeft => ReaperPolicy.Remaining(Frame, ArcaneCircleStatus);
+    public long AllyRaidBuffLeft => Policy.ReadRaidBuffRemainingCached(Frame, Target.ObjectId);
+
+    public bool InBurst =>
+        ArcaneCircleLeft > NextGcdMs
+        || AllyRaidBuffLeft > NextGcdMs
+        || Policy.RefreshTimeline().CurrentAllowedBurstEndMs(NowMs + GcdLeadMs) is not null;
+
+    public long ArcaneCircleCd => ReaperPolicy.ArcaneCircleCooldown(Frame);
+    public long DdRemaining => ReaperPolicy.RemainingOnTarget(Frame, Target.ObjectId, DeathsDesignStatus);
+
+    public bool RecentlyAppliedDd =>
+        FrameQuery.RecentlyUsedAction(Frame, ShadowOfDeath.Key, 900)
+        || FrameQuery.RecentlyUsedAction(Frame, WhorlOfDeath.Key, 900);
+
+    public bool Enshrouded => ReaperPolicy.HasStatus(Frame, EnshroudedStatus) && Gauge.LemureShroud > 0;
+    public bool HasExecutioner => ReaperPolicy.HasStatus(Frame, ExecutionerStatus);
+    public bool HasSoulReaver => ReaperPolicy.HasStatus(Frame, SoulReaverStatus);
     public bool IsPostComboLocked => Enshrouded || HasExecutioner || HasSoulReaver;
-    public long PerfectioLeft { get; } = perfectioLeft;
-    public bool Forecast { get; } = forecast;
+    public bool PendingEnshroud => !Enshrouded && ReaperPolicy.IsEnshroudPending(Frame);
+    public bool PendingReaverOrExecutioner => !HasExecutioner && !HasSoulReaver && ReaperPolicy.IsReaverOrExecutionerPending(Frame);
+    public long PerfectioLeft => ReaperPolicy.Remaining(Frame, PerfectioParataStatus);
 }
 
-/// <summary>钐镰客单帧 oGCD 栈上求值上下文（零堆分配）。</summary>
+/// <summary>钐镰客单帧 oGCD 栈上求值上下文（轻量帧核与按需只读属性，零堆分配）。</summary>
 internal readonly ref struct ReaperOgcdContext(
     ICombatFrame frame,
     ICallbackContext? context,
+    ReaperPolicy policy,
     byte level,
-    in ReaperGauge gauge,
+    ReaperGauge gauge,
     EntitySnapshot target,
-    ActionTarget hostile,
-    ulong? native,
-    float? distance,
-    bool withinMelee,
-    bool withinRanged,
-    bool packDying,
-    int circleHits,
-    int coneHits,
-    long fightRemainingMs,
-    bool fightEnding,
-    bool downtimeSoon,
-    bool downtimeBurstHold,
-    bool timelineBurstHold,
-    long arcaneCircleLeft,
-    bool inBurst,
-    long arcaneCircleCd,
-    long nextAllowedBurst,
-    long ddRemaining,
-    bool enshrouded,
-    bool hasReaverOrExecutioner,
-    bool hasPerfectio)
+    ulong? native)
 {
-    public ICombatFrame Frame { get; } = frame;
-    public ICallbackContext? Context { get; } = context;
-    public byte Level { get; } = level;
-    public ReaperGauge Gauge { get; } = gauge;
-    public EntitySnapshot Target { get; } = target;
-    public ActionTarget Hostile { get; } = hostile;
-    public ulong? Native { get; } = native;
-    public float? Distance { get; } = distance;
-    public bool WithinMelee { get; } = withinMelee;
-    public bool WithinRanged { get; } = withinRanged;
-    public bool PackDying { get; } = packDying;
-    public int CircleHits { get; } = circleHits;
-    public int ConeHits { get; } = coneHits;
-    public long FightRemainingMs { get; } = fightRemainingMs;
-    public bool FightEnding { get; } = fightEnding;
-    public bool DowntimeSoon { get; } = downtimeSoon;
-    public bool DowntimeBurstHold { get; } = downtimeBurstHold;
-    public bool TimelineBurstHold { get; } = timelineBurstHold;
-    public long ArcaneCircleLeft { get; } = arcaneCircleLeft;
-    public bool InBurst { get; } = inBurst;
-    public long ArcaneCircleCd { get; } = arcaneCircleCd;
-    public long NextAllowedBurst { get; } = nextAllowedBurst;
-    public long DdRemaining { get; } = ddRemaining;
-    public bool Enshrouded { get; } = enshrouded;
-    public bool HasReaverOrExecutioner { get; } = hasReaverOrExecutioner;
-    public bool HasPerfectio { get; } = hasPerfectio;
+    public readonly ICombatFrame Frame = frame;
+    public readonly ICallbackContext? Context = context;
+    public readonly ReaperPolicy Policy = policy;
+    public readonly byte Level = level;
+    public readonly ReaperGauge Gauge = gauge;
+    public readonly EntitySnapshot Target = target;
+    public readonly ulong? Native = native;
+
+    public ActionTarget Hostile => ActionTarget.ForObjectId(Target.ObjectId);
+    public float? Distance => FrameQuery.HitboxDistanceYalms(Frame.Player, Target);
+    public bool WithinMelee => ReaperPolicy.CanReach(Frame, Slice, Target, Distance is <= MeleeRange);
+    public bool WithinRanged => Distance is <= RangedRange;
+
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, ReaperSettings.DungeonSaveBurst, true);
+    public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
+    public bool PackDying => Pack.IsDungeonTrash && SaveBurst && Pack.IsDyingPack();
+
+    public int CircleHits => Frame.AoeDisabled
+        ? 0
+        : TargetQuery.CountHostileInCircle(Frame.Entities.Span, Frame.Player.PositionYalms, CircleRadius);
+
+    public int ConeHits => Frame.AoeDisabled
+        ? 0
+        : ReaperPolicy.CountHostileInCone(Frame, Target, ConeRange, ConeHalfAngleRadians);
+
+    public long NowMs => Policy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
+    public long DowntimeInMs => Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
+    public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
+    public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;
+    public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeBurstHoldMs;
+    public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+
+    public long ArcaneCircleLeft => ReaperPolicy.Remaining(Frame, ArcaneCircleStatus);
+    public long AllyRaidBuffLeft => Policy.ReadRaidBuffRemainingCached(Frame, Target.ObjectId);
+
+    public bool InBurst =>
+        ArcaneCircleLeft > 0
+        || AllyRaidBuffLeft > 0
+        || Policy.RefreshTimeline().CurrentAllowedBurstEndMs(NowMs) is not null;
+
+    public long ArcaneCircleCd => ReaperPolicy.ArcaneCircleCooldown(Frame);
+
+    public long NextAllowedBurst
+    {
+        get
+        {
+            var timeline = Policy.RefreshTimeline();
+            return timeline.HasBurstWindows && !timeline.IsBurstAllowed(NowMs)
+                ? timeline.NextAllowedBurstInMs(NowMs)
+                : long.MaxValue;
+        }
+    }
+
+    public long DdRemaining => ReaperPolicy.RemainingOnTarget(Frame, Target.ObjectId, DeathsDesignStatus);
+    public bool Enshrouded => ReaperPolicy.HasStatus(Frame, EnshroudedStatus);
+
+    public bool HasReaverOrExecutioner =>
+        ReaperPolicy.HasStatus(Frame, SoulReaverStatus)
+        || ReaperPolicy.HasStatus(Frame, ExecutionerStatus);
+
+    public bool PendingSoulOrShroudTransition =>
+        !Enshrouded
+        && !HasReaverOrExecutioner
+        && (ReaperPolicy.IsEnshroudPending(Frame) || ReaperPolicy.IsReaverOrExecutionerPending(Frame));
+
+    public bool HasPerfectio => ReaperPolicy.HasStatus(Frame, PerfectioParataStatus);
 }

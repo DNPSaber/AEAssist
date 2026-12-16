@@ -1,206 +1,204 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using static AEAssist4.Jobs.Dragoon.DragoonActions;
 using static AEAssist4.Jobs.Dragoon.DragoonJobFacts;
 
 namespace AEAssist.ACR.DragoonAI;
 
-/// <summary>龙骑士单帧 GCD 求值上下文（栈上只读引用结构体，热路径零堆分配）。</summary>
-internal readonly ref struct DragoonGcdContext
+/// <summary>龙骑士单帧 GCD 求值上下文（轻量帧核与按需只读属性，栈上零堆分配）。</summary>
+internal readonly ref struct DragoonGcdContext(
+    DragoonPolicy policy,
+    ICombatFrame frame,
+    ICallbackContext? context,
+    byte level,
+    EntitySnapshot target,
+    ulong? native,
+    EntitySnapshot? aimedAt,
+    int? lineHitsInput,
+    GcdEvalMode evalMode)
 {
-    public DragoonGcdContext(
-        DragoonPolicy policy,
-        AcrTimelineView timeline,
-        ICombatFrame frame,
-        ICallbackContext? context,
-        byte level,
-        in EntitySnapshot target,
-        float? distance,
-        ulong? native,
-        EntitySnapshot? aimedAt,
-        bool aoe,
-        uint comboAction,
-        bool draconianFire,
-        bool meleeReach,
-        bool saveBurst,
-        long gcdMs,
-        long nowMs,
-        long fightRemainingMs,
-        long downtimeInMs,
-        bool forecast)
+    public readonly DragoonPolicy Policy = policy;
+    public readonly ICombatFrame Frame = frame;
+    public readonly ICallbackContext? Context = context;
+    public readonly byte Level = level;
+    public readonly EntitySnapshot Target = target;
+    public readonly ulong? Native = native;
+    public readonly EntitySnapshot? AimedAt = aimedAt;
+    public readonly int? LineHitsInput = lineHitsInput;
+    public readonly GcdEvalMode EvalMode = evalMode;
+
+    public bool Forecast => EvalMode != GcdEvalMode.Execute;
+    public AcrTimelineView Timeline => Policy.RefreshTimeline();
+    public long GcdMs => DragoonPolicy.GcdDuration(Frame);
+    public float? Distance => FrameQuery.HitboxDistanceYalms(Frame.Player, Target);
+    public int Hits => DragoonPolicy.LineHits(Frame, in Target, LineHitsInput);
+    public bool Aoe => !Frame.AoeDisabled && Level >= DoomSpikeLevel && Hits >= 3;
+
+    public uint ComboAction =>
+        Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0u;
+
+    public bool DraconianFire => DragoonPolicy.Remaining(Frame, DraconianFireStatus) > 0;
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.DungeonSaveBurst, true);
+
+    public bool MeleeReach
     {
-        Policy = policy;
-        Timeline = timeline;
-        Frame = frame;
-        Context = context;
-        Level = level;
-        Target = target;
-        Distance = distance;
-        Native = native;
-        AimedAt = aimedAt;
-        Aoe = aoe;
-        ComboAction = comboAction;
-        DraconianFire = draconianFire;
-        MeleeReach = meleeReach;
-        SaveBurst = saveBurst;
-        GcdMs = gcdMs;
-        NowMs = nowMs;
-        FightRemainingMs = fightRemainingMs;
-        DowntimeInMs = downtimeInMs;
-        Forecast = forecast;
+        get
+        {
+            var meleeEntry = ComboAction == 0 && DraconianFire && Level >= RaidenThrustLevel
+                ? RaidenThrust
+                : TrueThrust;
+            return DragoonPolicy.CanReach(Frame, meleeEntry, in Target, Distance, MeleeRange);
+        }
     }
 
-    public readonly DragoonPolicy Policy;
-    public readonly AcrTimelineView Timeline;
-    public readonly ICombatFrame Frame;
-    public readonly ICallbackContext? Context;
-    public readonly byte Level;
-    public readonly EntitySnapshot Target;
-    public readonly float? Distance;
-    public readonly ulong? Native;
-    public readonly EntitySnapshot? AimedAt;
-    public readonly bool Aoe;
-    public readonly uint ComboAction;
-    public readonly bool DraconianFire;
-    public readonly bool MeleeReach;
-    public readonly bool SaveBurst;
-    public readonly long GcdMs;
-    public readonly long NowMs;
-    public readonly long FightRemainingMs;
-    public readonly long DowntimeInMs;
-    public readonly bool Forecast;
+    public long NowMs => Policy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
+    public long DowntimeInMs => Timeline.NextDowntimeInMs(NowMs);
 }
 
-/// <summary>龙骑士单帧 oGCD 求值上下文（栈上只读引用结构体，热路径零堆分配）。</summary>
-internal readonly ref struct DragoonOgcdContext
+/// <summary>龙骑士单帧 oGCD 求值上下文（轻量帧核与按需只读属性，栈上零堆分配）。</summary>
+internal readonly ref struct DragoonOgcdContext(
+    DragoonPolicy policy,
+    ICombatFrame frame,
+    ICallbackContext? context,
+    byte level,
+    DragoonGauge gauge,
+    EntitySnapshot target,
+    ulong? native,
+    int? lineHitsInput)
 {
-    public DragoonOgcdContext(
-        ICombatFrame frame,
-        ICallbackContext? context,
-        byte level,
-        in DragoonGauge gauge,
-        in EntitySnapshot target,
-        float? distance,
-        ulong? native,
-        bool aoe,
-        uint comboAction,
-        long fightRemainingMs,
-        long downtimeInMs,
-        bool fightEnding,
-        bool downtimeImminent,
-        bool downtimeBurstHold,
-        bool litanyBurstHold,
-        bool shortBurstHold,
-        bool trashSave,
-        bool holdLongTrashBurst,
-        bool holdShortTrashBurst,
-        bool isDyingPack,
-        bool openerWaitingPowerSurge,
-        bool openerEarlyForLitany,
-        long lanceChargeLeft,
-        long battleLitanyLeft,
-        long lifeLeft,
-        bool inHighBuff,
-        long lanceChargeCd,
-        long battleLitanyCd,
-        long geirskogulCd,
-        bool hasPartyLitany,
-        long lifeSurgeLeft,
-        long starcrossLeft,
-        long nastrondLeft,
-        long dragonsFlightLeft,
-        long diveReadyLeft,
-        bool holdJumpMoving,
-        bool stardiverSingleWeaveBusy,
-        bool dashSafe,
-        bool waitForLitany,
-        bool waitForLanceCharge,
-        bool waitForCoreBuffs,
-        long battleLitanyWaitUntilReadyMs)
+    public readonly DragoonPolicy Policy = policy;
+    public readonly ICombatFrame Frame = frame;
+    public readonly ICallbackContext? Context = context;
+    public readonly byte Level = level;
+    public readonly DragoonGauge Gauge = gauge;
+    public readonly EntitySnapshot Target = target;
+    public readonly ulong? Native = native;
+    public readonly int? LineHitsInput = lineHitsInput;
+
+    public AcrTimelineView Timeline => Policy.RefreshTimeline();
+    public float? Distance => FrameQuery.HitboxDistanceYalms(Frame.Player, Target);
+    public int Hits => DragoonPolicy.LineHits(Frame, in Target, LineHitsInput);
+    public bool Aoe => !Frame.AoeDisabled && Level >= DoomSpikeLevel && Hits >= 3;
+
+    public uint ComboAction =>
+        Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0u;
+
+    public long NowMs => Policy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
+    public long DowntimeInMs => Timeline.NextDowntimeInMs(NowMs);
+    public bool FightEnding => FightRemainingMs <= DragoonPolicy.FightEndDumpMs;
+    public bool DowntimeImminent => DowntimeInMs is > 0 and <= DragoonPolicy.DowntimeDumpMs;
+    public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= 10_000;
+    public bool LitanyBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs, 35_000);
+    public bool ShortBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs, 30_000);
+
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.DungeonSaveBurst, true);
+    public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
+    public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
+    public bool HoldLongTrashBurst => TrashSave && !Pack.HasHealthyPack();
+    public bool HoldShortTrashBurst => TrashSave && Pack.IsDyingPack();
+    public bool IsDyingPack => Pack.IsDyingPack();
+
+    public long PowerSurgeLeft => DragoonPolicy.Remaining(Frame, PowerSurgeStatus);
+
+    public bool OpenerWaitingPowerSurge =>
+        Level >= DisembowelLevel
+        && Frame.Encounter.CombatElapsedMs is >= 0 and < DragoonPolicy.OpenerWindowMs
+        && PowerSurgeLeft <= 0;
+
+    public bool OpenerEarlyForLitany =>
+        Frame.Encounter.CombatElapsedMs is >= 0 and < DragoonPolicy.OpenerLitanyMinElapsedMs;
+
+    public long LanceChargeLeft => DragoonPolicy.Remaining(Frame, LanceChargeStatus);
+    public long BattleLitanyLeft => DragoonPolicy.Remaining(Frame, BattleLitanyStatus);
+    public long LifeLeft => Gauge.IsLifeOfTheDragonActive ? Math.Max(0, Gauge.LifeOfTheDragonRemainingMs) : 0;
+    public long RaidBuffLeft => Policy.ReadRaidBuffRemainingCached(Frame, Target.ObjectId);
+    public bool InOwnBurst => LanceChargeLeft > 0 || BattleLitanyLeft > 0 || LifeLeft > 0;
+    public bool InHighBuff => InOwnBurst || RaidBuffLeft > 0;
+
+    public long LanceChargeCd => DragoonPolicy.Cooldown(Frame, LanceCharge);
+    public long BattleLitanyCd => DragoonPolicy.Cooldown(Frame, BattleLitany);
+    public long GeirskogulCd => DragoonPolicy.Cooldown(Frame, Geirskogul);
+    public bool HasPartyLitany => DragoonPolicy.HasStatus(Frame, BattleLitanyStatus);
+    public long LifeSurgeLeft => DragoonPolicy.Remaining(Frame, LifeSurgeStatus);
+    public long StarcrossLeft => DragoonPolicy.Remaining(Frame, StarcrossReadyStatus);
+    public long NastrondLeft => DragoonPolicy.Remaining(Frame, NastrondReadyStatus);
+    public long DragonsFlightLeft => DragoonPolicy.Remaining(Frame, DragonsFlightStatus);
+    public long DiveReadyLeft => DragoonPolicy.Remaining(Frame, DiveReadyStatus);
+
+    public bool Moving => Frame.Player.IsMoving == true;
+
+    public bool HoldJumpMoving =>
+        Moving && SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.HoldJumpWhileMoving, true);
+
+    public bool StardiverSingleWeaveBusy
     {
-        Frame = frame;
-        Context = context;
-        Level = level;
-        Gauge = gauge;
-        Target = target;
-        Distance = distance;
-        Native = native;
-        Aoe = aoe;
-        ComboAction = comboAction;
-        FightRemainingMs = fightRemainingMs;
-        DowntimeInMs = downtimeInMs;
-        FightEnding = fightEnding;
-        DowntimeImminent = downtimeImminent;
-        DowntimeBurstHold = downtimeBurstHold;
-        LitanyBurstHold = litanyBurstHold;
-        ShortBurstHold = shortBurstHold;
-        TrashSave = trashSave;
-        HoldLongTrashBurst = holdLongTrashBurst;
-        HoldShortTrashBurst = holdShortTrashBurst;
-        IsDyingPack = isDyingPack;
-        OpenerWaitingPowerSurge = openerWaitingPowerSurge;
-        OpenerEarlyForLitany = openerEarlyForLitany;
-        LanceChargeLeft = lanceChargeLeft;
-        BattleLitanyLeft = battleLitanyLeft;
-        LifeLeft = lifeLeft;
-        InHighBuff = inHighBuff;
-        LanceChargeCd = lanceChargeCd;
-        BattleLitanyCd = battleLitanyCd;
-        GeirskogulCd = geirskogulCd;
-        HasPartyLitany = hasPartyLitany;
-        LifeSurgeLeft = lifeSurgeLeft;
-        StarcrossLeft = starcrossLeft;
-        NastrondLeft = nastrondLeft;
-        DragonsFlightLeft = dragonsFlightLeft;
-        DiveReadyLeft = diveReadyLeft;
-        HoldJumpMoving = holdJumpMoving;
-        StardiverSingleWeaveBusy = stardiverSingleWeaveBusy;
-        DashSafe = dashSafe;
-        WaitForLitany = waitForLitany;
-        WaitForLanceCharge = waitForLanceCharge;
-        WaitForCoreBuffs = waitForCoreBuffs;
-        BattleLitanyWaitUntilReadyMs = battleLitanyWaitUntilReadyMs;
+        get
+        {
+            var stardiverCd = DragoonPolicy.Cooldown(Frame, Stardiver);
+            var elapsedInCurrentGcdMs = Math.Max(0, DragoonPolicy.GcdDuration(Frame) - (Frame.ExecutionWindow.GcdRemainingMs ?? 0));
+            return Frame.ExecutionWindow.ConfirmedWeaveCount > 0
+                && stardiverCd < long.MaxValue
+                && (StardiverRecastMs - stardiverCd) <= elapsedInCurrentGcdMs;
+        }
     }
 
-    public readonly ICombatFrame Frame;
-    public readonly ICallbackContext? Context;
-    public readonly byte Level;
-    public readonly DragoonGauge Gauge;
-    public readonly EntitySnapshot Target;
-    public readonly float? Distance;
-    public readonly ulong? Native;
-    public readonly bool Aoe;
-    public readonly uint ComboAction;
-    public readonly long FightRemainingMs;
-    public readonly long DowntimeInMs;
-    public readonly bool FightEnding;
-    public readonly bool DowntimeImminent;
-    public readonly bool DowntimeBurstHold;
-    public readonly bool LitanyBurstHold;
-    public readonly bool ShortBurstHold;
-    public readonly bool TrashSave;
-    public readonly bool HoldLongTrashBurst;
-    public readonly bool HoldShortTrashBurst;
-    public readonly bool IsDyingPack;
-    public readonly bool OpenerWaitingPowerSurge;
-    public readonly bool OpenerEarlyForLitany;
-    public readonly long LanceChargeLeft;
-    public readonly long BattleLitanyLeft;
-    public readonly long LifeLeft;
-    public readonly bool InHighBuff;
-    public readonly long LanceChargeCd;
-    public readonly long BattleLitanyCd;
-    public readonly long GeirskogulCd;
-    public readonly bool HasPartyLitany;
-    public readonly long LifeSurgeLeft;
-    public readonly long StarcrossLeft;
-    public readonly long NastrondLeft;
-    public readonly long DragonsFlightLeft;
-    public readonly long DiveReadyLeft;
-    public readonly bool HoldJumpMoving;
-    public readonly bool StardiverSingleWeaveBusy;
-    public readonly bool DashSafe;
-    public readonly bool WaitForLitany;
-    public readonly bool WaitForLanceCharge;
-    public readonly bool WaitForCoreBuffs;
-    public readonly long BattleLitanyWaitUntilReadyMs;
+    public bool DashSafe =>
+        Frame.WorldHints.IsDashSafe != false
+        && Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement;
+
+    public bool WaitForLitany =>
+        Level >= BattleLitanyLevel
+        && !Frame.BurstDisabled
+        && !LitanyBurstHold
+        && BattleLitanyCd is > 0 and <= 6_000;
+
+    public bool WaitForLanceCharge =>
+        Level >= LanceChargeLevel
+        && !Frame.BurstDisabled
+        && LanceChargeLeft == 0
+        && (LanceChargeCd <= 5_000 || ShortBurstHold);
+
+    public long BattleLitanyWaitUntilReadyMs =>
+        OpenerEarlyForLitany && Frame.Encounter.CombatElapsedMs is { } elapsedMs
+            ? Math.Max(BattleLitanyCd, DragoonPolicy.OpenerLitanyMinElapsedMs - elapsedMs)
+            : BattleLitanyCd;
+
+    public bool LanceChargeImminent =>
+        Level >= LanceChargeLevel
+        && !Frame.BurstDisabled
+        && !HoldShortTrashBurst
+        && !DowntimeBurstHold
+        && !ShortBurstHold
+        && !WaitForLitany
+        && FightRemainingMs > 6_000
+        && LanceChargeLeft == 0
+        && LanceChargeCd <= DragoonPolicy.CoreBuffWaitMs;
+
+    public bool BattleLitanyImminent =>
+        Level >= BattleLitanyLevel
+        && !Frame.BurstDisabled
+        && !HoldLongTrashBurst
+        && !DowntimeBurstHold
+        && !LitanyBurstHold
+        && !HasPartyLitany
+        && FightRemainingMs > 8_000
+        && BattleLitanyLeft == 0
+        && BattleLitanyWaitUntilReadyMs <= DragoonPolicy.CoreBuffWaitMs;
+
+    public bool GeirskogulImminent =>
+        Level >= GeirskogulLevel
+        && !Frame.BurstDisabled
+        && !HoldShortTrashBurst
+        && !DowntimeBurstHold
+        && !WaitForLanceCharge
+        && FightRemainingMs > 6_000
+        && LifeLeft == 0
+        && GeirskogulCd <= DragoonPolicy.CoreBuffWaitMs;
+
+    public bool WaitForCoreBuffs =>
+        !FightEnding
+        && !DowntimeImminent
+        && (LanceChargeImminent || BattleLitanyImminent || GeirskogulImminent);
 }

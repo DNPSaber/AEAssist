@@ -1,5 +1,6 @@
 {
   "ai.sch.section.healing": "Healing, Fairy & Cleanse",
+  "ai.sch.section.combat": "Combat & Burst",
   "ai.sch.section.dungeon": "Dungeon & Duty",
   "ai.sch.overlay.controls_title": "AI Controls",
   "ai.sch.overlay.hotkeys_title": "AI Hotkeys",
@@ -12,6 +13,9 @@
   "ai.sch.auto_fairy": "Auto Summon Eos",
   "ai.sch.auto_fairy_hint": "Automatically cast Summon Eos when your fairy is missing outside Dissipation/Seraph.",
   "ai.sch.short.auto_fairy": "Auto Eos",
+  "ai.sch.potion": "Use Mind Potion in even-minute burst",
+  "ai.sch.potion_hint": "Automatically consume the configured Mind Potion during Chain Stratagem 2-minute burst windows against bosses or dummies.",
+  "ai.sch.short.potion": "Potion",
   "ai.sch.dungeon_save_burst": "Save burst on dying dungeon packs",
   "ai.sch.dungeon_save_burst_hint": "Hold Chain Stratagem, Summon Seraph/Dissipation, and fresh Biolysis DoTs when a dungeon trash pack is nearly dead (automatically bypassed for bosses, dummies, and high-end duties).",
   "ai.sch.short.dungeon_save_burst": "Save Burst",

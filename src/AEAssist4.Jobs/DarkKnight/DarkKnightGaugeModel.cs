@@ -83,10 +83,16 @@ internal sealed class DarkKnightGaugeModel : JobGaugeModel
         return next;
     }
 
-    public override bool TryReadField(SimulatedGaugeFieldId field, out int value)
+    public override bool TryReadField(SimulatedGaugeFieldId field, out int value) =>
+        TryRead(_gauge, field, out value);
+
+    internal static bool TryRead(DarkKnightGauge? gauge, SimulatedGaugeFieldId field, out int value)
     {
         value = 0;
-        return false;
+        if (field != SimulatedGaugeFieldId.DarksideRemainingMs || gauge is not { } reading)
+            return false;
+        value = (int)Math.Min(int.MaxValue, reading.DarksideRemainingMs);
+        return true;
     }
 
     public override bool TryReadCustomField(byte slot, out int value)

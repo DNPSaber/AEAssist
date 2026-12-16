@@ -13,7 +13,8 @@ internal sealed class DancerJobWorld : IJobWorld
     internal static readonly IReadOnlyList<SimulatedDamageModifier> Damage =
     [
         new(StandardFinishStatus, SimulatedDamageSide.Player, StandardFinishDamageMultiplier),
-        new(TechnicalFinishStatus, SimulatedDamageSide.Player, TechnicalFinishDamageMultiplier, PartyWide: true)
+        new(TechnicalFinishStatus, SimulatedDamageSide.Player, TechnicalFinishDamageMultiplier, PartyWide: true),
+        SimulatedPotions.MedicatedModifier
     ];
 
     internal static readonly IReadOnlyList<SimulatedRateModifier> Rates =
@@ -24,7 +25,7 @@ internal sealed class DancerJobWorld : IJobWorld
     ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = DancerActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Dexterity;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

@@ -20,7 +20,8 @@ internal static class NinjaMitigation
             return feintAction;
         }
 
-        if (!RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
+        if (!RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
+            || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
             || remaining <= MeleeMitigationQuery.MitigationApplicationMs
             || RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, FeintStatus, remaining)
             || RangedMitigationQuery.IsStatusCoveringImpact(frame, frame.Player.ObjectId, ShadeShiftStatus, remaining))

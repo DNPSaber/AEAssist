@@ -1,118 +1,112 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.Beastmaster;
+using static AEAssist.ACR.BeastmasterAI.BeastmasterPolicy;
+using static AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts;
 
 namespace AEAssist.ACR.BeastmasterAI;
 
-/// <summary>驯兽师 GCD 优先级链只读帧上下文（栈上值类型，零堆分配）。</summary>
-internal readonly ref struct BeastmasterGcdContext
+/// <summary>驯兽师 GCD 优先级链只读帧上下文（轻量帧核与按需计算属性，栈上零堆分配）。</summary>
+internal readonly ref struct BeastmasterGcdContext(
+    ICombatFrame frame,
+    IResolverContext? resolverContext,
+    BeastmasterDefense defense,
+    AcrTimelineView? timeline,
+    TimelineSchedule? schedule)
 {
-    public readonly ICombatFrame Frame;
-    public readonly IResolverContext? ResolverContext;
-    public readonly BeastmasterDefense Defense;
-    public readonly byte Level;
-    public readonly bool CanAttack;
-    public readonly EntitySnapshot? Target;
-    public readonly float? Distance;
-    public readonly bool WithinMeleeRange;
-    public readonly float EffectiveCaptureRange;
-    public readonly ActionTarget Hostile;
-    public readonly bool PackDying;
-    public readonly BeastmasterGauge? Gauge;
-    public readonly uint ComboLastActionId;
+    public readonly ICombatFrame Frame = frame;
+    public readonly IResolverContext? ResolverContext = resolverContext;
+    public readonly BeastmasterDefense Defense = defense;
+    public readonly AcrTimelineView? Timeline = timeline;
+    public readonly TimelineSchedule? Schedule = schedule;
 
-    public BeastmasterGcdContext(
-        ICombatFrame frame,
-        IResolverContext? resolverContext,
-        BeastmasterDefense defense,
-        byte level,
-        bool canAttack,
-        EntitySnapshot? target,
-        float? distance,
-        bool withinMeleeRange,
-        float effectiveCaptureRange,
-        ActionTarget hostile,
-        bool packDying,
-        BeastmasterGauge? gauge,
-        uint comboLastActionId)
+    public bool IsActiveLevel => TryLevel(Frame, out _);
+    public byte Level => RoutineGuard.EffectiveLevel(Frame);
+    public long TimelineNowMs => BeastmasterPolicy.TimelineNowMs(Frame);
+    public bool IsDowntime => Timeline?.IsDowntimeAt(TimelineNowMs) == true;
+    public EntitySnapshot? Target => AttackTarget(Frame);
+    public float? Distance => Target is { } enemy ? FrameQuery.HitboxDistanceYalms(Frame.Player, enemy) : null;
+    public long QueueLeadMs => BeastmasterPolicy.QueueLeadMs(Frame, ActionKind.Gcd);
+    public bool ApplyPreQueueMargin => QueueLeadMs > 0 && Frame.Player.IsMoving == true;
+    public float EffectiveMeleeRange => ApplyPreQueueMargin ? MathF.Max(0.5f, MeleeRange - PreQueueRangeBufferYalms) : MeleeRange;
+    public float EffectiveCaptureRange => ApplyPreQueueMargin ? MathF.Max(0.5f, CaptureRange - PreQueueRangeBufferYalms) : CaptureRange;
+    public bool WithinMeleeRange => Distance is { } meleeDistance && meleeDistance <= EffectiveMeleeRange;
+    public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
+    public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense);
+    public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;
+    public uint ComboLastActionId => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+
+    public bool CanAttack
     {
-        Frame = frame;
-        ResolverContext = resolverContext;
-        Defense = defense;
-        Level = level;
-        CanAttack = canAttack;
-        Target = target;
-        Distance = distance;
-        WithinMeleeRange = withinMeleeRange;
-        EffectiveCaptureRange = effectiveCaptureRange;
-        Hostile = hostile;
-        PackDying = packDying;
-        Gauge = gauge;
-        ComboLastActionId = comboLastActionId;
+        get
+        {
+            var nowMs = TimelineNowMs;
+            if (Timeline?.IsDowntimeAt(nowMs) == true)
+                return false;
+
+            var queueLeadMs = QueueLeadMs;
+            if (queueLeadMs == 0)
+                return true;
+
+            var targetAvailableMs = Target is { } liveTarget
+                ? TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs)
+                : 0L;
+            return targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
+        }
     }
 }
 
-/// <summary>驯兽师 oGCD 优先级链只读帧上下文（栈上值类型，零堆分配）。</summary>
-internal readonly ref struct BeastmasterOgcdContext
+/// <summary>驯兽师 oGCD 优先级链只读帧上下文（轻量帧核与按需计算属性，栈上零堆分配）。</summary>
+internal readonly ref struct BeastmasterOgcdContext(
+    ICombatFrame frame,
+    IResolverContext? resolverContext,
+    AcrTimelineView? timeline,
+    TimelineSchedule? schedule,
+    BeastmasterDefense? defense)
 {
-    public readonly ICombatFrame Frame;
-    public readonly IResolverContext? ResolverContext;
-    public readonly byte Level;
-    public readonly EntitySnapshot? Target;
-    public readonly float? Distance;
-    public readonly bool Melee;
-    public readonly ActionTarget Hostile;
-    public readonly int Hits;
-    public readonly bool PackDying;
-    public readonly long GcdMs;
-    public readonly long FightRemainingMs;
-    public readonly bool DumpBeforeFightEnd;
-    public readonly bool CanTargetHostileOgcd;
-    public readonly float RangeMargin;
-    public readonly BeastmasterGauge? Gauge;
-    public readonly bool HasFamiliar;
-    public readonly PartyBurstWindow Raid;
-    public readonly bool ExpectedSoon;
-    public readonly bool CanSpendKinship;
+    public readonly ICombatFrame Frame = frame;
+    public readonly IResolverContext? ResolverContext = resolverContext;
+    public readonly AcrTimelineView? Timeline = timeline;
+    public readonly TimelineSchedule? Schedule = schedule;
+    public readonly BeastmasterDefense? Defense = defense;
 
-    public BeastmasterOgcdContext(
-        ICombatFrame frame,
-        IResolverContext? resolverContext,
-        byte level,
-        EntitySnapshot? target,
-        float? distance,
-        bool melee,
-        ActionTarget hostile,
-        int hits,
-        bool packDying,
-        long gcdMs,
-        long fightRemainingMs,
-        bool dumpBeforeFightEnd,
-        bool canTargetHostileOgcd,
-        float rangeMargin,
-        BeastmasterGauge? gauge,
-        bool hasFamiliar,
-        in PartyBurstWindow raid,
-        bool expectedSoon,
-        bool canSpendKinship)
+    public bool IsActiveLevel => TryLevel(Frame, out _);
+    public byte Level => RoutineGuard.EffectiveLevel(Frame);
+    public EntitySnapshot? Target => AttackTarget(Frame);
+    public float? Distance => Target is { } enemy ? FrameQuery.HitboxDistanceYalms(Frame.Player, enemy) : null;
+    public bool Melee => CanReach(Frame, BeastmasterActions.Smash, Target, Distance is <= MeleeRange);
+    public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
+    public int Hits => NearbyTargets(Frame, Target);
+    public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense);
+    public long GcdMs => GcdDuration(Frame);
+    public long TimelineNowMs => BeastmasterPolicy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => Timeline?.NextDowntimeInMs(TimelineNowMs) ?? long.MaxValue;
+    public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
+    public float RangeMargin => QueueLeadMs(Frame, ActionKind.Ogcd) > 0 && Frame.Player.IsMoving == true ? PreQueueRangeBufferYalms : 0f;
+    public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;
+    public bool HasFamiliar => Gauge is { ActiveBattlehorn: > 0 };
+    public bool InOwnBurst => HasActiveAffinity(Frame, Gauge) || FrameQuery.RecentlyUsedAction(Frame, BeastmasterActions.SignatureMove.Key, 15_000);
+    public PartyBurstWindow Raid => PartyBurstWindow.Read(Frame, Target, Timeline, TimelineNowMs, InOwnBurst, in BurstOptions);
+    public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+    public bool CanSpendKinship => HasFamiliar && BeastmasterPolicy.CanSpendKinship(Frame);
+
+    public bool CanTargetHostileOgcd
     {
-        Frame = frame;
-        ResolverContext = resolverContext;
-        Level = level;
-        Target = target;
-        Distance = distance;
-        Melee = melee;
-        Hostile = hostile;
-        Hits = hits;
-        PackDying = packDying;
-        GcdMs = gcdMs;
-        FightRemainingMs = fightRemainingMs;
-        DumpBeforeFightEnd = dumpBeforeFightEnd;
-        CanTargetHostileOgcd = canTargetHostileOgcd;
-        RangeMargin = rangeMargin;
-        Gauge = gauge;
-        HasFamiliar = hasFamiliar;
-        Raid = raid;
-        ExpectedSoon = expectedSoon;
-        CanSpendKinship = canSpendKinship;
+        get
+        {
+            var nowMs = TimelineNowMs;
+            if (Timeline?.IsDowntimeAt(nowMs) == true)
+                return false;
+
+            var queueLeadMs = QueueLeadMs(Frame, ActionKind.Ogcd);
+            if (queueLeadMs == 0)
+                return true;
+
+            var targetAvailableMs = Target is { } liveTarget
+                ? TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs)
+                : 0L;
+            return targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
+        }
     }
 }

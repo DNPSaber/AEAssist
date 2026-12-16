@@ -11,7 +11,7 @@
   - 神圣魔法效果提高与安魂祈祷并存时，优先适用并消耗神圣魔法效果提高而不扣减安魂层数；进入下一轮战逃反应前若不覆盖王权剑/日珥斩预备，优先保留高威力「葬送剑」与「神圣魔法效果提高」进爆发。
 - **能力技与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
   - 「偿赎剑 / 深奥之灵」与「厄运流转」在战逃临近（`<= gcdMs`）时短暂等待以落入 25% 增伤窗；「调停」（2 层充能）在战逃反应或团辅窗内倾泻，其余时间保留充能并在临近溢出（`2 * gcdMs`）或停手前泄出一层防停转。
-  - 借助 `AcrTimelineView` 感知终战（`<= 3 * gcdMs`）与停手窗口（`<= 2 * gcdMs`），停手前避免白开战逃/绝对统治并抢救临期预备技能。
+  - 借助 `AcrTimelineView`（无轴时回落 `WorldHints.NextDowntimeInMs`）感知终战（`<= 3 * gcdMs`）与停手窗口（`<= 2 * gcdMs`），停手前避免白开战逃/绝对统治并抢救临期预备技能。
 
 ## 架构、防御与设置
 
@@ -20,14 +20,14 @@
 - **拉怪停稳与小怪互斥减伤链（`MotionStateTracker` + `TankMitigationPlanner`）**：`PaladinPackageEntry` 在 `OnEnter` 重置、`OnUpdate` 追踪移动/静止与失目标时长；开启「自动减伤」后，在四人本非 Boss 战中需停稳（连续静止 `>= 1000ms`）且自身周围 5 码内至少有 4 只血量各自 ≥ 40% 的小怪时，按「极致防御/预警 → 铁壁 → 亲疏自行 → 壁垒 → 雪仇」互斥轮转，任意减伤生效或 1500ms 回包窗口内不叠交，无敌期间也不开小怪减伤；移动途中暂缓交大减。常规自保（`PaladinDefense.Personal`）同样对「亲疏自行」（`ArmsLengthStatus` 及 1500ms 内施放）保持互斥，避免叠交。进入 Boss 战或检测到存活的敌对 Boss 已进战时，自动退回 Boss 减伤逻辑。
 - **自动打断与标准命令（`InterruptQuery`）**：开启 `auto-interrupt`（默认开启）时，oGCD 窗口在好友/小怪减伤之后、仇恨与输出能力技之前扫描近战可及且准入的敌方读条，自动施放「插言」；同步暴露 `util.interrupt` 命名命令及 `CommandSpec`。
 - **四人本残血留爆发（`DungeonTrashQuery`）**：开启 `dungeon-save-burst`（默认开启）时，四人本非 Boss 小怪进入残血收尾阶段（`IsDyingPack()`）自动保留「战逃反应」、「绝对统治 / 安魂祈祷」以及非临近溢出充能的「调停」（Boss、训练假人与高难副本自动放行）。
-- **移动防误突进与濒死深仁厚泽自救**：私有开关 `hold-intervene-moving`（默认开启）在角色移动期间暂缓自动「调停」；私有开关 `auto-clemency`（默认关闭）开启后，站定（`!FrameQuery.CannotHardcast`）、Lv ≥ 58 且 MP ≥ 2000 时，若自身 HP ≤ 30%（或小队存在治疗职业且全部阵亡同时自身 HP ≤ 50%），在 GCD 极高优先级（倒计时之后、`requiescat-urgent` 之前）对自己施放「深仁厚泽」。
+- **移动防误突进与濒死深仁厚泽自救**：私有开关 `hold-intervene-moving`（默认开启）在角色移动期间暂缓自动「调停」，且接入宿主 `frame.WorldHints` 位移安全门控（`IsDashSafe != false` 且 `ImminentSpecialMode != WorldSpecialMode.NoMovement`）；私有开关 `auto-clemency`（默认关闭）开启后，站定（`!FrameQuery.CannotHardcast`）、Lv ≥ 58 且 MP ≥ 2000 时，若自身 HP ≤ 30%（或小队存在治疗职业且全部阵亡同时自身 HP ≤ 50%），在 GCD 极高优先级（倒计时之后、`requiescat-urgent` 之前）对自己施放「深仁厚泽」。
 - **自动减伤与钢铁信念**：接入统一 `TankMitigationQuery` / `TankMitigationPlanner` Boss 读条感知分层减伤。宿主的「自动减伤」统一控制自身常规自保（神圣领域、圣盾阵/盾阵、壁垒、极致防御/预警、铁壁；常规兜底在 Boss 死刑读条较早时暂留圣盾阵与长减，无 Boss 威胁且忠义 ≥ 95 时自动泄圣盾阵防溢出）、死刑分层减伤（Boss/高伤死刑提前开铁壁/极致防御/壁垒并设 `IsPreparation`，临近命中再叠加圣盾阵）与 AoE 团减（近身优先雪仇，高威胁或多段分摊再叠圣光幕帘）；**自动开启盾姿（钢铁信念）由宿主统一管理**。
 - **干预与保护**：开启「自动减伤」且 ≥ 62 级时，对 30 码内存活队友在死刑点名时（经统一坦克无敌覆盖与干预/保护状态检查确认未受保护后）提前施放「干预」，或常规战斗中优先自保后保护血量最低且 ≤ 50% 的队友；同时暴露 `mit.ally.intervention` 与 `mit.ally.cover` 标准命令。
 - **标准控制面命令（均附 `CommandSpec`）**：`ShirkOtherTank`、`mit.party.reprisal`、`mit.party.divine_veil`、`mit.party.passage_of_arms`、`mit.self.rampart`、`mit.self.sentinel`、`mit.self.sheltron`、`mit.self.bulwark`、`mit.self.hallowed_ground`、`mit.ally.intervention`、`mit.ally.cover`、`util.anti_kb`、`util.interrupt`。
 - **面板控件、私有设置、双预设与热键（`PaladinSettings`）**：
   - `auto-pull`（自动拉怪并维持一仇，迷宫道中，默认关闭；不受宿主「主动攻击」开关影响）：由 `TankDungeonEnmity` 驱动，在迷宫非 Boss/训练假人/禁打目标阶段，全蚀斩/日珥斩拉近处怪、投盾拉远处怪、挑衅补漏怪。
   - `countdown-pull`（倒计时远程开怪，默认关闭）：在宿主预拉窗口内对 Boss 或训练假人预读圣灵（≤ 1500ms 且 `!FrameQuery.CannotHardcast`）或低等级投盾（≤ 500ms）。
-  - `potion`（双数分钟爆发力量药，默认关闭）：在首轮或双数分钟战逃反应期间自动饮用力量药。
+  - `potion`（双数分钟爆发力量药，默认关闭）：在首轮或双数分钟战逃反应期间经 `BurstPotionGuard` 统一门控（`>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交、`> 15s` 终战/停手保护）自动饮用力量药。
   - `auto-interrupt`（自动打断可打断读条，默认开启，入 `controls` 浮层）。
   - `dungeon-save-burst`（四人本残血波次保留爆发，默认开启，入 `controls` 浮层）。
   - 私有开关（不入 `controls` 浮层）：`hold-intervene-moving`（默认开启）、`auto-clemency`（默认关闭）。

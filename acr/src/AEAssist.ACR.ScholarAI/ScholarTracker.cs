@@ -1,0 +1,84 @@
+using AEAssist4.ACR.Common;
+using AEAssist4.CombatRoutine.Contracts;
+
+namespace AEAssist.ACR.ScholarAI;
+
+/// <summary>学者跨帧追踪器的只读值快照，供纯求值阶段零可变写入地读取。</summary>
+internal readonly record struct ScholarTrackerSnapshot(
+    long CombatStartSampledAtMs,
+    bool IsSoilSettled)
+{
+    /// <summary>计算用于时间轴查询的当前战斗经过毫秒数。</summary>
+    public long TimelineNowMs(ICombatFrame frame)
+    {
+        if (frame.Encounter.InCombat != true)
+            return 0;
+
+        if (frame.Encounter.CombatElapsedMs is { } elapsed)
+            return Math.Max(0, elapsed);
+
+        return CombatStartSampledAtMs == long.MinValue
+            ? 0
+            : Math.Max(0, frame.Header.SampledAtMs - CombatStartSampledAtMs);
+    }
+}
+
+/// <summary>学者跨帧运行态追踪器：维护帧时间戳去重、战斗起算时刻与野战治疗阵停稳检测，提供只读值快照。</summary>
+internal sealed class ScholarTracker
+{
+    private const long NeverMs = long.MinValue;
+    private const long SoilSettledMinMs = 1_000;
+
+    private readonly MotionStateTracker _motion = new();
+    private bool _motionObserved;
+    private long _lastObservedSampledAtMs = NeverMs;
+    private long _combatStartSampledAtMs = NeverMs;
+
+    /// <summary>构造指定帧的只读追踪器快照。</summary>
+    public ScholarTrackerSnapshot Snapshot(ICombatFrame frame)
+    {
+        var isSoilSettled = _motionObserved
+            ? _motion.IsSettled(frame, SoilSettledMinMs)
+            : frame.Player.IsMoving != true;
+        return new ScholarTrackerSnapshot(_combatStartSampledAtMs, isSoilSettled);
+    }
+
+    /// <summary>重置所有跨帧追踪状态。</summary>
+    public void Reset()
+    {
+        _motion.Reset();
+        _motionObserved = false;
+        _lastObservedSampledAtMs = NeverMs;
+        _combatStartSampledAtMs = NeverMs;
+    }
+
+    /// <summary>在帧更新周期观测进战状态、时间轴基准与停稳状态；仅当采样时刻推进时返回 <c>true</c>。</summary>
+    public bool ObserveUpdate(ICombatFrame frame)
+    {
+        var advanced = ObserveFrame(frame);
+        _motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
+        _motionObserved = true;
+        return advanced;
+    }
+
+    /// <summary>按采样时间戳去重观测进战状态并更新战斗起算时刻；仅当采样时刻推进时返回 <c>true</c>。</summary>
+    public bool ObserveFrame(ICombatFrame frame)
+    {
+        var sampledAtMs = frame.Header.SampledAtMs;
+        if (_lastObservedSampledAtMs == sampledAtMs)
+            return false;
+
+        _lastObservedSampledAtMs = sampledAtMs;
+        if (frame.Encounter.InCombat == true)
+        {
+            if (_combatStartSampledAtMs == NeverMs)
+                _combatStartSampledAtMs = sampledAtMs;
+        }
+        else
+        {
+            _combatStartSampledAtMs = NeverMs;
+        }
+
+        return true;
+    }
+}

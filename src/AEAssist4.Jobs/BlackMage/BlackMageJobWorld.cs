@@ -10,6 +10,11 @@ public sealed class BlackMageJobWorld : IJobWorld
     private static readonly FrozenDictionary<string, uint> ActionIdsByKey = BlackMageActions.Catalog.Entries
         .ToFrozenDictionary(entry => entry.Key.Value, entry => entry.CanonicalId, StringComparer.OrdinalIgnoreCase);
 
+    internal static readonly IReadOnlyList<SimulatedDamageModifier> Damage =
+    [
+        SimulatedPotions.MedicatedModifier
+    ];
+
     internal static readonly JobWorldTiming SpellTiming = new()
     {
         HasteStatusId = CircleOfPowerStatus,
@@ -17,10 +22,10 @@ public sealed class BlackMageJobWorld : IJobWorld
     };
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = BlackMageActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Intelligence;
     public JobWorldTiming Timing => SpellTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
-    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => [];
+    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;
     public IReadOnlyList<SimulatedRateModifier> RateModifiers => [];
     public IReadOnlyList<SimulatedPotencyScaling> PotencyScalings => [];
     public IReadOnlyList<SimulatedLinearPotencyScaling> LinearPotencyScalings => [];

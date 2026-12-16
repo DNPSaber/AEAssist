@@ -33,6 +33,11 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 - 发动率增益（`SimulatedRateModifier`）与增伤（`SimulatedDamageModifier`）对直伤在结算时刻生效，对 DoT 在施加/刷新时刻锁入 `StatusRuntime` 快照；伤害结算不扣减目标 HP。
 - 世界维护多口径账目：`TotalPotency`（原始威力）、`TotalWeightedPotency`（乘增伤倍率）、`TotalAdjustedPotency`（乘期望/判定暴直与 DoT 速度）、`TotalDamageDealt`（含信念）。
 
+### 近战身位与位移模拟（可选开启）
+
+- **身位威力结算**（`SimulatedCombatWorld.Positional.cs`）：`EnforcePositionals` 默认 `false`（保持既有无身位测试与木桩基准口径不变）；设为 `true` 后，对非全向（`IsOmnidirectional != true`）目标施放身位战技时按 `EvaluateSector`（FF14 90° 正/背与左右各 90° 侧扇区）及玩家真北状态（`1250`）判定，未命中时在 `DealDamage` 前按 `JobActionPositional.MissedPotencyPenalty`（覆盖全六近战）扣减威力，并统计 `PositionalAttempts` / `PositionalHits` / `PositionalMisses` / `PositionalTrueNorthSaves` / `TrueNorthCasts` / `TrueNorthWastedCasts` / `PositionalPenaltyPotency`。
+- **近战副本驱动器**（`test/AEAssist4.Simulation/Melee/`）：`MeleeEncounterDriver` 配合 `MeleeEncounterScenario`（内置 `MeleeEncounterPresets.BossChase`、`PositionalGauntlet`、`DisengageMovement`、`StationaryPlayerStress`、`ImperfectRaider(seed)`），默认按真实高难近战习惯紧贴背/侧 135° 交界角微步走位并尊重 500ms 滑步窗与真北/冲刺状态，支持通过 `MovementSeed` + `MovementImperfectionProfile`（`Ideal` / `SavageRaider` / `ProgRaider`）注入钟形分布的可复现走位噪声，同时支持追击跳跃/移动目标、机制锁身位、Boss 转向、圈内绕行（`ForcedOrbitWindow`）与周期短时远离，并输出 `MeleeEncounterReport`。身位预测已解耦至 ACR 命名事实 `melee.desired_positional` 与宿主 `MeleePositionalAdvisor`，模拟驱动器通过 `Step(stepMs, desiredPositional)` 显式接收期望身位，或借助 `AEAssist4.HostTestKit` 的 `MeleeEncounterBridge`（`StepWithFactSource` / `StepWithService` / `StepWithProvider`）桥接推演。
+
 ### 铺中间态
 
 `PutOnRecast(actionId, elapsedMs)` 与 `PutItemOnRecast(itemId, elapsedMs)`（`test/AEAssist4.Simulation/SimulatedCombatWorld.Setup.cs`）用于在 setup 阶段写入复唱已过去时间：

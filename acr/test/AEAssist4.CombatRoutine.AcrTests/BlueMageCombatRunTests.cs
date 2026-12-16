@@ -589,6 +589,150 @@ public sealed class BlueMageCombatRunTests
             Assert.NotEqual(unexpectedKey, decision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void SimulationHooksStackBristleTingleHarmonizeAndExposePotionAndAoeSpecs()
+    {
+        var pack = JobCatalog.For(JobId.BlueMage)!;
+        Assert.Equal(SimulatedPotions.Intelligence, pack.World.Potion);
+        Assert.Contains(SimulatedPotions.MedicatedModifier, pack.World.DamageModifiers);
+
+        var specs = pack.World.ActionsForLevel(80).ToDictionary(s => s.ActionId);
+        Assert.Equal(AEAssist4.Jobs.BlueMage.BlueMageJobFacts.EruptionRadius, specs[EruptionId].AoeRadiusYalms);
+        Assert.Equal(AEAssist4.Jobs.BlueMage.BlueMageJobFacts.EruptionRadius, specs[11426u].AoeRadiusYalms);
+        Assert.True(specs[11426u].AoeAppliesTargetStatuses);
+        Assert.True(specs[SurpanakhaId].AoeFromSelf);
+        Assert.Equal(AEAssist4.Jobs.BlueMage.BlueMageJobFacts.BreathOfMagicRadius, specs[BreathOfMagicId].AoeRadiusYalms);
+
+        Assert.True(specs.TryGetValue(11417u, out var mightyGuardSpec));
+        Assert.Contains(mightyGuardSpec.AppliedStatuses!, s => s.StatusId == AEAssist4.Jobs.BlueMage.BlueMageJobFacts.MightyGuardStatus);
+        Assert.Contains(specs[LucidId].AppliedStatuses!,
+            s => s.StatusId == AEAssist4.Jobs.BlueMage.BlueMageJobFacts.LucidStatus
+                 && s.DurationMs == AEAssist4.Jobs.BlueMage.BlueMageJobFacts.LucidDurationMs);
+        Assert.Contains(specs[7561u].AppliedStatuses!,
+            s => s.StatusId == AEAssist4.Jobs.BlueMage.BlueMageJobFacts.SwiftcastStatus
+                 && s.DurationMs == AEAssist4.Jobs.BlueMage.BlueMageJobFacts.SwiftcastDurationMs);
+
+        // 验证怒发冲冠/哔哩哔哩/口笛不再被 34576/34574/23285/11400/34563 的提前返回短路。
+        var marcatoWorld = CreateBlueMageWorld(80);
+        marcatoWorld.SetStatuses([
+            new StatusSnapshot(marcatoWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.BristleStatus, marcatoWorld.Player.ObjectId, 30_000, 1),
+            new StatusSnapshot(marcatoWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.WingedRedemptionStatus, marcatoWorld.Player.ObjectId, 10_000, 1),
+        ]);
+        Assert.True(marcatoWorld.TryUseAction(34574u,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        marcatoWorld.Advance(2_500);
+        Assert.Equal(660, marcatoWorld.TotalPotency, 1);
+
+        var matraWorld = CreateBlueMageWorld(80);
+        matraWorld.DeclareHitScalings([.. pack.World.HitScalings]);
+        matraWorld.SetStatuses([
+            new StatusSnapshot(matraWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.BristleStatus, matraWorld.Player.ObjectId, 30_000, 1),
+            new StatusSnapshot(matraWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.MimicryDpsStatus, matraWorld.Player.ObjectId, 600_000, 1),
+        ]);
+        Assert.True(matraWorld.TryUseAction(23285u,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        matraWorld.Advance(2_500);
+        Assert.Equal(1200, matraWorld.TotalPotency, 1);
+
+        var knifeWorld = CreateBlueMageWorld(80);
+        knifeWorld.SetStatuses([
+            new StatusSnapshot(knifeWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.TingleStatus, knifeWorld.Player.ObjectId, 15_000, 1),
+            new StatusSnapshot(knifeWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.HarmonizeStatus, knifeWorld.Player.ObjectId, 30_000, 1),
+            new StatusSnapshot(Enemy, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.StunStatus, knifeWorld.Player.ObjectId, 5_000, 1),
+        ]);
+        Assert.True(knifeWorld.TryUseAction(SharpenedKnifeId,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        knifeWorld.Advance(1_500);
+        Assert.Equal(990, knifeWorld.TotalPotency, 1);
+
+        var wingWorld = CreateBlueMageWorld(80);
+        wingWorld.SetStatuses([
+            new StatusSnapshot(wingWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.WingedReprobationStatus, wingWorld.Player.ObjectId, 600_000, 3),
+            new StatusSnapshot(wingWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.TingleStatus, wingWorld.Player.ObjectId, 15_000, 1),
+            new StatusSnapshot(wingWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.HarmonizeStatus, wingWorld.Player.ObjectId, 30_000, 1),
+        ]);
+        Assert.True(wingWorld.TryUseAction(34576u,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        wingWorld.Advance(1_500);
+        Assert.Equal(900, wingWorld.TotalPotency, 1);
+
+        var goblinWorld = CreateBlueMageWorld(80);
+        goblinWorld.SetStatuses([
+            new StatusSnapshot(goblinWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.MightyGuardStatus, goblinWorld.Player.ObjectId, 600_000, 1),
+            new StatusSnapshot(goblinWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.TingleStatus, goblinWorld.Player.ObjectId, 15_000, 1),
+            new StatusSnapshot(goblinWorld.Player.ObjectId, AEAssist4.Jobs.BlueMage.BlueMageJobFacts.HarmonizeStatus, goblinWorld.Player.ObjectId, 30_000, 1),
+        ]);
+        Assert.True(goblinWorld.TryUseAction(34563u,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        Assert.Equal(576, goblinWorld.TotalPotency, 1);
+    }
+
+    [Fact]
+    public void PotionSettingIsOptInAndConsumesIntelligencePotionInMoonFluteWithWeaveRoom()
+    {
+        var defaultWorld = CreateBlueMageWorld(80);
+        defaultWorld.Declare(SimulatedPotions.Intelligence);
+        defaultWorld.SetPotionItemId(SimulatedPotions.IntelligencePotionItemId);
+        var defaultRun = Run(defaultWorld, 20_000, potion: false);
+        Assert.DoesNotContain(defaultRun, static a => a.ActualId == SimulatedPotions.IntelligencePotionItemId);
+
+        var enabledWorld = CreateBlueMageWorld(80);
+        enabledWorld.Declare(SimulatedPotions.Intelligence);
+        enabledWorld.SetPotionItemId(SimulatedPotions.IntelligencePotionItemId);
+        var enabledRun = Run(enabledWorld, 20_000, potion: true);
+        Assert.Equal(1, enabledRun.Count(static a => a.ActualId == SimulatedPotions.IntelligencePotionItemId));
+        Assert.True(enabledWorld.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)enabledWorld.Player.ObjectId, out _));
+
+        // Direct weave-room check on loaded oGCD resolver: 600ms remaining blocks potion, 1200ms allows it.
+        var builtDir = BuiltPackageDirectory();
+        var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(builtDir, PackageAssembly));
+        var packageType = asm.GetTypes().Single(static t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
+        var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        var info = Assert.Single(package.GetRotations());
+        var frozen = package.CreateRotation(info.RotationId).Freeze();
+        var ogcdKey = frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key;
+        var ogcdHandler = frozen.ResolverHandlers[ogcdKey];
+
+        var sim = CreateBlueMageWorld(80);
+        sim.Declare(SimulatedPotions.Intelligence);
+        sim.SetPotionItemId(SimulatedPotions.IntelligencePotionItemId);
+        sim.SetEncounter(sim.Encounter with { InCombat = true, CombatElapsedMs = 5_000 });
+        sim.SetStatuses([new StatusSnapshot(sim.Player.ObjectId, WaxingNocturneStatus, sim.Player.ObjectId, 14_000, 1)]);
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult tightResult = ResolverResult.NoDecision;
+        ResolverResult openResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var openWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 1_200, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 0, SafetyMarginMs: 0,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true,
+                CanSubmitOgcd: true, SecondHalfOpen: false, ClosedForCycle: false);
+            var tightWindow = openWindow with { GcdRemainingMs = 600 };
+            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow }, potionCtx);
+            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+        }));
+
+        Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
+        Assert.Equal("potion", openResult.Intent.ActionKey.Value);
+    }
+
     private sealed class ReachabilitySpyFrame(CombatFrame inner, Func<ActionCatalogKey, ulong, bool?> reachability) : ICombatFrame
     {
         public CombatFrameHeader Header => inner.Header;
@@ -654,7 +798,8 @@ public sealed class BlueMageCombatRunTests
         bool heal = true,
         bool burstEnabled = true,
         bool aoeEnabled = true,
-        ICombatTimeline? timeline = null) =>
+        ICombatTimeline? timeline = null,
+        bool potion = false) =>
         InRotation(world, mitigate, heal, (host, combat, _) =>
         {
             combat.IsBurstEnabled = burstEnabled;
@@ -671,14 +816,15 @@ public sealed class BlueMageCombatRunTests
             Assert.Equal(0u, world.LastFailureActionId);
             Assert.DoesNotContain(combat.Snapshot.Attempts, attempt => attempt.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
             return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
-        }, timeline);
+        }, timeline, potion);
 
     private static T InRotation<T>(
         SimulatedCombatWorld world,
         bool mitigate,
         bool heal,
         Func<MockDalamudHost, ICombatRoutineService, IRotationCallbackHost, T> run,
-        ICombatTimeline? timeline = null)
+        ICombatTimeline? timeline = null,
+        bool potion = false)
     {
         var builtDir = BuiltPackageDirectory();
         using var directory = new TemporaryDirectory();
@@ -715,6 +861,7 @@ public sealed class BlueMageCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             if (!heal)
                 Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(potion)));
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);

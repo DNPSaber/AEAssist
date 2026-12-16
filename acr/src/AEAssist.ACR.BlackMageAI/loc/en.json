@@ -1,6 +1,7 @@
 {
   "ai.blm.section.opener": "Pull & Opener",
   "ai.blm.section.dungeon": "Dungeon & Duty",
+  "ai.blm.section.combat": "Combat & Burst",
   "ai.blm.overlay.controls_title": "AI Controls",
   "ai.blm.overlay.hotkeys_title": "Mitigation & Utility",
   "ai.blm.countdown_pull": "Precast Fire III on countdown",
@@ -12,6 +13,9 @@
   "ai.blm.dungeon_save_burst": "Save burst on dungeon trash",
   "ai.blm.dungeon_save_burst_hint": "Hold long-cooldown burst skills (Ley Lines, Manafont, Amplifier) when a dungeon trash pack is nearly dead.",
   "ai.blm.short.dungeon_save_burst": "Save Burst",
+  "ai.blm.potion": "Use Intelligence Potion in even-minute burst",
+  "ai.blm.short.potion": "Potion",
+  "ai.blm.potion_hint": "Automatically consume the configured Intelligence Potion during Ley Lines, Manafont, or 2-minute burst windows (gated by framework burst toggle).",
   "ai.blm.hotkey.addle": "Addle",
   "ai.blm.hotkey.manaward": "Manaward",
   "ai.blm.hotkey.surecast": "Surecast",

@@ -1,4 +1,3 @@
-using System.Numerics;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.RedMage.RedMageActions;
@@ -12,107 +11,51 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     private const long UrgentProcMs = 4_500;
     private const long EmboldenHoldWindowMs = 15_000;
 
-    private readonly AcrTimelineView _timeline = new();
-    private bool _inCombat;
-    private bool _autoCorps = true;
-    private bool _autoEngage = true;
-    private bool _autoDisplace;
-    private bool _reserveCorps;
-    private bool _reserveDisplace;
-    private bool _holdDisplacementWhileMoving = true;
-    private bool _autoHeal;
-    private int _healHpThreshold = (int)RedMageSettings.DefaultHealThreshold;
-    private bool _countdownPull;
-    private bool _firstBlade;
-    private bool _wasHardcasting;
-    private long _dualcastPendingUntilMs = long.MinValue;
-    private long _combatStartSampledAtMs = long.MinValue;
-    private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
-    private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
-
-    /// <summary>是否启用了 100 级自定义倒计时起手。</summary>
-    internal bool CustomOpener { get; set; } = true;
-    internal bool CountdownPull => _countdownPull;
-    internal bool FirstBlade => _firstBlade;
-    internal bool AutoCorps => _autoCorps;
-    internal bool AutoEngage => _autoEngage;
-    internal bool AutoDisplace => _autoDisplace;
-    internal bool ReserveCorps => _reserveCorps;
-    internal bool ReserveDisplace => _reserveDisplace;
-    internal bool HoldDisplacementWhileMoving => _holdDisplacementWhileMoving;
-
-    /// <summary>同步位移与突进能力技开关配置。</summary>
-    public void SetActions(
-        bool corps,
-        bool engage,
-        bool displace,
-        bool reserveCorps,
-        bool reserveDisplace,
-        bool holdDisplacementWhileMoving = true) =>
-        (_autoCorps, _autoEngage, _autoDisplace, _reserveCorps, _reserveDisplace, _holdDisplacementWhileMoving) =
-            (corps, engage, displace, reserveCorps, reserveDisplace, holdDisplacementWhileMoving);
-
-    /// <summary>更新自动治疗开关与血量阈值（百分比，已由滑块约束在 1–100）。</summary>
-    public void SetHeal(bool heal, double thresholdPercent)
+    private readonly struct AdviceEvalState(RedMagePolicy policy, ICallbackContext? context)
     {
-        _autoHeal = heal;
-        var valid = double.IsFinite(thresholdPercent) ? thresholdPercent : RedMageSettings.DefaultHealThreshold;
-        _healHpThreshold = (int)Math.Clamp(Math.Round(valid), 1, 100);
+        public readonly RedMagePolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
     }
 
-    /// <summary>重置跨帧运行态与单帧缓存。</summary>
+    private readonly struct ForecastEvalState(
+        RedMagePolicy policy,
+        ICallbackContext? context,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        int? coneHits)
+    {
+        public readonly RedMagePolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
+        public readonly EntitySnapshot? AimedAt = aimedAt;
+        public readonly int? CircleHits = circleHits;
+        public readonly int? ConeHits = coneHits;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator = EvaluateGcdAdvice;
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator = EvaluateOgcdAdvice;
+    private static readonly GcdForecastEvaluator<ForecastEvalState> ForecastEvaluator = EvaluateGcdForecast;
+
+    private readonly AcrTimelineView _timeline = new();
+    private readonly RedMageTracker _tracker = new();
+    private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
+    private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private GcdForecastMemo _gcdForecastMemo;
+
+    /// <summary>重置跨帧追踪态、时间轴视图与单帧缓存。</summary>
     public void Reset()
     {
         _timeline.Reset();
-        _inCombat = false;
-        _countdownPull = _firstBlade = _wasHardcasting = false;
-        _dualcastPendingUntilMs = long.MinValue;
-        _combatStartSampledAtMs = long.MinValue;
+        _tracker.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
+        _gcdForecastMemo.Reset();
     }
 
-    /// <summary>在每帧更新时观测连续咏唱结算、近战首剑起手、进战时间与时间轴。</summary>
-    public void Observe(ICombatFrame frame)
+    /// <summary>在每帧更新时刷新时间轴视图并推进跨帧状态追踪器。</summary>
+    public void Observe(ICombatFrame frame, ICallbackContext? context = null)
     {
         _timeline.Refresh(timelineSource);
-        var inCombat = frame.Encounter.InCombat == true;
-        if (!inCombat)
-        {
-            if (_inCombat)
-                _countdownPull = false;
-            if (frame.Encounter.CountdownRemainingMs > 0)
-                _countdownPull = CustomOpener;
-            _firstBlade = false;
-        }
-        else if (frame.Player.Combo is { RemainingMs: > 0, LastActionId: var last }
-            && (NormalizeBlade(last) == EnchantedRiposte.CanonicalId || last == Riposte.CanonicalId))
-        {
-            _firstBlade = true;
-        }
-
-        if (inCombat && !_inCombat)
-            _combatStartSampledAtMs = frame.Header.SampledAtMs;
-        else if (!inCombat)
-            _combatStartSampledAtMs = long.MinValue;
-        _inCombat = inCombat;
-
-        var dualcastActive = Remaining(frame, DualcastStatus) > 0;
-        if (dualcastActive)
-        {
-            _wasHardcasting = false;
-            _dualcastPendingUntilMs = long.MinValue;
-        }
-        else if (frame.Player.IsCasting == true && frame.Player.IsMoving != true && frame.Player.CastActionId is > 0)
-        {
-            _wasHardcasting = true;
-        }
-        else if (_wasHardcasting)
-        {
-            _wasHardcasting = false;
-            if (frame.Player.IsMoving != true && frame.Player.IsDead != true)
-                _dualcastPendingUntilMs = frame.Header.SampledAtMs + 350;
-        }
+        _tracker.Observe(frame, context);
     }
 
     /// <summary>评估当前帧 GCD 动作。</summary>
@@ -122,15 +65,17 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 GCD 动作并输出命中的稳定规则标识。</summary>
     internal ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? ruleId)
     {
-        if (TryHeal(frame, out var heal))
-        {
-            ruleId = "rdm.gcd.vercure";
-            return heal;
-        }
-
-        var result = TrySuggested(frame, ActionKind.Gcd, context, out var suggested, out ruleId)
+        var adviceState = new AdviceEvalState(this, context);
+        var result = AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                SpellRange,
+                in adviceState,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out ruleId)
             ? suggested
-            : PickGcd(frame, aimedAt: null, circleHits: null, coneHits: null, forecast: false, context: context, out ruleId);
+            : EvaluateGcd(frame, aimedAt: null, circleHits: null, coneHits: null, GcdEvalMode.Execute, context, out ruleId);
+
         if (result.Outcome == ResolverOutcome.NoDecision
             && frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true }
             && PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out var idleRuleId) is { Outcome: ResolverOutcome.Execute } idleOgcd
@@ -140,52 +85,8 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             result = ResolverResult.Execute(idleOgcd.Intent with { AllowIdleOgcd = true });
             ruleId = idleRuleId;
         }
+
         return result;
-    }
-
-    /// <summary>
-    /// 战斗中自身或可达队友血量低于阈值时，在非魔元/收尾连击且可站桩或持有瞬发时，对血量最低者施放赤治疗。
-    /// </summary>
-    private bool TryHeal(ICombatFrame frame, out ResolverResult result)
-    {
-        result = ResolverResult.NoDecision;
-        if (!_autoHeal || frame.Encounter.InCombat != true || !frame.ExecutionWindow.CanSubmitGcd
-            || !TryState(frame, out var level, out var gauge)
-            || level < VercureLevel || IsInCombo(in gauge, NormalizedCombo(frame)) || !Ready(frame, Vercure))
-            return false;
-
-        if (FrameQuery.CannotHardcast(frame)
-            && FrameQuery.Action(frame, Vercure.Key) is not { CastTimeMs: 0 }
-            && Remaining(frame, DualcastStatus) <= 0
-            && Remaining(frame, SwiftcastStatus) <= 0)
-            return false;
-
-        ulong targetId = 0;
-        var lowest = _healHpThreshold;
-        if (frame.Player is { IsDead: false, ObjectId: not 0 } player
-            && FrameQuery.HpPercent(player) is { } selfHp && selfHp < lowest)
-        {
-            lowest = selfHp;
-            targetId = player.ObjectId;
-        }
-
-        foreach (ref readonly var member in frame.Party.Span)
-        {
-            if (!PartyQuery.IsAllyReachable(frame, member, HealRange)
-                || FrameQuery.HpPercent(member) is not { } hp || hp >= lowest)
-                continue;
-            lowest = hp;
-            targetId = member.ObjectId;
-        }
-
-        if (targetId == 0)
-            return false;
-
-        var target = targetId == frame.Player.ObjectId
-            ? ActionTarget.Self
-            : ActionTarget.ForObjectId(targetId);
-        result = IntentBuild.Gcd(Vercure.Key, target);
-        return true;
     }
 
     /// <summary>评估当前帧 oGCD 动作。</summary>
@@ -193,10 +94,19 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         Ogcd(frame, context, out _);
 
     /// <summary>评估当前帧 oGCD 动作并输出命中的稳定规则标识。</summary>
-    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, out string? ruleId) =>
-        TrySuggested(frame, ActionKind.Ogcd, context, out var suggested, out ruleId)
+    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, out string? ruleId)
+    {
+        var adviceState = new AdviceEvalState(this, context);
+        return AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                SpellRange,
+                in adviceState,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out ruleId)
             ? suggested
             : PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out ruleId);
+    }
 
     /// <summary>在不可正常织入但允许空闲能力技时评估移动空闲 oGCD 动作。</summary>
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context = null) =>
@@ -205,42 +115,45 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>在不可正常织入但允许空闲能力技时评估移动空闲 oGCD 动作并输出规则标识。</summary>
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? ruleId)
     {
-        var result = PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out ruleId);
-        if (result.Outcome == ResolverOutcome.Execute && result.Intent.AllowIdleOgcd)
-            return result;
-
-        ruleId = null;
-        return ResolverResult.NoDecision;
+        var ogcdResult = PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out var ogcdRuleId);
+        return AcrResolverRouter.FilterIdleOgcd(in ogcdResult, ogcdRuleId, out ruleId);
     }
 
-    private bool TrySuggested(
+    /// <summary>经单帧多模态缓存查询或求值指定模态下的 GCD 预测结果。</summary>
+    internal ResolverResult ForecastGcd(
         ICombatFrame frame,
-        ActionKind kind,
+        GcdEvalMode mode,
+        EntitySnapshot? aimedAt = null,
+        int? circleHits = null,
+        int? coneHits = null,
+        ICallbackContext? context = null) =>
+        ForecastGcd(frame, mode, aimedAt, circleHits, coneHits, context, out _);
+
+    /// <summary>经单帧多模态缓存查询或求值指定模态下的 GCD 预测结果并输出规则标识。</summary>
+    internal ResolverResult ForecastGcd(
+        ICombatFrame frame,
+        GcdEvalMode mode,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        int? coneHits,
         ICallbackContext? context,
-        out ResolverResult result,
-        out string? ruleId)
+        out string? matchedRuleId)
     {
-        result = ResolverResult.NoDecision;
-        ruleId = null;
-        var advice = frame.AoeTargeting;
-        if (frame.AoeDisabled || !advice.IsValid
-            || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
-            || FrameQuery.Action(frame, advice.ActionKey) is not { TargetCompatibility: ActionTargetCompatibility.Hostile }
-            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate)
-            || !RedMageTargeting.CanAim(frame, candidate, advice.ActionKey))
-            return false;
-
-        var decision = kind == ActionKind.Gcd
-            ? PickGcd(frame, candidate, circleHits: null, coneHits: null, forecast: false, context: context, out ruleId)
-            : PickOgcd(frame, candidate, circleHits: null, context: context, out ruleId);
-        if (decision.Outcome != ResolverOutcome.Execute || decision.Intent.ActionKey != advice.ActionKey)
-        {
-            ruleId = null;
-            return false;
-        }
-
-        result = ResolverResult.Execute(decision.Intent with { Target = ActionTarget.ForObjectId(advice.ObjectId) });
-        return true;
+        var targetKey = aimedAt?.ObjectId ?? frame.CurrentTarget.ObjectId ?? 0UL;
+        var saveBurst = SettingQuery.ReadBoolOrDefault(context, RedMageSettings.DungeonSaveBurst, true);
+        var extraFlags = (aimedAt.HasValue ? 1UL : 0UL)
+            | (saveBurst ? 2UL : 0UL)
+            | ((ulong)(uint)((circleHits ?? -1) + 1) << 2)
+            | ((ulong)(uint)((coneHits ?? -1) + 1) << 18);
+        var state = new ForecastEvalState(this, context, aimedAt, circleHits, coneHits);
+        return _gcdForecastMemo.GetOrEvaluate(
+            frame,
+            targetKey,
+            mode,
+            extraFlags,
+            in state,
+            ForecastEvaluator,
+            out matchedRuleId);
     }
 
     /// <summary>路由 GCD 决策与目标前瞻评估至 <see cref="RedMageGcdRules.Evaluate"/>。</summary>
@@ -251,38 +164,49 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         int? coneHits = null,
         bool forecast = false,
         ICallbackContext? context = null) =>
-        PickGcd(frame, aimedAt, circleHits, coneHits, forecast, context, out _);
+        forecast
+            ? ForecastGcd(frame, GcdEvalMode.ForecastConstrained, aimedAt, circleHits, coneHits, context, out _)
+            : EvaluateGcd(frame, aimedAt, circleHits, coneHits, GcdEvalMode.Execute, context, out _);
 
-    internal ResolverResult PickGcd(
+    private ResolverResult EvaluateGcd(
         ICombatFrame frame,
         EntitySnapshot? aimedAt,
         int? circleHits,
         int? coneHits,
-        bool forecast,
+        GcdEvalMode mode,
         ICallbackContext? context,
         out string? matchedRuleId)
     {
-        if ((!forecast && !frame.ExecutionWindow.CanSubmitGcd)
-            || !TryState(frame, out var level, out var gauge)
-            || !TryAttackTarget(frame, aimedAt, out var target, out var native))
+        if ((mode == GcdEvalMode.Execute && !frame.ExecutionWindow.CanSubmitGcd)
+            || !TryState(frame, out var level, out var gauge))
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
+        var hasTarget = TryAttackTarget(frame, aimedAt, out var target, out var native);
+        if (!hasTarget && mode != GcdEvalMode.Execute)
+        {
+            matchedRuleId = null;
+            return ResolverResult.NoDecision;
+        }
+
+        var trackerSnapshot = _tracker.Snapshot;
         var ctx = new RedMageContext(
             frame,
             context,
             this,
             level,
             in gauge,
+            hasTarget,
             in target,
             native,
-            forecast,
+            mode,
             isOgcd: false,
             aimedAt,
             circleHits,
-            coneHits);
+            coneHits,
+            in trackerSnapshot);
         return RedMageGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -309,30 +233,66 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
+        var trackerSnapshot = _tracker.Snapshot;
         var ctx = new RedMageContext(
             frame,
             context,
             this,
             level,
             in gauge,
+            hasAttackTarget: true,
             in target,
             native,
-            forecast: false,
+            GcdEvalMode.Execute,
             isOgcd: true,
             aimedAt,
             circleHits,
-            coneHits: null);
+            coneHitsInput: null,
+            in trackerSnapshot);
         return RedMageOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
+
+    private static ResolverResult EvaluateGcdAdvice(
+        ICombatFrame frame,
+        in EntitySnapshot candidate,
+        in AdviceEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.EvaluateGcd(
+            frame,
+            candidate,
+            circleHits: null,
+            coneHits: null,
+            GcdEvalMode.Execute,
+            state.Context,
+            out matchedRuleId);
+
+    private static ResolverResult EvaluateOgcdAdvice(
+        ICombatFrame frame,
+        in EntitySnapshot candidate,
+        in AdviceEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.PickOgcd(frame, candidate, circleHits: null, state.Context, out matchedRuleId);
+
+    private static ResolverResult EvaluateGcdForecast(
+        ICombatFrame frame,
+        GcdEvalMode mode,
+        ulong extraFlags,
+        in ForecastEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.EvaluateGcd(
+            frame,
+            state.AimedAt,
+            state.CircleHits,
+            state.ConeHits,
+            mode,
+            state.Context,
+            out matchedRuleId);
 
     internal AcrTimelineView RefreshTimeline()
     {
         _timeline.Refresh(timelineSource);
         return _timeline;
     }
-
-    internal bool IsDualcastPending(ICombatFrame frame) =>
-        frame.Header.SampledAtMs < _dualcastPendingUntilMs;
 
     internal long GetRaidBuffRemainingMs(ICombatFrame frame, ulong targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
@@ -366,25 +326,8 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         return true;
     }
 
-    internal bool IsSustained(ICombatFrame frame, long elapsed) =>
-        elapsed >= 30_000 || (_combatStartSampledAtMs != long.MinValue
-            && frame.Header.SampledAtMs - _combatStartSampledAtMs >= 30_000);
-
-    internal bool IsRepeatBurst(ICombatFrame frame, byte level, long elapsed) => level >= ResolutionLevel
-        && (elapsed >= 60_000 || (_combatStartSampledAtMs != long.MinValue
-            && frame.Header.SampledAtMs - _combatStartSampledAtMs >= 60_000));
-
-    internal long TimelineNowMs(ICombatFrame frame)
-    {
-        if (frame.Encounter.InCombat != true)
-            return 0;
-        var localElapsed = _combatStartSampledAtMs != long.MinValue
-            ? Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs)
-            : 0;
-        if (frame.Encounter.CombatElapsedMs is { } elapsed)
-            return !_timeline.HasFacts && elapsed == 0 ? localElapsed : Math.Max(0, elapsed);
-        return localElapsed;
-    }
+    internal long TimelineNowMs(ICombatFrame frame, in RedMageTrackerSnapshot tracker) =>
+        tracker.TimelineNowMs(frame, _timeline.HasFacts);
 
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
     {
@@ -415,14 +358,24 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     internal static bool ReadBoolSetting(ICallbackContext? context, string key, bool fallback = true) =>
         SettingQuery.ReadBoolOrDefault(context, key, fallback);
 
-    /// <summary>读取有限浮点设置项；未配置或非法时返回默认值。</summary>
-    internal static double ReadFloatSetting(ICallbackContext? context, string key, double fallback) =>
-        context is not null
-        && context.TryGetSetting(key, out var value)
-        && value.Kind == SettingValueKind.FiniteDouble
-        && double.IsFinite(value.Number)
-            ? value.Number
-            : fallback;
+    /// <summary>读取自动赤治疗血量百分比阈值（兼容浮点滑块与整数设置，约束在 1–100）。</summary>
+    internal static int ReadHealThresholdPercent(ICallbackContext? context)
+    {
+        if (context is not null && context.TryGetSetting(RedMageSettings.HealThreshold, out var value))
+        {
+            if (value.Kind == SettingValueKind.FiniteDouble && double.IsFinite(value.Number))
+                return (int)Math.Clamp(Math.Round(value.Number), 1, 100);
+            if (value.Kind == SettingValueKind.Int64)
+            {
+                return Math.Clamp(
+                    SettingQuery.ReadIntOrDefault(context, RedMageSettings.HealThreshold, (int)RedMageSettings.DefaultHealThreshold),
+                    1,
+                    100);
+            }
+        }
+
+        return (int)RedMageSettings.DefaultHealThreshold;
+    }
 
     /// <summary>校验当前帧职业、等级与赤魔法师量谱是否可用。</summary>
     internal static bool TryState(ICombatFrame frame, out byte level, out RedMageGauge gauge)
@@ -478,40 +431,34 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         return TargetQuery.IsReachableOrUnknown(frame, Jolt.Key, target.ObjectId);
     }
 
-    internal static bool ShouldEnterMelee(
-        ICombatFrame frame,
-        byte level,
-        byte white,
-        byte black,
-        int swordplay,
-        long swordplayLeft,
-        bool manaficationRange,
-        bool dualcast,
-        long emboldenLeft,
-        long emboldenCd,
-        long raidBuffLeft,
-        bool doubleWindow,
-        bool fightEnding,
-        bool downtimeImminent,
-        bool inBurst,
-        bool holdDungeonBurst)
+    internal static bool ShouldEnterMelee(in RedMageContext ctx)
     {
-        var entryManaReq = MeleeEntryManaCost(level);
+        var entryManaReq = MeleeEntryManaCost(ctx.Level);
+        var swordplay = ctx.Swordplay;
+        var swordplayLeft = ctx.SwordplayLeftMs;
+        var white = ctx.WhiteMana;
+        var black = ctx.BlackMana;
+        var emboldenLeft = ctx.EmboldenLeftMs;
+        var emboldenCd = ctx.EmboldenCdMs;
+        var doubleWindow = ctx.GcdDoubleWindow;
+        var fightEnding = ctx.FightEnding;
+        var downtimeImminent = ctx.DowntimeImminent;
+
         var canAffordMelee = swordplay > 0 || swordplayLeft > 0 || (white >= entryManaReq && black >= entryManaReq);
         var holdForEmbolden = doubleWindow
             ? swordplay == 0 && emboldenCd <= 40_000
-                && emboldenCd > ThirdBladeWeaveLeadMs(frame)
+                && emboldenCd > ThirdBladeWeaveLeadMs(ctx.Frame)
                 && Math.Min(white, black) < 100
-            : !manaficationRange && !frame.BurstDisabled && !fightEnding && !downtimeImminent
-                && swordplay == 0 && emboldenLeft == 0 && raidBuffLeft == 0
+            : !ctx.ManaficationRange && !ctx.Frame.BurstDisabled && !fightEnding && !downtimeImminent
+                && swordplay == 0 && emboldenLeft == 0 && ctx.RaidBuffLeftMs == 0
                 && emboldenCd <= EmboldenHoldWindowMs
                 && Math.Min(white, black) < 82
                 && Math.Max(white, black) < 92;
         var urgentSwordplay = swordplay > 0 && swordplayLeft <= 8_000;
         return canAffordMelee
-            && !(holdDungeonBurst && swordplay == 0)
-            && (!dualcast || urgentSwordplay || fightEnding)
-            && (!holdForEmbolden || (!doubleWindow && inBurst) || swordplay > 0 || fightEnding || downtimeImminent);
+            && !(ctx.HoldDungeonBurst && swordplay == 0)
+            && (!ctx.Dualcast || urgentSwordplay || fightEnding)
+            && (!holdForEmbolden || (!doubleWindow && ctx.InBurst) || swordplay > 0 || fightEnding || downtimeImminent);
     }
 
     internal static int CircleHits(ICombatFrame frame, in EntitySnapshot target, int? circleHits) =>
@@ -549,12 +496,10 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         _ => RiposteManaCost
     };
 
-    internal static ActionCatalogEntry? PickFinisher(
-        ICombatFrame frame, byte level, byte white, byte black, long verfireLeft, long verstoneLeft,
-        ulong? native, bool forecast)
+    internal static ActionCatalogEntry? PickFinisher(in RedMageContext ctx)
     {
-        var canFlare = level >= VerflareLevel && Ready(frame, Verflare, native, forecast);
-        var canHoly = level >= VerholyLevel && Ready(frame, Verholy, native, forecast);
+        var canFlare = ctx.Level >= VerflareLevel && ctx.CanUse(Verflare);
+        var canHoly = ctx.Level >= VerholyLevel && ctx.CanUse(Verholy);
         if (!canFlare && !canHoly)
             return null;
         if (canHoly && !canFlare)
@@ -563,21 +508,21 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             return Verflare;
 
         const int finisherManaGain = 11;
-        if (verstoneLeft == 0 && verfireLeft > 0 && white + finisherManaGain - black < ManaImbalanceThreshold)
+        var white = ctx.WhiteMana;
+        var black = ctx.BlackMana;
+        if (ctx.VerstoneLeftMs == 0 && ctx.VerfireLeftMs > 0 && white + finisherManaGain - black < ManaImbalanceThreshold)
             return Verholy;
-        if (verfireLeft == 0 && verstoneLeft > 0 && black + finisherManaGain - white < ManaImbalanceThreshold)
+        if (ctx.VerfireLeftMs == 0 && ctx.VerstoneLeftMs > 0 && black + finisherManaGain - white < ManaImbalanceThreshold)
             return Verflare;
         return white <= black ? Verholy : Verflare;
     }
 
-    internal static ActionCatalogEntry? PickDualcastSpell(
-        ICombatFrame frame, byte level, byte white, byte black, long verfireLeft, long verstoneLeft,
-        ulong? native, bool forecast)
+    internal static ActionCatalogEntry? PickDualcastSpell(in RedMageContext ctx)
     {
-        var thunder = level >= VerthunderIIILevel ? VerthunderIII : Verthunder;
-        var aero = level >= VeraeroIIILevel ? VeraeroIII : Veraero;
-        var canThunder = level >= VerthunderLevel && Ready(frame, thunder, native, forecast);
-        var canAero = level >= VeraeroLevel && Ready(frame, aero, native, forecast);
+        var thunder = ctx.Level >= VerthunderIIILevel ? VerthunderIII : Verthunder;
+        var aero = ctx.Level >= VeraeroIIILevel ? VeraeroIII : Veraero;
+        var canThunder = ctx.Level >= VerthunderLevel && ctx.CanUse(thunder);
+        var canAero = ctx.Level >= VeraeroLevel && ctx.CanUse(aero);
 
         if (canThunder && !canAero)
             return thunder;
@@ -586,44 +531,48 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         if (canThunder && canAero)
         {
             const int manaGain = 6;
-            if (verfireLeft > 0 && verstoneLeft == 0 && white + manaGain - black < ManaImbalanceThreshold
+            var white = ctx.WhiteMana;
+            var black = ctx.BlackMana;
+            if (ctx.VerfireLeftMs > 0 && ctx.VerstoneLeftMs == 0 && white + manaGain - black < ManaImbalanceThreshold
                 && (white + manaGain <= ManaCap || white == black))
                 return aero;
-            if (verstoneLeft > 0 && verfireLeft == 0 && black + manaGain - white < ManaImbalanceThreshold
+            if (ctx.VerstoneLeftMs > 0 && ctx.VerfireLeftMs == 0 && black + manaGain - white < ManaImbalanceThreshold
                 && (black + manaGain <= ManaCap || white == black))
                 return thunder;
             return black < white ? thunder : aero;
         }
 
-        return PickJolt(frame, level, native, forecast);
+        return PickJolt(in ctx);
     }
 
-    internal static ActionCatalogEntry? PickAoeStarter(
-        ICombatFrame frame, byte level, byte white, byte black, ulong? native, bool forecast)
+    internal static ActionCatalogEntry? PickAoeStarter(in RedMageContext ctx)
     {
-        var canThunderII = level >= VerthunderIILevel && Ready(frame, VerthunderII, native, forecast);
-        var canAeroII = level >= VeraeroIILevel && Ready(frame, VeraeroII, native, forecast);
+        var canThunderII = ctx.Level >= VerthunderIILevel && ctx.CanUse(VerthunderII);
+        var canAeroII = ctx.Level >= VeraeroIILevel && ctx.CanUse(VeraeroII);
         if (canThunderII && canAeroII)
-            return black <= white ? VerthunderII : VeraeroII;
+            return ctx.BlackMana <= ctx.WhiteMana ? VerthunderII : VeraeroII;
         if (canAeroII)
             return VeraeroII;
         if (canThunderII)
             return VerthunderII;
-        if (level >= ImpactLevel && Ready(frame, Impact, native, forecast))
+        if (ctx.Level >= ImpactLevel && ctx.CanUse(Impact))
             return Impact;
-        if (level >= ScatterLevel && Ready(frame, Scatter, native, forecast))
+        if (ctx.Level >= ScatterLevel && ctx.CanUse(Scatter))
             return Scatter;
-        return PickJolt(frame, level, native, forecast);
+        return PickJolt(in ctx);
     }
 
-    internal static ActionCatalogEntry? PickSingleProc(
-        ICombatFrame frame, byte level, byte white, byte black, long verfireLeft, long verstoneLeft,
-        ulong? native, bool forecast)
+    internal static ActionCatalogEntry? PickSingleProc(in RedMageContext ctx)
     {
-        var canFire = level >= VerfireLevel && verfireLeft > 0 && Ready(frame, Verfire, native, forecast);
-        var canStone = level >= VerstoneLevel && verstoneLeft > 0 && Ready(frame, Verstone, native, forecast);
+        var verfireLeft = ctx.VerfireLeftMs;
+        var verstoneLeft = ctx.VerstoneLeftMs;
+        var canFire = ctx.Level >= VerfireLevel && verfireLeft > 0 && ctx.CanUse(Verfire);
+        var canStone = ctx.Level >= VerstoneLevel && verstoneLeft > 0 && ctx.CanUse(Verstone);
         if (!canFire && !canStone)
             return null;
+
+        var white = ctx.WhiteMana;
+        var black = ctx.BlackMana;
         if (canFire && canStone)
         {
             if (verfireLeft <= UrgentProcMs && verstoneLeft > UrgentProcMs)
@@ -640,13 +589,13 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         return null;
     }
 
-    internal static ActionCatalogEntry? PickJolt(ICombatFrame frame, byte level, ulong? native, bool forecast)
+    internal static ActionCatalogEntry? PickJolt(in RedMageContext ctx)
     {
-        if (level >= JoltIIILevel && Ready(frame, JoltIII, native, forecast))
+        if (ctx.Level >= JoltIIILevel && ctx.CanUse(JoltIII))
             return JoltIII;
-        if (level >= JoltIILevel && Ready(frame, JoltII, native, forecast))
+        if (ctx.Level >= JoltIILevel && ctx.CanUse(JoltII))
             return JoltII;
-        if (level >= JoltLevel && Ready(frame, Jolt, native, forecast))
+        if (ctx.Level >= JoltLevel && ctx.CanUse(Jolt))
             return Jolt;
         return null;
     }

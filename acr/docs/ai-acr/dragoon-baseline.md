@@ -27,7 +27,7 @@
   - 注册带 `CommandSpec` 的标准化命名命令：`mit.party.feint`（牵制）、`util.true_north`（真北）、`util.anti_kb`（亲疏自行）。
 - **面板控件、预设与调试面板（`DragoonSettings` / `DragoonDebugPanel`）**：
   - `countdown-pull`（默认启用）：倒计时最后 0.5 秒内自动对首领或训练假人使用 `精准刺` / `贯穿尖` 开怪。无倒计时且双方均未进战时，仅选中目标不会开怪。
-  - `potion`（默认关闭）：双数分钟 `战斗连祷` 爆发窗口内使用宿主配置的力量爆发药。
+  - `potion`（默认关闭）：双数分钟 `战斗连祷` 爆发窗口内使用宿主配置的力量爆发药，排在 `猛枪` / `战斗连祷` 之后以免延后团辅头，受 `OpenerWaitingPowerSurge` / `StardiverSingleWeaveBusy` 保护，并经 `BurstPotionGuard` 校验 800ms 织入窗、2s 防重交与 >15s 战斗/停手余量。
   - `dungeon-save-burst`（默认启用）：四人本残血道中保留 `战斗连祷`、`龙炎冲`、`猛枪`、`武神枪`、`樱花 DoT`、非溢出 `天龙点睛` 与双充能 `龙剑` 留待后续战斗。
   - `hold-jump-moving`（私有开关，默认启用）：角色移动时暂缓非临期 `高跳/跳跃`、`龙炎冲` 与 `坠星冲`，防止机制跑位期间误位移或高动画锁僵直。
   - 双预设隔离：`preset.high_end`（关闭道中留爆发、启用移动防跳锁）与 `preset.dungeon`（开启道中留爆发与移动防跳锁、关闭爆发药）；浮层热键窗格保持 `牵制` / `真北` / `亲疏自行` 三键精简布局。

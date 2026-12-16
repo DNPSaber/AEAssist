@@ -9,13 +9,10 @@ namespace AEAssist.ACR.SageAI;
 /// <summary>贤者主调度策略：先裁决治疗与驱散，再把余下 GCD 与插槽交给输出策略，并零分配同步时间轴视图。</summary>
 internal sealed class SagePolicy
 {
-    private const long NeverMs = long.MinValue;
     private readonly ICombatTimeline? _timelineSource;
     private readonly AcrTimelineView _timeline = new();
     private readonly HealerPartySnapshot _party = new(HealRange);
-    private long _lastObservedSampledAtMs = NeverMs;
-    private long _combatStartSampledAtMs = NeverMs;
-    private string? _lastSubRuleId;
+    private readonly SageTracker _tracker = new();
 
     public SagePolicy(ICombatTimeline? timelineSource = null)
     {
@@ -28,30 +25,15 @@ internal sealed class SagePolicy
         _party.Invalidate();
         _timeline.Reset();
         _timeline.Refresh(_timelineSource);
-        _lastObservedSampledAtMs = NeverMs;
-        _combatStartSampledAtMs = NeverMs;
-        _lastSubRuleId = null;
+        _tracker.Reset();
     }
-
-    internal void SetSubRuleId(string? ruleId) => _lastSubRuleId = ruleId;
 
     public void ObserveFrame(ICombatFrame frame)
     {
-        var sampledAtMs = frame.Header.SampledAtMs;
-        if (_lastObservedSampledAtMs == sampledAtMs)
+        if (!_tracker.Observe(frame))
             return;
 
-        _lastObservedSampledAtMs = sampledAtMs;
         _timeline.Refresh(_timelineSource);
-        if (frame.Encounter.InCombat == true)
-        {
-            if (_combatStartSampledAtMs == NeverMs)
-                _combatStartSampledAtMs = sampledAtMs;
-        }
-        else
-        {
-            _combatStartSampledAtMs = NeverMs;
-        }
     }
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)
@@ -68,27 +50,23 @@ internal sealed class SagePolicy
         var autoKardia = SettingQuery.ReadBoolOrDefault(context, SageSettings.AutoKardia, true);
         var esuna = SettingQuery.ReadBoolOrDefault(context, SageSettings.Esuna, true);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, SageSettings.DungeonSaveBurst, true);
+        var potion = SettingQuery.ReadBoolOrDefault(context, SageSettings.Potion, false);
         var gauge = frame.JobGauge?.Sage;
-        var timelineNowMs = GetTimelineNowMs(frame);
 
         var ctx = new SageContext(
-            this,
             frame,
             level,
             _party,
             gauge,
             _timeline,
-            timelineNowMs,
+            _tracker.Snapshot,
             heal,
             autoKardia,
             esuna,
-            dungeonSaveBurst);
+            dungeonSaveBurst,
+            potion);
 
-        _lastSubRuleId = null;
-        var result = SageGcdRules.Evaluate(in ctx, out var matchedRuleId);
-        ruleId = _lastSubRuleId ?? matchedRuleId;
-        _lastSubRuleId = null;
-        return result;
+        return SageGcdRules.Evaluate(in ctx, out ruleId);
     }
 
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext context, out string? ruleId)
@@ -104,40 +82,23 @@ internal sealed class SagePolicy
         var heal = SettingQuery.ReadBoolOrDefault(context, SageSettings.Heal, true);
         var autoKardia = SettingQuery.ReadBoolOrDefault(context, SageSettings.AutoKardia, true);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, SageSettings.DungeonSaveBurst, true);
+        var potion = SettingQuery.ReadBoolOrDefault(context, SageSettings.Potion, false);
         var gauge = frame.JobGauge?.Sage;
-        var timelineNowMs = GetTimelineNowMs(frame);
 
         var ctx = new SageContext(
-            this,
             frame,
             level,
             _party,
             gauge,
             _timeline,
-            timelineNowMs,
+            _tracker.Snapshot,
             heal,
             autoKardia,
             esuna: false,
-            dungeonSaveBurst);
+            dungeonSaveBurst,
+            potion);
 
-        _lastSubRuleId = null;
-        var result = SageOgcdRules.Evaluate(in ctx, out var matchedRuleId);
-        ruleId = _lastSubRuleId ?? matchedRuleId;
-        _lastSubRuleId = null;
-        return result;
-    }
-
-    private long GetTimelineNowMs(ICombatFrame frame)
-    {
-        if (frame.Encounter.InCombat != true)
-            return 0;
-
-        if (frame.Encounter.CombatElapsedMs is { } elapsed)
-            return Math.Max(0, elapsed);
-
-        return _combatStartSampledAtMs == NeverMs
-            ? 0
-            : Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs);
+        return SageOgcdRules.Evaluate(in ctx, out ruleId);
     }
 
     internal static bool IsEukrasiaActive(ICombatFrame frame, SageGauge? gauge) =>

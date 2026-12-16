@@ -9,6 +9,8 @@ using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using MemApiActionKind = AEAssist4.Framework.MemApi.NativeActionKind;
+using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -170,6 +172,101 @@ public sealed partial class PictomancerCombatRunTests
         Assert.Equal(17ul, Assert.Single(attempts, a => a.ActualId == 34681).TargetObjectId);
     }
 
+    [Fact]
+    public void WorldSimulationCoversPotionSmudgeSwiftcastLucidRainbowAndDeclaredStatuses()
+    {
+        var pack = JobCatalog.For(JobId.Pictomancer)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.Intelligence.ActionId, potion.ActionId);
+        Assert.Contains(pack.World.DamageModifiers, m => m == SimulatedPotions.MedicatedModifier);
+        Assert.Contains(PictomancerActions.Catalog.Entries, e => e.CanonicalId == PictomancerActions.Smudge.CanonicalId);
+        Assert.DoesNotContain(pack.World.ActionsForLevel(19), a => a.ActionId == PictomancerActions.Smudge.CanonicalId);
+        Assert.Contains(pack.World.ActionsForLevel(20), a => a.ActionId == PictomancerActions.Smudge.CanonicalId);
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Pictomancer, Level = 100, Role = JobRole.MagicDps });
+        world.SetSpellSpeed(850);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        world.DeclareRange(pack.World.ActionsForLevel(100));
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        world.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+
+        var selfEntity = new SimEntity(new(world.Player.ObjectId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f,
+            0, false, false, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null), "Player");
+        var enemyEntity = new SimEntity(new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f,
+            0, false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true), "Dummy");
+        world.SetEntities([selfEntity, enemyEntity]);
+        world.SetCurrentTarget(Dummy);
+        world.SetGauge(new(JobGaugeKind.Pictomancer, 1, null)
+        {
+            Pictomancer = new(50, 0, PictomancerCanvasFlags.Weapon | PictomancerCanvasFlags.Landscape, PictomancerCreatureFlags.None)
+        });
+
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var enemy = ResolvedActionTarget.ForObjectId(Dummy);
+
+        // 1. Smudge (34684) applies status 3684 for 5_000ms.
+        Assert.True(world.TryUseAction(PictomancerActions.Smudge.CanonicalId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(SimulatedCombatWorld.StatusLandDelayMs);
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.SmudgeStatus, (uint)world.Player.ObjectId, out var smudgeRemaining));
+        Assert.InRange(smudgeRemaining, 4_500, 5_000);
+
+        // 2. Swiftcast (7561) -> Swift (167); Rainbow Drip consumes RainbowReady before Swift, or consumes Swift when alone.
+        world.Advance(400);
+        Assert.True(world.TryUseAction(PictomancerActions.Swiftcast.CanonicalId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(SimulatedCombatWorld.StatusLandDelayMs);
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Swift, (uint)world.Player.ObjectId, out _));
+        Assert.Equal(0L, world.GetCastTimeMs(PictomancerActions.Rainbow.CanonicalId));
+
+        world.Advance(400);
+        world.SetStatuses([
+            new(world.Player.ObjectId, PictomancerJobFacts.RainbowReady, world.Player.ObjectId, 20_000, 1),
+            new(world.Player.ObjectId, PictomancerJobFacts.Swift, world.Player.ObjectId, 9_000, 1)
+        ]);
+        Assert.True(world.TryUseAction(PictomancerActions.Rainbow.CanonicalId, MemApiActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.False(world.TryGetStatus(PictomancerJobFacts.RainbowReady, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Swift, (uint)world.Player.ObjectId, out _));
+
+        world.Advance(2_600);
+        Assert.Equal(0L, world.GetCastTimeMs(PictomancerActions.Rainbow.CanonicalId));
+        Assert.True(world.TryUseAction(PictomancerActions.Rainbow.CanonicalId, MemApiActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.False(world.TryGetStatus(PictomancerJobFacts.Swift, (uint)world.Player.ObjectId, out _));
+
+        // 3. HammerMuse, Palette, StarryMuse, Lucid, and Potion declare statuses in ActionTable.
+        world.Advance(6_200);
+        Assert.True(world.TryUseAction(PictomancerActions.HammerMuse.CanonicalId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryUseAction(PictomancerActions.StarryMuse.CanonicalId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryUseAction(PictomancerActions.Palette.CanonicalId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(SimulatedCombatWorld.StatusLandDelayMs);
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Hammer, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Starry, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Hyperphantasia, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Inspiration, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.PrismReady, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Subtractive, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.Monochrome, (uint)world.Player.ObjectId, out _));
+
+        // 4. Lucid Dreaming ticks MP via MpPerTick = 550 (3850 total over 21s) after spending MP.
+        world.Advance(400);
+        Assert.True(world.TryUseAction(PictomancerActions.Comet.CanonicalId, MemApiActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        var mpBeforeLucid = world.Player.CurrentMp;
+        Assert.True(mpBeforeLucid < 10_000);
+        world.Advance(700);
+        Assert.True(world.TryUseAction(PictomancerActions.Lucid.CanonicalId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(3_500);
+        Assert.True(world.TryGetStatus(PictomancerJobFacts.LucidStatus, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.Player.CurrentMp > mpBeforeLucid);
+
+        // 5. Intelligence Potion applies Medicated (49).
+        Assert.True(world.TryUseAction(potion.ActionId, MemApiActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(1_600);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medRemaining));
+        Assert.InRange(medRemaining, 28_000, 30_000);
+    }
+
     private static void AssertNotAction(ResolverResult decision, string unexpectedKey)
     {
         if (decision.Outcome == ResolverOutcome.Execute)
@@ -279,7 +376,7 @@ public sealed partial class PictomancerCombatRunTests
         bool disableAoe = false, bool dutyTargeting = false, Action<SimulatedCombatWorld>? prepare = null,
         Action<SimulatedCombatWorld>? inspect = null,
         Action<IRotationCallbackHost, long>? inspectRotation = null, bool startsOutOfCombat = false,
-        TimelineSchedule? timeline = null, bool enableProactiveAttack = false)
+        TimelineSchedule? timeline = null, bool enableProactiveAttack = false, Action<IRotationUiSession>? configure = null)
     {
         var world = new SimulatedCombatWorld();
         world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Pictomancer, Level = 100, Role = JobRole.MagicDps });
@@ -293,6 +390,11 @@ public sealed partial class PictomancerCombatRunTests
         });
         var jobWorld = JobCatalog.For(JobId.Pictomancer)!.World;
         world.DeclareRange(jobWorld.ActionsForLevel(level));
+        if (jobWorld.Potion is { } potion)
+        {
+            world.Declare(potion);
+            world.SetPotionItemId(potion.ActionId);
+        }
         world.DeclareDamageModifiers(jobWorld.DamageModifiers.ToArray());
         if (enemyCount > 0)
         {
@@ -347,6 +449,12 @@ public sealed partial class PictomancerCombatRunTests
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
+            if (configure is not null)
+            {
+                var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+                configure(ui);
+                ui.PublishFrame();
+            }
             combat.IsEnabled = true;
             combat.IsAoeEnabled = !disableAoe;
             combat.IsBurstEnabled = !dutyTargeting;

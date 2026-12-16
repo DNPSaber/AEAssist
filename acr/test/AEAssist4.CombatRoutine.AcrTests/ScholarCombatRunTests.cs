@@ -419,6 +419,64 @@ public sealed class ScholarCombatRunTests
         }
     }
 
+    [Fact]
+    public void SimulationModelReflectsSpellSpeedSacredSoilSeraphismDissolveUnionAndMindPotion()
+    {
+        var pack = JobCatalog.For(JobId.Scholar)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.MindPotionItemId, potion.ActionId);
+        Assert.Contains(SimulatedPotions.MedicatedModifier, pack.World.DamageModifiers);
+
+        var specs = pack.World.ActionsForLevel(100);
+        Assert.True(specs.Single(s => s.ActionId == AEAssist4.Jobs.Scholar.ScholarJobFacts.BroilIVId).UsesSpellSpeed);
+        Assert.True(specs.Single(s => s.ActionId == AEAssist4.Jobs.Scholar.ScholarJobFacts.ResurrectionId).UsesSpellSpeed);
+
+        var ally = Ally(FirstAlly, 2, 100, 4);
+        var world = World(100, ally);
+        world.SetEncounter(world.Encounter with { InCombat = true });
+        world.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 50, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        world.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+
+        var self = Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var allyTarget = Framework.MemApi.ResolvedActionTarget.ForObjectId(ally.ObjectId);
+
+        Assert.True(world.TryUseAction(188u, Framework.MemApi.NativeActionKind.Action,
+            Framework.MemApi.ResolvedActionTarget.ForLocation(Vector3.Zero)).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Scholar.ScholarJobFacts.SacredSoilCasterStatus, (uint)world.Player.ObjectId, out var soilMs));
+        Assert.InRange(soilMs, 14_000, 15_000);
+
+        Assert.True(world.TryUseAction(7437u, Framework.MemApi.NativeActionKind.Action, allyTarget).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Scholar.ScholarJobFacts.FeyUnionCasterStatus, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Scholar.ScholarJobFacts.DissolveUnionId, Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        Assert.False(world.TryGetStatus(AEAssist4.Jobs.Scholar.ScholarJobFacts.FeyUnionCasterStatus, (uint)world.Player.ObjectId, out _));
+
+        world.Advance(700);
+        Assert.True(world.TryUseAction(37014u, Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Scholar.ScholarJobFacts.SeraphismStatus, (uint)world.Player.ObjectId, out _));
+
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Scholar.ScholarJobFacts.ManifestationId, Framework.MemApi.NativeActionKind.Action, allyTarget).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Scholar.ScholarJobFacts.GalvanizeStatus, (uint)ally.ObjectId, out var manifestShieldMs));
+        Assert.InRange(manifestShieldMs, 29_000, 30_000);
+
+        world.Advance(2_600);
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Scholar.ScholarJobFacts.AccessionId, Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Scholar.ScholarJobFacts.GalvanizeStatus, (uint)world.Player.ObjectId, out var accessionShieldMs));
+        Assert.InRange(accessionShieldMs, 29_000, 30_000);
+
+        world.Advance(700);
+        Assert.True(world.TryUseAction(potion.ActionId, Framework.MemApi.NativeActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medicatedMs));
+        Assert.InRange(medicatedMs, 29_000, 30_000);
+    }
+
     private static ScholarGauge Gauge(SimulatedCombatWorld world)
     {
         Assert.True(world.TryReadGauge(out var payload));
@@ -673,6 +731,7 @@ public sealed class ScholarCombatRunTests
             Assert.True(ui.ContractSettings["esuna"].Bool);
             Assert.True(ui.ContractSettings["auto_fairy"].Bool);
             Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
+            Assert.False(ui.ContractSettings["potion"].Bool);
             return true;
         });
 
@@ -718,6 +777,185 @@ public sealed class ScholarCombatRunTests
         var ogcdResult = frozen.ResolverHandlers["Ogcd:scholar-ogcd"](frame, emptyContext);
         Assert.Equal(ResolverOutcome.Execute, gcdResult.Outcome);
         Assert.Equal(ResolverOutcome.Execute, ogcdResult.Outcome);
+    }
+
+    [Fact]
+    public void SacredSoilCasterStatus1944SuppressesRedundantHotAndSacredSoil()
+    {
+        PartyMemberSnapshot[] hotAllies =
+        [
+            Ally(FirstAlly, 2, 75, 4),
+            Ally(FirstAlly + 1, 3, 75, 5),
+            Ally(FirstAlly + 2, 4, 75, 6)
+        ];
+        var hotWorld = World(100, hotAllies);
+        hotWorld.SetEncounter(hotWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        hotWorld.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        hotWorld.SetStatuses([new StatusSnapshot(hotWorld.Player.ObjectId, AEAssist4.Jobs.Scholar.ScholarJobFacts.SacredSoilCasterStatus,
+            hotWorld.Player.ObjectId, 12_000, 1)]);
+
+        var hotRun = Run(hotWorld, 3_000, mitigate: true, heal: true);
+        Assert.DoesNotContain(hotRun, a => a.ActualId == 188u);
+        Assert.DoesNotContain(hotRun, a => a.ActualId == 16543u);
+
+        PartyMemberSnapshot[] gcdAllies =
+        [
+            Ally(FirstAlly, 2, 60, 4),
+            Ally(FirstAlly + 1, 3, 60, 5),
+            Ally(FirstAlly + 2, 4, 60, 6)
+        ];
+        var gcdWorld = World(100, gcdAllies);
+        gcdWorld.SetEncounter(gcdWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        gcdWorld.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        gcdWorld.SetStatuses([new StatusSnapshot(gcdWorld.Player.ObjectId, AEAssist4.Jobs.Scholar.ScholarJobFacts.SacredSoilCasterStatus,
+            gcdWorld.Player.ObjectId, 12_000, 1)]);
+
+        var gcdRun = Run(gcdWorld, 3_000, mitigate: false, heal: true);
+        Assert.DoesNotContain(gcdRun, a => a.ActualId is 186u or 37013u);
+
+        var timeline = new TimelineSchedule(
+            30_000,
+            [],
+            [],
+            [],
+            [],
+            [
+                new TimelineEncounterEvent("rw-1", 1_000, 9002, "Raidwide", 3_000, 5_000,
+                    TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High)
+            ]);
+        var threatWorld = World(100, hotAllies);
+        threatWorld.SetEncounter(threatWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        threatWorld.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        threatWorld.SetStatuses([new StatusSnapshot(threatWorld.Player.ObjectId, AEAssist4.Jobs.Scholar.ScholarJobFacts.SacredSoilCasterStatus,
+            threatWorld.Player.ObjectId, 12_000, 1)]);
+
+        var threatRun = Run(threatWorld, 3_000, mitigate: true, heal: true, timeline: new StaticCombatTimeline(timeline));
+        Assert.DoesNotContain(threatRun, a => a.ActualId == 188u);
+
+        InRotation(World(100, hotAllies), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var states = rotation.ActionCatalog.Entries.Select(e => default(ActionStateSnapshot) with
+            {
+                ActionKey = e.Key,
+                Availability = Availability.Available,
+                CanonicalId = e.CanonicalId,
+                ResolvedId = e.CanonicalId,
+                IsUnlocked = true,
+                IsUsable = true,
+                IsOffCooldown = true,
+                IsResourceSufficient = true
+            }).ToArray();
+            var frame = default(CombatFrame) with
+            {
+                Header = new(500, 1, 1),
+                AutoMitigationEnabled = true,
+                Player = new PlayerSnapshot(1, JobId.Scholar, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                    false, false, null, null, false, true, Enemy) { HitboxRadiusYalms = 0.5f },
+                Statuses = new[] { new StatusSnapshot(1, AEAssist4.Jobs.Scholar.ScholarJobFacts.SacredSoilCasterStatus, 1, 12_000, 1) },
+                JobGauge = new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } },
+                ActionStates = states
+            };
+            var mit = rotation.ResolveMitigation(frame, new MitigationRequest(0, 0, 3_500), combat.Snapshot.Epoch);
+            Assert.Null(mit);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void OptInPotionFiresInTwoMinuteChainWindowAndRespectsWeaveRoom()
+    {
+        var pack = JobCatalog.For(JobId.Scholar)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+
+        var defaultWorld = World();
+        defaultWorld.SetEncounter(defaultWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        defaultWorld.Declare(potion);
+        defaultWorld.SetPotionItemId(potion.ActionId);
+        defaultWorld.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+        var defaultRun = Run(defaultWorld, 8_000);
+        Assert.DoesNotContain(defaultRun, a => a.ActualId == potion.ActionId);
+
+        var enabledWorld = World();
+        enabledWorld.SetEncounter(enabledWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        enabledWorld.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        enabledWorld.Declare(potion);
+        enabledWorld.SetPotionItemId(potion.ActionId);
+        enabledWorld.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+
+        var enabledRun = InRotation(enabledWorld, mitigate: false, heal: true, (host, combat, _) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            host.MockFramework.TriggerFrame();
+
+            combat.IsBurstEnabled = true;
+            combat.IsAoeEnabled = true;
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 8_000; elapsed += 100)
+            {
+                enabledWorld.Advance(100);
+                enabledWorld.SetEncounter(enabledWorld.Encounter with { CombatElapsedMs = enabledWorld.CombatElapsedMs });
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Equal(0u, enabledWorld.LastFailureActionId);
+            return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
+        });
+
+        Assert.Contains(enabledRun, a => a.ActualId == potion.ActionId);
+        Assert.True(enabledWorld.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)enabledWorld.Player.ObjectId, out _));
+
+        InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var states = rotation.ActionCatalog.Entries.Select(entry => default(ActionStateSnapshot) with
+            {
+                ActionKey = entry.Key,
+                Availability = Availability.Available,
+                CanonicalId = entry.CanonicalId,
+                ResolvedId = entry.CanonicalId,
+                IsUnlocked = true,
+                IsOffCooldown = true,
+                IsUsable = true,
+                IsResourceSufficient = true,
+                NativeAcceptedTargetObjectId = entry.TargetCompatibility == ActionTargetCompatibility.Hostile ? Enemy : null
+            }).ToArray();
+
+            var baseFrame = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Encounter = new EncounterSnapshot(true, 1_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                Player = new PlayerSnapshot(1, JobId.Scholar, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                    false, false, null, null, false, true, Enemy) { HitboxRadiusYalms = 0.5f },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 3, dummy: true).Snapshot },
+                JobGauge = new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } },
+                ActionStates = states
+            };
+
+            var tightWindow = baseFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var tightResult = rotation.Resolve(tightWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
+
+            var openWindow = baseFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
+            Assert.Equal("potion", openResult.Intent.ActionKey.Value);
+            return true;
+        });
     }
 
     private static SimulatedCombatWorld World(byte level = 100, params PartyMemberSnapshot[] allies)

@@ -43,13 +43,14 @@ public static class BlackMageActions
     public static readonly ActionCatalogEntry HighThunderII = Spell("high-thunder-ii", 36987, area: true);
     public static readonly ActionCatalogEntry Retrace = Ability("retrace", 36988, self: true);
     public static readonly ActionCatalogEntry FlareStar = Spell("flare-star", 36989, area: true);
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, ActionTargetCompatibility.Self, false);
 
     public static readonly ActionCatalog Catalog = new([
         Blizzard, Fire, Transpose, Thunder, Addle, BlizzardII, LucidDreaming, Scathe, FireII, Swiftcast,
         ThunderII, Manaward, Manafont, FireIII, BlizzardIII, UmbralSoul, Freeze, Surecast, ThunderIII,
         AetherialManipulation, Flare, LeyLines, BlizzardIV, FireIV, BetweenTheLines, ThunderIV, Triplecast,
         Foul, Despair, Xenoglossy, HighFireII, HighBlizzardII, Amplifier, Paradox, HighThunder, HighThunderII,
-        Retrace, FlareStar
+        Retrace, FlareStar, Potion
     ]);
 
     private static ActionCatalogEntry Spell(string key, uint id, bool self = false, bool area = false) =>

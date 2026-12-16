@@ -243,8 +243,7 @@ public static class EvalAcrCommand
             if (jobDefinition.World.Potion is { } potion)
             {
                 world.Declare(potion);
-                if (profile.JobId == JobId.Bard)
-                    world.SetPotionItemId(44169);
+                world.SetPotionItemId(potion.ActionId);
             }
 
             if (profile.JobId == JobId.Pictomancer)

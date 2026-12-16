@@ -7,32 +7,62 @@ using static AEAssist4.Jobs.DarkKnight.DarkKnightJobFacts;
 
 namespace AEAssist.ACR.DarkKnightAI;
 
-/// <summary>暗黑骑士 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>暗黑骑士 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class DarkKnightOgcdRules
 {
     private const uint MpPoolReserve = 3_000;
 
-    private static readonly PriorityRule<DarkKnightOgcdContext>[] Rules =
+    internal static readonly PriorityRule<DarkKnightOgcdContext>[] DefenseAndEnmityRules =
     [
         new("drk.ogcd.defense-personal", OgcdDefensePersonal),
         new("drk.ogcd.defense-ally", OgcdDefenseAlly),
         new("drk.ogcd.trash-mitigation", OgcdTrashMitigation),
         new("drk.ogcd.enmity", OgcdEnmity),
-        new("drk.ogcd.darkside-urgent", OgcdDarksideUrgent),
+    ];
+
+    internal static readonly PriorityRule<DarkKnightOgcdContext>[] BurstWindowRules =
+    [
         new("drk.ogcd.living-shadow", OgcdLivingShadow),
         new("drk.ogcd.potion", OgcdPotion),
         new("drk.ogcd.blood-weapon", OgcdBloodWeapon),
-        new("drk.ogcd.darkside-mp-cap", OgcdDarksideMpCap),
+    ];
+
+    internal static readonly PriorityRule<DarkKnightOgcdContext>[] OffensiveOgcdRules =
+    [
         new("drk.ogcd.shadowbringer", OgcdShadowbringer),
         new("drk.ogcd.salt-and-darkness", OgcdSaltAndDarkness),
         new("drk.ogcd.salted-earth", OgcdSaltedEarth),
         new("drk.ogcd.carve-abyssal", OgcdCarveAbyssal),
-        new("drk.ogcd.darkside-burst", OgcdDarksideBurst),
     ];
 
-    /// <summary>按优先级链评估暗黑骑士 oGCD 动作，并返回命中规则 ID。</summary>
+    internal static readonly PriorityPhase<DarkKnightOgcdContext>[] Phases =
+    [
+        PriorityPhase<DarkKnightOgcdContext>.Table(null, DefenseAndEnmityRules),
+        PriorityPhase<DarkKnightOgcdContext>.Rule("drk.ogcd.darkside-urgent", OgcdDarksideUrgent, CanEvaluateUrgentDarkside),
+        PriorityPhase<DarkKnightOgcdContext>.Table(CanEvaluateBurstOgcd, BurstWindowRules),
+        PriorityPhase<DarkKnightOgcdContext>.Rule("drk.ogcd.darkside-mp-cap", OgcdDarksideMpCap, CanEvaluateDarksideMpCap),
+        PriorityPhase<DarkKnightOgcdContext>.Table(CanEvaluateOffensiveOgcd, OffensiveOgcdRules),
+        PriorityPhase<DarkKnightOgcdContext>.Rule("drk.ogcd.darkside-burst", OgcdDarksideBurst, CanEvaluateDarksideBurst),
+    ];
+
+    /// <summary>按分层优先级阶段评估暗黑骑士 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in DarkKnightOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<DarkKnightOgcdContext>(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateUrgentDarkside(in DarkKnightOgcdContext ctx) =>
+        ctx.DarksideMs <= DarksideRefreshThresholdMs || (ctx.DowntimeSoon && ctx.DarksideMs <= 35_000);
+
+    private static bool CanEvaluateBurstOgcd(in DarkKnightOgcdContext ctx) =>
+        !ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside;
+
+    private static bool CanEvaluateDarksideMpCap(in DarkKnightOgcdContext ctx) =>
+        ctx.HasDarkArts || ctx.NearMpCap;
+
+    private static bool CanEvaluateOffensiveOgcd(in DarkKnightOgcdContext ctx) =>
+        ctx.HasUptime && !ctx.NeedInitialDarkside;
+
+    private static bool CanEvaluateDarksideBurst(in DarkKnightOgcdContext ctx) =>
+        ctx.HasDarkArts || ctx.Mp >= DarkArtsMpCost;
 
     private static ResolverResult OgcdDefensePersonal(in DarkKnightOgcdContext ctx) =>
         DarkKnightDefense.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
@@ -67,12 +97,11 @@ internal static class DarkKnightOgcdRules
 
     private static ResolverResult OgcdPotion(in DarkKnightOgcdContext ctx)
     {
-        if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside
+        if (ctx.HasUptime && !ctx.NeedInitialDarkside
             && ctx.Melee && (ctx.InOwnBurst || ctx.Raid.RemainingMs > 0)
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
             && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
             && SettingQuery.ReadBoolOrDefault(ctx.Context, DarkKnightSettings.Potion, false)
-            && FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
         }

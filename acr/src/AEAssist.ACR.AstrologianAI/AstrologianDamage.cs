@@ -28,60 +28,99 @@ internal static class AstrologianDamage
     private const int DungeonDyingDotHpPercent = 25;
     private const int GravityMinTargets = 3;
 
-    private static readonly PriorityRule<GcdContext>[] GcdRules =
+    private static readonly PriorityRule<GcdContext>[] DotGcdRules =
     [
-        new("ast.gcd.dot-primary", static (in ctx) =>
+        new("ast.gcd.dot-primary", static (in GcdContext ctx) =>
             ctx.ShouldRefreshPrimaryDot
                 ? IntentBuild.Gcd(Dot.Key, ctx.PrimaryTarget)
                 : ResolverResult.NoDecision),
-        new("ast.gcd.dot-secondary", static (in ctx) =>
-            ctx.SecondaryDotTargetId != 0
-                ? IntentBuild.Gcd(Dot.Key, ActionTarget.ForObjectId(ctx.SecondaryDotTargetId))
+        new("ast.gcd.dot-secondary", static (in GcdContext ctx) =>
+            ctx.SecondaryDotTargetId is var secondaryId and not 0
+                ? IntentBuild.Gcd(Dot.Key, ActionTarget.ForObjectId(secondaryId))
                 : ResolverResult.NoDecision),
-        new("ast.gcd.gravity", static (in ctx) =>
+    ];
+
+    private static readonly PriorityRule<GcdContext>[] MainGcdRules =
+    [
+        new("ast.gcd.gravity", static (in GcdContext ctx) =>
             ctx.CanGravity ? IntentBuild.Gcd(Gravity.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
-        new("ast.gcd.filler", static (in ctx) =>
+        new("ast.gcd.filler", static (in GcdContext ctx) =>
             ctx.CanCastFiller ? IntentBuild.Gcd(Filler.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
-        new("ast.gcd.dot-movement", static (in ctx) =>
-            ctx.ShouldRefreshMovementDot
-                ? IntentBuild.Gcd(Dot.Key, ctx.PrimaryTarget)
-                : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityPhase<GcdContext>[] GcdPhases =
+    [
+        PriorityPhase<GcdContext>.Table(
+            guard: static (in GcdContext ctx) => !ctx.HoldDungeonDot,
+            DotGcdRules),
+        PriorityPhase<GcdContext>.Table(
+            guard: null,
+            MainGcdRules),
+        PriorityPhase<GcdContext>.Rule(
+            "ast.gcd.dot-movement",
+            static (in GcdContext ctx) =>
+                ctx.ShouldRefreshMovementDot
+                    ? IntentBuild.Gcd(Dot.Key, ctx.PrimaryTarget)
+                    : ResolverResult.NoDecision,
+            guard: static (in GcdContext ctx) => !ctx.HoldDungeonDot && ctx.CannotHardcast),
     ];
 
     private static readonly PriorityRule<OgcdContext>[] OgcdRules =
     [
-        new("ast.ogcd.divination", static (in ctx) =>
+        new("ast.ogcd.potion", static (in OgcdContext ctx) =>
+            ctx.ShouldPotion
+                ? IntentBuild.Potion(Potion.Key)
+                : ResolverResult.NoDecision),
+        new("ast.ogcd.divination", static (in OgcdContext ctx) =>
             ctx.ShouldDivination
                 ? IntentBuild.Ogcd(Divination.Key, target: ActionTarget.Self)
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.lightspeed", static (in ctx) =>
+        new("ast.ogcd.lightspeed", static (in OgcdContext ctx) =>
             ctx.ShouldLightspeed
                 ? IntentBuild.Ogcd(Lightspeed.Key, target: ActionTarget.Self)
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.oracle", static (in ctx) =>
+        new("ast.ogcd.oracle", static (in OgcdContext ctx) =>
             ctx.ShouldOracle
                 ? IntentBuild.Ogcd(Oracle.Key, target: ctx.PrimaryTarget)
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.play-offensive-card", static (in ctx) =>
+        new("ast.ogcd.play-offensive-card", static (in OgcdContext ctx) =>
             ctx.ShouldPlayOffensiveCard
                 ? IntentBuild.Ogcd(PlayI.Key, target: ctx.OffensiveCardTarget)
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.lord-of-crowns", static (in ctx) =>
+        new("ast.ogcd.lord-of-crowns", static (in OgcdContext ctx) =>
             ctx.ShouldLordOfCrowns
                 ? IntentBuild.Ogcd(MinorArcana.Key, target: ActionTarget.Self)
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.stellar-detonation", static (in ctx) =>
+        new("ast.ogcd.stellar-detonation", static (in OgcdContext ctx) =>
             ctx.DetonateStarResult is { } detonate
                 ? detonate
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.draw", static (in ctx) =>
+        new("ast.ogcd.draw", static (in OgcdContext ctx) =>
             ctx.ShouldDraw
                 ? IntentBuild.Ogcd(AstralDraw.Key, target: ActionTarget.Self)
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.earthly-star", static (in ctx) =>
+        new("ast.ogcd.earthly-star", static (in OgcdContext ctx) =>
             ctx.StarLocation is { } starPos
                 ? IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(starPos))
                 : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityPhase<OgcdContext>[] OgcdPhases =
+    [
+        PriorityPhase<OgcdContext>.Rule(
+            "ast.ogcd.draw",
+            static (in OgcdContext ctx) =>
+                ctx.ShouldDraw
+                    ? IntentBuild.Ogcd(AstralDraw.Key, target: ActionTarget.Self)
+                    : ResolverResult.NoDecision,
+            guard: static (in OgcdContext ctx) => !ctx.HasTarget),
+        PriorityPhase<OgcdContext>.Rule(
+            "ast.ogcd.earthly-star-preplace",
+            static (in OgcdContext ctx) => ctx.PreplaceStarResult ?? ResolverResult.NoDecision,
+            guard: static (in OgcdContext ctx) => ctx.HasTarget && ctx.Star.Linked && !ctx.HoldDungeonBurst),
+        PriorityPhase<OgcdContext>.Table(
+            guard: static (in OgcdContext ctx) => ctx.HasTarget,
+            OgcdRules),
     ];
 
     public static ResolverResult Gcd(
@@ -98,54 +137,16 @@ internal static class AstrologianDamage
             return ResolverResult.NoDecision;
         }
 
-        var pack = DungeonTrashQuery.Measure(frame, in target);
-        var saveDungeonTrash = saveDungeonBurst && pack.IsDungeonTrash;
-        var holdDungeonDot = saveDungeonBurst && pack.IsDyingPack();
-
-        var filler = AstrologianActionTable.Resolve(Filler, level);
-        var gravity = CanCastOnTarget(frame, Gravity, nativeTarget) ? AstrologianActionTable.Resolve(Gravity, level) : null;
-        var gravityHits = gravity is { } area ? CountHits(frame, target.PositionYalms, area.AoeRadiusYalms) : 0;
-        var gravityPotency = gravity?.Potency * gravityHits ?? 0f;
-        var canGravity = !frame.AoeDisabled
-            && gravityHits >= GravityMinTargets
-            && gravityPotency >= (filler?.Potency ?? 0f);
-
-        var dot = AstrologianActionTable.Resolve(Dot, level);
-        var dotStatusId = dot?.AppliedStatuses is { Count: > 0 } statuses ? statuses[0].StatusId : 0u;
-        var dotRemaining = dotStatusId != 0
-            ? FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, dotStatusId) ?? 0
-            : 0;
-
-        var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.NextDowntimeInMs(timelineNowMs);
-        var maintainPrimaryDot = !holdDungeonDot
-            && (target.IsBoss == true || target.IsDummy == true || !canGravity)
-            && dot.HasValue
-            && ShouldApplyDot(in target, dotRemaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, saveDungeonTrash);
-        var shouldRefreshPrimaryDot = maintainPrimaryDot
-            && dotRemaining <= DotRefreshMs
-            && CanCastOnTarget(frame, Dot, nativeTarget);
-
-        ulong secondaryDotId = 0;
-        if (!holdDungeonDot && !shouldRefreshPrimaryDot && !canGravity && dotStatusId != 0 && CanCast(frame, Dot))
-            secondaryDotId = FindSecondaryDotTarget(frame, target.ObjectId, dotStatusId, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, saveDungeonTrash);
-
-        var canCastFiller = CanCastOnTarget(frame, Filler, nativeTarget);
-        var shouldRefreshMovementDot = FrameQuery.CannotHardcast(frame)
-            && !canCastFiller
-            && maintainPrimaryDot
-            && dotRemaining <= DotMovementRefreshMs
-            && CanCastOnTarget(frame, Dot, nativeTarget);
-
         var ctx = new GcdContext(
-            ActionTarget.ForObjectId(target.ObjectId),
-            shouldRefreshPrimaryDot,
-            secondaryDotId,
-            canGravity,
-            canCastFiller,
-            shouldRefreshMovementDot);
+            frame,
+            level,
+            timeline,
+            timelineNowMs,
+            saveDungeonBurst,
+            target,
+            nativeTarget);
 
-        return PriorityChain.Evaluate(GcdRules, in ctx, out ruleId);
+        return PriorityChain.EvaluatePhases(GcdPhases, in ctx, out ruleId);
     }
 
     public static ResolverResult Ogcd(
@@ -155,143 +156,23 @@ internal static class AstrologianDamage
         AcrTimelineView timeline,
         long timelineNowMs,
         bool saveDungeonBurst,
+        bool usePotion,
         out string? ruleId)
     {
-        var gauge = frame.JobGauge?.Astrologian;
-        var drawState = FrameQuery.Action(frame, AstralDraw.Key);
-        var drawReady = Ready(frame, AstralDraw);
-        var drawCd = drawReady ? 0L : (drawState?.CooldownRemainingMs ?? long.MaxValue);
-        var lordReady = IsLordOfCrownsReady(frame, gauge);
-
-        // 仅当手头没有进攻性牌（Play I）和红王冠（或已被禁 AoE）时再抽卡，防止覆盖未打出的进攻收益。
-        var hasUnspentOffensiveCard = Ready(frame, PlayI) || (lordReady && !frame.AoeDisabled);
-        var shouldDraw = drawReady && !hasUnspentOffensiveCard;
-
-        if (!AttackTarget(frame, out var target, out var nativeTarget))
-        {
-            if (shouldDraw)
-            {
-                ruleId = "ast.ogcd.draw";
-                return IntentBuild.Ogcd(AstralDraw.Key, target: ActionTarget.Self);
-            }
-
-            ruleId = null;
-            return ResolverResult.NoDecision;
-        }
-
-        var pack = DungeonTrashQuery.Measure(frame, in target);
-        var holdDungeonBurst = saveDungeonBurst && pack.IsDyingPack();
-
-        var self = frame.Player.ObjectId;
-        var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.NextDowntimeInMs(timelineNowMs);
-        var inTimelineBurst = timeline.HasBurstWindows && timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-
-        var divinationState = FrameQuery.Action(frame, Divination.Key);
-        var divinationReady = Ready(frame, Divination);
-        var divinationCd = divinationReady ? 0L : (divinationState?.CooldownRemainingMs ?? long.MaxValue);
-        var divinationActive = HasStatus(frame, self, DivinationStatus);
-        var hasPartySupport = RaidBuffQuery.ActiveRemainingMs(frame, target.ObjectId, excludePlayerSource: true) > 0;
-        var openerReady = target is not ({ IsBoss: true } or { IsDummy: true })
-            || frame.Encounter.CombatElapsedMs is not (>= 0 and < OpenerDivinationMs);
-
-        if (star.Linked && !holdDungeonBurst)
-        {
-            var openerDelay = openerReady ? 0 : OpenerDivinationMs - (frame.Encounter.CombatElapsedMs ?? 0);
-            if (AstrologianStar.Preplace(frame, timeline, timelineNowMs, Math.Max(divinationCd, openerDelay)) is { } placement)
-            {
-                ruleId = "ast.ogcd.earthly-star-preplace";
-                return placement;
-            }
-        }
-
-        var shouldDivination = !frame.BurstDisabled
-            && !holdDungeonBurst
-            && !divinationActive
-            && divinationReady
-            && timeline.IsBurstAllowed(timelineNowMs)
-            && fightRemainingMs > 5_000
-            && nextDowntimeInMs > 5_000
-            && openerReady;
-
-        var lightspeedState = FrameQuery.Action(frame, Lightspeed.Key);
-        var hasLightspeed = HasStatus(frame, self, LightspeedStatus);
-        var shouldLightspeed = Ready(frame, Lightspeed)
-            && !holdDungeonBurst
-            && !hasLightspeed
-            && fightRemainingMs > 4_000
-            && ((!frame.BurstDisabled
-                    && (divinationActive || (divinationReady && timeline.IsBurstAllowed(timelineNowMs) && frame.Encounter.CombatElapsedMs is not (>= 0 and < 2_000))))
-                || (frame.Player.IsMoving == true && !HasStatus(frame, self, SwiftcastStatus))
-                || (lightspeedState is { CurrentCharges: >= 2 })
-                || (lightspeedState is { CurrentCharges: >= 1, NextChargeRemainingMs: <= 5_000 }));
-
-        var shouldOracle = level >= OracleLevel
-            && !frame.AoeDisabled
-            && Ready(frame, Oracle)
-            && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, Oracle.Key), nativeTarget);
-
-        var nextBurstInMs = EstimateNextBurstInMs(frame, timeline, timelineNowMs, divinationCd, inTimelineBurst);
-
-        var divinationPending = !frame.BurstDisabled && !divinationActive && divinationReady && timeline.IsBurstAllowed(timelineNowMs) && fightRemainingMs > 5_000 && nextDowntimeInMs > 5_000;
-        var holdBurstCard = ShouldHoldBurstCard(
-            frame,
-            divinationCd < long.MaxValue && (gauge is { Card1: AstrologianCard.Balance } or { CrownCard: AstrologianCard.Lord }),
-            divinationActive,
-            divinationPending,
-            hasPartySupport,
-            nextBurstInMs,
-            drawCd,
-            fightRemainingMs,
-            nextDowntimeInMs);
-
-        var shouldPlayOffensiveCard = Ready(frame, PlayI) && !holdBurstCard;
-        var offensiveCardTarget = shouldPlayOffensiveCard
-            ? SelectPlayITarget(frame, gauge)
-            : ActionTarget.Self;
-
-        var shouldLordOfCrowns = lordReady && !holdBurstCard;
-
-        ResolverResult? detonateResult = null;
-        if (!star.Linked && !frame.AoeDisabled && star.GiantRemainingMs is > 0 and { } remaining
-            && ShouldDetonateEarthlyStar(
-                remaining,
-                frame,
-                timeline,
-                timelineNowMs,
-                divinationActive,
-                hasPartySupport,
-                nextBurstInMs,
-                fightRemainingMs,
-                nextDowntimeInMs))
-        {
-            detonateResult = star.TryDetonate(frame);
-        }
-
-        Vector3? starLocation = null;
-        if (!holdDungeonBurst
-            && !star.Linked && !frame.AoeDisabled
-            && AstrologianStar.CanPlace(frame)
-            && fightRemainingMs >= 4_000
-            && nextDowntimeInMs >= 4_000
-            && ShouldPlaceEarthlyStarForDamage(frame, timeline, timelineNowMs, fightRemainingMs))
-        {
-            starLocation = AstrologianStar.TargetPosition(frame, star.WaitOnTrash);
-        }
-
+        var hasTarget = AttackTarget(frame, out var target, out var nativeTarget);
         var ctx = new OgcdContext(
-            ActionTarget.ForObjectId(target.ObjectId),
-            shouldDivination,
-            shouldLightspeed,
-            shouldOracle,
-            shouldPlayOffensiveCard,
-            offensiveCardTarget,
-            shouldLordOfCrowns,
-            shouldDraw,
-            detonateResult,
-            starLocation);
+            frame,
+            star,
+            level,
+            timeline,
+            timelineNowMs,
+            saveDungeonBurst,
+            usePotion,
+            hasTarget,
+            target,
+            nativeTarget);
 
-        return PriorityChain.Evaluate(OgcdRules, in ctx, out ruleId);
+        return PriorityChain.EvaluatePhases(OgcdPhases, in ctx, out ruleId);
     }
 
     private static bool ShouldHoldBurstCard(
@@ -512,65 +393,342 @@ internal static class AstrologianDamage
 
     private readonly ref struct GcdContext
     {
-        public readonly ActionTarget PrimaryTarget;
-        public readonly bool ShouldRefreshPrimaryDot;
-        public readonly ulong SecondaryDotTargetId;
-        public readonly bool CanGravity;
-        public readonly bool CanCastFiller;
-        public readonly bool ShouldRefreshMovementDot;
-
         public GcdContext(
-            ActionTarget primaryTarget,
-            bool shouldRefreshPrimaryDot,
-            ulong secondaryDotTargetId,
-            bool canGravity,
-            bool canCastFiller,
-            bool shouldRefreshMovementDot)
+            ICombatFrame frame,
+            byte level,
+            AcrTimelineView timeline,
+            long timelineNowMs,
+            bool saveDungeonBurst,
+            EntitySnapshot target,
+            ulong? nativeTarget)
         {
-            PrimaryTarget = primaryTarget;
-            ShouldRefreshPrimaryDot = shouldRefreshPrimaryDot;
-            SecondaryDotTargetId = secondaryDotTargetId;
-            CanGravity = canGravity;
-            CanCastFiller = canCastFiller;
-            ShouldRefreshMovementDot = shouldRefreshMovementDot;
+            Frame = frame;
+            Level = level;
+            Timeline = timeline;
+            TimelineNowMs = timelineNowMs;
+            SaveDungeonBurst = saveDungeonBurst;
+            Target = target;
+            NativeTarget = nativeTarget;
         }
+
+        public ICombatFrame Frame { get; }
+        public byte Level { get; }
+        public AcrTimelineView Timeline { get; }
+        public long TimelineNowMs { get; }
+        public bool SaveDungeonBurst { get; }
+        public EntitySnapshot Target { get; }
+        public ulong? NativeTarget { get; }
+
+        public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
+        private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+        private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+
+        private DungeonPackMetrics Pack
+        {
+            get
+            {
+                var target = Target;
+                return DungeonTrashQuery.Measure(Frame, in target);
+            }
+        }
+
+        private bool SaveDungeonTrash => SaveDungeonBurst && Pack.IsDungeonTrash;
+        public bool HoldDungeonDot => SaveDungeonBurst && Pack.IsDyingPack();
+
+        public bool CanGravity
+        {
+            get
+            {
+                if (Frame.AoeDisabled || !CanCastOnTarget(Frame, Gravity, NativeTarget))
+                    return false;
+
+                var gravity = AstrologianActionTable.Resolve(Gravity, Level);
+                if (gravity is not { } area)
+                    return false;
+
+                var hits = CountHits(Frame, Target.PositionYalms, area.AoeRadiusYalms);
+                if (hits < GravityMinTargets)
+                    return false;
+
+                var filler = AstrologianActionTable.Resolve(Filler, Level);
+                return area.Potency * hits >= (filler?.Potency ?? 0f);
+            }
+        }
+
+        private SimulatedActionSpec? DotSpec => AstrologianActionTable.Resolve(Dot, Level);
+        private uint DotStatusId => DotSpec?.AppliedStatuses is { Count: > 0 } statuses ? statuses[0].StatusId : 0u;
+        private long DotRemainingMs => DotStatusId is var id and not 0
+            ? FrameQuery.OwnedStatusRemaining(Frame, Target.ObjectId, id) ?? 0
+            : 0;
+
+        private bool MaintainPrimaryDot
+        {
+            get
+            {
+                if (HoldDungeonDot || !DotSpec.HasValue)
+                    return false;
+                if (Target.IsBoss != true && Target.IsDummy != true && CanGravity)
+                    return false;
+
+                var target = Target;
+                return ShouldApplyDot(in target, DotRemainingMs, Timeline, TimelineNowMs, FightRemainingMs, NextDowntimeInMs, SaveDungeonTrash);
+            }
+        }
+
+        public bool ShouldRefreshPrimaryDot =>
+            MaintainPrimaryDot
+            && DotRemainingMs <= DotRefreshMs
+            && CanCastOnTarget(Frame, Dot, NativeTarget);
+
+        public ulong SecondaryDotTargetId
+        {
+            get
+            {
+                if (HoldDungeonDot || CanGravity)
+                    return 0;
+
+                var dotStatusId = DotStatusId;
+                if (dotStatusId == 0 || !CanCast(Frame, Dot))
+                    return 0;
+
+                return FindSecondaryDotTarget(
+                    Frame,
+                    Target.ObjectId,
+                    dotStatusId,
+                    Timeline,
+                    TimelineNowMs,
+                    FightRemainingMs,
+                    NextDowntimeInMs,
+                    SaveDungeonTrash);
+            }
+        }
+
+        public bool CanCastFiller => CanCastOnTarget(Frame, Filler, NativeTarget);
+
+        public bool ShouldRefreshMovementDot =>
+            CannotHardcast
+            && !CanCastFiller
+            && MaintainPrimaryDot
+            && DotRemainingMs <= DotMovementRefreshMs
+            && CanCastOnTarget(Frame, Dot, NativeTarget);
     }
 
     private readonly ref struct OgcdContext
     {
-        public readonly ActionTarget PrimaryTarget;
-        public readonly bool ShouldDivination;
-        public readonly bool ShouldLightspeed;
-        public readonly bool ShouldOracle;
-        public readonly bool ShouldPlayOffensiveCard;
-        public readonly ActionTarget OffensiveCardTarget;
-        public readonly bool ShouldLordOfCrowns;
-        public readonly bool ShouldDraw;
-        public readonly ResolverResult? DetonateStarResult;
-        public readonly Vector3? StarLocation;
-
         public OgcdContext(
-            ActionTarget primaryTarget,
-            bool shouldDivination,
-            bool shouldLightspeed,
-            bool shouldOracle,
-            bool shouldPlayOffensiveCard,
-            ActionTarget offensiveCardTarget,
-            bool shouldLordOfCrowns,
-            bool shouldDraw,
-            ResolverResult? detonateStarResult,
-            Vector3? starLocation)
+            ICombatFrame frame,
+            AstrologianStar star,
+            byte level,
+            AcrTimelineView timeline,
+            long timelineNowMs,
+            bool saveDungeonBurst,
+            bool usePotion,
+            bool hasTarget,
+            EntitySnapshot target,
+            ulong? nativeTarget)
         {
-            PrimaryTarget = primaryTarget;
-            ShouldDivination = shouldDivination;
-            ShouldLightspeed = shouldLightspeed;
-            ShouldOracle = shouldOracle;
-            ShouldPlayOffensiveCard = shouldPlayOffensiveCard;
-            OffensiveCardTarget = offensiveCardTarget;
-            ShouldLordOfCrowns = shouldLordOfCrowns;
-            ShouldDraw = shouldDraw;
-            DetonateStarResult = detonateStarResult;
-            StarLocation = starLocation;
+            Frame = frame;
+            Star = star;
+            Level = level;
+            Timeline = timeline;
+            TimelineNowMs = timelineNowMs;
+            SaveDungeonBurst = saveDungeonBurst;
+            UsePotion = usePotion;
+            HasTarget = hasTarget;
+            Target = target;
+            NativeTarget = nativeTarget;
         }
+
+        public ICombatFrame Frame { get; }
+        public AstrologianStar Star { get; }
+        public byte Level { get; }
+        public AcrTimelineView Timeline { get; }
+        public long TimelineNowMs { get; }
+        public bool SaveDungeonBurst { get; }
+        public bool UsePotion { get; }
+        public bool HasTarget { get; }
+        public EntitySnapshot Target { get; }
+        public ulong? NativeTarget { get; }
+
+        public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        private ulong SelfId => Frame.Player.ObjectId;
+        private AstrologianGauge? Gauge => Frame.JobGauge?.Astrologian;
+        private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+        private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+        private bool InTimelineBurst => Timeline.HasBurstWindows && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs) is not null;
+
+        public bool HoldDungeonBurst
+        {
+            get
+            {
+                if (!SaveDungeonBurst || !HasTarget)
+                    return false;
+
+                var target = Target;
+                return DungeonTrashQuery.Measure(Frame, in target).IsDyingPack();
+            }
+        }
+
+        private bool DivinationReady => Ready(Frame, Divination);
+        private long DivinationCd => DivinationReady
+            ? 0L
+            : (FrameQuery.Action(Frame, Divination.Key)?.CooldownRemainingMs ?? long.MaxValue);
+        private bool DivinationActive => HasStatus(Frame, SelfId, DivinationStatus);
+        private bool OpenerReady =>
+            Target is not ({ IsBoss: true } or { IsDummy: true })
+            || Frame.Encounter.CombatElapsedMs is not (>= 0 and < OpenerDivinationMs);
+        private bool DivinationPending =>
+            !Frame.BurstDisabled
+            && !DivinationActive
+            && DivinationReady
+            && Timeline.IsBurstAllowed(TimelineNowMs)
+            && FightRemainingMs > 5_000
+            && NextDowntimeInMs > 5_000;
+        private bool HasPartySupport =>
+            RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true) > 0;
+        private long DrawCd => Ready(Frame, AstralDraw)
+            ? 0L
+            : (FrameQuery.Action(Frame, AstralDraw.Key)?.CooldownRemainingMs ?? long.MaxValue);
+        private long NextBurstInMs =>
+            EstimateNextBurstInMs(Frame, Timeline, TimelineNowMs, DivinationCd, InTimelineBurst);
+        private bool LordReady => IsLordOfCrownsReady(Frame, Gauge);
+
+        public bool ShouldDraw
+        {
+            get
+            {
+                if (!Ready(Frame, AstralDraw))
+                    return false;
+
+                // 仅当手头没有进攻性牌（Play I）和红王冠（或已被禁 AoE）时再抽卡，防止覆盖未打出的进攻收益。
+                var hasUnspentOffensiveCard = Ready(Frame, PlayI) || (LordReady && !Frame.AoeDisabled);
+                return !hasUnspentOffensiveCard;
+            }
+        }
+
+        public ResolverResult? PreplaceStarResult
+        {
+            get
+            {
+                var openerDelay = OpenerReady ? 0 : OpenerDivinationMs - (Frame.Encounter.CombatElapsedMs ?? 0);
+                return AstrologianStar.Preplace(Frame, Timeline, TimelineNowMs, Math.Max(DivinationCd, openerDelay));
+            }
+        }
+
+        public bool ShouldPotion
+        {
+            get
+            {
+                if (!UsePotion || HoldDungeonBurst || !Timeline.IsBurstAllowed(TimelineNowMs))
+                    return false;
+
+                var divinationReadyOrSoon = DivinationActive
+                    || (FrameQuery.Action(Frame, Divination.Key) is { IsUnlocked: true }
+                        && (DivinationReady || DivinationCd <= 5_000));
+                if (!divinationReadyOrSoon)
+                    return false;
+
+                var inTwoMinutePhase = PartyBurstWindow.Phase(Frame) is null or <= 22_000
+                    || PartyBurstWindow.Phase(Frame, 3_000) <= 22_000;
+                if (!inTwoMinutePhase)
+                    return false;
+
+                var target = Target;
+                return BurstPotionGuard.CanUse(Frame, Potion.Key, in target, FightRemainingMs, NextDowntimeInMs);
+            }
+        }
+
+        public bool ShouldDivination =>
+            !Frame.BurstDisabled
+            && !HoldDungeonBurst
+            && !DivinationActive
+            && DivinationReady
+            && Timeline.IsBurstAllowed(TimelineNowMs)
+            && FightRemainingMs > 5_000
+            && NextDowntimeInMs > 5_000
+            && OpenerReady;
+
+        public bool ShouldLightspeed
+        {
+            get
+            {
+                if (!Ready(Frame, Lightspeed)
+                    || HoldDungeonBurst
+                    || HasStatus(Frame, SelfId, LightspeedStatus)
+                    || FightRemainingMs <= 4_000)
+                {
+                    return false;
+                }
+
+                var lightspeedState = FrameQuery.Action(Frame, Lightspeed.Key);
+                return (!Frame.BurstDisabled
+                        && (DivinationActive || (DivinationReady && Timeline.IsBurstAllowed(TimelineNowMs) && Frame.Encounter.CombatElapsedMs is not (>= 0 and < 2_000))))
+                    || (Frame.Player.IsMoving == true && !HasStatus(Frame, SelfId, SwiftcastStatus))
+                    || (lightspeedState is { CurrentCharges: >= 2 })
+                    || (lightspeedState is { CurrentCharges: >= 1, NextChargeRemainingMs: <= 5_000 });
+            }
+        }
+
+        public bool ShouldOracle =>
+            Level >= OracleLevel
+            && !Frame.AoeDisabled
+            && Ready(Frame, Oracle)
+            && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(Frame, Oracle.Key), NativeTarget);
+
+        private bool HoldBurstCard
+        {
+            get
+            {
+                var gauge = Gauge;
+                return ShouldHoldBurstCard(
+                    Frame,
+                    DivinationCd < long.MaxValue && (gauge is { Card1: AstrologianCard.Balance } or { CrownCard: AstrologianCard.Lord }),
+                    DivinationActive,
+                    DivinationPending,
+                    HasPartySupport,
+                    NextBurstInMs,
+                    DrawCd,
+                    FightRemainingMs,
+                    NextDowntimeInMs);
+            }
+        }
+
+        public bool ShouldPlayOffensiveCard => Ready(Frame, PlayI) && !HoldBurstCard;
+        public ActionTarget OffensiveCardTarget => SelectPlayITarget(Frame, Gauge);
+        public bool ShouldLordOfCrowns => LordReady && !HoldBurstCard;
+
+        public ResolverResult? DetonateStarResult
+        {
+            get
+            {
+                if (Star.Linked || Frame.AoeDisabled || Star.GiantRemainingMs is not { } remaining || remaining <= 0)
+                    return null;
+
+                return ShouldDetonateEarthlyStar(
+                        remaining,
+                        Frame,
+                        Timeline,
+                        TimelineNowMs,
+                        DivinationActive,
+                        HasPartySupport,
+                        NextBurstInMs,
+                        FightRemainingMs,
+                        NextDowntimeInMs)
+                    ? Star.TryDetonate(Frame)
+                    : null;
+            }
+        }
+
+        public Vector3? StarLocation =>
+            !HoldDungeonBurst
+            && !Star.Linked
+            && !Frame.AoeDisabled
+            && AstrologianStar.CanPlace(Frame)
+            && FightRemainingMs >= 4_000
+            && NextDowntimeInMs >= 4_000
+            && ShouldPlaceEarthlyStarForDamage(Frame, Timeline, TimelineNowMs, FightRemainingMs)
+                ? AstrologianStar.TargetPosition(Frame, Star.WaitOnTrash)
+                : null;
     }
 }

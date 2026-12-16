@@ -33,6 +33,12 @@ public sealed class MemApiTarget : IMemApiTarget
     public void ClearTarget() =>
         _targetManager.Target = null;
 
+    public ulong? FocusTargetObjectId =>
+        _targetManager.FocusTarget is { EntityId: > 0 and var id } ? id : null;
+
+    public ulong? MouseOverTargetObjectId =>
+        _targetManager.MouseOverTarget is { EntityId: > 0 and var id } ? id : null;
+
     public bool TryClearTarget(ulong objectId, uint dataId)
     {
         if (_targetManager.Target is not { } current || current.EntityId != objectId || current.BaseId != dataId)

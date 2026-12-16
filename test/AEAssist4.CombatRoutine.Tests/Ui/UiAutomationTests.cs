@@ -1,12 +1,15 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
+using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Plugin.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -188,5 +191,148 @@ public sealed class UiAutomationTests
 
         hostCommands.Dispose();
         Assert.False(commands.Commands.ContainsKey(HostCommandService.MainCommand));
+    }
+
+    [Fact]
+    public void HostCommandServiceTargetSelectorCommandsTogglePersistAndSwitchPriority()
+    {
+        using var dir = new TemporaryDirectory();
+        var world = new SimulatedCombatWorld();
+        var host = new MockDalamudHost(world, dir.Path);
+        var chatGui = new RecordingChatGui();
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(host);
+        ServiceRegistrar.Register(services);
+        services.AddSingleton<IChatGui>(chatGui);
+
+        using var provider = services.BuildServiceProvider();
+        var commands = (MockCommandManager)provider.GetRequiredService<ICommandManager>();
+        var config = provider.GetRequiredService<Configuration>();
+        var loc = provider.GetRequiredService<ILocalization>();
+        var hostCommands = provider.GetRequiredService<HostCommandService>();
+
+        config.TargetSelector.KeepCurrentTarget = true;
+        hostCommands.Register();
+
+        try
+        {
+            // /ae target -> toggle Enabled (false -> true -> false) and persist without losing other settings
+            Assert.False(config.TargetSelector.Enabled);
+            Assert.True(commands.ProcessCommand("/ae target"));
+            Assert.True(config.TargetSelector.Enabled);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.target_enabled")}", chatGui.Messages[^1]);
+            var reloaded = Assert.IsType<Configuration>(new MockDalamudHost(new SimulatedCombatWorld(), dir.Path).PluginInterface.GetPluginConfig());
+            Assert.True(reloaded.TargetSelector.Enabled);
+            Assert.True(reloaded.TargetSelector.KeepCurrentTarget);
+
+            Assert.True(commands.ProcessCommand("/ae   TARGET  "));
+            Assert.False(config.TargetSelector.Enabled);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.target_disabled")}", chatGui.Messages[^1]);
+
+            // /ae target on / off / toggle (including idempotent calls)
+            Assert.True(commands.ProcessCommand("/ae target on"));
+            Assert.True(config.TargetSelector.Enabled);
+            Assert.True(commands.ProcessCommand("/ae target on"));
+            Assert.True(config.TargetSelector.Enabled);
+            Assert.True(commands.ProcessCommand("/ae target off"));
+            Assert.False(config.TargetSelector.Enabled);
+            Assert.True(commands.ProcessCommand("/ae target toggle"));
+            Assert.True(config.TargetSelector.Enabled);
+
+            // /ae target priority & next/prev cycle through all 5 enum values
+            Assert.Equal(TargetSelectorPriority.Nearest, config.TargetSelector.Priority);
+            TargetSelectorPriority[] expectedOrder =
+            [
+                TargetSelectorPriority.HighestMaxHp,
+                TargetSelectorPriority.LowestMaxHp,
+                TargetSelectorPriority.HighestCurrentHp,
+                TargetSelectorPriority.LowestCurrentHp,
+                TargetSelectorPriority.Nearest,
+            ];
+
+            for (var i = 0; i < expectedOrder.Length; i++)
+            {
+                var cmd = i % 2 == 0 ? "/ae target priority" : "/ae target priority next";
+                Assert.True(commands.ProcessCommand(cmd));
+                Assert.Equal(expectedOrder[i], config.TargetSelector.Priority);
+                var expectedPriorityLabel = loc.Translate(expectedOrder[i].ToLocalizationKey());
+                Assert.Equal(
+                    $"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.target_priority", expectedPriorityLabel)}",
+                    chatGui.Messages[^1]);
+            }
+
+            Assert.True(commands.ProcessCommand("/ae target priority prev"));
+            Assert.Equal(TargetSelectorPriority.LowestCurrentHp, config.TargetSelector.Priority);
+            Assert.True(commands.ProcessCommand("/ae target priority prev"));
+            Assert.Equal(TargetSelectorPriority.HighestCurrentHp, config.TargetSelector.Priority);
+
+            // /ae target priority <mode> supports aliases, casing, dashes/underscores and persists
+            (string Mode, TargetSelectorPriority Expected)[] explicitModes =
+            [
+                ("nearest", TargetSelectorPriority.Nearest),
+                ("highest_max_hp", TargetSelectorPriority.HighestMaxHp),
+                ("lowest-max-hp", TargetSelectorPriority.LowestMaxHp),
+                ("HighestCurrentHp", TargetSelectorPriority.HighestCurrentHp),
+                ("lowest_current_hp", TargetSelectorPriority.LowestCurrentHp),
+                ("near", TargetSelectorPriority.Nearest),
+            ];
+            foreach (var (mode, expected) in explicitModes)
+            {
+                Assert.True(commands.ProcessCommand($"/ae target priority {mode}"));
+                Assert.Equal(expected, config.TargetSelector.Priority);
+            }
+
+            Assert.True(commands.ProcessCommand("/ae target priority highest_max_hp"));
+            var reloadedPriority = Assert.IsType<Configuration>(new MockDalamudHost(new SimulatedCombatWorld(), dir.Path).PluginInterface.GetPluginConfig());
+            Assert.Equal(TargetSelectorPriority.HighestMaxHp, reloadedPriority.TargetSelector.Priority);
+
+            // Chinese localization feedback
+            config.UiLanguage = "zh-CN";
+            loc.Reload();
+            Assert.True(commands.ProcessCommand("/ae target off"));
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} 自动选择敌人：已关闭", chatGui.Messages[^1]);
+            Assert.True(commands.ProcessCommand("/ae target priority lowest_current_hp"));
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} 固定选敌优先级：当前生命值最低", chatGui.Messages[^1]);
+
+            // Invalid/extra arguments do not mutate settings and print command.target_usage
+            var countBeforeInvalid = chatGui.Messages.Count;
+            string[] invalidCommands =
+            [
+                "/ae target bogus",
+                "/ae target on extra",
+                "/ae target priority bogus",
+                "/ae target priority 99",
+                "/ae target priority nearest extra",
+            ];
+            foreach (var invalid in invalidCommands)
+            {
+                Assert.True(commands.ProcessCommand(invalid));
+                Assert.False(config.TargetSelector.Enabled);
+                Assert.Equal(TargetSelectorPriority.LowestCurrentHp, config.TargetSelector.Priority);
+                Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.target_usage")}", chatGui.Messages[^1]);
+            }
+            Assert.Equal(countBeforeInvalid + invalidCommands.Length, chatGui.Messages.Count);
+        }
+        finally
+        {
+            hostCommands.Dispose();
+        }
+    }
+
+    private sealed class RecordingChatGui : MockChatGui, IChatGui
+    {
+        public List<string> Messages { get; } = [];
+
+        void IChatGui.Print(SeString message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message.TextValue);
+
+        void IChatGui.Print(string message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message);
+
+        void IChatGui.PrintError(SeString message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message.TextValue);
+
+        void IChatGui.PrintError(string message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message);
     }
 }

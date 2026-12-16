@@ -7,7 +7,7 @@ public static class WarriorJobFacts
     /// 这份战士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// Fidelity 的 <c>EveryJobDefinitionExposesAFactsHashMatchingItsOwnFacts</c> 负责离线对账。
     /// </summary>
-    public const string FactsHash = "f6f4cc0f66427bdbdf3cb51d2a2eb3fc59cbcc8819bc6871ed9f6709ed65a14b";
+    public const string FactsHash = "0269449acd98984294361ec633d8a2453d3494c01449eb091695b76deda0271f";
 
     public const byte BeastCap = 100;
     public const byte BeastCost = 50;
@@ -32,10 +32,12 @@ public static class WarriorJobFacts
     public const uint DefianceStatus = 91;
     public const uint BerserkStatus = 86;
     public const uint ReleaseStatus = 1177;
+    public const uint InnerStrengthStatus = 2663;
     public const uint TempestStatus = 2677;
     public const uint NascentChaosStatus = 1897;
     public const uint RendReadyStatus = 2624;
     public const uint RuinationReadyStatus = 3834;
+    public const uint BurgeoningFuryStatus = 3833;
     public const uint WrathReadyStatus = 3901;
     public const uint RawIntuitionStatus = 735;
     public const uint BloodwhettingStatus = 2678;
@@ -43,12 +45,14 @@ public static class WarriorJobFacts
     public const uint NascentGlintStatus = 1858;
     public const uint StemTheFlowStatus = 2679;
     public const uint StemTheTideStatus = 2680;
+    public const uint EquilibriumStatus = 2681;
     public const uint ThrillStatus = 87;
     public const uint RampartStatus = 1191;
     public const uint VengeanceStatus = 89;
     public const uint DamnationStatus = 3832;
     public const uint ReprisalStatus = 1193;
     public const uint ShakeStatus = 1457;
+    public const uint ShakeOverTimeStatus = 2108;
     public const uint HolmgangStatus = 409;
     public const uint ArmsLengthStatus = 1209;
     public const float MeleeRange = 3;

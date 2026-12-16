@@ -51,7 +51,7 @@ internal sealed class BlueMageTargeting(BlueMagePolicy policy)
 
             var intent = weave
                 ? policy.PickOgcd(frame, candidate.Entity, hits, context)
-                : policy.PickGcd(frame, candidate.Entity, hits, forecast: true, context: context);
+                : policy.PickGcd(frame, candidate.Entity, hits, GcdEvalMode.ForecastConstrained, context: context);
             if (intent.Outcome != ResolverOutcome.Execute
                 || FrameQuery.Action(frame, intent.Intent.ActionKey)?.ResolvedId is not { } id
                 || !AoeTargetingHelper.TryFindAreaAction(actions, id, out var action, requireHostileOrigin: true))

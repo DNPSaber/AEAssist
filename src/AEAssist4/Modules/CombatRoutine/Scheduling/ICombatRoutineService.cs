@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Ui;
 using ContractExecutionResult = AEAssist4.CombatRoutine.Contracts.ActionExecutionResult;
 
 namespace AEAssist4.CombatRoutine;
@@ -36,6 +37,8 @@ public interface ICombatRoutineService
     bool InvokeNamedCommand(string name, string? invokerKey, IReadOnlyDictionary<string, TimelineValue>? arguments)
         => InvokeNamedCommand(name, invokerKey);
     PriorityRequestResult SubmitPriorityRequest(PriorityRequestTemplate template, InvocationKind sourceKind, string sourceKey) => new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Closing);
+    /// <summary>提交用户自定义技能热键动作请求（不要求该技能在 ACR 目录中声明）。</summary>
+    PriorityRequestResult SubmitCustomHotkeyAction(CustomHotkeyDefinition hotkey) => new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Closing);
     /// <summary>当前场景下属于当前 ACR 的候选时间轴显示名（按名排序）。UI 用它渲染下拉；空表示这个场景没有可用时间轴。</summary>
     IReadOnlyList<string> TimelineCandidates => [];
     /// <summary>当前生效的时间轴显示名；null 表示这个场景没有可用时间轴。</summary>

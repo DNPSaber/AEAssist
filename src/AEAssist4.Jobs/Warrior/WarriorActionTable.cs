@@ -92,10 +92,12 @@ public static class WarriorActionTable
             Ability(Intuition, 56, 25, upgrade: level >= BloodwhettingLevel ? BloodwhettingId : 0) with
             {
                 RecastGroup = SharedShortMitigationRecast,
-                AppliedStatuses = level >= BloodwhettingLevel ? [SelfStatus(BloodwhettingStatus, 8000)] : [SelfStatus(RawIntuitionStatus, 6000)]
+                AppliedStatuses = level >= BloodwhettingLevel
+                    ? [SelfStatus(BloodwhettingStatus, 8000), SelfStatus(StemTheFlowStatus, 4000), SelfStatus(StemTheTideStatus, 20_000)]
+                    : [SelfStatus(RawIntuitionStatus, 6000)]
             },
             NascentFlashAction(level),
-            Ability(Equilibrium, 58, 60),
+            Ability(Equilibrium, 58, 60) with { AppliedStatuses = [SelfStatus(EquilibriumStatus, 15_000)] },
             Ability(Thrill, 30, 90) with { AppliedStatuses = [SelfStatus(ThrillStatus, 10_000)] },
             Ability(Rampart, 8, 90) with { AppliedStatuses = [SelfStatus(RampartStatus, 20_000)] },
             Ability(Vengeance, 38, 120, upgrade: level >= 92 ? DamnationId : 0) with
@@ -105,7 +107,7 @@ public static class WarriorActionTable
             Ability(Holmgang, 42, 240, 6) with { AppliedStatuses = [SelfStatus(HolmgangStatus, 10_000)] },
             Ability(Shake, 68, 90) with
             {
-                AppliedStatuses = [SelfStatus(ShakeStatus, 30_000)],
+                AppliedStatuses = [SelfStatus(ShakeStatus, 30_000), SelfStatus(ShakeOverTimeStatus, 15_000)],
                 ConsumedStatuses = [ThrillStatus, VengeanceStatus, DamnationStatus, RawIntuitionStatus, BloodwhettingStatus]
             },
             Ability(Reprisal, 22, 60) with
@@ -161,9 +163,15 @@ public static class WarriorActionTable
             Preconditions = release ? [OwnsStatusOrGaugeAtLeast(ReleaseStatus, BeastField, BeastCost)] : [GaugeAtLeast(BeastField, BeastCost)],
             GaugeEffects = [SimulatedGaugeEffect.Add(BeastField, -BeastCost) with { Condition = LacksStatus(ReleaseStatus) }],
             ConsumedStatusStack = release ? ReleaseStatus : 0,
+            ConsumedStatuses = level >= WrathLevel ? [BurgeoningFuryStatus] : null,
             GuaranteedCriticalDirectHit = release, GuaranteedCriticalDirectHitStatus = ReleaseStatus,
             AppliedStatuses = level >= WrathLevel
-                ? [SelfStatus(WrathReadyStatus, 30_000) with { Condition = OwnsStatusWithExactStacks(ReleaseStatus, 1) }] : null,
+                ? [
+                    SelfStatus(BurgeoningFuryStatus, 30_000) with { Stacks = 1, Condition = OwnsStatusWithExactStacks(ReleaseStatus, 3) },
+                    SelfStatus(BurgeoningFuryStatus, 30_000) with { Stacks = 2, Condition = OwnsStatusWithExactStacks(ReleaseStatus, 2) },
+                    SelfStatus(WrathReadyStatus, 30_000) with { Condition = OwnsStatusWithExactStacks(ReleaseStatus, 1) }
+                  ]
+                : null,
             ReducedRecastActionId = level >= InfuriateMasteryLevel ? Infuriate.CanonicalId : 0,
             RecastReductionMs = InfuriateReductionMs
         };
@@ -184,11 +192,17 @@ public static class WarriorActionTable
         var release = level >= ReleaseLevel;
         var buff = SelfStatus(release ? ReleaseStatus : BerserkStatus, ReleaseDurationMs) with { Stacks = ReleaseStacks };
         var extend = ExtendTempest(10_000) with { RefreshOnly = true };
+        SimulatedAppliedStatus[] statuses = level >= RendLevel
+            ? [buff, SelfStatus(InnerStrengthStatus, ReleaseDurationMs), extend, SelfStatus(RendReadyStatus, 30_000)]
+            : release
+                ? [buff, SelfStatus(InnerStrengthStatus, ReleaseDurationMs), extend]
+                : level >= TempestAoeLevel
+                    ? [buff, extend]
+                    : [buff];
         return Ability(Burst, 6, 60, upgrade: release ? InnerReleaseId : 0) with
         {
             Preconditions = [LacksStatus(WrathReadyStatus)],
-            AppliedStatuses = level >= RendLevel ? [buff, extend, SelfStatus(RendReadyStatus, 30_000)]
-                : level >= TempestAoeLevel ? [buff, extend] : [buff]
+            AppliedStatuses = statuses
         };
     }
 

@@ -6,14 +6,13 @@ using static AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts;
 
 namespace AEAssist.ACR.GunbreakerAI;
 
-/// <summary>绝枪战士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>绝枪战士 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class GunbreakerGcdRules
 {
     private const long LightningShotLeadMs = 500;
 
-    private static readonly PriorityRule<GunbreakerGcdContext>[] Rules =
+    internal static readonly PriorityRule<GunbreakerGcdContext>[] GnashingAndReignRules =
     [
-        new("gnb.gcd.countdown-pull", GcdCountdownPull),
         new("gnb.gcd.ammo-combo-continue", GcdAmmoComboContinue),
         new("gnb.gcd.expiring-procs", GcdExpiringProcs),
         new("gnb.gcd.dump-window", GcdDumpWindow),
@@ -21,14 +20,39 @@ internal static class GunbreakerGcdRules
         new("gnb.gcd.gnashing-cap-prevent", GcdGnashingCapPrevent),
         new("gnb.gcd.reign-filler", GcdReignFiller),
         new("gnb.gcd.sonic-break-filler", GcdSonicBreakFiller),
+    ];
+
+    internal static readonly PriorityRule<GunbreakerGcdContext>[] CartridgeSpenderRules =
+    [
         new("gnb.gcd.cartridge-spender", GcdCartridgeSpender),
+    ];
+
+    internal static readonly PriorityRule<GunbreakerGcdContext>[] ComboAndLightningShotRules =
+    [
         new("gnb.gcd.combo", GcdCombo),
         new("gnb.gcd.ranged-fallback", GcdRangedFallback),
     ];
 
-    /// <summary>按优先级链评估绝枪战士 GCD 动作，并返回命中规则 ID。</summary>
+    internal static readonly PriorityPhase<GunbreakerGcdContext>[] Phases =
+    [
+        PriorityPhase<GunbreakerGcdContext>.Rule("gnb.gcd.countdown-pull", GcdCountdownPull, CanEvaluateCountdownPull),
+        PriorityPhase<GunbreakerGcdContext>.Table(CanEvaluateGnashingOrReign, GnashingAndReignRules),
+        PriorityPhase<GunbreakerGcdContext>.Table(CanEvaluateCartridgeSpender, CartridgeSpenderRules),
+        PriorityPhase<GunbreakerGcdContext>.Table(null, ComboAndLightningShotRules),
+    ];
+
+    /// <summary>按分层优先级阶段评估绝枪战士 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in GunbreakerGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<GunbreakerGcdContext>(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateCountdownPull(in GunbreakerGcdContext ctx) =>
+        ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0;
+
+    private static bool CanEvaluateGnashingOrReign(in GunbreakerGcdContext ctx) =>
+        ctx.Ammo > 0 || ctx.AmmoStep > 0 || ctx.ReadyToBreakMs > 0 || ctx.ReadyToReignMs > 0;
+
+    private static bool CanEvaluateCartridgeSpender(in GunbreakerGcdContext ctx) =>
+        ctx.Ammo >= 1;
 
     private static ResolverResult GcdCountdownPull(in GunbreakerGcdContext ctx)
     {

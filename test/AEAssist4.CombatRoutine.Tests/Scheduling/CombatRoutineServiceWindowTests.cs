@@ -51,6 +51,40 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Fact]
+    public void ValidateLiveRejectsNonAoeSelfActionThatMorphedIntoOffensiveAoeReplacement()
+    {
+        const uint soulsowId = 24387;
+        const uint harvestMoonId = 24388;
+        var adjustedId = harvestMoonId;
+        var soulsowKey = new ActionCatalogKey("soulsow");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(soulsowKey, ContractActionKind.Gcd, soulsowId, ActionTargetCompatibility.Self, true)
+            {
+                AoeReplacementId = harvestMoonId
+            }
+        ]);
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsReady) => true,
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]! == soulsowId ? adjustedId : (uint)args![0]!,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var fixture = new CombatRoutineServiceFixture(CombatRoutineServiceFixture.DataIdOfA, catalog, actions);
+        fixture.SetEntities(CombatRoutineServiceFixture.Friendly(CombatRoutineServiceFixture.ActorId, 1));
+        IActionExecutionHost host = fixture.Service;
+        var intent = new ActionIntent(soulsowKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.Self, Source: "test");
+        var selfTarget = ResolvedActionTarget.ForObjectId(CombatRoutineServiceFixture.ActorId);
+
+        Assert.Equal(ContractErrorCode.ActionUnavailable, host.ValidateLive(intent, soulsowId, selfTarget));
+
+        adjustedId = soulsowId;
+        Assert.Equal(ContractErrorCode.None, host.ValidateLive(intent, soulsowId, selfTarget));
+    }
+
+    [Fact]
     public void TheHostDoesNotSecondGuessTheGateOnAPlanStepsThirdWeave()
     {
         var intent = CombatRoutineServiceFixture.OgcdAt(CombatRoutineServiceFixture.Slot);
@@ -400,7 +434,7 @@ public sealed class CombatRoutineServiceWindowTests
     [InlineData(16527u, 600f)]  // 赤魔法师：交剑（原地技能保持 600ms）
     [InlineData(25835u, 800f)]  // 召唤师：深红旋风
     [InlineData(18325u, 800f)]  // 青魔法师：正义飞踢
-    [InlineData(49235u, 1500f)] // 诗人：4级巧力之宝药
+    [InlineData(49235u, 800f)]  // 诗人：4级巧力之宝药
     public void JobCatalogExposesIntrinsicAnimationLockForMovementAndSpecialActions(uint actionId, float expectedLockMs)
     {
         Assert.True(JobCatalog.TryGetAnimationLockMs(actionId, out var lockMs));

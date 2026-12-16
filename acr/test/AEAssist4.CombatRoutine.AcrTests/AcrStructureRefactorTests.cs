@@ -4,6 +4,7 @@ using System.Runtime.Loader;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.Dragoon;
 using AEAssist4.Jobs.Machinist;
 using AEAssist4.Jobs.Paladin;
 using AEAssist4.Jobs.Pictomancer;
@@ -463,7 +464,8 @@ public sealed class AcrStructureRefactorTests
     [Fact]
     public void MachinistActionsCatalogAndAcceptsMatchJobFacts()
     {
-        Assert.Equal(23, MachinistActions.Catalog.Entries.Count);
+        Assert.Equal(24, MachinistActions.Catalog.Entries.Count);
+        Assert.True(MachinistActions.Catalog.TryGetEntry(MachinistActions.Potion.Key, out _));
         Assert.True(MachinistActions.Catalog.TryGetEntry(MachinistActions.Drill.Key, out var drill));
         Assert.Equal(MachinistJobFacts.Drill, drill.CanonicalId);
 
@@ -839,5 +841,344 @@ public sealed class AcrStructureRefactorTests
 
             return null;
         }
+    }
+
+    private readonly ref struct TestPhaseContext
+    {
+        public readonly bool AllowTable;
+        public readonly bool AllowSubChain;
+        public readonly bool FireTable;
+        public readonly bool FireSubChain;
+        public readonly string? SubChainRuleId;
+        public readonly bool FireFinalRule;
+        public readonly ActionCatalogKey ActionKey;
+
+        public TestPhaseContext(
+            bool allowTable,
+            bool allowSubChain,
+            bool fireTable,
+            bool fireSubChain,
+            string? subChainRuleId,
+            bool fireFinalRule,
+            ActionCatalogKey actionKey)
+        {
+            AllowTable = allowTable;
+            AllowSubChain = allowSubChain;
+            FireTable = fireTable;
+            FireSubChain = fireSubChain;
+            SubChainRuleId = subChainRuleId;
+            FireFinalRule = fireFinalRule;
+            ActionKey = actionKey;
+        }
+    }
+
+    private readonly ref struct TestAdviceState(ActionCatalogKey actionKey, string ruleId)
+    {
+        public readonly ActionCatalogKey ActionKey = actionKey;
+        public readonly string RuleId = ruleId;
+    }
+
+    [Fact]
+    public void PriorityPhaseRoutesTableSubChainAndSingleRuleWithGuardsAndRefStructContext()
+    {
+        var key = DragoonActions.TrueThrust.Key;
+        PriorityRule<TestPhaseContext>[] tableRules =
+        [
+            new("test.gcd.table-rule", static (in TestPhaseContext ctx) =>
+                ctx.FireTable
+                    ? IntentBuild.Gcd(ctx.ActionKey, ActionTarget.ForObjectId(PrimaryEnemyId))
+                    : ResolverResult.NoDecision),
+        ];
+
+        ReadOnlySpan<PriorityPhase<TestPhaseContext>> phases =
+        [
+            PriorityPhase<TestPhaseContext>.Table(
+                static (in TestPhaseContext ctx) => ctx.AllowTable,
+                tableRules),
+            PriorityPhase<TestPhaseContext>.SubChain(
+                static (in TestPhaseContext ctx) => ctx.AllowSubChain,
+                static (in TestPhaseContext ctx, out string? ruleId) =>
+                {
+                    ruleId = ctx.SubChainRuleId;
+                    return ctx.FireSubChain
+                        ? IntentBuild.Gcd(ctx.ActionKey, ActionTarget.ForObjectId(PrimaryEnemyId))
+                        : ResolverResult.NoDecision;
+                },
+                fallbackRuleId: "test.gcd.subchain-fallback"),
+            PriorityPhase<TestPhaseContext>.Rule(
+                "test.gcd.final",
+                static (in TestPhaseContext ctx) =>
+                    ctx.FireFinalRule
+                        ? IntentBuild.Gcd(ctx.ActionKey, ActionTarget.ForObjectId(PrimaryEnemyId))
+                        : ResolverResult.NoDecision),
+        ];
+
+        var tableCtx = new TestPhaseContext(true, true, true, true, "test.gcd.sub", true, key);
+        var tableHit = PriorityChain.EvaluatePhases(phases, in tableCtx, out var tableRule);
+        Assert.Equal(ResolverOutcome.Execute, tableHit.Outcome);
+        Assert.Equal("test.gcd.table-rule", tableRule);
+
+        var guardedTableCtx = new TestPhaseContext(false, true, true, true, "test.gcd.sub-explicit", true, key);
+        var subExplicitHit = PriorityChain.EvaluatePhases(phases, in guardedTableCtx, out var subExplicitRule);
+        Assert.Equal(ResolverOutcome.Execute, subExplicitHit.Outcome);
+        Assert.Equal("test.gcd.sub-explicit", subExplicitRule);
+
+        var subFallbackCtx = new TestPhaseContext(true, true, false, true, null, true, key);
+        var subFallbackHit = PriorityChain.EvaluatePhases(phases, in subFallbackCtx, out var subFallbackRule);
+        Assert.Equal(ResolverOutcome.Execute, subFallbackHit.Outcome);
+        Assert.Equal("test.gcd.subchain-fallback", subFallbackRule);
+
+        // 子链未命中时即使写入了临时 ruleId 也不得泄漏到后续阶段或最终未命中结果。
+        var finalCtx = new TestPhaseContext(false, true, false, false, "leaked.id", true, key);
+        var finalHit = PriorityChain.EvaluatePhases(phases, in finalCtx, out var finalRule);
+        Assert.Equal(ResolverOutcome.Execute, finalHit.Outcome);
+        Assert.Equal("test.gcd.final", finalRule);
+
+        var missCtx = new TestPhaseContext(false, false, true, true, "leaked.id", false, key);
+        var miss = PriorityChain.EvaluatePhases(phases, in missCtx, out var missRule);
+        Assert.Equal(ResolverOutcome.NoDecision, miss.Outcome);
+        Assert.Null(missRule);
+    }
+
+    [Fact]
+    public void GcdForecastMemoIsolatesModesInvalidatesAcrossFramesAndResets()
+    {
+        var actionsA = new[] { ReadyState(DragoonActions.TrueThrust, DragoonJobFacts.TrueThrustId) };
+        var actionsB = new[] { ReadyState(DragoonActions.TrueThrust, DragoonJobFacts.TrueThrustId) };
+        var header = new CombatFrameHeader(1_000, 10, 1);
+        var frameA = BaseFrame() with { Header = header, ActionStates = actionsA };
+
+        var memo = new GcdForecastMemo();
+        var evalCount = 0;
+        var state = new TestAdviceState(DragoonActions.TrueThrust.Key, "unused");
+
+        ResolverResult Evaluate(
+            ICombatFrame _,
+            GcdEvalMode mode,
+            ulong extraFlags,
+            in TestAdviceState s,
+            out string? matchedRuleId)
+        {
+            evalCount++;
+            matchedRuleId = $"mode.{(byte)mode}.flags.{extraFlags}";
+            return IntentBuild.Gcd(s.ActionKey, ActionTarget.ForObjectId(PrimaryEnemyId));
+        }
+
+        // 同帧 4 种模态全部命中缓存且互不踩踏。
+        _ = memo.GetOrEvaluate(frameA, PrimaryEnemyId, GcdEvalMode.Execute, 0UL, in state, Evaluate, out var r0);
+        _ = memo.GetOrEvaluate(frameA, PrimaryEnemyId, GcdEvalMode.ForecastConstrained, 0UL, in state, Evaluate, out var r1);
+        _ = memo.GetOrEvaluate(frameA, PrimaryEnemyId, GcdEvalMode.ForecastLosslessInstant, 0UL, in state, Evaluate, out var r2);
+        _ = memo.GetOrEvaluate(frameA, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, in state, Evaluate, out var r3);
+        Assert.Equal(4, evalCount);
+        Assert.Equal("mode.0.flags.0", r0);
+        Assert.Equal("mode.1.flags.0", r1);
+        Assert.Equal("mode.2.flags.0", r2);
+        Assert.Equal("mode.3.flags.0", r3);
+
+        _ = memo.GetOrEvaluate(frameA, PrimaryEnemyId, GcdEvalMode.ForecastLosslessInstant, 0UL, in state, Evaluate, out var r2Hit);
+        _ = memo.GetOrEvaluate(frameA, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, in state, Evaluate, out var r3Hit);
+        Assert.Equal(4, evalCount);
+        Assert.Equal("mode.2.flags.0", r2Hit);
+        Assert.Equal("mode.3.flags.0", r3Hit);
+
+        // 同模态新增不同 targetKey 时，优先淘汰同模态槽位，不踩踏其他模态。
+        _ = memo.GetOrEvaluate(frameA, 99UL, GcdEvalMode.ForecastLosslessInstant, 7UL, in state, Evaluate, out var r2Alt);
+        Assert.Equal(5, evalCount);
+        Assert.Equal("mode.2.flags.7", r2Alt);
+        Assert.True(memo.TryGet(frameA, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, out _, out var r3StillCached));
+        Assert.Equal("mode.3.flags.0", r3StillCached);
+
+        // 帧头或 ActionStates 任一变化即失效。
+        var frameNextMs = frameA with { Header = header with { SampledAtMs = 1_040 } };
+        var frameNextSession = frameA with { Header = header with { RuntimeSessionId = 11 } };
+        var frameNextGen = frameA with { Header = header with { SamplerGeneration = 2 } };
+        var frameNextActions = frameA with { ActionStates = actionsB };
+        Assert.False(memo.TryGet(frameNextMs, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, out _, out _));
+        Assert.False(memo.TryGet(frameNextSession, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, out _, out _));
+        Assert.False(memo.TryGet(frameNextGen, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, out _, out _));
+        Assert.False(memo.TryGet(frameNextActions, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, out _, out _));
+
+        // Reset 清空全部槽位。
+        memo.Reset();
+        Assert.False(memo.TryGet(frameA, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, out _, out _));
+        _ = memo.GetOrEvaluate(frameA, PrimaryEnemyId, GcdEvalMode.ForecastUnconstrained, 0UL, in state, Evaluate, out _);
+        Assert.Equal(6, evalCount);
+    }
+
+    [Fact]
+    public void MeleePositionalQueryEnforcesCombatTargetStatusAndActionGcdGuards()
+    {
+        var actions = new[]
+        {
+            ReadyState(DragoonActions.FangAndClaw, DragoonJobFacts.FangAndClawId),
+            ReadyState(DragoonActions.ChaosThrust, DragoonJobFacts.ChaoticSpringId),
+            ReadyState(DragoonActions.TrueThrust, DragoonJobFacts.TrueThrustId),
+            ReadyState(DragoonActions.Jump, DragoonJobFacts.JumpId),
+        };
+        var enemy = HostileEntity(PrimaryEnemyId, new(0, 0, 2)) with { IsOmnidirectional = false };
+        var validFrame = BaseFrame() with
+        {
+            Player = BasePlayer(JobId.Dragoon, 100) with { CurrentTargetObjectId = PrimaryEnemyId },
+            CurrentTarget = new CurrentTargetSnapshot(PrimaryEnemyId),
+            Entities = new[] { enemy },
+            ActionStates = actions,
+        };
+
+        var fang = IntentBuild.Gcd(DragoonActions.FangAndClaw.Key, ActionTarget.ForObjectId(PrimaryEnemyId));
+        var chaotic = IntentBuild.Gcd(DragoonActions.ChaosThrust.Key, ActionTarget.ForObjectId(PrimaryEnemyId));
+        var trueThrust = IntentBuild.Gcd(DragoonActions.TrueThrust.Key, ActionTarget.ForObjectId(PrimaryEnemyId));
+        var jump = IntentBuild.Ogcd(DragoonActions.Jump.Key, target: ActionTarget.ForObjectId(PrimaryEnemyId));
+
+        Assert.True(MeleePositionalQuery.CanEvaluate(validFrame, DragoonJobFacts.TrueNorthStatus, out var resolvedTarget));
+        Assert.Equal(PrimaryEnemyId, resolvedTarget.ObjectId);
+        Assert.Equal(JobActionPositional.Flank, MeleePositionalQuery.FromPredictedGcd(validFrame, DragoonJobFacts.TrueNorthStatus, in fang));
+        Assert.Equal(JobActionPositional.Rear, MeleePositionalQuery.FromPredictedGcd(validFrame, DragoonJobFacts.TrueNorthStatus, in chaotic));
+        Assert.Equal(JobActionPositional.None, MeleePositionalQuery.FromPredictedGcd(validFrame, DragoonJobFacts.TrueNorthStatus, in trueThrust));
+        Assert.Equal(JobActionPositional.None, MeleePositionalQuery.FromPredictedGcd(validFrame, DragoonJobFacts.TrueNorthStatus, in jump));
+        var noDecision = ResolverResult.NoDecision;
+        Assert.Equal(JobActionPositional.None, MeleePositionalQuery.FromPredictedGcd(validFrame, DragoonJobFacts.TrueNorthStatus, in noDecision));
+
+        // 持有未过期真北状态时不再提示身位；剩余 0ms 视为失效。
+        var withTrueNorth = validFrame with
+        {
+            Statuses = new[] { new StatusSnapshot(PlayerId, DragoonJobFacts.TrueNorthStatus, 0, 5_000, 1) },
+        };
+        Assert.False(MeleePositionalQuery.CanEvaluate(withTrueNorth, DragoonJobFacts.TrueNorthStatus, out _));
+        Assert.Equal(JobActionPositional.None, MeleePositionalQuery.FromPredictedGcd(withTrueNorth, DragoonJobFacts.TrueNorthStatus, in fang));
+
+        var withExpiredTrueNorth = validFrame with
+        {
+            Statuses = new[] { new StatusSnapshot(PlayerId, DragoonJobFacts.TrueNorthStatus, 0, 0, 1) },
+        };
+        Assert.True(MeleePositionalQuery.CanEvaluate(withExpiredTrueNorth, DragoonJobFacts.TrueNorthStatus, out _));
+
+        // 非战斗、PvP、玩家死亡、无目标、目标死亡或全向目标均返回 None。
+        var outOfCombat = validFrame with { Encounter = BaseEncounter() with { InCombat = false } };
+        var pvpFrame = validFrame with { Encounter = BaseEncounter() with { IsPvp = true } };
+        var deadPlayer = validFrame with { Player = validFrame.Player with { IsDead = true } };
+        var noTarget = validFrame with { CurrentTarget = new CurrentTargetSnapshot(null), Entities = ReadOnlyMemory<EntitySnapshot>.Empty };
+        var deadTarget = validFrame with { Entities = new[] { enemy with { IsDead = true } } };
+        var omniTarget = validFrame with { Entities = new[] { enemy with { IsOmnidirectional = true } } };
+
+        Assert.False(MeleePositionalQuery.CanEvaluate(outOfCombat, DragoonJobFacts.TrueNorthStatus, out _));
+        Assert.False(MeleePositionalQuery.CanEvaluate(pvpFrame, DragoonJobFacts.TrueNorthStatus, out _));
+        Assert.False(MeleePositionalQuery.CanEvaluate(deadPlayer, DragoonJobFacts.TrueNorthStatus, out _));
+        Assert.False(MeleePositionalQuery.CanEvaluate(noTarget, DragoonJobFacts.TrueNorthStatus, out _));
+        Assert.False(MeleePositionalQuery.CanEvaluate(deadTarget, DragoonJobFacts.TrueNorthStatus, out _));
+        Assert.False(MeleePositionalQuery.CanEvaluate(omniTarget, DragoonJobFacts.TrueNorthStatus, out _));
+        Assert.Equal(JobActionPositional.None, MeleePositionalQuery.FromPredictedGcd(omniTarget, DragoonJobFacts.TrueNorthStatus, in fang));
+    }
+
+    [Fact]
+    public void AoeTargetingHelperTryResolveAdviceAndFilterIdleOgcdBehaveAsExpected()
+    {
+        const ulong secondaryEnemyId = 20;
+        var primary = HostileEntity(PrimaryEnemyId, new(0, 0, 2));
+        var secondary = HostileEntity(secondaryEnemyId, new(0, 0, 4));
+        var actions = new[]
+        {
+            ReadyState(DragoonActions.DoomSpike, DragoonJobFacts.DoomSpikeId),
+            ReadyState(DragoonActions.TrueThrust, DragoonJobFacts.TrueThrustId),
+            ReadyState(DragoonActions.LifeSurge, DragoonJobFacts.LifeSurgeId),
+        };
+        var frame = BaseFrame() with
+        {
+            Player = BasePlayer(JobId.Dragoon, 100) with { CurrentTargetObjectId = PrimaryEnemyId },
+            CurrentTarget = new CurrentTargetSnapshot(PrimaryEnemyId),
+            Entities = new[] { primary, secondary },
+            EnemyList = new EnemyListSnapshot(
+                Availability.Available,
+                new[] { new EnemyListEntry(PrimaryEnemyId, 100), new EnemyListEntry(secondaryEnemyId, 90) }),
+            ActionStates = actions,
+            AoeTargeting = new AoeTargetingDecision(secondaryEnemyId, DragoonActions.DoomSpike.Key, 320, 3),
+        };
+
+        var matchState = new TestAdviceState(DragoonActions.DoomSpike.Key, "drg.gcd.doom-spike");
+        var evalCalls = 0;
+        ResolverResult EvaluateCandidate(
+            ICombatFrame _,
+            in EntitySnapshot candidate,
+            in TestAdviceState state,
+            out string? matchedRuleId)
+        {
+            evalCalls++;
+            matchedRuleId = state.RuleId;
+            // 故意先指向主目标，验证 TryResolveAdvice 会锁定至建议目标 secondaryEnemyId。
+            return IntentBuild.Gcd(state.ActionKey, ActionTarget.ForObjectId(PrimaryEnemyId));
+        }
+
+        Assert.True(AoeTargetingHelper.TryResolveAdvice(
+            frame,
+            DragoonJobFacts.DoomSpikeLineLength,
+            in matchState,
+            EvaluateCandidate,
+            out var resolved,
+            out var ruleId));
+        Assert.Equal(1, evalCalls);
+        Assert.Equal(ResolverOutcome.Execute, resolved.Outcome);
+        Assert.Equal(ActionTarget.ForObjectId(secondaryEnemyId), resolved.Intent.Target);
+        Assert.Equal("drg.gcd.doom-spike", ruleId);
+
+        // 动作键不一致时拒绝并清空 ruleId。
+        var mismatchState = new TestAdviceState(DragoonActions.TrueThrust.Key, "drg.gcd.true-thrust");
+        Assert.False(AoeTargetingHelper.TryResolveAdvice(
+            frame,
+            DragoonJobFacts.DoomSpikeLineLength,
+            in mismatchState,
+            EvaluateCandidate,
+            out var mismatchResult,
+            out var mismatchRule));
+        Assert.Equal(ResolverOutcome.NoDecision, mismatchResult.Outcome);
+        Assert.Null(mismatchRule);
+
+        // AoE 禁用、倒计时或非敌对建议动作直接拦截（不调用评估器）。
+        var aoeOff = frame with { AoeDisabled = true };
+        var countdown = frame with { Encounter = BaseEncounter() with { CountdownRemainingMs = 3_000 } };
+        var selfAdvice = frame with
+        {
+            AoeTargeting = new AoeTargetingDecision(secondaryEnemyId, DragoonActions.LifeSurge.Key, 100, 2),
+        };
+        var beforeGuardCalls = evalCalls;
+        Assert.False(AoeTargetingHelper.TryResolveAdvice(aoeOff, 10f, in matchState, EvaluateCandidate, out _, out _));
+        Assert.False(AoeTargetingHelper.TryResolveAdvice(countdown, 10f, in matchState, EvaluateCandidate, out _, out _));
+        Assert.False(AoeTargetingHelper.TryResolveAdvice(selfAdvice, 10f, in matchState, EvaluateCandidate, out _, out _));
+        Assert.Equal(beforeGuardCalls, evalCalls);
+
+        // customCanAim 可覆盖默认瞄准判定。
+        Assert.False(AoeTargetingHelper.TryResolveAdvice(
+            frame,
+            10f,
+            in matchState,
+            EvaluateCandidate,
+            out _,
+            out _,
+            static (_, _, _) => false));
+        Assert.True(AoeTargetingHelper.TryResolveAdvice(
+            frame,
+            0.1f,
+            in matchState,
+            EvaluateCandidate,
+            out var customResolved,
+            out var customRule,
+            static (_, _, _) => true));
+        Assert.Equal(ActionTarget.ForObjectId(secondaryEnemyId), customResolved.Intent.Target);
+        Assert.Equal("drg.gcd.doom-spike", customRule);
+
+        // AcrResolverRouter.FilterIdleOgcd 仅保留 AllowIdleOgcd == true 的 Execute。
+        var baseOgcd = IntentBuild.Ogcd(DragoonActions.LifeSurge.Key, target: ActionTarget.Self);
+        var allowedOgcd = ResolverResult.Execute(baseOgcd.Intent with { AllowIdleOgcd = true });
+        var filteredAllowed = AcrResolverRouter.FilterIdleOgcd(in allowedOgcd, "drg.ogcd.idle", out var allowedRule);
+        Assert.Equal(ResolverOutcome.Execute, filteredAllowed.Outcome);
+        Assert.True(filteredAllowed.Intent.AllowIdleOgcd);
+        Assert.Equal("drg.ogcd.idle", allowedRule);
+
+        var filteredBlocked = AcrResolverRouter.FilterIdleOgcd(in baseOgcd, "drg.ogcd.combat", out var blockedRule);
+        Assert.Equal(ResolverOutcome.NoDecision, filteredBlocked.Outcome);
+        Assert.Null(blockedRule);
+
+        var noDecision = ResolverResult.NoDecision;
+        var filteredNone = AcrResolverRouter.FilterIdleOgcd(in noDecision, "leaked.rule", out var noneRule);
+        Assert.Equal(ResolverOutcome.NoDecision, filteredNone.Outcome);
+        Assert.Null(noneRule);
     }
 }

@@ -16,6 +16,7 @@ internal static class RedMageOgcdRules
         new("rdm.ogcd.embolden", EmboldenRule),
         new("rdm.ogcd.second-blade-weave", SecondBladeWeave),
         new("rdm.ogcd.manafication", ManaficationRule),
+        new("rdm.ogcd.potion", BurstPotion),
         new("rdm.ogcd.sustained-short-cd", SustainedShortCd),
         new("rdm.ogcd.vice-of-thorns", ViceOfThornsRule),
         new("rdm.ogcd.prefulgence", PrefulgenceRule),
@@ -35,7 +36,10 @@ internal static class RedMageOgcdRules
     // 1. 鼓励：避开队友同源鼓励与时间轴禁爆发/停手窗口，开窗即织入以覆盖整轮近战与能力技爆发。
     private static ResolverResult EmboldenRule(in RedMageContext ctx)
     {
-        var waitForBlade = ctx.Policy.CountdownPull && ctx.Level >= ManaficationLevel && !ctx.Policy.FirstBlade && ctx.NowMs < 12_000;
+        var waitForBlade = ctx.TrackerSnapshot.CountdownPull
+            && ctx.Level >= ManaficationLevel
+            && !ctx.TrackerSnapshot.FirstBlade
+            && ctx.NowMs < 12_000;
         var bladeWindow = ctx.Frame.ExecutionWindow;
         var secondWeaveClose = Math.Max(600L, bladeWindow.WeaveLockBudgetMs ?? 600)
             + (bladeWindow.EstimatedLatencyMs ?? 0) + (bladeWindow.SafetyMarginMs ?? 0);
@@ -81,6 +85,31 @@ internal static class RedMageOgcdRules
         return ctx.ReadySelf(Manafication)
             ? SelfAbility(Manafication)
             : ResolverResult.NoDecision;
+    }
+
+    // 2.2. 爆发药（可选开关，双数分钟鼓励/魔元化爆发窗口开启，不抢占第二剑单插与第三剑魔元化）。
+    private static ResolverResult BurstPotion(in RedMageContext ctx)
+    {
+        if (!ctx.SecondBladeEmboldenHold
+            && !ctx.HoldForPairedManafication
+            && !ctx.HoldDungeonBurst
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
+            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && (ctx.EmboldenLeftMs > 0
+                || ctx.ManaficationRange
+                || ctx.Swordplay > 0
+                || ctx.RaidBuffLeftMs > 0
+                || (ctx.InCombo && ctx.EmboldenCdMs > 0)
+                || ctx.Level < EmboldenLevel))
+        {
+            var target = ctx.Target;
+            if (BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+                return IntentBuild.Potion(Potion.Key);
+        }
+
+        return ResolverResult.NoDecision;
     }
 
     // 2.5. 持续战斗 30s 后优先消化短 CD（飞刺/六分反击），但不抢第三剑双插或即将过期的触发。
@@ -155,12 +184,14 @@ internal static class RedMageOgcdRules
             return ResolverResult.NoDecision;
 
         var reserveThirdBladeDoubleWeave = IsReserveThirdBladeDoubleWeave(in ctx);
-        var nextGcdEntersMelee = IsNextGcdEnteringMelee(in ctx);
         var canShift = ctx.Sustained && !ctx.InCombo && ctx.Swordplay == 0 && !ctx.Dualcast && !ctx.Accel
             && !RedMagePolicy.HasStatus(ctx.Frame, GrandImpactReadyStatus) && !ctx.Swift && !ctx.DowntimeImminent
-            && !reserveThirdBladeDoubleWeave && !nextGcdEntersMelee;
+            && !reserveThirdBladeDoubleWeave
+            && !ctx.HoldDungeonBurst
+            && NeedsInstantWindow(ctx.Frame, ctx.Level)
+            && !IsNextGcdEnteringMelee(in ctx);
 
-        if (canShift && !ctx.HoldDungeonBurst && NeedsInstantWindow(ctx.Frame, ctx.Level))
+        if (canShift)
         {
             if (ctx.Level >= GrandImpactLevel && ctx.ReadySelf(Acceleration))
                 return SelfAbility(Acceleration);
@@ -192,7 +223,10 @@ internal static class RedMageOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        var hasReadyInstantForMovement = HasReadyInstantForMovement(in ctx);
+        var hasReadyInstantForMovement = ctx.Moving && HasReadyInstantForMovement(in ctx);
+        if (hasReadyInstantForMovement)
+            return ResolverResult.NoDecision;
+
         var nextGcdEntersMelee = IsNextGcdEnteringMelee(in ctx);
         var needProc = !RedMagePolicy.HasStatus(ctx.Frame, VerfireReadyStatus)
             && !RedMagePolicy.HasStatus(ctx.Frame, VerstoneReadyStatus);
@@ -202,12 +236,13 @@ internal static class RedMageOgcdRules
         var spareCharge = FrameQuery.Action(ctx.Frame, Acceleration.Key) is { CurrentCharges: >= 2 };
         var preDowntime = ctx.NextDowntimeInMs is > 5_500 and <= 10_000 && !ctx.InCombo && !nextGcdEntersMelee;
 
-        if (!(ctx.Moving && hasReadyInstantForMovement)
-            && ((ctx.Moving && !hasReadyInstantForMovement) || (safeBeforeDowntime && (ctx.InBurst || aoe2
-                || (!ctx.Policy.CountdownPull && !ctx.Sustained && (capSoon || (spareCharge && needProc)))
-                || (capSoon && !RedMagePolicy.ShortCooldownSoon(ctx.Frame, 12_000)))) || preDowntime))
+        if (ctx.Moving
+            || (safeBeforeDowntime && (ctx.InBurst || aoe2
+                || (!ctx.TrackerSnapshot.CountdownPull && !ctx.Sustained && (capSoon || (spareCharge && needProc)))
+                || (capSoon && !RedMagePolicy.ShortCooldownSoon(ctx.Frame, 12_000))))
+            || preDowntime)
         {
-            return SelfAbility(Acceleration, allowIdle: ctx.Moving && !hasReadyInstantForMovement);
+            return SelfAbility(Acceleration, allowIdle: ctx.Moving);
         }
 
         return ResolverResult.NoDecision;
@@ -219,10 +254,10 @@ internal static class RedMageOgcdRules
         if (!CanEvaluateLateOgcd(in ctx))
             return ResolverResult.NoDecision;
 
-        var canEngage = ctx.Policy.AutoEngage
+        var canEngage = ctx.AutoEngage
             && ctx.Level >= EngagementLevel
             && ctx.ReadyOnTarget(Engagement)
-            && RedMagePolicy.CanSpendCharge(ctx.Frame, Engagement, ctx.Policy.ReserveDisplace)
+            && RedMagePolicy.CanSpendCharge(ctx.Frame, Engagement, ctx.ReserveDisplace)
             && ctx.CanReach(Engagement, MeleeRange);
 
         return canEngage && (ctx.InBurst || ctx.DowntimeImminent || WillCap(ctx.Frame, Engagement, ChargeOvercapBufferMs))
@@ -236,18 +271,15 @@ internal static class RedMageOgcdRules
         if (!CanEvaluateLateOgcd(in ctx))
             return ResolverResult.NoDecision;
 
-        var holdDisplacementWhileMoving = SettingQuery.ReadBoolOrDefault(
-            ctx.ResolverContext, RedMageSettings.HoldDisplacementWhileMoving, ctx.Policy.HoldDisplacementWhileMoving);
-        var blockMovementDisplacement = ctx.Moving && holdDisplacementWhileMoving;
-
+        var blockMovementDisplacement = ctx.Moving && ctx.HoldDisplacementWhileMoving;
         var safeBackdash = ctx.Frame.WorldHints.IsBackdashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement;
 
-        return ctx.Policy.AutoDisplace
+        return ctx.AutoDisplace
             && !blockMovementDisplacement
             && safeBackdash
             && ctx.ReadyOnTarget(Displacement)
-            && RedMagePolicy.CanSpendCharge(ctx.Frame, Displacement, ctx.Policy.ReserveDisplace)
+            && RedMagePolicy.CanSpendCharge(ctx.Frame, Displacement, ctx.ReserveDisplace)
             && ctx.CanReach(Displacement, DisplacementRange)
             && (ctx.InBurst || ctx.DowntimeImminent || WillCap(ctx.Frame, Displacement, ChargeOvercapBufferMs))
             ? Strike(Displacement)
@@ -260,19 +292,16 @@ internal static class RedMageOgcdRules
         if (!CanEvaluateLateOgcd(in ctx))
             return ResolverResult.NoDecision;
 
-        var holdDisplacementWhileMoving = SettingQuery.ReadBoolOrDefault(
-            ctx.ResolverContext, RedMageSettings.HoldDisplacementWhileMoving, ctx.Policy.HoldDisplacementWhileMoving);
-        var blockMovementDisplacement = ctx.Moving && holdDisplacementWhileMoving;
-
+        var blockMovementDisplacement = ctx.Moving && ctx.HoldDisplacementWhileMoving;
         var safeDash = ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement;
 
-        var canCorps = ctx.Policy.AutoCorps
+        var canCorps = ctx.AutoCorps
             && !blockMovementDisplacement
             && safeDash
             && ctx.Level >= CorpsACorpsLevel
             && ctx.ReadyOnTarget(CorpsACorps)
-            && RedMagePolicy.CanSpendCharge(ctx.Frame, CorpsACorps, ctx.Policy.ReserveCorps)
+            && RedMagePolicy.CanSpendCharge(ctx.Frame, CorpsACorps, ctx.ReserveCorps)
             && ctx.CanReach(CorpsACorps, SpellRange);
 
         return canCorps && (ctx.InBurst || ctx.DowntimeImminent || WillCap(ctx.Frame, CorpsACorps, ChargeOvercapBufferMs))
@@ -300,22 +329,20 @@ internal static class RedMageOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        var hasReadyInstantForMovement = HasReadyInstantForMovement(in ctx);
-        if (ctx.Moving && hasReadyInstantForMovement)
+        if (ctx.Moving && HasReadyInstantForMovement(in ctx))
             return ResolverResult.NoDecision;
 
         var nextGcdNeedsCast = true;
         if (!ctx.Moving)
         {
-            var nextGcd = ctx.Policy.PickGcd(
-                ctx.Frame, ctx.AimedAt, ctx.CircleHitsInput, coneHits: null, forecast: true, context: ctx.ResolverContext);
+            var nextGcd = ForecastNextGcd(in ctx, GcdEvalMode.ForecastUnconstrained);
             nextGcdNeedsCast = !IsForecastGcdInstant(ctx.Frame, in nextGcd);
         }
 
-        if ((ctx.Moving && !hasReadyInstantForMovement)
-            || (nextGcdNeedsCast && (ctx.InBurst || (!ctx.Policy.CountdownPull && !ctx.Sustained && ctx.Level < FlecheLevel && ctx.EmboldenCdMs > 40_000))))
+        if (ctx.Moving
+            || (nextGcdNeedsCast && (ctx.InBurst || (!ctx.TrackerSnapshot.CountdownPull && !ctx.Sustained && ctx.Level < FlecheLevel && ctx.EmboldenCdMs > 40_000))))
         {
-            return SelfAbility(Swiftcast, allowIdle: ctx.Moving && !hasReadyInstantForMovement);
+            return SelfAbility(Swiftcast, allowIdle: ctx.Moving);
         }
 
         return ResolverResult.NoDecision;
@@ -327,64 +354,25 @@ internal static class RedMageOgcdRules
     private static bool IsReserveThirdBladeDoubleWeave(in RedMageContext ctx) =>
         ctx.IsRepeatBurstWindow && ctx.ThirdBlade && (ctx.EmboldenLeftMs > 0 || ctx.EmboldenCdMs == 0) && ctx.Swordplay == 0;
 
+    private static ResolverResult ForecastNextGcd(in RedMageContext ctx, GcdEvalMode mode) =>
+        ctx.Policy.ForecastGcd(
+            ctx.Frame,
+            mode,
+            ctx.AimedAt,
+            ctx.CircleHitsInput,
+            ctx.ConeHitsInput,
+            ctx.CallbackContext);
+
+    private static bool HasReadyInstantForMovement(in RedMageContext ctx) =>
+        ForecastNextGcd(in ctx, GcdEvalMode.ForecastLosslessInstant).Outcome == ResolverOutcome.Execute;
+
     private static bool IsNextGcdEnteringMelee(in RedMageContext ctx)
     {
-        var entryMana = RedMagePolicy.MeleeEntryManaCost(ctx.Level);
-        var holdMeleeForEmbolden = ctx.IsRepeatBurstWindow
-            ? !ctx.Frame.BurstDisabled && ctx.EmboldenCdMs <= 40_000
-                && ctx.EmboldenCdMs > RedMagePolicy.ThirdBladeWeaveLeadMs(ctx.Frame)
-                && Math.Min(ctx.WhiteMana, ctx.BlackMana) < 100
-            : !ctx.ManaficationRange && !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeImminent
-                && ctx.EmboldenLeftMs == 0 && ctx.RaidBuffLeftMs == 0 && ctx.EmboldenCdMs <= 15_000
-                && Math.Min(ctx.WhiteMana, ctx.BlackMana) < 82 && Math.Max(ctx.WhiteMana, ctx.BlackMana) < 92;
-        return Math.Min(ctx.WhiteMana, ctx.BlackMana) >= entryMana && !holdMeleeForEmbolden;
-    }
-
-    private static bool HasReadyInstantForMovement(in RedMageContext ctx)
-    {
-        var gcdLeadMs = Math.Max(0L, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L);
-        var dualcastReadyForNextGcd = ctx.DualcastRemainingMs > gcdLeadMs;
-        var swiftReadyForNextGcd = ctx.SwiftcastRemainingMs > gcdLeadMs;
-        var accelReadyForNextGcd = ctx.AccelerationRemainingMs > gcdLeadMs;
-        var grandImpactReadyForNextGcd = RedMagePolicy.Remaining(ctx.Frame, GrandImpactReadyStatus) > gcdLeadMs
-            && ctx.Level >= GrandImpactLevel
-            && ctx.ReadyOnTarget(GrandImpact, forecast: true);
-
-        var bladeRange = ctx.ManaficationRange ? SpellRange : MeleeRange;
-        var firstBlade = ctx.ManaficationRange ? RangedRiposte : EnchantedRiposte;
-        var secondBladeAction = ctx.ManaficationRange ? RangedZwerchhau : EnchantedZwerchhau;
-        var thirdBladeAction = ctx.ManaficationRange ? RangedRedoublement : EnchantedRedoublement;
-
-        var canEnterMeleeNow = ctx.ShouldEnterMelee
-            && ((ctx.OgcdAoeMelee && ctx.CanReach(EnchantedMoulinet, MoulinetRange)
-                    && ctx.ReadyOnTarget(EnchantedMoulinet, forecast: true))
-                || (ctx.CanReach(firstBlade, bladeRange)
-                    && ctx.ReadyOnTarget(firstBlade, forecast: true)));
-
-        return dualcastReadyForNextGcd
-            || swiftReadyForNextGcd
-            || accelReadyForNextGcd
-            || grandImpactReadyForNextGcd
-            || (ctx.Combo == Scorch.CanonicalId && ctx.Level >= ResolutionLevel && ctx.ReadyOnTarget(Resolution, forecast: true))
-            || ((ctx.Combo == Verflare.CanonicalId || ctx.Combo == Verholy.CanonicalId)
-                && ctx.Level >= ScorchLevel && ctx.ReadyOnTarget(Scorch, forecast: true))
-            || (ctx.ManaStacks >= ManaStacksCap && ctx.Level >= VerflareLevel
-                && (ctx.ReadyOnTarget(Verflare, forecast: true) || (ctx.Level >= VerholyLevel && ctx.ReadyOnTarget(Verholy, forecast: true))))
-            || (ctx.Combo == EnchantedMoulinetDeux.CanonicalId
-                && ctx.CanReach(EnchantedMoulinetTrois, MoulinetRange)
-                && ctx.ReadyOnTarget(EnchantedMoulinetTrois, forecast: true))
-            || (ctx.Combo == EnchantedMoulinet.CanonicalId
-                && ctx.CanReach(EnchantedMoulinetDeux, MoulinetRange)
-                && ctx.ReadyOnTarget(EnchantedMoulinetDeux, forecast: true))
-            || ((ctx.Combo == EnchantedZwerchhau.CanonicalId || ctx.Combo == Zwerchhau.CanonicalId)
-                && ctx.Level >= RedoublementLevel
-                && ctx.CanReach(thirdBladeAction, bladeRange)
-                && ctx.ReadyOnTarget(thirdBladeAction, forecast: true))
-            || ((ctx.Combo == EnchantedRiposte.CanonicalId || ctx.Combo == Riposte.CanonicalId)
-                && ctx.Level >= ZwerchhauLevel
-                && ctx.CanReach(secondBladeAction, bladeRange)
-                && ctx.ReadyOnTarget(secondBladeAction, forecast: true))
-            || canEnterMeleeNow;
+        var nextGcd = ForecastNextGcd(in ctx, GcdEvalMode.ForecastUnconstrained);
+        return nextGcd.Outcome == ResolverOutcome.Execute
+            && (nextGcd.Intent.ActionKey == EnchantedRiposte.Key
+                || nextGcd.Intent.ActionKey == RangedRiposte.Key
+                || nextGcd.Intent.ActionKey == EnchantedMoulinet.Key);
     }
 
     private static bool NeedsInstantWindow(ICombatFrame frame, byte level)

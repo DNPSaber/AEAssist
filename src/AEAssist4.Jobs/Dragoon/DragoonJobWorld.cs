@@ -16,7 +16,9 @@ public sealed class DragoonJobWorld : IJobWorld
     internal static readonly IReadOnlyList<SimulatedDamageModifier> Damage =
     [
         new(PowerSurgeStatus, SimulatedDamageSide.Player, PowerSurgeDamageMultiplier),
-        new(LanceChargeStatus, SimulatedDamageSide.Player, LanceChargeDamageMultiplier)
+        new(LanceChargeStatus, SimulatedDamageSide.Player, LanceChargeDamageMultiplier),
+        new(LifeOfTheDragonStatus, SimulatedDamageSide.Player, LifeOfTheDragonDamageMultiplier),
+        SimulatedPotions.MedicatedModifier
     ];
 
     internal static readonly IReadOnlyList<SimulatedRateModifier> Rates =
@@ -27,7 +29,7 @@ public sealed class DragoonJobWorld : IJobWorld
     ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = DragoonActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

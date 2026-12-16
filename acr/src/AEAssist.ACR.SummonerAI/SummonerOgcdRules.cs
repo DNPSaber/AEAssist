@@ -14,6 +14,7 @@ internal static class SummonerOgcdRules
     public static readonly PriorityRule<SummonerContext>[] Rules =
     [
         new("smn.ogcd.searing-light", SearingLightRule),
+        new("smn.ogcd.potion", BurstPotion),
         new("smn.ogcd.demi-ogcd", DemiOgcd),
         new("smn.ogcd.searing-flash", SearingFlashRule),
         new("smn.ogcd.mountain-buster", MountainBusterRule),
@@ -23,17 +24,16 @@ internal static class SummonerOgcdRules
         new("smn.ogcd.swiftcast", SwiftcastRule),
     ];
 
-    /// <summary>在给定单帧上下文中评估 oGCD 动作，并返回命中规则 ID。</summary>
-    public static ResolverResult Evaluate(in SummonerContext ctx, out string? matchedRuleId)
-    {
-        if (!ctx.HasState || ctx.Frame.Encounter.InCombat != true || !ctx.HasTarget)
-        {
-            matchedRuleId = null;
-            return ResolverResult.NoDecision;
-        }
+    private static readonly PriorityPhase<SummonerContext>[] Phases =
+    [
+        PriorityPhase<SummonerContext>.Table(
+            static (in SummonerContext ctx) => ctx.HasState && ctx.Frame.Encounter.InCombat == true && ctx.HasTarget,
+            Rules),
+    ];
 
-        return PriorityChain.Evaluate<SummonerContext>(Rules, in ctx, out matchedRuleId);
-    }
+    /// <summary>在给定单帧上下文中评估 oGCD 动作，并返回命中规则 ID。</summary>
+    public static ResolverResult Evaluate(in SummonerContext ctx, out string? matchedRuleId) =>
+        PriorityChain.EvaluatePhases<SummonerContext>(Phases, in ctx, out matchedRuleId);
 
     // 1. 灼热之光（120 秒团辅）：遵守时间轴爆发窗、停手与双召唤避让；副本残血小怪及极残血 Boss 保留。
     private static ResolverResult SearingLightRule(in SummonerContext ctx) =>
@@ -43,6 +43,26 @@ internal static class SummonerOgcdRules
         && (ctx.Frame.ExecutionWindow.SecondHalfOpen || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
             ? SelfOgcd(SearingLight, allowIdle: true)
             : ResolverResult.NoDecision;
+
+    // 1.5. 爆发药（可选开关，双数分钟灼热之光或烈日巴哈姆特窗口开启）。
+    private static ResolverResult BurstPotion(in SummonerContext ctx)
+    {
+        if (SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.Potion, false)
+            && !ctx.HoldLongBurst
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && (Remaining(ctx.Frame, SearingLightStatus) > 0
+                || ctx.Gauge.SummonRemainingMs > 0
+                || ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) > 0
+                || ctx.Level < SearingLightLevel)
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+        {
+            return IntentBuild.Potion(Potion.Key);
+        }
+
+        return ResolverResult.NoDecision;
+    }
 
     // 2. 亚灵神迸发与核爆 / 苏生之炎。
     private static ResolverResult DemiOgcd(in SummonerContext ctx)
@@ -130,58 +150,39 @@ internal static class SummonerOgcdRules
             ? SelfOgcd(LuxSolaris)
             : ResolverResult.NoDecision;
 
-    // 8. 即刻咏唱：非移动/条件安全时优先配合螺旋气流读条，移动时前瞻核验不抢占已有无损瞬发。
+    // 8. 即刻咏唱：非移动/条件安全时优先配合螺旋气流读条，移动时由多模态前瞻核验不抢占已有无损瞬发。
     private static ResolverResult SwiftcastRule(in SummonerContext ctx)
     {
         if (Remaining(ctx.Frame, SwiftcastStatus) > 0 || !Ready(ctx.Frame, Swiftcast))
             return ResolverResult.NoDecision;
 
-        var hits8 = CircleHits(ctx.Frame, ctx.Target, UmbralFlareRadius, ctx.PresetHits8);
-        var nextGcd = ctx.Policy.PickGcd(ctx.Frame, out _, ctx.Target, ctx.Hits5, hits8, forecast: true, context: ctx.CallbackContext);
-        var nextGcdInstant = nextGcd.Outcome == ResolverOutcome.Execute
-            && FrameQuery.Action(ctx.Frame, nextGcd.Intent.ActionKey)?.CastTimeMs is 0;
-
-        var holdDemiForDowntime = ctx.NextDowntimeInMs is > 0 and <= DemiDowntimeHoldMs;
-        var timelineHoldDemi = ctx.TimelineBurstHold
-            && !ctx.Frame.BurstDisabled
-            && ctx.NextAllowedBurstInMs <= 6_000;
-        var hasReadyDemiForMovement = !ctx.Frame.IsProactiveAttack
-            && ctx.Gauge.SummonRemainingMs <= 0
-            && !holdDemiForDowntime && !timelineHoldDemi && !ctx.HoldLongBurst && ctx.FightRemainingMs > 3_000
-            && SummonerGcdRules.PickDemiSummon(ctx.Frame, ctx.Level, ctx.NativeTarget, forecast: true) is not null;
+        var losslessInstant = ctx.Policy.PickGcd(
+            ctx.Frame,
+            GcdEvalMode.ForecastLosslessInstant,
+            out _,
+            ctx.Target,
+            ctx.Hits5,
+            ctx.Hits8,
+            ctx.CallbackContext);
+        var unconstrained = ctx.Policy.PickGcd(
+            ctx.Frame,
+            GcdEvalMode.ForecastUnconstrained,
+            out _,
+            ctx.Target,
+            ctx.Hits5,
+            ctx.Hits8,
+            ctx.CallbackContext);
 
         var swiftForGaruda = !ctx.Frame.HoldCasts
             && HasStatus(ctx.Frame, GarudasFavorStatus)
             && ctx.SlipstreamWindowValid
-            && !hasReadyDemiForMovement
-            && (FrameQuery.Action(ctx.Frame, Slipstream.Key)?.CastTimeMs ?? SlipstreamCastMs) > 0
-            && Ready(ctx.Frame, Slipstream, ctx.NativeTarget, forecast: true);
-
-        var hasReadyPrimalForMovement = ctx.Gauge.Attunement == 0 && ctx.Gauge.SummonRemainingMs <= 0
-            && (TryReadyResolvedAny(ctx.Frame, SummonTopaz, ctx.NativeTarget, forecast: true, out _)
-                || TryReadyResolvedAny(ctx.Frame, SummonEmerald, ctx.NativeTarget, forecast: true, out _)
-                || TryReadyResolvedAny(ctx.Frame, SummonRuby, ctx.NativeTarget, forecast: true, out _));
-
-        var hasReadyInstantForMovement = nextGcdInstant
-            || ctx.Gauge.SummonRemainingMs > 0
-            || (Remaining(ctx.Frame, FurtherRuinStatus) > 0 && Ready(ctx.Frame, RuinIV, ctx.NativeTarget, forecast: true))
-            || (ctx.Gauge.Attunement > 0 && ctx.Gauge.AttunementType is SummonerAttunement.Titan or SummonerAttunement.Garuda)
-            || SummonerGcdRules.CanUseCrimsonCyclone(ctx.Frame, ctx.Target, ctx.Gauge, ctx.NativeTarget, forecast: true, ctx.Moving, ctx.CallbackContext)
-            || (Ready(ctx.Frame, CrimsonStrike, ctx.NativeTarget, forecast: true) && CanReachMelee(ctx.Frame, ctx.Target))
-            || hasReadyDemiForMovement
-            || hasReadyPrimalForMovement
-            || (FrameQuery.Action(ctx.Frame, Ruin.Key)?.CastTimeMs is 0
-                && TryReadyResolvedAny(ctx.Frame, Ruin, ctx.NativeTarget, forecast: true, out _));
-
-        var hasCastableGcdWithSwift = (ctx.SlipstreamWindowValid && Ready(ctx.Frame, Slipstream, ctx.NativeTarget, forecast: true))
-            || (ctx.Gauge.Attunement > 0 && ctx.Gauge.AttunementType == SummonerAttunement.Ifrit
-                && SummonerGcdRules.PickAttunedGemGcd(ctx.Frame, ctx.Level, SummonerAttunement.Ifrit, ctx.Hits5, cannotHardcast: false, swift: true, ctx.NativeTarget, forecast: true) is not null)
-            || TryReadyResolvedAny(ctx.Frame, Outburst, ctx.NativeTarget, forecast: true, out _)
-            || TryReadyResolvedAny(ctx.Frame, Ruin, ctx.NativeTarget, forecast: true, out _);
+            && unconstrained.Outcome == ResolverOutcome.Execute
+            && unconstrained.Intent.ActionKey == Slipstream.Key
+            && (FrameQuery.Action(ctx.Frame, Slipstream.Key)?.CastTimeMs ?? SlipstreamCastMs) > 0;
 
         var movingWithoutInstant = ctx.Moving
-            && !hasReadyInstantForMovement
-            && hasCastableGcdWithSwift
+            && losslessInstant.Outcome == ResolverOutcome.NoDecision
+            && unconstrained.Outcome == ResolverOutcome.Execute
             && !(ctx.Pack.IsDungeonTrash && ctx.SaveBurst && ctx.Pack.IsDyingPack())
             && !ctx.HoldDyingBossBurst;
 

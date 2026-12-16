@@ -423,7 +423,10 @@ public sealed partial class SimulatedCombatWorld
     {
         var removed = _statuses[index];
         if (removed.TargetObjectId == _player.ObjectId)
+        {
             _gaugeModel?.OnPlayerStatusRemoved(removed.StatusId, EffectivePlayerLevel);
+            OnPlayerStatusRemovedForPositional(removed.StatusId);
+        }
         if (removed.SourceObjectId != _player.ObjectId || removed.TargetObjectId != _player.ObjectId)
         {
             EmitFrameEvent(

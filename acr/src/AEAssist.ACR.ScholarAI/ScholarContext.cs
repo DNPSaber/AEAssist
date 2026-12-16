@@ -8,45 +8,42 @@ namespace AEAssist.ACR.ScholarAI;
 internal readonly ref struct ScholarContext
 {
     public ScholarContext(
-        ScholarPolicy policy,
         ICombatFrame frame,
         byte level,
         HealerPartySnapshot allies,
         ScholarGauge? gauge,
         AcrTimelineView timeline,
-        long timelineNowMs,
-        MotionStateTracker? motion,
+        ScholarTrackerSnapshot tracker,
         bool heal,
         bool esuna,
         bool autoFairy,
-        bool dungeonSaveBurst)
+        bool dungeonSaveBurst,
+        bool potion = false)
     {
-        Policy = policy;
         Frame = frame;
         Level = level;
         Allies = allies;
         Gauge = gauge;
         Timeline = timeline;
-        TimelineNowMs = timelineNowMs;
-        Motion = motion;
+        Tracker = tracker;
         Heal = heal;
         Esuna = esuna;
         AutoFairy = autoFairy;
         DungeonSaveBurst = dungeonSaveBurst;
+        Potion = potion;
     }
 
-    public ScholarPolicy Policy { get; }
     public ICombatFrame Frame { get; }
     public byte Level { get; }
     public HealerPartySnapshot Allies { get; }
     public ScholarGauge? Gauge { get; }
     public AcrTimelineView Timeline { get; }
-    public long TimelineNowMs { get; }
-    public MotionStateTracker? Motion { get; }
+    public ScholarTrackerSnapshot Tracker { get; }
+    public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
+    public bool IsSoilSettled => Tracker.IsSoilSettled;
     public bool Heal { get; }
     public bool Esuna { get; }
     public bool AutoFairy { get; }
     public bool DungeonSaveBurst { get; }
-
-    public void SetSubRuleId(string? ruleId) => Policy.SetSubRuleId(ruleId);
+    public bool Potion { get; }
 }

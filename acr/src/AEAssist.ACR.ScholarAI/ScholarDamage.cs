@@ -22,26 +22,55 @@ internal static class ScholarDamage
     private const int DissipationHealthyHp = 85;
     private const int AoeDotCutoverCount = 5;
 
-    private static readonly PriorityRule<DamageContext>[] GcdRules =
+    private static readonly PriorityRule<DamageContext>[] TargetPrimaryGcdRules =
     [
         new("sch.gcd.dot-primary", static (in ctx) =>
             ctx.ShouldRefreshPrimaryDot
                 ? IntentBuild.Gcd(Dot.Key, ctx.PrimaryTarget)
                 : ResolverResult.NoDecision),
         new("sch.gcd.dot-secondary", static (in ctx) =>
-            ctx.HasSecondaryDotTarget
-                ? IntentBuild.Gcd(Dot.Key, ActionTarget.ForObjectId(ctx.SecondaryDotTargetId))
+            ctx.FindSecondaryDotTargetId() is var secId && secId != 0
+                ? IntentBuild.Gcd(Dot.Key, ActionTarget.ForObjectId(secId))
                 : ResolverResult.NoDecision),
         new("sch.gcd.art-of-war", static (in ctx) =>
             ctx.CanArtOfWar ? IntentBuild.Gcd(ArtOfWar.Key, ActionTarget.Self) : ResolverResult.NoDecision),
         new("sch.gcd.filler", static (in ctx) =>
             ctx.CanCastFiller ? IntentBuild.Gcd(Filler.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityRule<DamageContext>[] TargetMovementGcdRules =
+    [
         new("sch.gcd.ruin2-movement", static (in ctx) =>
             ctx.CanCastRuinII ? IntentBuild.Gcd(RuinII.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
         new("sch.gcd.dot-movement", static (in ctx) =>
             ctx.ShouldRefreshMovementDot
                 ? IntentBuild.Gcd(Dot.Key, ctx.PrimaryTarget)
                 : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityPhase<DamageContext>[] GcdPhases =
+    [
+        PriorityPhase<DamageContext>.Rule("sch.gcd.art-of-war", NoTargetArtOfWar, static (in DamageContext ctx) => !ctx.HasTarget),
+        PriorityPhase<DamageContext>.Table(static (in DamageContext ctx) => ctx.HasTarget, TargetPrimaryGcdRules),
+        PriorityPhase<DamageContext>.Table(static (in DamageContext ctx) => ctx.HasTarget && ctx.CannotHardcast, TargetMovementGcdRules),
+    ];
+
+    private static readonly PriorityRule<OgcdContext>[] TargetOgcdRules =
+    [
+        new("sch.ogcd.potion", PotionRule),
+        new("sch.ogcd.chain-stratagem", ChainStratagemRule),
+        new("sch.ogcd.baneful-impaction", BanefulImpactionRule),
+        new("sch.ogcd.energy-drain", EnergyDrainRule),
+        new("sch.ogcd.dissipation", DissipationRule),
+    ];
+
+    private static readonly PriorityPhase<OgcdContext>[] OgcdPhases =
+    [
+        PriorityPhase<OgcdContext>.Rule(
+            "sch.ogcd.aetherflow",
+            AetherflowRule,
+            static (in OgcdContext ctx) => ctx.Frame.Encounter.InCombat == true && ctx.Aetherflow == 0),
+        PriorityPhase<OgcdContext>.Table(static (in OgcdContext ctx) => ctx.HasTarget, TargetOgcdRules),
     ];
 
     public static ResolverResult Gcd(
@@ -53,87 +82,19 @@ internal static class ScholarDamage
         bool dungeonSaveBurst,
         out string? ruleId)
     {
+        _ = gauge;
         var hasTarget = AttackTarget(frame, out var target, out var nativeTarget);
-        var filler = ScholarActionTable.Resolve(Filler, level);
-        var artOfWar = CanCast(frame, ArtOfWar) ? ScholarActionTable.Resolve(ArtOfWar, level) : null;
-        var artHits = artOfWar is { } area ? CountHits(frame, frame.Player.PositionYalms, area.AoeRadiusYalms) : 0;
-        var artPotency = artOfWar?.Potency * artHits ?? 0;
-        var canArtOfWar = artHits >= 2 && artPotency > (filler?.Potency ?? 0);
-
-        if (!hasTarget)
-        {
-            if (canArtOfWar)
-            {
-                ruleId = "sch.gcd.art-of-war";
-                return IntentBuild.Gcd(ArtOfWar.Key, ActionTarget.Self);
-            }
-            ruleId = null;
-            return ResolverResult.NoDecision;
-        }
-
-        var pack = DungeonTrashQuery.Measure(frame, in target);
-        var holdBurstForDyingTrash = dungeonSaveBurst && pack.IsDyingPack();
-        var holdLowHpTrashDot = dungeonSaveBurst && pack.IsDungeonTrash;
-
-        var self = frame.Player.ObjectId;
-        var dot = ScholarActionTable.Resolve(Dot, level);
-        var dotStatusId = dot?.AppliedStatuses is { Count: > 0 } statuses ? statuses[0].StatusId : 0u;
-        var dotRemaining = dotStatusId != 0
-            ? FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, dotStatusId) ?? 0
-            : 0;
-
-        var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.NextDowntimeInMs(timelineNowMs);
-        // 同步后按本级每跳威力计算回本时间。满级 3/4 目标分别需 7/9 跳，5 目标直接裂阵。
-        var minDotLife = MinDotLifeFightEndMs;
-        var dotWorthwhile = artHits < AoeDotCutoverCount;
-        if (artHits >= 3 && dot?.AppliedStatuses is { Count: > 0 } effects && effects[0].Potency > 0)
-        {
-            minDotLife = Math.Max(minDotLife, ((long)(artPotency / effects[0].Potency) + 1) * 3_000);
-            dotWorthwhile &= minDotLife <= effects[0].DurationMs;
-        }
-        var maintainPrimaryDot = !holdBurstForDyingTrash
-            && dotWorthwhile
-            && dot.HasValue
-            && ShouldApplyDot(in target, dotRemaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, minDotLife, holdLowHpTrashDot);
-        var shouldRefreshPrimaryDot = maintainPrimaryDot
-            && dotRemaining <= DotRefreshMs
-            && CanCastOnTarget(frame, Dot, nativeTarget);
-
-        ulong secondaryDotId = 0;
-        if (!holdBurstForDyingTrash && !shouldRefreshPrimaryDot && dotWorthwhile && dotStatusId != 0 && CanCast(frame, Dot))
-            secondaryDotId = FindSecondaryDotTarget(frame, target.ObjectId, dotStatusId, timeline, timelineNowMs,
-                fightRemainingMs, nextDowntimeInMs, minDotLife, canArtOfWar ? AoeDotCutoverCount - 1 : 2, holdLowHpTrashDot);
-
-        var cannotHardcast = FrameQuery.CannotHardcast(frame);
-        var mp = frame.Player.CurrentMp ?? 0u;
-        var conserveMpForDot = maintainPrimaryDot
-            && !shouldRefreshPrimaryDot
-            && dotRemaining <= 8_000
-            && mp is >= 400 and < 800
-            && !HasStatus(frame, self, LucidDreamingStatus);
-
-        var canCastFiller = !conserveMpForDot && CanCastOnTarget(frame, Filler, nativeTarget);
-        var canCastRuinII = cannotHardcast && !canCastFiller && !canArtOfWar && !conserveMpForDot
-            && CanCastOnTarget(frame, RuinII, nativeTarget);
-        var shouldRefreshMovementDot = cannotHardcast
-            && !canCastRuinII
-            && !canArtOfWar
-            && maintainPrimaryDot
-            && dotRemaining <= DotMovementRefreshMs
-            && CanCastOnTarget(frame, Dot, nativeTarget);
-
         var ctx = new DamageContext(
-            ActionTarget.ForObjectId(target.ObjectId),
-            canArtOfWar,
-            shouldRefreshPrimaryDot,
-            secondaryDotId != 0,
-            secondaryDotId,
-            canCastFiller,
-            canCastRuinII,
-            shouldRefreshMovementDot);
+            frame,
+            level,
+            timeline,
+            timelineNowMs,
+            dungeonSaveBurst,
+            hasTarget,
+            target,
+            nativeTarget);
 
-        return PriorityChain.Evaluate(GcdRules, in ctx, out ruleId);
+        return PriorityChain.EvaluatePhases(GcdPhases, in ctx, out ruleId);
     }
 
     public static ResolverResult Ogcd(
@@ -145,116 +106,113 @@ internal static class ScholarDamage
         AcrTimelineView timeline,
         long timelineNowMs,
         bool dungeonSaveBurst,
+        bool usePotion,
         out string? ruleId)
     {
-        var self = frame.Player.ObjectId;
-        var aetherflow = gauge?.Aetherflow ?? 0;
+        var hasTarget = AttackTarget(frame, out var target, out var nativeTarget);
+        var ctx = new OgcdContext(
+            frame,
+            level,
+            gauge,
+            allies,
+            heal,
+            timeline,
+            timelineNowMs,
+            dungeonSaveBurst,
+            usePotion,
+            hasTarget,
+            target,
+            nativeTarget);
 
-        // 1. 以太超流：在战斗中且叠层为 0 时立即施放（回 20% MP 并补充 3 层）。
-        if (frame.Encounter.InCombat == true && aetherflow == 0 && Ready(frame, Aetherflow))
-        {
-            ruleId = "sch.ogcd.aetherflow";
-            return IntentBuild.Ogcd(Aetherflow.Key, target: ActionTarget.Self);
-        }
+        return PriorityChain.EvaluatePhases(OgcdPhases, in ctx, out ruleId);
+    }
 
-        if (!AttackTarget(frame, out var target, out var nativeTarget))
+    private static ResolverResult NoTargetArtOfWar(in DamageContext ctx) =>
+        ctx.CanArtOfWar
+            ? IntentBuild.Gcd(ArtOfWar.Key, ActionTarget.Self)
+            : ResolverResult.NoDecision;
+
+    // 1. 以太超流：在战斗中且叠层为 0 时立即施放（回 20% MP 并补充 3 层）。
+    private static ResolverResult AetherflowRule(in OgcdContext ctx) =>
+        Ready(ctx.Frame, Aetherflow)
+            ? IntentBuild.Ogcd(Aetherflow.Key, target: ActionTarget.Self)
+            : ResolverResult.NoDecision;
+
+    // 2. 爆发药（可选开关，对齐连环计 2 分钟爆发窗）。
+    private static ResolverResult PotionRule(in OgcdContext ctx) =>
+        ctx.ShouldPotion
+            ? IntentBuild.Potion(Potion.Key)
+            : ResolverResult.NoDecision;
+
+    // 2. 连环计：对齐 2m 团辅与时间轴允许爆发窗；四人本残血小怪波次保留。
+    private static ResolverResult ChainStratagemRule(in OgcdContext ctx) =>
+        !ctx.Frame.BurstDisabled
+        && !ctx.HoldBurstForDyingTrash
+        && Ready(ctx.Frame, ChainStratagem)
+        && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(ctx.Frame, ChainStratagem.Key), ctx.NativeTarget)
+        && ctx.Timeline.IsBurstAllowed(ctx.TimelineNowMs)
+        && ctx.FightRemainingMs > 6_000
+        && ctx.NextDowntimeInMs > 6_000
+        && !ctx.DelayOpenerChain
+        && !HasStatus(ctx.Frame, ctx.Target.ObjectId, ChainStratagemStatus, 2_000)
+            ? IntentBuild.Ogcd(ChainStratagem.Key, target: ctx.PrimaryTarget)
+            : ResolverResult.NoDecision;
+
+    // 3. 埋伏之毒（92+）：在连环计触发预备后尽快打进团辅（遵循 AoE 与 DoT 黑名单控制）。
+    private static ResolverResult BanefulImpactionRule(in OgcdContext ctx) =>
+        !ctx.Frame.BurstDisabled
+        && HasStatus(ctx.Frame, ctx.Self, ImpactImminentStatus)
+        && Ready(ctx.Frame, BanefulImpaction)
+        && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(ctx.Frame, BanefulImpaction.Key), ctx.NativeTarget)
+        && !ctx.Timeline.IsDotBlacklisted(ctx.Target.DataId)
+        && ctx.FightRemainingMs > 3_000
+        && ctx.NextDowntimeInMs > 3_000
+            ? IntentBuild.Ogcd(BanefulImpaction.Key, target: ctx.PrimaryTarget)
+            : ResolverResult.NoDecision;
+
+    // 4. 能量吸收倾泻：即将刷新以太超流前、终战/停手前、或处于连环计/团辅爆发内倾泻剩余以太超流；高压团伤前保留 1 颗豆子给罩子/不屈。
+    private static ResolverResult EnergyDrainRule(in OgcdContext ctx)
+    {
+        if (ctx.Aetherflow == 0
+            || !Ready(ctx.Frame, EnergyDrain)
+            || !ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(ctx.Frame, EnergyDrain.Key), ctx.NativeTarget))
         {
-            ruleId = null;
             return ResolverResult.NoDecision;
         }
 
-        var pack = DungeonTrashQuery.Measure(frame, in target);
-        var holdBurstForDyingTrash = dungeonSaveBurst && pack.IsDyingPack();
+        var aetherflowCd = ctx.AetherflowCooldownMs;
+        var dumpBeforeRefresh = aetherflowCd <= Math.Max(5_000L, ctx.Aetherflow * 3_000L);
+        var dumpBeforeEnd = ctx.FightRemainingMs <= 8_000 || ctx.NextDowntimeInMs <= 4_000;
+        var dumpInBurst = !ctx.Frame.BurstDisabled && ctx.InBurstNow && ctx.Aetherflow > ctx.ReserveStackForHeal(aetherflowCd);
+        var dumpExcess = !ctx.Heal && aetherflowCd <= 20_000;
 
-        var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.NextDowntimeInMs(timelineNowMs);
-        var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-        var delayOpenerChain = (hasPartyBuffer || timeline.HasBurstWindows)
-            && (target.IsBoss == true || target.IsDummy == true)
-            && frame.Encounter.CombatElapsedMs is >= 0 and < OpenerChainMs;
+        return dumpBeforeRefresh || dumpBeforeEnd || dumpInBurst || dumpExcess
+            ? IntentBuild.Ogcd(EnergyDrain.Key, target: ctx.PrimaryTarget)
+            : ResolverResult.NoDecision;
+    }
 
-        // 2. 连环计：对齐 2m 团辅与时间轴允许爆发窗；四人本残血小怪波次保留。
-        if (!frame.BurstDisabled
-            && !holdBurstForDyingTrash
-            && Ready(frame, ChainStratagem)
-            && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, ChainStratagem.Key), nativeTarget)
-            && timeline.IsBurstAllowed(timelineNowMs)
-            && fightRemainingMs > 6_000
-            && nextDowntimeInMs > 6_000
-            && !delayOpenerChain
-            && !HasStatus(frame, target.ObjectId, ChainStratagemStatus, 2_000))
+    // 5. 转化：爆发内以太超流已耗尽、炽天未在场、小队健康且未来 20s 无高压团伤时补充 3 层以太超流进爆发。
+    private static ResolverResult DissipationRule(in OgcdContext ctx)
+    {
+        if (ctx.Frame.BurstDisabled
+            || ctx.HoldBurstForDyingTrash
+            || ctx.Frame.Encounter.InCombat != true
+            || ctx.Level < 60
+            || ctx.Aetherflow != 0
+            || ctx.Gauge is { SeraphRemainingMs: > 0 }
+            || HasStatus(ctx.Frame, ctx.Self, SeraphismStatus)
+            || ctx.AetherflowCooldownMs <= 15_000
+            || ctx.FightRemainingMs <= 10_000
+            || ctx.NextDowntimeInMs <= 6_000
+            || !ctx.InBurstNow
+            || ctx.AvoidDissipationForThreat
+            || (ctx.Heal && (ctx.Allies.LowestWithoutLivingDead is { Hp: < DissipationHealthyHp } || ctx.Allies.WalkingDead is not null))
+            || !Ready(ctx.Frame, Dissipation))
         {
-            ruleId = "sch.ogcd.chain-stratagem";
-            return IntentBuild.Ogcd(ChainStratagem.Key, target: ActionTarget.ForObjectId(target.ObjectId));
+            return ResolverResult.NoDecision;
         }
 
-        // 3. 埋伏之毒（92+）：在连环计触发预备后尽快打进团辅（遵循 AoE 与 DoT 黑名单控制）。
-        if (!frame.BurstDisabled
-            && HasStatus(frame, self, ImpactImminentStatus)
-            && Ready(frame, BanefulImpaction)
-            && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, BanefulImpaction.Key), nativeTarget)
-            && !timeline.IsDotBlacklisted(target.DataId)
-            && fightRemainingMs > 3_000
-            && nextDowntimeInMs > 3_000)
-        {
-            ruleId = "sch.ogcd.baneful-impaction";
-            return IntentBuild.Ogcd(BanefulImpaction.Key, target: ActionTarget.ForObjectId(target.ObjectId));
-        }
-
-        var hasChainOnTarget = HasStatus(frame, target.ObjectId, ChainStratagemStatus);
-        var hasPartySupport = RaidBuffQuery.ActiveRemainingMs(frame, target.ObjectId) > 0;
-        var inBurstNow = hasChainOnTarget || hasPartySupport || HasStatus(frame, self, DissipationStatus);
-
-        var aetherflowState = FrameQuery.Action(frame, Aetherflow.Key);
-        var aetherflowCd = Ready(frame, Aetherflow)
-            ? 0L
-            : aetherflowState?.CooldownRemainingMs ?? long.MaxValue;
-
-        var incomingHighParty = HealerThreatQuery.HasIncomingPartyDamage(frame, timeline, timelineNowMs, 10_000, out var partyImpactMs, out _, out _, TimelineEventSeverity.High);
-        var reserveStackForHeal = heal && incomingHighParty && aetherflowCd > Math.Min(partyImpactMs + 1_500, 12_000) ? 1 : 0;
-
-        // 4. 能量吸收倾泻：即将刷新以太超流前、终战/停手前、或处于连环计/团辅爆发内倾泻剩余以太超流；高压团伤前保留 1 颗豆子给罩子/不屈。
-        if (aetherflow > 0
-            && Ready(frame, EnergyDrain)
-            && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, EnergyDrain.Key), nativeTarget))
-        {
-            var dumpBeforeRefresh = aetherflowCd <= Math.Max(5_000L, aetherflow * 3_000L);
-            var dumpBeforeEnd = fightRemainingMs <= 8_000 || nextDowntimeInMs <= 4_000;
-            var dumpInBurst = !frame.BurstDisabled && inBurstNow && aetherflow > reserveStackForHeal;
-            var dumpExcess = !heal && aetherflowCd <= 20_000;
-
-            if (dumpBeforeRefresh || dumpBeforeEnd || dumpInBurst || dumpExcess)
-            {
-                ruleId = "sch.ogcd.energy-drain";
-                return IntentBuild.Ogcd(EnergyDrain.Key, target: ActionTarget.ForObjectId(target.ObjectId));
-            }
-        }
-
-        // 5. 转化：爆发内以太超流已耗尽、炽天未在场、小队健康且未来 20s 无高压团伤时补充 3 层以太超流进爆发。
-        var avoidDissipationForThreat = heal
-            && HealerThreatQuery.HasIncomingPartyDamage(frame, timeline, timelineNowMs, 20_000, out _, out var dKind, out var dSeverity, TimelineEventSeverity.Medium)
-            && (dSeverity >= TimelineEventSeverity.High || dKind is TimelineEncounterEventKind.MultiHit or TimelineEncounterEventKind.Bleed);
-        if (!frame.BurstDisabled
-            && !holdBurstForDyingTrash
-            && frame.Encounter.InCombat == true
-            && level >= 60
-            && aetherflow == 0
-            && gauge is not { SeraphRemainingMs: > 0 }
-            && !HasStatus(frame, self, SeraphismStatus)
-            && aetherflowCd > 15_000
-            && fightRemainingMs > 10_000
-            && nextDowntimeInMs > 6_000
-            && inBurstNow
-            && !avoidDissipationForThreat
-            && (!heal || (allies.LowestWithoutLivingDead is not { Hp: < DissipationHealthyHp } && allies.WalkingDead is null))
-            && Ready(frame, Dissipation))
-        {
-            ruleId = "sch.ogcd.dissipation";
-            return IntentBuild.Ogcd(Dissipation.Key, target: ActionTarget.Self);
-        }
-
-        ruleId = null;
-        return ResolverResult.NoDecision;
+        return IntentBuild.Ogcd(Dissipation.Key, target: ActionTarget.Self);
     }
 
     private static bool ShouldApplyDot(
@@ -342,33 +300,318 @@ internal static class ScholarDamage
 
     private readonly ref struct DamageContext
     {
-        public readonly ActionTarget PrimaryTarget;
-        public readonly bool CanArtOfWar;
-        public readonly bool ShouldRefreshPrimaryDot;
-        public readonly bool HasSecondaryDotTarget;
-        public readonly ulong SecondaryDotTargetId;
-        public readonly bool CanCastFiller;
-        public readonly bool CanCastRuinII;
-        public readonly bool ShouldRefreshMovementDot;
+        public readonly ICombatFrame Frame;
+        public readonly byte Level;
+        public readonly AcrTimelineView Timeline;
+        public readonly long TimelineNowMs;
+        public readonly bool DungeonSaveBurst;
+        public readonly bool HasTarget;
+        public readonly EntitySnapshot Target;
+        public readonly ulong? NativeTarget;
 
         public DamageContext(
-            ActionTarget primaryTarget,
-            bool canArtOfWar,
-            bool shouldRefreshPrimaryDot,
-            bool hasSecondaryDotTarget,
-            ulong secondaryDotTargetId,
-            bool canCastFiller,
-            bool canCastRuinII,
-            bool shouldRefreshMovementDot)
+            ICombatFrame frame,
+            byte level,
+            AcrTimelineView timeline,
+            long timelineNowMs,
+            bool dungeonSaveBurst,
+            bool hasTarget,
+            EntitySnapshot target,
+            ulong? nativeTarget)
         {
-            PrimaryTarget = primaryTarget;
-            CanArtOfWar = canArtOfWar;
-            ShouldRefreshPrimaryDot = shouldRefreshPrimaryDot;
-            HasSecondaryDotTarget = hasSecondaryDotTarget;
-            SecondaryDotTargetId = secondaryDotTargetId;
-            CanCastFiller = canCastFiller;
-            CanCastRuinII = canCastRuinII;
-            ShouldRefreshMovementDot = shouldRefreshMovementDot;
+            Frame = frame;
+            Level = level;
+            Timeline = timeline;
+            TimelineNowMs = timelineNowMs;
+            DungeonSaveBurst = dungeonSaveBurst;
+            HasTarget = hasTarget;
+            Target = target;
+            NativeTarget = nativeTarget;
         }
+
+        public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+        public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+        public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
+
+        private DungeonPackMetrics Pack
+        {
+            get
+            {
+                if (!HasTarget)
+                    return default;
+
+                var target = Target;
+                return DungeonTrashQuery.Measure(Frame, in target);
+            }
+        }
+
+        private bool HoldBurstForDyingTrash => DungeonSaveBurst && Pack.IsDyingPack();
+        private bool HoldLowHpTrashDot => DungeonSaveBurst && Pack.IsDungeonTrash;
+
+        public bool CanArtOfWar
+        {
+            get
+            {
+                ComputeArtOfWar(out var artHits, out var artPotency);
+                var filler = ScholarActionTable.Resolve(Filler, Level);
+                return artHits >= 2 && artPotency > (filler?.Potency ?? 0);
+            }
+        }
+
+        private void ComputeArtOfWar(out int artHits, out float artPotency)
+        {
+            var artOfWar = CanCast(Frame, ArtOfWar) ? ScholarActionTable.Resolve(ArtOfWar, Level) : null;
+            artHits = artOfWar is { } area ? CountHits(Frame, Frame.Player.PositionYalms, area.AoeRadiusYalms) : 0;
+            artPotency = artOfWar?.Potency * artHits ?? 0f;
+        }
+
+        // 同步后按本级每跳威力计算回本时间。满级 3/4 目标分别需 7/9 跳，5 目标直接裂阵。
+        private void ComputeDotWindow(
+            in SimulatedActionSpec dot,
+            out uint dotStatusId,
+            out long minDotLife,
+            out bool dotWorthwhile)
+        {
+            dotStatusId = dot.AppliedStatuses is { Count: > 0 } statuses ? statuses[0].StatusId : 0u;
+            ComputeArtOfWar(out var artHits, out var artPotency);
+            minDotLife = MinDotLifeFightEndMs;
+            dotWorthwhile = artHits < AoeDotCutoverCount;
+            if (artHits >= 3 && dot.AppliedStatuses is { Count: > 0 } effects && effects[0].Potency > 0)
+            {
+                minDotLife = Math.Max(minDotLife, ((long)(artPotency / effects[0].Potency) + 1) * 3_000);
+                dotWorthwhile &= minDotLife <= effects[0].DurationMs;
+            }
+        }
+
+        private bool TryComputeDotTargetState(
+            out uint dotStatusId,
+            out long minDotLife,
+            out bool dotWorthwhile,
+            out long dotRemaining,
+            out bool maintainPrimaryDot)
+        {
+            dotStatusId = 0;
+            minDotLife = MinDotLifeFightEndMs;
+            dotWorthwhile = false;
+            dotRemaining = 0;
+            maintainPrimaryDot = false;
+
+            if (HoldBurstForDyingTrash)
+                return false;
+
+            var dot = ScholarActionTable.Resolve(Dot, Level);
+            if (!dot.HasValue)
+                return false;
+
+            var dotSpec = dot.Value;
+            ComputeDotWindow(in dotSpec, out dotStatusId, out minDotLife, out dotWorthwhile);
+            if (!dotWorthwhile)
+                return false;
+
+            dotRemaining = dotStatusId != 0
+                ? FrameQuery.OwnedStatusRemaining(Frame, Target.ObjectId, dotStatusId) ?? 0
+                : 0;
+
+            var target = Target;
+            maintainPrimaryDot = ShouldApplyDot(
+                in target,
+                dotRemaining,
+                Timeline,
+                TimelineNowMs,
+                FightRemainingMs,
+                NextDowntimeInMs,
+                minDotLife,
+                HoldLowHpTrashDot);
+            return maintainPrimaryDot;
+        }
+
+        public bool ShouldRefreshPrimaryDot =>
+            TryComputeDotTargetState(out _, out _, out _, out var dotRemaining, out var maintain)
+            && maintain
+            && dotRemaining <= DotRefreshMs
+            && CanCastOnTarget(Frame, Dot, NativeTarget);
+
+        public ulong FindSecondaryDotTargetId()
+        {
+            if (HoldBurstForDyingTrash || !CanCast(Frame, Dot))
+                return 0;
+
+            var dot = ScholarActionTable.Resolve(Dot, Level);
+            if (!dot.HasValue)
+                return 0;
+
+            var dotSpec = dot.Value;
+            ComputeDotWindow(in dotSpec, out var dotStatusId, out var minDotLife, out var dotWorthwhile);
+            if (!dotWorthwhile || dotStatusId == 0)
+                return 0;
+
+            var maxTargets = CanArtOfWar ? AoeDotCutoverCount - 1 : 2;
+            return FindSecondaryDotTarget(
+                Frame,
+                Target.ObjectId,
+                dotStatusId,
+                Timeline,
+                TimelineNowMs,
+                FightRemainingMs,
+                NextDowntimeInMs,
+                minDotLife,
+                maxTargets,
+                HoldLowHpTrashDot);
+        }
+
+        private bool ConserveMpForDot
+        {
+            get
+            {
+                var mp = Frame.Player.CurrentMp ?? 0u;
+                if (mp is < 400 or >= 800 || HasStatus(Frame, Frame.Player.ObjectId, LucidDreamingStatus))
+                    return false;
+
+                return TryComputeDotTargetState(out _, out _, out _, out var dotRemaining, out var maintain)
+                    && maintain
+                    && dotRemaining <= 8_000
+                    && !(dotRemaining <= DotRefreshMs && CanCastOnTarget(Frame, Dot, NativeTarget));
+            }
+        }
+
+        public bool CanCastFiller =>
+            !ConserveMpForDot && CanCastOnTarget(Frame, Filler, NativeTarget);
+
+        public bool CanCastRuinII =>
+            CannotHardcast && !CanCastFiller && !CanArtOfWar && !ConserveMpForDot && CanCastOnTarget(Frame, RuinII, NativeTarget);
+
+        public bool ShouldRefreshMovementDot =>
+            CannotHardcast
+            && !CanCastRuinII
+            && !CanArtOfWar
+            && TryComputeDotTargetState(out _, out _, out _, out var dotRemaining, out var maintain)
+            && maintain
+            && dotRemaining <= DotMovementRefreshMs
+            && CanCastOnTarget(Frame, Dot, NativeTarget);
+    }
+
+    private readonly ref struct OgcdContext
+    {
+        public readonly ICombatFrame Frame;
+        public readonly byte Level;
+        public readonly ScholarGauge? Gauge;
+        public readonly HealerPartySnapshot Allies;
+        public readonly bool Heal;
+        public readonly AcrTimelineView Timeline;
+        public readonly long TimelineNowMs;
+        public readonly bool DungeonSaveBurst;
+        public readonly bool UsePotion;
+        public readonly bool HasTarget;
+        public readonly EntitySnapshot Target;
+        public readonly ulong? NativeTarget;
+
+        public OgcdContext(
+            ICombatFrame frame,
+            byte level,
+            ScholarGauge? gauge,
+            HealerPartySnapshot allies,
+            bool heal,
+            AcrTimelineView timeline,
+            long timelineNowMs,
+            bool dungeonSaveBurst,
+            bool usePotion,
+            bool hasTarget,
+            EntitySnapshot target,
+            ulong? nativeTarget)
+        {
+            Frame = frame;
+            Level = level;
+            Gauge = gauge;
+            Allies = allies;
+            Heal = heal;
+            Timeline = timeline;
+            TimelineNowMs = timelineNowMs;
+            DungeonSaveBurst = dungeonSaveBurst;
+            UsePotion = usePotion;
+            HasTarget = hasTarget;
+            Target = target;
+            NativeTarget = nativeTarget;
+        }
+
+        public ulong Self => Frame.Player.ObjectId;
+        public byte Aetherflow => Gauge?.Aetherflow ?? 0;
+        public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+        public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+
+        public bool HoldBurstForDyingTrash
+        {
+            get
+            {
+                var target = Target;
+                return DungeonSaveBurst && DungeonTrashQuery.Measure(Frame, in target).IsDyingPack();
+            }
+        }
+
+        public bool ShouldPotion
+        {
+            get
+            {
+                if (!UsePotion || HoldBurstForDyingTrash || !Timeline.IsBurstAllowed(TimelineNowMs))
+                    return false;
+
+                var chainReadyOrSoon = HasStatus(Frame, Target.ObjectId, ChainStratagemStatus)
+                    || (FrameQuery.Action(Frame, ChainStratagem.Key) is { IsUnlocked: true } chainState
+                        && (Ready(Frame, ChainStratagem) || chainState.CooldownRemainingMs <= 5_000));
+                if (!chainReadyOrSoon)
+                    return false;
+
+                var inTwoMinutePhase = PartyBurstWindow.Phase(Frame) is null or <= 22_000
+                    || PartyBurstWindow.Phase(Frame, 3_000) <= 22_000;
+                if (!inTwoMinutePhase)
+                    return false;
+
+                var target = Target;
+                return BurstPotionGuard.CanUse(Frame, Potion.Key, in target, FightRemainingMs, NextDowntimeInMs);
+            }
+        }
+
+        public bool DelayOpenerChain =>
+            (RaidBuffQuery.HasPartyBuffer(Frame) || Timeline.HasBurstWindows)
+            && (Target.IsBoss == true || Target.IsDummy == true)
+            && Frame.Encounter.CombatElapsedMs is >= 0 and < OpenerChainMs;
+
+        public bool InBurstNow =>
+            HasStatus(Frame, Target.ObjectId, ChainStratagemStatus)
+            || RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId) > 0
+            || HasStatus(Frame, Self, DissipationStatus);
+
+        public long AetherflowCooldownMs => Ready(Frame, ScholarActions.Aetherflow)
+            ? 0L
+            : FrameQuery.Action(Frame, ScholarActions.Aetherflow.Key)?.CooldownRemainingMs ?? long.MaxValue;
+
+        public int ReserveStackForHeal(long aetherflowCd)
+        {
+            var incomingHighParty = HealerThreatQuery.HasIncomingPartyDamage(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                10_000,
+                out var partyImpactMs,
+                out _,
+                out _,
+                TimelineEventSeverity.High);
+            return Heal && incomingHighParty && aetherflowCd > Math.Min(partyImpactMs + 1_500, 12_000) ? 1 : 0;
+        }
+
+        public bool AvoidDissipationForThreat =>
+            Heal
+            && HealerThreatQuery.HasIncomingPartyDamage(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                20_000,
+                out _,
+                out var dKind,
+                out var dSeverity,
+                TimelineEventSeverity.Medium)
+            && (dSeverity >= TimelineEventSeverity.High
+                || dKind is TimelineEncounterEventKind.MultiHit or TimelineEncounterEventKind.Bleed);
     }
 }

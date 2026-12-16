@@ -19,6 +19,8 @@ internal sealed class MemApiData : IMemApiData
 
     private readonly IDataManager _dataManager;
     private readonly Dictionary<uint, bool> _omnidirectionalByBaseId = new(64);
+    private readonly Dictionary<JobId, IReadOnlyList<JobActionInfo>> _jobActionsByJob = new();
+    private readonly Dictionary<uint, ActionTargetInfo?> _actionTargetInfoCache = new();
     private IReadOnlyList<PotionItemInfo>? _potionItems;
     private HashSet<(uint BaseId, uint NameId)>? _huntMarks;
     private bool _huntMarksLoaded;
@@ -150,4 +152,121 @@ internal sealed class MemApiData : IMemApiData
         items.Sort((left, right) => right.ItemLevel.CompareTo(left.ItemLevel));
         return items;
     }
+
+    public IReadOnlyList<JobActionInfo> GetJobActions(JobId job)
+    {
+        if (_jobActionsByJob.TryGetValue(job, out var cached))
+            return cached;
+
+        if (_dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is not { } sheet)
+            return [];
+
+        var list = new List<JobActionInfo>();
+        foreach (var row in sheet)
+        {
+            if (row.RowId == 0 || !row.IsPlayerAction || row.IsPvP || row.ActionCategory.RowId is not (2 or 3 or 4))
+                continue;
+
+            var name = row.Name.ToString();
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            var matchesJob = row.ClassJob.RowId == (uint)job
+                || (row.ClassJobCategory.TryGetValue(out var cat) && MatchesJobCategory(cat, job));
+            if (!matchesJob)
+                continue;
+
+            if (row.ClassJobLevel == 0 && !row.IsRoleAction && row.ClassJob.RowId != (uint)job)
+                continue;
+
+            var targetInfo = CreateTargetInfo(in row);
+            _actionTargetInfoCache.TryAdd(row.RowId, targetInfo);
+            list.Add(new JobActionInfo(
+                row.RowId,
+                name,
+                row.Icon,
+                row.ClassJobLevel,
+                row.IsRoleAction,
+                targetInfo.IsGcd,
+                targetInfo.TargetArea,
+                targetInfo.CanTargetSelf,
+                targetInfo.CanTargetHostile,
+                targetInfo.CanTargetParty,
+                targetInfo.CanTargetAlly,
+                targetInfo.CanTargetDead));
+        }
+
+        list.Sort(static (left, right) =>
+        {
+            var roleOrder = left.IsRoleAction.CompareTo(right.IsRoleAction);
+            if (roleOrder != 0)
+                return roleOrder;
+            var levelOrder = left.ClassJobLevel.CompareTo(right.ClassJobLevel);
+            return levelOrder != 0 ? levelOrder : left.ActionId.CompareTo(right.ActionId);
+        });
+
+        IReadOnlyList<JobActionInfo> result = list.ToArray();
+        _jobActionsByJob[job] = result;
+        return result;
+    }
+
+    public ActionTargetInfo? GetActionTargetInfo(uint actionId)
+    {
+        if (actionId == 0)
+            return null;
+        if (_actionTargetInfoCache.TryGetValue(actionId, out var cached))
+            return cached;
+
+        ActionTargetInfo? info = _dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is { } sheet
+            && sheet.TryGetRow(actionId, out var row)
+            ? CreateTargetInfo(in row)
+            : null;
+        _actionTargetInfoCache[actionId] = info;
+        return info;
+    }
+
+    private static ActionTargetInfo CreateTargetInfo(in global::Lumina.Excel.Sheets.Action row) => new(
+        IsGcd: row.CooldownGroup == MemApiAction.GcdCooldownGroup || row.AdditionalCooldownGroup == MemApiAction.GcdCooldownGroup,
+        TargetArea: row.TargetArea,
+        CanTargetSelf: row.CanTargetSelf,
+        CanTargetHostile: row.CanTargetHostile,
+        CanTargetParty: row.CanTargetParty,
+        CanTargetAlly: row.CanTargetAlly || row.CanTargetAlliance,
+        CanTargetDead: row.DeadTargetBehaviour > 0);
+
+    private static bool MatchesJobCategory(ClassJobCategory category, JobId job) => job switch
+    {
+        JobId.Gladiator => category.GLA,
+        JobId.Pugilist => category.PGL,
+        JobId.Marauder => category.MRD,
+        JobId.Lancer => category.LNC,
+        JobId.Archer => category.ARC,
+        JobId.Conjurer => category.CNJ,
+        JobId.Thaumaturge => category.THM,
+        JobId.Arcanist => category.ACN,
+        JobId.Rogue => category.ROG,
+        JobId.Paladin => category.PLD,
+        JobId.Monk => category.MNK,
+        JobId.Warrior => category.WAR,
+        JobId.Dragoon => category.DRG,
+        JobId.Bard => category.BRD,
+        JobId.WhiteMage => category.WHM,
+        JobId.BlackMage => category.BLM,
+        JobId.Summoner => category.SMN,
+        JobId.Scholar => category.SCH,
+        JobId.Ninja => category.NIN,
+        JobId.Machinist => category.MCH,
+        JobId.DarkKnight => category.DRK,
+        JobId.Astrologian => category.AST,
+        JobId.Samurai => category.SAM,
+        JobId.RedMage => category.RDM,
+        JobId.BlueMage => category.BLU,
+        JobId.Gunbreaker => category.GNB,
+        JobId.Dancer => category.DNC,
+        JobId.Reaper => category.RPR,
+        JobId.Sage => category.SGE,
+        JobId.Viper => category.VPR,
+        JobId.Pictomancer => category.PCT,
+        _ => false,
+    };
 }

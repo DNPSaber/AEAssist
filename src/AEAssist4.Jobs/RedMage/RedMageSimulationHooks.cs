@@ -10,11 +10,11 @@ internal sealed class RedMageSimulationHooks : IJobSimulationHooks
 {
     public bool? EvaluateCondition(uint id, ISimulatedWorldView world)
     {
+        var hasSwordplay = world.HasPlayerStatus(MagickedSwordplayStatus);
         id = NormalizeBlade(id);
         var white = Read(world, WhiteManaSlot);
         var black = Read(world, BlackManaSlot);
         var stacks = Read(world, ManaStacksSlot);
-        var hasSwordplay = world.HasPlayerStatus(MagickedSwordplayStatus);
 
         if (id == EnchantedRiposte.CanonicalId || id == EnchantedMoulinet.CanonicalId)
         {

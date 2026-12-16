@@ -1,4 +1,3 @@
-using System.Numerics;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.RedMage.RedMageActions;
@@ -7,297 +6,296 @@ using static AEAssist4.Jobs.RedMage.RedMageJobFacts;
 namespace AEAssist.ACR.RedMageAI;
 
 /// <summary>
-/// 赤魔法师单帧栈上求值上下文（<c>readonly ref struct</c>）：聚合帧快照、等级、魔元量谱、目标与距离、
-/// 连续咏唱与读条约束、近战/爆发窗口及副本省爆发状态，供 GCD/oGCD 纯优先级规则链零堆分配求值。
+/// 赤魔法师单帧栈上求值上下文（<c>readonly ref struct</c>）：仅持有轻量帧核与追踪器快照，
+/// 魔元、读条约束、时间轴、群体命中与爆发窗等派生状态均以按需 <c>readonly</c> 属性或方法零堆分配求值。
 /// </summary>
 internal readonly ref struct RedMageContext
 {
     private const long FightEndDumpMs = 12_000;
     private const long DowntimeDumpMs = 5_000;
-    private const long EmboldenHoldWindowMs = 15_000;
 
-    /// <summary>构造当前帧赤魔法师求值上下文。</summary>
+    /// <summary>构造轻量赤魔法师单帧求值上下文。</summary>
     public RedMageContext(
         ICombatFrame frame,
-        ICallbackContext? resolverContext,
+        ICallbackContext? callbackContext,
         RedMagePolicy policy,
         byte level,
         in RedMageGauge gauge,
+        bool hasAttackTarget,
         in EntitySnapshot target,
         ulong? nativeTarget,
-        bool forecast,
+        GcdEvalMode evalMode,
         bool isOgcd,
         EntitySnapshot? aimedAt,
-        int? circleHits,
-        int? coneHits)
+        int? circleHitsInput,
+        int? coneHitsInput,
+        in RedMageTrackerSnapshot trackerSnapshot)
     {
         Frame = frame;
-        ResolverContext = resolverContext;
+        CallbackContext = callbackContext;
         Policy = policy;
         Level = level;
         Gauge = gauge;
+        HasAttackTarget = hasAttackTarget;
         Target = target;
         NativeTarget = nativeTarget;
-        Forecast = forecast;
+        EvalMode = evalMode;
+        IsOgcd = isOgcd;
         AimedAt = aimedAt;
-        CircleHitsInput = circleHits;
-
-        TargetDistanceYalms = frame.Player.PositionYalms is { } playerPos && target.PositionYalms is { } targetPos
-            ? Vector3.Distance(playerPos, targetPos)
-            : float.NaN;
-
-        InCombat = frame.Encounter.InCombat == true;
-        IsProactiveAttack = frame.IsProactiveAttack;
-        IsPrecombatGcd = !isOgcd && !InCombat && !IsProactiveAttack;
-
-        Mp = frame.Player.CurrentMp ?? 0u;
-        Moving = frame.Player.IsMoving == true;
-        CannotHardcast = FrameQuery.CannotHardcast(frame);
-
-        WhiteMana = gauge.WhiteMana;
-        BlackMana = gauge.BlackMana;
-        ManaStacks = gauge.ManaStacks;
-        Combo = RedMagePolicy.NormalizedCombo(frame);
-        InCombo = RedMagePolicy.IsInCombo(in gauge, Combo);
-
-        CircleHits = RedMagePolicy.CircleHits(frame, target, circleHits);
-        ConeHits = RedMagePolicy.ConeHits(frame, target, coneHits);
-        OgcdAoeMelee = RedMagePolicy.ConeHits(frame, target, null) >= 3 && level >= MoulinetLevel;
-        AoeSpell = CircleHits >= 3;
-        AoeCleave2 = CircleHits >= 2;
-        AoeMelee = ConeHits >= 3 && level >= MoulinetLevel;
-
-        if (IsPrecombatGcd)
-        {
-            DualcastRemainingMs = RedMagePolicy.Remaining(frame, DualcastStatus);
-            SwiftcastRemainingMs = RedMagePolicy.Remaining(frame, SwiftcastStatus);
-            AccelerationRemainingMs = RedMagePolicy.Remaining(frame, AccelerationStatus);
-            GrandImpactLeftMs = RedMagePolicy.Remaining(frame, GrandImpactReadyStatus);
-            VerfireLeftMs = RedMagePolicy.Remaining(frame, VerfireReadyStatus);
-            VerstoneLeftMs = RedMagePolicy.Remaining(frame, VerstoneReadyStatus);
-            SwordplayLeftMs = 0;
-            Swordplay = 0;
-            Dualcast = DualcastRemainingMs > 0;
-            Swift = SwiftcastRemainingMs > 0;
-            Accel = AccelerationRemainingMs > 0;
-            ManaficationRange = false;
-            EmboldenLeftMs = 0;
-            EmboldenCdMs = EmboldenRecastMs;
-            RaidBuffLeftMs = 0;
-            InBurst = false;
-            NowMs = 0;
-            FightRemainingMs = long.MaxValue;
-            NextDowntimeInMs = long.MaxValue;
-            FightEnding = false;
-            DowntimeImminent = false;
-            TimelineBurstHold = false;
-            DowntimeBurstHold = false;
-            SaveBurst = true;
-            HoldDungeonBurst = false;
-            DyingDungeonTrash = false;
-            HoldForDualcastPending = false;
-            HoldFinisherForMp = false;
-            IsRepeatBurstWindow = false;
-            GcdDoubleWindow = false;
-            ShouldEnterMelee = false;
-            EmboldenReady = false;
-            WaitForAllyEmbolden = false;
-            Sustained = false;
-            SecondBlade = false;
-            ThirdBlade = false;
-            SecondBladeEmboldenHold = false;
-            CanAttemptManafication = false;
-            PairedWindow = false;
-            HoldForPairedManafication = false;
-            HoldForImminentShortCd = false;
-            return;
-        }
-
-        var timeline = policy.RefreshTimeline();
-        NowMs = policy.TimelineNowMs(frame);
-        FightRemainingMs = timeline.FightRemainingMs(NowMs);
-        NextDowntimeInMs = timeline.NextDowntimeInMs(NowMs);
-        FightEnding = FightRemainingMs <= FightEndDumpMs;
-        DowntimeImminent = NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
-        TimelineBurstHold = policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
-        DowntimeBurstHold = NextDowntimeInMs is > 0 and <= 10_000;
-
-        SaveBurst = SettingQuery.ReadBoolOrDefault(resolverContext, RedMageSettings.DungeonSaveBurst, true);
-        var pack = policy.MeasurePack(frame, in target);
-        HoldDungeonBurst = pack.IsDungeonTrash && SaveBurst && !pack.HasHealthyPack();
-        DyingDungeonTrash = pack.IsDungeonTrash && SaveBurst && pack.IsDyingPack();
-
-        EmboldenLeftMs = RedMagePolicy.Remaining(frame, EmboldenSelfStatus);
-        EmboldenCdMs = RedMagePolicy.EmboldenCooldown(frame);
-        RaidBuffLeftMs = policy.GetRaidBuffRemainingMs(frame, target.ObjectId);
-        InBurst = EmboldenLeftMs > 0 || RaidBuffLeftMs > 0 || (isOgcd && FightEnding);
-
-        ManaficationRange = RedMagePolicy.HasStatus(frame, ManaficationStatus);
-
-        var statusLeadMs = isOgcd
-            ? Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L)
-            : (forecast ? 0L : (frame.ExecutionWindow.GcdRemainingMs is > 0 and var rem ? rem + 50L : 0L));
-
-        DualcastRemainingMs = RedMagePolicy.Remaining(frame, DualcastStatus);
-        SwiftcastRemainingMs = RedMagePolicy.Remaining(frame, SwiftcastStatus);
-        AccelerationRemainingMs = RedMagePolicy.Remaining(frame, AccelerationStatus);
-        GrandImpactLeftMs = Math.Max(0L, RedMagePolicy.Remaining(frame, GrandImpactReadyStatus) - statusLeadMs);
-        VerfireLeftMs = Math.Max(0L, RedMagePolicy.Remaining(frame, VerfireReadyStatus) - statusLeadMs);
-        VerstoneLeftMs = Math.Max(0L, RedMagePolicy.Remaining(frame, VerstoneReadyStatus) - statusLeadMs);
-
-        if (isOgcd)
-        {
-            Dualcast = RedMagePolicy.HasStatus(frame, DualcastStatus);
-            Swift = RedMagePolicy.HasStatus(frame, SwiftcastStatus);
-            Accel = RedMagePolicy.HasStatus(frame, AccelerationStatus);
-            Swordplay = RedMagePolicy.Stacks(frame, MagickedSwordplayStatus);
-            SwordplayLeftMs = Math.Max(0L, RedMagePolicy.Remaining(frame, MagickedSwordplayStatus) - statusLeadMs);
-        }
-        else
-        {
-            Dualcast = DualcastRemainingMs > statusLeadMs;
-            Swift = SwiftcastRemainingMs > statusLeadMs;
-            Accel = AccelerationRemainingMs > statusLeadMs;
-            SwordplayLeftMs = Math.Max(0L, RedMagePolicy.Remaining(frame, MagickedSwordplayStatus) - statusLeadMs);
-            Swordplay = SwordplayLeftMs > 0 ? RedMagePolicy.Stacks(frame, MagickedSwordplayStatus) : 0;
-        }
-
-        HoldForDualcastPending = !isOgcd && !forecast && !Dualcast && !Swift && !Accel && GrandImpactLeftMs == 0
-            && ManaStacks == 0 && Combo == 0 && Swordplay == 0
-            && policy.IsDualcastPending(frame)
-            && (frame.ExecutionWindow.GcdRemainingMs ?? 0) > 150;
-
-        HoldFinisherForMp = !isOgcd && Mp < 400
-            && ((Combo == Scorch.CanonicalId && level >= ResolutionLevel)
-                || ((Combo == Verflare.CanonicalId || Combo == Verholy.CanonicalId) && level >= ScorchLevel)
-                || (ManaStacks >= ManaStacksCap && level >= VerflareLevel));
-
-        IsRepeatBurstWindow = policy.IsRepeatBurst(frame, level, NowMs) && !FightEnding && !DowntimeImminent;
-        GcdDoubleWindow = IsRepeatBurstWindow && !frame.BurstDisabled && EmboldenLeftMs == 0;
-
-        ShouldEnterMelee = RedMagePolicy.ShouldEnterMelee(
-            frame, level, WhiteMana, BlackMana, Swordplay, SwordplayLeftMs,
-            ManaficationRange, Dualcast, EmboldenLeftMs, EmboldenCdMs, RaidBuffLeftMs,
-            isOgcd ? (IsRepeatBurstWindow && EmboldenLeftMs == 0 && !frame.BurstDisabled) : GcdDoubleWindow,
-            FightEnding, DowntimeImminent, InBurst, HoldDungeonBurst);
-
-        EmboldenReady = !frame.BurstDisabled && level >= EmboldenLevel && RedMagePolicy.Ready(frame, Embolden);
-        WaitForAllyEmbolden = !frame.BurstDisabled
-            && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(frame, EmboldenPartyStatus, EmboldenReady ? 0 : EmboldenCdMs);
-        Sustained = policy.IsSustained(frame, NowMs);
-        ThirdBlade = ManaStacks >= ManaStacksCap;
-        SecondBlade = ManaStacks == 2 && (Combo == Zwerchhau.CanonicalId || Combo == EnchantedZwerchhau.CanonicalId);
-
-        SecondBladeEmboldenHold = isOgcd && IsRepeatBurstWindow && SecondBlade && EmboldenReady
-            && !HoldDungeonBurst && !WaitForAllyEmbolden && !TimelineBurstHold && !DowntimeBurstHold
-            && FightRemainingMs > 8_000;
-
-        var justEmboldened = FrameQuery.Action(frame, Embolden.Key) is
-            { IsUnlocked: true, CooldownRemainingMs: > EmboldenRecastMs - 2_200 and <= EmboldenRecastMs };
-        PairedWindow = IsRepeatBurstWindow && ThirdBlade && (EmboldenLeftMs > 0 || justEmboldened);
-        var recoverAfterFinisher = IsRepeatBurstWindow && !InCombo && EmboldenLeftMs > 0;
-        var manaHigh = Math.Min(WhiteMana, BlackMana) >= 50 && Math.Max(WhiteMana, BlackMana) >= 82;
-        CanAttemptManafication = isOgcd
-            && !frame.BurstDisabled && level >= ManaficationLevel && Swordplay == 0
-            && !RedMagePolicy.HasStatus(frame, MagickedSwordplayStatus)
-            && !HoldDungeonBurst
-            && ((!IsRepeatBurstWindow && !InCombo && !manaHigh) || PairedWindow || recoverAfterFinisher)
-            && !TimelineBurstHold && !DowntimeBurstHold && FightRemainingMs > 8_000
-            && (!WaitForAllyEmbolden || PairedWindow || recoverAfterFinisher);
-
-        HoldForPairedManafication = CanAttemptManafication
-            && !RedMagePolicy.Ready(frame, Manafication)
-            && PairedWindow
-            && FrameQuery.Action(frame, Manafication.Key) is { IsUnlocked: true, CooldownRemainingMs: >= 0 and <= 300 };
-
-        var bladeWindow = frame.ExecutionWindow;
-        var weaveMs = Math.Max(600L, bladeWindow.WeaveLockBudgetMs ?? 600)
-            + (bladeWindow.EstimatedLatencyMs ?? 0)
-            + (bladeWindow.SafetyMarginMs ?? 0);
-        HoldForImminentShortCd = isOgcd && Sustained && bladeWindow.GcdRemainingMs is { } left && left > weaveMs
-            && RedMagePolicy.ShortCooldownSoon(frame, Math.Min(weaveMs, left - weaveMs));
+        CircleHitsInput = circleHitsInput;
+        ConeHitsInput = coneHitsInput;
+        TrackerSnapshot = trackerSnapshot;
     }
 
     public ICombatFrame Frame { get; }
-    public ICallbackContext? ResolverContext { get; }
+    public ICallbackContext? CallbackContext { get; }
     public RedMagePolicy Policy { get; }
     public byte Level { get; }
     public RedMageGauge Gauge { get; }
+    public bool HasAttackTarget { get; }
     public EntitySnapshot Target { get; }
     public ulong? NativeTarget { get; }
-    public float TargetDistanceYalms { get; }
-    public bool Forecast { get; }
+    public GcdEvalMode EvalMode { get; }
+    public bool IsOgcd { get; }
     public EntitySnapshot? AimedAt { get; }
     public int? CircleHitsInput { get; }
+    public int? ConeHitsInput { get; }
+    public RedMageTrackerSnapshot TrackerSnapshot { get; }
 
-    public bool InCombat { get; }
-    public bool IsProactiveAttack { get; }
-    public bool IsPrecombatGcd { get; }
+    public bool Forecast => EvalMode != GcdEvalMode.Execute;
+    public bool InCombat => Frame.Encounter.InCombat == true;
+    public bool IsProactiveAttack => Frame.IsProactiveAttack;
+    public bool IsPrecombatGcd => !IsOgcd && !InCombat && !IsProactiveAttack;
 
-    public uint Mp { get; }
-    public bool Moving { get; }
-    public bool CannotHardcast { get; }
+    public uint Mp => Frame.Player.CurrentMp ?? 0u;
+    public bool Moving => Frame.Player.IsMoving == true;
+    public bool CannotHardcast => EvalMode != GcdEvalMode.ForecastUnconstrained && FrameQuery.CannotHardcast(Frame);
 
-    public byte WhiteMana { get; }
-    public byte BlackMana { get; }
-    public byte ManaStacks { get; }
-    public uint Combo { get; }
-    public bool InCombo { get; }
+    public byte WhiteMana => Gauge.WhiteMana;
+    public byte BlackMana => Gauge.BlackMana;
+    public byte ManaStacks => Gauge.ManaStacks;
+    public uint Combo => RedMagePolicy.NormalizedCombo(Frame);
+    public bool InCombo
+    {
+        get
+        {
+            var gauge = Gauge;
+            return RedMagePolicy.IsInCombo(in gauge, Combo);
+        }
+    }
 
-    public int CircleHits { get; }
-    public int ConeHits { get; }
-    public bool OgcdAoeMelee { get; }
-    public bool AoeSpell { get; }
-    public bool AoeCleave2 { get; }
-    public bool AoeMelee { get; }
+    public int CircleHits => RedMagePolicy.CircleHits(Frame, Target, CircleHitsInput);
+    public int ConeHits => RedMagePolicy.ConeHits(Frame, Target, ConeHitsInput);
+    public bool AoeSpell => CircleHits >= 3;
+    public bool AoeCleave2 => CircleHits >= 2;
+    public bool AoeMelee => ConeHits >= 3 && Level >= MoulinetLevel;
 
-    public long DualcastRemainingMs { get; }
-    public long SwiftcastRemainingMs { get; }
-    public long AccelerationRemainingMs { get; }
-    public long GrandImpactLeftMs { get; }
-    public long VerfireLeftMs { get; }
-    public long VerstoneLeftMs { get; }
-    public long SwordplayLeftMs { get; }
-    public int Swordplay { get; }
+    private long StatusLeadMs => IsOgcd
+        ? Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0L)
+        : EvalMode switch
+        {
+            GcdEvalMode.Execute => Frame.ExecutionWindow.GcdRemainingMs is > 0 and var rem ? rem + 50L : 0L,
+            GcdEvalMode.ForecastConstrained => 0L,
+            _ => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0L),
+        };
 
-    public bool Dualcast { get; }
-    public bool Swift { get; }
-    public bool Accel { get; }
-    public bool ManaficationRange { get; }
+    public long DualcastRemainingMs => RedMagePolicy.Remaining(Frame, DualcastStatus);
+    public long SwiftcastRemainingMs => RedMagePolicy.Remaining(Frame, SwiftcastStatus);
+    public long AccelerationRemainingMs => RedMagePolicy.Remaining(Frame, AccelerationStatus);
 
-    public long EmboldenLeftMs { get; }
-    public long EmboldenCdMs { get; }
-    public long RaidBuffLeftMs { get; }
-    public bool InBurst { get; }
+    public long GrandImpactLeftMs => IsPrecombatGcd
+        ? RedMagePolicy.Remaining(Frame, GrandImpactReadyStatus)
+        : Math.Max(0L, RedMagePolicy.Remaining(Frame, GrandImpactReadyStatus) - StatusLeadMs);
 
-    public long NowMs { get; }
-    public long FightRemainingMs { get; }
-    public long NextDowntimeInMs { get; }
-    public bool FightEnding { get; }
-    public bool DowntimeImminent { get; }
-    public bool TimelineBurstHold { get; }
-    public bool DowntimeBurstHold { get; }
+    public long VerfireLeftMs => IsPrecombatGcd
+        ? RedMagePolicy.Remaining(Frame, VerfireReadyStatus)
+        : Math.Max(0L, RedMagePolicy.Remaining(Frame, VerfireReadyStatus) - StatusLeadMs);
 
-    public bool SaveBurst { get; }
-    public bool HoldDungeonBurst { get; }
-    public bool DyingDungeonTrash { get; }
+    public long VerstoneLeftMs => IsPrecombatGcd
+        ? RedMagePolicy.Remaining(Frame, VerstoneReadyStatus)
+        : Math.Max(0L, RedMagePolicy.Remaining(Frame, VerstoneReadyStatus) - StatusLeadMs);
 
-    public bool HoldForDualcastPending { get; }
-    public bool HoldFinisherForMp { get; }
-    public bool IsRepeatBurstWindow { get; }
-    public bool GcdDoubleWindow { get; }
-    public bool ShouldEnterMelee { get; }
+    public long SwordplayLeftMs => IsPrecombatGcd
+        ? 0L
+        : Math.Max(0L, RedMagePolicy.Remaining(Frame, MagickedSwordplayStatus) - StatusLeadMs);
 
-    public bool EmboldenReady { get; }
-    public bool WaitForAllyEmbolden { get; }
-    public bool Sustained { get; }
-    public bool SecondBlade { get; }
-    public bool ThirdBlade { get; }
-    public bool SecondBladeEmboldenHold { get; }
-    public bool CanAttemptManafication { get; }
-    public bool PairedWindow { get; }
-    public bool HoldForPairedManafication { get; }
-    public bool HoldForImminentShortCd { get; }
+    public int Swordplay => IsPrecombatGcd
+        ? 0
+        : (IsOgcd
+            ? RedMagePolicy.Stacks(Frame, MagickedSwordplayStatus)
+            : (SwordplayLeftMs > 0 ? RedMagePolicy.Stacks(Frame, MagickedSwordplayStatus) : 0));
+
+    public bool Dualcast => IsOgcd || IsPrecombatGcd ? DualcastRemainingMs > 0 : DualcastRemainingMs > StatusLeadMs;
+    public bool Swift => IsOgcd || IsPrecombatGcd ? SwiftcastRemainingMs > 0 : SwiftcastRemainingMs > StatusLeadMs;
+    public bool Accel => IsOgcd || IsPrecombatGcd ? AccelerationRemainingMs > 0 : AccelerationRemainingMs > StatusLeadMs;
+    public bool ManaficationRange => !IsPrecombatGcd && RedMagePolicy.HasStatus(Frame, ManaficationStatus);
+
+    public long NowMs
+    {
+        get
+        {
+            if (IsPrecombatGcd)
+                return 0L;
+
+            var tracker = TrackerSnapshot;
+            return Policy.TimelineNowMs(Frame, in tracker);
+        }
+    }
+    public long FightRemainingMs => IsPrecombatGcd ? long.MaxValue : Policy.RefreshTimeline().FightRemainingMs(NowMs);
+    public long NextDowntimeInMs => IsPrecombatGcd ? long.MaxValue : Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
+    public bool FightEnding => !IsPrecombatGcd && FightRemainingMs <= FightEndDumpMs;
+    public bool DowntimeImminent => !IsPrecombatGcd && NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
+    public bool TimelineBurstHold => !IsPrecombatGcd && Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+    public bool DowntimeBurstHold => !IsPrecombatGcd && NextDowntimeInMs is > 0 and <= 10_000;
+
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.DungeonSaveBurst, true);
+
+    public bool HoldDungeonBurst
+    {
+        get
+        {
+            if (IsPrecombatGcd || !SaveBurst)
+                return false;
+
+            var target = Target;
+            var pack = Policy.MeasurePack(Frame, in target);
+            return pack.IsDungeonTrash && !pack.HasHealthyPack();
+        }
+    }
+
+    public bool DyingDungeonTrash
+    {
+        get
+        {
+            if (IsPrecombatGcd || !SaveBurst)
+                return false;
+
+            var target = Target;
+            var pack = Policy.MeasurePack(Frame, in target);
+            return pack.IsDungeonTrash && pack.IsDyingPack();
+        }
+    }
+
+    public long EmboldenLeftMs => IsPrecombatGcd ? 0L : RedMagePolicy.Remaining(Frame, EmboldenSelfStatus);
+    public long EmboldenCdMs => IsPrecombatGcd ? EmboldenRecastMs : RedMagePolicy.EmboldenCooldown(Frame);
+    public long RaidBuffLeftMs => IsPrecombatGcd ? 0L : Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId);
+    public bool InBurst => !IsPrecombatGcd && (EmboldenLeftMs > 0 || RaidBuffLeftMs > 0 || (IsOgcd && FightEnding));
+
+    public bool HoldForDualcastPending =>
+        EvalMode == GcdEvalMode.Execute
+        && !IsOgcd
+        && !Dualcast
+        && !Swift
+        && !Accel
+        && GrandImpactLeftMs == 0
+        && ManaStacks == 0
+        && Combo == 0
+        && Swordplay == 0
+        && TrackerSnapshot.IsDualcastPending(Frame.Header.SampledAtMs)
+        && (Frame.ExecutionWindow.GcdRemainingMs ?? 0) > 150;
+
+    public bool HoldFinisherForMp =>
+        !IsOgcd
+        && Mp < 400
+        && ((Combo == Scorch.CanonicalId && Level >= ResolutionLevel)
+            || ((Combo == Verflare.CanonicalId || Combo == Verholy.CanonicalId) && Level >= ScorchLevel)
+            || (ManaStacks >= ManaStacksCap && Level >= VerflareLevel));
+
+    public bool IsRepeatBurstWindow =>
+        !IsPrecombatGcd
+        && TrackerSnapshot.IsRepeatBurst(Level, Frame.Header.SampledAtMs, NowMs)
+        && !FightEnding
+        && !DowntimeImminent;
+
+    public bool GcdDoubleWindow => IsRepeatBurstWindow && !Frame.BurstDisabled && EmboldenLeftMs == 0;
+    public bool ShouldEnterMelee => !IsPrecombatGcd && RedMagePolicy.ShouldEnterMelee(in this);
+
+    public bool EmboldenReady => !IsPrecombatGcd && !Frame.BurstDisabled && Level >= EmboldenLevel && RedMagePolicy.Ready(Frame, Embolden);
+
+    public bool WaitForAllyEmbolden =>
+        !IsPrecombatGcd
+        && !Frame.BurstDisabled
+        && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(Frame, EmboldenPartyStatus, EmboldenReady ? 0 : EmboldenCdMs);
+
+    public bool Sustained => !IsPrecombatGcd && TrackerSnapshot.IsSustained(Frame.Header.SampledAtMs, NowMs);
+    public bool ThirdBlade => ManaStacks >= ManaStacksCap;
+    public bool SecondBlade => ManaStacks == 2 && (Combo == Zwerchhau.CanonicalId || Combo == EnchantedZwerchhau.CanonicalId);
+
+    public bool SecondBladeEmboldenHold =>
+        IsOgcd
+        && IsRepeatBurstWindow
+        && SecondBlade
+        && EmboldenReady
+        && !HoldDungeonBurst
+        && !WaitForAllyEmbolden
+        && !TimelineBurstHold
+        && !DowntimeBurstHold
+        && FightRemainingMs > 8_000;
+
+    public bool PairedWindow
+    {
+        get
+        {
+            if (IsPrecombatGcd || !IsRepeatBurstWindow || !ThirdBlade)
+                return false;
+
+            var justEmboldened = FrameQuery.Action(Frame, Embolden.Key) is
+                { IsUnlocked: true, CooldownRemainingMs: > EmboldenRecastMs - 2_200 and <= EmboldenRecastMs };
+            return EmboldenLeftMs > 0 || justEmboldened;
+        }
+    }
+
+    public bool CanAttemptManafication
+    {
+        get
+        {
+            if (!IsOgcd || Frame.BurstDisabled || Level < ManaficationLevel || Swordplay != 0
+                || RedMagePolicy.HasStatus(Frame, MagickedSwordplayStatus)
+                || HoldDungeonBurst || TimelineBurstHold || DowntimeBurstHold || FightRemainingMs <= 8_000)
+            {
+                return false;
+            }
+
+            var manaHigh = Math.Min(WhiteMana, BlackMana) >= 50 && Math.Max(WhiteMana, BlackMana) >= 82;
+            var recoverAfterFinisher = IsRepeatBurstWindow && !InCombo && EmboldenLeftMs > 0;
+            var paired = PairedWindow;
+            return ((!IsRepeatBurstWindow && !InCombo && !manaHigh) || paired || recoverAfterFinisher)
+                && (!WaitForAllyEmbolden || paired || recoverAfterFinisher);
+        }
+    }
+
+    public bool HoldForPairedManafication =>
+        CanAttemptManafication
+        && !RedMagePolicy.Ready(Frame, Manafication)
+        && PairedWindow
+        && FrameQuery.Action(Frame, Manafication.Key) is { IsUnlocked: true, CooldownRemainingMs: >= 0 and <= 300 };
+
+    public bool HoldForImminentShortCd
+    {
+        get
+        {
+            if (!IsOgcd || !Sustained)
+                return false;
+
+            var bladeWindow = Frame.ExecutionWindow;
+            if (bladeWindow.GcdRemainingMs is not { } left)
+                return false;
+
+            var weaveMs = Math.Max(600L, bladeWindow.WeaveLockBudgetMs ?? 600)
+                + (bladeWindow.EstimatedLatencyMs ?? 0)
+                + (bladeWindow.SafetyMarginMs ?? 0);
+            return left > weaveMs && RedMagePolicy.ShortCooldownSoon(Frame, Math.Min(weaveMs, left - weaveMs));
+        }
+    }
+
+    public bool AutoCorps => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Corps, true);
+    public bool AutoEngage => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Engage, true);
+    public bool AutoDisplace => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Displace, false);
+    public bool ReserveCorps => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.ReserveCorps, false);
+    public bool ReserveDisplace => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.ReserveDisplace, false);
+    public bool HoldDisplacementWhileMoving => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.HoldDisplacementWhileMoving, true);
+    public bool AutoHeal => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Heal, false);
+    public int HealHpThreshold => RedMagePolicy.ReadHealThresholdPercent(CallbackContext);
 
     /// <summary>判断对敌技能在当前帧（或前瞻窗）与原生目标准入下是否就绪（含 AoE 禁用校验）。</summary>
     public bool CanUse(ActionCatalogEntry action) =>

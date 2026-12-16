@@ -4,7 +4,7 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist.ACR.BardAI.Rules;
 
-/// <summary>诗人 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>诗人 oGCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 public static class BardOgcdRules
 {
     private const long PotionWindowTailMs = 10_000;
@@ -14,22 +14,40 @@ public static class BardOgcdRules
     private const long HeartbreakNearCapMs = 3_000;
     private const long PreCutFlushLeadMs = 3_000;
 
-    /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
-    public static readonly PriorityRule<BardContext>[] Rules =
+    private static readonly PriorityRule<BardContext>[] SongCycleRules =
     [
-        new("ogcd.defensive-request", DefensiveRequest),
-        new("ogcd.pre-pull-guard", PrePullGuard),
-        new("ogcd.burst-potion", BurstPotion),
         new("ogcd.pre-cut-pitch-perfect", PreCutPitchPerfectFlush),
         new("ogcd.song-cycle", SongCycle),
-        new("ogcd.burst-head", BurstHeadAlignment),
+    ];
+
+    private static readonly PriorityRule<BardContext>[] OffensiveOgcdRules =
+    [
         new("ogcd.pitch-perfect", PitchPerfect),
         new("ogcd.empyreal-arrow", EmpyrealArrow),
         new("ogcd.sidewinder", Sidewinder),
         new("ogcd.heartbreak-or-rain-of-death", HeartbreakOrRainOfDeath),
     ];
 
-    /// <summary>在给定帧上下文中按优先级链评估 oGCD 动作，并返回命中规则 ID。</summary>
+    /// <summary>分层路由求值的静态 oGCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<BardContext>[] Phases =
+    [
+        PriorityPhase<BardContext>.Rule("ogcd.defensive-request", DefensiveRequest),
+        PriorityPhase<BardContext>.Rule(
+            "ogcd.pre-pull-guard",
+            PrePullGuard,
+            guard: static (in BardContext ctx) => ctx.IsPrePull),
+        PriorityPhase<BardContext>.Rule(
+            "ogcd.burst-potion",
+            BurstPotion,
+            guard: static (in BardContext ctx) => ctx.Targets.HasPrimary),
+        PriorityPhase<BardContext>.Table(CanEvaluateSongCycle, SongCycleRules),
+        PriorityPhase<BardContext>.Rule("ogcd.burst-head", BurstHeadAlignment, CanEvaluateBurstHead),
+        PriorityPhase<BardContext>.Table(
+            guard: static (in BardContext ctx) => ctx.Targets.HasPrimary,
+            OffensiveOgcdRules),
+    ];
+
+    /// <summary>在给定帧上下文中按分层优先级链评估 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BardContext ctx, out string? matchedRuleId)
     {
         if (!ctx.CanSubmitOgcd)
@@ -38,8 +56,18 @@ public static class BardOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        return PriorityChain.Evaluate<BardContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.EvaluatePhases<BardContext>(Phases, in ctx, out matchedRuleId);
     }
+
+    private static bool CanEvaluateSongCycle(in BardContext ctx) =>
+        ctx.Targets.HasPrimary || ctx.Frame.Encounter.InCombat == true;
+
+    private static bool CanEvaluateBurstHead(in BardContext ctx) =>
+        ctx.Targets.HasPrimary
+        && !ctx.BurstBlocked
+        && ctx.TimelineBurstAllowed
+        && !ctx.SaveBurstOnDyingTrash
+        && !ctx.Runtime.IsBurstLockedForRecovery(ctx.SampledAtMs);
 
     // 0. 优先响应时间轴/手动触发的防御请求。
     private static ResolverResult DefensiveRequest(in BardContext ctx) =>
@@ -50,14 +78,13 @@ public static class BardOgcdRules
             : ResolverResult.NoDecision;
 
     // 1. 倒计时预拉期间禁止提交任何战歌、爆发或伤害能力技。
-    private static ResolverResult PrePullGuard(in BardContext ctx) =>
-        ctx.IsPrePull ? ResolverResult.StopLane : ResolverResult.NoDecision;
+    private static ResolverResult PrePullGuard(in BardContext ctx) => ResolverResult.StopLane;
 
-    // 2. 爆发药：响应手动/时间轴爆发药触发，或在开启自动爆发药时对齐双团辅（或单开猛者）且受 2000ms 防重交保护。
+    // 2. 爆发药：响应手动/时间轴爆发药触发，或在开启自动爆发药时对齐双团辅（或单开猛者）且受 2000ms 防重交与织入窗口保护。
     private static ResolverResult BurstPotion(in BardContext ctx)
     {
-        if (!ctx.Targets.HasPrimary
-            || ctx.HasPotionBuff
+        if (ctx.HasPotionBuff
+            || !BurstPotionGuard.HasWeaveRoom(ctx.Frame.ExecutionWindow)
             || ctx.Runtime.IsPotionOnHold(ctx.SampledAtMs)
             || FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.PotionKey, BardRuntimeState.PotionHoldMs))
         {
@@ -80,13 +107,15 @@ public static class BardOgcdRules
             return ResolverResult.NoDecision;
         }
 
+        var bvBlocked = ctx.IsBlocked(BardAction.BattleVoice);
+        var ragingMs = ctx.RagingRemainingMs;
         var alignedWithRaidBuffs = ctx.BattleVoiceRemainingMs >= PotionWindowTailMs
             && ctx.RadiantFinaleRemainingMs >= PotionWindowTailMs;
-        var alignedWithRagingOpener = ctx.RagingRemainingMs >= 16_000
-            && !ctx.IsBlocked(BardAction.BattleVoice)
+        var alignedWithRagingOpener = ragingMs >= 16_000
+            && !bvBlocked
             && ctx.CooldownRemainingMs(BardAction.BattleVoice) <= 3_000;
-        var fallbackAligned = (ctx.IsBlocked(BardAction.BattleVoice) || ctx.IsBlocked(BardAction.RadiantFinale))
-            && ctx.RagingRemainingMs >= PotionWindowTailMs;
+        var fallbackAligned = (bvBlocked || ctx.IsBlocked(BardAction.RadiantFinale))
+            && ragingMs >= PotionWindowTailMs;
 
         return alignedWithRaidBuffs || alignedWithRagingOpener || fallbackAligned
             ? IntentBuild.Potion(BardActions.PotionKey)
@@ -108,8 +137,7 @@ public static class BardOgcdRules
             ctx.SampledAtMs, ctx.ActiveSong, ctx.Runtime.LastNonEmptySong, out _);
         var imminentExpiry = ctx.SongRemainingMs <= PreCutFlushLeadMs;
         var imminentCut = ctx.Runtime.IsSongCutDue(ctx.ActiveSong, ctx.SongRemainingMs, ctx.SampledAtMs, extraLeadMs: 800);
-        var imminentDowntime = ctx.Timeline.NextUntargetableStartMs(ctx.TimelineNowMs) is { } untargetable
-            && untargetable - ctx.TimelineNowMs <= 2_500;
+        var imminentDowntime = ctx.NextDowntimeInMs <= 2_500;
         var fightEnding = ctx.FightRemainingMs <= 2_500;
 
         return manualCutPending || imminentExpiry || imminentCut || imminentDowntime || fightEnding
@@ -120,11 +148,8 @@ public static class BardOgcdRules
     // 4. 战歌循环 WM -> MB -> AP（43s / 43s / 34s）：优先响应强切战歌命令，无歌立即开唱，零空档。
     private static ResolverResult SongCycle(in BardContext ctx)
     {
-        if ((!ctx.Targets.HasPrimary && ctx.Frame.Encounter.InCombat != true)
-            || ctx.Runtime.RecentlySubmittedSong(ctx.SampledAtMs))
-        {
+        if (ctx.Runtime.RecentlySubmittedSong(ctx.SampledAtMs))
             return ResolverResult.NoDecision;
-        }
 
         if (ctx.Control.TryResolveRequestedSongCut(
                 ctx.SampledAtMs, ctx.ActiveSong, ctx.Runtime.LastNonEmptySong, out var requestedSong))
@@ -181,19 +206,13 @@ public static class BardOgcdRules
     // 5. 爆发窗头四件对齐：猛者强击 -> 战斗之声 -> 光明神的最终乐章 -> 纷乱箭。
     private static ResolverResult BurstHeadAlignment(in BardContext ctx)
     {
-        if (!ctx.Targets.HasPrimary
-            || ctx.BurstBlocked
-            || !ctx.TimelineBurstAllowed
-            || ctx.SaveBurstOnDyingTrash
-            || ctx.Runtime.IsBurstLockedForRecovery(ctx.SampledAtMs))
-        {
-            return ResolverResult.NoDecision;
-        }
+        var ragingMs = ctx.RagingRemainingMs;
+        var bvMs = ctx.BattleVoiceRemainingMs;
 
         if (ctx.Timeline.CurrentAllowedBurstEndMs(ctx.TimelineNowMs) is { } winEnd
             && winEnd - ctx.TimelineNowMs < BurstWindowMinTailMs
-            && ctx.RagingRemainingMs == 0
-            && ctx.BattleVoiceRemainingMs == 0)
+            && ragingMs == 0
+            && bvMs == 0)
         {
             return ResolverResult.NoDecision;
         }
@@ -210,39 +229,44 @@ public static class BardOgcdRules
             return ctx.Ogcd(BardAction.RagingStrikes, ActionTarget.Self);
         }
 
+        var ragingBlocked = ctx.IsBlocked(BardAction.RagingStrikes);
         var ragingJustPressed = FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.Of(BardAction.RagingStrikes).Key, 1_500);
         if (ctx.IsReady(BardAction.BattleVoice)
             && !FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.Of(BardAction.BattleVoice).Key, 1_500)
-            && ((ctx.RagingRemainingMs > 0 && !ragingJustPressed) || ctx.IsBlocked(BardAction.RagingStrikes)))
+            && ((ragingMs > 0 && !ragingJustPressed) || ragingBlocked))
         {
             return ctx.Ogcd(BardAction.BattleVoice, ActionTarget.Self);
         }
 
-        if (ctx.CodaCount >= 1
+        var bvBlocked = ctx.IsBlocked(BardAction.BattleVoice);
+        var codaCount = ctx.CodaCount;
+        if (codaCount >= 1
             && ctx.IsReady(BardAction.RadiantFinale)
             && !FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.Of(BardAction.RadiantFinale).Key, 1_500)
-            && (ctx.BattleVoiceRemainingMs > 0 || ctx.IsBlocked(BardAction.BattleVoice))
-            && (ctx.RagingRemainingMs > 0 || ctx.IsBlocked(BardAction.RagingStrikes)))
+            && (bvMs > 0 || bvBlocked)
+            && (ragingMs > 0 || ragingBlocked))
         {
             return ctx.Ogcd(BardAction.RadiantFinale, ActionTarget.Self);
         }
 
-        var bvSettled = ctx.BattleVoiceRemainingMs > 0
-            || ctx.IsBlocked(BardAction.BattleVoice)
+        var bvSettled = bvMs > 0
+            || bvBlocked
             || ctx.CooldownRemainingMs(BardAction.BattleVoice) > 5_000;
+        var rfBlocked = ctx.IsBlocked(BardAction.RadiantFinale);
         var rfSettled = ctx.RadiantFinaleRemainingMs > 0
-            || ctx.CodaCount == 0
-            || ctx.IsBlocked(BardAction.RadiantFinale)
+            || codaCount == 0
+            || rfBlocked
             || ctx.CooldownRemainingMs(BardAction.RadiantFinale) > 5_000;
 
         if (!ctx.HasBarrage
             && ctx.ResonantArrowRemainingMs == 0
+            && !(ctx.InFullBurst && ctx.HasPotionBuff && ctx.RagingRemainingMs >= 14_500 && IsHeartbreakAtMaxCharges(in ctx))
             && ctx.NextDowntimeInMs > 3_500
             && ctx.FightRemainingMs > 2_500
             && ctx.IsReady(BardAction.Barrage)
             && !FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.Of(BardAction.Barrage).Key, 1_500)
-            && ((ctx.RagingRemainingMs > 0 && bvSettled && rfSettled)
-                || (ctx.IsBlocked(BardAction.RagingStrikes) && ctx.IsBlocked(BardAction.BattleVoice))))
+            && ((ragingMs > 0 && bvSettled && rfSettled)
+                || (ragingBlocked && bvBlocked)))
         {
             return ctx.Ogcd(BardAction.Barrage, ActionTarget.Self);
         }
@@ -253,33 +277,26 @@ public static class BardOgcdRules
     // 6. 满 3 层诗心立即打完美音调。
     private static ResolverResult PitchPerfect(in BardContext ctx)
     {
-        if (!ctx.Targets.HasPrimary
-            || ctx.ActiveSong != BardSong.WanderersMinuet
+        if (ctx.ActiveSong != BardSong.WanderersMinuet
+            || ctx.Repertoire < 3
             || !ctx.IsReady(BardAction.PitchPerfect))
         {
             return ResolverResult.NoDecision;
         }
 
-        if (ctx.Repertoire >= 3)
-            return ctx.Ogcd(BardAction.PitchPerfect, ActionTarget.ForObjectId(ctx.Targets.Primary.ObjectId));
-
-        return ResolverResult.NoDecision;
+        return ctx.Ogcd(BardAction.PitchPerfect, ActionTarget.ForObjectId(ctx.Targets.Primary.ObjectId));
     }
 
     // 7. 战歌激活期间九天连箭卡 CD 即用：起手留进满爆发窗，爆发头未落齐前短暂避让，贤者期让路满层碎心箭。
     private static ResolverResult EmpyrealArrow(in BardContext ctx)
     {
-        if (!ctx.Targets.HasPrimary
-            || ctx.ActiveSong == BardSong.None
-            || !ctx.IsReady(BardAction.EmpyrealArrow))
-        {
+        if (ctx.ActiveSong == BardSong.None || !ctx.IsReady(BardAction.EmpyrealArrow))
             return ResolverResult.NoDecision;
-        }
 
         if (ctx.FightRemainingMs > 5_000 && ctx.BurstHeadPending)
             return ResolverResult.NoDecision;
 
-        if (ctx.ActiveSong == BardSong.MagesBallad && IsHeartbreakAtMaxCharges(in ctx))
+        if ((ctx.ActiveSong == BardSong.MagesBallad || ctx.InFullBurst) && IsHeartbreakAtMaxCharges(in ctx))
             return ResolverResult.NoDecision;
 
         return ctx.Ogcd(BardAction.EmpyrealArrow, ActionTarget.ForObjectId(ctx.Targets.Primary.ObjectId));
@@ -288,14 +305,15 @@ public static class BardOgcdRules
     // 8. 侧风诱导箭卡 CD 使用（爆发头未落齐或临近爆发窗口时对齐爆发）。
     private static ResolverResult Sidewinder(in BardContext ctx)
     {
-        if (!ctx.Targets.HasPrimary || !ctx.IsReady(BardAction.Sidewinder))
+        if (!ctx.IsReady(BardAction.Sidewinder))
             return ResolverResult.NoDecision;
 
+        var holdForMaxHeartbreak = IsHeartbreakAtMaxCharges(in ctx);
         var holdForImminentBurst = !ctx.BurstBlocked
             && ctx.FightRemainingMs > 8_000
             && (ctx.BurstHeadPending || (ctx.RagingRemainingMs == 0 && ctx.TimeToNextBurstMs is > 0 and <= SidewinderHoldForBurstMs));
 
-        return holdForImminentBurst
+        return holdForMaxHeartbreak || holdForImminentBurst
             ? ResolverResult.NoDecision
             : ctx.Ogcd(BardAction.Sidewinder, ActionTarget.ForObjectId(ctx.Targets.Primary.ObjectId));
     }
@@ -303,9 +321,6 @@ public static class BardOgcdRules
     // 9. 碎心箭 / 死亡箭雨（>=2 目标用箭雨）：贤者期自由倾泻保 7.5s 刷新，军神期攒层进满爆发窗，满层防溢出。
     private static ResolverResult HeartbreakOrRainOfDeath(in BardContext ctx)
     {
-        if (!ctx.Targets.HasPrimary)
-            return ResolverResult.NoDecision;
-
         var action = !ctx.Frame.AoeDisabled
             && ctx.Targets.AoeCircleCount >= 2
             && ctx.IsReady(BardAction.RainOfDeath)
@@ -322,7 +337,9 @@ public static class BardOgcdRules
         var nextChargeMs = state?.NextChargeRemainingMs ?? long.MaxValue;
 
         var preventOvercap = charges >= maxCharges
-            || (charges >= maxCharges - 1 && nextChargeMs <= HeartbreakNearCapMs);
+            || (charges >= maxCharges - 1
+                && nextChargeMs <= HeartbreakNearCapMs
+                && ctx.TimeToNextBurstMs > 18_000);
         if (preventOvercap)
             return ctx.Ogcd(action, ActionTarget.ForObjectId(ctx.Targets.Primary.ObjectId));
 

@@ -6,7 +6,7 @@ namespace AEAssist4.Jobs.BlackMage;
 public static class BlackMageJobFacts
 {
     /// <summary>职业事实哈希；须与 <see cref="ComputeFactsHash"/> 保持一致。</summary>
-    public const string FactsHash = "b51ca373a74b0e87ffcd171142cd23bc5ce22c4969c49289cd690f12f0795065";
+    public const string FactsHash = "8e1f87fcd9ee097385f57df2b2f8284b04f593a17691def093a297bedeaaadf0";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -144,11 +144,12 @@ public static class BlackMageJobFacts
         _ => 0
     };
 
-    /// <summary>计算与动作目录及 1–100 级动作表绑定的确定性 SHA-256 指纹。</summary>
+    /// <summary>计算与动作目录、增伤修正、咏唱时序及 1–100 级动作表绑定的确定性 SHA-256 指纹。</summary>
     public static string ComputeFactsHash() =>
         JobFactsHasher.ComputeHash(
             typeof(BlackMageJobFacts),
             catalog: BlackMageActions.Catalog,
+            damageModifiers: BlackMageJobWorld.Damage,
             spellTiming: BlackMageJobWorld.SpellTiming,
             actionsForLevel: BlackMageActionTable.ForLevel);
 }

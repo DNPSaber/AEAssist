@@ -5,53 +5,150 @@ using static AEAssist4.Jobs.RedMage.RedMageJobFacts;
 
 namespace AEAssist.ACR.RedMageAI;
 
-/// <summary>赤魔法师 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>赤魔法师 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class RedMageGcdRules
 {
     private const long UrgentProcMs = 4_500;
 
-    /// <summary>自顶向下求值的静态 GCD 优先级规则表。</summary>
-    public static readonly PriorityRule<RedMageContext>[] Rules =
+    private static readonly PriorityPhase<RedMageContext> PrecombatPhase =
+        PriorityPhase<RedMageContext>.Rule("rdm.gcd.precombat", Precombat, CanEvaluatePrecombat);
+
+    private static readonly PriorityRule<RedMageContext>[] FinisherAndMeleeComboRules =
     [
-        new("rdm.gcd.precombat", Precombat),
         new("rdm.gcd.finisher", Finisher),
         new("rdm.gcd.melee-combo", MeleeCombo),
+    ];
+
+    private static readonly PriorityRule<RedMageContext>[] UrgentProcRules =
+    [
         new("rdm.gcd.countdown-grand-impact", CountdownGrandImpact),
         new("rdm.gcd.urgent-grand-impact", UrgentGrandImpact),
+    ];
+
+    private static readonly PriorityRule<RedMageContext>[] DualcastAndMeleeEntryRules =
+    [
         new("rdm.gcd.dualcast", Dualcast),
         new("rdm.gcd.melee-entry", MeleeEntry),
         new("rdm.gcd.grand-impact", GrandImpactRule),
-        new("rdm.gcd.enchanted-reprise", EnchantedRepriseRule),
+    ];
+
+    private static readonly PriorityRule<RedMageContext>[] OpenerHardcastRules =
+    [
         new("rdm.gcd.aoe-starter", AoeStarter),
         new("rdm.gcd.proc-starter", ProcStarter),
         new("rdm.gcd.jolt-starter", JoltStarter),
         new("rdm.gcd.riposte-fallback", RiposteFallback),
     ];
 
-    /// <summary>按优先级链评估赤魔法师 GCD 动作，并输出命中的稳定规则标识。</summary>
+    private static readonly PriorityRule<RedMageContext>[] MovementFallbackRules =
+    [
+        new("rdm.gcd.enchanted-reprise", EnchantedRepriseRule),
+    ];
+
+    private static readonly PriorityPhase<RedMageContext>[] Phases =
+    [
+        PriorityPhase<RedMageContext>.Rule("rdm.gcd.vercure", VercureRule, CanEvaluateVercure),
+        PrecombatPhase,
+        PriorityPhase<RedMageContext>.Table(CanEvaluateCombatGcd, FinisherAndMeleeComboRules),
+        PriorityPhase<RedMageContext>.Table(CanEvaluateStandardGcd, UrgentProcRules),
+        PriorityPhase<RedMageContext>.Table(CanEvaluateStandardGcd, DualcastAndMeleeEntryRules),
+        PriorityPhase<RedMageContext>.Table(CanEvaluateHardcastGcd, OpenerHardcastRules),
+        PriorityPhase<RedMageContext>.Table(CanEvaluateMovementFallback, MovementFallbackRules),
+    ];
+
+    /// <summary>按分层优先级阶段评估赤魔法师 GCD 动作，并输出命中的稳定规则标识。</summary>
     public static ResolverResult Evaluate(in RedMageContext ctx, out string? matchedRuleId)
     {
-        if ((!ctx.Forecast && !ctx.Frame.ExecutionWindow.CanSubmitGcd) || ctx.HoldForDualcastPending)
+        if (ctx.EvalMode == GcdEvalMode.Execute && !ctx.Frame.ExecutionWindow.CanSubmitGcd)
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
-        return PriorityChain.Evaluate<RedMageContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.EvaluatePhases<RedMageContext>(Phases, in ctx, out matchedRuleId);
     }
 
-    // 0. 脱战且非主动攻击：按目标进战状态执行开怪前衔接 GCD。
-    private static ResolverResult Precombat(in RedMageContext ctx)
+    private static bool CanEvaluateVercure(in RedMageContext ctx) =>
+        ctx.EvalMode == GcdEvalMode.Execute
+        && ctx.InCombat
+        && ctx.AutoHeal
+        && ctx.Level >= VercureLevel
+        && !ctx.InCombo;
+
+    private static bool CanEvaluatePrecombat(in RedMageContext ctx) =>
+        ctx.HasAttackTarget && !ctx.HoldForDualcastPending && ctx.IsPrecombatGcd;
+
+    private static bool CanEvaluateCombatGcd(in RedMageContext ctx) =>
+        ctx.HasAttackTarget && !ctx.HoldForDualcastPending && !ctx.IsPrecombatGcd;
+
+    private static bool CanEvaluateStandardGcd(in RedMageContext ctx) =>
+        ctx.HasAttackTarget && !ctx.HoldForDualcastPending && !ctx.IsPrecombatGcd && !ctx.HoldFinisherForMp;
+
+    private static bool CanEvaluateHardcastGcd(in RedMageContext ctx) =>
+        CanEvaluateStandardGcd(in ctx)
+        && ctx.EvalMode != GcdEvalMode.ForecastLosslessInstant
+        && !ctx.CannotHardcast
+        && !CanUseFightEndingReprise(in ctx);
+
+    private static bool CanEvaluateMovementFallback(in RedMageContext ctx) =>
+        CanEvaluateStandardGcd(in ctx) && ctx.EvalMode != GcdEvalMode.ForecastLosslessInstant;
+
+    private static bool CanUseFightEndingReprise(in RedMageContext ctx) =>
+        ctx.FightEnding
+        && ctx.FightRemainingMs <= 2_600
+        && ctx.WhiteMana >= RepriseManaCost
+        && ctx.BlackMana >= RepriseManaCost
+        && ctx.CanUse(EnchantedReprise);
+
+    // 0a. 战斗中自身或可达队友血量低于阈值时，在非魔元/收尾连击且可站桩或持有瞬发时对血量最低者施放赤治疗。
+    private static ResolverResult VercureRule(in RedMageContext ctx)
     {
-        if (!ctx.IsPrecombatGcd)
+        if (!ctx.ReadySelf(Vercure))
             return ResolverResult.NoDecision;
 
+        if (ctx.CannotHardcast
+            && FrameQuery.Action(ctx.Frame, Vercure.Key) is not { CastTimeMs: 0 }
+            && ctx.DualcastRemainingMs <= 0
+            && ctx.SwiftcastRemainingMs <= 0)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        ulong targetId = 0;
+        var lowest = ctx.HealHpThreshold;
+        if (ctx.Frame.Player is { IsDead: false, ObjectId: not 0 } player
+            && FrameQuery.HpPercent(player) is { } selfHp && selfHp < lowest)
+        {
+            lowest = selfHp;
+            targetId = player.ObjectId;
+        }
+
+        foreach (ref readonly var member in ctx.Frame.Party.Span)
+        {
+            if (!PartyQuery.IsAllyReachable(ctx.Frame, member, HealRange)
+                || FrameQuery.HpPercent(member) is not { } hp || hp >= lowest)
+                continue;
+            lowest = hp;
+            targetId = member.ObjectId;
+        }
+
+        if (targetId == 0)
+            return ResolverResult.NoDecision;
+
+        var target = targetId == ctx.Frame.Player.ObjectId
+            ? ActionTarget.Self
+            : ActionTarget.ForObjectId(targetId);
+        return IntentBuild.Gcd(Vercure.Key, target);
+    }
+
+    // 0b. 脱战且非主动攻击：按目标进战状态执行开怪前衔接 GCD。
+    private static ResolverResult Precombat(in RedMageContext ctx)
+    {
         var frame = ctx.Frame;
         if (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown || ctx.Target.InCombat != true)
             return ResolverResult.NoDecision;
 
         var level = ctx.Level;
-        var gauge = ctx.Gauge;
         var native = ctx.NativeTarget;
 
         if (ctx.GrandImpactLeftMs > 0 && level >= GrandImpactLevel && RedMagePolicy.Ready(frame, GrandImpact, native))
@@ -67,25 +164,20 @@ internal static class RedMageGcdRules
                     return Hit(Scatter);
             }
 
-            if (RedMagePolicy.PickDualcastSpell(
-                    frame, level, gauge.WhiteMana, gauge.BlackMana,
-                    ctx.VerfireLeftMs, ctx.VerstoneLeftMs, native, forecast: false) is { } instantSpell)
+            if (RedMagePolicy.PickDualcastSpell(in ctx) is { } instantSpell)
                 return Hit(instantSpell);
         }
 
         if (ctx.CannotHardcast)
             return ResolverResult.NoDecision;
 
-        if (ctx.AoeSpell && RedMagePolicy.PickAoeStarter(
-                frame, level, gauge.WhiteMana, gauge.BlackMana, native, forecast: false) is { } aoeStarter)
+        if (ctx.AoeSpell && RedMagePolicy.PickAoeStarter(in ctx) is { } aoeStarter)
             return Hit(aoeStarter);
 
-        if (RedMagePolicy.PickSingleProc(
-                frame, level, gauge.WhiteMana, gauge.BlackMana,
-                ctx.VerfireLeftMs, ctx.VerstoneLeftMs, native, forecast: false) is { } procSpell)
+        if (RedMagePolicy.PickSingleProc(in ctx) is { } procSpell)
             return Hit(procSpell);
 
-        return RedMagePolicy.PickJolt(frame, level, native, forecast: false) is { } jolt
+        return RedMagePolicy.PickJolt(in ctx) is { } jolt
             ? Hit(jolt)
             : ResolverResult.NoDecision;
     }
@@ -93,9 +185,6 @@ internal static class RedMageGcdRules
     // 1. 决断 / 焦热 / 赤核爆 / 赤神圣收尾连击优先完成（含禁用 AoE 保护与低蓝等跳保护）。
     private static ResolverResult Finisher(in RedMageContext ctx)
     {
-        if (ctx.IsPrecombatGcd)
-            return ResolverResult.NoDecision;
-
         var level = ctx.Level;
         if (ctx.Combo == Scorch.CanonicalId && level >= ResolutionLevel)
         {
@@ -119,9 +208,7 @@ internal static class RedMageGcdRules
 
         if (ctx.ManaStacks >= ManaStacksCap && level >= VerflareLevel)
         {
-            if (RedMagePolicy.PickFinisher(
-                    ctx.Frame, level, ctx.WhiteMana, ctx.BlackMana,
-                    ctx.VerfireLeftMs, ctx.VerstoneLeftMs, ctx.NativeTarget, ctx.Forecast) is { } finisher)
+            if (RedMagePolicy.PickFinisher(in ctx) is { } finisher)
                 return Hit(finisher);
         }
 
@@ -131,7 +218,7 @@ internal static class RedMageGcdRules
     // 2. 已开启的魔法剑技连击优先打完（含魔元化远程段与魔划圆斩三段）。
     private static ResolverResult MeleeCombo(in RedMageContext ctx)
     {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp)
+        if (ctx.HoldFinisherForMp)
             return ResolverResult.NoDecision;
 
         var bladeRange = ctx.ManaficationRange ? SpellRange : MeleeRange;
@@ -164,20 +251,15 @@ internal static class RedMageGcdRules
     }
 
     // 2.5. 自定义起手前 10 秒内优先消耗非连咏状态下的显贵冲击。
-    private static ResolverResult CountdownGrandImpact(in RedMageContext ctx)
-    {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp)
-            return ResolverResult.NoDecision;
-
-        return ctx.Policy.CountdownPull && ctx.NowMs < 10_000 && !ctx.Dualcast && IsGrandImpactReady(in ctx)
+    private static ResolverResult CountdownGrandImpact(in RedMageContext ctx) =>
+        ctx.TrackerSnapshot.CountdownPull && ctx.NowMs < 10_000 && !ctx.Dualcast && IsGrandImpactReady(in ctx)
             ? Hit(GrandImpact)
             : ResolverResult.NoDecision;
-    }
 
     // 3. 临期显贵冲击或短冷却能力技待织入时优先使用瞬发显贵冲击打开插槽。
     private static ResolverResult UrgentGrandImpact(in RedMageContext ctx)
     {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp || !IsGrandImpactReady(in ctx))
+        if (!IsGrandImpactReady(in ctx))
             return ResolverResult.NoDecision;
 
         var shortCdWaiting = !ctx.Dualcast && !ctx.Swift && !ctx.Accel
@@ -190,9 +272,6 @@ internal static class RedMageGcdRules
     // 4. 消耗连续咏唱 / 促进 / 即刻咏唱打出瞬发高威长读条魔法（双决断爆发期内魔法剑连击优先于促进消费）。
     private static ResolverResult Dualcast(in RedMageContext ctx)
     {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp)
-            return ResolverResult.NoDecision;
-
         var spendAccelNow = ctx.Accel && !(ctx.EmboldenLeftMs > 0 && ctx.Swordplay > 0);
         if (!ctx.Dualcast && !ctx.Swift && !spendAccelNow)
             return ResolverResult.NoDecision;
@@ -205,9 +284,7 @@ internal static class RedMageGcdRules
                 return Hit(Scatter);
         }
 
-        return RedMagePolicy.PickDualcastSpell(
-                ctx.Frame, ctx.Level, ctx.WhiteMana, ctx.BlackMana,
-                ctx.VerfireLeftMs, ctx.VerstoneLeftMs, ctx.NativeTarget, ctx.Forecast) is { } longSpell
+        return RedMagePolicy.PickDualcastSpell(in ctx) is { } longSpell
             ? Hit(longSpell)
             : ResolverResult.NoDecision;
     }
@@ -215,7 +292,7 @@ internal static class RedMageGcdRules
     // 5. 进近战魔法剑连击（魔法剑术充能 / 爆发期 / 终战停手 / 防止魔元溢出）。
     private static ResolverResult MeleeEntry(in RedMageContext ctx)
     {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp || !ctx.ShouldEnterMelee)
+        if (!ctx.ShouldEnterMelee)
             return ResolverResult.NoDecision;
 
         if (IsGrandImpactReady(in ctx)
@@ -238,70 +315,42 @@ internal static class RedMageGcdRules
 
     // 6. 显贵冲击（600p 瞬发，不消耗连续咏唱且提供双插能力技窗口）。
     private static ResolverResult GrandImpactRule(in RedMageContext ctx) =>
-        !ctx.IsPrecombatGcd && !ctx.HoldFinisherForMp && IsGrandImpactReady(in ctx)
+        IsGrandImpactReady(in ctx)
             ? Hit(GrandImpact)
             : ResolverResult.NoDecision;
 
     // 7. 移动、禁读条或终战最后时刻用魔续斩兜底，避免断 GCD。
-    private static ResolverResult EnchantedRepriseRule(in RedMageContext ctx)
-    {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp)
-            return ResolverResult.NoDecision;
-
-        return ctx.CanUse(EnchantedReprise)
-            && ctx.WhiteMana >= RepriseManaCost
-            && ctx.BlackMana >= RepriseManaCost
-            && (ctx.CannotHardcast || (ctx.FightEnding && ctx.FightRemainingMs <= 2_600))
+    private static ResolverResult EnchantedRepriseRule(in RedMageContext ctx) =>
+        ctx.CanUse(EnchantedReprise)
+        && ctx.WhiteMana >= RepriseManaCost
+        && ctx.BlackMana >= RepriseManaCost
+        && (ctx.CannotHardcast || (ctx.FightEnding && ctx.FightRemainingMs <= 2_600))
             ? Hit(EnchantedReprise)
             : ResolverResult.NoDecision;
-    }
 
     // 8a. 群体读条起步：赤震雷 / 赤烈风。
-    private static ResolverResult AoeStarter(in RedMageContext ctx)
-    {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp || ctx.CannotHardcast || !ctx.AoeSpell)
-            return ResolverResult.NoDecision;
-
-        return RedMagePolicy.PickAoeStarter(
-                ctx.Frame, ctx.Level, ctx.WhiteMana, ctx.BlackMana, ctx.NativeTarget, ctx.Forecast) is { } aoeStarter
+    private static ResolverResult AoeStarter(in RedMageContext ctx) =>
+        ctx.AoeSpell && RedMagePolicy.PickAoeStarter(in ctx) is { } aoeStarter
             ? Hit(aoeStarter)
             : ResolverResult.NoDecision;
-    }
 
     // 8b. 单体触发消耗：平衡消耗赤火炎 / 赤飞石。
-    private static ResolverResult ProcStarter(in RedMageContext ctx)
-    {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp || ctx.CannotHardcast)
-            return ResolverResult.NoDecision;
-
-        return RedMagePolicy.PickSingleProc(
-                ctx.Frame, ctx.Level, ctx.WhiteMana, ctx.BlackMana,
-                ctx.VerfireLeftMs, ctx.VerstoneLeftMs, ctx.NativeTarget, ctx.Forecast) is { } procSpell
+    private static ResolverResult ProcStarter(in RedMageContext ctx) =>
+        RedMagePolicy.PickSingleProc(in ctx) is { } procSpell
             ? Hit(procSpell)
             : ResolverResult.NoDecision;
-    }
 
     // 8c. 常规短读条填充：激荡 / 震荡 / 摇荡。
-    private static ResolverResult JoltStarter(in RedMageContext ctx)
-    {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp || ctx.CannotHardcast)
-            return ResolverResult.NoDecision;
-
-        return RedMagePolicy.PickJolt(ctx.Frame, ctx.Level, ctx.NativeTarget, ctx.Forecast) is { } joltSpell
+    private static ResolverResult JoltStarter(in RedMageContext ctx) =>
+        RedMagePolicy.PickJolt(in ctx) is { } joltSpell
             ? Hit(joltSpell)
             : ResolverResult.NoDecision;
-    }
 
     // 8d. 极低等级或兜底回退回刺。
-    private static ResolverResult RiposteFallback(in RedMageContext ctx)
-    {
-        if (ctx.IsPrecombatGcd || ctx.HoldFinisherForMp || ctx.CannotHardcast)
-            return ResolverResult.NoDecision;
-
-        return ctx.CanReach(Riposte, MeleeRange) && ctx.CanUse(Riposte)
+    private static ResolverResult RiposteFallback(in RedMageContext ctx) =>
+        ctx.CanReach(Riposte, MeleeRange) && ctx.CanUse(Riposte)
             ? Hit(Riposte)
             : ResolverResult.NoDecision;
-    }
 
     private static bool IsGrandImpactReady(in RedMageContext ctx) =>
         ctx.GrandImpactLeftMs > 0 && ctx.Level >= GrandImpactLevel && ctx.CanUse(GrandImpact);

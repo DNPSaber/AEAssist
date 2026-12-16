@@ -11,6 +11,7 @@ internal static class WhiteMageSettings
     public const string Esuna = "esuna";
     public const string MovingLily = "moving_lily";
     public const string DelayCaress = "delay_caress";
+    public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutHealOn = "mut.heal.on";
@@ -19,6 +20,7 @@ internal static class WhiteMageSettings
     public const string MutMovingLilyOn = "mut.moving_lily.on";
     public const string MutMovingLilyOff = "mut.moving_lily.off";
     public const string MutDelayCaressOff = "mut.delay_caress.off";
+    public const string MutPotionOff = "mut.potion.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
@@ -72,6 +74,14 @@ internal static class WhiteMageSettings
                 descriptionKey: "ai.whm.delay_caress_hint",
                 includeInOverlay: true)
             .AddToggle(
+                Potion,
+                "ai.whm.potion", // 双数分钟爆发使用意念药
+                "ai.whm.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.whm.section.combat", // 战斗与道中控制
+                descriptionKey: "ai.whm.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
                 DungeonSaveBurst,
                 "ai.whm.dungeon_save_burst", // 四人本残血波次保留爆发
                 "ai.whm.short.dungeon_save_burst", // 道中留爆发
@@ -113,6 +123,7 @@ internal static class WhiteMageSettings
                 "Spend lilies while moving",
                 "Hold non-capped lilies while moving")
             .AddMutation(MutDelayCaressOff, DelayCaress, SettingValue.FromBool(false), "Cast Divine Caress immediately after Temperance")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst mind potion")
             .AddBoolMutations(
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
@@ -132,7 +143,8 @@ internal static class WhiteMageSettings
                 MutEsunaOn,
                 MutMovingLilyOn,
                 MutDungeonSaveBurstOn,
-                MutDelayCaressOff)
+                MutDelayCaressOff,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

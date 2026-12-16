@@ -17,20 +17,17 @@ using Dalamud.Plugin;
 namespace AEAssist4.Framework.Windows;
 
 // 宿主设置页：宿主级用户偏好。不再是一扇独立窗口，而是主窗口里的一页（`MainWindow.ToggleSettings` 切过来）；
-// 类名沿用旧称。本目录只做渲染，职业→属性的解析在 IPotionItemResolver 里。
+// 类名沿用旧称。
 [Service]
 internal sealed class ConfigWindow
 {
-    // 下拉里单个物品图标与名称的排版尺寸（乘 GlobalScale 适应缩放）。
+    // 下拉与同队图标排版尺寸（乘 GlobalScale 适应缩放）。
     private const float IconSize = 24f;
     private const float ComboWidth = 320f;
 
     private readonly Configuration _configuration;
-    private readonly IMemApiData _data;
     private readonly IMemApiIcon _icons;
     private readonly IMemApiTextures _textures;
-    private readonly IMemApiClient _client;
-    private readonly IPotionItemResolver _potions;
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly DebugRpcServer _debugRpc;
     private readonly DebugRpcState _debugRpcState;
@@ -38,28 +35,24 @@ internal sealed class ConfigWindow
     private readonly WaymarkPeerDiscoveryService _waymarkPeers;
     private readonly CombatLogToolsLauncher _logTools;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly IOverlayStyleForceApplier _overlayStyleForceApplier;
 
     public ConfigWindow(
         Configuration configuration,
-        IMemApiData data,
         IMemApiIcon icons,
         IMemApiTextures textures,
-        IMemApiClient client,
-        IPotionItemResolver potions,
         IDalamudPluginInterface pluginInterface,
         DebugRpcServer debugRpc,
         DebugRpcState debugRpcState,
         ILocalization localization,
         WaymarkPeerDiscoveryService waymarkPeers,
+        IOverlayStyleForceApplier overlayStyleForceApplier,
         CombatLogToolsLauncher? logTools = null,
         RuntimePathLayout? pathLayout = null)
     {
         _configuration = configuration;
-        _data = data;
         _icons = icons;
         _textures = textures;
-        _client = client;
-        _potions = potions;
         _pluginInterface = pluginInterface;
         _debugRpc = debugRpc;
         _debugRpcState = debugRpcState;
@@ -67,6 +60,7 @@ internal sealed class ConfigWindow
         _waymarkPeers = waymarkPeers;
         _logTools = logTools ?? new CombatLogToolsLauncher();
         _pathLayout = pathLayout;
+        _overlayStyleForceApplier = overlayStyleForceApplier;
     }
 
     /// <summary>画在主窗口右侧内容区里；滚动、毛玻璃由外层容器负责。</summary>
@@ -77,7 +71,7 @@ internal sealed class ConfigWindow
         // 一节一张卡片，和其余页面同一套排版。
         Section("##cfg-language", _drawLanguage ??= DrawLanguageSection);
         Section("##cfg-appearance", _drawAppearance ??= DrawAppearanceSection);
-        Section("##cfg-potion", _drawPotion ??= DrawPotionSection);
+        Section("##cfg-overlay-style", _drawOverlayStyle ??= DrawOverlayStyleSection);
         Section("##cfg-debug-rpc", _drawDebugRpc ??= DrawDebugRpcSection);
         Section("##cfg-probe", _drawProbe ??= DrawProbeSection);
         Section("##cfg-waymark-peers", _drawWaymarkPeers ??= DrawWaymarkPeersSection);
@@ -86,7 +80,7 @@ internal sealed class ConfigWindow
 
     private Action? _drawLanguage;
     private Action? _drawAppearance;
-    private Action? _drawPotion;
+    private Action? _drawOverlayStyle;
     private Action? _drawDebugRpc;
     private Action? _drawProbe;
     private Action? _drawWaymarkPeers;
@@ -211,6 +205,85 @@ internal sealed class ConfigWindow
             _configuration.DockIconSize = Configuration.DefaultDockIconSize;
             _configuration.Save(_pluginInterface);
         }
+    }
+
+    // ACR 外观样式：外观页「恢复默认样式」与新建 ACR 从这里取值；刷新按钮会覆盖当前已加载的 ACR。
+    // 已有 ACR 单独配置的外观属于它自己，改这里不会回头覆盖。滑杆松手才落盘。
+
+    private void DrawOverlayStyleSection()
+    {
+        var defaults = _configuration.OverlayStyle ??= new OverlayStyleDefaults();
+        defaults.Normalize(); // 钳回合法区间，坏值不进入绘制与比较。
+        UiText.Label(App.Loc("config.overlay_style_section")); // ACR外观样式
+        UiText.Wrapped(App.Loc("config.overlay_style_hint")); // 外观页「恢复默认样式」时使用设置值；各 ACR 已单独配置的外观不受影响。
+
+        // 默认主色：RGB 取色器，与浮层外观页的主色是同一个字段。
+        var accent = defaults.AccentColor;
+        var color = new Vector3((float)accent[0], (float)accent[1], (float)accent[2]);
+        if (UiInput.Color(App.Loc("combat.overlay_accent"), ref color)) // 主色
+            defaults.AccentColor = [color.X, color.Y, color.Z];
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        // 尺寸与背景：区间与浮层外观页共用 OverlayLayoutLimits，不会写歪。
+        var iconSize = defaults.IconSize;
+        if (UiInput.SliderFloat(App.Loc("combat.hub_icon_size"), ref iconSize,
+                OverlayLayoutLimits.MinIconSize, OverlayLayoutLimits.MaxIconSize, "%.0f")) // 热键图标尺寸
+            defaults.IconSize = iconSize;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        var pillHeight = defaults.PillHeight;
+        if (UiInput.SliderFloat(App.Loc("combat.hub_pill_height"), ref pillHeight,
+                OverlayLayoutLimits.MinPillHeight, OverlayLayoutLimits.MaxPillHeight, "%.0f")) // 开关胶囊高度
+            defaults.PillHeight = pillHeight;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        var itemSpacing = defaults.ItemSpacing;
+        if (UiInput.SliderFloat(App.Loc("combat.hub_item_spacing"), ref itemSpacing,
+                OverlayLayoutLimits.MinItemSpacing, OverlayLayoutLimits.MaxItemSpacing, "%.0f")) // 浮层项间距
+            defaults.ItemSpacing = itemSpacing;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        var paneAlpha = (float)defaults.PaneAlpha;
+        if (UiInput.SliderFloat(App.Loc("combat.overlay_alpha"), ref paneAlpha,
+                (float)OverlayLayoutLimits.MinAlpha, (float)OverlayLayoutLimits.MaxAlpha, "%.2f")) // 背景不透明度
+            defaults.PaneAlpha = paneAlpha;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        // 三个行为开关的默认值；与浮层外观页同名，首次加载的新 ACR 直接套用。
+        if (ConfigCheckbox.Draw(App.Loc("combat.hub_hide_title_when_locked"), defaults.HideTitleWhenLocked, enabled => // 锁定时隐藏标题栏
+                defaults.HideTitleWhenLocked = enabled))
+            _configuration.Save(_pluginInterface);
+        if (ConfigCheckbox.Draw(App.Loc("combat.hub_pane_titles"), defaults.PaneTitles, enabled => // 显示浮层标题
+                defaults.PaneTitles = enabled))
+            _configuration.Save(_pluginInterface);
+        ImGui.SameLine(); // 显示浮层标题与鼠标穿透同一行
+        if (ConfigCheckbox.Draw(App.Loc("combat.overlay_clickthrough"), defaults.Clickthrough, enabled => // 鼠标穿透
+                defaults.Clickthrough = enabled))
+            _configuration.Save(_pluginInterface);
+        UiTooltip.ForLast(App.Loc("combat.overlay_clickthrough_hint")); // 穿透开着时浮层按钮点不动…
+
+        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_reset")}##cfg-style-reset")) // 恢复内置默认
+        {
+            defaults.AccentColor = OverlayLayoutLimits.DefaultAccentColor();
+            defaults.IconSize = OverlayLayoutLimits.DefaultIconSize;
+            defaults.PillHeight = OverlayLayoutLimits.DefaultPillHeight;
+            defaults.ItemSpacing = OverlayLayoutLimits.DefaultItemSpacing;
+            defaults.PaneAlpha = OverlayLayoutLimits.DefaultPaneAlpha;
+            defaults.HideTitleWhenLocked = OverlayLayoutLimits.DefaultHideTitleWhenLocked;
+            defaults.PaneTitles = OverlayLayoutLimits.DefaultPaneTitles;
+            defaults.Clickthrough = false;
+            _configuration.Save(_pluginInterface);
+        }
+
+        // 显式覆盖：把上面这套默认值回填到当前已加载的每个 ACR，走会话自己的落盘路径。
+        ImGui.SameLine(); // 与「恢复内置默认」同一行
+        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_force_all")}##cfg-style-force-all")) // 刷新全部 ACR 外观配置
+            _overlayStyleForceApplier.ForceApplyAll(defaults);
     }
 
     // 一条不透明度滑杆（按百分比显示）：拖动时当帧生效，松手才落盘。返回这一帧值是否变了。
@@ -375,79 +448,6 @@ internal sealed class ConfigWindow
             UiText.Wrapped(App.Loc("config.debug_rpc_stopped")); // 已关闭
     }
 
-    // 爆发药：四种主属性各选一瓶。选哪瓶是用户偏好，所以放在宿主设置里而不是 ACR 里。
-    private void DrawPotionSection()
-    {
-        UiText.Label(App.Loc("config.potion_section")); // 爆发药
-        UiText.Wrapped(App.Loc("config.potion_hint")); // 为每种主属性各选一瓶。你的职业用哪一瓶由职业的主属性决定，ACR 只说「要吃」，不指定具体物品。
-
-        var items = _data.GetPotionItems();
-        if (items.Count == 0)
-        {
-            UiText.Wrapped(App.Loc("config.potion_empty")); // 物品表里没找到
-            return;
-        }
-
-        // 当前职业用哪一项高亮出来，用户不用自己去查职业主属性。
-        var currentJobStat = _potions.StatForJob(_client.CurrentJob);
-        var changed = false;
-        foreach (var stat in Enum.GetValues<PotionStat>())
-            changed |= DrawPotionCombo(stat, items, stat == currentJobStat);
-
-        // 宿主没有自动刷盘，改完立刻写。
-        if (changed)
-            _configuration.Save(_pluginInterface);
-    }
-
-    private bool DrawPotionCombo(PotionStat stat, IReadOnlyList<PotionItemInfo> items, bool isCurrentJobStat)
-    {
-        var label = App.Loc(StatLabelKey(stat)); // 力量 / 敏捷 / 智力 / 意力
-        if (isCurrentJobStat)
-            label += App.Loc("config.potion_current_job"); // （当前职业）
-
-        var chosen = _configuration.CombatRoutine.PotionChoices.TryGetValue(stat, out var picked) ? picked : 0u;
-
-        var changed = false;
-        UiLayout.Width(ComboWidth, () =>
-        {
-            UiSelect.Combo(label, PreviewOf(items, chosen), () =>
-            {
-                foreach (var item in items)
-                {
-                    if (item.Stat != stat)
-                        continue;
-                    if (DrawPotionRow(item, chosen))
-                    {
-                        _configuration.CombatRoutine.PotionChoices[stat] = item.ItemId;
-                        changed = true;
-                    }
-                }
-            });
-        });
-
-        return changed;
-    }
-
-    // 一行选项：有图标就"图标 + 名称"，没图标就只有名称。图标那块**不能**无条件 SameLine——
-    // 取不到纹理时 Selectable 会挂在一个空位上，看起来像缩进了一截。
-    private bool DrawPotionRow(PotionItemInfo item, uint chosen)
-    {
-        var picked = item.ItemId == chosen;
-        // 显示名后面接 `##{itemId}`：ImGui 按标签文本做 ID，两瓶名字相同的药会撞 ID 互相串选中态。
-        var label = $"{ItemLabel(item)}##{item.ItemId}";
-
-        if (TryGetIconHandle(item.ItemId) is { } handle)
-        {
-            var clicked = false;
-            UiLayout.Row(
-                () => UiImage.Scaled(handle, IconSize),
-                () => clicked = UiSelect.Selectable(label, picked));
-            return clicked;
-        }
-
-        return UiSelect.Selectable(label, picked);
-    }
-
     // 取职业图标句柄；取不到返回 null（退回文本职业前缀展示）。
     private ImTextureID? TryGetJobIconHandle(uint jobRowId)
     {
@@ -459,38 +459,6 @@ internal sealed class ConfigWindow
             return null;
         return new ImTextureID(icon.ImGuiHandle);
     }
-
-    // 取图标句柄；取不到返回 null（图标是装饰，没有就不画，名称照样显示）。
-    private ImTextureID? TryGetIconHandle(uint itemId)
-    {
-        var iconId = _icons.GetPotionIconId(itemId);
-        if (iconId <= 0 || _textures.GetIcon((uint)iconId) is not { } icon)
-            return null;
-        return new ImTextureID(icon.ImGuiHandle);
-    }
-
-    // 当前选中的药显示物品名；没选过或选中的物品已不在表里（版本变动）就明确说清楚，不留空。
-    private static string PreviewOf(IReadOnlyList<PotionItemInfo> items, uint chosen)
-    {
-        if (chosen == 0)
-            return App.Loc("config.potion_none"); // （未设置）
-        foreach (var item in items)
-            if (item.ItemId == chosen)
-                return item.Name;
-        return App.Loc("config.potion_unknown"); // （已失效，请重新选择）
-    }
-
-    // 物品名 + 品级。品级是排序依据，也让用户能分辨名字相近的新旧两版药。
-    private static string ItemLabel(PotionItemInfo item)
-        => App.Loc("config.potion_entry", item.Name, item.ItemLevel); // {0}（品级 {1}）
-
-    private static string StatLabelKey(PotionStat stat) => stat switch
-    {
-        PotionStat.Strength => "config.potion_str",
-        PotionStat.Dexterity => "config.potion_dex",
-        PotionStat.Intelligence => "config.potion_int",
-        _ => "config.potion_mind"
-    };
 
     // 语言名用各自语言显示：中文界面看到「中文（简体）」，英文界面看到「Chinese (Simplified)」。
     // 手工改配置写进来的未知语言码原样显示，不假装它等于「跟随系统」。

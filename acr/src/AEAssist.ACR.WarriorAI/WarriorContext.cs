@@ -1,106 +1,234 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.Warrior;
+using static AEAssist.ACR.WarriorAI.WarriorPolicy;
+using static AEAssist4.Jobs.Warrior.WarriorActions;
+using static AEAssist4.Jobs.Warrior.WarriorJobFacts;
 
 namespace AEAssist.ACR.WarriorAI;
 
-/// <summary>单帧只读战士 GCD 决策上下文（零堆分配栈结构体）。</summary>
-internal readonly ref struct WarriorGcdContext(
-    ICombatFrame frame,
-    IResolverContext context,
-    EntitySnapshot? target,
-    ActionTarget hostile,
-    bool withinRangedReach,
-    long gcdMs,
-    bool dumpBeforeFightEnd,
-    bool downtimeSoon,
-    long? releaseRemainingMs,
-    int releaseStacks,
-    long tempestRemainingMs,
-    PartyBurstWindow raid,
-    bool expectedSoon,
-    bool roomBeforeRelease,
-    bool infuriateNeedsRoom,
-    bool infuriateAtMax,
-    bool holdNonExpiringRend,
-    bool overflow,
-    ActionCatalogEntry? combo,
-    bool ruinationReady,
-    bool rendReady,
-    ActionCatalogEntry? chaos,
-    ActionCatalogEntry? spender,
-    long chaosRemainingMs)
+/// <summary>
+/// 单帧只读战士 GCD 决策上下文（轻量帧核与按需只读属性，栈上零堆分配）。
+/// </summary>
+internal readonly ref struct WarriorGcdContext
 {
-    public readonly ICombatFrame Frame = frame;
-    public readonly IResolverContext Context = context;
-    public readonly EntitySnapshot? Target = target;
-    public readonly ActionTarget Hostile = hostile;
-    public readonly bool WithinRangedReach = withinRangedReach;
-    public readonly long GcdMs = gcdMs;
-    public readonly bool DumpBeforeFightEnd = dumpBeforeFightEnd;
-    public readonly bool DowntimeSoon = downtimeSoon;
-    public readonly long? ReleaseRemainingMs = releaseRemainingMs;
-    public readonly int ReleaseStacks = releaseStacks;
-    public readonly long TempestRemainingMs = tempestRemainingMs;
-    public readonly PartyBurstWindow Raid = raid;
-    public readonly bool ExpectedSoon = expectedSoon;
-    public readonly bool RoomBeforeRelease = roomBeforeRelease;
-    public readonly bool InfuriateNeedsRoom = infuriateNeedsRoom;
-    public readonly bool InfuriateAtMax = infuriateAtMax;
-    public readonly bool HoldNonExpiringRend = holdNonExpiringRend;
-    public readonly bool Overflow = overflow;
-    public readonly ActionCatalogEntry? Combo = combo;
-    public readonly bool RuinationReady = ruinationReady;
-    public readonly bool RendReady = rendReady;
-    public readonly ActionCatalogEntry? Chaos = chaos;
-    public readonly ActionCatalogEntry? Spender = spender;
-    public readonly long ChaosRemainingMs = chaosRemainingMs;
+    private readonly EntitySnapshot _target;
+
+    /// <summary>构造轻量战士单帧 GCD 求值上下文。</summary>
+    public WarriorGcdContext(
+        WarriorPolicy policy,
+        ICombatFrame frame,
+        IResolverContext context,
+        AcrTimelineView? timeline,
+        byte level,
+        byte? beast,
+        bool hasTarget,
+        EntitySnapshot target)
+    {
+        Policy = policy;
+        Frame = frame;
+        Context = context;
+        Timeline = timeline;
+        Level = level;
+        Beast = beast;
+        HasTarget = hasTarget;
+        _target = target;
+    }
+
+    public WarriorPolicy Policy { get; }
+    public ICombatFrame Frame { get; }
+    public IResolverContext Context { get; }
+    public AcrTimelineView? Timeline { get; }
+    public byte Level { get; }
+    public byte? Beast { get; }
+    public bool HasTarget { get; }
+
+    public EntitySnapshot? Target => HasTarget ? _target : null;
+    public ActionTarget Hostile => HasTarget ? ActionTarget.ForObjectId(_target.ObjectId) : default;
+    public float? Distance => HasTarget ? FrameQuery.HitboxDistanceYalms(Frame.Player, _target) : null;
+    public bool WithinMeleeRange => Distance is <= MeleeRange;
+    public bool WithinRangedReach => Distance is <= RangedReach;
+
+    public (int Hits, bool PreferAreaSpenders) NearbyTargets => Policy.GetNearbyTargets(Frame);
+    public int Hits => NearbyTargets.Hits;
+    public bool PreferAreaSpenders => NearbyTargets.PreferAreaSpenders;
+
+    public long GcdMs => GcdDuration(Frame);
+    public long GcdLeadMs => Frame.Encounter.InCombat == true && Frame.ExecutionWindow.GcdRemainingMs is > 0 and { } rem ? rem : 0L;
+    public long TimelineNowMs => WarriorPolicy.TimelineNowMs(Frame);
+    public long EffectiveNowMs => TimelineNowMs + GcdLeadMs;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(EffectiveNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, EffectiveNowMs, FightRemainingMs, Frame);
+    public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
+    public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
+
+    private StatusSnapshot? ReleaseStatusSnapshot => FrameQuery.Status(Frame, Frame.Player.ObjectId, ReleaseStatus);
+    public long? ReleaseRemainingMs => ReleaseStatusSnapshot?.RemainingMs;
+    public int ReleaseStacks => ReleaseStatusSnapshot is { RemainingMs: null or > 0 } rel ? rel.Stacks ?? 1 : 0;
+
+    public bool InOwnBurst => ReleaseStacks > 0
+        || HasStatus(Frame, RendReadyStatus)
+        || HasStatus(Frame, RuinationReadyStatus)
+        || HasStatus(Frame, WrathReadyStatus)
+        || FrameQuery.RecentlyUsedAction(Frame, Burst.Key, 20_000);
+
+    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, EffectiveNowMs, InOwnBurst, GcdLeadMs);
+    public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+    public long TempestRemainingMs => Remaining(Frame, TempestStatus);
+
+    public DungeonPackMetrics Pack
+    {
+        get
+        {
+            if (!HasTarget)
+                return default;
+
+            var target = _target;
+            return Policy.GetPackMetrics(Frame, in target);
+        }
+    }
+
+    public bool HoldBurstForDyingTrash =>
+        SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.DungeonSaveBurst, true) && Pack.IsDyingPack();
+
+    public bool HoldNonExpiringRend =>
+        (Frame.Player.IsMoving == true
+            && SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.HoldOnslaughtWhileMoving, true))
+        || Frame.WorldHints.IsDashSafe == false
+        || Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement;
+
+    public bool InfuriateNeedsRoom => NeedsInfuriateRoom(Frame, Beast, InfuriateCapHorizon(Level, GcdMs));
+    public bool RoomBeforeRelease => !HoldBurstForDyingTrash && NeedsRoomBeforeRelease(Frame, Level, Beast, GcdMs);
+
+    public bool ExtendWithRelease =>
+        !Frame.BurstDisabled && !HoldBurstForDyingTrash && !RoomBeforeRelease && ReleaseStacks == 0
+        && (Ready(Frame, Burst) && TempestRemainingMs > 4 * GcdMs + ProcMarginMs
+            || FrameQuery.ActionReadySoon(Frame, Burst.Key, GcdMs) && TempestRemainingMs > 5 * GcdMs + ProcMarginMs);
+
+    public bool RefreshTempest =>
+        TempestRemainingMs <= Math.Clamp(5 * GcdMs, 10_000, 15_000)
+        && !ExtendWithRelease
+        && TempestRemainingMs <= FightRemainingMs;
+
+    public ActionCatalogEntry? Combo => PickCombo(Frame, Level, Target, WithinMeleeRange, Hits, RefreshTempest);
+
+    public bool Overflow =>
+        Combo is { } next && Beast + WarriorActionTable.ComboBeastGain(next, Level) > BeastCap;
+
+    public bool RuinationReady =>
+        HasStatus(Frame, RuinationReadyStatus)
+        && CanReach(Frame, HeavySwing, Target, WithinMeleeRange)
+        && ReadyOnTarget(Frame, Ruination, Target, WithinMeleeRange);
+
+    public bool RendReady =>
+        !Frame.IsProactiveAttack && HasStatus(Frame, RendReadyStatus)
+        && CanReach(Frame, HeavySwing, Target, WithinMeleeRange)
+        && ReadyOnTarget(Frame, Rend, Target, WithinMeleeRange);
+
+    public ActionCatalogEntry? Chaos =>
+        Beast is >= BeastCost && HasStatus(Frame, NascentChaosStatus)
+            ? PickChaos(Frame, Level, Target, WithinMeleeRange, Hits, PreferAreaSpenders)
+            : null;
+
+    public ActionCatalogEntry? Spender =>
+        Beast is >= BeastCost || ReleaseStacks > 0
+            ? PickSpender(Frame, Level, Target, WithinMeleeRange, Hits, PreferAreaSpenders)
+            : null;
+
+    public long ChaosRemainingMs => Math.Max(0L, Remaining(Frame, NascentChaosStatus) - GcdLeadMs);
+
+    public bool InfuriateAtMax =>
+        Beast is > BeastCap - BeastCost && !HasStatus(Frame, NascentChaosStatus)
+        && FrameQuery.Action(Frame, Infuriate.Key) is { CurrentCharges: { } infCharges, MaximumCharges: > 1 and { } infMax }
+        && infCharges >= infMax;
 }
 
-/// <summary>单帧只读战士 oGCD 决策上下文（零堆分配栈结构体）。</summary>
-internal readonly ref struct WarriorOgcdContext(
-    ICombatFrame frame,
-    IResolverContext context,
-    byte level,
-    EntitySnapshot? target,
-    ActionTarget hostile,
-    bool withinMeleeRange,
-    bool withinRangedReach,
-    bool melee,
-    bool hasUptime,
-    int hits,
-    long gcdMs,
-    bool dumpBeforeFightEnd,
-    bool downtimeSoon,
-    bool releasing,
-    bool canApplyTempest,
-    bool hasTempest,
-    byte? beast,
-    PartyBurstWindow raid,
-    bool expectedSoon,
-    bool isSettled,
-    bool holdBurstForDyingTrash,
-    bool roomBeforeRelease)
+/// <summary>
+/// 单帧只读战士 oGCD 决策上下文（轻量帧核与按需只读属性，栈上零堆分配）。
+/// </summary>
+internal readonly ref struct WarriorOgcdContext
 {
-    public readonly ICombatFrame Frame = frame;
-    public readonly IResolverContext Context = context;
-    public readonly byte Level = level;
-    public readonly EntitySnapshot? Target = target;
-    public readonly ActionTarget Hostile = hostile;
-    public readonly bool WithinMeleeRange = withinMeleeRange;
-    public readonly bool WithinRangedReach = withinRangedReach;
-    public readonly bool Melee = melee;
-    public readonly bool HasUptime = hasUptime;
-    public readonly int Hits = hits;
-    public readonly long GcdMs = gcdMs;
-    public readonly bool DumpBeforeFightEnd = dumpBeforeFightEnd;
-    public readonly bool DowntimeSoon = downtimeSoon;
-    public readonly bool Releasing = releasing;
-    public readonly bool CanApplyTempest = canApplyTempest;
-    public readonly bool HasTempest = hasTempest;
-    public readonly byte? Beast = beast;
-    public readonly PartyBurstWindow Raid = raid;
-    public readonly bool ExpectedSoon = expectedSoon;
-    public readonly bool IsSettled = isSettled;
-    public readonly bool HoldBurstForDyingTrash = holdBurstForDyingTrash;
-    public readonly bool RoomBeforeRelease = roomBeforeRelease;
+    private readonly EntitySnapshot _target;
+
+    /// <summary>构造轻量战士单帧 oGCD 求值上下文。</summary>
+    public WarriorOgcdContext(
+        WarriorPolicy policy,
+        ICombatFrame frame,
+        IResolverContext context,
+        AcrTimelineView? timeline,
+        byte level,
+        byte? beast,
+        bool hasTarget,
+        EntitySnapshot target,
+        MotionStateTracker? motion)
+    {
+        Policy = policy;
+        Frame = frame;
+        Context = context;
+        Timeline = timeline;
+        Level = level;
+        Beast = beast;
+        HasTarget = hasTarget;
+        _target = target;
+        Motion = motion;
+    }
+
+    public WarriorPolicy Policy { get; }
+    public ICombatFrame Frame { get; }
+    public IResolverContext Context { get; }
+    public AcrTimelineView? Timeline { get; }
+    public byte Level { get; }
+    public byte? Beast { get; }
+    public bool HasTarget { get; }
+    public MotionStateTracker? Motion { get; }
+
+    public EntitySnapshot? Target => HasTarget ? _target : null;
+    public ActionTarget Hostile => HasTarget ? ActionTarget.ForObjectId(_target.ObjectId) : default;
+    public float? Distance => HasTarget ? FrameQuery.HitboxDistanceYalms(Frame.Player, _target) : null;
+    public bool WithinMeleeRange => Distance is <= MeleeRange;
+    public bool WithinRangedReach => Distance is <= RangedReach;
+    public bool Melee => CanReach(Frame, HeavySwing, Target, WithinMeleeRange);
+    public int Hits => Policy.GetNearbyTargets(Frame).Hits;
+    public bool HasUptime => Melee || Hits > 0;
+    public bool HasTempest => HasStatus(Frame, TempestStatus);
+    public bool CanApplyTempest => Level >= (Frame.AoeDisabled ? TempestSingleLevel : TempestAoeLevel);
+
+    public long GcdMs => GcdDuration(Frame);
+    public long TimelineNowMs => WarriorPolicy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame);
+    public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
+    public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
+
+    public bool Releasing =>
+        (FrameQuery.Status(Frame, Frame.Player.ObjectId, ReleaseStatus) is { RemainingMs: null or > 0 } rel
+            ? rel.Stacks ?? 1
+            : 0) > 0;
+
+    public bool InOwnBurst => Releasing
+        || HasStatus(Frame, RendReadyStatus)
+        || HasStatus(Frame, RuinationReadyStatus)
+        || HasStatus(Frame, WrathReadyStatus)
+        || FrameQuery.RecentlyUsedAction(Frame, Burst.Key, 20_000);
+
+    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+    public bool IsSettled => Motion?.IsSettled(Frame, 1_000) ?? (Frame.Player.IsMoving != true);
+
+    public DungeonPackMetrics Pack
+    {
+        get
+        {
+            if (!HasTarget)
+                return default;
+
+            var target = _target;
+            return Policy.GetPackMetrics(Frame, in target);
+        }
+    }
+
+    public bool HoldBurstForDyingTrash =>
+        SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.DungeonSaveBurst, true) && Pack.IsDyingPack();
+
+    public bool RoomBeforeRelease => NeedsRoomBeforeRelease(Frame, Level, Beast, GcdMs);
 }

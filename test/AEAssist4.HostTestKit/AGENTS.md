@@ -6,7 +6,7 @@
 
 | 子目录 | 职责 |
 |---|---|
-| `Harness/` | 无头战斗驱动：`HeadlessCombatHarness`、`HarnessExecutionHost`、`HarnessRotation`、`CombatRoutineServiceFixture`（含 `CombatRoutineServiceStubs`、`ReportingExecutionHost`） |
+| `Harness/` | 无头战斗驱动：`HeadlessCombatHarness`、`HarnessExecutionHost`、`HarnessRotation`、`CombatRoutineServiceFixture`（含 `CombatRoutineServiceStubs`、`ReportingExecutionHost`）、`MeleeEncounterBridge` |
 | `Fixtures/` | 调度与日志替身：`DispatchProxyStub`、`RecordingDispatcher`、`RecordingInput`、`RecordingPluginLog`、`SchedulerDoubles`（`Host`/`Source`/`ItemSource`/`CountdownSource`）、`SchedulerRotations`、`SchedulerScaffold`、`StubLocalization`、`TemporaryDirectory` |
 
 ## 本地约定与失败模式

@@ -1,12 +1,17 @@
 # AEAssist4 ACR 纯优先级策略优化方法论与工程手册
 
-本手册用于指导全仓 23 个生产纯优先级 ACR（统一遵循 `Context + GcdRules + OgcdRules + PriorityChain` 范式，其中 `BardAI` 兼容保留 `Core/`、`Rules/` 目录命名）及外部 ACR（`templates/ExternalAcr/StarterAcr/`）的策略优化、A/B 消融实验与自动化防退化验证。
+本手册用于指导全仓 23 个生产纯优先级 ACR（统一遵循分层模态路由范式：`Context + GcdRules + OgcdRules + PriorityPhase`，其中 `BardAI` 兼容保留 `Core/`、`Rules/` 目录命名）及外部 ACR（`templates/ExternalAcr/StarterAcr/`）的策略优化、A/B 消融实验与自动化防退化验证。
 
 ---
 
 ## 一、纯优先级架构约束
 
-1. **统一四文件范式与零堆分配热路径**：各包按 `<Job>Context.cs`（`readonly ref struct` 单帧只读上下文）、`<Job>GcdRules.cs` / `<Job>OgcdRules.cs`（`static` 无捕获 `PriorityRule<TContext>[]` + `PriorityChain.Evaluate`）、`<Job>Policy.cs`（建帧与单帧缓存）与 `<Job>PackageEntry.cs` 拆分职责；规则以 `"<job>.<lane>.<rule>"` 写入 `AcrDebugMonitor<TMetrics>` / `DecisionTraceRing`，高频切片查询走 `FrameSliceMemo`，`Benchmarks` 门禁下决策路径须保持 **`0.00 B/frame`**（≤ 64 B/frame 上限）。
+1. **标准 ACR 代码结构范式与零堆分配热路径**：各包按以下职责拆分，确保 `Benchmarks` 门禁下决策路径保持 **`0.00 B/frame`**（≤ 64 B/frame 上限）：
+   - `<Job>Context.cs`：轻量帧核 `readonly ref struct` 单帧只读上下文，仅直接携带核心帧/目标/量谱字段，高频派生查询按需通过 `readonly` 成员结合 `FrameSliceMemo` 延迟求值。
+   - `<Job>GcdRules.cs` / `<Job>OgcdRules.cs`：使用 `PriorityPhase<TContext>[]`（组合 `PriorityPhase.Table`、`PriorityPhase.SubChain` 与 `PriorityPhase.Rule` 及阶段守卫）与 `PriorityChain.EvaluatePhases` 实现分层模态路由；所有求值与守卫委托均为 `static` 无捕获方法，命中规则以 `"<job>.<lane>.<rule>"` 写入 `AcrDebugMonitor<TMetrics>` / `DecisionTraceRing`。
+   - `<Job>Policy.cs`：建帧调度、持有 `FrameSliceMemo` 与 `GcdForecastMemo`；通过 `GcdEvalMode`（`Execute` / `ForecastConstrained` / `ForecastLosslessInstant` / `ForecastUnconstrained`）驱动同一套 GCD 规则链进行前瞻预测，替代手写镜像逻辑。
+   - `<Job>Tracker.cs`（有跨帧状态职业）：纯标量跨帧状态追踪器，仅在帧观测入口（`Observe` / `ObserveUpdate`）更新状态，决策与前瞻调用保持纯函数无副作用（读取只读快照或无写入查询）。
+   - `<Job>PackageEntry.cs`：唯一包入口，装配动作目录、UI、命令与生命周期。
 2. **禁止重型搜参 / 状态树规划内核**：参见 [negative-results.md](negative-results.md)，7KB 帧投影或 CMA-ES 搜参收益不如明确的高优先级机制护栏。
 3. **单线程与时间隔离**：受 `AEAS0010`/`AEAS0011` 约束，禁止文件与系统时钟读取；一切时间、冷却、位置、目标、团辅与时间轴均从宿主帧快照 / `ICombatTimeline` / 虚拟单调时间读出。
 4. **设置与安全优先于输出贪婪**：
@@ -25,9 +30,12 @@
 | `TargetQuery` | `AEAssist4.ACR.Common` | 统一目标准入、`CanReach` 原生可达性、圆/扇形/直线敌人数统计；**2 目标顺劈**与 **3+ 目标群攻**阈值按实际威力分别判定。 |
 | `ActionReadyQuery` / `PartyQuery` | `AEAssist4.ACR.Common` | 统一 `AoeDisabled`、升级替换 ID 解析、队员可达/黑名单隔离。 |
 | `DecisionTraceRing` / `AcrDebugMonitor<TMetrics>` | `AEAssist4.ACR.Common` | 按帧头去重采样指标并以 `"<job>.<lane>.<rule>"` 零分配记录命中规则，供单测与调试面板核对。 |
+| `PriorityPhase<TContext>` / `PriorityChain` | `AEAssist4.ACR.Common` | `PriorityPhase.Table`（守卫规则表）、`PriorityPhase.SubChain`（守卫子优先级链）与 `PriorityPhase.Rule`（守卫单规则）配合 `PriorityChain.EvaluatePhases` 顺序求值分层模态路由。 |
+| `GcdForecastMemo` / `GcdEvalMode` | `AEAssist4.ACR.Common` | 内联 4 槽位值类型单帧 GCD 前瞻缓存，按帧头、动作切片、目标键、`GcdEvalMode` 与附加标志隔离复用；以多模态前瞻替代手写镜像规则。 |
 | `PartyBurstWindow` / `FrameSliceMemo` | `AEAssist4.ACR.Common` | 零分配统一团辅剩余与开窗推算（`PartyBurstWindow.Read`）及单帧切片缓存槽（`FrameSliceMemo<TSlice, TValue>` / `FrameMemo`）。 |
-| `TankDungeonEnmity` / `HealerPartySnapshot` / `AoeTargetingHelper` | `AEAssist4.ACR.Common` | 迷宫拉怪补仇恨、13 字段帧身份缓存小队治疗快照、AoE 几何命中计数与威力评分。 |
-| `AcrCommonCommands` / `AcrStandardUiBuilder` | `AEAssist4.ACR.Common` | 标准化 `mit.*` / `util.*` 命令规格与流式 `RotationUi` 控件/热键/浮层窗格构建器。 |
+| `MeleePositionalQuery` | `AEAssist4.ACR.Common` | `CanEvaluate` 与 `FromPredictedGcd` 基于前瞻 GCD 决策统一解析近战期望身位，内建真北状态豁免与全向目标排除。 |
+| `TankDungeonEnmity` / `HealerPartySnapshot` / `AoeTargetingHelper` | `AEAssist4.ACR.Common` | 迷宫拉怪补仇恨、13 字段帧身份缓存小队治疗快照、AoE 几何命中计数、威力评分与 `TryResolveAdvice`（消费 `ICombatFrame.AoeTargeting` 建议并复核锁定目标）。 |
+| `AcrResolverRouter` / `AcrCommonCommands` / `AcrStandardUiBuilder` | `AEAssist4.ACR.Common` | `FilterIdleOgcd` 过滤空闲窗口插入的 oGCD 决策（仅放行 `AllowIdleOgcd`）；标准化 `mit.*` / `util.*` 命令规格与流式 `RotationUi` 构建器。 |
 
 ---
 

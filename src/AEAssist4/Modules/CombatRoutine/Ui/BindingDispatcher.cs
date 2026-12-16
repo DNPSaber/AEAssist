@@ -83,4 +83,18 @@ public sealed class BindingDispatcher(ICombatRoutineService combatRoutine, IRota
         var result = combatRoutine.SubmitPriorityRequest(template, sourceKind, sourceKey);
         return new(result.Outcome switch { PriorityRequestSubmitOutcome.Accepted => BindingDispatchOutcome.Accepted, PriorityRequestSubmitOutcome.Rejected => BindingDispatchOutcome.Rejected, _ => BindingDispatchOutcome.Unavailable });
     }
+
+    public BindingDispatchResult Dispatch(CustomHotkeyDefinition hotkey, PackageSessionKey? sessionKey = null)
+    {
+        var current = ui.Current;
+        if (current is null || sessionKey is { } key && current.SessionKey != key)
+            return new(BindingDispatchOutcome.Unavailable);
+        var result = combatRoutine.SubmitCustomHotkeyAction(hotkey);
+        return new(result.Outcome switch
+        {
+            PriorityRequestSubmitOutcome.Accepted => BindingDispatchOutcome.Accepted,
+            PriorityRequestSubmitOutcome.Rejected => BindingDispatchOutcome.Rejected,
+            _ => BindingDispatchOutcome.Unavailable,
+        });
+    }
 }

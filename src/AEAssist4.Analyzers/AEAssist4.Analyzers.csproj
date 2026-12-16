@@ -9,6 +9,7 @@
     <!-- 分析器工程本身不受自身规则约束（避免自指），且不向消费方泄漏依赖 -->
     <NoWarn>$(NoWarn);AEAS0001;RS1033;RS2008;RS1036</NoWarn>
     <Platforms>x64</Platforms>
+    <PlatformTarget>AnyCPU</PlatformTarget>
   </PropertyGroup>
 
   <ItemGroup>

@@ -13,10 +13,10 @@ public sealed class BeastmasterJobWorld : IJobWorld
             entry => entry.Kind == ActionKind.Potion ? 0u : entry.CanonicalId,
             StringComparer.OrdinalIgnoreCase);
 
-    internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } = [];
+    internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } = [SimulatedPotions.MedicatedModifier];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = BeastmasterActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

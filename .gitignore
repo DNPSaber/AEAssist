@@ -28,8 +28,8 @@ test/AEAssist4.CombatRoutine.Tests/ACR/
 # .agents/ 是 agent 资产的唯一来源（skills / plugins / scripts，需提交）；只忽略其生成缓存。
 .agents/cache/
 
-# Claude Code 只认 .claude/skills：由 .agents/scripts/link-tool-dirs.ps1 建成指向 .agents/skills 的目录联接，不提交。
-.claude/skills
+# Claude Code 本地目录（含由 .agents/scripts/link-tool-dirs.ps1 建成的 .claude/skills 联接）：仓库级忽略，不提交。
+.claude/
 
 # 本机凭据/密钥（FFLogs client id+secret 等）：只落本地，永不进版本控制。
 # 用法：把 `{ "clientId": "...", "clientSecret": "..." }` 写进 config/local/fflogs.json，

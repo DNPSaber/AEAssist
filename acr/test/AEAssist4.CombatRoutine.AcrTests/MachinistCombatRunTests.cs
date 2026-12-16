@@ -1834,6 +1834,62 @@ public sealed class MachinistCombatRunTests
     }
 
     [Fact]
+    public void JobWorldExposesPotionLookupAndUpdatedSimulationSpecs()
+    {
+        var pack = JobCatalog.For(JobId.Machinist)!;
+        Assert.Equal(SimulatedPotions.Dexterity, pack.World.Potion);
+        Assert.Contains(SimulatedPotions.MedicatedModifier, pack.World.DamageModifiers);
+        Assert.True(pack.World.TryGetActionId("drill", out var drillId) && drillId == Drill);
+        Assert.True(pack.World.TryGetActionId("potion", out var potionId) && potionId is null);
+        Assert.False(pack.World.TryGetActionId("nonexistent-action", out _));
+
+        var specs = pack.World.ActionsForLevel(MaxLevel).ToDictionary(s => s.ActionId);
+        Assert.True(specs.ContainsKey(HeadGraze));
+        Assert.True(specs.ContainsKey(Flamethrower));
+        Assert.True(specs.ContainsKey(RookOverdrive));
+        Assert.True(specs.ContainsKey(QueenOverdrive));
+        Assert.True(specs.ContainsKey(Detonator));
+
+        Assert.True(specs[Flamethrower].AoeFromSelf);
+        Assert.Equal(AoeRangeYalms, specs[Flamethrower].AoeRadiusYalms);
+        Assert.Equal(AoeHalfAngleRadians, specs[Flamethrower].AoeConeHalfAngleRadians);
+        Assert.Contains(specs[Flamethrower].AppliedStatuses!, s => s.StatusId == FlamethrowerStatus && s.DurationMs == FlamethrowerDurationMs);
+
+        Assert.Equal((uint)RookOverdrive, specs[QueenOverdrive].CanonicalId);
+        Assert.Equal(AutomatonQueenLevel, specs[QueenOverdrive].ReplacementMinLevel);
+        Assert.Equal(OverdriveRangeYalms, specs[QueenOverdrive].RangeYalms);
+
+        Assert.Equal(WeaponRangeYalms, specs[ChainSaw].AoeRadiusYalms);
+        Assert.Equal(ChainSawHalfWidthYalms, specs[ChainSaw].AoeLineHalfWidthYalms);
+        Assert.Equal(ToolSplashMultiplier, specs[ChainSaw].AoeSecondaryPotencyMultiplier);
+        Assert.Equal(AbilityAoeRadiusYalms, specs[Excavator].AoeRadiusYalms);
+        Assert.Equal(ToolSplashMultiplier, specs[Excavator].AoeSecondaryPotencyMultiplier);
+        Assert.Equal(AbilityAoeRadiusYalms, specs[FullMetalField].AoeRadiusYalms);
+        Assert.Equal(ToolSplashMultiplier, specs[FullMetalField].AoeSecondaryPotencyMultiplier);
+        Assert.True(specs[FullMetalField].GuaranteedCriticalDirectHit);
+
+        Assert.Contains(specs[ArmsLength].AppliedStatuses!, s => s.StatusId == ArmsLengthStatus && s.DurationMs == ArmsLengthDurationMs);
+        Assert.Contains(specs[Wildfire].AppliedStatuses!, s => s.StatusId == WildfireSelfStatus && s.Side == SimulatedStatusSide.Self);
+        Assert.Contains(specs[Wildfire].AppliedStatuses!, s => s.StatusId == WildfireStatus && s.Side == SimulatedStatusSide.Target);
+        Assert.Equal(OverheatedStatus, specs[BlazingShot].ConsumedStatusStack);
+        Assert.Equal(OverheatedStatus, specs[AutoCrossbow].ConsumedStatusStack);
+
+        // 验证超荷赋予 5 层 2688 状态，且每次烈焰弹消耗 1 层。
+        var world = new SimulatedCombatWorld();
+        Seed(world, MaxLevel);
+        world.Advance(2_500);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Machinist, 1, null) { Machinist = new MachinistGauge { Heat = HeatCost } });
+        Assert.True(world.TryUseAction(Hypercharge, MemActionKind.Action, ResolvedActionTarget.ForObjectId(world.Player.ObjectId)).Succeeded, world.LastFailureReason);
+        world.Advance(1_000);
+        var statuses = new StatusSnapshot[32];
+        Assert.True(world.TryCopyStatuses(statuses, out var beforeCount));
+        Assert.Contains(statuses.Take(beforeCount), s => s.StatusId == OverheatedStatus && s.TargetObjectId == world.Player.ObjectId && s.Stacks == OverheatStacks);
+        Assert.True(world.TryUseAction(BlazingShot, MemActionKind.Action, ResolvedActionTarget.ForObjectId(DummyId)).Succeeded, world.LastFailureReason);
+        Assert.True(world.TryCopyStatuses(statuses, out var afterCount));
+        Assert.Contains(statuses.Take(afterCount), s => s.StatusId == OverheatedStatus && s.TargetObjectId == world.Player.ObjectId && s.Stacks == OverheatStacks - 1);
+    }
+
+    [Fact]
     public void FlamethrowerChannelGuardStopsGcdAndOgcdLanes()
     {
         var frozen = LoadFrozenMachinistRotation();
@@ -2018,8 +2074,72 @@ public sealed class MachinistCombatRunTests
         var controlsPane = Assert.Single(ui.Panes, static p => p.Key == "controls");
         Assert.DoesNotContain("auto-interrupt", controlsPane.ItemKeys);
         Assert.Contains("dungeon-save-burst", controlsPane.ItemKeys);
+        Assert.Contains("potion", controlsPane.ItemKeys);
         Assert.DoesNotContain("wildfire-boss-only", ui.Panes.SelectMany(static p => p.ItemKeys));
         Assert.True(frozen.CommandHandlers.ContainsKey("util.interrupt"));
+    }
+
+    [Fact]
+    public void PotionSettingIsOptInAndConsumesDexterityPotionInBurstWhenWeaveRoomAllows()
+    {
+        var defaultTrace = Run(20_000, enableBurst: true, prepare: static world =>
+        {
+            world.Declare(SimulatedPotions.Dexterity);
+            world.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        });
+        Assert.DoesNotContain(defaultTrace, static x => x.Id == SimulatedPotions.DexterityPotionItemId);
+
+        var potionUsedInBurst = false;
+        var medicatedApplied = false;
+        var enabledTrace = Run(20_000, enableBurst: true, potion: true,
+            prepare: static world =>
+            {
+                world.Declare(SimulatedPotions.Dexterity);
+                world.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+            },
+            inspect: world =>
+            {
+                medicatedApplied = world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out _);
+            });
+        potionUsedInBurst = enabledTrace.Any(static x => x.Id == SimulatedPotions.DexterityPotionItemId);
+        Assert.True(potionUsedInBurst, "Expected Dexterity Potion to be consumed when potion=true.");
+        Assert.True(medicatedApplied || enabledTrace.Count(static x => x.Id == SimulatedPotions.DexterityPotionItemId) == 1);
+        Assert.Equal(1, enabledTrace.Count(static x => x.Id == SimulatedPotions.DexterityPotionItemId));
+
+        // Direct weave-room check on loaded oGCD resolver: 600ms remaining blocks potion, 1200ms allows it.
+        var frozen = LoadFrozenMachinistRotation();
+        var ogcdKey = frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key;
+        var ogcdHandler = frozen.ResolverHandlers[ogcdKey];
+
+        var sim = new SimulatedCombatWorld();
+        Seed(sim);
+        sim.Declare(SimulatedPotions.Dexterity);
+        sim.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        sim.PutOnRecast(BarrelStabilizer, 0);
+        sim.SetEncounter(sim.Encounter with { InCombat = true, CombatElapsedMs = 5_000 });
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult tightResult = ResolverResult.NoDecision;
+        ResolverResult openResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var tightWindow = OpenMachinistWindow() with { GcdRemainingMs = 600 };
+            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow }, potionCtx);
+
+            var openWindow = OpenMachinistWindow() with { GcdRemainingMs = 1_200 };
+            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+        }));
+
+        Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
+        Assert.Equal("potion", openResult.Intent.ActionKey.Value);
     }
 
     private static FrozenRotation LoadFrozenMachinistRotation()
@@ -2095,7 +2215,8 @@ public sealed class MachinistCombatRunTests
         Action<SimulatedCombatWorld, uint>? onAction = null, IMemApiTargetOutline? outline = null,
         string robotBattery = "auto", bool wildfireBossOnly = false,
         int? secondWindHp = null, bool schedulerEnabled = true,
-        TimelineSchedule? timeline = null, PartyMemberSnapshot[]? party = null)
+        TimelineSchedule? timeline = null, PartyMemberSnapshot[]? party = null,
+        bool potion = false)
     {
         var world = new SimulatedCombatWorld();
         Seed(world, level, hasGauge);
@@ -2154,6 +2275,7 @@ public sealed class MachinistCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             Assert.True(ui.SetSetting("wildfire-boss-only", SettingValue.FromBool(wildfireBossOnly)));
             Assert.True(ui.SetControl("robot-battery", SettingValue.FromOptionKey(robotBattery)));
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(potion)));
             ui.PublishFrame();
             targeting?.Invoke(targetSettings);
             combat.IsEnabled = schedulerEnabled;
@@ -2188,6 +2310,7 @@ public sealed class MachinistCombatRunTests
             ui.SetSetting("wildfire-boss-only", SettingValue.FromBool(false));
             config.CombatRoutine.SecondWindHpThresholdPercent = null;
             ui.SetControl("robot-battery", SettingValue.FromOptionKey("auto"));
+            ui.SetControl("potion", SettingValue.FromBool(false));
             return trace.ToArray();
 
             void RecordAction()

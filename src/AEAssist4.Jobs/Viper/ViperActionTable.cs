@@ -102,7 +102,10 @@ public static class ViperActionTable
             // 近战职能技能
             Ability(SecondWind, SecondWindLevel, 120_000, 0),
             Ability(LegSweep, LegSweepLevel, 40_000, MeleeRange),
-            Ability(Bloodbath, BloodbathLevel, 90_000, 0),
+            Ability(Bloodbath, BloodbathLevel, 90_000, 0) with
+            {
+                AppliedStatuses = [new(BloodbathStatus, BloodbathDurationMs, Side: SimulatedStatusSide.Self)]
+            },
             Ability(ArmsLength, ArmsLengthLevel, 120_000, 0) with
             {
                 AppliedStatuses = [new(ArmsLengthStatus, ArmsLengthDurationMs, Side: SimulatedStatusSide.Self)]

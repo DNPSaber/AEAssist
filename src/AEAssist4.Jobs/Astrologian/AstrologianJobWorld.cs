@@ -16,11 +16,12 @@ internal sealed class AstrologianJobWorld : IJobWorld
     [
         new(DivinationStatus, SimulatedDamageSide.Player, 1.06f, PartyWide: true),
         new(BalanceStatus, SimulatedDamageSide.Player, 1.03f),
-        new(SpearStatus, SimulatedDamageSide.Player, 1.03f)
+        new(SpearStatus, SimulatedDamageSide.Player, 1.03f),
+        SimulatedPotions.MedicatedModifier
     ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = AstrologianActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Mind;
     public JobWorldTiming Timing => SpellTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => PartyAndSelfModifiers;

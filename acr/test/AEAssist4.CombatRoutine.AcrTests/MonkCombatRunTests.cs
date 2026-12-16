@@ -45,6 +45,8 @@ public sealed class MonkCombatRunTests
     private const uint RisingPhoenixId = 25768;
     private const uint PhantomRushId = 25769;
     private const uint SteeledMeditationId = 36940;
+    private const uint InspiritedMeditationId = 36941;
+    private const uint ForbiddenMeditationId = 36942;
     private const uint EnlightenedMeditationId = 36943;
     private const uint LeapingOpoId = 36945;
     private const uint RisingRaptorId = 36946;
@@ -221,7 +223,7 @@ public sealed class MonkCombatRunTests
 
         var attempts = Run(world, 4_000, ("auto-meditation", enabled));
         if (shouldMeditate)
-            Assert.Equal(EnlightenedMeditationId, Assert.Single(attempts).ActualId);
+            Assert.Equal(ForbiddenMeditationId, Assert.Single(attempts).ActualId);
         else
             Assert.Empty(attempts);
     }
@@ -233,7 +235,7 @@ public sealed class MonkCombatRunTests
         world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = 6_000 });
 
         var attempts = Run(world, 6_500, ("countdown-pull", true));
-        Assert.Contains(attempts, a => a.ActualId == EnlightenedMeditationId && a.SubmittedAtMs < 6_000);
+        Assert.Contains(attempts, a => a.ActualId == ForbiddenMeditationId && a.SubmittedAtMs < 6_000);
         Assert.Contains(attempts, a => a.ActualId == FormShiftId && a.SubmittedAtMs < 6_000);
         Assert.Contains(attempts, a => a.ActualId == DragonKickId && a.SubmittedAtMs is >= 5_500 and < 6_000);
     }
@@ -402,6 +404,46 @@ public sealed class MonkCombatRunTests
         Assert.False(model.TryWriteCustomField(0, 6));
         var clone = model.Clone();
         Assert.True(clone.TryReadCustomField(0, out var clonedChakra) && clonedChakra == 5);
+    }
+
+    [Fact]
+    public void MeditationChainsSixSidedStarStatusAndPotionAreModeled()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var lv53 = pack.World.ActionsForLevel(53);
+        var lv54 = pack.World.ActionsForLevel(54);
+        var lv73 = pack.World.ActionsForLevel(73);
+        var lv100 = pack.World.ActionsForLevel(100);
+
+        Assert.Contains(lv53, a => a.ActionId == SteeledMeditationId);
+        Assert.Contains(lv53, a => a.ActionId == InspiritedMeditationId);
+        Assert.Contains(lv54, a => a.ActionId == ForbiddenMeditationId && a.CanonicalId == SteeledMeditationId);
+        Assert.Contains(lv73, a => a.ActionId == InspiritedMeditationId);
+        Assert.Contains(lv100, a => a.ActionId == ForbiddenMeditationId && a.CanonicalId == SteeledMeditationId);
+        Assert.Contains(lv100, a => a.ActionId == EnlightenedMeditationId && a.CanonicalId == InspiritedMeditationId);
+
+        Assert.True(AEAssist4.Jobs.Monk.MonkActions.Accepts(AEAssist4.Jobs.Monk.MonkActions.SteeledMeditation, ForbiddenMeditationId));
+        Assert.False(AEAssist4.Jobs.Monk.MonkActions.Accepts(AEAssist4.Jobs.Monk.MonkActions.SteeledMeditation, EnlightenedMeditationId));
+        Assert.True(AEAssist4.Jobs.Monk.MonkActions.Accepts(AEAssist4.Jobs.Monk.MonkActions.InspiritedMeditation, EnlightenedMeditationId));
+
+        var world = World(100);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var enemy = ResolvedActionTarget.ForObjectId(Enemy);
+
+        Assert.True(world.TryUseAction(SixSidedStarId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Monk.MonkJobFacts.SixSidedStarStatus, (uint)world.Player.ObjectId, out var sssRemaining));
+        Assert.InRange(sssRemaining, 4_000, 5_000);
+
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.Strength.ActionId, potion.ActionId);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        world.Advance(5_000);
+        Assert.True(world.TryUseAction(potion.ActionId, MemActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(1_500);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medRemaining));
+        Assert.InRange(medRemaining, 28_000, 30_000);
     }
 
     internal static void InstallMonkPackage(string acrRootDirectory)
@@ -852,6 +894,55 @@ public sealed class MonkCombatRunTests
             Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
             return true;
         });
+    }
+
+    [Fact]
+    public void BurstPotionUsesStrengthPotionInBurstLandsMedicatedNoDoubleDrinkAndRespectsWeaveRoom()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        var world = World(100);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+
+        var medicatedObserved = false;
+        var attempts = RunWithFrames(world, 25_000, (scenario, _) =>
+        {
+            if (scenario.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)scenario.Player.ObjectId, out var rem) && rem > 0)
+                medicatedObserved = true;
+        }, ("potion", true));
+
+        var potionAttempt = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
+        Assert.Equal(potion.ActionId, potionAttempt.ActualId);
+        Assert.True(medicatedObserved, "Expected Medicated (49) status to land after drinking Strength potion.");
+
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var dummyEntity = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null, IsDummy: true);
+        var readyBase = BuildResolverFrame(frozen.ActionCatalog,
+            new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0),
+            inCombat: true, nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity],
+            statuses: [new(1, RiddleOfFireStatus, 1, 18_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "potion"
+                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 });
+
+        var shortWeave = readyBase with { ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 700 } };
+        frozen.Update?.Invoke(shortWeave, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:monk-ogcd"](shortWeave, potionCtx).Outcome);
+
+        var sufficientWeave = readyBase with { ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 1_200 } };
+        frozen.Update?.Invoke(sufficientWeave, lifecycleCtx);
+        var allowed = frozen.ResolverHandlers["Ogcd:monk-ogcd"](sufficientWeave, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
+        Assert.Equal("potion", allowed.Intent.ActionKey.Value);
     }
 
     private static FrozenRotation LoadFrozenRotation()

@@ -14,10 +14,13 @@ internal sealed class PaladinJobWorld : IJobWorld
             StringComparer.OrdinalIgnoreCase);
 
     internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } =
-        [new(PaladinJobFacts.FightOrFlightStatus, SimulatedDamageSide.Player, 1.25f)];
+    [
+        new(PaladinJobFacts.FightOrFlightStatus, SimulatedDamageSide.Player, 1.25f),
+        SimulatedPotions.MedicatedModifier
+    ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions => ActionsForLevel(100);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

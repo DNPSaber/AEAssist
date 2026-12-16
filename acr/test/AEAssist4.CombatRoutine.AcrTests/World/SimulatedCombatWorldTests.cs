@@ -1495,7 +1495,7 @@ public sealed class SimulatedCombatWorldTests
         Assert.False(world.ReadItemState(BurstShotId).Owned);
     }
 
-    // 共享药 spec（`BardActionTable.BardPotion`）把四个建模值真的带进世界：1500ms 动画锁、状态 49
+    // 共享药 spec（`BardActionTable.BardPotion`）把四个建模值真的带进世界：800ms 动画锁、状态 49
     // 「强化药」挂自己 30 秒、×1.10 定时增伤、复唱 270 秒（HQ 口径，不是 `ItemRecastMs` 的 30 秒占位）。
     [Fact]
     public void TheSharedPotionSpecLocksBuffsAndRecastsPerTheHqModel()
@@ -1508,7 +1508,7 @@ public sealed class SimulatedCombatWorldTests
         Assert.True(world.TryUseAction(BardActionTable.BardPotionItemId, MemApiActionKind.Potion,
             ResolvedActionTarget.ForObjectId(PlayerObjectId)).Succeeded);
 
-        // ① 动画锁 1500ms：锁里别的动作不就绪（与 `AnimationLockBlocksReadinessUntilItElapses` 同一判据）。
+        // ① 动画锁 800ms：锁里别的动作不就绪（与 `AnimationLockBlocksReadinessUntilItElapses` 同一判据）。
         Assert.Equal(BardActionTable.BardPotionAnimationLockMs, world.AnimationLock);
         Assert.False(world.IsReady(BurstShotId));
         world.Advance(SimulatedCombatWorld.StatusLandDelayMs); // 等 0.3s 状态落地

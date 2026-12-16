@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.Log;
 
 namespace AEAssist4.Framework.Windows;
@@ -13,13 +14,23 @@ namespace AEAssist4.Framework.Windows;
 internal static class OverlayLayoutReconcile
 {
     internal static OverlayLayout Apply(OverlayLayout? stored, IReadOnlyList<OverlayPane> declared, SettingsOwner owner)
-        => Apply(stored, declared, owner, []);
+        => Apply(stored, declared, owner, [], null);
 
     internal static OverlayLayout Apply(
         OverlayLayout? stored,
         IReadOnlyList<OverlayPane> declared,
         SettingsOwner owner,
         IReadOnlyList<StandalonePanelDescriptor> declaredPanels)
+        => Apply(stored, declared, owner, declaredPanels, null);
+
+    // defaults 只影响"没有存档可依"的新值：全新布局的全局样式、坏主色回退与新窗格的不透明度。
+    // 已有存档里的样式是用户自己的选择，无论宿主默认怎么改都不动它。
+    internal static OverlayLayout Apply(
+        OverlayLayout? stored,
+        IReadOnlyList<OverlayPane> declared,
+        SettingsOwner owner,
+        IReadOnlyList<StandalonePanelDescriptor> declaredPanels,
+        OverlayStyleDefaults? defaults)
     {
         var source = UpgradeIfNeeded(stored);
         var legacyLook = stored is not null && stored.SchemaVersion < OverlayLayoutLimits.IslandRestyleVersion;
@@ -35,7 +46,7 @@ internal static class OverlayLayoutReconcile
         {
             panes.Add(storedPanes.TryGetValue(declaration.Key, out var existing)
                 ? ReconcilePane(existing, declaration, legacyLook)
-                : NewPane(declaration, panes));
+                : NewPane(declaration, panes, defaults));
         }
 
         var storedPanels = new Dictionary<string, StandalonePanelLayout>(StringComparer.Ordinal);
@@ -54,35 +65,36 @@ internal static class OverlayLayoutReconcile
         }
 
         var iconSize = source is null
-            ? OverlayLayoutLimits.DefaultIconSize
+            ? defaults?.IconSize ?? OverlayLayoutLimits.DefaultIconSize
             : Clamp("global", "iconSize", source.IconSize, OverlayLayoutLimits.MinIconSize, OverlayLayoutLimits.MaxIconSize);
         var pillHeight = source is null
-            ? OverlayLayoutLimits.DefaultPillHeight
+            ? defaults?.PillHeight ?? OverlayLayoutLimits.DefaultPillHeight
             : Clamp("global", "pillHeight", source.PillHeight, OverlayLayoutLimits.MinPillHeight, OverlayLayoutLimits.MaxPillHeight);
         var itemSpacing = source is null
-            ? OverlayLayoutLimits.DefaultItemSpacing
+            ? defaults?.ItemSpacing ?? OverlayLayoutLimits.DefaultItemSpacing
             : Clamp("global", "itemSpacing", source.ItemSpacing, OverlayLayoutLimits.MinItemSpacing, OverlayLayoutLimits.MaxItemSpacing);
 
         // 胶囊位置两个分量要么都有、要么都没有；坏值（非有限数）当作没摆过。
         var capsulePlaced = source is { CapsuleX: { } capsuleX, CapsuleY: { } capsuleY }
             && float.IsFinite(capsuleX) && float.IsFinite(capsuleY);
 
+        // 三个行为开关：没存档时取宿主默认；已有存档保留用户选择。
         return new OverlayLayout(
             OverlayLayoutLimits.SchemaVersion,
             owner,
             source?.Revision ?? 0,
             panes,
-            Accent(source?.AccentColor),
-            source?.Clickthrough ?? false)
+            Accent(source?.AccentColor, defaults),
+            source?.Clickthrough ?? defaults?.Clickthrough ?? false)
         {
             IconSize = iconSize,
             PillHeight = pillHeight,
             ItemSpacing = itemSpacing,
-            HideTitleWhenLocked = source?.HideTitleWhenLocked ?? OverlayLayoutLimits.DefaultHideTitleWhenLocked,
+            HideTitleWhenLocked = source?.HideTitleWhenLocked ?? defaults?.HideTitleWhenLocked ?? OverlayLayoutLimits.DefaultHideTitleWhenLocked,
             HubOpen = source?.HubOpen ?? OverlayLayoutLimits.DefaultHubOpen,
             CapsuleVisible = source?.CapsuleVisible ?? OverlayLayoutLimits.DefaultCapsuleVisible,
             CapsuleCompact = source?.CapsuleCompact ?? false,
-            PaneTitles = source?.PaneTitles ?? OverlayLayoutLimits.DefaultPaneTitles,
+            PaneTitles = source?.PaneTitles ?? defaults?.PaneTitles ?? OverlayLayoutLimits.DefaultPaneTitles,
             CapsuleX = capsulePlaced ? source!.CapsuleX : null,
             CapsuleY = capsulePlaced ? source!.CapsuleY : null,
             StandalonePanels = panels,
@@ -218,7 +230,7 @@ internal static class OverlayLayoutReconcile
             hidden);
     }
 
-    private static OverlayPaneLayout NewPane(OverlayPane declaration, List<OverlayPaneLayout> placed)
+    private static OverlayPaneLayout NewPane(OverlayPane declaration, List<OverlayPaneLayout> placed, OverlayStyleDefaults? defaults)
     {
         // 热键窗格是一条“坞”：声明的每行个数只作下限，8 个以内默认排成一排。已存过布局的窗格不受影响。
         var declaredPerRow = declaration.Kind == OverlayPaneKind.Hotkeys
@@ -235,7 +247,7 @@ internal static class OverlayLayoutReconcile
             position.X,
             position.Y,
             perRow,
-            OverlayLayoutLimits.DefaultPaneAlpha,
+            defaults?.PaneAlpha ?? OverlayLayoutLimits.DefaultPaneAlpha,
             // 默认锁定：平时点开关、点热键不会误拖；要调位置在"快捷"里点"解锁位置"。
             Locked: true,
             declaration.ItemKeys,
@@ -260,13 +272,16 @@ internal static class OverlayLayoutReconcile
             Alpha: OverlayLayoutLimits.DefaultPanelAlpha,
             Locked: false);
 
-    private static double[] Accent(double[]? stored)
+    private static double[] Accent(double[]? stored, OverlayStyleDefaults? defaults)
     {
+        var fallback = defaults is null
+            ? OverlayLayoutLimits.DefaultAccentColor()
+            : OverlayStyleDefaults.NormalizeAccent(defaults.AccentColor);
         if (stored is not { Length: 3 })
-            return OverlayLayoutLimits.DefaultAccentColor();
+            return fallback;
         foreach (var component in stored)
             if (!double.IsFinite(component) || component < 0 || component > 1)
-                return OverlayLayoutLimits.DefaultAccentColor();
+                return fallback;
         return [stored[0], stored[1], stored[2]];
     }
 

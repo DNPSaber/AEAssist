@@ -69,6 +69,7 @@ public static class DancerActions
     public static readonly ActionCatalogEntry FootGraze = Ogcd("foot-graze", FootGrazeId, Hostile);
     public static readonly ActionCatalogEntry LegGraze = Ogcd("leg-graze", LegGrazeId, Hostile);
     public static readonly ActionCatalogEntry Peloton = Ogcd("peloton", PelotonId, Self);
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, Self, false);
 
     public static readonly ActionCatalog Catalog = new([
         Cascade, Fountain, ReverseCascade, Fountainfall,
@@ -80,7 +81,7 @@ public static class DancerActions
         Tillana, FinishingMove, SaberDance, DanceOfTheDawn, StarfallDance, LastDance,
         ClosedPosition, FanDance, FanDanceII, FanDanceIII, FanDanceIV, EnAvant, Devilment,
         ShieldSamba, Flourish, Improvisation, ImprovisedFinish, CuringWaltz,
-        SecondWind, ArmsLength, HeadGraze, FootGraze, LegGraze, Peloton
+        SecondWind, ArmsLength, HeadGraze, FootGraze, LegGraze, Peloton, Potion
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target,

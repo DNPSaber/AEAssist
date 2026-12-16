@@ -6,14 +6,13 @@ using static AEAssist4.Jobs.Warrior.WarriorJobFacts;
 
 namespace AEAssist.ACR.WarriorAI;
 
-/// <summary>战士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>战士 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class WarriorGcdRules
 {
     private const long TomahawkLeadMs = 500;
 
-    private static readonly PriorityRule<WarriorGcdContext>[] Rules =
+    internal static readonly PriorityRule<WarriorGcdContext>[] ReleaseAndPrimalRules =
     [
-        new("war.gcd.countdown-pull", GcdCountdownPull),
         new("war.gcd.expiring-release", GcdExpiringRelease),
         new("war.gcd.expiring-procs", GcdExpiringProcs),
         new("war.gcd.tempest-setup", GcdTempestSetup),
@@ -21,15 +20,40 @@ internal static class WarriorGcdRules
         new("war.gcd.dump-procs", GcdDumpProcs),
         new("war.gcd.release-spender", GcdReleaseSpender),
         new("war.gcd.burst-procs", GcdBurstProcs),
+    ];
+
+    internal static readonly PriorityRule<WarriorGcdContext>[] BeastSpenderRules =
+    [
         new("war.gcd.beast-spender", GcdBeastSpender),
-        new("war.gcd.non-burst-procs", GcdNonBurstProcs),
+    ];
+
+    internal static readonly PriorityRule<WarriorGcdContext>[] ComboAndTomahawkRules =
+    [
         new("war.gcd.combo", GcdCombo),
         new("war.gcd.ranged-fallback", GcdRangedFallback),
     ];
 
-    /// <summary>按优先级链评估战士 GCD 动作，并返回命中规则 ID。</summary>
+    internal static readonly PriorityPhase<WarriorGcdContext>[] Phases =
+    [
+        PriorityPhase<WarriorGcdContext>.Rule("war.gcd.countdown-pull", GcdCountdownPull, CanEvaluateCountdownPull),
+        PriorityPhase<WarriorGcdContext>.Table(null, ReleaseAndPrimalRules),
+        PriorityPhase<WarriorGcdContext>.Table(CanEvaluateBeastSpender, BeastSpenderRules),
+        PriorityPhase<WarriorGcdContext>.Rule("war.gcd.non-burst-procs", GcdNonBurstProcs, CanEvaluateNonBurstProcs),
+        PriorityPhase<WarriorGcdContext>.Table(null, ComboAndTomahawkRules),
+    ];
+
+    /// <summary>按分层优先级阶段评估战士 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in WarriorGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateCountdownPull(in WarriorGcdContext ctx) =>
+        ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0;
+
+    private static bool CanEvaluateBeastSpender(in WarriorGcdContext ctx) =>
+        ctx.Beast is >= BeastCost || ctx.ReleaseStacks > 0;
+
+    private static bool CanEvaluateNonBurstProcs(in WarriorGcdContext ctx) =>
+        HasStatus(ctx.Frame, RuinationReadyStatus) || HasStatus(ctx.Frame, RendReadyStatus);
 
     private static ResolverResult GcdCountdownPull(in WarriorGcdContext ctx)
     {

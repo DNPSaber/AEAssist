@@ -38,17 +38,19 @@ public static class SageActions
     public static readonly ActionCatalogEntry Panhaima = Ogcd("panhaima", 24311, Self);
     public static readonly ActionCatalogEntry Krasis = Ogcd("krasis", 24317, Friendly);
     public static readonly ActionCatalogEntry Philosophia = Ogcd("philosophia", 37035, Self);
+    public static readonly ActionCatalogEntry Icarus = Ogcd("icarus", 24295, Any);
 
     public static readonly ActionCatalogEntry Surecast = Ogcd("surecast", 7559, Self);
     public static readonly ActionCatalogEntry Swiftcast = Ogcd("swiftcast", 7561, Self);
     public static readonly ActionCatalogEntry LucidDreaming = Ogcd("lucid-dreaming", 7562, Self);
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, Self, false);
 
     public static readonly ActionCatalog Catalog = new([
         Dosis, EukrasianDosis, Dyskrasia, EukrasianDyskrasia, Phlegma, Toxikon, Pneuma, Psyche,
         Eukrasia, Diagnosis, EukrasianDiagnosis, Prognosis, EukrasianPrognosis, Egeiro, Esuna,
         Kardia, Physis, Soteria, Druochole, Kerachole, Ixochole, Zoe, Pepsis, Taurochole,
-        Haima, Rhizomata, Holos, Panhaima, Krasis, Philosophia,
-        Surecast, Swiftcast, LucidDreaming
+        Haima, Rhizomata, Holos, Panhaima, Krasis, Philosophia, Icarus,
+        Surecast, Swiftcast, LucidDreaming, Potion
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target, bool replace = false) =>

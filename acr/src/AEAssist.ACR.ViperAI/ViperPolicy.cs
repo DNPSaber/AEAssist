@@ -6,14 +6,22 @@ using static AEAssist4.Jobs.Viper.ViperJobFacts;
 
 namespace AEAssist.ACR.ViperAI;
 
-/// <summary>蝰蛇剑士（7.58 国服）纯优先级决策：维护跨帧时间轴与缓存状态，并装配 GCD/oGCD 栈上求值上下文。</summary>
+/// <summary>蝰蛇剑士（7.58 国服）纯优先级决策：维护跨帧时间轴、单帧切片与 GCD 前瞻缓存，并路由至分层规则表。</summary>
 internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
 {
-    private const long CountdownLeadMs = 500;
-    private const long FightEndDumpMs = 10_000;
-    private const long DowntimeDumpMs = 5_000;
+    internal const long CountdownLeadMs = 500;
+    internal const long FightEndDumpMs = 10_000;
+    internal const long DowntimeDumpMs = 5_000;
+    internal const int AoeThreshold = 3;
     private const long TimelineBurstHoldMaxWaitMs = 35_000;
-    private const int AoeThreshold = 3;
+
+    private readonly struct ForecastEvalState(ViperPolicy policy, ICallbackContext? context)
+    {
+        public readonly ViperPolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
+    }
+
+    private static readonly GcdForecastEvaluator<ForecastEvalState> ForecastEvaluator = EvaluateGcdForecast;
 
     private static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 5_000,
@@ -24,6 +32,8 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
     private readonly AcrTimelineView _timeline = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _trashMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private FrameSliceMemo<EntitySnapshot, int> _aoeHitsMemo;
+    private GcdForecastMemo _gcdForecastMemo;
 
     /// <summary>重置跨帧时间轴与单帧切片缓存。</summary>
     public void Reset()
@@ -31,6 +41,8 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
         _timeline.Reset();
         _trashMemo.Reset();
         _raidMemo.Reset();
+        _aoeHitsMemo.Reset();
+        _gcdForecastMemo.Reset();
     }
 
     /// <summary>按帧刷新时间轴视图快照。</summary>
@@ -43,63 +55,23 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
     /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 使用。</summary>
     public byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
     {
-        if (frame.Encounter.InCombat != true
-            || frame.Encounter.IsPvp == true
-            || frame.Player.IsDead == true
-            || !TryState(frame, out var level, out var gauge)
-            || HasStatus(frame, TrueNorthStatus)
-            || !TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedReach)
-            || target.IsDead == true
-            || target.IsOmnidirectional == true)
+        if (!MeleePositionalQuery.CanEvaluate(frame, TrueNorthStatus, out var target)
+            || (FrameQuery.HitboxDistanceYalms(frame.Player, target) is { } distance && distance > RangedReach)
+            || !TryState(frame, out _, out _))
         {
             return JobActionPositional.None;
         }
 
         _timeline.Refresh(timelineSource);
-        var predicted = PickCombatGcd(frame, context, level, in gauge, true, in target, native, forecast: true, out _);
-        if (predicted.Outcome != ResolverOutcome.Execute || predicted.Intent.Kind != ActionKind.Gcd)
-            return JobActionPositional.None;
-
-        return FrameQuery.Action(frame, predicted.Intent.ActionKey)?.ResolvedId is { } resolvedId
-            ? JobActionPositional.Of(resolvedId)
-            : JobActionPositional.None;
+        var predicted = ForecastGcd(frame, GcdEvalMode.ForecastConstrained, context, out _);
+        return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
     }
 
     /// <summary>求值蝰蛇剑士 GCD 动作并返回命中规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, IResolverContext? context, out string? matchedRuleId)
     {
         _timeline.Refresh(timelineSource);
-        if (frame.ExecutionWindow.PrePullOpenMs is > 0 and { } countdown)
-        {
-            var pull = CountdownPull(frame, context, countdown);
-            matchedRuleId = pull.Outcome == ResolverOutcome.Execute ? "vpr.gcd.countdown-pull" : null;
-            return pull;
-        }
-
-        if (!TryState(frame, out var level, out var gauge))
-        {
-            matchedRuleId = null;
-            return ResolverResult.NoDecision;
-        }
-
-        var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedReach);
-        var allowCountdownZeroPull = hasTarget
-            && SettingQuery.ReadBoolOrDefault(context, ViperSettings.CountdownPull, false)
-            && target is ({ IsBoss: true } or { IsDummy: true })
-            && frame.Encounter.CountdownRemainingMs is >= 0 and <= CountdownLeadMs;
-        var bypassedOutOfCombatForPull = frame.Encounter.InCombat != true
-            && !frame.IsProactiveAttack
-            && !FrameQuery.IsCurrentTargetInCombat(frame);
-        if (bypassedOutOfCombatForPull && !allowCountdownZeroPull)
-        {
-            matchedRuleId = null;
-            return ResolverResult.NoDecision;
-        }
-
-        var result = PickCombatGcd(frame, context, level, in gauge, hasTarget, in target, native, forecast: false, out matchedRuleId);
-        return bypassedOutOfCombatForPull && result.Outcome == ResolverOutcome.Execute
-            ? ResolverResult.Execute(result.Intent with { PrePull = true })
-            : result;
+        return EvaluateGcdCore(frame, context, GcdEvalMode.Execute, out matchedRuleId);
     }
 
     /// <summary>求值蝰蛇剑士 oGCD 动作并返回命中规则标识。</summary>
@@ -112,207 +84,89 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedReach);
-        var aoeHits = CountAoeHits(frame);
-        if (!hasTarget && aoeHits == 0)
-        {
-            matchedRuleId = null;
-            return ResolverResult.NoDecision;
-        }
-
-        EntitySnapshot? targetOpt = hasTarget ? target : null;
-        var distance = hasTarget ? FrameQuery.HitboxDistanceYalms(frame.Player, target) : null;
-        var withinMelee = hasTarget && distance is <= MeleeRange;
-        var withinFollowup = hasTarget && distance is <= FollowupRange;
-        var withinRanged = hasTarget && distance is <= RangedReach;
-        var meleeReach = hasTarget && CanReach(frame, SteelFangs, in target, withinMelee);
-        var hostile = hasTarget ? ActionTarget.ForObjectId(target.ObjectId) : default;
-
-        var reawakenedMs = Remaining(frame, ReawakenedStatus);
-        var readyToReawakenMs = Remaining(frame, ReadyToReawakenStatus);
-        var maxTribute = level >= OuroborosLevel ? AnguineTributeCap : BaseAnguineTributeCap;
-        var inReawakenWindow = reawakenedMs > 0 && gauge.AnguineTribute > 0;
-
-        var nowMs = TimelineNowMs(frame);
-        var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
-        var downtimeInMs = _timeline.NextDowntimeInMs(nowMs);
-        var timelineBurstHold = IsTimelineBurstHeld(nowMs, fightRemainingMs);
-        var downtimeBurstHold = downtimeInMs is > 0 and <= 10_000;
-        var inOwnBurst = reawakenedMs > 0
-            || readyToReawakenMs > 0
-            || FrameQuery.RecentlyUsedAction(frame, SerpentsIre.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, targetOpt, _timeline, nowMs, inOwnBurst,
-            in BurstOptions, cachedRaidRemainingMs: ReadRaidBuffRemaining(frame, targetOpt?.ObjectId));
-
-        var ireWindowReady = raid.RemainingMs > 0
-            || raid.ExpectedWithin(4_000)
-            || !RaidBuffQuery.HasPartyBuffer(frame);
-        var coilCap = level >= EnhancedRattleLevel ? RattlingCoilCap : BaseRattlingCoilCap;
-        var canGainCoilSafely = gauge.RattlingCoilStacks < coilCap
-            || raid.RemainingMs > 0
-            || frame.AoeDisabled
-            || fightRemainingMs <= 15_000;
-
-        var saveBurst = SettingQuery.ReadBoolOrDefault(context, ViperSettings.DungeonSaveBurst, true);
-        var pack = hasTarget ? MeasureTrash(frame, in target) : default;
-        var packDying = pack.IsDungeonTrash && saveBurst && pack.IsDyingPack();
-
-        var ctx = new ViperOgcdContext(
-            frame,
-            context,
-            level,
-            in gauge,
-            hasTarget,
-            in target,
-            hostile,
-            native,
-            withinFollowup,
-            withinRanged,
-            meleeReach,
-            aoeHits,
-            reawakenedMs,
-            readyToReawakenMs,
-            maxTribute,
-            inReawakenWindow,
-            fightRemainingMs,
-            timelineBurstHold,
-            downtimeBurstHold,
-            raid,
-            ireWindowReady,
-            canGainCoilSafely,
-            packDying);
-
+        var ctx = CreateContext(frame, context, level, hasGauge: true, gauge, GcdEvalMode.Execute, isOgcd: true);
         return ViperOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
-    private ResolverResult PickCombatGcd(
+    /// <summary>经 <see cref="GcdForecastMemo"/> 读取或求值指定前瞻模态的 GCD 决策（零堆分配）。</summary>
+    internal ResolverResult ForecastGcd(
         ICombatFrame frame,
+        GcdEvalMode mode,
         ICallbackContext? context,
-        byte level,
-        in ViperGauge gauge,
-        bool hasTarget,
-        in EntitySnapshot target,
-        ulong? native,
-        bool forecast,
         out string? matchedRuleId)
     {
-        var aoeHits = CountAoeHits(frame);
-        if (!hasTarget && aoeHits == 0)
+        var targetKey = frame.CurrentTarget.ObjectId ?? 0UL;
+        var saveBurst = SettingQuery.ReadBoolOrDefault(context, ViperSettings.DungeonSaveBurst, true);
+        var extraFlags = saveBurst ? 1UL : 0UL;
+        var state = new ForecastEvalState(this, context);
+        return _gcdForecastMemo.GetOrEvaluate(
+            frame,
+            targetKey,
+            mode,
+            extraFlags,
+            in state,
+            ForecastEvaluator,
+            out matchedRuleId);
+    }
+
+    private static ResolverResult EvaluateGcdForecast(
+        ICombatFrame frame,
+        GcdEvalMode mode,
+        ulong _,
+        in ForecastEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.EvaluateGcdCore(frame, state.Context, mode, out matchedRuleId);
+
+    private ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        GcdEvalMode mode,
+        out string? matchedRuleId)
+    {
+        if (!TryLevel(frame, out var level))
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
-        var distance = hasTarget ? FrameQuery.HitboxDistanceYalms(frame.Player, target) : null;
-        var withinMelee = hasTarget && distance is <= MeleeRange;
-        var withinFollowup = hasTarget && distance is <= FollowupRange;
-        var withinRanged = hasTarget && distance is <= RangedReach;
-        var hostile = hasTarget ? ActionTarget.ForObjectId(target.ObjectId) : default;
-        var meleeReach = hasTarget && CanReach(frame, SteelFangs, in target, withinMelee);
-        var nativeMeleeBlocked = hasTarget && withinMelee && frame.IsActionTargetReachable(SteelFangs.Key, target.ObjectId) == false;
+        var hasGauge = frame.JobGauge?.Viper is not null;
+        var gauge = frame.JobGauge?.Viper ?? default;
+        if (mode != GcdEvalMode.Execute && !hasGauge)
+        {
+            matchedRuleId = null;
+            return ResolverResult.NoDecision;
+        }
 
-        var aoe = aoeHits >= AoeThreshold || (!nativeMeleeBlocked && !meleeReach && aoeHits > 0);
-        var saveBurst = SettingQuery.ReadBoolOrDefault(context, ViperSettings.DungeonSaveBurst, true);
-        var pack = hasTarget ? MeasureTrash(frame, in target) : default;
-        var saveTrashBurst = hasTarget && pack.IsDungeonTrash && saveBurst;
-        var packDying = saveTrashBurst && pack.IsDyingPack();
-        var gcdMs = GcdDuration(frame);
-        var gcdLeadMs = frame.Encounter.InCombat == true && frame.ExecutionWindow.GcdRemainingMs is > 0 and { } rem ? rem : 0L;
-        var nowMs = TimelineNowMs(frame);
-        var effectiveNowMs = nowMs + gcdLeadMs;
-        var fightRemainingMs = _timeline.FightRemainingMs(effectiveNowMs);
-        var downtimeInMs = _timeline.NextDowntimeInMs(effectiveNowMs);
-        var dumpBeforeFightEnd = fightRemainingMs <= FightEndDumpMs;
-        var downtimeSoon = downtimeInMs <= DowntimeDumpMs;
-        var timelineBurstHold = IsTimelineBurstHeld(effectiveNowMs, fightRemainingMs);
-
-        var huntersInstinctMs = Remaining(frame, HuntersInstinctStatus);
-        var swiftscaledMs = Remaining(frame, SwiftscaledStatus);
-        var needHuntersInstinct = level >= HuntersStingLevel && huntersInstinctMs == 0;
-        var needSwiftscaled = level >= SwiftskinsStingLevel && swiftscaledMs == 0;
-
-        var reawakenedMs = Remaining(frame, ReawakenedStatus);
-        var readyToReawakenMs = Remaining(frame, ReadyToReawakenStatus);
-        var inOwnBurst = reawakenedMs > 0
-            || readyToReawakenMs > 0
-            || FrameQuery.RecentlyUsedAction(frame, SerpentsIre.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, hasTarget ? target : null, _timeline, effectiveNowMs, inOwnBurst,
-            in BurstOptions, gcdLeadMs, ReadRaidBuffRemaining(frame, hasTarget ? target.ObjectId : null));
-        var hasPartyOrTimelineBurst = RaidBuffQuery.HasPartyBuffer(frame) || _timeline.HasBurstWindows;
-        var coilCap = level >= EnhancedRattleLevel ? RattlingCoilCap : BaseRattlingCoilCap;
-
-        // 追击仍显示就绪，不代表宿主还有插槽。GCD 已转好时即使 0/0 空闲窗允许能力技，也要先推进战技。
-        var canWeaveFollowup = !forecast
-            && frame.Encounter.InCombat == true
-            && frame.ExecutionWindow is { GcdRemainingMs: > 0, CanSubmitOgcd: true };
-        var inReawakenWindow = reawakenedMs > 0 && gauge.AnguineTribute > 0;
-        var yieldForFollowup = !inReawakenWindow
-            && canWeaveFollowup
-            && HasPendingOgcdFollowup(frame, level, in gauge, in target, withinFollowup, withinRanged, aoeHits, native);
-        var allowStandardGcd = !inReawakenWindow && !yieldForFollowup;
-        var inCoilCombo = gauge.DreadCombo is ViperDreadCombo.Dreadwinder
-            or ViperDreadCombo.HuntersCoil or ViperDreadCombo.SwiftskinsCoil;
-        var allowMeleeOrAoe = allowStandardGcd && (meleeReach || (aoe && !inCoilCombo));
-
-        var ctx = new ViperGcdContext(
-            this,
-            frame,
-            context,
-            level,
-            in gauge,
-            hasTarget,
-            in target,
-            hostile,
-            native,
-            withinMelee,
-            withinFollowup,
-            withinRanged,
-            meleeReach,
-            aoeHits,
-            aoe,
-            packDying,
-            saveTrashBurst,
-            gcdMs,
-            fightRemainingMs,
-            downtimeInMs,
-            dumpBeforeFightEnd,
-            downtimeSoon,
-            timelineBurstHold,
-            huntersInstinctMs,
-            swiftscaledMs,
-            needHuntersInstinct,
-            needSwiftscaled,
-            reawakenedMs,
-            readyToReawakenMs,
-            raid,
-            hasPartyOrTimelineBurst,
-            coilCap,
-            canWeaveFollowup,
-            inReawakenWindow,
-            allowStandardGcd,
-            allowMeleeOrAoe,
-            forecast);
-
+        var ctx = CreateContext(frame, context, level, hasGauge, gauge, mode, isOgcd: false);
         return ViperGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
-    private static ResolverResult CountdownPull(ICombatFrame frame, IResolverContext? context, long countdown)
+    private ViperContext CreateContext(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        byte level,
+        bool hasGauge,
+        ViperGauge gauge,
+        GcdEvalMode mode,
+        bool isOgcd)
     {
-        if (countdown > CountdownLeadMs || !TryLevel(frame, out var level) || level < WrithingSnapLevel)
-            return ResolverResult.NoDecision;
-
-        if (SettingQuery.ReadBoolOrDefault(context, ViperSettings.CountdownPull, false)
-            && TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedReach)
-            && target is ({ IsBoss: true } or { IsDummy: true })
-            && ReadyOnTarget(frame, WrithingSnap, in target, FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= RangedReach, native))
-        {
-            return IntentBuild.Gcd(WrithingSnap.Key, ActionTarget.ForObjectId(target.ObjectId), prePull: true);
-        }
-
-        return ResolverResult.NoDecision;
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedReach);
+        return new ViperContext(
+            frame,
+            context,
+            this,
+            _timeline,
+            level,
+            hasGauge,
+            gauge,
+            hasTarget,
+            target,
+            native,
+            mode,
+            isOgcd);
     }
 
-    private static bool HasPendingOgcdFollowup(
+    internal static bool HasPendingOgcdFollowup(
         ICombatFrame frame,
         byte level,
         in ViperGauge gauge,
@@ -346,13 +200,29 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
         return false;
     }
 
-    private DungeonPackMetrics MeasureTrash(ICombatFrame frame, in EntitySnapshot target) =>
+    internal DungeonPackMetrics MeasureTrash(ICombatFrame frame, in EntitySnapshot target) =>
         FrameMemo.GetDungeonPack(ref _trashMemo, frame, in target);
+
+    internal PartyBurstWindow ReadPartyBurst(
+        ICombatFrame frame,
+        EntitySnapshot? targetOpt,
+        long effectiveNowMs,
+        bool inOwnBurst,
+        long gcdLeadMs) =>
+        PartyBurstWindow.Read(
+            frame,
+            targetOpt,
+            _timeline,
+            effectiveNowMs,
+            inOwnBurst,
+            in BurstOptions,
+            gcdLeadMs,
+            ReadRaidBuffRemaining(frame, targetOpt?.ObjectId));
 
     private long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId);
 
-    private bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
     {
         if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
             return false;
@@ -362,21 +232,19 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
             && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
     }
 
-    private static int CountAoeHits(ICombatFrame frame)
+    internal int CountAoeHits(ICombatFrame frame)
     {
         if (frame.AoeDisabled || frame.Player.PositionYalms is not { } position)
             return 0;
 
-        return TargetQuery.CountHostileInCircle(frame.Entities.Span, position, CircleRadius);
+        var key1 = ((ulong)BitConverter.SingleToUInt32Bits(position.X) << 32) | BitConverter.SingleToUInt32Bits(position.Z);
+        var key2 = BitConverter.SingleToUInt32Bits(position.Y);
+        if (_aoeHitsMemo.TryGet(frame.Header, frame.Entities, key1, key2, out var cached))
+            return cached;
+
+        var hits = TargetQuery.CountHostileInCircle(frame.Entities.Span, position, CircleRadius);
+        return _aoeHitsMemo.Store(frame.Header, frame.Entities, hits, key1, key2);
     }
-
-    private static long TimelineNowMs(ICombatFrame frame) =>
-        frame.Encounter.InCombat == true && frame.Encounter.CombatElapsedMs is { } elapsed
-            ? Math.Max(0L, elapsed)
-            : 0L;
-
-    private static long GcdDuration(ICombatFrame frame) =>
-        frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : NormalRecastMs;
 
     internal static bool HasPendingPoised(ICombatFrame frame, byte level) =>
         level >= UncoiledTwinLevel

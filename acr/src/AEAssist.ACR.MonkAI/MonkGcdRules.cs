@@ -6,40 +6,173 @@ using static AEAssist4.Jobs.Monk.MonkJobFacts;
 
 namespace AEAssist.ACR.MonkAI;
 
-/// <summary>武僧 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>武僧 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配且无写入副作用）。</summary>
 internal static class MonkGcdRules
 {
     private const long ProcMarginMs = 250;
+    private const long PullLeadMs = 500;
 
-    /// <summary>自顶向下求值的静态 GCD 优先级规则表。</summary>
-    public static readonly PriorityRule<MonkGcdContext>[] Rules =
+    private static readonly PriorityRule<MonkGcdContext>[] BlitzAndReplyRules =
     [
         new("mnk.gcd.blitz", GcdBlitz),
         new("mnk.gcd.six-sided-star", GcdSixSidedStar),
         new("mnk.gcd.urgent-reply", GcdUrgentReply),
-        new("mnk.gcd.perfect-balance", GcdPerfectBalance),
         new("mnk.gcd.reply", GcdReply),
+    ];
+
+    private static readonly PriorityRule<MonkGcdContext>[] FormComboAndRangedRules =
+    [
         new("mnk.gcd.aoe-combo", GcdAoeCombo),
         new("mnk.gcd.single-combo", GcdSingleCombo),
         new("mnk.gcd.downtime-fallback", GcdDowntimeFallback),
     ];
 
-    /// <summary>按优先级链求值武僧 GCD 动作并输出命中规则标识。</summary>
-    public static ResolverResult Evaluate(in MonkGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate<MonkGcdContext>(Rules, in ctx, out matchedRuleId);
+    /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<MonkGcdContext>[] Phases =
+    [
+        PriorityPhase<MonkGcdContext>.Rule(
+            "mnk.gcd.pull",
+            GcdPull,
+            guard: static (in MonkGcdContext ctx) => ctx.IsPullOnlyPhase),
+        PriorityPhase<MonkGcdContext>.Rule(
+            "mnk.gcd.downtime-prep",
+            GcdDowntimePrep,
+            guard: static (in MonkGcdContext ctx) => ctx.IsDowntimePhase),
+        PriorityPhase<MonkGcdContext>.Table(
+            guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive,
+            BlitzAndReplyRules),
+        PriorityPhase<MonkGcdContext>.Rule(
+            "mnk.gcd.perfect-balance",
+            GcdPerfectBalance,
+            guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive && ctx.PbStacks > 0),
+        PriorityPhase<MonkGcdContext>.Table(
+            guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive,
+            FormComboAndRangedRules),
+    ];
 
-    // 1. 必杀技（三枚兽形查克拉已集齐）
+    /// <summary>按分层优先级阶段求值武僧 GCD 动作并输出命中规则标识。</summary>
+    public static ResolverResult Evaluate(in MonkGcdContext ctx, out string? matchedRuleId) =>
+        PriorityChain.EvaluatePhases<MonkGcdContext>(Phases, in ctx, out matchedRuleId);
+
+    /// <summary>评估脱战倒计时与战前斗气/演武准备（供 Pull lane 与 GCD PullPhase 共享）。</summary>
+    internal static ResolverResult PickPull(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        byte level,
+        in MonkGauge gauge)
+    {
+        if (frame.Encounter.InCombat == true
+            || frame.Encounter.DutyState == DutyState.Complete
+            || frame.Encounter.IsBetweenAreas == true)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var prePullMs = frame.ExecutionWindow.PrePullOpenMs ?? frame.Encounter.CountdownRemainingMs;
+        var target = MonkPolicy.AttackTarget(frame);
+
+        if (prePullMs is > 0 and <= PullLeadMs
+            && SettingQuery.ReadBoolOrDefault(context, MonkSettings.CountdownPull, false)
+            && target is ({ IsBoss: true } or { IsDummy: true }))
+        {
+            var distance = FrameQuery.HitboxDistanceYalms(frame.Player, target.Value);
+            var hostile = ActionTarget.ForObjectId(target.Value.ObjectId);
+            var opener = level >= DragonKickLevel && gauge.OpoOpoFury == 0 ? DragonKick : Bootshine;
+            if (MonkPolicy.ReadyOnTarget(frame, opener, target, distance is <= MeleeRange))
+                return IntentBuild.Gcd(opener.Key, hostile, prePull: true);
+
+            var holdThunderclapMoving = SettingQuery.ReadBoolOrDefault(context, MonkSettings.HoldThunderclapWhileMoving, true);
+            if (level >= ThunderclapLevel
+                && (!holdThunderclapMoving || frame.Player.IsMoving != true)
+                && frame.WorldHints.IsDashSafe != false
+                && frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
+                && distance is > MeleeRange and <= ThunderclapRange
+                && MonkPolicy.ReadyOnTarget(frame, Thunderclap, target, distance is <= ThunderclapRange))
+            {
+                var ogcd = IntentBuild.Ogcd(Thunderclap.Key, target: hostile);
+                return ogcd with { Intent = ogcd.Intent with { PrePull = true } };
+            }
+
+            return ResolverResult.NoDecision;
+        }
+
+        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoMeditation, true)
+            && level >= SteelPeakLevel
+            && gauge.Chakra < ChakraCap
+            && MonkPolicy.Ready(frame, SteeledMeditation))
+        {
+            return IntentBuild.Gcd(SteeledMeditation.Key, ActionTarget.Self, prePull: true);
+        }
+
+        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoFormShift, true)
+            && level >= FormShiftLevel
+            && MonkPolicy.ReadPerfectBalanceStacks(frame) == 0
+            && MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount
+            && gauge.BlitzRemainingMs <= 0
+            && !MonkPolicy.HasStatus(frame, FormlessFistStatus)
+            && (prePullMs is > PullLeadMs and <= 15_000
+                || (prePullMs is not (> 0 and <= PullLeadMs)
+                    && (target is { IsDummy: true } || frame.Encounter.IsDungeon == true)))
+            && MonkPolicy.Ready(frame, FormShift))
+        {
+            return IntentBuild.Gcd(FormShift.Key, ActionTarget.Self, prePull: true);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    /// <summary>评估停手或无可攻击目标时的斗气/演武准备动作。</summary>
+    internal static ResolverResult PickDowntimeGcd(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        byte level,
+        in MonkGauge gauge)
+    {
+        if (frame.Encounter.DutyState == DutyState.Complete || frame.Encounter.IsBetweenAreas == true)
+            return ResolverResult.NoDecision;
+
+        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoMeditation, true)
+            && level >= SteelPeakLevel
+            && gauge.Chakra < ChakraCap
+            && MonkPolicy.Ready(frame, SteeledMeditation))
+        {
+            return IntentBuild.Gcd(SteeledMeditation.Key, ActionTarget.Self);
+        }
+
+        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoFormShift, true)
+            && level >= FormShiftLevel
+            && MonkPolicy.ReadPerfectBalanceStacks(frame) == 0
+            && MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount
+            && gauge.BlitzRemainingMs <= 0
+            && !MonkPolicy.HasStatus(frame, FormlessFistStatus)
+            && MonkPolicy.Ready(frame, FormShift))
+        {
+            return IntentBuild.Gcd(FormShift.Key, ActionTarget.Self);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 0a. 脱战开怪准备（仅非前瞻模式触发）
+    private static ResolverResult GcdPull(in MonkGcdContext ctx)
+    {
+        if (ctx.Forecast)
+            return ResolverResult.NoDecision;
+
+        var gauge = ctx.Gauge;
+        return PickPull(ctx.Frame, ctx.Context, ctx.Level, in gauge);
+    }
+
+    // 0b. 停手/无目标准备
+    private static ResolverResult GcdDowntimePrep(in MonkGcdContext ctx)
+    {
+        var gauge = ctx.Gauge;
+        return PickDowntimeGcd(ctx.Frame, ctx.Context, ctx.Level, in gauge);
+    }
+
+    // 1. 必杀技（三枚兽形查克拉已集齐，纯无副作用求值）
     private static ResolverResult GcdBlitz(in MonkGcdContext ctx) =>
-        ctx.Policy.TryPickBlitz(
-            ctx.Frame,
-            ctx.Level,
-            ctx.Gauge,
-            ctx.Target,
-            ctx.WithinMeleeRange,
-            ctx.Hits,
-            ctx.Forecast,
-            out var blitzAction,
-            out var blitzTarget)
+        TryPickBlitz(in ctx, out var blitzAction, out var blitzTarget)
             ? IntentBuild.Gcd(blitzAction.Key, blitzTarget)
             : ResolverResult.NoDecision;
 
@@ -137,18 +270,121 @@ internal static class MonkGcdRules
     private static ResolverResult GcdDowntimeFallback(in MonkGcdContext ctx)
     {
         var gauge = ctx.Gauge;
-        return MonkPolicy.PickDowntimeGcd(ctx.Frame, ctx.Context, ctx.Level, in gauge);
+        return PickDowntimeGcd(ctx.Frame, ctx.Context, ctx.Level, in gauge);
+    }
+
+    private static bool TryPickBlitz(
+        in MonkGcdContext ctx,
+        out ActionCatalogEntry action,
+        out ActionTarget actionTarget)
+    {
+        action = default;
+        actionTarget = default;
+        if (ctx.Level < MasterfulBlitzLevel)
+            return false;
+
+        var frame = ctx.Frame;
+        var target = ctx.Target;
+        var forecast = ctx.Forecast;
+        var blitzState = FrameQuery.Action(frame, MasterfulBlitz.Key);
+        var resolvedOk = ActionReadyQuery.TryReadyResolved(blitzState, MasterfulBlitz, frame.AoeDisabled, out var resolvedBlitzId)
+            || (forecast && ActionReadyQuery.TryReadyByResolved(blitzState, MasterfulBlitz,
+                Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0), frame.AoeDisabled, out resolvedBlitzId));
+        if (resolvedOk
+            && Accepts(MasterfulBlitz, resolvedBlitzId)
+            && resolvedBlitzId != MasterfulBlitzId)
+        {
+            var selfBlitz = resolvedBlitzId is ElixirFieldId or ElixirBurstId or FlintStrikeId or RisingPhoenixId;
+            if (selfBlitz ? ctx.Hits > 0 : MonkPolicy.CanReach(frame, MasterfulBlitz, target, ctx.WithinMeleeRange))
+            {
+                action = MasterfulBlitz;
+                actionTarget = selfBlitz ? ActionTarget.Self : ActionTarget.ForObjectId(target!.Value.ObjectId);
+                return true;
+            }
+        }
+
+        var gauge = ctx.Gauge;
+        if (MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount)
+            return false;
+
+        var lunarOpen = ctx.IsLunarNadiOpen;
+        var solarOpen = ctx.IsSolarNadiOpen;
+        if (lunarOpen && solarOpen)
+        {
+            var rush = ctx.Level >= PhantomRushLevel ? PhantomRush : TornadoKick;
+            if (MonkPolicy.ReadyOnTarget(frame, rush, target, ctx.WithinMeleeRange, forecast))
+            {
+                action = rush;
+                actionTarget = ActionTarget.ForObjectId(target!.Value.ObjectId);
+                return true;
+            }
+
+            if (ctx.Level < PhantomRushLevel && MonkPolicy.ReadyOnTarget(frame, TornadoKick, target, ctx.WithinMeleeRange, forecast))
+            {
+                action = TornadoKick;
+                actionTarget = ActionTarget.ForObjectId(target!.Value.ObjectId);
+                return true;
+            }
+        }
+
+        if (MonkPolicy.IsAllSameBeastChakra(in gauge))
+        {
+            var elixir = ctx.Level >= BeastChakraMasteryLevel ? ElixirBurst : ElixirField;
+            if (ctx.Hits > 0 && MonkPolicy.Ready(frame, elixir, forecast))
+            {
+                action = elixir;
+                actionTarget = ActionTarget.Self;
+                return true;
+            }
+
+            if (ctx.Level < BeastChakraMasteryLevel && ctx.Hits > 0 && MonkPolicy.Ready(frame, ElixirField, forecast))
+            {
+                action = ElixirField;
+                actionTarget = ActionTarget.Self;
+                return true;
+            }
+        }
+
+        if (MonkPolicy.IsAllDistinctBeastChakra(in gauge))
+        {
+            var phoenix = ctx.Level >= RisingPhoenixLevel ? RisingPhoenix : FlintStrike;
+            if (ctx.Hits > 0 && MonkPolicy.Ready(frame, phoenix, forecast))
+            {
+                action = phoenix;
+                actionTarget = ActionTarget.Self;
+                return true;
+            }
+
+            if (ctx.Level < RisingPhoenixLevel && ctx.Hits > 0 && MonkPolicy.Ready(frame, FlintStrike, forecast))
+            {
+                action = FlintStrike;
+                actionTarget = ActionTarget.Self;
+                return true;
+            }
+        }
+
+        if (!(lunarOpen && solarOpen)
+            && !MonkPolicy.IsAllSameBeastChakra(in gauge)
+            && !MonkPolicy.IsAllDistinctBeastChakra(in gauge)
+            && MonkPolicy.ReadyOnTarget(frame, CelestialRevolution, target, ctx.WithinMeleeRange, forecast))
+        {
+            action = CelestialRevolution;
+            actionTarget = ActionTarget.ForObjectId(target!.Value.ObjectId);
+            return true;
+        }
+
+        return false;
     }
 
     private static ActionCatalogEntry? PickPerfectBalanceGcd(in MonkGcdContext ctx)
     {
         var gauge = ctx.Gauge;
         // 若已有混合双命轮（梦幻斗舞）或仅有太阳命轮（需太阴），或双命轮皆无（先开太阴）：构建 3 枚同形（优先魔猿）
-        var wantDistinct = ctx.Policy.IsLunarNadiOpen(in gauge) && !ctx.Policy.IsSolarNadiOpen(in gauge);
+        var wantDistinct = ctx.IsLunarNadiOpen && !ctx.IsSolarNadiOpen;
 
         if (!wantDistinct)
         {
-            var desired = DetermineSameChakraTarget(ctx.Policy, in gauge);
+            var desired = DetermineSameChakraTarget(in ctx, in gauge);
             if (desired == MonkBeastChakra.OpoOpo)
             {
                 if (ctx.UseAoeCombo && MonkPolicy.Ready(ctx.Frame, ArmOfTheDestroyer, ctx.Forecast))
@@ -206,7 +442,7 @@ internal static class MonkGcdRules
             : PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast);
     }
 
-    private static MonkBeastChakra DetermineSameChakraTarget(MonkPolicy policy, in MonkGauge gauge)
+    private static MonkBeastChakra DetermineSameChakraTarget(in MonkGcdContext ctx, in MonkGauge gauge)
     {
         if (gauge.BeastChakra1 == MonkBeastChakra.None)
             return MonkBeastChakra.OpoOpo;
@@ -215,7 +451,7 @@ internal static class MonkGcdRules
             return gauge.BeastChakra1;
 
         // 已有两枚不同兽形时若尚无太阳命轮，则改凑三异形凤凰舞（比翻天脚多 300 威力）。
-        if (!policy.IsSolarNadiOpen(in gauge))
+        if (!ctx.IsSolarNadiOpen)
             return ThirdDistinctChakra(gauge.BeastChakra1, gauge.BeastChakra2);
 
         return MonkBeastChakra.OpoOpo;

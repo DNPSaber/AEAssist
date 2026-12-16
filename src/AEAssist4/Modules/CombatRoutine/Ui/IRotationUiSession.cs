@@ -38,10 +38,30 @@ public interface IRotationUiSession : IAsyncDisposable
     OverlayLayout OverlayLayout { get; }
     /// <summary>应用一份改过的浮层布局：内存即时生效、落盘排队（与既有四个文件同一条写路径）。</summary>
     bool ApplyOverlayLayout(OverlayLayout mutated);
-    /// <summary>
-    /// 把"点浮层上的那个按钮"当成"按一下那个热键"：启用 / 条件 / 仅战斗 / 1 秒防抖与按键路径
-    /// **共用同一份状态**，命中后交给 <paramref name="dispatch"/>。
-    /// </summary>
+    /// <summary>触发它的热键 key 传下去，只用于诊断来源——声明式模板那条路本来就这么记。</summary>
     bool InvokeHotkey(string key, Func<HotkeyDispatch, bool> dispatch);
+    /// <summary>用户为当前 ACR 添加的自定义技能热键列表。</summary>
+    IReadOnlyList<CustomHotkeyDefinition> CustomHotkeys => [];
+    /// <summary>合并后的全部热键（ACR 声明热键 + 用户自定义热键）。</summary>
+    IReadOnlyList<RotationHotkey> AllHotkeys => Definition.Hotkeys;
+    /// <summary>自定义热键声明集合的单调版本号（新增、编辑、删除或异步恢复时递增）。</summary>
+    long CustomHotkeysVersion => 0;
+    /// <summary>新增一条自定义技能热键并立即生效、落盘。</summary>
+    CustomHotkeyDefinition? AddCustomHotkey(
+        uint actionId,
+        string label,
+        CustomHotkeyTargetKind targetKind = CustomHotkeyTargetKind.Default,
+        byte partySlot = 1,
+        bool combatOnly = false) => null;
+    /// <summary>更新已有自定义热键的技能或释放对象（保留键位绑定与启用状态）。</summary>
+    bool UpdateCustomHotkey(
+        string key,
+        uint actionId,
+        string label,
+        CustomHotkeyTargetKind targetKind,
+        byte partySlot,
+        bool combatOnly) => false;
+    /// <summary>删除指定自定义热键并从浮层移除。</summary>
+    bool RemoveCustomHotkey(string key) => false;
     void Close();
 }

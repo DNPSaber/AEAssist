@@ -494,6 +494,56 @@ public sealed class SimulatedCombatWorldFidelityTests
         Assert.Equal(JobId.Samurai, world.Player.Job);
     }
 
+    [Fact]
+    public void PassiveMpRegenFollowsThreeSecondGridWithChunkingInvarianceAndBlackMageSuppression()
+    {
+        // 1. 战斗中每 3s 回复 200 MP，且不向事件队列额外插入永续事件。
+        var combatWhole = new SimulatedCombatWorld();
+        combatWhole.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Astrologian, Level = 100, CurrentMp = 5_000, MaxMp = 10_000 });
+        combatWhole.Advance(9_000);
+        Assert.Equal(5_600u, combatWhole.Player.CurrentMp);
+        Assert.Equal(0, combatWhole.PendingEvents);
+        Assert.Equal(-1L, combatWhole.NextEventAtMs);
+
+        // 2. 分段推进不变式：Advance(9_000) == 90 × Advance(100) 且事件切分落在 3000ms 整点时不漏跳、不重跳。
+        var combatChunked = new SimulatedCombatWorld();
+        combatChunked.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Astrologian, Level = 100, CurrentMp = 5_000, MaxMp = 10_000 });
+        for (var i = 0; i < 90; i++)
+            combatChunked.Advance(100);
+        Assert.Equal(combatWhole.Player.CurrentMp, combatChunked.Player.CurrentMp);
+
+        var boundarySplit = new SimulatedCombatWorld();
+        boundarySplit.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Astrologian, Level = 100, CurrentMp = 5_000, MaxMp = 10_000 });
+        boundarySplit.Advance(700);
+        Assert.Equal(5_000u, boundarySplit.Player.CurrentMp);
+        boundarySplit.Advance(2_300);
+        Assert.Equal(5_200u, boundarySplit.Player.CurrentMp);
+        boundarySplit.Advance(1_000);
+        Assert.Equal(5_200u, boundarySplit.Player.CurrentMp);
+
+        // 3. 脱战每 3s 回复 600 MP；死亡状态下不回复 MP。
+        combatWhole.SetEncounter(combatWhole.Encounter with { InCombat = false });
+        combatWhole.Advance(3_000);
+        Assert.Equal(6_200u, combatWhole.Player.CurrentMp);
+        combatWhole.SetPlayer(combatWhole.Player with { IsDead = true });
+        combatWhole.Advance(3_000);
+        Assert.Equal(6_200u, combatWhole.Player.CurrentMp);
+
+        // 4. 黑魔法师在星极火/灵极冰下抑制自然回蓝，无属性状态下恢复自然回蓝。
+        var blm = new SimulatedCombatWorld();
+        blm.SetPlayer(SimulatedPlayer.Default with { Job = JobId.BlackMage, Level = 100, CurrentMp = 4_000, MaxMp = 10_000 });
+        Assert.True(blm.TryWriteCustomGaugeField(2, 3)); // AstralFire = 3 (slot 2)
+        blm.Advance(6_000);
+        Assert.Equal(4_000u, blm.Player.CurrentMp);
+        Assert.True(blm.TryWriteCustomGaugeField(2, 0));
+        Assert.True(blm.TryWriteCustomGaugeField(1, 3)); // UmbralIce = 3 (slot 1)
+        blm.Advance(6_000);
+        Assert.Equal(4_000u, blm.Player.CurrentMp);
+        Assert.True(blm.TryWriteCustomGaugeField(1, 0)); // 无属性
+        blm.Advance(6_000);
+        Assert.Equal(4_400u, blm.Player.CurrentMp);
+    }
+
     private sealed class FidelityRotation(ActionCatalog catalog, Func<ICombatFrame, ResolverResult> resolve) : IRotationCallbackHost
     {
         public string Name => "fidelity";

@@ -39,8 +39,9 @@ internal static class BlueMageHealing
         return null;
     }
 
-    public static ResolverResult? SelectHeal(ICombatFrame frame, in BlueMageParty party, bool emergencyOnly)
+    public static ResolverResult? SelectHeal(ICombatFrame frame, HealerPartySnapshot party, bool emergencyOnly)
     {
+        party.Refresh(frame);
         var lowest = party.Lowest;
         if (lowest is null)
             return null;
@@ -151,6 +152,6 @@ internal static class BlueMageHealing
         return targetId != 0;
     }
 
-    private static bool CanReachAlly(ICombatFrame frame, in BlueMageParty.Ally ally) =>
+    private static bool CanReachAlly(ICombatFrame frame, in HealerAlly ally) =>
         ally.Id == frame.Player.ObjectId || TargetQuery.IsReachableOrUnknown(frame, PomCure.Key, ally.Id);
 }

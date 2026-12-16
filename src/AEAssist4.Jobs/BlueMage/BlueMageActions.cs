@@ -70,6 +70,7 @@ public static class BlueMageActions
     public static readonly ActionCatalogEntry Swiftcast = Ogcd("swiftcast", 7561, Self);
     public static readonly ActionCatalogEntry LucidDreaming = Ogcd("lucid-dreaming", 7562, Self);
     public static readonly ActionCatalogEntry Surecast = Ogcd("surecast", 7559, Self);
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, Self, false);
 
     public static readonly ActionCatalog Catalog = new([
         WaterCannon, SonicBoom, SharpenedKnife, GoblinPunch, RoseOfDestruction, MatraMagic,
@@ -80,7 +81,7 @@ public static class BlueMageActions
         RamsVoice, HydroPull, Ultravibration, Blaze,
         WhiteWind, PomCure, Exuviation, Gobskin, AngelsSnack, AngelWhisper,
         Diamondback, MightyGuard, FrogLegs, AethericMimicry, DragonForce,
-        Addle, Swiftcast, LucidDreaming, Surecast
+        Addle, Swiftcast, LucidDreaming, Surecast, Potion
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target, bool replace = false) =>

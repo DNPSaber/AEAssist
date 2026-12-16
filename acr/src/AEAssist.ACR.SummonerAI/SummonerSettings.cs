@@ -13,6 +13,7 @@ internal static class SummonerSettings
     public const string AutoCrimsonCyclone = "auto-crimson-cyclone";
     public const string CrimsonCycloneMeleeOnly = "crimson-cyclone-melee-only";
     public const string HoldCrimsonCycloneWhileMoving = "hold-crimson-cyclone-moving";
+    public const string Potion = "potion";
     public const string HotkeyAddle = "mit.party.addle";
     public const string HotkeyRadiantAegis = "mit.self.radiant_aegis";
     public const string HotkeySurecast = "util.anti_kb";
@@ -26,6 +27,7 @@ internal static class SummonerSettings
     public const string MutCrimsonCycloneMeleeOnlyOff = "mut.crimson_cyclone_melee_only.off";
     public const string MutHoldCrimsonCycloneMovingOn = "mut.hold_crimson_cyclone_moving.on";
     public const string MutHoldCrimsonCycloneMovingOff = "mut.hold_crimson_cyclone_moving.off";
+    public const string MutPotionOff = "mut.potion.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -85,6 +87,14 @@ internal static class SummonerSettings
                 defaultValue: true,
                 sectionKey: "ai.smn.section.combat", // 战斗与蛮神
                 descriptionKey: "ai.smn.hold_crimson_cyclone_moving_hint")
+            .AddToggle(
+                Potion,
+                "ai.smn.potion", // 双数分钟爆发使用智力药
+                "ai.smn.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.smn.section.combat", // 战斗与蛮神
+                descriptionKey: "ai.smn.potion_hint",
+                includeInOverlay: true)
             .AddOverlayHotkey(
                 HotkeyAddle,
                 "ai.smn.hotkey.addle", // 昏乱
@@ -121,6 +131,7 @@ internal static class SummonerSettings
                 HoldCrimsonCycloneWhileMoving,
                 "Hold Crimson Cyclone while moving when Ifrit favor is not urgent",
                 "Allow Crimson Cyclone while moving")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst intelligence potion")
             .AddPreset(
                 PresetHighEnd,
                 MutCountdownPullOn,
@@ -136,7 +147,8 @@ internal static class SummonerSettings
                 MutDungeonSaveBurstOn,
                 MutAutoCrimsonCycloneOn,
                 MutCrimsonCycloneMeleeOnlyOff,
-                MutHoldCrimsonCycloneMovingOn)
+                MutHoldCrimsonCycloneMovingOn,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

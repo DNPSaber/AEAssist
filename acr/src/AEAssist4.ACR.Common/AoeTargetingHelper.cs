@@ -4,6 +4,14 @@ using AEAssist4.Jobs;
 
 namespace AEAssist4.ACR.Common;
 
+/// <summary>面向候选目标的零分配决策复核委托；支持 <c>ref struct</c> 状态传参。</summary>
+public delegate ResolverResult CandidateTargetEvaluator<TState>(
+    ICombatFrame frame,
+    in EntitySnapshot candidate,
+    in TState state,
+    out string? matchedRuleId)
+    where TState : allows ref struct;
+
 /// <summary>各职业 AoE 目标评估共用的零分配几何命中统计、动作规格查表与评分辅助。</summary>
 public static class AoeTargetingHelper
 {
@@ -187,4 +195,50 @@ public static class AoeTargetingHelper
         float maxRange) =>
         TargetSelection.Admit(frame, candidate.ObjectId) == TargetAdmission.Admitted
         && TargetQuery.CanReach(frame, key, in candidate, maxRange);
+
+    /// <summary>
+    /// 消费宿主提供的 <see cref="ICombatFrame.AoeTargeting"/> 选敌建议：校验 AoE 开关、阶段、敌对兼容性、
+    /// 候选实体与可达性后，调用 <paramref name="evaluate"/> 复核；仅当产出同一动作的 <see cref="ResolverOutcome.Execute"/>
+    /// 决策时将目标锁定至建议实体并透传 <paramref name="matchedRuleId"/>。
+    /// </summary>
+    public static bool TryResolveAdvice<TState>(
+        ICombatFrame frame,
+        float maxRange,
+        in TState state,
+        CandidateTargetEvaluator<TState> evaluate,
+        out ResolverResult result,
+        out string? matchedRuleId,
+        Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool>? customCanAim = null)
+        where TState : allows ref struct
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        ArgumentNullException.ThrowIfNull(evaluate);
+
+        result = ResolverResult.NoDecision;
+        matchedRuleId = null;
+
+        var advice = frame.AoeTargeting;
+        if (frame.AoeDisabled
+            || !advice.IsValid
+            || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
+            || FrameQuery.Action(frame, advice.ActionKey) is not { TargetCompatibility: ActionTargetCompatibility.Hostile }
+            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate))
+        {
+            return false;
+        }
+
+        var canAim = customCanAim is not null
+            ? customCanAim(frame, candidate, advice.ActionKey)
+            : CanAim(frame, in candidate, advice.ActionKey, maxRange);
+        if (!canAim)
+            return false;
+
+        var decision = evaluate(frame, in candidate, in state, out var ruleId);
+        if (decision.Outcome != ResolverOutcome.Execute || decision.Intent.ActionKey != advice.ActionKey)
+            return false;
+
+        result = ResolverResult.Execute(decision.Intent with { Target = ActionTarget.ForObjectId(advice.ObjectId) });
+        matchedRuleId = ruleId;
+        return true;
+    }
 }

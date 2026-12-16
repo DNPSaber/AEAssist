@@ -78,6 +78,11 @@ public interface IActionExecutionHost
     // **窗口不归它判**——那件事的唯一回答者是 `ExecutionWindowGates.Allows`（`CombatScheduler.Submit` 调它）。
     // 这里若也判一次、用更窄的策略上限，计划的第三插会先被放行、再被拒。
     ContractErrorCode ValidateLive(ActionIntent intent, uint actualId, ResolvedActionTarget target);
+    // 队列选择阶段对自定义热键的纯只读预检：默认回退 ValidateLive，宿主服务显式覆写为无副作用实现。
+    internal ContractErrorCode ValidateCustomHotkeyCandidate(PendingPriorityRequest candidate)
+        => candidate.Frozen.Target is { } target
+            ? ValidateLive(candidate.Intent, candidate.Frozen.ActualId, target)
+            : ContractErrorCode.InvalidTarget;
     bool Request(ActionIntent intent, uint actualId, ResolvedActionTarget target);
 }
 

@@ -6,7 +6,7 @@ public static class NinjaJobFacts
     /// <summary>
     /// 这份忍者事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "7f2f1b41f7af3e63cf6a886dea2584cfa060c9dcf1c701b1de0e6e59451c639b";
+    public const string FactsHash = "cae95b7227676e377d0f931e9f44f5023228917b3674f46045a5541fa4d74afd";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -30,6 +30,7 @@ public static class NinjaJobFacts
     public const byte ChiLevel = 35;
     public const byte DeathBlossomLevel = 38;
     public const byte AssassinateLevel = 40;
+    public const byte ShukuchiLevel = 40;
     public const byte JinLevel = 45;
     public const byte HutonHasteLevel = 45;
     public const byte KassatsuLevel = 50;
@@ -43,6 +44,7 @@ public static class NinjaJobFacts
     public const byte BhavacakraLevel = 68;
     public const byte TenChiJinLevel = 70;
     public const byte MeisuiLevel = 72;
+    public const byte EnhancedShukuchiLevel = 74;
     public const byte EnhancedKassatsuLevel = 76;
     public const byte BunshinLevel = 80;
     public const byte PhantomKamaitachiLevel = 82;

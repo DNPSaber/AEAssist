@@ -297,4 +297,20 @@ public sealed class ImGuiExTests
         toast.Show("Copied!", nowMs: 1_000, durationMs: 500);
         Assert.False(UiToast.DrawSameLine(ref toast, nowMs: 1_500));
     }
+
+    [Fact]
+    public void CollapsibleCardPureHelpersValidateIdAndComputeHeaderGeometry()
+    {
+        Assert.Equal("##actions-cat-action", CollapsibleCard.ValidateId("##actions-cat-action"));
+        Assert.Throws<InvalidOperationException>(() => CollapsibleCard.ValidateId(null));
+        Assert.Throws<InvalidOperationException>(() => CollapsibleCard.ValidateId("   "));
+
+        Assert.Equal(44f, CollapsibleCard.ComputeHeaderHeight(16f, 1f));
+        Assert.Equal(48f, CollapsibleCard.ComputeHeaderHeight(28f, 1f));
+        Assert.Equal(66f, CollapsibleCard.ComputeHeaderHeight(24f, 1.5f));
+
+        Assert.Equal(0f, CollapsibleCard.ComputeChevronAngle(-0.5f));
+        Assert.Equal(MathF.PI * 0.25f, CollapsibleCard.ComputeChevronAngle(0.5f), precision: 5);
+        Assert.Equal(MathF.PI * 0.5f, CollapsibleCard.ComputeChevronAngle(1.5f), precision: 5);
+    }
 }

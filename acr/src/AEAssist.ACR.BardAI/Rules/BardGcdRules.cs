@@ -1,12 +1,11 @@
 using AEAssist.ACR.BardAI.Core;
-using AEAssist.ACR.BardAI.Rules;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Bard;
 
 namespace AEAssist.ACR.BardAI.Rules;
 
-/// <summary>诗人 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>诗人 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 public static class BardGcdRules
 {
     private const long PrePullLeadWindowMs = 800;
@@ -23,20 +22,36 @@ public static class BardGcdRules
     private const long ApexRebuildLeadMs = 50_000;
     private const long ProcExpiryUrgentMs = 4_500;
 
-    /// <summary>自顶向下求值的静态 GCD 优先级规则表。</summary>
-    public static readonly PriorityRule<BardContext>[] Rules =
+    private static readonly PriorityRule<BardContext>[] EmergencyAndRescueRules =
     [
-        new("gcd.pre-pull-guard", PrePullGuard),
         new("gcd.emergency-dot-safety", EmergencyDotSafety),
         new("gcd.urgent-proc-rescue", UrgentProcRescue),
+    ];
+
+    private static readonly PriorityRule<BardContext>[] BurstAndGaugeRules =
+    [
         new("gcd.barrage-empower", BarrageEmpower),
         new("gcd.burst-finishers", BurstFinishers),
         new("gcd.apex-arrow", ApexArrow),
-        new("gcd.dot-maintenance", DotMaintenance),
-        new("gcd.aoe-and-filler", AoeAndFiller),
     ];
 
-    /// <summary>在给定帧上下文中按优先级链评估 GCD 动作，并返回命中规则 ID。</summary>
+    /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<BardContext>[] Phases =
+    [
+        PriorityPhase<BardContext>.Rule(
+            "gcd.pre-pull-guard",
+            PrePullGuard,
+            guard: static (in BardContext ctx) => ctx.IsPrePull),
+        PriorityPhase<BardContext>.Table(guard: null, EmergencyAndRescueRules),
+        PriorityPhase<BardContext>.Table(guard: null, BurstAndGaugeRules),
+        PriorityPhase<BardContext>.Rule(
+            "gcd.dot-maintenance",
+            DotMaintenance,
+            guard: CanMaintainDots),
+        PriorityPhase<BardContext>.Rule("gcd.aoe-and-filler", AoeAndFiller),
+    ];
+
+    /// <summary>在给定帧上下文中按分层优先级链评估 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BardContext ctx, out string? matchedRuleId)
     {
         if (!ctx.CanSubmitGcd || !ctx.Targets.HasPrimary)
@@ -45,24 +60,22 @@ public static class BardGcdRules
             return ResolverResult.NoDecision;
         }
 
-        return PriorityChain.Evaluate<BardContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.EvaluatePhases<BardContext>(Phases, in ctx, out matchedRuleId);
     }
+
+    private static bool CanMaintainDots(in BardContext ctx) =>
+        !ctx.DotBlocked && !ctx.SaveBurstOnDyingTrash && !ctx.SkipDotOnLargeTrashPack;
 
     // 1. 倒计时预拉守卫：仅在临近开怪窗口尾段提交带 PrePull 标志的首发战技，避免提前拉怪。
     private static ResolverResult PrePullGuard(in BardContext ctx)
     {
-        if (!ctx.IsPrePull)
-            return ResolverResult.NoDecision;
-
         if (ctx.PrePullOpenMs > PrePullLeadWindowMs)
             return ResolverResult.StopLane;
 
         var targetId = ctx.Targets.Primary.ObjectId;
-        if (!ctx.DotBlocked
+        if (CanMaintainDots(in ctx)
             && !ctx.Targets.PrimaryDotBlacklisted
             && !ctx.Targets.PrimaryDying
-            && !ctx.SaveBurstOnDyingTrash
-            && !ctx.SkipDotOnLargeTrashPack
             && ctx.IsReady(BardAction.Stormbite))
         {
             return ctx.Gcd(BardAction.Stormbite, targetId, prePull: true);
@@ -76,11 +89,15 @@ public static class BardGcdRules
     // 2. 紧急 DoT 安全续期：主/副目标双 DoT 在身且即将掉线，或猛者尾段对齐高倍率快照、军神尾段防断时强制续期。
     private static ResolverResult EmergencyDotSafety(in BardContext ctx)
     {
-        if (ctx.DotBlocked || ctx.SaveBurstOnDyingTrash || ctx.SkipDotOnLargeTrashPack || !ctx.IsReady(BardAction.IronJaws))
+        if (!CanMaintainDots(in ctx) || !ctx.IsReady(BardAction.IronJaws))
             return ResolverResult.NoDecision;
 
-        if (ctx.FightRemainingMs < 8_000 || ctx.NextDowntimeInMs < 6_000)
+        var fightRemainingMs = ctx.FightRemainingMs;
+        if (fightRemainingMs < 8_000 || ctx.NextDowntimeInMs < 6_000)
             return ResolverResult.NoDecision;
+
+        var safetyMs = ctx.IronJawsSafetyMs;
+        var minSafetyMs = Math.Max(safetyMs, 3_000L);
 
         if (!ctx.Targets.PrimaryDotBlacklisted && !ctx.Targets.PrimaryDying)
         {
@@ -89,16 +106,14 @@ public static class BardGcdRules
             if (caustic > 0 && storm > 0)
             {
                 var low = Math.Min(caustic, storm);
-                var safetyHit = ctx.IronJawsSafetyMs > 0 && low <= Math.Max(ctx.IronJawsSafetyMs, 3_000L);
+                var safetyHit = safetyMs > 0 && low <= minSafetyMs;
+                var ragingRemainingMs = ctx.RagingRemainingMs;
                 // 本窗开始前施加的 DoT，快照里不含猛者：`剩余 < DoT 时长 - 猛者时长 + 猛者剩余` 即"施加于开窗之前"。
-                // 旧口径把上界钉成固定的 25 秒（= 45 - 20），尾段实际判据少了 `猛者剩余`，
-                // 起手预拉的狂风蚀箭就差这段时间被判成"不吃快照"，只好拖到 40 秒后在窗外补——本次按窗口长度补齐。
-                var snapshotPredatesWindow = low < BardJobFacts.DotDurationMs - RagingStrikesDurationMs + ctx.RagingRemainingMs;
-                var ragingSnapshot = ctx.RagingRemainingMs is > 0 and <= RagingDotSnapshotLeadMs
+                var snapshotPredatesWindow = low < BardJobFacts.DotDurationMs - RagingStrikesDurationMs + ragingRemainingMs;
+                var ragingSnapshot = ragingRemainingMs is > 0 and <= RagingDotSnapshotLeadMs
                     && snapshotPredatesWindow
-                    && ctx.FightRemainingMs >= 15_000;
-                var armysSafety = ctx.ActiveSong == BardSong.ArmysPaeon
-                    && low <= Math.Max(3_000L, ctx.IronJawsSafetyMs);
+                    && fightRemainingMs >= 15_000;
+                var armysSafety = ctx.ActiveSong == BardSong.ArmysPaeon && low <= minSafetyMs;
 
                 if (safetyHit || ragingSnapshot || armysSafety)
                     return ctx.Gcd(BardAction.IronJaws, ctx.Targets.Primary.ObjectId);
@@ -113,7 +128,7 @@ public static class BardGcdRules
             {
                 var secId = ctx.Targets.SecondaryDotTarget.ObjectId;
                 var secLow = Math.Min(secCaustic, secStorm);
-                if (secLow <= Math.Max(ctx.IronJawsSafetyMs, 3_000L) && ctx.IsReady(BardAction.IronJaws, secId))
+                if (secLow <= minSafetyMs && ctx.IsReady(BardAction.IronJaws, secId))
                     return ctx.Gcd(BardAction.IronJaws, secId);
             }
         }
@@ -129,7 +144,8 @@ public static class BardGcdRules
         if (ctx.BlastArrowRemainingMs is > 0 and <= ProcExpiryUrgentMs && ctx.IsReady(BardAction.BlastArrow))
             return ctx.Gcd(BardAction.BlastArrow, targetId);
 
-        if (ctx.HasBarrage && ctx.BarrageRemainingMs <= ProcExpiryUrgentMs)
+        var barrageMs = ctx.BarrageRemainingMs;
+        if (barrageMs is > 0 and <= ProcExpiryUrgentMs)
         {
             var barrageResult = BarrageEmpower(in ctx);
             if (barrageResult.Outcome != ResolverOutcome.NoDecision)
@@ -145,85 +161,7 @@ public static class BardGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 4. 高威力爆发终结技：在满爆发窗内按 3尾音返场(1100) -> 爆裂箭(700) -> 1-2尾音返场 -> 共鸣箭(640) 兑现；爆发头未落齐或临近爆发时短暂暂缓。
-    private static ResolverResult BurstFinishers(in BardContext ctx)
-    {
-        if (ctx.BurstHeadPending && ctx.FightRemainingMs > 5_000)
-            return ResolverResult.NoDecision;
-
-        var targetId = ctx.Targets.Primary.ObjectId;
-        var inBurst = ctx.InFullBurst || ctx.HasRaidBuffActive;
-        var burstSoon = ctx.RagingRemainingMs == 0 && ctx.TimeToNextBurstMs is > 0 and <= 7_500;
-        var fightEndingSoon = ctx.FightRemainingMs <= 6_000 || ctx.NextDowntimeInMs <= 4_500;
-
-        if (!inBurst && burstSoon && !fightEndingSoon)
-            return ResolverResult.NoDecision;
-
-        if (ctx.RadiantEncoreRemainingMs > 0 && ctx.RadiantEncoreStacks >= 3 && ctx.IsReady(BardAction.RadiantEncore))
-            return ctx.Gcd(BardAction.RadiantEncore, targetId);
-
-        if (ctx.BlastArrowRemainingMs > 0 && ctx.IsReady(BardAction.BlastArrow))
-            return ctx.Gcd(BardAction.BlastArrow, targetId);
-
-        if (ctx.RadiantEncoreRemainingMs > 0 && ctx.IsReady(BardAction.RadiantEncore))
-            return ctx.Gcd(BardAction.RadiantEncore, targetId);
-
-        if (ctx.ResonantArrowRemainingMs > 0 && ctx.IsReady(BardAction.ResonantArrow))
-            return ctx.Gcd(BardAction.ResonantArrow, targetId);
-
-        return ResolverResult.NoDecision;
-    }
-
-    // 5. 绝峰箭：受留绝峰开关约束；满 100 防溢出（临近爆发极短暂缓），>=80 对齐猛者/团辅尾段或停手/收尾泄尽。
-    private static ResolverResult ApexArrow(in BardContext ctx)
-    {
-        if (ctx.HoldApex || ctx.SoulVoice < 40 || !ctx.IsReady(BardAction.ApexArrow))
-            return ResolverResult.NoDecision;
-
-        var lastGcdDump = ctx.FightRemainingMs < 3_000;
-        if (!lastGcdDump && ctx.SoulVoice < 80)
-            return ResolverResult.NoDecision;
-
-        var fightEndingSoon = ctx.FightRemainingMs < 8_000;
-        var downtimeSoon = ctx.NextDowntimeInMs < 6_000;
-        if (fightEndingSoon || downtimeSoon)
-            return ctx.Gcd(BardAction.ApexArrow, ctx.Targets.Primary.ObjectId);
-
-        if (ctx.BurstHeadPending)
-            return ResolverResult.NoDecision;
-
-        var burstWillOpen = !ctx.BurstBlocked
-            && !ctx.Runtime.IsBurstLockedForRecovery(ctx.SampledAtMs)
-            && !ctx.IsBlocked(BardAction.RagingStrikes);
-
-        if (burstWillOpen)
-        {
-            if (ctx.RagingRemainingMs >= ApexRagingRemainingHoldMs && ctx.SoulVoice < 100)
-                return ResolverResult.NoDecision;
-
-            if (ctx.RagingRemainingMs == 0 && ctx.SoulVoice < 100 && ctx.TimeToNextBurstMs is > 0 and < ApexRagingCooldownHoldMs)
-                return ResolverResult.NoDecision;
-
-            if (ctx.RagingRemainingMs == 0 && ctx.SoulVoice >= 100 && ctx.TimeToNextBurstMs is > 0 and <= ApexCapHoldBeforeBurstMs)
-                return ResolverResult.NoDecision;
-        }
-
-        // 贤者剩 21～19 秒时兑现本轮绝峰与爆裂，避免等满魂太晚，挤掉下轮爆发。
-        // 43/43/34 周期此时距猛者约 52 秒，时间轴提前开窗时保留魂声。
-        var balladSpend = ctx.ActiveSong == BardSong.MagesBallad
-            && ctx.SongRemainingMs is > 18_000 and <= 21_000
-            && ctx.TimeToNextBurstMs >= ApexRebuildLeadMs;
-        if (balladSpend || ctx.SoulVoice >= 100
-            || (ctx.SoulVoice >= 80 && (ctx.RagingRemainingMs is > 0 and < ApexRagingRemainingHoldMs
-                || (ctx.AnyRaidBuffRemainingMs is > 0 and < 6_000 && !ctx.BurstHeadPending))))
-        {
-            return ctx.Gcd(BardAction.ApexArrow, ctx.Targets.Primary.ObjectId);
-        }
-
-        return ResolverResult.NoDecision;
-    }
-
-    // 6. 纷乱箭强化（置于终结技前、避免 10 秒窗超时）：>=3 目标优先影噬箭，否则优先三段辉煌箭。
+    // 4. 纷乱箭强化（置于终结技前、避免 10 秒窗超时）：>=3 目标优先影噬箭，否则优先三段辉煌箭。
     private static ResolverResult BarrageEmpower(in BardContext ctx)
     {
         if (!ctx.HasBarrage)
@@ -242,20 +180,93 @@ public static class BardGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 双目标 DoT 施加与维护：尊重 DoT 开关、限时抑制、TTK/停手与时间轴黑名单。
+    // 5. 高威力爆发终结技：在满爆发窗内按 3尾音返场(1100) -> 爆裂箭(700) -> 1-2尾音返场 -> 共鸣箭(640) 兑现；爆发头未落齐或临近爆发时短暂暂缓。
+    private static ResolverResult BurstFinishers(in BardContext ctx)
+    {
+        var fightRemainingMs = ctx.FightRemainingMs;
+        if (ctx.BurstHeadPending && fightRemainingMs > 5_000)
+            return ResolverResult.NoDecision;
+
+        var targetId = ctx.Targets.Primary.ObjectId;
+        var inBurst = ctx.InFullBurst || ctx.HasRaidBuffActive;
+        var burstSoon = ctx.RagingRemainingMs == 0 && ctx.TimeToNextBurstMs is > 0 and <= 7_500;
+        var fightEndingSoon = fightRemainingMs <= 6_000 || ctx.NextDowntimeInMs <= 4_500;
+
+        if (!inBurst && burstSoon && !fightEndingSoon)
+            return ResolverResult.NoDecision;
+
+        var encoreMs = ctx.RadiantEncoreRemainingMs;
+        if (encoreMs > 0 && ctx.RadiantEncoreStacks >= 3 && ctx.IsReady(BardAction.RadiantEncore))
+            return ctx.Gcd(BardAction.RadiantEncore, targetId);
+
+        if (ctx.BlastArrowRemainingMs > 0 && ctx.IsReady(BardAction.BlastArrow))
+            return ctx.Gcd(BardAction.BlastArrow, targetId);
+
+        if (encoreMs > 0 && ctx.IsReady(BardAction.RadiantEncore))
+            return ctx.Gcd(BardAction.RadiantEncore, targetId);
+
+        if (ctx.ResonantArrowRemainingMs > 0 && ctx.IsReady(BardAction.ResonantArrow))
+            return ctx.Gcd(BardAction.ResonantArrow, targetId);
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 6. 绝峰箭：受留绝峰开关约束；满 100 防溢出（临近爆发极短暂缓），>=80 对齐猛者/团辅尾段或停手/收尾泄尽。
+    private static ResolverResult ApexArrow(in BardContext ctx)
+    {
+        var soulVoice = ctx.SoulVoice;
+        if (ctx.HoldApex || soulVoice < 40 || !ctx.IsReady(BardAction.ApexArrow))
+            return ResolverResult.NoDecision;
+
+        var fightRemainingMs = ctx.FightRemainingMs;
+        var lastGcdDump = fightRemainingMs < 3_000;
+        if (!lastGcdDump && soulVoice < 80)
+            return ResolverResult.NoDecision;
+
+        if (fightRemainingMs < 8_000 || ctx.NextDowntimeInMs < 6_000)
+            return ctx.Gcd(BardAction.ApexArrow, ctx.Targets.Primary.ObjectId);
+
+        if (ctx.BurstHeadPending)
+            return ResolverResult.NoDecision;
+
+        var ragingMs = ctx.RagingRemainingMs;
+        var timeToNextBurstMs = ctx.TimeToNextBurstMs;
+        var burstWillOpen = !ctx.BurstBlocked
+            && !ctx.Runtime.IsBurstLockedForRecovery(ctx.SampledAtMs)
+            && !ctx.IsBlocked(BardAction.RagingStrikes);
+
+        if (burstWillOpen)
+        {
+            if (ragingMs >= ApexRagingRemainingHoldMs && soulVoice < 100)
+                return ResolverResult.NoDecision;
+
+            if (ragingMs == 0 && soulVoice < 100 && timeToNextBurstMs is > 0 and < ApexRagingCooldownHoldMs)
+                return ResolverResult.NoDecision;
+
+            if (ragingMs == 0 && soulVoice >= 100 && timeToNextBurstMs is > 0 and <= ApexCapHoldBeforeBurstMs)
+                return ResolverResult.NoDecision;
+        }
+
+        // 贤者剩 21～19 秒时兑现本轮绝峰与爆裂，避免等满魂太晚，挤掉下轮爆发。
+        // 43/43/34 周期此时距猛者约 52 秒，时间轴提前开窗时保留魂声。
+        var balladSpend = ctx.ActiveSong == BardSong.MagesBallad
+            && ctx.SongRemainingMs is > 18_000 and <= 21_000
+            && timeToNextBurstMs >= ApexRebuildLeadMs;
+        if (balladSpend || soulVoice >= 100
+            || (soulVoice >= 80 && (ragingMs is > 0 and < ApexRagingRemainingHoldMs
+                || (ctx.AnyRaidBuffRemainingMs is > 0 and < 6_000 && !ctx.BurstHeadPending))))
+        {
+            return ctx.Gcd(BardAction.ApexArrow, ctx.Targets.Primary.ObjectId);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 7. 双目标 DoT 施加与维护：尊重 DoT 开关、限时抑制、TTK/停手与时间轴黑名单。
     private static ResolverResult DotMaintenance(in BardContext ctx)
     {
-        if (ctx.DotBlocked || ctx.SaveBurstOnDyingTrash || ctx.SkipDotOnLargeTrashPack)
+        if (ctx.FightRemainingMs < MinDotApplyLifeMs || ctx.NextDowntimeInMs < MinDotApplyBeforeDowntimeMs)
             return ResolverResult.NoDecision;
-
-        if (ctx.Timeline.FightEndMs is { } fightEnd && fightEnd - ctx.TimelineNowMs < MinDotApplyLifeMs)
-            return ResolverResult.NoDecision;
-
-        if (ctx.Timeline.NextUntargetableStartMs(ctx.TimelineNowMs) is { } untargetable
-            && untargetable - ctx.TimelineNowMs < MinDotApplyBeforeDowntimeMs)
-        {
-            return ResolverResult.NoDecision;
-        }
 
         if (!ctx.Targets.PrimaryDotBlacklisted && !ctx.Targets.PrimaryDying)
         {
@@ -308,7 +319,7 @@ public static class BardGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. AoE 与常规触发填充：影噬箭 (>=2 圆) -> 百首龙牙箭 (>=2 扇) -> 辉煌箭 (鹰眼) -> 爆发射击保底。
+    // 8. AoE 与常规触发填充：影噬箭 (>=2 圆) -> 百首龙牙箭 (>=2 扇) -> 辉煌箭 (鹰眼) -> 爆发射击保底。
     private static ResolverResult AoeAndFiller(in BardContext ctx)
     {
         var targetId = ctx.Targets.Primary.ObjectId;

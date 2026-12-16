@@ -53,15 +53,11 @@ internal sealed class GunbreakerSimulationHooks : IJobSimulationHooks
 
             case 16162: // 爆发击
                 AddAmmo(world, mutator, -1, cap);
-                if (level >= EnhancedContinuationLevel)
-                    mutator.ApplyPlayerStatus(ReadyToBlastStatus, ContinuationReadyDurationMs);
                 ClearReignStep(step, mutator);
                 break;
 
             case 16163: // 命运之环
                 AddAmmo(world, mutator, -1, cap);
-                if (level >= FatedBrandLevel)
-                    mutator.ApplyPlayerStatus(ReadyToRazeStatus, ContinuationReadyDurationMs);
                 ClearReignStep(step, mutator);
                 break;
 
@@ -73,27 +69,19 @@ internal sealed class GunbreakerSimulationHooks : IJobSimulationHooks
             case 16146: // 烈牙
                 AddAmmo(world, mutator, -1, cap);
                 mutator.TryWriteCustomGaugeField(AmmoComboStepSlot, 1);
-                if (level >= ContinuationLevel)
-                    mutator.ApplyPlayerStatus(ReadyToRipStatus, ContinuationReadyDurationMs);
                 break;
 
             case 16147: // 猛兽爪
                 mutator.TryWriteCustomGaugeField(AmmoComboStepSlot, 2);
-                if (level >= ContinuationLevel)
-                    mutator.ApplyPlayerStatus(ReadyToTearStatus, ContinuationReadyDurationMs);
                 break;
 
             case 16150: // 凶禽爪
                 mutator.TryWriteCustomGaugeField(AmmoComboStepSlot, 0);
-                if (level >= ContinuationLevel)
-                    mutator.ApplyPlayerStatus(ReadyToGougeStatus, ContinuationReadyDurationMs);
                 break;
 
             case 16164: // 血壤
                 mutator.ApplyPlayerStatus(BloodfestCapStatus, 30_000);
                 AddAmmo(world, mutator, baseCap, (byte)(2 * baseCap));
-                if (level >= ReignOfBeastsLevel)
-                    mutator.ApplyPlayerStatus(ReadyToReignStatus, ReadyToReignDurationMs);
                 break;
 
             case 36937: // 崛起之心

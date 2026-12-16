@@ -219,6 +219,29 @@ public sealed class MemApiEntityClassificationTests
     }
 
     [Fact]
+    public unsafe void CopyCharacterStatusesSanitizesSentinelSourceIdAndZeroRemaining()
+    {
+        var present = new NativeCharacter.CharacterVirtualTable { GetStatusManager = &PresentStatusManager };
+        var actor = new CharacterWithStatuses { Character = new() { VirtualTable = &present } };
+        actor.Statuses.Status[0] = new()
+        {
+            StatusId = 2594, Param = 1, RemainingTime = 0f, SourceObject = new() { Id = 0xE0000000UL }
+        };
+        var source = Source([
+            BattleNpc(1, 1, Vector3.Zero, StatusFlags.None, address: (nint)(&actor))
+        ]);
+        var statuses = new StatusSnapshot[1];
+
+        Assert.True(source.TryCopyStatuses(statuses, out var count));
+        Assert.Equal(1, count);
+        Assert.Equal(1UL, statuses[0].TargetObjectId);
+        Assert.Equal(2594u, statuses[0].StatusId);
+        Assert.Null(statuses[0].SourceObjectId);
+        Assert.Equal(0, statuses[0].RemainingMs);
+        Assert.Equal((byte)1, statuses[0].Stacks);
+    }
+
+    [Fact]
     public void IdleSamplingSkipsHeavyEntityPartyStatusAndActionWorkWhileKeepingDeclarationOrder()
     {
         var objects = new[] { BattleNpc(11, 1, Vector3.Zero, StatusFlags.Hostile) };

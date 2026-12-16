@@ -1,128 +1,418 @@
 using AEAssist4.Config;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Services;
 using AEAssist4.ImGuiEx.Controls;
+using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
-using Dalamud.Interface.Utility.Raii;
+using AEAssist4.ImGuiEx.Safety;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Plugin;
 
 namespace AEAssist4.Actions;
 
-// 主界面的框架级技能配置页；所有职业共用同一份配置。
+// 主界面的框架级技能配置页；按 RSR 风格分五类折叠卡片展示，所有职业共用同一份配置。
 [Module]
-internal sealed class ActionsModule(Configuration configuration, IDalamudPluginInterface pluginInterface) : IModule
+internal sealed class ActionsModule : IModule
 {
+    private const float ControlWidth = 220f;
+    private const float PotionComboWidth = 320f;
+    private const float PotionIconSize = 24f;
+
     private static readonly RaiseTargetScope[] RaiseScopes = Enum.GetValues<RaiseTargetScope>();
+    private static readonly PotionStat[] PotionStats = Enum.GetValues<PotionStat>();
+
+    private readonly Configuration _configuration;
+    private readonly IDalamudPluginInterface _pluginInterface;
+    private readonly IMemApiData _data;
+    private readonly IMemApiIcon _icons;
+    private readonly IMemApiTextures _textures;
+    private readonly IMemApiClient _client;
+    private readonly IPotionItemResolver _potions;
+
+    private readonly Action _drawActionControl;
+    private readonly Action _drawItemControl;
+    private readonly Action _drawInterruptCasting;
+    private readonly Action _drawRecoveryHealing;
+    private readonly Action _drawRaiseControl;
+    private readonly Action _drawRaiseScopeOptions;
+
+    private bool _actionControlExpanded;
+    private bool _itemControlExpanded;
+    private bool _interruptCastingExpanded;
+    private bool _recoveryHealingExpanded;
+    private bool _raiseControlExpanded;
+    private bool _changed;
+
+    private uint _cachedSummaryPotionId;
+    private string? _cachedSummaryPotionName;
+
+    public ActionsModule(
+        Configuration configuration,
+        IDalamudPluginInterface pluginInterface,
+        IMemApiData data,
+        IMemApiIcon icons,
+        IMemApiTextures textures,
+        IMemApiClient client,
+        IPotionItemResolver potions)
+    {
+        _configuration = configuration;
+        _pluginInterface = pluginInterface;
+        _data = data;
+        _icons = icons;
+        _textures = textures;
+        _client = client;
+        _potions = potions;
+
+        _drawActionControl = DrawActionControlContent;
+        _drawItemControl = DrawItemControlContent;
+        _drawInterruptCasting = DrawInterruptCastingContent;
+        _drawRecoveryHealing = DrawRecoveryHealingContent;
+        _drawRaiseControl = DrawRaiseControlContent;
+        _drawRaiseScopeOptions = DrawRaiseScopeOptions;
+    }
 
     public ModuleInfo Info { get; } = new("actions", "module.actions", ModuleOrder.Actions); // 共通技能
 
     public void DrawContent()
     {
-        var settings = configuration.CombatRoutine;
-        var changed = ConfigCheckbox.Draw(App.Loc("actions.queue_manual"), settings.QueueManualActions, value => settings.QueueManualActions = value); // 手动技能插队
-        UiTooltip.ForLast(App.Loc("actions.queue_manual_hint")); // ACR 运行时，将 PvE 战斗中手动按下的热栏技能排入下一个可用窗口。地面技能保留原生操作。
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.auto_tank_stance"), settings.AutoTankStance, value => settings.AutoTankStance = value); // 自动盾姿
-        UiTooltip.ForLast(App.Loc("actions.auto_tank_stance_hint")); // 启用调度后，坦克在 PvE 战斗内外自动开启盾姿，无需选择 ACR。
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.auto_autos"), settings.AutoAutos, value => settings.AutoAutos = value); // 自动平 A 管理
-        UiTooltip.ForLast(App.Loc("actions.auto_autos_hint")); // 启用战斗调度后，在开怪倒计时或停手抑制期间自动关闭平 A。
-        UiLayout.Spacer();
-        UiLayout.Divider();
-        UiLayout.Spacer();
-        UiText.Label(App.Loc("actions.recovery")); // 恢复
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.auto_cleanse"), settings.AutoCleanse, value => settings.AutoCleanse = value); // 自动康复
-        UiTooltip.ForLast(App.Loc("actions.auto_cleanse_hint")); // 启用战斗调度后，治疗职业在 PvE 中自动对持有可驱散负面状态的小队成员使用康复，无需选择 ACR。
-        var hpThreshold = settings.EffectiveSecondWindHpThresholdPercent;
-        UiLayout.Width(220f, () =>
-        {
-            if (UiInput.SliderInt(App.Loc("actions.second_wind_hp"), ref hpThreshold, 0, CombatRoutineSettings.MaximumSecondWindHpThresholdPercent)) // 内丹血量阈值（%）
-            {
-                settings.SecondWindHpThresholdPercent = Math.Clamp(hpThreshold, 0, CombatRoutineSettings.MaximumSecondWindHpThresholdPercent);
-                changed = true;
-            }
-        });
-        UiTooltip.ForLast(App.Loc("actions.second_wind_hp_hint")); // 启用战斗调度后由框架自动使用内丹，设为 0 关闭
+        _changed = false;
 
-        var mpThreshold = settings.EffectiveLucidDreamingMpThresholdPercent;
-        UiLayout.Width(220f, () =>
-        {
-            if (UiInput.SliderInt(App.Loc("actions.lucid_dreaming_mp"), ref mpThreshold, 0, CombatRoutineSettings.MaximumLucidDreamingMpThresholdPercent)) // 醒梦 MP 阈值（%）
-            {
-                settings.LucidDreamingMpThresholdPercent = Math.Clamp(mpThreshold, 0, CombatRoutineSettings.MaximumLucidDreamingMpThresholdPercent);
-                changed = true;
-            }
-        });
-        UiTooltip.ForLast(App.Loc("actions.lucid_dreaming_mp_hint")); // 启用战斗调度后由框架按 MP 阈值自动使用醒梦，设为 0 关闭
+        UiSectionHeader.Draw(App.Loc("module.actions")); // 共通技能
+        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+            UiText.Wrapped(App.Loc("actions.subtitle")); // 共通技能副标题
+        UiLayout.Spacer();
 
-        UiLayout.Spacer();
-        UiLayout.Divider();
-        UiLayout.Spacer();
-        UiText.Label(App.Loc("actions.raising")); // 复活
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.auto_raise"), settings.AutoRaise, value => settings.AutoRaise = value); // 自动复活
-        UiTooltip.ForLast(App.Loc("actions.auto_raise_hint")); // 战斗内外均可按所选范围自动复活，无需选择 ACR
-        using (UiLayout.Indent())
-        using (UiLayout.Disabled(!settings.AutoRaise))
+        CollapsibleCard.Draw(
+            "##actions-cat-action",
+            App.Loc("actions.cat_action_control"), // 动作使用与控制
+            IslandGlyph.Bolt,
+            UiColors.Warning,
+            ref _actionControlExpanded,
+            _drawActionControl);
+
+        CollapsibleCard.Draw(
+            "##actions-cat-items",
+            App.Loc("actions.cat_item_control"), // 道具使用与控制
+            IslandGlyph.Flask,
+            UiColors.Info,
+            ref _itemControlExpanded,
+            _drawItemControl,
+            ResolveCurrentPotionSummary());
+
+        CollapsibleCard.Draw(
+            "##actions-cat-interrupt",
+            App.Loc("actions.cat_interrupt_casting"), // 动作拦截与读条
+            IslandGlyph.Hand,
+            UiColors.Error,
+            ref _interruptCastingExpanded,
+            _drawInterruptCasting);
+
+        CollapsibleCard.Draw(
+            "##actions-cat-recovery",
+            App.Loc("actions.cat_recovery_healing"), // 治疗与恢复控制
+            IslandGlyph.Heart,
+            UiColors.Success,
+            ref _recoveryHealingExpanded,
+            _drawRecoveryHealing);
+
+        CollapsibleCard.Draw(
+            "##actions-cat-raise",
+            App.Loc("actions.cat_raise_control"), // 复活使用与控制
+            IslandGlyph.Ankh,
+            UiColors.Highlight,
+            ref _raiseControlExpanded,
+            _drawRaiseControl);
+
+        if (_changed)
+            _configuration.Save(_pluginInterface);
+    }
+
+    private void DrawActionControlContent()
+    {
+        var settings = _configuration.CombatRoutine;
+
+        var autoTankStance = settings.AutoTankStance;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_tank_stance"), ref autoTankStance)) // 自动盾姿
         {
-            changed |= DrawRaiseScope(settings);
-            changed |= ConfigCheckbox.Draw(App.Loc("actions.hardcast_raise"), settings.AllowHardcastRaise, value => settings.AllowHardcastRaise = value); // 允许读条复活
-            UiTooltip.ForLast(App.Loc("actions.hardcast_raise_hint")); // 瞬发不可用、停止移动且队伍血量稳定时才读条复活
+            settings.AutoTankStance = autoTankStance;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.auto_tank_stance_hint")); // 自动盾姿说明
+
+        var autoAutos = settings.AutoAutos;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_autos"), ref autoAutos)) // 自动平 A 管理
+        {
+            settings.AutoAutos = autoAutos;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.auto_autos_hint")); // 自动平 A 管理说明
+
+        var autoPeloton = settings.AutoPeloton;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_peloton"), ref autoPeloton)) // 自动速行
+        {
+            settings.AutoPeloton = autoPeloton;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.auto_peloton_hint")); // 自动速行说明
+
+        var autoAntiKnockback = settings.AutoAntiKnockback;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_anti_knockback"), ref autoAntiKnockback)) // 自动防击退
+        {
+            settings.AutoAntiKnockback = autoAntiKnockback;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.auto_anti_knockback_hint")); // 自动防击退说明
+    }
+
+    private void DrawItemControlContent()
+    {
+        UiText.Label(App.Loc("config.potion_section")); // 爆发药
+        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+            UiText.Wrapped(App.Loc("config.potion_hint")); // 爆发药说明
+        UiLayout.Spacer();
+
+        var items = _data.GetPotionItems();
+        if (items.Count == 0)
+        {
+            UiText.Wrapped(App.Loc("config.potion_empty")); // 物品表里没有找到爆发药
+            return;
         }
 
-        UiLayout.Spacer();
-        UiLayout.Divider();
-        UiLayout.Spacer();
-        UiText.Label(App.Loc("actions.movement")); // 移动
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.auto_peloton"), settings.AutoPeloton, value => settings.AutoPeloton = value); // 自动速行
-        UiTooltip.ForLast(App.Loc("actions.auto_peloton_hint")); // 战斗调度开启时，远敏在 PvE 非战斗移动中自动使用速行
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.auto_anti_knockback"), settings.AutoAntiKnockback, value => settings.AutoAntiKnockback = value); // 自动防击退
-        UiTooltip.ForLast(App.Loc("actions.auto_anti_knockback_hint")); // 启用战斗调度且接入 BossModReborn 时，在预测击退前自动使用亲疏自行或沉稳咏唱
+        var currentJobStat = _potions.StatForJob(_client.CurrentJob);
+        var settings = _configuration.CombatRoutine;
+        for (var i = 0; i < PotionStats.Length; i++)
+        {
+            var stat = PotionStats[i];
+            DrawPotionCombo(settings, stat, items, stat == currentJobStat);
+        }
+    }
 
-        UiLayout.Spacer();
-        UiLayout.Divider();
-        UiLayout.Spacer();
-        UiText.Label(App.Loc("actions.interrupts")); // 打断
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.auto_interrupt"), settings.AutoInterrupt, value => settings.AutoInterrupt = value); // 自动打断读条
+    private void DrawInterruptCastingContent()
+    {
+        var settings = _configuration.CombatRoutine;
+
+        var queueManual = settings.QueueManualActions;
+        if (ConfigCheckbox.Draw(App.Loc("actions.queue_manual"), ref queueManual)) // 手动技能插队
+        {
+            settings.QueueManualActions = queueManual;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.queue_manual_hint")); // 手动技能插队说明
+
+        var autoInterrupt = settings.AutoInterrupt;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_interrupt"), ref autoInterrupt)) // 自动打断读条
+        {
+            settings.AutoInterrupt = autoInterrupt;
+            _changed = true;
+        }
         UiTooltip.ForLast(App.Loc("actions.auto_interrupt_hint")); // 自动打断读条说明
 
-        UiLayout.Spacer();
-        UiLayout.Divider();
-        UiLayout.Spacer();
-        UiText.Label(App.Loc("actions.casting")); // 读条
         var castSettleHoldMs = settings.EffectiveCastSettleHoldMs;
-        UiLayout.Width(220f, () =>
+        using (UiLayout.WithItemWidth(ControlWidth))
         {
             if (UiInput.SliderInt(App.Loc("actions.cast_settle_hold_ms"), ref castSettleHoldMs, 0, CombatRoutineSettings.MaximumCastSettleHoldMs)) // 断条防抖窗口（ms）
             {
                 settings.CastSettleHoldMs = Math.Clamp(castSettleHoldMs, 0, CombatRoutineSettings.MaximumCastSettleHoldMs);
-                changed = true;
+                _changed = true;
             }
-        });
-        UiTooltip.ForLast(App.Loc("actions.cast_settle_hold_ms_hint")); // 战斗读条因移动被打断后暂缓新读条的时长（ms），仍允许瞬发与能力技；设为 0 关闭
-        changed |= ConfigCheckbox.Draw(App.Loc("actions.cancel_cast_on_dead_target"), settings.CancelCastOnDeadTarget, value => settings.CancelCastOnDeadTarget = value); // 自动打断无效目标读条
-        UiTooltip.ForLast(App.Loc("actions.cancel_cast_on_dead_target_hint")); // 战斗读条期间若目标已死亡，或复活目标已存活/已有复活状态（148/1140），自动打断当前读条并清理待发队列（忽略坐骑与任务道具）
+        }
+        UiTooltip.ForLast(App.Loc("actions.cast_settle_hold_ms_hint")); // 断条防抖窗口说明
 
-        if (changed)
-            configuration.Save(pluginInterface);
+        var cancelCast = settings.CancelCastOnDeadTarget;
+        if (ConfigCheckbox.Draw(App.Loc("actions.cancel_cast_on_dead_target"), ref cancelCast)) // 自动打断无效目标读条
+        {
+            settings.CancelCastOnDeadTarget = cancelCast;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.cancel_cast_on_dead_target_hint")); // 自动打断无效目标读条说明
     }
 
-    private static bool DrawRaiseScope(CombatRoutineSettings settings)
+    private void DrawRecoveryHealingContent()
     {
-        var selected = settings.EffectiveRaiseScope;
-        var changed = false;
-        UiLayout.Width(220f, () =>
+        var settings = _configuration.CombatRoutine;
+
+        var autoCleanse = settings.AutoCleanse;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_cleanse"), ref autoCleanse)) // 自动康复
         {
-            UiSelect.Combo(App.Loc("actions.raise_scope"), RaiseScopeLabel(selected), () => // 复活范围
+            settings.AutoCleanse = autoCleanse;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.auto_cleanse_hint")); // 自动康复说明
+
+        var hpThreshold = settings.EffectiveSecondWindHpThresholdPercent;
+        using (UiLayout.WithItemWidth(ControlWidth))
+        {
+            if (UiInput.SliderInt(App.Loc("actions.second_wind_hp"), ref hpThreshold, 0, CombatRoutineSettings.MaximumSecondWindHpThresholdPercent)) // 内丹血量阈值（%）
             {
-                foreach (var scope in RaiseScopes)
+                settings.SecondWindHpThresholdPercent = Math.Clamp(hpThreshold, 0, CombatRoutineSettings.MaximumSecondWindHpThresholdPercent);
+                _changed = true;
+            }
+        }
+        UiTooltip.ForLast(App.Loc("actions.second_wind_hp_hint")); // 内丹血量阈值说明
+
+        var mpThreshold = settings.EffectiveLucidDreamingMpThresholdPercent;
+        using (UiLayout.WithItemWidth(ControlWidth))
+        {
+            if (UiInput.SliderInt(App.Loc("actions.lucid_dreaming_mp"), ref mpThreshold, 0, CombatRoutineSettings.MaximumLucidDreamingMpThresholdPercent)) // 醒梦 MP 阈值（%）
+            {
+                settings.LucidDreamingMpThresholdPercent = Math.Clamp(mpThreshold, 0, CombatRoutineSettings.MaximumLucidDreamingMpThresholdPercent);
+                _changed = true;
+            }
+        }
+        UiTooltip.ForLast(App.Loc("actions.lucid_dreaming_mp_hint")); // 醒梦 MP 阈值说明
+    }
+
+    private void DrawRaiseControlContent()
+    {
+        var settings = _configuration.CombatRoutine;
+
+        var autoRaise = settings.AutoRaise;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_raise"), ref autoRaise)) // 自动复活
+        {
+            settings.AutoRaise = autoRaise;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.auto_raise_hint")); // 自动复活说明
+
+        using (UiLayout.Indent())
+        using (UiLayout.Disabled(!settings.AutoRaise))
+        {
+            var selected = settings.EffectiveRaiseScope;
+            using (UiLayout.WithItemWidth(ControlWidth))
+                UiSelect.Combo(App.Loc("actions.raise_scope"), RaiseScopeLabel(selected), _drawRaiseScopeOptions); // 复活范围
+
+            var allowHardcast = settings.AllowHardcastRaise;
+            if (ConfigCheckbox.Draw(App.Loc("actions.hardcast_raise"), ref allowHardcast)) // 允许读条复活
+            {
+                settings.AllowHardcastRaise = allowHardcast;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("actions.hardcast_raise_hint")); // 允许读条复活说明
+        }
+    }
+
+    private void DrawRaiseScopeOptions()
+    {
+        var settings = _configuration.CombatRoutine;
+        var selected = settings.EffectiveRaiseScope;
+        for (var i = 0; i < RaiseScopes.Length; i++)
+        {
+            var scope = RaiseScopes[i];
+            if (UiSelect.Selectable(RaiseScopeLabel(scope), scope == selected) && scope != selected)
+            {
+                settings.RaiseScope = scope;
+                _changed = true;
+            }
+        }
+    }
+
+    private void DrawPotionCombo(CombatRoutineSettings settings, PotionStat stat, IReadOnlyList<PotionItemInfo> items, bool isCurrentJobStat)
+    {
+        var label = App.Loc(StatLabelKey(stat)); // 力量 / 敏捷 / 智力 / 意力
+        if (isCurrentJobStat)
+            label += App.Loc("config.potion_current_job"); // （当前职业）
+        label += StatComboSuffix(stat);
+
+        var chosen = settings.PotionChoices.TryGetValue(stat, out var picked) ? picked : 0u;
+        using (UiLayout.WithItemWidth(PotionComboWidth))
+        {
+            UiSelect.Combo(label, PreviewOf(items, chosen), () =>
+            {
+                for (var i = 0; i < items.Count; i++)
                 {
-                    if (UiSelect.Selectable(RaiseScopeLabel(scope), scope == selected) && scope != selected)
+                    var item = items[i];
+                    if (item.Stat != stat)
+                        continue;
+                    if (DrawPotionRow(item, chosen))
                     {
-                        settings.RaiseScope = scope;
-                        changed = true;
+                        settings.PotionChoices[stat] = item.ItemId;
+                        _changed = true;
                     }
                 }
             });
-        });
-        return changed;
+        }
     }
+
+    private bool DrawPotionRow(PotionItemInfo item, uint chosen)
+    {
+        var picked = item.ItemId == chosen;
+        var label = $"{ItemLabel(item)}##{item.ItemId}";
+
+        if (TryGetPotionIconHandle(item.ItemId) is { } handle)
+        {
+            var clicked = false;
+            UiLayout.Row(
+                () => UiImage.Scaled(handle, PotionIconSize),
+                () => clicked = UiSelect.Selectable(label, picked));
+            return clicked;
+        }
+
+        return UiSelect.Selectable(label, picked);
+    }
+
+    private ImTextureID? TryGetPotionIconHandle(uint itemId)
+    {
+        var iconId = _icons.GetPotionIconId(itemId);
+        if (iconId <= 0 || _textures.GetIcon((uint)iconId) is not { } icon)
+            return null;
+        return new ImTextureID(icon.ImGuiHandle);
+    }
+
+    private string? ResolveCurrentPotionSummary()
+    {
+        var potionId = _potions.ResolveForJob(_client.CurrentJob);
+        if (potionId is not { } id || id == 0)
+            return null;
+        if (_cachedSummaryPotionId == id)
+            return _cachedSummaryPotionName;
+
+        _cachedSummaryPotionId = id;
+        _cachedSummaryPotionName = null;
+        var items = _data.GetPotionItems();
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i].ItemId == id && !string.IsNullOrWhiteSpace(items[i].Name))
+            {
+                _cachedSummaryPotionName = items[i].Name;
+                break;
+            }
+        }
+
+        return _cachedSummaryPotionName;
+    }
+
+    private static string PreviewOf(IReadOnlyList<PotionItemInfo> items, uint chosen)
+    {
+        if (chosen == 0)
+            return App.Loc("config.potion_none"); // （未设置）
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i].ItemId == chosen)
+                return items[i].Name;
+        }
+
+        return App.Loc("config.potion_unknown"); // （已失效，请重新选择）
+    }
+
+    private static string ItemLabel(PotionItemInfo item)
+        => App.Loc("config.potion_entry", item.Name, item.ItemLevel); // {0}（品级 {1}）
+
+    private static string StatLabelKey(PotionStat stat) => stat switch
+    {
+        PotionStat.Strength => "config.potion_str",
+        PotionStat.Dexterity => "config.potion_dex",
+        PotionStat.Intelligence => "config.potion_int",
+        _ => "config.potion_mind"
+    };
+
+    private static string StatComboSuffix(PotionStat stat) => stat switch
+    {
+        PotionStat.Strength => "##actions-potion-str",
+        PotionStat.Dexterity => "##actions-potion-dex",
+        PotionStat.Intelligence => "##actions-potion-int",
+        _ => "##actions-potion-mind"
+    };
 
     private static string RaiseScopeLabel(RaiseTargetScope scope) => scope switch
     {

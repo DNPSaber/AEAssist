@@ -53,17 +53,25 @@ public static class MachinistActionSpecs
             Upgrade(Tool(AirAnchor, AirAnchorLevel, ToolPotency, AirAnchorRecastMs, 8) with { GaugeEffects = batteryGain }, HotShot),
             Tool(ChainSaw, ChainSawLevel, ToolPotency, ChainSawRecastMs, 11) with
             {
+                AoeRadiusYalms = WeaponRangeYalms,
+                AoeLineHalfWidthYalms = ChainSawHalfWidthYalms,
+                AoeSecondaryPotencyMultiplier = ToolSplashMultiplier,
                 GaugeEffects = batteryGain,
                 AppliedStatuses = level >= ExcavatorLevel ? [Self(ExcavatorReady, ReadyDurationMs)] : null
             },
             Weapon(Excavator, ExcavatorLevel, ToolPotency) with
             {
+                AoeRadiusYalms = AbilityAoeRadiusYalms,
+                AoeSecondaryPotencyMultiplier = ToolSplashMultiplier,
                 Preconditions = [SimulatedActionCondition.OwnsStatus(ExcavatorReady)],
                 ConsumedStatuses = [Reassembled, ExcavatorReady],
                 GaugeEffects = batteryGain
             },
             Weapon(FullMetalField, FullMetalFieldLevel, FullMetalPotency) with
             {
+                AoeRadiusYalms = AbilityAoeRadiusYalms,
+                AoeSecondaryPotencyMultiplier = ToolSplashMultiplier,
+                GuaranteedCriticalDirectHit = true,
                 Preconditions = [SimulatedActionCondition.OwnsStatus(FullMetalMachinist)],
                 ConsumedStatuses = [FullMetalMachinist]
             },
@@ -94,9 +102,24 @@ public static class MachinistActionSpecs
             {
                 AppliedStatuses = [Self(Reassembled, ReassembleDurationMs)]
             },
-            Ability(Wildfire, WildfireLevel, BurstRecastMs, 19) with { AppliedStatuses = [new(WildfireStatus, WildfireDurationMs)] },
+            Ability(Wildfire, WildfireLevel, BurstRecastMs, 19) with
+            {
+                AppliedStatuses = [new(WildfireStatus, WildfireDurationMs), Self(WildfireSelfStatus, WildfireDurationMs)]
+            },
+            Ability(Detonator, WildfireLevel, DetonatorRecastMs, 27),
             Ability(SecondWind, SecondWindLevel, SecondWindRecastMs, 22, self: true),
-            Ability(ArmsLength, ArmsLengthLevel, ArmsLengthRecastMs, 23, self: true),
+            Ability(ArmsLength, ArmsLengthLevel, ArmsLengthRecastMs, 23, self: true) with
+            {
+                AppliedStatuses = [Self(ArmsLengthStatus, ArmsLengthDurationMs)]
+            },
+            Ability(HeadGraze, HeadGrazeLevel, HeadGrazeRecastMs, 24),
+            Ability(Flamethrower, FlamethrowerLevel, FlamethrowerRecastMs, 25, self: true) with
+            {
+                AoeFromSelf = true,
+                AoeRadiusYalms = AoeRangeYalms,
+                AoeConeHalfAngleRadians = AoeHalfAngleRadians,
+                AppliedStatuses = [Self(FlamethrowerStatus, FlamethrowerDurationMs)]
+            },
             Ability(Tactician, TacticianLevel, level >= EnhancedTacticianLevel ? 90_000 : 120_000, 21, self: true) with
             {
                 AppliedStatuses = [Self(TacticianStatus, TacticianDurationMs)]
@@ -126,16 +149,40 @@ public static class MachinistActionSpecs
                     },
                     SimulatedGaugeEffect.Set(SimulatedGaugeField.Overheat, OverheatStacks, OverheatDurationMs)
                 ],
+                AppliedStatuses = [new(OverheatedStatus, OverheatDurationMs, Stacks: OverheatStacks, Side: SimulatedStatusSide.Self)],
                 ConsumedStatuses = [Hypercharged]
             },
             Robot(RookAutoturret, RookAutoturretLevel, RookDurationMs),
             Upgrade(Robot(AutomatonQueen, AutomatonQueenLevel, QueenDurationMs), RookAutoturret),
+            Ability(RookOverdrive, RookAutoturretLevel, OverdriveRecastMs, 26) with
+            {
+                RangeYalms = OverdriveRangeYalms,
+                Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.RobotActive, 1)]
+            },
+            Upgrade(Ability(QueenOverdrive, AutomatonQueenLevel, OverdriveRecastMs, 26) with
+            {
+                RangeYalms = OverdriveRangeYalms,
+                Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.RobotActive, 1)]
+            }, RookOverdrive),
             Ability(GaussRound, GaussRoundLevel, ChargeShotRecastMs, DoubleCheckGroup, shotCharges) with { Potency = BasicChargeShotPotency },
-            Ability(Ricochet, RicochetLevel, ChargeShotRecastMs, CheckmateGroup, shotCharges) with { Potency = BasicChargeShotPotency },
-            Upgrade(Ability(DoubleCheck, ChargeShotMasteryLevel, ChargeShotRecastMs, DoubleCheckGroup, shotCharges)
-                with { Potency = ChargeShotPotency }, GaussRound),
-            Upgrade(Ability(Checkmate, ChargeShotMasteryLevel, ChargeShotRecastMs, CheckmateGroup, shotCharges)
-                with { Potency = ChargeShotPotency }, Ricochet)
+            Ability(Ricochet, RicochetLevel, ChargeShotRecastMs, CheckmateGroup, shotCharges) with
+            {
+                Potency = BasicChargeShotPotency,
+                AoeRadiusYalms = 5f,
+                AoeSecondaryPotencyMultiplier = RicochetSplashMultiplier
+            },
+            Upgrade(Ability(DoubleCheck, ChargeShotMasteryLevel, ChargeShotRecastMs, DoubleCheckGroup, shotCharges) with
+            {
+                Potency = ChargeShotPotency,
+                AoeRadiusYalms = 5f,
+                AoeSecondaryPotencyMultiplier = RicochetSplashMultiplier
+            }, GaussRound),
+            Upgrade(Ability(Checkmate, ChargeShotMasteryLevel, ChargeShotRecastMs, CheckmateGroup, shotCharges) with
+            {
+                Potency = ChargeShotPotency,
+                AoeRadiusYalms = 5f,
+                AoeSecondaryPotencyMultiplier = RicochetSplashMultiplier
+            }, Ricochet)
         ];
 
         var count = 0;
@@ -177,7 +224,8 @@ public static class MachinistActionSpecs
         => Weapon(id, level, potency + OverheatedPotencyBonus, BlazingGcdMs) with
         {
             Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.Overheat, 1)],
-            GaugeEffects = [SimulatedGaugeEffect.Add(SimulatedGaugeField.Overheat, -1)]
+            GaugeEffects = [SimulatedGaugeEffect.Add(SimulatedGaugeField.Overheat, -1)],
+            ConsumedStatusStack = OverheatedStatus
         };
 
     private static SimulatedActionSpec Robot(uint id, byte level, long durationMs)

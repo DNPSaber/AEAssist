@@ -122,9 +122,14 @@ public static class BlueMageActionTable
             },
 
             // ── 蛮神能力技（oGCD）────────────────────────────────────────
-            Ability(Eruption, EruptionRecastMs, 300, AttackRange, potency: 300, group: 2),
+            Ability(Eruption, EruptionRecastMs, 300, AttackRange, potency: 300, group: 2) with
+            {
+                AoeRadiusYalms = EruptionRadius
+            },
             Ability(FeatherRain, EruptionRecastMs, 300, FeatherRainRange, potency: 220, group: 2) with
             {
+                AoeRadiusYalms = EruptionRadius,
+                AoeAppliesTargetStatuses = true,
                 AppliedStatuses = [new(FeatherRainDotStatus, FeatherRainDotDurationMs, Potency: 40f)]
             },
             Ability(ShockStrike, ShockStrikeRecastMs, 400, AttackRange, potency: 400, group: 6) with
@@ -235,7 +240,10 @@ public static class BlueMageActionTable
                 ConsumedStatuses = [WaxingNocturneStatus],
                 AppliedStatuses = [new(DiamondbackStatus, DiamondbackDurationMs, Side: SimulatedStatusSide.Self)]
             },
-            Spell(MightyGuard, 2000, 700, 0),
+            Spell(MightyGuard, 2000, 700, 0) with
+            {
+                AppliedStatuses = [new(MightyGuardStatus, int.MaxValue, Side: SimulatedStatusSide.Self)]
+            },
             Spell(FrogLegs, 1000, 200, 0),
             Spell(AethericMimicry, 1000, 300, AttackRange) with
             {
@@ -251,8 +259,14 @@ public static class BlueMageActionTable
             {
                 AppliedStatuses = [new(AddleStatus, AddleDurationMs, Side: SimulatedStatusSide.Target)]
             },
-            RoleAbility(LucidDreaming, LucidLevel, LucidRecastMs, 0, group: 45),
-            RoleAbility(Swiftcast, SwiftcastLevel, SwiftcastRecastMs, 0, group: 44),
+            RoleAbility(LucidDreaming, LucidLevel, LucidRecastMs, 0, group: 45) with
+            {
+                AppliedStatuses = [new(LucidStatus, LucidDurationMs, Side: SimulatedStatusSide.Self)]
+            },
+            RoleAbility(Swiftcast, SwiftcastLevel, SwiftcastRecastMs, 0, group: 44) with
+            {
+                AppliedStatuses = [new(SwiftcastStatus, SwiftcastDurationMs, Side: SimulatedStatusSide.Self)]
+            },
             RoleAbility(Surecast, SurecastLevel, SurecastRecastMs, 0, group: 49) with
             {
                 AppliedStatuses = [new(SurecastStatus, SurecastDurationMs, Side: SimulatedStatusSide.Self)]

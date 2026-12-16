@@ -5,87 +5,94 @@ using static AEAssist4.Jobs.BlackMage.BlackMageJobFacts;
 
 namespace AEAssist.ACR.BlackMageAI;
 
+/// <summary>单帧 4 人本小怪波次健康度缓存值。</summary>
+internal readonly record struct BlackMagePackState(
+    int AliveCombatEnemies,
+    int PackAvgHpPercent,
+    int TargetHpPercent,
+    bool HasHealthyPack,
+    bool PackDying);
+
 /// <summary>国服 7.58 黑魔法师跨帧运行态、共享前瞻查询与 GCD/oGCD 入口调度。</summary>
 internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
 {
-    private const long TransposeEffectGraceMs = 800;
-    private const long IceMpRestorePendingMs = 2_500;
+    internal const byte BuffSwiftcast = 1 << 0;
+    internal const byte BuffTriplecast = 1 << 1;
+    internal const byte BuffLeyLines = 1 << 2;
+    internal const byte BuffThunderhead = 1 << 3;
+    internal const byte BuffFirestarter = 1 << 4;
+
+    private readonly record struct AdviceEvalState(
+        BlackMagePolicy Policy,
+        ICallbackContext? Context,
+        ActionKind Kind);
+
+    private readonly record struct GcdEvalState(
+        BlackMagePolicy Policy,
+        ICallbackContext? Context,
+        EntitySnapshot? AimedAt,
+        int? CircleHits,
+        bool IgnoreWorldMaxCastTime);
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> EvaluateAdviceCandidate =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? matchedRuleId) =>
+            state.Kind == ActionKind.Gcd
+                ? state.Policy.PickGcd(
+                    frame,
+                    candidate,
+                    circleHits: null,
+                    GcdEvalMode.Execute,
+                    state.Context,
+                    ignoreWorldMaxCastTime: false,
+                    out matchedRuleId)
+                : state.Policy.PickOgcd(frame, candidate, circleHits: null, state.Context, out matchedRuleId);
+
+    private static readonly GcdForecastEvaluator<GcdEvalState> EvaluateGcdForecast =
+        static (ICombatFrame frame, GcdEvalMode mode, ulong _, in GcdEvalState state, out string? matchedRuleId) =>
+            state.Policy.EvaluateGcdCore(
+                frame,
+                state.AimedAt,
+                state.CircleHits,
+                mode,
+                state.Context,
+                state.IgnoreWorldMaxCastTime,
+                out matchedRuleId);
 
     private readonly AcrTimelineView _timeline = new();
-    private readonly MotionStateTracker _motion = new();
-    private bool _inCombat;
-    private long _combatStartSampledAtMs = long.MinValue;
-    private byte _lastUmbralHearts;
-    private uint? _lastCastActionId;
-    private long _lastCastRemainingMs = long.MaxValue;
-    private long _iceMpRestorePendingUntilMs = long.MinValue;
-    private long _transposePendingUntilMs = long.MinValue;
+    private readonly BlackMageTracker _tracker = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private FrameSliceMemo<StatusSnapshot, byte> _playerBuffMemo;
+    private FrameSliceMemo<StatusSnapshot, long> _dotMemo;
+    private FrameSliceMemo<EntitySnapshot, int> _circleHitsMemo;
+    private GcdForecastMemo _gcdForecastMemo;
 
     /// <summary>重置跨帧运行态与单帧缓存。</summary>
     public void Reset()
     {
         _timeline.Reset();
-        _motion.Reset();
-        _inCombat = false;
-        _combatStartSampledAtMs = long.MinValue;
-        _lastUmbralHearts = 0;
-        _lastCastActionId = null;
-        _lastCastRemainingMs = long.MaxValue;
-        _iceMpRestorePendingUntilMs = long.MinValue;
-        _transposePendingUntilMs = long.MinValue;
+        _tracker.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
+        _playerBuffMemo.Reset();
+        _dotMemo.Reset();
+        _circleHitsMemo.Reset();
+        _gcdForecastMemo.Reset();
     }
 
     /// <summary>在每帧更新时观测战斗状态、咏唱回蓝事件、移动防抖与时间轴。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        var inCombat = frame.Encounter.InCombat == true;
-        if (inCombat && !_inCombat)
-            _combatStartSampledAtMs = frame.Header.SampledAtMs;
-        else if (!inCombat)
-            _combatStartSampledAtMs = long.MinValue;
-        _inCombat = inCombat;
-
-        var gauge = frame.JobGauge?.BlackMage;
-        var nowMs = frame.Header.SampledAtMs;
-        var mp = frame.Player.CurrentMp;
-        var ui = gauge?.UmbralIceStacks ?? 0;
-        var uh = gauge?.UmbralHearts ?? 0;
-        if (gauge is not { InUmbralIce: true })
-            _transposePendingUntilMs = long.MinValue;
-
-        if (gauge is not { InUmbralIce: true } || ui < ElementStackCap || mp >= 9_000)
-        {
-            _iceMpRestorePendingUntilMs = long.MinValue;
-        }
-        else if ((uh >= UmbralHeartCap && _lastUmbralHearts < UmbralHeartCap)
-            || (_lastCastActionId is { } prevCast
-                && (prevCast == BlizzardIV.CanonicalId || prevCast == Freeze.CanonicalId)
-                && frame.Player.IsCasting != true
-                && _lastCastRemainingMs <= 500)
-            || (frame.Player.IsCasting != true && HasIceMpRestoreEvent(frame)))
-        {
-            _iceMpRestorePendingUntilMs = nowMs + IceMpRestorePendingMs;
-        }
-
-        _lastUmbralHearts = uh;
-        _lastCastActionId = frame.Player.IsCasting == true ? frame.Player.CastActionId : null;
-        _lastCastRemainingMs = frame.Player.IsCasting == true
-            ? frame.Player.CastRemainingMs ?? long.MaxValue
-            : long.MaxValue;
-
-        _motion.Observe(frame, TryAttackTarget(frame, null, out _, out _));
+        _tracker.Observe(frame, TryAttackTarget(frame, null, out _, out _));
     }
 
     /// <summary>评估脱战拉怪前的星灵移位/灵极魂维持决策。</summary>
     public ResolverResult Pull(ICombatFrame frame, ICallbackContext? context = null)
     {
+        _timeline.Refresh(timelineSource);
         var result = PickPull(frame, context);
-        TrackTransposePending(frame, in result);
+        _tracker.TrackTransposePending(frame, in result);
         return result;
     }
 
@@ -96,10 +103,25 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 GCD 动作并输出命中的稳定规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        var result = TrySuggested(frame, ActionKind.Gcd, context, out var suggested, out matchedRuleId)
+        _timeline.Refresh(timelineSource);
+        var adviceState = new AdviceEvalState(this, context, ActionKind.Gcd);
+        var result = AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in adviceState,
+                EvaluateAdviceCandidate,
+                out var suggested,
+                out matchedRuleId)
             ? suggested
-            : PickGcd(frame, aimedAt: null, circleHits: null, forecast: false, context: context, ignoreWorldMaxCastTime: false, out matchedRuleId);
-        TrackTransposePending(frame, in result);
+            : PickGcd(
+                frame,
+                aimedAt: null,
+                circleHits: null,
+                GcdEvalMode.Execute,
+                context,
+                ignoreWorldMaxCastTime: false,
+                out matchedRuleId);
+        _tracker.TrackTransposePending(frame, in result);
         return result;
     }
 
@@ -110,10 +132,18 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 oGCD 动作并输出命中的稳定规则标识。</summary>
     public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        var result = TrySuggested(frame, ActionKind.Ogcd, context, out var suggested, out matchedRuleId)
+        _timeline.Refresh(timelineSource);
+        var adviceState = new AdviceEvalState(this, context, ActionKind.Ogcd);
+        var result = AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in adviceState,
+                EvaluateAdviceCandidate,
+                out var suggested,
+                out matchedRuleId)
             ? suggested
-            : PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out matchedRuleId);
-        TrackTransposePending(frame, in result);
+            : PickOgcd(frame, aimedAt: null, circleHits: null, context, out matchedRuleId);
+        _tracker.TrackTransposePending(frame, in result);
         return result;
     }
 
@@ -124,14 +154,10 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>在不可正常织入但允许空闲能力技时评估脱战/移动空闲 oGCD 动作并输出规则标识。</summary>
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        var result = PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out matchedRuleId);
-        if (result.Outcome != ResolverOutcome.Execute || !result.Intent.AllowIdleOgcd)
-        {
-            matchedRuleId = null;
-            return ResolverResult.NoDecision;
-        }
-
-        TrackTransposePending(frame, in result);
+        _timeline.Refresh(timelineSource);
+        var rawResult = PickOgcd(frame, aimedAt: null, circleHits: null, context, out var rawRuleId);
+        var result = AcrResolverRouter.FilterIdleOgcd(in rawResult, rawRuleId, out matchedRuleId);
+        _tracker.TrackTransposePending(frame, in result);
         return result;
     }
 
@@ -142,35 +168,86 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         int? circleHits = null,
         bool forecast = false,
         ICallbackContext? context = null,
-        bool ignoreWorldMaxCastTime = false) =>
-        PickGcd(frame, aimedAt, circleHits, forecast, context, ignoreWorldMaxCastTime, out _);
+        bool ignoreWorldMaxCastTime = false)
+    {
+        var mode = !forecast
+            ? GcdEvalMode.Execute
+            : (ignoreWorldMaxCastTime ? GcdEvalMode.ForecastUnconstrained : GcdEvalMode.ForecastConstrained);
+        return mode == GcdEvalMode.Execute
+            ? PickGcd(frame, aimedAt, circleHits, mode, context, ignoreWorldMaxCastTime, out _)
+            : ForecastGcd(frame, aimedAt, circleHits, mode, context, ignoreWorldMaxCastTime, out _);
+    }
 
     internal ResolverResult PickGcd(
         ICombatFrame frame,
         EntitySnapshot? aimedAt,
         int? circleHits,
-        bool forecast,
+        GcdEvalMode evalMode,
+        ICallbackContext? context,
+        bool ignoreWorldMaxCastTime,
+        out string? matchedRuleId) =>
+        evalMode == GcdEvalMode.Execute
+            ? EvaluateGcdCore(frame, aimedAt, circleHits, evalMode, context, ignoreWorldMaxCastTime, out matchedRuleId)
+            : ForecastGcd(frame, aimedAt, circleHits, evalMode, context, ignoreWorldMaxCastTime, out matchedRuleId);
+
+    /// <summary>经 <see cref="GcdForecastMemo"/> 读取或求值指定前瞻模态的 GCD 决策（零堆分配）。</summary>
+    internal ResolverResult ForecastGcd(
+        ICombatFrame frame,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        GcdEvalMode evalMode,
         ICallbackContext? context,
         bool ignoreWorldMaxCastTime,
         out string? matchedRuleId)
     {
-        if ((!forecast && !frame.ExecutionWindow.CanSubmitGcd) || !TryState(frame, out var level, out var gauge))
+        var targetKey = aimedAt?.ObjectId ?? frame.CurrentTarget.ObjectId ?? 0UL;
+        var ignoreCastFlag = ignoreWorldMaxCastTime ? 1UL : 0UL;
+        var saveBurstFlag = ReadBoolSetting(context, BlackMageSettings.DungeonSaveBurst) ? 1UL : 0UL;
+        var circleFlags = circleHits is { } hits
+            ? (1UL << 2) | ((ulong)(uint)hits << 3)
+            : 0UL;
+        var extraFlags = ignoreCastFlag | (saveBurstFlag << 1) | circleFlags;
+        var evalState = new GcdEvalState(this, context, aimedAt, circleHits, ignoreWorldMaxCastTime);
+        return _gcdForecastMemo.GetOrEvaluate(
+            frame,
+            targetKey,
+            evalMode,
+            extraFlags,
+            in evalState,
+            EvaluateGcdForecast,
+            out matchedRuleId);
+    }
+
+    private ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        GcdEvalMode evalMode,
+        ICallbackContext? context,
+        bool ignoreWorldMaxCastTime,
+        out string? matchedRuleId)
+    {
+        if ((evalMode == GcdEvalMode.Execute && !frame.ExecutionWindow.CanSubmitGcd)
+            || !TryState(frame, out var level, out var gauge))
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
+        var snapshot = _tracker.CaptureSnapshot(frame);
         var ctx = new BlackMageContext(
             frame,
             context,
             this,
+            _timeline,
             level,
             in gauge,
-            forecast,
+            evalMode,
             ignoreWorldMaxCastTime,
             isOgcd: false,
             aimedAt,
-            circleHits);
+            circleHits,
+            in snapshot);
         return BlackMageGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -195,58 +272,21 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
+        var snapshot = _tracker.CaptureSnapshot(frame);
         var ctx = new BlackMageContext(
             frame,
             context,
             this,
+            _timeline,
             level,
             in gauge,
-            forecast: false,
+            GcdEvalMode.Execute,
             ignoreWorldMaxCastTime: false,
             isOgcd: true,
             aimedAt,
-            circleHits);
+            circleHits,
+            in snapshot);
         return BlackMageOgcdRules.Evaluate(in ctx, out matchedRuleId);
-    }
-
-    private void TrackTransposePending(ICombatFrame frame, in ResolverResult result)
-    {
-        if (result.Outcome == ResolverOutcome.Execute
-            && result.Intent.ActionKey == Transpose.Key
-            && frame.JobGauge?.BlackMage is { UmbralIceStacks: > 0 })
-        {
-            _transposePendingUntilMs = frame.Header.SampledAtMs + TransposeEffectGraceMs;
-        }
-    }
-
-    private bool TrySuggested(
-        ICombatFrame frame,
-        ActionKind kind,
-        ICallbackContext? context,
-        out ResolverResult result,
-        out string? matchedRuleId)
-    {
-        result = ResolverResult.NoDecision;
-        matchedRuleId = null;
-        var advice = frame.AoeTargeting;
-        if (frame.AoeDisabled || !advice.IsValid
-            || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
-            || FrameQuery.Action(frame, advice.ActionKey) is not { TargetCompatibility: ActionTargetCompatibility.Hostile }
-            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate)
-            || !BlackMageTargeting.CanAim(frame, candidate, advice.ActionKey))
-            return false;
-
-        var decision = kind == ActionKind.Gcd
-            ? PickGcd(frame, candidate, circleHits: null, forecast: false, context: context, ignoreWorldMaxCastTime: false, out matchedRuleId)
-            : PickOgcd(frame, candidate, circleHits: null, context: context, out matchedRuleId);
-        if (decision.Outcome != ResolverOutcome.Execute || decision.Intent.ActionKey != advice.ActionKey)
-        {
-            matchedRuleId = null;
-            return false;
-        }
-
-        result = ResolverResult.Execute(decision.Intent with { Target = ActionTarget.ForObjectId(advice.ObjectId) });
-        return true;
     }
 
     private static ResolverResult PickPull(ICombatFrame frame, ICallbackContext? context)
@@ -288,77 +328,106 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         return _timeline;
     }
 
+    internal byte GetPlayerBuffMask(ICombatFrame frame)
+    {
+        var playerId = frame.Player.ObjectId;
+        if (_playerBuffMemo.TryGet(frame.Header, frame.Statuses, playerId, out var cached))
+            return cached;
+
+        byte mask = 0;
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var status = ref statuses[i];
+            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId)
+                continue;
+
+            switch (status.StatusId)
+            {
+                case SwiftcastStatus:
+                    mask |= BuffSwiftcast;
+                    break;
+                case TriplecastStatus:
+                    mask |= BuffTriplecast;
+                    break;
+                case LeyLinesStatus:
+                    mask |= BuffLeyLines;
+                    break;
+                case ThunderheadStatus:
+                    mask |= BuffThunderhead;
+                    break;
+                case FirestarterStatus:
+                    mask |= BuffFirestarter;
+                    break;
+            }
+        }
+
+        return _playerBuffMemo.Store(frame.Header, frame.Statuses, mask, playerId);
+    }
+
+    internal long GetDotRemainingMs(ICombatFrame frame, ulong targetId)
+    {
+        var playerId = frame.Player.ObjectId;
+        if (_dotMemo.TryGet(frame.Header, frame.Statuses, targetId, playerId, out var cached))
+            return cached;
+
+        long best = 0;
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var status = ref statuses[i];
+            if (status.TargetObjectId != targetId || status.SourceObjectId != playerId)
+                continue;
+
+            if (status.StatusId is HighThunderStatus or ThunderIIIStatus or ThunderStatus
+                or HighThunderIIStatus or ThunderIVStatus or ThunderIIStatus
+                && status.RemainingMs is { } left
+                && left > best)
+            {
+                best = left;
+            }
+        }
+
+        return _dotMemo.Store(frame.Header, frame.Statuses, best, targetId, playerId);
+    }
+
+    internal int GetCircleHits(ICombatFrame frame, in EntitySnapshot target, int? circleHitsInput)
+    {
+        if (frame.AoeDisabled)
+            return 1;
+        if (circleHitsInput is { } explicitHits)
+            return explicitHits;
+
+        var targetId = target.ObjectId;
+        if (_circleHitsMemo.TryGet(frame.Header, frame.Entities, targetId, out var cached))
+            return cached;
+
+        var hits = TargetQuery.CountHostileInCircle(frame.Entities.Span, target.PositionYalms, SplashRadius);
+        return _circleHitsMemo.Store(frame.Header, frame.Entities, hits, targetId);
+    }
+
     internal long GetRaidBuffRemainingMs(ICombatFrame frame, ulong targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
 
-    internal long TargetLostDurationMs(ICombatFrame frame) => _motion.TargetLostDurationMs(frame);
-
-    internal bool IsSettled(ICombatFrame frame, long durationMs) => _motion.IsSettled(frame, durationMs);
-
-    internal bool IsIceMpPending(ICombatFrame frame, in BlackMageGauge gauge) =>
-        gauge.UmbralIceStacks >= ElementStackCap
-        && frame.Header.SampledAtMs <= _iceMpRestorePendingUntilMs;
-
-    internal bool IsTransposeEffectPending(ICombatFrame frame, byte level, in BlackMageGauge gauge, bool iceMpPending)
-    {
-        if (!gauge.InUmbralIce)
-            return false;
-        if (frame.Header.SampledAtMs <= _transposePendingUntilMs)
-            return true;
-        return (gauge.UmbralIceStacks >= ElementStackCap || (level < BlizzardIIILevel && frame.Player.CurrentMp >= 9_000))
-            && (frame.Player.CurrentMp >= 9_000 || iceMpPending)
-            && FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
-            && tr.CooldownDurationMs - tr.CooldownRemainingMs <= TransposeEffectGraceMs;
-    }
-
-    internal void ComputeDungeonPackMetrics(
+    internal BlackMagePackState GetDungeonPackState(
         ICombatFrame frame,
         in EntitySnapshot target,
         bool isDungeonTrash,
-        bool saveBurst,
-        out int aliveCombatEnemies,
-        out int packAvgHpPercent,
-        out int targetHpPercent,
-        out bool hasHealthyPack,
-        out bool packDying)
+        bool saveBurst)
     {
         if (isDungeonTrash && saveBurst)
         {
-            var metrics = MeasurePack(frame, in target);
-            aliveCombatEnemies = metrics.AliveCombatEnemies;
-            packAvgHpPercent = (int)metrics.PackAvgHpPercent;
-            targetHpPercent = (int)metrics.TargetHpPercent;
-            hasHealthyPack = (aliveCombatEnemies >= 3 && packAvgHpPercent >= 35)
+            var metrics = FrameMemo.GetDungeonPack(ref _packMemo, frame, in target);
+            var aliveCombatEnemies = metrics.AliveCombatEnemies;
+            var packAvgHpPercent = (int)metrics.PackAvgHpPercent;
+            var targetHpPercent = (int)metrics.TargetHpPercent;
+            var hasHealthyPack = (aliveCombatEnemies >= 3 && packAvgHpPercent >= 35)
                 || (aliveCombatEnemies >= 2 && packAvgHpPercent >= 55)
                 || (aliveCombatEnemies == 1 && targetHpPercent >= 65);
-            packDying = !hasHealthyPack;
-            return;
+            return new(aliveCombatEnemies, packAvgHpPercent, targetHpPercent, hasHealthyPack, !hasHealthyPack);
         }
 
-        targetHpPercent = FrameQuery.HpPercent(target) ?? 100;
-        aliveCombatEnemies = 1;
-        packAvgHpPercent = 100;
-        hasHealthyPack = true;
-        packDying = false;
-    }
-
-    private DungeonPackMetrics MeasurePack(ICombatFrame frame, in EntitySnapshot target)
-    {
-        if (!DungeonTrashQuery.IsDungeonTrash(frame, in target))
-            return new(false, 0, 100f, 100f);
-
-        return FrameMemo.GetDungeonPack(ref _packMemo, frame, in target);
-    }
-
-    internal long TimelineNowMs(ICombatFrame frame)
-    {
-        if (frame.Encounter.InCombat != true)
-            return 0;
-        if (frame.Encounter.CombatElapsedMs is { } elapsed)
-            return Math.Max(0, elapsed);
-        return _combatStartSampledAtMs != long.MinValue
-            ? Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs)
-            : 0;
+        return new(1, 100, FrameQuery.HpPercent(target) ?? 100, true, false);
     }
 
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
@@ -413,9 +482,6 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         return TargetQuery.CanReach(frame, Blizzard.Key, target, AttackRange);
     }
 
-    internal static int CircleHits(ICombatFrame frame, in EntitySnapshot target, int? circleHits) =>
-        frame.AoeDisabled ? 1 : circleHits ?? TargetQuery.CountHostileInCircle(frame.Entities.Span, target.PositionYalms, SplashRadius);
-
     internal static ActionCatalogEntry? ThunderFor(byte level, int hits)
     {
         if (hits >= 3 && level >= ThunderIILevel)
@@ -436,43 +502,5 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         if (level >= XenoglossyLevel)
             return Xenoglossy;
         return level >= FoulLevel ? Foul : null;
-    }
-
-    internal static long ThunderDotRemainingMs(ICombatFrame frame, ulong targetId)
-    {
-        long best = 0;
-        Check(frame, targetId, HighThunderStatus, ref best);
-        Check(frame, targetId, ThunderIIIStatus, ref best);
-        Check(frame, targetId, ThunderStatus, ref best);
-        Check(frame, targetId, HighThunderIIStatus, ref best);
-        Check(frame, targetId, ThunderIVStatus, ref best);
-        Check(frame, targetId, ThunderIIStatus, ref best);
-        return best;
-
-        static void Check(ICombatFrame f, ulong tid, uint statusId, ref long currentMax)
-        {
-            if (FrameQuery.OwnedStatusRemaining(f, tid, statusId) is { } left && left > currentMax)
-                currentMax = left;
-        }
-    }
-
-    internal static bool HasStatus(ICombatFrame frame, uint status) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, status) is { SourceObjectId: var source }
-        && source == frame.Player.ObjectId;
-
-    private static bool HasIceMpRestoreEvent(ICombatFrame frame)
-    {
-        var events = frame.Events.Events.Span;
-        var playerId = frame.Player.ObjectId;
-        for (var i = 0; i < events.Length; i++)
-        {
-            ref readonly var e = ref events[i];
-            if (e.Kind == CombatEventKind.ActionEffect
-                && e.ErrorCode == ErrorCode.None
-                && e.ActorObjectId == playerId
-                && (e.ActionId == BlizzardIV.CanonicalId || e.ActionId == Freeze.CanonicalId))
-                return true;
-        }
-        return false;
     }
 }

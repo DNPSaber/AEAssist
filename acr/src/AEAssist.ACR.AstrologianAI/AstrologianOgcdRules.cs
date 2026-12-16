@@ -6,15 +6,18 @@ namespace AEAssist.ACR.AstrologianAI;
 /// <summary>占星术士 oGCD 顶层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class AstrologianOgcdRules
 {
-    public static readonly PriorityRule<AstrologianContext>[] Rules =
+    private const string DamageFallbackRuleId = "ast.ogcd.damage";
+
+    /// <summary>分层路由求值的静态 oGCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<AstrologianContext>[] Phases =
     [
-        new("ast.ogcd.channel-hold", ChannelHold),
-        new("ast.ogcd.heal", HealOgcd),
-        new("ast.ogcd.damage", DamageOgcd),
+        PriorityPhase<AstrologianContext>.Rule("ast.ogcd.channel-hold", ChannelHold),
+        PriorityPhase<AstrologianContext>.Rule("ast.ogcd.heal", HealOgcd),
+        PriorityPhase<AstrologianContext>.SubChain(guard: null, DamageOgcd, DamageFallbackRuleId),
     ];
 
     public static ResolverResult Evaluate(in AstrologianContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate<AstrologianContext>(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<AstrologianContext>(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult ChannelHold(in AstrologianContext ctx) =>
         ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus)
@@ -24,22 +27,14 @@ internal static class AstrologianOgcdRules
         AstrologianHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Heal, ctx.Star, ctx.Timeline, ctx.TimelineNowMs, ctx.HoldDungeonBurst)
         ?? ResolverResult.NoDecision;
 
-    private static ResolverResult DamageOgcd(in AstrologianContext ctx)
-    {
-        var result = AstrologianDamage.Ogcd(
+    private static ResolverResult DamageOgcd(in AstrologianContext ctx, out string? subRuleId) =>
+        AstrologianDamage.Ogcd(
             ctx.Frame,
             ctx.Star,
             ctx.Level,
             ctx.Timeline,
             ctx.TimelineNowMs,
             ctx.SaveDungeonBurst,
-            out var subRuleId);
-        if (result.Outcome != ResolverOutcome.NoDecision)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return result;
-        }
-
-        return ResolverResult.NoDecision;
-    }
+            ctx.Potion,
+            out subRuleId);
 }

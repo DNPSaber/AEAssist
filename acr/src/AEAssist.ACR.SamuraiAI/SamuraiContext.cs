@@ -1,227 +1,154 @@
+using System.Numerics;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using static AEAssist.ACR.SamuraiAI.SamuraiPolicy;
+using static AEAssist4.Jobs.Samurai.SamuraiActions;
 using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
 
 namespace AEAssist.ACR.SamuraiAI;
 
-/// <summary>武士单帧 GCD 求值上下文（栈上只读引用结构体，热路径零堆分配）。</summary>
-internal readonly ref struct SamuraiGcdContext
+/// <summary>
+/// 武士单帧栈上求值上下文（<c>readonly ref struct</c>）：仅承载轻量帧核与量谱，
+/// 距离、AoE 命中、时间轴、小怪健康度与团辅窗口均按需通过 <c>readonly</c> 属性零堆分配计算。
+/// </summary>
+internal readonly ref struct SamuraiContext
 {
-    public SamuraiGcdContext(
-        AcrTimelineView timeline,
+    private readonly EntitySnapshot _target;
+
+    /// <summary>构造轻量武士单帧求值上下文。</summary>
+    public SamuraiContext(
         ICombatFrame frame,
-        ICallbackContext? context,
-        byte level,
-        EntitySnapshot? target,
-        ActionTarget hostile,
-        float? distance,
-        bool withinMelee,
-        bool meleeReach,
-        bool moving,
-        int circleHits,
-        int gokenHits,
-        bool useAoeRotation,
-        bool useAoeIaijutsu,
-        bool packDying,
-        bool skipTrashHiganbana,
-        long gcdMs,
-        long timelineNowMs,
-        long fightRemainingMs,
-        long downtimeInMs,
-        bool dumpBeforeFightEnd,
-        bool downtimeSoon,
-        SamuraiSen sen,
-        int senCount,
-        SamuraiKaeshi kaeshi,
-        bool hasMeikyo,
-        bool hasTendo,
-        bool hasFugetsu,
-        bool hasFuka,
-        bool inOwnBurst,
-        PartyBurstWindow raid,
-        bool expectedSoon,
-        bool needsHiganbana,
-        bool forecast)
-    {
-        Timeline = timeline;
-        Frame = frame;
-        Context = context;
-        Level = level;
-        Target = target;
-        Hostile = hostile;
-        Distance = distance;
-        WithinMelee = withinMelee;
-        MeleeReach = meleeReach;
-        Moving = moving;
-        CircleHits = circleHits;
-        GokenHits = gokenHits;
-        UseAoeRotation = useAoeRotation;
-        UseAoeIaijutsu = useAoeIaijutsu;
-        PackDying = packDying;
-        SkipTrashHiganbana = skipTrashHiganbana;
-        GcdMs = gcdMs;
-        TimelineNowMs = timelineNowMs;
-        FightRemainingMs = fightRemainingMs;
-        DowntimeInMs = downtimeInMs;
-        DumpBeforeFightEnd = dumpBeforeFightEnd;
-        DowntimeSoon = downtimeSoon;
-        Sen = sen;
-        SenCount = senCount;
-        Kaeshi = kaeshi;
-        HasMeikyo = hasMeikyo;
-        HasTendo = hasTendo;
-        HasFugetsu = hasFugetsu;
-        HasFuka = hasFuka;
-        InOwnBurst = inOwnBurst;
-        Raid = raid;
-        ExpectedSoon = expectedSoon;
-        NeedsHiganbana = needsHiganbana;
-        Forecast = forecast;
-    }
-
-    public readonly AcrTimelineView Timeline;
-    public readonly ICombatFrame Frame;
-    public readonly ICallbackContext? Context;
-    public readonly byte Level;
-    public readonly EntitySnapshot? Target;
-    public readonly ActionTarget Hostile;
-    public readonly float? Distance;
-    public readonly bool WithinMelee;
-    public readonly bool MeleeReach;
-    public readonly bool Moving;
-    public readonly int CircleHits;
-    public readonly int GokenHits;
-    public readonly bool UseAoeRotation;
-    public readonly bool UseAoeIaijutsu;
-    public readonly bool PackDying;
-    public readonly bool SkipTrashHiganbana;
-    public readonly long GcdMs;
-    public readonly long TimelineNowMs;
-    public readonly long FightRemainingMs;
-    public readonly long DowntimeInMs;
-    public readonly bool DumpBeforeFightEnd;
-    public readonly bool DowntimeSoon;
-    public readonly SamuraiSen Sen;
-    public readonly int SenCount;
-    public readonly SamuraiKaeshi Kaeshi;
-    public readonly bool HasMeikyo;
-    public readonly bool HasTendo;
-    public readonly bool HasFugetsu;
-    public readonly bool HasFuka;
-    public readonly bool InOwnBurst;
-    public readonly PartyBurstWindow Raid;
-    public readonly bool ExpectedSoon;
-    public readonly bool NeedsHiganbana;
-    public readonly bool Forecast;
-}
-
-/// <summary>武士单帧 oGCD 求值上下文（栈上只读引用结构体，热路径零堆分配）。</summary>
-internal readonly ref struct SamuraiOgcdContext
-{
-    public SamuraiOgcdContext(
+        ICallbackContext? callbackContext,
         SamuraiPolicy policy,
         AcrTimelineView timeline,
-        ICombatFrame frame,
-        IResolverContext? context,
         byte level,
-        bool hasTargetOrUptime,
-        EntitySnapshot? target,
-        ActionTarget hostile,
-        float? distance,
-        bool withinMelee,
-        bool melee,
-        bool hasUptime,
-        int circleHits,
-        int gokenHits,
-        long gcdMs,
-        long timelineNowMs,
-        long fightRemainingMs,
-        long downtimeInMs,
-        bool dumpBeforeFightEnd,
-        bool downtimeSoon,
-        byte kenki,
-        byte meditation,
-        SamuraiSen sen,
-        int senCount,
-        bool hasMeikyo,
-        bool hasTendo,
-        bool hasFugetsu,
-        bool hasZanshinReady,
-        bool inOwnBurst,
-        PartyBurstWindow raid,
-        bool expectedSoon,
-        bool saveTrashBurst,
-        bool packDying,
-        bool skipTrashHiganbana)
+        SamuraiGauge gauge,
+        bool hasTarget,
+        EntitySnapshot target,
+        GcdEvalMode evalMode,
+        bool isOgcd)
     {
+        Frame = frame;
+        CallbackContext = callbackContext;
         Policy = policy;
         Timeline = timeline;
-        Frame = frame;
-        Context = context;
         Level = level;
-        HasTargetOrUptime = hasTargetOrUptime;
-        Target = target;
-        Hostile = hostile;
-        Distance = distance;
-        WithinMelee = withinMelee;
-        Melee = melee;
-        HasUptime = hasUptime;
-        CircleHits = circleHits;
-        GokenHits = gokenHits;
-        GcdMs = gcdMs;
-        TimelineNowMs = timelineNowMs;
-        FightRemainingMs = fightRemainingMs;
-        DowntimeInMs = downtimeInMs;
-        DumpBeforeFightEnd = dumpBeforeFightEnd;
-        DowntimeSoon = downtimeSoon;
-        Kenki = kenki;
-        Meditation = meditation;
-        Sen = sen;
-        SenCount = senCount;
-        HasMeikyo = hasMeikyo;
-        HasTendo = hasTendo;
-        HasFugetsu = hasFugetsu;
-        HasZanshinReady = hasZanshinReady;
-        InOwnBurst = inOwnBurst;
-        Raid = raid;
-        ExpectedSoon = expectedSoon;
-        SaveTrashBurst = saveTrashBurst;
-        PackDying = packDying;
-        SkipTrashHiganbana = skipTrashHiganbana;
+        Gauge = gauge;
+        HasTarget = hasTarget;
+        _target = target;
+        EvalMode = evalMode;
+        IsOgcd = isOgcd;
     }
 
-    public readonly SamuraiPolicy Policy;
-    public readonly AcrTimelineView Timeline;
-    public readonly ICombatFrame Frame;
-    public readonly IResolverContext? Context;
-    public readonly byte Level;
-    public readonly bool HasTargetOrUptime;
-    public readonly EntitySnapshot? Target;
-    public readonly ActionTarget Hostile;
-    public readonly float? Distance;
-    public readonly bool WithinMelee;
-    public readonly bool Melee;
-    public readonly bool HasUptime;
-    public readonly int CircleHits;
-    public readonly int GokenHits;
-    public readonly long GcdMs;
-    public readonly long TimelineNowMs;
-    public readonly long FightRemainingMs;
-    public readonly long DowntimeInMs;
-    public readonly bool DumpBeforeFightEnd;
-    public readonly bool DowntimeSoon;
-    public readonly byte Kenki;
-    public readonly byte Meditation;
-    public readonly SamuraiSen Sen;
-    public readonly int SenCount;
-    public readonly bool HasMeikyo;
-    public readonly bool HasTendo;
-    public readonly bool HasFugetsu;
-    public readonly bool HasZanshinReady;
-    public readonly bool InOwnBurst;
-    public readonly PartyBurstWindow Raid;
-    public readonly bool ExpectedSoon;
-    public readonly bool SaveTrashBurst;
-    public readonly bool PackDying;
-    public readonly bool SkipTrashHiganbana;
+    public ICombatFrame Frame { get; }
+    public ICallbackContext? CallbackContext { get; }
+    public SamuraiPolicy Policy { get; }
+    public AcrTimelineView Timeline { get; }
+    public byte Level { get; }
+    public SamuraiGauge Gauge { get; }
+    public bool HasTarget { get; }
+    public GcdEvalMode EvalMode { get; }
+    public bool IsOgcd { get; }
+
+    public EntitySnapshot? Target => HasTarget ? _target : null;
+    public bool Forecast => EvalMode != GcdEvalMode.Execute;
+    public bool InCombat => Frame.Encounter.InCombat == true;
+    public bool Moving => EvalMode != GcdEvalMode.ForecastUnconstrained && FrameQuery.CannotHardcast(Frame);
+    public ActionTarget Hostile => HasTarget ? ActionTarget.ForObjectId(_target.ObjectId) : default;
+    public float? Distance => HasTarget ? FrameQuery.HitboxDistanceYalms(Frame.Player, _target) : null;
+    public bool WithinMelee => Distance is <= MeleeRange;
+    public bool MeleeReach => HasTarget && CanReach(Frame, Hakaze, _target, WithinMelee);
+    public bool NativeMeleeBlocked => HasTarget && WithinMelee && Frame.IsActionTargetReachable(Hakaze.Key, _target.ObjectId) == false;
+
+    public (int CircleHits, int GokenHits) NearbyHits => Policy.NearbyTargets(Frame);
+    public int CircleHits => NearbyHits.CircleHits;
+    public int GokenHits => NearbyHits.GokenHits;
+    public bool HasUptime => MeleeReach || (!Frame.AoeDisabled && CircleHits > 0);
+    public bool HasTargetOrUptime => HasTarget || HasUptime;
+    public bool HasCombatTargetOrAoe => HasTarget || CircleHits > 0 || GokenHits > 0;
+
+    public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2_500;
+    public long TimelineNowMs => Frame.Encounter.InCombat == true && Frame.Encounter.CombatElapsedMs is { } elapsed
+        ? Math.Max(0L, elapsed)
+        : 0L;
+    public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+    public long DowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+    public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
+    public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
+
+    public byte Kenki => Gauge.Kenki;
+    public byte Meditation => Gauge.MeditationStacks;
+    public SamuraiSen Sen => Gauge.Sen;
+    public int SenCount => BitOperations.PopCount((uint)Gauge.Sen);
+    public SamuraiKaeshi Kaeshi => Gauge.Kaeshi;
+
+    public bool HasMeikyo => HasStatus(Frame, MeikyoShisuiStatus);
+    public bool HasTendo => Level >= TendoLevel && HasStatus(Frame, TendoStatus);
+    public bool HasFugetsu => Level < JinpuLevel || HasStatus(Frame, FugetsuStatus);
+    public bool HasFuka => Level < ShifuLevel || HasStatus(Frame, FukaStatus);
+    public bool HasZanshinReady => Level >= ZanshinLevel && HasStatus(Frame, ZanshinReadyStatus);
+
+    public bool InOwnBurst => HasTendo
+        || HasStatus(Frame, OgiNamikiriReadyStatus)
+        || HasZanshinReady
+        || FrameQuery.RecentlyUsedAction(Frame, Ikishoten.Key, 20_000);
+
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.DungeonSaveBurst, true);
+
+    public DungeonPackMetrics TrashPack
+    {
+        get
+        {
+            if (!HasTarget)
+                return default;
+
+            var target = _target;
+            return Policy.MeasureTrash(Frame, in target);
+        }
+    }
+
+    public bool SaveTrashBurst => HasTarget && TrashPack.IsDungeonTrash && SaveBurst;
+    public bool PackDying => SaveTrashBurst && TrashPack.IsDyingPack();
+    public bool SkipTrashHiganbana => SaveTrashBurst && TrashPack.IsDyingPack(maxSingleHp: 40f, maxPackAvgHp: 45f);
+
+    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, TimelineNowMs, InOwnBurst);
+    public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+
+    public bool UseAoeRotation => !Frame.AoeDisabled
+        && (CircleHits >= 3 || (!NativeMeleeBlocked && !MeleeReach && CircleHits > 0 && (Level >= FukoLevel || (HasMeikyo && Level >= MangetsuLevel))));
+
+    // 40–49 级还没有雪风，月花两闪已是上限。保留两闪会卡住下次彼岸花。
+    public bool UseAoeIaijutsu => !Frame.AoeDisabled
+        && (GokenHits >= 3
+            || (Level is >= TenkaGokenLevel and < YukikazeLevel && GokenHits > 0)
+            || (!NativeMeleeBlocked && !MeleeReach && GokenHits > 0 && (Sen & SamuraiSen.Setsu) == 0 && !HasMeikyo));
+
+    public bool NeedsHiganbana => !SkipTrashHiganbana
+        && HasTarget
+        && SamuraiPolicy.NeedsHiganbana(
+            Frame,
+            _target,
+            Level,
+            Timeline,
+            TimelineNowMs,
+            FightRemainingMs,
+            DowntimeInMs,
+            GcdMs,
+            Raid.RemainingMs,
+            !Frame.AoeDisabled && GokenHits >= 3);
+
+    public bool AllowCountdownZeroPull =>
+        SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.CountdownPull, false)
+        && HasTarget
+        && (_target.IsBoss == true || _target.IsDummy == true)
+        && Frame.Encounter.CountdownRemainingMs is >= 0 and <= EnpiPullLeadMs;
+
+    public bool BypassedOutOfCombatForPull =>
+        Frame.Encounter.InCombat != true
+        && !Frame.IsProactiveAttack
+        && !FrameQuery.IsCurrentTargetInCombat(Frame);
+
+    public bool IsPrePullBlocked =>
+        EvalMode == GcdEvalMode.Execute
+        && (Frame.ExecutionWindow.PrePullOpenMs is > 0 || (BypassedOutOfCombatForPull && !AllowCountdownZeroPull));
 }

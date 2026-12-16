@@ -6,11 +6,11 @@ using static AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts;
 
 namespace AEAssist.ACR.GunbreakerAI;
 
-/// <summary>绝枪战士 7.58 纯优先级循环：构建单帧上下文并调度 GCD/oGCD 优先级链（单帧缓存怪群与近战目标统计）。</summary>
+/// <summary>绝枪战士 7.58 纯优先级循环：构建轻量单帧上下文并调度分层优先级链（单帧缓存怪群、团辅与近战目标统计）。</summary>
 internal sealed class GunbreakerPolicy
 {
     internal const long ProcMarginMs = 250;
-    private const long TimelineBurstHoldLimitMs = 10_000;
+    internal const long TimelineBurstHoldLimitMs = 10_000;
 
     private static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 9_000,
@@ -35,11 +35,14 @@ internal sealed class GunbreakerPolicy
 
     private FrameSliceMemo<EntitySnapshot, int> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
+    private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
 
+    /// <summary>重置单帧切片缓存。</summary>
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
+        _raidMemo.Reset();
     }
 
     public ResolverResult Gcd(
@@ -63,90 +66,13 @@ internal sealed class GunbreakerPolicy
             return ResolverResult.NoDecision;
         }
 
-        var target = AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
-        var distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-        var withinMeleeRange = distance is <= MeleeRange;
-        var hostile = target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-
-        var gauge = frame.JobGauge?.Gunbreaker;
-        var ammo = gauge?.Ammo ?? 0;
-        var ammoStep = gauge?.AmmoComboStep ?? 0;
-        var baseCap = MaxAmmo(level);
-        var bloodfestLeft = Remaining(frame, BloodfestCapStatus);
-        var maxAmmo = bloodfestLeft > 0 ? 2 * baseCap : baseCap;
-        var hits = GetNearbyTargets(frame);
-        var gcdMs = GcdDuration(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
-        var downtimeInMs = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
-        var dumpBeforeFightEnd = fightRemainingMs <= 3 * gcdMs;
-        var downtimeSoon = downtimeInMs <= 2 * gcdMs;
-
-        var noMercyRemaining = Remaining(frame, NoMercyStatus);
-        var inNoMercy = noMercyRemaining > 0;
-        var noMercyCd = CooldownRemaining(frame, NoMercy);
-        var noMercySoon = !frame.BurstDisabled && noMercyCd <= 2 * gcdMs && !inNoMercy && !dumpBeforeFightEnd;
-        var readyToBreakMs = Remaining(frame, ReadyToBreakStatus);
-        var readyToReignMs = Remaining(frame, ReadyToReignStatus);
-
-        var inOwnBurst = inNoMercy
-            || readyToBreakMs > 0
-            || readyToReignMs > 0
-            || ammoStep > 0
-            || FrameQuery.RecentlyUsedAction(frame, NoMercy.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, target, timeline, timelineNowMs, inOwnBurst, in BurstOptions);
-        var expectedSoon = !dumpBeforeFightEnd && raid.ExpectedSoon(gcdMs);
-
-        var sonicBreakReady = readyToBreakMs > 0 && hits < (level >= FatedCircleLevel ? 6 : 7)
-            && ReadyOnTarget(frame, SonicBreak, target, withinMeleeRange);
-        var combo = PickCombo(frame, level, target, withinMeleeRange, hits);
-        var comboWouldOvercap = maxAmmo > 0 && ammo >= maxAmmo
-            && (combo == SolidBarrel || combo == DemonSlaughter);
-
-        var doubleDownReady = level >= DoubleDownLevel && hits > 0 && ammo >= 2 && Ready(frame, DoubleDown);
-        // 续剑、命运之环和近战精通分别改变烈牙三连的收益；只限制起手，已开连击照常接完。
-        var gnashingTargetLimit = level switch
-        {
-            >= MeleeMasteryIILevel => 2,
-            >= FatedCircleLevel => 3,
-            >= ContinuationLevel => 5,
-            _ => 3
-        };
-        var gnashingReady = level >= GnashingFangLevel && hits <= gnashingTargetLimit && ammo >= 1 && ammoStep == 0
-            && ReadyOnTarget(frame, GnashingFang, target, withinMeleeRange);
-        var reignReady = readyToReignMs > 0 && ammoStep == 0
-            && ReadyOnTarget(frame, ReignOfBeasts, target, withinMeleeRange);
-        var spender = ammo >= 1 ? PickCartridgeSpender(frame, level, target, withinMeleeRange, hits) : null;
-
         var ctx = new GunbreakerGcdContext(
             frame,
             context,
+            this,
+            timeline,
             level,
-            target,
-            hostile,
-            withinMeleeRange,
-            distance is <= RangedReach,
-            gcdMs,
-            dumpBeforeFightEnd,
-            downtimeSoon,
-            ammo,
-            ammoStep,
-            baseCap,
-            bloodfestLeft,
-            inNoMercy,
-            noMercyCd,
-            noMercySoon,
-            readyToBreakMs,
-            readyToReignMs,
-            raid,
-            expectedSoon,
-            combo,
-            comboWouldOvercap,
-            doubleDownReady,
-            gnashingReady,
-            reignReady,
-            sonicBreakReady,
-            spender);
+            ResolveTarget(frame, context));
 
         return GunbreakerGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
@@ -171,85 +97,23 @@ internal sealed class GunbreakerPolicy
             return ResolverResult.NoDecision;
         }
 
-        var target = AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
-        var distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-        var withinMeleeRange = distance is <= MeleeRange;
-        var melee = CanReach(frame, KeenEdge, target, withinMeleeRange);
-        var hostile = target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-        var hits = GetNearbyTargets(frame);
-        var hasUptime = melee || hits > 0;
         var isSettled = motion?.IsSettled(frame, 1_000) ?? (frame.Player.IsMoving != true);
-        var continuation = TryPickContinuation(frame, target, withinMeleeRange, hostile, hits);
-
-        var gcdMs = GcdDuration(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
-        var downtimeInMs = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
-        var dumpBeforeFightEnd = fightRemainingMs <= 3 * gcdMs;
-        var downtimeSoon = downtimeInMs <= 2 * gcdMs;
-
-        var gauge = frame.JobGauge?.Gunbreaker;
-        var ammo = gauge?.Ammo ?? 0;
-        var ammoStep = gauge?.AmmoComboStep ?? 0;
-        var inNoMercy = HasStatus(frame, NoMercyStatus);
-        var noMercyCd = CooldownRemaining(frame, NoMercy);
-        var readyToReign = HasStatus(frame, ReadyToReignStatus);
-
-        var inOwnBurst = inNoMercy
-            || HasStatus(frame, ReadyToBreakStatus)
-            || readyToReign
-            || ammoStep > 0
-            || FrameQuery.RecentlyUsedAction(frame, NoMercy.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, target, timeline, timelineNowMs, inOwnBurst, in BurstOptions);
-
-        // 若小队有团辅职业且起手尚未打完第一套基础连击攒晶壤，或团辅将在 ~1 个 GCD 内落地，短暂延后无情对齐团辅。
-        var openerWaitingForRaidBuff = frame.Encounter.CombatElapsedMs is >= 0 and < 7_000
-            && raid.RemainingMs == 0
-            && RaidBuffQuery.HasPartyBuffer(frame)
-            && ammo == 0
-            && level >= SolidBarrelLevel;
-        var waitingForImminentRaidBuff = !dumpBeforeFightEnd
-            && raid.RemainingMs == 0
-            && raid.ExpectedInMs is > 0 and <= 3_500;
-        var timelineBurstHold = timeline is { HasBurstWindows: true }
-            && !timeline.IsBurstAllowed(timelineNowMs)
-            && timeline.NextAllowedBurstInMs(timelineNowMs) <= TimelineBurstHoldLimitMs
-            && (fightRemainingMs == long.MaxValue || fightRemainingMs > timeline.NextAllowedBurstInMs(timelineNowMs) + TimelineBurstHoldLimitMs);
-        var downtimeBurstHold = downtimeInMs is > 0 and <= TimelineBurstHoldLimitMs;
-        var pack = GetPackMetrics(frame, target);
-        var holdBurstForDyingTrash = SettingQuery.ReadBoolOrDefault(context, GunbreakerSettings.DungeonSaveBurst, true)
-            && pack.IsDyingPack();
-
         var ctx = new GunbreakerOgcdContext(
             frame,
             context,
+            this,
+            timeline,
             level,
-            target,
-            hostile,
-            withinMeleeRange,
-            distance is <= BloodfestRange,
-            melee,
-            hasUptime,
-            hits,
-            gcdMs,
-            fightRemainingMs,
-            dumpBeforeFightEnd,
-            downtimeSoon,
-            inNoMercy,
-            noMercyCd,
-            readyToReign,
-            openerWaitingForRaidBuff,
-            waitingForImminentRaidBuff,
-            timelineBurstHold,
-            downtimeBurstHold,
-            holdBurstForDyingTrash,
-            isSettled,
-            continuation);
+            ResolveTarget(frame, context),
+            isSettled);
 
         return GunbreakerOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
-    private static ResolverResult? TryPickContinuation(
+    internal static EntitySnapshot? ResolveTarget(ICombatFrame frame, IResolverContext context) =>
+        AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
+
+    internal static ResolverResult? TryPickContinuation(
         ICombatFrame frame,
         EntitySnapshot? target,
         bool withinMeleeRange,
@@ -269,7 +133,7 @@ internal sealed class GunbreakerPolicy
         return null;
     }
 
-    private static ActionCatalogEntry? PickCombo(ICombatFrame frame, byte level, EntitySnapshot? target,
+    internal static ActionCatalogEntry? PickCombo(ICombatFrame frame, byte level, EntitySnapshot? target,
         bool withinMeleeRange, int hits)
     {
         var combo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
@@ -291,7 +155,7 @@ internal sealed class GunbreakerPolicy
         return ReadyOnTarget(frame, KeenEdge, target, withinMeleeRange) ? KeenEdge : null;
     }
 
-    private static ActionCatalogEntry? PickCartridgeSpender(ICombatFrame frame, byte level, EntitySnapshot? target,
+    internal static ActionCatalogEntry? PickCartridgeSpender(ICombatFrame frame, byte level, EntitySnapshot? target,
         bool withinMeleeRange, int hits)
     {
         var singleReady = ReadyOnTarget(frame, BurstStrike, target, withinMeleeRange);
@@ -309,12 +173,28 @@ internal sealed class GunbreakerPolicy
         action is { CurrentCharges: { } charges, MaximumCharges: > 1 and { } max }
         && (charges >= max || charges == max - 1 && action.Value.NextChargeRemainingMs is > 0 and { } next && next <= horizon);
 
-    private static long TimelineNowMs(ICombatFrame frame) =>
+    internal static long TimelineNowMs(ICombatFrame frame) =>
         frame.Encounter.InCombat == true && frame.Encounter.CombatElapsedMs is { } elapsed
             ? Math.Max(0L, elapsed)
             : 0L;
 
-    private static long GcdDuration(ICombatFrame frame) =>
+    internal static long ResolveDowntimeInMs(
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long fightRemainingMs,
+        ICombatFrame frame)
+    {
+        var timelineDowntime = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
+        if (timelineDowntime < long.MaxValue)
+            return timelineDowntime;
+
+        return fightRemainingMs == long.MaxValue
+            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
+            ? worldDowntime
+            : long.MaxValue;
+    }
+
+    internal static long GcdDuration(ICombatFrame frame) =>
         frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2500;
 
     internal static ResolverResult WeaponSkill(in ActionCatalogEntry action, ActionTarget hostile) =>
@@ -330,7 +210,7 @@ internal sealed class GunbreakerPolicy
     internal static bool ReadyOnTarget(ICombatFrame frame, in ActionCatalogEntry action, EntitySnapshot? target, bool withinRange) =>
         Ready(frame, action) && CanReach(frame, action, target, withinRange);
 
-    private static bool CanReach(ICombatFrame frame, in ActionCatalogEntry action, EntitySnapshot? target, bool withinRange) =>
+    internal static bool CanReach(ICombatFrame frame, in ActionCatalogEntry action, EntitySnapshot? target, bool withinRange) =>
         target is { } enemy
         && (enemy.IsHostile == true || FrameQuery.Action(frame, action.Key)?.NativeAcceptedTargetObjectId == enemy.ObjectId)
         && TargetQuery.CanReach(frame, action.Key, enemy.ObjectId, withinRange);
@@ -341,16 +221,16 @@ internal sealed class GunbreakerPolicy
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };
 
-    private static long Remaining(ICombatFrame frame, uint statusId) =>
+    internal static long Remaining(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId)?.RemainingMs ?? 0;
 
-    private static long CooldownRemaining(ICombatFrame frame, in ActionCatalogEntry action) =>
+    internal static long CooldownRemaining(ICombatFrame frame, in ActionCatalogEntry action) =>
         FrameQuery.Action(frame, action.Key) is { IsUnlocked: true, CooldownRemainingMs: { } ms } ? Math.Max(0L, ms) : long.MaxValue;
 
     private static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
         TargetQuery.TryAttackTarget(frame, out var target, out _) ? target : null;
 
-    private int GetNearbyTargets(ICombatFrame frame)
+    internal int GetNearbyTargets(ICombatFrame frame)
     {
         var pos = frame.Player.PositionYalms;
         var key1 = pos is { } p
@@ -365,10 +245,25 @@ internal sealed class GunbreakerPolicy
         return _nearbyMemo.Store(frame.Header, frame.Entities, NearbyTargets(frame), key1, key2);
     }
 
-    private DungeonPackMetrics GetPackMetrics(ICombatFrame frame, EntitySnapshot? target) =>
+    internal DungeonPackMetrics GetPackMetrics(ICombatFrame frame, EntitySnapshot? target) =>
         target is { } targetEntity
             ? FrameMemo.GetDungeonPack(ref _packMemo, frame, in targetEntity)
             : default;
+
+    internal PartyBurstWindow ReadPartyBurst(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        bool inOwnBurst) =>
+        PartyBurstWindow.Read(
+            frame,
+            target,
+            timeline,
+            timelineNowMs,
+            inOwnBurst,
+            in BurstOptions,
+            cachedRaidRemainingMs: FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId));
 
     private static int NearbyTargets(ICombatFrame frame)
     {

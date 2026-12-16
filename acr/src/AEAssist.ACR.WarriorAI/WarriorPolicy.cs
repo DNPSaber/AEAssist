@@ -39,11 +39,13 @@ internal sealed class WarriorPolicy
 
     private FrameSliceMemo<EntitySnapshot, (int Hits, bool PreferAreaSpenders)> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
+    private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
 
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
+        _raidMemo.Reset();
     }
 
     public ResolverResult Gcd(
@@ -68,86 +70,15 @@ internal sealed class WarriorPolicy
         }
 
         var target = AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
-        var distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-        var withinMeleeRange = distance is <= MeleeRange;
-        var hostile = target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-
-        var (hits, preferAreaSpenders) = GetNearbyTargets(frame);
-        var gcdMs = GcdDuration(frame);
-        var gcdLeadMs = frame.Encounter.InCombat == true && frame.ExecutionWindow.GcdRemainingMs is > 0 and { } rem ? rem : 0L;
-        var timelineNowMs = TimelineNowMs(frame);
-        var effectiveNowMs = timelineNowMs + gcdLeadMs;
-        var fightRemainingMs = timeline?.FightRemainingMs(effectiveNowMs) ?? long.MaxValue;
-        var downtimeInMs = timeline?.NextDowntimeInMs(effectiveNowMs) ?? long.MaxValue;
-        var dumpBeforeFightEnd = fightRemainingMs <= 3 * gcdMs;
-        var downtimeSoon = downtimeInMs <= 2 * gcdMs;
-
-        var release = FrameQuery.Status(frame, frame.Player.ObjectId, ReleaseStatus);
-        var releaseStacks = release is { RemainingMs: null or > 0 } ? release.Value.Stacks ?? 1 : 0;
-        var inOwnBurst = releaseStacks > 0
-            || HasStatus(frame, RendReadyStatus)
-            || HasStatus(frame, RuinationReadyStatus)
-            || HasStatus(frame, WrathReadyStatus)
-            || FrameQuery.RecentlyUsedAction(frame, Burst.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, target, timeline, effectiveNowMs, inOwnBurst, in BurstOptions, gcdLeadMs);
-        var expectedSoon = !dumpBeforeFightEnd && raid.ExpectedSoon(gcdMs);
-        var tempest = Remaining(frame, TempestStatus);
-        var beast = frame.JobGauge?.Warrior?.Beast;
-        var pack = GetPackMetrics(frame, target);
-        var holdBurstForDyingTrash = SettingQuery.ReadBoolOrDefault(context, WarriorSettings.DungeonSaveBurst, true)
-            && pack.IsDyingPack();
-        var holdNonExpiringRend = frame.Player.IsMoving == true
-            && SettingQuery.ReadBoolOrDefault(context, WarriorSettings.HoldOnslaughtWhileMoving, true);
-        var infuriateNeedsRoom = NeedsInfuriateRoom(frame, beast, InfuriateCapHorizon(level, gcdMs));
-        var roomBeforeRelease = !holdBurstForDyingTrash && NeedsRoomBeforeRelease(frame, level, beast, gcdMs);
-        var extendWithRelease = !frame.BurstDisabled && !holdBurstForDyingTrash && !roomBeforeRelease && releaseStacks == 0
-            && (Ready(frame, Burst) && tempest > 4 * gcdMs + ProcMarginMs
-                || FrameQuery.ActionReadySoon(frame, Burst.Key, gcdMs) && tempest > 5 * gcdMs + ProcMarginMs);
-        var tempestNeededForFight = tempest <= fightRemainingMs;
-        var refreshTempest = tempest <= Math.Clamp(5 * gcdMs, 10_000, 15_000) && !extendWithRelease && tempestNeededForFight;
-        var combo = PickCombo(frame, level, target, withinMeleeRange, hits, refreshTempest);
-        var overflow = combo is { } next && beast + WarriorActionTable.ComboBeastGain(next, level) > BeastCap;
-
-        var ruinationReady = HasStatus(frame, RuinationReadyStatus)
-            && CanReach(frame, HeavySwing, target, withinMeleeRange)
-            && ReadyOnTarget(frame, Ruination, target, withinMeleeRange);
-        var rendReady = !frame.IsProactiveAttack && HasStatus(frame, RendReadyStatus)
-            && CanReach(frame, HeavySwing, target, withinMeleeRange)
-            && ReadyOnTarget(frame, Rend, target, withinMeleeRange);
-        var chaos = beast is >= BeastCost && HasStatus(frame, NascentChaosStatus)
-            ? PickChaos(frame, level, target, withinMeleeRange, hits, preferAreaSpenders) : null;
-        var spender = beast is >= BeastCost || releaseStacks > 0
-            ? PickSpender(frame, level, target, withinMeleeRange, hits, preferAreaSpenders) : null;
-        var chaosRemaining = Math.Max(0L, Remaining(frame, NascentChaosStatus) - gcdLeadMs);
-        var infuriateAtMax = beast is > BeastCap - BeastCost && !HasStatus(frame, NascentChaosStatus)
-            && FrameQuery.Action(frame, Infuriate.Key) is { CurrentCharges: { } infCharges, MaximumCharges: > 1 and { } infMax }
-            && infCharges >= infMax;
-
         var ctx = new WarriorGcdContext(
+            this,
             frame,
             context,
-            target,
-            hostile,
-            distance is <= RangedReach,
-            gcdMs,
-            dumpBeforeFightEnd,
-            downtimeSoon,
-            release?.RemainingMs,
-            releaseStacks,
-            tempest,
-            raid,
-            expectedSoon,
-            roomBeforeRelease,
-            infuriateNeedsRoom,
-            infuriateAtMax,
-            holdNonExpiringRend,
-            overflow,
-            combo,
-            ruinationReady,
-            rendReady,
-            chaos,
-            spender,
-            chaosRemaining);
+            timeline,
+            level,
+            frame.JobGauge?.Warrior?.Beast,
+            target.HasValue,
+            target ?? default);
 
         return WarriorGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
@@ -172,72 +103,27 @@ internal sealed class WarriorPolicy
             return ResolverResult.NoDecision;
         }
 
-        var isSettled = motion?.IsSettled(frame, 1_000) ?? (frame.Player.IsMoving != true);
         var target = AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
-        var distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-        var withinMeleeRange = distance is <= MeleeRange;
-        var melee = CanReach(frame, HeavySwing, target, withinMeleeRange);
-        var hostile = target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-        var hits = GetNearbyTargets(frame).Hits;
-        var tempest = HasStatus(frame, TempestStatus);
-        var canApplyTempest = level >= (frame.AoeDisabled ? TempestSingleLevel : TempestAoeLevel);
-        var hasUptime = melee || hits > 0;
-        var gcdMs = GcdDuration(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
-        var downtimeInMs = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
-        var dumpBeforeFightEnd = fightRemainingMs <= 3 * gcdMs;
-        var downtimeSoon = downtimeInMs <= 2 * gcdMs;
-
-        var releaseStacks = FrameQuery.Status(frame, frame.Player.ObjectId, ReleaseStatus) is { RemainingMs: null or > 0 } rel
-            ? rel.Stacks ?? 1 : 0;
-        var releasing = releaseStacks > 0;
-        var inOwnBurst = releasing
-            || HasStatus(frame, RendReadyStatus)
-            || HasStatus(frame, RuinationReadyStatus)
-            || HasStatus(frame, WrathReadyStatus)
-            || FrameQuery.RecentlyUsedAction(frame, Burst.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, target, timeline, timelineNowMs, inOwnBurst, in BurstOptions);
-        var expectedSoon = !dumpBeforeFightEnd && raid.ExpectedSoon(gcdMs);
-        var beast = frame.JobGauge?.Warrior?.Beast;
-        var pack = GetPackMetrics(frame, target);
-        var holdBurstForDyingTrash = SettingQuery.ReadBoolOrDefault(context, WarriorSettings.DungeonSaveBurst, true)
-            && pack.IsDyingPack();
-        var roomBeforeRelease = NeedsRoomBeforeRelease(frame, level, beast, gcdMs);
-
         var ctx = new WarriorOgcdContext(
+            this,
             frame,
             context,
+            timeline,
             level,
-            target,
-            hostile,
-            withinMeleeRange,
-            distance is <= RangedReach,
-            melee,
-            hasUptime,
-            hits,
-            gcdMs,
-            dumpBeforeFightEnd,
-            downtimeSoon,
-            releasing,
-            canApplyTempest,
-            tempest,
-            beast,
-            raid,
-            expectedSoon,
-            isSettled,
-            holdBurstForDyingTrash,
-            roomBeforeRelease);
+            frame.JobGauge?.Warrior?.Beast,
+            target.HasValue,
+            target ?? default,
+            motion);
 
         return WarriorOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
-    private static long TimelineNowMs(ICombatFrame frame) =>
+    internal static long TimelineNowMs(ICombatFrame frame) =>
         frame.Encounter.InCombat == true && frame.Encounter.CombatElapsedMs is { } elapsed
             ? Math.Max(0L, elapsed)
             : 0L;
 
-    private static ActionCatalogEntry? PickCombo(ICombatFrame frame, byte level, EntitySnapshot? target,
+    internal static ActionCatalogEntry? PickCombo(ICombatFrame frame, byte level, EntitySnapshot? target,
         bool withinMeleeRange, int hits, bool refreshTempest)
     {
         var combo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
@@ -263,7 +149,7 @@ internal sealed class WarriorPolicy
         return ReadyOnTarget(frame, HeavySwing, target, withinMeleeRange) ? HeavySwing : null;
     }
 
-    private static ActionCatalogEntry? PickSpender(ICombatFrame frame, byte level, EntitySnapshot? target,
+    internal static ActionCatalogEntry? PickSpender(ICombatFrame frame, byte level, EntitySnapshot? target,
         bool withinMeleeRange, int hits, bool preferAreaSpenders)
     {
         var singleReady = ReadyOnTarget(frame, SingleSpender, target, withinMeleeRange);
@@ -275,7 +161,7 @@ internal sealed class WarriorPolicy
         return singleReady ? SingleSpender : null;
     }
 
-    private static ActionCatalogEntry? PickChaos(ICombatFrame frame, byte level, EntitySnapshot? target,
+    internal static ActionCatalogEntry? PickChaos(ICombatFrame frame, byte level, EntitySnapshot? target,
         bool withinMeleeRange, int hits, bool preferAreaSpenders)
     {
         var singleReady = ReadyOnTarget(frame, InnerChaos, target, withinMeleeRange);
@@ -287,11 +173,11 @@ internal sealed class WarriorPolicy
         return singleReady ? InnerChaos : null;
     }
 
-    private static bool NeedsInfuriateRoom(ICombatFrame frame, byte? beast, long horizon) =>
+    internal static bool NeedsInfuriateRoom(ICombatFrame frame, byte? beast, long horizon) =>
         beast is > BeastCap - BeastCost && !HasStatus(frame, NascentChaosStatus)
         && NearChargeCap(FrameQuery.Action(frame, Infuriate.Key), horizon);
 
-    private static bool NeedsRoomBeforeRelease(ICombatFrame frame, byte level, byte? beast, long gcdMs) =>
+    internal static bool NeedsRoomBeforeRelease(ICombatFrame frame, byte level, byte? beast, long gcdMs) =>
         !frame.BurstDisabled && level >= ReleaseLevel
         && !HasStatus(frame, ReleaseStatus) && !HasStatus(frame, WrathReadyStatus)
         && FrameQuery.ActionReadySoon(frame, Burst.Key, gcdMs)
@@ -304,7 +190,23 @@ internal sealed class WarriorPolicy
         action is { CurrentCharges: { } charges, MaximumCharges: > 1 and { } max }
         && (charges >= max || charges == max - 1 && action.Value.NextChargeRemainingMs is > 0 and { } next && next <= horizon);
 
-    private static long GcdDuration(ICombatFrame frame) =>
+    internal static long ResolveDowntimeInMs(
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long fightRemainingMs,
+        ICombatFrame frame)
+    {
+        var timelineDowntime = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
+        if (timelineDowntime < long.MaxValue)
+            return timelineDowntime;
+
+        return fightRemainingMs == long.MaxValue
+            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
+            ? worldDowntime
+            : long.MaxValue;
+    }
+
+    internal static long GcdDuration(ICombatFrame frame) =>
         frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2500;
 
     internal static ResolverResult WeaponSkill(in ActionCatalogEntry action, ActionTarget hostile) =>
@@ -321,7 +223,7 @@ internal sealed class WarriorPolicy
     internal static bool ReadyOnTarget(ICombatFrame frame, in ActionCatalogEntry action, EntitySnapshot? target, bool withinRange) =>
         Ready(frame, action) && CanReach(frame, action, target, withinRange);
 
-    private static bool CanReach(ICombatFrame frame, in ActionCatalogEntry action, EntitySnapshot? target, bool withinRange) =>
+    internal static bool CanReach(ICombatFrame frame, in ActionCatalogEntry action, EntitySnapshot? target, bool withinRange) =>
         target is { } enemy
         && (enemy.IsHostile == true || FrameQuery.Action(frame, action.Key)?.NativeAcceptedTargetObjectId == enemy.ObjectId)
         && TargetQuery.CanReach(frame, action.Key, enemy.ObjectId, withinRange);
@@ -335,10 +237,10 @@ internal sealed class WarriorPolicy
     internal static long Remaining(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId)?.RemainingMs ?? 0;
 
-    private static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
+    internal static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
         TargetQuery.TryAttackTarget(frame, out var target, out _) ? target : null;
 
-    private (int Hits, bool PreferAreaSpenders) GetNearbyTargets(ICombatFrame frame)
+    internal (int Hits, bool PreferAreaSpenders) GetNearbyTargets(ICombatFrame frame)
     {
         var pos = frame.Player.PositionYalms;
         var key1 = pos is { } p
@@ -356,10 +258,25 @@ internal sealed class WarriorPolicy
         return _nearbyMemo.Store(frame.Header, frame.Entities, NearbyTargets(frame), key1, key2);
     }
 
-    private DungeonPackMetrics GetPackMetrics(ICombatFrame frame, EntitySnapshot? target) =>
-        target is { } targetEntity
-            ? FrameMemo.GetDungeonPack(ref _packMemo, frame, in targetEntity)
-            : default;
+    internal DungeonPackMetrics GetPackMetrics(ICombatFrame frame, in EntitySnapshot target) =>
+        FrameMemo.GetDungeonPack(ref _packMemo, frame, in target);
+
+    internal PartyBurstWindow ReadPartyBurst(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        AcrTimelineView? timeline,
+        long effectiveNowMs,
+        bool inOwnBurst,
+        long leadMs = 0) =>
+        PartyBurstWindow.Read(
+            frame,
+            target,
+            timeline,
+            effectiveNowMs,
+            inOwnBurst,
+            in BurstOptions,
+            leadMs,
+            cachedRaidRemainingMs: FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId));
 
     private static ulong TriState(bool? value) => value switch
     {

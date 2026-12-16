@@ -10,12 +10,14 @@ internal static class PictomancerSettings
     public const string AutoPull = PictomancerOpener.AutoPull;
     public const string AutoPaint = "auto-paint";
     public const string DungeonSaveBurst = "dungeon-save-burst";
+    public const string Potion = "potion";
 
     public const string MutAutoPullOn = "mut.countdown_pull.on";
     public const string MutAutoPullOff = "mut.countdown_pull.off";
     public const string MutAutoPaintOn = "mut.auto_paint.on";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
+    public const string MutPotionOff = "mut.potion.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -58,6 +60,14 @@ internal static class PictomancerSettings
                 sectionKey: "ai.pct.section.dungeon", // 副本与日随
                 descriptionKey: "ai.pct.dungeon_save_burst_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                Potion,
+                "ai.pct.potion", // 双数分钟爆发使用智力药
+                "ai.pct.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.pct.section.combat", // 战斗与爆发
+                descriptionKey: "ai.pct.potion_hint",
+                includeInOverlay: true)
             .AddOverlayHotkey(
                 HotkeyAddle,
                 "ai.pct.hotkey.addle", // 昏乱
@@ -91,6 +101,7 @@ internal static class PictomancerSettings
                 DungeonSaveBurst,
                 "Save burst, muses, and motifs on dying dungeon trash",
                 "Spend burst normally without dungeon trash hold")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst intelligence potion")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOn,
@@ -100,7 +111,8 @@ internal static class PictomancerSettings
                 PresetDungeon,
                 MutAutoPullOff,
                 MutAutoPaintOn,
-                MutDungeonSaveBurstOn)
+                MutDungeonSaveBurstOn,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

@@ -33,9 +33,12 @@ public static class NinjaActions
     public static readonly ActionCatalogEntry Ninjutsu = Gcd("ninjutsu", 2260, Any, replace: true);
 
     public static readonly ActionCatalogEntry TcjFuma = Gcd("tcj-fuma-shuriken", 18873, Hostile);
+    public static readonly ActionCatalogEntry TcjFumaChi = Gcd("tcj-fuma-chi", 18874, Hostile);
     public static readonly ActionCatalogEntry TcjFumaJin = Gcd("tcj-fuma-jin", 18875, Hostile);
     public static readonly ActionCatalogEntry TcjKaton = Gcd("tcj-katon", 18876, Hostile) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry TcjRaiton = Gcd("tcj-raiton", 18877, Hostile);
+    public static readonly ActionCatalogEntry TcjHyoton = Gcd("tcj-hyoton", 18878, Hostile);
+    public static readonly ActionCatalogEntry TcjHuton = Gcd("tcj-huton", 18879, Hostile) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry TcjDoton = Gcd("tcj-doton", 18880, Self) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry TcjSuiton = Gcd("tcj-suiton", 18881, Hostile);
 
@@ -57,6 +60,7 @@ public static class NinjaActions
     public static readonly ActionCatalogEntry Bunshin = Ogcd("bunshin", 16493, Self) with { StartsBurst = true };
 
     public static readonly ActionCatalogEntry Hide = Ogcd("hide", 2245, Self);
+    public static readonly ActionCatalogEntry Shukuchi = Ogcd("shukuchi", 2262, Ground);
     public static readonly ActionCatalogEntry ShadeShift = Ogcd("shade-shift", 2241, Self);
     public static readonly ActionCatalogEntry Feint = Ogcd("feint", 7549, Hostile);
     public static readonly ActionCatalogEntry TrueNorth = Ogcd("true-north", 7546, Self);
@@ -68,12 +72,12 @@ public static class NinjaActions
     public static readonly ActionCatalog Catalog = new([
         SpinningEdge, GustSlash, AeolianEdge, ArmorCrush, ThrowingDagger, DeathBlossom, HakkeMujinsatsu,
         Ten, Chi, Jin, Ninjutsu,
-        TcjFuma, TcjFumaJin, TcjKaton, TcjRaiton, TcjDoton, TcjSuiton,
+        TcjFuma, TcjFumaChi, TcjFumaJin, TcjKaton, TcjRaiton, TcjHyoton, TcjHuton, TcjDoton, TcjSuiton,
         ForkedRaiju, FleetingRaiju, PhantomKamaitachi,
         TrickAttack, Mug, Assassinate, Kassatsu,
         HellfrogMedium, DeathfrogMedium, Bhavacakra, ZeshoMeppo,
         TenChiJin, TenriJindo, Meisui, Bunshin,
-        Hide, ShadeShift, Feint, TrueNorth, ArmsLength, SecondWind, Bloodbath, Potion
+        Hide, Shukuchi, ShadeShift, Feint, TrueNorth, ArmsLength, SecondWind, Bloodbath, Potion
     ]);
 
     /// <summary>校验解析后的动作 ID 是否属于指定目录条目的合法升级或忍术演化形态。</summary>

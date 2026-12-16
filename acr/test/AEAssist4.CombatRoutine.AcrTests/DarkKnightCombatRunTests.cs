@@ -1368,6 +1368,158 @@ public sealed class DarkKnightCombatRunTests
         Assert.Equal(DarkKnightDeliriumStep.ScarletDelirium, DeliriumStep(world));
     }
 
+    [Fact]
+    public void WorldModelsDarksideDamageAndDotSnapshotStalwartSoulComboMpAndStrengthPotion()
+    {
+        var pack = JobCatalog.For(JobId.DarkKnight)!;
+        var world = World();
+        world.SetHitRates(new SimulatedHitRates(0, 1.5, 0, 1.25));
+        var player = world.Player.ObjectId;
+
+        // 1. 暗黑（+10%）经 DamageModifiers 结算：直伤原始 Potency 不虚高，且腐秽大地 DoT 快照享 +10%。
+        Use(world, EdgeOfShadowId);
+        Assert.True(DarksideMs(world) > 0);
+        var ratedBeforeHit = world.TotalRatedPotency;
+        Use(world, HardSlashId);
+        Assert.Equal(300f * 1.10f, world.TotalRatedPotency - ratedBeforeHit, precision: 2);
+        Assert.Contains(world.DamageLog, hit => hit.SourceId == HardSlashId && Math.Abs(hit.Potency - 300f) < 0.01f);
+
+        var dotBefore = world.WeightedDotPotency;
+        Use(world, SaltedEarthId, self: true);
+        world.Advance(1_000);
+        Assert.Equal(50f * 1.10f, world.WeightedDotPotency - dotBefore, precision: 2);
+        world.Advance(16_000);
+
+        // 2. 只有释放接刚魂连击才恢复 600 MP，裸打刚魂不回蓝。
+        world.SetPassiveMpRegen(false);
+        world.SetPlayer(world.Player with { CurrentMp = 5_000 });
+        Use(world, StalwartSoulId, self: true);
+        Assert.Equal(5_000u, world.Player.CurrentMp);
+        Use(world, UnleashId, self: true);
+        Use(world, StalwartSoulId, self: true);
+        Assert.Equal(5_600u, world.Player.CurrentMp);
+
+        // 3. 刚力宝药（49234）施加 30s 强化药（49）并与暗黑乘算 1.10x * 1.10x。
+        Use(world, EdgeOfShadowId);
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.StrengthPotionItemId, potion.ActionId);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        Assert.True(world.TryUseAction(potion.ActionId, MemActionKind.Potion,
+            ResolvedActionTarget.ForObjectId(player)).Succeeded, world.LastFailureReason);
+        world.Advance(1_600);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)player, out var medicatedMs));
+        Assert.InRange(medicatedMs, 28_000, 30_000);
+
+        var ratedUnderPotion = world.TotalRatedPotency;
+        Use(world, HardSlashId);
+        Assert.Equal(300f * 1.10f * 1.10f, world.TotalRatedPotency - ratedUnderPotion, precision: 2);
+    }
+
+    [Theory]
+    [InlineData(true, true, 120_000, true)]
+    [InlineData(true, true, 300_000, false)]
+    [InlineData(false, true, 120_000, false)]
+    [InlineData(true, false, 120_000, false)]
+    public void PotionRequiresAnOptInConfiguredItemAndEvenMinuteBurst(bool enabled, bool configured, long elapsed, bool expected)
+    {
+        var pack = JobCatalog.For(JobId.DarkKnight)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        var world = World();
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = elapsed });
+        if (configured)
+        {
+            world.Declare(potion);
+            world.SetPotionItemId(potion.ActionId);
+        }
+
+        var attempts = Run(world, 8_000, ("potion", enabled));
+        if (expected)
+        {
+            var used = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
+            Assert.Equal(potion.ActionId, used.ActualId);
+            Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medicatedMs));
+            Assert.True(medicatedMs > 0);
+        }
+        else
+        {
+            Assert.DoesNotContain(attempts, a => a.ActionKind == ActionKind.Potion);
+        }
+    }
+
+    [Fact]
+    public void PotionEnforcesWeaveRoomAntiDoubleDrinkAndDowntimeGuards()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            var rotation = loaded.Rotation;
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 122_000,
+                    IsDutyStarted = true
+                },
+                JobGauge = DrkGauge(blood: 0, darksideMs: 30_000),
+                Statuses = new[] { new StatusSnapshot(1, Delirium3836Status, 1, 15_000, 3) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.Kind == ActionKind.Potion
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 0L, false))
+            };
+
+            var weaveReady = baseFrame with
+            {
+                ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 1_600 }
+            };
+            var allowed = rotation.Resolve(weaveReady, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
+            Assert.Equal(ActionKind.Potion, allowed.Intent.Kind);
+
+            var shortWindow = baseFrame with
+            {
+                ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 700 }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(shortWindow, ogcdKey, 2).Outcome);
+
+            var medicatedFrame = weaveReady with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, Delirium3836Status, 1, 15_000, 3),
+                    new StatusSnapshot(1, SimulatedPotions.MedicatedStatusId, 1, 28_000, 1)
+                }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(medicatedFrame, ogcdKey, 3).Outcome);
+
+            var potionEntry = catalog.Entries.Single(e => e.Kind == ActionKind.Potion);
+            var recentPotionFrame = weaveReady with
+            {
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, potionEntry.Key, 49234, 1, 1, null, 500, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(recentPotionFrame, ogcdKey, 4).Outcome);
+
+            var imminentDowntime = weaveReady with
+            {
+                WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 10_000 }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(imminentDowntime, ogcdKey, 5).Outcome);
+            return true;
+        });
+    }
+
     private static byte Blood(SimulatedCombatWorld world)
     {
         Assert.True(world.TryReadGauge(out var gauge));

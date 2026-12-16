@@ -38,6 +38,11 @@ public static class DancerActionTable
         var shieldSambaRecast = level >= EnhancedShieldSambaLevel ? EnhancedShieldSambaRecastMs : ShieldSambaRecastMs;
         var enAvantCharges = (byte)(level >= EnAvantThreeChargesLevel ? 3 : 2);
 
+        var standardFinishStatuses = BuildStandardFinishStatuses(level);
+        var technicalFinishStatuses = BuildTechnicalFinishStatuses(level);
+        var standardConsumed = new[] { StandardStepStatus };
+        var technicalConsumed = new[] { TechnicalStepStatus };
+
         SimulatedActionSpec[] rows =
         [
             // 单体基础连击与触发
@@ -117,14 +122,46 @@ public static class DancerActionTable
             Step(PirouetteId),
 
             // 舞步结束与衍生技
-            Finish(StandardFinishId, StandardStepLevel, 360),
-            Finish(SingleStandardFinishId, StandardStepLevel, 540),
-            Finish(DoubleStandardFinishId, StandardStepLevel, doubleStandardPotency),
-            Finish(TechnicalFinishId, TechnicalStepLevel, 350),
-            Finish(SingleTechnicalFinishId, TechnicalStepLevel, 540),
-            Finish(DoubleTechnicalFinishId, TechnicalStepLevel, 720),
-            Finish(TripleTechnicalFinishId, TechnicalStepLevel, 900),
-            Finish(QuadrupleTechnicalFinishId, TechnicalStepLevel, quadTechnicalPotency),
+            Finish(StandardFinishId, StandardStepLevel, 360) with
+            {
+                ConsumedStatuses = standardConsumed,
+                AppliedStatuses = standardFinishStatuses
+            },
+            Finish(SingleStandardFinishId, StandardStepLevel, 540) with
+            {
+                ConsumedStatuses = standardConsumed,
+                AppliedStatuses = standardFinishStatuses
+            },
+            Finish(DoubleStandardFinishId, StandardStepLevel, doubleStandardPotency) with
+            {
+                ConsumedStatuses = standardConsumed,
+                AppliedStatuses = standardFinishStatuses
+            },
+            Finish(TechnicalFinishId, TechnicalStepLevel, 350) with
+            {
+                ConsumedStatuses = technicalConsumed,
+                AppliedStatuses = technicalFinishStatuses
+            },
+            Finish(SingleTechnicalFinishId, TechnicalStepLevel, 540) with
+            {
+                ConsumedStatuses = technicalConsumed,
+                AppliedStatuses = technicalFinishStatuses
+            },
+            Finish(DoubleTechnicalFinishId, TechnicalStepLevel, 720) with
+            {
+                ConsumedStatuses = technicalConsumed,
+                AppliedStatuses = technicalFinishStatuses
+            },
+            Finish(TripleTechnicalFinishId, TechnicalStepLevel, 900) with
+            {
+                ConsumedStatuses = technicalConsumed,
+                AppliedStatuses = technicalFinishStatuses
+            },
+            Finish(QuadrupleTechnicalFinishId, TechnicalStepLevel, quadTechnicalPotency) with
+            {
+                ConsumedStatuses = technicalConsumed,
+                AppliedStatuses = technicalFinishStatuses
+            },
             Finish(TillanaId, TillanaLevel, 600, recastMs: BaseGcdMs) with
             {
                 Preconditions = [OwnsStatus(FlourishingFinishStatus)],
@@ -139,7 +176,8 @@ public static class DancerActionTable
                 AoeSecondaryPotencyMultiplier = FinishFalloffMultiplier,
                 AoeFromSelf = true,
                 Preconditions = [OwnsStatus(FinishingMoveReadyStatus)],
-                ConsumedStatuses = [FinishingMoveReadyStatus]
+                ConsumedStatuses = [FinishingMoveReadyStatus],
+                AppliedStatuses = standardFinishStatuses
             },
 
             // 灵光与预备高威战技
@@ -155,7 +193,8 @@ public static class DancerActionTable
                 Level = DanceOfTheDawnLevel,
                 Potency = 1000,
                 AoeRadiusYalms = SaberSplashRadius,
-                AoeSecondaryPotencyMultiplier = FinishFalloffMultiplier
+                AoeSecondaryPotencyMultiplier = FinishFalloffMultiplier,
+                ConsumedStatuses = [DanceOfTheDawnReadyStatus, DanceOfTheDawnAffinityStatus]
             },
             Gcd(StarfallDanceId, rangeYalms: StarfallLineLength) with
             {
@@ -264,7 +303,7 @@ public static class DancerActionTable
                 Level = ImprovisationLevel,
                 Preconditions = [OwnsStatus(ImprovisationStatus)],
                 ConsumedStatuses = [ImprovisationStatus],
-                AppliedStatuses = [new(ImprovisedFinishStatus, ImprovisationDurationMs, Side: SimulatedStatusSide.Self)]
+                AppliedStatuses = [new(ImprovisedFinishStatus, ImprovisedFinishDurationMs, Side: SimulatedStatusSide.Self)]
             },
             Ogcd(CuringWaltzId, recastMs: CuringWaltzRecastMs, rangeYalms: 0) with
             {
@@ -318,6 +357,65 @@ public static class DancerActionTable
             new(FlourishingFlowStatus, ProcDurationMs, Side: SimulatedStatusSide.Self),
             new(ThreefoldFanDanceStatus, ProcDurationMs, Side: SimulatedStatusSide.Self)
         ];
+    }
+
+    private static SimulatedAppliedStatus[] BuildStandardFinishStatuses(byte level)
+    {
+        if (level >= LastDanceLevel)
+        {
+            return
+            [
+                new(StandardFinishStatus, StandardFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(EspritStatus, StandardFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(LastDanceReadyStatus, ProcDurationMs, Side: SimulatedStatusSide.Self)
+            ];
+        }
+
+        if (level >= SaberDanceLevel)
+        {
+            return
+            [
+                new(StandardFinishStatus, StandardFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(EspritStatus, StandardFinishDurationMs, Side: SimulatedStatusSide.Self)
+            ];
+        }
+
+        return [new(StandardFinishStatus, StandardFinishDurationMs, Side: SimulatedStatusSide.Self)];
+    }
+
+    private static SimulatedAppliedStatus[] BuildTechnicalFinishStatuses(byte level)
+    {
+        if (level >= DanceOfTheDawnLevel)
+        {
+            return
+            [
+                new(TechnicalFinishStatus, TechnicalFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(TechnicalEspritStatus, TechnicalFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(FlourishingFinishStatus, ProcDurationMs, Side: SimulatedStatusSide.Self),
+                new(DanceOfTheDawnReadyStatus, ProcDurationMs, Side: SimulatedStatusSide.Self)
+            ];
+        }
+
+        if (level >= TillanaLevel)
+        {
+            return
+            [
+                new(TechnicalFinishStatus, TechnicalFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(TechnicalEspritStatus, TechnicalFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(FlourishingFinishStatus, ProcDurationMs, Side: SimulatedStatusSide.Self)
+            ];
+        }
+
+        if (level >= SaberDanceLevel)
+        {
+            return
+            [
+                new(TechnicalFinishStatus, TechnicalFinishDurationMs, Side: SimulatedStatusSide.Self),
+                new(TechnicalEspritStatus, TechnicalFinishDurationMs, Side: SimulatedStatusSide.Self)
+            ];
+        }
+
+        return [new(TechnicalFinishStatus, TechnicalFinishDurationMs, Side: SimulatedStatusSide.Self)];
     }
 
     private static SimulatedActionSpec Weapon(uint id, byte level, float potency,

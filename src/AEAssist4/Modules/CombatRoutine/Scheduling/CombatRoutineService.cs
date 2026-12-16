@@ -40,6 +40,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly DutyActionAutomation _dutyActions;
     private HotbarPressSequence _hotbarPresses;
     private readonly IMemApiAction _actions;
+    private readonly IMemApiData? _data;
+    private readonly IMemApiTarget? _targets;
     private readonly IMemApiManualActions? _manualActions;
     private readonly Func<ManualActionPress, bool> _captureManualAction;
     private readonly CombatFrameHandler<(TimelineInterpreter Timeline, IBindingDispatcher Dispatcher)> _runFrameHandler;
@@ -114,9 +116,12 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         TimelineSessionCoordinator? timelineCoordinator = null,
         TargetOutlineController? targetOutlineController = null,
         IMemApiDuty? duty = null,
-        IDutyState? dutyState = null)
+        IDutyState? dutyState = null,
+        IMemApiTarget? targets = null)
     {
         _actions = actions;
+        _data = data;
+        _targets = targets;
         _manualActions = manualActions;
         _auras = auras;
         _client = client;

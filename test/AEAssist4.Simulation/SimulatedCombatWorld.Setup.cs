@@ -136,6 +136,7 @@ public sealed partial class SimulatedCombatWorld
         CombatElapsedMs = 0;
         PotencyInSupportWindow = 0;
         _dotTickPhaseMs = 0;
+        _passiveMpRegenEnabled = true;
         ResetParty();
         _schedule = FightSchedule.Free;
         _window = FightWindow.None;
@@ -625,6 +626,12 @@ public sealed partial class SimulatedCombatWorld
         job is JobId.Conjurer or JobId.WhiteMage or JobId.Scholar or JobId.Astrologian or JobId.Sage
             or JobId.Thaumaturge or JobId.BlackMage or JobId.Arcanist or JobId.Summoner
             or JobId.RedMage or JobId.Pictomancer or JobId.BlueMage;
+
+    /// <summary>当前是否启用自然回蓝跳。</summary>
+    public bool PassiveMpRegenEnabled => _passiveMpRegenEnabled;
+
+    /// <summary>启用或关闭自然回蓝跳（战斗中 200 MP / 3s，脱战 600 MP / 3s），默认启用。</summary>
+    public void SetPassiveMpRegen(bool enabled) => _passiveMpRegenEnabled = enabled;
 
     /// <summary>声明"宿主按用户配置解析出的爆发药物品 id"；0 = 用户没配（于是药水条目报不可用）。</summary>
     public void SetPotionItemId(uint itemId) => _potionItemId = itemId;

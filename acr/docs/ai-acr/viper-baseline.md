@@ -25,7 +25,7 @@
 - **单/群与近战边缘（5 码）兜底**：自身周围 5 码内存在 ≥ 3 个可攻击目标时切换 AoE 循环；当目标超出 3 码近战或原生不可达且未在单体盘蛇连段中、仍处于 5 码范围内时，自动切 5 码 `咬噬/穿裂尖牙` 与 `强碎灵蝰` 维持 `猛袭`、`疾速` 与灵力获取；脱离近战且处于 20 码内（82+ 级含远程兜底）通过 `TargetQuery.CanReach` 降级使用 `飞蛇之尾` / `飞蛇之牙` 止损。
 - **4 人本残血留爆发（`DungeonTrashQuery` + `dungeon-save-burst`）**：开启 `dungeon-save-burst`（默认开启）时，4 人本非 Boss 残血收尾小怪保留 `蛇灵气`、`祖灵降临` 与 `飞蛇之尾`，双充能 `强碎灵蛇` / `强碎灵蝰` 常驻留 1 层给 Boss（Boss、训练假人与高难副本自动放行）。
 - **团辅与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
-  - 通过 `PartyBurstWindow.Read` 结合 `RaidBuffQuery` 与 `AcrTimelineView` 识别队友团辅、目标易伤、副本爆发窗与停手窗口；无时间轴时在 `5s–25s` 的 120s 团辅周期内倾泻 `蛇灵气`、双 `祖灵降临`、`强碎灵蛇` 与 `飞蛇之尾`，偶数分钟爆发药按 `PartyBurstWindow.Phase` 对齐。
+  - 通过 `PartyBurstWindow.Read` 结合 `RaidBuffQuery` 与 `AcrTimelineView` 识别队友团辅、目标易伤、副本爆发窗与停手窗口；无时间轴时在 `5s–25s` 的 120s 团辅周期内倾泻 `蛇灵气`、双 `祖灵降临`、`强碎灵蛇` 与 `飞蛇之尾`，偶数分钟爆发药按 `PartyBurstWindow.Phase` 对齐并经 `BurstPotionGuard` 校验 800ms 织入窗、2s 防重交与 >15s 余量。
   - 存在团辅队友或时间轴爆发窗时，窗口外仅在防溢出（灵力 `>= 80`、充能/层数将满或 `蛇灵气` 冷却 `> 35s` 且灵力 `>= 60`）时消耗资源，以在两分钟团辅中打出完整双祖灵爆发。
   - 停手前与终战前（`<= 10s`）按 `AcrTimelineView` 优先泄掉 `祖灵降临`、`飞蛇之尾` 与 `强碎灵蛇`。
 

@@ -155,12 +155,10 @@ internal sealed class SummonerSimulationHooks : IJobSimulationHooks
                     mutator.ApplyPlayerStatus(TitansFavorStatus, int.MaxValue);
                 break;
 
-            // 能量吸收 / 能量抽取：填充 2 档以太超流，62 级起赋予毁绝预备。
+            // 能量吸收 / 能量抽取：填充 2 档以太超流。
             case 16508:
             case 16510:
                 mutator.TryWriteCustomGaugeField(AetherflowSlot, AetherflowCap);
-                if (world.PlayerLevel >= RuinIVLevel)
-                    mutator.ApplyPlayerStatus(FurtherRuinStatus, FurtherRuinDurationMs);
                 break;
 
             // 溃烂爆发 / 坏死爆发 / 痛苦核爆：消耗 1 档以太超流。

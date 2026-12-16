@@ -35,11 +35,13 @@ internal sealed class PaladinPolicy
 
     private FrameSliceMemo<EntitySnapshot, int> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
+    private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
 
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
+        _raidMemo.Reset();
     }
 
     public ResolverResult Gcd(
@@ -63,50 +65,15 @@ internal sealed class PaladinPolicy
             return ResolverResult.NoDecision;
         }
 
-        if (ChannelGuard.HoldIfChanneling(frame, PassageOfArmsStatus) is { } channelHold)
-        {
-            matchedRuleId = "pld.gcd.channel-guard";
-            return channelHold;
-        }
-
         var target = AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
-        var distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-        var gcdMs = GcdDuration(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
-        var downtimeInMs = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
-        var req = FrameQuery.Status(frame, frame.Player.ObjectId, RequiescatStatus);
-        var reqStacks = req is { RemainingMs: null or > 0 } ? req.Value.Stacks ?? 1 : 0;
-        var fofRemainingMs = Remaining(frame, FightOrFlightStatus);
-        var inOwnBurst = fofRemainingMs > 0
-            || reqStacks > 0
-            || HasStatus(frame, ConfiteorReadyStatus)
-            || HasStatus(frame, BladeOfHonorReadyStatus)
-            || FrameQuery.RecentlyUsedAction(frame, FightOrFlight.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, target, timeline, timelineNowMs, inOwnBurst, in BurstOptions);
-        var hits = GetNearbyTargets(frame);
-
         var ctx = new PaladinGcdContext(
+            this,
             frame,
             context,
+            timeline,
             level,
-            target,
-            target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default,
-            distance,
-            distance is <= MeleeRange,
-            distance is <= RangedReach,
-            distance is <= SpellRange,
-            hits,
-            gcdMs,
-            fightRemainingMs,
-            downtimeInMs,
-            fightRemainingMs <= 3 * gcdMs,
-            downtimeInMs <= 2 * gcdMs,
-            fofRemainingMs,
-            req?.RemainingMs ?? 0,
-            reqStacks,
-            inOwnBurst,
-            raid);
+            target.HasValue,
+            target ?? default);
 
         return PaladinGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
@@ -131,54 +98,16 @@ internal sealed class PaladinPolicy
             return ResolverResult.NoDecision;
         }
 
-        if (ChannelGuard.HoldIfChanneling(frame, PassageOfArmsStatus) is { } channelHold)
-        {
-            matchedRuleId = "pld.ogcd.channel-guard";
-            return channelHold;
-        }
-
         var target = AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
-        var distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-        var withinMeleeRange = distance is <= MeleeRange;
-        var melee = CanReach(frame, FastBlade, target, withinMeleeRange);
-        var hits = GetNearbyTargets(frame);
-        var gcdMs = GcdDuration(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
-        var downtimeInMs = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
-        var fofRemainingMs = Remaining(frame, FightOrFlightStatus);
-        var reqStacks = FrameQuery.Status(frame, frame.Player.ObjectId, RequiescatStatus) is { RemainingMs: null or > 0 } rel
-            ? rel.Stacks ?? 1 : 0;
-        var inOwnBurst = fofRemainingMs > 0
-            || reqStacks > 0
-            || HasStatus(frame, ConfiteorReadyStatus)
-            || HasStatus(frame, BladeOfHonorReadyStatus)
-            || FrameQuery.RecentlyUsedAction(frame, FightOrFlight.Key, 20_000);
-        var raid = PartyBurstWindow.Read(frame, target, timeline, timelineNowMs, inOwnBurst, in BurstOptions);
-        var isSettled = motion?.IsSettled(frame, 1_000) ?? (frame.Player.IsMoving != true);
-        var pack = GetPackMetrics(frame, target);
-        var holdBurstForDyingTrash = SettingQuery.ReadBoolOrDefault(context, PaladinSettings.DungeonSaveBurst, true)
-            && pack.IsDyingPack();
-
         var ctx = new PaladinOgcdContext(
+            this,
             frame,
             context,
+            timeline,
             level,
-            target,
-            target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default,
-            distance,
-            withinMeleeRange,
-            melee,
-            melee || hits > 0,
-            hits,
-            gcdMs,
-            fightRemainingMs <= 3 * gcdMs,
-            downtimeInMs <= 2 * gcdMs,
-            fofRemainingMs,
-            reqStacks,
-            raid,
-            isSettled,
-            holdBurstForDyingTrash);
+            target.HasValue,
+            target ?? default,
+            motion);
 
         return PaladinOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
@@ -194,6 +123,22 @@ internal sealed class PaladinPolicy
     internal static bool NearChargeCap(ActionStateSnapshot? action, long horizon) =>
         action is { CurrentCharges: { } charges, MaximumCharges: > 1 and { } max }
         && (charges >= max || charges == max - 1 && action.Value.NextChargeRemainingMs is > 0 and { } next && next <= horizon);
+
+    internal static long ResolveDowntimeInMs(
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long fightRemainingMs,
+        ICombatFrame frame)
+    {
+        var timelineDowntime = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
+        if (timelineDowntime < long.MaxValue)
+            return timelineDowntime;
+
+        return fightRemainingMs == long.MaxValue
+            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
+            ? worldDowntime
+            : long.MaxValue;
+    }
 
     internal static long GcdDuration(ICombatFrame frame) =>
         frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2500;
@@ -229,7 +174,7 @@ internal sealed class PaladinPolicy
     internal static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
         TargetQuery.TryAttackTarget(frame, out var target, out _) ? target : null;
 
-    private int GetNearbyTargets(ICombatFrame frame)
+    internal int GetNearbyTargets(ICombatFrame frame)
     {
         var pos = frame.Player.PositionYalms;
         var key1 = pos is { } p
@@ -244,10 +189,23 @@ internal sealed class PaladinPolicy
         return _nearbyMemo.Store(frame.Header, frame.Entities, NearbyTargets(frame), key1, key2);
     }
 
-    private DungeonPackMetrics GetPackMetrics(ICombatFrame frame, EntitySnapshot? target) =>
-        target is { } targetEntity
-            ? FrameMemo.GetDungeonPack(ref _packMemo, frame, in targetEntity)
-            : default;
+    internal DungeonPackMetrics GetPackMetrics(ICombatFrame frame, in EntitySnapshot target) =>
+        FrameMemo.GetDungeonPack(ref _packMemo, frame, in target);
+
+    internal PartyBurstWindow ReadPartyBurst(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        bool inOwnBurst) =>
+        PartyBurstWindow.Read(
+            frame,
+            target,
+            timeline,
+            timelineNowMs,
+            inOwnBurst,
+            in BurstOptions,
+            cachedRaidRemainingMs: FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId));
 
     private static int NearbyTargets(ICombatFrame frame)
     {

@@ -8,7 +8,7 @@ namespace AEAssist.ACR.WhiteMageAI;
 internal readonly ref struct WhiteMageContext
 {
     public WhiteMageContext(
-        WhiteMagePolicy policy,
+        WhiteMageHealing healing,
         ICombatFrame frame,
         byte level,
         HealerPartySnapshot allies,
@@ -19,9 +19,10 @@ internal readonly ref struct WhiteMageContext
         bool delayCaress,
         bool esuna,
         bool allowLilyForDamage,
-        bool dungeonSaveBurst)
+        bool dungeonSaveBurst,
+        bool potion = false)
     {
-        Policy = policy;
+        Healing = healing;
         Frame = frame;
         Level = level;
         Allies = allies;
@@ -33,9 +34,10 @@ internal readonly ref struct WhiteMageContext
         Esuna = esuna;
         AllowLilyForDamage = allowLilyForDamage;
         DungeonSaveBurst = dungeonSaveBurst;
+        Potion = potion;
     }
 
-    public WhiteMagePolicy Policy { get; }
+    public WhiteMageHealing Healing { get; }
     public ICombatFrame Frame { get; }
     public byte Level { get; }
     public HealerPartySnapshot Allies { get; }
@@ -47,6 +49,5 @@ internal readonly ref struct WhiteMageContext
     public bool Esuna { get; }
     public bool AllowLilyForDamage { get; }
     public bool DungeonSaveBurst { get; }
-
-    public void SetSubRuleId(string? ruleId) => Policy.SetSubRuleId(ruleId);
+    public bool Potion { get; }
 }

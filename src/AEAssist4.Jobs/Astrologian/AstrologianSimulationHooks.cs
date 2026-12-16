@@ -12,12 +12,28 @@ internal sealed class AstrologianSimulationHooks : IJobSimulationHooks
     {
         if (actionId == PlayI.CanonicalId)
             return ReadCard(world, Card1Slot) is AstrologianCard.Balance or AstrologianCard.Spear;
+        if (actionId == TheBalanceId)
+            return ReadCard(world, Card1Slot) == AstrologianCard.Balance;
+        if (actionId == TheSpearId)
+            return ReadCard(world, Card1Slot) == AstrologianCard.Spear;
         if (actionId == PlayII.CanonicalId)
             return ReadCard(world, Card2Slot) is AstrologianCard.Arrow or AstrologianCard.Bole;
+        if (actionId == TheArrowId)
+            return ReadCard(world, Card2Slot) == AstrologianCard.Arrow;
+        if (actionId == TheBoleId)
+            return ReadCard(world, Card2Slot) == AstrologianCard.Bole;
         if (actionId == PlayIII.CanonicalId)
             return ReadCard(world, Card3Slot) is AstrologianCard.Spire or AstrologianCard.Ewer;
+        if (actionId == TheSpireId)
+            return ReadCard(world, Card3Slot) == AstrologianCard.Spire;
+        if (actionId == TheEwerId)
+            return ReadCard(world, Card3Slot) == AstrologianCard.Ewer;
         if (actionId == MinorArcana.CanonicalId)
             return ReadCard(world, CrownCardSlot) is AstrologianCard.Lord or AstrologianCard.Lady;
+        if (actionId == LordOfCrownsId)
+            return ReadCard(world, CrownCardSlot) == AstrologianCard.Lord;
+        if (actionId == LadyOfCrownsId)
+            return ReadCard(world, CrownCardSlot) == AstrologianCard.Lady;
         if (actionId == EarthlyStar.CanonicalId)
             return !world.HasPlayerStatus(EarthlyDominanceStatus) && !world.HasPlayerStatus(GiantDominanceStatus);
         return null;
@@ -49,10 +65,11 @@ internal sealed class AstrologianSimulationHooks : IJobSimulationHooks
 
     public void ApplyAfterAction(uint actionId, ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {
-        if (actionId == AstralDraw.CanonicalId)
+        if (actionId == AstralDraw.CanonicalId || actionId == UmbralDrawId)
         {
-            var isUmbral = world.TryReadCustomGaugeField(ActiveDrawSlot, out var rawDraw)
-                && rawDraw == (int)AstrologianDraw.Umbral;
+            var isUmbral = actionId == UmbralDrawId
+                || (world.TryReadCustomGaugeField(ActiveDrawSlot, out var rawDraw)
+                    && rawDraw == (int)AstrologianDraw.Umbral);
 
             if (!isUmbral)
             {
@@ -84,11 +101,23 @@ internal sealed class AstrologianSimulationHooks : IJobSimulationHooks
             return;
         }
 
+        if (actionId is TheBalanceId or TheSpearId)
+        {
+            mutator.TryWriteCustomGaugeField(Card1Slot, (int)AstrologianCard.None);
+            return;
+        }
+
         if (actionId == PlayII.CanonicalId)
         {
             var card = ReadCard(world, Card2Slot);
             var status = card == AstrologianCard.Bole ? BoleStatus : ArrowStatus;
             mutator.ApplyTargetStatus(status, CardDurationMs);
+            mutator.TryWriteCustomGaugeField(Card2Slot, (int)AstrologianCard.None);
+            return;
+        }
+
+        if (actionId is TheArrowId or TheBoleId)
+        {
             mutator.TryWriteCustomGaugeField(Card2Slot, (int)AstrologianCard.None);
             return;
         }
@@ -103,16 +132,15 @@ internal sealed class AstrologianSimulationHooks : IJobSimulationHooks
             return;
         }
 
-        if (actionId == MinorArcana.CanonicalId)
+        if (actionId is TheSpireId or TheEwerId)
         {
-            mutator.TryWriteCustomGaugeField(CrownCardSlot, (int)AstrologianCard.None);
+            mutator.TryWriteCustomGaugeField(Card3Slot, (int)AstrologianCard.None);
             return;
         }
 
-        if (actionId == LucidDreamingId)
+        if (actionId == MinorArcana.CanonicalId || actionId is LordOfCrownsId or LadyOfCrownsId)
         {
-            mutator.ApplyPlayerStatus(LucidDreamingStatus, 21_000);
-            mutator.ModifyMp(3850);
+            mutator.TryWriteCustomGaugeField(CrownCardSlot, (int)AstrologianCard.None);
             return;
         }
 

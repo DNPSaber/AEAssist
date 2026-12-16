@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
 using AEAssist4.Framework.Services;
 
@@ -92,7 +93,7 @@ public sealed partial class RotationUiService
         }
         public bool SetHotkey(string key, bool enabled, HotkeyChord chord)
         {
-            if (_closed || chord.KeyCode < 0 || !Definition.Hotkeys.Any(item => item.Key == key))
+            if (_closed || chord.KeyCode < 0 || (!Definition.Hotkeys.Any(item => item.Key == key) && !_customHotkeysByKey.ContainsKey(key)))
                 return false;
 
             // KeyCode == 0 表示清除键位，归零修饰键避免残留无主键的 Ctrl/Shift/Alt。
@@ -102,8 +103,213 @@ public sealed partial class RotationUiService
             _hotkeyOrderDirty = true;
             _hotkeysDirty = true;
             MarkDeclarationsChanged();
-            _hotkeyStore.QueueSave(new(Owner.Rotation, new(_hotkeys, StringComparer.Ordinal)), ++_hotkeyRevision);
+            SaveHotkeys();
             return true;
+        }
+        public CustomHotkeyDefinition? AddCustomHotkey(
+            uint actionId,
+            string label,
+            CustomHotkeyTargetKind targetKind = CustomHotkeyTargetKind.Default,
+            byte partySlot = 1,
+            bool combatOnly = false)
+        {
+            if (_closed || actionId == 0)
+                return null;
+
+            if (!Enum.IsDefined(targetKind))
+                targetKind = CustomHotkeyTargetKind.Default;
+
+            string key;
+            do
+            {
+                key = $"{CustomHotkeyDefinition.KeyPrefix}{_nextCustomHotkeySequence++}";
+            }
+            while (_customHotkeysByKey.ContainsKey(key) || _hotkeys.ContainsKey(key));
+
+            var normalizedLabel = string.IsNullOrWhiteSpace(label) ? $"#{actionId}" : label.Trim();
+            var definition = new CustomHotkeyDefinition(
+                key,
+                actionId,
+                normalizedLabel,
+                targetKind,
+                CustomHotkeyDefinition.ClampPartySlot(partySlot),
+                combatOnly);
+
+            _customHotkeys.Add(definition);
+            _customHotkeysByKey[key] = definition;
+            _hotkeys[key] = new(Enabled: true, default);
+            RebuildCustomHotkeyDeclarations();
+            _hotkeyOrderDirty = true;
+            _hotkeysDirty = true;
+            _customHotkeysVersion++;
+            MarkDeclarationsChanged();
+            SaveHotkeys();
+            AppendCustomHotkeyToLayout(key);
+            return definition;
+        }
+        public bool UpdateCustomHotkey(
+            string key,
+            uint actionId,
+            string label,
+            CustomHotkeyTargetKind targetKind,
+            byte partySlot,
+            bool combatOnly)
+        {
+            if (_closed || actionId == 0 || !CustomHotkeyDefinition.IsCustomKey(key))
+                return false;
+            if (!Enum.IsDefined(targetKind))
+                targetKind = CustomHotkeyTargetKind.Default;
+
+            var index = FindCustomHotkeyIndex(key);
+            if (index < 0)
+                return false;
+
+            var normalizedLabel = string.IsNullOrWhiteSpace(label) ? $"#{actionId}" : label.Trim();
+            var updated = new CustomHotkeyDefinition(
+                key,
+                actionId,
+                normalizedLabel,
+                targetKind,
+                CustomHotkeyDefinition.ClampPartySlot(partySlot),
+                combatOnly);
+
+            _customHotkeys[index] = updated;
+            _customHotkeysByKey[key] = updated;
+            RebuildCustomHotkeyDeclarations();
+            _hotkeyOrderDirty = true;
+            _hotkeysDirty = true;
+            _customHotkeysVersion++;
+            MarkDeclarationsChanged();
+            SaveHotkeys();
+            return true;
+        }
+        public bool RemoveCustomHotkey(string key)
+        {
+            if (_closed || !CustomHotkeyDefinition.IsCustomKey(key))
+                return false;
+
+            var index = FindCustomHotkeyIndex(key);
+            if (index < 0)
+                return false;
+
+            _customHotkeys.RemoveAt(index);
+            _customHotkeysByKey.Remove(key);
+            _hotkeys.Remove(key);
+            _held.Remove(key);
+            _lastDispatchedMs.Remove(key);
+            RebuildCustomHotkeyDeclarations();
+            _hotkeyOrderDirty = true;
+            _hotkeysDirty = true;
+            _customHotkeysVersion++;
+            MarkDeclarationsChanged();
+            SaveHotkeys();
+            RemoveCustomHotkeyFromLayout(key);
+            return true;
+        }
+        private int FindCustomHotkeyIndex(string key)
+        {
+            for (var i = 0; i < _customHotkeys.Count; i++)
+                if (string.Equals(_customHotkeys[i].Key, key, StringComparison.Ordinal))
+                    return i;
+            return -1;
+        }
+        private void SaveHotkeys()
+            => _hotkeyStore.QueueSave(new(Owner.Rotation, new(_hotkeys, StringComparer.Ordinal), [.. _customHotkeys]), ++_hotkeyRevision);
+        private void RebuildCustomHotkeyDeclarations()
+        {
+            if (_customHotkeys.Count == 0)
+            {
+                _allHotkeys = Definition.Hotkeys;
+                _effectivePanes = BuildOverlayPanes(Definition);
+                return;
+            }
+
+            var combined = new List<RotationHotkey>(Definition.Hotkeys.Count + _customHotkeys.Count);
+            combined.AddRange(Definition.Hotkeys);
+            for (var i = 0; i < _customHotkeys.Count; i++)
+                combined.Add(_customHotkeys[i].ToRotationHotkey(_customHotkeys[i].Label));
+            _allHotkeys = combined.AsReadOnly();
+
+            var basePanes = BuildOverlayPanes(Definition);
+            var panes = basePanes.ToList();
+            var hotkeysIndex = panes.FindIndex(pane => pane.Kind == OverlayPaneKind.Hotkeys && pane.Key == SynthesizedHotkeysPaneKey);
+            if (hotkeysIndex < 0)
+                hotkeysIndex = panes.FindIndex(pane => pane.Kind == OverlayPaneKind.Hotkeys);
+
+            var customKeys = _customHotkeys.Select(item => item.Key).ToArray();
+            if (hotkeysIndex >= 0)
+            {
+                var target = panes[hotkeysIndex];
+                panes[hotkeysIndex] = new OverlayPane(
+                    target.Key,
+                    target.TitleKey,
+                    target.Kind,
+                    Array.AsReadOnly(target.ItemKeys.Concat(customKeys).ToArray()),
+                    target.DefaultPerRow);
+            }
+            else
+            {
+                var key = SynthesizedHotkeysPaneKey;
+                for (var suffix = 1; panes.Exists(pane => pane.Key == key); suffix++)
+                    key = $"{SynthesizedHotkeysPaneKey}.{suffix}";
+                panes.Add(new OverlayPane(key, string.Empty, OverlayPaneKind.Hotkeys, Array.AsReadOnly(customKeys)));
+            }
+
+            _effectivePanes = panes.AsReadOnly();
+        }
+        private void AppendCustomHotkeyToLayout(string key)
+        {
+            var hotkeyPane = FindPreferredHotkeysPane(_effectivePanes);
+            if (hotkeyPane is null)
+                return;
+
+            var existingPane = _overlayLayout.Panes.FirstOrDefault(pane => string.Equals(pane.PaneKey, hotkeyPane.Key, StringComparison.Ordinal));
+            if (existingPane is null)
+            {
+                ApplyOverlayLayout(OverlayLayoutReconcile.Apply(_overlayLayout, _effectivePanes, Owner, _standalonePanels, StyleDefaults));
+                return;
+            }
+
+            if (OverlayItemHelper.ContainsKey(existingPane.Order, key))
+                return;
+
+            ApplyOverlayLayout(OverlayLayoutEdit.Update(_overlayLayout, hotkeyPane.Key, pane => pane with
+            {
+                Order = OverlayItemHelper.WithKey(pane.Order, key),
+                Hidden = OverlayItemHelper.WithoutKey(pane.Hidden, key),
+            }));
+        }
+        private void RemoveCustomHotkeyFromLayout(string key)
+        {
+            var updated = _overlayLayout;
+            for (var i = 0; i < _overlayLayout.Panes.Count; i++)
+            {
+                var pane = _overlayLayout.Panes[i];
+                if (OverlayItemHelper.ContainsKey(pane.Order, key) || OverlayItemHelper.ContainsKey(pane.Hidden, key))
+                {
+                    updated = OverlayLayoutEdit.Update(updated, pane.PaneKey, target => target with
+                    {
+                        Order = OverlayItemHelper.WithoutKey(target.Order, key),
+                        Hidden = OverlayItemHelper.WithoutKey(target.Hidden, key),
+                    });
+                }
+            }
+
+            if (_customHotkeys.Count == 0 && updated.Panes.Count != _effectivePanes.Count)
+                updated = OverlayLayoutReconcile.Apply(updated, _effectivePanes, Owner, _standalonePanels, StyleDefaults);
+
+            if (!ReferenceEquals(updated, _overlayLayout))
+                ApplyOverlayLayout(updated);
+        }
+        private static OverlayPane? FindPreferredHotkeysPane(IReadOnlyList<OverlayPane> panes)
+        {
+            for (var i = 0; i < panes.Count; i++)
+                if (panes[i].Kind == OverlayPaneKind.Hotkeys && string.Equals(panes[i].Key, SynthesizedHotkeysPaneKey, StringComparison.Ordinal))
+                    return panes[i];
+            for (var i = 0; i < panes.Count; i++)
+                if (panes[i].Kind == OverlayPaneKind.Hotkeys)
+                    return panes[i];
+            return null;
         }
         public bool ClearHotkey(string key) => SetHotkey(key, enabled: false, default);
         public (bool Enabled, HotkeyChord Chord) ReadHotkey(string key)
@@ -154,9 +360,12 @@ public sealed partial class RotationUiService
             }, revision);
             return true;
         }
+        // 没有存档时的新值取自宿主设置里的默认样式；用户在外观页调过的值一律保留存档原样。
+        private OverlayStyleDefaults? StyleDefaults => _ownerService?._configuration?.OverlayStyle;
+
         // 首次 reconcile 收敛到这一处：`Panes` 与 `_standalonePanels` 是声明面，存档为 null 时各自拿到默认值。
         private OverlayLayout MigrateOverlay()
-            => OverlayLayoutReconcile.Apply(null, Panes, Owner, _standalonePanels);
+            => OverlayLayoutReconcile.Apply(null, Panes, Owner, _standalonePanels, StyleDefaults);
 
         [SuppressMessage("AEAssist4", "AEAS0010",
     Justification = "Result is read only after IsCompletedSuccessfully, so the call never blocks.")]
@@ -192,22 +401,77 @@ private void ApplyRecoveredValues()
             {
                 var loaded = _hotkeyLoad.Result;
                 _hotkeyRevision = loaded.Revision;
-                if (loaded.Payload.Owner == Owner.Rotation) foreach (var item in Definition.Hotkeys) _hotkeys[item.Key] = loaded.Payload.Values.GetValueOrDefault(item.Key, new(item.DefaultEnabled, item.DefaultChord));
+                if (loaded.Payload.Owner == Owner.Rotation)
+                {
+                    foreach (var item in Definition.Hotkeys)
+                        _hotkeys[item.Key] = loaded.Payload.Values.GetValueOrDefault(item.Key, new(item.DefaultEnabled, item.DefaultChord));
+
+                    RestoreCustomHotkeys(loaded.Payload.CustomHotkeys, loaded.Payload.Values);
+                }
                 _hotkeyOrderDirty = true;
                 MarkDeclarationsChanged();
                 _hotkeysRecovered = true;
+
+                if (!_overlayDirty && _customHotkeys.Count > 0)
+                {
+                    _overlayLayout = _overlayRecovered && _loadedOverlayPayload is not null
+                        ? OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults)
+                        : MigrateOverlay();
+                    SyncCapsule();
+                }
             }
             // 仅当真正从磁盘读取成功且所有者匹配时才覆盖默认布局（Defaults 回退仅表示缺失或损坏）。
             if (!_overlayRecovered && _overlayLoad.IsCompletedSuccessfully && !_overlayDirty)
             {
                 var loaded = _overlayLoad.Result;
                 _overlayRevision = loaded.Revision;
-                _overlayLayout = loaded.Recovery == AtomicJsonRecoveryKind.Defaults || loaded.Payload.Owner.Rotation != Owner.Rotation
+                _loadedOverlayPayload = loaded.Recovery == AtomicJsonRecoveryKind.Defaults || loaded.Payload.Owner.Rotation != Owner.Rotation
+                    ? null
+                    : loaded.Payload;
+                _overlayLayout = _loadedOverlayPayload is null
                     ? MigrateOverlay()
-                    : OverlayLayoutReconcile.Apply(loaded.Payload, Panes, Owner, _standalonePanels);
+                    : OverlayLayoutReconcile.Apply(_loadedOverlayPayload, _effectivePanes, Owner, _standalonePanels, StyleDefaults);
                 _overlayRecovered = true;
                 SyncCapsule();
             }
+        }
+        private void RestoreCustomHotkeys(IReadOnlyList<CustomHotkeyDefinition>? storedCustomHotkeys, IReadOnlyDictionary<string, HotkeyOverride> storedOverrides)
+        {
+            _customHotkeys.Clear();
+            _customHotkeysByKey.Clear();
+            if (storedCustomHotkeys is null || storedCustomHotkeys.Count == 0)
+            {
+                RebuildCustomHotkeyDeclarations();
+                return;
+            }
+
+            var maxSequence = 0;
+            for (var i = 0; i < storedCustomHotkeys.Count; i++)
+            {
+                var entry = storedCustomHotkeys[i];
+                if (entry is null || entry.ActionId == 0 || !CustomHotkeyDefinition.IsCustomKey(entry.Key))
+                    continue;
+                if (_customHotkeysByKey.ContainsKey(entry.Key) || Definition.Hotkeys.Any(h => string.Equals(h.Key, entry.Key, StringComparison.Ordinal)))
+                    continue;
+
+                if (int.TryParse(entry.Key.AsSpan(CustomHotkeyDefinition.KeyPrefix.Length), out var seq) && seq > maxSequence)
+                    maxSequence = seq;
+
+                var kind = Enum.IsDefined(entry.TargetKind) ? entry.TargetKind : CustomHotkeyTargetKind.Default;
+                var slot = CustomHotkeyDefinition.ClampPartySlot(entry.PartySlot);
+                var label = string.IsNullOrWhiteSpace(entry.Label) ? $"#{entry.ActionId}" : entry.Label;
+                var normalized = new CustomHotkeyDefinition(entry.Key, entry.ActionId, label, kind, slot, entry.CombatOnly);
+                _customHotkeys.Add(normalized);
+                _customHotkeysByKey[normalized.Key] = normalized;
+                _hotkeys[normalized.Key] = storedOverrides.TryGetValue(normalized.Key, out var value)
+                    ? value
+                    : new(Enabled: true, default);
+            }
+
+            _nextCustomHotkeySequence = Math.Max(_nextCustomHotkeySequence, maxSequence + 1);
+            RebuildCustomHotkeyDeclarations();
+            if (_customHotkeys.Count > 0)
+                _customHotkeysVersion++;
         }
         private static void Replace<TKey, TValue>(Dictionary<TKey, TValue> destination, Dictionary<TKey, TValue> source) where TKey : notnull { destination.Clear(); foreach (var pair in source) destination.Add(pair.Key, pair.Value); }
         private bool SetValue(IReadOnlyList<UiControl> schema, Dictionary<string, SettingValue> values, string key, SettingValue value, Action save)
@@ -248,7 +512,9 @@ private void ApplyRecoveredValues()
     public sealed record HotkeyFile(
         RotationIdentity Owner,
         // 热键 key → 覆盖项。
-        Dictionary<string, HotkeyOverride> Values);
+        Dictionary<string, HotkeyOverride> Values,
+        // 用户自定义技能热键（旧存档缺省为 null）。
+        List<CustomHotkeyDefinition>? CustomHotkeys = null);
 
     // 内部结构：热键覆盖（启用 + 键位）。
     public sealed record HotkeyOverride(

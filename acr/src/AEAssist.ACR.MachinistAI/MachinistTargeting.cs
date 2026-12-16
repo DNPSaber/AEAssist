@@ -88,7 +88,7 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
         return false;
     }
 
-    private static bool IsConeAction(ActionCatalogKey key) =>
+    internal static bool IsConeAction(ActionCatalogKey key) =>
         key == MachinistActions.Spread.Key
         || key == MachinistActions.Bioblaster.Key
         || key == MachinistActions.Crossbow.Key;

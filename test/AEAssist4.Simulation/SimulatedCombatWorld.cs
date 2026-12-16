@@ -108,6 +108,10 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private long _dotTickPhaseMs;
     // 职业中立的 DoT 节拍回落常量（须保留 const，供反射校验测试读取）。
     private const long DotTickIntervalMs = SimulatedActionTiming.DefaultDotTickMs;
+    // 自然回蓝每 3 秒跳量：战斗中 +200 MP，脱战 +600 MP。
+    private const uint CombatPassiveMpPerTick = 200u;
+    private const uint OutOfCombatPassiveMpPerTick = 600u;
+    private bool _passiveMpRegenEnabled = true;
 
     private uint _territoryId = 1;
     private ulong _runtimeSessionId = 1;

@@ -11,6 +11,7 @@ internal static class BlueMageSettings
     public const string Cleanse = "cleanse";
     public const string MoonFlute = "moon_flute";
     public const string FinalSting = "final_sting";
+    public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutHealOn = "mut.heal.on";
@@ -21,6 +22,7 @@ internal static class BlueMageSettings
     public const string MutMoonFluteOff = "mut.moon_flute.off";
     public const string MutFinalStingOn = "mut.final_sting.on";
     public const string MutFinalStingOff = "mut.final_sting.off";
+    public const string MutPotionOff = "mut.potion.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
@@ -67,6 +69,14 @@ internal static class BlueMageSettings
                 defaultValue: false,
                 sectionKey: "ai.blu.section.burst", // 爆发与输出
                 descriptionKey: "ai.blu.final_sting_hint",
+                includeInOverlay: true)
+            .AddToggle(
+                Potion,
+                "ai.blu.potion", // 月之笛爆发使用意力药
+                "ai.blu.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.blu.section.burst", // 爆发与输出
+                descriptionKey: "ai.blu.potion_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,
@@ -125,6 +135,7 @@ internal static class BlueMageSettings
                 FinalSting,
                 "Enable Final Sting end-of-fight finisher",
                 "Disable Final Sting end-of-fight finisher")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst intelligence potion")
             .AddBoolMutations(
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
@@ -144,7 +155,8 @@ internal static class BlueMageSettings
                 MutCleanseOn,
                 MutMoonFluteOn,
                 MutFinalStingOff,
-                MutDungeonSaveBurstOn)
+                MutDungeonSaveBurstOn,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

@@ -1,5 +1,6 @@
 {
   "ai.sch.section.healing": "治疗、妖精与驱散",
+  "ai.sch.section.combat": "战斗与爆发",
   "ai.sch.section.dungeon": "副本与日随",
   "ai.sch.overlay.controls_title": "AI 控制",
   "ai.sch.overlay.hotkeys_title": "AI 热键",
@@ -12,6 +13,9 @@
   "ai.sch.auto_fairy": "自动召唤朝日小仙女",
   "ai.sch.auto_fairy_hint": "非转化且非炽天使期间检测到小仙女缺席时自动施放朝日召唤。",
   "ai.sch.short.auto_fairy": "自动召唤",
+  "ai.sch.potion": "双数分钟爆发使用意念药",
+  "ai.sch.potion_hint": "面对首领或训练假人时，在连环计 2 分钟爆发窗口内自动使用配置的意念药。",
+  "ai.sch.short.potion": "爆发药",
   "ai.sch.dungeon_save_burst": "四人本残血波次保留爆发",
   "ai.sch.dungeon_save_burst_hint": "四人本非 Boss 小怪进入残血收尾阶段时保留连环计、炽天/转化与低余量蛊毒法（高难/Boss/木桩自动放行）。",
   "ai.sch.short.dungeon_save_burst": "道中留爆发",

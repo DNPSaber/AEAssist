@@ -60,8 +60,12 @@ internal sealed class ReaperSimulationHooks : IJobSimulationHooks
         _ => null
     };
 
-    public long? AdjustCastMs(uint actionId, long castMs, ISimulatedWorldView world) =>
-        actionId == SoulsowId ? (world.InCombat ? 5_000 : 0) : null;
+    public long? AdjustCastMs(uint actionId, long castMs, ISimulatedWorldView world) => actionId switch
+    {
+        SoulsowId => world.InCombat ? 5_000 : 0,
+        HarpeId when world.HasPlayerStatus(EnhancedHarpeStatus) => 0,
+        _ => null
+    };
 
     public void ApplyAfterAction(uint actionId, ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {
@@ -75,10 +79,19 @@ internal sealed class ReaperSimulationHooks : IJobSimulationHooks
         {
             case SliceId:
             case SpinningScytheId:
-            case HarpeId:
             case HarvestMoonId:
                 if (world.PlayerLevel >= SoulGaugeLevel)
                     AddGauge(world, mutator, SoulSlot, ComboSoulGain);
+                break;
+
+            case HarpeId:
+                if (world.PlayerLevel >= SoulGaugeLevel)
+                    AddGauge(world, mutator, SoulSlot, ComboSoulGain);
+                if (world.HasPlayerStatus(EnhancedHarpeStatus))
+                {
+                    mutator.RemovePlayerStatus(EnhancedHarpeStatus);
+                    mutator.AdvanceActionRecastMs(HellsIngressId, HellsGateReductionMs);
+                }
                 break;
 
             case WaxingSliceId:
@@ -223,6 +236,8 @@ internal sealed class ReaperSimulationHooks : IJobSimulationHooks
     {
         mutator.RemovePlayerStatus(EnshroudedStatus);
         mutator.RemovePlayerStatus(OblatioStatus);
+        mutator.RemovePlayerStatus(EnhancedVoidReapingStatus);
+        mutator.RemovePlayerStatus(EnhancedCrossReapingStatus);
         mutator.TryWriteCustomGaugeField(LemureShroudSlot, 0);
         mutator.TryWriteCustomGaugeField(VoidShroudSlot, 0);
         mutator.TryWriteCustomGaugeField(EnshroudedRemainingMsSlot, 0);

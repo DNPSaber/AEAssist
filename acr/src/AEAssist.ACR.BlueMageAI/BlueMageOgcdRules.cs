@@ -6,14 +6,19 @@ using static AEAssist4.Jobs.BlueMage.BlueMageJobFacts;
 
 namespace AEAssist.ACR.BlueMageAI;
 
-/// <summary>青魔法师 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>青魔法师 oGCD 分阶段纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class BlueMageOgcdRules
 {
-    /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
-    internal static readonly PriorityRule<BlueMageOgcdContext>[] Rules =
+    private static readonly PriorityPhaseGuard<BlueMageOgcdContext> CanRunSurpanakhaChainGuard =
+        static (in BlueMageOgcdContext ctx) => ctx.CanRunSurpanakhaChain;
+
+    private static readonly PriorityPhaseGuard<BlueMageOgcdContext> CanRunCombatOgcdGuard =
+        static (in BlueMageOgcdContext ctx) => ctx.CanRunCombatOgcd;
+
+    /// <summary>常规战斗能力技优先级表。</summary>
+    internal static readonly PriorityRule<BlueMageOgcdContext>[] CombatOgcdRules =
     [
-        new("blu.ogcd.swiftcast-raise", SwiftcastRaiseRule),
-        new("blu.ogcd.surpanakha-chain", SurpanakhaChainRule),
+        new("blu.ogcd.potion", BurstPotionRule),
         new("blu.ogcd.major-120s", Major120sRule),
         new("blu.ogcd.surpanakha", SurpanakhaRule),
         new("blu.ogcd.mid-primals", MidPrimalsRule),
@@ -22,9 +27,17 @@ internal static class BlueMageOgcdRules
         new("blu.ogcd.swiftcast", SwiftcastRule),
     ];
 
-    /// <summary>按优先级链评估青魔法师 oGCD 动作，并返回命中规则 ID。</summary>
+    /// <summary>分阶段静态 oGCD 优先级链。</summary>
+    private static readonly PriorityPhase<BlueMageOgcdContext>[] Phases =
+    [
+        PriorityPhase<BlueMageOgcdContext>.Rule("blu.ogcd.swiftcast-raise", SwiftcastRaiseRule),
+        PriorityPhase<BlueMageOgcdContext>.Rule("blu.ogcd.surpanakha-chain", SurpanakhaChainRule, CanRunSurpanakhaChainGuard),
+        PriorityPhase<BlueMageOgcdContext>.Table(CanRunCombatOgcdGuard, CombatOgcdRules),
+    ];
+
+    /// <summary>按分阶段优先级链评估青魔法师 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BlueMageOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult SwiftcastRaiseRule(in BlueMageOgcdContext ctx) =>
         ctx.HealEnabled && BlueMageHealing.NeedsSwiftcastForRaise(ctx.Frame)
@@ -33,18 +46,38 @@ internal static class BlueMageOgcdRules
 
     // 1. 穿甲散弹连击中优先续满 4 段，防止其他能力技/魔法破坏连击层数。
     private static ResolverResult SurpanakhaChainRule(in BlueMageOgcdContext ctx) =>
-        ctx.CanRunSurpanakhaChain
-        && HasStatus(ctx.Frame, SurpanakhaFuryStatus)
+        HasStatus(ctx.Frame, SurpanakhaFuryStatus)
         && !ctx.Frame.AoeDisabled
         && IsTargetInSelfAoe(ctx.Frame, in ctx.Target, SurpanakhaRadius)
         && Ready(ctx.Frame, Surpanakha)
             ? IntentBuild.Ogcd(Surpanakha.Key, target: ActionTarget.Self)
             : ResolverResult.NoDecision;
 
+    // 1b. 爆发药：在月之笛爆发前夕或狂战士化/大爆发期间使用意力药（仅首领与木桩）。
+    private static ResolverResult BurstPotionRule(in BlueMageOgcdContext ctx)
+    {
+        if (ctx.HoldBurst || ctx.TimelineBurstHold || ctx.DowntimeBurstHold
+            || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, BlueMageSettings.Potion, false))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var inBurstWindow = ctx.WaxingLeft > 0
+            || ctx.HoldForMoonFlute
+            || (!ctx.MoonFluteAvailable && ctx.SpendMajorBurst && !ctx.FightEnding);
+        if (!inBurstWindow)
+            return ResolverResult.NoDecision;
+
+        var target = ctx.Target;
+        return BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs)
+            ? IntentBuild.Potion(Potion.Key)
+            : ResolverResult.NoDecision;
+    }
+
     // 2. 120s 超级爆发能力技（月下彼岸花 / 如意大旋风 / 咕噜咕噜 / 终有一死）。
     private static ResolverResult Major120sRule(in BlueMageOgcdContext ctx)
     {
-        if (!ctx.CanRunCombatOgcd || ctx.HoldBurst || !ctx.SpendMajorBurst || !ctx.AoeEnabled)
+        if (ctx.HoldBurst || !ctx.SpendMajorBurst || !ctx.AoeEnabled)
             return ResolverResult.NoDecision;
 
         if (IsTargetInSelfAoe(ctx.Frame, in ctx.Target, NightbloomRadius) && Ready(ctx.Frame, Nightbloom))
@@ -80,7 +113,7 @@ internal static class BlueMageOgcdRules
     // 3. 穿甲散弹（月之笛内高收益四连倾泻或常态防溢出，残血小怪波次保留）。
     private static ResolverResult SurpanakhaRule(in BlueMageOgcdContext ctx)
     {
-        if (!ctx.CanRunCombatOgcd || ctx.HoldBurst || !ctx.AoeEnabled
+        if (ctx.HoldBurst || !ctx.AoeEnabled
             || !IsTargetInSelfAoe(ctx.Frame, in ctx.Target, SurpanakhaRadius)
             || !Ready(ctx.Frame, Surpanakha))
         {
@@ -100,7 +133,7 @@ internal static class BlueMageOgcdRules
     // 4. 60s / 90s 蛮神能力技（轰雷 / 冰雪乱舞 / 正义飞踢 / 类星体）。
     private static ResolverResult MidPrimalsRule(in BlueMageOgcdContext ctx)
     {
-        if (!ctx.CanRunCombatOgcd || !ctx.AoeEnabled)
+        if (!ctx.AoeEnabled)
             return ResolverResult.NoDecision;
 
         var holdMidOgcd = ctx.HoldBurst || ctx.HoldForMoonFlute
@@ -125,7 +158,9 @@ internal static class BlueMageOgcdRules
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && Ready(ctx.Frame, JKick, ctx.Native)
             && IsTargetReachable(ctx.Frame, JKick, in ctx.Target, AttackRange))
+        {
             return IntentBuild.Ogcd(JKick.Key);
+        }
 
         if (IsTargetInSelfAoe(ctx.Frame, in ctx.Target, QuasarRadius) && Ready(ctx.Frame, Quasar))
             return IntentBuild.Ogcd(Quasar.Key, target: ActionTarget.Self);
@@ -136,7 +171,7 @@ internal static class BlueMageOgcdRules
     // 5. 30s 蛮神能力技（地火喷发 / 飞翎雨）。
     private static ResolverResult ShortPrimalsRule(in BlueMageOgcdContext ctx)
     {
-        if (!ctx.CanRunCombatOgcd || !ctx.AoeEnabled)
+        if (!ctx.AoeEnabled)
             return ResolverResult.NoDecision;
 
         var holdShortOgcd = ctx.HoldForMoonFlute && CooldownRemaining(ctx.Frame, MoonFlute) <= 3_000
@@ -160,7 +195,7 @@ internal static class BlueMageOgcdRules
 
     // 6. 鬼宿脚收尾：月之笛结束前最后约 6 秒或其余爆发倾泻完毕后引导（移动或残血保留）。
     private static ResolverResult PhantomFlurryRule(in BlueMageOgcdContext ctx) =>
-        ctx.CanRunCombatOgcd && !ctx.HoldBurst
+        !ctx.HoldBurst
         && ctx.Frame.Player.IsMoving != true
         && ctx.AoeEnabled
         && IsTargetInSelfAoe(ctx.Frame, in ctx.Target, PhantomFlurryRadius)
@@ -172,11 +207,8 @@ internal static class BlueMageOgcdRules
     // 7. 即刻咏唱：移动无可用瞬发 GCD、瞬发开启月之笛或加速月之笛内高威力长读条魔法（经前瞻核验）。
     private static ResolverResult SwiftcastRule(in BlueMageOgcdContext ctx)
     {
-        if (!ctx.CanRunCombatOgcd || ctx.Level < SwiftcastLevel
-            || HasStatus(ctx.Frame, SwiftcastStatus) || !Ready(ctx.Frame, Swiftcast))
-        {
+        if (ctx.Level < SwiftcastLevel || HasStatus(ctx.Frame, SwiftcastStatus) || !Ready(ctx.Frame, Swiftcast))
             return ResolverResult.NoDecision;
-        }
 
         var canApplyLongDot = !ctx.DotBlacklisted && !ctx.HoldBurst && ctx.FightRemainingMs >= 18_000 && ctx.NextDowntimeInMs > 12_000;
         var pendingBreath = canApplyLongDot
@@ -208,12 +240,19 @@ internal static class BlueMageOgcdRules
             && HasMajorBurstReady(ctx.Frame, in ctx.Target, ctx.DotBlacklisted);
 
         var moving = ctx.Frame.Player.IsMoving == true;
-        var hasReadyInstantForMovement = Ready(ctx.Frame, GoblinPunch, ctx.Native, forecast: true)
-            && IsTargetReachable(ctx.Frame, GoblinPunch, in ctx.Target, MeleeRange);
+        var hasReadyInstantForMovement = false;
         var nextGcdNeedsCast = false;
-        if (!moving)
+        if (moving)
         {
-            var nextGcd = ctx.Policy.PickGcd(ctx.Frame, ctx.Target, ctx.CircleHits, forecast: true, context: ctx.CallbackContext, out _);
+            var instantGcd = ctx.Policy.PickGcd(
+                ctx.Frame, ctx.Target, ctx.CircleHits, GcdEvalMode.ForecastLosslessInstant, ctx.CallbackContext, out _);
+            hasReadyInstantForMovement = instantGcd.Outcome == ResolverOutcome.Execute
+                && (FrameQuery.Action(ctx.Frame, instantGcd.Intent.ActionKey)?.CastTimeMs ?? 0) <= 0;
+        }
+        else
+        {
+            var nextGcd = ctx.Policy.PickGcd(
+                ctx.Frame, ctx.Target, ctx.CircleHits, GcdEvalMode.ForecastConstrained, ctx.CallbackContext, out _);
             nextGcdNeedsCast = nextGcd.Outcome == ResolverOutcome.Execute
                 && (FrameQuery.Action(ctx.Frame, nextGcd.Intent.ActionKey)?.CastTimeMs ?? 0) > 0;
         }

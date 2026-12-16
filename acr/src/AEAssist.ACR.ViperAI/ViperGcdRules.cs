@@ -6,40 +6,106 @@ using static AEAssist4.Jobs.Viper.ViperJobFacts;
 
 namespace AEAssist.ACR.ViperAI;
 
-/// <summary>蝰蛇剑士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>蝰蛇剑士 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class ViperGcdRules
 {
-    private const long ProcMarginMs = 250;
     private const long BuffRefreshHorizonMs = 15_000;
     private const long ReawakenBuffMinMs = 12_000;
     private const long ReawakenBurstBuffMinMs = 9_500;
 
-    internal static readonly PriorityRule<ViperGcdContext>[] Rules =
+    internal static readonly PriorityRule<ViperContext>[] ReawakenRules =
     [
-        new("vpr.gcd.reawakened", Reawakened),
-        new("vpr.gcd.dread-combo", DreadCombo),
-        new("vpr.gcd.ranged-fallback", RangedFallback),
         new("vpr.gcd.reawaken", ReawakenWindow),
+    ];
+
+    internal static readonly PriorityRule<ViperContext>[] VicewinderAndTwinfangRules =
+    [
         new("vpr.gcd.uncoiled-fury", UncoiledFuryPriority),
         new("vpr.gcd.vice-combo", ViceCombo),
         new("vpr.gcd.uncoiled-fury-dump", UncoiledFuryDump),
+    ];
+
+    internal static readonly PriorityRule<ViperContext>[] DualWieldComboAndRangedRules =
+    [
         new("vpr.gcd.base-combo", BaseCombo),
         new("vpr.gcd.writhing-snap", WrithingSnapFallback),
     ];
 
-    /// <summary>按声明顺序求值蝰蛇剑士 GCD 优先级链。</summary>
-    public static ResolverResult Evaluate(in ViperGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+    internal static readonly PriorityPhase<ViperContext>[] Phases =
+    [
+        PriorityPhase<ViperContext>.Rule("vpr.gcd.countdown-pull", CountdownPullRule, CanEvaluateCountdownPull),
+        PriorityPhase<ViperContext>.Rule("vpr.gcd.reawakened", Reawakened, CanEvaluateReawakened),
+        PriorityPhase<ViperContext>.Rule("vpr.gcd.dread-combo", DreadCombo, CanEvaluateDreadCombo),
+        PriorityPhase<ViperContext>.Rule("vpr.gcd.ranged-fallback", RangedFallback, CanEvaluateRangedFallback),
+        PriorityPhase<ViperContext>.Table(CanEvaluateReawakenWindow, ReawakenRules),
+        PriorityPhase<ViperContext>.Table(CanEvaluateMeleeOrAoe, VicewinderAndTwinfangRules),
+        PriorityPhase<ViperContext>.Table(CanEvaluateMeleeOrAoe, DualWieldComboAndRangedRules),
+    ];
+
+    /// <summary>按分层优先级阶段求值蝰蛇剑士 GCD 决策，并输出命中的稳定规则标识。</summary>
+    public static ResolverResult Evaluate(in ViperContext ctx, out string? matchedRuleId)
+    {
+        var result = PriorityChain.EvaluatePhases<ViperContext>(Phases, in ctx, out matchedRuleId);
+        if (ctx.EvalMode == GcdEvalMode.Execute
+            && ctx.BypassedOutOfCombatForPull
+            && result.Outcome == ResolverOutcome.Execute
+            && !result.Intent.PrePull)
+        {
+            return ResolverResult.Execute(result.Intent with { PrePull = true });
+        }
+
+        return result;
+    }
+
+    private static bool CanEvaluateCountdownPull(in ViperContext ctx) =>
+        ctx.EvalMode == GcdEvalMode.Execute && ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0;
+
+    private static bool CanEvaluateCombatGcd(in ViperContext ctx) =>
+        ctx.HasGauge && ctx.HasCombatTargetOrAoe && !ctx.IsPrePullBlocked;
+
+    private static bool CanEvaluateReawakened(in ViperContext ctx) =>
+        CanEvaluateCombatGcd(in ctx) && ctx.InReawakenWindow;
+
+    private static bool CanEvaluateDreadCombo(in ViperContext ctx) =>
+        CanEvaluateCombatGcd(in ctx) && ctx.AllowStandardGcd && ctx.Gauge.DreadCombo != ViperDreadCombo.None;
+
+    private static bool CanEvaluateRangedFallback(in ViperContext ctx) =>
+        CanEvaluateCombatGcd(in ctx) && ctx.AllowStandardGcd && !ctx.AllowMeleeOrAoe && ctx.HasTarget;
+
+    private static bool CanEvaluateMeleeOrAoe(in ViperContext ctx) =>
+        CanEvaluateCombatGcd(in ctx) && ctx.AllowMeleeOrAoe;
+
+    private static bool CanEvaluateReawakenWindow(in ViperContext ctx) =>
+        CanEvaluateMeleeOrAoe(in ctx)
+        && !ctx.Frame.BurstDisabled
+        && !ctx.PackDying
+        && ctx.MeleeReach
+        && ctx.Level >= ReawakenLevel
+        && !ctx.DowntimeSoon;
+
+    // 0. 倒计时飞蛇之牙开怪（提前 500ms 且仅针对 Boss/训练假人）。
+    private static ResolverResult CountdownPullRule(in ViperContext ctx)
+    {
+        var countdown = ctx.Frame.ExecutionWindow.PrePullOpenMs;
+        if (countdown is not > 0 || countdown > CountdownLeadMs || ctx.Level < WrithingSnapLevel || !ctx.HasTarget)
+            return ResolverResult.NoDecision;
+
+        if (SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, ViperSettings.CountdownPull, false)
+            && (ctx.Target.IsBoss == true || ctx.Target.IsDummy == true)
+            && ReadyOnTarget(ctx.Frame, WrithingSnap, in ctx.Target, ctx.WithinRanged, ctx.Native))
+        {
+            return IntentBuild.Gcd(WrithingSnap.Key, ctx.Hostile, prePull: true);
+        }
+
+        return ResolverResult.NoDecision;
+    }
 
     // 1. 祖灵降临期间：只推进灵牙一式~四式与祖灵大蛇牙，并让每发传承能力技先落地；
     //    不可达时只在分支内降级远程技能或等待，严禁穿透到强碎灵蝰/蛇灵咬破坏祖灵连段。
-    private static ResolverResult Reawakened(in ViperGcdContext ctx)
+    private static ResolverResult Reawakened(in ViperContext ctx)
     {
-        if (!ctx.InReawakenWindow)
-            return ResolverResult.NoDecision;
-
         if (ctx.CanWeaveFollowup
-            && ctx.ReawakenedMs > ctx.GcdMs + ProcMarginMs
+            && ctx.ReawakenedMs > ctx.GcdMs + 250
             && HasPendingLegacyReady(ctx.Frame, ctx.Level, in ctx.Gauge, in ctx.Target, ctx.WithinFollowup, ctx.Native))
             return ResolverResult.NoDecision;
 
@@ -54,11 +120,8 @@ internal static class ViperGcdRules
     }
 
     // 2. 双刃盘蛇/盘蝰连段中途：必须先打完剩余盘蛇/盘蝰，避免被普通连击或飞蛇打断逻辑。
-    private static ResolverResult DreadCombo(in ViperGcdContext ctx)
+    private static ResolverResult DreadCombo(in ViperContext ctx)
     {
-        if (!ctx.AllowStandardGcd || ctx.Gauge.DreadCombo == ViperDreadCombo.None)
-            return ResolverResult.NoDecision;
-
         var followCoil = PickDreadFollowup(ctx.Frame, in ctx.Gauge, ctx.HuntersInstinctMs, ctx.SwiftscaledMs,
             in ctx.Target, ctx.WithinMelee, ctx.AoeHits, ctx.Native, ctx.Forecast);
         return followCoil is { } coil
@@ -67,30 +130,15 @@ internal static class ViperGcdRules
     }
 
     // 3. 脱离近战或原生不可达时（非群体站桩且未处群体盘蝰中）降级为保留连段的远程战技。
-    private static ResolverResult RangedFallback(in ViperGcdContext ctx)
-    {
-        if (!ctx.AllowStandardGcd || ctx.AllowMeleeOrAoe)
-            return ResolverResult.NoDecision;
-
-        return ctx.HasTarget
-            ? PickRangedFallback(ctx.Frame, ctx.Level, in ctx.Target, ctx.WithinRanged, in ctx.Gauge, ctx.Native,
-                allowUncoiled: !ctx.PackDying, ctx.Forecast)
-            : ResolverResult.NoDecision;
-    }
+    private static ResolverResult RangedFallback(in ViperContext ctx) =>
+        PickRangedFallback(ctx.Frame, ctx.Level, in ctx.Target, ctx.WithinRanged, in ctx.Gauge, ctx.Native,
+            allowUncoiled: !ctx.PackDying, ctx.Forecast);
 
     // 4. 祖灵降临入窗：确保猛袭与疾速均已覆盖祖灵窗口，在预备临期、灵力将溢、团辅窗或奇数分钟稳态打出。
-    private static ResolverResult ReawakenWindow(in ViperGcdContext ctx)
+    private static ResolverResult ReawakenWindow(in ViperContext ctx)
     {
-        if (!ctx.AllowMeleeOrAoe
-            || ctx.Frame.BurstDisabled
-            || ctx.PackDying
-            || !ctx.MeleeReach
-            || ctx.Level < ReawakenLevel
-            || ctx.DowntimeSoon
-            || !Ready(ctx.Frame, Reawaken, forecast: ctx.Forecast))
-        {
+        if (!Ready(ctx.Frame, Reawaken, forecast: ctx.Forecast))
             return ResolverResult.NoDecision;
-        }
 
         var minReawakenBuffMs = ctx.Raid.RemainingMs > 0 ? ReawakenBurstBuffMinMs : ReawakenBuffMinMs;
         var buffsReadyForReawaken = (!ctx.NeedHuntersInstinct && ctx.HuntersInstinctMs >= minReawakenBuffMs || ctx.Level < HuntersStingLevel)
@@ -117,10 +165,9 @@ internal static class ViperGcdRules
     }
 
     // 5. 飞蛇之魂满层或团辅/无团辅高威倾泻飞蛇之尾（4 人本残血小怪及已持有飞蛇续剑预备时保留以防覆写）。
-    private static ResolverResult UncoiledFuryPriority(in ViperGcdContext ctx)
+    private static ResolverResult UncoiledFuryPriority(in ViperContext ctx)
     {
-        if (!ctx.AllowMeleeOrAoe
-            || !ctx.HasTarget
+        if (!ctx.HasTarget
             || ctx.PackDying
             || ctx.Gauge.RattlingCoilStacks == 0
             || HasPendingPoised(ctx.Frame, ctx.Level)
@@ -155,11 +202,8 @@ internal static class ViperGcdRules
     }
 
     // 6. 强碎灵蛇 / 强碎灵蝰：建立双 buff、防充能溢出或在团辅/终战倾泻（禁用群攻时允许满资源继续单体双刃连段）。
-    private static ResolverResult ViceCombo(in ViperGcdContext ctx)
+    private static ResolverResult ViceCombo(in ViperContext ctx)
     {
-        if (!ctx.AllowMeleeOrAoe)
-            return ResolverResult.NoDecision;
-
         var viceState = FrameQuery.Action(ctx.Frame, ctx.Aoe ? Vicepit.Key : Vicewinder.Key);
         var viceNearCap = NearChargeCap(viceState, 3 * ctx.GcdMs);
         var coilAtCap = ctx.Gauge.RattlingCoilStacks >= ctx.CoilCap;
@@ -189,10 +233,9 @@ internal static class ViperGcdRules
     }
 
     // 7. 终战/停手前兜底清理剩余飞蛇之尾层数。
-    private static ResolverResult UncoiledFuryDump(in ViperGcdContext ctx)
+    private static ResolverResult UncoiledFuryDump(in ViperContext ctx)
     {
-        if (!ctx.AllowMeleeOrAoe
-            || !ctx.HasTarget
+        if (!ctx.HasTarget
             || ctx.PackDying
             || ctx.Gauge.RattlingCoilStacks == 0
             || !(ctx.DumpBeforeFightEnd || ctx.DowntimeSoon)
@@ -206,11 +249,8 @@ internal static class ViperGcdRules
     }
 
     // 8. 基础 1-2-3 动态连击（自动按锐牙与双 buff 剩余时长选择最优分支）。
-    private static ResolverResult BaseCombo(in ViperGcdContext ctx)
+    private static ResolverResult BaseCombo(in ViperContext ctx)
     {
-        if (!ctx.AllowMeleeOrAoe)
-            return ResolverResult.NoDecision;
-
         var comboLast = ctx.Frame.Player.Combo is { RemainingMs: > 0 } c ? c.LastActionId : 0u;
         var comboAction = PickBaseCombo(ctx.Frame, ctx.Level, ctx.Aoe, in ctx.Target, ctx.WithinMelee,
             comboLast, ctx.HuntersInstinctMs, ctx.SwiftscaledMs, ctx.Native, ctx.Forecast);
@@ -220,9 +260,9 @@ internal static class ViperGcdRules
     }
 
     // 9. 远程飞蛇之牙兜底。
-    private static ResolverResult WrithingSnapFallback(in ViperGcdContext ctx)
+    private static ResolverResult WrithingSnapFallback(in ViperContext ctx)
     {
-        if (!ctx.AllowMeleeOrAoe || !ctx.HasTarget)
+        if (!ctx.HasTarget)
             return ResolverResult.NoDecision;
 
         return ReadyOnTarget(ctx.Frame, WrithingSnap, in ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast)

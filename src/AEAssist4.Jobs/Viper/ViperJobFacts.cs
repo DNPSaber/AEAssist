@@ -6,7 +6,7 @@ public static class ViperJobFacts
     /// <summary>
     /// 这份蝰蛇剑士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "52bf56e5144b5f09fa5fae2a3f2de4ece3de4351d255c8577ffc9ef427fd77cc";
+    public const string FactsHash = "b8dfe920d40843a77e6bfd2cb5a4be913fb366f31d33ed222d4bd5ede9ab121b";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -62,6 +62,7 @@ public static class ViperJobFacts
     public const long EnhancedFeintDurationMs = 15_000;
     public const long TrueNorthDurationMs = 10_000;
     public const long ArmsLengthDurationMs = 6_000;
+    public const long BloodbathDurationMs = 20_000;
 
     public const int NormalRecastMs = 2500;
     public const int CoilRecastMs = 3000;
@@ -88,8 +89,8 @@ public static class ViperJobFacts
     public const uint GrimhuntersVenomStatus = 3649;
     public const uint GrimskinsVenomStatus = 3650;
     public const uint HuntersVenomStatus = 3657;
-    public const uint FellhuntersVenomStatus = 3658;
-    public const uint SwiftskinsVenomStatus = 3659;
+    public const uint SwiftskinsVenomStatus = 3658;
+    public const uint FellhuntersVenomStatus = 3659;
     public const uint FellskinsVenomStatus = 3660;
     public const uint PoisedForTwinfangStatus = 3665;
     public const uint PoisedForTwinbloodStatus = 3666;
@@ -102,6 +103,7 @@ public static class ViperJobFacts
     public const uint FeintStatus = 1195;
     public const uint ArmsLengthStatus = 1209;
     public const uint TrueNorthStatus = 1250;
+    public const uint BloodbathStatus = 84;
 
     /// <summary>
     /// 离线确定性计算蝰蛇剑士公开常量、动作目录、增伤修正、加速时序与 1..100 级动作表的 SHA-256 指纹（小写十六进制）。

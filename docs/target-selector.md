@@ -6,6 +6,11 @@
 
 Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗循环状态和自动选敌总开关，例如「AE4 运行 · 选敌开」。右键切换并保存「自动选择敌人」，保留其他选敌设置。左键在运行时暂停循环，暂停时恢复，停止时启用。Shift + 左键停止循环。暂停或停止循环时，自动选敌仍按总开关独立运行。
 
+也可以通过斜杠命令切换并立即保存配置：
+
+- `/ae target`（或 `/ae target toggle`）：切换「自动选择敌人」总开关；`/ae target on` / `/ae target off` 显式开启或关闭。
+- `/ae target priority`（或 `/ae target priority next` / `prev`）：按枚举顺序循环切换「固定选敌优先级」；`/ae target priority <nearest|highest_max_hp|lowest_max_hp|highest_current_hp|lowest_current_hp>` 显式指定模式。
+
 主窗口左侧「目标选择器」提供以下配置项（默认按场景自动选敌，无单独的智能开关）：
 
 | 设置项 | 属性名 | 默认值 | 说明 |

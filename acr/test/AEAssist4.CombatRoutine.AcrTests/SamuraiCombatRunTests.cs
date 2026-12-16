@@ -82,6 +82,42 @@ public sealed class SamuraiCombatRunTests
     }
 
     [Fact]
+    public void TsubameReadyStatusOgiCastTimeAndPotionAreModeled()
+    {
+        var pack = JobCatalog.For(JobId.Samurai)!;
+        Assert.Equal(4216u, AEAssist4.Jobs.Samurai.SamuraiJobFacts.TsubameGaeshiReadyStatus);
+
+        var ogiSpec = Assert.Single(pack.World.ActionsForLevel(100), a => a.ActionId == OgiNamikiriId);
+        Assert.Equal(1300L, ogiSpec.CastMs);
+
+        var world = World(level: 74);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var enemy = ResolvedActionTarget.ForObjectId(Enemy);
+        world.SetGauge(new(JobGaugeKind.Samurai, 1, null)
+        {
+            Samurai = new(0, 0, SamuraiSen.Setsu | SamuraiSen.Getsu | SamuraiSen.Ka, SamuraiKaeshi.None)
+        });
+
+        Assert.True(world.TryUseAction(MidareSetsugekkaId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(2_600);
+        Assert.True(world.TryGetStatus(4216u, (uint)world.Player.ObjectId, out var tsubameRemaining));
+        Assert.InRange(tsubameRemaining, 27_000, 30_000);
+
+        Assert.True(world.TryUseAction(KaeshiSetsugekkaId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.False(world.TryGetStatus(4216u, (uint)world.Player.ObjectId, out _));
+
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.Strength.ActionId, potion.ActionId);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        world.Advance(2_500);
+        Assert.True(world.TryUseAction(potion.ActionId, MemActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(1_500);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medRemaining));
+        Assert.InRange(medRemaining, 28_000, 30_000);
+    }
+
+    [Fact]
     public void JobDefinitionExposesMatchingFactsHashAndCustomGaugeFields()
     {
         var pack = JobCatalog.For(JobId.Samurai)!;
@@ -863,6 +899,71 @@ public sealed class SamuraiCombatRunTests
             isBoss: true);
 
         Assert.Equal(ResolverOutcome.NoDecision, gcd(frame, ctx).Outcome);
+    }
+
+    [Fact]
+    public void BurstPotionUsesStrengthPotionInBurstLandsMedicatedNoDoubleDrinkAndAllowsSingleWeaveWithSufficientRoom()
+    {
+        var pack = JobCatalog.For(JobId.Samurai)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        var world = World(100);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+
+        var medicatedObserved = false;
+        var attempts = RunWithFrames(world, 25_000, (scenario, _) =>
+        {
+            if (scenario.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)scenario.Player.ObjectId, out var rem) && rem > 0)
+                medicatedObserved = true;
+        }, ("potion", true));
+
+        var potionAttempt = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
+        Assert.Equal(potion.ActionId, potionAttempt.ActualId);
+        Assert.True(medicatedObserved, "Expected Medicated (49) status to land after drinking Strength potion.");
+
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var readyBase = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            isDummy: true,
+            statuses: [new(1, FugetsuStatus, 1, 30_000, 1), new(1, 3855u, 1, 20_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "potion"
+                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 });
+
+        var shortWeave = readyBase with
+        {
+            ExecutionWindow = readyBase.ExecutionWindow with
+            {
+                CanSubmitGcd = false,
+                CanSubmitOgcd = true,
+                GcdRemainingMs = 700,
+                RemainingWeaveCapacity = 1
+            }
+        };
+        frozen.Update?.Invoke(shortWeave, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:samurai-ogcd"](shortWeave, potionCtx).Outcome);
+
+        // Even with RemainingWeaveCapacity == 1, GcdRemainingMs >= 800 + latency + safety allows Potion.
+        var singleWeaveWithRoom = readyBase with
+        {
+            ExecutionWindow = readyBase.ExecutionWindow with
+            {
+                CanSubmitGcd = false,
+                CanSubmitOgcd = true,
+                GcdRemainingMs = 1_200,
+                RemainingWeaveCapacity = 1
+            }
+        };
+        frozen.Update?.Invoke(singleWeaveWithRoom, lifecycleCtx);
+        var allowed = frozen.ResolverHandlers["Ogcd:samurai-ogcd"](singleWeaveWithRoom, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
+        Assert.Equal("potion", allowed.Intent.ActionKey.Value);
     }
 
     private static FrozenRotation FreezeSamuraiRotation()

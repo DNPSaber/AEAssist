@@ -6,29 +6,55 @@ using static AEAssist4.Jobs.Paladin.PaladinJobFacts;
 
 namespace AEAssist.ACR.PaladinAI;
 
-/// <summary>骑士 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>骑士 oGCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class PaladinOgcdRules
 {
     private const long FightOrFlightHoldWindowMs = 2_000;
 
-    private static readonly PriorityRule<PaladinOgcdContext>[] Rules =
+    internal static readonly PriorityRule<PaladinOgcdContext>[] DefenseAndEnmityRules =
     [
         new("pld.ogcd.defense-personal", OgcdDefensePersonal),
         new("pld.ogcd.defense-ally", OgcdDefenseAlly),
         new("pld.ogcd.trash-mitigation", OgcdTrashMitigation),
         new("pld.ogcd.enmity", OgcdEnmity),
+    ];
+
+    internal static readonly PriorityRule<PaladinOgcdContext>[] BurstOgcdRules =
+    [
         new("pld.ogcd.blade-of-honor", OgcdBladeOfHonor),
         new("pld.ogcd.fight-or-flight", OgcdFightOrFlight),
         new("pld.ogcd.imperator", OgcdImperator),
         new("pld.ogcd.potion", OgcdPotion),
+    ];
+
+    internal static readonly PriorityRule<PaladinOgcdContext>[] OffensiveOgcdRules =
+    [
         new("pld.ogcd.expiacion", OgcdExpiacion),
         new("pld.ogcd.circle-of-scorn", OgcdCircleOfScorn),
         new("pld.ogcd.intervene", OgcdIntervene),
     ];
 
-    /// <summary>按优先级链评估骑士 oGCD 动作，并返回命中规则 ID。</summary>
+    internal static readonly PriorityPhase<PaladinOgcdContext>[] Phases =
+    [
+        PriorityPhase<PaladinOgcdContext>.Rule("pld.ogcd.channel-guard", ChannelGuardRule),
+        PriorityPhase<PaladinOgcdContext>.Table(null, DefenseAndEnmityRules),
+        PriorityPhase<PaladinOgcdContext>.Table(CanEvaluateBurstOgcd, BurstOgcdRules),
+        PriorityPhase<PaladinOgcdContext>.Table(CanEvaluateOffensiveOgcd, OffensiveOgcdRules),
+    ];
+
+    /// <summary>按分层优先级阶段评估骑士 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in PaladinOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateBurstOgcd(in PaladinOgcdContext ctx) =>
+        ctx.HasTargetOrUptime;
+
+    private static bool CanEvaluateOffensiveOgcd(in PaladinOgcdContext ctx) =>
+        ctx.HasUptime;
+
+    // 武装戍卫通道引导锁：引导期间挂起当前 lane，防止打断引导。
+    private static ResolverResult ChannelGuardRule(in PaladinOgcdContext ctx) =>
+        ChannelGuard.HoldIfChanneling(ctx.Frame, PassageOfArmsStatus) ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefensePersonal(in PaladinOgcdContext ctx) =>
         PaladinDefense.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
@@ -88,11 +114,10 @@ internal static class PaladinOgcdRules
 
     private static ResolverResult OgcdPotion(in PaladinOgcdContext ctx)
     {
-        if (ctx.Frame.BurstDisabled || !ctx.Melee || ctx.FightOrFlightRemainingMs <= 0
-            || ctx.Target is not ({ IsBoss: true } or { IsDummy: true })
+        if (!ctx.Melee || ctx.FightOrFlightRemainingMs <= 0
             || PartyBurstWindow.Phase(ctx.Frame) is not <= 22_000
             || !SettingQuery.ReadBoolOrDefault(ctx.Context, PaladinSettings.Potion, false)
-            || !FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            || !BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
             return ResolverResult.NoDecision;
 
         return IntentBuild.Potion(Potion.Key);
@@ -123,6 +148,10 @@ internal static class PaladinOgcdRules
     private static ResolverResult OgcdIntervene(in PaladinOgcdContext ctx)
     {
         if (!ctx.Melee || !ReadyOnTarget(ctx.Frame, Intervene, ctx.Target, ctx.WithinMeleeRange))
+            return ResolverResult.NoDecision;
+
+        if (ctx.Frame.WorldHints.IsDashSafe == false
+            || ctx.Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
             return ResolverResult.NoDecision;
 
         if (ctx.Frame.Player.IsMoving == true

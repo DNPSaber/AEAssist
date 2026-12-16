@@ -65,6 +65,9 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
         return null;
     }
 
+    public bool AllowPassiveMpRegen(ISimulatedWorldView world) =>
+        Read(world, AstralFireSlot) == 0 && Read(world, UmbralIceSlot) == 0;
+
     public int? AdjustPotency(uint id, int basePotency, ISimulatedWorldView world)
     {
         if (basePotency <= 0)
@@ -340,11 +343,6 @@ internal sealed class BlackMageSimulationHooks : IJobSimulationHooks
         else if (id == Xenoglossy.CanonicalId || id == Foul.CanonicalId)
         {
             mutator.TryWriteCustomGaugeField(PolyglotSlot, Math.Max(0, poly - 1));
-        }
-        else if (id == LeyLines.CanonicalId)
-        {
-            mutator.ApplyPlayerStatus(LeyLinesStatus, LeyLinesDurationMs);
-            mutator.ApplyPlayerStatus(CircleOfPowerStatus, LeyLinesDurationMs);
         }
         else if (IsThunderSpell(id))
         {

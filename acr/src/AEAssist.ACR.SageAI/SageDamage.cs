@@ -26,16 +26,35 @@ internal static class SageDamage
     private const int DyingTrashHpPercent = 5;
     private const int DyingDungeonTargetHpPercent = 25;
 
-    private static readonly PriorityRule<DamageContext>[] GcdRules =
+    private static readonly PriorityRule<DamageContext>[] NoTargetGcdRules =
     [
         new("sge.gcd.eukrasian-dyskrasia-finish", static (in ctx) =>
-            ctx.FinishWithEukrasianDyskrasia
-                ? ctx.TryEukrasianDyskrasia()
+            ctx.Eukrasia
+            && !ctx.Frame.AoeDisabled
+            && ctx.Level >= EukrasianDyskrasiaLevel
+            && CountHits(ctx.Frame, ctx.Frame.Player.PositionYalms, DyskrasiaRadius) >= 1
+                ? CastEukrasianDyskrasia(ctx.Frame) ?? ResolverResult.NoDecision
+                : ResolverResult.NoDecision),
+        new("sge.gcd.dyskrasia-aoe", static (in ctx) =>
+            ctx.ShouldCastDyskrasiaNoTargetAoe
+                ? IntentBuild.Gcd(Dyskrasia.Key, ActionTarget.Self)
+                : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityRule<DamageContext>[] EukrasiaFinishGcdRules =
+    [
+        new("sge.gcd.eukrasian-dyskrasia-finish", static (in ctx) =>
+            ctx.CanUseAoeDot
+                ? CastEukrasianDyskrasia(ctx.Frame) ?? ResolverResult.NoDecision
                 : ResolverResult.NoDecision),
         new("sge.gcd.eukrasian-dosis-finish", static (in ctx) =>
-            ctx.FinishWithEukrasianDosis
-                ? ctx.TryEukrasianDosis()
+            !ctx.CanUseAoeDot
+                ? CastEukrasianDosis(ctx.Frame, ctx.EukrasianDosisTarget(), ctx.NativeTarget) ?? ResolverResult.NoDecision
                 : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityRule<DamageContext>[] BurstGcdRules =
+    [
         new("sge.gcd.phlegma-burst-or-cap", static (in ctx) =>
             ctx.ShouldCastPhlegma
                 ? IntentBuild.Gcd(Phlegma.Key, ctx.PrimaryTarget)
@@ -44,18 +63,26 @@ internal static class SageDamage
             ctx.ShouldCastPneumaBurst
                 ? IntentBuild.Gcd(Pneuma.Key, ctx.PrimaryTarget)
                 : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityRule<DamageContext>[] DotStartGcdRules =
+    [
         new("sge.gcd.eukrasia-aoe-dot", static (in ctx) =>
-            ctx.ShouldStartEukrasianDyskrasia
+            ctx.CanUseAoeDot
                 ? IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self)
                 : ResolverResult.NoDecision),
         new("sge.gcd.eukrasia-dot-primary", static (in ctx) =>
-            ctx.ShouldStartPrimaryDot
+            !ctx.CanUseAoeDot && ctx.ShouldRefreshPrimaryDot
                 ? IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self)
                 : ResolverResult.NoDecision),
         new("sge.gcd.eukrasia-dot-secondary", static (in ctx) =>
-            ctx.ShouldStartSecondaryDot
+            !ctx.CanUseAoeDot && !ctx.ShouldRefreshPrimaryDot && ctx.SecondaryDotId != 0
                 ? IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self)
                 : ResolverResult.NoDecision),
+    ];
+
+    private static readonly PriorityRule<DamageContext>[] FillerAndMovementGcdRules =
+    [
         new("sge.gcd.toxikon-aoe-or-dump", static (in ctx) =>
             ctx.ShouldCastToxikonValue
                 ? IntentBuild.Gcd(Toxikon.Key, ctx.PrimaryTarget)
@@ -86,6 +113,27 @@ internal static class SageDamage
                 : ResolverResult.NoDecision),
     ];
 
+    private static readonly PriorityPhase<DamageContext>[] GcdPhases =
+    [
+        PriorityPhase<DamageContext>.Table(static (in DamageContext ctx) => !ctx.HasTarget, NoTargetGcdRules),
+        PriorityPhase<DamageContext>.Table(static (in DamageContext ctx) => ctx.HasTarget && ctx.Eukrasia, EukrasiaFinishGcdRules),
+        PriorityPhase<DamageContext>.Table(static (in DamageContext ctx) => ctx.HasTarget && !ctx.Eukrasia, BurstGcdRules),
+        PriorityPhase<DamageContext>.Table(static (in DamageContext ctx) => ctx.HasTarget && !ctx.Eukrasia && ctx.CanCastEukrasia, DotStartGcdRules),
+        PriorityPhase<DamageContext>.Table(static (in DamageContext ctx) => ctx.HasTarget && !ctx.Eukrasia, FillerAndMovementGcdRules),
+    ];
+
+    private static readonly PriorityRule<OgcdContext>[] OgcdRules =
+    [
+        new("sge.ogcd.potion", static (in ctx) =>
+            ctx.ShouldPotion
+                ? IntentBuild.Potion(Potion.Key)
+                : ResolverResult.NoDecision),
+        new("sge.ogcd.psyche", static (in ctx) =>
+            ctx.ShouldCastPsyche
+                ? IntentBuild.Ogcd(Psyche.Key, target: ctx.PrimaryTarget)
+                : ResolverResult.NoDecision),
+    ];
+
     public static ResolverResult Gcd(
         ICombatFrame frame,
         byte level,
@@ -95,169 +143,23 @@ internal static class SageDamage
         bool dungeonSaveBurst,
         out string? ruleId)
     {
-        var self = frame.Player.ObjectId;
         var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out var nativeTarget, AttackRange);
         var eukrasia = IsEukrasiaActive(frame, gauge);
-        var pack = hasTarget ? DungeonTrashQuery.Measure(frame, in target) : default;
-        var saveDungeonTrash = dungeonSaveBurst && pack.IsDungeonTrash;
-        var dyingPack = dungeonSaveBurst && pack.IsDyingPack();
-
-        var dosisSpec = SageActionTable.Resolve(Dosis, level);
-        var dyskrasiaSpec = !frame.AoeDisabled ? SageActionTable.Resolve(Dyskrasia, level) : null;
-        var dyskrasiaHits = dyskrasiaSpec is { } dyskArea && CanCastBase(frame, Dyskrasia, eukrasia)
-            ? CountHits(frame, frame.Player.PositionYalms, dyskArea.AoeRadiusYalms)
-            : 0;
-        var dyskrasiaValue = dyskrasiaSpec?.Potency * dyskrasiaHits ?? 0;
-        var dosisPotency = dosisSpec?.Potency ?? 0;
-
-        var gcdLeadMs = Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0);
-        var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.NextDowntimeInMs(timelineNowMs);
-        // 均衡时基础失衡不可用，变招按自身范围判断，即使此时已丢失主目标。
-        var canUseAoeDot = (hasTarget || eukrasia) && !dyingPack && !frame.AoeDisabled && level >= EukrasianDyskrasiaLevel
-            && fightRemainingMs >= MinDotLifeLowMs
-            && nextDowntimeInMs >= MinDotLifeDowntimeMs
-            && SageActionTable.Resolve(EukrasianDyskrasia, level) is { } eDyskArea
-            && CountEnemiesNeedingStatus(frame, frame.Player.PositionYalms, eDyskArea.AoeRadiusYalms,
-                EukrasianDyskrasiaStatus, DotRefreshMs + gcdLeadMs, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs) >= 3;
-
-        if (!hasTarget)
-        {
-            if (eukrasia
-                && !frame.AoeDisabled
-                && level >= EukrasianDyskrasiaLevel
-                && CountHits(frame, frame.Player.PositionYalms, DyskrasiaRadius) >= 1
-                && CastEukrasianDyskrasia(frame) is { } eDyskNoTarget)
-            {
-                ruleId = "sge.gcd.eukrasian-dyskrasia-finish";
-                return eDyskNoTarget;
-            }
-
-            if (!eukrasia && dyskrasiaHits >= 2 && dyskrasiaValue >= dosisPotency && CanCastBase(frame, Dyskrasia, eukrasia))
-            {
-                ruleId = "sge.gcd.dyskrasia-aoe";
-                return IntentBuild.Gcd(Dyskrasia.Key, ActionTarget.Self);
-            }
-            ruleId = null;
-            return ResolverResult.NoDecision;
-        }
-
-        var minDotLifeMs = level >= 94 ? MinDotLife94Ms : MinDotLifeLowMs;
-
-        var dotStatusId = DotStatusIdForLevel(level);
-        var dotRemaining = dotStatusId != 0
-            ? FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, dotStatusId) ?? 0
-            : 0;
-
-        var maintainPrimaryDot = !dyingPack
-            && (target.IsBoss == true || target.IsDummy == true || dyskrasiaHits < 3)
-            && dotStatusId != 0
-            && ShouldApplyDot(in target, dotRemaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, minDotLifeMs, saveDungeonTrash);
-        var shouldRefreshPrimaryDot = maintainPrimaryDot && dotRemaining <= DotRefreshMs + gcdLeadMs;
-
-        ulong secondaryDotId = 0;
-        if (!dyingPack && !shouldRefreshPrimaryDot && !canUseAoeDot && dotStatusId != 0)
-        {
-            secondaryDotId = FindSecondaryDotTarget(
-                frame, target.ObjectId, dotStatusId, gcdLeadMs, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, minDotLifeMs, saveDungeonTrash);
-        }
-
-        // 已处于均衡状态时优先消费掉，先打均衡失衡（3+ 目标），其次均衡注药（主目标或副目标）。
-        var finishWithEukrasianDyskrasia = eukrasia && canUseAoeDot;
-        var finishWithEukrasianDosis = eukrasia && !finishWithEukrasianDyskrasia;
-        var eukrasianDosisTarget = shouldRefreshPrimaryDot || secondaryDotId == 0
-            ? ActionTarget.ForObjectId(target.ObjectId)
-            : ActionTarget.ForObjectId(secondaryDotId);
-
-        var hasPartySupport = RaidBuffQuery.ActiveRemainingMs(frame, target.ObjectId) > 0;
-        var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-        var waitingForCycleSupport = hasPartyBuffer
-            && !hasPartySupport
-            && frame.Encounter.CombatElapsedMs is >= 0 and var elapsed
-            && ((elapsed + gcdLeadMs) % RaidBuffQuery.CycleMs) < OpenerBurstMs;
-        var inTimelineBurst = timeline.HasBurstWindows
-            && timeline.CurrentAllowedBurstEndMs(timelineNowMs + gcdLeadMs) is not null
-            && !waitingForCycleSupport;
-        var inBurstNow = hasPartySupport || inTimelineBurst;
-        var nextBurstInMs = EstimateNextBurstInMs(frame, timeline, timelineNowMs, inTimelineBurst, waitingForCycleSupport, gcdLeadMs);
-
-        // 发炎：2 层充能 40s，入团辅吃双层增伤，平时只在满层或即将满层时泄 1 层防溢出。
-        var phlegmaWithinRange = FrameQuery.HitboxDistanceYalms(frame.Player, target) is not { } phlegmaDist || phlegmaDist <= PhlegmaRange;
-        var phlegmaReady = !frame.AoeDisabled && TargetQuery.CanReach(frame, Phlegma.Key, target.ObjectId, phlegmaWithinRange);
-        var phlegmaUsable = !eukrasia && phlegmaReady && CanCastOnTarget(frame, Phlegma, nativeTarget);
-        var phlegmaState = FrameQuery.Action(frame, Phlegma.Key);
-        var phlegmaCharges = phlegmaState?.CurrentCharges ?? (phlegmaUsable ? (byte)1 : (byte)0);
-        var phlegmaMaxCharges = phlegmaState?.MaximumCharges ?? (byte)2;
-        var phlegmaNextChargeMs = phlegmaState?.NextChargeRemainingMs ?? 0;
-        var shouldCastPhlegma = phlegmaUsable && ShouldCastPhlegma(
-            frame,
-            in target,
-            level,
-            phlegmaCharges,
-            phlegmaMaxCharges,
-            phlegmaNextChargeMs,
-            hasPartyBuffer,
-            timeline,
-            inBurstNow,
-            nextBurstInMs,
-            fightRemainingMs,
-            nextDowntimeInMs);
-
-        // 魂灵风息：90 级起 120s 直线，多目标高收益或对齐 2m 团辅；四人本残血小怪保留，单目标与注药III同威但带群抬。
-        var pneumaUsable = !eukrasia && !dyingPack && level >= PneumaLevel && CanCastOnTarget(frame, Pneuma, nativeTarget);
-        var pneumaSpec = pneumaUsable ? SageActionTable.Resolve(Pneuma, level) : null;
-        var pneumaHits = pneumaSpec is { } pSpec ? CountPneumaHits(frame, target, pSpec) : 0;
-        // 单体与注药 III 同威力，保留给治疗侧处理群伤。
-        var shouldCastPneumaBurst = pneumaHits >= 2 && (inBurstNow || fightRemainingMs <= FightEndDumpMs || nextDowntimeInMs <= DowntimeDumpMs || (!hasPartyBuffer && !timeline.HasBurstWindows));
-        var shouldCastPneumaAny = pneumaHits >= 2 && !shouldCastPneumaBurst && nextBurstInMs > 20_000;
-
-        // 箭毒：蛇刺充能瞬发，2+ 目标直接碾压注药与失衡，单目标作移动瞬发与溢层/终战倾泻。
         var addersting = gauge?.Addersting ?? 0;
-        var toxikonUsable = !eukrasia && addersting > 0 && CanCastOnTarget(frame, Toxikon, nativeTarget);
-        var toxikonSpec = toxikonUsable ? SageActionTable.Resolve(Toxikon, level) : null;
-        var toxikonHits = toxikonSpec is { } tSpec ? CountHits(frame, target.PositionYalms, tSpec.AoeRadiusYalms) : 0;
-        var shouldCastToxikonValue = toxikonUsable
-            && (toxikonHits >= 2 || addersting >= AdderstingCap || fightRemainingMs <= FightEndDumpMs);
-
-        var shouldCastDyskrasiaAoe = !eukrasia && dyskrasiaHits >= 2 && dyskrasiaValue > dosisPotency && CanCastBase(frame, Dyskrasia, eukrasia);
-        var canCastDosis = !eukrasia && CanCastBaseOnTarget(frame, Dosis, nativeTarget, eukrasia);
-        var canCastEukrasia = !eukrasia && level >= EukrasiaLevel && (frame.Player.CurrentMp ?? 10_000u) >= 400u && CanCast(frame, Eukrasia);
-
-        var shouldStartEukrasianDyskrasia = canCastEukrasia && canUseAoeDot;
-        var shouldStartPrimaryDot = canCastEukrasia && !shouldStartEukrasianDyskrasia && shouldRefreshPrimaryDot;
-        var shouldStartSecondaryDot = canCastEukrasia && !shouldStartEukrasianDyskrasia && !shouldStartPrimaryDot && secondaryDotId != 0;
-
-        var cannotHardcast = FrameQuery.CannotHardcast(frame);
-        var shouldStartMovementDot = cannotHardcast
-            && canCastEukrasia
-            && maintainPrimaryDot
-            && dotRemaining <= DotMovementRefreshMs;
-        var canCastDyskrasiaMovement = cannotHardcast
-            && !eukrasia
-            && dyskrasiaHits >= 1
-            && CanCastBase(frame, Dyskrasia, eukrasia);
 
         var ctx = new DamageContext(
             frame,
-            ActionTarget.ForObjectId(target.ObjectId),
-            eukrasianDosisTarget,
-            nativeTarget,
-            finishWithEukrasianDyskrasia,
-            finishWithEukrasianDosis,
-            shouldCastPhlegma,
-            shouldCastPneumaBurst,
-            shouldStartEukrasianDyskrasia,
-            shouldStartPrimaryDot,
-            shouldStartSecondaryDot,
-            shouldCastToxikonValue,
-            shouldCastDyskrasiaAoe,
-            shouldCastPneumaAny,
-            canCastDosis,
-            toxikonUsable,
-            shouldStartMovementDot,
-            canCastDyskrasiaMovement);
+            level,
+            eukrasia,
+            addersting,
+            timeline,
+            timelineNowMs,
+            dungeonSaveBurst,
+            hasTarget,
+            target,
+            nativeTarget);
 
-        return PriorityChain.Evaluate(GcdRules, in ctx, out ruleId);
+        return PriorityChain.EvaluatePhases(GcdPhases, in ctx, out ruleId);
     }
 
     public static ResolverResult Ogcd(
@@ -266,45 +168,23 @@ internal static class SageDamage
         AcrTimelineView timeline,
         long timelineNowMs,
         bool dungeonSaveBurst,
+        bool usePotion,
         out string? ruleId)
     {
-        ruleId = null;
-        if (level < PsycheLevel || frame.BurstDisabled || !Ready(frame, Psyche))
-            return ResolverResult.NoDecision;
-
-        if (!TargetQuery.TryAttackTarget(frame, out var target, out var nativeTarget, AttackRange))
-            return ResolverResult.NoDecision;
-        if (dungeonSaveBurst && DungeonTrashQuery.Measure(frame, in target).IsDyingPack())
-            return ResolverResult.NoDecision;
-        if (!ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, Psyche.Key), nativeTarget))
-            return ResolverResult.NoDecision;
-        if (!timeline.IsBurstAllowed(timelineNowMs))
-            return ResolverResult.NoDecision;
-
-        var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.NextDowntimeInMs(timelineNowMs);
-        if (fightRemainingMs <= 1500 || nextDowntimeInMs <= 1500)
-            return ResolverResult.NoDecision;
-
-        var hasPartySupport = RaidBuffQuery.ActiveRemainingMs(frame, target.ObjectId) > 0;
-        var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-        var waitingForCycleSupport = hasPartyBuffer
-            && !hasPartySupport
-            && frame.Encounter.CombatElapsedMs is >= 0 and var elapsed
-            && (elapsed % RaidBuffQuery.CycleMs) < OpenerBurstMs;
-        var inTimelineBurst = timeline.HasBurstWindows
-            && timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not null
-            && !waitingForCycleSupport;
-        var inBurstNow = hasPartySupport || inTimelineBurst;
-        if (!inBurstNow && (hasPartyBuffer || timeline.HasBurstWindows))
+        if (frame.BurstDisabled)
         {
-            var nextBurstInMs = EstimateNextBurstInMs(frame, timeline, timelineNowMs, inTimelineBurst, waitingForCycleSupport);
-            if (nextBurstInMs is > 0 and <= PsycheBurstPoolMs && fightRemainingMs > nextBurstInMs + 5000)
-                return ResolverResult.NoDecision;
+            ruleId = null;
+            return ResolverResult.NoDecision;
         }
 
-        ruleId = "sge.ogcd.psyche";
-        return IntentBuild.Ogcd(Psyche.Key, target: ActionTarget.ForObjectId(target.ObjectId));
+        if (!TargetQuery.TryAttackTarget(frame, out var target, out var nativeTarget, AttackRange))
+        {
+            ruleId = null;
+            return ResolverResult.NoDecision;
+        }
+
+        var ctx = new OgcdContext(frame, level, timeline, timelineNowMs, dungeonSaveBurst, usePotion, target, nativeTarget);
+        return PriorityChain.Evaluate(OgcdRules, in ctx, out ruleId);
     }
 
     private static bool ShouldCastPhlegma(
@@ -536,68 +416,394 @@ internal static class SageDamage
     private readonly ref struct DamageContext
     {
         public readonly ICombatFrame Frame;
-        public readonly ActionTarget PrimaryTarget;
-        public readonly ActionTarget EukrasianDosisTarget;
+        public readonly byte Level;
+        public readonly bool Eukrasia;
+        public readonly byte Addersting;
+        public readonly AcrTimelineView Timeline;
+        public readonly long TimelineNowMs;
+        public readonly bool DungeonSaveBurst;
+        public readonly bool HasTarget;
+        public readonly EntitySnapshot Target;
         public readonly ulong? NativeTarget;
-        public readonly bool FinishWithEukrasianDyskrasia;
-        public readonly bool FinishWithEukrasianDosis;
-        public readonly bool ShouldCastPhlegma;
-        public readonly bool ShouldCastPneumaBurst;
-        public readonly bool ShouldStartEukrasianDyskrasia;
-        public readonly bool ShouldStartPrimaryDot;
-        public readonly bool ShouldStartSecondaryDot;
-        public readonly bool ShouldCastToxikonValue;
-        public readonly bool ShouldCastDyskrasiaAoe;
-        public readonly bool ShouldCastPneumaAny;
-        public readonly bool CanCastDosis;
-        public readonly bool CanCastToxikon;
-        public readonly bool ShouldStartMovementDot;
-        public readonly bool CanCastDyskrasiaMovement;
 
         public DamageContext(
             ICombatFrame frame,
-            ActionTarget primaryTarget,
-            ActionTarget eukrasianDosisTarget,
-            ulong? nativeTarget,
-            bool finishWithEukrasianDyskrasia,
-            bool finishWithEukrasianDosis,
-            bool shouldCastPhlegma,
-            bool shouldCastPneumaBurst,
-            bool shouldStartEukrasianDyskrasia,
-            bool shouldStartPrimaryDot,
-            bool shouldStartSecondaryDot,
-            bool shouldCastToxikonValue,
-            bool shouldCastDyskrasiaAoe,
-            bool shouldCastPneumaAny,
-            bool canCastDosis,
-            bool canCastToxikon,
-            bool shouldStartMovementDot,
-            bool canCastDyskrasiaMovement)
+            byte level,
+            bool eukrasia,
+            byte addersting,
+            AcrTimelineView timeline,
+            long timelineNowMs,
+            bool dungeonSaveBurst,
+            bool hasTarget,
+            EntitySnapshot target,
+            ulong? nativeTarget)
         {
             Frame = frame;
-            PrimaryTarget = primaryTarget;
-            EukrasianDosisTarget = eukrasianDosisTarget;
+            Level = level;
+            Eukrasia = eukrasia;
+            Addersting = addersting;
+            Timeline = timeline;
+            TimelineNowMs = timelineNowMs;
+            DungeonSaveBurst = dungeonSaveBurst;
+            HasTarget = hasTarget;
+            Target = target;
             NativeTarget = nativeTarget;
-            FinishWithEukrasianDyskrasia = finishWithEukrasianDyskrasia;
-            FinishWithEukrasianDosis = finishWithEukrasianDosis;
-            ShouldCastPhlegma = shouldCastPhlegma;
-            ShouldCastPneumaBurst = shouldCastPneumaBurst;
-            ShouldStartEukrasianDyskrasia = shouldStartEukrasianDyskrasia;
-            ShouldStartPrimaryDot = shouldStartPrimaryDot;
-            ShouldStartSecondaryDot = shouldStartSecondaryDot;
-            ShouldCastToxikonValue = shouldCastToxikonValue;
-            ShouldCastDyskrasiaAoe = shouldCastDyskrasiaAoe;
-            ShouldCastPneumaAny = shouldCastPneumaAny;
-            CanCastDosis = canCastDosis;
-            CanCastToxikon = canCastToxikon;
-            ShouldStartMovementDot = shouldStartMovementDot;
-            CanCastDyskrasiaMovement = canCastDyskrasiaMovement;
         }
 
-        public ResolverResult TryEukrasianDyskrasia() =>
-            CastEukrasianDyskrasia(Frame) ?? ResolverResult.NoDecision;
+        public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
+        public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+        public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+        public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
 
-        public ResolverResult TryEukrasianDosis() =>
-            CastEukrasianDosis(Frame, EukrasianDosisTarget, NativeTarget) ?? ResolverResult.NoDecision;
+        private DungeonPackMetrics Pack
+        {
+            get
+            {
+                if (!HasTarget)
+                    return default;
+
+                var target = Target;
+                return DungeonTrashQuery.Measure(Frame, in target);
+            }
+        }
+
+        private bool SaveDungeonTrash => DungeonSaveBurst && Pack.IsDungeonTrash;
+        private bool DyingPack => DungeonSaveBurst && Pack.IsDyingPack();
+
+        private float DosisPotency => SageActionTable.Resolve(Dosis, Level)?.Potency ?? 0f;
+
+        private int DyskrasiaHits
+        {
+            get
+            {
+                if (Frame.AoeDisabled || !CanCastBase(Frame, Dyskrasia, Eukrasia))
+                    return 0;
+
+                return SageActionTable.Resolve(Dyskrasia, Level) is { } dyskArea
+                    ? CountHits(Frame, Frame.Player.PositionYalms, dyskArea.AoeRadiusYalms)
+                    : 0;
+            }
+        }
+
+        private float DyskrasiaValue
+        {
+            get
+            {
+                var spec = !Frame.AoeDisabled ? SageActionTable.Resolve(Dyskrasia, Level) : null;
+                return spec is { } area && CanCastBase(Frame, Dyskrasia, Eukrasia)
+                    ? area.Potency * CountHits(Frame, Frame.Player.PositionYalms, area.AoeRadiusYalms)
+                    : 0f;
+            }
+        }
+
+        // 均衡时基础失衡不可用，变招按自身范围判断，即使此时已丢失主目标。
+        public bool CanUseAoeDot =>
+            (HasTarget || Eukrasia)
+            && !DyingPack
+            && !Frame.AoeDisabled
+            && Level >= EukrasianDyskrasiaLevel
+            && FightRemainingMs >= MinDotLifeLowMs
+            && NextDowntimeInMs >= MinDotLifeDowntimeMs
+            && SageActionTable.Resolve(EukrasianDyskrasia, Level) is { } eDyskArea
+            && CountEnemiesNeedingStatus(
+                Frame,
+                Frame.Player.PositionYalms,
+                eDyskArea.AoeRadiusYalms,
+                EukrasianDyskrasiaStatus,
+                DotRefreshMs + GcdLeadMs,
+                Timeline,
+                TimelineNowMs,
+                FightRemainingMs,
+                NextDowntimeInMs) >= 3;
+
+        private long MinDotLifeMs => Level >= 94 ? MinDotLife94Ms : MinDotLifeLowMs;
+        private uint DotStatusId => DotStatusIdForLevel(Level);
+        private long DotRemaining => DotStatusId != 0
+            ? FrameQuery.OwnedStatusRemaining(Frame, Target.ObjectId, DotStatusId) ?? 0
+            : 0;
+
+        private bool MaintainPrimaryDot
+        {
+            get
+            {
+                var dotStatusId = DotStatusId;
+                if (DyingPack
+                    || (Target.IsBoss != true && Target.IsDummy != true && DyskrasiaHits >= 3)
+                    || dotStatusId == 0)
+                {
+                    return false;
+                }
+
+                var target = Target;
+                return ShouldApplyDot(
+                    in target,
+                    DotRemaining,
+                    Timeline,
+                    TimelineNowMs,
+                    FightRemainingMs,
+                    NextDowntimeInMs,
+                    MinDotLifeMs,
+                    SaveDungeonTrash);
+            }
+        }
+
+        public bool ShouldRefreshPrimaryDot => MaintainPrimaryDot && DotRemaining <= DotRefreshMs + GcdLeadMs;
+
+        public ulong SecondaryDotId
+        {
+            get
+            {
+                var dotStatusId = DotStatusId;
+                if (DyingPack || ShouldRefreshPrimaryDot || CanUseAoeDot || dotStatusId == 0)
+                    return 0;
+
+                return FindSecondaryDotTarget(
+                    Frame,
+                    Target.ObjectId,
+                    dotStatusId,
+                    GcdLeadMs,
+                    Timeline,
+                    TimelineNowMs,
+                    FightRemainingMs,
+                    NextDowntimeInMs,
+                    MinDotLifeMs,
+                    SaveDungeonTrash);
+            }
+        }
+
+        public ActionTarget EukrasianDosisTarget() =>
+            ShouldRefreshPrimaryDot || SecondaryDotId == 0
+                ? PrimaryTarget
+                : ActionTarget.ForObjectId(SecondaryDotId);
+
+        private bool HasPartySupport => RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId) > 0;
+        private bool HasPartyBuffer => RaidBuffQuery.HasPartyBuffer(Frame);
+
+        private bool WaitingForCycleSupport =>
+            HasPartyBuffer
+            && !HasPartySupport
+            && Frame.Encounter.CombatElapsedMs is >= 0 and var elapsed
+            && ((elapsed + GcdLeadMs) % RaidBuffQuery.CycleMs) < OpenerBurstMs;
+
+        private bool InTimelineBurst =>
+            Timeline.HasBurstWindows
+            && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs + GcdLeadMs) is not null
+            && !WaitingForCycleSupport;
+
+        private bool InBurstNow => HasPartySupport || InTimelineBurst;
+
+        private long NextBurstInMs =>
+            EstimateNextBurstInMs(Frame, Timeline, TimelineNowMs, InTimelineBurst, WaitingForCycleSupport, GcdLeadMs);
+
+        // 发炎：2 层充能 40s，入团辅吃双层增伤，平时只在满层或即将满层时泄 1 层防溢出。
+        public bool ShouldCastPhlegma
+        {
+            get
+            {
+                if (Eukrasia || Frame.AoeDisabled)
+                    return false;
+
+                var target = Target;
+                var phlegmaWithinRange = FrameQuery.HitboxDistanceYalms(Frame.Player, target) is not { } phlegmaDist
+                    || phlegmaDist <= PhlegmaRange;
+                if (!TargetQuery.CanReach(Frame, Phlegma.Key, target.ObjectId, phlegmaWithinRange)
+                    || !CanCastOnTarget(Frame, Phlegma, NativeTarget))
+                {
+                    return false;
+                }
+
+                var phlegmaState = FrameQuery.Action(Frame, Phlegma.Key);
+                var phlegmaCharges = phlegmaState?.CurrentCharges ?? (byte)1;
+                var phlegmaMaxCharges = phlegmaState?.MaximumCharges ?? (byte)2;
+                var phlegmaNextChargeMs = phlegmaState?.NextChargeRemainingMs ?? 0;
+                return SageDamage.ShouldCastPhlegma(
+                    Frame,
+                    in target,
+                    Level,
+                    phlegmaCharges,
+                    phlegmaMaxCharges,
+                    phlegmaNextChargeMs,
+                    HasPartyBuffer,
+                    Timeline,
+                    InBurstNow,
+                    NextBurstInMs,
+                    FightRemainingMs,
+                    NextDowntimeInMs);
+            }
+        }
+
+        // 魂灵风息：90 级起 120s 直线，多目标高收益或对齐 2m 团辅；四人本残血小怪保留，单目标与注药III同威但带群抬。
+        private int PneumaHits
+        {
+            get
+            {
+                if (Eukrasia || DyingPack || Level < PneumaLevel || !CanCastOnTarget(Frame, Pneuma, NativeTarget))
+                    return 0;
+
+                if (SageActionTable.Resolve(Pneuma, Level) is not { } pSpec)
+                    return 0;
+
+                var target = Target;
+                return CountPneumaHits(Frame, in target, in pSpec);
+            }
+        }
+
+        // 单体与注药 III 同威力，保留给治疗侧处理群伤。
+        public bool ShouldCastPneumaBurst =>
+            PneumaHits >= 2
+            && (InBurstNow || FightRemainingMs <= FightEndDumpMs || NextDowntimeInMs <= DowntimeDumpMs || (!HasPartyBuffer && !Timeline.HasBurstWindows));
+
+        public bool ShouldCastPneumaAny =>
+            PneumaHits >= 2 && !ShouldCastPneumaBurst && NextBurstInMs > 20_000;
+
+        // 箭毒：蛇刺充能瞬发，2+ 目标直接碾压注药与失衡，单目标作移动瞬发与溢层/终战倾泻。
+        public bool CanCastToxikon =>
+            !Eukrasia && Addersting > 0 && CanCastOnTarget(Frame, Toxikon, NativeTarget);
+
+        public bool ShouldCastToxikonValue
+        {
+            get
+            {
+                if (!CanCastToxikon)
+                    return false;
+
+                var toxikonHits = SageActionTable.Resolve(Toxikon, Level) is { } tSpec
+                    ? CountHits(Frame, Target.PositionYalms, tSpec.AoeRadiusYalms)
+                    : 0;
+                return toxikonHits >= 2 || Addersting >= AdderstingCap || FightRemainingMs <= FightEndDumpMs;
+            }
+        }
+
+        public bool ShouldCastDyskrasiaAoe =>
+            !Eukrasia && DyskrasiaHits >= 2 && DyskrasiaValue > DosisPotency;
+
+        public bool ShouldCastDyskrasiaNoTargetAoe =>
+            !Eukrasia && DyskrasiaHits >= 2 && DyskrasiaValue >= DosisPotency;
+
+        public bool CanCastDosis =>
+            !Eukrasia && CanCastBaseOnTarget(Frame, Dosis, NativeTarget, Eukrasia);
+
+        public bool CanCastEukrasia =>
+            !Eukrasia && Level >= EukrasiaLevel && (Frame.Player.CurrentMp ?? 10_000u) >= 400u && CanCast(Frame, SageActions.Eukrasia);
+
+        public bool ShouldStartMovementDot =>
+            CannotHardcast && CanCastEukrasia && MaintainPrimaryDot && DotRemaining <= DotMovementRefreshMs;
+
+        public bool CanCastDyskrasiaMovement =>
+            CannotHardcast && !Eukrasia && DyskrasiaHits >= 1;
+    }
+
+    private readonly ref struct OgcdContext
+    {
+        public readonly ICombatFrame Frame;
+        public readonly byte Level;
+        public readonly AcrTimelineView Timeline;
+        public readonly long TimelineNowMs;
+        public readonly bool DungeonSaveBurst;
+        public readonly bool UsePotion;
+        public readonly EntitySnapshot Target;
+        public readonly ulong? NativeTarget;
+
+        public OgcdContext(
+            ICombatFrame frame,
+            byte level,
+            AcrTimelineView timeline,
+            long timelineNowMs,
+            bool dungeonSaveBurst,
+            bool usePotion,
+            EntitySnapshot target,
+            ulong? nativeTarget)
+        {
+            Frame = frame;
+            Level = level;
+            Timeline = timeline;
+            TimelineNowMs = timelineNowMs;
+            DungeonSaveBurst = dungeonSaveBurst;
+            UsePotion = usePotion;
+            Target = target;
+            NativeTarget = nativeTarget;
+        }
+
+        public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+
+        public bool ShouldPotion
+        {
+            get
+            {
+                if (!UsePotion || Frame.BurstDisabled || !Timeline.IsBurstAllowed(TimelineNowMs))
+                    return false;
+
+                var target = Target;
+                if (DungeonSaveBurst && DungeonTrashQuery.Measure(Frame, in target).IsDyingPack())
+                    return false;
+
+                var inTwoMinutePhase = PartyBurstWindow.Phase(Frame) is null or <= 22_000
+                    || PartyBurstWindow.Phase(Frame, 3_000) <= 22_000;
+                if (!inTwoMinutePhase)
+                    return false;
+
+                var hasPartySupport = RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId) > 0;
+                var inTimelineBurst = Timeline.HasBurstWindows
+                    && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs) is not null;
+                var psycheReadyOrSoon = Level >= PsycheLevel
+                    && FrameQuery.Action(Frame, Psyche.Key) is { IsUnlocked: true } psyche
+                    && (Ready(Frame, Psyche) || psyche.CooldownRemainingMs <= 5_000);
+                var phlegmaReadyOrSoon = Level >= PhlegmaLevel
+                    && FrameQuery.Action(Frame, Phlegma.Key) is { IsUnlocked: true } phlegma
+                    && (phlegma.CurrentCharges > 0 || phlegma.NextChargeRemainingMs <= 5_000);
+
+                if (!hasPartySupport && !inTimelineBurst && !psycheReadyOrSoon && !phlegmaReadyOrSoon)
+                    return false;
+
+                return BurstPotionGuard.CanUse(
+                    Frame,
+                    Potion.Key,
+                    in target,
+                    Timeline.FightRemainingMs(TimelineNowMs),
+                    Timeline.NextDowntimeInMs(TimelineNowMs));
+            }
+        }
+
+        public bool ShouldCastPsyche
+        {
+            get
+            {
+                if (Level < PsycheLevel || !Ready(Frame, Psyche))
+                    return false;
+
+                var target = Target;
+                if (DungeonSaveBurst && DungeonTrashQuery.Measure(Frame, in target).IsDyingPack())
+                    return false;
+                if (!ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(Frame, Psyche.Key), NativeTarget))
+                    return false;
+                if (!Timeline.IsBurstAllowed(TimelineNowMs))
+                    return false;
+
+                var fightRemainingMs = Timeline.FightRemainingMs(TimelineNowMs);
+                var nextDowntimeInMs = Timeline.NextDowntimeInMs(TimelineNowMs);
+                if (fightRemainingMs <= 1500 || nextDowntimeInMs <= 1500)
+                    return false;
+
+                var hasPartySupport = RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId) > 0;
+                var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(Frame);
+                var waitingForCycleSupport = hasPartyBuffer
+                    && !hasPartySupport
+                    && Frame.Encounter.CombatElapsedMs is >= 0 and var elapsed
+                    && (elapsed % RaidBuffQuery.CycleMs) < OpenerBurstMs;
+                var inTimelineBurst = Timeline.HasBurstWindows
+                    && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs) is not null
+                    && !waitingForCycleSupport;
+                var inBurstNow = hasPartySupport || inTimelineBurst;
+                if (!inBurstNow && (hasPartyBuffer || Timeline.HasBurstWindows))
+                {
+                    var nextBurstInMs = EstimateNextBurstInMs(Frame, Timeline, TimelineNowMs, inTimelineBurst, waitingForCycleSupport);
+                    if (nextBurstInMs is > 0 and <= PsycheBurstPoolMs && fightRemainingMs > nextBurstInMs + 5000)
+                        return false;
+                }
+
+                return true;
+            }
+        }
     }
 }

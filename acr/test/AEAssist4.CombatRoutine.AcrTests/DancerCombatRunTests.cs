@@ -1080,6 +1080,83 @@ public sealed class DancerCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, bossOgcd.Outcome);
     }
 
+    [Fact]
+    public void JobWorldExposesPotionAndSimulationAppliesDanceOfTheDawnReadyAndImprovisedFinishDuration()
+    {
+        var pack = JobCatalog.For(JobId.Dancer)!;
+        Assert.Equal(SimulatedPotions.Dexterity, pack.World.Potion);
+        Assert.Contains(SimulatedPotions.MedicatedModifier, pack.World.DamageModifiers);
+
+        var specs = pack.World.ActionsForLevel(100).ToDictionary(s => s.ActionId);
+        Assert.Contains(specs[ImprovisedFinishId].AppliedStatuses!,
+            s => s.StatusId == ImprovisedFinishStatus && s.DurationMs == DancerJobFacts.ImprovisedFinishDurationMs);
+        Assert.Equal(30_000, DancerJobFacts.ImprovisedFinishDurationMs);
+        Assert.Contains(DancerJobFacts.DanceOfTheDawnReadyStatus, specs[DanceOfTheDawnId].ConsumedStatuses!);
+        Assert.Contains(DancerJobFacts.StandardStepStatus, specs[DoubleStandardFinishId].ConsumedStatuses!);
+        Assert.Contains(DancerJobFacts.TechnicalStepStatus, specs[QuadrupleTechnicalFinishId].ConsumedStatuses!);
+
+        var world = World(100);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new(50, 0, 4, true, 0) });
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, DancerJobFacts.TechnicalStepStatus, world.Player.ObjectId, 10_000, 1)]);
+        Assert.True(world.TryUseAction(QuadrupleTechnicalFinishId,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId)).Succeeded);
+
+        Assert.True(world.TryGetStatus(DancerJobFacts.DanceOfTheDawnReadyStatus, (uint)world.Player.ObjectId, out _));
+        Assert.False(world.TryGetStatus(DancerJobFacts.DanceOfTheDawnAffinityStatus, (uint)world.Player.ObjectId, out _));
+    }
+
+    [Fact]
+    public void PotionSettingIsOptInAndConsumesDexterityPotionDuringBurstWithWeaveRoom()
+    {
+        var defaultWorld = World(100);
+        defaultWorld.Declare(SimulatedPotions.Dexterity);
+        defaultWorld.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        var defaultRun = Run(defaultWorld, 20_000, potion: false);
+        Assert.DoesNotContain(defaultRun, static a => a.ActualId == SimulatedPotions.DexterityPotionItemId);
+
+        var enabledWorld = World(100);
+        enabledWorld.Declare(SimulatedPotions.Dexterity);
+        enabledWorld.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        var enabledRun = Run(enabledWorld, 20_000, potion: true);
+        Assert.Equal(1, enabledRun.Count(static a => a.ActualId == SimulatedPotions.DexterityPotionItemId));
+        Assert.True(enabledWorld.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)enabledWorld.Player.ObjectId, out _));
+
+        // Direct weave-room check on loaded oGCD resolver: 600ms remaining blocks potion, 1200ms allows it.
+        var frozen = LoadFrozenDancerRotation();
+        var ogcdKey = frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key;
+        var ogcdHandler = frozen.ResolverHandlers[ogcdKey];
+
+        var sim = World(100);
+        sim.Declare(SimulatedPotions.Dexterity);
+        sim.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        sim.PutOnRecast(DevilmentId, 0);
+        sim.SetStatuses([new StatusSnapshot(sim.Player.ObjectId, TechnicalFinishStatus, sim.Player.ObjectId, 18_000, 1)]);
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult tightResult = ResolverResult.NoDecision;
+        ResolverResult openResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var tightWindow = OpenDancerWindow() with { GcdRemainingMs = 600 };
+            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow }, potionCtx);
+
+            var openWindow = OpenDancerWindow() with { GcdRemainingMs = 1_200 };
+            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+        }));
+
+        Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
+        Assert.Equal("potion", openResult.Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation LoadFrozenDancerRotation()
     {
         var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(PackageDirectory(), "DancerAI.dll"));
@@ -1133,7 +1210,7 @@ public sealed class DancerCombatRunTests
     }
 
     private static ActionAttempt[] Run(SimulatedCombatWorld world, int duration, bool mitigate = false,
-        bool burstEnabled = true, bool aoeEnabled = true, ICombatTimeline? timeline = null) =>
+        bool burstEnabled = true, bool aoeEnabled = true, ICombatTimeline? timeline = null, bool potion = false) =>
         InRotation(world, mitigate, (host, combat, _) =>
         {
             combat.IsBurstEnabled = burstEnabled;
@@ -1151,10 +1228,10 @@ public sealed class DancerCombatRunTests
             Assert.Equal(0u, world.LastFailureActionId);
             Assert.DoesNotContain(combat.Snapshot.Attempts, attempt => attempt.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
             return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
-        }, timeline);
+        }, timeline, potion);
 
     private static T InRotation<T>(SimulatedCombatWorld world, bool mitigate,
-        Func<MockDalamudHost, ICombatRoutineService, IRotationCallbackHost, T> run, ICombatTimeline? timeline = null)
+        Func<MockDalamudHost, ICombatRoutineService, IRotationCallbackHost, T> run, ICombatTimeline? timeline = null, bool potion = false)
     {
         var pack = JobCatalog.For(JobId.Dancer)!;
         using var directory = new TemporaryDirectory();
@@ -1187,6 +1264,9 @@ public sealed class DancerCombatRunTests
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(potion)));
+            ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);
         }

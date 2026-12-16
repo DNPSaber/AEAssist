@@ -9,6 +9,7 @@ internal static class AstrologianSettings
 {
     public const string Heal = "heal";
     public const string Esuna = "esuna";
+    public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string DivinationStar = "divination_star";
@@ -23,6 +24,7 @@ internal static class AstrologianSettings
     public const string MutEsunaOn = "mut.esuna.on";
     public const string MutDivinationStarOn = "mut.divination_star.on";
     public const string MutDivinationStarOff = "mut.divination_star.off";
+    public const string MutPotionOff = "mut.potion.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
@@ -61,6 +63,14 @@ internal static class AstrologianSettings
                 defaultValue: false,
                 sectionKey: "ai.ast.section.healing", // 治疗与驱散
                 descriptionKey: "ai.ast.divination_star_hint",
+                includeInOverlay: true)
+            .AddToggle(
+                Potion,
+                "ai.ast.potion", // 双数分钟爆发使用意念药
+                "ai.ast.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.ast.section.combat", // 战斗控制
+                descriptionKey: "ai.ast.potion_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,
@@ -107,6 +117,7 @@ internal static class AstrologianSettings
                 DivinationStar,
                 "Align Earthly Star with Divination",
                 "Use Earthly Star flexibly for damage and healing")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst mind potion")
             .AddBoolMutations(
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
@@ -124,7 +135,8 @@ internal static class AstrologianSettings
                 MutHealOn,
                 MutEsunaOn,
                 MutDungeonSaveBurstOn,
-                MutDivinationStarOff)
+                MutDivinationStarOff,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

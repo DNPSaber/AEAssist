@@ -55,6 +55,7 @@ public sealed class MonkPackageEntry : IRoutinePackage, ICombatRoutinePackageHos
                 debugMonitor.Observe(frame, MonkDebugPanel.Sample);
                 context.TrySetFact("melee.desired_positional", SettingValue.FromInt64(policy.EvaluateDesiredPositional(frame, context)));
             })
+            .Events((ev, frame, _) => policy.OnExecutionEvent(ev, frame))
             .Resolver(ResolverLane.Pull, "monk-pull", (frame, context) => policy.Pull(frame, context))
             .Resolver(ResolverLane.Gcd, "monk-gcd", (frame, context) =>
             {

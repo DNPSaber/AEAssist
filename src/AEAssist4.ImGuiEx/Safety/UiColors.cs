@@ -87,6 +87,9 @@ public static class UiColors
     /// <summary>Discord 品牌强调色。</summary>
     public static readonly Vector4 BrandDiscord = new(0x58 / 255f, 0x65 / 255f, 0xF2 / 255f, 1f);
 
+    /// <summary>爱发电品牌强调色。</summary>
+    public static readonly Vector4 BrandAfdian = new(0x94 / 255f, 0x6C / 255f, 0xE6 / 255f, 1f);
+
     private static readonly Vector4[] AvatarFallbackPalette =
     [
         new(0x4F / 255f, 0x46 / 255f, 0xE5 / 255f, 1f),

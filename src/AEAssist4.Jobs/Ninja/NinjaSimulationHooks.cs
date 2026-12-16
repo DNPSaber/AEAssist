@@ -21,7 +21,7 @@ internal sealed class NinjaSimulationHooks : IJobSimulationHooks
         7401 or 7402 or 16493 => Read(world, NinkiSlot) >= NinkiCost,
         36959 or 36960 => Read(world, NinkiSlot) >= NinkiCost && world.HasPlayerStatus(HigiStatus),
         // 客户端同一时间可报告多种天地人忍术可用，实际手势记录在状态参数中。
-        18873 or 18875 or 18876 or 18877 or 18880 or 18881 => world.HasPlayerStatus(TenChiJinStatus),
+        18873 or 18874 or 18875 or 18876 or 18877 or 18878 or 18879 or 18880 or 18881 => world.HasPlayerStatus(TenChiJinStatus),
         _ => null
     };
 
@@ -131,8 +131,17 @@ internal sealed class NinjaSimulationHooks : IJobSimulationHooks
                 break;
 
             // 与真机相同，参数从低到高编码已结的印；推进不续期。
-            case 18873 or 18875 or 18876 or 18877:
-                var seals = actionId switch { 18873 => 1, 18875 => 3, 18876 => 7, _ => 9 };
+            case 18873 or 18874 or 18875 or 18876 or 18877 or 18878:
+                var prevSeals = world.PlayerStatusStacks(TenChiJinStatus);
+                var seals = actionId switch
+                {
+                    18873 => 1,
+                    18874 => 2,
+                    18875 => 3,
+                    18876 => prevSeals is >= 1 and <= 3 ? prevSeals | (1 << 2) : 7,
+                    18877 => prevSeals is >= 1 and <= 3 ? prevSeals | (2 << 2) : 9,
+                    _ => prevSeals is >= 1 and <= 3 ? prevSeals | (3 << 2) : 13
+                };
                 mutator.ApplyPlayerStatus(TenChiJinStatus, world.PlayerStatusRemainingMs(TenChiJinStatus), (byte)seals);
                 break;
 
@@ -141,7 +150,7 @@ internal sealed class NinjaSimulationHooks : IJobSimulationHooks
                 mutator.ApplyPlayerStatus(DotonStatus, 18_000);
                 break;
 
-            case 18881:
+            case 18879 or 18881:
                 mutator.RemovePlayerStatus(TenChiJinStatus);
                 mutator.ApplyPlayerStatus(ShadowWalkerStatus, 20_000);
                 break;

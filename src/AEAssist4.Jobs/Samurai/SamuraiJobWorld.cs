@@ -14,7 +14,10 @@ public sealed class SamuraiJobWorld : IJobWorld
             StringComparer.OrdinalIgnoreCase);
 
     internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } =
-        [new(FugetsuStatus, SimulatedDamageSide.Player, FugetsuDamageMultiplier)];
+    [
+        new(FugetsuStatus, SimulatedDamageSide.Player, FugetsuDamageMultiplier),
+        SimulatedPotions.MedicatedModifier
+    ];
 
     internal static JobWorldTiming SamuraiTiming { get; } = new()
     {
@@ -23,7 +26,7 @@ public sealed class SamuraiJobWorld : IJobWorld
     };
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = SamuraiActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing => SamuraiTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

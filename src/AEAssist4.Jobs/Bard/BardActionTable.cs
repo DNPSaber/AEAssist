@@ -37,12 +37,12 @@ public static class BardActionTable
     public const float DefaultAnimationLockMs = SimulatedActionTiming.DefaultAnimationLockMs;
 
     // ── 药水（4级巧力之宝药，item 49235）──────────────────────────────────────────────
-    // 客户端 sqpack + wiki 核对：ilvl 770；HQ 灵巧 +10%（上限 541）、NQ +8%；持续 30 秒；
-    // 状态 49「强化药」；复唱 NQ 300 秒、HQ 270 秒。按 HQ 建模为 ×1.10 定时增伤（见 `BardDamageModifiers`），动画锁 1.5 秒。
+    // 客户端 sqpack + wiki + FFLogs 实测核对：ilvl 770；HQ 灵巧 +10%（上限 541）、NQ +8%；持续 30 秒；
+    // 状态 49「强化药」；复唱 NQ 300 秒、HQ 270 秒。按 HQ 建模为 ×1.10 定时增伤（见 `BardDamageModifiers`），动画锁 0.8 秒。
     /// <summary>药水物品 id：4级巧力之宝药（与 `MockMemApiData.DexterityPotionItemId` 同一瓶）。</summary>
     public const uint BardPotionItemId = 49235;
-    /// <summary>药水动画锁毫秒：喝药占手 1.5 秒。裸 `Item()` 的默认锁是 0，这一条必须显式声明。</summary>
-    public const float BardPotionAnimationLockMs = 1_500f;
+    /// <summary>药水动画锁毫秒：喝药占手 0.8 秒（与 7.58 FFLogs 实测双插窗口一致）。裸 `Item()` 的默认锁是 0，这一条必须显式声明。</summary>
+    public const float BardPotionAnimationLockMs = 800f;
     /// <summary>药水复唱毫秒：HQ 口径 4 分 30 秒（NQ 是 5 分钟）；不是 `ItemRecastMs` 的通用占位值。</summary>
     public const float BardPotionRecastMs = 270_000f;
     /// <summary>药水授予的状态 id：49「强化药」（真机 Status 表）。</summary>
@@ -180,6 +180,8 @@ public static class BardActionTable
         {
             Level = 80,
             Potency = 140,   // 基础档；按灵魂之声取档见 `BardPotencyScalings`（20→140、100→700）
+            AoeRadiusYalms = 25f,
+            AoeLineHalfWidthYalms = 2f,
             Preconditions = [SimulatedActionCondition.GaugeAtLeast(SimulatedGaugeField.SoulVoice, 20)],
             GaugeEffects = [BardGaugeEffects.AddSoulVoice(-100)],
             AppliedStatuses =
@@ -201,6 +203,8 @@ public static class BardActionTable
         {
             Level = 86,
             Potency = 700,
+            AoeRadiusYalms = 25f,
+            AoeLineHalfWidthYalms = 2f,
             Preconditions = [SimulatedActionCondition.OwnsStatus(2692)],
             ConsumedStatuses = [2692]
         },  // blast-arrow
@@ -211,6 +215,8 @@ public static class BardActionTable
         {
             Level = 96,
             Potency = 640,
+            AoeRadiusYalms = BardAoeRadiusYalms,
+            AoeSecondaryPotencyMultiplier = 0.5f,
             Preconditions = [SimulatedActionCondition.OwnsStatus(3862)],
             ConsumedStatuses = [3862]
         },  // resonant-arrow
@@ -219,6 +225,8 @@ public static class BardActionTable
         {
             Level = 100,
             Potency = 700,
+            AoeRadiusYalms = BardAoeRadiusYalms,
+            AoeSecondaryPotencyMultiplier = 0.5f,
             Preconditions = [SimulatedActionCondition.OwnsStatus(3863)],
             ConsumedStatuses = [3863]
         }, // radiant-encore
@@ -252,7 +260,7 @@ public static class BardActionTable
             GaugeEffects = [BardGaugeEffects.SetSong(BardSong.MagesBallad, BardGaugeFacts.SongDurationMs)],
             // 团辅状态 2217：伤害修正与发动率增益都读它；换歌时由下一条歌的 `ConsumedStatuses` 清掉另两条。
             AppliedStatuses = [new SimulatedAppliedStatus(2217, BardGaugeFacts.SongDurationMs, Side: SimulatedStatusSide.Self)],
-            ConsumedStatuses = [2216, 2218]
+            ConsumedStatuses = [2216, 2218, 1933]
         },   // mages-ballad（真机复唱 120s）
         SimulatedActionSpec.Ogcd(116, recastMs: BardGaugeFacts.SongCycleMs) with
         {
@@ -274,7 +282,7 @@ public static class BardActionTable
             Level = 52,
             GaugeEffects = [BardGaugeEffects.SetSong(BardSong.WanderersMinuet, BardGaugeFacts.SongDurationMs)],
             AppliedStatuses = [new SimulatedAppliedStatus(2216, BardGaugeFacts.SongDurationMs, Side: SimulatedStatusSide.Self)],
-            ConsumedStatuses = [2217, 2218]
+            ConsumedStatuses = [2217, 2218, 1933]
         }, // wanderers-minuet（真机复唱 120s）
         SimulatedActionSpec.Ogcd(3561, recastMs: 45_000) with { Level = 35 }, // wardens-paean
         SimulatedActionSpec.Ogcd(3562, recastMs: 60_000) with { Level = 60, Potency = 400 }, // sidewinder
@@ -284,6 +292,8 @@ public static class BardActionTable
         {
             Level = 52,
             Potency = 220,   // 2 档；1/3 档是 100/360，按诗心取档见 `BardPotencyScalings`
+            AoeRadiusYalms = BardAoeRadiusYalms,
+            AoeSecondaryPotencyMultiplier = 0.5f,
             Preconditions =
             [
                 SimulatedActionCondition.ActiveSongIs((int)BardSong.WanderersMinuet),
@@ -291,10 +301,22 @@ public static class BardActionTable
             ],
             GaugeEffects = [BardGaugeEffects.AddRepertoire(-4)]
         },  // pitch-perfect
-        SimulatedActionSpec.Ogcd(7405, recastMs: 90_000) with { Level = 62 }, // troubadour
-        SimulatedActionSpec.Ogcd(7408, recastMs: 120_000) with { Level = 66 },  // natures-minne（官方 120s）
+        SimulatedActionSpec.Ogcd(7405, recastMs: 90_000) with
+        {
+            Level = 62,
+            AppliedStatuses = [new SimulatedAppliedStatus(BardJobStatusIds.Troubadour, 15_000, Side: SimulatedStatusSide.Self)]
+        }, // troubadour
+        SimulatedActionSpec.Ogcd(7408, recastMs: 120_000) with
+        {
+            Level = 66,
+            AppliedStatuses = [new SimulatedAppliedStatus(BardJobStatusIds.NaturesMinne, 15_000, Side: SimulatedStatusSide.Self)]
+        },  // natures-minne（官方 120s）
         SimulatedActionSpec.Ogcd(7541, recastMs: 120_000) with { Level = 8 },   // second-wind（官方 120s）
-        SimulatedActionSpec.Ogcd(7548, recastMs: 120_000) with { Level = 32 },  // arms-length（官方 120s）
+        SimulatedActionSpec.Ogcd(7548, recastMs: 120_000) with
+        {
+            Level = 32,
+            AppliedStatuses = [new SimulatedAppliedStatus(BardJobStatusIds.ArmsLength, 6_000, Side: SimulatedStatusSide.Self)]
+        },  // arms-length（官方 120s）
         SimulatedActionSpec.Ogcd(7551, recastMs: 30_000) with { Level = 24 },   // head-graze（官方 30s）
         SimulatedActionSpec.Ogcd(7553, recastMs: 30_000) with { Level = 10 },   // foot-graze（官方 30s）
         SimulatedActionSpec.Ogcd(7554, recastMs: 30_000) with { Level = 6 },    // leg-graze（官方 30s）
@@ -308,6 +330,7 @@ public static class BardActionTable
             GaugeEffects = [BardGaugeEffects.ClearCodas()],
             AppliedStatuses =
             [
+                new SimulatedAppliedStatus(BardJobStatusIds.RadiantFinaleSelf, 20_000, Side: SimulatedStatusSide.Self),
                 new SimulatedAppliedStatus(2964, 20_000, Side: SimulatedStatusSide.Self,
                     StacksFromGauge: SimulatedGaugeField.CodaCount),
                 new SimulatedAppliedStatus(3863, 30_000, Side: SimulatedStatusSide.Self,

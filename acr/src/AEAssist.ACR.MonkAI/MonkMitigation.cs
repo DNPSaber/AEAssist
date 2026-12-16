@@ -31,8 +31,12 @@ internal static class MonkMitigation
             return null;
         }
 
-        if (level >= RiddleOfEarthLevel && ActionReadyQuery.IsReady(frame, RiddleOfEarth))
+        if (RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
+            && level >= RiddleOfEarthLevel
+            && ActionReadyQuery.IsReady(frame, RiddleOfEarth))
+        {
             return new(RiddleOfEarth.Key, ActionTarget.Self);
+        }
 
         if (level >= MantraLevel
             && remaining <= MantraLeadMs

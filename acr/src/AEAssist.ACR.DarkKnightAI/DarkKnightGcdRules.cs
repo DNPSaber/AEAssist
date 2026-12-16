@@ -6,28 +6,52 @@ using static AEAssist4.Jobs.DarkKnight.DarkKnightJobFacts;
 
 namespace AEAssist.ACR.DarkKnightAI;
 
-/// <summary>暗黑骑士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>暗黑骑士 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class DarkKnightGcdRules
 {
     private const long UnmendLeadMs = 500;
 
-    private static readonly PriorityRule<DarkKnightGcdContext>[] Rules =
+    internal static readonly PriorityRule<DarkKnightGcdContext>[] DeliriumAndDisesteemRules =
     [
-        new("drk.gcd.countdown-pull", GcdCountdownPull),
         new("drk.gcd.disesteem-urgent", GcdDisesteemUrgent),
         new("drk.gcd.delirium-urgent", GcdDeliriumUrgent),
         new("drk.gcd.disesteem-dump", GcdDisesteemDump),
         new("drk.gcd.delirium-combo", GcdDeliriumCombo),
         new("drk.gcd.disesteem", GcdDisesteem),
         new("drk.gcd.delirium-legacy", GcdDeliriumLegacy),
+    ];
+
+    internal static readonly PriorityRule<DarkKnightGcdContext>[] BloodSpenderRules =
+    [
         new("drk.gcd.blood-spender", GcdBloodSpender),
+    ];
+
+    internal static readonly PriorityRule<DarkKnightGcdContext>[] ComboAndUnmendRules =
+    [
         new("drk.gcd.combo", GcdCombo),
         new("drk.gcd.ranged-fallback", GcdRangedFallback),
     ];
 
-    /// <summary>按优先级链评估暗黑骑士 GCD 动作，并返回命中规则 ID。</summary>
+    internal static readonly PriorityPhase<DarkKnightGcdContext>[] Phases =
+    [
+        PriorityPhase<DarkKnightGcdContext>.Rule("drk.gcd.countdown-pull", GcdCountdownPull, CanEvaluateCountdownPull),
+        PriorityPhase<DarkKnightGcdContext>.Table(CanEvaluateDeliriumOrDisesteem, DeliriumAndDisesteemRules),
+        PriorityPhase<DarkKnightGcdContext>.Table(CanEvaluateBloodSpender, BloodSpenderRules),
+        PriorityPhase<DarkKnightGcdContext>.Table(null, ComboAndUnmendRules),
+    ];
+
+    /// <summary>按分层优先级阶段评估暗黑骑士 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in DarkKnightGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<DarkKnightGcdContext>(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateCountdownPull(in DarkKnightGcdContext ctx) =>
+        ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0;
+
+    private static bool CanEvaluateDeliriumOrDisesteem(in DarkKnightGcdContext ctx) =>
+        ctx.DeliriumNewStacks > 0 || ctx.DeliriumOldStacks > 0 || HasStatus(ctx.Frame, ScornStatus);
+
+    private static bool CanEvaluateBloodSpender(in DarkKnightGcdContext ctx) =>
+        ctx.Blood >= BloodCost && ctx.DeliriumNewStacks == 0;
 
     private static ResolverResult GcdCountdownPull(in DarkKnightGcdContext ctx)
     {

@@ -93,18 +93,9 @@ public static class SummonerActionTable
 
             // ── 60 秒亚灵神周期（独立复唱组 10 + 附加公共 GCD）──
             Demi(Aethercharge.CanonicalId, AetherchargeLevel, rangeYalms: 0),
-            Demi(DreadwyrmTrance.CanonicalId, DreadwyrmTranceLevel, rangeYalms: 0) with
-            {
-                AppliedStatuses = [new(DreadwyrmTranceStatus, DemiDurationMs, Side: SimulatedStatusSide.Self)]
-            },
-            Demi(SummonBahamut.CanonicalId, SummonBahamutLevel, rangeYalms: AttackRange) with
-            {
-                AppliedStatuses = [new(DreadwyrmTranceStatus, DemiDurationMs, Side: SimulatedStatusSide.Self)]
-            },
-            Demi(SummonPhoenix.CanonicalId, SummonPhoenixLevel, rangeYalms: AttackRange) with
-            {
-                AppliedStatuses = [new(FirebirdTranceStatus, DemiDurationMs, Side: SimulatedStatusSide.Self)]
-            },
+            Demi(DreadwyrmTrance.CanonicalId, DreadwyrmTranceLevel, rangeYalms: 0),
+            Demi(SummonBahamut.CanonicalId, SummonBahamutLevel, rangeYalms: AttackRange),
+            Demi(SummonPhoenix.CanonicalId, SummonPhoenixLevel, rangeYalms: AttackRange),
             Demi(SummonSolarBahamut.CanonicalId, SolarBahamutLevel, rangeYalms: AttackRange) with
             {
                 AppliedStatuses = [new(LuxSolarisReadyStatus, LuxSolarisDurationMs, Side: SimulatedStatusSide.Self)]
@@ -207,8 +198,18 @@ public static class SummonerActionTable
             DemiAbility(EnkindleSolarBahamut, SolarBahamutLevel, 20_000, 1500, group: 6, falloff: HalfSplash),
 
             // ── 能量吸收/抽取与以太超流 ──
-            Ability(EnergyDrain, EnergyDrainLevel, EnergyDrainRecastMs, 200, group: EnergyDrainRecastGroup),
-            Ability(EnergySiphon, EnergySiphonLevel, EnergyDrainRecastMs, 100, group: EnergyDrainRecastGroup, falloff: 1f),
+            Ability(EnergyDrain, EnergyDrainLevel, EnergyDrainRecastMs, 200, group: EnergyDrainRecastGroup) with
+            {
+                AppliedStatuses = level >= RuinIVLevel
+                    ? [new(FurtherRuinStatus, FurtherRuinDurationMs, Side: SimulatedStatusSide.Self)]
+                    : null
+            },
+            Ability(EnergySiphon, EnergySiphonLevel, EnergyDrainRecastMs, 100, group: EnergyDrainRecastGroup, falloff: 1f) with
+            {
+                AppliedStatuses = level >= RuinIVLevel
+                    ? [new(FurtherRuinStatus, FurtherRuinDurationMs, Side: SimulatedStatusSide.Self)]
+                    : null
+            },
             Ability(Fester, FesterLevel, 1000, 340, group: 1, replacementInto: NecrotizeId, replacementMinLevel: NecrotizeLevel),
             SimulatedActionSpec.Ogcd(NecrotizeId, recastMs: 1000, rangeYalms: AttackRange) with
             {

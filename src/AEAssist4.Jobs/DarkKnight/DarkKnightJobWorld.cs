@@ -13,10 +13,14 @@ internal sealed class DarkKnightJobWorld : IJobWorld
             entry => entry.Kind == ActionKind.Potion ? 0u : entry.CanonicalId,
             StringComparer.OrdinalIgnoreCase);
 
-    internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } = [];
+    internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } =
+    [
+        new(0, SimulatedDamageSide.Player, 1.1f, Condition: SimulatedActionCondition.GaugeNotEquals(SimulatedGaugeField.DarksideRemainingMs, 0)),
+        SimulatedPotions.MedicatedModifier
+    ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions => ActionsForLevel(DarkKnightJobFacts.MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;
@@ -29,11 +33,8 @@ internal sealed class DarkKnightJobWorld : IJobWorld
 
     public JobGaugeModel CreateGaugeModel() => new DarkKnightGaugeModel();
 
-    public bool TryReadGaugeField(in JobGaugePayload gauge, SimulatedGaugeFieldId field, out int value)
-    {
-        value = 0;
-        return false;
-    }
+    public bool TryReadGaugeField(in JobGaugePayload gauge, SimulatedGaugeFieldId field, out int value) =>
+        DarkKnightGaugeModel.TryRead(gauge.Kind == JobGaugeKind.DarkKnight ? gauge.DarkKnight : null, field, out value);
 
     public IReadOnlyList<SimulatedActionSpec> ActionsForLevel(byte level) => DarkKnightActionTable.ForLevel(level);
 

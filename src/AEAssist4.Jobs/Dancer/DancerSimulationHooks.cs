@@ -106,7 +106,7 @@ internal sealed class DancerSimulationHooks : IJobSimulationHooks
             if (world.PlayerLevel >= TillanaLevel)
                 mutator.ApplyPlayerStatus(FlourishingFinishStatus, ProcDurationMs);
             if (world.PlayerLevel >= DanceOfTheDawnLevel)
-                mutator.ApplyPlayerStatus(DanceOfTheDawnAffinityStatus, ProcDurationMs);
+                mutator.ApplyPlayerStatus(DanceOfTheDawnReadyStatus, ProcDurationMs);
             return;
         }
 

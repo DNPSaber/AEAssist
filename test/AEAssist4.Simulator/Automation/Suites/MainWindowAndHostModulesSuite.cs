@@ -1,7 +1,9 @@
 using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Windows;
+using AEAssist4.Home;
 using AEAssist4.ImGuiEx.Automation;
+using AEAssist4.Simulator.Mocks;
 
 namespace AEAssist4.Simulator.Automation.Suites;
 
@@ -57,6 +59,16 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             attack.ExpectChecked(!before);
             attack.Click();
             attack.ExpectChecked(before);
+
+            session.OpenedUrls.Clear();
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-discord").Click();
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-github").Click();
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-afdian").Click();
+            Require(session.OpenedUrls.Count == 3, $"Expected 3 opened URLs on Home, got {session.OpenedUrls.Count}");
+            Require(session.OpenedUrls.Contains(HomeModule.DiscordInviteUrl), "Discord invite URL was not opened from Home");
+            Require(session.OpenedUrls.Contains(HomeModule.GitHubRepoUrl), "GitHub repo URL was not opened from Home");
+            Require(session.OpenedUrls.Contains(HomeModule.AfdianSponsorUrl), "Afdian sponsor URL was not opened from Home");
+
             session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
             session.StepFrame(16);
             session.CaptureWindow(MainWin, "01_home_dashboard.png");
@@ -70,26 +82,96 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.StepFrame(2);
         });
 
-        session.RecordStep("ActionsModule checkboxes, sliders, and raise-scope combo", () =>
+        session.RecordStep("ActionsModule categorized cards, checkboxes, sliders, potions, and raise-scope combo", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.actions")).Click();
+            session.StepFrame(18);
             var cr = session.Configuration.CombatRoutine;
 
-            var initialManual = cr.QueueManualActions;
-            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.queue_manual")).Click();
-            Require(cr.QueueManualActions == !initialManual, "QueueManualActions did not flip after checkbox click");
+            var catAction = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-action");
+            var catItems = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-items");
+            var catInterrupt = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-interrupt");
+            var catRecovery = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-recovery");
+            var catRaise = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-raise");
+
+            catAction.ExpectChecked(false);
+            catItems.ExpectChecked(false);
+            catInterrupt.ExpectChecked(false);
+            catRecovery.ExpectChecked(false);
+            catRaise.ExpectChecked(false);
+            session.CaptureWindow(MainWin, "02a_actions_overview.png");
+
+            // 1. 动作使用与控制
+            catAction.Click();
+            catAction.ExpectChecked(true);
 
             var initialStance = cr.AutoTankStance;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_tank_stance")).Click();
             Require(cr.AutoTankStance == !initialStance, "AutoTankStance did not flip after checkbox click");
 
+            var initialAutos = cr.AutoAutos;
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_autos")).Click();
+            Require(cr.AutoAutos == !initialAutos, "AutoAutos did not flip after checkbox click");
+
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_peloton")).Click();
+            var initialAntiKnockback = cr.AutoAntiKnockback;
+            var antiKnockbackCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_anti_knockback"));
+            antiKnockbackCheckbox.Click();
+            Require(cr.AutoAntiKnockback == !initialAntiKnockback, "AutoAntiKnockback did not flip after checkbox click");
+            antiKnockbackCheckbox.Click();
+            Require(cr.AutoAntiKnockback == initialAntiKnockback, "AutoAntiKnockback did not flip back after second click");
+
+            catAction.Click();
+            catAction.ExpectChecked(false);
+
+            // 2. 道具使用与控制（爆发药）
+            catItems.Click();
+            catItems.ExpectChecked(true);
+            session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##actions-potion-dex")
+                .SelectCombo(App.Loc("config.potion_entry", "Gemdraught of Dexterity (mock)", 710));
+            Require(
+                cr.PotionChoices.TryGetValue(PotionStat.Dexterity, out var pickedDexPotion)
+                && pickedDexPotion == MockMemApiData.DexterityPotionItemId,
+                $"Expected Dexterity potion {MockMemApiData.DexterityPotionItemId}, got {pickedDexPotion}");
+            catItems.Click();
+            catItems.ExpectChecked(false);
+
+            // 3. 动作拦截与读条
+            catInterrupt.Click();
+            catInterrupt.ExpectChecked(true);
+            var initialManual = cr.QueueManualActions;
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.queue_manual")).Click();
+            Require(cr.QueueManualActions == !initialManual, "QueueManualActions did not flip after checkbox click");
+
+            var initialInterrupt = cr.AutoInterrupt;
+            var interruptCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_interrupt"));
+            interruptCheckbox.Click();
+            Require(cr.AutoInterrupt == !initialInterrupt, "AutoInterrupt did not flip after checkbox click");
+            interruptCheckbox.Click();
+            Require(cr.AutoInterrupt == initialInterrupt, "AutoInterrupt did not flip back after second click");
+
+            var initialCancelDead = cr.CancelCastOnDeadTarget;
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.cancel_cast_on_dead_target")).Click();
+            Require(cr.CancelCastOnDeadTarget == !initialCancelDead, "CancelCastOnDeadTarget did not flip after checkbox click");
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.cancel_cast_on_dead_target")).Click();
+            Require(cr.CancelCastOnDeadTarget == initialCancelDead, "CancelCastOnDeadTarget did not flip back after second click");
+            catInterrupt.Click();
+            catInterrupt.ExpectChecked(false);
+
+            // 4. 治疗与恢复控制
+            catRecovery.Click();
+            catRecovery.ExpectChecked(true);
             session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("actions.second_wind_hp")).SetSlider("55");
             Require(cr.EffectiveSecondWindHpThresholdPercent == 55, $"Expected SecondWindHp=55, got {cr.EffectiveSecondWindHpThresholdPercent}");
 
             session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("actions.lucid_dreaming_mp")).SetSlider("65");
             Require(cr.EffectiveLucidDreamingMpThresholdPercent == 65, $"Expected LucidDreamingMp=65, got {cr.EffectiveLucidDreamingMpThresholdPercent}");
+            catRecovery.Click();
+            catRecovery.ExpectChecked(false);
 
-            // 若自动复活未开，先打开以验证条件性复选框出现与可点击
+            // 5. 复活使用与控制
+            catRaise.Click();
+            catRaise.ExpectChecked(true);
             if (!cr.AutoRaise)
                 session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_raise")).Click();
             Require(cr.AutoRaise, "AutoRaise should be enabled");
@@ -101,21 +183,13 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialHardcast = cr.AllowHardcastRaise;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.hardcast_raise")).Click();
             Require(cr.AllowHardcastRaise == !initialHardcast, "AllowHardcastRaise did not flip after click");
+            catRaise.Click();
+            catRaise.ExpectChecked(false);
 
-            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_peloton")).Click();
-            var initialAntiKnockback = cr.AutoAntiKnockback;
-            var antiKnockbackCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_anti_knockback"));
-            antiKnockbackCheckbox.Click();
-            Require(cr.AutoAntiKnockback == !initialAntiKnockback, "AutoAntiKnockback did not flip after checkbox click");
-            antiKnockbackCheckbox.Click();
-            Require(cr.AutoAntiKnockback == initialAntiKnockback, "AutoAntiKnockback did not flip back after second click");
-            var initialInterrupt = cr.AutoInterrupt;
-            var interruptCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_interrupt"));
-            interruptCheckbox.Click();
-            Require(cr.AutoInterrupt == !initialInterrupt, "AutoInterrupt did not flip after checkbox click");
-            interruptCheckbox.Click();
-            Require(cr.AutoInterrupt == initialInterrupt, "AutoInterrupt did not flip back after second click");
-
+            // 展开动作与道具卡片以截取展开态效果
+            catAction.Click();
+            catItems.Click();
+            session.StepFrame(12);
             session.CaptureWindow(MainWin, "02_actions_module.png");
         });
 
@@ -196,9 +270,12 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
         {
             if (!session.MainWindow.SettingsShowing)
                 session.MainWindow.ToggleSettings();
-            // 设置页分成了五张卡片，比默认窗口高：把主窗口拉高到一屏放得下，最后一张卡片里的开关才在可见范围内。
+            // 设置页分成了多张卡片，比默认窗口高：把主窗口拉高到一屏放得下，最后一张卡片里的开关才在可见范围内。
             session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
             session.StepFrame(12);
+
+            // 爆发药配置已迁至共通技能页，宿主设置中不再出现
+            session.Locate(MainWin, UiWidgetRole.Combo, labelContains: App.Loc("config.potion_dex")).ExpectCount(0);
 
             session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("config.dock_icon_size")).SetSlider("64"); // 悬浮图标大小
             Require(session.Configuration.DockIconSize == 64, "Dock icon size did not change");

@@ -52,11 +52,13 @@ public static class MachinistActions
     public static readonly ActionCatalogEntry ArmsLength = Ogcd("arms-length", MachinistJobFacts.ArmsLength, self: true);
     /// <summary>伤头。</summary>
     public static readonly ActionCatalogEntry HeadGraze = Ogcd("head-graze", 7551);
+    /// <summary>爆发药（按宿主物品配置解析实际道具 ID）。</summary>
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, ActionTargetCompatibility.Self, false);
 
     /// <summary>机工士 PvE 动作目录。</summary>
     public static readonly ActionCatalog Catalog = new([
         Split, Slug, Clean, Drill, Anchor, ChainSaw, Excavator, FullMetal, HeatShot, Spread, Crossbow, Bioblaster,
-        Reassemble, Wildfire, Barrel, Hypercharge, Robot, Gauss, Ricochet, Tactician, Dismantle, ArmsLength, HeadGraze]);
+        Reassemble, Wildfire, Barrel, Hypercharge, Robot, Gauss, Ricochet, Tactician, Dismantle, ArmsLength, HeadGraze, Potion]);
 
     /// <summary>接受同一动作的等级升级，排除姿态替换里的引爆、超档等其他动作。</summary>
     public static bool Accepts(ActionCatalogEntry entry, uint id)

@@ -5,23 +5,23 @@ using AEAssist4.Jobs.Bard;
 namespace AEAssist.ACR.BardAI.Core;
 
 /// <summary>
-/// 诗人单帧栈上求值上下文（<c>readonly ref struct</c>）：聚合帧快照、控制开关、
-/// 时间轴视图、跨帧运行态与目标分析结果，供 GCD/oGCD 优先级表零分配读取。
+/// 诗人单帧栈上求值上下文（<c>readonly ref struct</c>）：仅承载轻量帧核、控制面、
+/// 时间轴视图、运行态与目标分析快照，其余量谱、状态与爆发条件均按需通过 <c>readonly</c> 属性零堆分配计算。
 /// </summary>
 public readonly ref struct BardContext
 {
-    /// <summary>构造当前帧求值上下文。</summary>
+    private readonly BardGauge _gauge;
+    private readonly BardSettingsSnapshot _settings;
+
+    /// <summary>构造当前帧轻量求值上下文。</summary>
     public BardContext(
         ICombatFrame frame,
         IResolverContext? resolverContext,
         BardControl control,
         AcrTimelineView timeline,
         BardRuntimeState runtime,
-        in BardTargetInfo targets,
-        bool dotSettingEnabled,
-        long ironJawsSafetyMs,
-        byte burstStartGcd,
-        bool dungeonSaveBurst = true)
+        BardTargetInfo targets,
+        BardSettingsSnapshot settings)
     {
         Frame = frame;
         ResolverContext = resolverContext;
@@ -29,83 +29,10 @@ public readonly ref struct BardContext
         Timeline = timeline;
         Runtime = runtime;
         Targets = targets;
+        _settings = settings;
+        _gauge = frame.JobGauge?.Bard ?? default;
         SampledAtMs = frame.Header.SampledAtMs;
         TimelineNowMs = runtime.GetTimelineNowMs(frame);
-
-        var gauge = frame.JobGauge?.Bard;
-        ActiveSong = gauge?.ActiveSong ?? BardSong.None;
-        SongRemainingMs = gauge?.SongRemainingMs ?? 0;
-        Repertoire = gauge?.Repertoire ?? 0;
-        SoulVoice = gauge?.SoulVoice ?? 0;
-        CodaCount = gauge is { } g ? g.CodaCount() : 0;
-
-        var playerId = frame.Player.ObjectId;
-        RagingRemainingMs = Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.RagingStrikes) ?? 0);
-        BattleVoiceRemainingMs = Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.BattleVoice) ?? 0);
-        RadiantFinaleRemainingMs = Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.RadiantFinale) ?? 0);
-        TeammateRaidBuffRemainingMs = Math.Max(0, RaidBuffQuery.ActiveRemainingMs(
-            frame,
-            targets.HasPrimary ? targets.Primary.ObjectId : null,
-            excludePlayerSource: true));
-        AnyRaidBuffRemainingMs = Math.Max(Math.Max(BattleVoiceRemainingMs, RadiantFinaleRemainingMs), TeammateRaidBuffRemainingMs);
-        HasPotionBuff = (FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.Potion) ?? 0) > 0;
-        BlastArrowRemainingMs = Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.BlastArrowReady) ?? 0);
-        ResonantArrowRemainingMs = Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.ResonantArrowReady) ?? 0);
-        RadiantEncoreRemainingMs = Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.RadiantEncoreReady) ?? 0);
-        RadiantEncoreStacks = FrameQuery.Status(frame, playerId, BardJobStatusIds.RadiantEncoreReady)?.Stacks ?? (byte)(RadiantEncoreRemainingMs > 0 ? 1 : 0);
-        BarrageRemainingMs = Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.Barrage) ?? 0);
-        HasBarrage = BarrageRemainingMs > 0;
-        HasHawksEye = (FrameQuery.OwnedStatusRemaining(frame, playerId, BardJobStatusIds.HawksEye) ?? 0) > 0;
-
-        BurstBlocked = frame.BurstDisabled || control.BurstBlocked;
-        DotBlocked = !dotSettingEnabled || control.DotBlocked;
-        SecondaryDotBlocked = !dotSettingEnabled || control.SecondaryDotBlocked;
-        AutoPotionEnabled = control.AutoPotionEnabled;
-        AutoMitigationEnabled = control.AutoMitigationEnabled;
-        HoldApex = control.HoldApex;
-        DungeonSaveBurst = SettingQuery.ReadBoolOrDefault(resolverContext, BardAiSettings.DungeonSaveBurst, dungeonSaveBurst);
-        SaveBurstOnDyingTrash = targets.Pack.IsDungeonTrash && DungeonSaveBurst && targets.Pack.IsDyingPack();
-        SkipDotOnLargeTrashPack = targets.Pack.IsDungeonTrash && DungeonSaveBurst && targets.Pack.AliveCombatEnemies >= 4;
-        IronJawsSafetyMs = ironJawsSafetyMs;
-        BurstStartGcd = burstStartGcd;
-        TimelineBurstAllowed = timeline.BurstAllowanceAt(TimelineNowMs) is not false;
-
-        FightRemainingMs = timeline.FightEndMs is { } fightEnd
-            ? Math.Max(0L, fightEnd - TimelineNowMs)
-            : long.MaxValue;
-        NextDowntimeInMs = timeline.NextUntargetableStartMs(TimelineNowMs) is { } nextDowntime
-            ? Math.Max(0L, nextDowntime - TimelineNowMs)
-            : long.MaxValue;
-
-        BattleVoiceSettled = BattleVoiceRemainingMs > 0
-            || control.IsBlocked(BardAction.BattleVoice, SampledAtMs, frame.BurstDisabled)
-            || (ReadCooldownMs(frame, BardAction.BattleVoice) > 5_000
-                && !FrameQuery.RecentlyUsedAction(frame, BardActions.Of(BardAction.BattleVoice).Key, 1_500));
-
-        var rfCooldownMs = ReadCooldownMs(frame, BardAction.RadiantFinale);
-        RadiantFinaleSettled = RadiantFinaleRemainingMs > 0
-            || CodaCount == 0
-            || control.IsBlocked(BardAction.RadiantFinale, SampledAtMs, frame.BurstDisabled)
-            || (rfCooldownMs > 5_000
-                && !FrameQuery.RecentlyUsedAction(frame, BardActions.Of(BardAction.RadiantFinale).Key, 1_500));
-
-        InFullBurst = RagingRemainingMs > 0 && BattleVoiceSettled && RadiantFinaleSettled;
-        var ragingOpening = RagingRemainingMs >= 12_000
-            || (!BurstBlocked && FrameQuery.RecentlyUsedAction(frame, BardActions.Of(BardAction.RagingStrikes).Key, 1_500));
-        BurstHeadPending = !SaveBurstOnDyingTrash && ragingOpening && !(BattleVoiceSettled && RadiantFinaleSettled);
-
-        TimeToNextBurstMs = ComputeTimeToNextBurstMs(
-            frame,
-            control,
-            timeline,
-            runtime,
-            SampledAtMs,
-            TimelineNowMs,
-            RagingRemainingMs,
-            BurstBlocked || SaveBurstOnDyingTrash,
-            TimelineBurstAllowed,
-            FightRemainingMs,
-            Math.Max(0L, (burstStartGcd - 2) * Math.Max(BardJobFacts.GcdSlotMs, frame.ExecutionWindow.GcdDurationMs ?? BardJobFacts.GcdSlotMs)));
     }
 
     public ICombatFrame Frame { get; }
@@ -118,47 +45,72 @@ public readonly ref struct BardContext
     public long SampledAtMs { get; }
     public long TimelineNowMs { get; }
 
-    public BardSong ActiveSong { get; }
-    public long SongRemainingMs { get; }
-    public byte Repertoire { get; }
-    public byte SoulVoice { get; }
-    public int CodaCount { get; }
+    public BardSong ActiveSong => _gauge.ActiveSong;
+    public long SongRemainingMs => _gauge.SongRemainingMs;
+    public byte Repertoire => _gauge.Repertoire;
+    public byte SoulVoice => _gauge.SoulVoice;
+    public int CodaCount => _gauge.CodaCount();
 
-    public long RagingRemainingMs { get; }
-    public long BattleVoiceRemainingMs { get; }
-    public long RadiantFinaleRemainingMs { get; }
-    public long TeammateRaidBuffRemainingMs { get; }
-    public long AnyRaidBuffRemainingMs { get; }
+    public long RagingRemainingMs => OwnedStatusMs(BardJobStatusIds.RagingStrikes);
+    public long BattleVoiceRemainingMs => OwnedStatusMs(BardJobStatusIds.BattleVoice);
+    public long RadiantFinaleRemainingMs => OwnedStatusMs(BardJobStatusIds.RadiantFinale);
+    public long TeammateRaidBuffRemainingMs => Math.Max(0, RaidBuffQuery.ActiveRemainingMs(
+        Frame,
+        Targets.HasPrimary ? Targets.Primary.ObjectId : null,
+        excludePlayerSource: true));
+    public long AnyRaidBuffRemainingMs => Math.Max(Math.Max(BattleVoiceRemainingMs, RadiantFinaleRemainingMs), TeammateRaidBuffRemainingMs);
     public bool HasRaidBuffActive => AnyRaidBuffRemainingMs > 0;
-    public bool HasPotionBuff { get; }
+    public bool HasPotionBuff => OwnedStatusMs(BardJobStatusIds.Potion) > 0;
 
-    public long BlastArrowRemainingMs { get; }
-    public long ResonantArrowRemainingMs { get; }
-    public long RadiantEncoreRemainingMs { get; }
-    public byte RadiantEncoreStacks { get; }
-    public long BarrageRemainingMs { get; }
-    public bool HasBarrage { get; }
-    public bool HasHawksEye { get; }
+    public long BlastArrowRemainingMs => OwnedStatusMs(BardJobStatusIds.BlastArrowReady);
+    public long ResonantArrowRemainingMs => OwnedStatusMs(BardJobStatusIds.ResonantArrowReady);
+    public long RadiantEncoreRemainingMs => OwnedStatusMs(BardJobStatusIds.RadiantEncoreReady);
+    public byte RadiantEncoreStacks =>
+        FrameQuery.Status(Frame, Frame.Player.ObjectId, BardJobStatusIds.RadiantEncoreReady)?.Stacks
+        ?? (byte)(RadiantEncoreRemainingMs > 0 ? 1 : 0);
+    public long BarrageRemainingMs => OwnedStatusMs(BardJobStatusIds.Barrage);
+    public bool HasBarrage => BarrageRemainingMs > 0;
+    public bool HasHawksEye => OwnedStatusMs(BardJobStatusIds.HawksEye) > 0;
 
-    public bool BurstBlocked { get; }
-    public bool DotBlocked { get; }
-    public bool SecondaryDotBlocked { get; }
-    public bool AutoPotionEnabled { get; }
-    public bool AutoMitigationEnabled { get; }
-    public bool HoldApex { get; }
-    public bool DungeonSaveBurst { get; }
-    public bool SaveBurstOnDyingTrash { get; }
-    public bool SkipDotOnLargeTrashPack { get; }
-    public long IronJawsSafetyMs { get; }
-    public byte BurstStartGcd { get; }
-    public bool TimelineBurstAllowed { get; }
-    public long FightRemainingMs { get; }
-    public long NextDowntimeInMs { get; }
-    public bool BattleVoiceSettled { get; }
-    public bool RadiantFinaleSettled { get; }
-    public bool InFullBurst { get; }
-    public bool BurstHeadPending { get; }
-    public long TimeToNextBurstMs { get; }
+    public bool BurstBlocked => Frame.BurstDisabled || Control.BurstBlocked;
+    public bool DotBlocked => !_settings.DotEnabled || Control.DotBlocked;
+    public bool SecondaryDotBlocked => !_settings.DotEnabled || Control.SecondaryDotBlocked;
+    public bool AutoPotionEnabled => Control.AutoPotionEnabled;
+    public bool AutoMitigationEnabled => Control.AutoMitigationEnabled;
+    public bool HoldApex => Control.HoldApex;
+    public bool DungeonSaveBurst => SettingQuery.ReadBoolOrDefault(ResolverContext, BardAiSettings.DungeonSaveBurst, _settings.DungeonSaveBurst);
+    public bool SaveBurstOnDyingTrash => Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.IsDyingPack();
+    public bool SkipDotOnLargeTrashPack => Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.AliveCombatEnemies >= 4;
+    public long IronJawsSafetyMs => _settings.IronJawsSafetyMs;
+    public byte BurstStartGcd => _settings.BurstStartGcd;
+    public bool TimelineBurstAllowed => Timeline.BurstAllowanceAt(TimelineNowMs) is not false;
+
+    public long FightRemainingMs => Timeline.FightEndMs is { } fightEnd
+        ? Math.Max(0L, fightEnd - TimelineNowMs)
+        : long.MaxValue;
+
+    public long NextDowntimeInMs => Timeline.NextUntargetableStartMs(TimelineNowMs) is { } nextDowntime
+        ? Math.Max(0L, nextDowntime - TimelineNowMs)
+        : long.MaxValue;
+
+    public bool BattleVoiceSettled => IsBurstBuffSettled(BattleVoiceRemainingMs, BardAction.BattleVoice);
+    public bool RadiantFinaleSettled => CodaCount == 0 || IsBurstBuffSettled(RadiantFinaleRemainingMs, BardAction.RadiantFinale);
+    public bool InFullBurst => RagingRemainingMs > 0 && BattleVoiceSettled && RadiantFinaleSettled;
+
+    public bool BurstHeadPending
+    {
+        get
+        {
+            if (SaveBurstOnDyingTrash)
+                return false;
+
+            var ragingOpening = RagingRemainingMs >= 12_000
+                || (!BurstBlocked && FrameQuery.RecentlyUsedAction(Frame, BardActions.Of(BardAction.RagingStrikes).Key, 1_500));
+            return ragingOpening && !(BattleVoiceSettled && RadiantFinaleSettled);
+        }
+    }
+
+    public long TimeToNextBurstMs => ComputeTimeToNextBurstMs();
 
     public bool IsPrePull => Frame.ExecutionWindow.PrePullOpenMs is > 0;
     public long? PrePullOpenMs => Frame.ExecutionWindow.PrePullOpenMs;
@@ -196,65 +148,6 @@ public readonly ref struct BardContext
     public long CooldownRemainingMs(BardAction action, long fallback = long.MaxValue) =>
         ReadCooldownMs(Frame, action, fallback);
 
-    private static long ReadCooldownMs(ICombatFrame frame, BardAction action, long fallback = long.MaxValue)
-    {
-        ref readonly var entry = ref BardActions.EntryOf(action);
-        var state = FrameQuery.Action(frame, entry.Key);
-        return state is { Availability: Availability.Available, IsUnlocked: true, CooldownRemainingMs: { } cd }
-            ? Math.Max(0, cd)
-            : fallback;
-    }
-
-    private static long ComputeTimeToNextBurstMs(
-        ICombatFrame frame,
-        BardControl control,
-        AcrTimelineView timeline,
-        BardRuntimeState runtime,
-        long sampledAtMs,
-        long timelineNowMs,
-        long ragingRemainingMs,
-        bool burstBlocked,
-        bool timelineBurstAllowed,
-        long fightRemainingMs,
-        long openerRagingDelayMs)
-    {
-        if (burstBlocked
-            || runtime.IsBurstLockedForRecovery(sampledAtMs)
-            || control.IsBlocked(BardAction.RagingStrikes, sampledAtMs, frame.BurstDisabled))
-        {
-            return long.MaxValue;
-        }
-
-        if (ragingRemainingMs > 0)
-            return 0L;
-
-        var rsCooldownMs = ReadCooldownMs(frame, BardAction.RagingStrikes);
-        if (rsCooldownMs == long.MaxValue)
-            return long.MaxValue;
-
-        var waitMs = rsCooldownMs;
-        if (!runtime.HasOpenedBurstOnce && !timeline.HasBurstWindows)
-            waitMs = Math.Max(waitMs, Math.Max(0L, openerRagingDelayMs - timelineNowMs));
-
-        if (timeline.HasBurstWindows)
-        {
-            var currentWindowValid = timelineBurstAllowed
-                && (timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not { } winEnd || winEnd - timelineNowMs >= 8_000);
-            if (!currentWindowValid)
-            {
-                if (timeline.NextAllowedBurstStartMs(timelineNowMs) is { } nextWinStart)
-                    waitMs = Math.Max(waitMs, nextWinStart - timelineNowMs);
-                else
-                    return long.MaxValue;
-            }
-        }
-
-        if (fightRemainingMs != long.MaxValue && fightRemainingMs <= waitMs + 4_000)
-            return long.MaxValue;
-
-        return waitMs;
-    }
-
     /// <summary>构造针对指定目标的 GCD 提交意图。</summary>
     public ResolverResult Gcd(BardAction action, ulong targetObjectId, bool prePull = false)
     {
@@ -267,5 +160,65 @@ public readonly ref struct BardContext
     {
         ref readonly var entry = ref BardActions.EntryOf(action);
         return IntentBuild.Ogcd(entry.Key, target: target);
+    }
+
+    private long OwnedStatusMs(uint statusId) =>
+        Math.Max(0, FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, statusId) ?? 0);
+
+    private bool IsBurstBuffSettled(long remainingMs, BardAction action) =>
+        remainingMs > 0
+        || IsBlocked(action)
+        || (ReadCooldownMs(Frame, action) > 5_000
+            && !FrameQuery.RecentlyUsedAction(Frame, BardActions.Of(action).Key, 1_500));
+
+    private static long ReadCooldownMs(ICombatFrame frame, BardAction action, long fallback = long.MaxValue)
+    {
+        ref readonly var entry = ref BardActions.EntryOf(action);
+        var state = FrameQuery.Action(frame, entry.Key);
+        return state is { Availability: Availability.Available, IsUnlocked: true, CooldownRemainingMs: { } cd }
+            ? Math.Max(0, cd)
+            : fallback;
+    }
+
+    private long ComputeTimeToNextBurstMs()
+    {
+        if (BurstBlocked
+            || SaveBurstOnDyingTrash
+            || Runtime.IsBurstLockedForRecovery(SampledAtMs)
+            || IsBlocked(BardAction.RagingStrikes))
+        {
+            return long.MaxValue;
+        }
+
+        if (RagingRemainingMs > 0)
+            return 0L;
+
+        var rsCooldownMs = ReadCooldownMs(Frame, BardAction.RagingStrikes);
+        if (rsCooldownMs == long.MaxValue)
+            return long.MaxValue;
+
+        var timelineNowMs = TimelineNowMs;
+        var waitMs = rsCooldownMs;
+        if (!Runtime.HasOpenedBurstOnce && !Timeline.HasBurstWindows)
+            waitMs = Math.Max(waitMs, Math.Max(0L, OpenerRagingDelayMs - timelineNowMs));
+
+        if (Timeline.HasBurstWindows)
+        {
+            var currentWindowValid = TimelineBurstAllowed
+                && (Timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not { } winEnd || winEnd - timelineNowMs >= 8_000);
+            if (!currentWindowValid)
+            {
+                if (Timeline.NextAllowedBurstStartMs(timelineNowMs) is { } nextWinStart)
+                    waitMs = Math.Max(waitMs, nextWinStart - timelineNowMs);
+                else
+                    return long.MaxValue;
+            }
+        }
+
+        var fightRemainingMs = FightRemainingMs;
+        if (fightRemainingMs != long.MaxValue && fightRemainingMs <= waitMs + 4_000)
+            return long.MaxValue;
+
+        return waitMs;
     }
 }

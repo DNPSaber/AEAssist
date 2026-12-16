@@ -7,8 +7,8 @@ using static AEAssist4.Jobs.BlackMage.BlackMageJobFacts;
 namespace AEAssist.ACR.BlackMageAI;
 
 /// <summary>
-/// 黑魔法师单帧栈上求值上下文（<c>readonly ref struct</c>）：聚合帧快照、等级、量谱、目标与距离、
-/// 移动/禁读条约束、时间轴窗口与副本省爆发状态，供 GCD/oGCD 纯优先级规则链零堆分配求值。
+/// 黑魔法师单帧栈上求值上下文（<c>readonly ref struct</c>）：仅急切装载 O(1) 轻量帧核，
+/// 其余状态、AoE 命中、小怪健康度、团辅与星灵移位判定按需惰性计算并复用 <see cref="BlackMagePolicy"/> 的单帧切片缓存。
 /// </summary>
 internal readonly ref struct BlackMageContext
 {
@@ -18,314 +18,364 @@ internal readonly ref struct BlackMageContext
     private const long ManafontEffectGraceMs = 1_500;
     private const int DungeonBossFinishHpPercent = 5;
 
-    /// <summary>构造当前帧黑魔法师求值上下文。</summary>
+    private readonly BlackMageGauge _gauge;
+    private readonly EntitySnapshot _target;
+
+    /// <summary>构造当前帧黑魔法师轻量求值上下文。</summary>
     public BlackMageContext(
         ICombatFrame frame,
         ICallbackContext? resolverContext,
         BlackMagePolicy policy,
+        AcrTimelineView timeline,
         byte level,
         in BlackMageGauge gauge,
-        bool forecast,
+        GcdEvalMode evalMode,
         bool ignoreWorldMaxCastTime,
         bool isOgcd,
         EntitySnapshot? aimedAt,
-        int? circleHits)
+        int? circleHits,
+        in BlackMageTrackerSnapshot trackerSnapshot)
     {
         Frame = frame;
         ResolverContext = resolverContext;
         Policy = policy;
+        Timeline = timeline;
         Level = level;
-        Gauge = gauge;
-        Forecast = forecast;
+        _gauge = gauge;
+        EvalMode = evalMode;
         IgnoreWorldMaxCastTime = ignoreWorldMaxCastTime;
+        IsOgcd = isOgcd;
         AimedAt = aimedAt;
         CircleHitsInput = circleHits;
+        TrackerSnapshot = trackerSnapshot;
 
         InCombat = frame.Encounter.InCombat == true;
         IsProactiveAttack = frame.IsProactiveAttack;
-        IsPrecombatGcd = !isOgcd && !InCombat && !IsProactiveAttack;
+        IsPrecombat = !InCombat && !IsProactiveAttack;
 
-        Mp = frame.Player.CurrentMp;
-        Moving = frame.Player.IsMoving == true;
-        CannotHardcast = ignoreWorldMaxCastTime
-            ? (Moving || frame.HoldCasts)
-            : FrameQuery.CannotHardcast(frame);
+        var hasTarget = false;
+        EntitySnapshot target = default;
+        ulong? nativeTarget = null;
+        var precombatEngaging = false;
+        var precombatOgcdBlocked = false;
+        var precombatGcdBlocked = false;
 
-        SwiftcastActive = BlackMagePolicy.HasStatus(frame, SwiftcastStatus);
-        TriplecastActive = BlackMagePolicy.HasStatus(frame, TriplecastStatus);
-        InstantReady = TriplecastActive || SwiftcastActive;
-        LeyLinesActive = BlackMagePolicy.HasStatus(frame, LeyLinesStatus);
-        Thunderhead = BlackMagePolicy.HasStatus(frame, ThunderheadStatus);
-        Firestarter = BlackMagePolicy.HasStatus(frame, FirestarterStatus);
-        MaxPolyglot = MaxPolyglotForLevel(level);
-
-        WorldMaxCastTimeMs = ignoreWorldMaxCastTime ? null : ReadWorldMaxCastTimeMs(frame);
-
-        var timeline = policy.RefreshTimeline();
-        NowMs = policy.TimelineNowMs(frame);
-        FightRemainingMs = timeline.FightRemainingMs(NowMs);
-        var timelineDowntimeInMs = timeline.NextDowntimeInMs(NowMs);
-        var worldDowntimeMs = ReadWorldDowntimeMs(frame, timelineDowntimeInMs, FightRemainingMs);
-        UsingWorldDowntime = worldDowntimeMs is not null;
-        NextDowntimeInMs = worldDowntimeMs ?? timelineDowntimeInMs;
-
-        long? castLimitMs = WorldMaxCastTimeMs;
-        if (worldDowntimeMs is { } downtimeLimitMs)
-            castLimitMs = castLimitMs is { } limit ? Math.Min(limit, downtimeLimitMs) : downtimeLimitMs;
-        CastLimitMs = castLimitMs;
-        CastConstrained = CannotHardcast || castLimitMs is not null;
-
-        FightEnding = FightRemainingMs <= FightEndDumpMs;
-        GcdDowntimeImminent = UsingWorldDowntime
-            ? NextDowntimeInMs is >= 0 and <= GcdDowntimeDumpMs
-            : NextDowntimeInMs is > 0 and <= GcdDowntimeDumpMs;
-        OgcdDowntimeImminent = UsingWorldDowntime
-            ? NextDowntimeInMs is >= 0 and <= OgcdDowntimeDumpMs
-            : NextDowntimeInMs is > 0 and <= OgcdDowntimeDumpMs;
-        TimelineBurstHold = policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
-
-        SaveBurst = BlackMagePolicy.ReadBoolSetting(resolverContext, BlackMageSettings.DungeonSaveBurst);
-
-        // oGCD 脱战仅在非主动攻击、非倒计时且目标已进战时允许预拉。
-        PrecombatOgcdBlocked = isOgcd && !InCombat && IsProactiveAttack;
-        if (isOgcd && !InCombat && (IsProactiveAttack || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown))
+        if (isOgcd && !InCombat)
         {
-            HasTarget = false;
-            Target = default;
-            NativeTarget = null;
-            TargetDistanceYalms = float.NaN;
-            PrecombatEngaging = false;
-        }
-        else if (!IsPrecombatGcd)
-        {
-            HasTarget = BlackMagePolicy.TryAttackTarget(frame, aimedAt, out var target, out var native);
-            Target = target;
-            NativeTarget = native;
-            TargetDistanceYalms = HasTarget && frame.Player.PositionYalms is { } playerPos && target.PositionYalms is { } targetPos
-                ? Vector3.Distance(playerPos, targetPos)
-                : float.NaN;
-            if (isOgcd && !InCombat)
+            if (IsProactiveAttack)
             {
-                if (!HasTarget || target.InCombat != true)
+                precombatOgcdBlocked = true;
+            }
+            else if (TargetSelection.PhaseOf(frame) != TargetSelectionPhase.Countdown)
+            {
+                if (BlackMagePolicy.TryAttackTarget(frame, aimedAt, out target, out nativeTarget)
+                    && target.InCombat == true)
                 {
-                    HasTarget = false;
-                    Target = default;
-                    NativeTarget = null;
-                    TargetDistanceYalms = float.NaN;
-                    PrecombatEngaging = false;
-                    PrecombatOgcdBlocked = true;
+                    hasTarget = true;
+                    precombatEngaging = true;
                 }
                 else
                 {
-                    PrecombatEngaging = true;
+                    target = default;
+                    nativeTarget = null;
+                    precombatOgcdBlocked = true;
                 }
+            }
+        }
+        else if (!isOgcd && IsPrecombat)
+        {
+            if (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown)
+            {
+                precombatGcdBlocked = true;
+            }
+            else if (BlackMagePolicy.TryAttackTarget(frame, aimedAt, out target, out nativeTarget)
+                && target.InCombat == true)
+            {
+                hasTarget = true;
+                precombatEngaging = true;
             }
             else
             {
-                PrecombatEngaging = false;
+                target = default;
+                nativeTarget = null;
+                precombatGcdBlocked = true;
             }
         }
         else
         {
-            HasTarget = false;
-            Target = default;
-            NativeTarget = null;
-            TargetDistanceYalms = float.NaN;
-            PrecombatEngaging = false;
+            hasTarget = BlackMagePolicy.TryAttackTarget(frame, aimedAt, out target, out nativeTarget);
         }
 
-        if (!HasTarget)
-        {
-            CircleHits = 0;
-            Aoe = false;
-            Cleave2 = false;
-            AoeOrCleave = false;
-            RaidBuffLeftMs = 0;
-            InHighBuff = false;
-            DotBlacklisted = false;
-            TargetAliveMs = 0;
-            DotRemainingMs = 0;
-            ThunderAction = null;
-            PolyglotAction = null;
-            IsDungeonTrash = false;
-            AliveCombatEnemies = 0;
-            PackAvgHpPercent = 100;
-            TargetHpPercent = 100;
-            HasHealthyPack = true;
-            PackDying = false;
-            IsUntimedDungeonBossFinish = false;
-            SkipDotForDyingTrash = false;
-            IceMpPending = false;
-            TransposePending = false;
-            IceReadyToLeave = false;
-            ShouldAoETranspose = false;
-            CanUseManafontNow = false;
-            NextFireIVCost = gauge.UmbralHearts > 0 ? FireIVMpCost : FireIVMpCost * 2;
-            PreserveFireMp = false;
-            HasFireCastAhead = false;
-            ShouldWaitForManafont = false;
-            return;
-        }
-
-        CircleHits = BlackMagePolicy.CircleHits(frame, Target, circleHits);
-        Aoe = CircleHits >= 3 && level >= BlizzardIILevel;
-        Cleave2 = CircleHits >= 2;
-        AoeOrCleave = Aoe || (Cleave2 && level >= FlareStarLevel);
-
-        RaidBuffLeftMs = policy.GetRaidBuffRemainingMs(frame, Target.ObjectId);
-        InHighBuff = RaidBuffLeftMs > 0;
-        DotBlacklisted = timeline.IsDotBlacklisted(Target.DataId);
-        var targetDespawnMs = timeline.TargetDespawnMs(Target.DataId);
-        TargetAliveMs = Math.Min(FightRemainingMs,
-            targetDespawnMs is { } despawn ? Math.Max(0, despawn - NowMs) : long.MaxValue);
-        DotRemainingMs = BlackMagePolicy.ThunderDotRemainingMs(frame, Target.ObjectId);
-
-        ThunderAction = BlackMagePolicy.ThunderFor(level, CircleHits);
-        PolyglotAction = BlackMagePolicy.PolyglotFor(level, Cleave2);
-
-        IceMpPending = policy.IsIceMpPending(frame, in gauge);
-        TransposePending = policy.IsTransposeEffectPending(frame, level, in gauge, IceMpPending);
-
-        IsDungeonTrash = DungeonTrashQuery.IsDungeonTrash(frame, Target);
-        policy.ComputeDungeonPackMetrics(
-            frame,
-            Target,
-            IsDungeonTrash,
-            SaveBurst,
-            out var aliveCombatEnemies,
-            out var packAvgHpPercent,
-            out var targetHpPercent,
-            out var hasHealthyPack,
-            out var packDying);
-        AliveCombatEnemies = aliveCombatEnemies;
-        PackAvgHpPercent = packAvgHpPercent;
-        TargetHpPercent = targetHpPercent;
-        HasHealthyPack = hasHealthyPack;
-        PackDying = packDying;
-
-        IsUntimedDungeonBossFinish = frame.Encounter.IsDungeon == true
-            && !IsDungeonTrash
-            && Target.IsDummy != true
-            && FightRemainingMs == long.MaxValue
-            && TargetHpPercent <= DungeonBossFinishHpPercent;
-
-        SkipDotForDyingTrash = IsDungeonTrash && SaveBurst
-            && (CircleHits >= 2 ? PackAvgHpPercent <= 30 : TargetHpPercent <= 25);
-
-        IceReadyToLeave = gauge.UmbralIceStacks >= ElementStackCap
-            && (level < BlizzardIVLevel || gauge.UmbralHearts >= UmbralHeartCap)
-            && (Mp >= 9_000 || IceMpPending);
-
-        ShouldAoETranspose = gauge.InUmbralIce && IceReadyToLeave
-            && ((Aoe && level >= FlareLevel) || (Cleave2 && !Aoe && level >= FlareStarLevel))
-            && level >= TransposeLevel && BlackMagePolicy.Ready(frame, Transpose);
-
-        CanUseManafontNow = ComputeCanUseManafont(
-            frame, level, in gauge, Mp, NextDowntimeInMs, FightRemainingMs,
-            IsDungeonTrash, SaveBurst, CircleHits, AliveCombatEnemies, PackAvgHpPercent);
-
-        ShouldWaitForManafont = level >= ManafontLevel && Mp < DespairMinMp
-            && (IsManafontEffectPending(frame) || CanUseManafontNow);
-
-        NextFireIVCost = gauge.UmbralHearts > 0 ? FireIVMpCost : FireIVMpCost * 2;
-        var mainFireSpell = AoeOrCleave
-            ? (level >= FlareLevel ? Flare : (level >= FireIILevel ? FireII : Fire))
-            : (level >= FireIVLevel ? FireIV : Fire);
-        var fireCastBlocked = CannotHardcast
-            || (CastLimitMs is not null && !IsCastAllowed(frame, mainFireSpell, cannotHardcast: false, InstantReady, Firestarter, CastLimitMs));
-        PreserveFireMp = fireCastBlocked && !InstantReady && gauge.InAstralFire && !GcdDowntimeImminent && FightRemainingMs > 2_600
-            && ((level >= FlareStarLevel && Mp >= NextFireIVCost)
-                || (AoeOrCleave && level >= FlareLevel && Mp >= FlareMinMp));
-
-        var inEndOfFireTail = level >= ParadoxLevel && gauge.IsParadoxActive
-            && gauge.AstralSoulStacks == 0 && gauge.UmbralHearts == 0 && Mp <= 3_200;
-        HasFireCastAhead = gauge.InAstralFire && (
-            (level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap)
-            || (AoeOrCleave && (Mp >= FlareMinMp || (level < FlareLevel && Mp >= FireIIMpCost * 2)))
-            || (!AoeOrCleave && !inEndOfFireTail && (
-                (level >= FireIVLevel && Mp >= NextFireIVCost)
-                || (level < FireIVLevel && Mp >= FireMpCost * 2))));
+        HasTarget = hasTarget;
+        _target = target;
+        NativeTarget = nativeTarget;
+        PrecombatEngaging = precombatEngaging;
+        PrecombatOgcdBlocked = precombatOgcdBlocked;
+        PrecombatGcdBlocked = precombatGcdBlocked;
+        TargetDistanceYalms = hasTarget
+            && frame.Player.PositionYalms is { } playerPos
+            && target.PositionYalms is { } targetPos
+            ? Vector3.Distance(playerPos, targetPos)
+            : float.NaN;
     }
 
     public ICombatFrame Frame { get; }
     public ICallbackContext? ResolverContext { get; }
     public BlackMagePolicy Policy { get; }
+    public AcrTimelineView Timeline { get; }
     public byte Level { get; }
-    public BlackMageGauge Gauge { get; }
-    public bool Forecast { get; }
+    public BlackMageGauge Gauge => _gauge;
+    public GcdEvalMode EvalMode { get; }
     public bool IgnoreWorldMaxCastTime { get; }
+    public bool IsOgcd { get; }
     public EntitySnapshot? AimedAt { get; }
     public int? CircleHitsInput { get; }
+    public BlackMageTrackerSnapshot TrackerSnapshot { get; }
 
     public bool InCombat { get; }
     public bool IsProactiveAttack { get; }
-    public bool IsPrecombatGcd { get; }
+    public bool IsPrecombat { get; }
     public bool PrecombatOgcdBlocked { get; }
+    public bool PrecombatGcdBlocked { get; }
     public bool PrecombatEngaging { get; }
 
     public bool HasTarget { get; }
-    public EntitySnapshot Target { get; }
+    public EntitySnapshot Target => _target;
     public ulong? NativeTarget { get; }
     public float TargetDistanceYalms { get; }
-    public bool HasCombatTarget => !IsPrecombatGcd && HasTarget;
 
-    public uint? Mp { get; }
-    public bool Moving { get; }
-    public bool CannotHardcast { get; }
-    public bool SwiftcastActive { get; }
-    public bool TriplecastActive { get; }
-    public bool InstantReady { get; }
-    public bool LeyLinesActive { get; }
-    public bool Thunderhead { get; }
-    public bool Firestarter { get; }
-    public byte MaxPolyglot { get; }
+    public bool Forecast => EvalMode != GcdEvalMode.Execute;
+    public bool IsForecastLosslessInstant => EvalMode == GcdEvalMode.ForecastLosslessInstant;
+    public bool IsForecastWithTransposeLookahead =>
+        EvalMode is GcdEvalMode.ForecastConstrained or GcdEvalMode.ForecastUnconstrained;
+    public bool HasCombatTarget => HasTarget && !PrecombatGcdBlocked;
 
-    public long? WorldMaxCastTimeMs { get; }
-    public long? CastLimitMs { get; }
-    public bool CastConstrained { get; }
+    public uint? Mp => Frame.Player.CurrentMp;
+    public bool Moving => Frame.Player.IsMoving == true;
+    public byte MaxPolyglot => MaxPolyglotForLevel(Level);
+    public uint NextFireIVCost => Gauge.UmbralHearts > 0 ? FireIVMpCost : FireIVMpCost * 2;
 
-    public long NowMs { get; }
-    public long FightRemainingMs { get; }
-    public long NextDowntimeInMs { get; }
-    public bool UsingWorldDowntime { get; }
-    public bool FightEnding { get; }
-    public bool GcdDowntimeImminent { get; }
-    public bool OgcdDowntimeImminent { get; }
-    public bool TimelineBurstHold { get; }
+    private byte PlayerBuffs => Policy.GetPlayerBuffMask(Frame);
+    public bool SwiftcastActive => (PlayerBuffs & BlackMagePolicy.BuffSwiftcast) != 0;
+    public bool TriplecastActive => (PlayerBuffs & BlackMagePolicy.BuffTriplecast) != 0;
+    public bool InstantReady => TriplecastActive || SwiftcastActive;
+    public bool LeyLinesActive => (PlayerBuffs & BlackMagePolicy.BuffLeyLines) != 0;
+    public bool Thunderhead => (PlayerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
+    public bool Firestarter => (PlayerBuffs & BlackMagePolicy.BuffFirestarter) != 0;
 
-    public int CircleHits { get; }
-    public bool Aoe { get; }
-    public bool Cleave2 { get; }
-    public bool AoeOrCleave { get; }
+    public bool CannotHardcast =>
+        IsForecastLosslessInstant
+        || (IgnoreWorldMaxCastTime ? (Moving || Frame.HoldCasts) : FrameQuery.CannotHardcast(Frame));
 
-    public long RaidBuffLeftMs { get; }
-    public bool InHighBuff { get; }
-    public bool DotBlacklisted { get; }
-    public long TargetAliveMs { get; }
-    public long DotRemainingMs { get; }
+    public long? WorldMaxCastTimeMs => IgnoreWorldMaxCastTime ? null : ReadWorldMaxCastTimeMs(Frame);
 
-    public ActionCatalogEntry? ThunderAction { get; }
-    public ActionCatalogEntry? PolyglotAction { get; }
+    public long NowMs => TrackerSnapshot.TimelineNowMs(Frame);
+    public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
 
-    public bool SaveBurst { get; }
-    public bool IsDungeonTrash { get; }
-    public int AliveCombatEnemies { get; }
-    public int PackAvgHpPercent { get; }
-    public int TargetHpPercent { get; }
-    public bool HasHealthyPack { get; }
-    public bool PackDying { get; }
-    public bool IsUntimedDungeonBossFinish { get; }
-    public bool SkipDotForDyingTrash { get; }
+    private long? WorldDowntimeMs =>
+        ReadWorldDowntimeMs(Frame, Timeline.NextDowntimeInMs(NowMs), FightRemainingMs);
 
-    public bool IceMpPending { get; }
-    public bool TransposePending { get; }
-    public bool IceReadyToLeave { get; }
-    public bool ShouldAoETranspose { get; }
-    public bool CanUseManafontNow { get; }
-    public bool ShouldWaitForManafont { get; }
-    public uint NextFireIVCost { get; }
-    public bool PreserveFireMp { get; }
-    public bool HasFireCastAhead { get; }
+    public bool UsingWorldDowntime => WorldDowntimeMs is not null;
+
+    public long NextDowntimeInMs => WorldDowntimeMs ?? Timeline.NextDowntimeInMs(NowMs);
+
+    public long? CastLimitMs
+    {
+        get
+        {
+            var castLimitMs = WorldMaxCastTimeMs;
+            if (!PrecombatEngaging && WorldDowntimeMs is { } downtimeLimitMs)
+                castLimitMs = castLimitMs is { } limit ? Math.Min(limit, downtimeLimitMs) : downtimeLimitMs;
+            return castLimitMs;
+        }
+    }
+
+    public bool CastConstrained => CannotHardcast || CastLimitMs is not null;
+    public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
+
+    public bool GcdDowntimeImminent =>
+        WorldDowntimeMs is { } worldDowntime
+            ? worldDowntime is >= 0 and <= GcdDowntimeDumpMs
+            : Timeline.NextDowntimeInMs(NowMs) is > 0 and <= GcdDowntimeDumpMs;
+
+    public bool OgcdDowntimeImminent =>
+        WorldDowntimeMs is { } worldDowntime
+            ? worldDowntime is >= 0 and <= OgcdDowntimeDumpMs
+            : Timeline.NextDowntimeInMs(NowMs) is > 0 and <= OgcdDowntimeDumpMs;
+
+    public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+    public bool SaveBurst => BlackMagePolicy.ReadBoolSetting(ResolverContext, BlackMageSettings.DungeonSaveBurst);
+
+    public int CircleHits => HasTarget ? Policy.GetCircleHits(Frame, in _target, CircleHitsInput) : 0;
+    public bool Aoe => HasTarget && CircleHits >= 3 && Level >= BlizzardIILevel;
+    public bool Cleave2 => HasTarget && CircleHits >= 2;
+    public bool AoeOrCleave => Aoe || (Cleave2 && Level >= FlareStarLevel);
+
+    public long RaidBuffLeftMs => HasTarget ? Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId) : 0;
+    public bool InHighBuff => RaidBuffLeftMs > 0;
+    public bool DotBlacklisted => HasTarget && Timeline.IsDotBlacklisted(Target.DataId);
+
+    public long TargetAliveMs
+    {
+        get
+        {
+            if (!HasTarget)
+                return 0;
+            var targetDespawnMs = Timeline.TargetDespawnMs(Target.DataId);
+            return Math.Min(
+                FightRemainingMs,
+                targetDespawnMs is { } despawn ? Math.Max(0, despawn - NowMs) : long.MaxValue);
+        }
+    }
+
+    public long DotRemainingMs => HasTarget ? Policy.GetDotRemainingMs(Frame, Target.ObjectId) : 0;
+    public ActionCatalogEntry? ThunderAction => HasTarget ? BlackMagePolicy.ThunderFor(Level, CircleHits) : null;
+    public ActionCatalogEntry? PolyglotAction => HasTarget ? BlackMagePolicy.PolyglotFor(Level, Cleave2) : null;
+
+    public bool IsDungeonTrash => HasTarget && DungeonTrashQuery.IsDungeonTrash(Frame, Target);
+
+    private BlackMagePackState PackState =>
+        HasTarget
+            ? Policy.GetDungeonPackState(Frame, in _target, IsDungeonTrash, SaveBurst)
+            : new(0, 100, 100, true, false);
+
+    public int AliveCombatEnemies => PackState.AliveCombatEnemies;
+    public int PackAvgHpPercent => PackState.PackAvgHpPercent;
+    public int TargetHpPercent => PackState.TargetHpPercent;
+    public bool HasHealthyPack => PackState.HasHealthyPack;
+    public bool PackDying => PackState.PackDying;
+
+    public bool IsUntimedDungeonBossFinish =>
+        HasTarget
+        && Frame.Encounter.IsDungeon == true
+        && !IsDungeonTrash
+        && Target.IsDummy != true
+        && FightRemainingMs == long.MaxValue
+        && TargetHpPercent <= DungeonBossFinishHpPercent;
+
+    public bool SkipDotForDyingTrash =>
+        HasTarget
+        && IsDungeonTrash
+        && SaveBurst
+        && (CircleHits >= 2 ? PackAvgHpPercent <= 30 : TargetHpPercent <= 25);
+
+    public bool IceMpPending => TrackerSnapshot.IsIceMpPending(Frame, in _gauge);
+    public bool TransposePending => TrackerSnapshot.IsTransposeEffectPending(Frame, Level, in _gauge, IceMpPending);
+
+    public bool IceReadyToLeave =>
+        Gauge.UmbralIceStacks >= ElementStackCap
+        && (Level < BlizzardIVLevel || Gauge.UmbralHearts >= UmbralHeartCap)
+        && (Mp >= 9_000 || IceMpPending);
+
+    public bool ShouldAoETranspose =>
+        HasTarget
+        && Gauge.InUmbralIce
+        && IceReadyToLeave
+        && ((Aoe && Level >= FlareLevel) || (Cleave2 && !Aoe && Level >= FlareStarLevel))
+        && Level >= TransposeLevel
+        && BlackMagePolicy.Ready(Frame, Transpose);
+
+    public bool CanUseManafontNow =>
+        HasTarget
+        && InCombat
+        && ComputeCanUseManafont(
+            Frame,
+            Level,
+            in _gauge,
+            Mp,
+            NextDowntimeInMs,
+            FightRemainingMs,
+            IsDungeonTrash,
+            SaveBurst,
+            CircleHits,
+            AliveCombatEnemies,
+            PackAvgHpPercent);
+
+    public bool ShouldWaitForManafont =>
+        HasTarget
+        && InCombat
+        && Level >= ManafontLevel
+        && Mp < DespairMinMp
+        && (IsManafontEffectPending(Frame) || CanUseManafontNow);
+
+    public bool PreserveFireMp
+    {
+        get
+        {
+            if (!HasTarget || InstantReady || !Gauge.InAstralFire || GcdDowntimeImminent || FightRemainingMs <= 2_600)
+                return false;
+
+            var mainFireSpell = AoeOrCleave
+                ? (Level >= FlareLevel ? Flare : (Level >= FireIILevel ? FireII : Fire))
+                : (Level >= FireIVLevel ? FireIV : Fire);
+            var fireCastBlocked = CannotHardcast
+                || (CastLimitMs is not null && !IsCastAllowed(
+                    Frame, Level, mainFireSpell, cannotHardcast: false, InstantReady, Firestarter, Thunderhead, CastLimitMs));
+            if (!fireCastBlocked)
+                return false;
+
+            return (Level >= FlareStarLevel && Mp >= NextFireIVCost)
+                || (AoeOrCleave && Level >= FlareLevel && Mp >= FlareMinMp);
+        }
+    }
+
+    public bool HasFireCastAhead
+    {
+        get
+        {
+            if (!HasTarget || !Gauge.InAstralFire)
+                return false;
+
+            var inEndOfFireTail = Level >= ParadoxLevel
+                && Gauge.IsParadoxActive
+                && Gauge.AstralSoulStacks == 0
+                && Gauge.UmbralHearts == 0
+                && Mp <= 3_200;
+
+            return (Level >= FlareStarLevel && Gauge.AstralSoulStacks >= AstralSoulCap)
+                || (AoeOrCleave && (Mp >= FlareMinMp || (Level < FlareLevel && Mp >= FireIIMpCost * 2)))
+                || (!AoeOrCleave && !inEndOfFireTail && (
+                    (Level >= FireIVLevel && Mp >= NextFireIVCost)
+                    || (Level < FireIVLevel && Mp >= FireMpCost * 2)));
+        }
+    }
+
+    public bool IsHoldingForOgcdTransition
+    {
+        get
+        {
+            if (Aoe)
+            {
+                if (Gauge.InAstralFire
+                    && ShouldWaitForManafont
+                    && ((Level >= HighBlizzardIILevel && CanCast(HighBlizzardII))
+                        || (Level < HighBlizzardIILevel && CanCast(BlizzardII))))
+                    return true;
+
+                if (Gauge.InUmbralIce
+                    && (IceReadyToLeave || (!PrecombatEngaging && (FightEnding || GcdDowntimeImminent)) || TransposePending)
+                    && (ShouldAoETranspose || TransposePending))
+                    return true;
+            }
+
+            if (!Aoe || Level < FireIILevel)
+            {
+                if (Gauge.InAstralFire
+                    && ShouldWaitForManafont
+                    && ((Level >= BlizzardIIILevel && CanCast(BlizzardIII))
+                        || (Level < BlizzardIIILevel && CanCast(Blizzard))))
+                    return true;
+
+                if (Gauge.InUmbralIce
+                    && (TransposePending
+                        || ((IceReadyToLeave || (!PrecombatEngaging && (FightEnding || GcdDowntimeImminent)))
+                            && Cleave2 && ShouldAoETranspose)))
+                    return true;
+            }
+
+            return false;
+        }
+    }
 
     /// <summary>判断技能在当前帧（或前瞻窗内）与原生目标准入下是否就绪。</summary>
     public bool CanUse(ActionCatalogEntry action) =>
@@ -337,7 +387,16 @@ internal readonly ref struct BlackMageContext
 
     /// <summary>判断法术是否就绪且满足瞬发、禁读条与世界最大读条时间约束。</summary>
     public bool CanCast(ActionCatalogEntry spell) =>
-        CanUse(spell) && IsCastAllowed(Frame, spell, CannotHardcast, InstantReady, Firestarter, CastLimitMs);
+        CanUse(spell) && IsCastAllowed(
+            Frame,
+            Level,
+            spell,
+            CannotHardcast,
+            InstantReady,
+            Firestarter,
+            Thunderhead,
+            CastLimitMs,
+            IsForecastLosslessInstant);
 
     /// <summary>判断指定技能是否就绪（不考虑前瞻窗）。</summary>
     public bool Ready(ActionCatalogEntry action) =>
@@ -347,20 +406,26 @@ internal readonly ref struct BlackMageContext
     public bool ReadyOnTarget(ActionCatalogEntry action, bool forecast = false) =>
         BlackMagePolicy.Ready(Frame, action, NativeTarget, forecast);
 
-    /// <summary>判断法术是否满足读条时间与移动/瞬发限制。</summary>
+    /// <summary>判断法术是否满足读条时间与移动/瞬发限制（在无损瞬发前瞻与轻量单测 CastTimeMs 为空时兼容固有瞬发技能）。</summary>
     internal static bool IsCastAllowed(
         ICombatFrame frame,
+        byte level,
         ActionCatalogEntry spell,
         bool cannotHardcast,
         bool instantReady,
         bool firestarter,
-        long? castLimitMs)
+        bool thunderhead,
+        long? castLimitMs,
+        bool isForecastLosslessInstant = false)
     {
         if (instantReady || (spell == FireIII && firestarter))
             return true;
 
         var castTimeMs = FrameQuery.Action(frame, spell.Key)?.CastTimeMs;
-        if (castTimeMs is 0)
+        if (isForecastLosslessInstant)
+            return IsKnownInstantSpell(spell, level, thunderhead, firestarter) && castTimeMs is not > 0;
+
+        if (castTimeMs is 0 || (castTimeMs is null && IsKnownInstantSpell(spell, level, thunderhead, firestarter)))
             return true;
 
         if (cannotHardcast)
@@ -368,6 +433,28 @@ internal readonly ref struct BlackMageContext
 
         return castLimitMs is not { } limit || castTimeMs is not > 0 || castTimeMs <= limit;
     }
+
+    /// <summary>判断在当前等级与触发状态下的真实固有无损瞬发技能。</summary>
+    internal static bool IsKnownInstantSpell(
+        ActionCatalogEntry spell,
+        byte level,
+        bool thunderhead,
+        bool firestarter) =>
+        spell == Paradox
+        || spell == UmbralSoul
+        || spell == Xenoglossy
+        || (spell == Foul && level >= XenoglossyLevel)
+        || (spell == Despair && level >= FlareStarLevel)
+        || (firestarter && spell == FireIII)
+        || (thunderhead && IsThunderSpell(spell));
+
+    private static bool IsThunderSpell(ActionCatalogEntry spell) =>
+        spell == Thunder
+        || spell == ThunderII
+        || spell == ThunderIII
+        || spell == ThunderIV
+        || spell == HighThunder
+        || spell == HighThunderII;
 
     internal static long? ReadWorldMaxCastTimeMs(ICombatFrame frame) =>
         frame.WorldHints is { IsAvailable: true, MaxCastTimeMs: { } maxCastTimeMs }

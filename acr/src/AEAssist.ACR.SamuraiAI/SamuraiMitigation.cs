@@ -21,7 +21,8 @@ internal static class SamuraiMitigation
         }
 
         var self = frame.Player.ObjectId;
-        if (RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
+        if (RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
+            && RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
             && remaining > MeleeMitigationQuery.MitigationApplicationMs
             && level >= ThirdEyeLevel
             && remaining <= ThirdEyeDurationMs

@@ -10,10 +10,10 @@ namespace AEAssist.ACR.BeastmasterAI;
 internal static class BeastmasterPolicy
 {
     private const long PrePullBattlehornLeadMs = 3_000;
-    private const long TargetExitSafetyMs = 150;
+    internal const long TargetExitSafetyMs = 150;
     private const long KinshipSpendGuardMs = 1_500;
-    private const float PreQueueRangeBufferYalms = 0.75f;
-    private static readonly PartyBurstOptions BurstOptions = new(ExpectedBuffStartMs: 9_000, CarryHorizonMs: 15_000);
+    internal const float PreQueueRangeBufferYalms = 0.75f;
+    internal static readonly PartyBurstOptions BurstOptions = new(ExpectedBuffStartMs: 9_000, CarryHorizonMs: 15_000);
 
     public static ResolverResult Always(ICombatFrame frame, IResolverContext? context)
     {
@@ -51,59 +51,7 @@ internal static class BeastmasterPolicy
         TimelineSchedule? schedule,
         out string? matchedRuleId)
     {
-        matchedRuleId = null;
-        if (!TryLevel(frame, out var level))
-            return ResolverResult.NoDecision;
-
-        var timelineNowMs = TimelineNowMs(frame);
-        var isDowntime = timeline?.IsDowntimeAt(timelineNowMs) == true;
-        var target = default(EntitySnapshot?);
-        float? distance = null;
-        var canAttack = false;
-        var withinMeleeRange = false;
-        var effectiveCaptureRange = CaptureRange;
-        var hostile = default(ActionTarget);
-        var packDying = false;
-        var gauge = default(BeastmasterGauge?);
-        var comboLastActionId = 0u;
-
-        if (!isDowntime)
-        {
-            target = AttackTarget(frame);
-            distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-            var queueLeadMs = QueueLeadMs(frame, ActionKind.Gcd);
-            var targetAvailableMs = target is { } liveTarget
-                ? TargetAvailableRemainingMs(timeline, schedule, liveTarget, timelineNowMs)
-                : 0L;
-            if (queueLeadMs == 0 || targetAvailableMs > queueLeadMs + TargetExitSafetyMs)
-            {
-                canAttack = true;
-                var applyPreQueueMargin = queueLeadMs > 0 && frame.Player.IsMoving == true;
-                var effectiveMeleeRange = applyPreQueueMargin ? MathF.Max(0.5f, MeleeRange - PreQueueRangeBufferYalms) : MeleeRange;
-                effectiveCaptureRange = applyPreQueueMargin ? MathF.Max(0.5f, CaptureRange - PreQueueRangeBufferYalms) : CaptureRange;
-                withinMeleeRange = distance is { } meleeDistance && meleeDistance <= effectiveMeleeRange;
-                hostile = target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-                packDying = IsDyingDungeonPack(frame, context, target, defense);
-                gauge = frame.JobGauge?.Beastmaster;
-                comboLastActionId = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
-            }
-        }
-
-        var ctx = new BeastmasterGcdContext(
-            frame,
-            context,
-            defense,
-            level,
-            canAttack,
-            target,
-            distance,
-            withinMeleeRange,
-            effectiveCaptureRange,
-            hostile,
-            packDying,
-            gauge,
-            comboLastActionId);
-
+        var ctx = new BeastmasterGcdContext(frame, context, defense, timeline, schedule);
         return BeastmasterGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -123,57 +71,7 @@ internal static class BeastmasterPolicy
         BeastmasterDefense? defenseState,
         out string? matchedRuleId)
     {
-        matchedRuleId = null;
-        if (!TryLevel(frame, out var level) || frame.Encounter.InCombat != true)
-            return ResolverResult.NoDecision;
-
-        var target = AttackTarget(frame);
-        var distance = target is { } enemy ? FrameQuery.HitboxDistanceYalms(frame.Player, enemy) : null;
-        var melee = CanReach(frame, Smash, target, distance is <= MeleeRange);
-        var hostile = target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-        var hits = NearbyTargets(frame, target);
-        var packDying = IsDyingDungeonPack(frame, context, target, defenseState);
-        var gcdMs = GcdDuration(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
-        var dumpBeforeFightEnd = fightRemainingMs <= 3 * gcdMs;
-        var queueLeadMs = QueueLeadMs(frame, ActionKind.Ogcd);
-        var targetAvailableMs = target is { } liveTarget
-            ? TargetAvailableRemainingMs(timeline, schedule, liveTarget, timelineNowMs)
-            : 0L;
-        var canTargetHostileOgcd = timeline?.IsDowntimeAt(timelineNowMs) != true
-            && (queueLeadMs == 0 || targetAvailableMs > queueLeadMs + TargetExitSafetyMs);
-        var applyPreQueueMargin = queueLeadMs > 0 && frame.Player.IsMoving == true;
-        var rangeMargin = applyPreQueueMargin ? PreQueueRangeBufferYalms : 0f;
-
-        var gauge = frame.JobGauge?.Beastmaster;
-        var hasFamiliar = gauge is { ActiveBattlehorn: > 0 };
-        var inOwnBurst = HasActiveAffinity(frame, gauge) || FrameQuery.RecentlyUsedAction(frame, SignatureMove.Key, 15_000);
-        var raid = PartyBurstWindow.Read(frame, target, timeline, timelineNowMs, inOwnBurst, in BurstOptions);
-        var expectedSoon = !dumpBeforeFightEnd && raid.ExpectedSoon(gcdMs);
-        var canSpendKinship = hasFamiliar && CanSpendKinship(frame);
-
-        var ctx = new BeastmasterOgcdContext(
-            frame,
-            context,
-            level,
-            target,
-            distance,
-            melee,
-            hostile,
-            hits,
-            packDying,
-            gcdMs,
-            fightRemainingMs,
-            dumpBeforeFightEnd,
-            canTargetHostileOgcd,
-            rangeMargin,
-            gauge,
-            hasFamiliar,
-            in raid,
-            expectedSoon,
-            canSpendKinship);
-
+        var ctx = new BeastmasterOgcdContext(frame, context, timeline, schedule, defenseState);
         return BeastmasterOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -233,15 +131,15 @@ internal static class BeastmasterPolicy
         return gaugeAffinity;
     }
 
-    private static bool HasActiveAffinity(ICombatFrame frame, BeastmasterGauge? gauge) =>
+    internal static bool HasActiveAffinity(ICombatFrame frame, BeastmasterGauge? gauge) =>
         ResolveAffinity(frame, gauge?.CurrentAffinity ?? BeastmasterAffinity.None) != BeastmasterAffinity.None;
 
-    private static long TimelineNowMs(ICombatFrame frame) =>
+    internal static long TimelineNowMs(ICombatFrame frame) =>
         frame.Encounter.InCombat == true && frame.Encounter.CombatElapsedMs is { } elapsed
             ? Math.Max(0L, elapsed)
             : 0L;
 
-    private static long GcdDuration(ICombatFrame frame) =>
+    internal static long GcdDuration(ICombatFrame frame) =>
         frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : NormalRecastMs;
 
     internal static bool TryLevel(ICombatFrame frame, out byte level) =>
@@ -256,7 +154,7 @@ internal static class BeastmasterPolicy
         && !FrameQuery.RecentlyUsedAction(frame, Borrow.Key, KinshipSpendGuardMs)
         && !FrameQuery.RecentlyUsedAction(frame, Release.Key, KinshipSpendGuardMs);
 
-    private static long QueueLeadMs(ICombatFrame frame, ActionKind kind)
+    internal static long QueueLeadMs(ICombatFrame frame, ActionKind kind)
     {
         var animLead = Math.Max(0L, frame.ExecutionWindow.AnimationLockRemainingMs ?? 0L);
         var castLead = frame.Player.IsCasting == true ? Math.Max(0L, frame.Player.CastRemainingMs ?? 0L) : 0L;
@@ -264,7 +162,7 @@ internal static class BeastmasterPolicy
         return Math.Max(gcdLead, Math.Max(animLead, castLead));
     }
 
-    private static long TargetAvailableRemainingMs(
+    internal static long TargetAvailableRemainingMs(
         AcrTimelineView? timeline,
         TimelineSchedule? schedule,
         in EntitySnapshot target,
@@ -305,7 +203,7 @@ internal static class BeastmasterPolicy
         return remaining;
     }
 
-    private static bool IsDyingDungeonPack(
+    internal static bool IsDyingDungeonPack(
         ICombatFrame frame,
         IResolverContext? context,
         EntitySnapshot? target,
@@ -323,7 +221,7 @@ internal static class BeastmasterPolicy
         bool withinRange) =>
         Ready(frame, action) && CanReach(frame, action, target, withinRange);
 
-    private static bool CanReach(
+    internal static bool CanReach(
         ICombatFrame frame,
         in ActionCatalogEntry action,
         EntitySnapshot? target,
@@ -338,10 +236,10 @@ internal static class BeastmasterPolicy
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };
 
-    private static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
+    internal static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
         TargetQuery.TryAttackTarget(frame, out var target, out _) ? target : null;
 
-    private static int NearbyTargets(ICombatFrame frame, EntitySnapshot? target)
+    internal static int NearbyTargets(ICombatFrame frame, EntitySnapshot? target)
     {
         if (frame.AoeDisabled)
             return 0;

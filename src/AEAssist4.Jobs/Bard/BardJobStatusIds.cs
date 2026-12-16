@@ -27,6 +27,12 @@ public static class BardJobStatusIds
     /// <summary>狂风蚀箭 DoT。</summary>
     public const uint Stormbite = 1_201;
 
+    /// <summary>大地神的抒情恋歌（自身受疗效果提高）。</summary>
+    public const uint NaturesMinne = 1_202;
+
+    /// <summary>亲疏自行（防击退与减速反制）。</summary>
+    public const uint ArmsLength = 1_209;
+
     /// <summary>防守之桑巴（舞者远敏团减，与行吟/策动互斥）。</summary>
     public const uint ShieldSamba = 1_826;
 
@@ -47,6 +53,9 @@ public static class BardJobStatusIds
 
     /// <summary>爆裂箭预备。</summary>
     public const uint BlastArrowReady = 2_692;
+
+    /// <summary>光明神的最终乐章自身标记状态。</summary>
+    public const uint RadiantFinaleSelf = 2_722;
 
     /// <summary>光明神的最终乐章增伤（按尾声层数 2%/层）。</summary>
     public const uint RadiantFinale = 2_964;

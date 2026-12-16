@@ -176,8 +176,7 @@ public static class ReaperActionTable
             {
                 Level = HarpeLevel,
                 Potency = harpePotency,
-                UsesSpellSpeed = true,
-                InstantCastStatus = EnhancedHarpeStatus
+                UsesSpellSpeed = true
             },
             SimulatedActionSpec.Gcd(SoulsowId, recastMs: BaseGcdMs, rangeYalms: 0, castMs: 5000) with
             {

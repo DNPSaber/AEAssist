@@ -12,4 +12,6 @@ public interface IBindingDispatcher
     BindingDispatchResult Dispatch(Binding binding, PackageSessionKey? sessionKey, string? invokerKey, IReadOnlyDictionary<string, TimelineValue>? arguments)
         => Dispatch(binding, sessionKey, invokerKey);
     BindingDispatchResult Dispatch(PriorityRequestTemplate template, InvocationKind sourceKind, string sourceKey, PackageSessionKey? sessionKey = null) => new(BindingDispatchOutcome.Unavailable);
+    /// <summary>派发用户自定义技能热键。</summary>
+    BindingDispatchResult Dispatch(CustomHotkeyDefinition hotkey, PackageSessionKey? sessionKey = null) => new(BindingDispatchOutcome.Unavailable);
 }

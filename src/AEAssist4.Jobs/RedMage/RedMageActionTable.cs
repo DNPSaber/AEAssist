@@ -130,7 +130,7 @@ public static class RedMageActionTable
                 BreaksCombo = true,
                 AoeRadiusYalms = SplashRadius
             },
-            Spell(GrandImpact, GrandImpactLevel, 600, mp: 0, castMs: 0) with
+            Spell(GrandImpact, GrandImpactLevel, 600, mp: 400, castMs: 0) with
             {
                 BreaksCombo = true,
                 AoeRadiusYalms = SplashRadius,

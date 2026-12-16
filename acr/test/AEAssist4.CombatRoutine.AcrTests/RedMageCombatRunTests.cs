@@ -5,11 +5,14 @@ using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.RedMage;
 using static AEAssist4.Jobs.RedMage.RedMageJobFacts;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using MemApiActionKind = AEAssist4.Framework.MemApi.NativeActionKind;
+using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -497,6 +500,78 @@ public sealed class RedMageCombatRunTests
     }
 
     [Fact]
+    public void WorldSimulationEnforcesGrandImpactMpRangedBladeGateEmboldenSelfAndPotion()
+    {
+        var pack = JobCatalog.For(JobId.RedMage)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.Intelligence.ActionId, potion.ActionId);
+        Assert.Contains(pack.World.DamageModifiers, m => m == SimulatedPotions.MedicatedModifier);
+
+        var actions = pack.World.ActionsForLevel(100);
+        var grandImpactSpec = actions.Single(a => a.ActionId == GrandImpactId);
+        Assert.Contains(GrandImpactReadyStatus, grandImpactSpec.ConsumedStatuses!);
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.RedMage, Level = 100, Role = JobRole.MagicDps });
+        world.SetSpellSpeed(850);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        world.DeclareRange(actions);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        world.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+
+        var selfEntity = new SimEntity(new(world.Player.ObjectId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f,
+            0, false, false, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null), "Player");
+        var enemyEntity = new SimEntity(new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f,
+            0, false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true), "Dummy");
+        world.SetEntities([selfEntity, enemyEntity]);
+        world.SetCurrentTarget(Dummy);
+        world.SetGauge(new(JobGaugeKind.RedMage, 1, null) { RedMage = new(0, 0, 0) });
+
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var enemy = ResolvedActionTarget.ForObjectId(Dummy);
+
+        // 1. 25y ranged blades require either Magicked Swordplay (3875) or sufficient mana.
+        Assert.False(world.IsReady(45960));
+        Assert.False(world.IsReady(45961));
+        Assert.False(world.IsReady(45962));
+
+        // 2. Grand Impact consumes GrandImpactReady (MP deferred to ACR Lucid timing).
+        world.SetStatuses([new(world.Player.ObjectId, GrandImpactReadyStatus, world.Player.ObjectId, 20_000, 1)]);
+        Assert.True(world.TryUseAction(GrandImpactId, MemApiActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.False(world.TryGetStatus(GrandImpactReadyStatus, (uint)world.Player.ObjectId, out _));
+
+        // 3. Embolden grants self 1239 + party 1297 totaling 1.10x on self (no 1.10 * 1.05 double-count).
+        world.Advance(2_500);
+        Assert.True(world.TryUseAction(EmboldenId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(SimulatedCombatWorld.StatusLandDelayMs);
+        Assert.True(world.TryGetStatus(EmboldenSelfStatus, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(EmboldenPartyStatus, (uint)world.Player.ObjectId, out _));
+        world.Advance(400);
+        // Verify Embolden 1239 + 1297 yields 1.10x on self without double-counting.
+        world.SetStatuses([
+            new(world.Player.ObjectId, EmboldenSelfStatus, world.Player.ObjectId, 15_000, 1),
+            new(world.Player.ObjectId, EmboldenPartyStatus, world.Player.ObjectId, 15_000, 1),
+            new(world.Player.ObjectId, DualcastStatus, world.Player.ObjectId, 15_000, 1)
+        ]);
+        var weightedBefore = world.TotalWeightedPotency;
+        Assert.True(world.TryUseAction(JoltIIIId, MemApiActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        var joltWeighted = world.TotalWeightedPotency - weightedBefore;
+        Assert.InRange(joltWeighted, 360 * 1.099, 360 * 1.101);
+
+        // 4. Manafication unlocks 45960 even at 0/0 mana, and Intelligence Potion grants 1.10x on top.
+        world.Advance(2_500);
+        Assert.True(world.TryUseAction(ManaficationId, MemApiActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(600);
+        Assert.True(world.IsReady(45960));
+        world.Advance(400);
+        Assert.True(world.TryUseAction(potion.ActionId, MemApiActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(1_600);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medRemaining));
+        Assert.InRange(medRemaining, 28_000, 30_000);
+    }
+
+    [Fact]
     public void OpenerCompletesWhenManaficationAbsentAndTargetOutOfMeleeRange()
     {
         var frozen = LoadFrozenRotation();
@@ -830,7 +905,31 @@ public sealed class RedMageCombatRunTests
         Assert.False(dungeonValues["custom-opener"]);
         Assert.True(dungeonValues["hold-displacement-moving"]);
         Assert.True(dungeonValues["dungeon-save-burst"]);
+        Assert.False(dungeonValues["potion"]);
         Assert.False(dungeonValues["heal"]);
+    }
+
+    [Fact]
+    public void PotionToggleUsesIntelligencePotionInOpenerAndSustainedBurstAndDefaultsOff()
+    {
+        var defaultAttempts = Run(100, enemyCount: 1, duration: 25_000);
+        Assert.DoesNotContain(defaultAttempts, a => a.ActionKind == ActionKind.Potion);
+
+        var openerPotionUsed = false;
+        var openerAttempts = Run(100, enemyCount: 1, duration: 48_000, countdownMs: 15_000, expectCompletedOpener: true,
+            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))),
+            inspect: world => openerPotionUsed = world.UseLog.Any(u => u.ActionId == SimulatedPotions.Intelligence.ActionId));
+        Assert.Contains(openerAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);
+        Assert.Contains(openerAttempts, a => a.ActualId == ResolutionId);
+        Assert.True(openerPotionUsed);
+
+        var sustainedPotionUsed = false;
+        var sustainedAttempts = Run(100, enemyCount: 1, duration: 25_000,
+            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))),
+            inspect: world => sustainedPotionUsed = world.UseLog.Any(u => u.ActionId == SimulatedPotions.Intelligence.ActionId));
+        Assert.Contains(sustainedAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);
+        Assert.Contains(sustainedAttempts, a => a.ActualId == EmboldenId);
+        Assert.True(sustainedPotionUsed);
     }
 
     private sealed class ReachabilitySpyFrame(CombatFrame inner, Func<ActionCatalogKey, ulong, bool?> reachability) : ICombatFrame
@@ -996,6 +1095,11 @@ public sealed class RedMageCombatRunTests
             SyncedLevel = level < 100 ? level : null
         });
         world.DeclareRange(redMagePack.World.ActionsForLevel(level));
+        if (redMagePack.World.Potion is { } potion)
+        {
+            world.Declare(potion);
+            world.SetPotionItemId(potion.ActionId);
+        }
         world.DeclareDamageModifiers([.. redMagePack.World.DamageModifiers]);
         world.SetGauge(redMagePack.World.CreateGaugeModel().GetPayload());
         if (enemyCount > 0)

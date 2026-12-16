@@ -81,7 +81,9 @@ public enum HotkeyDispatchKind : byte
     /// <summary>派发优先级请求。</summary>
     PriorityRequest,
     /// <summary>应用一个具名预设（一组固定值）。</summary>
-    Preset
+    Preset,
+    /// <summary>派发用户自定义技能热键。</summary>
+    CustomAction
 }
 
 // 热键派发的纯值结果。
@@ -92,7 +94,8 @@ public readonly record struct HotkeyDispatch(
     string HotkeyKey,
     // 是否消费该次输入（不再向下传播）。
     bool Consume,
-    PriorityRequestTemplate? PriorityRequest = null);
+    PriorityRequestTemplate? PriorityRequest = null,
+    CustomHotkeyDefinition? CustomHotkey = null);
 
 // 宿主输入状态（焦点/输入/暂停/战斗/按键集），供热键按住判定。
 // IsPaused / IsEnabled / IsStopped 同时也是"循环允不允许动作"，点击路径靠 `_lastHostAllowsDispatch` 复用这三条。
@@ -227,6 +230,13 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         private IReadOnlyDictionary<HostPreferenceKey, SettingValue>? _preferenceView;
         private IReadOnlyDictionary<string, SettingValue>? _contractSettingsView;
 
+        private readonly Dictionary<string, CustomHotkeyDefinition> _customHotkeysByKey = new(StringComparer.Ordinal);
+        private readonly List<CustomHotkeyDefinition> _customHotkeys = [];
+        private IReadOnlyList<RotationHotkey> _allHotkeys;
+        private IReadOnlyList<OverlayPane> _effectivePanes;
+        private long _customHotkeysVersion;
+        private int _nextCustomHotkeySequence = 1;
+        private OverlayLayout? _loadedOverlayPayload;
         private readonly IReadOnlyList<StandalonePanelDescriptor> _standalonePanels;
         private readonly RotationUiService? _ownerService;
 
@@ -240,8 +250,9 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             _ownerService = ownerService;
             ValidateDefinition(definition, commands);
             Definition = Freeze(definition);
+            _allHotkeys = Definition.Hotkeys;
             // 会话创建时装配一次浮层窗格，布局、设置页与渲染器共用同一份结果。
-            Panes = BuildOverlayPanes(Definition);
+            _effectivePanes = BuildOverlayPanes(Definition);
             _controlStore = new(Path.Combine(directory, ControlPanelFile), 1, new(identity, new()));
             _settingsStore = new(Path.Combine(directory, PrivateSettingsFile), 1, new(identity, new()));
             _preferenceStore = new(Path.Combine(directory, HostPreferencesFile), 1, new(identity, new()));
@@ -266,7 +277,10 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         public PackageSessionKey SessionKey { get; }
         public RotationUi Definition { get; }
         public ActionCatalog Catalog { get; }
-        public IReadOnlyList<OverlayPane> Panes { get; }
+        public IReadOnlyList<OverlayPane> Panes => _effectivePanes;
+        public IReadOnlyList<CustomHotkeyDefinition> CustomHotkeys => _customHotkeys;
+        public IReadOnlyList<RotationHotkey> AllHotkeys => _allHotkeys;
+        public long CustomHotkeysVersion => _customHotkeysVersion;
         public RotationUiSnapshot Snapshot { get; private set; }
         public IReadOnlyDictionary<string, SettingValue> ContractSettings { get; private set; } = null!;
 
@@ -312,7 +326,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             var outOfCombat = !input.InCombat;
             if (outOfCombat)
             {
-                var hotkeys = Definition.Hotkeys;
+                var hotkeys = _allHotkeys;
                 for (var i = 0; i < hotkeys.Count; i++)
                 {
                     var item = hotkeys[i];
@@ -399,7 +413,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
                 return false;
 
             RotationHotkey? item = null;
-            var hotkeys = Definition.Hotkeys;
+            var hotkeys = _allHotkeys;
             for (var i = 0; i < hotkeys.Count; i++)
             {
                 if (hotkeys[i].Key == key)
@@ -421,7 +435,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         private void RebuildHotkeyOrderIfNeeded()
         {
             if (!_hotkeyOrderDirty) return;
-            _hotkeyOrder = Definition.Hotkeys
+            _hotkeyOrder = _allHotkeys
                 .Select((item, sequence) => new HotkeyCandidate(item, sequence, Specificity(_hotkeys[item.Key].Chord)))
                 .OrderByDescending(candidate => Math.Clamp(candidate.Item.Priority, -100, 100))
                 .ThenByDescending(candidate => candidate.Item.Conditions.Count)
@@ -438,6 +452,16 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         // 同一个热键会按"你是按的还是点的"给出两种行为。
         private HotkeyDispatch BuildCandidate(RotationHotkey item)
         {
+            if (_customHotkeysByKey.TryGetValue(item.Key, out var custom))
+            {
+                return new HotkeyDispatch(
+                    HotkeyDispatchKind.CustomAction,
+                    item.Key,
+                    item.Key,
+                    item.ConsumePolicy == HotkeyConsumePolicy.ConsumeOnDispatch,
+                    CustomHotkey: custom);
+            }
+
             // 四档都写出来：预设档落进 `_` 会被当成请求模板去 PriorityRequests 里查，
             // 查不到就抛 InvalidOperationException——按下去不是"没反应"，是把当帧打断。
             var kind = item.Binding.Kind switch
@@ -472,7 +496,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             if (input.PressedKeys.Count == 0)
                 return;
             _effectiveHotkeys.Clear();
-            var hotkeys = Definition.Hotkeys;
+            var hotkeys = _allHotkeys;
             for (var i = 0; i < hotkeys.Count; i++)
             {
                 var item = hotkeys[i];
@@ -513,6 +537,9 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             _controls.Clear();
             _settings.Clear();
             _hotkeys.Clear();
+            _customHotkeys.Clear();
+            _customHotkeysByKey.Clear();
+            _allHotkeys = Definition.Hotkeys;
             _held.Clear();
             _lastDispatchedMs.Clear();
             _suppressedKeys.Clear();

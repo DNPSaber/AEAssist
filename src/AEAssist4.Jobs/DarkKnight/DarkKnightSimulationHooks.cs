@@ -29,16 +29,6 @@ internal sealed class DarkKnightSimulationHooks : IJobSimulationHooks
         _ => null
     };
 
-    public int? AdjustPotency(uint actionId, int basePotency, ISimulatedWorldView world)
-    {
-        if (basePotency <= 0)
-            return null;
-
-        return Read(world, DarksideRemainingMsSlot) > 0
-            ? (int)MathF.Round(basePotency * 1.1f)
-            : null;
-    }
-
     public void ApplyAfterAction(uint id, ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {
         if (IsGcd(id) && world.HasPlayerStatus(BloodWeaponStatus))
@@ -56,7 +46,8 @@ internal sealed class DarkKnightSimulationHooks : IJobSimulationHooks
                     mutator.ModifyMp(ComboMpGain);
                 break;
             case 16468:
-                mutator.ModifyMp(ComboMpGain);
+                if (world.LastComboActionId == StalwartSoul.CanonicalId)
+                    mutator.ModifyMp(ComboMpGain);
                 break;
             case 3641 or 3643:
                 mutator.ModifyMp(CarveAndSpitMpGain);

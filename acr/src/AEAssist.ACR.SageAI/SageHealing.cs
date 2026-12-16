@@ -304,7 +304,7 @@ internal static class SageHealing
             var nearCap = addersgall == AddersgallCap - 1 && addersgallTimerMs <= AddersgallNearCapMs;
             var holdForStopping = !lowMpRescue && IsStoppingOrDying(frame, timeline, timelineNowMs, dungeonSaveBurst);
 
-            if (hasGall && !holdForStopping && (atCap || (nearCap && inWeaveWindow && lowMpNeed) || lowMpRescue))
+            if (hasGall && !holdForStopping && (atCap || (nearCap && inWeaveWindow) || lowMpRescue))
             {
                 var dumpTarget = party.LowestExcludingOnlyLivingDead is { Hp: < 100 } injuredAlly
                     ? injuredAlly
@@ -322,8 +322,7 @@ internal static class SageHealing
             }
 
             var safeForRhizomata = addersgall == 0
-                || (addersgall == 1 && addersgallTimerMs > 4500)
-                || (addersgall == AddersgallCap - 1 && addersgallTimerMs > AddersgallNearCapMs + 3000);
+                || (addersgall == 1 && addersgallTimerMs > 4500);
             if ((inWeaveWindow || lowMpRescue) && !holdForStopping && safeForRhizomata && Ready(frame, Rhizomata))
                 return IntentBuild.Ogcd(Rhizomata.Key, target: ActionTarget.Self);
         }

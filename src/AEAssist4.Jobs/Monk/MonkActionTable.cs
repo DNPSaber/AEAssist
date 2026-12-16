@@ -53,7 +53,10 @@ public static class MonkActionTable
             Weapon(DragonKick, DragonKickLevel, dragonKickPotency),
             Weapon(TwinSnakes, TwinSnakesLevel, twinSnakesPotency),
             Weapon(Demolish, DemolishLevel, demolishPotency),
-            Weapon(SixSidedStar, SixSidedStarLevel, sixSidedStarPotency, recastMs: SixSidedStarRecastMs),
+            Weapon(SixSidedStar, SixSidedStarLevel, sixSidedStarPotency, recastMs: SixSidedStarRecastMs) with
+            {
+                AppliedStatuses = [SelfStatus(SixSidedStarStatus, SixSidedStarRecastMs)]
+            },
 
             // 范围战技（82 级起破坏神冲升级为破坏神脚）
             SelfAoeWeapon(ArmOfTheDestroyer, ArmOfTheDestroyerLevel, armPotency,
@@ -61,9 +64,14 @@ public static class MonkActionTable
             SelfAoeWeapon(FourPointFury, FourPointFuryLevel, 140),
             SelfAoeWeapon(Rockbreaker, RockbreakerLevel, 150),
 
-            // 演武与斗气积蓄
+            // 演武与斗气积蓄（单体/范围两套独立坐禅升级链）
             SelfWeapon(FormShift, FormShiftLevel, 0),
-            MeditationAction(level),
+            SelfWeapon(SteeledMeditation, SteelPeakLevel, 0,
+                upgrade: level >= ForbiddenChakraLevel ? ForbiddenMeditationId : 0u,
+                recastMs: MeditationRecastMs),
+            SelfWeapon(InspiritedMeditation, HowlingFistLevel, 0,
+                upgrade: level >= EnlightenmentLevel ? EnlightenedMeditationId : 0u,
+                recastMs: MeditationRecastMs),
 
             // 必杀技衍生（由 MonkSimulationHooks 校验兽形查克拉与命轮）
             SelfAoeWeapon(ElixirField, MasterfulBlitzLevel, elixirPotency,
@@ -183,15 +191,6 @@ public static class MonkActionTable
         ];
 
         return Array.AsReadOnly(actions.Where(a => a.Level <= level).ToArray());
-    }
-
-    private static SimulatedActionSpec MeditationAction(byte level)
-    {
-        var upgrade = level >= EnlightenmentLevel ? EnlightenedMeditationId
-            : level >= ForbiddenChakraLevel ? ForbiddenMeditationId
-            : level >= HowlingFistLevel ? InspiritedMeditationId
-            : 0u;
-        return SelfWeapon(SteeledMeditation, SteelPeakLevel, 0, upgrade: upgrade, recastMs: MeditationRecastMs);
     }
 
     private static SimulatedActionSpec Weapon(

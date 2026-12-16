@@ -70,14 +70,8 @@ internal sealed class TargetSelectorModule(Configuration configuration, IDalamud
         return changed;
     }
 
-    private static string Label(TargetSelectorPriority priority) => priority switch
-    {
-        TargetSelectorPriority.HighestMaxHp => App.Loc("target_selector.highest_max_hp"), // 最大生命值最高
-        TargetSelectorPriority.LowestMaxHp => App.Loc("target_selector.lowest_max_hp"), // 最大生命值最低
-        TargetSelectorPriority.HighestCurrentHp => App.Loc("target_selector.highest_current_hp"), // 当前生命值最高
-        TargetSelectorPriority.LowestCurrentHp => App.Loc("target_selector.lowest_current_hp"), // 当前生命值最低
-        _ => App.Loc("target_selector.nearest") // 离自己最近
-    };
+    private static string Label(TargetSelectorPriority priority) =>
+        App.Loc(priority.ToLocalizationKey()); // 固定选敌优先级文案
 
     public void OnSelected() { }
     public void OnDeselected() { }

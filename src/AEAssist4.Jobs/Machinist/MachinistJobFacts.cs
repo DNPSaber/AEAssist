@@ -11,7 +11,7 @@ public static class MachinistJobFacts
     /// <c>AcrTests</c> 的哈希对账测试会把分叉钉红。
     /// </para>
     /// </summary>
-    public const string FactsHash = "288e674f8d10801f95f731d07aee44ec63f4af17a39255f955b4b7d3d2a5a61d";
+    public const string FactsHash = "9b9465d0515affb408d0982734d28ce7bec5357966fd0e66e9a2bb9e79f22660";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -45,8 +45,13 @@ public static class MachinistJobFacts
     public const uint Checkmate = 36980;
     public const uint SecondWind = 7541;
     public const uint ArmsLength = 7548;
+    public const uint HeadGraze = 7551;
     public const uint Tactician = 16889;
     public const uint Dismantle = 2887;
+    public const uint Flamethrower = 7418;
+    public const uint RookOverdrive = 7415;
+    public const uint QueenOverdrive = 16502;
+    public const uint Detonator = 16766;
 
     public const byte SlugShotLevel = 2;
     public const byte HotShotLevel = 4;
@@ -54,6 +59,7 @@ public static class MachinistJobFacts
     public const byte ReassembleLevel = 10;
     public const byte GaussRoundLevel = 15;
     public const byte SpreadShotLevel = 18;
+    public const byte HeadGrazeLevel = 24;
     public const byte CleanShotLevel = 26;
     public const byte HyperchargeLevel = 30;
     public const byte ArmsLengthLevel = 32;
@@ -70,6 +76,7 @@ public static class MachinistJobFacts
     public const byte HeatedCleanShotLevel = 64;
     public const byte BarrelStabilizerLevel = 66;
     public const byte BlazingShotLevel = 68;
+    public const byte FlamethrowerLevel = 70;
     public const byte BioblasterLevel = 72;
     public const byte EnhancedChargeShotLevel = 74;
     public const byte AirAnchorLevel = 76;
@@ -92,6 +99,7 @@ public static class MachinistJobFacts
         SpreadShot => Scattergun,
         HeatBlast => BlazingShot,
         RookAutoturret => AutomatonQueen,
+        RookOverdrive => QueenOverdrive,
         GaussRound => DoubleCheck,
         Ricochet => Checkmate,
         _ => baseId
@@ -107,8 +115,14 @@ public static class MachinistJobFacts
     public const uint DismantledStatus = 860;
     public const uint TroubadourStatus = 1934;
     public const uint ShieldSambaStatus = 1826;
+    public const uint FlamethrowerStatus = 1205;
+    public const uint ArmsLengthStatus = 1209;
+    public const uint WildfireSelfStatus = 1946;
+    public const uint OverheatedStatus = 2688;
     public const long TacticianDurationMs = 15_000;
     public const long DismantleDurationMs = 10_000;
+    public const long ArmsLengthDurationMs = 6_000;
+    public const long FlamethrowerDurationMs = 10_000;
 
     public const int GaugeMax = 100;
     public const int ComboHeat = 5;
@@ -134,8 +148,10 @@ public static class MachinistJobFacts
     public const float AoeRangeYalms = 12f;
     public const float AbilityAoeRadiusYalms = 5f;
     public const float ChainSawHalfWidthYalms = 2f;
+    public const float OverdriveRangeYalms = 30f;
     public const float ToolSplashMultiplier = 0.75f;
     public const float ChargeShotSplashMultiplier = 0.7f;
+    public const float RicochetSplashMultiplier = 0.5f;
     public const float AoeHalfAngleRadians = MathF.PI / 4;
     public const int AoeMinimumTargets = 3;
 
@@ -171,6 +187,10 @@ public static class MachinistJobFacts
     public const long ChargeShotRecastMs = 30_000;
     public const long SecondWindRecastMs = 120_000;
     public const long ArmsLengthRecastMs = 120_000;
+    public const long HeadGrazeRecastMs = 30_000;
+    public const long FlamethrowerRecastMs = 60_000;
+    public const long OverdriveRecastMs = 15_000;
+    public const long DetonatorRecastMs = 1_000;
     public const ushort DoubleCheckGroup = 14;
     public const ushort CheckmateGroup = 15;
 

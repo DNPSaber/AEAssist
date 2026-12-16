@@ -120,4 +120,29 @@ public sealed class ActionSettingsTests
             Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing en loc key: {key}");
         }
     }
+
+    [Fact]
+    public void CategoryHeadersAndSubtitleExposeBilingualLocKeys()
+    {
+        string[] requiredKeys =
+        [
+            "actions.subtitle",
+            "actions.cat_action_control",
+            "actions.cat_item_control",
+            "actions.cat_interrupt_casting",
+            "actions.cat_recovery_healing",
+            "actions.cat_raise_control"
+        ];
+        var assembly = typeof(CombatRoutineSettings).Assembly;
+        using var zhStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.zh-cn.json")!;
+        using var enStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.en.json")!;
+        var zh = JsonSerializer.Deserialize<Dictionary<string, string>>(zhStream)!;
+        var en = JsonSerializer.Deserialize<Dictionary<string, string>>(enStream)!;
+
+        foreach (var key in requiredKeys)
+        {
+            Assert.True(zh.TryGetValue(key, out var zhValue) && !string.IsNullOrWhiteSpace(zhValue), $"Missing zh-cn loc key: {key}");
+            Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing en loc key: {key}");
+        }
+    }
 }

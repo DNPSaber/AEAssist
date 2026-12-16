@@ -78,6 +78,7 @@ public sealed class CombatRoutineHotkeys
                 HotkeyDispatchKind.NamedCommand => dispatcher.Dispatch(new Binding(BindingKind.Command, candidate.Name), session.SessionKey, candidate.HotkeyKey).Accepted,
                 HotkeyDispatchKind.Mutation => dispatcher.Dispatch(new Binding(BindingKind.Mutation, candidate.Name), session.SessionKey, candidate.HotkeyKey).Accepted,
                 HotkeyDispatchKind.Preset => dispatcher.Dispatch(new Binding(BindingKind.Preset, candidate.Name), session.SessionKey, candidate.HotkeyKey).Accepted,
+                HotkeyDispatchKind.CustomAction when candidate.CustomHotkey is { } custom => dispatcher.Dispatch(custom, session.SessionKey).Accepted,
                 _ => false
             };
 }

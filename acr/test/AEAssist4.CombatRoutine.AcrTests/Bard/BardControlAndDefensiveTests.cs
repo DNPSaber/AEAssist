@@ -687,6 +687,49 @@ public sealed class BardControlAndDefensiveTests
         Assert.True(dungeonValues[BardAiSettings.DungeonSaveBurst].Bool);
     }
 
+    [Fact]
+    public void BurstPotionRequiresSufficientWeaveRoomAndFiresWhenRoomOpens()
+    {
+        var (world, publisher) = CreateCombatWorld();
+        world.Declare(BardActionTable.BardPotion);
+        world.SetPotionItemId(BardActionTable.BardPotionItemId);
+        world.SetStatuses([
+            new StatusSnapshot(TargetId, BardJobStatusIds.CausticBite, PlayerId, 30_000, 1),
+            new StatusSnapshot(TargetId, BardJobStatusIds.Stormbite, PlayerId, 30_000, 1),
+            new StatusSnapshot(PlayerId, BardJobStatusIds.BattleVoice, PlayerId, 18_000, 1),
+            new StatusSnapshot(PlayerId, BardJobStatusIds.RadiantFinale, PlayerId, 18_000, 1),
+        ]);
+
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+        var commands = new BardAiCommands(control, host: null);
+        var enabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            [BardAiSettings.DotEnabled] = SettingValue.FromBool(true),
+            [BardAiSettings.AutoPotion] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult tightAuto = ResolverResult.NoDecision;
+        ResolverResult tightManual = ResolverResult.NoDecision;
+        ResolverResult openAuto = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var tightWindow = OpenWindow() with { GcdRemainingMs = 600 };
+            tightAuto = entry.ResolveOgcd(frame with { ExecutionWindow = tightWindow }, enabledCtx, control);
+
+            Assert.Equal(NamedCommandResult.Completed, commands.Potion(frame, CommandContext(60f)));
+            tightManual = entry.ResolveOgcd(frame with { ExecutionWindow = tightWindow }, enabledCtx, control);
+
+            var roomWindow = OpenWindow() with { GcdRemainingMs = 950 };
+            openAuto = entry.ResolveOgcd(frame with { ExecutionWindow = roomWindow }, enabledCtx, control);
+        }));
+
+        Assert.NotEqual(BardActions.PotionKey, tightAuto.Intent.ActionKey);
+        Assert.NotEqual(BardActions.PotionKey, tightManual.Intent.ActionKey);
+        Assert.Equal(ResolverOutcome.Execute, openAuto.Outcome);
+        Assert.Equal(BardActions.PotionKey, openAuto.Intent.ActionKey);
+    }
+
     private static Dictionary<string, SettingValue> ApplyPresetMutations(RotationUi ui, NamedSettingPreset preset)
     {
         var result = new Dictionary<string, SettingValue>(StringComparer.Ordinal);

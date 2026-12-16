@@ -51,21 +51,7 @@ public sealed class BardRuntimeState
     private int _resurrectionCount;
 
     // 调试面板与事实发布共用的轻量化标量快照（仅值类型字段，零堆分配）。
-    private BardSong _liveSong = BardSong.None;
-    private long _liveSongRemainingMs;
-    private byte _liveSoulVoice;
-    private byte _liveRepertoire;
-    private int _liveCodaCount;
-    private long _liveRagingRemainingMs;
-    private long _liveBattleVoiceRemainingMs;
-    private long _liveRadiantFinaleRemainingMs;
-    private long _liveRagingCooldownMs;
-    private bool _liveHasPrimaryTarget;
-    private long _livePrimaryCausticRemainingMs;
-    private long _livePrimaryStormRemainingMs;
-    private bool _liveHasSecondaryDotTarget;
-    private long _liveSecondaryCausticRemainingMs;
-    private long _liveSecondaryStormRemainingMs;
+    private BardLiveMetrics _live;
 
     /// <summary>最近决策轨迹缓冲区（固定容量 64，零堆分配）。</summary>
     public DecisionTraceRing Trace { get; } = new(64);
@@ -88,53 +74,56 @@ public sealed class BardRuntimeState
     /// <summary>最近采样帧时刻（未观测时为 <see cref="long.MinValue"/>）。</summary>
     public long LastSampledAtMs => _lastSampledAtMs;
 
+    /// <summary>当前轻量实时标量快照（只读值复制）。</summary>
+    public BardLiveMetrics Live => _live;
+
     /// <summary>当前激活战歌。</summary>
-    public BardSong ActiveSong => _liveSong;
+    public BardSong ActiveSong => _live.ActiveSong;
 
     /// <summary>当前战歌剩余毫秒数。</summary>
-    public long SongRemainingMs => _liveSongRemainingMs;
+    public long SongRemainingMs => _live.SongRemainingMs;
 
     /// <summary>当前灵魂之声读数（0-100）。</summary>
-    public byte SoulVoice => _liveSoulVoice;
+    public byte SoulVoice => _live.SoulVoice;
 
     /// <summary>当前诗心层数。</summary>
-    public byte Repertoire => _liveRepertoire;
+    public byte Repertoire => _live.Repertoire;
 
     /// <summary>当前战歌尾音数（0-3）。</summary>
-    public int CodaCount => _liveCodaCount;
+    public int CodaCount => _live.CodaCount;
 
     /// <summary>猛者强击剩余毫秒数。</summary>
-    public long RagingRemainingMs => _liveRagingRemainingMs;
+    public long RagingRemainingMs => _live.RagingRemainingMs;
 
     /// <summary>战斗之声剩余毫秒数。</summary>
-    public long BattleVoiceRemainingMs => _liveBattleVoiceRemainingMs;
+    public long BattleVoiceRemainingMs => _live.BattleVoiceRemainingMs;
 
     /// <summary>光明神的最终乐章剩余毫秒数。</summary>
-    public long RadiantFinaleRemainingMs => _liveRadiantFinaleRemainingMs;
+    public long RadiantFinaleRemainingMs => _live.RadiantFinaleRemainingMs;
 
     /// <summary>猛者强击冷却剩余毫秒数。</summary>
-    public long RagingCooldownMs => _liveRagingCooldownMs;
+    public long RagingCooldownMs => _live.RagingCooldownMs;
 
     /// <summary>当前是否处于任一爆发增伤窗口内。</summary>
-    public bool InBurst => _liveRagingRemainingMs > 0 || _liveBattleVoiceRemainingMs > 0 || _liveRadiantFinaleRemainingMs > 0;
+    public bool InBurst => _live.InBurst;
 
     /// <summary>当前是否有有效主目标。</summary>
-    public bool HasPrimaryTarget => _liveHasPrimaryTarget;
+    public bool HasPrimaryTarget => _live.HasPrimaryTarget;
 
     /// <summary>主目标烈毒咬箭剩余毫秒数。</summary>
-    public long PrimaryCausticRemainingMs => _livePrimaryCausticRemainingMs;
+    public long PrimaryCausticRemainingMs => _live.PrimaryCausticRemainingMs;
 
     /// <summary>主目标狂风蚀箭剩余毫秒数。</summary>
-    public long PrimaryStormRemainingMs => _livePrimaryStormRemainingMs;
+    public long PrimaryStormRemainingMs => _live.PrimaryStormRemainingMs;
 
     /// <summary>当前是否有第二焦点 DoT 目标。</summary>
-    public bool HasSecondaryDotTarget => _liveHasSecondaryDotTarget;
+    public bool HasSecondaryDotTarget => _live.HasSecondaryDotTarget;
 
     /// <summary>第二焦点目标烈毒咬箭剩余毫秒数。</summary>
-    public long SecondaryCausticRemainingMs => _liveSecondaryCausticRemainingMs;
+    public long SecondaryCausticRemainingMs => _live.SecondaryCausticRemainingMs;
 
     /// <summary>第二焦点目标狂风蚀箭剩余毫秒数。</summary>
-    public long SecondaryStormRemainingMs => _liveSecondaryStormRemainingMs;
+    public long SecondaryStormRemainingMs => _live.SecondaryStormRemainingMs;
 
     /// <summary>清空全部跨帧状态（进退循环或会话重建时调用）。</summary>
     public void Reset()
@@ -163,21 +152,7 @@ public sealed class BardRuntimeState
         _recoveryBurstLockUntilMs = NeverMs;
         _deathCount = 0;
         _resurrectionCount = 0;
-        _liveSong = BardSong.None;
-        _liveSongRemainingMs = 0;
-        _liveSoulVoice = 0;
-        _liveRepertoire = 0;
-        _liveCodaCount = 0;
-        _liveRagingRemainingMs = 0;
-        _liveBattleVoiceRemainingMs = 0;
-        _liveRadiantFinaleRemainingMs = 0;
-        _liveRagingCooldownMs = 0;
-        _liveHasPrimaryTarget = false;
-        _livePrimaryCausticRemainingMs = 0;
-        _livePrimaryStormRemainingMs = 0;
-        _liveHasSecondaryDotTarget = false;
-        _liveSecondaryCausticRemainingMs = 0;
-        _liveSecondaryStormRemainingMs = 0;
+        _live = default;
         Trace.Clear();
     }
 
@@ -228,15 +203,7 @@ public sealed class BardRuntimeState
         UpdateDeathAndRecovery(frame, timeline, nowMs, timelineNowMs);
         if (frame.Player.IsDead == true)
         {
-            _liveSong = BardSong.None;
-            _liveSongRemainingMs = 0;
-            _liveSoulVoice = 0;
-            _liveRepertoire = 0;
-            _liveCodaCount = 0;
-            _liveRagingRemainingMs = 0;
-            _liveBattleVoiceRemainingMs = 0;
-            _liveRadiantFinaleRemainingMs = 0;
-            _liveRagingCooldownMs = 0;
+            _live = _live.WithoutPlayerState();
             return resetOccurred;
         }
 
@@ -248,12 +215,15 @@ public sealed class BardRuntimeState
     /// <summary>同步本帧目标分析结果到轻量标量快照供调试面板只读展示（零堆分配）。</summary>
     public void ObserveTargets(in BardTargetInfo targets)
     {
-        _liveHasPrimaryTarget = targets.HasPrimary;
-        _livePrimaryCausticRemainingMs = targets.PrimaryCausticRemainingMs;
-        _livePrimaryStormRemainingMs = targets.PrimaryStormRemainingMs;
-        _liveHasSecondaryDotTarget = targets.HasSecondaryDotTarget;
-        _liveSecondaryCausticRemainingMs = targets.SecondaryCausticRemainingMs;
-        _liveSecondaryStormRemainingMs = targets.SecondaryStormRemainingMs;
+        _live = _live with
+        {
+            HasPrimaryTarget = targets.HasPrimary,
+            PrimaryCausticRemainingMs = targets.PrimaryCausticRemainingMs,
+            PrimaryStormRemainingMs = targets.PrimaryStormRemainingMs,
+            HasSecondaryDotTarget = targets.HasSecondaryDotTarget,
+            SecondaryCausticRemainingMs = targets.SecondaryCausticRemainingMs,
+            SecondaryStormRemainingMs = targets.SecondaryStormRemainingMs,
+        };
     }
 
     /// <summary>获取以战斗开始为原点的单调毫秒（未进战时返回 0）。</summary>
@@ -407,11 +377,14 @@ public sealed class BardRuntimeState
         var song = gauge?.ActiveSong ?? BardSong.None;
         var remainingMs = Math.Max(0L, gauge?.SongRemainingMs ?? 0);
 
-        _liveSong = song;
-        _liveSongRemainingMs = song == BardSong.None ? 0L : remainingMs;
-        _liveSoulVoice = gauge?.SoulVoice ?? 0;
-        _liveRepertoire = gauge?.Repertoire ?? 0;
-        _liveCodaCount = gauge is { } g ? g.CodaCount() : 0;
+        _live = _live with
+        {
+            ActiveSong = song,
+            SongRemainingMs = song == BardSong.None ? 0L : remainingMs,
+            SoulVoice = gauge?.SoulVoice ?? 0,
+            Repertoire = gauge?.Repertoire ?? 0,
+            CodaCount = gauge is { } g ? g.CodaCount() : 0,
+        };
 
         if (song != BardSong.None)
             _lastNonEmptySong = song;
@@ -446,14 +419,18 @@ public sealed class BardRuntimeState
         var bvMs = Math.Max(0L, FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BardJobStatusIds.BattleVoice) ?? 0);
         var rfMs = Math.Max(0L, FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BardJobStatusIds.RadiantFinale) ?? 0);
 
-        _liveRagingRemainingMs = ragingMs;
-        _liveBattleVoiceRemainingMs = bvMs;
-        _liveRadiantFinaleRemainingMs = rfMs;
-
         var ragingState = FrameQuery.Action(frame, BardActions.Of(BardAction.RagingStrikes).Key);
-        _liveRagingCooldownMs = ragingState is { Availability: Availability.Available, IsUnlocked: true, CooldownRemainingMs: { } cd }
+        var ragingCooldownMs = ragingState is { Availability: Availability.Available, IsUnlocked: true, CooldownRemainingMs: { } cd }
             ? Math.Max(0L, cd)
             : 0L;
+
+        _live = _live with
+        {
+            RagingRemainingMs = ragingMs,
+            BattleVoiceRemainingMs = bvMs,
+            RadiantFinaleRemainingMs = rfMs,
+            RagingCooldownMs = ragingCooldownMs,
+        };
 
         if (ragingMs > 0 || bvMs > 0 || rfMs > 0)
         {

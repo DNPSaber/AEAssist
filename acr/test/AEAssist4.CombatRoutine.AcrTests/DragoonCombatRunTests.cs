@@ -224,9 +224,63 @@ public sealed class DragoonCombatRunTests
         Assert.True(world.TryReadGauge(out var payload));
         Assert.True(payload.Dragoon?.IsLifeOfTheDragonActive);
         world.Advance(1_000);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Dragoon.DragoonJobFacts.LifeOfTheDragonStatus, (uint)world.Player.ObjectId, out _));
 
+        var weightedBefore = world.WeightedDirectPotency;
         Assert.True(world.TryUseAction(TrueThrustId, MemActionKind.Action, target).Succeeded, world.LastFailureReason);
-        Assert.Contains(world.DamageLog, e => e.SourceId == TrueThrustId && e.Potency > 230f);
+        Assert.True(world.LastDamageAmount > baseDamage);
+        Assert.Equal(230f * AEAssist4.Jobs.Dragoon.DragoonJobFacts.LifeOfTheDragonDamageMultiplier,
+            world.WeightedDirectPotency - weightedBefore, precision: 2);
+    }
+
+    [Fact]
+    public void WorldModelsLifeOfTheDragonDotSnapshotBloodbathPotionAndEnhancedPiercingTalon()
+    {
+        var pack = JobCatalog.For(JobId.Dragoon)!;
+        var world = World();
+        world.SetHitRates(new SimulatedHitRates(0, 1.5, 0, 1.25));
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var enemy = ResolvedActionTarget.ForObjectId(Enemy);
+
+        // 1. Geirskogul applies Life of the Dragon (3177) alongside Nastrond Ready (3844), scaling Chaotic Spring DoT ticks by 1.15x.
+        Assert.True(world.TryUseAction(GeirskogulId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Dragoon.DragoonJobFacts.LifeOfTheDragonStatus, (uint)world.Player.ObjectId, out var lifeRemainingMs));
+        Assert.True(lifeRemainingMs > 19_000);
+        Assert.True(world.TryUseAction(TrueThrustId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(2_500);
+        Assert.True(world.TryUseAction(SpiralBlowId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(2_500);
+        var weightedDotBefore = world.WeightedDotPotency;
+        Assert.True(world.TryUseAction(ChaoticSpringId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(3_500);
+        var dotDelta = world.WeightedDotPotency - weightedDotBefore;
+        // Power Surge (1.10) * Life of the Dragon (1.15) * 45 potency per tick
+        Assert.Equal(45f * 1.10f * 1.15f, dotDelta, precision: 2);
+
+        // 2. Bloodbath applies status 84 for 20s.
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Dragoon.DragoonJobFacts.BloodbathId, MemActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Dragoon.DragoonJobFacts.BloodbathStatus, (uint)world.Player.ObjectId, out var bloodbathRemainingMs));
+        Assert.InRange(bloodbathRemainingMs, 19_000, 20_000);
+
+        // 3. Elusive Jump grants Enhanced Piercing Talon (1870), Piercing Talon deals 350 base potency and consumes 1870.
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Dragoon.DragoonJobFacts.ElusiveJumpId, MemActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(1_000);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Dragoon.DragoonJobFacts.EnhancedPiercingTalonStatus, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryUseAction(PiercingTalonId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.Contains(world.DamageLog, e => e.SourceId == PiercingTalonId && Math.Abs(e.Potency - 350f) < 0.01f);
+        Assert.False(world.TryGetStatus(AEAssist4.Jobs.Dragoon.DragoonJobFacts.EnhancedPiercingTalonStatus, (uint)world.Player.ObjectId, out _));
+
+        // 4. Potion (Strength 49234) applies status 49 (30s) and grants 1.10x damage.
+        world.Advance(700);
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        Assert.True(world.TryUseAction(potion.ActionId, MemActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(1_600);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medicatedRemainingMs));
+        Assert.InRange(medicatedRemainingMs, 28_000, 30_000);
     }
 
     [Theory]
@@ -895,6 +949,114 @@ public sealed class DragoonCombatRunTests
 
         Assert.Equal(new[] { "countdown-pull", "potion", "dungeon-save-burst" }, result.Item1);
         Assert.Equal(new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, result.Item2);
+    }
+
+    [Fact]
+    public void BurstPotionUsesStrengthPotionInBurstLandsMedicatedNoDoubleDrinkAndRespectsWeaveAndStardiver()
+    {
+        var pack = JobCatalog.For(JobId.Dragoon)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        var world = World();
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+
+        var (attempts, sawMedicated) = InRotation(world, mitigate: false, (host, combat, _) =>
+        {
+            var loaded = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
+            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            combat.IsBurstEnabled = true;
+            combat.IsAoeEnabled = true;
+            combat.IsEnabled = true;
+
+            var medicated = false;
+            for (var elapsed = 0; elapsed < 25_000; elapsed += 100)
+            {
+                world.Advance(100);
+                if (world.Encounter.InCombat == true && world.Encounter.CombatElapsedMs is not null)
+                    world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+                if (world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var remaining)
+                    && remaining > 0)
+                {
+                    medicated = true;
+                }
+            }
+
+            Assert.Equal(0u, world.LastFailureActionId);
+            Assert.DoesNotContain(combat.Snapshot.Attempts,
+                attempt => attempt.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
+            return (combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray(), medicated);
+        });
+
+        var potionAttempt = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
+        Assert.Equal(potion.ActionId, potionAttempt.ActualId);
+        Assert.True(sawMedicated, "Expected Medicated (49) status to land after drinking Strength potion.");
+
+        var litany = Assert.Single(attempts, a => a.ActualId == BattleLitanyId);
+        Assert.True(litany.SubmittedAtMs <= potionAttempt.SubmittedAtMs,
+            $"Expected Battle Litany ({litany.SubmittedAtMs}ms) not to be delayed by Potion ({potionAttempt.SubmittedAtMs}ms).");
+
+        // Verify short weave room (< 800ms), OpenerWaitingPowerSurge, and StardiverSingleWeaveBusy block Potion
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var dummyEntity = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 2f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null, IsDummy: true);
+
+        static ActionStateSnapshot PotionOnlyReady(ActionStateSnapshot s) =>
+            s.ActionKey.Value == "potion"
+                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 };
+
+        var readyBase = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 120_000, combatElapsedMs: 120_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity],
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1), new(1, BattleLitanyStatus, 1, 18_000, 1)],
+            actionOverride: PotionOnlyReady);
+
+        var shortWeaveFrame = readyBase with
+        {
+            ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 700 }
+        };
+        frozen.Update?.Invoke(shortWeaveFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](shortWeaveFrame, potionCtx).Outcome);
+
+        var sufficientWeaveFrame = readyBase with
+        {
+            ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 1_200 }
+        };
+        frozen.Update?.Invoke(sufficientWeaveFrame, lifecycleCtx);
+        var allowed = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](sufficientWeaveFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
+        Assert.Equal("potion", allowed.Intent.ActionKey.Value);
+
+        var waitingPowerSurgeFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 6_000, combatElapsedMs: 6_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity],
+            statuses: [new(1, BattleLitanyStatus, 1, 18_000, 1)],
+            actionOverride: PotionOnlyReady);
+        frozen.Update?.Invoke(waitingPowerSurgeFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](waitingPowerSurgeFrame, potionCtx).Outcome);
+
+        var stardiverBusyBase = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 15_000),
+            inCombat: true, nowMs: 120_000, combatElapsedMs: 120_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity],
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1), new(1, BattleLitanyStatus, 1, 18_000, 1)],
+            confirmedWeaveCount: 1,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "potion" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                "stardiver" => s with { IsUnlocked = true, IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 29_500 },
+                _ => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+            });
+        frozen.Update?.Invoke(stardiverBusyBase, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](stardiverBusyBase, potionCtx).Outcome);
     }
 
     private static FrozenRotation LoadFrozenRotation()

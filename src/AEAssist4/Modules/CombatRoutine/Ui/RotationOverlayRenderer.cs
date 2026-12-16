@@ -40,6 +40,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly IClock _clock;
     private readonly IMemApiIcon _icons;
     private readonly IMemApiAction _action;
+    private readonly IMemApiData? _data;
     private readonly IMemApiTargetOutline? _targetOutline;
     private readonly RotationManager? _rotationManager;
     private readonly RuntimePathLayout? _pathLayout;
@@ -55,6 +56,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly float[] _columnWidths = new float[OverlayLayoutLimits.MaxPerRow];
     private bool _hasSession;
     private PackageSessionKey _sessionKey;
+    private long _customHotkeysVersion = -1;
     private OverlayLayout? _sessionLayout;
     private long? _dirtySinceMs;
     private long _seenGateSequence;
@@ -80,7 +82,9 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         RotationManager? rotationManager = null,
         HotkeyCapture? hotkeyCapture = null,
         RuntimePathLayout? pathLayout = null,
-        HostWindowSwitchboard? hostWindows = null)
+        HostWindowSwitchboard? hostWindows = null,
+        Configuration? configuration = null,
+        IMemApiData? data = null)
     {
         _ui = ui;
         _dispatcher = dispatcher;
@@ -88,11 +92,18 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _clock = clock;
         _icons = icons;
         _action = action;
+        _data = data;
         _targetOutline = targetOutline;
         _rotationManager = rotationManager;
         _pathLayout = pathLayout;
         _skin = new HotkeyIconSkin(icons);
-        _hubWindow = new AcrHubWindow(dispatcher, hotkeyCapture, _skin, clock);
+        _hubWindow = new AcrHubWindow(
+            dispatcher,
+            hotkeyCapture,
+            _skin,
+            clock,
+            configuration is null ? null : () => configuration.OverlayStyle,
+            data);
         Func<OverlayLayout, bool> applyLayout = mutated => _ui.Current is { } session && ApplyImmediateLayout(session, mutated);
         _drawer = new SettingsDrawer(dispatcher, clock, BuildLayout, applyLayout, _hubWindow, hostWindows);
         _capsule = new StatusCapsule(combatRoutine, _drawer, BuildLayout, applyLayout);
@@ -114,7 +125,11 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         if (!_hasSession || session.SessionKey != _sessionKey)
             SyncSession(session);
         else
+        {
+            if (session.CustomHotkeysVersion != _customHotkeysVersion)
+                SyncCustomHotkeyItems(session);
             AdoptSessionLayout(session.OverlayLayout);
+        }
 
         var layout = _sessionLayout;
         if (layout is null)
@@ -190,6 +205,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     {
         _hasSession = true;
         _sessionKey = session.SessionKey;
+        _customHotkeysVersion = session.CustomHotkeysVersion;
         _panes.Clear();
         _panelStates.Clear();
         _sessionLayout = null;
@@ -199,19 +215,76 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _hubWindow.Reset();
 
         var controls = session.Definition.Controls;
-        var hotkeys = session.Definition.Hotkeys;
+        var hotkeys = session.AllHotkeys;
+        var customHotkeys = session.CustomHotkeys;
         var panes = session.Panes;
         for (var i = 0; i < panes.Count; i++)
         {
             var pane = panes[i];
-            var items = BuildItems(pane, controls, hotkeys);
+            var items = BuildItems(pane, controls, hotkeys, customHotkeys, _data);
             if (pane.Kind == OverlayPaneKind.Hotkeys)
-                foreach (var item in items.Values)
-                    item.ActionId = HotkeyIconResolver.ActionIdFor(session.Definition, session.Catalog, item.IconActionId, item.Binding);
+                ResolveHotkeyPaneActionIds(session, items);
             _panes.Add(new PaneState(pane.Key, pane.TitleKey, pane.Kind, items));
         }
 
         AdoptSessionLayout(session.OverlayLayout);
+    }
+
+    private void SyncCustomHotkeyItems(IRotationUiSession session)
+    {
+        _customHotkeysVersion = session.CustomHotkeysVersion;
+        var controls = session.Definition.Controls;
+        var hotkeys = session.AllHotkeys;
+        var customHotkeys = session.CustomHotkeys;
+        var panes = session.Panes;
+
+        for (var i = 0; i < panes.Count; i++)
+        {
+            var pane = panes[i];
+            if (pane.Kind != OverlayPaneKind.Hotkeys)
+                continue;
+
+            var items = BuildItems(pane, controls, hotkeys, customHotkeys, _data);
+            ResolveHotkeyPaneActionIds(session, items);
+
+            var existingIndex = -1;
+            for (var p = 0; p < _panes.Count; p++)
+            {
+                if (string.Equals(_panes[p].Key, pane.Key, StringComparison.Ordinal))
+                {
+                    existingIndex = p;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0)
+            {
+                _panes[existingIndex].ReplaceItems(items);
+            }
+            else
+            {
+                _panes.Add(new PaneState(pane.Key, pane.TitleKey, pane.Kind, items));
+            }
+        }
+
+        _sessionLayout = null;
+    }
+
+    private void ResolveHotkeyPaneActionIds(IRotationUiSession session, Dictionary<string, OverlayItem> items)
+    {
+        foreach (var item in items.Values)
+        {
+            var baseActionId = HotkeyIconResolver.ActionIdFor(session.Definition, session.Catalog, item.IconActionId, item.Binding);
+            if (item.CustomTargetKind.HasValue && baseActionId > 0)
+            {
+                var adjusted = _action.CheckActionChange(baseActionId);
+                item.ActionId = adjusted > 0 ? adjusted : baseActionId;
+            }
+            else
+            {
+                item.ActionId = baseActionId;
+            }
+        }
     }
 
     private void ForgetSession()
@@ -219,6 +292,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         if (!_hasSession)
             return;
         _hasSession = false;
+        _customHotkeysVersion = -1;
         _panes.Clear();
         _panelStates.Clear();
         _sessionLayout = null;
@@ -767,7 +841,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private void DrawHotkey(IRotationUiSession session, OverlayItem item, Vector2 cell, float iconSize, ImTextureID? icon, float remainingGcdMs)
     {
         var (enabled, chord) = session.ReadHotkey(item.Key);
-        var label = icon is null ? LocalizeLabel(item.LabelKey) : null;
+        var label = icon is null ? (item.CustomDisplayName ?? LocalizeLabel(item.LabelKey)) : null;
         var active = IsHotkeyActive(item.Key);
         var result = _skin.Draw(item.ButtonId, cell, icon, label, HotkeyFormatter.FormatCompact(chord), enabled, active,
             troubled: false);
@@ -841,7 +915,14 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         if (!ImGui.IsItemHovered())
             return;
         var (enabled, chord) = session.ReadHotkey(item.Key);
-        var text = $"{LocalizeLabel(item.LabelKey)}\n{HotkeyFormatter.Describe(chord)}";
+        var title = item.CustomDisplayName ?? LocalizeLabel(item.LabelKey);
+        var text = $"{title}\n{HotkeyFormatter.Describe(chord)}";
+        if (item.CustomTargetKind is { } targetKind)
+        {
+            var targetLabel = CustomHotkeyTargets.FormatChoice(targetKind, item.CustomPartySlot,
+                static (k, args) => args.Length > 0 ? App.Loc(k, args) : App.Loc(k)); // 自定义热键释放对象
+            text += "\n" + App.Loc("combat.custom_hotkey_tooltip_target", targetLabel); // 释放对象：{0}
+        }
         if (!enabled)
             text += "\n" + App.Loc("combat.overlay_hotkey_disabled"); // 已禁用：按下去不会派发
         if (item.RepeatIntervalMs > 0)
@@ -901,7 +982,18 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         return null;
     }
 
-    public static Dictionary<string, OverlayItem> BuildItems(OverlayPane pane, IReadOnlyList<UiControl> controls, IReadOnlyList<RotationHotkey> hotkeys)
+    public static Dictionary<string, OverlayItem> BuildItems(
+        OverlayPane pane,
+        IReadOnlyList<UiControl> controls,
+        IReadOnlyList<RotationHotkey> hotkeys)
+        => BuildItems(pane, controls, hotkeys, customHotkeys: null, data: null);
+
+    public static Dictionary<string, OverlayItem> BuildItems(
+        OverlayPane pane,
+        IReadOnlyList<UiControl> controls,
+        IReadOnlyList<RotationHotkey> hotkeys,
+        IReadOnlyList<CustomHotkeyDefinition>? customHotkeys,
+        IMemApiData? data)
     {
         var items = new Dictionary<string, OverlayItem>(pane.ItemKeys.Count, StringComparer.Ordinal);
         var itemKeys = pane.ItemKeys;
@@ -910,6 +1002,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             var key = itemKeys[i];
             if (pane.Kind == OverlayPaneKind.Hotkeys)
             {
+                var custom = FindCustomHotkey(customHotkeys, key);
                 var hotkey = FindHotkey(hotkeys, key);
                 items[key] = hotkey is null
                     ? OverlayItem.Unrenderable(key)
@@ -920,6 +1013,9 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
                         IconFile = hotkey.IconFile,
                         IconId = hotkey.IconId,
                         IconActionId = hotkey.IconActionId,
+                        CustomDisplayName = custom is null ? null : CustomHotkeyActionCatalog.ResolveDisplayName(custom, data),
+                        CustomTargetKind = custom?.TargetKind,
+                        CustomPartySlot = custom?.PartySlot ?? 1,
                     };
                 continue;
             }
@@ -969,6 +1065,16 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         return null;
     }
 
+    private static CustomHotkeyDefinition? FindCustomHotkey(IReadOnlyList<CustomHotkeyDefinition>? customHotkeys, string key)
+    {
+        if (customHotkeys is null)
+            return null;
+        for (var index = 0; index < customHotkeys.Count; index++)
+            if (string.Equals(customHotkeys[index].Key, key, StringComparison.Ordinal))
+                return customHotkeys[index];
+        return null;
+    }
+
     private static RotationHotkey? FindHotkey(IReadOnlyList<RotationHotkey> hotkeys, string key)
     {
         for (var index = 0; index < hotkeys.Count; index++)
@@ -990,7 +1096,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         public string Key { get; }
         public string TitleKey { get; }
         public OverlayPaneKind Kind { get; }
-        public Dictionary<string, OverlayItem> Items { get; }
+        public Dictionary<string, OverlayItem> Items { get; private set; }
+        public void ReplaceItems(Dictionary<string, OverlayItem> items) => Items = items;
         public string WindowIdSuffix { get; }
         public string ContextMenuId { get; }
         public Action DrawContextMenuAction { get; }
@@ -1121,6 +1228,9 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         public string? IconFile { get; init; }
         public uint IconId { get; init; }
         public uint IconActionId { get; init; }
+        public string? CustomDisplayName { get; init; }
+        public CustomHotkeyTargetKind? CustomTargetKind { get; init; }
+        public byte CustomPartySlot { get; init; } = 1;
         public uint ActionId { get; set; }
 
         public static OverlayItem Unrenderable(string key)

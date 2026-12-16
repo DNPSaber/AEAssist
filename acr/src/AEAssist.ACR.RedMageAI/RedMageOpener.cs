@@ -20,7 +20,10 @@ internal static class RedMageOpener
         .WithSteps([
             new("prepare-acceleration", CountdownOffsetMs: 15_000),
             new(PrecastStep, CountdownOffsetMs: PullLeadMs),
-            .. Sequence.Select((_, i) => new PlanStepDeclaration($"burst-{i}"))
+            new("burst-0"),
+            new("burst-1"),
+            new("burst-potion"),
+            .. Enumerable.Range(2, Sequence.Length - 2).Select(i => new PlanStepDeclaration($"burst-{i}"))
         ]).WithCallback(Advance);
 
     private static PlanStepResult Advance(ICombatFrame frame, IPlanContext context)
@@ -28,6 +31,19 @@ internal static class RedMageOpener
         if (!RedMagePolicy.TryState(frame, out var level, out var gauge))
             return PlanStepResult.Complete;
         var custom = RedMagePolicy.ReadBoolSetting(context, RedMageSettings.CustomOpener);
+        if (context.StepKey == "burst-potion")
+        {
+            if (!custom || level < 100 || frame.BurstDisabled || frame.AoeDisabled
+                || !RedMagePolicy.ReadBoolSetting(context, AutoPull))
+                return PlanStepResult.Complete;
+            if (frame.Encounter.InCombat != true)
+                return PlanStepResult.Wait;
+            if (!RedMagePolicy.ReadBoolSetting(context, RedMageSettings.Potion, false)
+                || !TargetQuery.TryAttackTarget(frame, out var aimed, out _, SpellRange)
+                || !BurstPotionGuard.CanUse(frame, Potion.Key, in aimed, long.MaxValue, long.MaxValue))
+                return PlanStepResult.Skip;
+            return PlanStepResult.Execute(IntentBuild.Potion(Potion.Key).Intent);
+        }
         if (context.StepKey.StartsWith("burst-", StringComparison.Ordinal))
         {
             if (!custom || level < 100 || frame.BurstDisabled || frame.AoeDisabled

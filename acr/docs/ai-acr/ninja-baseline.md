@@ -30,7 +30,7 @@
 - **面板控件、预设与调试视图（`NinjaSettings` + `NinjaDebugPanel`）**：
   - `countdown-pull`（默认开启，仅首领或训练假人）：倒计时最后 3.5 秒内开始结印，最后 1.3 秒内释放水遁。取消倒计时且双方均未进战时，即使已结印也不再续印或释放水遁。
   - `auto-hide`（默认开启）：脱战非倒计时且结印充能 < 2 层时以 `AllowIdleOgcd` 施放隐遁刷满忍术。
-  - `potion`（双数分钟爆发使用巧力药，默认关闭）
+  - `potion`（双数分钟爆发使用巧力药，默认关闭；对齐在 `介毒之术` 之后、`百雷铳` 之前，经 `BurstPotionGuard` 校验 800ms 织入窗、防重交与 >15s 余量）
   - `auto-true-north`（自动真北身位补偿，默认开启）
   - `dungeon-save-burst`（副本道中保留爆发，默认开启）
   - **双预设隔离与通用查询**：`preset.high_end`（关闭 `dungeon-save-burst`，开启 `countdown-pull`/`auto-hide`/`auto-true-north`）与 `preset.dungeon`（开启 `dungeon-save-burst`/`auto-hide`/`auto-true-north`，关闭 `potion`）；全部设置经 `SettingQuery` 安全读取，射程与可达性经 `TargetQuery.CanReach` 校验。

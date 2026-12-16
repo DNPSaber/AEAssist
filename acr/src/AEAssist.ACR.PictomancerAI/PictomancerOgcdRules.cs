@@ -7,13 +7,14 @@ using static AEAssist4.Jobs.Pictomancer.PictomancerJobFacts;
 
 namespace AEAssist.ACR.PictomancerAI;
 
-/// <summary>绘灵法师 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>绘灵法师 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class PictomancerOgcdRules
 {
     /// <summary>战斗阶段 oGCD 优先级规则表。</summary>
     public static readonly PriorityRule<PictomancerContext>[] Rules =
     [
         new("pct.ogcd.starry-muse", StarryMuseRule),
+        new("pct.ogcd.potion", BurstPotion),
         new("pct.ogcd.capping-creature-muse", CappingCreatureMuse),
         new("pct.ogcd.subtractive-palette", SubtractivePalette),
         new("pct.ogcd.portrait", PortraitRule),
@@ -22,17 +23,16 @@ internal static class PictomancerOgcdRules
         new("pct.ogcd.swiftcast", SwiftcastRule),
     ];
 
-    /// <summary>在给定单帧上下文中评估 oGCD 动作，并返回命中规则 ID。</summary>
-    public static ResolverResult Evaluate(in PictomancerContext ctx, out string? matchedRuleId)
-    {
-        if (!ctx.HasState || ctx.Frame.Encounter.InCombat != true || !ctx.HasTarget)
-        {
-            matchedRuleId = null;
-            return ResolverResult.NoDecision;
-        }
+    private static readonly PriorityPhase<PictomancerContext>[] Phases =
+    [
+        PriorityPhase<PictomancerContext>.Table(
+            static (in PictomancerContext ctx) => ctx.HasState && ctx.Frame.Encounter.InCombat == true && ctx.HasTarget,
+            Rules),
+    ];
 
-        return PriorityChain.Evaluate<PictomancerContext>(Rules, in ctx, out matchedRuleId);
-    }
+    /// <summary>在给定单帧上下文中评估 oGCD 动作，并返回命中规则 ID。</summary>
+    public static ResolverResult Evaluate(in PictomancerContext ctx, out string? matchedRuleId) =>
+        PriorityChain.EvaluatePhases<PictomancerContext>(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult StarryMuseRule(in PictomancerContext ctx)
     {
@@ -43,6 +43,25 @@ internal static class PictomancerOgcdRules
             && (ctx.Frame.ExecutionWindow.SecondHalfOpen || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
             ? Ability(StarryMuse, allowIdle: true)
             : ResolverResult.NoDecision;
+    }
+
+    // 1.5. 爆发药（可选开关，双数分钟星空爆发窗口开启）。
+    private static ResolverResult BurstPotion(in PictomancerContext ctx)
+    {
+        if (SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.Potion, false)
+            && !ctx.HoldDungeonBurst
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && (ctx.StarryLeft > 0
+                || ctx.InHighBuff
+                || (ctx.Level < 70 && ctx.HasSubtracting))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+        {
+            return IntentBuild.Potion(Potion.Key);
+        }
+
+        return ResolverResult.NoDecision;
     }
 
     // 满层或即将溢出生物构想时优先消耗，避免停机恢复期后持续卡层数。

@@ -40,8 +40,10 @@ public static class SageActionTable
         var toxikon1Potency = level >= 72 ? 300f : 240f;
         var dosis3Potency = level >= 94 ? 380f : 330f;
         var eDosis3Potency = level >= 94 ? 90f : 80f;
+        var phlegma3Potency = level >= 94 ? 690f : 600f;
         var toxikon2Potency = level >= 94 ? 380f : 330f;
         var pneumaPotency = level >= 94 ? 380f : 330f;
+        var psychePotency = level >= 94 ? 690f : 600f;
 
         SimulatedActionSpec[] rows =
         [
@@ -139,7 +141,7 @@ public static class SageActionTable
                 RecastGroup = 14,
                 UsesAdditionalGlobalCooldown = true,
                 ResourceCost = 400,
-                Potency = 690f,
+                Potency = phlegma3Potency,
                 AoeRadiusYalms = PhlegmaRadius,
                 AoeSecondaryPotencyMultiplier = 0.5f
             },
@@ -175,7 +177,7 @@ public static class SageActionTable
             },
             Ability(Psyche, PsycheLevel, 60_000) with
             {
-                Potency = 690f,
+                Potency = psychePotency,
                 AoeRadiusYalms = PsycheRadius,
                 AoeSecondaryPotencyMultiplier = 0.5f
             },
@@ -205,6 +207,7 @@ public static class SageActionTable
             {
                 Level = 12,
                 ResourceCost = 2400,
+                UsesSpellSpeed = true,
                 InstantCastStatus = SwiftcastStatus,
                 RequiresDeadPlayer = true,
                 AppliedStatuses = [new(RaisePendingStatus, 60_000)]
@@ -273,6 +276,7 @@ public static class SageActionTable
             {
                 AppliedStatuses = [SelfStatus(PhilosophiaStatus, 20_000), SelfStatus(EudaimoniaStatus, 20_000)]
             },
+            Ability(Icarus, 45, 45_000) with { RangeYalms = AttackRange },
 
             Ability(Surecast, 44, 120_000) with { AppliedStatuses = [SelfStatus(SurecastStatus, 6_000)] },
             Ability(Swiftcast, 18, level >= 94 ? 40_000 : 60_000) with { AppliedStatuses = [SelfStatus(SwiftcastStatus, 10_000)] },
@@ -321,6 +325,7 @@ public static class SageActionTable
         {
             Level = level,
             ResourceCost = mp,
+            UsesSpellSpeed = true,
             InstantCastStatus = castMs > 0 ? SwiftcastStatus : 0
         };
 

@@ -108,6 +108,16 @@ public sealed class BardControl
         _holdApexSetting = holdApex;
     }
 
+    /// <summary>同步设置快照与禁用掩码至控制面。</summary>
+    internal void ApplySettings(bool burstDisabled, in BardSettingsSnapshot settings, ulong bannedMask) =>
+        ApplySettings(
+            burstDisabled,
+            !settings.DotEnabled,
+            bannedMask,
+            settings.AutoPotion,
+            settings.AutoMitigation,
+            settings.HoldApex);
+
     /// <summary>推进帧时刻并在时间倒退时作废历史定时抑制与未过期请求。</summary>
     public void Advance(long nowMs)
     {

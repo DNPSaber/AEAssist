@@ -8,42 +8,41 @@ namespace AEAssist.ACR.SageAI;
 internal readonly ref struct SageContext
 {
     public SageContext(
-        SagePolicy policy,
         ICombatFrame frame,
         byte level,
         HealerPartySnapshot allies,
         SageGauge? gauge,
         AcrTimelineView timeline,
-        long timelineNowMs,
+        SageTrackerSnapshot tracker,
         bool heal,
         bool autoKardia,
         bool esuna,
-        bool dungeonSaveBurst)
+        bool dungeonSaveBurst,
+        bool potion = false)
     {
-        Policy = policy;
         Frame = frame;
         Level = level;
         Allies = allies;
         Gauge = gauge;
         Timeline = timeline;
-        TimelineNowMs = timelineNowMs;
+        Tracker = tracker;
         Heal = heal;
         AutoKardia = autoKardia;
         Esuna = esuna;
         DungeonSaveBurst = dungeonSaveBurst;
+        Potion = potion;
     }
 
-    public SagePolicy Policy { get; }
     public ICombatFrame Frame { get; }
     public byte Level { get; }
     public HealerPartySnapshot Allies { get; }
     public SageGauge? Gauge { get; }
     public AcrTimelineView Timeline { get; }
-    public long TimelineNowMs { get; }
+    public SageTrackerSnapshot Tracker { get; }
+    public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public bool Heal { get; }
     public bool AutoKardia { get; }
     public bool Esuna { get; }
     public bool DungeonSaveBurst { get; }
-
-    public void SetSubRuleId(string? ruleId) => Policy.SetSubRuleId(ruleId);
+    public bool Potion { get; }
 }

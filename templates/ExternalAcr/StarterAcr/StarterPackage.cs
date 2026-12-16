@@ -6,7 +6,7 @@ using AEAssist4.Jobs.Bard;
 
 namespace StarterAcr;
 
-/// <summary>外部自研 ACR 最小示例包（吟游诗人 1–100 级）：演示 Context + GcdRules + OgcdRules + PriorityChain 范式、Standard UI 构建器、标准命令与开怪守卫。</summary>
+/// <summary>外部自研 ACR 最小示例包（吟游诗人 1–100 级）：演示分层模态路由（PriorityPhase + PriorityChain.EvaluatePhases）、Context + GcdRules + OgcdRules 范式、Standard UI 构建器、标准命令与开怪守卫。</summary>
 public sealed class StarterPackage : IRoutinePackage
 {
     private const string RotationIdValue = "starter.bard";

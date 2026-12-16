@@ -5,107 +5,100 @@ using static AEAssist4.Jobs.Scholar.ScholarActions;
 
 namespace AEAssist.ACR.ScholarAI;
 
-/// <summary>学者 GCD 顶层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>学者 GCD 顶层分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class ScholarGcdRules
 {
-    public static readonly PriorityRule<ScholarContext>[] Rules =
+    public static readonly PriorityPhase<ScholarContext>[] Phases =
     [
-        new("sch.gcd.urgent-idle-heal", UrgentIdleHeal),
-        new("sch.gcd.heal-emergency", HealEmergency),
-        new("sch.gcd.esuna", Cleanse),
-        new("sch.gcd.summon-eos", SummonEosRule),
-        new("sch.gcd.heal", HealNormal),
-        new("sch.gcd.damage", DamageGcd),
-        new("sch.gcd.idle-heal", IdleHealOgcd),
-        new("sch.gcd.idle-damage", IdleDamageOgcd),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.urgent-idle-heal", UrgentIdleHeal, CanEvaluateUrgentIdleHeal),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.heal-emergency", HealEmergency, CanHeal),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.esuna", Cleanse, CanEsuna),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.summon-eos", SummonEosRule, CanAutoFairy),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.heal", HealNormal, CanHeal),
+        PriorityPhase<ScholarContext>.SubChain(null, DamageGcd, "sch.gcd.damage"),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-heal", IdleHealOgcd, CanEvaluateIdleOgcdFallback),
+        PriorityPhase<ScholarContext>.SubChain(CanEvaluateIdleOgcdFallback, IdleDamageOgcd, "sch.gcd.idle-damage"),
     ];
 
     public static ResolverResult Evaluate(in ScholarContext ctx, out string? matchedRuleId)
     {
         if (ctx.Frame.ExecutionWindow.CanSubmitOgcd
-            && ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.Motion) is not null)
+            && ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.IsSoilSettled) is not null)
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
-        return PriorityChain.Evaluate<ScholarContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.EvaluatePhases<ScholarContext>(Phases, in ctx, out matchedRuleId);
     }
 
-    private static ResolverResult UrgentIdleHeal(in ScholarContext ctx)
-    {
-        if (ctx.Frame.ExecutionWindow is not { CanSubmitIdleOgcd: true, CanSubmitOgcd: false }
-            || !ctx.Heal
-            || (ctx.Allies.LowestWithoutLivingDead is not { Hp: <= 35 } && ctx.Allies.WalkingDead is null))
-        {
-            return ResolverResult.NoDecision;
-        }
+    private static bool CanHeal(in ScholarContext ctx) => ctx.Heal;
 
-        return ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.Motion) is { Outcome: ResolverOutcome.Execute } urgentIdleHeal
+    private static bool CanEsuna(in ScholarContext ctx) => ctx.Esuna;
+
+    private static bool CanAutoFairy(in ScholarContext ctx) => ctx.AutoFairy;
+
+    private static bool CanEvaluateIdleOgcdFallback(in ScholarContext ctx) =>
+        ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false };
+
+    private static bool CanEvaluateUrgentIdleHeal(in ScholarContext ctx) =>
+        CanEvaluateIdleOgcdFallback(in ctx)
+        && ctx.Heal
+        && (ctx.Allies.LowestWithoutLivingDead is { Hp: <= 35 } || ctx.Allies.WalkingDead is not null);
+
+    private static ResolverResult UrgentIdleHeal(in ScholarContext ctx) =>
+        ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.IsSoilSettled) is { Outcome: ResolverOutcome.Execute } urgentIdleHeal
             ? ResolverResult.Execute(urgentIdleHeal.Intent with { AllowIdleOgcd = true })
             : ResolverResult.NoDecision;
-    }
 
     private static ResolverResult HealEmergency(in ScholarContext ctx) =>
-        ctx.Heal
-            ? ScholarHealing.Gcd(ctx.Frame, ctx.Allies, ctx.Gauge, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
+        ScholarHealing.Gcd(ctx.Frame, ctx.Allies, ctx.Gauge, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs)
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult Cleanse(in ScholarContext ctx) =>
-        ctx.Esuna
-            ? ScholarCleanse.Select(ctx.Frame, ctx.Allies) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
+        ScholarCleanse.Select(ctx.Frame, ctx.Allies)
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult SummonEosRule(in ScholarContext ctx) =>
-        ctx.AutoFairy && IsFairyMissing(ctx.Frame, ctx.Level, ctx.Gauge) && CanCast(ctx.Frame, SummonEos)
+        IsFairyMissing(ctx.Frame, ctx.Level, ctx.Gauge) && CanCast(ctx.Frame, SummonEos)
             ? IntentBuild.Gcd(SummonEos.Key, ActionTarget.Self)
             : ResolverResult.NoDecision;
 
     private static ResolverResult HealNormal(in ScholarContext ctx) =>
-        ctx.Heal
-            ? ScholarHealing.Gcd(ctx.Frame, ctx.Allies, ctx.Gauge, emergencyOnly: false, ctx.Timeline, ctx.TimelineNowMs) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
+        ScholarHealing.Gcd(ctx.Frame, ctx.Allies, ctx.Gauge, emergencyOnly: false, ctx.Timeline, ctx.TimelineNowMs)
+        ?? ResolverResult.NoDecision;
 
-    private static ResolverResult DamageGcd(in ScholarContext ctx)
-    {
-        var result = ScholarDamage.Gcd(
+    private static ResolverResult DamageGcd(in ScholarContext ctx, out string? subRuleId) =>
+        ScholarDamage.Gcd(
             ctx.Frame,
             ctx.Level,
             ctx.Gauge,
             ctx.Timeline,
             ctx.TimelineNowMs,
             ctx.DungeonSaveBurst,
-            out var subRuleId);
-        if (result.Outcome != ResolverOutcome.NoDecision)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return result;
-        }
+            out subRuleId);
 
-        return ResolverResult.NoDecision;
-    }
-
-    private static ResolverResult IdleHealOgcd(in ScholarContext ctx)
-    {
-        if (ctx.Frame.ExecutionWindow is not { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
-            return ResolverResult.NoDecision;
-
-        return ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.Motion) is { Outcome: ResolverOutcome.Execute } idleHeal
+    private static ResolverResult IdleHealOgcd(in ScholarContext ctx) =>
+        ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.IsSoilSettled) is { Outcome: ResolverOutcome.Execute } idleHeal
             ? ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true })
             : ResolverResult.NoDecision;
-    }
 
-    private static ResolverResult IdleDamageOgcd(in ScholarContext ctx)
+    private static ResolverResult IdleDamageOgcd(in ScholarContext ctx, out string? subRuleId)
     {
-        if (ctx.Frame.ExecutionWindow is not { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
-            return ResolverResult.NoDecision;
-
-        if (ScholarDamage.Ogcd(ctx.Frame, ctx.Level, ctx.Gauge, ctx.Allies, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst, out var subRuleId) is { Outcome: ResolverOutcome.Execute } idleDamage)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return ResolverResult.Execute(idleDamage.Intent with { AllowIdleOgcd = true });
-        }
-
-        return ResolverResult.NoDecision;
+        var rawResult = ScholarDamage.Ogcd(
+            ctx.Frame,
+            ctx.Level,
+            ctx.Gauge,
+            ctx.Allies,
+            ctx.Heal,
+            ctx.Timeline,
+            ctx.TimelineNowMs,
+            ctx.DungeonSaveBurst,
+            ctx.Potion,
+            out var rawRuleId);
+        var idleCandidate = rawResult.Outcome == ResolverOutcome.Execute
+            ? ResolverResult.Execute(rawResult.Intent with { AllowIdleOgcd = true })
+            : rawResult;
+        return AcrResolverRouter.FilterIdleOgcd(in idleCandidate, rawRuleId, out subRuleId);
     }
 }

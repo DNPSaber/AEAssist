@@ -62,7 +62,14 @@ public static class BlackMageActionTable
             DotSpell(ThunderIII, ThunderIIILevel, 120, ThunderIIIStatus, 50, ThunderIIIDurationMs),
             Ability(AetherialManipulation, AetherialManipulationLevel, 10_000, group: 3) with { AnimationLockMs = 800f },
             AreaSpell(Flare, FlareLevel, 240, castMs: 2000, mp: FlareMinMp, secondary: FlareSecondaryMultiplier),
-            Ability(LeyLines, LeyLinesLevel, 120_000, charges: 2, group: 20),
+            Ability(LeyLines, LeyLinesLevel, 120_000, charges: 2, group: 20) with
+            {
+                AppliedStatuses =
+                [
+                    SelfStatus(LeyLinesStatus, LeyLinesDurationMs),
+                    SelfStatus(CircleOfPowerStatus, LeyLinesDurationMs)
+                ]
+            },
             Spell(BlizzardIV, BlizzardIVLevel, 300, castMs: 2000),
             Spell(FireIV, FireIVLevel, 300, castMs: 2000),
             Ability(BetweenTheLines, BetweenTheLinesLevel, 3000, group: 1) with { AnimationLockMs = 800f },
@@ -96,7 +103,7 @@ public static class BlackMageActionTable
             Level = level,
             Potency = potency,
             ResourceCost = mp,
-            UsesSpellSpeed = entry.CanonicalId != UmbralSoul.CanonicalId
+            UsesSpellSpeed = true
         };
 
     private static SimulatedActionSpec AreaSpell(ActionCatalogEntry entry, byte level, float potency, long castMs,

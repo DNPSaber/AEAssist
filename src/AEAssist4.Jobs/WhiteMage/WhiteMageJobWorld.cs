@@ -15,11 +15,16 @@ internal sealed class WhiteMageJobWorld : IJobWorld
         HasteMultiplier = 0.8f
     };
 
+    internal static readonly IReadOnlyList<SimulatedDamageModifier> Damage =
+    [
+        SimulatedPotions.MedicatedModifier
+    ];
+
     public IReadOnlyList<SimulatedActionSpec> Actions => ActionsForLevel(100);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Mind;
     public JobWorldTiming Timing => SpellTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
-    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => [];
+    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;
     public IReadOnlyList<SimulatedRateModifier> RateModifiers => [];
     public IReadOnlyList<SimulatedPotencyScaling> PotencyScalings => [];
     public IReadOnlyList<SimulatedLinearPotencyScaling> LinearPotencyScalings => [];

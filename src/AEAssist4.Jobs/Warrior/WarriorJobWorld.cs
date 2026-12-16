@@ -14,10 +14,13 @@ internal sealed class WarriorJobWorld : IJobWorld
             StringComparer.OrdinalIgnoreCase);
 
     internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } =
-        [new(WarriorJobFacts.TempestStatus, SimulatedDamageSide.Player, 1.1f)];
+    [
+        new(WarriorJobFacts.TempestStatus, SimulatedDamageSide.Player, 1.1f),
+        SimulatedPotions.MedicatedModifier
+    ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions => ActionsForLevel(100);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

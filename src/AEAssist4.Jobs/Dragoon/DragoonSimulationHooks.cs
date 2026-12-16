@@ -37,10 +37,6 @@ internal sealed class DragoonSimulationHooks : IJobSimulationHooks
             _ => potency
         };
 
-        var inLife = Read(world, LifeActiveSlot) != 0 && Read(world, LifeRemainingMsSlot) > 0;
-        if (inLife)
-            potency = (int)MathF.Round(potency * LifeOfTheDragonDamageMultiplier);
-
         return potency == basePotency ? null : potency;
     }
 
@@ -63,11 +59,6 @@ internal sealed class DragoonSimulationHooks : IJobSimulationHooks
 
             case WyrmwindThrustId:
                 mutator.TryWriteCustomGaugeField(FirstmindsFocusSlot, 0);
-                break;
-
-            case PiercingTalonId:
-                if (world.HasPlayerStatus(EnhancedPiercingTalonStatus))
-                    mutator.RemovePlayerStatus(EnhancedPiercingTalonStatus);
                 break;
         }
     }

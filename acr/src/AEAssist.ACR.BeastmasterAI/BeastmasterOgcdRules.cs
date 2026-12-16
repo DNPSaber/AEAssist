@@ -6,29 +6,65 @@ using static AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts;
 
 namespace AEAssist.ACR.BeastmasterAI;
 
-/// <summary>驯兽师 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>驯兽师 oGCD 分层模态纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class BeastmasterOgcdRules
 {
     private const long ProcMarginMs = 250;
 
-    /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
-    internal static readonly PriorityRule<BeastmasterOgcdContext>[] Rules =
+    private static readonly PriorityRule<BeastmasterOgcdContext>[] BurstAndResourceRules =
     [
-        new("bst.ogcd.personal-defense", PersonalDefenseRule),
         new("bst.ogcd.signature-move", SignatureMoveRule),
         new("bst.ogcd.potion", PotionRule),
         new("bst.ogcd.cheering", CheeringRule),
         new("bst.ogcd.encouragement", EncouragementRule),
-        new("bst.ogcd.defensive-borrow", DefensiveBorrowRule),
+    ];
+
+    private static readonly PriorityRule<BeastmasterOgcdContext>[] KinshipOffensiveRules =
+    [
         new("bst.ogcd.release", ReleaseRule),
         new("bst.ogcd.borrow", BorrowRule),
+    ];
+
+    private static readonly PriorityRule<BeastmasterOgcdContext>[] HostileFinisherRules =
+    [
         new("bst.ogcd.shield-bash", ShieldBashRule),
         new("bst.ogcd.final-sting", FinalStingRule),
     ];
 
-    /// <summary>按优先级链评估驯兽师 oGCD 动作，并返回命中规则 ID。</summary>
+    private static readonly PriorityPhase<BeastmasterOgcdContext>[] CombatPhases =
+    [
+        // 自保借用不因四人本残血留爆发开关而跳过，仅受自动减伤开关门控。
+        PriorityPhase<BeastmasterOgcdContext>.Rule(
+            "bst.ogcd.personal-defense",
+            PersonalDefenseRule,
+            static (in BeastmasterOgcdContext ctx) => ctx.Frame.AutoMitigationEnabled),
+        PriorityPhase<BeastmasterOgcdContext>.Table(
+            static (in BeastmasterOgcdContext ctx) => !ctx.PackDying,
+            BurstAndResourceRules),
+        // 防御向同调借用在残血小怪波次仍可执行，维持在释放与进攻向借用之前。
+        PriorityPhase<BeastmasterOgcdContext>.Rule(
+            "bst.ogcd.defensive-borrow",
+            DefensiveBorrowRule,
+            static (in BeastmasterOgcdContext ctx) => ctx.Frame.AutoMitigationEnabled && ctx.CanSpendKinship),
+        PriorityPhase<BeastmasterOgcdContext>.Table(
+            static (in BeastmasterOgcdContext ctx) => ctx.CanSpendKinship && !ctx.PackDying,
+            KinshipOffensiveRules),
+        PriorityPhase<BeastmasterOgcdContext>.Table(
+            static (in BeastmasterOgcdContext ctx) => !ctx.PackDying && ctx.CanTargetHostileOgcd,
+            HostileFinisherRules),
+    ];
+
+    private static readonly PriorityPhase<BeastmasterOgcdContext>[] Phases =
+    [
+        PriorityPhase<BeastmasterOgcdContext>.SubChain(
+            static (in BeastmasterOgcdContext ctx) => ctx.IsActiveLevel && ctx.Frame.Encounter.InCombat == true,
+            static (in BeastmasterOgcdContext ctx, out string? ruleId) =>
+                PriorityChain.EvaluatePhases(CombatPhases, in ctx, out ruleId)),
+    ];
+
+    /// <summary>按分层模态优先级链评估驯兽师 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BeastmasterOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult PersonalDefenseRule(in BeastmasterOgcdContext ctx) =>
         BeastmasterDefense.Personal(ctx.Frame) is { } defense
@@ -36,28 +72,39 @@ internal static class BeastmasterOgcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult SignatureMoveRule(in BeastmasterOgcdContext ctx) =>
-        ctx.CanTargetHostileOgcd
-        && !ctx.PackDying
-        && ctx.HasFamiliar
+        ctx.HasFamiliar
         && ctx.Gauge is { PetTpGauge: >= PetTpCost }
-        && ReadyOnTarget(ctx.Frame, SignatureMove, ctx.Target, ctx.Distance is { } sigDist && sigDist <= SignatureMoveRange - ctx.RangeMargin)
-            ? IntentBuild.Ogcd(SignatureMove.Key, target: ctx.Hostile)
+        && ctx.CanTargetHostileOgcd
+        && ctx.Target is { } target
+        && ReadyOnTarget(
+            ctx.Frame,
+            SignatureMove,
+            target,
+            FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } sigDist && sigDist <= SignatureMoveRange - ctx.RangeMargin)
+            ? IntentBuild.Ogcd(SignatureMove.Key, target: ActionTarget.ForObjectId(target.ObjectId))
             : ResolverResult.NoDecision;
 
-    private static ResolverResult PotionRule(in BeastmasterOgcdContext ctx) =>
-        !ctx.Frame.BurstDisabled
-        && !ctx.PackDying
-        && ctx.Melee
-        && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
-        && (ctx.Raid.RemainingMs > ProcMarginMs || PartyBurstWindow.Phase(ctx.Frame) is <= 22_000)
-        && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.Potion, false)
-        && FrameQuery.ActionReady(ctx.Frame, Potion.Key)
+    private static ResolverResult PotionRule(in BeastmasterOgcdContext ctx)
+    {
+        if (!SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.Potion, false)
+            || ctx.Target is not { } target)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var withinMelee = FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is <= MeleeRange;
+        if (!CanReach(ctx.Frame, Smash, target, withinMelee))
+            return ResolverResult.NoDecision;
+
+        return (ctx.Raid.RemainingMs > ProcMarginMs || PartyBurstWindow.Phase(ctx.Frame) is <= 22_000)
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.DowntimeInMs)
             ? IntentBuild.Potion(Potion.Key)
             : ResolverResult.NoDecision;
+    }
 
     private static ResolverResult CheeringRule(in BeastmasterOgcdContext ctx)
     {
-        if (ctx.PackDying || !ctx.HasFamiliar || !Ready(ctx.Frame, Cheering))
+        if (!ctx.HasFamiliar || !Ready(ctx.Frame, Cheering))
             return ResolverResult.NoDecision;
 
         var natural = ctx.Gauge?.NaturalInstinct ?? 0;
@@ -71,7 +118,7 @@ internal static class BeastmasterOgcdRules
 
     private static ResolverResult EncouragementRule(in BeastmasterOgcdContext ctx)
     {
-        if (ctx.PackDying || !Ready(ctx.Frame, Encouragement))
+        if (!Ready(ctx.Frame, Encouragement))
             return ResolverResult.NoDecision;
 
         var mastered = ctx.Gauge?.MasteredInstinct ?? 0;
@@ -85,42 +132,51 @@ internal static class BeastmasterOgcdRules
     }
 
     private static ResolverResult DefensiveBorrowRule(in BeastmasterOgcdContext ctx) =>
-        ctx.CanSpendKinship
-        && ctx.Frame.AutoMitigationEnabled
-        && BeastmasterDefense.NeedsDefensiveBorrow(ctx.Frame)
+        BeastmasterDefense.NeedsDefensiveBorrow(ctx.Frame)
         && BeastmasterDefense.IsDefensiveHornConfigured(ctx.Frame)
         && Ready(ctx.Frame, Borrow)
             ? SelfOgcd(Borrow)
             : ResolverResult.NoDecision;
 
     private static ResolverResult ReleaseRule(in BeastmasterOgcdContext ctx) =>
-        !ctx.PackDying && ctx.CanSpendKinship && Ready(ctx.Frame, Release)
+        Ready(ctx.Frame, Release)
             ? SelfOgcd(Release)
             : ResolverResult.NoDecision;
 
     private static ResolverResult BorrowRule(in BeastmasterOgcdContext ctx) =>
-        !ctx.PackDying
-        && ctx.CanSpendKinship
-        && !BeastmasterDefense.HasAnyBorrowedInstinct(ctx.Frame)
+        !BeastmasterDefense.HasAnyBorrowedInstinct(ctx.Frame)
         && Ready(ctx.Frame, Borrow)
             ? SelfOgcd(Borrow)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult ShieldBashRule(in BeastmasterOgcdContext ctx) =>
-        ctx.CanTargetHostileOgcd
-        && !ctx.PackDying
-        && ReadyOnTarget(ctx.Frame, ShieldBash, ctx.Target, ctx.Distance is { } bashDist && bashDist <= ShieldBashRange - ctx.RangeMargin)
-        && (ctx.Distance is > MeleeRange || ctx.Hits >= 2 || ctx.Raid.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd || !ctx.ExpectedSoon)
-            ? IntentBuild.Ogcd(ShieldBash.Key, target: ctx.Hostile)
+    private static ResolverResult ShieldBashRule(in BeastmasterOgcdContext ctx)
+    {
+        if (ctx.Target is not { } target)
+            return ResolverResult.NoDecision;
+
+        var dist = FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target);
+        if (!ReadyOnTarget(ctx.Frame, ShieldBash, target, dist is { } bashDist && bashDist <= ShieldBashRange - ctx.RangeMargin))
+            return ResolverResult.NoDecision;
+
+        if (dist is > MeleeRange || ctx.DumpBeforeFightEnd || NearbyTargets(ctx.Frame, target) >= 2)
+            return IntentBuild.Ogcd(ShieldBash.Key, target: ActionTarget.ForObjectId(target.ObjectId));
+
+        var raid = ctx.Raid;
+        return raid.RemainingMs > ProcMarginMs || !raid.ExpectedSoon(ctx.GcdMs)
+            ? IntentBuild.Ogcd(ShieldBash.Key, target: ActionTarget.ForObjectId(target.ObjectId))
             : ResolverResult.NoDecision;
+    }
 
     private static ResolverResult FinalStingRule(in BeastmasterOgcdContext ctx) =>
-        ctx.CanTargetHostileOgcd
-        && !ctx.PackDying
+        ctx.HasFamiliar
         && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.UseFinalSting, false)
-        && ctx.HasFamiliar
         && ctx.FightRemainingMs <= 2 * ctx.GcdMs
-        && ReadyOnTarget(ctx.Frame, FinalSting, ctx.Target, ctx.Distance is { } stingDist && stingDist <= FinalStingRange - ctx.RangeMargin)
-            ? IntentBuild.Ogcd(FinalSting.Key, target: ctx.Hostile)
+        && ctx.Target is { } target
+        && ReadyOnTarget(
+            ctx.Frame,
+            FinalSting,
+            target,
+            FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } stingDist && stingDist <= FinalStingRange - ctx.RangeMargin)
+            ? IntentBuild.Ogcd(FinalSting.Key, target: ActionTarget.ForObjectId(target.ObjectId))
             : ResolverResult.NoDecision;
 }

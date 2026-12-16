@@ -100,6 +100,7 @@ internal sealed class BeastmasterDefense
 
         var remaining = request.ImpactAtMs - frame.Header.SampledAtMs;
         if (remaining <= MitigationApplicationMs || !TryLevel(frame, out var level)
+            || !RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
             || level < BeastTechLevel || SkinCovers(frame, remaining))
             return null;
 

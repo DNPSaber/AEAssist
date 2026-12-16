@@ -112,7 +112,7 @@ public class CoreEntry : IDisposable
 
             // 加载后不自动弹出主窗口：屏幕上已有状态胶囊与恢复图标两个入口，窗口由用户自己决定开不开。
 
-            // 注册宿主斜杠命令（/ae、/ae hub、/ae pause、/ae stop、/ae config）；容器销毁时自动注销。
+            // 注册宿主斜杠命令（/ae、/ae hub、/ae pause、/ae stop、/ae config、/ae target）；容器销毁时自动注销。
             provider.GetRequiredService<HostCommandService>().Register();
 
             // 模拟器使用固定战斗输入；线上刷新只随实际插件实例启动。

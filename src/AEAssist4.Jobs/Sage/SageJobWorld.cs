@@ -11,11 +11,16 @@ internal sealed class SageJobWorld : IJobWorld
 
     internal static readonly JobWorldTiming SpellTiming = new();
 
+    internal static readonly IReadOnlyList<SimulatedDamageModifier> Damage =
+    [
+        SimulatedPotions.MedicatedModifier
+    ];
+
     public IReadOnlyList<SimulatedActionSpec> Actions => ActionsForLevel(SageJobFacts.MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Mind;
     public JobWorldTiming Timing => SpellTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
-    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => [];
+    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;
     public IReadOnlyList<SimulatedRateModifier> RateModifiers => [];
     public IReadOnlyList<SimulatedPotencyScaling> PotencyScalings => [];
     public IReadOnlyList<SimulatedLinearPotencyScaling> LinearPotencyScalings => [];

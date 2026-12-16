@@ -6,11 +6,12 @@ public static class AstrologianJobFacts
     /// <summary>
     /// 这份占星术士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "d1815a3d44b12cd1cf4e6bfec191bcc5a8bdae8265789bfd2843c503d44d1bd8";
+    public const string FactsHash = "641c551dc2219940ae05f25416e920941f3f36c3a01c3ac1fab569e7992c69cd";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
     public const byte DrawLevel = 30;
+    public const byte HyperLightspeedLevel = 68;
     public const byte MinorArcanaLevel = 70;
     public const byte EssentialDignityTwoChargesLevel = 78;
     public const byte EssentialDignityThreeChargesLevel = 98;
@@ -54,6 +55,7 @@ public static class AstrologianJobFacts
     public const long CelestialIntersectionDurationMs = 30_000;
     public const long HoroscopeDurationMs = 10_000;
     public const long HoroscopeHeliosDurationMs = 30_000;
+    public const long CollectiveUnconsciousDurationMs = 18_000;
     public const long CollectiveUnconsciousMitDurationMs = 10_000;
     public const long WheelOfFortuneDurationMs = 15_000;
     public const long NeutralSectDurationMs = 20_000;
@@ -80,6 +82,7 @@ public static class AstrologianJobFacts
     public const uint HeliosConjunctionStatus = 3894;
     public const uint SynastryStatus = 845;
     public const uint SynastryTargetStatus = 846;
+    public const uint CollectiveUnconsciousStatus = 848;
     public const uint CollectiveUnconsciousMitStatus = 849;
     public const uint WheelOfFortuneStatus = 956;
     public const uint EarthlyDominanceStatus = 1224;

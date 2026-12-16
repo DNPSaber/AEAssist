@@ -444,7 +444,7 @@ internal sealed class AboutPage
         ImGui.Dummy(new Vector2(availW, 0f));
     }
 
-    private static void OpenExternalUrl(string url)
+    internal static void OpenExternalUrl(string url)
     {
         if (!AboutLayout.TryValidateExternalUrl(url, out var normalized))
         {

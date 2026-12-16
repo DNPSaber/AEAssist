@@ -39,4 +39,22 @@ public static class RangedMitigationQuery
         targetObjectId != 0
         && FrameQuery.Status(frame, targetObjectId, statusId) is { } status
         && (status.RemainingMs is null || status.RemainingMs.Value > timeToImpactMs);
+
+    /// <summary>判断本次伤害机制是否会波及本地玩家（排除明确指向其他成员的死刑或未点名自身的分散波次）。</summary>
+    public static bool TargetsLocalPlayer(ICombatFrame frame, in MitigationRequest request)
+    {
+        var playerId = frame.Player.ObjectId;
+        if (request.TargetObjectId != 0 && request.TargetObjectId != playerId)
+            return false;
+        if (request.MarkerKind == DamageMarkerKind.TankBuster && request.MarkerTargetObjectId != playerId)
+            return false;
+        if (request.MarkerKind == DamageMarkerKind.Spread
+            && request.MarkerTargetObjectId != 0
+            && request.MarkerTargetObjectId != playerId)
+        {
+            return false;
+        }
+
+        return true;
+    }
 }

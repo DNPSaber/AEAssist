@@ -34,6 +34,7 @@ public sealed class JobSimulationHooksTests
     {
         var hooks = new CustomHookJobWorld();
         var world = new SimulatedCombatWorld(JobId.RedMage, hooks);
+        world.SetPassiveMpRegen(false);
         world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.RedMage, Level = 100, CurrentMp = 5_000, MaxMp = 10_000 });
         world.SetEntities([
             new SimEntity(new EntitySnapshot(1, 1, CombatEntityCategory.Friendly, Vector3.Zero, 0, 0, null, null, null, null, true, false, false, null, 100, 100, 5_000, 10_000, null), "Player"),

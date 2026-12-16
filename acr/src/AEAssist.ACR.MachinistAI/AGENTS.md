@@ -5,9 +5,10 @@
 ## 直属类型
 
 - `MachinistPackageEntry`：`IRoutinePackage` 入口，装配动作目录、标准控件、热键、调试面板与生命周期。
-- `MachinistPolicy`：装配会话状态、通道守卫与规则链调度，输出命中规则 ID；野火确认、倒计时整备与 `AcrTimelineView` 按执行会话隔离。
-- `MachinistContext`（含 `MachinistAttackContext` / `MachinistGcdContext` / `MachinistOgcdContext`）：零分配只读栈上帧上下文，聚合目标准入快照、时间轴爆发窗、停手／终战前瞻与 `RaidBuffQuery` 团辅状态。
-- `MachinistGcdRules` / `MachinistOgcdRules`：`PriorityChain` 驱动的 GCD / oGCD 纯优先级规则表。
+- `MachinistPolicy`：装配会话缓存、AoE 建议复核（`AoeTargetingHelper.TryResolveAdvice`）、`GcdForecastMemo` 前瞻与 `PriorityPhase` 规则链调度；`PreviewGcd` 对 `MachinistTargeting.PreviewFrame` 保持纯函数无副作用。
+- `MachinistTracker`：跨帧状态追踪器，按执行会话隔离野火确认、倒计时整备保护窗与战斗起算时刻。
+- `MachinistContext`（含 `MachinistAttackContext`）：零分配只读栈上帧上下文，仅承载轻量帧核、目标与量谱，其余扇形覆盖、小怪健康度、团辅与时间轴前瞻按需通过 `readonly` 属性延迟求值并复用 `FrameSliceMemo`。
+- `MachinistGcdRules` / `MachinistOgcdRules`：`PriorityPhase<MachinistContext>[]` 分阶段零分配 GCD / oGCD 优先级规则表。
 - `MachinistOpener`：倒计时整备与归零首发，取消交由宿主 plan 处理。
 - `MachinistAoe`：当前目标方向 12 码扇形覆盖、自身毒菌 DoT 刷新，以及自动弩与单体过热弹回转能力技比较。
 - `MachinistConeCoverage`：单次扇形扫描的纯值结果（命中数、是否含主目标、第三目标毒菌剩余与缺口），供选招与选敌共用。

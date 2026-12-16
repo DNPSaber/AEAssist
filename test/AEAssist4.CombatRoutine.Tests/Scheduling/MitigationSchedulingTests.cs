@@ -112,7 +112,6 @@ public sealed class MitigationSchedulingTests
     [Theory]
     [InlineData("VFX/LOCKON/EFF/COM_SHARE4A1.AVFX", DamageMarkerKind.MultiHitStack)]
     [InlineData("vfx/lockon/eff/com_share.avfx", DamageMarkerKind.Stack)]
-    [InlineData(SpreadPath, DamageMarkerKind.Spread)]
     public void RecognizedPartyMarkerCanMitigateWithoutAListedCast(string path, DamageMarkerKind kind)
     {
         var source = new MarkerSource();
@@ -393,21 +392,35 @@ public sealed class MitigationSchedulingTests
     }
 
     [Fact]
-    public void ASpellOnBothListsCanTriggerIndividualAndPartyMitigation()
+    public void ASpellOnBothListsTargetingATankTriggersOnlyTankBusterMitigationAndDoesNotBroadcastToDps()
     {
         var scheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true },
             aoeActions: static () => new HashSet<uint> { 42 }, diagnosticsEnabled: false,
             tankBusterActions: static () => new HashSet<uint> { 42 });
         var host = new Host();
-        using var rotation = new MitigationRotation(tankBuster: true);
+        using var tankRotation = new MitigationRotation(tankBuster: true);
         var cast = Enemy(30, 42, 2_000) with { CastTargetObjectId = 7 };
-        var frame = Frame(100, [cast]);
-        frame = frame with { Player = frame.Player with { Role = JobRole.Tank } };
+        var tankFrame = Frame(100, [cast]) with { Player = default(PlayerSnapshot) with { ObjectId = 7, Role = JobRole.Tank, IsDead = false } };
 
-        Assert.True(scheduler.ExecuteFrame(frame, State(100), host, rotation, true, false).Succeeded);
-        frame = frame with { Header = new(800, 1, 1), Entities = new[] { cast with { CastRemainingMs = 1_300 } } };
-        Assert.True(scheduler.ExecuteFrame(frame, State(800, cycle: 2), host, rotation, true, false).Succeeded);
-        Assert.Equal(new[] { "tank-buster-mitigation", "mitigation" }, scheduler.Attempts.Select(attempt => attempt.Source));
+        Assert.True(scheduler.ExecuteFrame(tankFrame, State(100), host, tankRotation, true, false).Succeeded);
+        tankFrame = tankFrame with { Header = new(800, 1, 1), Entities = new[] { cast with { CastRemainingMs = 1_300 } } };
+        Assert.False(scheduler.ExecuteFrame(tankFrame, State(800, cycle: 2), host, tankRotation, true, false).Succeeded);
+        Assert.Equal(new[] { "tank-buster-mitigation" }, scheduler.Attempts.Select(attempt => attempt.Source));
+        Assert.Equal(1, tankRotation.TankBusterCalls);
+        Assert.Equal(0, tankRotation.Calls);
+
+        var dpsScheduler = new CombatScheduler(new CombatRoutineSettings { AutoMitigation = true },
+            aoeActions: static () => new HashSet<uint> { 42 }, diagnosticsEnabled: false,
+            tankBusterActions: static () => new HashSet<uint> { 42 });
+        using var dpsRotation = new MitigationRotation(tankBuster: false);
+        var dpsFrame = Frame(100, [cast with { CastTargetObjectId = 8 }]) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7, JobId = JobId.Bard, Role = JobRole.RangedDps, IsDead = false },
+            Party = new[] { default(PartyMemberSnapshot) with { ObjectId = 8, Role = JobRole.Tank, IsDead = false } }
+        };
+        Assert.False(dpsScheduler.ExecuteFrame(dpsFrame, State(100), new Host(), dpsRotation, true, false).Succeeded);
+        Assert.Equal(0, dpsRotation.Calls);
+        Assert.Equal(0, dpsRotation.TankBusterCalls);
     }
 
     [Theory]
@@ -512,7 +525,7 @@ public sealed class MitigationSchedulingTests
     [InlineData(true, true, false, false, 7ul, false)]
     [InlineData(true, false, true, false, 7ul, false)]
     [InlineData(false, false, false, false, 7ul, false)]
-    [InlineData(true, false, false, true, 7ul, false)]
+    [InlineData(true, false, false, true, 7ul, true)]
     [InlineData(true, false, false, false, 8ul, true)]
     [InlineData(true, false, false, false, 9ul, false)]
     public void UnlistedBossCastTriggersTankBusterOnlyForNonInterruptibleBossHitsOnTanks(
@@ -545,12 +558,151 @@ public sealed class MitigationSchedulingTests
 
         Assert.Equal(expected, result.Succeeded);
         Assert.Equal(expected ? 1 : 0, rotation.TankBusterCalls);
+        Assert.Equal(0, rotation.Calls);
         if (expected)
         {
             Assert.Equal(new MitigationRequest(30, 999, 4_100) { TargetObjectId = target }, rotation.LastRequest);
             var verdict = Assert.IsType<MitigationVerdict>(scheduler.Verdicts.LastMitigation);
             Assert.Equal(MitigationHintSource.BossCast, verdict.Incoming.Source);
         }
+    }
+
+    [Fact]
+    public void AoeListedBossCastTargetingPartyTankDoesNotBroadcastMitigationToDps()
+    {
+        var source = new MarkerSource();
+        var tracker = new DamageMarkerTracker(source, ClassifyMarker);
+        var scheduler = new CombatScheduler(
+            new CombatRoutineSettings { AutoMitigation = true },
+            aoeActions: static () => new HashSet<uint> { 42 },
+            diagnosticsEnabled: false,
+            damageMarkers: tracker);
+        var host = new Host();
+        using var rotation = new MitigationRotation();
+        var boss = Enemy(30, 42, 2_000) with { IsBoss = true, InCombat = true, CastTargetObjectId = 8 };
+        var frame = Frame(100, [boss]) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7, JobId = JobId.Bard, Role = JobRole.RangedDps, IsDead = false },
+            Party = new[] { default(PartyMemberSnapshot) with { ObjectId = 8, Role = JobRole.Tank, IsDead = false } }
+        };
+        tracker.Observe(frame, active: true);
+
+        Assert.False(scheduler.ExecuteFrame(frame, State(100), host, rotation, true, false).Succeeded);
+        Assert.Equal(0, rotation.Calls);
+
+        // 当同波次对点名坦克附带明确分摊标记时，允许全队按分摊处理。
+        source.Pending.Enqueue(new(8, "vfx/lockon/eff/com_share.avfx", 150));
+        frame = frame with { Header = new(200, 1, 1), Entities = new[] { boss with { CastRemainingMs = 1_900 } } };
+        tracker.Observe(frame, active: true);
+        Assert.True(scheduler.ExecuteFrame(frame, State(200, cycle: 2), host, rotation, true, false).Succeeded);
+        Assert.Equal(1, rotation.Calls);
+        Assert.Equal(DamageMarkerKind.Stack, rotation.LastRequest.MarkerKind);
+    }
+
+    [Fact]
+    public void TankOnlyOrDualVfxSpreadMarkersRouteToTankBusterWithoutBroadcastingPartyMitigation()
+    {
+        // 1. 单/双坦克点名小范围 AoE（Spread 标记）或同坦克叠加死刑+分散标记时，不向 DPS 广播团减，仅走坦克死刑。
+        var dpsSource = new MarkerSource();
+        var dpsTracker = new DamageMarkerTracker(dpsSource, ClassifyMarker);
+        var dpsScheduler = new CombatScheduler(
+            new CombatRoutineSettings { AutoMitigation = true },
+            aoeActions: null,
+            diagnosticsEnabled: false,
+            damageMarkers: dpsTracker);
+        using var dpsRotation = new MitigationRotation();
+        var dpsFrame = Frame(100, []) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7, JobId = JobId.Bard, Role = JobRole.RangedDps, IsDead = false },
+            Party = new[]
+            {
+                default(PartyMemberSnapshot) with { ObjectId = 8, Role = JobRole.Tank, IsDead = false },
+                default(PartyMemberSnapshot) with { ObjectId = 9, Role = JobRole.Tank, IsDead = false }
+            }
+        };
+        dpsTracker.Observe(dpsFrame, active: true);
+        dpsSource.Pending.Enqueue(new(8, SpreadPath, 150));
+        dpsSource.Pending.Enqueue(new(9, SpreadPath, 160));
+        dpsSource.Pending.Enqueue(new(8, TankPath, 170));
+        dpsFrame = dpsFrame with { Header = new(200, 1, 1) };
+        dpsTracker.Observe(dpsFrame, active: true);
+
+        Assert.False(dpsScheduler.ExecuteFrame(dpsFrame, State(200), new Host(), dpsRotation, true, false).Succeeded);
+        Assert.Equal(0, dpsRotation.Calls);
+
+        // 坦克本地观察同一对标记时，触发死刑减伤且同样不触发团减。
+        var tankSource = new MarkerSource();
+        var tankTracker = new DamageMarkerTracker(tankSource, ClassifyMarker);
+        var tankScheduler = new CombatScheduler(
+            new CombatRoutineSettings { AutoMitigation = true },
+            aoeActions: null,
+            diagnosticsEnabled: false,
+            damageMarkers: tankTracker);
+        using var tankRotation = new MitigationRotation(tankBuster: true);
+        var tankFrame = Frame(100, []) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 8, JobId = JobId.Warrior, Role = JobRole.Tank, IsDead = false },
+            Party = new[]
+            {
+                default(PartyMemberSnapshot) with { ObjectId = 7, JobId = JobId.Bard, Role = JobRole.RangedDps, IsDead = false },
+                default(PartyMemberSnapshot) with { ObjectId = 9, JobId = JobId.Paladin, Role = JobRole.Tank, IsDead = false }
+            }
+        };
+        tankTracker.Observe(tankFrame, active: true);
+        tankSource.Pending.Enqueue(new(8, SpreadPath, 150));
+        tankSource.Pending.Enqueue(new(8, TankPath, 170));
+        tankFrame = tankFrame with { Header = new(200, 1, 1) };
+        tankTracker.Observe(tankFrame, active: true);
+
+        Assert.True(tankScheduler.ExecuteFrame(tankFrame, State(200, gcd: 0), new Host(), tankRotation, true, false).Succeeded);
+        Assert.Equal(1, tankRotation.TankBusterCalls);
+        Assert.Equal(0, tankRotation.Calls);
+
+        // 2. 包含非坦克在内的多成员分散波次升级为团伤，保留自身为 MarkerTargetObjectId 且波内后续标记去重。
+        dpsFrame = dpsFrame with { Header = new(4_000, 1, 1) };
+        dpsTracker.Observe(dpsFrame, active: true);
+        dpsSource.Pending.Enqueue(new(8, SpreadPath, 3_950));
+        dpsSource.Pending.Enqueue(new(7, SpreadPath, 3_960));
+        dpsFrame = dpsFrame with { Header = new(4_050, 1, 1) };
+        dpsTracker.Observe(dpsFrame, active: true);
+
+        Assert.True(dpsScheduler.ExecuteFrame(dpsFrame, State(4_050, cycle: 2), new Host(), dpsRotation, true, false).Succeeded);
+        Assert.Equal(1, dpsRotation.Calls);
+        Assert.Equal(DamageMarkerKind.Spread, dpsRotation.LastRequest.MarkerKind);
+        Assert.Equal(7ul, dpsRotation.LastRequest.MarkerTargetObjectId);
+
+        dpsSource.Pending.Enqueue(new(9, SpreadPath, 4_080));
+        dpsFrame = dpsFrame with { Header = new(4_100, 1, 1) };
+        dpsTracker.Observe(dpsFrame, active: true);
+        Assert.False(dpsScheduler.ExecuteFrame(dpsFrame, State(4_100, cycle: 3), new Host(), dpsRotation, true, false).Succeeded);
+        Assert.Equal(1, dpsRotation.Calls);
+    }
+
+    [Fact]
+    public void BossModRaidwideCollidingWithConfirmedTankBusterIsSuppressedWhileDistinctRaidwideFires()
+    {
+        var scheduler = new CombatScheduler(
+            new CombatRoutineSettings { AutoMitigation = true },
+            aoeActions: null,
+            diagnosticsEnabled: false,
+            tankBusterActions: static () => new HashSet<uint> { 42 });
+        var host = new Host();
+        using var rotation = new MitigationRotation();
+        var cast = Enemy(30, 42, 1_800) with { IsBoss = true, InCombat = true, CastTargetObjectId = 8 };
+        var frame = Frame(1_000, [cast]) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7, JobId = JobId.Bard, Role = JobRole.RangedDps, IsDead = false },
+            Party = new[] { default(PartyMemberSnapshot) with { ObjectId = 8, Role = JobRole.Tank, IsDead = false } }
+        };
+
+        // 与死刑同一落地时刻冲突的 BMR Raidwide 预测被抑制，不广播给 DPS。
+        Assert.False(scheduler.ExecuteFrame(frame, State(1_000) with { RaidwideAtMs = 2_750 }, host, rotation, true, false).Succeeded);
+        Assert.Equal(0, rotation.Calls);
+
+        // 落地时刻明显不同的真全屏 AOEs 仍正常触发。
+        Assert.True(scheduler.ExecuteFrame(frame, State(1_000, cycle: 2) with { RaidwideAtMs = 3_600 }, host, rotation, true, false).Succeeded);
+        Assert.Equal(1, rotation.Calls);
+        Assert.Equal(new MitigationRequest(0, 0, 3_600), rotation.LastRequest);
     }
 
     [Fact]

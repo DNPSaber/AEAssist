@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using AEAssist4.Jobs.Dragoon;
 using AEAssist4.Jobs.Monk;
 using AEAssist4.Jobs.Ninja;
@@ -47,18 +48,19 @@ public sealed class MeleePositionalAdvisorTests
         => Assert.Equal(expected, MeleePositionalAdvisor.GetActionPositional(actionId));
 
     [Theory]
-    [InlineData(true, false, JobRole.MeleeDps, false, EnemyId, true, false, false)]
-    [InlineData(false, false, JobRole.MeleeDps, false, EnemyId, true, false, false)]
-    [InlineData(true, true, JobRole.MeleeDps, false, EnemyId, true, false, false)]
-    [InlineData(true, false, JobRole.Tank, false, EnemyId, true, false, false)]
-    [InlineData(true, false, JobRole.MeleeDps, true, EnemyId, true, false, false)]
-    [InlineData(true, false, JobRole.MeleeDps, false, 0ul, true, false, false)]
-    [InlineData(true, false, JobRole.MeleeDps, false, AllyId, false, false, false)]
-    [InlineData(true, false, JobRole.MeleeDps, false, EnemyId, true, true, false)]
-    [InlineData(true, false, JobRole.MeleeDps, false, EnemyId, true, false, true)]
+    [InlineData(true, false, JobRole.MeleeDps, false, EnemyId, true, false, false, false)]
+    [InlineData(false, false, JobRole.MeleeDps, false, EnemyId, true, false, false, false)]
+    [InlineData(true, true, JobRole.MeleeDps, false, EnemyId, true, false, false, false)]
+    [InlineData(true, false, JobRole.Tank, false, EnemyId, true, false, false, false)]
+    [InlineData(true, false, JobRole.MeleeDps, true, EnemyId, true, false, false, false)]
+    [InlineData(true, false, JobRole.MeleeDps, false, 0ul, true, false, false, false)]
+    [InlineData(true, false, JobRole.MeleeDps, false, AllyId, false, false, false, false)]
+    [InlineData(true, false, JobRole.MeleeDps, false, EnemyId, true, true, false, false)]
+    [InlineData(true, false, JobRole.MeleeDps, false, EnemyId, true, false, true, false)]
+    [InlineData(true, false, JobRole.MeleeDps, false, EnemyId, true, false, false, true)]
     public void SuppressesPositionalWhenGuardrailBlocksPositionalRequirement(
         bool inCombat, bool isPvp, JobRole role, bool isDead,
-        ulong targetId, bool targetHostile, bool targetDead, bool hasTrueNorth)
+        ulong targetId, bool targetHostile, bool targetDead, bool hasTrueNorth, bool targetOmnidirectional)
     {
         var frame = Frame(
             job: JobId.Samurai,
@@ -69,10 +71,11 @@ public sealed class MeleePositionalAdvisorTests
             targetId: targetId == 0 ? null : targetId,
             targetHostile: targetHostile,
             targetDead: targetDead,
+            targetOmnidirectional: targetOmnidirectional,
             comboActionId: SamuraiActions.Jinpu.CanonicalId,
-            statuses: hasTrueNorth ? [new(PlayerId, 1250, PlayerId, 5_000, 0)] : []);
+            statuses: hasTrueNorth ? [new(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, 5_000, 0)] : []);
 
-        var expected = inCombat && !isPvp && role == JobRole.MeleeDps && !isDead && targetId != 0 && targetHostile && !targetDead && !hasTrueNorth
+        var expected = inCombat && !isPvp && role == JobRole.MeleeDps && !isDead && targetId != 0 && targetHostile && !targetDead && !hasTrueNorth && !targetOmnidirectional
             ? MeleePositionalAdvisor.Rear
             : MeleePositionalAdvisor.None;
 
@@ -80,25 +83,47 @@ public sealed class MeleePositionalAdvisorTests
     }
 
     [Fact]
-    public void ResolvedGcdActionOverridesLayerTwoLookaheadIncludingAoe()
+    public void LayerPriorityPrefersResolvedGcdOverAcrForecastOverFallbackAndRespectsGuardrails()
     {
         var frame = Frame(
             job: JobId.Samurai,
             comboActionId: SamuraiActions.Jinpu.CanonicalId);
 
+        // Layer 3 兜底（Jinpu → Rear）< Layer 2 ACR 预报（Flank）< Layer 1 已决策 GCD（Mangetsu=None / Gekko=Rear）。
         Assert.Equal(MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Evaluate(in frame));
-        Assert.Equal(MeleePositionalAdvisor.Flank, MeleePositionalAdvisor.Evaluate(in frame, SamuraiActions.Kasha.CanonicalId));
-        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in frame, SamuraiActions.Mangetsu.CanonicalId));
+        Assert.Equal(MeleePositionalAdvisor.Flank, MeleePositionalAdvisor.Evaluate(in frame, acrForecastPositional: MeleePositionalAdvisor.Flank));
+        Assert.Equal(MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Evaluate(in frame, SamuraiActions.Gekko.CanonicalId, acrForecastPositional: MeleePositionalAdvisor.Flank));
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in frame, SamuraiActions.Mangetsu.CanonicalId, acrForecastPositional: MeleePositionalAdvisor.Flank));
+
+        // 真北或全向目标下，即便存在 Layer 1 / Layer 2 预报也应统一抑制为 None。
+        var trueNorthFrame = frame with
+        {
+            Statuses = new StatusSnapshot[] { new(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, 5_000, 0) }
+        };
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in trueNorthFrame, SamuraiActions.Gekko.CanonicalId, acrForecastPositional: MeleePositionalAdvisor.Flank));
+
+        var omniFrame = Frame(
+            job: JobId.Samurai,
+            targetOmnidirectional: true,
+            comboActionId: SamuraiActions.Jinpu.CanonicalId);
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in omniFrame, SamuraiActions.Gekko.CanonicalId, acrForecastPositional: MeleePositionalAdvisor.Flank));
     }
 
     [Fact]
-    public void PredictsMonkPositionalFromCoeurlFormAndCoeurlFury()
+    public void PredictsMonkPositionalFromCoeurlFormCoeurlFuryAndDemolishLevel()
     {
         var rear = Frame(
             job: JobId.Monk,
+            level: MonkJobFacts.DemolishLevel,
             statuses: [new(PlayerId, MonkJobFacts.CoeurlFormStatus, PlayerId, 10_000, 0)],
             gauge: new JobGaugePayload { Kind = JobGaugeKind.Monk, SchemaVersion = 1, Monk = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0) });
         Assert.Equal(MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Evaluate(in rear));
+
+        var belowDemolishLevel = rear with
+        {
+            Player = rear.Player with { Level = (byte)(MonkJobFacts.DemolishLevel - 1) }
+        };
+        Assert.Equal(MeleePositionalAdvisor.Flank, MeleePositionalAdvisor.Evaluate(in belowDemolishLevel));
 
         var flank = rear with
         {
@@ -147,6 +172,13 @@ public sealed class MeleePositionalAdvisorTests
 
         var mudra = noKazematoi with { Statuses = new StatusSnapshot[] { new(PlayerId, NinjaJobFacts.MudraStatus, PlayerId, 5_000, 0) } };
         Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in mudra));
+
+        var belowArmorCrush = Frame(
+            job: JobId.Ninja,
+            level: (byte)(NinjaJobFacts.ArmorCrushLevel - 1),
+            comboActionId: NinjaActions.GustSlash.CanonicalId,
+            gauge: new JobGaugePayload { Kind = JobGaugeKind.Ninja, SchemaVersion = 1, Ninja = new NinjaGauge(0, 0) });
+        Assert.Equal(MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Evaluate(in belowArmorCrush));
     }
 
     [Fact]
@@ -180,6 +212,11 @@ public sealed class MeleePositionalAdvisorTests
     [Fact]
     public void PredictsReaperPositionalFromSoulReaverAndEnhancedBuffs()
     {
+        var defaultSoulReaver = Frame(
+            job: JobId.Reaper,
+            statuses: [new(PlayerId, ReaperJobFacts.SoulReaverStatus, PlayerId, 15_000, 1)]);
+        Assert.Equal(MeleePositionalAdvisor.Flank, MeleePositionalAdvisor.Evaluate(in defaultSoulReaver));
+
         var gibbet = Frame(
             job: JobId.Reaper,
             statuses:
@@ -245,6 +282,25 @@ public sealed class MeleePositionalAdvisorTests
         Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in reawakened));
     }
 
+    [Fact]
+    public void ObservesTrueNorthAndJobBuffsBeyondSixtyFourStatuses()
+    {
+        var statuses = new List<StatusSnapshot>(75);
+        for (uint i = 0; i < 70; i++)
+            statuses.Add(new StatusSnapshot(EnemyId, 50_000u + i, PlayerId, 30_000, 0));
+
+        statuses.Add(new StatusSnapshot(PlayerId, ReaperJobFacts.SoulReaverStatus, PlayerId, 15_000, 1));
+        statuses.Add(new StatusSnapshot(PlayerId, ReaperJobFacts.EnhancedGallowsStatus, PlayerId, 30_000, 0));
+        statuses.Add(new StatusSnapshot(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, 10_000, 0));
+
+        var withTrueNorth = Frame(job: JobId.Reaper, statuses: [.. statuses]);
+        Assert.Equal(MeleePositionalAdvisor.None, MeleePositionalAdvisor.Evaluate(in withTrueNorth));
+
+        statuses.RemoveAt(statuses.Count - 1);
+        var withoutTrueNorth = Frame(job: JobId.Reaper, statuses: [.. statuses]);
+        Assert.Equal(MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Evaluate(in withoutTrueNorth));
+    }
+
     private static CombatFrame Frame(
         JobId job,
         JobRole role = JobRole.MeleeDps,
@@ -255,6 +311,7 @@ public sealed class MeleePositionalAdvisorTests
         ulong? targetId = EnemyId,
         bool targetHostile = true,
         bool targetDead = false,
+        bool targetOmnidirectional = false,
         uint comboActionId = 0,
         StatusSnapshot[]? statuses = null,
         JobGaugePayload? gauge = null)
@@ -264,6 +321,9 @@ public sealed class MeleePositionalAdvisorTests
             {
                 new(tid, 100, targetHostile ? CombatEntityCategory.Hostile : CombatEntityCategory.Friendly,
                     new Vector3(0, 0, 0), 1f, 0f, false, false, 0, 0, true, targetHostile, targetDead, inCombat, 100_000, 100_000, 0, 0, null)
+                {
+                    IsOmnidirectional = targetOmnidirectional
+                }
             }
             : [];
 

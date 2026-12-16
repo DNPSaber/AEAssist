@@ -15,6 +15,7 @@ internal static class RedMageSettings
     public const string ReserveDisplace = "reserve-displacement";
     public const string HoldDisplacementWhileMoving = "hold-displacement-moving";
     public const string DungeonSaveBurst = "dungeon-save-burst";
+    public const string Potion = "potion";
     public const string Heal = "heal";
     public const string HealThreshold = "heal-threshold";
     public const double DefaultHealThreshold = 40d;
@@ -27,6 +28,7 @@ internal static class RedMageSettings
     public const string MutHoldDisplacementMovingOff = "mut.hold_displacement_moving.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
+    public const string MutPotionOff = "mut.potion.off";
     public const string MutHealOff = "mut.heal.off";
 
     public const string PresetHighEnd = "preset.high_end";
@@ -75,6 +77,14 @@ internal static class RedMageSettings
                 sectionKey: "ai.rdm.section.dungeon", // 副本与日随
                 descriptionKey: "ai.rdm.dungeon_save_burst_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                Potion,
+                "ai.rdm.potion", // 双数分钟爆发使用智力药
+                "ai.rdm.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.rdm.section.actions",
+                descriptionKey: "ai.rdm.potion_hint",
+                includeInOverlay: true)
             // 治疗：战斗中自身或可达队友血量低于阈值时自动赤治疗（默认关闭，按需开启）。
             .AddToggle(Heal, "ai.rdm.heal", "ai.rdm.short.heal", defaultValue: false,
                 sectionKey: "ai.rdm.section.healing", descriptionKey: "ai.rdm.heal_hint", includeInOverlay: true)
@@ -105,6 +115,7 @@ internal static class RedMageSettings
                 DungeonSaveBurst,
                 "Save burst and procs on dying dungeon packs",
                 "Spend burst normally without dungeon trash hold")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst intelligence potion")
             .AddMutation(MutHealOff, Heal, SettingValue.FromBool(false), "Keep Auto Vercure disabled by default")
             .AddPreset(
                 PresetHighEnd,
@@ -119,6 +130,7 @@ internal static class RedMageSettings
                 MutCustomOpenerOff,
                 MutHoldDisplacementMovingOn,
                 MutDungeonSaveBurstOn,
+                MutPotionOff,
                 MutHealOff)
             .AddChangelog(
                 "7.58.2",

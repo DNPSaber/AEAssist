@@ -14,7 +14,10 @@ internal sealed class ViperJobWorld : IJobWorld
             StringComparer.OrdinalIgnoreCase);
 
     internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } =
-        [new(HuntersInstinctStatus, SimulatedDamageSide.Player, HuntersInstinctMultiplier)];
+    [
+        new(HuntersInstinctStatus, SimulatedDamageSide.Player, HuntersInstinctMultiplier),
+        SimulatedPotions.MedicatedModifier
+    ];
 
     internal static JobWorldTiming SharedTiming { get; } = new()
     {
@@ -23,7 +26,7 @@ internal sealed class ViperJobWorld : IJobWorld
     };
 
     public IReadOnlyList<SimulatedActionSpec> Actions => ActionsForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Dexterity;
     public JobWorldTiming Timing => SharedTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

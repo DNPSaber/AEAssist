@@ -6,7 +6,7 @@ using static AEAssist4.Jobs.Dancer.DancerJobFacts;
 
 namespace AEAssist.ACR.DancerAI;
 
-/// <summary>舞者 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>舞者 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class DancerGcdRules
 {
     private const long UrgentProcMs = 4_500;
@@ -14,8 +14,25 @@ internal static class DancerGcdRules
     private const long StandardHoldBeforeTechMs = 6_500;
     private const byte EspritSpendOutsideBurst = 80;
 
-    /// <summary>自顶向下求值的静态 GCD 优先级规则表。</summary>
-    internal static readonly PriorityRule<DancerGcdContext>[] Rules =
+    private static readonly PriorityRule<DancerGcdContext>[] ChannelGuardRules =
+    [
+        new("dnc.gcd.improvised-finish", ImprovisedFinishIdleRule),
+        new("dnc.gcd.channel-guard", ChannelGuardRule),
+    ];
+
+    private static readonly PriorityRule<DancerGcdContext>[] PullRules =
+    [
+        new("dnc.gcd.pull-closed-position", PullClosedPositionRule),
+        new("dnc.gcd.pull-dance-step", PullDanceStepRule),
+        new("dnc.gcd.pull-standard-step", PullStandardStepRule),
+    ];
+
+    private static readonly PriorityRule<DancerGcdContext>[] DanceStepRules =
+    [
+        new("dnc.gcd.dance", ActiveDanceStepRule),
+    ];
+
+    private static readonly PriorityRule<DancerGcdContext>[] BurstFinisherRules =
     [
         new("dnc.gcd.urgent-starfall", UrgentStarfall),
         new("dnc.gcd.urgent-tillana", UrgentTillana),
@@ -32,6 +49,10 @@ internal static class DancerGcdRules
         new("dnc.gcd.saber-dance", SaberDanceRule),
         new("dnc.gcd.last-dance", LastDanceRule),
         new("dnc.gcd.standard-step", StandardStepRule),
+    ];
+
+    private static readonly PriorityRule<DancerGcdContext>[] ProcAndComboRules =
+    [
         new("dnc.gcd.urgent-flow", UrgentFlow),
         new("dnc.gcd.urgent-symmetry", UrgentSymmetry),
         new("dnc.gcd.urgent-combo", UrgentCombo),
@@ -42,9 +63,121 @@ internal static class DancerGcdRules
         new("dnc.gcd.filler", FillerRule),
     ];
 
-    /// <summary>按优先级链评估舞者常规 GCD 动作，并返回命中规则 ID。</summary>
+    /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
+    internal static readonly PriorityPhase<DancerGcdContext>[] Phases =
+    [
+        PriorityPhase<DancerGcdContext>.Table(CanEvaluateChannelGuard, ChannelGuardRules),
+        PriorityPhase<DancerGcdContext>.Table(CanEvaluatePull, PullRules),
+        PriorityPhase<DancerGcdContext>.Table(CanEvaluateDanceStep, DanceStepRules),
+        PriorityPhase<DancerGcdContext>.Table(CanEvaluateCombatGcd, BurstFinisherRules),
+        PriorityPhase<DancerGcdContext>.Table(CanEvaluateCombatGcd, ProcAndComboRules),
+        PriorityPhase<DancerGcdContext>.SubChain(CanEvaluateIdleOgcdFallback, IdleOgcdFallback),
+    ];
+
+    /// <summary>按分层优先级阶段评估舞者 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in DancerGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<DancerGcdContext>(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluatePullCore(in DancerGcdContext ctx) =>
+        ctx.Frame.Encounter.InCombat != true
+        && TargetSelection.PhaseOf(ctx.Frame) != TargetSelectionPhase.Countdown
+        && ctx.Frame.Player.IsDead != true
+        && ctx.Frame.Encounter.IsBetweenAreas != true
+        && ctx.Frame.Encounter.DutyState != DutyState.Complete;
+
+    private static bool CanEvaluatePull(in DancerGcdContext ctx) =>
+        ctx.IsPull && CanEvaluatePullCore(in ctx);
+
+    private static bool CanEvaluateChannelGuard(in DancerGcdContext ctx)
+    {
+        if (ctx.Forecast)
+            return false;
+        if (ctx.IsPull)
+            return CanEvaluatePullCore(in ctx);
+        return ctx.IsCombatOrEngaged
+            && !ctx.Gauge.IsDancing
+            && (ctx.Frame.ExecutionWindow.CanSubmitGcd
+                || ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false });
+    }
+
+    private static bool CanEvaluateDanceStep(in DancerGcdContext ctx) =>
+        !ctx.IsPull
+        && (ctx.Forecast || ctx.Frame.ExecutionWindow.CanSubmitGcd)
+        && ctx.IsCombatOrEngaged
+        && ctx.Gauge.IsDancing;
+
+    private static bool CanEvaluateCombatGcd(in DancerGcdContext ctx) =>
+        !ctx.IsPull
+        && (ctx.Forecast || ctx.Frame.ExecutionWindow.CanSubmitGcd)
+        && ctx.IsCombatOrEngaged
+        && !ctx.Gauge.IsDancing
+        && ctx.HasTarget;
+
+    private static bool CanEvaluateIdleOgcdFallback(in DancerGcdContext ctx) =>
+        !ctx.IsPull
+        && !ctx.Forecast
+        && ctx.IsCombatOrEngaged
+        && !ctx.Gauge.IsDancing
+        && ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false };
+
+    // 通道引导保护：若仅空闲能力技窗口开放且可收尾即兴表演结束，则直接提交收尾；否则阻断常规战技避免打断引导。
+    private static ResolverResult ImprovisedFinishIdleRule(in DancerGcdContext ctx) =>
+        !ctx.IsPull
+        && ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false }
+        && ctx.ImprovisationLeft > 0
+        && (ctx.HasTarget || ctx.ImprovisationLeft <= ImprovisedFinishBeforeExpireMs)
+        && PickImprovisedFinish(ctx.Frame) is { } improvisedFinish
+            ? ResolverResult.Execute(
+                IntentBuild.Ogcd(improvisedFinish.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+            : ResolverResult.NoDecision;
+
+    private static ResolverResult ChannelGuardRule(in DancerGcdContext ctx) =>
+        (ctx.IsPull || ctx.Frame.ExecutionWindow.CanSubmitGcd)
+        && ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.DancerImprovisationStatus) is { } channelHold
+            ? channelHold
+            : ResolverResult.NoDecision;
+
+    // 脱战非倒计时期：自动闭式舞伴、续跳未完成舞步或预跳标准舞步。
+    private static ResolverResult PullClosedPositionRule(in DancerGcdContext ctx) =>
+        ctx.AutoPartner
+        && ctx.Level >= ClosedPositionLevel
+        && !ctx.Gauge.IsDancing
+        && !HasStatus(ctx.Frame, ClosedPositionStatus)
+        && (ctx.Frame.ExecutionWindow.CanSubmitOgcd || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
+        && Ready(ctx.Frame, ClosedPosition)
+        && BestPartner(ctx.Frame) is { } partnerId
+            ? ResolverResult.Execute(
+                IntentBuild.Ogcd(ClosedPosition.Key, target: ActionTarget.ForObjectId(partnerId)).Intent with { AllowIdleOgcd = true })
+            : ResolverResult.NoDecision;
+
+    private static ResolverResult PullDanceStepRule(in DancerGcdContext ctx)
+    {
+        if (!ctx.Gauge.IsDancing || !ctx.Frame.ExecutionWindow.CanSubmitGcd)
+            return ResolverResult.NoDecision;
+
+        var isTechnical = HasStatus(ctx.Frame, TechnicalStepStatus) || ctx.Gauge.CompletedSteps > StandardStepsRequired;
+        var requiredSteps = isTechnical ? TechnicalStepsRequired : StandardStepsRequired;
+        return ctx.Gauge.CompletedSteps < requiredSteps
+            && StepAction(ctx.Gauge.NextStepActionId) is { } step
+            && Ready(ctx.Frame, step)
+            ? SelfGcd(step)
+            : ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult PullStandardStepRule(in DancerGcdContext ctx) =>
+        ctx.AutoPreDance
+        && !ctx.Gauge.IsDancing
+        && !ctx.Frame.AoeDisabled
+        && ctx.Level >= StandardStepLevel
+        && Remaining(ctx.Frame, StandardFinishStatus) <= 15_000
+        && ctx.Frame.ExecutionWindow.CanSubmitGcd
+        && CanStartStandardStep(ctx.Frame)
+            ? SelfGcd(StandardStep)
+            : ResolverResult.NoDecision;
+
+    // 起舞状态机优先于一切普通战技：跳舞中绝对禁止插出普通战技。
+    private static ResolverResult ActiveDanceStepRule(in DancerGcdContext ctx) =>
+        ctx.Policy.PickDanceGcd(ctx.Frame, ctx.Gauge, ctx.Forecast);
 
     // 临期高威预备抢救（防止 proc 过期）
     private static ResolverResult UrgentStarfall(in DancerGcdContext ctx) =>
@@ -206,6 +339,16 @@ internal static class DancerGcdRules
         ReadyOnTarget(ctx.Frame, Cascade, in ctx.Target, ctx.Native, ctx.Forecast)
             ? Hit(Cascade)
             : ResolverResult.NoDecision;
+
+    private static ResolverResult IdleOgcdFallback(in DancerGcdContext ctx, out string? matchedRuleId)
+    {
+        var idle = ctx.Policy.PickOgcd(ctx.Frame, ctx.CallbackContext, aimedAt: null, allowIdle: true, out matchedRuleId);
+        if (idle.Outcome == ResolverOutcome.Execute)
+            return ResolverResult.Execute(idle.Intent with { AllowIdleOgcd = true });
+
+        matchedRuleId = null;
+        return ResolverResult.NoDecision;
+    }
 
     private static ResolverResult ResolveFlow(in DancerGcdContext ctx)
     {

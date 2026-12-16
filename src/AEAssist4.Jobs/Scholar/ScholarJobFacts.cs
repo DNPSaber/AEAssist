@@ -6,7 +6,7 @@ public static class ScholarJobFacts
     /// <summary>
     /// 这份学者事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "016e7d21d4c51ee56ee50264ab04155936355ba7d76a7e4c4722d654b2063b59";
+    public const string FactsHash = "dfcb8a6d1b42500378fca6cfcce412d2137c8b94d1663f78bb4d8034c414773f";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -38,6 +38,7 @@ public static class ScholarJobFacts
     public const uint CatalyzeStatus = 1918;
     public const uint SacredSoilAuraStatus = 298;
     public const uint SacredSoilStatus = 299;
+    public const uint SacredSoilCasterStatus = 1944;
     public const uint WhisperingDawnStatus = 315;
     public const uint FeyIlluminationStatus = 317;
     public const uint SeraphicIlluminationStatus = 1875;
@@ -69,6 +70,7 @@ public static class ScholarJobFacts
     public const uint ManifestationId = 37015;
     public const uint AccessionId = 37016;
     public const uint SeraphismEmergencyTacticsId = 37037;
+    public const uint DissolveUnionId = 7869;
     public const uint ResurrectionId = 173;
     public const uint SwiftcastId = 7561;
     public const uint LucidDreamingId = 7562;
@@ -90,6 +92,7 @@ public static class ScholarJobFacts
         JobFactsHasher.ComputeHash(
             typeof(ScholarJobFacts),
             catalog: ScholarActions.Catalog,
+            damageModifiers: ScholarJobWorld.Damage,
             spellTiming: ScholarJobWorld.SpellTiming,
             actionsForLevel: ScholarActionTable.ForLevel);
 }

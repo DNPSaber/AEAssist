@@ -10,7 +10,6 @@ namespace AEAssist4.Jobs.Ninja;
 public static class NinjaActionTable
 {
     private const long ComboMs = 30_000;
-    private const float SmallSplash = 0.5f;
     private const ushort TrickAttackRecastGroup = 9;
     private const ushort AssassinateRecastGroup = 10;
     private const ushort KassatsuRecastGroup = 11;
@@ -97,6 +96,11 @@ public static class NinjaActionTable
                 Level = TenChiJinLevel,
                 Potency = 500
             },
+            SimulatedActionSpec.Gcd(TcjFumaChi.CanonicalId, recastMs: TcjGcdRecastMs, rangeYalms: NinjutsuLongReach) with
+            {
+                Level = TenChiJinLevel,
+                Potency = 500
+            },
             SimulatedActionSpec.Gcd(TcjFumaJin.CanonicalId, recastMs: TcjGcdRecastMs, rangeYalms: NinjutsuLongReach) with
             {
                 Level = TenChiJinLevel,
@@ -112,6 +116,17 @@ public static class NinjaActionTable
             {
                 Level = TenChiJinLevel,
                 Potency = 740
+            },
+            SimulatedActionSpec.Gcd(TcjHyoton.CanonicalId, recastMs: TcjGcdRecastMs, rangeYalms: RangedReach) with
+            {
+                Level = TenChiJinLevel,
+                Potency = 350
+            },
+            SimulatedActionSpec.Gcd(TcjHuton.CanonicalId, recastMs: TcjGcdRecastMs, rangeYalms: RangedReach) with
+            {
+                Level = TenChiJinLevel,
+                Potency = 240,
+                AoeRadiusYalms = AoeCircleRadius
             },
             SimulatedActionSpec.Gcd(TcjDoton.CanonicalId, recastMs: TcjGcdRecastMs, rangeYalms: 0f) with
             {
@@ -140,7 +155,7 @@ public static class NinjaActionTable
             Gcd(PhantomKamaitachi, PhantomKamaitachiLevel, 700, gcdMs, RangedReach) with
             {
                 AoeRadiusYalms = AoeCircleRadius,
-                AoeSecondaryPotencyMultiplier = SmallSplash,
+                AoeSecondaryPotencyMultiplier = 1f,
                 Preconditions = [OwnsStatus(PhantomKamaitachiReadyStatus)],
                 ConsumedStatuses = [PhantomKamaitachiReadyStatus]
             },
@@ -180,7 +195,7 @@ public static class NinjaActionTable
                     Potency = 400,
                     AoeRadiusYalms = DokumoriRange,
                     AoeConeHalfAngleRadians = MathF.PI / 2f,
-                    AoeSecondaryPotencyMultiplier = 0.75f,
+                    AoeSecondaryPotencyMultiplier = 1f,
                     AoeAppliesTargetStatuses = true,
                     AppliedStatuses = level >= HigiLevel
                         ? [new(DokumoriDebuffStatus, 20_000), SelfStatus(HigiStatus, 30_000)]
@@ -286,7 +301,12 @@ public static class NinjaActionTable
             SimulatedActionSpec.Ogcd(Hide.CanonicalId, recastMs: 20_000, rangeYalms: 0f) with
             {
                 Level = HideLevel,
-                AppliedStatuses = [SelfStatus(HideStatus, 60_000)]
+                AppliedStatuses = [SelfStatus(HideStatus, int.MaxValue)]
+            },
+            SimulatedActionSpec.Ogcd(Shukuchi.CanonicalId, recastMs: 60_000, rangeYalms: RangedReach) with
+            {
+                Level = ShukuchiLevel,
+                Charges = level >= EnhancedShukuchiLevel ? (byte)2 : (byte)1
             },
             SimulatedActionSpec.Ogcd(ShadeShift.CanonicalId, recastMs: 120_000, rangeYalms: 0f) with
             {

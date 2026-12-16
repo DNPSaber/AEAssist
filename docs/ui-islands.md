@@ -73,7 +73,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -
 dotnet build test/AEAssist4.Simulator -c Debug -p:Platform=x64
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -Configuration Debug -NoBuild
 
-# 游戏内验证：构建 Release 后在 Dalamud 中重载
+# 游戏内验证：同时构建 Debug 与 Release 后在 Dalamud 中重载
+dotnet build AEAssist4.sln -c Debug -p:Platform=x64
 dotnet build AEAssist4.sln -c Release -p:Platform=x64
 ```
 

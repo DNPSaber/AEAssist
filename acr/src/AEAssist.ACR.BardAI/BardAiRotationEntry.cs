@@ -49,13 +49,7 @@ public sealed class BardAiRotationEntry
     private bool _lastObservedBurstDisabled;
     private ReadOnlyMemory<EntitySnapshot> _lastEntities;
     private BardTargetInfo _cachedTargets;
-    private bool _dotSettingEnabled = true;
-    private bool _autoPotionEnabled = true;
-    private bool _autoMitigationEnabled = true;
-    private bool _holdApex;
-    private bool _dungeonSaveBurst = true;
-    private long _ironJawsSafetyMs = BardAiSettings.DefaultIronJawsSafetyMs;
-    private byte _burstStartGcd = BardAiSettings.DefaultBurstStartGcd;
+    private BardSettingsSnapshot _settings = BardSettingsSnapshot.Default;
 
     /// <summary>以独立控制状态构造循环（测试与离线能力导出用）。</summary>
     public Rotation Create() => Create(new BardControl(), null);
@@ -232,57 +226,17 @@ public sealed class BardAiRotationEntry
             control,
             _timeline,
             _runtime,
-            in _cachedTargets,
-            _dotSettingEnabled,
-            _ironJawsSafetyMs,
-            _burstStartGcd,
-            _dungeonSaveBurst);
+            _cachedTargets,
+            _settings);
 
     private void SyncSettings(ICallbackContext? context, BardControl control, bool frameBurstDisabled)
     {
         if (context is null)
             return;
 
-        _dotSettingEnabled = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.DotEnabled, _dotSettingEnabled);
-        _autoPotionEnabled = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.AutoPotion, _autoPotionEnabled);
-        _autoMitigationEnabled = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.AutoMitigation, _autoMitigationEnabled);
-        _holdApex = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.HoldApex, _holdApex);
-        _dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.DungeonSaveBurst, _dungeonSaveBurst);
-
-        if (context.TryGetSetting(BardAiSettings.IronJawsSafety, out var safetyVal) && safetyVal.Kind == SettingValueKind.FiniteDouble)
-            _ironJawsSafetyMs = BardAiSettings.ClampSafetyMs(safetyVal.Number);
-
-        var burstStart = BardAiSettings.DefaultBurstStartGcd;
-        var opener = SettingQuery.ReadOptionOrDefault(context, BardAiSettings.Opener, string.Empty);
-        if (opener.Length > 0)
-            burstStart = OpenerToBurstStartGcd(opener);
-        else if (context.TryGetSetting(BardAiSettings.BurstStartGcd, out var burstGcdVal) && burstGcdVal.Kind == SettingValueKind.FiniteDouble)
-            burstStart = BardAiSettings.ClampBurstStartGcd((long)Math.Round(burstGcdVal.Number));
-        _burstStartGcd = burstStart;
-
-        var bannedMask = control.BannedActions;
-        if (context.TryGetSetting(BardAiSettings.BannedActions, out var bannedVal)
-            && bannedVal.Kind == SettingValueKind.OrderedUniqueList
-            && bannedVal.Items is { } items)
-        {
-            bannedMask = BardControl.ParseBannedActions(items);
-        }
-
-        control.ApplySettings(
-            frameBurstDisabled,
-            !_dotSettingEnabled,
-            bannedMask,
-            _autoPotionEnabled,
-            _autoMitigationEnabled,
-            _holdApex);
+        _settings = BardSettingsSnapshot.Read(context, in _settings, control.BannedActions, out var bannedMask);
+        control.ApplySettings(frameBurstDisabled, in _settings, bannedMask);
     }
-
-    private static byte OpenerToBurstStartGcd(string? opener) => opener switch
-    {
-        "2g100" => 2,
-        "4g100" => 4,
-        _ => BardAiSettings.DefaultBurstStartGcd,
-    };
 
     private void LogInitialTimelineState()
     {

@@ -8,7 +8,7 @@ public static class SummonerJobFacts
     /// <summary>
     /// 这份召唤师事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "2265d5e7844ac900a0d4084c60d4de352ae3aa81a3a04edf7ed2ab40b93d3e97";
+    public const string FactsHash = "c8597494d26f1c5a66dda760e3b2d105dcd27b19e600e0fd87305b72abf52c38";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -99,7 +99,7 @@ public static class SummonerJobFacts
     public const int RadiantAegisDurationMs = 30_000;
     public const int RadiantAegisRecastMs = 60_000;
     public const int EnergyDrainRecastMs = 60_000;
-    public const int FurtherRuinDurationMs = 30_000;
+    public const int FurtherRuinDurationMs = 60_000;
     public const int AddleDurationMs = 10_000;
     public const int EnhancedAddleDurationMs = 15_000;
     public const int AddleRecastMs = 90_000;
@@ -117,8 +117,6 @@ public static class SummonerJobFacts
     public const uint IfritsFavorStatus = 2724;
     public const uint GarudasFavorStatus = 2725;
     public const uint TitansFavorStatus = 2853;
-    public const uint DreadwyrmTranceStatus = 3228;
-    public const uint FirebirdTranceStatus = 3229;
     public const uint SearingFlashReadyStatus = 3873;
     public const uint LuxSolarisReadyStatus = 3874;
     public const uint CrimsonStrikeReadyStatus = 4403;

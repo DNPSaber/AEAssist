@@ -21,25 +21,23 @@ internal sealed class DancerTargeting(DancerPolicy policy)
             return default;
         }
 
-        var autoPartner = SettingQuery.ReadBoolOrDefault(context, DancerSettings.AutoPartner, true);
-        var autoImprovisation = SettingQuery.ReadBoolOrDefault(context, DancerSettings.AutoImprovisation, true);
-        var saveBurst = SettingQuery.ReadBoolOrDefault(context, DancerSettings.DungeonSaveBurst, true);
+        policy.RefreshTimeline();
         var actions = DancerActionTable.ForLevel(level);
         if (frame.ExecutionWindow.GcdRemainingMs > PreferGcdWithinMs
             && HasReadyHostileAreaOgcd(frame)
-            && BestTarget(frame, targets, actions, weave: true, autoPartner, autoImprovisation, saveBurst) is { IsValid: true } ogcd)
+            && BestTarget(frame, context, targets, actions, weave: true) is { IsValid: true } ogcd)
         {
             return ogcd;
         }
 
-        return BestTarget(frame, targets, actions, weave: false, autoPartner, autoImprovisation, saveBurst);
+        return BestTarget(frame, context, targets, actions, weave: false);
     }
 
     private static bool HasReadyHostileAreaOgcd(ICombatFrame frame) =>
         DancerPolicy.Ready(frame, FanDanceIII) || DancerPolicy.Ready(frame, FanDanceIV);
 
-    private AoeTargetingDecision BestTarget(ICombatFrame frame, in AoeTargetingContext targets,
-        IReadOnlyList<SimulatedActionSpec> actions, bool weave, bool autoPartner, bool autoImprovisation, bool saveBurst)
+    private AoeTargetingDecision BestTarget(ICombatFrame frame, ICallbackContext context, in AoeTargetingContext targets,
+        IReadOnlyList<SimulatedActionSpec> actions, bool weave)
     {
         var best = default(AoeTargetingDecision);
         var priority = double.NegativeInfinity;
@@ -72,8 +70,8 @@ internal sealed class DancerTargeting(DancerPolicy policy)
                 continue;
 
             var intent = weave
-                ? policy.PickOgcd(frame, candidate.Entity, autoPartner, autoImprovisation, saveBurst: saveBurst)
-                : policy.PickGcd(frame, candidate.Entity, forecast: true, saveBurst: saveBurst);
+                ? policy.PickOgcd(frame, context, candidate.Entity, allowIdle: false, out _)
+                : policy.ForecastGcd(frame, GcdEvalMode.ForecastConstrained, context, candidate.Entity, out _);
             if (intent.Outcome != ResolverOutcome.Execute
                 || FrameQuery.Action(frame, intent.Intent.ActionKey)?.ResolvedId is not { } id
                 || !AoeTargetingHelper.TryFindAreaAction(actions, id, out var action, requireHostileOrigin: true))

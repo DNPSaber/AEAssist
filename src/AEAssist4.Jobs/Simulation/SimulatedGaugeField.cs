@@ -50,6 +50,9 @@ public readonly record struct SimulatedGaugeField(SimulatedGaugeFieldId Id, stri
 
     /// <summary>机工士人偶是否在场。</summary>
     public static SimulatedGaugeField RobotActive => new(SimulatedGaugeFieldId.RobotActive, "人偶在场");
+
+    /// <summary>暗黑骑士暗黑剩余毫秒。</summary>
+    public static SimulatedGaugeField DarksideRemainingMs => new(SimulatedGaugeFieldId.DarksideRemainingMs, "暗黑剩余");
     #pragma warning restore AEAS0001
 }
 
@@ -113,5 +116,7 @@ public enum SimulatedGaugeFieldId : byte
     /// <summary>武士燕回返状态。</summary>
     Kaeshi,
     /// <summary>武僧命轮位掩码。</summary>
-    MonkNadi
+    MonkNadi,
+    /// <summary>暗黑骑士暗黑剩余毫秒。</summary>
+    DarksideRemainingMs
 }

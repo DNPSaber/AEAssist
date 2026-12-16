@@ -24,6 +24,37 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
     private long _combatStartSampledAtMs = long.MinValue;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private GcdForecastMemo _gcdMemo;
+
+    private readonly ref struct AdviceEvalState(
+        PictomancerPolicy policy,
+        ICallbackContext? context,
+        MotionStateTracker? motion = null)
+    {
+        public readonly PictomancerPolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
+        public readonly MotionStateTracker? Motion = motion;
+    }
+
+    private readonly ref struct GcdEvalState(
+        PictomancerPolicy policy,
+        byte level,
+        PictomancerGauge gauge,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        ICallbackContext? context)
+    {
+        public readonly PictomancerPolicy Policy = policy;
+        public readonly byte Level = level;
+        public readonly PictomancerGauge Gauge = gauge;
+        public readonly EntitySnapshot? AimedAt = aimedAt;
+        public readonly int? CircleHits = circleHits;
+        public readonly ICallbackContext? Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator = EvaluateGcdAdvice;
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator = EvaluateOgcdAdvice;
+    private static readonly GcdForecastEvaluator<GcdEvalState> GcdForecastEvaluator = EvaluateGcdForecast;
 
     internal AcrTimelineView Timeline => _timeline;
 
@@ -34,6 +65,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
         _combatStartSampledAtMs = long.MinValue;
         _packMemo.Reset();
         _raidMemo.Reset();
+        _gcdMemo.Reset();
     }
 
     public void Observe(ICombatFrame frame)
@@ -47,63 +79,84 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
         _inCombat = inCombat;
     }
 
-    public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId) =>
-        TrySuggested(frame, ActionKind.Gcd, context, out var suggested, out matchedRuleId)
-            ? suggested
-            : PickGcd(frame, out matchedRuleId, context: context);
+    public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
+    {
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId))
+        {
+            return suggested;
+        }
 
-    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, MotionStateTracker? motion, out string? matchedRuleId) =>
-        TrySuggested(frame, ActionKind.Ogcd, context, out var suggested, out matchedRuleId, motion)
-            ? suggested
-            : PickOgcd(frame, out matchedRuleId, context: context, motion: motion);
+        return PickGcd(frame, out matchedRuleId, context: context);
+    }
+
+    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, MotionStateTracker? motion, out string? matchedRuleId)
+    {
+        var state = new AdviceEvalState(this, context, motion);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId))
+        {
+            return suggested;
+        }
+
+        return PickOgcd(frame, out matchedRuleId, context: context, motion: motion);
+    }
 
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, MotionStateTracker? motion, out string? matchedRuleId)
     {
-        var result = PickOgcd(frame, out matchedRuleId, context: context, motion: motion);
-        if (result.Outcome == ResolverOutcome.Execute && result.Intent.AllowIdleOgcd)
-            return result;
-        matchedRuleId = null;
-        return ResolverResult.NoDecision;
-    }
-
-    private bool TrySuggested(ICombatFrame frame, ActionKind kind, ICallbackContext? context,
-        out ResolverResult result, out string? matchedRuleId, MotionStateTracker? motion = null)
-    {
-        result = ResolverResult.NoDecision;
-        matchedRuleId = null;
-        var advice = frame.AoeTargeting;
-        if (frame.AoeDisabled || !advice.IsValid
-            || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
-            || FrameQuery.Action(frame, advice.ActionKey) is not { TargetCompatibility: ActionTargetCompatibility.Hostile }
-            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate)
-            || !PictomancerTargeting.CanAim(frame, candidate, advice.ActionKey))
-            return false;
-
-        var decision = kind == ActionKind.Gcd
-            ? PickGcd(frame, out matchedRuleId, candidate, context: context)
-            : PickOgcd(frame, out matchedRuleId, candidate, context: context, motion: motion);
-        if (decision.Outcome != ResolverOutcome.Execute || decision.Intent.ActionKey != advice.ActionKey)
-        {
-            matchedRuleId = null;
-            return false;
-        }
-
-        result = ResolverResult.Execute(decision.Intent with { Target = ActionTarget.ForObjectId(advice.ObjectId) });
-        return true;
+        var result = PickOgcd(frame, out var rawRuleId, context: context, motion: motion);
+        return AcrResolverRouter.FilterIdleOgcd(in result, rawRuleId, out matchedRuleId);
     }
 
     internal ResolverResult PickGcd(ICombatFrame frame, out string? matchedRuleId, EntitySnapshot? aimedAt = null,
-        int? circleHits = null, bool forecast = false, ICallbackContext? context = null)
+        int? circleHits = null, bool forecast = false, ICallbackContext? context = null) =>
+        PickGcd(
+            frame,
+            forecast ? GcdEvalMode.ForecastConstrained : GcdEvalMode.Execute,
+            out matchedRuleId,
+            aimedAt,
+            circleHits,
+            context);
+
+    internal ResolverResult PickGcd(ICombatFrame frame, GcdEvalMode mode, out string? matchedRuleId,
+        EntitySnapshot? aimedAt = null, int? circleHits = null, ICallbackContext? context = null)
     {
-        if ((!forecast && !frame.ExecutionWindow.CanSubmitGcd) || !TryState(frame, out var level, out var gauge))
+        if ((mode == GcdEvalMode.Execute && !frame.ExecutionWindow.CanSubmitGcd)
+            || !TryState(frame, out var level, out var gauge))
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
-        var ctx = PictomancerContext.ForGcd(
-            frame, this, level, gauge, aimedAt, circleHits, forecast, context);
-        return PictomancerGcdRules.Evaluate(in ctx, out matchedRuleId);
+        if (mode == GcdEvalMode.Execute)
+        {
+            var ctx = PictomancerContext.ForGcd(
+                frame, this, level, gauge, aimedAt, circleHits, mode, context);
+            return PictomancerGcdRules.Evaluate(in ctx, out matchedRuleId);
+        }
+
+        var targetKey = aimedAt?.ObjectId ?? 0UL;
+        var extraFlags = PackGcdMemoFlags(frame, aimedAt.HasValue, circleHits, context);
+        var state = new GcdEvalState(this, level, gauge, aimedAt, circleHits, context);
+        return _gcdMemo.GetOrEvaluate(
+            frame,
+            targetKey,
+            mode,
+            extraFlags,
+            in state,
+            GcdForecastEvaluator,
+            out matchedRuleId);
     }
 
     internal ResolverResult PickOgcd(ICombatFrame frame, out string? matchedRuleId, EntitySnapshot? aimedAt = null,
@@ -320,4 +373,57 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
     internal static ResolverResult Ability(ActionCatalogEntry action, bool allowIdle = false) =>
         ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = allowIdle });
     internal static ResolverResult Strike(ActionCatalogEntry action) => IntentBuild.Ogcd(action.Key);
+
+    private static ResolverResult EvaluateGcdAdvice(
+        ICombatFrame frame,
+        in EntitySnapshot candidate,
+        in AdviceEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.PickGcd(frame, out matchedRuleId, candidate, context: state.Context);
+
+    private static ResolverResult EvaluateOgcdAdvice(
+        ICombatFrame frame,
+        in EntitySnapshot candidate,
+        in AdviceEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.PickOgcd(frame, out matchedRuleId, candidate, context: state.Context, motion: state.Motion);
+
+    private static ResolverResult EvaluateGcdForecast(
+        ICombatFrame frame,
+        GcdEvalMode mode,
+        ulong _,
+        in GcdEvalState state,
+        out string? matchedRuleId)
+    {
+        var ctx = PictomancerContext.ForGcd(
+            frame,
+            state.Policy,
+            state.Level,
+            state.Gauge,
+            state.AimedAt,
+            state.CircleHits,
+            mode,
+            state.Context);
+        return PictomancerGcdRules.Evaluate(in ctx, out matchedRuleId);
+    }
+
+    private static ulong PackGcdMemoFlags(
+        ICombatFrame frame,
+        bool hasAimedAt,
+        int? circleHits,
+        ICallbackContext? context)
+    {
+        var flags = (hasAimedAt ? 1UL : 0UL)
+            | (frame.AoeDisabled ? 1UL << 1 : 0UL)
+            | (frame.BurstDisabled ? 1UL << 2 : 0UL)
+            | (frame.HoldCasts ? 1UL << 3 : 0UL)
+            | (frame.IsProactiveAttack ? 1UL << 4 : 0UL)
+            | (frame.Player.IsMoving == true ? 1UL << 5 : 0UL)
+            | (frame.Encounter.InCombat == true ? 1UL << 6 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, PictomancerSettings.DungeonSaveBurst, true) ? 1UL << 7 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, PictomancerSettings.AutoPaint, true) ? 1UL << 8 : 0UL);
+        var hits = circleHits.HasValue ? (ulong)Math.Clamp(circleHits.Value + 1, 1, 255) : 0UL;
+        var gcdRem = (ulong)(uint)Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0) & 0xFFFFFUL;
+        return flags | (hits << 9) | (gcdRem << 17);
+    }
 }

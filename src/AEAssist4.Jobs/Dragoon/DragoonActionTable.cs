@@ -110,7 +110,10 @@ public static class DragoonActionTable
                     ? [SelfStatus(DraconianFireStatus, DraconianFireDurationMs)]
                     : null
             },
-            Weapon(PiercingTalon, PiercingTalonLevel, piercingTalonPotency, RangedReach),
+            Weapon(PiercingTalon, PiercingTalonLevel, piercingTalonPotency, RangedReach) with
+            {
+                ConsumedStatuses = [EnhancedPiercingTalonStatus]
+            },
 
             // 直线群体 3 段连击（10×4 雅尔姆）
             Line(Weapon(DoomSpike, DoomSpikeLevel, 110, DoomSpikeLineLength), DoomSpikeLineLength) with
@@ -199,7 +202,7 @@ public static class DragoonActionTable
                 potency: geirskogulPotency, group: 11), DragonLineLength, LineFalloffMultiplier) with
             {
                 AppliedStatuses = level >= NastrondLevel
-                    ? [SelfStatus(NastrondReadyStatus, NastrondReadyDurationMs)]
+                    ? [SelfStatus(NastrondReadyStatus, NastrondReadyDurationMs), SelfStatus(LifeOfTheDragonStatus, LifeDurationMs)]
                     : null
             },
             Line(Ability(Nastrond, NastrondLevel, NastrondRecastMs, DragonLineLength,
@@ -228,7 +231,10 @@ public static class DragoonActionTable
             // 近战职能技能
             Ability(SecondWind, SecondWindLevel, SecondWindRecastMs, group: 50),
             Ability(LegSweep, LegSweepLevel, LegSweepRecastMs, MeleeRange, group: 44),
-            Ability(Bloodbath, BloodbathLevel, BloodbathRecastMs, group: 47),
+            Ability(Bloodbath, BloodbathLevel, BloodbathRecastMs, group: 47) with
+            {
+                AppliedStatuses = [SelfStatus(BloodbathStatus, BloodbathDurationMs)]
+            },
             Ability(Feint, FeintLevel, FeintRecastMs, FeintRange, group: 48) with
             {
                 AppliedStatuses = [new(FeintStatus, level >= EnhancedFeintLevel ? EnhancedFeintDurationMs : FeintDurationMs)]

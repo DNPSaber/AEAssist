@@ -76,10 +76,18 @@ public static class GunbreakerActionTable
                 AoeRadiusYalms = CircleRadius,
                 ComboDurationMs = 1
             },
-            Weapon(BurstStrike, BurstStrikeLevel, burstStrike),
+            Weapon(BurstStrike, BurstStrikeLevel, burstStrike) with
+            {
+                AppliedStatuses = level >= EnhancedContinuationLevel
+                    ? [SelfStatus(ReadyToBlastStatus, ContinuationReadyDurationMs)]
+                    : null
+            },
             Weapon(FatedCircle, FatedCircleLevel, 300) with
             {
-                AoeRadiusYalms = CircleRadius
+                AoeRadiusYalms = CircleRadius,
+                AppliedStatuses = level >= FatedBrandLevel
+                    ? [SelfStatus(ReadyToRazeStatus, ContinuationReadyDurationMs)]
+                    : null
             },
             Weapon(SonicBreak, SonicBreakLevel, 340) with
             {
@@ -100,10 +108,23 @@ public static class GunbreakerActionTable
                 RecastMs = 30_000,
                 Charges = 2,
                 RecastGroup = GnashingFangRecastGroup,
-                UsesAdditionalGlobalCooldown = true
+                UsesAdditionalGlobalCooldown = true,
+                AppliedStatuses = level >= ContinuationLevel
+                    ? [SelfStatus(ReadyToRipStatus, ContinuationReadyDurationMs)]
+                    : null
             },
-            Weapon(SavageClaw, GnashingFangLevel, savageClaw),
-            Weapon(WickedTalon, GnashingFangLevel, wickedTalon),
+            Weapon(SavageClaw, GnashingFangLevel, savageClaw) with
+            {
+                AppliedStatuses = level >= ContinuationLevel
+                    ? [SelfStatus(ReadyToTearStatus, ContinuationReadyDurationMs)]
+                    : null
+            },
+            Weapon(WickedTalon, GnashingFangLevel, wickedTalon) with
+            {
+                AppliedStatuses = level >= ContinuationLevel
+                    ? [SelfStatus(ReadyToGougeStatus, ContinuationReadyDurationMs)]
+                    : null
+            },
             Weapon(ReignOfBeasts, ReignOfBeastsLevel, 800) with
             {
                 AoeRadiusYalms = CircleRadius,
@@ -137,6 +158,7 @@ public static class GunbreakerActionTable
             {
                 Potency = 150,
                 AoeRadiusYalms = CircleRadius,
+                AoeAppliesTargetStatuses = true,
                 AppliedStatuses = [new(BowShockDotStatus, BowShockDotDurationMs, Potency: 60)]
             },
             Ability(DangerZone, DangerZoneLevel, 30, MeleeRange,

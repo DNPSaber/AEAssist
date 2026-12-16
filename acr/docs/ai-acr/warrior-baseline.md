@@ -9,17 +9,17 @@
 - **团辅与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
   - 优先读取 `RaidBuffQuery.ActiveRemainingMs`，其次对齐 `ICombatTimeline` 爆发窗（开窗前 5s 短暂停留），无时间轴时在自身双数分钟解放窗口（`9s–25s`）倾泻。
   - 猛攻平时提前 2 GCD（`NearChargeCap(..., 2 * gcdMs)`）泄 1 层防溢出，团辅期全数倾泻；战嚎在团辅期与防溢出时释放。
-  - 终战前（`<= 3 * gcdMs`）倾泻猛攻、战嚎、混沌与兽魂并跳过暴风碎续期；停手前（`<= 2 * gcdMs`）抢救临期预备（崩裂/尽毁/怒震/混沌）与将溢出的猛攻。
+  - 终战前（`<= 3 * gcdMs`）倾泻猛攻、战嚎、混沌与兽魂并跳过暴风碎续期；停手前（`<= 2 * gcdMs`，无时间轴时回落 `WorldHints.NextDowntimeInMs`）抢救临期预备（崩裂/尽毁/怒震/混沌）与将溢出的猛攻。
   - 猛攻与蛮荒崩裂仅近战自动使用，远程以飞斧过渡。
 
 ## 架构、防御与设置
 
 - **规则链与调试面板**：`WarriorPackageEntry` 维护 `MotionStateTracker` 与 `AcrDebugMonitor<WarriorDebugMetrics>`；`WarriorPolicy` 构建 `WarriorGcdContext` / `WarriorOgcdContext` 并经 `PriorityChain` 调度 `WarriorGcdRules` / `WarriorOgcdRules`，配备独立调试面板 `WarriorDebugPanel`（`war.debug`）。
 - **拉怪与小怪减伤（`TankDungeonEnmity` + `TankMitigationPlanner`）**：`auto-pull` 由 `TankDungeonEnmity` 驱动，在迷宫非 Boss/训练假人/禁打阶段用超压斧/秘银暴风拉近怪、飞斧拉远怪、挑衅补漏怪（倒计时暂停）。开启「自动减伤」后，4 人本非 Boss 战停稳（连续静止 `>= 1000ms`）且 5 码内 ≥ 4 只血量 ≥ 40% 小怪时，按「复仇/戮罪 → 铁壁 → 亲疏自行 → 战栗 → 雪仇」互斥轮转（含无敌与 1500ms 延迟锁）；附近小怪不足时半血仍保留铁壁；进 Boss 战退回 Boss 逻辑。
-- **打断、残血留爆发与防误突进**：默认开启 `auto-interrupt`（`InterruptQuery`）在 oGCD 窗口自动「插言」并暴露 `util.interrupt`；默认开启 `dungeon-save-burst`（`DungeonTrashQuery.IsDyingPack()`）在 4 人本残血收尾保留「原初的解放 / 狂暴」及非临期溢出「战嚎」「猛攻」（Boss、训练假人与高难正常放行）；私有开关 `hold-onslaught-moving`（默认开启）在移动时暂缓自动「猛攻」与非临期「蛮荒崩裂」。
+- **打断、残血留爆发与防误突进**：默认开启 `auto-interrupt`（`InterruptQuery`）在 oGCD 窗口自动「插言」并暴露 `util.interrupt`；默认开启 `dungeon-save-burst`（`DungeonTrashQuery.IsDyingPack()`）在 4 人本残血收尾保留「原初的解放 / 狂暴」及非临期溢出「战嚎」「猛攻」（Boss、训练假人与高难正常放行）；私有开关 `hold-onslaught-moving`（默认开启）在移动时暂缓自动「猛攻」与非临期「蛮荒崩裂」，并接入宿主 `frame.WorldHints` 位移安全门控（`IsDashSafe != false` 且 `ImminentSpecialMode != WorldSpecialMode.NoMovement`）。
 - **自动减伤与守护**：**自动盾姿（守护）由宿主统一管理**。开启「自动减伤」后，`WarriorDefense` 接入 `TankMitigationQuery` / `TankMitigationPlanner`：常规自保覆盖死斗/泰然/血气·直觉/战栗/铁壁/复仇·戮罪，且对「亲疏自行」（`ArmsLengthStatus` 及 1500ms 内施放）保持互斥；死刑分层提前开长减（`IsPreparation`），`<= 2.4s` 补血气/直觉，危急兜底死斗；常规兜底在 Boss 死刑读条期暂留血气与长减（HP ≤ 40% 仍救急）。AoE 优先雪仇再叠摆脱，存在生效自身减伤或 Boss 定向死刑即将来袭时跳过摆脱防误解除。≥ 76 级在队友死刑点名或自身安全后对 ≤ 50% 队友自动「原初的勇猛」。
 - **标准命令（附 `CommandSpec`）**：`ShirkOtherTank`、`mit.party.reprisal`、`mit.party.shake_it_off`、`mit.self.rampart`、`mit.self.vengeance`、`mit.self.bloodwhetting`、`mit.self.thrill`、`mit.self.holmgang`、`mit.ally.nascent_flash`、`util.anti_kb`、`util.interrupt`。
-- **面板控件与预设（`WarriorSettings`）**：公开开关 `auto-pull`（关）、`countdown-pull`（关，倒计时 ≤ 500ms 对 Boss/训练假人飞斧）、`potion`（关）、`auto-interrupt`（开）、`dungeon-save-burst`（开）；私有开关 `hold-onslaught-moving`（开）；双预设 `preset.high_end`（`auto-pull=false, dungeon-save-burst=false, auto-interrupt=true, hold-onslaught-moving=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）；热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`）。
+- **面板控件与预设（`WarriorSettings`）**：公开开关 `auto-pull`（关）、`countdown-pull`（关，倒计时 ≤ 500ms 对 Boss/训练假人飞斧）、`potion`（关，经 `BurstPotionGuard` 统一门控 `>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交及 `> 15s` 终战/停手保护）、`auto-interrupt`（开）、`dungeon-save-burst`（开）；私有开关 `hold-onslaught-moving`（开）；双预设 `preset.high_end`（`auto-pull=false, dungeon-save-burst=false, auto-interrupt=true, hold-onslaught-moving=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）；热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`）。
 
 ## 多轴基准快照（`eval-acr --job war --seeds 1,2,3`）
 

@@ -395,7 +395,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
                     _dispellableByStatus[status.StatusId] = canDispel;
                 }
                 destination[count] = new StatusSnapshot(actorId, status.StatusId,
-                    sourceId == 0 ? null : sourceId, Math.Max(0, (long)(Math.Abs(status.RemainingTime) * 1000)),
+                    sanitizedSource == 0 ? null : sanitizedSource, Math.Max(0, (long)(Math.Abs(status.RemainingTime) * 1000)),
                     stacks)
                 {
                     CanDispel = canDispel

@@ -18,7 +18,8 @@
 - **星灵移位待生效护栏与 UI1/UI2 退出**：`BlackMagePolicy.IsTransposeEffectPending` 追踪从灵极冰提交 `Transpose` 后的生效宽限窗（800ms）与 `IceMpPending` 回蓝状态，使 `SingleIce`、`Aoe` 与瞬发规则链在属性切换尚未落定前暂缓常规 GCD 与 `Triplecast`/`Swiftcast` 消耗，而 `Forecast` 仍可前瞻切火后的 `核爆`/`爆炎`。处于灵极冰 I/II（`UmbralIceStacks < 3`）时，`SingleIce` / `Aoe` 优先以 `冰封`（群体为 `高冰冻`/`冰冻`）与 `冰澈`/`玄冰` 补齐 3 层灵极冰、灵极心与魔力后再转火；退出冰阶段时，AoE 与 2 目标顺劈通过 `ShouldAoETranspose` 直接切入星极火 I 打 `核爆` + `耀星`，单体在持有 `火苗` 且完成冰悖论与灵极心后通过 `TransposeFirestarter` 切火打瞬发 `爆炎`。
 - **无属性移动起手、战复恢复与异常保护**：处于无属性状态（如移动起手或战复后恢复）时，`Unattributed` 在可站定读条且魔力 `>= 4000` 时以 `爆炎` 切入星极火 III（低蓝转 `冰封`，低等级与 AoE 按解锁降级）；若处于移动或读条受限且尚无瞬发，`unattributedAwaitingInstant` 先由 `TriplecastRule` / `SwiftcastRule` 开启瞬发以直接切入火/冰，仅在均冷却时才落入 `崩溃` 兜底。`BlackMagePolicy` 复用 `MotionStateTracker` 追踪连续静止停稳（四人本小怪 `黑魔纹` 需停稳 `>= 1500ms`）与战斗内失目标防抖（`>= 1500ms` 后才经 `TransposeTargetLost` 转冰）；设置读取与可达性校验统一使用 `SettingQuery.ReadBoolOrDefault`、`DungeonTrashQuery.IsDungeonTrash` 与 `TargetQuery.CanReach`；低蓝星极火（`< 800 MP` 且魔泉冷却）保护 `火苗` 不被低蓝消耗并回转 `冰封` 恢复魔力。
 - **Idle oGCD 魔泉接管**：当星极火耗尽魔力（`< 800`）且 `魔泉` 就绪时，经 `ResolverLane.Always`（`AllowIdleOgcd`）与 `IsHoldingForOgcdTransition` 守卫确保不误切 `冰封` 丢失星极火。
-- **双模式预设（`BlackMageSettings`）**：通过 `AddMutation` + `AddPreset` 提供 `preset.high_end`（开启 `countdown-pull` 与 `auto-umbral-soul`，关闭 `dungeon-save-burst`）与 `preset.dungeon`（开启 `countdown-pull`、`auto-umbral-soul` 与 `dungeon-save-burst`）。
+- **双模式预设与可选爆发药（`BlackMageSettings`）**：通过 `AddMutation` + `AddPreset` 提供 `preset.high_end`（开启 `countdown-pull` 与 `auto-umbral-soul`，关闭 `dungeon-save-burst`）与 `preset.dungeon`（开启 `countdown-pull`、`auto-umbral-soul` 与 `dungeon-save-burst`，显式关闭 `potion`）；另提供默认关闭的可选开关 `potion`（`"potion"`），开启后在双数分钟黑魔纹/魔泉/团辅窗口（`PartyBurstWindow.Phase <= 22_000`）经 `BurstPotionGuard.CanUse` 安全织入智力爆发药。
+- **7.58 模拟事实校准（`7c62a676`）**：脱战/战内星极火与灵极冰均遵守 `AllowPassiveMpRegen == false`，黑魔纹同步施加 `LeyLinesStatus (737)` 与 `CircleOfPowerStatus (738)`，`UmbralSoul` 接入咏唱速度缩放。
 
 ## 基准观测快照（`BlackMageStrategyBenchmarkTests`，Seed 1）
 
@@ -29,6 +30,8 @@
 | m1s | timeline | `374.58` | `21.70%` | `15` | `0` | `0` |
 | m2s | timeline | `344.92` | `15.40%` | `15` | `1000` | `0` |
 | m3s | timeline | `371.51` | `20.63%` | `18` | `0` | `0` |
+
+> `eval-acr --job blm --seeds 1,2,3` 6 场景均值：`rPPS=406.54`，`contrib=177430.8`，`supp=19.16%`，`failed=0`。
 
 ## 验证
 

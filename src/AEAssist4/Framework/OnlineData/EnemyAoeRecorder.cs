@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Async;
@@ -9,7 +11,6 @@ using AEAssist4.Framework.Services;
 using Dalamud.Plugin;
 using Microsoft.Extensions.DependencyInjection;
 
-using System.Diagnostics.CodeAnalysis;
 namespace AEAssist4.Framework.OnlineData;
 
 // 关联实际敌方读条与动作结算，收集全队受伤而在线名单尚未收录的动作 ID。
@@ -23,6 +24,7 @@ public sealed class EnemyAoeRecorder : IDisposable
     private readonly IMemApiEnemyActionEffects _effects;
     private readonly Configuration _configuration;
     private readonly Func<IReadOnlySet<uint>?> _onlineActions;
+    private readonly Func<IReadOnlySet<uint>?>? _tankBusterActions;
     private readonly AtomicJsonStore<ImmutableSortedSet<uint>> _store;
     private readonly Dictionary<(ulong Caster, uint Action), long> _casts = [];
     private ImmutableSortedSet<uint>? _recorded;
@@ -36,14 +38,16 @@ public sealed class EnemyAoeRecorder : IDisposable
     public EnemyAoeRecorder(IMemApiEnemyActionEffects effects, Configuration configuration, OnlineDataCenter data,
         IDalamudPluginInterface pluginInterface)
         : this(effects, configuration, () => data.AoeActions,
-            Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", "RecordedAoeActions.json")) { }
+            Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", "RecordedAoeActions.json"),
+            () => data.TankDeathSentence) { }
 
     internal EnemyAoeRecorder(IMemApiEnemyActionEffects effects, Configuration configuration,
-        Func<IReadOnlySet<uint>?> onlineActions, string cachePath)
+        Func<IReadOnlySet<uint>?> onlineActions, string cachePath, Func<IReadOnlySet<uint>?>? tankBusterActions = null)
     {
         _effects = effects;
         _configuration = configuration;
         _onlineActions = onlineActions;
+        _tankBusterActions = tankBusterActions;
         _store = new(cachePath, 1, ImmutableSortedSet<uint>.Empty);
     }
 
@@ -106,10 +110,13 @@ public sealed class EnemyAoeRecorder : IDisposable
         }
 
         var online = _onlineActions();
+        var tankBusters = _tankBusterActions?.Invoke();
         var now = frame.Header.SampledAtMs;
         var next = recorded;
         for (var i = 0; i < MaxEffectsPerFrame && _effects.TryRead(out var effect); i++)
-            if (!next.Contains(effect.ActionId) && !(online?.Contains(effect.ActionId) ?? false)
+            if (!next.Contains(effect.ActionId)
+                && !(online?.Contains(effect.ActionId) ?? false)
+                && !(tankBusters?.Contains(effect.ActionId) ?? false)
                 && _casts.TryGetValue((effect.SourceObjectId, effect.ActionId), out var seenAt)
                 && seenAt <= effect.ReceivedAtMs && effect.ReceivedAtMs - seenAt <= CastEvidenceMs
                 && CoversWholeParty(frame.Party.Span, effect.DamagedTargets.Span))
@@ -120,9 +127,18 @@ public sealed class EnemyAoeRecorder : IDisposable
             if (now - seenAt > CastEvidenceMs)
                 _casts.Remove(key);
         foreach (ref readonly var actor in frame.Entities.Span)
-            if (actor is { IsHostile: true, IsCasting: true, CastActionId: > 0 and { } actionId }
-                && !(online?.Contains(actionId) ?? false) && !next.Contains(actionId))
-                _casts[(actor.ObjectId, actionId)] = now;
+        {
+            if (actor is not { IsHostile: true, IsCasting: true, CastActionId: > 0 and { } actionId }
+                || (online?.Contains(actionId) ?? false)
+                || (tankBusters?.Contains(actionId) ?? false)
+                || next.Contains(actionId))
+                continue;
+            if (actor.CastTargetObjectId is > 0 and var castTarget
+                && castTarget != actor.ObjectId
+                && IncomingDamageMitigation.IsPartyTank(frame, castTarget))
+                continue;
+            _casts[(actor.ObjectId, actionId)] = now;
+        }
 
         _effects.CaptureActive = _casts.Count != 0;
         if (!ReferenceEquals(recorded, next))

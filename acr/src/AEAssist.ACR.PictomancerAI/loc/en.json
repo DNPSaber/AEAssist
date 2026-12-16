@@ -1,6 +1,7 @@
 {
   "ai.pct.section.opener": "Pull & Opener",
   "ai.pct.section.dungeon": "Dungeon & Duty",
+  "ai.pct.section.combat": "Combat & Burst",
   "ai.pct.overlay.controls_title": "AI Controls",
   "ai.pct.overlay.hotkeys_title": "Defensive Hotkeys",
   "ai.pct.countdown_pull": "Precast Rainbow Drip on countdown",
@@ -12,6 +13,9 @@
   "ai.pct.dungeon_save_burst": "Save burst on dungeon trash",
   "ai.pct.dungeon_save_burst_hint": "Hold Starry Muse, Moogle/Madeen, Muses, and in-combat motif casts when a dungeon trash pack is nearly dead, and keep one Creature Muse charge for the boss.",
   "ai.pct.short.dungeon_save_burst": "Save Burst",
+  "ai.pct.potion": "Use Intelligence Potion in even-minute burst",
+  "ai.pct.short.potion": "Potion",
+  "ai.pct.potion_hint": "Automatically consume the configured Intelligence Potion during Starry Muse 2-minute burst windows (gated by framework burst toggle).",
   "ai.pct.hotkey.addle": "Addle",
   "ai.pct.hotkey.tempera_grassa": "Tempera Grassa",
   "ai.pct.hotkey.tempera_coat": "Tempera Coat",

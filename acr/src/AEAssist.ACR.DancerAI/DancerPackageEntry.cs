@@ -53,8 +53,8 @@ public sealed class DancerPackageEntry : IRoutinePackage, ICombatRoutinePackageH
             })
             .Resolver(ResolverLane.Pull, "dancer-pull", (frame, context) =>
             {
-                var result = policy.Pull(frame, context);
-                debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, "dnc-pull", in result);
+                var result = policy.Pull(frame, context, out var ruleId);
+                debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, ruleId ?? "dnc-pull", in result);
                 return result;
             })
             .Resolver(ResolverLane.Always, "dancer-idle-ogcd", (frame, context) =>

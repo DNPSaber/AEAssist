@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using Xunit;
 using AEAssist4.Framework.Windows;
 using AEAssist4.Framework.Services;
@@ -533,6 +534,119 @@ public sealed class OverlayLayoutReconcileTests
         Assert.NotNull(upgraded);
         Assert.True(upgraded.CapsuleCompact);
         Assert.False(upgraded.PaneTitles);
+    }
+
+    // 宿主默认样式：全新 ACR 的布局取宿主设置里的大小/主色/不透明度，已有存档的用户选择不受影响。
+    [Fact]
+    public void AFreshLayoutTakesHostDefaultsWhileStoredChoicesAreLeftAlone()
+    {
+        var defaults = new OverlayStyleDefaults
+        {
+            AccentColor = [0.1, 0.2, 0.3],
+            IconSize = 52f,
+            PillHeight = 36f,
+            ItemSpacing = 9f,
+            PaneAlpha = 0.55,
+            HideTitleWhenLocked = false,
+            PaneTitles = false,
+            Clickthrough = true,
+        }.Normalize();
+        OverlayPane[] declared = [Pane("p1", items: ["a"])];
+
+        var fresh = OverlayLayoutReconcile.Apply(null, declared, Owner, [], defaults);
+        Assert.Equal([0.1, 0.2, 0.3], fresh.AccentColor);
+        Assert.Equal(52f, fresh.IconSize);
+        Assert.Equal(36f, fresh.PillHeight);
+        Assert.Equal(9f, fresh.ItemSpacing);
+        Assert.Equal(0.55, Assert.Single(fresh.Panes).Alpha, 3);
+        Assert.False(fresh.HideTitleWhenLocked);
+        Assert.False(fresh.PaneTitles);
+        Assert.True(fresh.Clickthrough);
+
+        // 已经存过的 ACR：用户的主色、尺寸与行为开关是自己的，宿主默认改了也不跟着变。
+        var stored = Layout(Pane("p1", order: ["a"])) with
+        {
+            IconSize = 30f, AccentColor = [0.9, 0.8, 0.7],
+            HideTitleWhenLocked = true, PaneTitles = true, Clickthrough = false,
+        };
+        var kept = OverlayLayoutReconcile.Apply(stored, declared, Owner, [], defaults);
+        Assert.Equal([0.9, 0.8, 0.7], kept.AccentColor);
+        Assert.Equal(30f, kept.IconSize);
+        Assert.True(kept.HideTitleWhenLocked);
+        Assert.True(kept.PaneTitles);
+        Assert.False(kept.Clickthrough);
+    }
+
+    // 「恢复默认样式」按宿主设置里的值回填，但仍不碰位置、显隐、总览窗与独立面板弹出态。
+    [Fact]
+    public void ResetStyleRefillsFromHostDefaultsWithoutTouchingLayoutState()
+    {
+        var defaults = new OverlayStyleDefaults
+        {
+            AccentColor = [0.4, 0.5, 0.6],
+            IconSize = 60f,
+            PillHeight = 40f,
+            ItemSpacing = 12f,
+            PaneAlpha = 0.4,
+            HideTitleWhenLocked = false,
+            PaneTitles = false,
+            Clickthrough = true,
+        }.Normalize();
+        var popped = OverlayLayoutEdit.ToggleStandalonePanelPopout(
+            Layout(Pane("p1", order: ["a"])) with { HubOpen = true, CapsuleX = 120f }, "debug");
+
+        var reset = OverlayLayoutEdit.ResetStyle(popped, defaults);
+        Assert.Equal([0.4, 0.5, 0.6], reset.AccentColor);
+        Assert.Equal(60f, reset.IconSize);
+        Assert.Equal(40f, reset.PillHeight);
+        Assert.Equal(12f, reset.ItemSpacing);
+        Assert.Equal(0.4, reset.Panes[0].Alpha, 3);
+        Assert.False(reset.HideTitleWhenLocked);
+        Assert.False(reset.PaneTitles);
+        Assert.True(reset.Clickthrough);
+        Assert.True(reset.HubOpen);
+        Assert.Equal(120f, reset.CapsuleX);
+        Assert.True(reset.StandalonePanels[0].PoppedOut);
+    }
+
+    // 配置里的坏值（非有限数、越界）在读入时收敛，绘制与比较永远拿到合法区间；三个行为开关原样保留。
+    [Fact]
+    public void HostDefaultsNormalizeBadValuesAndKeepBehaviorFlags()
+    {
+        var defaults = new OverlayStyleDefaults
+        {
+            AccentColor = [2d, -1d, 0.5],
+            IconSize = float.NaN,
+            PillHeight = 999f,
+            ItemSpacing = -3f,
+            PaneAlpha = 4d,
+            HideTitleWhenLocked = false,
+            PaneTitles = false,
+            Clickthrough = true,
+        }.Normalize();
+
+        Assert.Equal(OverlayLayoutLimits.DefaultAccentColor(), defaults.AccentColor);
+        Assert.Equal(OverlayLayoutLimits.DefaultIconSize, defaults.IconSize);
+        Assert.Equal(OverlayLayoutLimits.MaxPillHeight, defaults.PillHeight);
+        Assert.Equal(OverlayLayoutLimits.MinItemSpacing, defaults.ItemSpacing);
+        Assert.Equal(OverlayLayoutLimits.MaxAlpha, defaults.PaneAlpha);
+        Assert.False(defaults.HideTitleWhenLocked);
+        Assert.False(defaults.PaneTitles);
+        Assert.True(defaults.Clickthrough);
+    }
+
+    // 没配过宿主默认时（null）走内置常量，老调用方与测试不用改签名。
+    [Fact]
+    public void NoHostDefaultsFallsBackToBuiltInConstants()
+    {
+        OverlayPane[] declared = [Pane("p1", items: ["a"])];
+        var fresh = OverlayLayoutReconcile.Apply(null, declared, Owner, [], null);
+        Assert.Equal(OverlayLayoutLimits.DefaultAccentColor(), fresh.AccentColor);
+        Assert.Equal(OverlayLayoutLimits.DefaultIconSize, fresh.IconSize);
+        Assert.Equal(OverlayLayoutLimits.DefaultPaneAlpha, Assert.Single(fresh.Panes).Alpha, 3);
+
+        var reset = OverlayLayoutEdit.ResetStyle(fresh);
+        Assert.Equal(OverlayLayoutLimits.DefaultAccentColor(), reset.AccentColor);
     }
 
     private static readonly SettingsOwner Owner = new(new RotationIdentity(new PackageId("package"), new RotationId("rotation")));

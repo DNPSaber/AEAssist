@@ -3,37 +3,29 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist.ACR.SageAI;
 
-/// <summary>贤者 oGCD 顶层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>贤者 oGCD 顶层分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class SageOgcdRules
 {
-    public static readonly PriorityRule<SageContext>[] Rules =
+    public static readonly PriorityPhase<SageContext>[] Phases =
     [
-        new("sge.ogcd.heal", HealOgcd),
-        new("sge.ogcd.damage", DamageOgcd),
+        PriorityPhase<SageContext>.Rule("sge.ogcd.heal", HealOgcd),
+        PriorityPhase<SageContext>.SubChain(null, DamageOgcd, "sge.ogcd.damage"),
     ];
 
     public static ResolverResult Evaluate(in SageContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate<SageContext>(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<SageContext>(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult HealOgcd(in SageContext ctx) =>
         SageHealing.Ogcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.AutoKardia, urgentOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst)
         ?? ResolverResult.NoDecision;
 
-    private static ResolverResult DamageOgcd(in SageContext ctx)
-    {
-        var result = SageDamage.Ogcd(
+    private static ResolverResult DamageOgcd(in SageContext ctx, out string? subRuleId) =>
+        SageDamage.Ogcd(
             ctx.Frame,
             ctx.Level,
             ctx.Timeline,
             ctx.TimelineNowMs,
             ctx.DungeonSaveBurst,
-            out var subRuleId);
-        if (result.Outcome != ResolverOutcome.NoDecision)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return result;
-        }
-
-        return ResolverResult.NoDecision;
-    }
+            ctx.Potion,
+            out subRuleId);
 }

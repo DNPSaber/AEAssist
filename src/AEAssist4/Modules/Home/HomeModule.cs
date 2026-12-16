@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -9,7 +10,9 @@ using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
+using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 
 namespace AEAssist4.Home;
 
@@ -17,6 +20,10 @@ namespace AEAssist4.Home;
 [Module]
 public class HomeModule : IModule
 {
+    internal const string DiscordInviteUrl = AboutPage.DiscordInviteUrl; // https://discord.gg/9zKsK9b6ba
+    internal const string GitHubRepoUrl = AboutPage.GitHubRepoUrl; // https://github.com/AEAssistDev/AEAssist
+    internal const string AfdianSponsorUrl = "https://ifdian.net/a/aeassist";
+
     private readonly ICombatRoutineService _combatRoutine;
     private readonly RotationManager _rotationManager;
     private readonly IMemApiClient _client;
@@ -27,6 +34,9 @@ public class HomeModule : IModule
 
     private uint _cachedPotionId;
     private string? _cachedPotionName;
+
+    /// <summary>外部链接打开委托；测试环境可替换以避免真实拉起浏览器。</summary>
+    internal Action<string> OpenUrl { get; set; } = AboutPage.OpenExternalUrl;
 
     public ModuleInfo Info { get; } = new("home", "module.home", ModuleOrder.Home, "");
 
@@ -165,10 +175,85 @@ public class HomeModule : IModule
                 if (ScaledButton.Draw($"{settingsLabel}##home-open-settings"))
                     mainWindow.ToggleSettings();
 
-                if (ScaledButton.Draw($"{App.Loc("home.action_query_waymark_peers")}##home-query-waymark-peers")) // 查询同队AE用户
+                var peerLabel = App.Loc("home.action_query_waymark_peers"); // 查询同队AE用户
+                var peerBtnWidth = ImGui.CalcTextSize(peerLabel).X + ImGui.GetStyle().FramePadding.X * 2f;
+                if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + peerBtnWidth <= ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X)
+                    ImGui.SameLine();
+
+                if (ScaledButton.Draw($"{peerLabel}##home-query-waymark-peers"))
                     App.Resolve<WaymarkPeerDiscoveryService>().StartQuery();
+
+                UiLayout.Divider();
+                DrawQuickLinksRow();
             },
         }.Draw();
+    }
+
+    private void DrawQuickLinksRow()
+    {
+        var gap = UiColors.SpaceMd * ImGuiHelpers.GlobalScale;
+        var availW = MathF.Max(1f, ImGui.GetContentRegionAvail().X);
+        var usedW = 0f;
+
+        DrawQuickLinkButton(
+            "##home-link-discord",
+            App.Loc("home.link_discord"), // Discord 服务器
+            IslandGlyph.Discord,
+            DiscordInviteUrl,
+            UiColors.BrandDiscord,
+            availW,
+            gap,
+            ref usedW);
+        DrawQuickLinkButton(
+            "##home-link-github",
+            App.Loc("home.link_github"), // GitHub 仓库
+            IslandGlyph.GitHub,
+            GitHubRepoUrl,
+            null,
+            availW,
+            gap,
+            ref usedW);
+        DrawQuickLinkButton(
+            "##home-link-afdian",
+            App.Loc("home.link_afdian"), // 爱发电赞助
+            IslandGlyph.Sponsor,
+            AfdianSponsorUrl,
+            UiColors.BrandAfdian,
+            availW,
+            gap,
+            ref usedW);
+    }
+
+    private void DrawQuickLinkButton(
+        string id,
+        string label,
+        IslandGlyph glyph,
+        string url,
+        Vector4? tintColor,
+        float availW,
+        float gap,
+        ref float usedW)
+    {
+        var btnWidth = IslandButton.MeasureLink(label).X;
+        if (usedW > 0f)
+        {
+            if (usedW + gap + btnWidth <= availW)
+            {
+                ImGui.SameLine(0f, gap);
+                usedW += gap;
+            }
+            else
+            {
+                usedW = 0f;
+            }
+        }
+
+        if (IslandButton.Link(id, label, glyph, tintColor))
+            OpenUrl(url);
+        if (ImGui.IsItemHovered())
+            UiTooltip.ForLast(url);
+
+        usedW += btnWidth;
     }
 
     private void DrawSystemHealthCard()

@@ -10,10 +10,7 @@ internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
 {
     public bool? EvaluateCondition(uint actionId, ISimulatedWorldView world)
     {
-        if (actionId == MountainBuster.CanonicalId
-            || actionId == ColdWind.CanonicalId
-            || actionId == SpinningAxe.CanonicalId
-            || actionId == GaleAxe.CanonicalId)
+        if (IsInstinctualAxe(actionId, out _))
         {
             return Read(world, TpGaugeSlot) >= TpCost;
         }
@@ -109,6 +106,11 @@ internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
             var horn = actionId == Battlehorn1.CanonicalId ? 1 : actionId == Battlehorn2.CanonicalId ? 2 : 3;
             mutator.TryWriteCustomGaugeField(ActiveBattlehornSlot, horn);
             mutator.ApplyPlayerStatus(KinshipStatus, KinshipDurationMs);
+            if (horn is 2 or 3)
+            {
+                mutator.AdvanceActionRecastMs(Release.CanonicalId, ReleaseRecastMs);
+                mutator.AdvanceActionRecastMs(Borrow.CanonicalId, BorrowRecastMs);
+            }
             return;
         }
 
@@ -138,6 +140,10 @@ internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
                 mutator.ApplyPlayerStatus(BeastSkinStatus, BeastSkinDurationMs);
             else if (world.HasPlayerStatus(InstinctBugStatus))
                 mutator.ApplyPlayerStatus(BugSkinStatus, BeastSkinDurationMs);
+            else if (world.HasPlayerStatus(InstinctPlantStatus))
+                mutator.ApplyPlayerStatus(PlantSeedStatus, BeastSkinDurationMs);
+            else if (world.HasPlayerStatus(InstinctScaleStatus))
+                mutator.ApplyPlayerStatus(ScaleSkinStatus, BeastSkinDurationMs);
             return;
         }
 
@@ -181,8 +187,8 @@ internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
             return false;
 
         isTier2 = next is BeastmasterAffinity.Rampant or BeastmasterAffinity.Eldritch
-            ? world.HasPlayerStatus(CollaborationRuinStatus) || world.HasPlayerStatus(CollaborationLifeStatus)
-            : world.HasPlayerStatus(CollaborationLifeStatus) || world.HasPlayerStatus(CollaborationRuinStatus);
+            ? world.HasPlayerStatus(CollaborationRuinStatus)
+            : world.HasPlayerStatus(CollaborationLifeStatus);
         return true;
     }
 
@@ -254,22 +260,22 @@ internal sealed class BeastmasterSimulationHooks : IJobSimulationHooks
 
     private static bool IsInstinctualAxe(uint actionId, out BeastmasterAffinity affinity)
     {
-        if (actionId == MountainBuster.CanonicalId)
+        if (actionId == MountainBuster.CanonicalId || actionId == MountainBuster.AoeReplacementId)
         {
             affinity = BeastmasterAffinity.Rampant;
             return true;
         }
-        if (actionId == ColdWind.CanonicalId)
+        if (actionId == ColdWind.CanonicalId || actionId == ColdWind.AoeReplacementId)
         {
             affinity = BeastmasterAffinity.Durant;
             return true;
         }
-        if (actionId == SpinningAxe.CanonicalId)
+        if (actionId == SpinningAxe.CanonicalId || actionId == SpinningAxe.AoeReplacementId)
         {
             affinity = BeastmasterAffinity.Eldritch;
             return true;
         }
-        if (actionId == GaleAxe.CanonicalId)
+        if (actionId == GaleAxe.CanonicalId || actionId == GaleAxe.AoeReplacementId)
         {
             affinity = BeastmasterAffinity.Volant;
             return true;

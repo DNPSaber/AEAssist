@@ -9,7 +9,6 @@ namespace AEAssist.ACR.BlackMageAI;
 internal static class BlackMageOgcdRules
 {
     private const long TargetLostTransposeDebounceMs = 1_500;
-    private const long ThunderRefreshMs = 4_500;
     private const long OpeningWindowMs = 12_000;
 
     /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
@@ -19,6 +18,7 @@ internal static class BlackMageOgcdRules
         new("blm.ogcd.manafont", ManafontRule),
         new("blm.ogcd.transpose-aoe", TransposeAoe),
         new("blm.ogcd.ley-lines", LeyLinesRule),
+        new("blm.ogcd.potion", BurstPotion),
         new("blm.ogcd.amplifier", AmplifierRule),
         new("blm.ogcd.triplecast", TriplecastRule),
         new("blm.ogcd.swiftcast", SwiftcastRule),
@@ -44,7 +44,7 @@ internal static class BlackMageOgcdRules
         if (ctx.HasTarget)
             return ResolverResult.NoDecision;
 
-        var targetLostMs = ctx.Policy.TargetLostDurationMs(ctx.Frame);
+        var targetLostMs = ctx.TrackerSnapshot.TargetLostDurationMs;
         if (ctx.InCombat
             && targetLostMs >= TargetLostTransposeDebounceMs
             && ctx.Gauge.InAstralFire
@@ -65,22 +65,10 @@ internal static class BlackMageOgcdRules
             : ResolverResult.NoDecision;
 
     // 1.5. 群体/2 目标灵极冰 III 就绪时，用星灵移位切入星极火 I 直打核爆 + 耀星（优于火二/炎）。
-    private static ResolverResult TransposeAoe(in BlackMageContext ctx)
-    {
-        if (!ctx.HasTarget)
-            return ResolverResult.NoDecision;
-
-        if (((ctx.Aoe && ctx.Level >= FlareLevel) || (ctx.Cleave2 && !ctx.Aoe && ctx.Level >= FlareStarLevel))
-            && ctx.Gauge.InUmbralIce
-            && ctx.IceReadyToLeave
-            && ctx.Level >= TransposeLevel
-            && ctx.Ready(Transpose))
-        {
-            return SelfOgcd(Transpose, allowIdle: true);
-        }
-
-        return ResolverResult.NoDecision;
-    }
+    private static ResolverResult TransposeAoe(in BlackMageContext ctx) =>
+        ctx.ShouldAoETranspose
+            ? SelfOgcd(Transpose, allowIdle: true)
+            : ResolverResult.NoDecision;
 
     // 2. 黑魔纹：开场或团辅窗口/不溢出 2 层充能时释放，停手/终战前与 4 人本 Boss 极残血保留；副本小怪站定且健康波次才开启。
     private static ResolverResult LeyLinesRule(in BlackMageContext ctx)
@@ -109,7 +97,7 @@ internal static class BlackMageOgcdRules
             var chargeReady = (llAction?.MaximumCharges ?? 1) < 2
                 || (llAction?.CurrentCharges ?? 0) >= 2
                 || WillCap(ctx.Frame, LeyLines, 15_000);
-            llOpen = ctx.Policy.IsSettled(ctx.Frame, 1_500)
+            llOpen = ctx.TrackerSnapshot.IsSettled(ctx.Frame, 1_500)
                 && ctx.CircleHits >= 3
                 && ctx.PackAvgHpPercent >= 45
                 && chargeReady;
@@ -121,6 +109,27 @@ internal static class BlackMageOgcdRules
         }
 
         return llOpen ? SelfOgcd(LeyLines) : ResolverResult.NoDecision;
+    }
+
+    // 2.5. 爆发药（可选开关，双数分钟黑魔纹/魔泉/团辅窗口开启）。
+    private static ResolverResult BurstPotion(in BlackMageContext ctx)
+    {
+        if (ctx.HasTarget
+            && ctx.InCombat
+            && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BlackMageSettings.Potion, false)
+            && !ctx.IsUntimedDungeonBossFinish
+            && !ctx.TimelineBurstHold
+            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && (ctx.LeyLinesActive
+                || ctx.InHighBuff
+                || FrameQuery.RecentlyUsedAction(ctx.Frame, Manafont.Key, 15_000)
+                || (ctx.Level < LeyLinesLevel && ctx.Gauge.InAstralFire))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+        {
+            return IntentBuild.Potion(Potion.Key);
+        }
+
+        return ResolverResult.NoDecision;
     }
 
     // 3. 详述：非满层通晓且处于星极火/灵极冰时卡 CD 释放；濒死小怪波次避免溢层浪费。
@@ -147,8 +156,7 @@ internal static class BlackMageOgcdRules
         if (!ctx.HasTarget)
             return ResolverResult.NoDecision;
 
-        var tripleReady = IsTriplecastReady(in ctx);
-        if (!tripleReady)
+        if (!IsTriplecastReady(in ctx))
             return ResolverResult.NoDecision;
 
         var swiftReady = IsSwiftcastReady(in ctx);
@@ -266,31 +274,15 @@ internal static class BlackMageOgcdRules
     private static bool IsTriplecastReady(in BlackMageContext ctx) =>
         ctx.Level >= TriplecastLevel && !ctx.SwiftcastActive && !ctx.TriplecastActive && ctx.Ready(Triplecast);
 
-    private static bool HasReadyInstantForMovement(in BlackMageContext ctx)
-    {
-        var frame = ctx.Frame;
-        var level = ctx.Level;
-        var gauge = ctx.Gauge;
-        var mp = ctx.Mp;
-
-        return (ctx.Thunderhead && !ctx.DotBlacklisted && !ctx.SkipDotForDyingTrash && ctx.DotRemainingMs <= ThunderRefreshMs
-                && ctx.ThunderAction is { } moveThunder && ctx.ReadyOnTarget(moveThunder, forecast: true))
-            || (gauge.PolyglotStacks > 0 && ctx.PolyglotAction is { } movePoly
-                && FrameQuery.Action(frame, movePoly.Key)?.CastTimeMs is 0
-                && ctx.ReadyOnTarget(movePoly, forecast: true)
-                && !(ctx.Aoe && gauge.InAstralFire && mp >= FlareMinMp && !ctx.PackDying))
-            || (level >= ParadoxLevel && gauge.IsParadoxActive
-                && (!gauge.InAstralFire || mp >= ParadoxAfMpCost)
-                && ctx.ReadyOnTarget(Paradox, forecast: true))
-            || (!ctx.AoeOrCleave && level >= DespairLevel && FrameQuery.Action(frame, Despair.Key)?.CastTimeMs is 0
-                && gauge.InAstralFire && level >= FlareStarLevel && mp >= DespairMinMp
-                && mp < ctx.NextFireIVCost && gauge.AstralSoulStacks < AstralSoulCap
-                && ctx.ReadyOnTarget(Despair, forecast: true))
-            || (level >= FireIIILevel && gauge.InAstralFire && gauge.AstralFireStacks < ElementStackCap
-                && mp >= DespairMinMp && ctx.Firestarter && ctx.ReadyOnTarget(FireIII, forecast: true))
-            || ((ctx.IsDungeonTrash || ctx.PrecombatEngaging) && gauge.InUmbralIce && !ctx.IceReadyToLeave
-                && level >= UmbralSoulLevel && BlackMagePolicy.Ready(frame, UmbralSoul, forecast: true));
-    }
+    private static bool HasReadyInstantForMovement(in BlackMageContext ctx) =>
+        ctx.Policy.ForecastGcd(
+            ctx.Frame,
+            ctx.Target,
+            ctx.CircleHits,
+            GcdEvalMode.ForecastLosslessInstant,
+            ctx.ResolverContext,
+            ignoreWorldMaxCastTime: false,
+            out _).Outcome == ResolverOutcome.Execute;
 
     private static void EvaluateStationaryNextGcd(
         in BlackMageContext ctx,
@@ -302,32 +294,60 @@ internal static class BlackMageOgcdRules
         nextGcdBlockedByMaxCastTime = false;
         if (ctx.InCombat)
         {
-            var nextGcd = ctx.Policy.PickGcd(
-                ctx.Frame, ctx.Target, ctx.CircleHits, forecast: true, context: ctx.ResolverContext);
-            nextGcdNeedsCast = NextGcdNeedsCast(ctx.Frame, in nextGcd, ctx.Firestarter);
+            var nextGcd = ctx.Policy.ForecastGcd(
+                ctx.Frame,
+                ctx.Target,
+                ctx.CircleHits,
+                GcdEvalMode.ForecastConstrained,
+                ctx.ResolverContext,
+                ignoreWorldMaxCastTime: false,
+                out _);
+            nextGcdNeedsCast = NextGcdNeedsCast(ctx.Frame, in nextGcd, ctx.Firestarter, ctx.Thunderhead);
         }
 
         if (ctx.WorldMaxCastTimeMs is { } maxCastLimit && !hasReadyInstantForMovement)
         {
-            var unconstrainedNextGcd = ctx.Policy.PickGcd(
-                ctx.Frame, ctx.Target, ctx.CircleHits, forecast: true, context: ctx.ResolverContext,
-                ignoreWorldMaxCastTime: true);
-            nextGcdBlockedByMaxCastTime = NextGcdCastTimeMs(ctx.Frame, in unconstrainedNextGcd, ctx.Firestarter) > maxCastLimit;
+            var unconstrainedNextGcd = ctx.Policy.ForecastGcd(
+                ctx.Frame,
+                ctx.Target,
+                ctx.CircleHits,
+                GcdEvalMode.ForecastUnconstrained,
+                ctx.ResolverContext,
+                ignoreWorldMaxCastTime: true,
+                out _);
+            nextGcdBlockedByMaxCastTime = NextGcdCastTimeMs(
+                ctx.Frame, in unconstrainedNextGcd, ctx.Firestarter, ctx.Thunderhead) > maxCastLimit;
         }
     }
 
-    private static long NextGcdCastTimeMs(ICombatFrame frame, in ResolverResult nextGcd, bool firestarter)
+    private static long NextGcdCastTimeMs(
+        ICombatFrame frame,
+        in ResolverResult nextGcd,
+        bool firestarter,
+        bool thunderhead)
     {
         if (nextGcd.Outcome != ResolverOutcome.Execute)
             return 0;
         var key = nextGcd.Intent.ActionKey;
-        if (firestarter && key == FireIII.Key)
+        if ((firestarter && key == FireIII.Key) || (thunderhead && IsThunderKey(key)))
             return 0;
         return FrameQuery.Action(frame, key)?.CastTimeMs ?? 0;
     }
 
-    private static bool NextGcdNeedsCast(ICombatFrame frame, in ResolverResult nextGcd, bool firestarter) =>
-        NextGcdCastTimeMs(frame, in nextGcd, firestarter) > 0;
+    private static bool NextGcdNeedsCast(
+        ICombatFrame frame,
+        in ResolverResult nextGcd,
+        bool firestarter,
+        bool thunderhead) =>
+        NextGcdCastTimeMs(frame, in nextGcd, firestarter, thunderhead) > 0;
+
+    private static bool IsThunderKey(ActionCatalogKey key) =>
+        key == Thunder.Key
+        || key == ThunderII.Key
+        || key == ThunderIII.Key
+        || key == ThunderIV.Key
+        || key == HighThunder.Key
+        || key == HighThunderII.Key;
 
     private static bool WillCap(ICombatFrame frame, ActionCatalogEntry action, long withinMs) =>
         FrameQuery.Action(frame, action.Key) is { CurrentCharges: { } current, MaximumCharges: { } maximum, NextChargeRemainingMs: var nextMs }

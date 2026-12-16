@@ -5,64 +5,108 @@ using static AEAssist.ACR.MachinistAI.MachinistPolicy;
 
 namespace AEAssist.ACR.MachinistAI;
 
-/// <summary>机工士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>机工士 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class MachinistGcdRules
 {
-    /// <summary>自顶向下求值的静态 GCD 优先级规则表。</summary>
-    internal static readonly PriorityRule<MachinistGcdContext>[] Rules =
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateOverheat =
+        static (in MachinistContext ctx) => ctx.CanEvaluateAttackGcd && ctx.IsOverheated;
+
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateAttack =
+        static (in MachinistContext ctx) => ctx.CanEvaluateAttackGcd;
+
+    /// <summary>过热阶段烈焰弹与自动弩优先级规则表。</summary>
+    public static readonly PriorityRule<MachinistContext>[] OverheatBlazingRules =
     [
         new("mch.gcd.overheat", OverheatRule),
+    ];
+
+    /// <summary>机械师三大件与全金属爆发优先级规则表。</summary>
+    public static readonly PriorityRule<MachinistContext>[] MajorToolRules =
+    [
         new("mch.gcd.full-metal", FullMetalRule),
         new("mch.gcd.combo-save", ComboSaveRule),
         new("mch.gcd.full-metal-before-drill", FullMetalBeforeDrillRule),
         new("mch.gcd.tool", ToolRule),
+    ];
+
+    /// <summary>常规连击与扇形群攻优先级规则表。</summary>
+    public static readonly PriorityRule<MachinistContext>[] ComboAndAoeRules =
+    [
         new("mch.gcd.spread", SpreadRule),
         new("mch.gcd.filler", FillerRule),
     ];
 
-    /// <summary>按优先级链评估机工士 GCD 动作，并返回命中规则 ID。</summary>
-    public static ResolverResult Evaluate(in MachinistGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+    /// <summary>自顶向下分阶段求值的 GCD 优先级阶段表。</summary>
+    internal static readonly PriorityPhase<MachinistContext>[] Phases =
+    [
+        PriorityPhase<MachinistContext>.Rule("mch.gcd.channel-guard", ChannelGuardRule),
+        PriorityPhase<MachinistContext>.Table(CanEvaluateOverheat, OverheatBlazingRules),
+        PriorityPhase<MachinistContext>.Table(CanEvaluateAttack, MajorToolRules),
+        PriorityPhase<MachinistContext>.Table(CanEvaluateAttack, ComboAndAoeRules),
+    ];
 
-    private static ResolverResult OverheatRule(in MachinistGcdContext ctx) =>
-        ctx.Frame.JobGauge?.Machinist is { IsOverheated: true }
-        && PickOverheatGcd(ctx.Frame, in ctx.Attack, in ctx.Coverage, ctx.Enemies, ctx.ForecastMs) is { } heatGcd
+    /// <summary>按优先级阶段评估机工士 GCD 动作，并返回命中规则 ID。</summary>
+    public static ResolverResult Evaluate(in MachinistContext ctx, out string? matchedRuleId) =>
+        PriorityChain.EvaluatePhases<MachinistContext>(Phases, in ctx, out matchedRuleId);
+
+    private static ResolverResult ChannelGuardRule(in MachinistContext ctx) =>
+        ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.MachinistFlamethrowerStatus)
+        ?? ResolverResult.NoDecision;
+
+    private static ResolverResult OverheatRule(in MachinistContext ctx) =>
+        PickOverheatGcd(in ctx, ctx.ForecastMs) is { } heatGcd
             ? IntentBuild.Gcd(heatGcd.Key)
             : ResolverResult.NoDecision;
 
     // 全金属预备允许先开空气锚／飞锯的复唱，满层钻头也先消耗；最后一层留作野火第六发。
-    private static ResolverResult FullMetalRule(in MachinistGcdContext ctx) =>
-        ctx.FullMetal && !ctx.HoldFullMetalForSupport
-        && (ctx.Coverage.IsPack || ctx.EndDumpFullMetal || !CanDeferFullMetal(ctx.Frame.ExecutionWindow, ctx.FullMetalRemainingMs, ctx.NextGcdMs))
+    private static ResolverResult FullMetalRule(in MachinistContext ctx)
+    {
+        if (!ctx.FullMetal || ctx.HoldFullMetalForSupport)
+            return ResolverResult.NoDecision;
+
+        var window = ctx.Frame.ExecutionWindow;
+        return ctx.Coverage.IsPack || ctx.EndDumpFullMetal
+            || !CanDeferFullMetal(in window, ctx.FullMetalRemainingMs, ctx.NextGcdMs)
             ? IntentBuild.Gcd(MachinistActions.FullMetal.Key)
             : ResolverResult.NoDecision;
+    }
 
-    private static ResolverResult ComboSaveRule(in MachinistGcdContext ctx) =>
+    private static ResolverResult ComboSaveRule(in MachinistContext ctx) =>
         !ctx.Coverage.IsPack && !ctx.Reassembled && ctx.FillerReady && ctx.Filler is { } filler
         && ComboExpiresBy(ctx.Frame, ctx.ComboDeadlineMs)
             ? IntentBuild.Gcd(filler.Key)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult FullMetalBeforeDrillRule(in MachinistGcdContext ctx) =>
-        ctx.FullMetal && !ctx.HoldFullMetalForSupport
-        && (ctx.Tool is null || (ctx.Tool == MachinistActions.Drill && !ctx.Reassembled
-            && FrameQuery.Action(ctx.Frame, MachinistActions.Drill.Key)?.CurrentCharges is not >= 2))
+    private static ResolverResult FullMetalBeforeDrillRule(in MachinistContext ctx)
+    {
+        if (!ctx.FullMetal || ctx.HoldFullMetalForSupport)
+            return ResolverResult.NoDecision;
+
+        var tool = PickTool(in ctx, ctx.ForecastMs, ctx.Reassembled);
+        return tool is null || (tool == MachinistActions.Drill && !ctx.Reassembled
+            && FrameQuery.Action(ctx.Frame, MachinistActions.Drill.Key)?.CurrentCharges is not >= 2)
             ? IntentBuild.Gcd(MachinistActions.FullMetal.Key)
             : ResolverResult.NoDecision;
+    }
 
-    private static ResolverResult ToolRule(in MachinistGcdContext ctx) =>
-        ctx.Tool is { } tool
+    private static ResolverResult ToolRule(in MachinistContext ctx) =>
+        PickTool(in ctx, ctx.ForecastMs, ctx.Reassembled) is { } tool
             ? IntentBuild.Gcd(tool.Key)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult SpreadRule(in MachinistGcdContext ctx) =>
-        ctx.Coverage.IsPack && CanUseSpread(ctx.Frame, ctx.Reassembled)
-        && TargetQuery.CanReach(ctx.Frame, MachinistActions.Spread.Key, ctx.Attack.Target, MachinistJobFacts.AoeRangeYalms)
-        && ReadyForGcd(ctx.Frame, MachinistActions.Spread, ctx.Attack.NativeTarget, ctx.ForecastMs)
+    private static ResolverResult SpreadRule(in MachinistContext ctx)
+    {
+        if (!ctx.Coverage.IsPack || !CanUseSpread(ctx.Frame, ctx.Reassembled))
+            return ResolverResult.NoDecision;
+
+        var target = ctx.Attack.Target;
+        return TargetQuery.CanReach(ctx.Frame, MachinistActions.Spread.Key, in target, MachinistJobFacts.AoeRangeYalms)
+            && ReadyForGcd(ctx.Frame, MachinistActions.Spread, ctx.Attack.NativeTarget, ctx.ForecastMs)
             ? IntentBuild.Gcd(MachinistActions.Spread.Key)
             : ResolverResult.NoDecision;
+    }
 
-    private static ResolverResult FillerRule(in MachinistGcdContext ctx)
+    private static ResolverResult FillerRule(in MachinistContext ctx)
     {
         if (!ctx.FillerReady || ctx.Filler is not { } filler)
             return ResolverResult.NoDecision;
@@ -71,8 +115,7 @@ internal static class MachinistGcdRules
         var toolDeadlineMs = ctx.ReassembleRemainingMs - (ctx.Frame.ExecutionWindow.EstimatedLatencyMs ?? 0)
             - (ctx.Frame.ExecutionWindow.SafetyMarginMs ?? 0);
         if (ctx.Frame.Encounter.InCombat == true && toolDeadlineMs > ctx.NextGcdMs
-            && PickTool(ctx.Frame, in ctx.Attack, in ctx.Coverage, in ctx.Strategy, in ctx.Pack,
-                ctx.SaveBurst, ctx.WildfireBossOnly, toolDeadlineMs, reassembled: true) is { } upcomingTool
+            && PickTool(in ctx, toolDeadlineMs, reassembled: true) is { } upcomingTool
             && FrameQuery.Action(ctx.Frame, upcomingTool.Key)?.CooldownRemainingMs is > 0)
         {
             return ResolverResult.NoDecision;

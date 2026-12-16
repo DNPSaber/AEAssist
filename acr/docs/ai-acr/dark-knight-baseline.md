@@ -9,7 +9,7 @@
 - **暗黑与魔力管理**：通过暗黑锋 / 暗黑波动（74 级升级为暗影锋 / 暗影波动）维持暗黑 +10% 增伤；暗黑剩余 `<= 5s`（或停手前 `<= 35s`）、持有暗技（`hasDarkArts`）或魔力接近上限（`>= 8800`）时立即释放；其余时间保留 `3000` MP 用于至黑之夜或团辅窗口集中倾泻。
 - **掠影示现与爆发能力技**：暗黑激活后按团辅与时间轴节奏释放掠影示现（120s，100 级赋予掠影的蔑视预备）、嗜血 / 血乱（60s）、暗影使者（60s×2 充能，团辅倾泻与防满层溢出）、腐秽大地（90s）与腐秽黑暗（86 级）、精雕怒斩 / 吸血深渊（60s 共享复唱）。
 - **团辅与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
-  - 优先读取 `RaidBuffQuery.ActiveRemainingMs` 与 `AcrTimelineView` 爆发窗口（开场前 5s 处起手对齐）；停手前（`<= 2 * gcdMs`）抢救临期掠影的蔑视并续期暗黑，终战前（`<= 3 * gcdMs`）倾泻所有暗血、暗影使者与剩余魔力。
+  - 优先读取 `RaidBuffQuery.ActiveRemainingMs` 与 `AcrTimelineView` 爆发窗口（开场前 5s 处起手对齐）；停手前（`<= 2 * gcdMs`，无时间轴时回落 `WorldHints.NextDowntimeInMs`）抢救临期掠影的蔑视并续期暗黑，终战前（`<= 3 * gcdMs`）倾泻所有暗血、暗影使者与剩余魔力。
 
 ## 架构、防御与设置
 
@@ -23,7 +23,7 @@
 - **面板控件、私有设置、预设与热键（`DarkKnightSettings`）**：
   - `auto-pull`（自动拉怪并维持一仇，迷宫道中，默认关闭；不受宿主「主动攻击」开关影响）
   - `countdown-pull`（倒计时伤残开怪，默认关闭）
-  - `potion`（双数分钟爆发力量药，默认关闭）
+  - `potion`（双数分钟爆发力量药，默认关闭；经 `BurstPotionGuard` 统一门控 `>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交及 `> 15s` 终战/停手保护）
   - `auto-interrupt`（自动打断可打断读条，默认开启）
   - `dungeon-save-burst`（四人本残血波次保留爆发，默认开启）
   - 私有设置 `emergency-ally-tbn`（紧急破低保队友至黑之夜，默认关闭）

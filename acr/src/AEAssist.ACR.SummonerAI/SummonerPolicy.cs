@@ -15,88 +15,135 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
     internal const long DemiDowntimeHoldMs = 8_500;
 
     private readonly AcrTimelineView _timeline = new();
-    private bool _inCombat;
-    private long _combatStartSampledAtMs = long.MinValue;
+    private readonly SummonerTracker _tracker = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private GcdForecastMemo _gcdMemo;
+
+    private readonly ref struct AdviceEvalState(SummonerPolicy policy, ICallbackContext? context)
+    {
+        public readonly SummonerPolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
+    }
+
+    private readonly ref struct GcdEvalState(
+        SummonerPolicy policy,
+        byte level,
+        SummonerGauge gauge,
+        EntitySnapshot? aimedAt,
+        int? circleHits5,
+        int? circleHits8,
+        ICallbackContext? context)
+    {
+        public readonly SummonerPolicy Policy = policy;
+        public readonly byte Level = level;
+        public readonly SummonerGauge Gauge = gauge;
+        public readonly EntitySnapshot? AimedAt = aimedAt;
+        public readonly int? CircleHits5 = circleHits5;
+        public readonly int? CircleHits8 = circleHits8;
+        public readonly ICallbackContext? Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator = EvaluateGcdAdvice;
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator = EvaluateOgcdAdvice;
+    private static readonly GcdForecastEvaluator<GcdEvalState> GcdForecastEvaluator = EvaluateGcdForecast;
 
     internal AcrTimelineView Timeline => _timeline;
 
     public void Reset()
     {
         _timeline.Reset();
-        _inCombat = false;
-        _combatStartSampledAtMs = long.MinValue;
+        _tracker.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
+        _gcdMemo.Reset();
     }
 
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        var inCombat = frame.Encounter.InCombat == true;
-        if (inCombat && !_inCombat)
-            _combatStartSampledAtMs = frame.Header.SampledAtMs;
-        else if (!inCombat)
-            _combatStartSampledAtMs = long.MinValue;
-        _inCombat = inCombat;
+        _tracker.Observe(frame);
     }
 
-    public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId) =>
-        TrySuggested(frame, ActionKind.Gcd, context, out var suggested, out matchedRuleId)
-            ? suggested
-            : PickGcd(frame, out matchedRuleId, context: context);
+    public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
+    {
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId))
+        {
+            return suggested;
+        }
 
-    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId) =>
-        TrySuggested(frame, ActionKind.Ogcd, context, out var suggested, out matchedRuleId)
-            ? suggested
-            : PickOgcd(frame, out matchedRuleId, context: context);
+        return PickGcd(frame, out matchedRuleId, context: context);
+    }
+
+    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
+    {
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId))
+        {
+            return suggested;
+        }
+
+        return PickOgcd(frame, out matchedRuleId, context: context);
+    }
 
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        var result = PickOgcd(frame, out matchedRuleId, context: context);
-        if (result.Outcome == ResolverOutcome.Execute && result.Intent.AllowIdleOgcd)
-            return result;
-        matchedRuleId = null;
-        return ResolverResult.NoDecision;
-    }
-
-    private bool TrySuggested(ICombatFrame frame, ActionKind kind, ICallbackContext? context,
-        out ResolverResult result, out string? matchedRuleId)
-    {
-        result = ResolverResult.NoDecision;
-        matchedRuleId = null;
-        var advice = frame.AoeTargeting;
-        if (frame.AoeDisabled || !advice.IsValid
-            || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
-            || FrameQuery.Action(frame, advice.ActionKey) is not { TargetCompatibility: ActionTargetCompatibility.Hostile }
-            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate)
-            || !SummonerTargeting.CanAim(frame, candidate, advice.ActionKey))
-            return false;
-
-        var decision = kind == ActionKind.Gcd
-            ? PickGcd(frame, out var innerRuleId, candidate, context: context)
-            : PickOgcd(frame, out innerRuleId, candidate, context: context);
-        if (decision.Outcome != ResolverOutcome.Execute || decision.Intent.ActionKey != advice.ActionKey)
-            return false;
-
-        result = ResolverResult.Execute(decision.Intent with { Target = ActionTarget.ForObjectId(advice.ObjectId) });
-        matchedRuleId = innerRuleId;
-        return true;
+        var result = PickOgcd(frame, out var rawRuleId, context: context);
+        return AcrResolverRouter.FilterIdleOgcd(in result, rawRuleId, out matchedRuleId);
     }
 
     internal ResolverResult PickGcd(ICombatFrame frame, out string? matchedRuleId, EntitySnapshot? aimedAt = null,
-        int? circleHits5 = null, int? circleHits8 = null, bool forecast = false, ICallbackContext? context = null)
+        int? circleHits5 = null, int? circleHits8 = null, bool forecast = false, ICallbackContext? context = null) =>
+        PickGcd(
+            frame,
+            forecast ? GcdEvalMode.ForecastConstrained : GcdEvalMode.Execute,
+            out matchedRuleId,
+            aimedAt,
+            circleHits5,
+            circleHits8,
+            context);
+
+    internal ResolverResult PickGcd(ICombatFrame frame, GcdEvalMode mode, out string? matchedRuleId,
+        EntitySnapshot? aimedAt = null, int? circleHits5 = null, int? circleHits8 = null, ICallbackContext? context = null)
     {
-        if ((!forecast && !frame.ExecutionWindow.CanSubmitGcd) || !TryState(frame, out var level, out var gauge))
+        if ((mode == GcdEvalMode.Execute && !frame.ExecutionWindow.CanSubmitGcd)
+            || !TryState(frame, out var level, out var gauge))
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
-        var ctx = SummonerContext.ForGcd(
-            frame, this, level, gauge, aimedAt, circleHits5, circleHits8, forecast, context);
-        return SummonerGcdRules.Evaluate(in ctx, out matchedRuleId);
+        if (mode == GcdEvalMode.Execute)
+        {
+            var ctx = SummonerContext.ForGcd(
+                frame, this, level, gauge, aimedAt, circleHits5, circleHits8, mode, context);
+            return SummonerGcdRules.Evaluate(in ctx, out matchedRuleId);
+        }
+
+        var targetKey = aimedAt?.ObjectId ?? 0UL;
+        var extraFlags = PackGcdMemoFlags(frame, aimedAt.HasValue, circleHits5, circleHits8, context);
+        var state = new GcdEvalState(this, level, gauge, aimedAt, circleHits5, circleHits8, context);
+        return _gcdMemo.GetOrEvaluate(
+            frame,
+            targetKey,
+            mode,
+            extraFlags,
+            in state,
+            GcdForecastEvaluator,
+            out matchedRuleId);
     }
 
     internal ResolverResult PickOgcd(ICombatFrame frame, out string? matchedRuleId, EntitySnapshot? aimedAt = null,
@@ -116,16 +163,7 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
 
     internal void RefreshTimeline() => _timeline.Refresh(timelineSource);
 
-    internal long TimelineNowMs(ICombatFrame frame)
-    {
-        if (frame.Encounter.InCombat != true)
-            return 0;
-        if (frame.Encounter.CombatElapsedMs is { } elapsed)
-            return Math.Max(0, elapsed);
-        return _combatStartSampledAtMs != long.MinValue
-            ? Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs)
-            : 0;
-    }
+    internal long TimelineNowMs(ICombatFrame frame) => _tracker.TimelineNowMs(frame);
 
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
     {
@@ -140,6 +178,55 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
         if (!IsTimelineBurstHeld(nowMs, fightRemainingMs))
             return rawSearingCd;
         return Math.Max(rawSearingCd, _timeline.NextAllowedBurstInMs(nowMs));
+    }
+
+    internal bool NoTargetBeforeProcExpires(long nowMs, long remainingMs, long gcdRemainingMs)
+    {
+        if (remainingMs <= 0)
+            return false;
+
+        var schedule = _timeline.HasFacts ? timelineSource?.Current : null;
+        if (schedule is null)
+            return false;
+
+        var nextGcdInMs = Math.Max(0L, gcdRemainingMs) + NormalRecastMs;
+        if (nextGcdInMs >= remainingMs)
+            return true;
+
+        var segments = schedule.Segments;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var seg = segments[i];
+            if ((seg.Window & (TimelineWindowFlags.Untargetable | TimelineWindowFlags.Invulnerable
+                    | TimelineWindowFlags.ActionLocked | TimelineWindowFlags.PlayerDead)) == 0)
+            {
+                continue;
+            }
+
+            if (seg.StartMs - nowMs <= nextGcdInMs && seg.EndMs - nowMs >= remainingMs - 500)
+                return true;
+        }
+
+        var targets = schedule.Targets;
+        if (targets.Count == 0)
+            return false;
+
+        for (var i = 0; i < targets.Count; i++)
+        {
+            var target = targets[i];
+            if (target.SpawnMs - nowMs >= remainingMs || target.DespawnMs - nowMs <= nextGcdInMs)
+                continue;
+            var intervals = target.Targetable;
+            if (intervals.Count == 0)
+                return false;
+            for (var j = 0; j < intervals.Count; j++)
+            {
+                if (intervals[j].StartMs - nowMs < remainingMs - 500 && intervals[j].EndMs - nowMs > nextGcdInMs)
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     internal DungeonPackMetrics MeasurePack(ICombatFrame frame, in EntitySnapshot target)
@@ -247,4 +334,62 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
     internal static ResolverResult SelfOgcd(in ActionCatalogEntry action, bool allowIdle = false) =>
         ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = allowIdle });
     internal static ResolverResult Strike(in ActionCatalogEntry action) => IntentBuild.Ogcd(action.Key);
+
+    private static ResolverResult EvaluateGcdAdvice(
+        ICombatFrame frame,
+        in EntitySnapshot candidate,
+        in AdviceEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.PickGcd(frame, out matchedRuleId, candidate, context: state.Context);
+
+    private static ResolverResult EvaluateOgcdAdvice(
+        ICombatFrame frame,
+        in EntitySnapshot candidate,
+        in AdviceEvalState state,
+        out string? matchedRuleId) =>
+        state.Policy.PickOgcd(frame, out matchedRuleId, candidate, context: state.Context);
+
+    private static ResolverResult EvaluateGcdForecast(
+        ICombatFrame frame,
+        GcdEvalMode mode,
+        ulong _,
+        in GcdEvalState state,
+        out string? matchedRuleId)
+    {
+        var ctx = SummonerContext.ForGcd(
+            frame,
+            state.Policy,
+            state.Level,
+            state.Gauge,
+            state.AimedAt,
+            state.CircleHits5,
+            state.CircleHits8,
+            mode,
+            state.Context);
+        return SummonerGcdRules.Evaluate(in ctx, out matchedRuleId);
+    }
+
+    private static ulong PackGcdMemoFlags(
+        ICombatFrame frame,
+        bool hasAimedAt,
+        int? circleHits5,
+        int? circleHits8,
+        ICallbackContext? context)
+    {
+        var flags = (hasAimedAt ? 1UL : 0UL)
+            | (frame.AoeDisabled ? 1UL << 1 : 0UL)
+            | (frame.BurstDisabled ? 1UL << 2 : 0UL)
+            | (frame.HoldCasts ? 1UL << 3 : 0UL)
+            | (frame.IsProactiveAttack ? 1UL << 4 : 0UL)
+            | (frame.Player.IsMoving == true ? 1UL << 5 : 0UL)
+            | (frame.Encounter.InCombat == true ? 1UL << 6 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.DungeonSaveBurst, true) ? 1UL << 7 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.AutoCrimsonCyclone, true) ? 1UL << 8 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.HoldCrimsonCycloneWhileMoving, true) ? 1UL << 9 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.CrimsonCycloneMeleeOnly, false) ? 1UL << 10 : 0UL);
+        var h5 = circleHits5.HasValue ? (ulong)Math.Clamp(circleHits5.Value + 1, 1, 255) : 0UL;
+        var h8 = circleHits8.HasValue ? (ulong)Math.Clamp(circleHits8.Value + 1, 1, 255) : 0UL;
+        var gcdRem = (ulong)(uint)Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0) & 0xFFFFFUL;
+        return flags | (h5 << 11) | (h8 << 19) | (gcdRem << 27);
+    }
 }

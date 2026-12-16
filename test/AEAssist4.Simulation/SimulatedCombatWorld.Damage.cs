@@ -450,6 +450,7 @@ public sealed partial class SimulatedCombatWorld
         _determinationMultiplier = 1.0;
         _criticalAccumulator = 0;
         _directHitAccumulator = 0;
+        ResetPositionalStats();
     }
 }
 

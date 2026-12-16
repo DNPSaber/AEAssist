@@ -26,8 +26,6 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
         var policy = new ScholarPolicy(_host?.Services.Get<ICombatTimeline>());
         var monitor = new AcrDebugMonitor<ScholarDebugMetrics>(traceCapacity: 24);
         var debugPanel = new ScholarDebugPanel(monitor);
-        var motion = new MotionStateTracker();
-        var motionObserved = false;
         return Rotation.Create()
             .ActionCatalog(ScholarActions.Catalog)
             .Ui(ScholarSettings.Ui)
@@ -45,26 +43,22 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
             {
                 policy.Reset();
                 monitor.Reset();
-                motion.Reset();
-                motionObserved = false;
             })
             .OnUpdate((frame, lifecycle) =>
             {
                 _ = lifecycle;
-                policy.ObserveFrame(frame);
+                policy.ObserveUpdate(frame);
                 monitor.Observe(frame, SampleMetrics);
-                motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
-                motionObserved = true;
             })
             .Resolver(ResolverLane.Gcd, "scholar-gcd", (frame, context) =>
             {
-                var result = policy.Gcd(frame, context, motionObserved ? motion : null, out var ruleId);
+                var result = policy.Gcd(frame, context, out var ruleId);
                 monitor.Record(frame.Header.SampledAtMs, ResolverLane.Gcd, ruleId ?? "sch-gcd", in result);
                 return result;
             })
             .Resolver(ResolverLane.Ogcd, "scholar-ogcd", (frame, context) =>
             {
-                var result = policy.Ogcd(frame, context, motionObserved ? motion : null, out var ruleId);
+                var result = policy.Ogcd(frame, context, out var ruleId);
                 monitor.Record(frame.Header.SampledAtMs, ResolverLane.Ogcd, ruleId ?? "sch-ogcd", in result);
                 return result;
             });

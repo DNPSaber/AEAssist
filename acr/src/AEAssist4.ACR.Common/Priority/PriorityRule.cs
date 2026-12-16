@@ -39,4 +39,26 @@ public static class PriorityChain
         matchedRuleId = null;
         return ResolverResult.NoDecision;
     }
+
+    /// <summary>
+    /// 按声明顺序依次求值分层阶段 <paramref name="phases"/>；守卫为 <c>null</c> 或返回 <c>true</c> 时进入对应阶段，
+    /// 首个返回非 <see cref="ResolverOutcome.NoDecision"/> 结果的节点立即胜出并输出对应 <paramref name="matchedRuleId"/>。
+    /// 全部未命中时返回 <see cref="ResolverResult.NoDecision"/>。
+    /// </summary>
+    public static ResolverResult EvaluatePhases<TContext>(
+        ReadOnlySpan<PriorityPhase<TContext>> phases,
+        in TContext context,
+        out string? matchedRuleId)
+        where TContext : allows ref struct
+    {
+        for (var index = 0; index < phases.Length; index++)
+        {
+            ref readonly var phase = ref phases[index];
+            if (phase.TryEvaluate(in context, out var result, out matchedRuleId))
+                return result;
+        }
+
+        matchedRuleId = null;
+        return ResolverResult.NoDecision;
+    }
 }

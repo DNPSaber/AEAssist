@@ -21,6 +21,7 @@ public static class MonkActions
 
     public static readonly ActionCatalogEntry FormShift = Gcd("form-shift", FormShiftId, Self);
     public static readonly ActionCatalogEntry SteeledMeditation = Gcd("steeled-meditation", SteeledMeditationId, Self, replace: true);
+    public static readonly ActionCatalogEntry InspiritedMeditation = Gcd("inspirited-meditation", InspiritedMeditationId, Self, replace: true);
     public static readonly ActionCatalogEntry MasterfulBlitz = Gcd("masterful-blitz", MasterfulBlitzId, Any, replace: true, area: true);
     public static readonly ActionCatalogEntry ElixirField = Gcd("elixir-field", ElixirFieldId, Self, area: true);
     public static readonly ActionCatalogEntry ElixirBurst = Gcd("elixir-burst", ElixirBurstId, Self, area: true);
@@ -56,7 +57,7 @@ public static class MonkActions
     public static readonly ActionCatalog Catalog = new([
         Bootshine, TrueStrike, SnapPunch, DragonKick, TwinSnakes, Demolish, SixSidedStar,
         ArmOfTheDestroyer, FourPointFury, Rockbreaker,
-        FormShift, SteeledMeditation, MasterfulBlitz,
+        FormShift, SteeledMeditation, InspiritedMeditation, MasterfulBlitz,
         ElixirField, ElixirBurst, FlintStrike, RisingPhoenix, CelestialRevolution, TornadoKick, PhantomRush,
         WindsReply, FiresReply,
         SteelPeak, HowlingFist, PerfectBalance, RiddleOfFire, Brotherhood, RiddleOfWind,
@@ -75,7 +76,8 @@ public static class MonkActions
             (ArmOfTheDestroyerId, ShadowOfTheDestroyerId) => true,
             (SteelPeakId, ForbiddenChakraId) => true,
             (HowlingFistId, EnlightenmentId) => true,
-            (SteeledMeditationId, InspiritedMeditationId or ForbiddenMeditationId or EnlightenedMeditationId) => true,
+            (SteeledMeditationId, ForbiddenMeditationId) => true,
+            (InspiritedMeditationId, EnlightenedMeditationId) => true,
             (MasterfulBlitzId, ElixirFieldId or ElixirBurstId or FlintStrikeId or RisingPhoenixId
                 or CelestialRevolutionId or TornadoKickId or PhantomRushId) => true,
             _ => false

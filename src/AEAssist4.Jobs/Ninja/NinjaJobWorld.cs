@@ -21,7 +21,8 @@ public sealed class NinjaJobWorld : IJobWorld
         new(TrickAttackDebuffStatus, SimulatedDamageSide.Target, 1.10f),
         new(KunaisBaneDebuffStatus, SimulatedDamageSide.Target, 1.10f),
         new(MugDebuffStatus, SimulatedDamageSide.Target, 1.05f, PartyWide: true),
-        new(DokumoriDebuffStatus, SimulatedDamageSide.Target, 1.05f, PartyWide: true)
+        new(DokumoriDebuffStatus, SimulatedDamageSide.Target, 1.05f, PartyWide: true),
+        SimulatedPotions.MedicatedModifier
     ];
 
     private static readonly IReadOnlyList<SimulatedHitScaling> Hits =
@@ -30,7 +31,7 @@ public sealed class NinjaJobWorld : IJobWorld
     ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = NinjaActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Dexterity;
     public JobWorldTiming Timing => SpellTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

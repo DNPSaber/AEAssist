@@ -1,177 +1,186 @@
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.Dancer;
+using static AEAssist.ACR.DancerAI.DancerPolicy;
+using static AEAssist4.Jobs.Dancer.DancerJobFacts;
 
 namespace AEAssist.ACR.DancerAI;
 
-/// <summary>舞者 GCD 优先级链只读帧上下文（栈上值类型，零堆分配）。</summary>
+/// <summary>
+/// 舞者 GCD 优先级链只读帧上下文（栈上值类型，零堆分配）：
+/// 仅装载轻量帧核，其余状态、AoE 命中、小怪健康度与团辅查询按需通过只读属性惰性计算并复用单帧缓存。
+/// </summary>
 internal readonly ref struct DancerGcdContext
 {
+    public readonly DancerPolicy Policy;
     public readonly ICombatFrame Frame;
+    public readonly ICallbackContext? CallbackContext;
     public readonly byte Level;
     public readonly DancerGauge Gauge;
-    public readonly EntitySnapshot Target;
-    public readonly ulong? Native;
-    public readonly bool Forecast;
-    public readonly long NextGcdMs;
-    public readonly long FightRemainingMs;
-    public readonly long NextDowntimeInMs;
-    public readonly bool FightEnding;
-    public readonly bool DowntimeImminent;
-    public readonly bool DowntimeDanceHold;
-    public readonly bool TimelineBurstHold;
-    public readonly bool InBurst;
-    public readonly long TechCd;
-    public readonly bool TargetInFinishRange;
-    public readonly int SelfHits;
-    public readonly bool AoeFiller;
-    public readonly bool SaveDying;
-    public readonly long StarfallLeft;
-    public readonly long TillanaLeft;
-    public readonly long DawnLeft;
-    public readonly long FinishingMoveLeft;
-    public readonly long LastDanceLeft;
-    public readonly long FlowLeft;
-    public readonly long SymmetryLeft;
-    public readonly long ComboRemainingMs;
-
-    public DancerGcdContext(
-        ICombatFrame frame,
-        byte level,
-        DancerGauge gauge,
-        in EntitySnapshot target,
-        ulong? native,
-        bool forecast,
-        long nextGcdMs,
-        long fightRemainingMs,
-        long nextDowntimeInMs,
-        bool fightEnding,
-        bool downtimeImminent,
-        bool downtimeDanceHold,
-        bool timelineBurstHold,
-        bool inBurst,
-        long techCd,
-        bool targetInFinishRange,
-        int selfHits,
-        bool aoeFiller,
-        bool saveDying,
-        long starfallLeft,
-        long tillanaLeft,
-        long dawnLeft,
-        long finishingMoveLeft,
-        long lastDanceLeft,
-        long flowLeft,
-        long symmetryLeft,
-        long comboRemainingMs)
-    {
-        Frame = frame;
-        Level = level;
-        Gauge = gauge;
-        Target = target;
-        Native = native;
-        Forecast = forecast;
-        NextGcdMs = nextGcdMs;
-        FightRemainingMs = fightRemainingMs;
-        NextDowntimeInMs = nextDowntimeInMs;
-        FightEnding = fightEnding;
-        DowntimeImminent = downtimeImminent;
-        DowntimeDanceHold = downtimeDanceHold;
-        TimelineBurstHold = timelineBurstHold;
-        InBurst = inBurst;
-        TechCd = techCd;
-        TargetInFinishRange = targetInFinishRange;
-        SelfHits = selfHits;
-        AoeFiller = aoeFiller;
-        SaveDying = saveDying;
-        StarfallLeft = starfallLeft;
-        TillanaLeft = tillanaLeft;
-        DawnLeft = dawnLeft;
-        FinishingMoveLeft = finishingMoveLeft;
-        LastDanceLeft = lastDanceLeft;
-        FlowLeft = flowLeft;
-        SymmetryLeft = symmetryLeft;
-        ComboRemainingMs = comboRemainingMs;
-    }
-}
-
-/// <summary>舞者 oGCD 优先级链只读帧上下文（栈上值类型，零堆分配）。</summary>
-internal readonly ref struct DancerOgcdContext
-{
-    public readonly ICombatFrame Frame;
-    public readonly byte Level;
-    public readonly DancerGauge Gauge;
-    public readonly bool AutoPartner;
-    public readonly bool AutoImprovisation;
-    public readonly bool AllowIdle;
-    public readonly long ImprovisationLeft;
+    public readonly DancerTrackerSnapshot Tracker;
+    public readonly GcdEvalMode EvalMode;
+    public readonly bool IsPull;
     public readonly bool HasTarget;
     public readonly EntitySnapshot Target;
     public readonly ulong? Native;
-    public readonly bool CanRunCombatTargetOgcd;
-    public readonly long FightRemainingMs;
-    public readonly bool SaveDying;
-    public readonly bool FightEnding;
-    public readonly bool DowntimeImminent;
-    public readonly bool DowntimeBurstHold;
-    public readonly bool TimelineBurstHold;
-    public readonly long TechBuffLeft;
-    public readonly long RawTechCd;
-    public readonly long TechCd;
-    public readonly bool TechReadySoon;
-    public readonly bool InBurst;
-    public readonly bool FanDanceReady;
-    public readonly long FourfoldLeft;
-    public readonly bool FanDanceFourReady;
 
-    public DancerOgcdContext(
+    /// <summary>构造舞者 GCD 轻量求值上下文（全部值类型参数按值传入）。</summary>
+    public DancerGcdContext(
+        DancerPolicy policy,
         ICombatFrame frame,
+        ICallbackContext? callbackContext,
         byte level,
         DancerGauge gauge,
-        bool autoPartner,
-        bool autoImprovisation,
-        bool allowIdle,
-        long improvisationLeft,
+        DancerTrackerSnapshot tracker,
+        GcdEvalMode evalMode,
+        bool isPull,
         bool hasTarget,
-        in EntitySnapshot target,
-        ulong? native,
-        bool canRunCombatTargetOgcd,
-        long fightRemainingMs,
-        bool saveDying,
-        bool fightEnding,
-        bool downtimeImminent,
-        bool downtimeBurstHold,
-        bool timelineBurstHold,
-        long techBuffLeft,
-        long rawTechCd,
-        long techCd,
-        bool techReadySoon,
-        bool inBurst,
-        bool fanDanceReady,
-        long fourfoldLeft,
-        bool fanDanceFourReady)
+        EntitySnapshot target,
+        ulong? native)
     {
+        Policy = policy;
         Frame = frame;
+        CallbackContext = callbackContext;
         Level = level;
         Gauge = gauge;
-        AutoPartner = autoPartner;
-        AutoImprovisation = autoImprovisation;
-        AllowIdle = allowIdle;
-        ImprovisationLeft = improvisationLeft;
+        Tracker = tracker;
+        EvalMode = evalMode;
+        IsPull = isPull;
         HasTarget = hasTarget;
         Target = target;
         Native = native;
-        CanRunCombatTargetOgcd = canRunCombatTargetOgcd;
-        FightRemainingMs = fightRemainingMs;
-        SaveDying = saveDying;
-        FightEnding = fightEnding;
-        DowntimeImminent = downtimeImminent;
-        DowntimeBurstHold = downtimeBurstHold;
-        TimelineBurstHold = timelineBurstHold;
-        TechBuffLeft = techBuffLeft;
-        RawTechCd = rawTechCd;
-        TechCd = techCd;
-        TechReadySoon = techReadySoon;
-        InBurst = inBurst;
-        FanDanceReady = fanDanceReady;
-        FourfoldLeft = fourfoldLeft;
-        FanDanceFourReady = fanDanceFourReady;
     }
+
+    public bool Forecast => EvalMode != GcdEvalMode.Execute;
+    public bool IsCombatOrEngaged =>
+        Frame.Encounter.InCombat == true
+        || Frame.IsProactiveAttack
+        || FrameQuery.IsCurrentTargetInCombat(Frame);
+
+    public bool AutoPartner => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPartner, true);
+    public bool AutoPreDance => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPreDance, false);
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.DungeonSaveBurst, true);
+
+    public long NextGcdMs => Math.Max(0, Forecast ? Frame.ExecutionWindow.GcdRemainingMs ?? 0 : 0);
+    public long NowMs => Tracker.TimelineNowMs(Frame);
+    public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
+    public long NextDowntimeInMs => Policy.Timeline.NextDowntimeInMs(NowMs);
+    public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
+    public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
+    public bool DowntimeDanceHold => NextDowntimeInMs is > 0 and <= DowntimeDanceHoldMs;
+    public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+
+    public bool InBurst =>
+        Remaining(Frame, TechnicalFinishStatus) > NextGcdMs
+        || Remaining(Frame, DevilmentStatus) > NextGcdMs
+        || Policy.GetAllyRaidBuffRemainingMs(Frame, Target.ObjectId) > NextGcdMs;
+
+    public long TechCd => Policy.EffectiveTechnicalCooldown(TechnicalCooldown(Frame), NowMs, FightRemainingMs);
+    public bool TargetInFinishRange => IsInFinishRange(Frame, in Target);
+    public int SelfHits => Frame.AoeDisabled ? 1 : Policy.GetSelfCircleHits(Frame);
+    public bool AoeFiller => !Frame.AoeDisabled && Level >= WindmillLevel && SelfHits >= 2;
+    public bool SaveDying => Policy.IsDyingDungeonPackOrBoss(Frame, in Target, SaveBurst, FightRemainingMs);
+
+    public long ImprovisationLeft => Remaining(Frame, ImprovisationStatus);
+    public long StarfallLeft => Remaining(Frame, FlourishingStarfallStatus);
+    public long TillanaLeft => Remaining(Frame, FlourishingFinishStatus);
+    public long DawnLeft => DanceOfTheDawnRemaining(Frame);
+    public long FinishingMoveLeft => Remaining(Frame, FinishingMoveReadyStatus);
+    public long LastDanceLeft => Remaining(Frame, LastDanceReadyStatus);
+    public long FlowLeft => MaxStatusRemaining(Frame, SilkenFlowStatus, FlourishingFlowStatus);
+    public long SymmetryLeft => MaxStatusRemaining(Frame, SilkenSymmetryStatus, FlourishingSymmetryStatus);
+    public long ComboRemainingMs => DancerPolicy.ComboRemainingMs(Frame, NextGcdMs);
+}
+
+/// <summary>
+/// 舞者 oGCD 优先级链只读帧上下文（栈上值类型，零堆分配）：
+/// 仅装载轻量帧核，其余状态、可达性与爆发窗口判定按需惰性计算并复用单帧缓存。
+/// </summary>
+internal readonly ref struct DancerOgcdContext
+{
+    public readonly DancerPolicy Policy;
+    public readonly ICombatFrame Frame;
+    public readonly ICallbackContext? CallbackContext;
+    public readonly byte Level;
+    public readonly DancerGauge Gauge;
+    public readonly DancerTrackerSnapshot Tracker;
+    public readonly bool AllowIdle;
+    public readonly bool HasTarget;
+    public readonly EntitySnapshot Target;
+    public readonly ulong? Native;
+
+    /// <summary>构造舞者 oGCD 轻量求值上下文（全部值类型参数按值传入）。</summary>
+    public DancerOgcdContext(
+        DancerPolicy policy,
+        ICombatFrame frame,
+        ICallbackContext? callbackContext,
+        byte level,
+        DancerGauge gauge,
+        DancerTrackerSnapshot tracker,
+        bool allowIdle,
+        bool hasTarget,
+        EntitySnapshot target,
+        ulong? native)
+    {
+        Policy = policy;
+        Frame = frame;
+        CallbackContext = callbackContext;
+        Level = level;
+        Gauge = gauge;
+        Tracker = tracker;
+        AllowIdle = allowIdle;
+        HasTarget = hasTarget;
+        Target = target;
+        Native = native;
+    }
+
+    public bool AutoPartner => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPartner, true);
+    public bool AutoImprovisation => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoImprovisation, true);
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.DungeonSaveBurst, true);
+
+    public long ImprovisationLeft => Remaining(Frame, ImprovisationStatus);
+    public bool CanRunCombatTargetOgcd => HasTarget && (!AllowIdle || Frame.ExecutionWindow.CanSubmitOgcd);
+    public long NowMs => Tracker.TimelineNowMs(Frame);
+    public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
+    public long NextDowntimeInMs => Policy.Timeline.NextDowntimeInMs(NowMs);
+    public bool SaveDying => HasTarget && Policy.IsDyingDungeonPackOrBoss(Frame, in Target, SaveBurst, FightRemainingMs);
+    public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
+    public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
+    public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 12_000;
+    public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+
+    public long TechBuffLeft => Remaining(Frame, TechnicalFinishStatus);
+    public long RawTechCd => TechnicalCooldown(Frame);
+    public long TechCd => Policy.EffectiveTechnicalCooldown(RawTechCd, NowMs, FightRemainingMs);
+    public bool TechReadySoon =>
+        Level >= TechnicalStepLevel
+        && !Frame.BurstDisabled
+        && !Frame.AoeDisabled
+        && !TimelineBurstHold
+        && !DowntimeBurstHold
+        && !SaveDying
+        && RawTechCd <= 4_500
+        && FightRemainingMs > 12_000;
+
+    public bool InBurst =>
+        TechBuffLeft > 0
+        || Remaining(Frame, DevilmentStatus) > 0
+        || (HasTarget && Policy.GetAllyRaidBuffRemainingMs(Frame, Target.ObjectId) > 0);
+
+    public bool FanDanceReady =>
+        CanRunCombatTargetOgcd
+        && Remaining(Frame, ThreefoldFanDanceStatus) > 0
+        && TargetQuery.CanReach(Frame, DancerActions.FanDanceIII.Key, in Target, AttackRange)
+        && Ready(Frame, DancerActions.FanDanceIII, Native);
+
+    public long FourfoldLeft => Remaining(Frame, FourfoldFanDanceStatus);
+
+    public bool FanDanceFourReady =>
+        CanRunCombatTargetOgcd
+        && FourfoldLeft > 0
+        && !Frame.AoeDisabled
+        && (InBurst || FightEnding || DowntimeImminent || FourfoldLeft <= 4_500
+            || Frame.BurstDisabled || TechCd > 10_000 || FourfoldLeft <= TechCd + 7_000)
+        && TargetQuery.CanReach(Frame, DancerActions.FanDanceIV.Key, in Target, FanDanceIVRange)
+        && Ready(Frame, DancerActions.FanDanceIV, Native);
 }

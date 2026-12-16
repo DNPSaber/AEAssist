@@ -13,7 +13,7 @@
 - **晶壤防溢出与团辅对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
   - 平时保留晶壤至无情/团辅窗口；仅当下一段基础连击（`Solid Barrel` / `Demon Slaughter`）将导致晶壤溢出、或血壤即将结束且持有额外晶壤、或处于外部团辅窗口时通过 `Burst Strike`（单体）/ `Fated Circle`（2+ 目标）倾泻。
   - 2 层 `Gnashing Fang` 充能临近满层（2 GCD 内）且不紧邻无情或团辅时提前泄 1 层以维持充能回转。
-  - 接入 `AcrTimelineView` 识别副本爆发窗、停手前（`<= 2 * gcdMs`）与终战前（`<= 3 * gcdMs`）资源倾泻，并抢救临期 `Ready to Break` / `Ready to Reign`。
+  - 接入 `AcrTimelineView`（无轴时回落 `WorldHints.NextDowntimeInMs`）识别副本爆发窗、停手前（`<= 2 * gcdMs`）与终战前（`<= 3 * gcdMs`）资源倾泻，并抢救临期 `Ready to Break` / `Ready to Reign`。
 - **单体与 AoE**：基础单体为 `Keen Edge → Brutal Shell → Solid Barrel`；自身周围 5 码达 3 目标（或双目标且在 26 级前、40–93 级无需续第三段、或单体超出近战范围时）切 `Demon Slice → Demon Slaughter`。关闭框架 AoE 开关时停用全部范围伤害技能，回退纯单体循环。
 
 ## 架构、防御与命令
@@ -26,7 +26,7 @@
 - **自动减伤与王室亲卫**：接入 `TankMitigationQuery` + `TankMitigationPlanner` 统一 Boss 读条感知分层减伤体系。开启宿主「自动减伤」后，自身死刑支持提前先开 `Rampart` / `Nebula / Great Nebula` / `Camouflage`（`IsPreparation`）并在临近命中（`<= 2.4s`）叠加 `Heart of Stone / Heart of Corundum`，危机血量兜底 `Superbolide`；常规血量兜底感知到 Boss 定向死刑读条时暂留短减与长减，极危阈值（`Superbolide ≤ 15%`、`Aurora ≤ 70%`、`Heart of Corundum ≤ 40%`）仍立即触发，并在队友 `≤ 50% HP` 或队友死刑时提供 `Heart of Stone / Heart of Corundum`（避开全部坦克无敌状态）；团队减伤优先近身 `Reprisal`（雪仇）其次 `Heart of Light`（光之心），高威胁或多段分摊允许先雪仇（`IsPreparation`）再叠光之心。**`Royal Guard`（王室亲卫）由宿主自动盾姿统一开关管理。**
 - **标准化控制面命令（均含 `CommandSpec`）**：`ShirkOtherTank`、`mit.party.reprisal`、`mit.party.heart_of_light`、`mit.self.rampart`、`mit.self.nebula`、`mit.self.camouflage`、`mit.self.heart_of_corundum`、`mit.self.aurora`、`mit.self.superbolide`、`mit.ally.heart_of_corundum`、`mit.ally.aurora`、`util.anti_kb`、`util.interrupt`。
 - **面板控件、双预设与热键（`GunbreakerSettings`）**：
-  - `auto-pull`（迷宫自动拉怪与挑衅补仇恨，默认关闭；不受宿主「主动攻击」开关影响）、`countdown-pull`（倒计时闪雷弹开怪，默认关闭）、`potion`（偶数分钟无情窗口饮用力量药，默认关闭）、`auto-interrupt`（自动打断可打断读条，默认开启）、`dungeon-save-burst`（四人本残血波次保留爆发，默认开启）。
+  - `auto-pull`（迷宫自动拉怪与挑衅补仇恨，默认关闭；不受宿主「主动攻击」开关影响）、`countdown-pull`（倒计时闪雷弹开怪，默认关闭）、`potion`（偶数分钟无情窗口饮用力量药，默认关闭；经 `BurstPotionGuard` 统一门控 `>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交及 `> 15s` 终战/停手保护）、`auto-interrupt`（自动打断可打断读条，默认开启）、`dungeon-save-burst`（四人本残血波次保留爆发，默认开启）。
   - 双预设：`preset.high_end`（`auto-pull=false, dungeon-save-burst=false, auto-interrupt=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）。
   - 热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`，`hotkeys` 浮层仅此 1 项）及独立调试面板 `GunbreakerDebugPanel`（`gnb.debug`）。
 

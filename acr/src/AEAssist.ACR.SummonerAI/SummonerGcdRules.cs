@@ -7,7 +7,7 @@ using static AEAssist4.Jobs.Summoner.SummonerJobFacts;
 
 namespace AEAssist.ACR.SummonerAI;
 
-/// <summary>召唤师 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>召唤师 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class SummonerGcdRules
 {
     /// <summary>战前与拉怪阶段 GCD 优先级规则表。</summary>
@@ -17,22 +17,65 @@ internal static class SummonerGcdRules
         new("smn.gcd.precombat-opening-attack", PrecombatOpeningAttack),
     ];
 
-    /// <summary>战斗阶段 GCD 优先级规则表。</summary>
-    public static readonly PriorityRule<SummonerContext>[] Rules =
+    /// <summary>亚灵神显现阶段 GCD 优先级规则表。</summary>
+    public static readonly PriorityRule<SummonerContext>[] DemiRules =
     [
-        new("smn.gcd.carbuncle", Carbuncle),
         new("smn.gcd.demi-gcd", DemiGcd),
+    ];
+
+    /// <summary>临期资源抢救 GCD 优先级规则表。</summary>
+    public static readonly PriorityRule<SummonerContext>[] UrgentProcRules =
+    [
         new("smn.gcd.urgent-ruin4", UrgentRuinIV),
-        new("smn.gcd.demi-summon", DemiSummon),
-        new("smn.gcd.urgent-attunement", UrgentAttunement),
+    ];
+
+    /// <summary>三蛮神奥义与属性以太消耗 GCD 优先级规则表。</summary>
+    public static readonly PriorityRule<SummonerContext>[] PrimalAndGemRules =
+    [
         new("smn.gcd.crimson-strike", CrimsonStrikeRule),
         new("smn.gcd.crimson-cyclone", CrimsonCycloneRule),
         new("smn.gcd.slipstream", SlipstreamRule),
         new("smn.gcd.attuned-gem", AttunedGem),
         new("smn.gcd.primal-summon", PrimalSummon),
+    ];
+
+    /// <summary>毁绝与常规基础填充 GCD 优先级规则表。</summary>
+    public static readonly PriorityRule<SummonerContext>[] FillerRules =
+    [
         new("smn.gcd.ruin4", RuinIVRule),
         new("smn.gcd.aoe-filler", AoeFiller),
         new("smn.gcd.ruin-filler", RuinFiller),
+    ];
+
+    private static readonly PriorityPhase<SummonerContext>[] Phases =
+    [
+        PriorityPhase<SummonerContext>.Table(
+            static (in SummonerContext ctx) => ctx.IsPrecombat && !ctx.IsCountdown,
+            PrecombatRules),
+        PriorityPhase<SummonerContext>.Rule(
+            "smn.gcd.carbuncle",
+            Carbuncle,
+            static (in SummonerContext ctx) => !ctx.IsPrecombat),
+        PriorityPhase<SummonerContext>.Table(
+            static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget && ctx.Gauge.SummonRemainingMs > 0,
+            DemiRules),
+        PriorityPhase<SummonerContext>.Table(
+            static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget,
+            UrgentProcRules),
+        PriorityPhase<SummonerContext>.Rule(
+            "smn.gcd.demi-summon",
+            DemiSummon,
+            static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget),
+        PriorityPhase<SummonerContext>.Rule(
+            "smn.gcd.urgent-attunement",
+            UrgentAttunement,
+            static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget),
+        PriorityPhase<SummonerContext>.Table(
+            static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget,
+            PrimalAndGemRules),
+        PriorityPhase<SummonerContext>.Table(
+            static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget,
+            FillerRules),
     ];
 
     /// <summary>在给定单帧上下文中评估 GCD 动作，并返回命中规则 ID。</summary>
@@ -44,21 +87,7 @@ internal static class SummonerGcdRules
             return ResolverResult.NoDecision;
         }
 
-        if (ctx.IsPrecombat)
-        {
-            if (ctx.IsCountdown)
-            {
-                matchedRuleId = null;
-                return ResolverResult.NoDecision;
-            }
-
-            return PriorityChain.Evaluate<SummonerContext>(PrecombatRules, in ctx, out matchedRuleId);
-        }
-
-        return PriorityChain.Evaluate<SummonerContext>(
-            ctx.HasTarget ? Rules : Rules.AsSpan(0, 1),
-            in ctx,
-            out matchedRuleId);
+        return PriorityChain.EvaluatePhases<SummonerContext>(Phases, in ctx, out matchedRuleId);
     }
 
     private static ResolverResult PrecombatCarbuncle(in SummonerContext ctx) =>
@@ -117,12 +146,17 @@ internal static class SummonerGcdRules
     }
 
     // 宝石兽未同行时优先补召。
-    private static ResolverResult Carbuncle(in SummonerContext ctx) =>
-        !ctx.Gauge.HasCarbuncle && ctx.Gauge.SummonRemainingMs <= 0 && ctx.Gauge.Attunement == 0
-        && ctx.CanCast
-        && Ready(ctx.Frame, SummonCarbuncle, forecast: ctx.Forecast)
-            ? SelfGcd(SummonCarbuncle)
-            : ResolverResult.NoDecision;
+    private static ResolverResult Carbuncle(in SummonerContext ctx)
+    {
+        var canSummon = ctx.IsForecastLosslessInstant
+            ? FrameQuery.Action(ctx.Frame, SummonCarbuncle.Key)?.CastTimeMs is 0
+            : ctx.CanCast;
+        return !ctx.Gauge.HasCarbuncle && ctx.Gauge.SummonRemainingMs <= 0 && ctx.Gauge.Attunement == 0
+            && canSummon
+            && Ready(ctx.Frame, SummonCarbuncle, forecast: ctx.Forecast)
+                ? SelfGcd(SummonCarbuncle)
+                : ResolverResult.NoDecision;
+    }
 
     // 1. 亚灵神显现期间：优先打出全部亚灵神脉冲/核爆。
     private static ResolverResult DemiGcd(in SummonerContext ctx) =>
@@ -135,7 +169,9 @@ internal static class SummonerGcdRules
     private static ResolverResult UrgentRuinIV(in SummonerContext ctx)
     {
         var furtherRuinLeft = Remaining(ctx.Frame, FurtherRuinStatus);
-        var procUrgentBeforeDowntime = ctx.NextDowntimeInMs is > 0 and <= DowntimeDumpMs && furtherRuinLeft is > 0 and <= 18_000;
+        var procUrgentBeforeDowntime = furtherRuinLeft > 0
+            && (ctx.Policy.NoTargetBeforeProcExpires(ctx.NowMs, furtherRuinLeft, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0)
+                || (ctx.NextDowntimeInMs is > 0 and <= DowntimeDumpMs && furtherRuinLeft <= 25_000));
         return (furtherRuinLeft is > 0 and <= UrgentProcMs || procUrgentBeforeDowntime)
             && Ready(ctx.Frame, RuinIV, ctx.NativeTarget, ctx.Forecast)
             ? Hit(RuinIV)
@@ -181,10 +217,15 @@ internal static class SummonerGcdRules
             : ResolverResult.NoDecision;
 
     // 4c. 蛮神奥义：螺旋气流。
-    private static ResolverResult SlipstreamRule(in SummonerContext ctx) =>
-        ctx.SlipstreamSafe && Ready(ctx.Frame, Slipstream, ctx.NativeTarget, ctx.Forecast)
+    private static ResolverResult SlipstreamRule(in SummonerContext ctx)
+    {
+        var slipstreamAllowed = ctx.IsForecastLosslessInstant
+            ? FrameQuery.Action(ctx.Frame, Slipstream.Key)?.CastTimeMs is 0 && ctx.SlipstreamWindowValid
+            : ctx.SlipstreamSafe;
+        return slipstreamAllowed && Ready(ctx.Frame, Slipstream, ctx.NativeTarget, ctx.Forecast)
             ? Hit(Slipstream)
             : ResolverResult.NoDecision;
+    }
 
     // 4d. 属性以太消耗（在召唤下一位蛮神前兑现，避免覆写）。
     private static ResolverResult AttunedGem(in SummonerContext ctx) =>
@@ -222,7 +263,7 @@ internal static class SummonerGcdRules
     // 7/8a. 基础填充（群体）：74–93 级三重灾祸三目标合计 360，超过毁荡的 300/310；94 级毁荡升至 400。
     private static ResolverResult AoeFiller(in SummonerContext ctx)
     {
-        if (!ctx.CanCast)
+        if (ctx.IsForecastLosslessInstant || !ctx.CanCast)
             return ResolverResult.NoDecision;
 
         var aoeFiller = ctx.Hits5 >= (ctx.Level is >= RuinIIILevel and < TriDisasterLevel or >= EnhancedPotencyLevel ? 4 : 3);
@@ -231,11 +272,16 @@ internal static class SummonerGcdRules
             : ResolverResult.NoDecision;
     }
 
-    // 7/8b. 基础填充（单体）：毁灭系。
-    private static ResolverResult RuinFiller(in SummonerContext ctx) =>
-        ctx.CanCast && TryReadyResolvedAny(ctx.Frame, Ruin, ctx.NativeTarget, ctx.Forecast, out _)
+    // 7/8b. 基础填充（单体）：毁灭系；无损瞬发前瞻时仅放行明确 0ms 读条（如毁坏 II），保留对 null 的安全门控。
+    private static ResolverResult RuinFiller(in SummonerContext ctx)
+    {
+        var canRuin = ctx.IsForecastLosslessInstant
+            ? FrameQuery.Action(ctx.Frame, Ruin.Key)?.CastTimeMs is 0
+            : ctx.CanCast;
+        return canRuin && TryReadyResolvedAny(ctx.Frame, Ruin, ctx.NativeTarget, ctx.Forecast, out _)
             ? Hit(Ruin)
             : ResolverResult.NoDecision;
+    }
 
     internal static ResolverResult? PickDemiGcd(ICombatFrame frame, int hits5, int hits8, ulong? native, bool forecast)
     {

@@ -6,29 +6,90 @@ using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
 
 namespace AEAssist.ACR.SamuraiAI;
 
-/// <summary>武士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>武士 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class SamuraiGcdRules
 {
     private const long ProcMarginMs = 250;
 
-    internal static readonly PriorityRule<SamuraiGcdContext>[] Rules =
+    internal static readonly PriorityRule<SamuraiContext>[] IaijutsuAndKaeshiRules =
     [
         new("sam.gcd.kaeshi", Kaeshi),
         new("sam.gcd.ogi-namikiri", OgiNamikiriBurst),
         new("sam.gcd.midare-setsugekka", MidareSetsugekkaFinisher),
         new("sam.gcd.tenka-goken", TenkaGokenFinisher),
         new("sam.gcd.higanbana", HiganbanaDot),
+    ];
+
+    internal static readonly PriorityRule<SamuraiContext>[] MeikyoRules =
+    [
         new("sam.gcd.meikyo", MeikyoCombo),
+    ];
+
+    internal static readonly PriorityRule<SamuraiContext>[] SenComboAndRangedRules =
+    [
         new("sam.gcd.combo", NormalCombo),
         new("sam.gcd.enpi", EnpiFallback),
     ];
 
-    /// <summary>按声明顺序求值武士 GCD 优先级链。</summary>
-    public static ResolverResult Evaluate(in SamuraiGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+    internal static readonly PriorityPhase<SamuraiContext>[] Phases =
+    [
+        PriorityPhase<SamuraiContext>.Rule("sam.gcd.channel-guard", ChannelGuardRule, CanEvaluateChannelGuard),
+        PriorityPhase<SamuraiContext>.Rule("sam.gcd.countdown-pull", CountdownPullRule, CanEvaluateCountdownPull),
+        PriorityPhase<SamuraiContext>.Table(CanEvaluateCombatGcd, IaijutsuAndKaeshiRules),
+        PriorityPhase<SamuraiContext>.Table(CanEvaluateMeikyo, MeikyoRules),
+        PriorityPhase<SamuraiContext>.Table(CanEvaluateCombatGcd, SenComboAndRangedRules),
+    ];
+
+    /// <summary>按分层优先级阶段求值武士 GCD 决策，并输出命中的稳定规则标识。</summary>
+    public static ResolverResult Evaluate(in SamuraiContext ctx, out string? matchedRuleId)
+    {
+        var result = PriorityChain.EvaluatePhases<SamuraiContext>(Phases, in ctx, out matchedRuleId);
+        if (ctx.EvalMode == GcdEvalMode.Execute
+            && ctx.BypassedOutOfCombatForPull
+            && result.Outcome == ResolverOutcome.Execute
+            && !result.Intent.PrePull)
+        {
+            return ResolverResult.Execute(result.Intent with { PrePull = true });
+        }
+
+        return result;
+    }
+
+    private static bool CanEvaluateChannelGuard(in SamuraiContext ctx) =>
+        ctx.EvalMode == GcdEvalMode.Execute;
+
+    private static bool CanEvaluateCountdownPull(in SamuraiContext ctx) =>
+        ctx.EvalMode == GcdEvalMode.Execute && ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0;
+
+    private static bool CanEvaluateCombatGcd(in SamuraiContext ctx) =>
+        ctx.HasCombatTargetOrAoe && !ctx.IsPrePullBlocked;
+
+    private static bool CanEvaluateMeikyo(in SamuraiContext ctx) =>
+        CanEvaluateCombatGcd(in ctx) && ctx.HasMeikyo;
+
+    // 0a. 默想通道引导锁：引导期间挂起当前 lane，防止打断默想。
+    private static ResolverResult ChannelGuardRule(in SamuraiContext ctx) =>
+        ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.SamuraiMeditateStatus) ?? ResolverResult.NoDecision;
+
+    // 0b. 倒计时开怪燕飞（提前 500ms 且仅针对 Boss/训练假人）。
+    private static ResolverResult CountdownPullRule(in SamuraiContext ctx)
+    {
+        var countdown = ctx.Frame.ExecutionWindow.PrePullOpenMs;
+        if (countdown is not > 0 || countdown > EnpiPullLeadMs || ctx.Target is not { } preTarget)
+            return ResolverResult.NoDecision;
+
+        if ((preTarget.IsBoss == true || preTarget.IsDummy == true)
+            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.CountdownPull, false)
+            && ReadyOnTarget(ctx.Frame, preTarget, ctx.Distance is <= EnpiRange, Enpi))
+        {
+            return IntentBuild.Gcd(Enpi.Key, ctx.Hostile, prePull: true);
+        }
+
+        return ResolverResult.NoDecision;
+    }
 
     // 1. 立即兑现已触发的燕回返（含回返斩浪、天道回返与常规回返）。
-    private static ResolverResult Kaeshi(in SamuraiGcdContext ctx)
+    private static ResolverResult Kaeshi(in SamuraiContext ctx)
     {
         var kaeshiNamikiriReady = ctx.Kaeshi == SamuraiKaeshi.Namikiri;
         var kaeshiSetsugekkaReady = ctx.Kaeshi == SamuraiKaeshi.Setsugekka
@@ -66,7 +127,7 @@ internal static class SamuraiGcdRules
     }
 
     // 2. 奥义斩浪：优先落在风月+风花与团辅窗内，临期/停手/终战前抢救（移动中暂缓读条）。
-    private static ResolverResult OgiNamikiriBurst(in SamuraiGcdContext ctx)
+    private static ResolverResult OgiNamikiriBurst(in SamuraiContext ctx)
     {
         if (ctx.Moving)
             return ResolverResult.NoDecision;
@@ -84,7 +145,7 @@ internal static class SamuraiGcdRules
     }
 
     // 3. 3 闪雪月花（优先天道雪月花，移动中暂缓读条）。
-    private static ResolverResult MidareSetsugekkaFinisher(in SamuraiGcdContext ctx)
+    private static ResolverResult MidareSetsugekkaFinisher(in SamuraiContext ctx)
     {
         if (ctx.Moving || ctx.SenCount != 3)
             return ResolverResult.NoDecision;
@@ -98,7 +159,7 @@ internal static class SamuraiGcdRules
     }
 
     // 4. 2 闪天下五剑（3+ 目标或 40-49 级无雪风两闪上限，移动中暂缓读条）。
-    private static ResolverResult TenkaGokenFinisher(in SamuraiGcdContext ctx)
+    private static ResolverResult TenkaGokenFinisher(in SamuraiContext ctx)
     {
         if (ctx.Moving || ctx.SenCount != 2 || !ctx.UseAoeIaijutsu)
             return ResolverResult.NoDecision;
@@ -112,7 +173,7 @@ internal static class SamuraiGcdRules
     }
 
     // 5. 1 闪彼岸花 DoT：确保风月快照、尊重时间轴黑名单/离场/停手且避免打断明镜三闪，4 人本残血小怪跳过。
-    private static ResolverResult HiganbanaDot(in SamuraiGcdContext ctx)
+    private static ResolverResult HiganbanaDot(in SamuraiContext ctx)
     {
         if (!ctx.Moving
             && ctx.SenCount == 1
@@ -128,11 +189,8 @@ internal static class SamuraiGcdRules
     }
 
     // 6. 明镜止水期间直接按缺闪优先级打出高威结尾战技，同时补齐风月/风花；近战不可达时降级 2+ 目标群体收尾。
-    private static ResolverResult MeikyoCombo(in SamuraiGcdContext ctx)
+    private static ResolverResult MeikyoCombo(in SamuraiContext ctx)
     {
-        if (!ctx.HasMeikyo)
-            return ResolverResult.NoDecision;
-
         var meikyoSkill = PickMeikyoWeaponskill(ctx.Frame, ctx.Level, ctx.Target, ctx.WithinMelee,
             ctx.Sen, ctx.UseAoeRotation, ctx.CircleHits, ctx.Forecast);
         return meikyoSkill is { } selectedMeikyo
@@ -141,7 +199,7 @@ internal static class SamuraiGcdRules
     }
 
     // 7. 常规连击：维持风月/风花与三闪循环。
-    private static ResolverResult NormalCombo(in SamuraiGcdContext ctx)
+    private static ResolverResult NormalCombo(in SamuraiContext ctx)
     {
         var comboSkill = PickNormalCombo(ctx.Frame, ctx.Target, ctx.Level, ctx.Distance, ctx.WithinMelee,
             ctx.Sen, ctx.SenCount, ctx.NeedsHiganbana, ctx.UseAoeRotation, ctx.CircleHits, ctx.Forecast);
@@ -151,7 +209,7 @@ internal static class SamuraiGcdRules
     }
 
     // 8. 离开近战范围或原生不可达时使用燕飞过渡。
-    private static ResolverResult EnpiFallback(in SamuraiGcdContext ctx)
+    private static ResolverResult EnpiFallback(in SamuraiContext ctx)
     {
         if (!ctx.MeleeReach && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
             return IntentBuild.Gcd(Enpi.Key, ctx.Hostile);

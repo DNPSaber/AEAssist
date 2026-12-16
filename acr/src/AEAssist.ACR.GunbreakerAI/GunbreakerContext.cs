@@ -1,118 +1,168 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.Gunbreaker;
+using static AEAssist.ACR.GunbreakerAI.GunbreakerPolicy;
+using static AEAssist4.Jobs.Gunbreaker.GunbreakerActions;
+using static AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts;
 
 namespace AEAssist.ACR.GunbreakerAI;
 
-/// <summary>单帧只读绝枪战士 GCD 决策上下文（零堆分配栈结构体）。</summary>
+/// <summary>单帧只读绝枪战士 GCD 决策上下文（轻量帧核 + 按需只读属性，零堆分配栈结构体）。</summary>
 internal readonly ref struct GunbreakerGcdContext(
     ICombatFrame frame,
     IResolverContext context,
+    GunbreakerPolicy policy,
+    AcrTimelineView? timeline,
     byte level,
-    EntitySnapshot? target,
-    ActionTarget hostile,
-    bool withinMeleeRange,
-    bool withinRangedReach,
-    long gcdMs,
-    bool dumpBeforeFightEnd,
-    bool downtimeSoon,
-    byte ammo,
-    byte ammoStep,
-    int baseCap,
-    long bloodfestLeftMs,
-    bool inNoMercy,
-    long noMercyCdMs,
-    bool noMercySoon,
-    long readyToBreakMs,
-    long readyToReignMs,
-    PartyBurstWindow raid,
-    bool expectedSoon,
-    ActionCatalogEntry? combo,
-    bool comboWouldOvercap,
-    bool doubleDownReady,
-    bool gnashingReady,
-    bool reignReady,
-    bool sonicBreakReady,
-    ActionCatalogEntry? spender)
+    EntitySnapshot? target)
 {
     public readonly ICombatFrame Frame = frame;
     public readonly IResolverContext Context = context;
+    public readonly GunbreakerPolicy Policy = policy;
+    public readonly AcrTimelineView? Timeline = timeline;
     public readonly byte Level = level;
     public readonly EntitySnapshot? Target = target;
-    public readonly ActionTarget Hostile = hostile;
-    public readonly bool WithinMeleeRange = withinMeleeRange;
-    public readonly bool WithinRangedReach = withinRangedReach;
-    public readonly long GcdMs = gcdMs;
-    public readonly bool DumpBeforeFightEnd = dumpBeforeFightEnd;
-    public readonly bool DowntimeSoon = downtimeSoon;
-    public readonly byte Ammo = ammo;
-    public readonly byte AmmoStep = ammoStep;
-    public readonly int BaseCap = baseCap;
-    public readonly long BloodfestLeftMs = bloodfestLeftMs;
-    public readonly bool InNoMercy = inNoMercy;
-    public readonly long NoMercyCdMs = noMercyCdMs;
-    public readonly bool NoMercySoon = noMercySoon;
-    public readonly long ReadyToBreakMs = readyToBreakMs;
-    public readonly long ReadyToReignMs = readyToReignMs;
-    public readonly PartyBurstWindow Raid = raid;
-    public readonly bool ExpectedSoon = expectedSoon;
-    public readonly ActionCatalogEntry? Combo = combo;
-    public readonly bool ComboWouldOvercap = comboWouldOvercap;
-    public readonly bool DoubleDownReady = doubleDownReady;
-    public readonly bool GnashingReady = gnashingReady;
-    public readonly bool ReignReady = reignReady;
-    public readonly bool SonicBreakReady = sonicBreakReady;
-    public readonly ActionCatalogEntry? Spender = spender;
+
+    public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
+    public float? Distance => Target is { } enemy ? FrameQuery.HitboxDistanceYalms(Frame.Player, enemy) : null;
+    public bool WithinMeleeRange => Distance is <= MeleeRange;
+    public bool WithinRangedReach => Distance is <= RangedReach;
+    public int Hits => Policy.GetNearbyTargets(Frame);
+
+    public GunbreakerGauge? Gauge => Frame.JobGauge?.Gunbreaker;
+    public byte Ammo => Gauge?.Ammo ?? 0;
+    public byte AmmoStep => Gauge?.AmmoComboStep ?? 0;
+    public int BaseCap => MaxAmmo(Level);
+    public long BloodfestLeftMs => Remaining(Frame, BloodfestCapStatus);
+    public int MaxAmmoCap => BloodfestLeftMs > 0 ? 2 * BaseCap : BaseCap;
+
+    public long GcdMs => GcdDuration(Frame);
+    public long TimelineNowMs => GunbreakerPolicy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame);
+    public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
+    public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
+
+    public long NoMercyRemainingMs => Remaining(Frame, NoMercyStatus);
+    public bool InNoMercy => NoMercyRemainingMs > 0;
+    public long NoMercyCdMs => CooldownRemaining(Frame, NoMercy);
+    public bool NoMercySoon => !Frame.BurstDisabled && NoMercyCdMs <= 2 * GcdMs && !InNoMercy && !DumpBeforeFightEnd;
+    public long ReadyToBreakMs => Remaining(Frame, ReadyToBreakStatus);
+    public long ReadyToReignMs => Remaining(Frame, ReadyToReignStatus);
+
+    public bool InOwnBurst => InNoMercy
+        || ReadyToBreakMs > 0
+        || ReadyToReignMs > 0
+        || AmmoStep > 0
+        || FrameQuery.RecentlyUsedAction(Frame, NoMercy.Key, 20_000);
+
+    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+
+    public bool SonicBreakReady => ReadyToBreakMs > 0
+        && Hits < (Level >= FatedCircleLevel ? 6 : 7)
+        && ReadyOnTarget(Frame, SonicBreak, Target, WithinMeleeRange);
+
+    public ActionCatalogEntry? Combo => PickCombo(Frame, Level, Target, WithinMeleeRange, Hits);
+    public bool ComboWouldOvercap => MaxAmmoCap > 0
+        && Ammo >= MaxAmmoCap
+        && (Combo == SolidBarrel || Combo == DemonSlaughter);
+
+    public bool DoubleDownReady => Level >= DoubleDownLevel && Hits > 0 && Ammo >= 2 && Ready(Frame, DoubleDown);
+
+    // 续剑、命运之环和近战精通分别改变烈牙三连的收益；只限制起手，已开连击照常接完。
+    public int GnashingTargetLimit => Level switch
+    {
+        >= MeleeMasteryIILevel => 2,
+        >= FatedCircleLevel => 3,
+        >= ContinuationLevel => 5,
+        _ => 3
+    };
+
+    public bool GnashingReady => Level >= GnashingFangLevel
+        && Hits <= GnashingTargetLimit
+        && Ammo >= 1
+        && AmmoStep == 0
+        && ReadyOnTarget(Frame, GnashingFang, Target, WithinMeleeRange);
+
+    public bool ReignReady => ReadyToReignMs > 0
+        && AmmoStep == 0
+        && ReadyOnTarget(Frame, ReignOfBeasts, Target, WithinMeleeRange);
+
+    public ActionCatalogEntry? Spender => Ammo >= 1
+        ? PickCartridgeSpender(Frame, Level, Target, WithinMeleeRange, Hits)
+        : null;
 }
 
-/// <summary>单帧只读绝枪战士 oGCD 决策上下文（零堆分配栈结构体）。</summary>
+/// <summary>单帧只读绝枪战士 oGCD 决策上下文（轻量帧核 + 按需只读属性，零堆分配栈结构体）。</summary>
 internal readonly ref struct GunbreakerOgcdContext(
     ICombatFrame frame,
     IResolverContext context,
+    GunbreakerPolicy policy,
+    AcrTimelineView? timeline,
     byte level,
     EntitySnapshot? target,
-    ActionTarget hostile,
-    bool withinMeleeRange,
-    bool withinBloodfestRange,
-    bool melee,
-    bool hasUptime,
-    int hits,
-    long gcdMs,
-    long fightRemainingMs,
-    bool dumpBeforeFightEnd,
-    bool downtimeSoon,
-    bool inNoMercy,
-    long noMercyCdMs,
-    bool readyToReign,
-    bool openerWaitingForRaidBuff,
-    bool waitingForImminentRaidBuff,
-    bool timelineBurstHold,
-    bool downtimeBurstHold,
-    bool holdBurstForDyingTrash,
-    bool isSettled,
-    ResolverResult? continuation)
+    bool isSettled)
 {
     public readonly ICombatFrame Frame = frame;
     public readonly IResolverContext Context = context;
+    public readonly GunbreakerPolicy Policy = policy;
+    public readonly AcrTimelineView? Timeline = timeline;
     public readonly byte Level = level;
     public readonly EntitySnapshot? Target = target;
-    public readonly ActionTarget Hostile = hostile;
-    public readonly bool WithinMeleeRange = withinMeleeRange;
-    public readonly bool WithinBloodfestRange = withinBloodfestRange;
-    public readonly bool Melee = melee;
-    public readonly bool HasUptime = hasUptime;
-    public readonly int Hits = hits;
-    public readonly long GcdMs = gcdMs;
-    public readonly long FightRemainingMs = fightRemainingMs;
-    public readonly bool DumpBeforeFightEnd = dumpBeforeFightEnd;
-    public readonly bool DowntimeSoon = downtimeSoon;
-    public readonly bool InNoMercy = inNoMercy;
-    public readonly long NoMercyCdMs = noMercyCdMs;
-    public readonly bool ReadyToReign = readyToReign;
-    public readonly bool OpenerWaitingForRaidBuff = openerWaitingForRaidBuff;
-    public readonly bool WaitingForImminentRaidBuff = waitingForImminentRaidBuff;
-    public readonly bool TimelineBurstHold = timelineBurstHold;
-    public readonly bool DowntimeBurstHold = downtimeBurstHold;
-    public readonly bool HoldBurstForDyingTrash = holdBurstForDyingTrash;
     public readonly bool IsSettled = isSettled;
-    public readonly ResolverResult? Continuation = continuation;
+
+    public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
+    public float? Distance => Target is { } enemy ? FrameQuery.HitboxDistanceYalms(Frame.Player, enemy) : null;
+    public bool WithinMeleeRange => Distance is <= MeleeRange;
+    public bool WithinBloodfestRange => Distance is <= BloodfestRange;
+    public bool Melee => CanReach(Frame, KeenEdge, Target, WithinMeleeRange);
+    public int Hits => Policy.GetNearbyTargets(Frame);
+    public bool HasUptime => Melee || Hits > 0;
+    public ResolverResult? Continuation => TryPickContinuation(Frame, Target, WithinMeleeRange, Hostile, Hits);
+
+    public long GcdMs => GcdDuration(Frame);
+    public long TimelineNowMs => GunbreakerPolicy.TimelineNowMs(Frame);
+    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame);
+    public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
+    public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
+
+    public GunbreakerGauge? Gauge => Frame.JobGauge?.Gunbreaker;
+    public byte Ammo => Gauge?.Ammo ?? 0;
+    public byte AmmoStep => Gauge?.AmmoComboStep ?? 0;
+    public bool InNoMercy => HasStatus(Frame, NoMercyStatus);
+    public long NoMercyCdMs => CooldownRemaining(Frame, NoMercy);
+    public bool ReadyToReign => HasStatus(Frame, ReadyToReignStatus);
+
+    public bool InOwnBurst => InNoMercy
+        || HasStatus(Frame, ReadyToBreakStatus)
+        || ReadyToReign
+        || AmmoStep > 0
+        || FrameQuery.RecentlyUsedAction(Frame, NoMercy.Key, 20_000);
+
+    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+
+    // 若小队有团辅职业且起手尚未打完第一套基础连击攒晶壤，或团辅将在 ~1 个 GCD 内落地，短暂延后无情对齐团辅。
+    public bool OpenerWaitingForRaidBuff => Frame.Encounter.CombatElapsedMs is >= 0 and < 7_000
+        && Raid.RemainingMs == 0
+        && RaidBuffQuery.HasPartyBuffer(Frame)
+        && Ammo == 0
+        && Level >= SolidBarrelLevel;
+
+    public bool WaitingForImminentRaidBuff => !DumpBeforeFightEnd
+        && Raid.RemainingMs == 0
+        && Raid.ExpectedInMs is > 0 and <= 3_500;
+
+    public bool TimelineBurstHold => Timeline is { HasBurstWindows: true }
+        && !Timeline.IsBurstAllowed(TimelineNowMs)
+        && Timeline.NextAllowedBurstInMs(TimelineNowMs) <= TimelineBurstHoldLimitMs
+        && (FightRemainingMs == long.MaxValue
+            || FightRemainingMs > Timeline.NextAllowedBurstInMs(TimelineNowMs) + TimelineBurstHoldLimitMs);
+
+    public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= TimelineBurstHoldLimitMs;
+
+    public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
+    public bool HoldBurstForDyingTrash => SettingQuery.ReadBoolOrDefault(Context, GunbreakerSettings.DungeonSaveBurst, true)
+        && Pack.IsDyingPack();
 }

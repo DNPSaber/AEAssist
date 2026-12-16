@@ -59,6 +59,8 @@ internal sealed class PictomancerSimulationHooks : IJobSimulationHooks
     {
         if (IsMotif(id))
             return world.InCombat ? 3000 : 0;
+        if (id == 34688 && (world.HasPlayerStatus(RainbowReady) || world.HasPlayerStatus(Swift)))
+            return 0;
         return UsesInspiration(id) && world.HasPlayerStatus(Inspiration)
             ? (long)(castMs * HyperphantasiaSpeed) : null;
     }
@@ -141,19 +143,9 @@ internal sealed class PictomancerSimulationHooks : IJobSimulationHooks
                 break;
             case 34674:
                 canvas &= ~PictomancerCanvasFlags.Weapon;
-                mutator.ApplyPlayerStatus(Hammer, StatusDurationMs, 3);
                 break;
             case 34675:
                 canvas &= ~PictomancerCanvasFlags.Landscape;
-                mutator.ApplyPlayerStatus(Starry, StarryDurationMs);
-                mutator.ApplyPlayerStatus(FreePalette, StatusDurationMs);
-                if (world.PlayerLevel >= 82)
-                {
-                    mutator.ApplyPlayerStatus(Hyperphantasia, StatusDurationMs, 5);
-                    mutator.ApplyPlayerStatus(Inspiration, StatusDurationMs);
-                }
-                if (world.PlayerLevel >= PrismLevel)
-                    mutator.ApplyPlayerStatus(PrismReady, StarryDurationMs);
                 break;
             case 34676 or 34677:
                 creature &= ~Portrait;
@@ -184,19 +176,13 @@ internal sealed class PictomancerSimulationHooks : IJobSimulationHooks
                     mutator.RemovePlayerStatus(FreePalette);
                 else
                     Add(world, mutator, PaletteSlot, -PaletteCost);
-                mutator.ApplyPlayerStatus(Subtractive, int.MaxValue, 3);
-                if (world.PlayerLevel >= CometLevel)
-                    mutator.ApplyPlayerStatus(Monochrome, int.MaxValue);
                 break;
             case 34688:
+                if (world.HasPlayerStatus(RainbowReady))
+                    mutator.RemovePlayerStatus(RainbowReady);
+                else if (world.HasPlayerStatus(Swift))
+                    mutator.RemovePlayerStatus(Swift);
                 Add(world, mutator, PaintSlot, 1);
-                break;
-            case 7561:
-                mutator.ApplyPlayerStatus(Swift, 10_000);
-                break;
-            case 7562:
-                mutator.ApplyPlayerStatus(LucidStatus, 21_000);
-                mutator.ModifyMp(3850);
                 break;
         }
     }

@@ -7,7 +7,6 @@ namespace AEAssist.ACR.AstrologianAI;
 internal readonly ref struct AstrologianContext
 {
     public AstrologianContext(
-        AstrologianPolicy policy,
         ICombatFrame frame,
         byte level,
         HealerPartySnapshot allies,
@@ -17,9 +16,9 @@ internal readonly ref struct AstrologianContext
         bool heal,
         bool esuna,
         bool saveDungeonBurst,
-        bool holdDungeonBurst)
+        bool holdDungeonBurst,
+        bool potion = false)
     {
-        Policy = policy;
         Frame = frame;
         Level = level;
         Allies = allies;
@@ -30,9 +29,9 @@ internal readonly ref struct AstrologianContext
         Esuna = esuna;
         SaveDungeonBurst = saveDungeonBurst;
         HoldDungeonBurst = holdDungeonBurst;
+        Potion = potion;
     }
 
-    public AstrologianPolicy Policy { get; }
     public ICombatFrame Frame { get; }
     public byte Level { get; }
     public HealerPartySnapshot Allies { get; }
@@ -43,6 +42,5 @@ internal readonly ref struct AstrologianContext
     public bool Esuna { get; }
     public bool SaveDungeonBurst { get; }
     public bool HoldDungeonBurst { get; }
-
-    public void SetSubRuleId(string? ruleId) => Policy.SetSubRuleId(ruleId);
+    public bool Potion { get; }
 }

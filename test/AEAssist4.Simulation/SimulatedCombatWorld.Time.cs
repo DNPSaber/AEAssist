@@ -69,12 +69,34 @@ public sealed partial class SimulatedCombatWorld
         _animationLockMs = MathF.Max(0f, _animationLockMs - deltaMs);
         AdvanceCast(deltaMs);
         AdvanceNpcCasts(deltaMs);
+        // 须在 AdvanceStatuses 推动 _dotTickPhaseMs 之前按段起点相位计算 3 秒回蓝边界，避免被事件切分到 3000ms 整点时漏跳。
+        AdvancePassiveMpRegen(from, now);
         AdvanceStatuses(deltaMs);
         // 目标消失的收尾排在 DoT 跳伤之后：跨过消失点的那一步仍要结算消失点之前的跳。
         FinalizeTimelineTargets();
         AdvanceGauge(deltaMs, now);
         AdvanceItemRecasts(deltaMs);
         return now;
+    }
+
+    // 战斗自然回蓝沿全局 3 秒 DoT 网格推进（战斗中 +200 / 脱战 +600 MP），不向 _events 塞永续事件以保持 PendingEvents 口径。
+    private void AdvancePassiveMpRegen(long from, long now)
+    {
+        if (!_passiveMpRegenEnabled || now <= from || IsPlayerDead || _player.MaxMp == 0 || _player.CurrentMp >= _player.MaxMp)
+            return;
+        if (_simulationHooks is { } hooks && !hooks.AllowPassiveMpRegen(HookWorldView))
+            return;
+
+        var tick = NextDotTickAt(from);
+        if (tick > now)
+            return;
+
+        var perTick = IsInCombat ? CombatPassiveMpPerTick : OutOfCombatPassiveMpPerTick;
+        while (tick <= now && _player.CurrentMp < _player.MaxMp)
+        {
+            RestoreMp(perTick);
+            tick += _dotTickIntervalMs;
+        }
     }
 
 

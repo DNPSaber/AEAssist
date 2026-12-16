@@ -68,7 +68,7 @@ public static class WhiteMageActionTable
         Spell(Rapture, 76) with { Preconditions = HasLily, GaugeEffects = [SpendLily] },
         Gcd(125, rangeYalms: HealRange, castMs: 8000) with
         {
-            Level = 12, ResourceCost = 2400, FreeResourceStatus = ThinAirStatus, InstantCastStatus = SwiftcastStatus,
+            Level = 12, ResourceCost = 2400, UsesSpellSpeed = true, FreeResourceStatus = ThinAirStatus, InstantCastStatus = SwiftcastStatus,
             RequiresDeadPlayer = true, AppliedStatuses = [new(RaisePendingStatus, 60_000)]
         },
         Spell(Esuna, 10, 400) with { DispelsTargetStatus = true },
@@ -82,7 +82,8 @@ public static class WhiteMageActionTable
         Ability(Bell, 90, 180_000) with { AppliedStatuses = [SelfStatus(BellStatus, 20_000, 5)] },
         Ability(Plenary, 70, 60_000) with { AppliedStatuses = [SelfStatus(ConfessionStatus, 10_000)] },
         Ability(Temperance, 80, 120_000) with { AppliedStatuses = [SelfStatus(TemperanceStatus, 20_000)] },
-        Ability(Surecast, 44, 120_000),
+        Ability(AetherialShift, 40, 60_000),
+        Ability(Surecast, 44, 120_000) with { AppliedStatuses = [SelfStatus(SurecastStatus, 6_000)] },
         Ability(Caress, 100, 1000) with
         {
             Preconditions = [OwnsStatus(DivineGraceStatus)], ConsumedStatuses = [DivineGraceStatus],
@@ -174,7 +175,7 @@ public static class WhiteMageActionTable
     private static SimulatedActionSpec Spell(ActionCatalogEntry entry, byte level, uint mp = 0, long castMs = 0, uint id = 0) =>
         Gcd(id == 0 ? entry.CanonicalId : id, rangeYalms: Range(entry), castMs: castMs) with
         {
-            Level = level, ResourceCost = mp, FreeResourceStatus = mp > 0 ? ThinAirStatus : 0,
+            Level = level, ResourceCost = mp, UsesSpellSpeed = true, FreeResourceStatus = mp > 0 ? ThinAirStatus : 0,
             InstantCastStatus = castMs > 0 ? SwiftcastStatus : 0
         };
 

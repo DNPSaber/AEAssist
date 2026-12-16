@@ -16,11 +16,12 @@ internal sealed class ReaperJobWorld : IJobWorld
     internal static readonly IReadOnlyList<SimulatedDamageModifier> Damage =
     [
         new(DeathsDesignStatus, SimulatedDamageSide.Target, DeathsDesignDamageMultiplier),
-        new(ArcaneCircleStatus, SimulatedDamageSide.Player, ArcaneCircleDamageMultiplier, PartyWide: true)
+        new(ArcaneCircleStatus, SimulatedDamageSide.Player, ArcaneCircleDamageMultiplier, PartyWide: true),
+        SimulatedPotions.MedicatedModifier
     ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = ReaperActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

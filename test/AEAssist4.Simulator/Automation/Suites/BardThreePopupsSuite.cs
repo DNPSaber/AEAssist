@@ -527,6 +527,34 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.CaptureWindow(Popup3Win, "14_bard_hub_panels.png");
         });
 
+        session.RecordStep("Popup 3 AcrHub: Add, edit target, verify on Popup 1, and remove custom hotkey", () =>
+        {
+            var ui = CurrentBardSession(session);
+            Require(ui.CustomHotkeys.Count == 0, "Expected no custom hotkeys before test step");
+
+            session.Locate(Popup3Win, UiWidgetRole.Combo, idContains: "##custom-hk-target")
+                .SelectCombo(App.Loc("combat.custom_hotkey_target_self"));
+            session.Locate(Popup3Win, UiWidgetRole.Button, idContains: "##custom-hk-add").Click();
+            session.StepFrame(3);
+
+            Require(ui.CustomHotkeys.Count == 1, $"Expected 1 custom hotkey after Add, got {ui.CustomHotkeys.Count}");
+            var added = ui.CustomHotkeys[0];
+            Require(added.TargetKind == CustomHotkeyTargetKind.Self, $"Expected Self target, got {added.TargetKind}");
+            session.Locate(Popup1Win, UiWidgetRole.HotkeyTile, idContains: added.Key).ExpectVisible();
+            session.CaptureWindow(Popup3Win, "14b_bard_hub_custom_hotkey.png");
+
+            session.Locate(Popup3Win, UiWidgetRole.Combo, idContains: $"##custom-target-{added.Key}")
+                .SelectCombo(App.Loc("combat.custom_hotkey_target_focus"));
+            session.StepFrame(2);
+            Require(ui.CustomHotkeys[0].TargetKind == CustomHotkeyTargetKind.FocusTarget,
+                $"Expected FocusTarget after edit, got {ui.CustomHotkeys[0].TargetKind}");
+
+            session.Locate(Popup3Win, UiWidgetRole.Button, idContains: $"##del-{added.Key}").Click();
+            session.StepFrame(3);
+            Require(ui.CustomHotkeys.Count == 0, $"Expected 0 custom hotkeys after remove, got {ui.CustomHotkeys.Count}");
+            session.Locate(Popup1Win, UiWidgetRole.HotkeyTile, idContains: added.Key).ExpectCount(0);
+        });
+
         session.RecordStep("Popup 3 AcrHub: Customize Style, presets, sliders, and live mini preview", () =>
         {
             var ui = CurrentBardSession(session);

@@ -6,7 +6,7 @@ public static class ReaperJobFacts
     /// <summary>
     /// 这份钐镰客事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "79e38bd04aa3c37ba55020825bc0db1502af3e0522cf75671d81d414e637b35e";
+    public const string FactsHash = "b3c34b9927bc8a6c864bf638e345b8132b2eb89cef84aabefcc32b032b62fdff";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -125,7 +125,7 @@ public static class ReaperJobFacts
     public const uint CrestOfTimeReturnedStatus = 2598;
     public const uint ArcaneCircleStatus = 2599;
     public const uint CircleOfSacrificeStatus = 2600;
-    public const uint EnhancedHarpeStatus = 2859;
+    public const uint EnhancedHarpeStatus = 2845;
     public const uint BloodsownCircleStatus = 2972;
     public const uint OblatioStatus = 3857;
     public const uint ExecutionerStatus = 3858;

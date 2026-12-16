@@ -50,6 +50,7 @@ public static class AstrologianActionTable
             RecastMs = 180_000,
             RecastGroup = 23,
             UsesAdditionalGlobalCooldown = true,
+            UsesSpellSpeed = false,
             Potency = 250,
             AoeRadiusYalms = MacrocosmosRadius,
             AoeSecondaryPotencyMultiplier = 0.6f,
@@ -60,6 +61,7 @@ public static class AstrologianActionTable
         {
             Level = 12,
             ResourceCost = 2400,
+            UsesSpellSpeed = true,
             InstantCastStatus = SwiftcastStatus,
             RequiresDeadPlayer = true,
             AppliedStatuses = [new(RaisePendingStatus, 60_000)]
@@ -89,9 +91,51 @@ public static class AstrologianActionTable
             RecastGroup = 17,
             RestoreMpPercent = 20
         },
+        Ogcd(UmbralDrawId, recastMs: 55_000, rangeYalms: 0) with
+        {
+            Level = DrawLevel,
+            RecastGroup = 17,
+            RestoreMpPercent = 20
+        },
         Ability(PlayI, DrawLevel, 1000) with { RecastGroup = 2 },
+        Ogcd(TheBalanceId, recastMs: 1000, rangeYalms: HealRange) with
+        {
+            Level = DrawLevel,
+            RecastGroup = 2,
+            AppliedStatuses = [new(BalanceStatus, CardDurationMs)]
+        },
+        Ogcd(TheSpearId, recastMs: 1000, rangeYalms: HealRange) with
+        {
+            Level = DrawLevel,
+            RecastGroup = 2,
+            AppliedStatuses = [new(SpearStatus, CardDurationMs)]
+        },
         Ability(PlayII, DrawLevel, 1000) with { RecastGroup = 3 },
+        Ogcd(TheArrowId, recastMs: 1000, rangeYalms: HealRange) with
+        {
+            Level = DrawLevel,
+            RecastGroup = 3,
+            AppliedStatuses = [new(ArrowStatus, CardDurationMs)]
+        },
+        Ogcd(TheBoleId, recastMs: 1000, rangeYalms: HealRange) with
+        {
+            Level = DrawLevel,
+            RecastGroup = 3,
+            AppliedStatuses = [new(BoleStatus, CardDurationMs)]
+        },
         Ability(PlayIII, DrawLevel, 1000) with { RecastGroup = 4 },
+        Ogcd(TheSpireId, recastMs: 1000, rangeYalms: HealRange) with
+        {
+            Level = DrawLevel,
+            RecastGroup = 4,
+            AppliedStatuses = [new(SpireStatus, SpireDurationMs)]
+        },
+        Ogcd(TheEwerId, recastMs: 1000, rangeYalms: HealRange) with
+        {
+            Level = DrawLevel,
+            RecastGroup = 4,
+            AppliedStatuses = [new(EwerStatus, CardDurationMs)]
+        },
         Ability(MinorArcana, MinorArcanaLevel, 1000) with
         {
             RecastGroup = 7,
@@ -99,14 +143,31 @@ public static class AstrologianActionTable
             AoeRadiusYalms = MinorArcanaRadius,
             AoeFromSelf = true
         },
+        Ogcd(LordOfCrownsId, recastMs: 1000, rangeYalms: 0) with
+        {
+            Level = MinorArcanaLevel,
+            RecastGroup = 7,
+            Potency = 400,
+            AoeRadiusYalms = MinorArcanaRadius,
+            AoeFromSelf = true
+        },
+        Ogcd(LadyOfCrownsId, recastMs: 1000, rangeYalms: 0) with
+        {
+            Level = MinorArcanaLevel,
+            RecastGroup = 7
+        },
 
         // 治疗与减伤能力技
         Ability(EssentialDignity, 15, 40_000),
-        Ability(Synastry, 50, 120_000) with { AppliedStatuses = [SelfStatus(SynastryStatus, SynastryDurationMs)] },
+        Ability(Synastry, 50, 120_000) with
+        {
+            AppliedStatuses = [SelfStatus(SynastryStatus, SynastryDurationMs), new(SynastryTargetStatus, SynastryDurationMs)]
+        },
         Ability(CollectiveUnconscious, 58, 60_000) with
         {
             AppliedStatuses =
             [
+                SelfStatus(CollectiveUnconsciousStatus, CollectiveUnconsciousDurationMs),
                 SelfStatus(CollectiveUnconsciousMitStatus, CollectiveUnconsciousMitDurationMs),
                 SelfStatus(WheelOfFortuneStatus, WheelOfFortuneDurationMs)
             ]
@@ -134,6 +195,12 @@ public static class AstrologianActionTable
         Ability(Horoscope, 76, 60_000) with
         {
             AppliedStatuses = [SelfStatus(HoroscopeStatus, HoroscopeDurationMs)]
+        },
+        Ogcd(HoroscopeDetonateId, recastMs: 1000, rangeYalms: 0) with
+        {
+            Level = 76,
+            Preconditions = [OwnsAnyStatus(HoroscopeStatus, HoroscopeHeliosStatus)],
+            ConsumedStatuses = [HoroscopeStatus, HoroscopeHeliosStatus]
         },
         Ability(NeutralSect, 80, 120_000) with
         {
@@ -218,6 +285,8 @@ public static class AstrologianActionTable
 
     private static SimulatedActionSpec ApplyTraits(SimulatedActionSpec row, int level)
     {
+        if (row.ActionId == Lightspeed.CanonicalId && level >= HyperLightspeedLevel)
+            return row with { RecastMs = 60_000 };
         if (row.ActionId == Divination.CanonicalId && level >= OracleLevel)
             return row with { AppliedStatuses = [SelfStatus(DivinationStatus, DivinationDurationMs), SelfStatus(DiviningStatus, DiviningDurationMs)] };
         if (row.ActionId == NeutralSect.CanonicalId && level >= SunSignLevel)
@@ -263,7 +332,7 @@ public static class AstrologianActionTable
 
     private static float Range(ActionCatalogEntry entry) => entry.TargetCompatibility switch
     {
-        ActionTargetCompatibility.Self or ActionTargetCompatibility.Ground => 0f,
+        ActionTargetCompatibility.Self => 0f,
         ActionTargetCompatibility.Hostile => AttackRange,
         _ => HealRange
     };

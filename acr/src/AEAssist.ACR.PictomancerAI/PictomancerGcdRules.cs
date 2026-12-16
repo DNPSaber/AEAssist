@@ -7,7 +7,7 @@ using static AEAssist4.Jobs.Pictomancer.PictomancerJobFacts;
 
 namespace AEAssist.ACR.PictomancerAI;
 
-/// <summary>绘灵法师 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>绘灵法师 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class PictomancerGcdRules
 {
     /// <summary>战前与拉怪阶段 GCD 优先级规则表。</summary>
@@ -67,6 +67,25 @@ internal static class PictomancerGcdRules
         new("pct.gcd.filler", FillerRule),
     ];
 
+    private static readonly PriorityPhase<PictomancerContext>[] Phases =
+    [
+        PriorityPhase<PictomancerContext>.Table(
+            static (in PictomancerContext ctx) => ctx.IsPrecombat && !ctx.IsCountdown,
+            PrecombatRules),
+        PriorityPhase<PictomancerContext>.Table(
+            static (in PictomancerContext ctx) => !ctx.IsPrecombat && !ctx.HasTarget && ctx.CanPaint,
+            DowntimeRules),
+        PriorityPhase<PictomancerContext>.Table(
+            static (in PictomancerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget,
+            UrgentProcRules),
+        PriorityPhase<PictomancerContext>.Table(
+            static (in PictomancerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget && ctx.StarryLeft > 0,
+            StarryRules),
+        PriorityPhase<PictomancerContext>.Table(
+            static (in PictomancerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget && ctx.StarryLeft <= 0,
+            Rules),
+    ];
+
     /// <summary>在给定单帧上下文中评估 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in PictomancerContext ctx, out string? matchedRuleId)
     {
@@ -76,35 +95,7 @@ internal static class PictomancerGcdRules
             return ResolverResult.NoDecision;
         }
 
-        if (ctx.IsPrecombat)
-        {
-            if (ctx.IsCountdown)
-            {
-                matchedRuleId = null;
-                return ResolverResult.NoDecision;
-            }
-
-            return PriorityChain.Evaluate<PictomancerContext>(PrecombatRules, in ctx, out matchedRuleId);
-        }
-
-        if (!ctx.HasTarget)
-        {
-            if (!ctx.CanPaint)
-            {
-                matchedRuleId = null;
-                return ResolverResult.NoDecision;
-            }
-
-            return PriorityChain.Evaluate<PictomancerContext>(DowntimeRules, in ctx, out matchedRuleId);
-        }
-
-        var urgent = PriorityChain.Evaluate<PictomancerContext>(UrgentProcRules, in ctx, out matchedRuleId);
-        if (urgent.Outcome != ResolverOutcome.NoDecision)
-            return urgent;
-
-        return ctx.StarryLeft > 0
-            ? PriorityChain.Evaluate<PictomancerContext>(StarryRules, in ctx, out matchedRuleId)
-            : PriorityChain.Evaluate<PictomancerContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.EvaluatePhases<PictomancerContext>(Phases, in ctx, out matchedRuleId);
     }
 
     // 队友已开怪时，能打到就先参战，空画布随后由战斗循环处理。

@@ -15,10 +15,13 @@ internal sealed class GunbreakerJobWorld : IJobWorld
             StringComparer.OrdinalIgnoreCase);
 
     internal static IReadOnlyList<SimulatedDamageModifier> Damage { get; } =
-        [new(NoMercyStatus, SimulatedDamageSide.Player, 1.2f)];
+    [
+        new(NoMercyStatus, SimulatedDamageSide.Player, 1.2f),
+        SimulatedPotions.MedicatedModifier
+    ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions => ActionsForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

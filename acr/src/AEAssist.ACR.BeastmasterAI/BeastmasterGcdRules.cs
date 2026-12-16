@@ -6,79 +6,138 @@ using static AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts;
 
 namespace AEAssist.ACR.BeastmasterAI;
 
-/// <summary>驯兽师 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>驯兽师 GCD 分层模态纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class BeastmasterGcdRules
 {
-    /// <summary>自顶向下求值的静态 GCD 优先级规则表。</summary>
-    internal static readonly PriorityRule<BeastmasterGcdContext>[] Rules =
+    private static readonly PriorityRule<BeastmasterGcdContext>[] TacticalGcdRules =
     [
-        new("bst.gcd.defensive-beast-tech", DefensiveBeastTechRule),
         new("bst.gcd.capture", CaptureRule),
         new("bst.gcd.instinctual-axe", InstinctualAxeRule),
         new("bst.gcd.auto-beast-tech", AutoBeastTechRule),
+    ];
+
+    private static readonly PriorityRule<BeastmasterGcdContext>[] ComboGcdRules =
+    [
         new("bst.gcd.shield-splitter", ShieldSplitterRule),
         new("bst.gcd.bite", BiteRule),
         new("bst.gcd.smash", SmashRule),
     ];
 
-    /// <summary>按优先级链评估驯兽师 GCD 动作，并返回命中规则 ID。</summary>
+    private static readonly PriorityPhase<BeastmasterGcdContext>[] AttackPhases =
+    [
+        PriorityPhase<BeastmasterGcdContext>.Table(
+            static (in BeastmasterGcdContext ctx) => !ctx.Frame.IsProactiveAttack,
+            TacticalGcdRules),
+        PriorityPhase<BeastmasterGcdContext>.Table(null, ComboGcdRules),
+    ];
+
+    private static readonly PriorityPhase<BeastmasterGcdContext>[] ActivePhases =
+    [
+        PriorityPhase<BeastmasterGcdContext>.Rule(
+            "bst.gcd.defensive-beast-tech",
+            DefensiveBeastTechRule,
+            static (in BeastmasterGcdContext ctx) => ctx.Frame.AutoMitigationEnabled && ctx.Level >= BeastTechLevel),
+        PriorityPhase<BeastmasterGcdContext>.SubChain(
+            static (in BeastmasterGcdContext ctx) => ctx.CanAttack,
+            static (in BeastmasterGcdContext ctx, out string? ruleId) =>
+                PriorityChain.EvaluatePhases(AttackPhases, in ctx, out ruleId)),
+    ];
+
+    private static readonly PriorityPhase<BeastmasterGcdContext>[] Phases =
+    [
+        PriorityPhase<BeastmasterGcdContext>.SubChain(
+            static (in BeastmasterGcdContext ctx) => ctx.IsActiveLevel,
+            static (in BeastmasterGcdContext ctx, out string? ruleId) =>
+                PriorityChain.EvaluatePhases(ActivePhases, in ctx, out ruleId)),
+    ];
+
+    /// <summary>按分层模态优先级链评估驯兽师 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BeastmasterGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult DefensiveBeastTechRule(in BeastmasterGcdContext ctx) =>
-        ctx.Level >= BeastTechLevel && ctx.Defense.ShouldUseBeastTech(ctx.Frame) && Ready(ctx.Frame, BeastTech)
+        ctx.Defense.ShouldUseBeastTech(ctx.Frame) && Ready(ctx.Frame, BeastTech)
             ? IntentBuild.Gcd(BeastTech.Key, ActionTarget.Self)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult CaptureRule(in BeastmasterGcdContext ctx) =>
-        ctx.CanAttack
-        && !ctx.Frame.IsProactiveAttack
-        && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.AutoCapture, false)
-        && ctx.Target is { IsBoss: not true, IsDummy: not true } target
-        && FrameQuery.HpPercent(target) is <= 30
-        && FrameQuery.Status(ctx.Frame, target.ObjectId, CapturableDebuffStatus) is null
-        && ReadyOnTarget(ctx.Frame, Capture, ctx.Target, ctx.Distance is { } capDist && capDist <= ctx.EffectiveCaptureRange)
-            ? IntentBuild.Gcd(Capture.Key, ctx.Hostile)
-            : ResolverResult.NoDecision;
+    private static ResolverResult CaptureRule(in BeastmasterGcdContext ctx)
+    {
+        if (!SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.AutoCapture, false))
+            return ResolverResult.NoDecision;
 
-    private static ResolverResult InstinctualAxeRule(in BeastmasterGcdContext ctx) =>
-        ctx.CanAttack
-        && !ctx.Frame.IsProactiveAttack
-        && !ctx.PackDying
-        && ctx.Gauge is { TpGauge: >= TpCost } gauge
-        && PickInstinctualAxe(ctx.Frame, ctx.Level, gauge.CurrentAffinity, ctx.Target, ctx.WithinMeleeRange) is { } axe
-            ? IntentBuild.Gcd(axe.Key, ctx.Hostile)
-            : ResolverResult.NoDecision;
+        return ctx.Target is { IsBoss: not true, IsDummy: not true } target
+            && FrameQuery.HpPercent(target) is <= 30
+            && FrameQuery.Status(ctx.Frame, target.ObjectId, CapturableDebuffStatus) is null
+            && ReadyOnTarget(
+                ctx.Frame,
+                Capture,
+                target,
+                FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } capDist && capDist <= ctx.EffectiveCaptureRange)
+                ? IntentBuild.Gcd(Capture.Key, ActionTarget.ForObjectId(target.ObjectId))
+                : ResolverResult.NoDecision;
+    }
 
-    private static ResolverResult AutoBeastTechRule(in BeastmasterGcdContext ctx) =>
-        ctx.CanAttack
-        && !ctx.Frame.IsProactiveAttack
-        && ctx.ComboLastActionId == 0
-        && ctx.Target is not null
-        && ctx.WithinMeleeRange
-        && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.AutoBeastTech, false)
-        && ctx.Defense.CanUseAutoBeastTech(ctx.Frame)
-        && Ready(ctx.Frame, BeastTech)
-            ? IntentBuild.Gcd(BeastTech.Key, ActionTarget.Self)
+    private static ResolverResult InstinctualAxeRule(in BeastmasterGcdContext ctx)
+    {
+        if (ctx.Gauge is not { TpGauge: >= TpCost } gauge || ctx.Target is not { } target)
+            return ResolverResult.NoDecision;
+
+        if (IsDyingDungeonPack(ctx.Frame, ctx.ResolverContext, target, ctx.Defense))
+            return ResolverResult.NoDecision;
+
+        var withinMeleeRange = FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } dist
+            && dist <= ctx.EffectiveMeleeRange;
+        return PickInstinctualAxe(ctx.Frame, ctx.Level, gauge.CurrentAffinity, target, withinMeleeRange) is { } axe
+            ? IntentBuild.Gcd(axe.Key, ActionTarget.ForObjectId(target.ObjectId))
             : ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult AutoBeastTechRule(in BeastmasterGcdContext ctx)
+    {
+        if (ctx.ComboLastActionId != 0
+            || !SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.AutoBeastTech, false)
+            || !ctx.Defense.CanUseAutoBeastTech(ctx.Frame)
+            || !Ready(ctx.Frame, BeastTech))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return ctx.Target is { } target
+            && FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } dist
+            && dist <= ctx.EffectiveMeleeRange
+                ? IntentBuild.Gcd(BeastTech.Key, ActionTarget.Self)
+                : ResolverResult.NoDecision;
+    }
 
     private static ResolverResult ShieldSplitterRule(in BeastmasterGcdContext ctx) =>
-        ctx.CanAttack
-        && ctx.ComboLastActionId == Bite.CanonicalId
-        && ReadyOnTarget(ctx.Frame, ShieldSplitter, ctx.Target, ctx.WithinMeleeRange)
-            ? IntentBuild.Gcd(ShieldSplitter.Key, ctx.Hostile)
+        ctx.ComboLastActionId == Bite.CanonicalId
+        && ctx.Target is { } target
+        && ReadyOnTarget(
+            ctx.Frame,
+            ShieldSplitter,
+            target,
+            FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } dist && dist <= ctx.EffectiveMeleeRange)
+            ? IntentBuild.Gcd(ShieldSplitter.Key, ActionTarget.ForObjectId(target.ObjectId))
             : ResolverResult.NoDecision;
 
     private static ResolverResult BiteRule(in BeastmasterGcdContext ctx) =>
-        ctx.CanAttack
-        && ctx.ComboLastActionId == Smash.CanonicalId
-        && ReadyOnTarget(ctx.Frame, Bite, ctx.Target, ctx.WithinMeleeRange)
-            ? IntentBuild.Gcd(Bite.Key, ctx.Hostile)
+        ctx.ComboLastActionId == Smash.CanonicalId
+        && ctx.Target is { } target
+        && ReadyOnTarget(
+            ctx.Frame,
+            Bite,
+            target,
+            FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } dist && dist <= ctx.EffectiveMeleeRange)
+            ? IntentBuild.Gcd(Bite.Key, ActionTarget.ForObjectId(target.ObjectId))
             : ResolverResult.NoDecision;
 
     private static ResolverResult SmashRule(in BeastmasterGcdContext ctx) =>
-        ctx.CanAttack
-        && ReadyOnTarget(ctx.Frame, Smash, ctx.Target, ctx.WithinMeleeRange)
-            ? IntentBuild.Gcd(Smash.Key, ctx.Hostile)
+        ctx.Target is { } target
+        && ReadyOnTarget(
+            ctx.Frame,
+            Smash,
+            target,
+            FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } dist && dist <= ctx.EffectiveMeleeRange)
+            ? IntentBuild.Gcd(Smash.Key, ActionTarget.ForObjectId(target.ObjectId))
             : ResolverResult.NoDecision;
 }

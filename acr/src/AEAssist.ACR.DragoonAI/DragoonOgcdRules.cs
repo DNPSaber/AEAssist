@@ -6,19 +6,24 @@ using static AEAssist4.Jobs.Dragoon.DragoonJobFacts;
 
 namespace AEAssist.ACR.DragoonAI;
 
-/// <summary>龙骑士 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>龙骑士 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class DragoonOgcdRules
 {
     private const long UrgentProcMs = 4_500;
     private const long StardiverMinGcdRemainingMs = 1_200;
 
-    internal static readonly PriorityRule<DragoonOgcdContext>[] Rules =
+    /// <summary>团辅开启与爆发药阶段 oGCD 优先级规则表。</summary>
+    internal static readonly PriorityRule<DragoonOgcdContext>[] BurstBuffRules =
     [
-        new("drg.ogcd.urgent-procs", UrgentProcs),
-        new("drg.ogcd.potion", BurstPotion),
         new("drg.ogcd.lance-charge", LanceChargeBurst),
         new("drg.ogcd.battle-litany", BattleLitanyBurst),
+        new("drg.ogcd.potion", BurstPotion),
         new("drg.ogcd.geirskogul", GeirskogulBurst),
+    ];
+
+    /// <summary>龙剑增益、天龙眼与跳跃派生消耗阶段 oGCD 优先级规则表。</summary>
+    internal static readonly PriorityRule<DragoonOgcdContext>[] WeaveSpendRules =
+    [
         new("drg.ogcd.life-surge", LifeSurgeBuff),
         new("drg.ogcd.wyrmwind-thrust", WyrmwindThrustSpend),
         new("drg.ogcd.starcross", StarcrossBurst),
@@ -30,9 +35,26 @@ internal static class DragoonOgcdRules
         new("drg.ogcd.mirage-dive", MirageDiveProc),
     ];
 
-    /// <summary>按声明顺序求值龙骑士 oGCD 优先级链。</summary>
+    private static readonly PriorityPhase<DragoonOgcdContext>[] Phases =
+    [
+        PriorityPhase<DragoonOgcdContext>.Rule("drg.ogcd.urgent-procs", UrgentProcs, HasUrgentProc),
+        PriorityPhase<DragoonOgcdContext>.Table(CanEvaluateBurstBuffs, BurstBuffRules),
+        PriorityPhase<DragoonOgcdContext>.Table(null, WeaveSpendRules),
+    ];
+
+    /// <summary>按分层优先级阶段求值龙骑士 oGCD 动作并输出命中规则标识。</summary>
     public static ResolverResult Evaluate(in DragoonOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
+
+    private static bool HasUrgentProc(in DragoonOgcdContext ctx) =>
+        ctx.StarcrossLeft is > 0 and <= UrgentProcMs
+        || ctx.NastrondLeft is > 0 and <= UrgentProcMs
+        || (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs)
+        || ctx.DragonsFlightLeft is > 0 and <= UrgentProcMs
+        || ctx.DiveReadyLeft is > 0 and <= UrgentProcMs;
+
+    private static bool CanEvaluateBurstBuffs(in DragoonOgcdContext ctx) =>
+        !ctx.Frame.BurstDisabled && !ctx.OpenerWaitingPowerSurge && !ctx.DowntimeBurstHold;
 
     // 1. 临期预备与即将过期的苍天龙血坠星冲抢救（防止过期）。
     private static ResolverResult UrgentProcs(in DragoonOgcdContext ctx)
@@ -52,17 +74,17 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 2. 爆发药（可选开关，双数分钟战斗连祷窗开启）。
+    // 4. 爆发药（可选开关，双数分钟战斗连祷窗开启，不抢占团辅头与坠星冲单插）。
     private static ResolverResult BurstPotion(in DragoonOgcdContext ctx)
     {
         if (SettingQuery.ReadBoolOrDefault(ctx.Context, DragoonSettings.Potion, false)
-            && !ctx.Frame.BurstDisabled
             && !ctx.HoldLongTrashBurst
             && !ctx.OpenerWaitingPowerSurge
             && !ctx.LitanyBurstHold
             && !ctx.DowntimeBurstHold
+            && !ctx.StardiverSingleWeaveBusy
             && (ctx.BattleLitanyLeft > 0 || (ctx.Level >= BattleLitanyLevel && !ctx.OpenerEarlyForLitany && ctx.BattleLitanyCd <= 2_500))
-            && FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
             return IntentBuild.Potion(Potion.Key);
 
         return ResolverResult.NoDecision;

@@ -6,11 +6,13 @@ using static AEAssist4.Jobs.Monk.MonkJobFacts;
 
 namespace AEAssist.ACR.MonkAI;
 
-/// <summary>武僧 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>武僧 oGCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class MonkOgcdRules
 {
-    /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
-    public static readonly PriorityRule<MonkOgcdContext>[] Rules =
+    private const int BloodbathHpPercent = 60;
+    private const int EarthsReplyHpPercent = 80;
+
+    private static readonly PriorityRule<MonkOgcdContext>[] BurstAndChakraRules =
     [
         new("mnk.ogcd.brotherhood", OgcdBrotherhood),
         new("mnk.ogcd.riddle-of-fire", OgcdRiddleOfFire),
@@ -21,9 +23,66 @@ internal static class MonkOgcdRules
         new("mnk.ogcd.true-north", OgcdTrueNorth),
     ];
 
-    /// <summary>按优先级链求值武僧 oGCD 动作并输出命中规则标识。</summary>
+    /// <summary>分层路由求值的静态 oGCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<MonkOgcdContext>[] Phases =
+    [
+        PriorityPhase<MonkOgcdContext>.Rule(
+            "mnk.ogcd.personal-defense",
+            OgcdPersonalDefense),
+        PriorityPhase<MonkOgcdContext>.Rule(
+            "mnk.ogcd.howling-fist-ranged",
+            OgcdHowlingFistRanged,
+            guard: static (in MonkOgcdContext ctx) => !ctx.HasUptime),
+        PriorityPhase<MonkOgcdContext>.Table(
+            guard: static (in MonkOgcdContext ctx) => ctx.HasUptime && !ctx.IsDowntimeQueueBlocked,
+            BurstAndChakraRules),
+    ];
+
+    /// <summary>按分层优先级阶段求值武僧 oGCD 动作并输出命中规则标识。</summary>
     public static ResolverResult Evaluate(in MonkOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate<MonkOgcdContext>(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<MonkOgcdContext>(Phases, in ctx, out matchedRuleId);
+
+    // 1. 自保与金刚周天
+    private static ResolverResult OgcdPersonalDefense(in MonkOgcdContext ctx)
+    {
+        if (!ctx.Frame.AutoMitigationEnabled || FrameQuery.HpPercent(ctx.Frame.Player) is not { } hp)
+            return ResolverResult.NoDecision;
+
+        if (ctx.Level >= RiddleOfEarthLevel
+            && MonkPolicy.HasStatus(ctx.Frame, EarthsRuminationStatus)
+            && MonkPolicy.Ready(ctx.Frame, EarthsReply))
+        {
+            var ruminationLeft = MonkPolicy.Remaining(ctx.Frame, EarthsRuminationStatus);
+            var allyLow = MonkPolicy.HasAllyBelowHp(ctx.Frame, EarthsReplyHpPercent);
+            if (hp <= EarthsReplyHpPercent || allyLow || (ruminationLeft <= 3_000 && MonkPolicy.HasAllyBelowHp(ctx.Frame, 95)))
+                return MonkPolicy.SelfOgcd(EarthsReply);
+        }
+
+        if (ctx.Level >= BloodbathLevel
+            && hp <= BloodbathHpPercent
+            && MonkPolicy.Ready(ctx.Frame, Bloodbath)
+            && ctx.Hits > 0)
+        {
+            return MonkPolicy.SelfOgcd(Bloodbath);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 1b. 离开近战时仅在直线多目标收益大于单体时释放空鸣拳/万象斗气圈，其余保留给回到近战后的阴阳斗气斩。
+    private static ResolverResult OgcdHowlingFistRanged(in MonkOgcdContext ctx)
+    {
+        if (!ctx.Frame.AoeDisabled
+            && ctx.Level >= HowlingFistLevel
+            && ctx.Gauge.Chakra >= ChakraCost
+            && ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency
+            && MonkPolicy.ReadyOnTarget(ctx.Frame, HowlingFist, ctx.Target, ctx.Distance is <= EnlightenmentLineLength))
+        {
+            return IntentBuild.Ogcd(HowlingFist.Key, target: ctx.Hostile);
+        }
+
+        return ResolverResult.NoDecision;
+    }
 
     // 2a. 义结金兰（对齐开场团辅窗）
     private static ResolverResult OgcdBrotherhood(in MonkOgcdContext ctx)
@@ -66,13 +125,12 @@ internal static class MonkOgcdRules
     // 3. 偶数分钟爆发药（红莲+金兰期间对 Boss/训练假人）
     private static ResolverResult OgcdPotion(in MonkOgcdContext ctx)
     {
-        if (!ctx.Frame.BurstDisabled
+        if (SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.Potion, false)
+            && !ctx.HoldLongTrashBurst
             && ctx.MeleeReachable
             && (ctx.RofActive || ctx.BrotherhoodActive)
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
             && PartyBurstWindow.Phase(ctx.Frame) is <= 25_000
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.Potion, false)
-            && FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
         }
@@ -88,7 +146,7 @@ internal static class MonkOgcdRules
 
         if (ctx.Level >= HowlingFistLevel
             && !ctx.Frame.AoeDisabled
-            && (!ctx.MeleeReachable || MonkPolicy.ChakraLineHits(ctx.Frame, ctx.Target) * ctx.AoePotency > ctx.SinglePotency)
+            && (!ctx.MeleeReachable || ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency)
             && MonkPolicy.ReadyOnTarget(ctx.Frame, HowlingFist, ctx.Target, ctx.Distance is <= EnlightenmentLineLength))
         {
             return IntentBuild.Ogcd(HowlingFist.Key, target: ctx.Hostile);
@@ -161,9 +219,8 @@ internal static class MonkOgcdRules
             && !MonkPolicy.HasStatus(ctx.Frame, TrueNorthStatus)
             && ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 1
             && MonkPolicy.Ready(ctx.Frame, TrueNorth)
-            && ctx.Policy.PickGcd(ctx.Frame, ctx.Context, forecast: true, out _) is { Outcome: ResolverOutcome.Execute, Intent.Kind: ActionKind.Gcd } nextGcd
-            && FrameQuery.Action(ctx.Frame, nextGcd.Intent.ActionKey)?.ResolvedId is { } nextGcdId
-            && JobActionPositional.Of(nextGcdId) is JobActionPositional.Rear or JobActionPositional.Flank)
+            && ctx.Policy.ForecastGcd(ctx.Frame, ctx.Context, GcdEvalMode.ForecastConstrained, out _) is { Outcome: ResolverOutcome.Execute, Intent.Kind: ActionKind.Gcd } nextGcd
+            && MeleePositionalQuery.FromPredictedGcd(ctx.Frame, TrueNorthStatus, in nextGcd) is JobActionPositional.Rear or JobActionPositional.Flank)
         {
             return MonkPolicy.SelfOgcd(TrueNorth);
         }

@@ -91,6 +91,8 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
 
 .NET 10 SDK；Node ≥ 20；FFXIV + XIVLauncherCN（dev DLL 在 `%AppData%\XIVLauncherCN\addon\Hooks\dev\`）；Windows 10+ x64。
 
+macOS（社群实测，main 不承诺支持）：Apple Silicon + XIV on Mac 可构建，`Directory.Build.props` 的 `DalamudDevPath` 需改为 `$(HOME)/Library/Application Support/XIV on Mac/dalamud/Hooks/<版本>/`（MSBuild 不展开 `~`），构建加 `-p:EnableWindowsTargeting=true`，ACR 另加 `-p:GenerateTimelineApiDocs=false`；步骤与限制见 README「macOS 开发指引」。
+
 ## 提交与更新日志
 
 仅按用户要求提交，遵守 [CONTRIBUTING.md](CONTRIBUTING.md)（`type(scope): 中文描述`，`Release-Note:` 分条）。提交前跑 `node tools/check-commits.mjs --file <消息文件>`，不绕过 Hook/改写历史；发布前用 `node tools/generate-release-notes.mjs version.json --check` 预览。

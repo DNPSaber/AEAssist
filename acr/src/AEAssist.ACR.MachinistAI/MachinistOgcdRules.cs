@@ -5,83 +5,165 @@ using static AEAssist.ACR.MachinistAI.MachinistPolicy;
 
 namespace AEAssist.ACR.MachinistAI;
 
-/// <summary>机工士 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>机工士 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class MachinistOgcdRules
 {
     private const long DowntimeBarrelMinMs = 6_000;
 
-    /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
-    internal static readonly PriorityRule<MachinistOgcdContext>[] Rules =
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateCombat =
+        static (in MachinistContext ctx) => ctx.CanEvaluateCombatOgcd;
+
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateQueen =
+        static (in MachinistContext ctx) => ctx.CanEvaluateCombatOgcd && ctx.CanSummon && !ctx.SaveDyingTrash;
+
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateWildfireAndHypercharge =
+        static (in MachinistContext ctx) => ctx.CanEvaluateCombatOgcd && ctx.CanStartHeat;
+
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateReassemble =
+        static (in MachinistContext ctx) => ctx.CanEvaluateCombatOgcd && ctx.CanReassemble;
+
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateChargeShots =
+        static (in MachinistContext ctx) => ctx.CanEvaluateCombatOgcd && (ctx.RawFirstReady || ctx.RawSecondReady);
+
+    /// <summary>野火跟进超荷与枪管加热规则表。</summary>
+    public static readonly PriorityRule<MachinistContext>[] WildfireFollowupAndBarrelRules =
     [
         new("mch.ogcd.wildfire-hypercharge", WildfireHyperchargeRule),
         new("mch.ogcd.barrel-stabilizer", BarrelStabilizerRule),
+    ];
+
+    /// <summary>后式自走人偶与电能防溢出规则表。</summary>
+    public static readonly PriorityRule<MachinistContext>[] QueenAndReassembleRules =
+    [
         new("mch.ogcd.automaton-queen", AutomatonQueenRule),
         new("mch.ogcd.automaton-queen-overcap", AutomatonQueenOvercapRule),
+    ];
+
+    /// <summary>野火与单开超荷规则表。</summary>
+    public static readonly PriorityRule<MachinistContext>[] WildfireAndHyperchargeRules =
+    [
         new("mch.ogcd.wildfire", WildfireRule),
         new("mch.ogcd.hypercharge", HyperchargeRule),
-        new("mch.ogcd.reassemble", ReassembleRule),
+    ];
+
+    /// <summary>将死与双炎弹充能消耗规则表。</summary>
+    public static readonly PriorityRule<MachinistContext>[] CheckmateDoubleCheckRules =
+    [
         new("mch.ogcd.gauss-round", GaussRoundRule),
         new("mch.ogcd.ricochet", RicochetRule),
     ];
 
-    /// <summary>按优先级链评估机工士 oGCD 动作，并返回命中规则 ID。</summary>
-    public static ResolverResult Evaluate(in MachinistOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+    /// <summary>自顶向下分阶段求值的 oGCD 优先级阶段表。</summary>
+    internal static readonly PriorityPhase<MachinistContext>[] Phases =
+    [
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.channel-guard", ChannelGuardRule),
+        PriorityPhase<MachinistContext>.Table(CanEvaluateCombat, WildfireFollowupAndBarrelRules),
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.potion", BurstPotionRule, CanEvaluateCombat),
+        PriorityPhase<MachinistContext>.Table(CanEvaluateQueen, QueenAndReassembleRules),
+        PriorityPhase<MachinistContext>.Table(CanEvaluateWildfireAndHypercharge, WildfireAndHyperchargeRules),
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.reassemble", ReassembleRule, CanEvaluateReassemble),
+        PriorityPhase<MachinistContext>.Table(CanEvaluateChargeShots, CheckmateDoubleCheckRules),
+    ];
+
+    /// <summary>按优先级阶段评估机工士 oGCD 动作，并返回命中规则 ID。</summary>
+    public static ResolverResult Evaluate(in MachinistContext ctx, out string? matchedRuleId) =>
+        PriorityChain.EvaluatePhases<MachinistContext>(Phases, in ctx, out matchedRuleId);
+
+    private static ResolverResult ChannelGuardRule(in MachinistContext ctx) =>
+        ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.MachinistFlamethrowerStatus)
+        ?? ResolverResult.NoDecision;
 
     // 野火一经确认，下一格必须接超荷，不能让刚退场的人偶或其他能力技拆开这对插入；
     // 但爆发关闭时不得借残留野火抢在清层与工具之前，否则会从这条旁路开新一轮过热。
-    private static ResolverResult WildfireHyperchargeRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.Burst && !ctx.SaveDyingTrash && ctx.CanHeat && ctx.WildfireUp
+    private static ResolverResult WildfireHyperchargeRule(in MachinistContext ctx) =>
+        ctx.Burst && !ctx.SaveDyingTrash && ctx.CanHeat && ctx.WildfireUp
             ? Self(MachinistActions.Hypercharge)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult BarrelStabilizerRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.Burst && !ctx.SaveDyingTrash
-        && ctx.Strategy.TimelineBurstAllowed && ctx.Strategy.EffectiveRemainingMs >= DowntimeBarrelMinMs
-        && !ctx.FreeHeat && !ctx.FullMetal && Ready(ctx.Frame, MachinistActions.Barrel)
+    private static ResolverResult BarrelStabilizerRule(in MachinistContext ctx) =>
+        ctx.Burst && !ctx.SaveDyingTrash
+        && ctx.TimelineBurstAllowed && ctx.EffectiveRemainingMs >= DowntimeBarrelMinMs
+        && !ctx.FreeHeat && !ctx.OgcdFullMetal && Ready(ctx.Frame, MachinistActions.Barrel)
             ? Self(MachinistActions.Barrel)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult AutomatonQueenRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.CanSummon && !ctx.SaveDyingTrash && ctx.SummonNow
+    private static ResolverResult BurstPotionRule(in MachinistContext ctx)
+    {
+        if (!ctx.Burst || ctx.SaveDyingTrash || !ctx.TimelineBurstAllowed
+            || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, MachinistSettings.Potion, false))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var support = ctx.SupportWindow;
+        var inBurstWindow = ctx.WildfireReady
+            || ctx.WildfireUp
+            || ctx.OgcdFullMetal
+            || support.InSupportWindow
+            || (support.HasPartyCoordination && support.TimeToNextSupportMs is >= 0 and <= 5_000)
+            || (!support.HasPartyCoordination && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000);
+        if (!inBurstWindow)
+            return ResolverResult.NoDecision;
+
+        var target = ctx.Attack.Target;
+        return BurstPotionGuard.CanUse(ctx.Frame, MachinistActions.Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs)
+            ? IntentBuild.Potion(MachinistActions.Potion.Key)
+            : ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult AutomatonQueenRule(in MachinistContext ctx) =>
+        ctx.QueenDispatch.SummonNow
             ? Self(MachinistActions.Robot)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult AutomatonQueenOvercapRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.PreventBatteryOvercap && !ctx.SaveDyingTrash
-        && ctx.Battery + BatteryGain(ctx.NextGcd) > MachinistJobFacts.GaugeMax
+    private static ResolverResult AutomatonQueenOvercapRule(in MachinistContext ctx) =>
+        ctx.QueenDispatch.PreventBatteryOvercap
+        && ctx.Gauge.Battery + BatteryGain(ctx.NextGcd) > MachinistJobFacts.GaugeMax
             ? Self(MachinistActions.Robot)
             : ResolverResult.NoDecision;
 
     // 野火可把一层钻头留作第六发，但不能把空气锚、飞锯和掘地预备压到过热之后。
-    private static ResolverResult WildfireRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.PairWithWildfire && !ctx.ComboDuringHeat
+    private static ResolverResult WildfireRule(in MachinistContext ctx) =>
+        ctx.PairWithWildfire && !ctx.ComboDuringHeat
         && !FixedToolReadyBy(ctx.Frame, ctx.Attack.NativeTarget, ctx.Coverage.IsPack, ctx.HeatDeadlineMs)
             ? IntentBuild.Ogcd(MachinistActions.Wildfire.Key)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult HyperchargeRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.StandaloneHeat && !IsTool(ctx.NextGcd) && !ctx.ComboDuringHeat && !ctx.NeedsChargeDrain
-        && (ctx.NextHeatGcd is null
-            || PickTool(ctx.Frame, in ctx.Attack, in ctx.Coverage, in ctx.Strategy, in ctx.Pack,
-                ctx.SaveBurst, ctx.WildfireBossOnly, ctx.HeatDeadlineMs, reassembled: false) is null)
-            ? Self(MachinistActions.Hypercharge)
-            : ResolverResult.NoDecision;
+    private static ResolverResult HyperchargeRule(in MachinistContext ctx)
+    {
+        if (!ctx.StandaloneHeat || IsTool(ctx.NextGcd) || ctx.ComboDuringHeat || ctx.NeedsChargeDrain)
+            return ResolverResult.NoDecision;
 
-    private static ResolverResult ReassembleRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.CanReassemble && (!ctx.Coverage.IsPack || !ctx.FullMetal)
-        && ReassembleTargetReady(ctx.Frame, in ctx.Attack, in ctx.Coverage, ctx.NextGcd)
+        var nextHeatGcd = PickOverheatGcd(in ctx, ctx.OgcdNextGcdMs);
+        if (nextHeatGcd is not null && PickTool(in ctx, ctx.HeatDeadlineMs, reassembled: false) is not null)
+            return ResolverResult.NoDecision;
+
+        return Self(MachinistActions.Hypercharge);
+    }
+
+    private static ResolverResult ReassembleRule(in MachinistContext ctx) =>
+        (!ctx.Coverage.IsPack || !ctx.OgcdFullMetal)
+        && ReassembleTargetReady(in ctx, ctx.NextGcd)
             ? Self(MachinistActions.Reassemble)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult GaussRoundRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.FirstReady
-        && (!ctx.SecondReady || CompareCharge(ctx.FirstCharge!.Value, ctx.SecondCharge!.Value) >= 0)
+    private static ResolverResult GaussRoundRule(in MachinistContext ctx)
+    {
+        if (!ctx.FirstReady)
+            return ResolverResult.NoDecision;
+
+        if (!ctx.SecondReady)
+            return IntentBuild.Ogcd(MachinistActions.Gauss.Key);
+
+        var first = ctx.FirstCharge!.Value;
+        var second = ctx.SecondCharge!.Value;
+        return CompareCharge(in first, in second) >= 0
             ? IntentBuild.Ogcd(MachinistActions.Gauss.Key)
             : ResolverResult.NoDecision;
+    }
 
-    private static ResolverResult RicochetRule(in MachinistOgcdContext ctx) =>
-        ctx.HasAttack && ctx.SecondReady
+    private static ResolverResult RicochetRule(in MachinistContext ctx) =>
+        ctx.SecondReady
             ? IntentBuild.Ogcd(MachinistActions.Ricochet.Key)
             : ResolverResult.NoDecision;
 }

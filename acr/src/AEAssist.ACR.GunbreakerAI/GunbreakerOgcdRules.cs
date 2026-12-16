@@ -6,20 +6,21 @@ using static AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts;
 
 namespace AEAssist.ACR.GunbreakerAI;
 
-/// <summary>绝枪战士 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>绝枪战士 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class GunbreakerOgcdRules
 {
     private const long NoMercyHoldWindowMs = 5_000;
 
-    private static readonly PriorityRule<GunbreakerOgcdContext>[] Rules =
+    internal static readonly PriorityRule<GunbreakerOgcdContext>[] DefenseAndEnmityRules =
     [
-        new("gnb.ogcd.emergency-invuln", OgcdEmergencyInvuln),
-        new("gnb.ogcd.continuation-urgent", OgcdContinuationUrgent),
         new("gnb.ogcd.defense-personal", OgcdDefensePersonal),
         new("gnb.ogcd.defense-ally", OgcdDefenseAlly),
         new("gnb.ogcd.trash-mitigation", OgcdTrashMitigation),
         new("gnb.ogcd.enmity", OgcdEnmity),
-        new("gnb.ogcd.continuation", OgcdContinuation),
+    ];
+
+    internal static readonly PriorityRule<GunbreakerOgcdContext>[] BurstAndOffensiveRules =
+    [
         new("gnb.ogcd.no-mercy", OgcdNoMercy),
         new("gnb.ogcd.potion", OgcdPotion),
         new("gnb.ogcd.bloodfest", OgcdBloodfest),
@@ -27,9 +28,24 @@ internal static class GunbreakerOgcdRules
         new("gnb.ogcd.danger-zone", OgcdDangerZone),
     ];
 
-    /// <summary>按优先级链评估绝枪战士 oGCD 动作，并返回命中规则 ID。</summary>
+    internal static readonly PriorityPhase<GunbreakerOgcdContext>[] Phases =
+    [
+        PriorityPhase<GunbreakerOgcdContext>.Rule("gnb.ogcd.emergency-invuln", OgcdEmergencyInvuln),
+        PriorityPhase<GunbreakerOgcdContext>.Rule("gnb.ogcd.continuation-urgent", OgcdContinuationUrgent, CanEvaluateUrgentContinuation),
+        PriorityPhase<GunbreakerOgcdContext>.Table(null, DefenseAndEnmityRules),
+        PriorityPhase<GunbreakerOgcdContext>.Rule("gnb.ogcd.continuation", OgcdContinuation),
+        PriorityPhase<GunbreakerOgcdContext>.Table(CanEvaluateOffensiveOgcd, BurstAndOffensiveRules),
+    ];
+
+    /// <summary>按分层优先级阶段评估绝枪战士 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in GunbreakerOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<GunbreakerOgcdContext>(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateUrgentContinuation(in GunbreakerOgcdContext ctx) =>
+        ctx.Frame.ExecutionWindow.RemainingWeaveCapacity <= 1;
+
+    private static bool CanEvaluateOffensiveOgcd(in GunbreakerOgcdContext ctx) =>
+        ctx.Target is not null || ctx.Hits > 0;
 
     private static ResolverResult OgcdEmergencyInvuln(in GunbreakerOgcdContext ctx) =>
         GunbreakerDefense.EmergencyInvuln(ctx.Frame) ?? ResolverResult.NoDecision;
@@ -79,10 +95,10 @@ internal static class GunbreakerOgcdRules
     // 3. 爆发药（开启开关、偶数分钟无情窗口、Boss/训练假人目标）。
     private static ResolverResult OgcdPotion(in GunbreakerOgcdContext ctx)
     {
-        if (!ctx.Frame.BurstDisabled && ctx.Melee && ctx.InNoMercy && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
+        if (ctx.Melee && ctx.InNoMercy
             && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
             && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.Potion, false)
-            && FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
         }

@@ -77,8 +77,8 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             })
             .Resolver(ResolverLane.Pull, "ninja-pull", (frame, context) =>
             {
-                var result = policy.Pull(frame, context);
-                debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, "nin-pull", in result);
+                var result = policy.Pull(frame, context, out var ruleId);
+                debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, ruleId ?? "nin-pull", in result);
                 return result;
             })
             .Resolver(ResolverLane.Gcd, "ninja-gcd", (frame, context) =>

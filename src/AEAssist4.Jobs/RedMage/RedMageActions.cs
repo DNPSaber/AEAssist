@@ -69,6 +69,7 @@ public static class RedMageActions
     public static readonly ActionCatalogEntry Swiftcast = Ability("swiftcast", 7561, self: true);
     public static readonly ActionCatalogEntry LucidDreaming = Ability("lucid-dreaming", 7562, self: true);
     public static readonly ActionCatalogEntry Surecast = Ability("surecast", 7559, self: true);
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, ActionTargetCompatibility.Self, false);
 
     public static readonly ActionCatalog Catalog = new([
         Jolt, JoltII, JoltIII, Verthunder, VerthunderIII, Veraero, VeraeroIII, Verfire, Verstone,
@@ -80,7 +81,7 @@ public static class RedMageActions
         Vercure, Verraise,
         CorpsACorps, Engagement, Displacement, Fleche, ContreSixte, Acceleration, Embolden, Manafication,
         MagickBarrier, ViceOfThorns, Prefulgence,
-        Addle, Swiftcast, LucidDreaming, Surecast
+        Addle, Swiftcast, LucidDreaming, Surecast, Potion
     ]);
 
     private static ActionCatalogEntry Spell(string key, uint id, bool self = false, bool area = false) =>

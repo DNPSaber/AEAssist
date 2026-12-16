@@ -7,7 +7,7 @@ namespace AEAssist4.Jobs.BlueMage;
 public sealed class BlueMageJobWorld : IJobWorld
 {
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = BlueMageActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Intelligence;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
 
@@ -16,7 +16,8 @@ public sealed class BlueMageJobWorld : IJobWorld
         new(WaxingNocturneStatus, SimulatedDamageSide.Player, 1.50f),
         new(OffGuardStatus, SimulatedDamageSide.Target, 1.05f, PartyWide: true),
         new(PeculiarLightStatus, SimulatedDamageSide.Target, 1.05f, PartyWide: true),
-        new(MightyGuardStatus, SimulatedDamageSide.Player, 0.60f)
+        new(MightyGuardStatus, SimulatedDamageSide.Player, 0.60f),
+        SimulatedPotions.MedicatedModifier
     ];
 
     public IReadOnlyList<SimulatedRateModifier> RateModifiers { get; } =
@@ -52,7 +53,7 @@ public sealed class BlueMageJobWorld : IJobWorld
         {
             if (!string.Equals(entry.Key.Value, catalogKey, StringComparison.Ordinal))
                 continue;
-            actionId = entry.CanonicalId;
+            actionId = entry.CanonicalId == 0 ? null : entry.CanonicalId;
             return true;
         }
 

@@ -409,7 +409,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
         mutator.RemovePlayerStatus(HindstungVenomStatus);
         mutator.RemovePlayerStatus(HindsbaneVenomStatus);
         _ = consumedVenom;
-        mutator.ApplyPlayerStatus(grantedVenom, BuffDurationMs);
+        mutator.ApplyPlayerStatus(grantedVenom, HonedDurationMs);
 
         if (level >= DeathRattleLevel)
             mutator.TryWriteCustomGaugeField(SerpentComboSlot, (int)ViperSerpentCombo.DeathRattle);
@@ -427,7 +427,7 @@ internal sealed class ViperSimulationHooks : IJobSimulationHooks
         mutator.RemovePlayerStatus(GrimhuntersVenomStatus);
         mutator.RemovePlayerStatus(GrimskinsVenomStatus);
         _ = consumedVenom;
-        mutator.ApplyPlayerStatus(grantedVenom, BuffDurationMs);
+        mutator.ApplyPlayerStatus(grantedVenom, HonedDurationMs);
 
         if (level >= LastLashLevel)
             mutator.TryWriteCustomGaugeField(SerpentComboSlot, (int)ViperSerpentCombo.LastLash);

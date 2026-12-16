@@ -7,29 +7,63 @@ using static AEAssist4.Jobs.Paladin.PaladinJobFacts;
 
 namespace AEAssist.ACR.PaladinAI;
 
-/// <summary>骑士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>骑士 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class PaladinGcdRules
 {
     private const long ShieldLobLeadMs = 500;
     private const long HolySpiritLeadMs = 1_500;
 
-    private static readonly PriorityRule<PaladinGcdContext>[] Rules =
+    internal static readonly PriorityRule<PaladinGcdContext>[] ConfiteorBladeRules =
     [
-        new("pld.gcd.countdown-pull", GcdCountdownPull),
-        new("pld.gcd.auto-clemency", GcdAutoClemency),
         new("pld.gcd.requiescat-urgent", GcdRequiescatUrgent),
         new("pld.gcd.expiring-procs", GcdExpiringProcs),
         new("pld.gcd.blade-combo", GcdBladeCombo),
+    ];
+
+    internal static readonly PriorityRule<PaladinGcdContext>[] AtonementAndHolySpiritRules =
+    [
         new("pld.gcd.dump-window", GcdDumpWindow),
         new("pld.gcd.burst-spenders", GcdBurstSpenders),
         new("pld.gcd.filler-spenders", GcdFillerSpenders),
+    ];
+
+    internal static readonly PriorityRule<PaladinGcdContext>[] BaseComboAndShieldLobRules =
+    [
         new("pld.gcd.combo", GcdCombo),
         new("pld.gcd.ranged-fallback", GcdRangedFallback),
     ];
 
-    /// <summary>按优先级链评估骑士 GCD 动作，并返回命中规则 ID。</summary>
+    internal static readonly PriorityPhase<PaladinGcdContext>[] Phases =
+    [
+        PriorityPhase<PaladinGcdContext>.Rule("pld.gcd.channel-guard", ChannelGuardRule),
+        PriorityPhase<PaladinGcdContext>.Rule("pld.gcd.countdown-pull", GcdCountdownPull, CanEvaluateCountdownPull),
+        PriorityPhase<PaladinGcdContext>.Rule("pld.gcd.auto-clemency", GcdAutoClemency, CanEvaluateAutoClemency),
+        PriorityPhase<PaladinGcdContext>.Table(null, ConfiteorBladeRules),
+        PriorityPhase<PaladinGcdContext>.Table(CanEvaluateAtonementOrHolySpirit, AtonementAndHolySpiritRules),
+        PriorityPhase<PaladinGcdContext>.Table(null, BaseComboAndShieldLobRules),
+    ];
+
+    /// <summary>按分层优先级阶段评估骑士 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in PaladinGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateCountdownPull(in PaladinGcdContext ctx) =>
+        ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0;
+
+    private static bool CanEvaluateAutoClemency(in PaladinGcdContext ctx) =>
+        SettingQuery.ReadBoolOrDefault(ctx.Context, PaladinSettings.AutoClemency, false);
+
+    private static bool CanEvaluateAtonementOrHolySpirit(in PaladinGcdContext ctx) =>
+        ctx.RequiescatStacks > 0
+        || HasStatus(ctx.Frame, GoringBladeReadyStatus)
+        || HasStatus(ctx.Frame, DivineMightStatus)
+        || HasStatus(ctx.Frame, SepulchreReadyStatus)
+        || HasStatus(ctx.Frame, SupplicationReadyStatus)
+        || HasStatus(ctx.Frame, AtonementReadyStatus);
+
+    // 武装戍卫通道引导锁：引导期间挂起当前 lane，防止打断引导。
+    private static ResolverResult ChannelGuardRule(in PaladinGcdContext ctx) =>
+        ChannelGuard.HoldIfChanneling(ctx.Frame, PassageOfArmsStatus) ?? ResolverResult.NoDecision;
 
     private static ResolverResult GcdCountdownPull(in PaladinGcdContext ctx)
     {

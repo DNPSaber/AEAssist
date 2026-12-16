@@ -5,30 +5,149 @@ using static AEAssist4.Jobs.Ninja.NinjaJobFacts;
 
 namespace AEAssist.ACR.NinjaAI;
 
-/// <summary>忍者 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>忍者 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配且无副作用）。</summary>
 internal static class NinjaGcdRules
 {
     private const long ProcMarginMs = 250;
     private const long SuitonPrepLeadMs = 14_000;
+    private const long PrePullMudraLeadMs = 3_500;
+    private const long PrePullSuitonReleaseMs = 1_300;
     private const byte MeleeComboMasteryLevel = 94;
 
-    /// <summary>自顶向下求值的静态 GCD 优先级规则表。</summary>
-    public static readonly PriorityRule<NinjaGcdContext>[] Rules =
+    private static readonly PriorityRule<NinjaGcdContext>[] TenChiJinRules =
     [
         new("nin.gcd.ten-chi-jin", GcdTenChiJin),
+    ];
+
+    private static readonly PriorityRule<NinjaGcdContext>[] ActiveMudraRules =
+    [
         new("nin.gcd.continue-mudra", GcdContinueMudra),
         new("nin.gcd.kassatsu-mudra", GcdKassatsuMudra),
+    ];
+
+    private static readonly PriorityRule<NinjaGcdContext>[] BurstFinisherRules =
+    [
         new("nin.gcd.urgent-raiju", GcdUrgentRaiju),
         new("nin.gcd.phantom-kamaitachi", GcdPhantomKamaitachi),
+    ];
+
+    private static readonly PriorityRule<NinjaGcdContext>[] MudraStartRules =
+    [
         new("nin.gcd.mudra-start", GcdMudraStart),
+    ];
+
+    private static readonly PriorityRule<NinjaGcdContext>[] ComboAndRangedRules =
+    [
         new("nin.gcd.raiju", GcdRaiju),
         new("nin.gcd.combo", GcdCombo),
         new("nin.gcd.throwing-dagger", GcdThrowingDagger),
     ];
 
-    /// <summary>按优先级链求值忍者 GCD 动作并输出命中规则标识。</summary>
+    /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<NinjaGcdContext>[] Phases =
+    [
+        PriorityPhase<NinjaGcdContext>.Rule(
+            "nin.gcd.prepull-suiton",
+            GcdPrePullSuiton,
+            guard: static (in NinjaGcdContext ctx) => ctx.IsPrePullOrPrecombat),
+        PriorityPhase<NinjaGcdContext>.Table(
+            guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && ctx.HasTenChiJin,
+            TenChiJinRules),
+        PriorityPhase<NinjaGcdContext>.Table(
+            guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.HasTenChiJin && (ctx.HasMudra || ctx.Kassatsu > 0),
+            ActiveMudraRules),
+        PriorityPhase<NinjaGcdContext>.Table(
+            guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.IsNinjutsuLocked,
+            BurstFinisherRules),
+        PriorityPhase<NinjaGcdContext>.Table(
+            guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.IsNinjutsuLocked && ctx.Level >= NinjutsuLevel,
+            MudraStartRules),
+        PriorityPhase<NinjaGcdContext>.Table(
+            guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.IsNinjutsuLocked,
+            ComboAndRangedRules),
+    ];
+
+    /// <summary>按分层优先级阶段求值忍者 GCD 动作并输出命中规则标识（纯函数，不改写追踪器状态）。</summary>
     public static ResolverResult Evaluate(in NinjaGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate<NinjaGcdContext>(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases<NinjaGcdContext>(Phases, in ctx, out matchedRuleId);
+
+    /// <summary>由外层提交阶段调用：根据命中规则与决策结果纯推导新开启的结印意图。</summary>
+    internal static MudraGoal ResolveStartedMudraGoal(
+        in NinjaGcdContext ctx,
+        string? matchedRuleId,
+        in ResolverResult result)
+    {
+        if (result.Outcome != ResolverOutcome.Execute)
+            return MudraGoal.None;
+
+        return matchedRuleId switch
+        {
+            "nin.gcd.prepull-suiton" when !ctx.HasMudra => MudraGoal.Suiton,
+            "nin.gcd.kassatsu-mudra" => ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits),
+            "nin.gcd.mudra-start" when TryResolveMudraStartGoal(in ctx, out var goal) => goal,
+            _ => MudraGoal.None,
+        };
+    }
+
+    // 0. 倒计时预备水遁开怪：仅在启用倒计时开关且面对首领/训练假人时于开怪前结印释放。
+    private static ResolverResult GcdPrePullSuiton(in NinjaGcdContext ctx)
+    {
+        if (ctx.Forecast)
+            return ResolverResult.NoDecision;
+
+        if (ctx.PrePullCountdown is { } countdown)
+        {
+            if (!SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.CountdownPull, true)
+                || ctx.Target is not ({ IsBoss: true } or { IsDummy: true }))
+            {
+                return ResolverResult.NoDecision;
+            }
+
+            if (ctx.HasMudra)
+            {
+                return ContinuePrePullSuiton(
+                    ctx.Frame,
+                    ctx.Level,
+                    ctx.Target,
+                    ctx.Distance,
+                    ctx.Hostile,
+                    ctx.Tracker.MudraGoal,
+                    countdown);
+            }
+
+            if (countdown <= PrePullMudraLeadMs
+                && ctx.Target is { } prePullTarget
+                && TargetQuery.CanReach(ctx.Frame, Ninjutsu.Key, prePullTarget.ObjectId, ctx.Distance is <= RangedReach)
+                && ctx.Frame.ExecutionWindow.AnimationLockRemainingMs is not > 0
+                && ctx.Level >= JinLevel
+                && !ctx.HasShadowWalker
+                && !ctx.HasTenChiJin
+                && NinjaPolicy.Ready(ctx.Frame, Ten))
+            {
+                return IntentBuild.Gcd(Ten.Key, ActionTarget.Self, prePull: true);
+            }
+
+            return ResolverResult.NoDecision;
+        }
+
+        if (ctx.Tracker.MudraGoal == MudraGoal.Suiton
+            && ctx.Tracker.LastPrePullCountdownMs is <= NinjaTracker.CountdownCancelThresholdMs
+            && ctx.HasMudra
+            && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.CountdownPull, true)
+            && ctx.Target is ({ IsBoss: true } or { IsDummy: true }))
+        {
+            return ContinuePrePullSuiton(
+                ctx.Frame,
+                ctx.Level,
+                ctx.Target,
+                ctx.Distance,
+                ctx.Hostile,
+                ctx.Tracker.MudraGoal,
+                0);
+        }
+
+        return ResolverResult.NoDecision;
+    }
 
     // 1. 天地人连发阶段：严格按 1 -> 2 -> 3 步完成，绝不穿插其他技能打断。
     private static ResolverResult GcdTenChiJin(in NinjaGcdContext ctx)
@@ -52,7 +171,7 @@ internal static class NinjaGcdRules
         if (ctx.HasTenChiJin || !ctx.HasMudra)
             return ResolverResult.NoDecision;
 
-        return ctx.Policy.ContinueMudra(
+        return ContinueMudra(
             ctx.Frame,
             ctx.Level,
             ctx.Target,
@@ -62,6 +181,7 @@ internal static class NinjaGcdRules
             ctx.DotonStationaryOk,
             ctx.Hostile,
             ctx.FightRemainingMs,
+            ctx.Tracker.MudraGoal,
             ctx.Forecast);
     }
 
@@ -71,9 +191,9 @@ internal static class NinjaGcdRules
         if (ctx.IsNinjutsuLocked || ctx.Kassatsu <= 0 || !NinjaPolicy.Ready(ctx.Frame, Ten, ctx.Forecast))
             return ResolverResult.NoDecision;
 
-        var goal = NinjaPolicy.ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits);
-        if (NinjaPolicy.CanStartGoal(ctx.Frame, goal, ctx.Target, ctx.Distance, ctx.SelfHits))
-            return ctx.Policy.StartMudra(ctx.Frame, goal, ctx.Forecast);
+        var goal = ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits);
+        if (CanStartGoal(ctx.Frame, goal, ctx.Target, ctx.Distance, ctx.SelfHits))
+            return TryStartMudra(ctx.Frame, goal, ctx.Forecast);
 
         return ResolverResult.NoDecision;
     }
@@ -117,8 +237,17 @@ internal static class NinjaGcdRules
     // 6. 忍术结印决策：水遁预备百雷铳、多目标土遁/火遁、或防充能溢出/爆发期雷遁。
     private static ResolverResult GcdMudraStart(in NinjaGcdContext ctx)
     {
+        if (TryResolveMudraStartGoal(in ctx, out var goal))
+            return TryStartMudra(ctx.Frame, goal, ctx.Forecast);
+
+        return ResolverResult.NoDecision;
+    }
+
+    private static bool TryResolveMudraStartGoal(in NinjaGcdContext ctx, out MudraGoal goal)
+    {
+        goal = MudraGoal.None;
         if (ctx.IsNinjutsuLocked || ctx.Level < NinjutsuLevel || !NinjaPolicy.Ready(ctx.Frame, Ten, ctx.Forecast))
-            return ResolverResult.NoDecision;
+            return false;
 
         var mudraState = FrameQuery.Action(ctx.Frame, Ten.Key);
         var nearCap = NinjaPolicy.NearChargeCap(mudraState, 2 * ctx.GcdMs + 1500);
@@ -131,8 +260,11 @@ internal static class NinjaGcdRules
             && ctx.FightRemainingMs > 10_000
             && !ctx.DowntimeSoon;
 
-        if (needSuiton && NinjaPolicy.CanStartGoal(ctx.Frame, NinjaPolicy.MudraGoal.Suiton, ctx.Target, ctx.Distance, ctx.SelfHits))
-            return ctx.Policy.StartMudra(ctx.Frame, NinjaPolicy.MudraGoal.Suiton, ctx.Forecast);
+        if (needSuiton && CanStartGoal(ctx.Frame, MudraGoal.Suiton, ctx.Target, ctx.Distance, ctx.SelfHits))
+        {
+            goal = MudraGoal.Suiton;
+            return true;
+        }
 
         // 只剩一层且下一层赶不上百雷铳时，留给水遁，不提前打空。
         var reserveSuiton = !ctx.Frame.BurstDisabled && ctx.Level >= JinLevel && ctx.ShadowWalker == 0
@@ -146,7 +278,7 @@ internal static class NinjaGcdRules
 
         if (shouldSpendMudra && (!reserveSuiton || ctx.DumpBeforeFightEnd))
         {
-            var goal = NinjaPolicy.ChooseStandardMudraGoal(
+            var standardGoal = ChooseStandardMudraGoal(
                 ctx.Frame,
                 ctx.Level,
                 ctx.SelfHits,
@@ -154,14 +286,15 @@ internal static class NinjaGcdRules
                 ctx.DotonStationaryOk,
                 ctx.FightRemainingMs,
                 ctx.DowntimeInMs);
-            if (goal != NinjaPolicy.MudraGoal.None
-                && NinjaPolicy.CanStartGoal(ctx.Frame, goal, ctx.Target, ctx.Distance, ctx.SelfHits))
+            if (standardGoal != MudraGoal.None
+                && CanStartGoal(ctx.Frame, standardGoal, ctx.Target, ctx.Distance, ctx.SelfHits))
             {
-                return ctx.Policy.StartMudra(ctx.Frame, goal, ctx.Forecast);
+                goal = standardGoal;
+                return true;
             }
         }
 
-        return ResolverResult.NoDecision;
+        return false;
     }
 
     // 7. 近身战技会清空全部雷兽预备。忍术与镰鼬之后、普通连击之前必须先用雷兽。
@@ -197,6 +330,155 @@ internal static class NinjaGcdRules
             ? IntentBuild.Gcd(ThrowingDagger.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
     }
+
+    private static ResolverResult ContinuePrePullSuiton(
+        ICombatFrame frame,
+        byte level,
+        EntitySnapshot? target,
+        float? distance,
+        ActionTarget hostile,
+        MudraGoal currentGoal,
+        long countdown)
+    {
+        if (level < JinLevel || currentGoal != MudraGoal.Suiton)
+            return ResolverResult.NoDecision;
+
+        return ResolveMudra(frame, MudraGoal.Suiton, target, distance, hostile, countdown);
+    }
+
+    private static ResolverResult TryStartMudra(ICombatFrame frame, MudraGoal goal, bool forecast)
+    {
+        var firstMudra = goal is MudraGoal.Katon or MudraGoal.Goka ? Chi : Ten;
+        if (!NinjaPolicy.Ready(frame, firstMudra, forecast)
+            || (!forecast && frame.ExecutionWindow.AnimationLockRemainingMs is > 0))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return IntentBuild.Gcd(firstMudra.Key, ActionTarget.Self);
+    }
+
+    private static ResolverResult ContinueMudra(
+        ICombatFrame frame,
+        byte level,
+        EntitySnapshot? target,
+        float? distance,
+        int selfHits,
+        int targetAoeHits,
+        bool dotonStationaryOk,
+        ActionTarget hostile,
+        long fightRemainingMs,
+        MudraGoal trackedGoal,
+        bool forecast)
+    {
+        var goal = trackedGoal != MudraGoal.None
+            ? trackedGoal
+            : NinjaPolicy.HasStatus(frame, KassatsuStatus)
+                ? ChooseKassatsuGoal(frame, level, targetAoeHits)
+                : ChooseStandardMudraGoal(frame, level, selfHits, targetAoeHits, dotonStationaryOk, fightRemainingMs, long.MaxValue);
+
+        return ResolveMudra(frame, goal, target, distance, hostile, forecast: forecast);
+    }
+
+    private static ResolverResult ResolveMudra(
+        ICombatFrame frame,
+        MudraGoal goal,
+        EntitySnapshot? target,
+        float? distance,
+        ActionTarget hostile,
+        long? countdown = null,
+        bool forecast = false)
+    {
+        // 真机 496 从低位开始每两位一印。只续合法前缀；变招与状态不同步时等待下一帧。
+        var seals = NinjaPolicy.MudraStacks(frame);
+        var resolved = FrameQuery.Action(frame, Ninjutsu.Key)?.ResolvedId;
+        var current = seals switch
+        {
+            1 or 2 or 3 => FumaShurikenId,
+            6 or 7 => NinjaPolicy.HasStatus(frame, KassatsuStatus) && goal == MudraGoal.Goka ? GokaMekkyakuId : KatonId,
+            9 or 11 => RaitonId,
+            13 or 14 => NinjaPolicy.HasStatus(frame, KassatsuStatus) && goal == MudraGoal.Hyosho ? HyoshoRanryuId : HyotonId,
+            30 or 27 => HutonId,
+            45 or 39 => DotonId,
+            57 or 54 => SuitonId,
+            _ => 0u
+        };
+        if (current == 0 || (resolved != Ninjutsu.CanonicalId && resolved != current))
+            return ResolverResult.NoDecision;
+
+        ActionCatalogEntry? next = (seals, goal) switch
+        {
+            (1, MudraGoal.Suiton or MudraGoal.Raiton) => Chi,
+            (1, MudraGoal.Doton or MudraGoal.Hyosho) => Jin,
+            (2, MudraGoal.Katon or MudraGoal.Goka) => Ten,
+            (9, MudraGoal.Suiton) => Jin,
+            (13, MudraGoal.Doton) => Chi,
+            _ => null
+        };
+        if (next is { } seal)
+            return NinjaPolicy.Ready(frame, seal, forecast) ? IntentBuild.Gcd(seal.Key, ActionTarget.Self, prePull: countdown > 0) : ResolverResult.NoDecision;
+
+        if (countdown is { } remaining && (remaining > PrePullSuitonReleaseMs || current != SuitonId))
+            return ResolverResult.NoDecision;
+        if (current == DotonId)
+            return NinjaPolicy.Ready(frame, Ninjutsu, forecast) ? IntentBuild.Gcd(Ninjutsu.Key, ActionTarget.Self) : ResolverResult.NoDecision;
+        var range = current is FumaShurikenId or HyoshoRanryuId ? NinjutsuLongReach : RangedReach;
+        return NinjaPolicy.ReadyOnTarget(frame, Ninjutsu, target, distance <= range, forecast)
+            ? IntentBuild.Gcd(Ninjutsu.Key, hostile, prePull: countdown > 0)
+            : ResolverResult.NoDecision;
+    }
+
+    internal static MudraGoal ChooseKassatsuGoal(ICombatFrame frame, byte level, int targetAoeHits)
+    {
+        if (!frame.AoeDisabled && targetAoeHits >= 2)
+            return level >= EnhancedKassatsuLevel ? MudraGoal.Goka : level >= ChiLevel ? MudraGoal.Katon : MudraGoal.Fuma;
+
+        if (level >= EnhancedKassatsuLevel && level >= JinLevel)
+            return MudraGoal.Hyosho;
+
+        return level >= ChiLevel ? MudraGoal.Raiton : MudraGoal.Fuma;
+    }
+
+    private static MudraGoal ChooseStandardMudraGoal(
+        ICombatFrame frame,
+        byte level,
+        int selfHits,
+        int targetAoeHits,
+        bool dotonStationaryOk,
+        long fightRemainingMs,
+        long downtimeInMs)
+    {
+        if (level < ChiLevel)
+            return MudraGoal.Fuma;
+
+        if (!frame.AoeDisabled)
+        {
+            if (selfHits >= 3 && dotonStationaryOk && level >= JinLevel && !NinjaPolicy.HasStatus(frame, DotonStatus)
+                && fightRemainingMs >= 12_000 && downtimeInMs >= 12_000)
+                return MudraGoal.Doton;
+            if (targetAoeHits >= 3)
+                return MudraGoal.Katon;
+        }
+
+        return MudraGoal.Raiton;
+    }
+
+    private static bool CanStartGoal(
+        ICombatFrame frame,
+        MudraGoal goal,
+        EntitySnapshot? target,
+        float? distance,
+        int selfHits) => goal switch
+    {
+        MudraGoal.Doton => selfHits > 0 && !frame.AoeDisabled,
+        MudraGoal.Hyosho or MudraGoal.Fuma => target is { } longTarget
+            && TargetQuery.CanReach(frame, Ninjutsu.Key, longTarget.ObjectId, distance is <= NinjutsuLongReach)
+            && TargetQuery.IsReachableOrUnknown(frame, HellfrogMedium.Key, longTarget.ObjectId),
+        MudraGoal.Katon or MudraGoal.Goka or MudraGoal.Raiton or MudraGoal.Suiton => target is { } rangedTarget
+            && TargetQuery.CanReach(frame, Ninjutsu.Key, rangedTarget.ObjectId, distance is <= RangedReach)
+            && TargetQuery.IsReachableOrUnknown(frame, ThrowingDagger.Key, rangedTarget.ObjectId),
+        _ => false
+    };
 
     private static ResolverResult PickTenChiJinStep(
         ICombatFrame frame,

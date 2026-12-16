@@ -4,7 +4,7 @@
 
 ## 输出与兽心协作逻辑
 
-- **纯优先级规则链、团辅对齐与调试面板**：`BeastmasterPackageEntry` 注册 `ResolverLane.Always`、`ResolverLane.Gcd` 与 `ResolverLane.Ogcd`；`BeastmasterPolicy` 通过 `BeastmasterContext.cs`（`BeastmasterGcdContext` 与 `BeastmasterOgcdContext` 只读栈上下文）驱动 `BeastmasterGcdRules`（7 条规则）与 `BeastmasterOgcdRules`（10 条规则）经 `PriorityChain` 零堆分配求值。oGCD 评估通过 `PartyBurstWindow.Read`（`ExpectedBuffStartMs = 9000`、`CarryHorizonMs = 15000`）追踪团队爆发窗口，对齐 `PotionRule`（配合 `PartyBurstWindow.Phase`）与 `ShieldBashRule`（`Raid.RemainingMs` / `ExpectedSoon`）。独立调试面板 `BeastmasterDebugPanel`（`bst.debug`）基于 `AcrDebugMonitor<BeastmasterDebugMetrics>` 展示 TP/魔兽 TP 进度条、活跃兽笛、兽心属性、协作连击与本能之心层数、人兽同调状态及最近 24 条决策轨迹。
+- **纯优先级规则链、团辅对齐与调试面板**：`BeastmasterPackageEntry` 注册 `ResolverLane.Always`、`ResolverLane.Gcd` 与 `ResolverLane.Ogcd`；`BeastmasterPolicy` 通过 `BeastmasterContext.cs`（`BeastmasterGcdContext` 与 `BeastmasterOgcdContext` 只读栈上下文）驱动 `BeastmasterGcdRules`（7 条规则）与 `BeastmasterOgcdRules`（10 条规则）经 `PriorityChain` 零堆分配求值。oGCD 评估通过 `PartyBurstWindow.Read`（`ExpectedBuffStartMs = 9000`、`CarryHorizonMs = 15000`）追踪团队爆发窗口，对齐 `PotionRule`（配合 `PartyBurstWindow.Phase` 与 `BurstPotionGuard.CanUse`）与 `ShieldBashRule`（`Raid.RemainingMs` / `ExpectedSoon`）。独立调试面板 `BeastmasterDebugPanel`（`bst.debug`）基于 `AcrDebugMonitor<BeastmasterDebugMetrics>` 展示 TP/魔兽 TP 进度条、活跃兽笛、兽心属性、协作连击与本能之心层数、人兽同调状态及最近 24 条决策轨迹。
 - **自动召唤魔兽**：开启 `auto-summon-battlehorn`（默认开启）且无活跃魔兽（`ActiveBattlehorn == 0`）时，由 `BeastmasterPolicy.Always` 队列自动施放 `一号兽笛`（`44881`）。脱战时仅在 `0 < PrePullOpenMs ≤ 3000` 且能力技窗口开放时提交 `PrePull` 动作；无倒计时不召唤。进战后仍可在空闲能力技窗口补召。
 - **1-2-3 蓄力连击**：按 `碎击斩`（`44879`）→ `碎咬斧`（`44883`）→ `裂盾劈`（`44885`）顺序累积主人技力（TP）与魔兽技力（Pet TP），连击终结技同时刷新 `人兽同调`（`4601`）。
 - **兽心技属性循环（`山崩斧`/`寒风斧`/`回旋斧`/`风啸斧` + `大招`）**：

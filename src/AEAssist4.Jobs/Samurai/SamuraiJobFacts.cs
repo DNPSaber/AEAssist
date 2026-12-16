@@ -8,7 +8,7 @@ public static class SamuraiJobFacts
     /// <summary>
     /// 稳定事实指纹：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "9adf94b9ed306a12b1dd61b6ce957190454552224485c8528c9e99cca8f3b3be";
+    public const string FactsHash = "f7eb7c16e4e8dd0eaf160a06e4cabdf7a2f564b7feb900fe88a0feb545753ff8";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -83,7 +83,7 @@ public static class SamuraiJobFacts
     public const uint TengentsuStatus = 3853;
     public const uint TengentsusForesightStatus = 3854;
     public const uint OgiNamikiriReadyStatus = 2959;
-    public const uint TsubameGaeshiReadyStatus = 3852;
+    public const uint TsubameGaeshiReadyStatus = 4216;
     public const uint TendoKaeshiGokenReadyStatus = 4217;
     public const uint TendoKaeshiSetsugekkaReadyStatus = 4218;
     public const uint ZanshinReadyStatus = 3855;

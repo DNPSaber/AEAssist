@@ -61,15 +61,34 @@ public static class PictomancerActionTable
             Ability(WingMuse, 30, 40_000, muse, creatureCharges, 19, SmallSplash),
             Ability(ClawMuse, MadeenLevel, 40_000, 800, creatureCharges, 19, SmallSplash),
             Ability(MawMuse, MadeenLevel, 40_000, 800, creatureCharges, 19, SmallSplash),
-            Ability(HammerMuse, 50, 60_000, charges: hammerCharges, group: 20),
-            Ability(StarryMuse, 70, StarryRecastMs, group: 21),
+            Ability(HammerMuse, 50, 60_000, charges: hammerCharges, group: 20) with
+            {
+                AppliedStatuses = [new(Hammer, StatusDurationMs, Stacks: 3, Side: SimulatedStatusSide.Self)]
+            },
+            Ability(StarryMuse, 70, StarryRecastMs, group: 21) with
+            {
+                AppliedStatuses = StarryMuseStatuses(level)
+            },
             Line(Ability(Moogle, 30, 30_000, moogle, group: 7, falloffMultiplier: SmallSplash)),
             Line(Ability(Madeen, MadeenLevel, 30_000, 1100, group: 7, falloffMultiplier: SmallSplash)),
             Splash(Stamp, 50, stamp, SmallSplash) with { GuaranteedCriticalDirectHit = true },
             Splash(Brush, HammerComboLevel, level >= 94 ? 580 : 560, SmallSplash) with { GuaranteedCriticalDirectHit = true },
             Splash(Polish, HammerComboLevel, level >= 94 ? 600 : 580, SmallSplash) with { GuaranteedCriticalDirectHit = true },
             Splash(Prism, PrismLevel, 1100, SmallSplash),
-            Ability(Palette, 60, 1000, group: 1),
+            Ability(Palette, 60, 1000, group: 1) with
+            {
+                AppliedStatuses = level >= CometLevel
+                    ?
+                    [
+                        new(Subtractive, int.MaxValue, Stacks: 3, Side: SimulatedStatusSide.Self),
+                        new(Monochrome, int.MaxValue, Side: SimulatedStatusSide.Self)
+                    ]
+                    : [new(Subtractive, int.MaxValue, Stacks: 3, Side: SimulatedStatusSide.Self)]
+            },
+            Ability(Smudge, SmudgeLevel, SmudgeRecastMs) with
+            {
+                AppliedStatuses = [new(SmudgeStatus, SmudgeDurationMs, Side: SimulatedStatusSide.Self)]
+            },
             Ability(TemperaCoat, TemperaCoatLevel, 120_000, group: 22) with
             {
                 AppliedStatuses = [new(TemperaCoatStatus, TemperaDurationMs, Side: SimulatedStatusSide.Self)]
@@ -80,16 +99,54 @@ public static class PictomancerActionTable
                 ConsumedStatuses = [TemperaCoatStatus],
                 AppliedStatuses = [new(TemperaGrassaStatus, TemperaDurationMs, Side: SimulatedStatusSide.Self)]
             },
-            Line(Splash(Rainbow, RainbowLevel, 1000, 0.15f, RainbowRecastMs, 4000)) with { InstantCastStatus = RainbowReady },
+            Line(Splash(Rainbow, RainbowLevel, 1000, 0.15f, RainbowRecastMs, 4000)),
             Ability(Addle, AddleLevel, 90_000, group: 47) with { AppliedStatuses = [new(AddleStatus, level >= 98 ? 15_000 : 10_000)] },
-            Ability(Swiftcast, 18, level >= 94 ? 40_000 : 60_000, group: 4),
-            Ability(Lucid, 14, 60_000, group: 5),
+            Ability(Swiftcast, 18, level >= 94 ? 40_000 : 60_000, group: 44) with
+            {
+                AppliedStatuses = [new(Swift, 10_000, Side: SimulatedStatusSide.Self)]
+            },
+            Ability(Lucid, 14, 60_000, group: 45) with
+            {
+                AppliedStatuses = [new SimulatedAppliedStatus(LucidStatus, 21_000, Side: SimulatedStatusSide.Self) with { MpPerTick = 550 }]
+            },
             Ability(Surecast, SurecastLevel, 120_000, group: 49) with
             {
                 AppliedStatuses = [new(SurecastStatus, SurecastDurationMs, Side: SimulatedStatusSide.Self)]
             }
         ];
         return Array.AsReadOnly(actions.Where(action => action.Level <= level).ToArray());
+    }
+
+    private static IReadOnlyList<SimulatedAppliedStatus> StarryMuseStatuses(byte level)
+    {
+        if (level >= PrismLevel)
+        {
+            return
+            [
+                new(Starry, StarryDurationMs, Side: SimulatedStatusSide.Self),
+                new(FreePalette, StatusDurationMs, Side: SimulatedStatusSide.Self),
+                new(Hyperphantasia, StatusDurationMs, Stacks: 5, Side: SimulatedStatusSide.Self),
+                new(Inspiration, StatusDurationMs, Side: SimulatedStatusSide.Self),
+                new(PrismReady, StarryDurationMs, Side: SimulatedStatusSide.Self)
+            ];
+        }
+
+        if (level >= 82)
+        {
+            return
+            [
+                new(Starry, StarryDurationMs, Side: SimulatedStatusSide.Self),
+                new(FreePalette, StatusDurationMs, Side: SimulatedStatusSide.Self),
+                new(Hyperphantasia, StatusDurationMs, Stacks: 5, Side: SimulatedStatusSide.Self),
+                new(Inspiration, StatusDurationMs, Side: SimulatedStatusSide.Self)
+            ];
+        }
+
+        return
+        [
+            new(Starry, StarryDurationMs, Side: SimulatedStatusSide.Self),
+            new(FreePalette, StatusDurationMs, Side: SimulatedStatusSide.Self)
+        ];
     }
 
     private static SimulatedActionSpec Line(in SimulatedActionSpec action) =>

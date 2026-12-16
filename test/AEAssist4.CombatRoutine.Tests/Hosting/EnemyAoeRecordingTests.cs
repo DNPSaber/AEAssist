@@ -63,6 +63,51 @@ public sealed class EnemyAoeRecordingTests
         Assert.Empty(recorder.Recorded);
     }
 
+    [Theory]
+    [InlineData(500u, 99ul)] // 在死刑名单中，即使误伤全队也不收录为团伤 AoE。
+    [InlineData(501u, 2ul)] // 读条明确以坦克队员为目标的死刑 AoE，不收录为团伤 AoE。
+    public async Task TankBusterListedOrTankTargetedCastsAreNotRecordedAsAoe(uint actionId, ulong castTarget)
+    {
+        using var directory = new TemporaryDirectory();
+        var effects = new ActionEffects();
+        var settings = new Configuration { RecordEnemyAoes = true };
+        using var recorder = new EnemyAoeRecorder(
+            effects,
+            settings,
+            static () => null,
+            Path.Combine(directory.Path, "RecordedAoeActions.json"),
+            static () => new HashSet<uint> { 500u });
+        await recorder.Start();
+        recorder.UpdateSetting();
+
+        var frame = Frame(90, actionId) with
+        {
+            Party = new[]
+            {
+                default(PartyMemberSnapshot) with { ObjectId = 1, Role = JobRole.RangedDps, IsDead = false },
+                default(PartyMemberSnapshot) with { ObjectId = 2, Role = JobRole.Tank, IsDead = false },
+                default(PartyMemberSnapshot) with { ObjectId = 3, Role = JobRole.Healer, IsDead = false },
+                default(PartyMemberSnapshot) with { ObjectId = 4, Role = JobRole.MeleeDps, IsDead = false }
+            },
+            Entities = new[]
+            {
+                default(EntitySnapshot) with
+                {
+                    ObjectId = 20, IsHostile = true, IsCasting = true, CastActionId = actionId, CastTargetObjectId = castTarget
+                }
+            }
+        };
+        recorder.Observe(frame);
+        effects.Enqueue(actionId, 110, [1, 2, 3, 4], caster: 20);
+        recorder.Observe(frame with
+        {
+            Header = new(120, 1, 1),
+            Entities = new[] { default(EntitySnapshot) with { ObjectId = 20, IsHostile = true, IsCasting = false } }
+        });
+
+        Assert.Empty(recorder.Recorded);
+    }
+
     private static CombatFrame Frame(long now, uint? casting = null, bool hostile = true, uint territory = 1) => default(CombatFrame) with
     {
         Header = new(now, territory, 1),

@@ -8,6 +8,7 @@
 |---|---|
 | `Profiles/` | 机制 profile 证据：`MechanicsEvidence`、`MechanicsUnresolved` |
 | `Schedules/` | Boss 时间轴模型与 JSON：`FightScheduleFile`、`lindwurm`/`m1s`/`m2s`/`m3s`/`m4s1`/`m4s2` 及 `responses/` 应对轴参考数据 |
+| `Melee/` | 职业无关近战副本驱动器：`MeleeEncounterDriver`、`MeleeEncounterScenario`、`MeleeEncounterPresets`、`MeleeEncounterReport`（配合根级 `MovementImperfectionProfile` 支持确定性种子不完美走位） |
 
 直属 `.cs` 顶层类型：
 - 世界与时基：`SimulatedCombatWorld`（`sealed partial`）、`VirtualClock`、`SimEntity`、`SimulatedPlayer`、`SimObjectKind`、`StatusRuntime`、`QueuedFire`、`QueueBlocker`、`DiagnosticDamageEvent`、`DiagnosticStatusEvent`、`DiagnosticStatusChange`、`ProfileFingerprint`

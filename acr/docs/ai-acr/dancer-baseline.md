@@ -34,9 +34,10 @@
   - `auto-pre-dance`（脱战自动预跳标准舞步，默认关闭，不入浮层）
   - `auto-partner`（自动闭式舞姿，默认开启，按近战 > 远敏 > 法系 > 防护自动指定舞伴）
   - `auto-improvisation`（自动即兴表演，默认开启：非爆发双插填充窗自动开启即兴表演并立刻转为即兴表演结束套盾；停手空窗自动引导并在临期或恢复可攻击时结束）
+  - `potion`（双数分钟爆发使用巧力药，默认关闭，入 `controls` 浮层：在技巧舞步前夕或爆发窗口内经 `BurstPotionGuard` 对首领/木桩自动饮用巧力之宝药）
   - `auto-interrupt`（自动打断，默认开启：非起舞且非即兴引导期间自动使用伤头打断 25m 内可打断敌对读条）
   - `dungeon-save-burst`（副本道中保留爆发，默认开启：四人本小怪残血收尾及无轴四人本 Boss `<= 5%` 血量时保留技巧舞步、标准舞步、进攻之探戈、百花争艳与即兴表演）
-  - **模式预设与调试面板**：提供 `preset.high_end`（高难预设：开启倒计时开怪，关闭脱战预跳 `auto-pre-dance` 与道中留爆发）与 `preset.dungeon`（四人本预设：开启 `auto-pre-dance` 与道中留爆发）；独立调试面板 `dnc.debug`（`DancerDebugPanel`）展示伶俐与幻扇进度条、标准/技巧舞步与进攻之探戈状态、舞伴及近期 24 条决策轨迹。
+  - **模式预设与调试面板**：提供 `preset.high_end`（高难预设：开启倒计时开怪，关闭脱战预跳 `auto-pre-dance` 与道中留爆发）与 `preset.dungeon`（四人本预设：开启 `auto-pre-dance` 与道中留爆发，关闭 `potion`）；独立调试面板 `dnc.debug`（`DancerDebugPanel`）展示伶俐与幻扇进度条、标准/技巧舞步与进攻之探戈状态、舞伴及近期 24 条决策轨迹。
 - **标准化控制面命令（`DancerCommands`）**：
   - `mit.party.shield_samba`（防守之桑巴）
   - `mit.party.improvisation`（即兴表演 / 即兴表演结束）

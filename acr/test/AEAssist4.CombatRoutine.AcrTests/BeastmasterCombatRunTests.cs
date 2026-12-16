@@ -50,7 +50,7 @@ public sealed class BeastmasterCombatRunTests
         Assert.Equal("beastmaster", pack.Id);
         Assert.Equal(JobId.Beastmaster, pack.Job);
         Assert.Equal(JobGaugeKind.Beastmaster, pack.GaugeKind);
-        Assert.Equal(20, pack.World.ActionsForLevel(50).Count);
+        Assert.Equal(24, pack.World.ActionsForLevel(50).Count);
 
         Assert.Equal(AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.ComputeFactsHash(), pack.FactsHash);
 
@@ -204,12 +204,13 @@ public sealed class BeastmasterCombatRunTests
         var attempts = Run(world, 45_000);
 
         var axes = attempts
-            .Where(a => a.ActualId is MountainBusterId or ColdWindId or SpinningAxeId or GaleAxeId)
+            .Where(a => a.ActualId is MountainBusterId or ColdWindId or SpinningAxeId or GaleAxeId
+                or 44930u or 44931u or 44932u or 44933u)
             .Select(a => a.ActualId)
             .ToArray();
         Assert.True(axes.Length >= 4,
             $"Expected >= 4 instinctual axes, got {axes.Length}. Log: {string.Join(", ", attempts.Select(a => $"{a.ActualId}@{a.SubmittedAtMs}"))}");
-        Assert.Equal(MountainBusterId, axes[0]);
+        Assert.True(axes[0] is MountainBusterId or 44930u, $"Unexpected opening axe: {axes[0]}");
         Assert.True(axes.Distinct().Count() >= 2, $"Expected multiple affinity axes in sequence, got [{string.Join(", ", axes)}].");
         Assert.True(attempts.Count(a => a.ActualId == SignatureMoveId) >= 2);
         Assert.Contains(attempts, a => a.ActualId == ReleaseId);
@@ -478,6 +479,139 @@ public sealed class BeastmasterCombatRunTests
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             return 0;
         });
+    }
+
+    [Fact]
+    public void SimulationHooksVerifyCollaborationMatchBeastTechBattlehornResetAndPotion()
+    {
+        var pack = JobCatalog.For(JobId.Beastmaster)!;
+        Assert.Equal(SimulatedPotions.Strength, pack.World.Potion);
+        Assert.Contains(SimulatedPotions.MedicatedModifier, pack.World.DamageModifiers);
+
+        var specs = pack.World.ActionsForLevel(50).ToDictionary(s => s.ActionId);
+        for (var i = 0; i < 4; i++)
+        {
+            var upgraded = specs[44930u + (uint)i];
+            Assert.Equal((byte)50, upgraded.Level);
+            Assert.Equal((byte)50, upgraded.ReplacementMinLevel);
+        }
+
+        // 验证兽心协作二式状态校验不再错配（Rampant/Eldritch 需 4600 死灭，Durant/Volant 需 4599 生息）。
+        var collabWorld = World();
+        collabWorld.SetGauge(new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null)
+        {
+            Beastmaster = new BeastmasterGauge(250, 0, 0, 1, 0, BeastmasterAffinity.Volant, 1, 0, 0)
+        });
+        collabWorld.SetStatuses([
+            new StatusSnapshot(collabWorld.Player.ObjectId, AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.AffinityVolantStatus, collabWorld.Player.ObjectId, 7_000, 1),
+            new StatusSnapshot(collabWorld.Player.ObjectId, AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationLifeStatus, collabWorld.Player.ObjectId, 7_000, 1),
+        ]);
+        Assert.True(collabWorld.TryUseAction(MountainBusterId,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        Assert.Equal(1000 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier1BonusPotency, collabWorld.TotalPotency, 1);
+
+        collabWorld.Advance(5_100);
+        collabWorld.SetGauge(new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null)
+        {
+            Beastmaster = new BeastmasterGauge(250, 0, 0, 1, 0, BeastmasterAffinity.Volant, 1, 0, 0)
+        });
+        collabWorld.SetStatuses([
+            new StatusSnapshot(collabWorld.Player.ObjectId, AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.AffinityVolantStatus, collabWorld.Player.ObjectId, 7_000, 1),
+            new StatusSnapshot(collabWorld.Player.ObjectId, AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationRuinStatus, collabWorld.Player.ObjectId, 7_000, 1),
+        ]);
+        Assert.True(collabWorld.TryUseAction(MountainBusterId,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        Assert.Equal(1000 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier1BonusPotency
+            + 1000 + AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.CollaborationTier2BonusPotency, collabWorld.TotalPotency, 1);
+
+        // 验证 BeastTech 支持甲鳞本能(4607)->甲鳞肤(4623) 与草木本能(4605)->草木播种(4622)，及 Battlehorn II 重置 Release/Borrow 冷却。
+        var techWorld = World();
+        techWorld.SetStatuses([
+            new StatusSnapshot(techWorld.Player.ObjectId, AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.InstinctScaleStatus, techWorld.Player.ObjectId, 30_000, 1),
+        ]);
+        Assert.True(techWorld.TryUseAction(BeastTechId,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(techWorld.Player.ObjectId)).Succeeded);
+        Assert.True(techWorld.TryGetStatus(AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.ScaleSkinStatus, (uint)techWorld.Player.ObjectId, out _));
+
+        techWorld.Advance(3_000);
+        techWorld.SetStatuses([
+            new StatusSnapshot(techWorld.Player.ObjectId, AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.InstinctPlantStatus, techWorld.Player.ObjectId, 30_000, 1),
+        ]);
+        Assert.True(techWorld.TryUseAction(BeastTechId,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(techWorld.Player.ObjectId)).Succeeded);
+        Assert.True(techWorld.TryGetStatus(AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts.PlantSeedStatus, (uint)techWorld.Player.ObjectId, out _));
+
+        techWorld.Advance(3_000);
+        techWorld.PutOnRecast(ReleaseId, 0);
+        techWorld.PutOnRecast(BorrowId, 0);
+        Assert.True(techWorld.TryUseAction(Battlehorn2Id,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(techWorld.Player.ObjectId)).Succeeded);
+        techWorld.Advance(1_100);
+        Assert.True(techWorld.TryUseAction(BorrowId,
+            AEAssist4.Framework.MemApi.NativeActionKind.Action,
+            AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(techWorld.Player.ObjectId)).Succeeded);
+    }
+
+    [Fact]
+    public void PotionSettingIsOptInAndConsumesStrengthPotionWithWeaveRoom()
+    {
+        var defaultWorld = World(50);
+        defaultWorld.Declare(SimulatedPotions.Strength);
+        defaultWorld.SetPotionItemId(SimulatedPotions.StrengthPotionItemId);
+        defaultWorld.SetEncounter(defaultWorld.Encounter with { InCombat = true, CombatElapsedMs = 8_000 });
+        var defaultRun = Run(defaultWorld, 15_000, ("potion", false));
+        Assert.DoesNotContain(defaultRun, static a => a.ActualId == SimulatedPotions.StrengthPotionItemId);
+
+        var enabledWorld = World(50);
+        enabledWorld.Declare(SimulatedPotions.Strength);
+        enabledWorld.SetPotionItemId(SimulatedPotions.StrengthPotionItemId);
+        enabledWorld.SetEncounter(enabledWorld.Encounter with { InCombat = true, CombatElapsedMs = 8_000 });
+        var enabledRun = Run(enabledWorld, 15_000, ("potion", true));
+        Assert.Equal(1, enabledRun.Count(static a => a.ActualId == SimulatedPotions.StrengthPotionItemId));
+        Assert.True(enabledWorld.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)enabledWorld.Player.ObjectId, out _));
+
+        // Direct weave-room check on loaded oGCD resolver: 600ms remaining blocks potion, 1200ms allows it.
+        var (_, _, frozen, _) = LoadPackageAndExport();
+        var ogcdKey = frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key;
+        var ogcdHandler = frozen.ResolverHandlers[ogcdKey];
+
+        var sim = World(50);
+        sim.Declare(SimulatedPotions.Strength);
+        sim.SetPotionItemId(SimulatedPotions.StrengthPotionItemId);
+        sim.SetEncounter(sim.Encounter with { InCombat = true, CombatElapsedMs = 8_000 });
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult tightResult = ResolverResult.NoDecision;
+        ResolverResult openResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var openWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 1_200, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 0, SafetyMarginMs: 0,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true,
+                CanSubmitOgcd: true, SecondHalfOpen: false, ClosedForCycle: false);
+            var tightWindow = openWindow with { GcdRemainingMs = 600 };
+            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow }, potionCtx);
+            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+        }));
+
+        Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
+        Assert.Equal("potion", openResult.Intent.ActionKey.Value);
     }
 
     private static string PackageSourceDir =>

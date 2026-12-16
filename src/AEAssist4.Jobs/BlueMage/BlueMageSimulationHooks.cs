@@ -36,23 +36,34 @@ internal sealed class BlueMageSimulationHooks : IJobSimulationHooks
             return basePotency + stacks * 100;
         }
 
-        if (actionId == 34576 && world.PlayerStatusStacks(WingedReprobationStatus) >= 3)
-            return 400;
-
-        if (actionId == 34574 && world.HasPlayerStatus(WingedRedemptionStatus))
-            return 440;
-
-        if (actionId == 23285 && world.HasPlayerStatus(MimicryDpsStatus))
-            return 100;
-
-        if (actionId == 11400 && world.HasTargetStatus(StunStatus))
-            return 450;
-
-        if (actionId == 34563 && world.HasPlayerStatus(MightyGuardStatus))
-            return 220;
-
         var potency = (float)basePotency;
         var modified = false;
+
+        if (actionId == 34576 && world.PlayerStatusStacks(WingedReprobationStatus) >= 3)
+        {
+            potency = 400f;
+            modified = true;
+        }
+        else if (actionId == 34574 && world.HasPlayerStatus(WingedRedemptionStatus))
+        {
+            potency = 440f;
+            modified = true;
+        }
+        else if (actionId == 23285 && world.HasPlayerStatus(MimicryDpsStatus))
+        {
+            potency = 100f;
+            modified = true;
+        }
+        else if (actionId == 11400 && world.HasTargetStatus(StunStatus))
+        {
+            potency = 450f;
+            modified = true;
+        }
+        else if (actionId == 34563 && world.HasPlayerStatus(MightyGuardStatus))
+        {
+            potency = 220f;
+            modified = true;
+        }
 
         if (IsMagicalDirectSpell(actionId) && world.HasPlayerStatus(BristleStatus))
         {

@@ -10,12 +10,17 @@ internal static class MachinistAoe
     public static bool PreferCrossbow(ICombatFrame frame, in EntitySnapshot target,
         ReadOnlySpan<EntitySnapshot> enemies, byte level, int coneHits, ulong? nativeTarget)
     {
-        var crossbow = CrossbowPotency(level);
-        var shot = level < MachinistJobFacts.BlazingShotLevel ? MachinistJobFacts.HeatBlastPotency
-            : level >= MachinistJobFacts.EnhancedDrillLevel ? MachinistJobFacts.BlazingPotency : MachinistJobFacts.BasicBlazingPotency;
         var circleHits = target.PositionYalms is { } position
             ? TargetQuery.CountHostileInCircle(enemies, position, MachinistJobFacts.AbilityAoeRadiusYalms)
             : 1;
+        return PreferCrossbow(frame, level, coneHits, circleHits, nativeTarget);
+    }
+
+    public static bool PreferCrossbow(ICombatFrame frame, byte level, int coneHits, int circleHits, ulong? nativeTarget)
+    {
+        var crossbow = CrossbowPotency(level);
+        var shot = level < MachinistJobFacts.BlazingShotLevel ? MachinistJobFacts.HeatBlastPotency
+            : level >= MachinistJobFacts.EnhancedDrillLevel ? MachinistJobFacts.BlazingPotency : MachinistJobFacts.BasicBlazingPotency;
         var splash = 1 + Math.Max(0, circleHits - 1) * MachinistJobFacts.ChargeShotSplashMultiplier;
         // 每次单体过热弹缩短两组各半层充能；升级后的两组能力技都带溅射。
         var renewedShots = (ChargeDamage(frame, MachinistActions.Gauss, splash, nativeTarget)

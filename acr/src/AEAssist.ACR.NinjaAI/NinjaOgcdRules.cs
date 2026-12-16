@@ -6,32 +6,90 @@ using static AEAssist4.Jobs.Ninja.NinjaJobFacts;
 
 namespace AEAssist.ACR.NinjaAI;
 
-/// <summary>忍者 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>忍者 oGCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class NinjaOgcdRules
 {
-    /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
-    public static readonly PriorityRule<NinjaOgcdContext>[] Rules =
+    private static readonly PriorityRule<NinjaOgcdContext>[] PullRules =
+    [
+        new("nin.ogcd.hide", OgcdHide),
+    ];
+
+    private static readonly PriorityRule<NinjaOgcdContext>[] SurvivalAndUtilityRules =
     [
         new("nin.ogcd.personal-mitigation", OgcdPersonalMitigation),
         new("nin.ogcd.true-north", OgcdTrueNorth),
+    ];
+
+    private static readonly PriorityRule<NinjaOgcdContext>[] BurstRules =
+    [
         new("nin.ogcd.pre-dokumori-ninki", OgcdPreDokumoriNinki),
         new("nin.ogcd.tenri-jindo", OgcdTenriJindo),
         new("nin.ogcd.mug", OgcdMug),
-        new("nin.ogcd.trick-attack", OgcdTrickAttack),
         new("nin.ogcd.potion", OgcdPotion),
+        new("nin.ogcd.trick-attack", OgcdTrickAttack),
         new("nin.ogcd.kassatsu", OgcdKassatsu),
         new("nin.ogcd.ten-chi-jin", OgcdTenChiJin),
         new("nin.ogcd.bunshin", OgcdBunshin),
         new("nin.ogcd.assassinate", OgcdAssassinate),
+    ];
+
+    private static readonly PriorityRule<NinjaOgcdContext>[] NinkiRules =
+    [
         new("nin.ogcd.meisui", OgcdMeisui),
         new("nin.ogcd.ninki-spender", OgcdNinkiSpender),
     ];
 
-    /// <summary>按优先级链求值忍者 oGCD 动作并输出命中规则标识。</summary>
-    public static ResolverResult Evaluate(in NinjaOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate<NinjaOgcdContext>(Rules, in ctx, out matchedRuleId);
+    /// <summary>分层路由求值的静态 oGCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<NinjaOgcdContext>[] Phases =
+    [
+        PriorityPhase<NinjaOgcdContext>.Table(
+            guard: static (in NinjaOgcdContext ctx) => ctx.IsPull,
+            PullRules),
+        PriorityPhase<NinjaOgcdContext>.Table(
+            guard: static (in NinjaOgcdContext ctx) => !ctx.IsPull && ctx.InCombat && !ctx.IsMudraOrTcjLocked,
+            SurvivalAndUtilityRules),
+        PriorityPhase<NinjaOgcdContext>.Table(
+            guard: static (in NinjaOgcdContext ctx) => !ctx.IsPull && ctx.InCombat && !ctx.IsMudraOrTcjLocked,
+            BurstRules),
+        PriorityPhase<NinjaOgcdContext>.Table(
+            guard: static (in NinjaOgcdContext ctx) => !ctx.IsPull && ctx.InCombat && !ctx.IsMudraOrTcjLocked,
+            NinkiRules),
+    ];
 
-    // 个人应急自保（残影 / 浴血）
+    /// <summary>按分层优先级阶段求值忍者 oGCD 动作并输出命中规则标识。</summary>
+    public static ResolverResult Evaluate(in NinjaOgcdContext ctx, out string? matchedRuleId) =>
+        PriorityChain.EvaluatePhases<NinjaOgcdContext>(Phases, in ctx, out matchedRuleId);
+
+    // 脱战非倒计时期间以隐遁刷满忍术充能。
+    private static ResolverResult OgcdHide(in NinjaOgcdContext ctx)
+    {
+        if (ctx.Level < HideLevel
+            || ctx.Level < TenLevel
+            || ctx.InCombat
+            || TargetSelection.PhaseOf(ctx.Frame) == TargetSelectionPhase.Countdown
+            || ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0
+            || ctx.Frame.Player.IsDead == true
+            || ctx.Frame.Encounter.IsBetweenAreas == true
+            || ctx.Frame.Encounter.DutyState == DutyState.Complete
+            || ctx.IsMudraOrTcjLocked
+            || NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
+            || !SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.AutoHide, true))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var tenState = FrameQuery.Action(ctx.Frame, Ten.Key);
+        if (tenState is { CurrentCharges: < 2 }
+            && (ctx.Frame.ExecutionWindow.CanSubmitOgcd || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
+            && NinjaPolicy.Ready(ctx.Frame, Hide))
+        {
+            return ResolverResult.Execute(IntentBuild.Ogcd(Hide.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 个人应急自保（残影 / 浴血）。
     private static ResolverResult OgcdPersonalMitigation(in NinjaOgcdContext ctx) =>
         NinjaMitigation.Personal(ctx.Frame, ctx.MeleeReachable) ?? ResolverResult.NoDecision;
 
@@ -109,11 +167,13 @@ internal static class NinjaOgcdRules
     // 5. 双数分钟爆发药（可选开关）。
     private static ResolverResult OgcdPotion(in NinjaOgcdContext ctx)
     {
-        if (ctx.BurstAllowed && !ctx.HoldLongTrashBurst && ctx.MeleeReachable && ctx.InBurst
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
+        if (SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
+            && ctx.BurstAllowed
+            && !ctx.HoldLongTrashBurst
+            && ctx.MeleeReachable
+            && ctx.InBurst
             && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
-            && FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
         }
@@ -124,8 +184,8 @@ internal static class NinjaOgcdRules
     // 6. 生杀予夺（60s 冷却）：与百雷铳对齐或在百雷铳窗口中开启。
     private static ResolverResult OgcdKassatsu(in NinjaOgcdContext ctx)
     {
-        var kassatsuGoal = NinjaPolicy.ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits);
-        var kassatsuRange = kassatsuGoal is NinjaPolicy.MudraGoal.Hyosho or NinjaPolicy.MudraGoal.Fuma ? NinjutsuLongReach : RangedReach;
+        var kassatsuGoal = NinjaGcdRules.ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits);
+        var kassatsuRange = kassatsuGoal is MudraGoal.Hyosho or MudraGoal.Fuma ? NinjutsuLongReach : RangedReach;
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldShortTrashBurst
             && ctx.Level >= KassatsuLevel
             && ctx.Target is { } kassatsuTarget

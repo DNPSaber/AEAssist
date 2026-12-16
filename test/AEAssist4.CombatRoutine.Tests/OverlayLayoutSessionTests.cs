@@ -402,6 +402,53 @@ public sealed class OverlayLayoutSessionTests
         Assert.True(restored.CapsuleCompact);
     }
 
+    // 强制回填：用户已存档的外观被宿主默认覆盖，但窗格位置、显隐与 HubOpen 等布局状态保留。
+    [Fact]
+    public async Task ForceApplyDefaultStyleOverwritesSavedLooksButKeepsLayoutState()
+    {
+        using var directory = new TemporaryDirectory();
+        var service = new RotationUiService();
+        var session = service.CreateSession(Identity, PackageSessionKey.Create("force-style"), directory.Path, Definition(), new HashSet<string>());
+        try
+        {
+            var tuned = OverlayLayoutEdit.SetAllAlpha(session.OverlayLayout, 0.33);
+            tuned = tuned with
+            {
+                IconSize = 60f, PillHeight = 40f, ItemSpacing = 12f,
+                AccentColor = [0.9, 0.8, 0.7],
+                HideTitleWhenLocked = true, PaneTitles = true, Clickthrough = true,
+                HubOpen = true,
+            };
+            tuned = OverlayLayoutEdit.Update(tuned, "pane.a", pane => pane with { X = 321, Y = 65 });
+            Assert.True(session.ApplyOverlayLayout(tuned));
+
+            var defaults = new OverlayStyleDefaults
+            {
+                AccentColor = [0.1, 0.2, 0.3],
+                IconSize = 30f, PillHeight = 24f, ItemSpacing = 3f, PaneAlpha = 0.9,
+                HideTitleWhenLocked = false, PaneTitles = false, Clickthrough = false,
+            }.Normalize();
+            Assert.True(OverlayStyleForceApplier.ApplyTo(session, defaults));
+
+            var forced = session.OverlayLayout;
+            Assert.Equal([0.1, 0.2, 0.3], forced.AccentColor);
+            Assert.Equal(30f, forced.IconSize);
+            Assert.Equal(24f, forced.PillHeight);
+            Assert.Equal(3f, forced.ItemSpacing);
+            Assert.Equal(0.9, forced.Panes[0].Alpha, 3);
+            Assert.False(forced.HideTitleWhenLocked);
+            Assert.False(forced.PaneTitles);
+            Assert.False(forced.Clickthrough);
+            Assert.True(forced.HubOpen);
+            Assert.Equal(321f, forced.Panes[0].X);
+            Assert.Equal(65f, forced.Panes[0].Y);
+        }
+        finally
+        {
+            await session.DisposeAsync();
+        }
+    }
+
     private static async Task SeedLegacyLayout(string directory, RotationIdentity identity, float x, float y)
     {
         var layout = new OverlayLayout(OverlayLayoutLimits.SchemaVersion, new(identity), 1,

@@ -10,12 +10,14 @@ internal static class SageSettings
     public const string Heal = "heal";
     public const string Esuna = "esuna";
     public const string AutoKardia = "auto_kardia";
+    public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutHealOn = "mut.heal.on";
     public const string MutHealOff = "mut.heal.off";
     public const string MutEsunaOn = "mut.esuna.on";
     public const string MutAutoKardiaOn = "mut.auto_kardia.on";
+    public const string MutPotionOff = "mut.potion.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
@@ -61,6 +63,14 @@ internal static class SageSettings
                 descriptionKey: "ai.sge.auto_kardia_hint",
                 includeInOverlay: true)
             .AddToggle(
+                Potion,
+                "ai.sge.potion", // 双数分钟爆发使用意念药
+                "ai.sge.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.sge.section.combat", // 战斗控制
+                descriptionKey: "ai.sge.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
                 DungeonSaveBurst,
                 "ai.sge.dungeon_save_burst", // 四人本残血波次保留爆发与 DoT
                 "ai.sge.short.dungeon_save_burst", // 道中留爆发
@@ -96,6 +106,7 @@ internal static class SageSettings
                 "Silence automatic healing while keeping Kardia, damage, and Esuna")
             .AddMutation(MutEsunaOn, Esuna, SettingValue.FromBool(true), "Enable automatic Esuna")
             .AddMutation(MutAutoKardiaOn, AutoKardia, SettingValue.FromBool(true), "Enable automatic Kardia assignment")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst mind potion")
             .AddBoolMutations(
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
@@ -113,7 +124,8 @@ internal static class SageSettings
                 MutHealOn,
                 MutEsunaOn,
                 MutAutoKardiaOn,
-                MutDungeonSaveBurstOn)
+                MutDungeonSaveBurstOn,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

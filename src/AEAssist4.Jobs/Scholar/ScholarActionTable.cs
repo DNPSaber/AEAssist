@@ -60,10 +60,28 @@ public static class ScholarActionTable
         {
             FreeResourceStatus = RecitationStatus, AppliedStatuses = [SelfStatus(GalvanizeStatus, 30_000)]
         },
+        Gcd(ManifestationId, rangeYalms: HealRange, castMs: 0) with
+        {
+            Level = SeraphismLevel,
+            ResourceCost = 900,
+            UsesSpellSpeed = true,
+            Preconditions = [OwnsStatus(SeraphismStatus)],
+            FreeResourceStatus = RecitationStatus,
+            AppliedStatuses = [new(GalvanizeStatus, 30_000)]
+        },
+        Gcd(AccessionId, rangeYalms: 0, castMs: 0) with
+        {
+            Level = SeraphismLevel,
+            ResourceCost = 900,
+            UsesSpellSpeed = true,
+            Preconditions = [OwnsStatus(SeraphismStatus)],
+            FreeResourceStatus = RecitationStatus,
+            AppliedStatuses = [SelfStatus(GalvanizeStatus, 30_000)]
+        },
         Spell(SummonEos, 4, 200, 1500),
         Gcd(ResurrectionId, rangeYalms: HealRange, castMs: 8000) with
         {
-            Level = 12, ResourceCost = 2400, InstantCastStatus = SwiftcastStatus,
+            Level = 12, ResourceCost = 2400, UsesSpellSpeed = true, InstantCastStatus = SwiftcastStatus,
             RequiresDeadPlayer = true, AppliedStatuses = [new(RaisePendingStatus, 60_000)]
         },
         Spell(Esuna, 10, 400) with { DispelsTargetStatus = true },
@@ -76,7 +94,7 @@ public static class ScholarActionTable
         },
         Ability(EnergyDrain, 45, 1_000) with { Potency = 100 },
         Ability(Lustrate, 45, 1_000),
-        Ability(SacredSoil, 50, 30_000) with { AppliedStatuses = [SelfStatus(SacredSoilAuraStatus, 15_000)] },
+        Ability(SacredSoil, 50, 30_000) with { AppliedStatuses = [SelfStatus(SacredSoilCasterStatus, 15_000)] },
         Ability(Indomitability, 52, 30_000),
         Ability(DeploymentTactics, 56, 120_000),
         Ability(EmergencyTactics, 58, 15_000) with { AppliedStatuses = [SelfStatus(EmergencyTacticsStatus, 15_000)] },
@@ -105,6 +123,12 @@ public static class ScholarActionTable
         Ability(Aetherpact, 70, 3_000) with
         {
             AppliedStatuses = [new(FeyUnionTargetStatus, 12_000), SelfStatus(FeyUnionCasterStatus, 12_000)]
+        },
+        Ogcd(DissolveUnionId, recastMs: 1_000, rangeYalms: 0) with
+        {
+            Level = FairyGaugeLevel,
+            Preconditions = [OwnsStatus(FeyUnionCasterStatus)],
+            ConsumedStatuses = [FeyUnionCasterStatus]
         },
         Ability(WhisperingDawn, 20, 60_000) with { AppliedStatuses = [SelfStatus(WhisperingDawnStatus, 21_000)] },
         Ability(FeyIllumination, 40, 120_000) with { AppliedStatuses = [SelfStatus(FeyIlluminationStatus, 20_000)] },
@@ -239,6 +263,7 @@ public static class ScholarActionTable
         {
             Level = level,
             ResourceCost = mp,
+            UsesSpellSpeed = true,
             InstantCastStatus = castMs > 0 ? SwiftcastStatus : 0
         };
 

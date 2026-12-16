@@ -13,10 +13,15 @@ public sealed class RedMageJobWorld : IJobWorld
     internal static readonly JobWorldTiming SpellTiming = new();
 
     internal static readonly IReadOnlyList<SimulatedDamageModifier> Modifiers =
-        [new(EmboldenPartyStatus, SimulatedDamageSide.Player, 1.05f, PartyWide: true)];
+    [
+        // 自身鼓励（1239）+10% 与全队鼓励（1297, +5%, PartyWide）同挂自身时避免双重乘算，拆为 1.10 / 1.05。
+        new(EmboldenSelfStatus, SimulatedDamageSide.Player, 1.10f / 1.05f),
+        new(EmboldenPartyStatus, SimulatedDamageSide.Player, 1.05f, PartyWide: true),
+        SimulatedPotions.MedicatedModifier
+    ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = RedMageActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Intelligence;
     public JobWorldTiming Timing => SpellTiming;
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Modifiers;

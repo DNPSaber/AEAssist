@@ -3,17 +3,17 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist.ACR.SageAI;
 
-/// <summary>贤者 GCD 顶层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>贤者 GCD 顶层分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class SageGcdRules
 {
-    public static readonly PriorityRule<SageContext>[] Rules =
+    public static readonly PriorityPhase<SageContext>[] Phases =
     [
-        new("sge.gcd.heal-emergency", HealEmergency),
-        new("sge.gcd.esuna", Cleanse),
-        new("sge.gcd.heal", HealNormal),
-        new("sge.gcd.damage", DamageGcd),
-        new("sge.gcd.idle-heal", IdleHealOgcd),
-        new("sge.gcd.idle-damage", IdleDamageOgcd),
+        PriorityPhase<SageContext>.Rule("sge.gcd.heal-emergency", HealEmergency, CanHeal),
+        PriorityPhase<SageContext>.Rule("sge.gcd.esuna", Cleanse, CanEsuna),
+        PriorityPhase<SageContext>.Rule("sge.gcd.heal", HealNormal, CanHeal),
+        PriorityPhase<SageContext>.SubChain(null, DamageGcd, "sge.gcd.damage"),
+        PriorityPhase<SageContext>.Rule("sge.gcd.idle-heal", IdleHealOgcd, CanEvaluateIdleOgcdFallback),
+        PriorityPhase<SageContext>.SubChain(CanEvaluateIdleOgcdFallback, IdleDamageOgcd, "sge.gcd.idle-damage"),
     ];
 
     public static ResolverResult Evaluate(in SageContext ctx, out string? matchedRuleId)
@@ -25,64 +25,56 @@ internal static class SageGcdRules
             return ResolverResult.NoDecision;
         }
 
-        return PriorityChain.Evaluate<SageContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.EvaluatePhases<SageContext>(Phases, in ctx, out matchedRuleId);
     }
 
+    private static bool CanHeal(in SageContext ctx) => ctx.Heal;
+
+    private static bool CanEsuna(in SageContext ctx) => ctx.Esuna;
+
+    private static bool CanEvaluateIdleOgcdFallback(in SageContext ctx) =>
+        ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false };
+
     private static ResolverResult HealEmergency(in SageContext ctx) =>
-        ctx.Heal
-            ? SageHealing.Gcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
+        SageHealing.Gcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs)
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult Cleanse(in SageContext ctx) =>
-        ctx.Esuna
-            ? SageCleanse.Select(ctx.Frame, ctx.Allies) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
+        SageCleanse.Select(ctx.Frame, ctx.Allies)
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult HealNormal(in SageContext ctx) =>
-        ctx.Heal
-            ? SageHealing.Gcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, emergencyOnly: false, ctx.Timeline, ctx.TimelineNowMs) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
+        SageHealing.Gcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, emergencyOnly: false, ctx.Timeline, ctx.TimelineNowMs)
+        ?? ResolverResult.NoDecision;
 
-    private static ResolverResult DamageGcd(in SageContext ctx)
-    {
-        var result = SageDamage.Gcd(
+    private static ResolverResult DamageGcd(in SageContext ctx, out string? subRuleId) =>
+        SageDamage.Gcd(
             ctx.Frame,
             ctx.Level,
             ctx.Gauge,
             ctx.Timeline,
             ctx.TimelineNowMs,
             ctx.DungeonSaveBurst,
-            out var subRuleId);
-        if (result.Outcome != ResolverOutcome.NoDecision)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return result;
-        }
+            out subRuleId);
 
-        return ResolverResult.NoDecision;
-    }
-
-    private static ResolverResult IdleHealOgcd(in SageContext ctx)
-    {
-        if (ctx.Frame.ExecutionWindow is not { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
-            return ResolverResult.NoDecision;
-
-        return SageHealing.Ogcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.AutoKardia, urgentOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst) is { Outcome: ResolverOutcome.Execute } idleHeal
+    private static ResolverResult IdleHealOgcd(in SageContext ctx) =>
+        SageHealing.Ogcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.AutoKardia, urgentOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst) is { Outcome: ResolverOutcome.Execute } idleHeal
             ? ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true })
             : ResolverResult.NoDecision;
-    }
 
-    private static ResolverResult IdleDamageOgcd(in SageContext ctx)
+    private static ResolverResult IdleDamageOgcd(in SageContext ctx, out string? subRuleId)
     {
-        if (ctx.Frame.ExecutionWindow is not { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
-            return ResolverResult.NoDecision;
-
-        if (SageDamage.Ogcd(ctx.Frame, ctx.Level, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst, out var subRuleId) is { Outcome: ResolverOutcome.Execute } idleDamage)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return ResolverResult.Execute(idleDamage.Intent with { AllowIdleOgcd = true });
-        }
-
-        return ResolverResult.NoDecision;
+        var rawResult = SageDamage.Ogcd(
+            ctx.Frame,
+            ctx.Level,
+            ctx.Timeline,
+            ctx.TimelineNowMs,
+            ctx.DungeonSaveBurst,
+            ctx.Potion,
+            out var rawRuleId);
+        var idleCandidate = rawResult.Outcome == ResolverOutcome.Execute
+            ? ResolverResult.Execute(rawResult.Intent with { AllowIdleOgcd = true })
+            : rawResult;
+        return AcrResolverRouter.FilterIdleOgcd(in idleCandidate, rawRuleId, out subRuleId);
     }
 }

@@ -153,7 +153,7 @@ public static class SamuraiActionTable
             {
                 GuaranteedCriticalDirectHit = true
             },
-            Gcd(OgiNamikiri.CanonicalId, OgiNamikiriLevel, ogiPotency, ConeRadius, castMs: 1800) with
+            Gcd(OgiNamikiri.CanonicalId, OgiNamikiriLevel, ogiPotency, ConeRadius, castMs: 1300) with
             {
                 AoeRadiusYalms = ConeRadius,
                 AoeConeHalfAngleRadians = ConeHalfAngleRadians,

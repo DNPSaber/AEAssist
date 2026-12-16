@@ -13,6 +13,12 @@ public interface IMemApiTarget
     /// <summary>清除当前目标</summary>
     void ClearTarget();
 
+    /// <summary>当前焦点目标的实体 ObjectId；无焦点目标时为 null。</summary>
+    ulong? FocusTargetObjectId => null;
+
+    /// <summary>当前鼠标悬停目标的实体 ObjectId；无悬停目标时为 null。</summary>
+    ulong? MouseOverTargetObjectId => null;
+
     /// <summary>仅在当前硬目标仍匹配指定实体和数据 ID 时清除。未清除或读回不符时返回 false。</summary>
     bool TryClearTarget(ulong objectId, uint dataId);
 

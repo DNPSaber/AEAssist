@@ -11,6 +11,7 @@ internal static class DancerSettings
     public const string AutoPull = DancerOpener.AutoPull;
     public const string AutoPartner = "auto-partner";
     public const string AutoImprovisation = "auto-improvisation";
+    public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string AutoPreDance = "auto-pre-dance";
 
@@ -19,6 +20,7 @@ internal static class DancerSettings
     public const string MutAutoPreDanceOff = "mut.auto_pre_dance.off";
     public const string MutAutoPartnerOn = "mut.auto_partner.on";
     public const string MutAutoImprovisationOn = "mut.auto_improvisation.on";
+    public const string MutPotionOff = "mut.potion.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
@@ -72,6 +74,14 @@ internal static class DancerSettings
                 descriptionKey: "ai.dnc.auto_improvisation_hint",
                 includeInOverlay: true)
             .AddToggle(
+                Potion,
+                "ai.dnc.potion", // 双数分钟爆发使用巧力药
+                "ai.dnc.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.dnc.section.combat", // 战斗与舞伴
+                descriptionKey: "ai.dnc.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
                 DungeonSaveBurst,
                 "ai.dnc.dungeon_save_burst", // 副本道中保留爆发
                 "ai.dnc.short.dungeon_save_burst", // 道中留爆发
@@ -108,6 +118,7 @@ internal static class DancerSettings
                 "Disable out-of-combat Standard Step prep")
             .AddMutation(MutAutoPartnerOn, AutoPartner, SettingValue.FromBool(true), "Enable automatic Closed Position partner selection")
             .AddMutation(MutAutoImprovisationOn, AutoImprovisation, SettingValue.FromBool(true), "Enable automatic Improvisation weave and finish")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst dexterity potion")
             .AddBoolMutations(
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
@@ -126,7 +137,8 @@ internal static class DancerSettings
                 MutAutoPreDanceOn,
                 MutAutoPartnerOn,
                 MutAutoImprovisationOn,
-                MutDungeonSaveBurstOn)
+                MutDungeonSaveBurstOn,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

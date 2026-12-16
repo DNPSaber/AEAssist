@@ -3,7 +3,9 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
@@ -28,6 +30,8 @@ internal sealed class AcrHubWindow
     private readonly HotkeyCapture? _hotkeyCapture;
     private readonly HotkeyIconSkin _skin;
     private readonly IClock? _clock;
+    private readonly Func<OverlayStyleDefaults?> _styleDefaults;
+    private readonly IMemApiData? _data;
     private readonly CustomUiTabContext _customUiTabContext = new();
     private readonly AcrPanelContext _inlinePanelContext = new(isPoppedOut: false);
     private int _selectedNavIndex = DefaultNavIndex;
@@ -35,13 +39,32 @@ internal sealed class AcrHubWindow
     private bool _hotkeyPageSeen;
     private int _lastHotkeyPageFrame = -1;
     private bool _previewPillOn = true;
+    private bool _customCatalogLoaded;
+    private PackageSessionKey _customCatalogSessionKey;
+    private RotationIdentity? _customCatalogRotationIdentity;
+    private IReadOnlyList<JobActionInfo> _customJobActions = [];
+    private string _customActionSearch = string.Empty;
+    private string? _customFilteredQuery;
+    private IReadOnlyList<JobActionInfo> _customFilteredActions = [];
+    private uint _selectedCustomActionId;
+    private CustomHotkeyTargetKind _selectedCustomTargetKind = CustomHotkeyTargetKind.Default;
+    private byte _selectedCustomPartySlot = 1;
 
-    public AcrHubWindow(IBindingDispatcher dispatcher, HotkeyCapture? hotkeyCapture, HotkeyIconSkin skin, IClock? clock = null)
+    public AcrHubWindow(
+        IBindingDispatcher dispatcher,
+        HotkeyCapture? hotkeyCapture,
+        HotkeyIconSkin skin,
+        IClock? clock = null,
+        Func<OverlayStyleDefaults?>? styleDefaults = null,
+        IMemApiData? data = null)
     {
         _dispatcher = dispatcher;
         _hotkeyCapture = hotkeyCapture;
         _skin = skin;
         _clock = clock;
+        // 宿主样式是运行时可改的偏好，取函数而不是建窗时的一次性快照；为空时回退内置默认。
+        _styleDefaults = styleDefaults ?? (static () => null);
+        _data = data;
     }
 
     // 导航条目描述符（纯数据，便于无头测试）。
@@ -109,6 +132,16 @@ internal sealed class AcrHubWindow
         _hotkeyPageSeen = false;
         _lastHotkeyPageFrame = -1;
         _hotkeyCapture?.Cancel();
+        _customCatalogLoaded = false;
+        _customCatalogSessionKey = default;
+        _customCatalogRotationIdentity = null;
+        _customJobActions = [];
+        _customActionSearch = string.Empty;
+        _customFilteredQuery = null;
+        _customFilteredActions = [];
+        _selectedCustomActionId = 0;
+        _selectedCustomTargetKind = CustomHotkeyTargetKind.Default;
+        _selectedCustomPartySlot = 1;
     }
 
     // 在每帧 Update 调用：仅当 ImGui 绘制帧已推进且最新一帧未渲染热键面板（或从未进入热键面板）时作废录制态，
@@ -328,8 +361,9 @@ internal sealed class AcrHubWindow
 
         UiLayout.Spacer();
 
-        var conflictPeers = HotkeyConflicts.FindPeers(session.Definition.Hotkeys, session);
+        var conflictPeers = HotkeyConflicts.FindPeers(session.AllHotkeys, session);
         var coveredHotkeys = new HashSet<string>(StringComparer.Ordinal);
+        var hasHotkeyPane = false;
 
         for (var i = 0; i < session.OverlayLayout.Panes.Count; i++)
         {
@@ -337,16 +371,17 @@ internal sealed class AcrHubWindow
             var kind = OverlayItemHelper.PaneKind(session, pane.PaneKey);
             if (kind == OverlayPaneKind.Hotkeys)
             {
+                hasHotkeyPane = true;
                 foreach (var k in pane.Order)
                     coveredHotkeys.Add(k);
             }
-            DrawPaneCard(session, pane, kind, conflictPeers, applyLayout);
+            DrawPaneCard(session, rotation, pane, kind, conflictPeers, applyLayout);
             UiLayout.Spacer();
         }
 
         // 兜底：若存在未放入任何热键窗格的热键，单独列出一卡以便用户改键。
         var orphanHotkeys = new List<RotationHotkey>();
-        foreach (var hotkey in session.Definition.Hotkeys)
+        foreach (var hotkey in session.AllHotkeys)
         {
             if (!coveredHotkeys.Contains(hotkey.Key))
                 orphanHotkeys.Add(hotkey);
@@ -364,11 +399,23 @@ internal sealed class AcrHubWindow
                         DrawHotkeyBindingRow(session, orphanHotkeys[i], conflictPeers);
                 },
             }.Draw();
+            UiLayout.Spacer();
+        }
+
+        if (!hasHotkeyPane)
+        {
+            new Card
+            {
+                Id = $"hub-custom-hotkeys-{session.Owner.Rotation.RotationId.Value}",
+                Label = App.Loc("combat.custom_hotkey_orphan_card"), // 自定义热键
+                ContentsAction = () => DrawAddCustomHotkeySection(session, rotation),
+            }.Draw();
         }
     }
 
     private void DrawPaneCard(
         IRotationUiSession session,
+        LoadedRotation? rotation,
         OverlayPaneLayout pane,
         OverlayPaneKind? kind,
         IReadOnlyDictionary<string, IReadOnlyList<string>> conflictPeers,
@@ -429,14 +476,14 @@ internal sealed class AcrHubWindow
                 // 各行的名字长短不一：按最长的名字留出一列，后面的"上移 / 下移 / 键位"才能上下对齐成列。
                 var nameColumn = 0f;
                 for (var index = 0; index < pane.Order.Count; index++)
-                    nameColumn = MathF.Max(nameColumn, ImGui.CalcTextSize(OverlayItemHelper.OverlayItemLabel(session, pane.Order[index])).X);
+                    nameColumn = MathF.Max(nameColumn, ImGui.CalcTextSize(OverlayItemHelper.OverlayItemLabel(session, pane.Order[index], _data)).X);
 
                 for (var index = 0; index < pane.Order.Count; index++)
                 {
                     var key = pane.Order[index];
                     using var itemScope = ImRaii.PushId($"item-{pane.PaneKey}-{key}");
                     var shown = !OverlayItemHelper.ContainsKey(pane.Hidden, key);
-                    var label = OverlayItemHelper.OverlayItemLabel(session, key);
+                    var label = OverlayItemHelper.OverlayItemLabel(session, key, _data);
 
                     // 小按钮跟着勾选框的文字基线走，拖动把手才不会比同一行的勾选框高半截。
                     ImGui.AlignTextToFramePadding();
@@ -479,20 +526,221 @@ internal sealed class AcrHubWindow
                             MovePaneItem(session, pane, index, index + 1, applyLayout);
                     });
 
-                    if (kind == OverlayPaneKind.Hotkeys && FindHotkey(session.Definition.Hotkeys, key) is { } hotkey)
+                    if (kind == OverlayPaneKind.Hotkeys && FindHotkey(session.AllHotkeys, key) is { } hotkey)
                     {
                         UiLayout.SameLine(() => DrawInlineHotkeyControls(session, hotkey, conflictPeers));
+                        if (CustomHotkeyDefinition.IsCustomKey(key) && OverlayItemHelper.FindCustomHotkey(session, key) is { } custom)
+                            DrawCustomHotkeyEditRow(session, custom);
                     }
+                }
+
+                if (kind == OverlayPaneKind.Hotkeys)
+                {
+                    UiLayout.Divider();
+                    DrawAddCustomHotkeySection(session, rotation);
                 }
             },
         }.Draw();
     }
 
+    private void DrawCustomHotkeyEditRow(IRotationUiSession session, CustomHotkeyDefinition custom)
+    {
+        using var indent = UiLayout.Indent();
+        DrawTargetCombo(
+            $"{App.Loc("combat.custom_hotkey_target")}##custom-target-{custom.Key}", // 释放对象
+            custom.TargetKind,
+            custom.PartySlot,
+            150f,
+            (nextKind, nextSlot) => session.UpdateCustomHotkey(
+                custom.Key,
+                custom.ActionId,
+                custom.Label,
+                nextKind,
+                nextSlot,
+                custom.CombatOnly));
+        UiLayout.SameLine(() =>
+        {
+            if (ScaledButton.Small($"{App.Loc("combat.list_remove")}##del-{custom.Key}")) // 移除
+            {
+                if (_hotkeyCapture is not null && string.Equals(_hotkeyCapture.RecordingFor, custom.Key, StringComparison.Ordinal))
+                    _hotkeyCapture.Cancel();
+                session.RemoveCustomHotkey(custom.Key);
+            }
+        });
+    }
+
+    private void DrawAddCustomHotkeySection(IRotationUiSession session, LoadedRotation? rotation)
+    {
+        EnsureCustomJobActions(session, rotation);
+        var filtered = GetFilteredCustomActions();
+
+        UiText.Label(App.Loc("combat.custom_hotkey_add_section")); // 添加自定义热键
+        UiSearchInput.Draw(
+            "##custom-hk-search",
+            App.Loc("combat.custom_hotkey_search_hint"), // 搜索职业技能名或 ID
+            ref _customActionSearch,
+            logicalWidth: 240f);
+
+        JobActionInfo? selectedAction = null;
+        for (var i = 0; i < filtered.Count; i++)
+        {
+            if (filtered[i].ActionId == _selectedCustomActionId)
+            {
+                selectedAction = filtered[i];
+                break;
+            }
+        }
+        if (selectedAction is null && filtered.Count > 0)
+        {
+            selectedAction = filtered[0];
+            _selectedCustomActionId = selectedAction.Value.ActionId;
+        }
+
+        var actionPreview = selectedAction is { } chosen
+            ? FormatActionOptionPreview(chosen)
+            : App.Loc("combat.custom_hotkey_empty"); // 当前职业暂无匹配技能
+
+        UiLayout.Width(240f, () =>
+        {
+            UiSelect.Combo($"{App.Loc("combat.custom_hotkey_action")}##custom-hk-action", actionPreview, () => // 技能
+            {
+                if (filtered.Count == 0)
+                {
+                    UiText.Disabled(App.Loc("combat.custom_hotkey_empty")); // 当前职业暂无匹配技能
+                    return;
+                }
+
+                for (var i = 0; i < filtered.Count; i++)
+                {
+                    var item = filtered[i];
+                    var optionLabel = $"{FormatActionOptionPreview(item)}##act-{item.ActionId}";
+                    if (UiSelect.Selectable(optionLabel, item.ActionId == _selectedCustomActionId))
+                        _selectedCustomActionId = item.ActionId;
+                }
+            });
+        });
+
+        DrawTargetCombo(
+            $"{App.Loc("combat.custom_hotkey_target")}##custom-hk-target", // 释放对象
+            _selectedCustomTargetKind,
+            _selectedCustomPartySlot,
+            160f,
+            (kind, slot) =>
+            {
+                _selectedCustomTargetKind = kind;
+                _selectedCustomPartySlot = slot;
+            });
+
+        UiLayout.SameLine(() =>
+        {
+            using (UiLayout.Disabled(selectedAction is null))
+            {
+                if (ScaledButton.Draw($"{App.Loc("combat.list_add")}##custom-hk-add") && selectedAction is { } added) // + 添加
+                    session.AddCustomHotkey(added.ActionId, added.Name, _selectedCustomTargetKind, _selectedCustomPartySlot);
+            }
+        });
+    }
+
+    private void EnsureCustomJobActions(IRotationUiSession session, LoadedRotation? rotation)
+    {
+        var rotationIdentity = rotation?.Identity;
+        if (_customCatalogLoaded
+            && _customCatalogSessionKey == session.SessionKey
+            && _customCatalogRotationIdentity == rotationIdentity)
+        {
+            return;
+        }
+
+        _customCatalogLoaded = true;
+        _customCatalogSessionKey = session.SessionKey;
+        _customCatalogRotationIdentity = rotationIdentity;
+        _customJobActions = CustomHotkeyActionCatalog.GetActionsForRotation(
+            rotation?.SupportedJobs ?? [],
+            session.Catalog,
+            _data);
+        _customFilteredQuery = null;
+        _customFilteredActions = [];
+        _selectedCustomActionId = _customJobActions.Count > 0 ? _customJobActions[0].ActionId : 0;
+    }
+
+    private IReadOnlyList<JobActionInfo> GetFilteredCustomActions()
+    {
+        if (string.Equals(_customFilteredQuery, _customActionSearch, StringComparison.Ordinal))
+            return _customFilteredActions;
+
+        _customFilteredQuery = _customActionSearch;
+        var query = _customActionSearch.Trim();
+        if (query.Length == 0)
+        {
+            _customFilteredActions = _customJobActions;
+            return _customFilteredActions;
+        }
+
+        var list = new List<JobActionInfo>();
+        for (var i = 0; i < _customJobActions.Count; i++)
+        {
+            var action = _customJobActions[i];
+            if (action.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || action.ActionId.ToString(CultureInfo.InvariantCulture).Contains(query, StringComparison.Ordinal))
+            {
+                list.Add(action);
+            }
+        }
+
+        _customFilteredActions = list;
+        return _customFilteredActions;
+    }
+
+    private static string FormatActionOptionPreview(in JobActionInfo action)
+    {
+        var kindTag = action.IsGcd
+            ? App.Loc("combat.custom_hotkey_gcd_tag")  // GCD
+            : App.Loc("combat.custom_hotkey_ogcd_tag"); // 能力
+        var roleTag = action.IsRoleAction
+            ? $" · {App.Loc("combat.custom_hotkey_role_tag")}" // 职能
+            : string.Empty;
+        return string.Create(CultureInfo.InvariantCulture, $"Lv.{action.ClassJobLevel} {action.Name} [{kindTag}{roleTag}]");
+    }
+
+    private static void DrawTargetCombo(
+        string comboLabel,
+        CustomHotkeyTargetKind selectedKind,
+        byte selectedPartySlot,
+        float widthLogical,
+        Action<CustomHotkeyTargetKind, byte> onSelected)
+    {
+        var preview = FormatTargetChoice(selectedKind, selectedPartySlot);
+        UiLayout.Width(widthLogical, () =>
+        {
+            UiSelect.Combo(comboLabel, preview, () =>
+            {
+                var choices = CustomHotkeyTargets.AllChoices;
+                for (var i = 0; i < choices.Length; i++)
+                {
+                    var choice = choices[i];
+                    var isSelected = choice.Kind == selectedKind
+                        && (choice.Kind != CustomHotkeyTargetKind.PartySlot || choice.PartySlot == CustomHotkeyDefinition.ClampPartySlot(selectedPartySlot));
+                    var optionLabel = $"{FormatTargetChoice(choice.Kind, choice.PartySlot)}##tgt-{(int)choice.Kind}-{choice.PartySlot}";
+                    if (UiSelect.Selectable(optionLabel, isSelected) && !isSelected)
+                        onSelected(choice.Kind, choice.PartySlot);
+                }
+            });
+        });
+    }
+
+    private static string FormatTargetChoice(CustomHotkeyTargetKind kind, byte partySlot) =>
+        CustomHotkeyTargets.FormatChoice(kind, partySlot, static (k, args) => args.Length > 0 ? App.Loc(k, args) : App.Loc(k)); // 自定义热键释放对象文案
+
     private void DrawHotkeyBindingRow(IRotationUiSession session, RotationHotkey hotkey, IReadOnlyDictionary<string, IReadOnlyList<string>> conflictPeers)
     {
         using var scope = ImRaii.PushId($"orphan-hk-{hotkey.Key}");
-        UiText.Label(App.Loc(hotkey.LabelKey)); // 热键标签（由 ACR 声明）
+        var label = CustomHotkeyDefinition.IsCustomKey(hotkey.Key)
+            ? OverlayItemHelper.OverlayItemLabel(session, hotkey.Key, _data)
+            : App.Loc(hotkey.LabelKey); // 热键标签（由 ACR 声明）
+        UiText.Label(label);
         UiLayout.SameLine(() => DrawInlineHotkeyControls(session, hotkey, conflictPeers));
+        if (CustomHotkeyDefinition.IsCustomKey(hotkey.Key) && OverlayItemHelper.FindCustomHotkey(session, hotkey.Key) is { } custom)
+            DrawCustomHotkeyEditRow(session, custom);
     }
 
     private void DrawInlineHotkeyControls(IRotationUiSession session, RotationHotkey hotkey, IReadOnlyDictionary<string, IReadOnlyList<string>> conflictPeers)
@@ -571,7 +819,10 @@ internal sealed class AcrHubWindow
 
         if (conflictPeers.TryGetValue(hotkey.Key, out var peers) && peers.Count > 0)
         {
-            var conflictLabels = FormatConflictLabels(session.Definition.Hotkeys, peers, static k => App.Loc(k));
+            var conflictLabels = FormatConflictLabels(session.AllHotkeys, peers, k =>
+                CustomHotkeyDefinition.IsCustomKey(k)
+                    ? OverlayItemHelper.OverlayItemLabel(session, k, _data)
+                    : App.Loc(k));
             UiLayout.SameLine(() => StatusBadge.Warning(App.Loc("combat.hotkey_conflict", conflictLabels))); // 与「{0}」同键位
         }
     }
@@ -586,7 +837,9 @@ internal sealed class AcrHubWindow
         {
             var peerKey = peerKeys[i];
             var peer = FindHotkey(hotkeys, peerKey);
-            labels.Add(peer is not null ? localize(peer.LabelKey) : peerKey);
+            labels.Add(peer is not null
+                ? (CustomHotkeyDefinition.IsCustomKey(peer.Key) ? localize(peer.Key) : localize(peer.LabelKey))
+                : peerKey);
         }
         return string.Join(", ", labels);
     }
@@ -706,11 +959,12 @@ internal sealed class AcrHubWindow
             ContentsAction = () =>
             {
                 UiText.Disabled(App.Loc("combat.hub_style_presets")); // 主题色预设
-                for (var i = 0; i < OverlayItemHelper.AccentPresets.Length; i++)
+                var presets = OverlayItemHelper.AccentPresets;
+                for (var i = 0; i < presets.Length; i++)
                 {
                     if (i > 0)
                         ImGui.SameLine();
-                    var preset = OverlayItemHelper.AccentPresets[i];
+                    var preset = presets[i];
                     var presetLabel = App.Loc(preset.LabelKey); // 预设色名称
                     // 色块上的字按底色亮度选深色或白色，琥珀、翠绿这类亮色上才看得清。
                     var swatch = UiColors.ReadableFill(preset.ToVector4(), out var swatchInk);
@@ -783,7 +1037,7 @@ internal sealed class AcrHubWindow
 
                 UiLayout.Spacer();
                 if (ScaledButton.Draw(App.Loc("combat.hub_reset_style"))) // 恢复默认样式
-                    applyLayout(OverlayLayoutEdit.ResetStyle(session.OverlayLayout));
+                    applyLayout(OverlayLayoutEdit.ResetStyle(session.OverlayLayout, _styleDefaults()));
 
                 UiLayout.SameLine(() =>
                 {

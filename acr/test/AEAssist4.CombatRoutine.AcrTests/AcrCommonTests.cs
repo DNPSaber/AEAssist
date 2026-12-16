@@ -1788,4 +1788,51 @@ public sealed class AcrCommonTests
         Assert.True(HealerStatusQuery.HasShieldBarrier(shieldFrame, 21, 2_000));
         Assert.True(HealerStatusQuery.HasShieldBarrier(shieldFrame, 22, 15_000));
     }
+
+    [Fact]
+    public void TargetsLocalPlayerAndDpsMitigationCallbacksSkipSelfShieldsForNonSelfSpread()
+    {
+        var baseFrame = BaseFrame();
+        Assert.True(RangedMitigationQuery.TargetsLocalPlayer(baseFrame, new MitigationRequest(20, 100, 3_000)));
+        Assert.False(RangedMitigationQuery.TargetsLocalPlayer(baseFrame,
+            new MitigationRequest(20, 100, 3_000) { TargetObjectId = 2 }));
+        Assert.False(RangedMitigationQuery.TargetsLocalPlayer(baseFrame,
+            new MitigationRequest(0, 0, 3_000) { MarkerKind = DamageMarkerKind.TankBuster, MarkerTargetObjectId = 2 }));
+        Assert.False(RangedMitigationQuery.TargetsLocalPlayer(baseFrame,
+            new MitigationRequest(0, 0, 3_000) { MarkerKind = DamageMarkerKind.Spread, MarkerTargetObjectId = 2 }));
+        Assert.True(RangedMitigationQuery.TargetsLocalPlayer(baseFrame,
+            new MitigationRequest(0, 0, 3_000) { MarkerKind = DamageMarkerKind.Spread, MarkerTargetObjectId = PlayerId }));
+        Assert.True(RangedMitigationQuery.TargetsLocalPlayer(baseFrame,
+            new MitigationRequest(0, 0, 3_000) { MarkerKind = DamageMarkerKind.Stack, MarkerTargetObjectId = 2 }));
+
+        // 非自身点名的分散波次：近战无法牵制时不空放自保盾；自身被点名或分摊时才交自保盾。
+        WithLoadedPackage("SamuraiAI", null, (_, rotation) =>
+        {
+            var thirdEye = rotation.ActionCatalog.Entries.Single(e => e.CanonicalId == SamuraiActions.ThirdEye.CanonicalId);
+            var samFrame = baseFrame with
+            {
+                Player = BasePlayer(JobId.Samurai, 100, isDead: false),
+                ActionStates = new[] { ReadyState(thirdEye, SamuraiActions.TengentsuId) }
+            };
+            var ui = Assert.IsType<RotationUi>(rotation.Ui);
+            var ctx = new ResolverContext(1, default, ui.Controls.Concat(ui.Settings).ToDictionary(c => c.Key, c => c.DefaultValue));
+
+            var spreadOther = new MitigationRequest(0, 0, 3_000)
+            {
+                MarkerKind = DamageMarkerKind.Spread,
+                MarkerTargetObjectId = 2
+            };
+            Assert.Null(rotation.Mitigation!(samFrame, ctx, spreadOther));
+
+            var spreadSelf = spreadOther with { MarkerTargetObjectId = PlayerId };
+            Assert.Equal(thirdEye.Key, rotation.Mitigation!(samFrame, ctx, spreadSelf)?.ActionKey);
+
+            var stackOther = new MitigationRequest(0, 0, 3_000)
+            {
+                MarkerKind = DamageMarkerKind.Stack,
+                MarkerTargetObjectId = 2
+            };
+            Assert.Equal(thirdEye.Key, rotation.Mitigation!(samFrame, ctx, stackOther)?.ActionKey);
+        });
+    }
 }

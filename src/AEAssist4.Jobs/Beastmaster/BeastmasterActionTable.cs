@@ -6,7 +6,7 @@ using static AEAssist4.Jobs.SimulatedActionCondition;
 
 namespace AEAssist4.Jobs.Beastmaster;
 
-/// <summary>驯兽师（Lv 1–50）模拟动作表：包含 20 个职业动作的复唱、咏唱、射程与前提效果。</summary>
+/// <summary>驯兽师（Lv 1–50）模拟动作表：包含 24 个职业动作（含 50 级升级斧）的复唱、咏唱、射程与前提效果。</summary>
 public static class BeastmasterActionTable
 {
     private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[101];
@@ -42,6 +42,10 @@ public static class BeastmasterActionTable
             InstinctualAxe(ColdWind, ColdWindLevel),
             InstinctualAxe(SpinningAxe, SpinningAxeLevel),
             InstinctualAxe(GaleAxe, GaleAxeLevel),
+            UpgradedInstinctualAxe(MountainBuster),
+            UpgradedInstinctualAxe(ColdWind),
+            UpgradedInstinctualAxe(SpinningAxe),
+            UpgradedInstinctualAxe(GaleAxe),
             Battlehorn(Battlehorn1, MinLevel),
             Battlehorn(Battlehorn2, Battlehorn2Level),
             Battlehorn(Battlehorn3, Battlehorn3Level),
@@ -99,6 +103,14 @@ public static class BeastmasterActionTable
             Level = unlockLevel,
             Potency = InstinctualFullTpPotency,
             UsesAdditionalGlobalCooldown = true
+        };
+
+    private static SimulatedActionSpec UpgradedInstinctualAxe(ActionCatalogEntry action) =>
+        InstinctualAxe(action, MaxLevel) with
+        {
+            ActionId = action.AoeReplacementId,
+            CanonicalId = action.CanonicalId,
+            ReplacementMinLevel = MaxLevel
         };
 
     private static SimulatedActionSpec Battlehorn(ActionCatalogEntry action, byte unlockLevel) =>

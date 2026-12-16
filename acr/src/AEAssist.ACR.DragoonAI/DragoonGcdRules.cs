@@ -6,25 +6,38 @@ using static AEAssist4.Jobs.Dragoon.DragoonJobFacts;
 
 namespace AEAssist.ACR.DragoonAI;
 
-/// <summary>龙骑士 GCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>龙骑士 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class DragoonGcdRules
 {
-    private const long FightEndDumpMs = 12_000;
     private const long DotRefreshThresholdMs = 11_000;
 
-    internal static readonly PriorityRule<DragoonGcdContext>[] Rules =
+    /// <summary>直线范围三段连击与近战五段收尾阶段 GCD 优先级规则表。</summary>
+    internal static readonly PriorityRule<DragoonGcdContext>[] BurstFinisherRules =
     [
         new("drg.gcd.aoe-combo", AoeCombo),
         new("drg.gcd.melee-finisher", MeleeFinisher),
+    ];
+
+    /// <summary>连击分支起手、远距离续龙枪与贯穿尖兜底阶段 GCD 优先级规则表。</summary>
+    internal static readonly PriorityRule<DragoonGcdContext>[] ComboAndPiercingTalonRules =
+    [
         new("drg.gcd.melee-branch", MeleeBranch),
         new("drg.gcd.melee-starter", MeleeStarter),
         new("drg.gcd.ranged-power-surge", RangedPowerSurge),
         new("drg.gcd.piercing-talon", PiercingTalonFallback),
     ];
 
-    /// <summary>按声明顺序求值龙骑士 GCD 优先级链。</summary>
+    private static readonly PriorityPhase<DragoonGcdContext>[] Phases =
+    [
+        PriorityPhase<DragoonGcdContext>.Table(
+            static (in DragoonGcdContext ctx) => ctx.Aoe || ctx.MeleeReach,
+            BurstFinisherRules),
+        PriorityPhase<DragoonGcdContext>.Table(null, ComboAndPiercingTalonRules),
+    ];
+
+    /// <summary>按分层优先级阶段求值龙骑士 GCD 动作并输出命中规则标识。</summary>
     public static ResolverResult Evaluate(in DragoonGcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+        PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
 
     // 1. 群体 3 段连击（3+ 直线目标）。
     private static ResolverResult AoeCombo(in DragoonGcdContext ctx)

@@ -1094,6 +1094,7 @@ public sealed class AstrologianCombatRunTests
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
             Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
+            Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
             Assert.NotEqual("divination", rotation.Resolve(frame, ogcdKey, combat.Snapshot.Epoch).Intent.ActionKey.Value);
             return true;
         });
@@ -1133,6 +1134,180 @@ public sealed class AstrologianCombatRunTests
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(source, target, overwrite: true);
         }
+    }
+
+    [Fact]
+    public void SimulationModelReflectsTraitsStatusesLucidDreamingSubActionsAndMindPotion()
+    {
+        var pack = JobCatalog.For(JobId.Astrologian)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.MindPotionItemId, potion.ActionId);
+        Assert.Contains(SimulatedPotions.MedicatedModifier, pack.World.DamageModifiers);
+
+        var lv60 = pack.World.ActionsForLevel(60);
+        Assert.Equal(90_000f, lv60.Single(s => s.ActionId == LightspeedId).RecastMs);
+
+        var lv100 = pack.World.ActionsForLevel(100);
+        Assert.Equal(60_000f, lv100.Single(s => s.ActionId == LightspeedId).RecastMs);
+        Assert.Equal(AEAssist4.Jobs.Astrologian.AstrologianJobFacts.HealRange, lv100.Single(s => s.ActionId == EarthlyStarId).RangeYalms);
+        Assert.False(lv100.Single(s => s.ActionId == MacrocosmosId).UsesSpellSpeed);
+        Assert.True(lv100.Single(s => s.ActionId == AEAssist4.Jobs.Astrologian.AstrologianActions.AscendId).UsesSpellSpeed);
+
+        var ally = Ally(FirstAlly, 2, 100, 4, JobId.Paladin, JobRole.Tank);
+        var world = World(100, ally);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        world.SetPlayer(world.Player with { CurrentMp = 2_000 });
+
+        var self = Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var allyTarget = Framework.MemApi.ResolvedActionTarget.ForObjectId(ally.ObjectId);
+
+        // Natural 3s MP regen ticks +200 MP/3s in combat; Lucid Dreaming adds status (MpPerTick=550) without instant jump.
+        world.Advance(3_000);
+        Assert.Equal(2_200u, world.Player.CurrentMp);
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Astrologian.AstrologianActions.LucidDreamingId,
+            Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        Assert.Equal(2_200u, world.Player.CurrentMp);
+        world.Advance(3_500);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Astrologian.AstrologianJobFacts.LucidDreamingStatus,
+            (uint)world.Player.ObjectId, out var lucidMs));
+        Assert.InRange(lucidMs, 17_000, 18_500);
+        Assert.True(world.Player.CurrentMp >= 2_750u);
+
+        // Synastry applies both 845 (self) and 846 (target); Umbral Draw + The Spear apply 3889 to target.
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Astrologian.AstrologianActions.Synastry.CanonicalId,
+            Framework.MemApi.NativeActionKind.Action, allyTarget).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Astrologian.AstrologianJobFacts.SynastryStatus, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Astrologian.AstrologianJobFacts.SynastryTargetStatus, (uint)ally.ObjectId, out var synastryMs));
+        Assert.InRange(synastryMs, 19_000, 20_000);
+
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Astrologian.AstrologianActions.UmbralDrawId,
+            Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Astrologian.AstrologianActions.TheSpearId,
+            Framework.MemApi.NativeActionKind.Action, allyTarget).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(SpearStatus, (uint)ally.ObjectId, out var spearMs));
+        Assert.InRange(spearMs, 14_000, 15_000);
+
+        // Horoscope -> Horoscope Detonate consumes Horoscope status; Collective Unconscious applies 848.
+        world.Advance(700);
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Astrologian.AstrologianActions.Horoscope.CanonicalId,
+            Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Astrologian.AstrologianJobFacts.HoroscopeStatus, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryUseAction(AEAssist4.Jobs.Astrologian.AstrologianActions.HoroscopeDetonateId,
+            Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        Assert.False(world.TryGetStatus(AEAssist4.Jobs.Astrologian.AstrologianJobFacts.HoroscopeStatus, (uint)world.Player.ObjectId, out _));
+
+        world.Advance(700);
+        Assert.True(world.TryUseAction(CollectiveUnconsciousId, Framework.MemApi.NativeActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(AEAssist4.Jobs.Astrologian.AstrologianJobFacts.CollectiveUnconsciousStatus,
+            (uint)world.Player.ObjectId, out var collectiveMs));
+        Assert.InRange(collectiveMs, 17_000, 18_000);
+
+        world.Advance(700);
+        Assert.True(world.TryUseAction(potion.ActionId, Framework.MemApi.NativeActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medicatedMs));
+        Assert.InRange(medicatedMs, 29_000, 30_000);
+    }
+
+    [Fact]
+    public void OptInPotionFiresInTwoMinuteDivinationWindowAndRespectsWeaveRoom()
+    {
+        var pack = JobCatalog.For(JobId.Astrologian)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+
+        var defaultWorld = World();
+        defaultWorld.SetEncounter(defaultWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        defaultWorld.Declare(potion);
+        defaultWorld.SetPotionItemId(potion.ActionId);
+        defaultWorld.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+        var defaultRun = Run(defaultWorld, 8_000);
+        Assert.DoesNotContain(defaultRun, a => a.ActualId == potion.ActionId);
+
+        var enabledWorld = World();
+        enabledWorld.SetEncounter(enabledWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        enabledWorld.Declare(potion);
+        enabledWorld.SetPotionItemId(potion.ActionId);
+        enabledWorld.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+
+        var enabledRun = InRotation(enabledWorld, mitigate: false, heal: true, (host, combat, _) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            host.MockFramework.TriggerFrame();
+
+            combat.IsBurstEnabled = true;
+            combat.IsAoeEnabled = true;
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 8_000; elapsed += 100)
+            {
+                enabledWorld.Advance(100);
+                enabledWorld.SetEncounter(enabledWorld.Encounter with { CombatElapsedMs = enabledWorld.CombatElapsedMs });
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Equal(0u, enabledWorld.LastFailureActionId);
+            return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
+        });
+
+        Assert.Contains(enabledRun, a => a.ActualId == potion.ActionId);
+        Assert.True(enabledWorld.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)enabledWorld.Player.ObjectId, out _));
+
+        InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var states = rotation.ActionCatalog.Entries.Select(entry => default(ActionStateSnapshot) with
+            {
+                ActionKey = entry.Key,
+                Availability = Availability.Available,
+                CanonicalId = entry.CanonicalId,
+                ResolvedId = entry.CanonicalId,
+                IsUnlocked = true,
+                IsOffCooldown = true,
+                IsUsable = true,
+                IsResourceSufficient = true,
+                NativeAcceptedTargetObjectId = entry.TargetCompatibility == ActionTargetCompatibility.Hostile ? Enemy : null
+            }).ToArray();
+
+            var baseFrame = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Encounter = new EncounterSnapshot(true, 1_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                Player = new PlayerSnapshot(1, JobId.Astrologian, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                    false, false, null, null, false, true, Enemy) { HitboxRadiusYalms = 0.5f },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 3, dummy: true).Snapshot },
+                ActionStates = states
+            };
+
+            var tightWindow = baseFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var tightResult = rotation.Resolve(tightWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
+
+            var openWindow = baseFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
+            Assert.Equal("potion", openResult.Intent.ActionKey.Value);
+            return true;
+        });
     }
 
     private static SimulatedCombatWorld World(byte level = 100, params PartyMemberSnapshot[] allies)

@@ -9,11 +9,12 @@ public sealed class MonkJobWorld : IJobWorld
     internal static readonly IReadOnlyList<SimulatedDamageModifier> Damage =
     [
         new(RiddleOfFireStatus, SimulatedDamageSide.Player, RiddleOfFireDamageMultiplier),
-        new(BrotherhoodStatus, SimulatedDamageSide.Player, BrotherhoodDamageMultiplier, PartyWide: true)
+        new(BrotherhoodStatus, SimulatedDamageSide.Player, BrotherhoodDamageMultiplier, PartyWide: true),
+        SimulatedPotions.MedicatedModifier
     ];
 
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = MonkActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Strength;
     public JobWorldTiming Timing { get; } = new() { GcdRecastMs = 2_000f };
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
     public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Damage;

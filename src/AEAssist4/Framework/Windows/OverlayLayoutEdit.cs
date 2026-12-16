@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.Config;
 
 namespace AEAssist4.Framework.Windows;
 
@@ -141,17 +142,22 @@ internal static class OverlayLayoutEdit
         return layout with { AccentColor = [nr, ng, nb] };
     }
 
-    internal static OverlayLayout ResetStyle(OverlayLayout layout)
+    /// <summary>
+    /// 恢复默认样式。默认值取自宿主设置 <paramref name="defaults"/>（为空时用内置常量），
+    /// 只覆盖外观字段：位置、显隐、HubOpen 与独立面板弹出态都不动。
+    /// </summary>
+    internal static OverlayLayout ResetStyle(OverlayLayout layout, OverlayStyleDefaults? defaults = null)
     {
-        var reset = SetAllAlpha(layout, OverlayLayoutLimits.DefaultPaneAlpha);
+        var reset = SetAllAlpha(layout, defaults?.PaneAlpha ?? OverlayLayoutLimits.DefaultPaneAlpha);
         return reset with
         {
-            AccentColor = OverlayLayoutLimits.DefaultAccentColor(),
-            Clickthrough = false,
-            IconSize = OverlayLayoutLimits.DefaultIconSize,
-            PillHeight = OverlayLayoutLimits.DefaultPillHeight,
-            ItemSpacing = OverlayLayoutLimits.DefaultItemSpacing,
-            HideTitleWhenLocked = OverlayLayoutLimits.DefaultHideTitleWhenLocked,
+            AccentColor = defaults is null ? OverlayLayoutLimits.DefaultAccentColor() : OverlayStyleDefaults.NormalizeAccent(defaults.AccentColor),
+            Clickthrough = defaults?.Clickthrough ?? false,
+            IconSize = defaults?.IconSize ?? OverlayLayoutLimits.DefaultIconSize,
+            PillHeight = defaults?.PillHeight ?? OverlayLayoutLimits.DefaultPillHeight,
+            ItemSpacing = defaults?.ItemSpacing ?? OverlayLayoutLimits.DefaultItemSpacing,
+            HideTitleWhenLocked = defaults?.HideTitleWhenLocked ?? OverlayLayoutLimits.DefaultHideTitleWhenLocked,
+            PaneTitles = defaults?.PaneTitles ?? OverlayLayoutLimits.DefaultPaneTitles,
         };
     }
 

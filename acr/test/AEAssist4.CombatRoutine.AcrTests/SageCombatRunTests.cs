@@ -408,6 +408,50 @@ public sealed class SageCombatRunTests
         Assert.Contains(dotRun, a => a.ActualId == 24314u && a.TargetObjectId == Enemy);
     }
 
+    [Fact]
+    public void SimulationModelReflectsSpellSpeedLevel94PotencyIcarusAndMindPotion()
+    {
+        var pack = JobCatalog.For(JobId.Sage)!;
+        Assert.Contains(SageActions.Catalog.Entries, e => e.CanonicalId == SageActions.Icarus.CanonicalId);
+
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.MindPotionItemId, potion.ActionId);
+        Assert.Contains(SimulatedPotions.MedicatedModifier, pack.World.DamageModifiers);
+
+        var lv92 = pack.World.ActionsForLevel(92);
+        Assert.Equal(600f, lv92.Single(s => s.ActionId == 24313u).Potency);
+        Assert.Equal(600f, lv92.Single(s => s.ActionId == SageActions.Psyche.CanonicalId).Potency);
+
+        var lv94 = pack.World.ActionsForLevel(94);
+        Assert.Equal(690f, lv94.Single(s => s.ActionId == 24313u).Potency);
+        Assert.Equal(690f, lv94.Single(s => s.ActionId == SageActions.Psyche.CanonicalId).Potency);
+
+        Assert.True(lv94.Single(s => s.ActionId == SageActions.Diagnosis.CanonicalId).UsesSpellSpeed);
+        Assert.True(lv94.Single(s => s.ActionId == SageActions.Prognosis.CanonicalId).UsesSpellSpeed);
+        Assert.True(lv94.Single(s => s.ActionId == SageActions.Egeiro.CanonicalId).UsesSpellSpeed);
+        Assert.True(lv94.Single(s => s.ActionId == SageActions.Esuna.CanonicalId).UsesSpellSpeed);
+        Assert.False(lv94.Single(s => s.ActionId == SageActions.Eukrasia.CanonicalId).UsesSpellSpeed);
+        Assert.False(lv94.Single(s => s.ActionId == 24314u).UsesSpellSpeed);
+        Assert.False(lv94.Single(s => s.ActionId == 24313u).UsesSpellSpeed);
+        Assert.False(lv94.Single(s => s.ActionId == SageActions.Pneuma.CanonicalId).UsesSpellSpeed);
+
+        var world = World();
+        world.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+
+        var enemyTarget = Framework.MemApi.ResolvedActionTarget.ForObjectId(Enemy);
+        var self = Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        Assert.True(world.TryUseAction(SageActions.Icarus.CanonicalId, Framework.MemApi.NativeActionKind.Action, enemyTarget).Succeeded, world.LastFailureReason);
+        Assert.Equal(45_000, (long)world.GetRecastTime(SageActions.Icarus.CanonicalId).TotalMilliseconds);
+
+        world.Advance(700);
+        Assert.True(world.TryUseAction(potion.ActionId, Framework.MemApi.NativeActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(400);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medicatedMs));
+        Assert.InRange(medicatedMs, 29_000, 30_000);
+    }
+
     private static SageGauge Gauge(SimulatedCombatWorld world)
     {
         Assert.True(world.TryReadGauge(out var payload));
@@ -753,6 +797,7 @@ public sealed class SageCombatRunTests
             Assert.True(ui.ContractSettings["esuna"].Bool);
             Assert.True(ui.ContractSettings["auto_kardia"].Bool);
             Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
+            Assert.False(ui.ContractSettings["potion"].Bool);
 
             // P-10：空设置字典（未声明设置键）下求值不抛 SettingAccessException。
             rotation.SettingsValues = null;
@@ -773,6 +818,89 @@ public sealed class SageCombatRunTests
             {
                 ExecutionWindow = new ExecutionWindow(0, 2500, 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
             }, ogcdKey, combat.Snapshot.Epoch).Outcome);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void OptInPotionFiresInTwoMinuteBurstWindowAndRespectsWeaveRoom()
+    {
+        var pack = JobCatalog.For(JobId.Sage)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+
+        var defaultWorld = World();
+        defaultWorld.SetEncounter(defaultWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        defaultWorld.Declare(potion);
+        defaultWorld.SetPotionItemId(potion.ActionId);
+        defaultWorld.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+        var defaultRun = Run(defaultWorld, 8_000);
+        Assert.DoesNotContain(defaultRun, a => a.ActualId == potion.ActionId);
+
+        var enabledWorld = World();
+        enabledWorld.SetEncounter(enabledWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        enabledWorld.Declare(potion);
+        enabledWorld.SetPotionItemId(potion.ActionId);
+        enabledWorld.DeclareDamageModifiers([.. pack.World.DamageModifiers]);
+
+        var enabledRun = InRotation(enabledWorld, mitigate: false, heal: true, autoKardia: false, (host, combat, _) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            host.MockFramework.TriggerFrame();
+
+            combat.IsBurstEnabled = true;
+            combat.IsAoeEnabled = true;
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 8_000; elapsed += 100)
+            {
+                enabledWorld.Advance(100);
+                enabledWorld.SetEncounter(enabledWorld.Encounter with { CombatElapsedMs = enabledWorld.CombatElapsedMs });
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Equal(0u, enabledWorld.LastFailureActionId);
+            return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
+        });
+
+        Assert.Contains(enabledRun, a => a.ActualId == potion.ActionId);
+        Assert.True(enabledWorld.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)enabledWorld.Player.ObjectId, out _));
+
+        InRotation(World(), mitigate: false, heal: true, autoKardia: false, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var baseFrame = BuildResolveFrame(
+                rotation.ActionCatalog,
+                playerMp: 10_000,
+                isMoving: false,
+                allies: Array.Empty<PartyMemberSnapshot>(),
+                enemies: [Hostile(Enemy, 3, dummy: true).Snapshot],
+                statuses: Array.Empty<StatusSnapshot>(),
+                gauge: new SageGauge(1, 0, false, 15_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                onCooldownActionKeys: ["psyche", "rhizomata"]);
+
+            var tightWindow = baseFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var tightResult = rotation.Resolve(tightWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
+
+            var openWindow = baseFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
+            Assert.Equal("potion", openResult.Intent.ActionKey.Value);
             return true;
         });
     }

@@ -9,6 +9,7 @@ internal static class MachinistSettings
 {
     public const string WildfireBossOnly = "wildfire-boss-only";
     public const string RobotBattery = "robot-battery";
+    public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string AutomaticRobotBattery = "auto";
 
@@ -17,6 +18,7 @@ internal static class MachinistSettings
     public const string MutWildfireBossOnlyOn = "mut.wildfire_boss_only.on";
     public const string MutWildfireBossOnlyOff = "mut.wildfire_boss_only.off";
     public const string MutRobotBatteryAuto = "mut.robot_battery.auto";
+    public const string MutPotionOff = "mut.potion.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -60,6 +62,14 @@ internal static class MachinistSettings
                 sectionKey: "ai.mch.section.burst", // 爆发对齐
                 descriptionKey: "ai.mch.wildfire_boss_only_hint")
             .AddToggle(
+                Potion,
+                "ai.mch.potion", // 双数分钟爆发使用巧力药
+                "ai.mch.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.mch.section.burst", // 爆发对齐
+                descriptionKey: "ai.mch.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
                 DungeonSaveBurst,
                 "ai.mch.dungeon_save_burst", // 副本道中保留爆发
                 "ai.mch.short.dungeon_save_burst", // 道中留爆发
@@ -95,6 +105,7 @@ internal static class MachinistSettings
                 "Restrict automatic Wildfire to bosses and striking dummies",
                 "Allow automatic Wildfire on any valid target")
             .AddMutation(MutRobotBatteryAuto, RobotBattery, SettingValue.FromOptionKey(AutomaticRobotBattery), "Automatically summon Automaton Queen on burst or overcap")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst dexterity potion")
             .AddPreset(
                 PresetHighEnd,
                 MutDungeonSaveBurstOff,
@@ -104,7 +115,8 @@ internal static class MachinistSettings
                 PresetDungeon,
                 MutDungeonSaveBurstOn,
                 MutWildfireBossOnlyOn,
-                MutRobotBatteryAuto)
+                MutRobotBatteryAuto,
+                MutPotionOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

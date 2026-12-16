@@ -29,12 +29,14 @@ internal static class PictomancerMitigation
             && CasterMitigationQuery.TrySelectAddle(frame, in request, in Addle, AddleStatus, AttackRange, out var addle))
             return addle;
 
-        if (coatActive || level < TemperaCoatLevel || !PictomancerPolicy.Ready(frame, TemperaCoat))
+        var canPrepareGrassa = canShieldParty && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining);
+        if (coatActive || (!canPrepareGrassa && !RangedMitigationQuery.TargetsLocalPlayer(frame, in request))
+            || level < TemperaCoatLevel || !PictomancerPolicy.Ready(frame, TemperaCoat))
             return null;
 
         return new(TemperaCoat.Key, ActionTarget.Self)
         {
-            IsPreparation = canShieldParty && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining)
+            IsPreparation = canPrepareGrassa
         };
     }
 

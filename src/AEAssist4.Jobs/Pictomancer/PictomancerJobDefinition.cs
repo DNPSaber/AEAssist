@@ -10,6 +10,8 @@ public sealed class PictomancerJobDefinition : IJobDefinition
     public JobGaugeKind GaugeKind => JobGaugeKind.Pictomancer;
     public string FactsHash { get; } = JobFactsHasher.ComputeHash(
         typeof(PictomancerJobFacts),
+        catalog: PictomancerActions.Catalog,
+        damageModifiers: PictomancerJobWorld.Modifiers,
         actionsForLevel: PictomancerActionTable.ForLevel);
     public IJobWorld World { get; } = new PictomancerJobWorld();
     public IJobClient Client { get; } = new PictomancerJobClient();

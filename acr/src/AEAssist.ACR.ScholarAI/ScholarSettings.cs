@@ -10,12 +10,14 @@ internal static class ScholarSettings
     public const string Heal = "heal";
     public const string Esuna = "esuna";
     public const string AutoFairy = "auto_fairy";
+    public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutHealOn = "mut.heal.on";
     public const string MutHealOff = "mut.heal.off";
     public const string MutEsunaOn = "mut.esuna.on";
     public const string MutAutoFairyOn = "mut.auto_fairy.on";
+    public const string MutPotionOff = "mut.potion.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
@@ -65,6 +67,14 @@ internal static class ScholarSettings
                 descriptionKey: "ai.sch.auto_fairy_hint",
                 includeInOverlay: true)
             .AddToggle(
+                Potion,
+                "ai.sch.potion", // 双数分钟爆发使用意念药
+                "ai.sch.short.potion", // 爆发药
+                defaultValue: false,
+                sectionKey: "ai.sch.section.combat", // 战斗与爆发
+                descriptionKey: "ai.sch.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
                 DungeonSaveBurst,
                 "ai.sch.dungeon_save_burst", // 四人本残血波次保留爆发
                 "ai.sch.short.dungeon_save_burst", // 道中留爆发
@@ -105,6 +115,7 @@ internal static class ScholarSettings
                 "Silence automatic healing for high-end timeline play")
             .AddMutation(MutEsunaOn, Esuna, SettingValue.FromBool(true), "Enable automatic Esuna cleanse")
             .AddMutation(MutAutoFairyOn, AutoFairy, SettingValue.FromBool(true), "Enable automatic Summon Eos")
+            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst mind potion")
             .AddBoolMutations(
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
@@ -122,7 +133,8 @@ internal static class ScholarSettings
                 MutHealOn,
                 MutEsunaOn,
                 MutAutoFairyOn,
-                MutDungeonSaveBurstOn)
+                MutDungeonSaveBurstOn,
+                MutPotionOff)
             .AddChangelog(
                 "4.1.0",
                 "2026-12-15",

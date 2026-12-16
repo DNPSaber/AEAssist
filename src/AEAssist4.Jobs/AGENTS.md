@@ -7,7 +7,8 @@
 直属 `.cs` 顶层类型：
 - `IJobDefinition`（`IJobDefinition.cs`）— 单个职业的身份（`Id`/`Job`/`GaugeKind`）、事实指纹 `FactsHash`、`IJobWorld` 与 `IJobClient` 入口。
 - `JobCatalog`（`JobCatalog.cs`）— 只读全职业索引：`All`（23 职业）、`For`、`Has`、`ForGauge`、`TryGetAnimationLockMs`；`For`/`ForGauge` 共享同一单例，未知键返回 `null`。
-- `JobActionPositional`（`JobActionPositional.cs`）— 六近战职业技能 ID 到身位要求常量（`None`/`Rear`/`Flank`/`Front`）的静态映射 `Of(uint)`。
+- `JobActionPositional`（`JobActionPositional.cs`）— 六近战职业技能 ID 到身位要求常量（`None`/`Rear`/`Flank`/`Front`）的静态映射 `Of(uint)`、未命中威力惩罚表 `MissedPotencyPenalty(uint)` 及真北常量（`TrueNorthActionId`/`TrueNorthStatusId`）。
+- `SharedCombatFacts`（`SharedCombatFacts.cs`）— 跨职业通用战斗常量（如 `SprintActionId`/`SprintStatusId`）。
 - `JobFactsHasher`（`JobFactsHasher.cs`）— `ComputeHash` 确定性 SHA-256 指纹计算器，供职业定义初始化与离线对账 `FactsHash`。
 - `AcrCapabilityExporter`（`AcrCapabilityExporter.cs`）— 向时间轴导出动作、设置、命令、热键、事实与量谱字段清单。
 

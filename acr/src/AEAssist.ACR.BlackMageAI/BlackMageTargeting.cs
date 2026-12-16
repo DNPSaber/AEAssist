@@ -15,6 +15,7 @@ internal sealed class BlackMageTargeting(BlackMagePolicy policy)
             || !BlackMagePolicy.TryState(frame, out var level, out _))
             return default;
 
+        policy.RefreshTimeline();
         var actions = BlackMageActionTable.ForLevel(level);
         return BestTarget(frame, context, targets, actions);
     }
@@ -33,7 +34,14 @@ internal sealed class BlackMageTargeting(BlackMagePolicy policy)
             if (hits < 2)
                 continue;
 
-            var intent = policy.PickGcd(frame, candidate.Entity, hits, forecast: true, context: context);
+            var intent = policy.PickGcd(
+                frame,
+                candidate.Entity,
+                hits,
+                GcdEvalMode.ForecastConstrained,
+                context,
+                ignoreWorldMaxCastTime: false,
+                out _);
             if (intent.Outcome != ResolverOutcome.Execute
                 || FrameQuery.Action(frame, intent.Intent.ActionKey)?.ResolvedId is not { } id
                 || !AoeTargetingHelper.TryFindAreaAction(actions, id, out var action))

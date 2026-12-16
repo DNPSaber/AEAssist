@@ -78,6 +78,31 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 (Resolve-Path .\Output\Debug\AEAssist4\AEAssist4.Loader.dll).Path
 ```
 
+### macOS 开发指引（社群实测）
+
+官方开发环境为 Windows x64。以下为 Apple Silicon Mac + XIV on Mac（国际服 Dalamud）实测可行的构建步骤，main 分支不承诺 macOS 支持，模拟器与时间轴编辑器等限制见下。
+
+**环境** Apple Silicon Mac · XIV on Mac · .NET 10 SDK（osx-arm64）· Node.js 20+
+
+用 `git clone` 取得源码，不要用 ZIP（ZIP 内路径为反斜线，macOS Finder 解压会产生含反斜线的文件名）。
+
+依次构建宿主和 ACR。`DalamudDevPath` 默认指向 XIVLauncherCN，macOS 用命令行参数指定 XIV on Mac 的 Dalamud 目录（版本号依实际安装为准），无需修改 `Directory.Build.props`，也不会误提交本地路径。macOS 需加 `-p:EnableWindowsTargeting=true`；ACR 加 `-p:GenerateTimelineApiDocs=false`，因 Timeline Validator 为 Windows 目标工具，在 macOS 执行会崩溃，它仅生成时间轴 API 文档：
+
+```bash
+dotnet build AEAssist4.sln -c Debug -p:Platform=x64 -p:EnableWindowsTargeting=true -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:EnableWindowsTargeting=true -p:GenerateTimelineApiDocs=false -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+```
+
+游戏内加载：`/xlsettings` → Experimental → Dev Plugin Locations，加入 Loader 的 Wine 路径 `Z:\Users\<用户>\<仓库路径>\Output\Debug\AEAssist4\AEAssist4.Loader.dll`；并将 `~/Library/Application Support/XIV on Mac/pluginConfigs/AEAssist4.Loader/loader.config.json` 的 `autoUpdate` 设为 `false`，避免推送版覆盖自编版。
+
+时间轴数据不在构建产物内，需从推送版复制 `Timelines/` 到 `Output/Debug/AEAssist4/`，或在插件可选内容页下载官方时间轴数据。
+
+**已知限制**
+
+- 离线模拟器为 WPF（WindowsDesktop），macOS 无法运行，请在游戏内木桩测试
+- 时间轴编辑器 Studio 需 dotnet 执行环境，Wine 内需另行放置 Windows 版 dotnet
+- 更新源码时 `git pull` 后重新构建即可，本地无路径修改需要暂存
+
 ## 开发指南
 
 **职业循环**　从[现有职业包](acr/src/)入手，对照 [ACR 编写指南](docs/combat-routine-package-authoring.md)和[职业动作与量谱](docs/contracts/jobs.md)，调整技能优先级。

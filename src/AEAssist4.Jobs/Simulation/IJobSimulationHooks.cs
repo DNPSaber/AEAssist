@@ -25,4 +25,7 @@ public interface IJobSimulationHooks
 
     /// <summary>调整已算好通用速度修正的咏唱时间；返回 <c>null</c> 表示沿用原值。</summary>
     long? AdjustCastMs(uint actionId, long castMs, ISimulatedWorldView world) => null;
+
+    /// <summary>是否允许当前时刻触发自然回蓝跳（默认 true；黑魔法师处于星极火/灵极冰等状态时返回 false）。</summary>
+    bool AllowPassiveMpRegen(ISimulatedWorldView world) => true;
 }

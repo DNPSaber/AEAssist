@@ -8,16 +8,11 @@ namespace AEAssist.ACR.AstrologianAI;
 /// <summary>先裁决治疗、驱散与减伤，再将空余 GCD 与能力技窗口交给输出及发卡策略（零分配）。</summary>
 internal sealed class AstrologianPolicy
 {
-    private const long TrashStandstillMs = 1_500;
     private const long TrashDungeonSettledMs = 1_000;
-    private const long NeverMs = long.MinValue;
     private readonly ICombatTimeline? _timelineSource;
     private readonly AcrTimelineView _timeline = new();
     private readonly HealerPartySnapshot _party = new(HealRange);
-    private long _lastObservedSampledAtMs = NeverMs;
-    private long? _stationarySinceMs;
-    private long _combatStartSampledAtMs = NeverMs;
-    private string? _lastSubRuleId;
+    private readonly AstrologianTracker _tracker = new();
 
     public AstrologianPolicy(ICombatTimeline? timelineSource = null)
     {
@@ -25,24 +20,22 @@ internal sealed class AstrologianPolicy
         _timeline.Refresh(_timelineSource);
     }
 
-    // 真机 1224 和 1248 各 10 秒。只有实测到长于 10 秒的连续状态时，才兼容模拟器的单段 20 秒计时。
-    private bool _combinedStarTimer;
-    private long? _giantRemainingMs;
-
-    private bool WaitOnTrash => _stationarySinceMs is not { } since || _lastObservedSampledAtMs - since < TrashStandstillMs;
-
-    private AstrologianStar Star(ICombatFrame frame, ICallbackContext context, MotionStateTracker? motion) =>
+    private AstrologianStar Star(
+        ICombatFrame frame,
+        ICallbackContext context,
+        MotionStateTracker? motion,
+        in AstrologianTrackerSnapshot tracker) =>
         new(
             SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DivinationStar, false),
-            _giantRemainingMs,
-            ShouldWaitOnTrash(frame, motion));
+            tracker.GiantRemainingMs,
+            ShouldWaitOnTrash(frame, motion, tracker.WaitOnTrash));
 
-    private bool ShouldWaitOnTrash(ICombatFrame frame, MotionStateTracker? motion)
+    private static bool ShouldWaitOnTrash(ICombatFrame frame, MotionStateTracker? motion, bool waitOnTrash)
     {
         if (frame.Encounter.IsHighEndDuty == true || frame.Encounter.InBossBattle == true)
             return false;
 
-        if (WaitOnTrash)
+        if (waitOnTrash)
             return true;
 
         return motion is not null
@@ -75,47 +68,18 @@ internal sealed class AstrologianPolicy
 
     public void Reset()
     {
-        _stationarySinceMs = null;
-        _combinedStarTimer = false;
-        _giantRemainingMs = null;
+        _tracker.Reset();
         _party.Invalidate();
         _timeline.Reset();
         _timeline.Refresh(_timelineSource);
-        _lastObservedSampledAtMs = NeverMs;
-        _combatStartSampledAtMs = NeverMs;
-        _lastSubRuleId = null;
     }
-
-    internal void SetSubRuleId(string? ruleId) => _lastSubRuleId = ruleId;
 
     public void ObserveFrame(ICombatFrame frame)
     {
-        var sampledAtMs = frame.Header.SampledAtMs;
-        if (_lastObservedSampledAtMs == sampledAtMs)
+        if (!_tracker.Observe(frame))
             return;
 
-        // 只跟踪玩家自身，切换目标不影响计时。移动、死亡或无法确认静止时重新计时。
-        if (frame.Player.IsMoving != false || frame.Player.IsDead == true)
-            _stationarySinceMs = null;
-        else if (_stationarySinceMs is null || sampledAtMs < _lastObservedSampledAtMs)
-            _stationarySinceMs = sampledAtMs;
-
-        _lastObservedSampledAtMs = sampledAtMs;
         _timeline.Refresh(_timelineSource);
-        if (frame.Encounter.InCombat == true)
-        {
-            if (_combatStartSampledAtMs == NeverMs)
-                _combatStartSampledAtMs = sampledAtMs;
-        }
-        else
-        {
-            _combatStartSampledAtMs = NeverMs;
-        }
-
-        var earthly = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, EarthlyDominanceStatus);
-        _combinedStarTimer = earthly > EarthlyDominanceDurationMs || (_combinedStarTimer && earthly > 0);
-        _giantRemainingMs = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, GiantDominanceStatus)
-            ?? (_combinedStarTimer && earthly <= GiantDominanceDurationMs ? earthly : null);
     }
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, MotionStateTracker? motion, out string? ruleId)
@@ -128,15 +92,16 @@ internal sealed class AstrologianPolicy
         }
 
         _party.Refresh(frame);
-        var star = Star(frame, context, motion);
+        var tracker = _tracker.CaptureSnapshot();
+        var star = Star(frame, context, motion, in tracker);
         var heal = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Heal, true);
         var esuna = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Esuna, true);
         var saveDungeonBurst = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DungeonSaveBurst, true);
+        var potion = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Potion, false);
         var holdDungeonBurst = IsDyingDungeonPack(frame, saveDungeonBurst);
-        var timelineNowMs = GetTimelineNowMs(frame);
+        var timelineNowMs = tracker.TimelineNowMs(frame);
 
         var ctx = new AstrologianContext(
-            this,
             frame,
             level,
             _party,
@@ -146,13 +111,10 @@ internal sealed class AstrologianPolicy
             heal,
             esuna,
             saveDungeonBurst,
-            holdDungeonBurst);
+            holdDungeonBurst,
+            potion);
 
-        _lastSubRuleId = null;
-        var result = AstrologianGcdRules.Evaluate(in ctx, out var matchedRuleId);
-        ruleId = _lastSubRuleId ?? matchedRuleId;
-        _lastSubRuleId = null;
-        return result;
+        return AstrologianGcdRules.Evaluate(in ctx, out ruleId);
     }
 
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext context, MotionStateTracker? motion, out string? ruleId)
@@ -165,14 +127,15 @@ internal sealed class AstrologianPolicy
         }
 
         _party.Refresh(frame);
-        var timelineNowMs = GetTimelineNowMs(frame);
-        var star = Star(frame, context, motion);
+        var tracker = _tracker.CaptureSnapshot();
+        var timelineNowMs = tracker.TimelineNowMs(frame);
+        var star = Star(frame, context, motion, in tracker);
         var heal = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Heal, true);
         var saveDungeonBurst = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DungeonSaveBurst, true);
+        var potion = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Potion, false);
         var holdDungeonBurst = IsDyingDungeonPack(frame, saveDungeonBurst);
 
         var ctx = new AstrologianContext(
-            this,
             frame,
             level,
             _party,
@@ -182,32 +145,16 @@ internal sealed class AstrologianPolicy
             heal,
             esuna: false,
             saveDungeonBurst,
-            holdDungeonBurst);
+            holdDungeonBurst,
+            potion);
 
-        _lastSubRuleId = null;
-        var result = AstrologianOgcdRules.Evaluate(in ctx, out var matchedRuleId);
-        ruleId = _lastSubRuleId ?? matchedRuleId;
-        _lastSubRuleId = null;
-        return result;
+        return AstrologianOgcdRules.Evaluate(in ctx, out ruleId);
     }
 
     private static bool IsDyingDungeonPack(ICombatFrame frame, bool saveDungeonBurst) =>
         saveDungeonBurst
         && TargetQuery.TryAttackTarget(frame, out var target, out _, HealRange)
         && DungeonTrashQuery.Measure(frame, in target).IsDyingPack();
-
-    private long GetTimelineNowMs(ICombatFrame frame)
-    {
-        if (frame.Encounter.InCombat != true)
-            return 0;
-
-        if (frame.Encounter.CombatElapsedMs is { } elapsed)
-            return Math.Max(0, elapsed);
-
-        return _combatStartSampledAtMs == NeverMs
-            ? 0
-            : Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs);
-    }
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
         FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);

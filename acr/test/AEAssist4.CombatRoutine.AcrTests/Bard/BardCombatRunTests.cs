@@ -249,6 +249,44 @@ public sealed class BardCombatRunTests
             $"Expected the refreshed DoT snapshot to carry Raging Strikes, but the multiplier was {openerSnapshotMultiplier:0.###}.");
     }
 
+    [Fact]
+    public void SimulationSpecsExposeConservativeStatusesAndAoeFalloffs()
+    {
+        var pack = JobCatalog.For(JobId.Bard)!;
+        Assert.NotNull(pack.World.Potion);
+        Assert.Equal(BardActionTable.BardPotionItemId, pack.World.Potion!.Value.ActionId);
+
+        var specs = pack.World.ActionsForLevel(MaxLevel).ToDictionary(s => s.ActionId);
+        Assert.Contains(specs[BardActionIds.MagesBallad].AppliedStatuses!, s => s.StatusId == BardJobStatusIds.MagesBallad);
+        Assert.Contains(specs[BardActionIds.ArmysPaeon].AppliedStatuses!, s => s.StatusId == BardJobStatusIds.ArmysPaeon);
+        Assert.Contains(specs[BardActionIds.WanderersMinuet].AppliedStatuses!, s => s.StatusId == BardJobStatusIds.WanderersMinuet);
+
+        Assert.Contains(specs[BardActionIds.Troubadour].AppliedStatuses!,
+            s => s.StatusId == BardJobStatusIds.Troubadour && s.DurationMs == 15_000 && s.Side == SimulatedStatusSide.Self);
+        Assert.Contains(specs[BardActionIds.NaturesMinne].AppliedStatuses!,
+            s => s.StatusId == BardJobStatusIds.NaturesMinne && s.DurationMs == 15_000 && s.Side == SimulatedStatusSide.Self);
+        Assert.Contains(specs[BardActionIds.ArmsLength].AppliedStatuses!,
+            s => s.StatusId == BardJobStatusIds.ArmsLength && s.DurationMs == 6_000 && s.Side == SimulatedStatusSide.Self);
+
+        var rfStatuses = specs[BardActionIds.RadiantFinale].AppliedStatuses!;
+        Assert.Contains(rfStatuses, s => s.StatusId == BardJobStatusIds.RadiantFinaleSelf && s.DurationMs == 20_000 && s.Side == SimulatedStatusSide.Self);
+        Assert.Contains(rfStatuses, s => s.StatusId == BardJobStatusIds.RadiantFinale);
+        Assert.Contains(rfStatuses, s => s.StatusId == BardJobStatusIds.RadiantEncoreReady);
+
+        Assert.Equal(25f, specs[BardActionIds.ApexArrow].AoeRadiusYalms);
+        Assert.Equal(2f, specs[BardActionIds.ApexArrow].AoeLineHalfWidthYalms);
+        Assert.Equal(1f, specs[BardActionIds.ApexArrow].AoeSecondaryPotencyMultiplier);
+        Assert.Equal(25f, specs[BardActionIds.BlastArrow].AoeRadiusYalms);
+        Assert.Equal(2f, specs[BardActionIds.BlastArrow].AoeLineHalfWidthYalms);
+        Assert.Equal(1f, specs[BardActionIds.BlastArrow].AoeSecondaryPotencyMultiplier);
+
+        foreach (var id in new[] { BardActionIds.ResonantArrow, BardActionIds.RadiantEncore, BardActionIds.PitchPerfect })
+        {
+            Assert.Equal(BardActionTable.BardAoeRadiusYalms, specs[id].AoeRadiusYalms);
+            Assert.Equal(0.5f, specs[id].AoeSecondaryPotencyMultiplier);
+        }
+    }
+
     private static (long Ms, uint Id, SimulatedActionKind Kind)[] Run(
         int durationMs,
         bool enableBurst,

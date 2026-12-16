@@ -1,15 +1,18 @@
+using System.Collections.Frozen;
 using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Jobs.Machinist;
 
-// 机工的世界侧数据：动作表、药水与时间口径。模拟世界侧目前只有动作表与量谱模型，
-// 增伤/概率/威力缩放表都是空表；有数据时在这里补。
+// 机工的世界侧数据：动作表、药水、增伤修正与时间口径。
 public sealed class MachinistJobWorld : IJobWorld
 {
+    private static readonly FrozenDictionary<string, uint> ActionIdsByKey = MachinistActions.Catalog.Entries
+        .ToFrozenDictionary(entry => entry.Key.Value, entry => entry.CanonicalId, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>动作表。</summary>
     public IReadOnlyList<SimulatedActionSpec> Actions => MachinistActionTable.Actions;
 
-    /// <summary>机工没有建模药水。</summary>
+    /// <summary>100 级爆发药（4 级巧力之宝药 HQ）。</summary>
     public SimulatedActionSpec? Potion => MachinistActionTable.Potion;
 
     /// <summary>时间口径：机工各项都是职业中立默认值。</summary>
@@ -19,7 +22,7 @@ public sealed class MachinistJobWorld : IJobWorld
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
 
     /// <summary>定时/常驻增伤表。</summary>
-    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => [];
+    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers { get; } = [SimulatedPotions.MedicatedModifier];
 
     /// <summary>暴击/直击率修正。</summary>
     public IReadOnlyList<SimulatedRateModifier> RateModifiers => [];
@@ -52,9 +55,21 @@ public sealed class MachinistJobWorld : IJobWorld
     public IReadOnlyList<SimulatedActionSpec> ActionsForLevel(byte level) =>
         MachinistActionSpecs.ForLevel(level);
 
-    /// <summary>按 catalog key 取动作 id；机工还没有 key 表，一律返回 false。</summary>
+    /// <summary>按 catalog key 取动作 id；<c>potion</c> 无固定动作 id 返回 null。</summary>
     public bool TryGetActionId(string catalogKey, out uint? actionId)
     {
+        if (string.Equals(catalogKey, "potion", StringComparison.OrdinalIgnoreCase))
+        {
+            actionId = null;
+            return true;
+        }
+
+        if (ActionIdsByKey.TryGetValue(catalogKey, out var id))
+        {
+            actionId = id;
+            return true;
+        }
+
         actionId = null;
         return false;
     }

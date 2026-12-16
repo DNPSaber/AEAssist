@@ -7,15 +7,14 @@ using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
 
 namespace AEAssist.ACR.SamuraiAI;
 
-/// <summary>武士 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>武士 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class SamuraiOgcdRules
 {
     private const long ProcMarginMs = 250;
     private const byte KenkiOvercapThreshold = 85;
 
-    internal static readonly PriorityRule<SamuraiOgcdContext>[] Rules =
+    internal static readonly PriorityRule<SamuraiContext>[] OffensiveOgcdRules =
     [
-        new("sam.ogcd.personal-defense", PersonalDefense),
         new("sam.ogcd.ikishoten", IkishotenBurst),
         new("sam.ogcd.potion", BurstPotion),
         new("sam.ogcd.meikyo", MeikyoShisuiWindow),
@@ -28,12 +27,34 @@ internal static class SamuraiOgcdRules
         new("sam.ogcd.gyoten", GyotenGapClose),
     ];
 
-    /// <summary>按声明顺序求值武士 oGCD 优先级链。</summary>
-    public static ResolverResult Evaluate(in SamuraiOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+    internal static readonly PriorityPhase<SamuraiContext>[] Phases =
+    [
+        PriorityPhase<SamuraiContext>.Rule("sam.ogcd.channel-guard", ChannelGuardRule),
+        PriorityPhase<SamuraiContext>.Rule("sam.ogcd.personal-defense", PersonalDefense),
+        PriorityPhase<SamuraiContext>.Table(CanEvaluateOffensiveOgcd, OffensiveOgcdRules),
+    ];
 
-    // 0. 个人生存自保（浴血 / 心眼与天眼通，无目标或脱离近战时仍可开启）。
-    private static ResolverResult PersonalDefense(in SamuraiOgcdContext ctx)
+    /// <summary>按分层优先级阶段求值武士 oGCD 决策，并输出命中的稳定规则标识。</summary>
+    public static ResolverResult Evaluate(in SamuraiContext ctx, out string? matchedRuleId)
+    {
+        if (!ctx.InCombat)
+        {
+            matchedRuleId = null;
+            return ResolverResult.NoDecision;
+        }
+
+        return PriorityChain.EvaluatePhases<SamuraiContext>(Phases, in ctx, out matchedRuleId);
+    }
+
+    private static bool CanEvaluateOffensiveOgcd(in SamuraiContext ctx) =>
+        ctx.HasTargetOrUptime;
+
+    // 0a. 默想通道引导锁：引导期间挂起当前 lane，防止打断默想。
+    private static ResolverResult ChannelGuardRule(in SamuraiContext ctx) =>
+        ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.SamuraiMeditateStatus) ?? ResolverResult.NoDecision;
+
+    // 0b. 个人生存自保（浴血 / 心眼与天眼通，无目标或脱离近战时仍可开启）。
+    private static ResolverResult PersonalDefense(in SamuraiContext ctx)
     {
         if (!ctx.Frame.AutoMitigationEnabled || FrameQuery.HpPercent(ctx.Frame.Player) is not { } hp)
             return ResolverResult.NoDecision;
@@ -51,11 +72,8 @@ internal static class SamuraiOgcdRules
     }
 
     // 1. 意气冲天：剑气 <= 50 且非禁止爆发时优先开启，生成奥义斩浪与残心预备（残血小怪保留）。
-    private static ResolverResult IkishotenBurst(in SamuraiOgcdContext ctx)
+    private static ResolverResult IkishotenBurst(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         if (!ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.HasUptime && ctx.Kenki <= KenkiCap - IkishotenKenkiGain
             && ctx.FightRemainingMs > 2 * ctx.GcdMs && ctx.DowntimeInMs > 5_000 && Ready(ctx.Frame, Ikishoten)
             && (ctx.Raid.RemainingMs > 0 || !ctx.ExpectedSoon || ctx.DumpBeforeFightEnd))
@@ -66,19 +84,15 @@ internal static class SamuraiOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 2. 刚力爆发药（可选开关，偶数分钟或自身爆发窗内，需双插余裕防卡读条后摇）。
-    private static ResolverResult BurstPotion(in SamuraiOgcdContext ctx)
+    // 2. 刚力爆发药（可选开关，偶数分钟或自身爆发窗内，留足 800ms 织入窗防卡 GCD）。
+    private static ResolverResult BurstPotion(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
-        if (!ctx.Frame.BurstDisabled && ctx.Melee && ctx.HasFugetsu && ctx.DowntimeInMs > 15_000
+        if (SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.Potion, false)
+            && ctx.MeleeReach
+            && ctx.HasFugetsu
             && (ctx.InOwnBurst || ctx.Raid.RemainingMs > ProcMarginMs)
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
             && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
-            && ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 2
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, SamuraiSettings.Potion, false)
-            && FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
         }
@@ -89,11 +103,8 @@ internal static class SamuraiOgcdRules
     // 3. 明镜止水：不在连击中段、无现成明镜/天道时，防满层溢出或对齐团辅开启；
     //    若双 buff 已在身且急需补 1 闪彼岸花，优先让 2 段雪风补齐 DoT 再交第二层明镜；
     //    4 人本小怪双充能仅满 2 层或临近溢出交 1 留 1 给 Boss，残血小怪全等级保留。
-    private static ResolverResult MeikyoShisuiWindow(in SamuraiOgcdContext ctx)
+    private static ResolverResult MeikyoShisuiWindow(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         var lastCombo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0;
         var midBranchCombo = lastCombo == Jinpu.CanonicalId || lastCombo == Shifu.CanonicalId;
         var meikyoState = FrameQuery.Action(ctx.Frame, MeikyoShisui.Key);
@@ -126,11 +137,8 @@ internal static class SamuraiOgcdRules
     }
 
     // 4. 必杀剑·闪影 / 必杀剑·红莲（共享复唱，等待风月增伤，残血小怪保留；若残心临期且剑气不足兼顾则先打残心）。
-    private static ResolverResult SeneiOrGuren(in SamuraiOgcdContext ctx)
+    private static ResolverResult SeneiOrGuren(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         var zanshinRemaining = Remaining(ctx.Frame, ZanshinReadyStatus);
         var urgentZanshinBeforeSenei = ctx.HasZanshinReady
             && zanshinRemaining <= 6_000
@@ -155,11 +163,8 @@ internal static class SamuraiOgcdRules
     }
 
     // 5. 残心（Lv96+，50 剑气，优先落在团辅或防过期）。
-    private static ResolverResult ZanshinBurst(in SamuraiOgcdContext ctx)
+    private static ResolverResult ZanshinBurst(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         var zanshinRemaining = Remaining(ctx.Frame, ZanshinReadyStatus);
         if (ctx.HasZanshinReady && ctx.Kenki >= ZanshinCost
             && ReadyOnTarget(ctx.Frame, Zanshin, ctx.Target, ctx.Distance is <= ConeRadius)
@@ -173,11 +178,8 @@ internal static class SamuraiOgcdRules
     }
 
     // 6. 照破（3 层剑压满即用，绝不在居合术/奥义斩浪前溢出）。
-    private static ResolverResult ShohaMeditation(in SamuraiOgcdContext ctx)
+    private static ResolverResult ShohaMeditation(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         if (ctx.Meditation >= MeditationCap
             && ReadyOnTarget(ctx.Frame, Shoha, ctx.Target, ctx.Distance is <= LineLength)
             && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ctx.SenCount >= 2
@@ -190,19 +192,16 @@ internal static class SamuraiOgcdRules
     }
 
     // 7. 自动真北：目标非全向且下一发真实 GCD 需要背/侧身位（月光/花车，排除 AoE/雪风/居合/斩浪）时开启，且不阻塞上述爆发能力技。
-    private static ResolverResult AutoTrueNorth(in SamuraiOgcdContext ctx)
+    private static ResolverResult AutoTrueNorth(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         var lastCombo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0;
         var midBranchCombo = lastCombo == Jinpu.CanonicalId || lastCombo == Shifu.CanonicalId;
 
-        if (ctx.Melee && ctx.Target is not { IsOmnidirectional: true }
-            && ctx.Level >= TrueNorthLevel && SettingQuery.ReadBoolOrDefault(ctx.Context, SamuraiSettings.AutoTrueNorth, true)
+        if (ctx.MeleeReach && ctx.Target is not { IsOmnidirectional: true }
+            && ctx.Level >= TrueNorthLevel && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.AutoTrueNorth, true)
             && !HasStatus(ctx.Frame, TrueNorthStatus) && Ready(ctx.Frame, TrueNorth)
-            && (ctx.HasMeikyo && ctx.SenCount < 3 || midBranchCombo)
-            && ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.Context) is JobActionPositional.Rear or JobActionPositional.Flank)
+            && ((ctx.HasMeikyo && ctx.SenCount < 3) || midBranchCombo)
+            && ctx.Policy.EvaluateDesiredPositional(ctx.Frame, ctx.CallbackContext) is JobActionPositional.Rear or JobActionPositional.Flank)
         {
             return SelfOgcd(TrueNorth);
         }
@@ -211,11 +210,8 @@ internal static class SamuraiOgcdRules
     }
 
     // 8. 叶隐：仅在停手/终战前无法完成居合术读条时把余闪折算为剑气。
-    private static ResolverResult HagakureConvert(in SamuraiOgcdContext ctx)
+    private static ResolverResult HagakureConvert(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         if (ctx.SenCount > 0 && (ctx.FightRemainingMs <= ctx.GcdMs || ctx.DowntimeInMs <= 1_400) && Ready(ctx.Frame, Hagakure))
             return SelfOgcd(Hagakure);
 
@@ -223,9 +219,9 @@ internal static class SamuraiOgcdRules
     }
 
     // 9. 震天 / 九天：为残心与闪影留足剑气，并防 100 剑气及意气冲天溢出。
-    private static ResolverResult ShintenOrKyuten(in SamuraiOgcdContext ctx)
+    private static ResolverResult ShintenOrKyuten(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime || ctx.Kenki < ShintenCost)
+        if (ctx.Kenki < ShintenCost)
             return ResolverResult.NoDecision;
 
         var ikishotenState = FrameQuery.Action(ctx.Frame, Ikishoten.Key);
@@ -244,7 +240,7 @@ internal static class SamuraiOgcdRules
             return SelfOgcd(Kyuten);
         if (ReadyOnTarget(ctx.Frame, Shinten, ctx.Target, ctx.WithinMelee))
             return IntentBuild.Ogcd(Shinten.Key, target: ctx.Hostile);
-        if (!ctx.Melee && !ctx.Frame.AoeDisabled && ctx.CircleHits > 0
+        if (!ctx.MeleeReach && !ctx.Frame.AoeDisabled && ctx.CircleHits > 0
             && (ctx.CircleHits >= 2 || mustDumpForCap || ctx.DumpBeforeFightEnd)
             && Ready(ctx.Frame, Kyuten))
         {
@@ -255,11 +251,8 @@ internal static class SamuraiOgcdRules
     }
 
     // 10. 必杀剑·晓天：移动中按 HoldGyotenWhileMoving 禁突进；静止时用于爆发尾窗倾泻或单目标离开近战突进追击。
-    private static ResolverResult GyotenGapClose(in SamuraiOgcdContext ctx)
+    private static ResolverResult GyotenGapClose(in SamuraiContext ctx)
     {
-        if (!ctx.HasTargetOrUptime)
-            return ResolverResult.NoDecision;
-
         var ikishotenState = FrameQuery.Action(ctx.Frame, Ikishoten.Key);
         var ikishotenSoon = !ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.Level >= IkishotenLevel
             && ikishotenState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and var ikiCd } && ikiCd <= 2 * ctx.GcdMs;
@@ -267,7 +260,7 @@ internal static class SamuraiOgcdRules
         var mustDumpForCap = ctx.Kenki >= KenkiOvercapThreshold || (ikishotenSoon && ctx.Kenki > KenkiCap - IkishotenKenkiGain);
 
         var holdGyotenMoving = ctx.Frame.Player.IsMoving == true
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, SamuraiSettings.HoldGyotenWhileMoving, true);
+            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.HoldGyotenWhileMoving, true);
         var gyotenWeaveSafe = ctx.DumpBeforeFightEnd
             || ctx.DowntimeSoon
             || ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 2
@@ -275,7 +268,7 @@ internal static class SamuraiOgcdRules
         var gyotenBurstTailDump = (ctx.Raid.RemainingMs > ProcMarginMs && ctx.Raid.RemainingMs <= ctx.GcdMs)
             || ctx.DumpBeforeFightEnd
             || ctx.DowntimeSoon;
-        var gyotenGapClose = !ctx.Melee && !ctx.PackDying && ctx.HasFugetsu
+        var gyotenGapClose = !ctx.MeleeReach && !ctx.PackDying && ctx.HasFugetsu
             && (ctx.CircleHits <= 1 || ctx.Distance is > CircleRadius || ctx.Frame.AoeDisabled);
 
         if (!holdGyotenMoving
@@ -293,7 +286,7 @@ internal static class SamuraiOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static int ComputeKenkiReserve(in SamuraiOgcdContext ctx)
+    private static int ComputeKenkiReserve(in SamuraiContext ctx)
     {
         var zanshinReserve = ctx.HasZanshinReady ? ZanshinCost : 0;
         var seneiSoon = !ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.Level >= GurenLevel

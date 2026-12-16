@@ -7,15 +7,24 @@ namespace AEAssist.ACR.AstrologianAI;
 internal static class AstrologianGcdRules
 {
     private const string ChannelHoldRuleId = "ast.gcd.channel-hold";
+    private const string IdleHealRuleId = "ast.gcd.idle-heal";
+    private const string DamageFallbackRuleId = "ast.gcd.damage";
+    private const string IdleDamageFallbackRuleId = "ast.gcd.idle-damage";
 
-    public static readonly PriorityRule<AstrologianContext>[] Rules =
+    private static readonly PriorityRule<AstrologianContext>[] HealAndCleanseRules =
     [
         new("ast.gcd.heal-emergency", HealEmergency),
         new("ast.gcd.esuna", Cleanse),
         new("ast.gcd.heal", HealNormal),
-        new("ast.gcd.damage", DamageGcd),
-        new("ast.gcd.idle-heal", IdleHealOgcd),
-        new("ast.gcd.idle-damage", IdleDamageOgcd),
+    ];
+
+    /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
+    public static readonly PriorityPhase<AstrologianContext>[] Phases =
+    [
+        PriorityPhase<AstrologianContext>.Table(guard: null, HealAndCleanseRules),
+        PriorityPhase<AstrologianContext>.SubChain(guard: null, DamageGcd, DamageFallbackRuleId),
+        PriorityPhase<AstrologianContext>.Rule(IdleHealRuleId, IdleHealOgcd, guard: CanSubmitIdleOgcd),
+        PriorityPhase<AstrologianContext>.SubChain(guard: CanSubmitIdleOgcd, IdleDamageOgcd, IdleDamageFallbackRuleId),
     ];
 
     public static ResolverResult Evaluate(in AstrologianContext ctx, out string? matchedRuleId)
@@ -33,8 +42,11 @@ internal static class AstrologianGcdRules
             return ResolverResult.NoDecision;
         }
 
-        return PriorityChain.Evaluate<AstrologianContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.EvaluatePhases<AstrologianContext>(Phases, in ctx, out matchedRuleId);
     }
+
+    private static bool CanSubmitIdleOgcd(in AstrologianContext ctx) =>
+        ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false };
 
     private static ResolverResult HealEmergency(in AstrologianContext ctx) =>
         ctx.Heal
@@ -51,45 +63,46 @@ internal static class AstrologianGcdRules
             ? AstrologianHealing.Gcd(ctx.Frame, ctx.Allies, emergencyOnly: false, ctx.Timeline, ctx.TimelineNowMs) ?? ResolverResult.NoDecision
             : ResolverResult.NoDecision;
 
-    private static ResolverResult DamageGcd(in AstrologianContext ctx)
-    {
-        var result = AstrologianDamage.Gcd(
+    private static ResolverResult DamageGcd(in AstrologianContext ctx, out string? subRuleId) =>
+        AstrologianDamage.Gcd(
             ctx.Frame,
             ctx.Level,
             ctx.Timeline,
             ctx.TimelineNowMs,
             ctx.SaveDungeonBurst,
-            out var subRuleId);
-        if (result.Outcome != ResolverOutcome.NoDecision)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return result;
-        }
-
-        return ResolverResult.NoDecision;
-    }
+            out subRuleId);
 
     private static ResolverResult IdleHealOgcd(in AstrologianContext ctx)
     {
-        if (ctx.Frame.ExecutionWindow is not { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
+        var raw = AstrologianHealing.Ogcd(
+            ctx.Frame,
+            ctx.Allies,
+            ctx.Heal,
+            ctx.Star,
+            ctx.Timeline,
+            ctx.TimelineNowMs,
+            ctx.HoldDungeonBurst);
+        if (raw is not { Outcome: ResolverOutcome.Execute } idleHeal)
             return ResolverResult.NoDecision;
 
-        return AstrologianHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Heal, ctx.Star, ctx.Timeline, ctx.TimelineNowMs, ctx.HoldDungeonBurst) is { Outcome: ResolverOutcome.Execute } idleHeal
-            ? ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true })
-            : ResolverResult.NoDecision;
+        var idle = ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true });
+        return AcrResolverRouter.FilterIdleOgcd(in idle, IdleHealRuleId, out _);
     }
 
-    private static ResolverResult IdleDamageOgcd(in AstrologianContext ctx)
+    private static ResolverResult IdleDamageOgcd(in AstrologianContext ctx, out string? subRuleId)
     {
-        if (ctx.Frame.ExecutionWindow is not { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
-            return ResolverResult.NoDecision;
-
-        if (AstrologianDamage.Ogcd(ctx.Frame, ctx.Star, ctx.Level, ctx.Timeline, ctx.TimelineNowMs, ctx.SaveDungeonBurst, out var subRuleId) is { Outcome: ResolverOutcome.Execute } idleDamage)
-        {
-            ctx.SetSubRuleId(subRuleId);
-            return ResolverResult.Execute(idleDamage.Intent with { AllowIdleOgcd = true });
-        }
-
-        return ResolverResult.NoDecision;
+        var raw = AstrologianDamage.Ogcd(
+            ctx.Frame,
+            ctx.Star,
+            ctx.Level,
+            ctx.Timeline,
+            ctx.TimelineNowMs,
+            ctx.SaveDungeonBurst,
+            ctx.Potion,
+            out var ogcdRuleId);
+        var idle = raw.Outcome == ResolverOutcome.Execute
+            ? ResolverResult.Execute(raw.Intent with { AllowIdleOgcd = true })
+            : raw;
+        return AcrResolverRouter.FilterIdleOgcd(in idle, ogcdRuleId, out subRuleId);
     }
 }

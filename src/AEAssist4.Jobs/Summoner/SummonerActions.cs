@@ -92,6 +92,7 @@ public static class SummonerActions
     public static readonly ActionCatalogEntry Swiftcast = Ogcd("swiftcast", 7561, Self);
     public static readonly ActionCatalogEntry LucidDreaming = Ogcd("lucid-dreaming", 7562, Self);
     public static readonly ActionCatalogEntry Surecast = Ogcd("surecast", 7559, Self);
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, Self, false);
 
     public static readonly ActionCatalog Catalog = new([
         Ruin, Outburst, RuinIV, SummonCarbuncle, Physick, Resurrection,
@@ -109,7 +110,7 @@ public static class SummonerActions
         EnkindleBahamut, EnkindlePhoenix, EnkindleSolarBahamut,
         EnergyDrain, EnergySiphon, Fester, Painflare,
         SearingLight, SearingFlash, RadiantAegis, LuxSolaris,
-        Addle, Swiftcast, LucidDreaming, Surecast
+        Addle, Swiftcast, LucidDreaming, Surecast, Potion
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target,

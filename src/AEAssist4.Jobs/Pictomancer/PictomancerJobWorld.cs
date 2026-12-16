@@ -6,12 +6,17 @@ namespace AEAssist4.Jobs.Pictomancer;
 /// <summary>离线模拟中的国服绘灵技能、量谱与星空增伤。</summary>
 public sealed class PictomancerJobWorld : IJobWorld
 {
+    internal static readonly IReadOnlyList<SimulatedDamageModifier> Modifiers =
+    [
+        new(Starry, SimulatedDamageSide.Player, 1.05f, PartyWide: true),
+        SimulatedPotions.MedicatedModifier
+    ];
+
     public IReadOnlyList<SimulatedActionSpec> Actions { get; } = PictomancerActionTable.ForLevel(MaxLevel);
-    public SimulatedActionSpec? Potion => null;
+    public SimulatedActionSpec? Potion => SimulatedPotions.Intelligence;
     public JobWorldTiming Timing { get; } = new();
     public IReadOnlyList<SimulatedGaugeRule> GaugeRules => [];
-    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers { get; } =
-        [new(Starry, SimulatedDamageSide.Player, 1.05f, PartyWide: true)];
+    public IReadOnlyList<SimulatedDamageModifier> DamageModifiers => Modifiers;
     public IReadOnlyList<SimulatedRateModifier> RateModifiers => [];
     public IReadOnlyList<SimulatedPotencyScaling> PotencyScalings => [];
     public IReadOnlyList<SimulatedLinearPotencyScaling> LinearPotencyScalings => [];
@@ -35,7 +40,7 @@ public sealed class PictomancerJobWorld : IJobWorld
         {
             if (!string.Equals(entry.Key.Value, catalogKey, StringComparison.Ordinal))
                 continue;
-            actionId = entry.CanonicalId;
+            actionId = entry.CanonicalId == 0 ? null : entry.CanonicalId;
             return true;
         }
         actionId = null;

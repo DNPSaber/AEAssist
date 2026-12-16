@@ -76,6 +76,52 @@ public sealed class NinjaCombatRunTests
         Assert.Equal(AEAssist4.Jobs.Ninja.NinjaJobFacts.ComputeFactsHash(), pack.FactsHash);
     }
 
+    [Fact]
+    public void ShukuchiTcjVariantsAoeFalloffHideAndPotionAreModeled()
+    {
+        var pack = JobCatalog.For(JobId.Ninja)!;
+        var lv73 = pack.World.ActionsForLevel(73);
+        var lv100 = pack.World.ActionsForLevel(100);
+
+        var shukuchi73 = Assert.Single(lv73, a => a.ActionId == 2262);
+        Assert.Equal(1, shukuchi73.Charges);
+        Assert.Equal(20f, shukuchi73.RangeYalms);
+        Assert.Equal(60_000f, shukuchi73.RecastMs);
+
+        var shukuchi100 = Assert.Single(lv100, a => a.ActionId == 2262);
+        Assert.Equal(2, shukuchi100.Charges);
+
+        Assert.Equal(1f, Assert.Single(lv100, a => a.ActionId == PhantomKamaitachiId).AoeSecondaryPotencyMultiplier);
+        Assert.Equal(1f, Assert.Single(lv100, a => a.ActionId == DokumoriId).AoeSecondaryPotencyMultiplier);
+
+        var world = World(100);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        var enemy = ResolvedActionTarget.ForObjectId(Enemy);
+
+        Assert.True(world.TryUseAction(2245, MemActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(700);
+        Assert.True(world.TryGetStatus(614, (uint)world.Player.ObjectId, out var hideRemaining));
+        Assert.True(hideRemaining > 1_000_000);
+
+        world.SetStatuses([new(world.Player.ObjectId, 1186, world.Player.ObjectId, 6_000, 0)]);
+        Assert.True(world.TryUseAction(18874, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(1_000);
+        Assert.True(world.TryUseAction(18878, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(1_000);
+        Assert.True(world.TryUseAction(18879, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.True(world.TryGetStatus(ShadowWalkerStatusId, (uint)world.Player.ObjectId, out _));
+
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        Assert.Equal(SimulatedPotions.Dexterity.ActionId, potion.ActionId);
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        world.Advance(2_000);
+        Assert.True(world.TryUseAction(potion.ActionId, MemActionKind.Potion, self).Succeeded, world.LastFailureReason);
+        world.Advance(1_500);
+        Assert.True(world.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)world.Player.ObjectId, out var medRemaining));
+        Assert.InRange(medRemaining, 28_000, 30_000);
+    }
+
     [Theory]
     [InlineData(5, new uint[] { SpinningEdgeId, GustSlashId, SpinningEdgeId }, null)]
     [InlineData(30, new uint[] { SpinningEdgeId, GustSlashId }, NinjutsuId)]
@@ -369,6 +415,55 @@ public sealed class NinjaCombatRunTests
         {
             Assert.DoesNotContain(attempts, a => a.ActionKind == ActionKind.Potion);
         }
+    }
+
+    [Fact]
+    public void BurstPotionUsesDexterityPotionInBurstLandsMedicatedNoDoubleDrinkAndRespectsWeaveRoom()
+    {
+        var pack = JobCatalog.For(JobId.Ninja)!;
+        var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        var world = World();
+        world.Declare(potion);
+        world.SetPotionItemId(potion.ActionId);
+        world.SetStatuses([new(world.Player.ObjectId, ShadowWalkerStatusId, world.Player.ObjectId, 20_000, 1)]);
+
+        var medicatedObserved = false;
+        var attempts = RunWithFrames(world, 25_000, (scenario, _) =>
+        {
+            if (scenario.TryGetStatus(SimulatedPotions.MedicatedStatusId, (uint)scenario.Player.ObjectId, out var rem) && rem > 0)
+                medicatedObserved = true;
+        }, ("potion", true));
+
+        var potionAttempt = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
+        Assert.Equal(potion.ActionId, potionAttempt.ActualId);
+        Assert.True(medicatedObserved, "Expected Medicated (49) status to land after drinking Dexterity potion.");
+
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var dummyEntity = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null, IsDummy: true);
+        var readyBase = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0),
+            inCombat: true, nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity],
+            statuses: [new(7, DokumoriStatusId, 1, 18_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "potion"
+                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 });
+
+        var shortWeave = readyBase with { ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 700 } };
+        frozen.Update?.Invoke(shortWeave, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:ninja-ogcd"](shortWeave, potionCtx).Outcome);
+
+        var sufficientWeave = readyBase with { ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 1_200 } };
+        frozen.Update?.Invoke(sufficientWeave, lifecycleCtx);
+        var allowed = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](sufficientWeave, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
+        Assert.Equal("potion", allowed.Intent.ActionKey.Value);
     }
 
     [Theory]

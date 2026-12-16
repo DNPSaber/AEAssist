@@ -12,31 +12,87 @@ namespace AEAssist.ACR.BlueMageAI;
 /// </summary>
 internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
 {
-    private const long FightEndDumpMs = 12_000;
-    private const long DowntimeHoldBurstMs = 15_000;
-    private const long DowntimeDumpMs = 4_500;
+    internal const long FightEndDumpMs = 12_000;
+    internal const long DowntimeHoldBurstMs = 15_000;
+    internal const long DowntimeDumpMs = 4_500;
     internal const long BreathRefreshMs = 6_000;
-    private const long SongOfTormentRefreshMs = 3_000;
+    internal const long SongOfTormentRefreshMs = 3_000;
     internal const long StatusLandGuardMs = 2_500;
     internal const long WaxingExitSafetyMs = 900;
     internal const long TargetExitSafetyMs = 200;
     private const float PreQueueMeleeRangeBufferYalms = 0.75f;
 
+    private readonly struct AdviceState(BlueMagePolicy policy, ICallbackContext context)
+    {
+        public readonly BlueMagePolicy Policy = policy;
+        public readonly ICallbackContext Context = context;
+    }
+
+    private readonly struct GcdEvalState(
+        BlueMagePolicy policy,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        ICallbackContext? context)
+    {
+        public readonly BlueMagePolicy Policy = policy;
+        public readonly EntitySnapshot? AimedAt = aimedAt;
+        public readonly int? CircleHits = circleHits;
+        public readonly ICallbackContext? Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceState state, out string? ruleId) =>
+            state.Policy.PickGcd(frame, candidate, circleHits: null, GcdEvalMode.Execute, state.Context, out ruleId);
+
+    private static readonly CandidateTargetEvaluator<AdviceState> OgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceState state, out string? ruleId) =>
+            state.Policy.PickOgcd(frame, candidate, circleHits: null, state.Context, out ruleId);
+
+    private static readonly GcdForecastEvaluator<GcdEvalState> EvaluateGcdUncached =
+        static (ICombatFrame frame, GcdEvalMode mode, ulong _, in GcdEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateGcdCore(frame, state.AimedAt, state.CircleHits, mode, state.Context, out ruleId);
+
     private readonly AcrTimelineView _timeline = new();
+    private readonly HealerPartySnapshot _party = new(HealRange);
     public BlueMageMitigation Mitigation { get; } = new();
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private GcdForecastMemo _gcdForecastMemo;
+
+    private long _forecastSampledAtMs = long.MinValue;
+    private ulong _forecastSessionId;
+    private long _forecastSamplerGen;
+    private ReadOnlyMemory<StatusSnapshot> _forecastStatuses;
+    private ReadOnlyMemory<EntitySnapshot> _forecastEntities;
+    private ReadOnlyMemory<PartyMemberSnapshot> _forecastParty;
+    private ICallbackContext? _forecastContext;
+    private bool _forecastAoeDisabled;
+    private bool _forecastBurstDisabled;
+    private bool _forecastHoldCasts;
+    private bool? _forecastPlayerMoving;
+    private Vector3? _forecastPlayerPos;
+    private uint? _forecastPlayerMp;
+    private long? _forecastGcdRemainingMs;
+    private bool? _forecastInCombat;
+    private bool _forecastProactive;
 
     public void Reset()
     {
         _timeline.Reset();
+        _party.Invalidate();
         Mitigation.Reset();
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
         _packMemo.Reset();
         _raidMemo.Reset();
+        _gcdForecastMemo.Reset();
+        _forecastSampledAtMs = long.MinValue;
+        _forecastStatuses = default;
+        _forecastEntities = default;
+        _forecastParty = default;
+        _forecastContext = null;
     }
 
     public void Observe(ICombatFrame frame)
@@ -45,7 +101,10 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         var inCombat = frame.Encounter.InCombat == true;
         if (!inCombat || !frame.AutoMitigationEnabled || frame.Player.IsDead == true
             || frame.Encounter.DutyState == DutyState.Complete || frame.Encounter.IsBetweenAreas == true)
+        {
             Mitigation.Reset();
+        }
+
         if (inCombat && !_inCombat)
             _combatStartSampledAtMs = frame.Header.SampledAtMs;
         else if (!inCombat)
@@ -59,251 +118,100 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context) =>
         Gcd(frame, context, out _);
 
-    public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? matchedRuleId) =>
-        TrySuggested(frame, context, ActionKind.Gcd, out var suggested, out matchedRuleId)
+    public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? matchedRuleId)
+    {
+        var state = new AdviceState(this, context);
+        return AoeTargetingHelper.TryResolveAdvice(frame, AttackRange, in state, GcdAdviceEvaluator, out var suggested, out matchedRuleId)
             ? suggested
-            : PickGcd(frame, aimedAt: null, circleHits: null, forecast: false, context: context, out matchedRuleId);
+            : PickGcd(frame, aimedAt: null, circleHits: null, GcdEvalMode.Execute, context, out matchedRuleId);
+    }
 
     public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext context) =>
         Ogcd(frame, context, out _);
 
-    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext context, out string? matchedRuleId) =>
-        TrySuggested(frame, context, ActionKind.Ogcd, out var suggested, out matchedRuleId)
+    public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext context, out string? matchedRuleId)
+    {
+        var state = new AdviceState(this, context);
+        return AoeTargetingHelper.TryResolveAdvice(frame, AttackRange, in state, OgcdAdviceEvaluator, out var suggested, out matchedRuleId)
             ? suggested
-            : PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out matchedRuleId);
+            : PickOgcd(frame, aimedAt: null, circleHits: null, context, out matchedRuleId);
+    }
 
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context = null) =>
         IdleOgcd(frame, context, out _);
 
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
-        var result = PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out matchedRuleId);
-        if (result.Outcome == ResolverOutcome.Execute && result.Intent.AllowIdleOgcd)
-            return result;
-
-        matchedRuleId = null;
-        return ResolverResult.NoDecision;
+        var result = PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out var ogcdRuleId);
+        return AcrResolverRouter.FilterIdleOgcd(in result, ogcdRuleId, out matchedRuleId);
     }
 
-    private bool TrySuggested(ICombatFrame frame, ICallbackContext context, ActionKind kind,
-        out ResolverResult result, out string? matchedRuleId)
+    internal ResolverResult PickGcd(
+        ICombatFrame frame,
+        EntitySnapshot? aimedAt = null,
+        int? circleHits = null,
+        GcdEvalMode mode = GcdEvalMode.Execute,
+        ICallbackContext? context = null) =>
+        PickGcd(frame, aimedAt, circleHits, mode, context, out _);
+
+    internal ResolverResult PickGcd(
+        ICombatFrame frame,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        GcdEvalMode mode,
+        ICallbackContext? context,
+        out string? matchedRuleId)
     {
-        result = ResolverResult.NoDecision;
-        matchedRuleId = null;
-        var advice = frame.AoeTargeting;
-        if (frame.AoeDisabled || !advice.IsValid
-            || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
-            || FrameQuery.Action(frame, advice.ActionKey) is not { TargetCompatibility: ActionTargetCompatibility.Hostile }
-            || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate)
-            || !BlueMageTargeting.CanAim(frame, candidate, advice.ActionKey))
-        {
-            return false;
-        }
+        if (mode == GcdEvalMode.Execute)
+            return EvaluateGcdCore(frame, aimedAt, circleHits, mode, context, out matchedRuleId);
 
-        var decision = kind == ActionKind.Gcd
-            ? PickGcd(frame, candidate, circleHits: null, forecast: false, context: context, out matchedRuleId)
-            : PickOgcd(frame, candidate, circleHits: null, context: context, out matchedRuleId);
-        if (decision.Outcome != ResolverOutcome.Execute || decision.Intent.ActionKey != advice.ActionKey)
-        {
-            matchedRuleId = null;
-            return false;
-        }
-
-        result = ResolverResult.Execute(decision.Intent with { Target = ActionTarget.ForObjectId(advice.ObjectId) });
-        return true;
+        EnsureForecastMemoFrameConsistency(frame, context);
+        var targetKey = aimedAt?.ObjectId ?? frame.CurrentTarget.ObjectId ?? 0UL;
+        var extraFlags = ((ulong)(uint)(circleHits ?? -1) << 1) | (aimedAt.HasValue ? 1UL : 0UL);
+        var state = new GcdEvalState(this, aimedAt, circleHits, context);
+        return _gcdForecastMemo.GetOrEvaluate(frame, targetKey, mode, extraFlags, in state, EvaluateGcdUncached, out matchedRuleId);
     }
 
-    internal ResolverResult PickGcd(ICombatFrame frame, EntitySnapshot? aimedAt = null,
-        int? circleHits = null, bool forecast = false, ICallbackContext? context = null) =>
-        PickGcd(frame, aimedAt, circleHits, forecast, context, out _);
-
-    internal ResolverResult PickGcd(ICombatFrame frame, EntitySnapshot? aimedAt,
-        int? circleHits, bool forecast, ICallbackContext? context, out string? matchedRuleId)
+    private ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        EntitySnapshot? aimedAt,
+        int? circleHits,
+        GcdEvalMode mode,
+        ICallbackContext? context,
+        out string? matchedRuleId)
     {
         matchedRuleId = null;
+        var forecast = mode != GcdEvalMode.Execute;
         if ((!forecast && !frame.ExecutionWindow.CanSubmitGcd) || !TryLevel(frame, out _))
             return ResolverResult.NoDecision;
 
-        if (HasStatus(frame, WaningNocturneStatus) || HasStatus(frame, DiamondbackStatus))
-            return ResolverResult.NoDecision;
-
-        if (HasStatus(frame, PhantomFlurryStatus))
+        if (HasStatus(frame, WaningNocturneStatus) || HasStatus(frame, DiamondbackStatus) || HasStatus(frame, PhantomFlurryStatus))
             return ResolverResult.NoDecision;
 
         // 穿甲散弹连击中且仍有剩余可用层数时，不提前切 GCD 打断连击。
         if (!forecast && HasStatus(frame, SurpanakhaFuryStatus) && IsReadyToChainSurpanakha(frame))
             return ResolverResult.NoDecision;
 
-        var healEnabled = ReadBoolSetting(context, BlueMageSettings.Heal);
-        var cleanseEnabled = ReadBoolSetting(context, BlueMageSettings.Cleanse);
-        var moonFluteEnabled = ReadBoolSetting(context, BlueMageSettings.MoonFlute) && !frame.BurstDisabled;
-        var finalStingEnabled = ReadBoolSetting(context, BlueMageSettings.FinalSting, fallback: false);
-        var dungeonSaveBurst = ReadBoolSetting(context, BlueMageSettings.DungeonSaveBurst);
-
         if (frame.Encounter.InCombat != true && !frame.IsProactiveAttack && !FrameQuery.IsCurrentTargetInCombat(frame))
-            return PickPrecombatGcd(frame, healEnabled, cleanseEnabled, out matchedRuleId);
+        {
+            return PickPrecombatGcd(
+                frame,
+                ReadBoolSetting(context, BlueMageSettings.Heal),
+                ReadBoolSetting(context, BlueMageSettings.Cleanse),
+                out matchedRuleId);
+        }
 
-        var waxingLeft = Remaining(frame, WaxingNocturneStatus);
-        var shouldUseGobskin = !forecast && Mitigation.ShouldUseGobskin(frame);
         var hasTarget = TryAttackTarget(frame, aimedAt, out var target, out var native);
-
-        var fightRemainingMs = 0L;
-        var nextDowntimeInMs = 0L;
-        var fightEnding = false;
-        var downtimeImminent = false;
-        var timelineBurstHold = false;
-        var downtimeBurstHold = false;
-        var gcdLeadMs = 0L;
-        var targetAvailableMs = 0L;
-        var swiftcastActive = false;
-        var cannotHardcastWithoutSwiftcast = false;
-        var aoe = false;
-        var cleave2 = false;
-        var holdBurst = false;
-        var dotBlacklisted = false;
-        var bristleActive = false;
-        var bristlePending = false;
-        var harmonizeActive = false;
-        var harmonizePending = false;
-        var tingleActive = false;
-        var tinglePending = false;
-        var canOpenMoonFlute = false;
-        var needsBreath = false;
-        var needsMortalFlame = false;
-        var needsSongOfTorment = false;
-        var tripleReadySoon = false;
-        var moonFluteSoon = false;
-        var reserveMpForRestore = false;
-
+        var nowMs = 0L;
+        var hits = 0;
         if (hasTarget)
         {
             _timeline.Refresh(timelineSource);
-            var nowMs = TimelineNowMs(frame);
-            fightRemainingMs = _timeline.FightRemainingMs(nowMs);
-            nextDowntimeInMs = _timeline.NextDowntimeInMs(nowMs);
-            fightEnding = fightRemainingMs <= FightEndDumpMs;
-            downtimeImminent = nextDowntimeInMs is > 0 and <= DowntimeDumpMs;
-            timelineBurstHold = IsTimelineBurstHeld(nowMs, fightRemainingMs);
-            downtimeBurstHold = nextDowntimeInMs is > 0 and <= DowntimeHoldBurstMs;
-
-            gcdLeadMs = forecast ? 0L : QueueLeadMs(frame, ActionKind.Gcd);
-            targetAvailableMs = TargetAvailableRemainingMs(timelineSource?.Current, in target, nowMs, nextDowntimeInMs);
-            swiftcastActive = HasStatus(frame, SwiftcastStatus);
-            cannotHardcastWithoutSwiftcast = FrameQuery.CannotHardcast(frame) && !swiftcastActive;
-
-            var hits = CircleHits(frame, in target, circleHits);
-            aoe = hits >= 3;
-            cleave2 = hits >= 2;
-            var pack = MeasurePack(frame, in target);
-            var saveBurstOnDyingTrash = dungeonSaveBurst && pack.IsDyingPack();
-            var isUntimedDungeonBossFinish = dungeonSaveBurst
-                && frame.Encounter.IsDungeon == true
-                && !pack.IsDungeonTrash
-                && target.IsDummy != true
-                && fightRemainingMs == long.MaxValue
-                && (FrameQuery.HpPercent(target) ?? 100) <= 5;
-            holdBurst = saveBurstOnDyingTrash || isUntimedDungeonBossFinish;
-            dotBlacklisted = _timeline.IsDotBlacklisted(target.DataId);
-            bristleActive = HasStatus(frame, BristleStatus);
-            bristlePending = FrameQuery.RecentlyUsedAction(frame, Bristle.Key, StatusLandGuardMs);
-            harmonizeActive = HasStatus(frame, HarmonizeStatus);
-            harmonizePending = FrameQuery.RecentlyUsedAction(frame, Whistle.Key, StatusLandGuardMs);
-            tingleActive = HasStatus(frame, TingleStatus);
-            tinglePending = FrameQuery.RecentlyUsedAction(frame, Tingle.Key, StatusLandGuardMs);
-
-            canOpenMoonFlute = moonFluteEnabled
-                && waxingLeft == 0
-                && !holdBurst
-                && !FrameQuery.RecentlyUsedAction(frame, MoonFlute.Key, 5_000)
-                && !timelineBurstHold
-                && !downtimeBurstHold
-                && fightRemainingMs > 18_000
-                && HasMajorBurstReady(frame, in target, dotBlacklisted)
-                && CanCastGcdAction(frame, MoonFlute, forecast, swiftcastActive, gcdLeadMs, waxingLeft, targetAvailableMs);
-
-            var canApplyLongDot = !dotBlacklisted && !holdBurst && fightRemainingMs >= 18_000 && nextDowntimeInMs > 12_000;
-            var breathRemainingMs = TargetStatusRemaining(frame, target.ObjectId, BreathOfMagicStatus);
-            var breathNeedsForMoonFlute = canOpenMoonFlute
-                && canApplyLongDot
-                && IsTargetInSelfAoe(frame, in target, BreathOfMagicRadius)
-                && IsSpellAvailable(frame, BreathOfMagic)
-                && !FrameQuery.RecentlyUsedAction(frame, BreathOfMagic.Key, StatusLandGuardMs)
-                && breathRemainingMs <= WaxingNocturneDurationMs + WaningNocturneDurationMs + gcdLeadMs;
-            needsBreath = breathNeedsForMoonFlute || (canApplyLongDot
-                && IsTargetInSelfAoe(frame, in target, BreathOfMagicRadius)
-                && IsSpellAvailable(frame, BreathOfMagic)
-                && !FrameQuery.RecentlyUsedAction(frame, BreathOfMagic.Key, StatusLandGuardMs)
-                && breathRemainingMs <= BreathRefreshMs + gcdLeadMs);
-            needsMortalFlame = canApplyLongDot
-                && fightRemainingMs >= 24_000
-                && IsSpellAvailable(frame, MortalFlame)
-                && !FrameQuery.RecentlyUsedAction(frame, MortalFlame.Key, StatusLandGuardMs)
-                && TargetStatusRemaining(frame, target.ObjectId, MortalFlameStatus) <= 0;
-            var nightbloomImminent = IsSpellAvailable(frame, Nightbloom)
-                && IsTargetInSelfAoe(frame, in target, NightbloomRadius)
-                && CooldownRemaining(frame, Nightbloom) <= 6_000
-                && !timelineBurstHold
-                && !downtimeBurstHold;
-            needsSongOfTorment = !dotBlacklisted
-                && !holdBurst
-                && !aoe
-                && fightRemainingMs >= 15_000
-                && nextDowntimeInMs > 10_000
-                && !nightbloomImminent
-                && IsSpellAvailable(frame, SongOfTorment)
-                && !FrameQuery.RecentlyUsedAction(frame, SongOfTorment.Key, StatusLandGuardMs)
-                && TargetStatusRemaining(frame, target.ObjectId, BleedingStatus) <= SongOfTormentRefreshMs + gcdLeadMs;
-
-            tripleReadySoon = IsSpellAvailable(frame, TripleTrident)
-                && CooldownRemaining(frame, TripleTrident) <= 5_000
-                && IsTargetReachable(frame, TripleTrident, in target, MeleeRange, !forecast && gcdLeadMs > 0);
-            moonFluteSoon = moonFluteEnabled && !holdBurst && !timelineBurstHold && !downtimeBurstHold && fightRemainingMs > 18_000
-                && IsSpellAvailable(frame, MoonFlute) && HasMajorBurstReadySoon(frame, in target, dotBlacklisted, 8_000);
-            reserveMpForRestore = frame.Player.CurrentMp < 800
-                && ((IsSpellAvailable(frame, MagicHammer) && CooldownRemaining(frame, MagicHammer) <= 6_000)
-                    || (IsSpellAvailable(frame, CandyCane) && CooldownRemaining(frame, CandyCane) <= 6_000));
+            nowMs = TimelineNowMs(frame);
+            hits = CircleHits(frame, in target, circleHits);
         }
 
-        var ctx = new BlueMageGcdContext(
-            frame,
-            forecast,
-            healEnabled,
-            cleanseEnabled,
-            moonFluteEnabled,
-            finalStingEnabled,
-            waxingLeft,
-            shouldUseGobskin,
-            hasTarget,
-            in target,
-            native,
-            fightRemainingMs,
-            nextDowntimeInMs,
-            fightEnding,
-            downtimeImminent,
-            timelineBurstHold,
-            downtimeBurstHold,
-            gcdLeadMs,
-            targetAvailableMs,
-            swiftcastActive,
-            cannotHardcastWithoutSwiftcast,
-            aoe,
-            cleave2,
-            holdBurst,
-            dotBlacklisted,
-            bristleActive,
-            bristlePending,
-            harmonizeActive,
-            harmonizePending,
-            tingleActive,
-            tinglePending,
-            canOpenMoonFlute,
-            needsBreath,
-            needsMortalFlame,
-            needsSongOfTorment,
-            tripleReadySoon,
-            moonFluteSoon,
-            reserveMpForRestore);
-
+        var ctx = new BlueMageGcdContext(this, frame, context, mode, hasTarget, in target, native, hits, nowMs);
         return BlueMageGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -348,97 +256,139 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        var healEnabled = ReadBoolSetting(context, BlueMageSettings.Heal);
         var hasTarget = TryAttackTarget(frame, aimedAt, out var target, out var native);
-        var canRunSurpanakhaChain = hasTarget
-            && !(waxingLeft == 0 && FrameQuery.RecentlyUsedAction(frame, MoonFlute.Key, 3_000));
-
-        var canRunCombatOgcd = false;
-        var fightRemainingMs = 0L;
-        var nextDowntimeInMs = 0L;
-        var fightEnding = false;
-        var downtimeImminent = false;
-        var timelineBurstHold = false;
-        var downtimeBurstHold = false;
-        var holdBurst = false;
-        var dotBlacklisted = false;
-        var moonFluteAvailable = false;
-        var holdForMoonFlute = false;
-        var spendMajorBurst = false;
-        var aoeEnabled = !frame.AoeDisabled;
-
-        if (canRunSurpanakhaChain)
+        var nowMs = 0L;
+        if (hasTarget)
         {
             _timeline.Refresh(timelineSource);
-            var nowMs = TimelineNowMs(frame);
-            fightRemainingMs = _timeline.FightRemainingMs(nowMs);
-            nextDowntimeInMs = _timeline.NextDowntimeInMs(nowMs);
-            var targetAvailableMs = TargetAvailableRemainingMs(timelineSource?.Current, in target, nowMs, nextDowntimeInMs);
-            if (targetAvailableMs > ogcdLeadMs + TargetExitSafetyMs)
+            nowMs = TimelineNowMs(frame);
+        }
+
+        var ctx = new BlueMageOgcdContext(this, frame, context, level, circleHits, hasTarget, in target, native, nowMs);
+        return BlueMageOgcdRules.Evaluate(in ctx, out matchedRuleId);
+    }
+
+    internal HealerPartySnapshot GetPartySnapshot(ICombatFrame frame)
+    {
+        _party.Refresh(frame);
+        return _party;
+    }
+
+    internal long FightRemainingMs(long nowMs) => _timeline.FightRemainingMs(nowMs);
+
+    internal long NextDowntimeInMs(long nowMs) => _timeline.NextDowntimeInMs(nowMs);
+
+    internal bool IsDotBlacklisted(uint dataId) => _timeline.IsDotBlacklisted(dataId);
+
+    internal long GetRaidBuffRemainingMs(ICombatFrame frame, ulong targetObjectId) =>
+        FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
+
+    internal bool ShouldHoldBurst(ICombatFrame frame, in EntitySnapshot target, ICallbackContext? context, long fightRemainingMs)
+    {
+        if (!ReadBoolSetting(context, BlueMageSettings.DungeonSaveBurst))
+            return false;
+
+        var pack = MeasurePack(frame, in target);
+        if (pack.IsDyingPack())
+            return true;
+
+        return frame.Encounter.IsDungeon == true
+            && !pack.IsDungeonTrash
+            && target.IsDummy != true
+            && fightRemainingMs == long.MaxValue
+            && (FrameQuery.HpPercent(target) ?? 100) <= 5;
+    }
+
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
+    {
+        if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
+            return false;
+        var nextIn = _timeline.NextAllowedBurstInMs(nowMs);
+        return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
+    }
+
+    internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs, long nextDowntimeInMs)
+    {
+        var remaining = nextDowntimeInMs;
+        if (timelineSource?.Current?.Targets is not { Count: > 0 } targets)
+            return remaining;
+
+        for (var i = 0; i < targets.Count; i++)
+        {
+            var entry = targets[i];
+            var matched = entry.ObjectId != 0 ? entry.ObjectId == target.ObjectId : entry.DataId == target.DataId;
+            if (!matched)
+                continue;
+
+            if (entry.DespawnMs is { } despawn)
+                remaining = Math.Min(remaining, Math.Max(0L, despawn - nowMs));
+
+            var intervals = entry.Targetable;
+            if (intervals.Count > 0)
             {
-                canRunCombatOgcd = true;
-                fightEnding = fightRemainingMs <= FightEndDumpMs;
-                downtimeImminent = nextDowntimeInMs is > 0 and <= DowntimeDumpMs;
-                timelineBurstHold = IsTimelineBurstHeld(nowMs, fightRemainingMs);
-                downtimeBurstHold = nextDowntimeInMs is > 0 and <= DowntimeHoldBurstMs;
-                var moonFluteEnabled = ReadBoolSetting(context, BlueMageSettings.MoonFlute) && !frame.BurstDisabled;
-                var dungeonSaveBurst = ReadBoolSetting(context, BlueMageSettings.DungeonSaveBurst);
-                var pack = MeasurePack(frame, in target);
-                var saveBurstOnDyingTrash = dungeonSaveBurst && pack.IsDyingPack();
-                var isUntimedDungeonBossFinish = dungeonSaveBurst
-                    && frame.Encounter.IsDungeon == true
-                    && !pack.IsDungeonTrash
-                    && target.IsDummy != true
-                    && fightRemainingMs == long.MaxValue
-                    && (FrameQuery.HpPercent(target) ?? 100) <= 5;
-                holdBurst = saveBurstOnDyingTrash || isUntimedDungeonBossFinish;
+                var windowEnd = 0L;
+                for (var j = 0; j < intervals.Count; j++)
+                {
+                    var interval = intervals[j];
+                    if (nowMs >= interval.StartMs && nowMs < interval.EndMs)
+                    {
+                        windowEnd = interval.EndMs - nowMs;
+                        break;
+                    }
+                }
 
-                dotBlacklisted = _timeline.IsDotBlacklisted(target.DataId);
-                moonFluteAvailable = moonFluteEnabled && IsSpellAvailable(frame, MoonFlute);
-                holdForMoonFlute = moonFluteAvailable
-                    && waxingLeft == 0
-                    && !holdBurst
-                    && !fightEnding
-                    && !downtimeImminent
-                    && !timelineBurstHold
-                    && !downtimeBurstHold
-                    && fightRemainingMs > 18_000
-                    && HasMajorBurstReadySoon(frame, in target, dotBlacklisted, 6_000);
-
-                var raidBuffLeft = FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target.ObjectId, excludePlayerSource: true);
-                spendMajorBurst = waxingLeft > 0
-                    || !moonFluteAvailable
-                    || fightEnding
-                    || (raidBuffLeft > 0 && !holdForMoonFlute);
+                remaining = Math.Min(remaining, windowEnd);
             }
         }
 
-        var ctx = new BlueMageOgcdContext(
-            this,
-            frame,
-            context,
-            level,
-            circleHits,
-            healEnabled,
-            waxingLeft,
-            canRunSurpanakhaChain,
-            canRunCombatOgcd,
-            in target,
-            native,
-            fightRemainingMs,
-            nextDowntimeInMs,
-            fightEnding,
-            downtimeImminent,
-            timelineBurstHold,
-            downtimeBurstHold,
-            holdBurst,
-            dotBlacklisted,
-            moonFluteAvailable,
-            holdForMoonFlute,
-            spendMajorBurst,
-            aoeEnabled);
+        return remaining;
+    }
 
-        return BlueMageOgcdRules.Evaluate(in ctx, out matchedRuleId);
+    private void EnsureForecastMemoFrameConsistency(ICombatFrame frame, ICallbackContext? context)
+    {
+        var header = frame.Header;
+        if (_forecastSampledAtMs == header.SampledAtMs
+            && _forecastSessionId == header.RuntimeSessionId
+            && _forecastSamplerGen == header.SamplerGeneration)
+        {
+            if (!_forecastStatuses.Equals(frame.Statuses)
+                || !_forecastEntities.Equals(frame.Entities)
+                || !_forecastParty.Equals(frame.Party)
+                || !ReferenceEquals(_forecastContext, context)
+                || _forecastAoeDisabled != frame.AoeDisabled
+                || _forecastBurstDisabled != frame.BurstDisabled
+                || _forecastHoldCasts != frame.HoldCasts
+                || _forecastPlayerMoving != frame.Player.IsMoving
+                || _forecastPlayerPos != frame.Player.PositionYalms
+                || _forecastPlayerMp != frame.Player.CurrentMp
+                || _forecastGcdRemainingMs != frame.ExecutionWindow.GcdRemainingMs
+                || _forecastInCombat != frame.Encounter.InCombat
+                || _forecastProactive != frame.IsProactiveAttack)
+            {
+                _gcdForecastMemo.Reset();
+            }
+            else
+            {
+                return;
+            }
+        }
+
+        _forecastSampledAtMs = header.SampledAtMs;
+        _forecastSessionId = header.RuntimeSessionId;
+        _forecastSamplerGen = header.SamplerGeneration;
+        _forecastStatuses = frame.Statuses;
+        _forecastEntities = frame.Entities;
+        _forecastParty = frame.Party;
+        _forecastContext = context;
+        _forecastAoeDisabled = frame.AoeDisabled;
+        _forecastBurstDisabled = frame.BurstDisabled;
+        _forecastHoldCasts = frame.HoldCasts;
+        _forecastPlayerMoving = frame.Player.IsMoving;
+        _forecastPlayerPos = frame.Player.PositionYalms;
+        _forecastPlayerMp = frame.Player.CurrentMp;
+        _forecastGcdRemainingMs = frame.ExecutionWindow.GcdRemainingMs;
+        _forecastInCombat = frame.Encounter.InCombat;
+        _forecastProactive = frame.IsProactiveAttack;
     }
 
     private static ResolverResult PickPull(ICombatFrame frame, ICallbackContext? context)
@@ -454,9 +404,11 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        var healEnabled = ReadBoolSetting(context, BlueMageSettings.Heal);
-        var cleanseEnabled = ReadBoolSetting(context, BlueMageSettings.Cleanse);
-        return PickPrecombatGcd(frame, healEnabled, cleanseEnabled, out _);
+        return PickPrecombatGcd(
+            frame,
+            ReadBoolSetting(context, BlueMageSettings.Heal),
+            ReadBoolSetting(context, BlueMageSettings.Cleanse),
+            out _);
     }
 
     private static ResolverResult PickPrecombatGcd(ICombatFrame frame, bool healEnabled, bool cleanseEnabled, out string? matchedRuleId)
@@ -466,7 +418,9 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
             || frame.Player.IsDead == true
             || frame.Encounter.IsBetweenAreas == true
             || frame.Encounter.DutyState == DutyState.Complete)
+        {
             return ResolverResult.NoDecision;
+        }
 
         if (cleanseEnabled && BlueMageHealing.SelectCleanse(frame) is { } cleanse)
         {
@@ -504,28 +458,6 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         }
 
         return ResolverResult.NoDecision;
-    }
-
-    private static bool CanCastGcdAction(
-        ICombatFrame frame,
-        in ActionCatalogEntry action,
-        bool forecast,
-        bool swiftcastActive,
-        long gcdLeadMs,
-        long waxingLeft,
-        long targetAvailableMs)
-    {
-        if (!Ready(frame, in action, null, forecast) || !CanCastWithMovement(frame, in action))
-            return false;
-        if (forecast)
-            return true;
-
-        var castMs = swiftcastActive ? 0L : Math.Max(0L, FrameQuery.Action(frame, action.Key)?.CastTimeMs ?? 0L);
-        var commitMs = gcdLeadMs + castMs;
-        if (waxingLeft > 0 && waxingLeft <= commitMs + WaxingExitSafetyMs)
-            return false;
-
-        return targetAvailableMs > commitMs + TargetExitSafetyMs;
     }
 
     internal static bool HasMajorBurstReady(ICombatFrame frame, in EntitySnapshot target, bool dotBlacklisted)
@@ -594,14 +526,6 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
             : 0;
     }
 
-    private bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
-    {
-        if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
-            return false;
-        var nextIn = _timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
-    }
-
     internal static bool ReadBoolSetting(ICallbackContext? context, string key, bool fallback = true) =>
         SettingQuery.ReadBoolOrDefault(context, key, fallback);
 
@@ -636,10 +560,17 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         return FrameMemo.GetDungeonPack(ref _packMemo, frame, in target);
     }
 
-    internal static bool CanCastWithMovement(ICombatFrame frame, in ActionCatalogEntry action)
+    internal static bool CanCastWithMovement(ICombatFrame frame, in ActionCatalogEntry action, GcdEvalMode evalMode = GcdEvalMode.Execute)
     {
-        if (!FrameQuery.CannotHardcast(frame) || HasStatus(frame, SwiftcastStatus))
+        if (evalMode == GcdEvalMode.ForecastUnconstrained)
             return true;
+
+        var allowHardcast = evalMode == GcdEvalMode.ForecastLosslessInstant
+            ? HasStatus(frame, SwiftcastStatus)
+            : !FrameQuery.CannotHardcast(frame) || HasStatus(frame, SwiftcastStatus);
+        if (allowHardcast)
+            return true;
+
         return (FrameQuery.Action(frame, action.Key)?.CastTimeMs ?? 0) <= 0;
     }
 
@@ -670,49 +601,12 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         return FrameQuery.HitboxDistanceYalms(frame.Player, target) is { } d && d <= effectiveRange;
     }
 
-    private static long QueueLeadMs(ICombatFrame frame, ActionKind kind)
+    internal static long QueueLeadMs(ICombatFrame frame, ActionKind kind)
     {
         var animLead = Math.Max(0L, frame.ExecutionWindow.AnimationLockRemainingMs ?? 0L);
         var castLead = frame.Player.IsCasting == true ? Math.Max(0L, frame.Player.CastRemainingMs ?? 0L) : 0L;
         var gcdLead = kind == ActionKind.Gcd ? Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L) : 0L;
         return Math.Max(gcdLead, Math.Max(animLead, castLead));
-    }
-
-    private static long TargetAvailableRemainingMs(TimelineSchedule? schedule, in EntitySnapshot target, long nowMs, long nextDowntimeInMs)
-    {
-        var remaining = nextDowntimeInMs;
-        if (schedule?.Targets is not { Count: > 0 } targets)
-            return remaining;
-
-        for (var i = 0; i < targets.Count; i++)
-        {
-            var entry = targets[i];
-            var matched = entry.ObjectId != 0 ? entry.ObjectId == target.ObjectId : entry.DataId == target.DataId;
-            if (!matched)
-                continue;
-
-            if (entry.DespawnMs is { } despawn)
-                remaining = Math.Min(remaining, Math.Max(0L, despawn - nowMs));
-
-            var intervals = entry.Targetable;
-            if (intervals.Count > 0)
-            {
-                var windowEnd = 0L;
-                for (var j = 0; j < intervals.Count; j++)
-                {
-                    var interval = intervals[j];
-                    if (nowMs >= interval.StartMs && nowMs < interval.EndMs)
-                    {
-                        windowEnd = interval.EndMs - nowMs;
-                        break;
-                    }
-                }
-
-                remaining = Math.Min(remaining, windowEnd);
-            }
-        }
-
-        return remaining;
     }
 
     internal static bool IsTargetInSelfAoe(ICombatFrame frame, in EntitySnapshot target, float radius)

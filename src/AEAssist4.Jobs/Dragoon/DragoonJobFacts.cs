@@ -6,7 +6,7 @@ public static class DragoonJobFacts
     /// <summary>
     /// 这份龙骑士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "0a5e477dc24efe4fadd22fb7ff6ce1df99dae3b1d3142db99023fdf9dce41366";
+    public const string FactsHash = "6e0f660de4a33233a003d9ce780fdc22587135b6670c4239cb0ce06fdcdb75be";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -99,6 +99,7 @@ public static class DragoonJobFacts
     public const uint LegSweepId = 7863;
 
     public const uint LifeSurgeStatus = 116;
+    public const uint BloodbathStatus = 84;
     public const uint ChaosThrustStatus = 118;
     public const uint BattleLitanyStatus = 786;
     public const uint FeintStatus = 1195;
@@ -110,6 +111,7 @@ public static class DragoonJobFacts
     public const uint EnhancedPiercingTalonStatus = 1870;
     public const uint ChaoticSpringStatus = 2719;
     public const uint PowerSurgeStatus = 2720;
+    public const uint LifeOfTheDragonStatus = 3177;
     public const uint NastrondReadyStatus = 3844;
     public const uint DragonsFlightStatus = 3845;
     public const uint StarcrossReadyStatus = 3846;
@@ -148,6 +150,7 @@ public static class DragoonJobFacts
     public const long FeintDurationMs = 10_000;
     public const long EnhancedFeintDurationMs = 15_000;
     public const long ArmsLengthDurationMs = 6_000;
+    public const long BloodbathDurationMs = 20_000;
 
     public const int LifeSurgeRecastMs = 40_000;
     public const int LanceChargeRecastMs = 60_000;

@@ -7,7 +7,7 @@ public static class WhiteMageJobFacts
     /// 这份白魔法师事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// Fidelity 的 <c>EveryJobDefinitionExposesAFactsHashMatchingItsOwnFacts</c> 负责离线对账。
     /// </summary>
-    public const string FactsHash = "1c7a33eed42d71a14ae7c56406cf2397bd9c16b30856a79107c138eb6809a304";
+    public const string FactsHash = "8194cbed3fda74702a58789a91b036b6a225dc93640ebb50e4411cef9a3f8456";
 
     public const byte LilyLevel = 52;
     public const byte BloodLilyLevel = 74;
@@ -23,6 +23,7 @@ public static class WhiteMageJobFacts
     public const uint MedicaIIStatus = 150;
     public const uint MedicaIIIStatus = 3880;
     public const uint ThinAirStatus = 1217;
+    public const uint SurecastStatus = 160;
     public const uint SwiftcastStatus = 167;
     public const uint RaisePendingStatus = 148;
     public const uint BenisonStatus = 1218;
@@ -50,6 +51,7 @@ public static class WhiteMageJobFacts
         JobFactsHasher.ComputeHash(
             typeof(WhiteMageJobFacts),
             catalog: WhiteMageActions.Catalog,
+            damageModifiers: WhiteMageJobWorld.Damage,
             spellTiming: WhiteMageJobWorld.SpellTiming,
             actionsForLevel: WhiteMageActionTable.ForLevel);
 }

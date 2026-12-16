@@ -17,7 +17,7 @@
   - `Gcd` 与 `Ogcd` 入口首位接入 `ChannelGuard.HoldIfChanneling(frame, ChannelGuard.SamuraiMeditateStatus)`（状态 `1231`），引导「默想」期间返回 `ResolverResult.StopLane` 阻止常规队列打断。
   - `意气冲天`（120s，+50 剑气）在剑气 `<= 50` 且可对齐 `PartyBurstWindow` 团辅窗或常态冷却时开启，触发 `奥义斩浪` → `回返斩浪` 与 `残心`（Lv96，50 剑气）；`震天` / `九天` 在持有 `残心预备` 时预留 50 剑气、临近 `闪影` / `红莲` 时预留 25 剑气（若残心余量 `<= 6s` 且剑气不足兼顾则优先放行残心），并在剑气 `>= 85` 或即将开启 `意气冲天` 前自动倾泻防溢出。
   - `必杀剑·晓天` 仅在非移动（受 `hold-gyoten-moving` 默认开启保护）、宿主 `frame.WorldHints` 允许突进（`IsDashSafe != false` 且 `ImminentSpecialMode != WorldSpecialMode.NoMovement`）且满足双插或安全插槽余裕时，用于团辅终窗 / 停手 / 终战前倾泻 `10–24` 剑气，或单目标离开近战位时突进追击；四人本残血小怪（`DungeonSaveBurst` 开启）自动跳过低收益 `彼岸花`（单怪 `<= 40%` / 怪群均值 `<= 45%`）与 `意气冲天` / `闪影` / `红莲` / `明镜止水`（含低等级单层明镜，双充能保持留 1 层给 Boss），Boss 与训练假人自动放行。
-  - `照破`（15s 复唱，Lv94 `WayOfTheSamuraiIIILevel` 威力由 560 升至 640）在 3 层剑压时及时打出避免居合术/奥义斩浪溢出；`闪影`（单体）/ `红莲`（直线内可命中第二目标或 < Lv72）共享复唱在 Lv94（`EnhancedHissatsuLevel`）由 120 秒缩短至 60 秒；两者与 `明镜止水`（2 层充能）均对齐团辅与时间轴允许爆发窗；终战前或停手前（`<= 1.4s`）若无法完成居合读条则使用 `叶隐` 折算余闪为剑气；爆发药按 `PartyBurstWindow.Phase` 对齐偶数分钟爆发，并要求双插窗口（`RemainingWeaveCapacity >= 2`）防读条后摇卡 GCD。
+  - `照破`（15s 复唱，Lv94 `WayOfTheSamuraiIIILevel` 威力由 560 升至 640）在 3 层剑压时及时打出避免居合术/奥义斩浪溢出；`闪影`（单体）/ `红莲`（直线内可命中第二目标或 < Lv72）共享复唱在 Lv94（`EnhancedHissatsuLevel`）由 120 秒缩短至 60 秒；两者与 `明镜止水`（2 层充能）均对齐团辅与时间轴允许爆发窗；终战前或停手前（`<= 1.4s`）若无法完成居合读条则使用 `叶隐` 折算余闪为剑气；爆发药按 `PartyBurstWindow.Phase` 对齐偶数分钟爆发，并经 `BurstPotionGuard` 校验 800ms 织入窗、2s 防重交、`Medicated (49)` 状态与 >15s 战斗/停手余量。
 
 ## 防御、控制面与设置
 

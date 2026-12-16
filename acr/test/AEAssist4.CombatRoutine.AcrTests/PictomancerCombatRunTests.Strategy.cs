@@ -1,5 +1,6 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Jobs;
 using AEAssist4.Jobs.Pictomancer;
 using AEAssist4.Simulation;
 using Microsoft.Extensions.DependencyInjection;
@@ -346,9 +347,26 @@ public sealed partial class PictomancerCombatRunTests
             Assert.False(loaded.Ui.ContractSettings["countdown-pull"].Bool);
             Assert.True(loaded.Ui.ContractSettings["auto-paint"].Bool);
             Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
+            Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
             rotation.SettingsValues = loaded.Ui.ContractSettings;
             var dungeonDecision = rotation.Resolve(dyingOgcdFrame, ogcdKey, epoch);
             AssertNotAction(dungeonDecision, "starry-muse");
         });
+    }
+
+    [Fact]
+    public void PotionToggleUsesIntelligencePotionDuringStarryBurstAndDefaultsOff()
+    {
+        var defaultAttempts = Run(100, enemyCount: 1, duration: 25_000, countdownMs: 12_000);
+        Assert.DoesNotContain(defaultAttempts, a => a.ActionKind == ActionKind.Potion);
+
+        var potionUsedInWorld = false;
+        var potionAttempts = Run(100, enemyCount: 1, duration: 32_000, countdownMs: 12_000,
+            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))),
+            inspect: world => potionUsedInWorld = world.UseLog.Any(u => u.ActionId == SimulatedPotions.Intelligence.ActionId));
+
+        Assert.Contains(potionAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);
+        Assert.Contains(potionAttempts, a => a.ActualId == 34675);
+        Assert.True(potionUsedInWorld);
     }
 }

@@ -1,261 +1,498 @@
+using System.Globalization;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.Machinist;
+using static AEAssist.ACR.MachinistAI.MachinistPolicy;
 
 namespace AEAssist.ACR.MachinistAI;
 
 /// <summary>机工士当前目标与原生目标准入只读快照。</summary>
 internal readonly record struct MachinistAttackContext(EntitySnapshot Target, byte Level, ulong? NativeTarget);
 
-/// <summary>机工士单帧零分配策略上下文：聚合时间轴前瞻、团辅窗口与剩余可战斗时长。</summary>
+/// <summary>人偶召唤分派与电能防溢出判定快照。</summary>
+internal readonly record struct MachinistQueenDispatch(bool PreventBatteryOvercap, bool SummonNow);
+
+/// <summary>团队辅窗与时间轴爆发窗聚合状态。</summary>
+internal readonly record struct MachinistSupportWindow(bool HasPartyCoordination, bool InSupportWindow, long TimeToNextSupportMs);
+
+/// <summary>
+/// 机工士单帧零分配策略上下文（<c>readonly ref struct</c>）：仅承载轻量帧核、目标与量谱，
+/// 扇形覆盖、4 人本小怪健康度、团辅与时间轴前瞻均按需通过 <c>readonly</c> 属性延迟求值。
+/// </summary>
 internal readonly ref struct MachinistContext
 {
     public const long PartySupportStartMs = 5_000;
     public const long PartySupportDurationMs = 20_000;
     public const long PartySupportEndMs = PartySupportStartMs + PartySupportDurationMs;
 
-    public MachinistContext(
+    private MachinistContext(
         ICombatFrame frame,
+        ICallbackContext? callbackContext,
+        MachinistPolicy policy,
+        MachinistTracker tracker,
         AcrTimelineView timeline,
-        long timelineNowMs,
-        ulong targetObjectId,
-        uint targetDataId,
-        long forecastLeadMs = 0,
-        long? cachedRaidRemainingMs = null)
+        GcdEvalMode evalMode,
+        long? forecastMs,
+        long strategyLeadMs,
+        bool isPreview,
+        byte level,
+        bool hasAttack,
+        MachinistAttackContext attack,
+        bool hasGauge,
+        MachinistGauge gauge)
     {
-        var leadMs = Math.Max(0L, forecastLeadMs);
-        var effectiveNowMs = timelineNowMs + leadMs;
-        TimelineNowMs = timelineNowMs;
-        HasTimelineFacts = timeline.HasFacts;
-        HasTimelineBurstWindows = timeline.HasBurstWindows;
-        TimelineBurstAllowed = timeline.IsBurstAllowed(effectiveNowMs);
-        IsDotBlacklisted = timeline.IsDotBlacklisted(targetDataId);
-        FightRemainingMs = timeline.FightRemainingMs(effectiveNowMs);
-        NextDowntimeInMs = timeline.NextDowntimeInMs(effectiveNowMs);
-        var targetDespawnRemainingMs = timeline.TargetDespawnMs(targetDataId) is { } despawnMs
-            ? Math.Max(0L, despawnMs - effectiveNowMs)
-            : long.MaxValue;
-        EffectiveRemainingMs = Math.Min(FightRemainingMs, Math.Min(NextDowntimeInMs, targetDespawnRemainingMs));
+        Frame = frame;
+        CallbackContext = callbackContext;
+        Policy = policy;
+        Tracker = tracker;
+        Timeline = timeline;
+        EvalMode = evalMode;
+        ForecastMs = forecastMs;
+        StrategyLeadMs = strategyLeadMs;
+        IsPreview = isPreview;
+        Level = level;
+        HasAttack = hasAttack;
+        Attack = attack;
+        HasGauge = hasGauge;
+        Gauge = gauge;
+    }
 
-        HasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-        HasPartyCoordination = HasPartyBuffer || HasTimelineBurstWindows;
-        var rawRaidBuffRemainingMs = cachedRaidRemainingMs
-            ?? RaidBuffQuery.ActiveRemainingMs(frame, targetObjectId, excludePlayerSource: true);
-        RaidBuffRemainingMs = Math.Max(0, rawRaidBuffRemainingMs - leadMs);
+    public ICombatFrame Frame { get; }
+    public ICallbackContext? CallbackContext { get; }
+    public MachinistPolicy Policy { get; }
+    public MachinistTracker Tracker { get; }
+    public AcrTimelineView Timeline { get; }
+    public GcdEvalMode EvalMode { get; }
+    public long? ForecastMs { get; }
+    public long StrategyLeadMs { get; }
+    public bool IsPreview { get; }
+    public byte Level { get; }
+    public bool HasAttack { get; }
+    public MachinistAttackContext Attack { get; }
+    public bool HasGauge { get; }
+    public MachinistGauge Gauge { get; }
 
-        var hasCombatClock = frame.Encounter.InCombat == true && frame.Encounter.CombatElapsedMs is >= 0;
-        var cycleInSupport = false;
-        var cycleTimeToNextSupport = long.MaxValue;
-        if (HasPartyBuffer && hasCombatClock)
+    public bool Forecast => EvalMode != GcdEvalMode.Execute;
+    public bool HasLevel => Level > 0;
+    public bool CanSubmitGcdWindow => Frame.ExecutionWindow.PrePullOpenMs is not > 0 && Frame.ExecutionWindow.CanSubmitGcd;
+    public bool CanEvaluateAttackGcd => HasLevel && HasAttack && (Forecast || CanSubmitGcdWindow);
+    public bool CanEvaluateCombatOgcd => Frame.ExecutionWindow.PrePullOpenMs is not > 0 && HasLevel && HasAttack;
+    public bool IsOverheated => HasGauge && Gauge.IsOverheated;
+    public bool Burst => !Frame.BurstDisabled;
+    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, MachinistSettings.DungeonSaveBurst, true);
+    public bool WildfireBossOnly => SettingQuery.ReadBoolOrDefault(CallbackContext, MachinistSettings.WildfireBossOnly, false);
+
+    public long NormalGcdMs => Math.Max(MachinistJobFacts.BaseGcdMs, Frame.ExecutionWindow.GcdDurationMs ?? 0);
+    public long NextGcdMs => Math.Max(0L, ForecastMs ?? Frame.ExecutionWindow.GcdRemainingMs ?? 0);
+    public long OgcdNextGcdMs => Frame.ExecutionWindow.GcdRemainingMs ?? MachinistJobFacts.BaseGcdMs;
+
+    public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
+    public long EffectiveNowMs => TimelineNowMs + Math.Max(0L, StrategyLeadMs);
+    public bool TimelineBurstAllowed => Timeline.IsBurstAllowed(EffectiveNowMs);
+    public bool IsDotBlacklisted => HasAttack && Timeline.IsDotBlacklisted(Attack.Target.DataId);
+    public long FightRemainingMs => Timeline.FightRemainingMs(EffectiveNowMs);
+    public long NextDowntimeInMs => Timeline.NextDowntimeInMs(EffectiveNowMs);
+
+    public long EffectiveRemainingMs
+    {
+        get
         {
-            var phase = effectiveNowMs % RaidBuffQuery.CycleMs;
-            if (phase >= PartySupportStartMs && phase < PartySupportEndMs)
+            var effectiveNowMs = EffectiveNowMs;
+            var fightRemainingMs = Timeline.FightRemainingMs(effectiveNowMs);
+            var nextDowntimeInMs = Timeline.NextDowntimeInMs(effectiveNowMs);
+            var targetDespawnRemainingMs = HasAttack && Timeline.TargetDespawnMs(Attack.Target.DataId) is { } despawnMs
+                ? Math.Max(0L, despawnMs - effectiveNowMs)
+                : long.MaxValue;
+            return Math.Min(fightRemainingMs, Math.Min(nextDowntimeInMs, targetDespawnRemainingMs));
+        }
+    }
+
+    public MachinistSupportWindow SupportWindow
+    {
+        get
+        {
+            var effectiveNowMs = EffectiveNowMs;
+            var leadMs = Math.Max(0L, StrategyLeadMs);
+            var hasPartyBuffer = Policy.HasPartyBuffer(Frame, IsPreview);
+            var hasTimelineBurstWindows = Timeline.HasBurstWindows;
+            var hasPartyCoordination = hasPartyBuffer || hasTimelineBurstWindows;
+            var rawRaidBuffRemainingMs = HasAttack
+                ? Policy.GetRaidBuffRemainingMs(Frame, Attack.Target.ObjectId, IsPreview)
+                : 0L;
+            var raidBuffRemainingMs = Math.Max(0L, rawRaidBuffRemainingMs - leadMs);
+
+            var hasCombatClock = Frame.Encounter.InCombat == true && Frame.Encounter.CombatElapsedMs is >= 0;
+            var cycleInSupport = false;
+            var cycleTimeToNextSupport = long.MaxValue;
+            if (hasPartyBuffer && hasCombatClock)
             {
-                cycleInSupport = true;
-                cycleTimeToNextSupport = 0;
+                var phase = effectiveNowMs % RaidBuffQuery.CycleMs;
+                if (phase >= PartySupportStartMs && phase < PartySupportEndMs)
+                {
+                    cycleInSupport = true;
+                    cycleTimeToNextSupport = 0;
+                }
+                else
+                {
+                    cycleTimeToNextSupport = phase < PartySupportStartMs
+                        ? PartySupportStartMs - phase
+                        : RaidBuffQuery.CycleMs + PartySupportStartMs - phase;
+                }
             }
-            else
+
+            var timelineInBurst = hasTimelineBurstWindows && Timeline.CurrentAllowedBurstEndMs(effectiveNowMs) is not null;
+            var timelineTimeToNextBurst = hasTimelineBurstWindows
+                ? (timelineInBurst ? 0L : Timeline.NextAllowedBurstInMs(effectiveNowMs))
+                : long.MaxValue;
+
+            var inSupportWindow = raidBuffRemainingMs > 0 || cycleInSupport || (!hasPartyBuffer && timelineInBurst);
+            var timeToNextSupportMs = raidBuffRemainingMs > 0
+                ? 0L
+                : hasPartyBuffer && hasCombatClock
+                    ? cycleTimeToNextSupport
+                    : timelineTimeToNextBurst;
+            return new(hasPartyCoordination, inSupportWindow, timeToNextSupportMs);
+        }
+    }
+
+    public bool HasPartyCoordination => SupportWindow.HasPartyCoordination;
+    public bool InSupportWindow => SupportWindow.InSupportWindow;
+    public long TimeToNextSupportMs => SupportWindow.TimeToNextSupportMs;
+
+    public DungeonPackMetrics Pack
+    {
+        get
+        {
+            if (!HasAttack)
+                return new(false, 0, 100f, 100f);
+
+            var target = Attack.Target;
+            return Policy.MeasurePack(Frame, in target, IsPreview);
+        }
+    }
+
+    public MachinistConeCoverage Coverage
+    {
+        get
+        {
+            if (!HasAttack || Frame.AoeDisabled)
+                return default;
+
+            var attack = Attack;
+            return Policy.MeasureCurrentCone(Frame, in attack, IsPreview);
+        }
+    }
+
+    public long ReassembleRemainingMs =>
+        FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.Reassembled) ?? 0;
+
+    public bool Reassembled => ReassembleRemainingMs > (ForecastMs ?? 0);
+
+    public long FullMetalRemainingMs =>
+        FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.FullMetalMachinist) ?? 0;
+
+    public bool FullMetal =>
+        HasAttack
+        && FullMetalRemainingMs > (ForecastMs ?? 0)
+        && ReadyForGcd(Frame, MachinistActions.FullMetal, Attack.NativeTarget, ForecastMs);
+
+    public bool EndDumpFullMetal => EffectiveRemainingMs <= DowntimeFullMetalDumpMs;
+
+    public bool HoldFullMetalForSupport
+    {
+        get
+        {
+            if (EndDumpFullMetal)
+                return false;
+
+            var support = SupportWindow;
+            return support.HasPartyCoordination
+                && !support.InSupportWindow
+                && support.TimeToNextSupportMs is > 0 and <= SupportLeadDeferMs
+                && FullMetalRemainingMs > support.TimeToNextSupportMs + NormalGcdMs;
+        }
+    }
+
+    public long ComboDeadlineMs =>
+        NextGcdMs + NormalGcdMs + (Frame.ExecutionWindow.EstimatedLatencyMs ?? 0) + (Frame.ExecutionWindow.SafetyMarginMs ?? 0);
+
+    public ActionCatalogEntry? Filler => HasAttack ? ResolveFiller(Frame, NextGcdMs, Attack.NativeTarget) : null;
+
+    public bool FillerReady => Filler is { } entry && ReadyForGcd(Frame, entry, Attack.NativeTarget, ForecastMs);
+
+    public bool IsDungeonTrash => Pack.IsDungeonTrash && SaveBurst;
+
+    public bool SaveDyingTrash => IsDungeonTrash && Pack.IsDyingPack();
+
+    public long FreeHeatRemainingMs =>
+        FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.Hypercharged) ?? 0;
+
+    public bool FreeHeat => FreeHeatRemainingMs > 0;
+
+    public bool OgcdFullMetal => !Frame.AoeDisabled && HasSelfStatus(Frame, MachinistJobFacts.FullMetalMachinist);
+
+    public bool CanHeat =>
+        HasGauge
+        && Gauge is { IsOverheated: false } heat
+        && (FreeHeat || heat.Heat >= MachinistJobFacts.HeatCost)
+        && Ready(Frame, MachinistActions.Hypercharge);
+
+    public bool WildfireUp =>
+        HasAttack
+        && (Tracker.IsWildfireActiveOn(Attack.Target.ObjectId, Frame.Header.SampledAtMs)
+            || FrameQuery.OwnedStatusRemaining(Frame, Attack.Target.ObjectId, MachinistJobFacts.WildfireStatus) > 0);
+
+    public bool AllowWildfire =>
+        HasAttack
+        && Burst
+        && !SaveDyingTrash
+        && TimelineBurstAllowed
+        && EffectiveRemainingMs >= DowntimeWildfireMinMs
+        && (Attack.Target.IsBoss == true || !WildfireBossOnly);
+
+    public ActionStateSnapshot? WildfireState => FrameQuery.Action(Frame, MachinistActions.Wildfire.Key);
+
+    public bool WildfireReady => AllowWildfire && Ready(WildfireState, MachinistActions.Wildfire, Attack.NativeTarget);
+
+    public bool WildfireSoon
+    {
+        get
+        {
+            var effectiveRemainingMs = EffectiveRemainingMs;
+            if (!AllowWildfire || effectiveRemainingMs is >= DowntimeHeatMinMs and <= DowntimeAbilityDumpMs)
+                return false;
+
+            return WildfireState is
+                {
+                    Availability: Availability.Available,
+                    IsUnlocked: true,
+                    ResolvedId: MachinistJobFacts.Wildfire,
+                    CooldownRemainingMs: > 0 and <= WildfireHeatReserveMs and var cd
+                } wf
+                && cd + DowntimeWildfireMinMs <= effectiveRemainingMs
+                && AcceptsTarget(wf, Attack.NativeTarget);
+        }
+    }
+
+    public bool ReserveHeat
+    {
+        get
+        {
+            if (!WildfireSoon)
+                return false;
+
+            var wildfireCooldownMs = WildfireState?.CooldownRemainingMs ?? 0;
+            if (FreeHeat)
             {
-                cycleTimeToNextSupport = phase < PartySupportStartMs
-                    ? PartySupportStartMs - phase
-                    : RaidBuffQuery.CycleMs + PartySupportStartMs - phase;
+                return FreeHeatRemainingMs > wildfireCooldownMs + NormalGcdMs
+                    && (wildfireCooldownMs < MachinistJobFacts.HyperchargeRecastMs
+                        || (HasGauge && Gauge.Heat < MachinistJobFacts.HeatCost));
+            }
+
+            return wildfireCooldownMs < MachinistJobFacts.HyperchargeRecastMs
+                || (HasGauge && Gauge.Heat < 2 * MachinistJobFacts.HeatCost);
+        }
+    }
+
+    public bool PoolForWildfire =>
+        WildfireSoon && !IsOverheated && !WildfireUp && !FreeHeat && !OgcdFullMetal
+        && EffectiveRemainingMs > DowntimeAbilityDumpMs;
+
+    public bool CanStartHeat => CanHeat && !OgcdFullMetal && !Reassembled && !SaveDyingTrash;
+
+    public bool PairWithWildfire =>
+        CanStartHeat && WildfireReady && !WildfireUp
+        && (Frame.ExecutionWindow.RemainingWeaveCapacity >= 2 || Frame.ExecutionWindow.SecondHalfOpen);
+
+    public bool StandaloneHeat => CanStartHeat && !WildfireReady && !ReserveHeat;
+
+    public long HeatDeadlineMs =>
+        OgcdNextGcdMs + HeatSequenceMs
+        + (Frame.ExecutionWindow.EstimatedLatencyMs ?? 0)
+        + (Frame.ExecutionWindow.SafetyMarginMs ?? 0);
+
+    public bool ComboDuringHeat => !Coverage.IsPack && ComboExpiresBy(Frame, HeatDeadlineMs);
+
+    public bool CanSummon =>
+        HasGauge
+        && Gauge is { IsRobotActive: false }
+        && Gauge.Battery >= MachinistJobFacts.RobotMinimumBattery
+        && Ready(Frame, MachinistActions.Robot);
+
+    public MachinistQueenDispatch QueenDispatch
+    {
+        get
+        {
+            if (!CanSummon || SaveDyingTrash)
+                return default;
+
+            var summonBattery = SettingQuery.ReadOptionOrDefault(
+                CallbackContext,
+                MachinistSettings.RobotBattery,
+                MachinistSettings.AutomaticRobotBattery);
+            var threshold = 0;
+            var useAutomatic = summonBattery == MachinistSettings.AutomaticRobotBattery
+                || !int.TryParse(summonBattery, CultureInfo.InvariantCulture, out threshold);
+            if (!useAutomatic)
+                return new(false, Gauge.Battery >= threshold);
+
+            var support = SupportWindow;
+            var wildfireReady = WildfireReady;
+            var wildfireUp = WildfireUp;
+            var burst = Burst;
+            // 自动模式（含非法配置安全回退）：有团辅／时间轴爆发窗时对齐团辅窗召唤，仅在即将满溢或停手／终战前提前释放；固定档位只看设定电能。
+            var burstWindowReady = support.HasPartyCoordination
+                ? (support.InSupportWindow || wildfireUp) && (FreeHeat || OgcdFullMetal || wildfireReady || wildfireUp)
+                : burst && (FreeHeat || OgcdFullMetal || wildfireReady || wildfireUp);
+            var holdCapForImminentSupport = support.HasPartyCoordination
+                && !support.InSupportWindow
+                && support.TimeToNextSupportMs is > 0 and <= 5_000;
+            var summonNow = EffectiveRemainingMs <= DowntimeQueenDumpMs
+                || (!holdCapForImminentSupport && (Gauge.Battery == MachinistJobFacts.GaugeMax || (burst && burstWindowReady)));
+            return new(true, summonNow);
+        }
+    }
+
+    public ActionCatalogEntry? NextGcd
+    {
+        get
+        {
+            if (!HasAttack)
+                return null;
+
+            var attack = Attack;
+            var result = Policy.ForecastGcd(
+                Frame,
+                in attack,
+                CallbackContext,
+                GcdEvalMode.ForecastConstrained,
+                OgcdNextGcdMs,
+                StrategyLeadMs,
+                IsPreview,
+                out _);
+            return result.Outcome == ResolverOutcome.Execute
+                && MachinistActions.Catalog.TryGetEntry(result.Intent.ActionKey, out var entry)
+                ? entry
+                : null;
+        }
+    }
+
+    public bool WillStandaloneHeat =>
+        StandaloneHeat
+        && !IsTool(NextGcd)
+        && !ComboDuringHeat
+        && PickOverheatGcd(in this, OgcdNextGcdMs) == MachinistActions.HeatShot;
+
+    public ActionStateSnapshot? FirstCharge => FrameQuery.Action(Frame, MachinistActions.Gauss.Key);
+    public ActionStateSnapshot? SecondCharge => FrameQuery.Action(Frame, MachinistActions.Ricochet.Key);
+
+    public bool RawFirstReady => HasAttack && Ready(FirstCharge, MachinistActions.Gauss, Attack.NativeTarget, Frame.AoeDisabled);
+    public bool RawSecondReady => HasAttack && Ready(SecondCharge, MachinistActions.Ricochet, Attack.NativeTarget, Frame.AoeDisabled);
+
+    public bool FirstReady => RawFirstReady && CanSpendChargeShot(FirstCharge, in this, WillStandaloneHeat);
+    public bool SecondReady => RawSecondReady && CanSpendChargeShot(SecondCharge, in this, WillStandaloneHeat);
+
+    public bool NeedsChargeDrain =>
+        WillStandaloneHeat
+        && ((RawFirstReady && ShouldDrainBeforeOverheat(FirstCharge))
+            || (RawSecondReady && ShouldDrainBeforeOverheat(SecondCharge)));
+
+    public bool CanReassemble
+    {
+        get
+        {
+            if (!Burst || IsOverheated || Reassembled)
+                return false;
+
+            var reassemble = FrameQuery.Action(Frame, MachinistActions.Reassemble.Key);
+            if (!Ready(reassemble, MachinistActions.Reassemble)
+                || !Tracker.IsReassembleAfterCountdownAllowed(Frame.Header.SampledAtMs))
+            {
+                return false;
+            }
+
+            var wildfireCooldownMs = WildfireState?.CooldownRemainingMs ?? 0;
+            var holdReassemble = PoolForWildfire
+                && reassemble is { CurrentCharges: 1, MaximumCharges: > 1, NextChargeRemainingMs: { } nextReassembleMs }
+                && nextReassembleMs > wildfireCooldownMs;
+            if (holdReassemble)
+                return false;
+
+            var holdReassembleForDungeon = IsDungeonTrash
+                && (reassemble is { MaximumCharges: >= 2 } reassembleState
+                    ? !(reassembleState.CurrentCharges >= 2
+                        || (reassembleState.CurrentCharges == 1
+                            && (reassembleState.NextChargeRemainingMs ?? long.MaxValue) <= ReassembleDungeonNearCapMs))
+                    : SaveDyingTrash);
+            return !holdReassembleForDungeon;
+        }
+    }
+
+    /// <summary>构建机工士 GCD 单帧求值上下文。</summary>
+    public static MachinistContext ForGcd(
+        ICombatFrame frame,
+        ICallbackContext? callbackContext,
+        MachinistPolicy policy,
+        MachinistTracker tracker,
+        AcrTimelineView timeline,
+        GcdEvalMode evalMode,
+        long? forecastMs,
+        long strategyLeadMs,
+        bool isPreview,
+        MachinistAttackContext? preResolvedAttack = null,
+        EntitySnapshot? aimedAt = null)
+    {
+        var hasLevel = TryReadLevel(frame, out var level);
+        MachinistAttackContext attack = default;
+        var hasAttack = false;
+        if (hasLevel)
+        {
+            if (preResolvedAttack is { } pre)
+            {
+                attack = pre;
+                hasAttack = true;
+            }
+            else if (aimedAt is { } explicitTarget)
+            {
+                var nativeTarget = explicitTarget.IsHostile == true ? null : (ulong?)explicitTarget.ObjectId;
+                attack = new MachinistAttackContext(explicitTarget, level, nativeTarget);
+                hasAttack = true;
+            }
+            else if (TargetQuery.TryAttackTarget(frame, out var target, out var nativeTarget, MachinistJobFacts.WeaponRangeYalms))
+            {
+                attack = new MachinistAttackContext(target, level, nativeTarget);
+                hasAttack = true;
             }
         }
 
-        var timelineInBurst = HasTimelineBurstWindows && timeline.CurrentAllowedBurstEndMs(effectiveNowMs) is not null;
-        var timelineTimeToNextBurst = HasTimelineBurstWindows
-            ? (timelineInBurst ? 0L : timeline.NextAllowedBurstInMs(effectiveNowMs))
-            : long.MaxValue;
-
-        InSupportWindow = RaidBuffRemainingMs > 0 || cycleInSupport || (!HasPartyBuffer && timelineInBurst);
-        TimeToNextSupportMs = RaidBuffRemainingMs > 0
-            ? 0L
-            : HasPartyBuffer && hasCombatClock
-                ? cycleTimeToNextSupport
-                : timelineTimeToNextBurst;
+        var gauge = frame.JobGauge?.Machinist ?? default;
+        var hasGauge = frame.JobGauge?.Machinist is not null;
+        return new MachinistContext(
+            frame, callbackContext, policy, tracker, timeline,
+            evalMode, forecastMs, strategyLeadMs, isPreview,
+            level, hasAttack, attack, hasGauge, gauge);
     }
 
-    public long TimelineNowMs { get; }
-    public bool HasTimelineFacts { get; }
-    public bool HasTimelineBurstWindows { get; }
-    public bool TimelineBurstAllowed { get; }
-    public bool IsDotBlacklisted { get; }
-    public long FightRemainingMs { get; }
-    public long NextDowntimeInMs { get; }
-    public long EffectiveRemainingMs { get; }
-    public bool HasPartyBuffer { get; }
-    public bool HasPartyCoordination { get; }
-    public long RaidBuffRemainingMs { get; }
-    public bool InSupportWindow { get; }
-    public long TimeToNextSupportMs { get; }
-}
-
-/// <summary>机工士 GCD 优先级链只读帧上下文（栈上值类型，零堆分配）。</summary>
-internal readonly ref struct MachinistGcdContext
-{
-    public readonly ICombatFrame Frame;
-    public readonly MachinistAttackContext Attack;
-    public readonly MachinistConeCoverage Coverage;
-    public readonly ReadOnlySpan<EntitySnapshot> Enemies;
-    public readonly MachinistContext Strategy;
-    public readonly DungeonPackMetrics Pack;
-    public readonly bool SaveBurst;
-    public readonly bool WildfireBossOnly;
-    public readonly long? ForecastMs;
-    public readonly long NextGcdMs;
-    public readonly ActionCatalogEntry? Filler;
-    public readonly bool FillerReady;
-    public readonly long ReassembleRemainingMs;
-    public readonly bool Reassembled;
-    public readonly long FullMetalRemainingMs;
-    public readonly bool FullMetal;
-    public readonly bool EndDumpFullMetal;
-    public readonly bool HoldFullMetalForSupport;
-    public readonly long ComboDeadlineMs;
-    public readonly ActionCatalogEntry? Tool;
-
-    public MachinistGcdContext(
+    /// <summary>构建机工士 oGCD 单帧求值上下文。</summary>
+    public static MachinistContext ForOgcd(
         ICombatFrame frame,
-        in MachinistAttackContext attack,
-        in MachinistConeCoverage coverage,
-        ReadOnlySpan<EntitySnapshot> enemies,
-        in MachinistContext strategy,
-        in DungeonPackMetrics pack,
-        bool saveBurst,
-        bool wildfireBossOnly,
-        long? forecastMs,
-        long nextGcdMs,
-        ActionCatalogEntry? filler,
-        bool fillerReady,
-        long reassembleRemainingMs,
-        bool reassembled,
-        long fullMetalRemainingMs,
-        bool fullMetal,
-        bool endDumpFullMetal,
-        bool holdFullMetalForSupport,
-        long comboDeadlineMs,
-        ActionCatalogEntry? tool)
+        ICallbackContext? callbackContext,
+        MachinistPolicy policy,
+        MachinistTracker tracker,
+        AcrTimelineView timeline)
     {
-        Frame = frame;
-        Attack = attack;
-        Coverage = coverage;
-        Enemies = enemies;
-        Strategy = strategy;
-        Pack = pack;
-        SaveBurst = saveBurst;
-        WildfireBossOnly = wildfireBossOnly;
-        ForecastMs = forecastMs;
-        NextGcdMs = nextGcdMs;
-        Filler = filler;
-        FillerReady = fillerReady;
-        ReassembleRemainingMs = reassembleRemainingMs;
-        Reassembled = reassembled;
-        FullMetalRemainingMs = fullMetalRemainingMs;
-        FullMetal = fullMetal;
-        EndDumpFullMetal = endDumpFullMetal;
-        HoldFullMetalForSupport = holdFullMetalForSupport;
-        ComboDeadlineMs = comboDeadlineMs;
-        Tool = tool;
-    }
-}
+        var hasLevel = TryReadLevel(frame, out var level);
+        EntitySnapshot target = default;
+        ulong? nativeTarget = null;
+        var hasAttack = hasLevel
+            && TargetQuery.TryAttackTarget(frame, out target, out nativeTarget, MachinistJobFacts.WeaponRangeYalms);
+        var attack = hasAttack ? new MachinistAttackContext(target, level, nativeTarget) : default;
 
-/// <summary>机工士 oGCD 优先级链只读帧上下文（栈上值类型，零堆分配）。</summary>
-internal readonly ref struct MachinistOgcdContext
-{
-    public readonly ICombatFrame Frame;
-    public readonly bool HasAttack;
-    public readonly MachinistAttackContext Attack;
-    public readonly MachinistConeCoverage Coverage;
-    public readonly MachinistContext Strategy;
-    public readonly DungeonPackMetrics Pack;
-    public readonly bool SaveBurst;
-    public readonly bool WildfireBossOnly;
-    public readonly bool SaveDyingTrash;
-    public readonly bool Burst;
-    public readonly bool Overheated;
-    public readonly bool FreeHeat;
-    public readonly bool FullMetal;
-    public readonly bool CanHeat;
-    public readonly bool WildfireUp;
-    public readonly bool CanSummon;
-    public readonly bool SummonNow;
-    public readonly bool PreventBatteryOvercap;
-    public readonly int Battery;
-    public readonly ActionCatalogEntry? NextGcd;
-    public readonly bool PairWithWildfire;
-    public readonly long HeatDeadlineMs;
-    public readonly bool ComboDuringHeat;
-    public readonly bool StandaloneHeat;
-    public readonly bool NeedsChargeDrain;
-    public readonly ActionCatalogEntry? NextHeatGcd;
-    public readonly bool CanReassemble;
-    public readonly ActionStateSnapshot? FirstCharge;
-    public readonly ActionStateSnapshot? SecondCharge;
-    public readonly bool FirstReady;
-    public readonly bool SecondReady;
-
-    public MachinistOgcdContext(
-        ICombatFrame frame,
-        bool hasAttack,
-        in MachinistAttackContext attack,
-        in MachinistConeCoverage coverage,
-        in MachinistContext strategy,
-        in DungeonPackMetrics pack,
-        bool saveBurst,
-        bool wildfireBossOnly,
-        bool saveDyingTrash,
-        bool burst,
-        bool overheated,
-        bool freeHeat,
-        bool fullMetal,
-        bool canHeat,
-        bool wildfireUp,
-        bool canSummon,
-        bool summonNow,
-        bool preventBatteryOvercap,
-        int battery,
-        ActionCatalogEntry? nextGcd,
-        bool pairWithWildfire,
-        long heatDeadlineMs,
-        bool comboDuringHeat,
-        bool standaloneHeat,
-        bool needsChargeDrain,
-        ActionCatalogEntry? nextHeatGcd,
-        bool canReassemble,
-        ActionStateSnapshot? firstCharge,
-        ActionStateSnapshot? secondCharge,
-        bool firstReady,
-        bool secondReady)
-    {
-        Frame = frame;
-        HasAttack = hasAttack;
-        Attack = attack;
-        Coverage = coverage;
-        Strategy = strategy;
-        Pack = pack;
-        SaveBurst = saveBurst;
-        WildfireBossOnly = wildfireBossOnly;
-        SaveDyingTrash = saveDyingTrash;
-        Burst = burst;
-        Overheated = overheated;
-        FreeHeat = freeHeat;
-        FullMetal = fullMetal;
-        CanHeat = canHeat;
-        WildfireUp = wildfireUp;
-        CanSummon = canSummon;
-        SummonNow = summonNow;
-        PreventBatteryOvercap = preventBatteryOvercap;
-        Battery = battery;
-        NextGcd = nextGcd;
-        PairWithWildfire = pairWithWildfire;
-        HeatDeadlineMs = heatDeadlineMs;
-        ComboDuringHeat = comboDuringHeat;
-        StandaloneHeat = standaloneHeat;
-        NeedsChargeDrain = needsChargeDrain;
-        NextHeatGcd = nextHeatGcd;
-        CanReassemble = canReassemble;
-        FirstCharge = firstCharge;
-        SecondCharge = secondCharge;
-        FirstReady = firstReady;
-        SecondReady = secondReady;
+        var gauge = frame.JobGauge?.Machinist ?? default;
+        var hasGauge = frame.JobGauge?.Machinist is not null;
+        return new MachinistContext(
+            frame, callbackContext, policy, tracker, timeline,
+            GcdEvalMode.Execute, forecastMs: null, strategyLeadMs: 0L, isPreview: false,
+            level, hasAttack, attack, hasGauge, gauge);
     }
 }

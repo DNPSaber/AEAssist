@@ -39,13 +39,14 @@ public static class ScholarActions
     public static readonly ActionCatalogEntry Seraphism = Ogcd("seraphism", 37014, Self);
     public static readonly ActionCatalogEntry Surecast = Ogcd("surecast", 7559, Self);
     public static readonly ActionCatalogEntry Rescue = Ogcd("rescue", 7571, Friendly);
+    public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, Self, false);
 
     public static readonly ActionCatalog Catalog = new([
         Filler, Dot, RuinII, ArtOfWar, Physick, Adloquium, Succor, SummonEos, Esuna,
         Aetherflow, EnergyDrain, Lustrate, SacredSoil, Indomitability, DeploymentTactics, EmergencyTactics,
         Dissipation, Excogitation, ChainStratagem, Aetherpact, WhisperingDawn, FeyIllumination, Recitation,
         FeyBlessing, SummonSeraph, Consolation, Protraction, Expedient, BanefulImpaction, Seraphism,
-        Surecast, Rescue
+        Surecast, Rescue, Potion
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target, bool replace = false) =>

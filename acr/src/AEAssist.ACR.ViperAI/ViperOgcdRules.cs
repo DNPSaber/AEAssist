@@ -6,28 +6,45 @@ using static AEAssist4.Jobs.Viper.ViperJobFacts;
 
 namespace AEAssist.ACR.ViperAI;
 
-/// <summary>蝰蛇剑士 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
+/// <summary>蝰蛇剑士 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class ViperOgcdRules
 {
-    private const long FightEndDumpMs = 10_000;
-
-    internal static readonly PriorityRule<ViperOgcdContext>[] Rules =
+    internal static readonly PriorityRule<ViperContext>[] TwinFollowupRules =
     [
-        new("vpr.ogcd.serpent-followup", SerpentFollowup),
-        new("vpr.ogcd.uncoiled-twin", UncoiledTwin),
         new("vpr.ogcd.thresh-twin", ThreshTwin),
         new("vpr.ogcd.bite-twin", BiteTwin),
-        new("vpr.ogcd.serpents-ire", SerpentsIreBurst),
-        new("vpr.ogcd.potion", BurstPotion),
-        new("vpr.ogcd.bloodbath", BloodbathDefense),
     ];
 
-    /// <summary>按声明顺序求值蝰蛇剑士 oGCD 优先级链。</summary>
-    public static ResolverResult Evaluate(in ViperOgcdContext ctx, out string? matchedRuleId) =>
-        PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
+    internal static readonly PriorityPhase<ViperContext>[] Phases =
+    [
+        PriorityPhase<ViperContext>.Rule("vpr.ogcd.serpent-followup", SerpentFollowup),
+        PriorityPhase<ViperContext>.Rule("vpr.ogcd.uncoiled-twin", UncoiledTwin, CanEvaluateUncoiledTwin),
+        PriorityPhase<ViperContext>.Table(CanEvaluateNonReawaken, TwinFollowupRules),
+        PriorityPhase<ViperContext>.Rule("vpr.ogcd.serpents-ire", SerpentsIreBurst, CanEvaluateNonReawaken),
+        PriorityPhase<ViperContext>.Rule("vpr.ogcd.potion", BurstPotion),
+        PriorityPhase<ViperContext>.Rule("vpr.ogcd.bloodbath", BloodbathDefense, CanEvaluateNonReawaken),
+    ];
+
+    /// <summary>按分层优先级阶段求值蝰蛇剑士 oGCD 决策，并输出命中的稳定规则标识。</summary>
+    public static ResolverResult Evaluate(in ViperContext ctx, out string? matchedRuleId)
+    {
+        if (!ctx.InCombat || !ctx.HasGauge || !ctx.HasCombatTargetOrAoe)
+        {
+            matchedRuleId = null;
+            return ResolverResult.NoDecision;
+        }
+
+        return PriorityChain.EvaluatePhases<ViperContext>(Phases, in ctx, out matchedRuleId);
+    }
+
+    private static bool CanEvaluateUncoiledTwin(in ViperContext ctx) =>
+        ctx.HasTarget && !(ctx.InReawakenWindow && (ctx.MeleeReach || ctx.Gauge.SerpentCombo != ViperSerpentCombo.None));
+
+    private static bool CanEvaluateNonReawaken(in ViperContext ctx) =>
+        !ctx.InReawakenWindow;
 
     // 1. 最高优先级：祖灵传承 1–4 与蛇尾术衍生（严禁被双牙/飞蛇或低价值填充插队覆写）。
-    private static ResolverResult SerpentFollowup(in ViperOgcdContext ctx)
+    private static ResolverResult SerpentFollowup(in ViperContext ctx)
     {
         if (ctx.Gauge.SerpentCombo switch
         {
@@ -55,13 +72,8 @@ internal static class ViperOgcdRules
     }
 
     // 2. 飞蛇双牙追击；祖灵期间脱离近战打飞蛇之尾时，可顺手织入不冲突的飞蛇双牙追击。
-    private static ResolverResult UncoiledTwin(in ViperOgcdContext ctx)
+    private static ResolverResult UncoiledTwin(in ViperContext ctx)
     {
-        if (!ctx.HasTarget)
-            return ResolverResult.NoDecision;
-        if (ctx.InReawakenWindow && (ctx.MeleeReach || ctx.Gauge.SerpentCombo != ViperSerpentCombo.None))
-            return ResolverResult.NoDecision;
-
         if (HasStatus(ctx.Frame, PoisedForTwinfangStatus)
             && ReadyOnTarget(ctx.Frame, UncoiledTwinfang, in ctx.Target, ctx.WithinRanged, ctx.Native))
             return IntentBuild.Ogcd(UncoiledTwinfang.Key, target: ctx.Hostile);
@@ -76,9 +88,9 @@ internal static class ViperOgcdRules
     }
 
     // 3. 群体盘蝰双牙乱闪/连闪追击（祖灵窗内屏蔽）。
-    private static ResolverResult ThreshTwin(in ViperOgcdContext ctx)
+    private static ResolverResult ThreshTwin(in ViperContext ctx)
     {
-        if (ctx.InReawakenWindow || ctx.AoeHits <= 0)
+        if (ctx.AoeHits <= 0)
             return ResolverResult.NoDecision;
 
         if (Ready(ctx.Frame, TwinfangThresh) && HasStatus(ctx.Frame, FellhuntersVenomStatus))
@@ -100,11 +112,8 @@ internal static class ViperOgcdRules
     }
 
     // 4. 单体盘蛇双牙追击（祖灵窗内屏蔽）。
-    private static ResolverResult BiteTwin(in ViperOgcdContext ctx)
+    private static ResolverResult BiteTwin(in ViperContext ctx)
     {
-        if (ctx.InReawakenWindow)
-            return ResolverResult.NoDecision;
-
         if (HasStatus(ctx.Frame, HuntersVenomStatus) && ReadyOnTarget(ctx.Frame, TwinfangBite, in ctx.Target, ctx.WithinFollowup, ctx.Native))
             return IntentBuild.Ogcd(TwinfangBite.Key, target: ctx.Hostile);
         if (HasStatus(ctx.Frame, SwiftskinsVenomStatus) && ReadyOnTarget(ctx.Frame, TwinbloodBite, in ctx.Target, ctx.WithinFollowup, ctx.Native))
@@ -122,10 +131,9 @@ internal static class ViperOgcdRules
     }
 
     // 5. 蛇灵气（120s 爆发开关与时间轴对齐）。
-    private static ResolverResult SerpentsIreBurst(in ViperOgcdContext ctx)
+    private static ResolverResult SerpentsIreBurst(in ViperContext ctx)
     {
         if (!ctx.Frame.BurstDisabled
-            && !ctx.InReawakenWindow
             && !ctx.PackDying
             && ctx.Level >= SerpentsIreLevel
             && !ctx.TimelineBurstHold
@@ -144,16 +152,14 @@ internal static class ViperOgcdRules
     }
 
     // 6. 灵巧爆发药（双数分钟祖灵入窗前启用）。
-    private static ResolverResult BurstPotion(in ViperOgcdContext ctx)
+    private static ResolverResult BurstPotion(in ViperContext ctx)
     {
-        if (!ctx.Frame.BurstDisabled
+        if (SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, ViperSettings.Potion, false)
+            && ctx.HasTarget
             && ctx.MeleeReach
             && (ctx.ReadyToReawakenMs > 0 || (ctx.ReawakenedMs > 0 && ctx.Gauge.AnguineTribute == ctx.MaxTribute))
-            && ctx.HasTarget
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
             && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, ViperSettings.Potion, false)
-            && FrameQuery.ActionReady(ctx.Frame, Potion.Key))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
         }
@@ -162,10 +168,9 @@ internal static class ViperOgcdRules
     }
 
     // 7. 生命危机自保（受宿主自动减伤开关控制；祖灵连 1–4 窗口内暂缓以防挤占传承）。
-    private static ResolverResult BloodbathDefense(in ViperOgcdContext ctx)
+    private static ResolverResult BloodbathDefense(in ViperContext ctx)
     {
         if (ctx.Frame.AutoMitigationEnabled
-            && !ctx.InReawakenWindow
             && FrameQuery.HpPercent(ctx.Frame.Player) is <= 55
             && ctx.Level >= BloodbathLevel
             && (ctx.MeleeReach || ctx.AoeHits > 0)

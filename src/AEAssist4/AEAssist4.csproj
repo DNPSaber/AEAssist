@@ -93,7 +93,7 @@
       <NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</NotesNode>
       <NotesNode Condition="'$(NotesNode)' == ''">node</NotesNode>
     </PropertyGroup>
-    <Exec Command="$(NotesNode) &quot;$(RepoRoot)tools\generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot;" />
+    <Exec Command="$(NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot;" />
   </Target>
 
   <ItemGroup>
