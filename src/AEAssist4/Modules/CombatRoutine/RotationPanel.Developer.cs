@@ -9,6 +9,9 @@ namespace AEAssist4.CombatRoutine;
 // RotationPanel 的开发者调试面分段：展示 ACR 加载清单、热重载控制、运行期状态与详细诊断树。
 internal sealed partial class RotationPanel
 {
+    private CombatLogToolsLauncher? _logToolsLauncher;
+    private Action? _drawDevPackCombatLogsButton;
+    private string? _combatLogActionStatus;
     // ════════════════════════════════════════════════════════════
     //  开发者面：调试与诊断
     // ════════════════════════════════════════════════════════════
@@ -124,6 +127,8 @@ internal sealed partial class RotationPanel
                 CoreLogger.ResetMinimumLevel();
             CoreLogger.Info($"ACR verbose log: {(value ? "on" : "off")}");
         }));
+
+        DrawCombatLogToolsRow();
 
         if (!expanded)
             return;
@@ -308,4 +313,52 @@ internal sealed partial class RotationPanel
         _configuration.CombatRoutine.LastReloadFolder = _reloadFolderName;
         SaveConfiguration();
     }
+
+    private void DrawCombatLogToolsRow()
+    {
+        if (ScaledButton.Draw(App.Loc("config.combat_log_open_dir"))) // 打开日志目录
+        {
+            var result = ResolveLogTools().OpenLogDirectory(ResolveLogDirectory());
+            _combatLogActionStatus = result.Ok
+                ? null
+                : App.Loc("config.combat_log_action_failed", result.Error ?? string.Empty); // 日志操作失败：{0}
+        }
+
+        UiLayout.SameLine(_drawDevPackCombatLogsButton ??= DrawDevPackCombatLogsButton);
+
+        if (!string.IsNullOrWhiteSpace(_combatLogActionStatus))
+            UiBanner.Error(_combatLogActionStatus);
+    }
+
+    private void DrawDevPackCombatLogsButton()
+    {
+        if (ScaledButton.Draw(App.Loc("config.combat_log_pack_recent"))) // 打包最近 10 场战斗日志
+        {
+            var result = ResolveLogTools().LaunchPackRecentLogs(
+                ResolveLogDirectory(),
+                ResolveRuntimeRoot(),
+                ResolveCoreDirectory());
+            _combatLogActionStatus = result.Ok
+                ? null
+                : App.Loc("config.combat_log_action_failed", result.Error ?? string.Empty); // 日志操作失败：{0}
+        }
+    }
+
+    private CombatLogToolsLauncher ResolveLogTools()
+        => _logToolsLauncher ??= App.GetService<CombatLogToolsLauncher>() ?? new CombatLogToolsLauncher();
+
+    private string ResolveLogDirectory()
+        => !string.IsNullOrWhiteSpace(App.LogDirectory)
+            ? App.LogDirectory
+            : _pathLayout?.LogDirectory ?? string.Empty;
+
+    private string? ResolveRuntimeRoot()
+        => !string.IsNullOrWhiteSpace(App.BaseDirectory)
+            ? App.BaseDirectory
+            : _pathLayout?.RuntimeRoot;
+
+    private string? ResolveCoreDirectory()
+        => !string.IsNullOrWhiteSpace(App.CoreDirectory)
+            ? App.CoreDirectory
+            : _pathLayout?.CoreDirectory;
 }

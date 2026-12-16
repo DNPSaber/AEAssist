@@ -403,6 +403,70 @@ public sealed class ReaperCombatRunTests
     }
 
     [Fact]
+    public void ZeroRemainingPermanentSoulsowStatusUsesHarvestMoonOutOfMeleeAndSkipsPullReprep()
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var pull = frozen.ResolverHandlers["Pull:reaper-pull"];
+        var ctx = new ResolverContext(1, default);
+
+        static ActionStateSnapshot DisableOtherBurstGcds(ActionStateSnapshot state) =>
+            state.CanonicalId is PerfectioId or PlentifulHarvestId or CommunioId
+                ? state with { IsUsable = false }
+                : state;
+
+        // 1. 站定远离近战（12y），真机 SoulsowStatus 的 RemainingMs == 0：必须打出收获月，不得退化为勾刃。
+        var stationaryFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 12f,
+            moving: false,
+            statuses:
+            [
+                new StatusSnapshot(1, SoulsowStatus, 1, 0, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: DisableOtherBurstGcds);
+
+        var stationaryResult = gcd(stationaryFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, stationaryResult.Outcome);
+        Assert.Equal("harvest-moon", stationaryResult.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(Enemy), stationaryResult.Intent.Target);
+
+        // 2. 移动中远离近战且 SoulsowStatus.RemainingMs == 0：同样优先打出瞬发收获月。
+        var movingFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 12f,
+            moving: true,
+            statuses:
+            [
+                new StatusSnapshot(1, SoulsowStatus, 1, 0, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: DisableOtherBurstGcds);
+
+        var movingResult = gcd(movingFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, movingResult.Outcome);
+        Assert.Equal("harvest-moon", movingResult.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(Enemy), movingResult.Intent.Target);
+
+        // 3. 脱战状态已持有 SoulsowStatus（RemainingMs == 0），即使 Soulsow 快照被替换为 HarvestMoonId 也不得在 Pull 重复以 Self 提交。
+        var pullFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            inCombat: false,
+            dutyState: DutyState.InProgress,
+            isBetweenAreas: false,
+            statuses: [new StatusSnapshot(1, SoulsowStatus, 1, 0, 1)],
+            actionOverride: state => state.CanonicalId == SoulsowId
+                ? state with { ResolvedId = HarvestMoonId, IsUsable = true }
+                : state);
+
+        Assert.Equal(ResolverOutcome.NoDecision, pull(pullFrame, ctx).Outcome);
+    }
+
+    [Fact]
     public void PullDoesNotTriggerSoulsowWhenDutyCompleteOrBetweenAreas()
     {
         var frozen = FreezeReaperRotation();

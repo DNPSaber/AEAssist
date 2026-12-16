@@ -86,11 +86,11 @@ Get-ChildItem -Path $CoreSrcFull -Recurse -File | ForEach-Object {
     if ($_.Name -like "AEAssist4.Loader.*") {
         return
     }
-    if ($AllowedExtensions -notcontains $_.Extension.ToLowerInvariant()) {
+    $rel = $full.Substring($CoreSrcFull.Length).TrimStart('\', '/')
+    if (($AllowedExtensions -notcontains $_.Extension.ToLowerInvariant()) -and
+        -not [string]::Equals($rel, "pack-combat-logs.bat", [System.StringComparison]::OrdinalIgnoreCase)) {
         return
     }
-
-    $rel = $full.Substring($CoreSrcFull.Length).TrimStart('\', '/')
     $destPath = Join-Path $CoreDest $rel
     $destDir = Split-Path -Parent $destPath
     if (-not (Test-Path $destDir)) {
@@ -146,6 +146,7 @@ $RequiredFiles = @(
     "Core\AEAssist4.dll",
     "Core\AEAssist4.CombatRoutine.Contracts.dll",
     "Core\AEAssist4.Jobs.dll",
+    "Core\pack-combat-logs.bat",
     "Loader\AEAssist4.Loader.dll",
     "Loader\AEAssist4.Loader.json",
     "TimelineSkills\open-studio.bat",

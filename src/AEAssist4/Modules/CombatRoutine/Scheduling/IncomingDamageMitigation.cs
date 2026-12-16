@@ -1,5 +1,6 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Automation;
+using AEAssist4.Framework.Log;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -23,6 +24,7 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
     private const long MarkerCastLateToleranceMs = 2_500;
     private const long RetryDelayMs = 250;
     private readonly List<Reaction> _reactions = [];
+    private LogChangeGate _skipLogGate;
 
     public (IncomingMitigation? TankBuster, IncomingMitigation? Aoe, IncomingMitigation? AllyTankBuster) Find(
         in CombatFrame frame, bool allowAoe, bool allowTankBuster, bool includePartyTargets, long leadMs = LeadMs,
@@ -273,10 +275,16 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
             else if (ev.Kind == TimelineEncounterEventKind.TankBuster && canMitigateTankBuster && remainingToImpact <= effectiveBusterLeadMs)
             {
                 if (primaryBoss is not { CurrentTargetObjectId: > 0 and var aggroTarget } boss)
+                {
+                    EmitSkip(now, "no_boss_target", ev.ActionId, 0UL);
                     continue;
+                }
                 if (!(aggroTarget == frame.Player.ObjectId && frame.Player.Role == JobRole.Tank
                         || includePartyTargets && IsPartyTank(frame, aggroTarget)))
+                {
+                    EmitSkip(now, "non_tank_target", ev.ActionId, aggroTarget);
                     continue;
+                }
 
                 var buster = new MitigationRequest(boss.ObjectId, ev.ActionId, now + remainingToImpact)
                 {
@@ -389,9 +397,35 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
 
     private void Consider(MitigationRequest candidate, ref IncomingMitigation? earliest, long now, MitigationHintSource? source = null)
     {
-        if (Deadline(candidate) > now && IsEarlier(candidate, earliest?.Request) && !AlreadyRequested(candidate))
+        if (Deadline(candidate) <= now)
+        {
+            EmitSkip(now, "deadline_passed", candidate.EnemyActionId, candidate.TargetObjectId);
+            return;
+        }
+        if (IsEarlier(candidate, earliest?.Request) && !AlreadyRequested(candidate))
             earliest = new(candidate, source ?? (candidate.MarkerKind != DamageMarkerKind.None
                 ? MitigationHintSource.DamageMarker : MitigationHintSource.EnemyCast));
+    }
+
+    internal void LogSkip(long now, string reason, uint enemyActionId, ulong targetObjectId)
+        => EmitSkip(now, reason, enemyActionId, targetObjectId);
+
+    private void EmitSkip(long now, string reason, uint enemyActionId, ulong targetObjectId)
+    {
+        if (!CombatLog.IsActive)
+            return;
+        var key = HashCode.Combine(reason, enemyActionId, targetObjectId);
+        if (!_skipLogGate.ShouldLog(key, now, 2_000, out var suppressed))
+            return;
+        CombatLog.Debug(
+            CombatLogCategory.Req,
+            "req.mit.skip",
+            nameof(IncomingDamageMitigation),
+            null,
+            CombatLog.Field("reason", reason),
+            CombatLog.Field("enemyActionId", enemyActionId),
+            CombatLog.Field("targetId", targetObjectId),
+            CombatLog.Field("suppressed", suppressed));
     }
 
     // 团伤读条常以施法者自身或空目标读条，同时向小队成员挂分摊/分散标记；按受击波次合并为单条请求。
@@ -453,7 +487,11 @@ internal sealed class IncomingDamageMitigation(Func<IReadOnlySet<uint>?>? aoeAct
         }
     }
 
-    public void Reset() => _reactions.Clear();
+    public void Reset()
+    {
+        _reactions.Clear();
+        _skipLogGate.Reset();
+    }
 
     private bool AlreadyRequested(MitigationRequest request)
     {

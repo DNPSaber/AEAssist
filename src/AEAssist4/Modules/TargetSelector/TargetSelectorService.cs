@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
@@ -182,6 +183,17 @@ internal sealed class TargetSelectorService(
 
             _observedTarget = null;
             _automaticTarget = null;
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Target,
+                    "target.switch",
+                    nameof(TargetSelectorService),
+                    null,
+                    CombatLog.Field("kind", "clear"),
+                    CombatLog.Field("previousId", current ?? 0UL),
+                    CombatLog.Field("selectedId", 0UL));
+            }
             return true;
         }
         // 副本规则或客户端的攻击判定允许部分战斗 NPC 绕过敌对标志。
@@ -194,6 +206,19 @@ internal sealed class TargetSelectorService(
         _observedTarget = selectedObjectId = candidate.ObjectId;
         _automaticTarget = (candidate.ObjectId, candidate.DataId);
         _preserveCurrentUntilMs = now;
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Target,
+                "target.switch",
+                nameof(TargetSelectorService),
+                null,
+                CombatLog.Field("kind", "select"),
+                CombatLog.Field("previousId", current ?? 0UL),
+                CombatLog.Field("selectedId", candidate.ObjectId),
+                CombatLog.Field("dataId", candidate.DataId),
+                CombatLog.Field("aoeValid", aoeDecision.IsValid));
+        }
         return true;
     }
 

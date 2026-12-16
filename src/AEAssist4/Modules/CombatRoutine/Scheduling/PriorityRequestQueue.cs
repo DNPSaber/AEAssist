@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Log;
 using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
 // 逐类型别名，避免把 MemApi 的 ActionKind 引进来源自 Contracts 的同名枚举歧义。
 using ResolvedActionTargetKind = AEAssist4.Framework.MemApi.ResolvedActionTargetKind;
@@ -47,6 +48,21 @@ internal sealed class PriorityRequestQueue
     {
         _requests.Add(request);
         Record(request, PriorityRequestHistoryState.Pending, ContractErrorCode.None, request.CreatedAtMs);
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Req,
+                "req.accept",
+                nameof(PriorityRequestQueue),
+                null,
+                CombatLog.Field("requestId", request.Id.Value),
+                CombatLog.Field("source", request.Template.SourceKey),
+                CombatLog.Field("action", request.Template.ActionKey.Value),
+                CombatLog.Field("lane", request.Template.Lane == ActionLane.Gcd ? "Gcd" : "Ogcd"),
+                CombatLog.Field("priorityClass", request.Template.PriorityClass == PriorityClass.Forced ? "Forced" : "High"),
+                CombatLog.Field("priority", request.Template.Priority),
+                CombatLog.Field("ttlMs", request.Template.TtlMs));
+        }
     }
 
     // 替换语义：同 owner + replacementKey 的存活请求被新请求原子顶替。
@@ -81,8 +97,24 @@ internal sealed class PriorityRequestQueue
     public void Expire(long nowMs)
     {
         for (var index = _requests.Count - 1; index >= 0; index--)
-            if (_requests[index].ExpiresAtMs <= nowMs || _requests[index].Template.DeadlineMs is { } deadline && deadline <= nowMs)
+        {
+            var request = _requests[index];
+            if (request.ExpiresAtMs <= nowMs || request.Template.DeadlineMs is { } deadline && deadline <= nowMs)
+            {
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Debug(
+                        CombatLogCategory.Req,
+                        "req.expire",
+                        nameof(PriorityRequestQueue),
+                        null,
+                        CombatLog.Field("requestId", request.Id.Value),
+                        CombatLog.Field("source", request.Template.SourceKey),
+                        CombatLog.Field("action", request.Template.ActionKey.Value));
+                }
                 TerminalAt(index, PriorityRequestHistoryState.Expired, ContractErrorCode.DeadlineExpired, nowMs);
+            }
+        }
     }
 
     public void CancelDisabledActions(long nowMs, bool burstDisabled, bool aoeDisabled)

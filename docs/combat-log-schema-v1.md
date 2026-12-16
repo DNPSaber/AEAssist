@@ -1,0 +1,64 @@
+# 结构化战斗日志格式（`combat-log-v1`）
+
+每场战斗（或倒计时触发的开怪会话）在 `{LogDirectory}/combats/` 下独立写入一份无 BOM UTF-8 JSONL 文件，供离线分析器（`tools/combat-log-analyzer.mjs`）与现场排障使用。
+
+## 文件命名与生命周期
+
+- **路径模板**：`{LogDirectory}/combats/{yyyyMMdd_HHmmss}_T{territoryId}_{jobCode}_{seq:D4}.jsonl`（`CombatLogSession.BeginFight`；`LogDirectory` 由 `RuntimePathLayout.ResolveLogDirectory` 解析）。
+- **滚动保留**：默认保留最近 `50` 份 `.jsonl`（`CombatLogSession.DefaultMaxRetainedFiles`），新建时清理最旧文件；文件以 `FileShare.ReadWrite | FileShare.Delete` 打开，支持战斗进行中读取或打包。
+- **异步写入与丢弃计数**：`CombatLogWriter` 使用容量 `16384` 的有界 `Channel`（`BoundedChannelFullMode.DropWrite`），批刷新上限 `256` 条或 `250ms`；队列满时丢弃事件并累计，在下一次写出前插入 `log.dropped` 提示记录。
+- **打包脚本入口**：`CombatLogToolsLauncher.LaunchPackRecentLogs` 定位并调用 `pack-combat-logs.bat`（`--log-dir <dir> --count <N> --select --no-pause`）将近期战斗日志与主日志打成 `.zip`。
+
+## 记录信封（Envelope）
+
+每行为单条 JSON 对象：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `seq` | `int` | 是 | 从 `1` 开始递增的事件序号 |
+| `t` | `long` | 是 | 战斗相对毫秒；倒计时阶段 `< 0`，战斗中 `>= 0` |
+| `m` | `long` | 是 | 单调时钟毫秒（`sampledAtMs` / `StartedAtMonoMs`） |
+| `f` | `long` | 否 | 帧序号；为 `0` 时省略 |
+| `lvl` | `string` | 是 | `"dbg"` \| `"inf"` \| `"wrn"` \| `"err"`（`CombatLogLevel`） |
+| `cat` | `string` | 是 | `"combat"` \| `"sched"` \| `"plan"` \| `"req"` \| `"target"` \| `"frame"` \| `"enc"` \| `"job"` \| `"acr"`（`CombatLogCategory`） |
+| `ev` | `string` | 是 | 点分隔事件 ID（见下节事件分类表） |
+| `phase` | `string` | 否 | 当前副本阶段 ID（非空时同时输出 `pt`） |
+| `pt` | `long` | 否 | 当前阶段已过毫秒（`phaseElapsedMs`） |
+| `src` | `string` | 否 | 事件来源类型或 ACR 目录名 |
+| `msg` | `string` | 否 | 人类可读说明文本 |
+| `d` | `object` | 否 | 结构化载荷字段（`CombatLogField`；空时不输出） |
+
+## 生命周期事件
+
+- **首行 `combat.start`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `schemaVersion`（`1`）、`fightId`、`startedAtUtc`、`coreVersion`、`territoryId`、`contentId`、`dutyName`、`jobId`、`jobCode`、`rotationKey`、`rotationName`、`runtimeSessionId`、`trigger`（`"in_combat"` \| `"countdown"` \| `"pull_window"`）、`encounterTimeline`、`jobTimeline`、`verboseLog`。
+- **末行 `combat.end`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `endedAtUtc`、`endReason`（`"combat_ended"` \| `"wipe"` \| `"countdown_cancelled"` \| `"scope_changed"` \| `"rotation_unloaded"` \| `"shutdown"`）、`hadCombat`、`durationMs`、`totalEvents`、`droppedEvents`、`countsByLevel`（`dbg`/`inf`/`wrn`/`err`）、`countsByCategory`、`finalPhaseId`、`finalPhaseElapsedMs`、`encounterTimeline`、`jobTimeline`。Channel 满时由 `CombatLogWriter._fallbackEndItem` 保底写出。
+- **丢行标记 `log.dropped`**（`cat: "combat"`, `lvl: "wrn"`）：`d` 为 `{ "dropped": <long> }`。
+
+## 事件分类表（`ev`）
+
+| 分类 `cat` | 事件 ID（`ev`） |
+|---|---|
+| `combat` | `combat.start`, `combat.end`, `log.dropped`, `combat.heartbeat`, `combat.scope`, `combat.rotation`, `combat.toggle`, `combat.countdown` |
+| `sched` | `sched.submit.ok`, `sched.submit.fail`, `sched.attempt`, `sched.cast.cancel`, `sched.cast.block`, `sched.no_decision`, `sched.opener`, `sched.exec.gate`, `sched.exec.not_usable`, `sched.exec.resolve_miss`, `sched.burst.suppress`, `sched.fault`, `sched.diag` |
+| `plan` | `plan.transition`, `plan.wait`, `plan.window_blocked` |
+| `req` | `req.manual.enqueue`, `req.manual.drop`, `req.accept`, `req.reject`, `req.expire`, `req.cmd.fault`, `req.mit.trigger`, `req.mit.skip`, `req.kb.trigger` |
+| `target` | `target.reject`, `target.resolve_fail`, `target.override`, `target.enemy_list_unavailable`, `target.switch` |
+| `frame` | `frame.skip`, `frame.event_loss`, `frame.gauge.drop`, `frame.gauge.anomaly` |
+| `enc` | `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.bmr.hint`, `enc.bmr.unavailable` |
+| `job` | `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip` |
+| `acr` | `acr.log`（汇总 ACR 的 `Log.Debug/Info/Warning/Error`，`src` 为 `<acrFolder>`） |
+
+## 离线分析工具
+
+`tools/combat-log-analyzer.mjs`（Node ≥ 20 ESM，零第三方依赖）直接读取单份 `.jsonl`、日志目录（`*.jsonl` 或 `<dir>/combats/*.jsonl`）及打包 `.zip`（支持 Stored 与 Deflate / Data Descriptor）：
+
+```powershell
+node tools/combat-log-analyzer.mjs list <target> [--json]
+node tools/combat-log-analyzer.mjs summary <target> [--fight N] [--json]
+node tools/combat-log-analyzer.mjs query <target> [--fight N] [--cat csv] [--ev csv-or-glob] [--lvl dbg|inf|wrn|err] [--phase id] [--from t] [--to t] [--pt-from t] [--pt-to t] [--action id-or-name] [--src pat] [--text regex] [--context N] [--limit N] [--offset N] [--format compact|table|json|jsonl]
+node tools/combat-log-analyzer.mjs timeline <target> [--fight N] [--phase id] [--json]
+node tools/combat-log-analyzer.mjs diagnose <target> [--fight N] [--focus all|acr|encounter|job] [--json]
+node tools/combat-log-analyzer.mjs html <target> [--fight N] [--out report.html]
+```
+
+时间参数支持毫秒（`1500`、`-3000`）、秒（`12.5s`）与分秒记法（`1:23.4`、`-0:05.0`）。

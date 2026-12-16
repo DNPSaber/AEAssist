@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Log;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 
@@ -91,6 +92,10 @@ internal sealed class BossModRebornIpc : IDisposable
     private float? _cachedTimelineRaidwide;
     private float? _cachedTimelineTankBuster;
     private float? _cachedTimelineKnockback;
+    private string? _unavailableLoggedFightId;
+    private string? _lastHintFightId;
+    private bool _hasLoggedHints;
+    private BossModLoggedHintState _lastLoggedHint;
 
     public BossModRebornIpc(IDalamudPluginInterface plugins)
     {
@@ -108,8 +113,23 @@ internal sealed class BossModRebornIpc : IDisposable
 
     public BossModFrameHints Read(in CombatFrame frame)
     {
-        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false })
         {
+            ResetTimelineCache();
+            return default;
+        }
+
+        if (!IsLoaded())
+        {
+            if (CombatLog.IsActive)
+            {
+                var fightId = CombatLog.Current?.ActiveFightId;
+                if (!string.Equals(_unavailableLoggedFightId, fightId, StringComparison.Ordinal))
+                {
+                    _unavailableLoggedFightId = fightId;
+                    CombatLog.Info(CombatLogCategory.Enc, "enc.bmr.unavailable", nameof(BossModRebornIpc));
+                }
+            }
             ResetTimelineCache();
             return default;
         }
@@ -213,7 +233,9 @@ internal sealed class BossModRebornIpc : IDisposable
         if (frame.Encounter.InCombat != true)
         {
             _lastCombatTimelineSampledAtMs = long.MinValue;
-            return new(null, holdCasts, null, maxCastTimeMs, forceCancelCast, suppressActions, null, worldHints);
+            var idleHints = new BossModFrameHints(null, holdCasts, null, maxCastTimeMs, forceCancelCast, suppressActions, null, worldHints);
+            ObserveHintsForCombatLog(in idleHints);
+            return idleHints;
         }
 
         float? rawTimelineRaidwide;
@@ -243,7 +265,9 @@ internal sealed class BossModRebornIpc : IDisposable
             Read(ref _predictedTankBuster, "BossMod.Hints.NextTankbusterDamageIn", ChannelPredictedTankBuster), IncomingDamageMitigation.TankBusterLeadMs);
         var knockback = ImpactAt(now, rawTimelineKnockback,
             Read(ref _predictedKnockback, "BossMod.Hints.NextKnockbackIn", ChannelPredictedKnockback), KnockbackLeadMs);
-        return new(raidwide, holdCasts, tankBuster, maxCastTimeMs, forceCancelCast, suppressActions, knockback, worldHints);
+        var activeHints = new BossModFrameHints(raidwide, holdCasts, tankBuster, maxCastTimeMs, forceCancelCast, suppressActions, knockback, worldHints);
+        ObserveHintsForCombatLog(in activeHints);
+        return activeHints;
     }
 
     internal void Reset() => ResetTimelineCache();
@@ -290,7 +314,147 @@ internal sealed class BossModRebornIpc : IDisposable
         _cachedTimelineRaidwide = null;
         _cachedTimelineTankBuster = null;
         _cachedTimelineKnockback = null;
+        _hasLoggedHints = false;
+        _lastLoggedHint = default;
     }
+
+    private void ObserveHintsForCombatLog(in BossModFrameHints hints)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        var fightId = CombatLog.Current?.ActiveFightId;
+        if (!string.Equals(_lastHintFightId, fightId, StringComparison.Ordinal))
+        {
+            _lastHintFightId = fightId;
+            _hasLoggedHints = false;
+        }
+
+        var world = hints.WorldHints;
+        var nextState = new BossModLoggedHintState(
+            hints.HoldCasts,
+            hints.ForceCancelCast,
+            hints.SuppressActions,
+            hints.MaxCastTimeMs,
+            world.ImminentSpecialMode,
+            world.ForbiddenDirectionsActive,
+            world.ShouldCleansePlayers,
+            world.IsPositionSafe,
+            world.IsDashSafe,
+            world.IsFixedDashSafe,
+            world.IsBackdashSafe,
+            hints.RaidwideAtMs.HasValue,
+            hints.RaidwideAtMs,
+            hints.TankBusterAtMs.HasValue,
+            hints.TankBusterAtMs,
+            hints.KnockbackAtMs.HasValue,
+            hints.KnockbackAtMs,
+            world.NextDowntimeInMs.HasValue,
+            world.NextVulnerableInMs.HasValue);
+
+        if (!_hasLoggedHints)
+        {
+            if (!HasAnyNotableHint(in nextState))
+                return;
+        }
+        else if (AreHintStatesEquivalent(in _lastLoggedHint, in nextState))
+        {
+            return;
+        }
+
+        _hasLoggedHints = true;
+        _lastLoggedHint = nextState;
+
+        CombatLog.Info(
+            CombatLogCategory.Enc,
+            "enc.bmr.hint",
+            nameof(BossModRebornIpc),
+            null,
+            CombatLog.Field("holdCasts", hints.HoldCasts),
+            CombatLog.Field("forceCancelCast", hints.ForceCancelCast),
+            CombatLog.Field("suppressActions", hints.SuppressActions),
+            hints.MaxCastTimeMs.HasValue ? CombatLog.Field("maxCastTimeMs", hints.MaxCastTimeMs.Value) : CombatLog.FieldNull("maxCastTimeMs"),
+            CombatLog.Field("specialMode", SpecialModeName(world.ImminentSpecialMode)),
+            CombatLog.Field("forbiddenDirs", world.ForbiddenDirectionsActive),
+            CombatLog.Field("cleansePlayers", world.ShouldCleansePlayers),
+            world.IsPositionSafe.HasValue ? CombatLog.Field("posSafe", world.IsPositionSafe.Value) : CombatLog.FieldNull("posSafe"),
+            hints.RaidwideAtMs.HasValue ? CombatLog.Field("raidwideAtMs", hints.RaidwideAtMs.Value) : CombatLog.FieldNull("raidwideAtMs"),
+            hints.TankBusterAtMs.HasValue ? CombatLog.Field("tankBusterAtMs", hints.TankBusterAtMs.Value) : CombatLog.FieldNull("tankBusterAtMs"),
+            hints.KnockbackAtMs.HasValue ? CombatLog.Field("knockbackAtMs", hints.KnockbackAtMs.Value) : CombatLog.FieldNull("knockbackAtMs"),
+            world.NextDowntimeInMs.HasValue ? CombatLog.Field("downtimeInMs", world.NextDowntimeInMs.Value) : CombatLog.FieldNull("downtimeInMs"),
+            world.NextVulnerableInMs.HasValue ? CombatLog.Field("vulnerableInMs", world.NextVulnerableInMs.Value) : CombatLog.FieldNull("vulnerableInMs"));
+    }
+
+    private static bool HasAnyNotableHint(in BossModLoggedHintState state) =>
+        state.HoldCasts
+        || state.ForceCancelCast
+        || state.SuppressActions
+        || state.MaxCastTimeMs.HasValue
+        || state.SpecialMode != WorldSpecialMode.None
+        || state.ForbiddenDirectionsActive
+        || state.ShouldCleansePlayers
+        || state.IsPositionSafe == false
+        || state.IsDashSafe == false
+        || state.IsFixedDashSafe == false
+        || state.IsBackdashSafe == false
+        || state.HasRaidwide
+        || state.HasTankBuster
+        || state.HasKnockback
+        || state.HasDowntime
+        || state.HasVulnerable;
+
+    private static bool AreHintStatesEquivalent(in BossModLoggedHintState prev, in BossModLoggedHintState next) =>
+        prev.HoldCasts == next.HoldCasts
+        && prev.ForceCancelCast == next.ForceCancelCast
+        && prev.SuppressActions == next.SuppressActions
+        && prev.MaxCastTimeMs == next.MaxCastTimeMs
+        && prev.SpecialMode == next.SpecialMode
+        && prev.ForbiddenDirectionsActive == next.ForbiddenDirectionsActive
+        && prev.ShouldCleansePlayers == next.ShouldCleansePlayers
+        && prev.IsPositionSafe == next.IsPositionSafe
+        && prev.IsDashSafe == next.IsDashSafe
+        && prev.IsFixedDashSafe == next.IsFixedDashSafe
+        && prev.IsBackdashSafe == next.IsBackdashSafe
+        && prev.HasRaidwide == next.HasRaidwide
+        && SameImpactWindow(prev.RaidwideAtMs, next.RaidwideAtMs)
+        && prev.HasTankBuster == next.HasTankBuster
+        && SameImpactWindow(prev.TankBusterAtMs, next.TankBusterAtMs)
+        && prev.HasKnockback == next.HasKnockback
+        && SameImpactWindow(prev.KnockbackAtMs, next.KnockbackAtMs)
+        && prev.HasDowntime == next.HasDowntime
+        && prev.HasVulnerable == next.HasVulnerable;
+
+    private static bool SameImpactWindow(long? a, long? b) =>
+        a == b || (a.HasValue && b.HasValue && Math.Abs(a.Value - b.Value) <= 250);
+
+    private static string SpecialModeName(WorldSpecialMode mode) => mode switch
+    {
+        WorldSpecialMode.Pyretic => "Pyretic",
+        WorldSpecialMode.NoMovement => "NoMovement",
+        WorldSpecialMode.Freezing => "Freezing",
+        _ => "None",
+    };
+
+    private readonly record struct BossModLoggedHintState(
+        bool HoldCasts,
+        bool ForceCancelCast,
+        bool SuppressActions,
+        long? MaxCastTimeMs,
+        WorldSpecialMode SpecialMode,
+        bool ForbiddenDirectionsActive,
+        bool ShouldCleansePlayers,
+        bool? IsPositionSafe,
+        bool? IsDashSafe,
+        bool? IsFixedDashSafe,
+        bool? IsBackdashSafe,
+        bool HasRaidwide,
+        long? RaidwideAtMs,
+        bool HasTankBuster,
+        long? TankBusterAtMs,
+        bool HasKnockback,
+        long? KnockbackAtMs,
+        bool HasDowntime,
+        bool HasVulnerable);
 
     private static float? DecaySeconds(float? cachedSeconds, long elapsedMs)
     {

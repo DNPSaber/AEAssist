@@ -1,0 +1,1894 @@
+#!/usr/bin/env node
+/**
+ * AEAssist4 structured combat log (`combat-log-v1` JSONL) analyzer.
+ * Zero npm dependencies; supports `.jsonl` files, log directories, and `.zip` archives.
+ */
+
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, extname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { inflateRawSync } from 'node:zlib'
+
+const LEVELS = ['dbg', 'inf', 'wrn', 'err']
+const LEVEL_RANK = { dbg: 0, inf: 1, wrn: 2, err: 3 }
+const CATEGORIES = ['combat', 'sched', 'plan', 'req', 'target', 'frame', 'enc', 'job', 'acr']
+
+// ---------------------------------------------------------------------------
+// Pure-JS ZIP Reader (Central Directory + Local File Header, Stored & Deflate)
+// ---------------------------------------------------------------------------
+
+/**
+ * Reads all `.jsonl` entries from a `.zip` archive buffer.
+ * Uses Central Directory sizes so Data Descriptors (flag 0x0008) and ZIP64 headers work seamlessly.
+ * @param {Buffer} buf
+ * @returns {{ name: string, content: string }[]}
+ */
+export function readJsonlEntriesFromZipBuffer(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 22)
+    throw new Error('Invalid ZIP buffer: too small')
+
+  const minOffset = Math.max(0, buf.length - 65557)
+  let eocdOffset = -1
+  for (let i = buf.length - 22; i >= minOffset; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      const commentLen = buf.readUInt16LE(i + 20)
+      if (i + 22 + commentLen === buf.length) {
+        eocdOffset = i
+        break
+      }
+      if (eocdOffset === -1)
+        eocdOffset = i
+    }
+  }
+  if (eocdOffset === -1)
+    throw new Error('Invalid ZIP archive: End of Central Directory not found')
+
+  let totalEntries = buf.readUInt16LE(eocdOffset + 10)
+  let cdSize = buf.readUInt32LE(eocdOffset + 12)
+  let cdOffset = buf.readUInt32LE(eocdOffset + 16)
+
+  // Check for ZIP64 End of Central Directory Locator (0x07064b50) immediately before EOCD
+  if (eocdOffset >= 20 && buf.readUInt32LE(eocdOffset - 20) === 0x07064b50) {
+    const z64EocdOffset = Number(buf.readBigUInt64LE(eocdOffset - 12))
+    if (z64EocdOffset >= 0 && z64EocdOffset + 56 <= buf.length && buf.readUInt32LE(z64EocdOffset) === 0x06064b50) {
+      totalEntries = Number(buf.readBigUInt64LE(z64EocdOffset + 32))
+      cdSize = Number(buf.readBigUInt64LE(z64EocdOffset + 40))
+      cdOffset = Number(buf.readBigUInt64LE(z64EocdOffset + 48))
+    }
+  }
+
+  const results = []
+  let pos = cdOffset
+  const cdEnd = Math.min(buf.length, cdOffset + cdSize)
+
+  for (let idx = 0; idx < totalEntries && pos + 46 <= cdEnd; idx++) {
+    const sig = buf.readUInt32LE(pos)
+    if (sig !== 0x02014b50)
+      throw new Error(`Invalid ZIP Central Directory signature at offset ${pos}`)
+
+    const method = buf.readUInt16LE(pos + 10)
+    let compSize = buf.readUInt32LE(pos + 20)
+    let uncompSize = buf.readUInt32LE(pos + 24)
+    const nameLen = buf.readUInt16LE(pos + 28)
+    const extraLen = buf.readUInt16LE(pos + 30)
+    const commentLen = buf.readUInt16LE(pos + 32)
+    let localHeaderOffset = buf.readUInt32LE(pos + 42)
+
+    const nameStart = pos + 46
+    const extraStart = nameStart + nameLen
+    const entryName = buf.subarray(nameStart, extraStart).toString('utf8')
+
+    // Parse ZIP64 extended information extra field (0x0001) if any field is 0xFFFFFFFF
+    let ePos = extraStart
+    const extraEnd = Math.min(buf.length, extraStart + extraLen)
+    while (ePos + 4 <= extraEnd) {
+      const headerId = buf.readUInt16LE(ePos)
+      const dataSize = buf.readUInt16LE(ePos + 2)
+      const fieldEnd = Math.min(extraEnd, ePos + 4 + dataSize)
+      if (headerId === 0x0001) {
+        let zPos = ePos + 4
+        if (uncompSize === 0xffffffff && zPos + 8 <= fieldEnd) {
+          uncompSize = Number(buf.readBigUInt64LE(zPos))
+          zPos += 8
+        }
+        if (compSize === 0xffffffff && zPos + 8 <= fieldEnd) {
+          compSize = Number(buf.readBigUInt64LE(zPos))
+          zPos += 8
+        }
+        if (localHeaderOffset === 0xffffffff && zPos + 8 <= fieldEnd) {
+          localHeaderOffset = Number(buf.readBigUInt64LE(zPos))
+        }
+        break
+      }
+      ePos = fieldEnd
+    }
+
+    pos = extraStart + extraLen + commentLen
+
+    if (entryName.endsWith('/') || !/\.jsonl$/i.test(entryName) || entryName.startsWith('__MACOSX/'))
+      continue
+
+    if (localHeaderOffset + 30 > buf.length || buf.readUInt32LE(localHeaderOffset) !== 0x04034b50)
+      throw new Error(`Invalid ZIP Local File Header for entry "${entryName}"`)
+
+    const lhNameLen = buf.readUInt16LE(localHeaderOffset + 26)
+    const lhExtraLen = buf.readUInt16LE(localHeaderOffset + 28)
+    const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen
+    const dataEnd = dataStart + compSize
+    if (dataEnd > buf.length)
+      throw new Error(`Truncated ZIP entry "${entryName}"`)
+
+    const compressed = buf.subarray(dataStart, dataEnd)
+    let raw
+    if (method === 0) {
+      raw = compressed
+    } else if (method === 8) {
+      raw = inflateRawSync(compressed)
+    } else {
+      throw new Error(`Unsupported ZIP compression method ${method} for "${entryName}"`)
+    }
+
+    let content = raw.toString('utf8')
+    if (content.charCodeAt(0) === 0xfeff)
+      content = content.slice(1)
+
+    results.push({ name: entryName, content })
+  }
+
+  return results
+}
+
+// ---------------------------------------------------------------------------
+// Input Loader & Fight Parsing
+// ---------------------------------------------------------------------------
+
+function parseFilenameMeta(fileName) {
+  const base = basename(fileName, '.jsonl')
+  // Expected: yyyyMMdd_HHmmss_T{territoryId}_{jobCode}_{seq:D4}
+  const match = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})_T(\d+)_([^_]+)_(\d+)$/i.exec(base)
+  if (!match)
+    return { fightId: base, fileTimestampMs: 0, territoryId: null, jobCode: null, fileSeq: 0 }
+
+  const [, y, mo, d, h, mi, s, tid, jobCode, seq] = match
+  const ts = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s))
+  return {
+    fightId: base,
+    fileTimestampMs: Number.isFinite(ts) ? ts : 0,
+    territoryId: Number(tid),
+    jobCode: jobCode.toUpperCase(),
+    fileSeq: Number(seq),
+  }
+}
+
+export function parseCombatLogContent(content, sourceName, mtimeMs = 0) {
+  const lines = content.split(/\r?\n/)
+  const events = []
+  const parseWarnings = []
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim()
+    if (!trimmed)
+      continue
+    try {
+      const obj = JSON.parse(trimmed)
+      if (obj && typeof obj === 'object')
+        events.push(obj)
+    } catch (err) {
+      parseWarnings.push({ line: i + 1, error: err.message })
+    }
+  }
+
+  const startEv = events.find(e => e.ev === 'combat.start')
+  const endEv = [...events].reverse().find(e => e.ev === 'combat.end')
+  const startD = startEv?.d ?? {}
+  const endD = endEv?.d ?? {}
+  const fileMeta = parseFilenameMeta(sourceName)
+
+  const countsByLevel = { dbg: 0, inf: 0, wrn: 0, err: 0 }
+  const countsByCategory = Object.fromEntries(CATEGORIES.map(c => [c, 0]))
+  let droppedEventsFromLines = 0
+
+  for (const ev of events) {
+    if (ev.ev === 'combat.start' || ev.ev === 'combat.end')
+      continue
+    if (ev.lvl && countsByLevel[ev.lvl] !== undefined)
+      countsByLevel[ev.lvl]++
+    if (ev.cat && countsByCategory[ev.cat] !== undefined)
+      countsByCategory[ev.cat]++
+    if (ev.ev === 'log.dropped' && typeof ev.d?.dropped === 'number')
+      droppedEventsFromLines += ev.d.dropped
+  }
+
+  const startedAtUtc = startD.startedAtUtc ?? null
+  const startedAtMs = startedAtUtc ? Date.parse(startedAtUtc) : 0
+  const sortTimestampMs = Number.isFinite(startedAtMs) && startedAtMs > 0
+    ? startedAtMs
+    : (fileMeta.fileTimestampMs || mtimeMs || 0)
+
+  const firstEvent = events[0]
+  const lastEvent = events[events.length - 1]
+  const inferredDurationMs = firstEvent && lastEvent
+    ? Math.max(0, (lastEvent.m ?? 0) - (firstEvent.m ?? 0))
+    : 0
+
+  const durationMs = typeof endD.durationMs === 'number' ? endD.durationMs : inferredDurationMs
+  const droppedEvents = typeof endD.droppedEvents === 'number'
+    ? Math.max(endD.droppedEvents, droppedEventsFromLines)
+    : droppedEventsFromLines
+
+  const meta = {
+    sourceName,
+    fileName: basename(sourceName),
+    fightId: startD.fightId ?? fileMeta.fightId,
+    schemaVersion: startD.schemaVersion ?? 1,
+    startedAtUtc,
+    endedAtUtc: endD.endedAtUtc ?? null,
+    sortTimestampMs,
+    fileSeq: fileMeta.fileSeq,
+    coreVersion: startD.coreVersion ?? null,
+    territoryId: startD.territoryId ?? fileMeta.territoryId,
+    contentId: startD.contentId ?? null,
+    dutyName: startD.dutyName ?? null,
+    jobId: startD.jobId ?? null,
+    jobCode: startD.jobCode ?? fileMeta.jobCode ?? startD.jobId ?? null,
+    rotationKey: startD.rotationKey ?? null,
+    rotationName: startD.rotationName ?? null,
+    runtimeSessionId: startD.runtimeSessionId ?? null,
+    trigger: startD.trigger ?? null,
+    encounterTimeline: endD.encounterTimeline ?? startD.encounterTimeline ?? null,
+    jobTimeline: endD.jobTimeline ?? startD.jobTimeline ?? null,
+    verboseLog: startD.verboseLog ?? null,
+    endReason: endD.endReason ?? (endEv ? 'unknown' : 'incomplete'),
+    hadCombat: typeof endD.hadCombat === 'boolean'
+      ? endD.hadCombat
+      : events.some(e => typeof e.t === 'number' && e.t >= 0),
+    durationMs,
+    totalLines: events.length,
+    totalEvents: typeof endD.totalEvents === 'number' ? endD.totalEvents : events.length,
+    droppedEvents,
+    countsByLevel: endD.countsByLevel ?? countsByLevel,
+    countsByCategory: endD.countsByCategory ?? countsByCategory,
+    observedCountsByLevel: countsByLevel,
+    observedCountsByCategory: countsByCategory,
+    finalPhaseId: endD.finalPhaseId ?? lastEvent?.phase ?? null,
+    finalPhaseElapsedMs: endD.finalPhaseElapsedMs ?? lastEvent?.pt ?? null,
+    parseWarnings,
+  }
+
+  return { meta, events }
+}
+
+/**
+ * Loads all fights from a `.jsonl` file, directory (`*.jsonl` or `<dir>/combats/*.jsonl`), or `.zip` archive.
+ * Returned array is sorted newest-first.
+ */
+export function loadCombatLogs(target) {
+  const resolved = resolve(target)
+  if (!existsSync(resolved))
+    throw new Error(`Target path does not exist: ${target}`)
+
+  const st = statSync(resolved)
+  const fights = []
+
+  if (st.isFile()) {
+    const ext = extname(resolved).toLowerCase()
+    if (ext === '.zip') {
+      const entries = readJsonlEntriesFromZipBuffer(readFileSync(resolved))
+      for (const entry of entries)
+        fights.push(parseCombatLogContent(entry.content, entry.name))
+    } else if (ext === '.jsonl') {
+      let text = readFileSync(resolved, 'utf8')
+      if (text.charCodeAt(0) === 0xfeff)
+        text = text.slice(1)
+      fights.push(parseCombatLogContent(text, basename(resolved), st.mtimeMs))
+    } else {
+      throw new Error(`Unsupported file extension "${ext}" (expected .jsonl or .zip)`)
+    }
+  } else if (st.isDirectory()) {
+    const candidateDirs = [resolved]
+    const combatsSub = join(resolved, 'combats')
+    if (existsSync(combatsSub) && statSync(combatsSub).isDirectory())
+      candidateDirs.push(combatsSub)
+
+    const seen = new Set()
+    for (const dir of candidateDirs) {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isFile() || !/\.jsonl$/i.test(entry.name))
+          continue
+        const fullPath = join(dir, entry.name)
+        if (seen.has(fullPath))
+          continue
+        seen.add(fullPath)
+        const fst = statSync(fullPath)
+        let text = readFileSync(fullPath, 'utf8')
+        if (text.charCodeAt(0) === 0xfeff)
+          text = text.slice(1)
+        fights.push(parseCombatLogContent(text, entry.name, fst.mtimeMs))
+      }
+    }
+  } else {
+    throw new Error(`Unsupported path type: ${target}`)
+  }
+
+  fights.sort((a, b) => {
+    if (b.meta.sortTimestampMs !== a.meta.sortTimestampMs)
+      return b.meta.sortTimestampMs - a.meta.sortTimestampMs
+    if (b.meta.fileSeq !== a.meta.fileSeq)
+      return b.meta.fileSeq - a.meta.fileSeq
+    return b.meta.fileName.localeCompare(a.meta.fileName)
+  })
+
+  return fights
+}
+
+export function selectFight(fights, fightIndex = 1) {
+  if (fights.length === 0)
+    throw new Error('No combat log (.jsonl) files found in target')
+  const idx = Number(fightIndex)
+  if (!Number.isInteger(idx) || idx < 1 || idx > fights.length)
+    throw new Error(`Invalid --fight ${fightIndex}: available range is 1..${fights.length}`)
+  return { fight: fights[idx - 1], index: idx }
+}
+
+// ---------------------------------------------------------------------------
+// Time Parsing & Formatting
+// ---------------------------------------------------------------------------
+
+/**
+ * Parses time strings: integer/float ms (`1500`, `-3000`), seconds (`12.5s`),
+ * milliseconds (`1250ms`), or `m:ss(.xxx)` / `h:mm:ss(.xxx)` (`1:23.4`, `-0:05.0`).
+ */
+export function parseTimeSpec(raw) {
+  if (raw === undefined || raw === null)
+    return undefined
+  const s = String(raw).trim()
+  if (!s)
+    throw new Error('Empty time value')
+
+  const sign = s.startsWith('-') ? -1 : 1
+  const body = s.startsWith('-') || s.startsWith('+') ? s.slice(1) : s
+
+  if (/^\d+(?:\.\d+)?ms$/i.test(body))
+    return Math.round(sign * Number(body.slice(0, -2)))
+
+  if (/^\d+(?:\.\d+)?s$/i.test(body))
+    return Math.round(sign * Number(body.slice(0, -1)) * 1000)
+
+  if (body.includes(':')) {
+    const parts = body.split(':').map(Number)
+    if (parts.some(n => !Number.isFinite(n)))
+      throw new Error(`Invalid time notation: "${raw}"`)
+    let seconds = 0
+    if (parts.length === 2)
+      seconds = parts[0] * 60 + parts[1]
+    else if (parts.length === 3)
+      seconds = parts[0] * 3600 + parts[1] * 60 + parts[2]
+    else
+      throw new Error(`Invalid time notation: "${raw}"`)
+    return Math.round(sign * seconds * 1000)
+  }
+
+  const num = Number(s)
+  if (!Number.isFinite(num))
+    throw new Error(`Invalid time notation: "${raw}"`)
+  return Math.round(num)
+}
+
+export function formatTimeMs(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms))
+    return '-'
+  const sign = ms < 0 ? '-' : ''
+  const abs = Math.abs(Math.round(ms))
+  const totalSec = Math.floor(abs / 1000)
+  const remMs = abs % 1000
+  const mins = Math.floor(totalSec / 60)
+  const secs = totalSec % 60
+  return `${sign}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(remMs).padStart(3, '0')}`
+}
+
+export function formatDuration(ms) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms))
+    return '-'
+  if (ms < 1000)
+    return `${ms}ms`
+  const sec = ms / 1000
+  if (sec < 60)
+    return `${sec.toFixed(1)}s`
+  const mins = Math.floor(sec / 60)
+  const rem = sec % 60
+  return `${mins}m${rem.toFixed(1).padStart(4, '0')}s`
+}
+
+// ---------------------------------------------------------------------------
+// Pattern Matching & Formatting Helpers
+// ---------------------------------------------------------------------------
+
+function globToRegex(pattern) {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')
+  return new RegExp(`^${escaped}$`, 'i')
+}
+
+function matchesGlobOrList(value, csvPattern) {
+  if (!csvPattern)
+    return true
+  const val = String(value ?? '')
+  const parts = csvPattern.split(',').map(p => p.trim()).filter(Boolean)
+  return parts.some(p => (p.includes('*') || p.includes('?') ? globToRegex(p).test(val) : val.toLowerCase() === p.toLowerCase()))
+}
+
+function matchesLevel(lvl, spec) {
+  if (!spec)
+    return true
+  const parts = spec.split(',').map(p => p.trim().toLowerCase()).filter(Boolean)
+  return parts.some(p => {
+    if (p.endsWith('+') && LEVEL_RANK[p.slice(0, -1)] !== undefined)
+      return (LEVEL_RANK[lvl] ?? -1) >= LEVEL_RANK[p.slice(0, -1)]
+    return lvl === p
+  })
+}
+
+function matchesAction(ev, actionFilter) {
+  if (!actionFilter)
+    return true
+  const needle = String(actionFilter).trim().toLowerCase()
+  const isNumeric = /^\d+$/.test(needle)
+  const d = ev.d
+  if (d && typeof d === 'object') {
+    const idCandidates = [d.actionId, d.resolvedId, d.id, d.spellId]
+    const nameCandidates = [d.actionName, d.name, d.action, d.skill, d.ability, d.command, d.hotkey, d.hotkeyKey]
+    for (const c of idCandidates) {
+      if (c !== undefined && c !== null && String(c).toLowerCase() === needle)
+        return true
+    }
+    for (const c of nameCandidates) {
+      if (c !== undefined && c !== null && String(c).toLowerCase().includes(needle))
+        return true
+    }
+    const serialized = JSON.stringify(d).toLowerCase()
+    if (isNumeric ? new RegExp(`\\b${needle}\\b`).test(serialized) : serialized.includes(needle))
+      return true
+  }
+  if (ev.msg) {
+    const msgLower = ev.msg.toLowerCase()
+    return isNumeric ? new RegExp(`\\b${needle}\\b`).test(msgLower) : msgLower.includes(needle)
+  }
+  return false
+}
+
+function flattenPayload(d, prefix = '', out = []) {
+  if (!d || typeof d !== 'object')
+    return out
+  for (const [k, v] of Object.entries(d)) {
+    const key = prefix ? `${prefix}.${k}` : k
+    if (v === null || v === undefined) {
+      continue
+    } else if (Array.isArray(v)) {
+      out.push(`${key}=${JSON.stringify(v)}`)
+    } else if (typeof v === 'object') {
+      flattenPayload(v, key, out)
+    } else if (typeof v === 'string') {
+      const clean = v.length > 80 ? `${v.slice(0, 77)}...` : v
+      out.push(/\s/.test(clean) ? `${key}="${clean}"` : `${key}=${clean}`)
+    } else {
+      out.push(`${key}=${v}`)
+    }
+  }
+  return out
+}
+
+function formatCompactLine(ev, marker = '') {
+  const prefix = marker ? `${marker} ` : ''
+  const seq = `#${ev.seq ?? '?'}`
+  const t = formatTimeMs(ev.t)
+  const lvl = ev.lvl ?? '-'
+  const cat = ev.cat ?? '-'
+  const id = ev.ev ?? '-'
+  const phase = ev.phase ? ` [${ev.phase}@${formatTimeMs(ev.pt ?? 0)}]` : ''
+  const src = ev.src ? ` (${ev.src})` : ''
+  const msg = ev.msg ? ` "${ev.msg}"` : ''
+  const dPairs = ev.d ? flattenPayload(ev.d).join(' ') : ''
+  const dStr = dPairs ? ` {${dPairs}}` : ''
+  return `${prefix}${seq} ${t} ${lvl} ${cat} ${id}${phase}${src}${msg}${dStr}`
+}
+
+function renderTable(headers, rows) {
+  if (rows.length === 0)
+    return ''
+  const widths = headers.map((h, i) => Math.max(h.length, ...rows.map(r => String(r[i] ?? '').length)))
+  const fmtRow = cols => cols.map((c, i) => String(c ?? '').padEnd(widths[i])).join('  ').trimEnd()
+  return [
+    fmtRow(headers),
+    widths.map(w => '-'.repeat(w)).join('  '),
+    ...rows.map(fmtRow),
+  ].join('\n')
+}
+
+// ---------------------------------------------------------------------------
+// Phase Progression & Summary
+// ---------------------------------------------------------------------------
+
+export function buildPhaseProgression(fight) {
+  const { meta, events } = fight
+  const phases = []
+  let active = null
+
+  const closeActive = (exitT, exitReason = null) => {
+    if (!active)
+      return
+    active.exitT = exitT
+    active.durationMs = typeof exitT === 'number' && typeof active.enterT === 'number'
+      ? Math.max(0, exitT - active.enterT)
+      : null
+    if (exitReason && !active.exitReason)
+      active.exitReason = exitReason
+    phases.push(active)
+    active = null
+  }
+
+  for (const ev of events) {
+    if (ev.ev === 'enc.phase.enter' || ev.ev === 'enc.phase.transition') {
+      const nextPhase = ev.d?.toPhase ?? ev.d?.phaseId ?? ev.d?.phase ?? ev.phase
+      if (active && active.phaseId !== nextPhase)
+        closeActive(ev.t, ev.d?.reason ?? ev.d?.trigger ?? ev.ev)
+      if (!active || active.phaseId !== nextPhase) {
+        active = {
+          phaseId: nextPhase ?? '(unknown)',
+          enterT: ev.t,
+          exitT: null,
+          durationMs: null,
+          trigger: ev.d?.trigger ?? ev.d?.reason ?? ev.ev,
+          exitReason: null,
+          eventCount: 0,
+        }
+      }
+    } else if (ev.ev === 'enc.phase.reset') {
+      closeActive(ev.t, 'reset')
+    } else if (ev.phase && (!active || active.phaseId !== ev.phase)) {
+      closeActive(ev.t, 'implicit_switch')
+      active = {
+        phaseId: ev.phase,
+        enterT: ev.t,
+        exitT: null,
+        durationMs: null,
+        trigger: 'observed',
+        exitReason: null,
+        eventCount: 0,
+      }
+    }
+
+    if (active)
+      active.eventCount++
+  }
+
+  const lastT = events.length > 0 ? events[events.length - 1].t : 0
+  closeActive(lastT, meta.endReason)
+  return phases
+}
+
+export function buildFightSummary(fight) {
+  const { meta, events } = fight
+  const phases = buildPhaseProgression(fight)
+
+  const actionStats = {
+    submitOk: 0,
+    submitFail: 0,
+    attemptCount: 0,
+    castCancel: 0,
+    castBlock: 0,
+    noDecision: 0,
+    opener: 0,
+    execGate: 0,
+    execNotUsable: 0,
+    execResolveMiss: 0,
+    burstSuppress: 0,
+    schedFault: 0,
+    topSubmittedActions: [],
+    failReasons: {},
+  }
+  const planStats = { transition: 0, wait: 0, windowBlocked: 0 }
+  const reqStats = {
+    manualEnqueue: 0,
+    manualDrop: 0,
+    accept: 0,
+    reject: 0,
+    expire: 0,
+    cmdFault: 0,
+    mitTrigger: 0,
+    mitSkip: 0,
+    kbTrigger: 0,
+  }
+  const targetStats = { switchCount: 0, rejectCount: 0, resolveFail: 0, overrideCount: 0, enemyListUnavailable: 0, rejectReasons: {} }
+  const frameStats = { skip: 0, eventLoss: 0, gaugeDrop: 0, gaugeAnomaly: 0 }
+  const timelineStats = {
+    encounterTimeline: meta.encounterTimeline,
+    jobTimeline: meta.jobTimeline,
+    encLoads: [],
+    jobLoads: [],
+    jobCompiles: [],
+    phaseSyncs: 0,
+    largeSyncDrifts: 0,
+    sensorErrors: 0,
+    sensorTrips: 0,
+    scriptErrors: 0,
+    scriptTrips: 0,
+    jobDispatches: 0,
+    jobDrops: 0,
+    holdBursts: 0,
+  }
+
+  const submittedActionCounts = new Map()
+  const anomalyBuckets = new Map()
+
+  const addAnomaly = (ev) => {
+    const detail = ev.d?.reason ?? ev.d?.code ?? ev.d?.error ?? ev.msg ?? ''
+    const key = `${ev.lvl}|${ev.cat}|${ev.ev}|${detail}`
+    const existing = anomalyBuckets.get(key)
+    if (existing) {
+      existing.count++
+      existing.lastT = ev.t
+    } else {
+      anomalyBuckets.set(key, {
+        lvl: ev.lvl,
+        cat: ev.cat,
+        ev: ev.ev,
+        detail: String(detail),
+        count: 1,
+        firstT: ev.t,
+        lastT: ev.t,
+      })
+    }
+  }
+
+  for (const ev of events) {
+    const d = ev.d ?? {}
+    switch (ev.ev) {
+      case 'sched.submit.ok': {
+        actionStats.submitOk++
+        const label = d.actionName ?? d.name ?? d.action ?? (d.actionId !== undefined ? `#${d.actionId}` : null)
+        if (label)
+          submittedActionCounts.set(String(label), (submittedActionCounts.get(String(label)) ?? 0) + 1)
+        break
+      }
+      case 'sched.submit.fail': {
+        actionStats.submitFail++
+        const r = String(d.reason ?? d.code ?? ev.msg ?? 'unknown')
+        actionStats.failReasons[r] = (actionStats.failReasons[r] ?? 0) + 1
+        break
+      }
+      case 'sched.attempt': actionStats.attemptCount++; break
+      case 'sched.cast.cancel': actionStats.castCancel++; break
+      case 'sched.cast.block': actionStats.castBlock++; break
+      case 'sched.no_decision': actionStats.noDecision++; break
+      case 'sched.opener': actionStats.opener++; break
+      case 'sched.exec.gate': actionStats.execGate++; break
+      case 'sched.exec.not_usable': actionStats.execNotUsable++; break
+      case 'sched.exec.resolve_miss': actionStats.execResolveMiss++; break
+      case 'sched.burst.suppress': actionStats.burstSuppress++; break
+      case 'sched.fault': actionStats.schedFault++; break
+
+      case 'plan.transition': planStats.transition++; break
+      case 'plan.wait': planStats.wait++; break
+      case 'plan.window_blocked': planStats.windowBlocked++; break
+
+      case 'req.manual.enqueue': reqStats.manualEnqueue++; break
+      case 'req.manual.drop': reqStats.manualDrop++; break
+      case 'req.accept': reqStats.accept++; break
+      case 'req.reject': reqStats.reject++; break
+      case 'req.expire': reqStats.expire++; break
+      case 'req.cmd.fault': reqStats.cmdFault++; break
+      case 'req.mit.trigger': reqStats.mitTrigger++; break
+      case 'req.mit.skip': reqStats.mitSkip++; break
+      case 'req.kb.trigger': reqStats.kbTrigger++; break
+
+      case 'target.switch': targetStats.switchCount++; break
+      case 'target.reject': {
+        targetStats.rejectCount++
+        const r = String(d.reason ?? d.code ?? ev.msg ?? 'unknown')
+        targetStats.rejectReasons[r] = (targetStats.rejectReasons[r] ?? 0) + 1
+        break
+      }
+      case 'target.resolve_fail': targetStats.resolveFail++; break
+      case 'target.override': targetStats.overrideCount++; break
+      case 'target.enemy_list_unavailable': targetStats.enemyListUnavailable++; break
+
+      case 'frame.skip': frameStats.skip++; break
+      case 'frame.event_loss': frameStats.eventLoss++; break
+      case 'frame.gauge.drop': frameStats.gaugeDrop++; break
+      case 'frame.gauge.anomaly': frameStats.gaugeAnomaly++; break
+
+      case 'enc.load':
+        timelineStats.encLoads.push({ t: ev.t, lvl: ev.lvl, msg: ev.msg, ...d })
+        if (!timelineStats.encounterTimeline && (d.timeline || d.name || d.id))
+          timelineStats.encounterTimeline = d.timeline ?? d.name ?? d.id
+        break
+      case 'job.load':
+        timelineStats.jobLoads.push({ t: ev.t, lvl: ev.lvl, msg: ev.msg, ...d })
+        if (!timelineStats.jobTimeline && (d.timeline || d.name || d.id))
+          timelineStats.jobTimeline = d.timeline ?? d.name ?? d.id
+        break
+      case 'job.compile': timelineStats.jobCompiles.push({ t: ev.t, lvl: ev.lvl, msg: ev.msg, ...d }); break
+      case 'enc.phase.sync': {
+        timelineStats.phaseSyncs++
+        const delta = d.deltaMs ?? d.driftMs ?? d.delta
+        if (typeof delta === 'number' && Math.abs(delta) > 1000)
+          timelineStats.largeSyncDrifts++
+        break
+      }
+      case 'enc.sensor.error': timelineStats.sensorErrors++; break
+      case 'enc.sensor.trip': timelineStats.sensorTrips++; break
+      case 'job.script.error': timelineStats.scriptErrors++; break
+      case 'job.script.trip': timelineStats.scriptTrips++; break
+      case 'job.action.dispatch': timelineStats.jobDispatches++; break
+      case 'job.action.drop': timelineStats.jobDrops++; break
+      case 'job.hold_burst': timelineStats.holdBursts++; break
+    }
+
+    if (
+      ev.lvl === 'err' ||
+      ev.lvl === 'wrn' ||
+      ev.ev === 'log.dropped' ||
+      ev.ev.endsWith('.trip') ||
+      ev.ev.endsWith('.drop') ||
+      ev.ev === 'frame.event_loss'
+    ) {
+      addAnomaly(ev)
+    }
+  }
+
+  actionStats.topSubmittedActions = [...submittedActionCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([action, count]) => ({ action, count }))
+
+  const topAnomalies = [...anomalyBuckets.values()]
+    .sort((a, b) => (LEVEL_RANK[b.lvl] - LEVEL_RANK[a.lvl]) || (b.count - a.count))
+    .slice(0, 15)
+
+  return {
+    meta,
+    phases,
+    timeline: timelineStats,
+    actions: actionStats,
+    plan: planStats,
+    requests: reqStats,
+    target: targetStats,
+    frame: frameStats,
+    topAnomalies,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Query Engine
+// ---------------------------------------------------------------------------
+
+export function queryEvents(fight, opts = {}) {
+  const {
+    cat,
+    ev,
+    lvl,
+    phase,
+    from,
+    to,
+    ptFrom,
+    ptTo,
+    action,
+    src,
+    text,
+    context = 0,
+    limit,
+    offset = 0,
+  } = opts
+
+  const fromMs = parseTimeSpec(from)
+  const toMs = parseTimeSpec(to)
+  const ptFromMs = parseTimeSpec(ptFrom)
+  const ptToMs = parseTimeSpec(ptTo)
+  const textRegex = text ? new RegExp(text, 'i') : null
+
+  const matchedIndices = []
+  for (let i = 0; i < fight.events.length; i++) {
+    const item = fight.events[i]
+    if (cat && !matchesGlobOrList(item.cat, cat)) continue
+    if (ev && !matchesGlobOrList(item.ev, ev)) continue
+    if (lvl && !matchesLevel(item.lvl, lvl)) continue
+    if (phase && !matchesGlobOrList(item.phase ?? '', phase)) continue
+    if (fromMs !== undefined && item.t < fromMs) continue
+    if (toMs !== undefined && item.t > toMs) continue
+    if (ptFromMs !== undefined && (typeof item.pt !== 'number' || item.pt < ptFromMs)) continue
+    if (ptToMs !== undefined && (typeof item.pt !== 'number' || item.pt > ptToMs)) continue
+    if (src && !matchesGlobOrList(item.src ?? '', src) && !String(item.src ?? '').toLowerCase().includes(src.toLowerCase())) continue
+    if (action && !matchesAction(item, action)) continue
+    if (textRegex) {
+      const hay = `${item.ev ?? ''} ${item.phase ?? ''} ${item.src ?? ''} ${item.msg ?? ''} ${item.d ? JSON.stringify(item.d) : ''}`
+      if (!textRegex.test(hay)) continue
+    }
+    matchedIndices.push(i)
+  }
+
+  const ctx = Math.max(0, Number(context) || 0)
+  const off = Math.max(0, Number(offset) || 0)
+  const lim = limit !== undefined && limit !== null ? Math.max(0, Number(limit)) : null
+
+  const slicedMatches = lim !== null
+    ? matchedIndices.slice(off, off + lim)
+    : matchedIndices.slice(off)
+
+  if (ctx === 0) {
+    return {
+      totalMatched: matchedIndices.length,
+      items: slicedMatches.map(i => ({ event: fight.events[i], matched: true, index: i })),
+    }
+  }
+
+  const matchedSet = new Set(slicedMatches)
+  const includeSet = new Set()
+  for (const idx of slicedMatches) {
+    const lo = Math.max(0, idx - ctx)
+    const hi = Math.min(fight.events.length - 1, idx + ctx)
+    for (let j = lo; j <= hi; j++)
+      includeSet.add(j)
+  }
+
+  const ordered = [...includeSet].sort((a, b) => a - b)
+  return {
+    totalMatched: matchedIndices.length,
+    items: ordered.map(i => ({ event: fight.events[i], matched: matchedSet.has(i), index: i })),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Unified Timeline View
+// ---------------------------------------------------------------------------
+
+export function buildTimelineView(fight, phaseFilter = null) {
+  const phases = buildPhaseProgression(fight)
+  const timelineEvents = fight.events.filter(e => {
+    const isTimelineCat = e.cat === 'enc' || e.cat === 'job' || e.cat === 'combat'
+    const isTimelineReq = e.ev?.startsWith('req.mit.') || e.ev?.startsWith('req.kb.')
+    if (!isTimelineCat && !isTimelineReq)
+      return false
+    if (phaseFilter && !matchesGlobOrList(e.phase ?? '', phaseFilter))
+      return false
+    return true
+  })
+
+  return {
+    fightId: fight.meta.fightId,
+    encounterTimeline: fight.meta.encounterTimeline,
+    jobTimeline: fight.meta.jobTimeline,
+    phases,
+    events: timelineEvents,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Automated Diagnostics Engine
+// ---------------------------------------------------------------------------
+
+function isFailureLoadEvent(ev) {
+  const d = ev.d ?? {}
+  if (ev.lvl === 'err' || ev.lvl === 'wrn')
+    return true
+  if (d.ok === false || d.success === false || d.rejected === true || d.stale === true)
+    return true
+  if (typeof d.status === 'string' && /reject|fail|stale|error|invalid/i.test(d.status))
+    return true
+  if (typeof d.error === 'string' && d.error.length > 0)
+    return true
+  if (ev.msg && /reject|stale|fail|error|mismatch/i.test(ev.msg))
+    return true
+  return false
+}
+
+function isFailedAttempt(ev) {
+  const d = ev.d ?? {}
+  if (ev.lvl === 'err' || ev.lvl === 'wrn')
+    return true
+  if (d.ok === false || d.success === false)
+    return true
+  if (typeof d.result === 'string' && /fail|reject|cancel|block|error|abort|timeout/i.test(d.result))
+    return true
+  if (typeof d.outcome === 'string' && /fail|reject|cancel|block|error|abort|timeout/i.test(d.outcome))
+    return true
+  return false
+}
+
+function isGcdSubmission(ev) {
+  const d = ev.d ?? {}
+  const kind = String(d.kind ?? d.actionKind ?? d.slot ?? '').toLowerCase()
+  if (kind)
+    return kind === 'gcd'
+  if (typeof d.isGcd === 'boolean')
+    return d.isGcd
+  if (d.isOgcd === true)
+    return false
+  return true
+}
+
+export function diagnoseFight(fight, focus = 'all') {
+  const validFocuses = new Set(['all', 'acr', 'encounter', 'job'])
+  if (!validFocuses.has(focus))
+    throw new Error(`Invalid --focus "${focus}": expected all|acr|encounter|job`)
+
+  const findings = []
+  const { meta, events } = fight
+
+  const addFinding = (finding) => {
+    if (focus === 'all' || finding.scopes.includes(focus))
+      findings.push(finding)
+  }
+
+  // Trackers
+  const sensorTrips = []
+  const sensorErrors = []
+  const scriptTrips = []
+  const scriptErrors = []
+  const loadRejections = []
+  const jobActionDrops = []
+  const jobWatchExpires = []
+  const largeSyncDrifts = []
+  const frameEventLosses = []
+  const logDroppedEvents = []
+  const frameSkips = []
+  const gaugeIssues = []
+  const schedSubmitFails = []
+  const schedAttemptFails = []
+  const schedFaults = []
+  const targetRejects = []
+  const targetResolveFails = []
+  const enemyListUnavailable = []
+  const reqDrops = []
+  const acrErrors = []
+  const acrWarnings = []
+  const burstSuppresses = []
+  const bmrUnavailable = []
+  const prolongedHoldBursts = []
+
+  // Hold burst state tracker (supports both explicit durationMs and paired start/end)
+  let holdStartT = null
+  let holdReason = null
+
+  // GCD dead-zone state tracker
+  const gcdSubmissions = []
+  const disabledIntervals = []
+  let activeDisableStart = null
+
+  for (const ev of events) {
+    const d = ev.d ?? {}
+
+    // 1. Script & sensor trips/errors
+    if (ev.ev === 'enc.sensor.trip') sensorTrips.push(ev)
+    else if (ev.ev === 'enc.sensor.error') sensorErrors.push(ev)
+    else if (ev.ev === 'job.script.trip') scriptTrips.push(ev)
+    else if (ev.ev === 'job.script.error') scriptErrors.push(ev)
+
+    // 2. Stale compiles / load rejections
+    if ((ev.ev === 'enc.load' || ev.ev === 'job.load' || ev.ev === 'job.compile') && isFailureLoadEvent(ev))
+      loadRejections.push(ev)
+
+    // 3. Dropped dispatches & request drops
+    if (ev.ev === 'job.action.drop') jobActionDrops.push(ev)
+    if (ev.ev === 'job.watch.expire') jobWatchExpires.push(ev)
+    if (ev.ev === 'req.manual.drop' || ev.ev === 'req.cmd.fault') reqDrops.push(ev)
+
+    // 4. Large sync drifts (|deltaMs| > 1000)
+    if (ev.ev === 'enc.phase.sync' || ev.ev === 'enc.phase.transition') {
+      const delta = d.deltaMs ?? d.driftMs ?? d.delta
+      if (typeof delta === 'number' && Math.abs(delta) > 1000)
+        largeSyncDrifts.push({ ev, deltaMs: delta })
+    }
+
+    // 5. Frame event loss & log dropped
+    if (ev.ev === 'frame.event_loss') frameEventLosses.push(ev)
+    if (ev.ev === 'log.dropped') logDroppedEvents.push(ev)
+
+    // 6. Frame skip & gauge anomalies
+    if (ev.ev === 'frame.skip') frameSkips.push(ev)
+    if (ev.ev === 'frame.gauge.drop' || ev.ev === 'frame.gauge.anomaly') gaugeIssues.push(ev)
+
+    // 7. Scheduler failures & faults
+    if (ev.ev === 'sched.submit.fail') schedSubmitFails.push(ev)
+    if (ev.ev === 'sched.attempt' && isFailedAttempt(ev)) schedAttemptFails.push(ev)
+    if (ev.ev === 'sched.fault') schedFaults.push(ev)
+    if (ev.ev === 'sched.burst.suppress') burstSuppresses.push(ev)
+
+    // 8. Target rejections & enemy list unavailable
+    if (ev.ev === 'target.reject') targetRejects.push(ev)
+    if (ev.ev === 'target.resolve_fail') targetResolveFails.push(ev)
+    if (ev.ev === 'target.enemy_list_unavailable') enemyListUnavailable.push(ev)
+
+    // 9. Prolonged job.hold_burst > 30000ms
+    if (ev.ev === 'job.hold_burst') {
+      const explicitDur = d.durationMs ?? d.holdMs
+      if (typeof explicitDur === 'number' && explicitDur > 30000) {
+        prolongedHoldBursts.push({ startT: ev.t - explicitDur, endT: ev.t, durationMs: explicitDur, reason: d.reason ?? ev.msg ?? null })
+      } else if (d.active === true || d.holding === true || d.hold === true) {
+        if (holdStartT === null) {
+          holdStartT = ev.t
+          holdReason = d.reason ?? ev.msg ?? null
+        }
+      } else if (d.active === false || d.holding === false || d.hold === false) {
+        if (holdStartT !== null) {
+          const dur = ev.t - holdStartT
+          if (dur > 30000)
+            prolongedHoldBursts.push({ startT: holdStartT, endT: ev.t, durationMs: dur, reason: holdReason ?? d.reason ?? null })
+          holdStartT = null
+          holdReason = null
+        }
+      }
+    }
+
+    // 10. ACR errors/warnings & BMR unavailable
+    if (ev.ev === 'acr.log' || ev.cat === 'acr') {
+      if (ev.lvl === 'err') acrErrors.push(ev)
+      else if (ev.lvl === 'wrn') acrWarnings.push(ev)
+    }
+    if (ev.ev === 'enc.bmr.unavailable') bmrUnavailable.push(ev)
+
+    // Track GCD submissions & rotation disable windows for dead-zone detection
+    if (ev.ev === 'sched.submit.ok' && ev.t >= 0 && isGcdSubmission(ev))
+      gcdSubmissions.push(ev)
+
+    if (ev.ev === 'combat.toggle') {
+      const disabled = d.enabled === false || d.paused === true || d.active === false
+      if (disabled && activeDisableStart === null)
+        activeDisableStart = ev.t
+      else if (!disabled && activeDisableStart !== null) {
+        disabledIntervals.push([activeDisableStart, ev.t])
+        activeDisableStart = null
+      }
+    }
+    if (ev.ev === 'sched.exec.gate') {
+      const reason = String(d.reason ?? d.gate ?? ev.msg ?? '').toLowerCase()
+      if (/dead|between|occupied|disabled|paused/.test(reason))
+        disabledIntervals.push([ev.t - 500, ev.t + 1500])
+    }
+  }
+
+  // Close open hold_burst at combat end
+  const lastCombatT = events.length > 0 ? events[events.length - 1].t : 0
+  if (holdStartT !== null && lastCombatT - holdStartT > 30000) {
+    prolongedHoldBursts.push({
+      startT: holdStartT,
+      endT: lastCombatT,
+      durationMs: lastCombatT - holdStartT,
+      reason: holdReason,
+    })
+  }
+  if (activeDisableStart !== null)
+    disabledIntervals.push([activeDisableStart, lastCombatT])
+
+  const overlapsDisabled = (a, b) => disabledIntervals.some(([da, db]) => Math.max(a, da) < Math.min(b, db))
+
+  // GCD dead zones > 3000ms while alive/in-combat
+  const gcdDeadZones = []
+  if (meta.hadCombat && gcdSubmissions.length >= 2) {
+    for (let i = 1; i < gcdSubmissions.length; i++) {
+      const prev = gcdSubmissions[i - 1]
+      const curr = gcdSubmissions[i]
+      const gapMs = curr.t - prev.t
+      if (gapMs > 3000 && !overlapsDisabled(prev.t, curr.t)) {
+        gcdDeadZones.push({
+          fromT: prev.t,
+          toT: curr.t,
+          gapMs,
+          phase: curr.phase ?? prev.phase ?? null,
+        })
+      }
+    }
+  }
+
+  // Emit structured findings
+  if (sensorTrips.length > 0) {
+    addFinding({
+      id: 'enc_sensor_trip',
+      severity: 'error',
+      scopes: ['encounter'],
+      title: `Encounter sensor circuit breaker tripped (${sensorTrips.length}x)`,
+      count: sensorTrips.length,
+      samples: sensorTrips.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
+    })
+  }
+  if (sensorErrors.length > 0) {
+    addFinding({
+      id: 'enc_sensor_error',
+      severity: 'error',
+      scopes: ['encounter'],
+      title: `Encounter sensor errors (${sensorErrors.length}x)`,
+      count: sensorErrors.length,
+      samples: sensorErrors.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
+    })
+  }
+  if (scriptTrips.length > 0) {
+    addFinding({
+      id: 'job_script_trip',
+      severity: 'error',
+      scopes: ['job'],
+      title: `Job timeline script circuit breaker tripped (${scriptTrips.length}x)`,
+      count: scriptTrips.length,
+      samples: scriptTrips.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
+    })
+  }
+  if (scriptErrors.length > 0) {
+    addFinding({
+      id: 'job_script_error',
+      severity: 'error',
+      scopes: ['job'],
+      title: `Job timeline script errors (${scriptErrors.length}x)`,
+      count: scriptErrors.length,
+      samples: scriptErrors.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
+    })
+  }
+  if (loadRejections.length > 0) {
+    const hasEnc = loadRejections.some(e => e.cat === 'enc')
+    const hasJob = loadRejections.some(e => e.cat === 'job')
+    const scopes = []
+    if (hasEnc) scopes.push('encounter')
+    if (hasJob) scopes.push('job')
+    addFinding({
+      id: 'timeline_load_or_compile_issue',
+      severity: 'error',
+      scopes: scopes.length > 0 ? scopes : ['encounter', 'job'],
+      title: `Timeline load rejection or stale/failed compile (${loadRejections.length}x)`,
+      count: loadRejections.length,
+      samples: loadRejections.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, ev: e.ev, msg: e.msg, d: e.d })),
+    })
+  }
+  if (jobActionDrops.length > 0) {
+    addFinding({
+      id: 'job_action_drop',
+      severity: 'warning',
+      scopes: ['job'],
+      title: `Job timeline action dispatches dropped (${jobActionDrops.length}x)`,
+      count: jobActionDrops.length,
+      samples: jobActionDrops.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, msg: e.msg, d: e.d })),
+    })
+  }
+  if (jobWatchExpires.length > 0) {
+    addFinding({
+      id: 'job_watch_expire',
+      severity: 'info',
+      scopes: ['job'],
+      title: `Job timeline watches expired without firing (${jobWatchExpires.length}x)`,
+      count: jobWatchExpires.length,
+      samples: jobWatchExpires.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, msg: e.msg, d: e.d })),
+    })
+  }
+  if (prolongedHoldBursts.length > 0) {
+    addFinding({
+      id: 'job_prolonged_hold_burst',
+      severity: 'warning',
+      scopes: ['job', 'acr'],
+      title: `Prolonged job.hold_burst > 30s (${prolongedHoldBursts.length}x)`,
+      count: prolongedHoldBursts.length,
+      samples: prolongedHoldBursts.slice(0, 5),
+    })
+  }
+  if (largeSyncDrifts.length > 0) {
+    addFinding({
+      id: 'enc_large_sync_drift',
+      severity: 'warning',
+      scopes: ['encounter'],
+      title: `Large encounter phase sync drift |deltaMs| > 1000ms (${largeSyncDrifts.length}x)`,
+      count: largeSyncDrifts.length,
+      samples: largeSyncDrifts.slice(0, 5).map(x => ({ seq: x.ev.seq, t: x.ev.t, phase: x.ev.phase, deltaMs: x.deltaMs, d: x.ev.d })),
+    })
+  }
+  if (bmrUnavailable.length > 0) {
+    addFinding({
+      id: 'enc_bmr_unavailable',
+      severity: 'info',
+      scopes: ['encounter'],
+      title: `BossModReborn hints unavailable (${bmrUnavailable.length}x)`,
+      count: bmrUnavailable.length,
+      samples: bmrUnavailable.slice(0, 3).map(e => ({ seq: e.seq, t: e.t, msg: e.msg, d: e.d })),
+    })
+  }
+  if (frameEventLosses.length > 0) {
+    addFinding({
+      id: 'frame_event_loss',
+      severity: 'error',
+      scopes: ['acr', 'encounter', 'job'],
+      title: `Combat event batch loss detected (${frameEventLosses.length}x)`,
+      count: frameEventLosses.length,
+      samples: frameEventLosses.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, msg: e.msg, d: e.d })),
+    })
+  }
+  if (meta.droppedEvents > 0 || logDroppedEvents.length > 0) {
+    addFinding({
+      id: 'combat_log_dropped',
+      severity: 'warning',
+      scopes: ['acr', 'encounter', 'job'],
+      title: `Combat log writer dropped ${meta.droppedEvents} event(s)`,
+      count: meta.droppedEvents || logDroppedEvents.length,
+      samples: logDroppedEvents.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, d: e.d })),
+    })
+  }
+  if (gcdDeadZones.length > 0) {
+    addFinding({
+      id: 'gcd_dead_zone',
+      severity: 'warning',
+      scopes: ['acr'],
+      title: `GCD dead zones > 3000ms while active (${gcdDeadZones.length}x, max ${Math.max(...gcdDeadZones.map(z => z.gapMs))}ms)`,
+      count: gcdDeadZones.length,
+      samples: gcdDeadZones.slice(0, 5),
+    })
+  }
+  if (schedFaults.length > 0) {
+    addFinding({
+      id: 'sched_fault',
+      severity: 'error',
+      scopes: ['acr'],
+      title: `Scheduler faults (${schedFaults.length}x)`,
+      count: schedFaults.length,
+      samples: schedFaults.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, msg: e.msg, d: e.d })),
+    })
+  }
+  if (schedSubmitFails.length >= 3 || schedAttemptFails.length >= 3) {
+    const total = schedSubmitFails.length + schedAttemptFails.length
+    addFinding({
+      id: 'sched_repeated_failures',
+      severity: 'warning',
+      scopes: ['acr'],
+      title: `Repeated scheduler submit/attempt failures (${schedSubmitFails.length} submit.fail, ${schedAttemptFails.length} failed attempts)`,
+      count: total,
+      samples: [...schedSubmitFails, ...schedAttemptFails].slice(0, 5).map(e => ({ seq: e.seq, t: e.t, ev: e.ev, msg: e.msg, d: e.d })),
+    })
+  }
+  if (reqDrops.length > 0) {
+    addFinding({
+      id: 'req_drops_or_faults',
+      severity: 'warning',
+      scopes: ['acr', 'job'],
+      title: `Manual request drops or command faults (${reqDrops.length}x)`,
+      count: reqDrops.length,
+      samples: reqDrops.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, ev: e.ev, msg: e.msg, d: e.d })),
+    })
+  }
+  if (targetRejects.length >= 3 || targetResolveFails.length > 0 || enemyListUnavailable.length > 0) {
+    const total = targetRejects.length + targetResolveFails.length + enemyListUnavailable.length
+    addFinding({
+      id: 'target_selection_issues',
+      severity: targetRejects.length >= 10 || enemyListUnavailable.length > 0 ? 'warning' : 'info',
+      scopes: ['acr'],
+      title: `Target selection anomalies (${targetRejects.length} rejects, ${targetResolveFails.length} resolve_fail, ${enemyListUnavailable.length} enemy_list_unavailable)`,
+      count: total,
+      samples: [...targetRejects, ...targetResolveFails, ...enemyListUnavailable].slice(0, 5).map(e => ({ seq: e.seq, t: e.t, ev: e.ev, d: e.d })),
+    })
+  }
+  if (frameSkips.length > 0 || gaugeIssues.length > 0) {
+    addFinding({
+      id: 'frame_skip_or_gauge_anomaly',
+      severity: gaugeIssues.length > 0 ? 'warning' : 'info',
+      scopes: ['acr'],
+      title: `Frame skips or gauge anomalies (${frameSkips.length} skips, ${gaugeIssues.length} gauge drop/anomaly)`,
+      count: frameSkips.length + gaugeIssues.length,
+      samples: [...gaugeIssues, ...frameSkips].slice(0, 5).map(e => ({ seq: e.seq, t: e.t, ev: e.ev, msg: e.msg, d: e.d })),
+    })
+  }
+  if (acrErrors.length > 0) {
+    addFinding({
+      id: 'acr_errors',
+      severity: 'error',
+      scopes: ['acr'],
+      title: `ACR error log entries (${acrErrors.length}x)`,
+      count: acrErrors.length,
+      samples: acrErrors.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
+    })
+  }
+  if (acrWarnings.length > 0) {
+    addFinding({
+      id: 'acr_warnings',
+      severity: 'warning',
+      scopes: ['acr'],
+      title: `ACR warning log entries (${acrWarnings.length}x)`,
+      count: acrWarnings.length,
+      samples: acrWarnings.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
+    })
+  }
+  if (burstSuppresses.length > 0) {
+    addFinding({
+      id: 'sched_burst_suppress',
+      severity: 'info',
+      scopes: ['acr', 'job'],
+      title: `Burst suppressed (${burstSuppresses.length}x)`,
+      count: burstSuppresses.length,
+      samples: burstSuppresses.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
+    })
+  }
+
+  const sevRank = { error: 3, warning: 2, info: 1 }
+  findings.sort((a, b) => (sevRank[b.severity] - sevRank[a.severity]) || (b.count - a.count))
+
+  const counts = {
+    error: findings.filter(f => f.severity === 'error').length,
+    warning: findings.filter(f => f.severity === 'warning').length,
+    info: findings.filter(f => f.severity === 'info').length,
+  }
+  const status = counts.error > 0 ? 'issues' : (counts.warning > 0 ? 'warnings' : 'healthy')
+
+  return {
+    fightId: meta.fightId,
+    focus,
+    status,
+    counts,
+    findings,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Self-Contained Single-File Interactive HTML Viewer
+// ---------------------------------------------------------------------------
+
+function escapeHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+export function generateHtmlReport(fight) {
+  const summary = buildFightSummary(fight)
+  const diag = diagnoseFight(fight, 'all')
+  const payload = JSON.stringify({
+    meta: fight.meta,
+    phases: summary.phases,
+    diagnose: diag,
+    events: fight.events,
+  }).replace(/<\/script/gi, '<\\/script')
+
+  const { meta } = fight
+  const title = `AEAssist4 Combat Log — ${meta.fightId}`
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(title)}</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #161b22; --panel-2: #1c222b; --border: #2a323f;
+    --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff;
+    --dbg: #7d8590; --inf: #3fb950; --wrn: #d29922; --err: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 13px; }
+  header { padding: 14px 18px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+  h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  .meta-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { background: var(--panel-2); border: 1px solid var(--border); padding: 3px 8px; border-radius: 6px; font-size: 12px; color: var(--muted); }
+  .pill b { color: var(--text); font-weight: 600; }
+  .main { padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .card h2 { margin: 0 0 8px 0; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .diag-list { display: flex; flex-direction: column; gap: 6px; }
+  .diag-item { padding: 6px 10px; border-radius: 6px; border-left: 3px solid var(--muted); background: var(--panel-2); display: flex; justify-content: space-between; gap: 12px; }
+  .diag-item.error { border-left-color: var(--err); }
+  .diag-item.warning { border-left-color: var(--wrn); }
+  .diag-item.info { border-left-color: var(--accent); }
+  .phase-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+  .phase-btn { cursor: pointer; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 4px 9px; font-size: 12px; }
+  .phase-btn.active { border-color: var(--accent); background: rgba(88,166,255,.16); }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .filter-group { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  input[type=text], select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 5px 8px; font-size: 12px; }
+  button.preset { cursor: pointer; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 4px 8px; font-size: 12px; }
+  button.preset:hover { border-color: var(--accent); }
+  label.chk { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; padding: 2px 6px; background: var(--panel-2); border-radius: 4px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 600; z-index: 1; }
+  tr.ev-row { cursor: pointer; }
+  tr.ev-row:hover { background: var(--panel-2); }
+  .lvl-dbg { color: var(--dbg); }
+  .lvl-inf { color: var(--inf); }
+  .lvl-wrn { color: var(--wrn); font-weight: 600; }
+  .lvl-err { color: var(--err); font-weight: 700; }
+  .cat-badge { display: inline-block; padding: 1px 5px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--border); font-size: 11px; }
+  pre.payload { margin: 4px 0 0 0; padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 5px; overflow-x: auto; color: #c9d1d9; }
+  .pager { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>${escapeHtml(title)}</h1>
+    <div style="color:var(--muted);font-size:12px;margin-top:2px;">
+      ${escapeHtml(meta.dutyName || `Territory ${meta.territoryId ?? '?'}`)} · ${escapeHtml(meta.jobCode || meta.jobId || '?')} · ${escapeHtml(meta.rotationName || meta.rotationKey || '-')}
+    </div>
+  </div>
+  <div class="meta-pills">
+    <span class="pill">Duration: <b>${escapeHtml(formatDuration(meta.durationMs))}</b></span>
+    <span class="pill">End: <b>${escapeHtml(meta.endReason)}</b></span>
+    <span class="pill">Events: <b>${meta.totalLines}</b></span>
+    <span class="pill">Dropped: <b>${meta.droppedEvents}</b></span>
+    <span class="pill">Enc: <b>${escapeHtml(meta.encounterTimeline || '-')}</b></span>
+    <span class="pill">Job: <b>${escapeHtml(meta.jobTimeline || '-')}</b></span>
+  </div>
+</header>
+<div class="main">
+  <div class="card" id="diagCard">
+    <h2>Diagnostics (<span id="diagStatus"></span>)</h2>
+    <div class="diag-list" id="diagList"></div>
+  </div>
+  <div class="card">
+    <h2>Phases</h2>
+    <div class="phase-bar" id="phaseBar"></div>
+  </div>
+  <div class="card">
+    <div class="filters">
+      <div class="filter-group" id="lvlFilters"></div>
+      <div class="filter-group" id="catFilters"></div>
+      <input type="text" id="evInput" placeholder="Event glob (e.g. sched.*,enc.phase.*)" style="width:200px" />
+      <input type="text" id="searchInput" placeholder="Search msg / src / payload..." style="width:210px" />
+      <input type="text" id="fromInput" placeholder="t from (ms or 1:23.4)" style="width:130px" />
+      <input type="text" id="toInput" placeholder="t to" style="width:100px" />
+      <button class="preset" data-preset="all">All</button>
+      <button class="preset" data-preset="warnerr">Wrn/Err</button>
+      <button class="preset" data-preset="timeline">Timeline</button>
+      <button class="preset" data-preset="sched">Sched/Plan</button>
+    </div>
+    <div class="pager">
+      <span id="matchStats"></span>
+      <div>
+        <button class="preset" id="prevBtn">Prev</button>
+        <span id="pageLabel" style="margin:0 8px;"></span>
+        <button class="preset" id="nextBtn">Next</button>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="padding:0;overflow:auto;max-height:68vh;">
+    <table>
+      <thead>
+        <tr><th>#</th><th>Time</th><th>Lvl</th><th>Cat</th><th>Event</th><th>Phase@pt</th><th>Src</th><th>Message &amp; Payload</th></tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+<script id="combat-data" type="application/json">${payload}</script>
+<script>
+const DATA = JSON.parse(document.getElementById('combat-data').textContent);
+const LEVELS = ['dbg', 'inf', 'wrn', 'err'];
+const CATS = ['combat', 'sched', 'plan', 'req', 'target', 'frame', 'enc', 'job', 'acr'];
+const state = {
+  lvls: new Set(LEVELS),
+  cats: new Set(CATS),
+  phase: '',
+  ev: '',
+  search: '',
+  from: '',
+  to: '',
+  page: 0,
+  pageSize: 250,
+  expandedSeq: new Set(),
+};
+
+function fmtTime(ms) {
+  if (typeof ms !== 'number') return '-';
+  const sign = ms < 0 ? '-' : '';
+  const abs = Math.abs(Math.round(ms));
+  const s = Math.floor(abs / 1000);
+  const rem = abs % 1000;
+  return sign + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + '.' + String(rem).padStart(3, '0');
+}
+
+function parseTime(raw) {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  const sign = s.startsWith('-') ? -1 : 1;
+  const body = (s.startsWith('-') || s.startsWith('+')) ? s.slice(1) : s;
+  if (/^\\d+(?:\\.\\d+)?s$/i.test(body)) return Math.round(sign * Number(body.slice(0, -1)) * 1000);
+  if (body.includes(':')) {
+    const p = body.split(':').map(Number);
+    if (p.some(isNaN)) return null;
+    return p.length === 2 ? Math.round(sign * (p[0] * 60 + p[1]) * 1000) : Math.round(sign * (p[0] * 3600 + p[1] * 60 + p[2]) * 1000);
+  }
+  const n = Number(s);
+  return isNaN(n) ? null : Math.round(n);
+}
+
+function renderDiagnostics() {
+  document.getElementById('diagStatus').textContent = DATA.diagnose.status.toUpperCase();
+  const list = document.getElementById('diagList');
+  if (!DATA.diagnose.findings.length) {
+    list.innerHTML = '<div class="diag-item info"><span>No anomalies detected.</span></div>';
+    return;
+  }
+  list.innerHTML = DATA.diagnose.findings.map(f =>
+    '<div class="diag-item ' + f.severity + '"><span><b>[' + f.severity.toUpperCase() + ']</b> ' + esc(f.title) + '</span><span>' + esc(f.scopes.join(', ')) + '</span></div>'
+  ).join('');
+}
+
+function renderPhases() {
+  const bar = document.getElementById('phaseBar');
+  const btn = (label, val) => {
+    const cls = 'phase-btn' + (state.phase === val ? ' active' : '');
+    return '<button class="' + cls + '" data-phase="' + esc(val) + '">' + esc(label) + '</button>';
+  };
+  let html = btn('All Phases (' + DATA.events.length + ')', '');
+  for (const p of DATA.phases) {
+    html += btn(p.phaseId + ' (' + fmtTime(p.enterT) + ', ' + fmtTime(p.durationMs ?? 0) + ')', p.phaseId);
+  }
+  bar.innerHTML = html;
+  bar.querySelectorAll('button').forEach(b => b.onclick = () => { state.phase = b.dataset.phase; state.page = 0; renderPhases(); renderEvents(); });
+}
+
+function renderCheckboxes() {
+  const mk = (elId, items, set) => {
+    const el = document.getElementById(elId);
+    el.innerHTML = items.map(x => '<label class="chk"><input type="checkbox" ' + (set.has(x) ? 'checked' : '') + ' data-v="' + x + '"> ' + x + '</label>').join('');
+    el.querySelectorAll('input').forEach(inp => inp.onchange = () => {
+      if (inp.checked) set.add(inp.dataset.v); else set.delete(inp.dataset.v);
+      state.page = 0;
+      renderEvents();
+    });
+  };
+  mk('lvlFilters', LEVELS, state.lvls);
+  mk('catFilters', CATS, state.cats);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderEvents() {
+  const fromMs = parseTime(state.from);
+  const toMs = parseTime(state.to);
+  const evParts = state.ev.split(',').map(s => s.trim()).filter(Boolean).map(p => new RegExp('^' + p.replace(/[.+^$()|[\\]\\\\]/g, '\\\\$&').replace(/\\*/g, '.*') + '$', 'i'));
+  const needle = state.search.trim().toLowerCase();
+
+  const filtered = DATA.events.filter(e => {
+    if (!state.lvls.has(e.lvl)) return false;
+    if (!state.cats.has(e.cat)) return false;
+    if (state.phase && e.phase !== state.phase) return false;
+    if (fromMs !== null && e.t < fromMs) return false;
+    if (toMs !== null && e.t > toMs) return false;
+    if (evParts.length && !evParts.some(r => r.test(e.ev || ''))) return false;
+    if (needle) {
+      const hay = ((e.ev || '') + ' ' + (e.src || '') + ' ' + (e.msg || '') + ' ' + (e.d ? JSON.stringify(e.d) : '')).toLowerCase();
+      if (!hay.includes(needle)) return false;
+    }
+    return true;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / state.pageSize));
+  if (state.page >= totalPages) state.page = totalPages - 1;
+  const start = state.page * state.pageSize;
+  const slice = filtered.slice(start, start + state.pageSize);
+
+  document.getElementById('matchStats').textContent = 'Matched ' + filtered.length + ' / ' + DATA.events.length + ' events';
+  document.getElementById('pageLabel').textContent = 'Page ' + (state.page + 1) + ' / ' + totalPages;
+
+  const tbody = document.getElementById('tbody');
+  tbody.innerHTML = slice.map(e => {
+    const summaryD = e.d ? JSON.stringify(e.d) : '';
+    const shortD = summaryD.length > 140 ? summaryD.slice(0, 137) + '...' : summaryD;
+    const expanded = state.expandedSeq.has(e.seq);
+    const detail = (e.msg ? '<div>' + esc(e.msg) + '</div>' : '') +
+      (expanded && e.d ? '<pre class="payload">' + esc(JSON.stringify(e.d, null, 2)) + '</pre>' : (shortD ? '<div style="color:var(--muted)">' + esc(shortD) + '</div>' : ''));
+    return '<tr class="ev-row" data-seq="' + e.seq + '">' +
+      '<td>' + e.seq + '</td>' +
+      '<td>' + fmtTime(e.t) + '</td>' +
+      '<td class="lvl-' + e.lvl + '">' + e.lvl + '</td>' +
+      '<td><span class="cat-badge">' + e.cat + '</span></td>' +
+      '<td>' + esc(e.ev) + '</td>' +
+      '<td>' + (e.phase ? esc(e.phase) + '@' + fmtTime(e.pt ?? 0) : '-') + '</td>' +
+      '<td>' + esc(e.src || '-') + '</td>' +
+      '<td>' + detail + '</td></tr>';
+  }).join('');
+
+  tbody.querySelectorAll('tr.ev-row').forEach(tr => tr.onclick = () => {
+    const seq = Number(tr.dataset.seq);
+    if (state.expandedSeq.has(seq)) state.expandedSeq.delete(seq); else state.expandedSeq.add(seq);
+    renderEvents();
+  });
+}
+
+document.getElementById('evInput').oninput = e => { state.ev = e.target.value; state.page = 0; renderEvents(); };
+document.getElementById('searchInput').oninput = e => { state.search = e.target.value; state.page = 0; renderEvents(); };
+document.getElementById('fromInput').oninput = e => { state.from = e.target.value; state.page = 0; renderEvents(); };
+document.getElementById('toInput').oninput = e => { state.to = e.target.value; state.page = 0; renderEvents(); };
+document.getElementById('prevBtn').onclick = () => { if (state.page > 0) { state.page--; renderEvents(); } };
+document.getElementById('nextBtn').onclick = () => { state.page++; renderEvents(); };
+
+document.querySelectorAll('button[data-preset]').forEach(btn => btn.onclick = () => {
+  const p = btn.dataset.preset;
+  if (p === 'all') { state.lvls = new Set(LEVELS); state.cats = new Set(CATS); }
+  else if (p === 'warnerr') { state.lvls = new Set(['wrn', 'err']); state.cats = new Set(CATS); }
+  else if (p === 'timeline') { state.lvls = new Set(LEVELS); state.cats = new Set(['combat', 'enc', 'job', 'req']); }
+  else if (p === 'sched') { state.lvls = new Set(LEVELS); state.cats = new Set(['sched', 'plan', 'target']); }
+  state.page = 0;
+  renderCheckboxes();
+  renderEvents();
+});
+
+renderDiagnostics();
+renderPhases();
+renderCheckboxes();
+renderEvents();
+</script>
+</body>
+</html>`
+}
+
+// ---------------------------------------------------------------------------
+// CLI Argument Parser & Command Handlers
+// ---------------------------------------------------------------------------
+
+function parseArgs(argv) {
+  const positional = []
+  const flags = {}
+  const booleanFlags = new Set(['json', 'help', 'h'])
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg.startsWith('--')) {
+      const eq = arg.indexOf('=')
+      if (eq !== -1) {
+        flags[arg.slice(2, eq)] = arg.slice(eq + 1)
+      } else {
+        const key = arg.slice(2)
+        if (booleanFlags.has(key)) {
+          flags[key] = true
+        } else if (i + 1 < argv.length) {
+          flags[key] = argv[++i]
+        } else {
+          throw new Error(`Missing value for flag --${key}`)
+        }
+      }
+    } else if (arg === '-h') {
+      flags.help = true
+    } else {
+      positional.push(arg)
+    }
+  }
+  return { positional, flags }
+}
+
+function printUsage() {
+  console.log(`AEAssist4 Combat Log Analyzer (combat-log-v1)
+
+Usage:
+  node tools/combat-log-analyzer.mjs <command> <target> [options]
+
+Targets:
+  <file.jsonl> | <directory> | <archive.zip>
+
+Commands:
+  list <target> [--json]
+  summary <target> [--fight N] [--json]
+  query <target> [--fight N] [--cat csv] [--ev csv-or-glob] [--lvl dbg|inf|wrn|err]
+        [--phase id] [--from t] [--to t] [--pt-from t] [--pt-to t]
+        [--action id-or-name] [--src pat] [--text regex]
+        [--context N] [--limit N] [--offset N] [--format compact|table|json|jsonl]
+  timeline <target> [--fight N] [--phase id] [--json]
+  diagnose <target> [--fight N] [--focus all|acr|encounter|job] [--json]
+  html <target> [--fight N] [--out path.html]
+
+Time notations (--from, --to, --pt-from, --pt-to):
+  ms (1500, -3000) | seconds (12.5s, -5s) | clock (1:23.4, -0:05.0)`)
+}
+
+export function runCli(argv) {
+  const { positional, flags } = parseArgs(argv)
+  const cmd = positional[0]
+  if (!cmd || cmd === 'help' || flags.help) {
+    printUsage()
+    return 0
+  }
+
+  const target = positional[1]
+  if (!target)
+    throw new Error(`Missing <target> argument for "${cmd}"`)
+
+  const fights = loadCombatLogs(target)
+
+  if (cmd === 'list') {
+    const items = fights.map((f, i) => ({
+      index: i + 1,
+      file: f.meta.sourceName,
+      fightId: f.meta.fightId,
+      startedAtUtc: f.meta.startedAtUtc,
+      territoryId: f.meta.territoryId,
+      dutyName: f.meta.dutyName,
+      jobId: f.meta.jobId,
+      jobCode: f.meta.jobCode,
+      rotationKey: f.meta.rotationKey,
+      rotationName: f.meta.rotationName,
+      trigger: f.meta.trigger,
+      durationMs: f.meta.durationMs,
+      endReason: f.meta.endReason,
+      hadCombat: f.meta.hadCombat,
+      totalEvents: f.meta.totalEvents,
+      droppedEvents: f.meta.droppedEvents,
+      errors: f.meta.countsByLevel?.err ?? 0,
+      warnings: f.meta.countsByLevel?.wrn ?? 0,
+      encounterTimeline: f.meta.encounterTimeline,
+      jobTimeline: f.meta.jobTimeline,
+    }))
+
+    if (flags.json) {
+      console.log(JSON.stringify({ target, count: items.length, fights: items }, null, 2))
+    } else if (items.length === 0) {
+      console.log(`No combat logs found in ${target}`)
+    } else {
+      const rows = items.map(it => [
+        it.index,
+        it.startedAtUtc ?? '-',
+        it.jobCode ?? it.jobId ?? '-',
+        it.dutyName ? `${it.dutyName} (T${it.territoryId ?? '?'})` : `T${it.territoryId ?? '?'}`,
+        formatDuration(it.durationMs),
+        it.endReason,
+        it.totalEvents,
+        `${it.errors}/${it.warnings}`,
+        it.file,
+      ])
+      console.log(renderTable(['#', 'Started (UTC)', 'Job', 'Duty', 'Dur', 'End', 'Events', 'Err/Wrn', 'File'], rows))
+    }
+    return 0
+  }
+
+  const { fight } = selectFight(fights, flags.fight ?? 1)
+
+  if (cmd === 'summary') {
+    const s = buildFightSummary(fight)
+    if (flags.json) {
+      console.log(JSON.stringify(s, null, 2))
+      return 0
+    }
+    const m = s.meta
+    console.log(`=== Fight: ${m.fightId} (${m.sourceName}) ===`)
+    console.log(`Started: ${m.startedAtUtc ?? '-'}  Ended: ${m.endedAtUtc ?? '-'}  Duration: ${formatDuration(m.durationMs)}  EndReason: ${m.endReason}  HadCombat: ${m.hadCombat}`)
+    console.log(`Duty: ${m.dutyName ?? '-'} (T${m.territoryId ?? '?'} / C${m.contentId ?? '-'})  Job: ${m.jobId ?? '-'} (${m.jobCode ?? '-'})  Rotation: ${m.rotationName ?? m.rotationKey ?? '-'}`)
+    console.log(`Trigger: ${m.trigger ?? '-'}  Core: ${m.coreVersion ?? '-'}  Session: ${m.runtimeSessionId ?? '-'}  Verbose: ${m.verboseLog ?? '-'}`)
+    console.log(`Timelines: enc=${s.timeline.encounterTimeline ?? '-'}  job=${s.timeline.jobTimeline ?? '-'}  syncs=${s.timeline.phaseSyncs} (drift>1s=${s.timeline.largeSyncDrifts})  sensorErr/Trip=${s.timeline.sensorErrors}/${s.timeline.sensorTrips}  scriptErr/Trip=${s.timeline.scriptErrors}/${s.timeline.scriptTrips}  jobDispatch/Drop=${s.timeline.jobDispatches}/${s.timeline.jobDrops}`)
+    console.log(`Counts: lines=${m.totalLines}  events=${m.totalEvents}  dropped=${m.droppedEvents}  lvl=${JSON.stringify(m.countsByLevel)}  cat=${JSON.stringify(m.countsByCategory)}`)
+    console.log(`Sched: ok=${s.actions.submitOk} fail=${s.actions.submitFail} attempt=${s.actions.attemptCount} cancel=${s.actions.castCancel} block=${s.actions.castBlock} noDec=${s.actions.noDecision} opener=${s.actions.opener} burstSuppress=${s.actions.burstSuppress} fault=${s.actions.schedFault}`)
+    console.log(`Plan: transition=${s.plan.transition} wait=${s.plan.wait} windowBlocked=${s.plan.windowBlocked}  |  Req: accept=${s.requests.accept} reject=${s.requests.reject} expire=${s.requests.expire} mit=${s.requests.mitTrigger}/${s.requests.mitSkip} kb=${s.requests.kbTrigger}`)
+    console.log(`Target: switch=${s.target.switchCount} reject=${s.target.rejectCount} resolveFail=${s.target.resolveFail} enemyListUnavail=${s.target.enemyListUnavailable}  |  Frame: skip=${s.frame.skip} eventLoss=${s.frame.eventLoss} gaugeDrop=${s.frame.gaugeDrop} gaugeAnomaly=${s.frame.gaugeAnomaly}`)
+
+    if (s.phases.length > 0) {
+      console.log('\n--- Phases ---')
+      console.log(renderTable(
+        ['Phase', 'Enter', 'Exit', 'Duration', 'Trigger', 'Events'],
+        s.phases.map(p => [p.phaseId, formatTimeMs(p.enterT), formatTimeMs(p.exitT), formatDuration(p.durationMs), p.trigger ?? '-', p.eventCount]),
+      ))
+    }
+
+    if (s.topAnomalies.length > 0) {
+      console.log('\n--- Top Errors / Warnings / Drops / Trips ---')
+      console.log(renderTable(
+        ['Lvl', 'Cat', 'Event', 'Count', 'First', 'Last', 'Detail'],
+        s.topAnomalies.map(a => [a.lvl, a.cat, a.ev, a.count, formatTimeMs(a.firstT), formatTimeMs(a.lastT), a.detail || '-']),
+      ))
+    }
+    return 0
+  }
+
+  if (cmd === 'query') {
+    const format = (flags.format ?? 'compact').toLowerCase()
+    if (!['compact', 'table', 'json', 'jsonl'].includes(format))
+      throw new Error(`Invalid --format "${format}": expected compact|table|json|jsonl`)
+
+    const res = queryEvents(fight, {
+      cat: flags.cat,
+      ev: flags.ev,
+      lvl: flags.lvl,
+      phase: flags.phase,
+      from: flags.from,
+      to: flags.to,
+      ptFrom: flags['pt-from'],
+      ptTo: flags['pt-to'],
+      action: flags.action,
+      src: flags.src,
+      text: flags.text,
+      context: flags.context,
+      limit: flags.limit,
+      offset: flags.offset,
+    })
+
+    if (format === 'json') {
+      console.log(JSON.stringify({
+        fightId: fight.meta.fightId,
+        totalMatched: res.totalMatched,
+        returned: res.items.length,
+        events: res.items.map(x => x.event),
+      }, null, 2))
+    } else if (format === 'jsonl') {
+      for (const item of res.items)
+        console.log(JSON.stringify(item.event))
+    } else if (format === 'table') {
+      if (res.items.length === 0) {
+        console.log('No matching events.')
+      } else {
+        console.log(renderTable(
+          ['#', 'Time', 'Lvl', 'Cat', 'Event', 'Phase@pt', 'Src', 'Detail'],
+          res.items.map(({ event: e, matched }) => [
+            `${matched ? '>' : ' '}#${e.seq ?? '?'}`,
+            formatTimeMs(e.t),
+            e.lvl ?? '-',
+            e.cat ?? '-',
+            e.ev ?? '-',
+            e.phase ? `${e.phase}@${formatTimeMs(e.pt ?? 0)}` : '-',
+            e.src ?? '-',
+            [e.msg, e.d ? JSON.stringify(e.d) : ''].filter(Boolean).join(' '),
+          ]),
+        ))
+      }
+    } else {
+      const hasContext = Number(flags.context) > 0
+      let prevIdx = -1
+      for (const { event: e, matched, index } of res.items) {
+        if (hasContext && prevIdx !== -1 && index > prevIdx + 1)
+          console.log('---')
+        console.log(formatCompactLine(e, hasContext ? (matched ? '>' : ' ') : ''))
+        prevIdx = index
+      }
+    }
+    return 0
+  }
+
+  if (cmd === 'timeline') {
+    const view = buildTimelineView(fight, flags.phase ?? null)
+    if (flags.json) {
+      console.log(JSON.stringify(view, null, 2))
+      return 0
+    }
+    console.log(`=== Timeline: ${view.fightId} | enc=${view.encounterTimeline ?? '-'} | job=${view.jobTimeline ?? '-'} ===`)
+    if (view.phases.length > 0) {
+      console.log(renderTable(
+        ['Phase', 'Enter', 'Exit', 'Duration', 'Trigger'],
+        view.phases.map(p => [p.phaseId, formatTimeMs(p.enterT), formatTimeMs(p.exitT), formatDuration(p.durationMs), p.trigger ?? '-']),
+      ))
+      console.log('')
+    }
+    for (const e of view.events)
+      console.log(formatCompactLine(e))
+    return 0
+  }
+
+  if (cmd === 'diagnose') {
+    const focus = (flags.focus ?? 'all').toLowerCase()
+    const report = diagnoseFight(fight, focus)
+    if (flags.json) {
+      console.log(JSON.stringify(report, null, 2))
+      return 0
+    }
+    console.log(`=== Diagnose: ${report.fightId} | focus=${report.focus} | status=${report.status} (err=${report.counts.error}, wrn=${report.counts.warning}, inf=${report.counts.info}) ===`)
+    if (report.findings.length === 0) {
+      console.log('No issues detected.')
+      return 0
+    }
+    for (const f of report.findings) {
+      console.log(`\n[${f.severity.toUpperCase()}] ${f.id} (${f.scopes.join(',')}) — ${f.title}`)
+      for (const s of f.samples)
+        console.log(`  sample: ${JSON.stringify(s)}`)
+    }
+    return 0
+  }
+
+  if (cmd === 'html') {
+    const outPath = resolve(flags.out ?? `${fight.meta.fightId}.html`)
+    const outDir = dirname(outPath)
+    if (!existsSync(outDir))
+      mkdirSync(outDir, { recursive: true })
+    writeFileSync(outPath, generateHtmlReport(fight), 'utf8')
+    console.log(outPath)
+    return 0
+  }
+
+  throw new Error(`Unknown command "${cmd}". Run with --help for usage.`)
+}
+
+const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
+if (isMain) {
+  try {
+    process.exitCode = runCli(process.argv.slice(2))
+  } catch (err) {
+    console.error(`Error: ${err.message}`)
+    process.exitCode = 1
+  }
+}

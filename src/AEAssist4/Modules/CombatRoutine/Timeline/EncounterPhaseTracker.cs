@@ -1,6 +1,7 @@
 using System.Globalization;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Log;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -137,6 +138,12 @@ public sealed class EncounterPhaseTracker
     /// <summary>复位状态机回到初始阶段（脱战或运行时会话切换时调用）。</summary>
     public void Reset()
     {
+        var wasRunning = _running;
+        var prevPhaseId = (uint)_phaseIndex < (uint)_phases.Length
+            ? _phases[_phaseIndex].Id
+            : CurrentState.PhaseId;
+        var prevPhaseElapsedMs = CurrentState.PhaseElapsedMs;
+
         _running = false;
         _phaseIndex = _initialPhaseIndex;
         _phaseStartMs = 0;
@@ -160,6 +167,17 @@ public sealed class EncounterPhaseTracker
         CurrentState = _phaseIndex >= 0 && _phaseIndex < _phases.Length
             ? new TimelinePhaseState(_phases[_phaseIndex].Id, 0, 0)
             : default;
+
+        if (wasRunning && CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Enc,
+                "enc.phase.reset",
+                nameof(EncounterPhaseTracker),
+                null,
+                CombatLog.Field("prevPhaseId", prevPhaseId),
+                CombatLog.Field("prevPhaseElapsedMs", prevPhaseElapsedMs));
+        }
     }
 
     /// <summary>
@@ -201,6 +219,21 @@ public sealed class EncounterPhaseTracker
                 _visitedPhases[_phaseIndex] = true;
             if (_syncFired.Length > 0)
                 Array.Clear(_syncFired);
+
+            if (CombatLog.IsActive)
+            {
+                var initialPhase = _graph.Phases[_phaseIndex];
+                CombatLog.Info(
+                    CombatLogCategory.Enc,
+                    "enc.phase.enter",
+                    nameof(EncounterPhaseTracker),
+                    null,
+                    CombatLog.Field("phaseId", initialPhase.Id),
+                    CombatLog.Field("entryOffsetMs", 0L),
+                    initialPhase.ExpectedDurationMs is { } expectedDurationMs
+                        ? CombatLog.Field("expectedDurationMs", expectedDurationMs)
+                        : CombatLog.FieldNull("expectedDurationMs"));
+            }
         }
 
         PopulateCurrentStatuses(in frame);
@@ -211,7 +244,28 @@ public sealed class EncounterPhaseTracker
         ref readonly var currentPhase = ref _phases[_phaseIndex];
         // 不受组合条件短路或同步窗开闭影响，每个计数条件每帧只观测一次。
         foreach (var trigger in currentPhase.Counted)
-            currentPhase.Counts[trigger] += ObserveCountedTrigger(trigger, in frame);
+        {
+            var delta = ObserveCountedTrigger(trigger, in frame);
+            if (delta > 0)
+            {
+                var newCount = currentPhase.Counts[trigger] + delta;
+                currentPhase.Counts[trigger] = newCount;
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Debug(
+                        CombatLogCategory.Enc,
+                        "enc.phase.count",
+                        nameof(EncounterPhaseTracker),
+                        null,
+                        CombatLog.Field("phaseId", currentPhase.Id),
+                        CombatLog.Field("triggerKind", trigger.Kind.ToString()),
+                        CombatLog.Field("count", newCount),
+                        CombatLog.Field("requiredCount", trigger.Occurrence),
+                        CombatLog.Field("key", FormatTriggerDetail(trigger)));
+                }
+            }
+        }
+
         var transitions = currentPhase.Transitions;
         for (var index = 0; index < transitions.Length; index++)
         {
@@ -219,11 +273,17 @@ public sealed class EncounterPhaseTracker
             if (targetIndex == _phaseIndex && !_phases[targetIndex].Reentrant)
                 continue;
 
-            if (EvaluateTrigger(transitions[index].Trigger, rawElapsed, in frame, variables))
+            var transition = transitions[index];
+            if (EvaluateTrigger(transition.Trigger, rawElapsed, in frame, variables))
             {
+                var prevPhaseIndex = _phaseIndex;
+                var fromPhase = currentPhase.Id;
+                var phaseElapsedBeforeTransition = rawElapsed;
+                var wasVisited = (uint)targetIndex < (uint)_visitedPhases.Length && _visitedPhases[targetIndex];
+
                 _phaseIndex = targetIndex;
                 _phaseStartMs = nowMs;
-                _clockOffsetMs = transitions[index].EntryOffsetMs;
+                _clockOffsetMs = transition.EntryOffsetMs;
                 _transitionCount++;
                 if ((uint)targetIndex < (uint)_visitedPhases.Length)
                     _visitedPhases[targetIndex] = true;
@@ -232,6 +292,25 @@ public sealed class EncounterPhaseTracker
                 _phases[targetIndex].ClearCounts();
                 _phaseSeenActors.Clear();
                 rawElapsed = _clockOffsetMs;
+
+                if (CombatLog.IsActive)
+                {
+                    var toPhase = _phases[targetIndex].Id;
+                    CombatLog.Info(
+                        CombatLogCategory.Enc,
+                        "enc.phase.transition",
+                        nameof(EncounterPhaseTracker),
+                        null,
+                        CombatLog.Field("fromPhase", fromPhase),
+                        CombatLog.Field("toPhase", toPhase),
+                        CombatLog.Field("transitionIndex", (long)index),
+                        CombatLog.Field("triggerKind", transition.Trigger.Kind.ToString()),
+                        CombatLog.Field("triggerDetail", FormatTriggerDetail(transition.Trigger)),
+                        CombatLog.Field("phaseElapsedMs", phaseElapsedBeforeTransition),
+                        CombatLog.Field("entryOffsetMs", transition.EntryOffsetMs),
+                        CombatLog.Field("reentrant", targetIndex == prevPhaseIndex || wasVisited),
+                        CombatLog.Field("transitionCount", (long)_transitionCount));
+                }
                 break;
             }
         }
@@ -253,8 +332,28 @@ public sealed class EncounterPhaseTracker
             {
                 if ((uint)index < (uint)_syncFired.Length)
                     _syncFired[index] = true;
-                _clockOffsetMs += sync.ExpectedOffsetMs - rawElapsed;
+                var beforeMs = rawElapsed;
+                var deltaMs = sync.ExpectedOffsetMs - rawElapsed;
+                _clockOffsetMs += deltaMs;
                 rawElapsed = sync.ExpectedOffsetMs;
+
+                if (CombatLog.IsActive)
+                {
+                    var phaseId = _phases[_phaseIndex].Id;
+                    CombatLog.Info(
+                        CombatLogCategory.Enc,
+                        "enc.phase.sync",
+                        nameof(EncounterPhaseTracker),
+                        null,
+                        CombatLog.Field("phaseId", phaseId),
+                        CombatLog.Field("syncIndex", (long)index),
+                        CombatLog.Field("targetMs", sync.ExpectedOffsetMs),
+                        CombatLog.Field("beforeMs", beforeMs),
+                        CombatLog.Field("afterMs", rawElapsed),
+                        CombatLog.Field("deltaMs", deltaMs),
+                        CombatLog.Field("clockOffsetMs", _clockOffsetMs),
+                        CombatLog.Field("triggerKind", sync.Trigger.Kind.ToString()));
+                }
             }
         }
 
@@ -795,6 +894,26 @@ public sealed class EncounterPhaseTracker
 
         (_prevStatuses, _currStatuses) = (_currStatuses, _prevStatuses);
         _voiceLines.Clear();
+    }
+
+    private static string FormatTriggerDetail(TimelinePhaseTrigger trigger)
+    {
+        var desc = trigger.Describe();
+        if (trigger.Kind is TimelinePhaseTriggerKind.ActorSpawn
+            or TimelinePhaseTriggerKind.ActorDespawn
+            or TimelinePhaseTriggerKind.Any
+            or TimelinePhaseTriggerKind.All)
+        {
+            return desc;
+        }
+
+        if (trigger.EntityDataId is { } dataId && trigger.BnpcNameId is { } nameId)
+            return string.Create(CultureInfo.InvariantCulture, $"{desc}@{dataId}#{nameId}");
+        if (trigger.EntityDataId is { } d)
+            return string.Create(CultureInfo.InvariantCulture, $"{desc}@{d}");
+        if (trigger.BnpcNameId is { } n)
+            return string.Create(CultureInfo.InvariantCulture, $"{desc}#{n}");
+        return desc;
     }
 
     private readonly record struct CompiledPhase(

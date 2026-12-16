@@ -1,5 +1,7 @@
+using System.Globalization;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Log;
 using AEAssist4.Timeline.Scripting;
 
 namespace AEAssist4.CombatRoutine;
@@ -24,6 +26,7 @@ public sealed class TimelineInterpreter(
     private bool _hasPhaseGraph;
     private TimelineCompiledWatch[] _watches = [];
     private TimelineTriggerAction?[] _prebuiltActions = [];
+    private string?[] _prebuiltNodeIds = [];
     private Dictionary<string, int[]> _phaseWatchBuckets = new(StringComparer.Ordinal);
     private int[] _wildcardWatchIndices = [];
 
@@ -61,6 +64,7 @@ public sealed class TimelineInterpreter(
 
     // 派发缓冲：按 _actionCapacity 预分配，计数消费。
     private TimelineTriggerAction[] _dispatched = [];
+    private string?[] _dispatchedNodeIds = [];
     private int _dispatchedCount;
 
     // 声明标志/整数镜像（供 RotationFactStore.TryGet、EncounterPhaseTracker 与诊断读取）。
@@ -72,6 +76,7 @@ public sealed class TimelineInterpreter(
     private bool _combatStarted;
     private long _combatStartMs;
     private bool _hadCombatPhaseEntry;
+    private string? _lastEffectivePhaseId;
     private int _lastObservedTransitionCount;
     private ulong _lastRuntimeSessionId;
     private long _runGeneration;
@@ -177,6 +182,7 @@ public sealed class TimelineInterpreter(
             _hasPhaseGraph = hasPhaseGraph;
             _watches = [];
             _prebuiltActions = [];
+            _prebuiltNodeIds = [];
             _phaseWatchBuckets = new Dictionary<string, int[]>(StringComparer.Ordinal);
             _wildcardWatchIndices = [];
             _phaseBurstBuckets = new Dictionary<string, TimelineDeclaredBurstWindow[]>(StringComparer.Ordinal);
@@ -197,9 +203,10 @@ public sealed class TimelineInterpreter(
             _sensorPrevConditionMet = compiledSensors.Length > 0 ? new bool[compiledSensors.Length] : [];
             _sensorMatchCountThisVisit = compiledSensors.Length > 0 ? new int[compiledSensors.Length] : [];
             _dispatched = new TimelineTriggerAction[_actionCapacity];
+            _dispatchedNodeIds = new string?[_actionCapacity];
             _ownerSessionKey = currentSessionKey;
             _phaseTracker.SetGraph(schedule?.PhaseGraph);
-            ResetRun();
+            ResetRun("publish");
             return TimelineRejectionReason.None;
         }
 
@@ -230,6 +237,7 @@ public sealed class TimelineInterpreter(
 
         var compiledWatches = new TimelineCompiledWatch[jobPlan.Watches.Count];
         var prebuiltActions = new TimelineTriggerAction?[jobPlan.Watches.Count];
+        var prebuiltNodeIds = new string?[jobPlan.Watches.Count];
         for (var i = 0; i < jobPlan.Watches.Count; i++)
         {
             var w = jobPlan.Watches[i];
@@ -238,6 +246,7 @@ public sealed class TimelineInterpreter(
 
             compiledWatches[i] = w;
             prebuiltActions[i] = BuildPrebuiltAction(w);
+            prebuiltNodeIds[i] = BuildWatchId(w);
         }
 
         var phaseWatchBuckets = BuildPhaseIndexBuckets(compiledWatches, static w => w.PhaseId, schedule?.PhaseGraph, out var wildcardWatches);
@@ -248,6 +257,7 @@ public sealed class TimelineInterpreter(
         _hasPhaseGraph = hasPhaseGraph;
         _watches = compiledWatches;
         _prebuiltActions = prebuiltActions;
+        _prebuiltNodeIds = prebuiltNodeIds;
         _phaseWatchBuckets = phaseWatchBuckets;
         _wildcardWatchIndices = wildcardWatches;
         _phaseBurstBuckets = phaseBurstBuckets;
@@ -268,9 +278,10 @@ public sealed class TimelineInterpreter(
         _sensorPrevConditionMet = compiledSensors.Length > 0 ? new bool[compiledSensors.Length] : [];
         _sensorMatchCountThisVisit = compiledSensors.Length > 0 ? new int[compiledSensors.Length] : [];
         _dispatched = new TimelineTriggerAction[_actionCapacity];
+        _dispatchedNodeIds = new string?[_actionCapacity];
         _ownerSessionKey = currentSessionKey;
         _phaseTracker.SetGraph(schedule?.PhaseGraph);
-        ResetRun();
+        ResetRun("publish");
         return TimelineRejectionReason.None;
     }
 
@@ -281,6 +292,7 @@ public sealed class TimelineInterpreter(
         _hasPhaseGraph = false;
         _watches = [];
         _prebuiltActions = [];
+        _prebuiltNodeIds = [];
         _phaseWatchBuckets = new Dictionary<string, int[]>(StringComparer.Ordinal);
         _wildcardWatchIndices = [];
         _phaseBurstBuckets = new Dictionary<string, TimelineDeclaredBurstWindow[]>(StringComparer.Ordinal);
@@ -301,9 +313,10 @@ public sealed class TimelineInterpreter(
         _sensorPrevConditionMet = [];
         _sensorMatchCountThisVisit = [];
         _dispatched = [];
+        _dispatchedNodeIds = [];
         _ownerSessionKey = default;
         _phaseTracker.SetGraph(null);
-        ResetRun();
+        ResetRun("clear");
     }
 
     /// <summary>设置暂停。暂停期间不推进，恢复后也不重放错过的窗口或事件。</summary>
@@ -325,7 +338,7 @@ public sealed class TimelineInterpreter(
         {
             if (_running)
             {
-                ResetRun();
+                ResetRun("out_of_combat");
                 scriptHost?.SyncRun(_runGeneration);
                 encounterSensorHost?.SyncRun(_runGeneration, _variableValues);
             }
@@ -337,7 +350,7 @@ public sealed class TimelineInterpreter(
 
         // 换运行时会话（换号 / 宿主重启）等于换一场：旧 run 的状态与标志/整数全部作废。
         if (_running && frame.Header.RuntimeSessionId != _lastRuntimeSessionId)
-            ResetRun();
+            ResetRun("session_changed");
         _lastRuntimeSessionId = frame.Header.RuntimeSessionId;
         _running = true;
 
@@ -383,7 +396,10 @@ public sealed class TimelineInterpreter(
             if (phaseEntered)
             {
                 var isInitialCombatEntry = !_hadCombatPhaseEntry;
+                if (!isInitialCombatEntry && _lastEffectivePhaseId is { } exitedPhaseId)
+                    EmitPhaseExitWatchExpirations(exitedPhaseId);
                 _hadCombatPhaseEntry = true;
+                _lastEffectivePhaseId = effectivePhaseId;
                 _lastObservedTransitionCount = phaseState.TransitionCount;
                 ResetPhaseVisitState(effectivePhaseId, resetWildcardPrevCondition: isInitialCombatEntry);
                 ResetEncounterSensorVisitState(effectivePhaseId, resetWildcardPrevCondition: isInitialCombatEntry);
@@ -416,7 +432,7 @@ public sealed class TimelineInterpreter(
             for (var i = 0; i < watchIndices.Length; i++)
             {
                 var idx = watchIndices[i];
-                EvaluateWatch(idx, in frame, nowMs, phaseElapsedMs, phaseState.TransitionCount, scriptHost);
+                EvaluateWatch(idx, effectivePhaseId, in frame, nowMs, phaseElapsedMs, phaseState.TransitionCount, scriptHost);
             }
 
             RefreshBossCastCache(in frame);
@@ -442,6 +458,9 @@ public sealed class TimelineInterpreter(
         _dispatchedCount = 0;
         return result;
     }
+
+    internal string? GetDispatchedNodeId(int index)
+        => (uint)index < (uint)_dispatchedNodeIds.Length ? _dispatchedNodeIds[index] : null;
 
     private static bool IsCombatRelevant(in CombatFrame frame) =>
         frame.Encounter.InCombat == true || frame.Encounter.CountdownRemainingMs is not null;
@@ -513,27 +532,28 @@ public sealed class TimelineInterpreter(
                     continue;
 
                 _sensorCompletedThisVisit[idx] = true;
-                ExecuteEncounterSensorAction(sensor, in frame, encounterSensorHost);
+                ExecuteEncounterSensorAction(sensor, effectivePhaseId, in frame, encounterSensorHost);
                 continue;
             }
 
             if (!includeNonEnter)
                 continue;
 
-            EvaluateNonEnterEncounterSensor(idx, sensor, in frame, encounterSensorHost);
+            EvaluateNonEnterEncounterSensor(idx, sensor, effectivePhaseId, in frame, encounterSensorHost);
         }
     }
 
     private void EvaluateNonEnterEncounterSensor(
         int idx,
         TimelineCompiledEncounterSensor sensor,
+        string effectivePhaseId,
         in CombatFrame frame,
         EncounterSensorHost? encounterSensorHost)
     {
         switch (sensor.Kind)
         {
             case TimelineWatchKind.PhaseFrame:
-                ExecuteEncounterSensorAction(sensor, in frame, encounterSensorHost);
+                ExecuteEncounterSensorAction(sensor, effectivePhaseId, in frame, encounterSensorHost);
                 return;
 
             case TimelineWatchKind.StatusApplied:
@@ -544,7 +564,7 @@ public sealed class TimelineInterpreter(
 
                 var edge = (!prevMet && currMet) || HasStatusAppliedEvent(in frame, sensor.StatusScope, sensor.StatusId, sensor.MinStacks);
                 if (edge)
-                    ExecuteEncounterSensorAction(sensor, in frame, encounterSensorHost);
+                    ExecuteEncounterSensorAction(sensor, effectivePhaseId, in frame, encounterSensorHost);
                 return;
             }
 
@@ -567,7 +587,7 @@ public sealed class TimelineInterpreter(
                 }
 
                 if (triggered)
-                    ExecuteEncounterSensorAction(sensor, in frame, encounterSensorHost);
+                    ExecuteEncounterSensorAction(sensor, effectivePhaseId, in frame, encounterSensorHost);
                 return;
             }
 
@@ -590,7 +610,7 @@ public sealed class TimelineInterpreter(
                 }
 
                 if (triggered)
-                    ExecuteEncounterSensorAction(sensor, in frame, encounterSensorHost);
+                    ExecuteEncounterSensorAction(sensor, effectivePhaseId, in frame, encounterSensorHost);
                 return;
             }
         }
@@ -598,16 +618,49 @@ public sealed class TimelineInterpreter(
 
     private void ExecuteEncounterSensorAction(
         TimelineCompiledEncounterSensor sensor,
+        string effectivePhaseId,
         in CombatFrame frame,
         EncounterSensorHost? encounterSensorHost)
     {
+        if (CombatLog.IsActive)
+        {
+            var level = sensor.Kind == TimelineWatchKind.PhaseFrame ? CombatLogLevel.Debug : CombatLogLevel.Info;
+            CombatLog.Write(
+                level,
+                CombatLogCategory.Enc,
+                "enc.sensor.watch",
+                nameof(TimelineInterpreter),
+                null,
+                CombatLog.Field("watchKind", sensor.Kind.ToString()),
+                CombatLog.Field("watchId", FormatSensorId(sensor)),
+                CombatLog.Field("phaseId", effectivePhaseId),
+                CombatLog.Field("detail", FormatSensorDetail(sensor)));
+        }
+
         switch (sensor.ActionKind)
         {
             case TimelineEncounterSensorActionKind.SetVariable:
                 if (sensor.VariableName is { } varName && sensor.VariableValue is { } varValue)
                 {
+                    var oldVal = _variableValues.TryGetValue(varName, out var prevTv) ? prevTv.Utf8String : null;
                     _variableValues[varName] = TimelineValue.FromUtf8String(varValue);
-                    encounterSensorHost?.ApplyDeclarativeVariable(varName, varValue);
+                    if (encounterSensorHost is not null)
+                    {
+                        encounterSensorHost.ApplyDeclarativeVariable(varName, varValue);
+                    }
+                    else if (!string.Equals(oldVal, varValue, StringComparison.Ordinal) && CombatLog.IsActive)
+                    {
+                        CombatLog.Info(
+                            CombatLogCategory.Enc,
+                            "enc.sensor.var",
+                            nameof(TimelineInterpreter),
+                            null,
+                            CombatLog.Field("key", varName),
+                            oldVal is null ? CombatLog.FieldNull("oldVal") : CombatLog.Field("oldVal", oldVal),
+                            CombatLog.Field("newVal", varValue),
+                            CombatLog.Field("kind", "variable"),
+                            CombatLog.Field("source", "declarative"));
+                    }
                 }
                 return;
 
@@ -643,6 +696,7 @@ public sealed class TimelineInterpreter(
 
     private void EvaluateWatch(
         int idx,
+        string effectivePhaseId,
         in CombatFrame frame,
         long nowMs,
         long phaseElapsedMs,
@@ -666,11 +720,28 @@ public sealed class TimelineInterpreter(
                 if (phaseElapsedMs >= endMs)
                 {
                     _watchCompletedThisVisit[idx] = true;
+                    _watchPollingActive[idx] = false;
+                    EmitWatchExpire(idx, watch, effectivePhaseId, "window_elapsed");
                     return;
                 }
 
-                if (ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost))
+                if (watch.ActionKind != TimelineWatchActionKind.Poll)
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                else if (!_watchPollingActive[idx])
+                {
+                    _watchPollingActive[idx] = true;
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                }
+
+                if (ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost))
+                {
                     _watchCompletedThisVisit[idx] = true;
+                    if (watch.ActionKind == TimelineWatchActionKind.Poll)
+                    {
+                        _watchPollingActive[idx] = false;
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "poll_completed");
+                    }
+                }
                 return;
             }
 
@@ -687,11 +758,28 @@ public sealed class TimelineInterpreter(
                 if (phaseElapsedMs >= endMs)
                 {
                     _watchCompletedThisVisit[idx] = true;
+                    _watchPollingActive[idx] = false;
+                    EmitWatchExpire(idx, watch, effectivePhaseId, "window_elapsed");
                     return;
                 }
 
-                if (ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost))
+                if (watch.ActionKind != TimelineWatchActionKind.Poll)
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                else if (!_watchPollingActive[idx])
+                {
+                    _watchPollingActive[idx] = true;
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                }
+
+                if (ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost))
+                {
                     _watchCompletedThisVisit[idx] = true;
+                    if (watch.ActionKind == TimelineWatchActionKind.Poll)
+                    {
+                        _watchPollingActive[idx] = false;
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "poll_completed");
+                    }
+                }
                 return;
             }
 
@@ -700,8 +788,23 @@ public sealed class TimelineInterpreter(
                 if (_watchCompletedThisVisit[idx])
                     return;
 
-                if (ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost))
+                if (watch.ActionKind != TimelineWatchActionKind.Poll)
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                else if (!_watchPollingActive[idx])
+                {
+                    _watchPollingActive[idx] = true;
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                }
+
+                if (ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost))
+                {
                     _watchCompletedThisVisit[idx] = true;
+                    if (watch.ActionKind == TimelineWatchActionKind.Poll)
+                    {
+                        _watchPollingActive[idx] = false;
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "poll_completed");
+                    }
+                }
                 return;
             }
 
@@ -711,12 +814,22 @@ public sealed class TimelineInterpreter(
                 {
                     if (_watchCompletedThisVisit[idx])
                         return;
-                    if (ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost))
+                    if (!_watchPollingActive[idx])
+                    {
+                        _watchPollingActive[idx] = true;
+                        EmitWatchFire(idx, watch, effectivePhaseId);
+                    }
+                    if (ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost))
+                    {
                         _watchCompletedThisVisit[idx] = true;
+                        _watchPollingActive[idx] = false;
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "poll_completed");
+                    }
                 }
                 else
                 {
-                    ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost);
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                    ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost);
                 }
                 return;
             }
@@ -731,13 +844,28 @@ public sealed class TimelineInterpreter(
                 if (watch.ActionKind == TimelineWatchActionKind.Poll)
                 {
                     if (edge)
+                    {
                         _watchPollingActive[idx] = true;
-                    if (_watchPollingActive[idx] && ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost))
+                        EmitWatchFire(idx, watch, effectivePhaseId);
+                    }
+                    if (_watchPollingActive[idx] && ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost))
+                    {
                         _watchPollingActive[idx] = false;
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "poll_completed");
+                    }
+                    else if (prevMet && !currMet && !_watchPollingActive[idx])
+                    {
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "status_lost");
+                    }
                 }
                 else if (edge)
                 {
-                    ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost);
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                    ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost);
+                }
+                else if (prevMet && !currMet)
+                {
+                    EmitWatchExpire(idx, watch, effectivePhaseId, "status_lost");
                 }
                 return;
             }
@@ -763,13 +891,20 @@ public sealed class TimelineInterpreter(
                 if (watch.ActionKind == TimelineWatchActionKind.Poll)
                 {
                     if (triggered)
+                    {
                         _watchPollingActive[idx] = true;
-                    if (_watchPollingActive[idx] && ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost))
+                        EmitWatchFire(idx, watch, effectivePhaseId);
+                    }
+                    if (_watchPollingActive[idx] && ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost))
+                    {
                         _watchPollingActive[idx] = false;
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "poll_completed");
+                    }
                 }
                 else if (triggered)
                 {
-                    ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost);
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                    ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost);
                 }
                 return;
             }
@@ -795,13 +930,20 @@ public sealed class TimelineInterpreter(
                 if (watch.ActionKind == TimelineWatchActionKind.Poll)
                 {
                     if (triggered)
+                    {
                         _watchPollingActive[idx] = true;
-                    if (_watchPollingActive[idx] && ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost))
+                        EmitWatchFire(idx, watch, effectivePhaseId);
+                    }
+                    if (_watchPollingActive[idx] && ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost))
+                    {
                         _watchPollingActive[idx] = false;
+                        EmitWatchExpire(idx, watch, effectivePhaseId, "poll_completed");
+                    }
                 }
                 else if (triggered)
                 {
-                    ExecuteWatchAction(idx, in frame, nowMs, transitionCount, scriptHost);
+                    EmitWatchFire(idx, watch, effectivePhaseId);
+                    ExecuteWatchAction(idx, effectivePhaseId, in frame, nowMs, transitionCount, scriptHost);
                 }
                 return;
             }
@@ -810,6 +952,7 @@ public sealed class TimelineInterpreter(
 
     private bool ExecuteWatchAction(
         int idx,
+        string effectivePhaseId,
         in CombatFrame frame,
         long nowMs,
         int transitionCount,
@@ -823,13 +966,28 @@ public sealed class TimelineInterpreter(
             case TimelineWatchActionKind.Hotkey:
             {
                 if (_dispatchedCount < _dispatched.Length && _prebuiltActions[idx] is { } action)
+                {
+                    _dispatchedNodeIds[_dispatchedCount] = _prebuiltNodeIds[idx];
                     _dispatched[_dispatchedCount++] = action;
+                }
+                else if (_dispatchedCount >= _dispatched.Length && CombatLog.IsActive)
+                {
+                    CombatLog.Warning(
+                        CombatLogCategory.Job,
+                        "job.action.drop",
+                        nameof(TimelineInterpreter),
+                        null,
+                        CombatLog.Field("target", watch.CommandName ?? watch.MutationKey ?? watch.HotkeyKey ?? string.Empty),
+                        CombatLog.Field("reason", "action_capacity_exceeded"),
+                        CombatLog.Field("phaseId", effectivePhaseId));
+                }
 
                 if (watch.ActionKind == TimelineWatchActionKind.Command && watch.ConfirmActionKey is { } confirmKey)
                 {
                     var history = frame.ExecutionHistory.Entries.Span;
                     var watermark = history.IsEmpty ? 0L : history[^1].Sequence;
                     ArmPendingConfirmation(
+                        watch.CommandName,
                         new ActionCatalogKey(confirmKey),
                         nowMs,
                         nowMs + watch.ConfirmTimeoutMs,
@@ -842,21 +1000,79 @@ public sealed class TimelineInterpreter(
 
             case TimelineWatchActionKind.HoldBurst:
                 ArmDynamicHold(nowMs, watch.HoldBurstMaxDurationMs, watch.HoldBurstPhaseBound, transitionCount);
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Job,
+                        "job.action.dispatch",
+                        nameof(TimelineInterpreter),
+                        null,
+                        CombatLog.Field("kind", "mutation"),
+                        CombatLog.Field("target", "HoldBurst"),
+                        CombatLog.Field("value", watch.HoldBurstMaxDurationMs.ToString(CultureInfo.InvariantCulture)),
+                        CombatLog.Field("nodeId", _prebuiltNodeIds[idx]),
+                        CombatLog.Field("phaseId", effectivePhaseId));
+                }
                 return true;
 
             case TimelineWatchActionKind.ReleaseBurst:
                 _dynamicHoldActive = false;
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Job,
+                        "job.action.dispatch",
+                        nameof(TimelineInterpreter),
+                        null,
+                        CombatLog.Field("kind", "mutation"),
+                        CombatLog.Field("target", "ReleaseBurst"),
+                        CombatLog.Field("value", "false"),
+                        CombatLog.Field("nodeId", _prebuiltNodeIds[idx]),
+                        CombatLog.Field("phaseId", effectivePhaseId));
+                }
                 return true;
 
             case TimelineWatchActionKind.Run:
                 if (scriptHost is not null && watch.ActionCallback is { } cb)
+                {
                     scriptHost.InvokeActionCallback(cb, in frame);
+                    if (CombatLog.IsActive)
+                    {
+                        CombatLog.Info(
+                            CombatLogCategory.Job,
+                            "job.action.dispatch",
+                            nameof(TimelineInterpreter),
+                            null,
+                            CombatLog.Field("kind", "script"),
+                            CombatLog.Field("target", cb.Method.Name),
+                            CombatLog.Field("value", "Run"),
+                            CombatLog.Field("nodeId", _prebuiltNodeIds[idx]),
+                            CombatLog.Field("phaseId", effectivePhaseId));
+                    }
+                }
                 return true;
 
             case TimelineWatchActionKind.Poll:
-                return scriptHost is not null
-                    && watch.PollingCallback is { } pollCb
-                    && scriptHost.InvokePollingCallback(pollCb, in frame);
+                if (scriptHost is not null && watch.PollingCallback is { } pollCb)
+                {
+                    var done = scriptHost.InvokePollingCallback(pollCb, in frame);
+                    if (CombatLog.IsActive)
+                    {
+                        CombatLog.Write(
+                            done ? CombatLogLevel.Info : CombatLogLevel.Debug,
+                            CombatLogCategory.Job,
+                            "job.action.dispatch",
+                            nameof(TimelineInterpreter),
+                            null,
+                            CombatLog.Field("kind", "script"),
+                            CombatLog.Field("target", pollCb.Method.Name),
+                            CombatLog.Field("value", done ? "Poll:done" : "Poll:active"),
+                            CombatLog.Field("nodeId", _prebuiltNodeIds[idx]),
+                            CombatLog.Field("phaseId", effectivePhaseId));
+                    }
+                    return done;
+                }
+                return false;
 
             default:
                 return true;
@@ -893,6 +1109,7 @@ public sealed class TimelineInterpreter(
     }
 
     private void ArmPendingConfirmation(
+        string? commandName,
         ActionCatalogKey actionKey,
         long startedAtMs,
         long deadlineMs,
@@ -907,6 +1124,7 @@ public sealed class TimelineInterpreter(
                 _pendingConfirms[i] = new PendingConfirmSlot
                 {
                     Active = true,
+                    CommandName = commandName,
                     ActionKey = actionKey,
                     StartedAtMs = startedAtMs,
                     DeadlineMs = deadlineMs,
@@ -915,8 +1133,29 @@ public sealed class TimelineInterpreter(
                     EntryTransitionCount = entryTransitionCount,
                     UndecidableReported = false,
                 };
+                if (CombatLog.IsActive)
+                {
+                    EmitConfirm(
+                        "created",
+                        commandName,
+                        actionKey,
+                        CountActiveConfirms(),
+                        deadlineMs - startedAtMs);
+                }
                 return;
             }
+        }
+
+        if (CombatLog.IsActive)
+        {
+            EmitConfirm(
+                "cap_reached",
+                commandName,
+                actionKey,
+                _pendingConfirms.Length,
+                deadlineMs - startedAtMs,
+                CombatLogLevel.Warning,
+                "capacity_64_reached");
         }
     }
 
@@ -937,6 +1176,17 @@ public sealed class TimelineInterpreter(
             {
                 slot.Active = false;
                 PhaseBoundScopeExits++;
+                if (CombatLog.IsActive)
+                {
+                    EmitConfirm(
+                        "expired",
+                        slot.CommandName,
+                        slot.ActionKey,
+                        CountActiveConfirms(),
+                        nowMs - slot.StartedAtMs,
+                        CombatLogLevel.Info,
+                        "phase_bound");
+                }
                 continue;
             }
 
@@ -950,6 +1200,15 @@ public sealed class TimelineInterpreter(
                     }
                     Confirmations++;
                     slot.Active = false;
+                    if (CombatLog.IsActive)
+                    {
+                        EmitConfirm(
+                            "confirmed",
+                            slot.CommandName,
+                            slot.ActionKey,
+                            CountActiveConfirms(),
+                            nowMs - slot.StartedAtMs);
+                    }
                     continue;
 
                 case ConfirmationQuery.Undecidable:
@@ -967,6 +1226,17 @@ public sealed class TimelineInterpreter(
                 if (!slot.UndecidableReported)
                     UnconfirmedCommands++;
                 slot.Active = false;
+                if (CombatLog.IsActive)
+                {
+                    EmitConfirm(
+                        "expired",
+                        slot.CommandName,
+                        slot.ActionKey,
+                        CountActiveConfirms(),
+                        nowMs - slot.StartedAtMs,
+                        CombatLogLevel.Warning,
+                        slot.UndecidableReported ? "undecidable_timeout" : "timeout");
+                }
             }
         }
     }
@@ -1279,8 +1549,10 @@ public sealed class TimelineInterpreter(
         return false;
     }
 
-    private void ResetRun()
+    private void ResetRun(string reason = "reset")
     {
+        var prevPhaseId = _phaseTracker.CurrentState.PhaseId;
+        var prevTransitionCount = _lastObservedTransitionCount;
         _runGeneration++;
         ScopeHoldsBurst = false;
         Confirmations = ScopeTimeouts = PhaseBoundScopeExits = UnconfirmedCommands = UndecidableConfirmations = 0;
@@ -1288,6 +1560,7 @@ public sealed class TimelineInterpreter(
         _combatStarted = false;
         _combatStartMs = 0;
         _hadCombatPhaseEntry = false;
+        _lastEffectivePhaseId = null;
         _lastObservedTransitionCount = 0;
         _dispatchedCount = 0;
         _dynamicHoldActive = false;
@@ -1326,6 +1599,19 @@ public sealed class TimelineInterpreter(
             _variableValues[_flags[i].Name] = TimelineValue.FromBool(_flags[i].DefaultValue);
         for (var i = 0; i < _ints.Length; i++)
             _variableValues[_ints[i].Name] = TimelineValue.FromInt64(_ints[i].DefaultValue);
+
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Job,
+                "job.run_reset",
+                nameof(TimelineInterpreter),
+                null,
+                CombatLog.Field("runGeneration", _runGeneration),
+                CombatLog.Field("reason", reason),
+                prevPhaseId is null ? CombatLog.FieldNull("prevPhaseId") : CombatLog.Field("prevPhaseId", prevPhaseId),
+                CombatLog.Field("prevTransitionCount", (long)prevTransitionCount));
+        }
     }
 
     private static bool ValidateEncounterStateDeclarations(
@@ -1676,9 +1962,163 @@ public sealed class TimelineInterpreter(
         return buckets;
     }
 
+    private void EmitPhaseExitWatchExpirations(string exitedPhaseId)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        var indices = ResolvePhaseWatchIndices(exitedPhaseId);
+        for (var i = 0; i < indices.Length; i++)
+        {
+            var idx = indices[i];
+            var watch = _watches[idx];
+            if (watch.PhaseId == "*")
+                continue;
+
+            var shouldExpire = _watchPollingActive[idx]
+                || ((watch.Kind is TimelineWatchKind.Mechanic or TimelineWatchKind.PhaseTime) && !_watchCompletedThisVisit[idx])
+                || (_watchMatchCountThisVisit[idx] > 0 && !_watchCompletedThisVisit[idx]);
+            if (shouldExpire)
+                EmitWatchExpire(idx, watch, exitedPhaseId, "phase_exit");
+        }
+    }
+
+    private void EmitWatchFire(int idx, TimelineCompiledWatch watch, string effectivePhaseId)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        var level = watch.Kind == TimelineWatchKind.PhaseFrame && watch.ActionKind != TimelineWatchActionKind.Poll
+            ? CombatLogLevel.Debug
+            : CombatLogLevel.Info;
+        CombatLog.Write(
+            level,
+            CombatLogCategory.Job,
+            "job.watch.fire",
+            nameof(TimelineInterpreter),
+            null,
+            CombatLog.Field("kind", watch.Kind.ToString()),
+            CombatLog.Field("watchId", _prebuiltNodeIds[idx] ?? BuildWatchId(watch)),
+            CombatLog.Field("phaseId", effectivePhaseId),
+            CombatLog.Field("actionKind", watch.ActionKind.ToString()),
+            CombatLog.Field("detail", FormatWatchDetail(watch)));
+    }
+
+    private void EmitWatchExpire(int idx, TimelineCompiledWatch watch, string effectivePhaseId, string reason)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        CombatLog.Info(
+            CombatLogCategory.Job,
+            "job.watch.expire",
+            nameof(TimelineInterpreter),
+            null,
+            CombatLog.Field("kind", watch.Kind.ToString()),
+            CombatLog.Field("watchId", _prebuiltNodeIds[idx] ?? BuildWatchId(watch)),
+            CombatLog.Field("phaseId", effectivePhaseId),
+            CombatLog.Field("actionKind", watch.ActionKind.ToString()),
+            CombatLog.Field("reason", reason));
+    }
+
+    private int CountActiveConfirms()
+    {
+        var count = 0;
+        for (var i = 0; i < _pendingConfirms.Length; i++)
+        {
+            if (_pendingConfirms[i].Active)
+                count++;
+        }
+        return count;
+    }
+
+    private static void EmitConfirm(
+        string status,
+        string? command,
+        ActionCatalogKey actionKey,
+        int activeLeases,
+        long leaseMs,
+        CombatLogLevel level = CombatLogLevel.Info,
+        string? reason = null)
+    {
+        var cmdField = CombatLog.Field("command", command ?? actionKey.Value);
+        var statusField = CombatLog.Field("status", status);
+        var leasesField = CombatLog.Field("activeLeases", (long)activeLeases);
+        var leaseMsField = CombatLog.Field("leaseMs", leaseMs);
+        var keyField = CombatLog.Field("actionKey", actionKey.Value);
+        if (reason is not null)
+        {
+            CombatLog.Write(
+                level,
+                CombatLogCategory.Job,
+                "job.confirm",
+                nameof(TimelineInterpreter),
+                null,
+                cmdField,
+                statusField,
+                leasesField,
+                leaseMsField,
+                keyField,
+                CombatLog.Field("reason", reason));
+        }
+        else
+        {
+            CombatLog.Write(
+                level,
+                CombatLogCategory.Job,
+                "job.confirm",
+                nameof(TimelineInterpreter),
+                null,
+                cmdField,
+                statusField,
+                leasesField,
+                leaseMsField,
+                keyField);
+        }
+    }
+
+    private static string BuildWatchId(TimelineCompiledWatch watch)
+    {
+        if (!string.IsNullOrEmpty(watch.ResolvedEventId))
+            return watch.ResolvedEventId;
+        return string.IsNullOrEmpty(watch.Note)
+            ? string.Create(CultureInfo.InvariantCulture, $"{watch.ScriptClassName}#{watch.Index}")
+            : string.Create(CultureInfo.InvariantCulture, $"{watch.ScriptClassName}#{watch.Index}:{watch.Note}");
+    }
+
+    private static string FormatWatchDetail(TimelineCompiledWatch watch) => watch.Kind switch
+    {
+        TimelineWatchKind.Mechanic => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{watch.ResolvedEventId ?? watch.RequestedEventId ?? "mech"}@{watch.TriggerOffsetMs ?? 0}+{watch.WindowMs}ms"),
+        TimelineWatchKind.PhaseTime => string.Create(CultureInfo.InvariantCulture, $"@{watch.OffsetMs}+{watch.WindowMs}ms"),
+        TimelineWatchKind.StatusApplied => string.Create(CultureInfo.InvariantCulture, $"status={watch.StatusId} scope={watch.StatusScope}"),
+        TimelineWatchKind.BossCast => string.Create(CultureInfo.InvariantCulture, $"cast={watch.CastActionId}({watch.CastStage})x{watch.Occurrence}"),
+        TimelineWatchKind.CombatEvent => string.Create(CultureInfo.InvariantCulture, $"ev={watch.EventKind}:{watch.CombatEventActionId}x{watch.Occurrence}"),
+        TimelineWatchKind.PhaseEnter => "enter",
+        TimelineWatchKind.PhaseFrame => "frame",
+        _ => watch.Kind.ToString(),
+    };
+
+    private static string FormatSensorId(TimelineCompiledEncounterSensor sensor)
+        => string.IsNullOrEmpty(sensor.Note)
+            ? string.Create(CultureInfo.InvariantCulture, $"{sensor.ScriptClassName}#{sensor.Index}")
+            : string.Create(CultureInfo.InvariantCulture, $"{sensor.ScriptClassName}#{sensor.Index}:{sensor.Note}");
+
+    private static string FormatSensorDetail(TimelineCompiledEncounterSensor sensor) => sensor.Kind switch
+    {
+        TimelineWatchKind.StatusApplied => string.Create(CultureInfo.InvariantCulture, $"status={sensor.StatusId} scope={sensor.StatusScope}"),
+        TimelineWatchKind.BossCast => string.Create(CultureInfo.InvariantCulture, $"cast={sensor.CastActionId}({sensor.CastStage})x{sensor.Occurrence}"),
+        TimelineWatchKind.CombatEvent => string.Create(CultureInfo.InvariantCulture, $"ev={sensor.EventKind}:{sensor.CombatEventActionId}x{sensor.Occurrence}"),
+        TimelineWatchKind.PhaseEnter => $"enter->{sensor.ActionKind}",
+        TimelineWatchKind.PhaseFrame => $"frame->{sensor.ActionKind}",
+        _ => sensor.ActionKind.ToString(),
+    };
+
     private struct PendingConfirmSlot
     {
         public bool Active;
+        public string? CommandName;
         public ActionCatalogKey ActionKey;
         public long StartedAtMs;
         public long DeadlineMs;

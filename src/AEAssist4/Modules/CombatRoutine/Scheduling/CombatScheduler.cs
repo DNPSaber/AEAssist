@@ -52,6 +52,7 @@ public sealed class CombatScheduler
     private bool _stopped;
     /// <summary>开怪窗口还剩多少毫秒（0 = 没开）。诊断心跳与离线用例读这一个读数。</summary>
     internal long PullWindowRemainingMs => _pullWindow.RemainingMs(_lastFrameMs);
+    internal bool IsPullWindowOpen(long nowMs) => _pullWindow.IsOpen(nowMs);
     private bool _entered;
     private long? _pausedAt;
     private uint? _observedTerritory;
@@ -581,9 +582,31 @@ public sealed class CombatScheduler
                         plannedIntent.ActionKey.Value, packageFrame.Header.SampledAtMs);
                     // 步骤给出了意图但提交门未放行：报出四个输入，区分"窗口没开"与"步骤在等时机"。
                     if (_diagnostics.ShouldLogPlanWindowBlock(packageFrame.Header.SampledAtMs))
+                    {
                         CoreLogger.Warning($"ACR plan window-blocked: action={plannedIntent.ActionKey.Value} lane={plannedIntent.Lane} weave={plannedIntent.Weave} "
                             + $"closed={LastWindow.ClosedForCycle} ogcdOpen={LastWindow.OgcdQueueOpen} canGcd={LastWindow.CanSubmitGcd} "
                             + $"weaves={LastWindow.ConfirmedWeaveCount}+{LastWindow.SubmittedWeaveReservations}/{LastWindow.AllowedWeaves} secondHalf={LastWindow.SecondHalfOpen}");
+                        if (CombatLog.IsActive)
+                        {
+                            CombatLog.Warning(
+                                CombatLogCategory.Plan,
+                                "plan.window_blocked",
+                                nameof(CombatScheduler),
+                                null,
+                                CombatLog.Field("planKey", _plan.ActivePlan?.PlanKey ?? string.Empty),
+                                CombatLog.Field("stepKey", _plan.ActivePlan?.StepKey ?? string.Empty),
+                                CombatLog.Field("action", plannedIntent.ActionKey.Value),
+                                CombatLog.Field("lane", plannedIntent.Lane == ActionLane.Gcd ? "Gcd" : "Ogcd"),
+                                CombatLog.Field("weave", plannedIntent.Weave.ToString()),
+                                CombatLog.Field("closed", LastWindow.ClosedForCycle),
+                                CombatLog.Field("ogcdOpen", LastWindow.OgcdQueueOpen),
+                                CombatLog.Field("canGcd", LastWindow.CanSubmitGcd),
+                                CombatLog.Field("confirmedWeaves", LastWindow.ConfirmedWeaveCount),
+                                CombatLog.Field("submittedWeaves", LastWindow.SubmittedWeaveReservations),
+                                CombatLog.Field("allowedWeaves", LastWindow.AllowedWeaves),
+                                CombatLog.Field("secondHalf", LastWindow.SecondHalfOpen));
+                        }
+                    }
                     // oGCD 步骤被挡时，若 GCD 已进排队窗口（此时物理插槽必为 0），放行后续 GCD lane。
                     if (plannedIntent.Lane == ActionLane.Gcd || !LastWindow.CanSubmitGcd)
                         return default;
@@ -606,9 +629,29 @@ public sealed class CombatScheduler
                 // 寄存器先于门控（同上）。
                 _diagnostics.NotePlanWait(activePlan.PlanKey, activePlan.StepKey, packageFrame.Header.SampledAtMs);
                 if (_diagnostics.ShouldLogPlanWait(packageFrame.Header.SampledAtMs))
-                    CoreLogger.Warning($"ACR plan wait: step={activePlan.StepKey} eligible={activePlan.IsEligible(packageFrame)} "
+                {
+                    var eligible = activePlan.IsEligible(packageFrame);
+                    CoreLogger.Warning($"ACR plan wait: step={activePlan.StepKey} eligible={eligible} "
                         + $"countdown={packageFrame.Encounter.CountdownRemainingMs} inCombat={packageFrame.Encounter.InCombat} "
                         + $"{DescribeStepAction(packageFrame, activePlan.StepKey)}");
+                    if (CombatLog.IsActive)
+                    {
+                        CombatLog.Warning(
+                            CombatLogCategory.Plan,
+                            "plan.wait",
+                            nameof(CombatScheduler),
+                            null,
+                            CombatLog.Field("planKey", activePlan.PlanKey),
+                            CombatLog.Field("stepKey", activePlan.StepKey),
+                            CombatLog.Field("eligible", eligible),
+                            packageFrame.Encounter.CountdownRemainingMs.HasValue
+                                ? CombatLog.Field("countdownMs", packageFrame.Encounter.CountdownRemainingMs.Value)
+                                : CombatLog.FieldNull("countdownMs"),
+                            packageFrame.Encounter.InCombat.HasValue
+                                ? CombatLog.Field("inCombat", packageFrame.Encounter.InCombat.Value)
+                                : CombatLog.FieldNull("inCombat"));
+                    }
+                }
             }
         }
 
@@ -800,20 +843,32 @@ public sealed class CombatScheduler
             ? rotation.ResolveTankBusterMitigation(_callbackFrame, request, _epoch)
             : rotation.ResolveMitigation(_callbackFrame, request, _epoch);
         if (selection is not { } action)
+        {
+            _mitigation?.LogSkip(frame.Header.SampledAtMs, "rotation_declined", request.EnemyActionId, request.TargetObjectId);
             return null;
+        }
 
         if (!rotation.ActionCatalog.TryGetEntry(action.ActionKey, out var entry) || entry.Kind != ActionKind.Ogcd)
+        {
+            _mitigation?.LogSkip(frame.Header.SampledAtMs, "not_ogcd", request.EnemyActionId, request.TargetObjectId);
             return null;
+        }
         var ready = entry.TargetCompatibility == ActionTargetCompatibility.Friendly && action.Target.Kind == ActionTargetKind.ObjectId
             ? FrameQuery.ActionReadyForExplicitTarget(frame, action.ActionKey)
             : FrameQuery.ActionReady(frame, action.ActionKey);
         if (!ready)
+        {
+            _mitigation?.LogSkip(frame.Header.SampledAtMs, "not_ready", request.EnemyActionId, request.TargetObjectId);
             return null;
+        }
         var intent = new ActionIntent(action.ActionKey, ActionKind.Ogcd, ActionLane.Ogcd, action.Target,
             DeadlineMs: IncomingDamageMitigation.Deadline(request),
             Source: tankBuster ? "tank-buster-mitigation" : "mitigation");
         if (castGate.Blocks(_callbackFrame, intent))
+        {
+            _mitigation?.LogSkip(frame.Header.SampledAtMs, "cast_gate", request.EnemyActionId, request.TargetObjectId);
             return null;
+        }
         return new(intent, source, null, false, incoming, MitigationPreparation: action.IsPreparation);
     }
 
@@ -988,6 +1043,27 @@ public sealed class CombatScheduler
                 _diagnostics.NoteMitigation(intent.ActionKey, frozen.ActualId, mitigation, decision.MitigationPreparation, state.NowMs);
             CoreLogger.Info($"ACR submit ok: action={intent.ActionKey.Value} id={frozen.ActualId} kind={intent.Kind} lane={intent.Lane} weave={intent.Weave} target={DescribeTarget(frozen.Target.Value)} source={intent.Source} cycle={state.GcdCycle} gcdRemain={state.GcdRemainingMs:F0} attempt={id.Epoch}:{id.Sequence} confirm={intent.ConfirmPolicy}");
         }
+        if (CombatLog.IsActive)
+        {
+            EmitSubmitOkCombatLog(intent, frozen.ActualId, frozen.Target.Value, in state, id, decision.Source);
+            if (decision.Mitigation is { } mit)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Req,
+                    "req.mit.trigger",
+                    nameof(CombatScheduler),
+                    null,
+                    CombatLog.Field("action", intent.ActionKey.Value),
+                    CombatLog.Field("actionId", frozen.ActualId),
+                    CombatLog.Field("hintSource", MitigationHintSourceName(mit.Source)),
+                    CombatLog.Field("enemyActionId", mit.Request.EnemyActionId),
+                    CombatLog.Field("casterId", mit.Request.CasterObjectId),
+                    CombatLog.Field("targetId", mit.Request.TargetObjectId),
+                    CombatLog.Field("impactAtMs", mit.Request.ImpactAtMs),
+                    CombatLog.Field("leadMs", mit.Request.ImpactAtMs - frame.Header.SampledAtMs),
+                    CombatLog.Field("isPreparation", decision.MitigationPreparation));
+            }
+        }
         Deliver(rotation, in frame, attempt, true);
         return ContractExecutionResult.Submitted(id);
     }
@@ -1081,6 +1157,30 @@ public sealed class CombatScheduler
         }
         if (_diagnostics.Enabled)
             _diagnostics.RecordAttemptState(state, attempt.Id.Sequence);
+        if (CombatLog.IsActive)
+        {
+            var level = state is ActionAttemptState.Rejected or ActionAttemptState.TimedOut
+                ? CombatLogLevel.Warning
+                : state == ActionAttemptState.Cancelled
+                    ? CombatLogLevel.Info
+                    : CombatLogLevel.Debug;
+            CombatLog.Write(
+                level,
+                CombatLogCategory.Sched,
+                "sched.attempt",
+                nameof(CombatScheduler),
+                null,
+                CombatLog.Field("state", AttemptStateName(state)),
+                CombatLog.Field("action", attempt.ActionKey.Value),
+                CombatLog.Field("actionId", attempt.ActualId),
+                CombatLog.Field("source", attempt.Source),
+                CombatLog.Field("evidence", evidence.ToString()),
+                CombatLog.Field("attemptEpoch", attempt.Id.Epoch),
+                CombatLog.Field("attemptSeq", attempt.Id.Sequence),
+                attempt.TargetObjectId.HasValue
+                    ? CombatLog.Field("targetId", attempt.TargetObjectId.Value)
+                    : CombatLog.FieldNull("targetId"));
+        }
         if (_settleFrame is { } settleFrame)
             Deliver(_settleRotation, settleFrame, attempt, _settleDeliver);
     }
@@ -1125,6 +1225,20 @@ public sealed class CombatScheduler
             // 换 scope 会取消 plan、清空优先级请求、终止在途 attempt，记一条 Info 留痕。
             if (_diagnostics.Enabled)
                 CoreLogger.Info($"ACR scope: runtime={frame.Header.RuntimeSessionId} territory={frame.Header.TerritoryId} job={currentJob} changed[runtime:{runtimeChanged} territory:{territoryChanged} job:{jobChanged}]");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Combat,
+                    "combat.scope",
+                    nameof(CombatScheduler),
+                    null,
+                    CombatLog.Field("runtimeSessionId", frame.Header.RuntimeSessionId),
+                    CombatLog.Field("territoryId", frame.Header.TerritoryId),
+                    currentJob.HasValue ? CombatLog.Field("job", currentJob.Value.ToString()) : CombatLog.FieldNull("job"),
+                    CombatLog.Field("runtimeChanged", runtimeChanged),
+                    CombatLog.Field("territoryChanged", territoryChanged),
+                    CombatLog.Field("jobChanged", jobChanged));
+            }
         }
         _observedRuntimeSession = frame.Header.RuntimeSessionId;
         _observedTerritory = frame.Header.TerritoryId;
@@ -1145,6 +1259,18 @@ public sealed class CombatScheduler
         {
             if (_diagnostics.Enabled)
                 CoreLogger.Info($"ACR opener: activated plan={activatedKey} policy={policy} territory={frame.Header.TerritoryId} runtime={frame.Header.RuntimeSessionId}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Sched,
+                    "sched.opener",
+                    nameof(CombatScheduler),
+                    null,
+                    CombatLog.Field("outcome", "activated"),
+                    CombatLog.Field("plan", activatedKey),
+                    CombatLog.Field("policy", policy?.ToString() ?? string.Empty),
+                    CombatLog.Field("territoryId", frame.Header.TerritoryId));
+            }
             return;
         }
         if (policy is null || alreadyActivated) return;
@@ -1152,7 +1278,20 @@ public sealed class CombatScheduler
         // 倒计时或战斗开始已成立，但整包没有声明对应 policy 的 opener：
         // 作者打错 policy 或没写时，表现与"时机还没到"相同。
         if (_diagnostics.ShouldLogOpenerMiss((int)policy.Value))
+        {
             CoreLogger.Info($"ACR opener: no opener plan declared for policy={policy} territory={frame.Header.TerritoryId}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Sched,
+                    "sched.opener",
+                    nameof(CombatScheduler),
+                    null,
+                    CombatLog.Field("outcome", "missing"),
+                    CombatLog.Field("policy", policy.Value.ToString()),
+                    CombatLog.Field("territoryId", frame.Header.TerritoryId));
+            }
+        }
     }
 
     // 包侧帧视图 = 发布帧 + 当前窗口 + scheduler 持有的两份历史；resolver/plan/command/lifecycle 回调每帧共用一次构造。
@@ -1286,4 +1425,87 @@ public sealed class CombatScheduler
         _pendingLockStartMs = lockStartMs;
         _pendingLockUntilMs = lockUntilMs;
     }
+
+    private static void EmitSubmitOkCombatLog(
+        in ActionIntent intent,
+        uint actualId,
+        in ResolvedActionTarget target,
+        in ExecutionHostState state,
+        AttemptId id,
+        DecisionSource decisionSource)
+    {
+        var targetField = target.Kind == ResolvedActionTargetKind.ObjectId
+            ? CombatLog.Field("targetId", target.ObjectId)
+            : CombatLog.FieldObj(
+                "targetLoc",
+                CombatLogField.Float("x", target.Location.X),
+                CombatLogField.Float("y", target.Location.Y),
+                CombatLogField.Float("z", target.Location.Z));
+
+        CombatLog.Info(
+            CombatLogCategory.Sched,
+            "sched.submit.ok",
+            nameof(CombatScheduler),
+            null,
+            CombatLog.Field("action", intent.ActionKey.Value),
+            CombatLog.Field("actionId", actualId),
+            CombatLog.Field("kind", ActionKindName(intent.Kind)),
+            CombatLog.Field("lane", intent.Lane == ActionLane.Gcd ? "Gcd" : "Ogcd"),
+            CombatLog.Field("weave", intent.Weave.ToString()),
+            CombatLog.Field("targetKind", target.Kind == ResolvedActionTargetKind.ObjectId ? "ObjectId" : "Location"),
+            targetField,
+            CombatLog.Field("source", intent.Source),
+            CombatLog.Field("decisionSource", DecisionSourceName(decisionSource)),
+            CombatLog.Field("cycle", state.GcdCycle),
+            CombatLog.Field("gcdRemainMs", (long)state.GcdRemainingMs),
+            CombatLog.Field("attemptEpoch", id.Epoch),
+            CombatLog.Field("attemptSeq", id.Sequence),
+            CombatLog.Field("confirmPolicy", intent.ConfirmPolicy == ConfirmPolicy.FireAndForget ? "FireAndForget" : "EventOrTimeout"));
+    }
+
+    private static string ActionKindName(ActionKind kind) => kind switch
+    {
+        ActionKind.Gcd => "Gcd",
+        ActionKind.Ogcd => "Ogcd",
+        ActionKind.Item => "Item",
+        ActionKind.Potion => "Potion",
+        _ => "Virtual",
+    };
+
+    private static string DecisionSourceName(DecisionSource source) => source switch
+    {
+        DecisionSource.ForcedRequest => "ForcedRequest",
+        DecisionSource.ManualAction => "ManualAction",
+        DecisionSource.Utility => "Utility",
+        DecisionSource.Mitigation => "Mitigation",
+        DecisionSource.TankBusterMitigation => "TankBusterMitigation",
+        DecisionSource.FrameworkAction => "FrameworkAction",
+        DecisionSource.DutyAction => "DutyAction",
+        DecisionSource.Plan => "Plan",
+        DecisionSource.HighRequest => "HighRequest",
+        DecisionSource.Resolver => "Resolver",
+        DecisionSource.Pull => "Pull",
+        _ => "None",
+    };
+
+    private static string AttemptStateName(ActionAttemptState state) => state switch
+    {
+        ActionAttemptState.Submitted => "Submitted",
+        ActionAttemptState.Confirmed => "Confirmed",
+        ActionAttemptState.Rejected => "Rejected",
+        ActionAttemptState.TimedOut => "TimedOut",
+        ActionAttemptState.Cancelled => "Cancelled",
+        _ => "Unknown",
+    };
+
+    private static string MitigationHintSourceName(MitigationHintSource source) => source switch
+    {
+        MitigationHintSource.EnemyCast => "EnemyCast",
+        MitigationHintSource.DamageMarker => "DamageMarker",
+        MitigationHintSource.BossModRaidwide => "BossModRaidwide",
+        MitigationHintSource.BossModTankBuster => "BossModTankBuster",
+        MitigationHintSource.TimelineEvent => "TimelineEvent",
+        MitigationHintSource.BossCast => "BossCast",
+        _ => "Unknown",
+    };
 }

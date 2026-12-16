@@ -1,5 +1,6 @@
 using System.Linq;
 using AEAssist4.Config;
+using AEAssist4.Framework;
 using AEAssist4.Framework.Lifecycle;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Log;
@@ -82,6 +83,10 @@ public static class App
         LogDirectory = logDir;
         CoreLogger.Initialize(logDir);
         CoreLogger.SetDalamudLog(services.GetRequiredService<IPluginLog>());
+        var combatLogSession = services.GetService<CombatLogSession>();
+        if (combatLogSession is not null)
+            combatLogSession.SetDefaultCoreVersion(services.GetService<CoreVersionInfo>()?.DisplayText);
+        CombatLog.SetCurrent(combatLogSession);
         // 详细日志是持久化设置：上次开着，这次启动就得接着开——不然用户会遇到
         // "我明明勾了，重启之后日志里的 Debug 细节又没了"。
         if (services.GetRequiredService<Configuration>().CombatRoutine.VerboseLog)
@@ -181,6 +186,7 @@ public static class App
             TimelineSkillsDirectory = string.Empty;
             TimelinesDirectory = string.Empty;
             LogDirectory = string.Empty;
+            CombatLog.ClearCurrent();
             CoreLogger.Shutdown();
         }
     }

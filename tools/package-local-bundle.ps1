@@ -18,6 +18,7 @@ $VersionFile = if ([string]::IsNullOrWhiteSpace($env:AEAssistVersionFile)) { Joi
 foreach ($required in @(
     (Join-Path $LoaderDir "AEAssist4.Loader.dll"),
     (Join-Path $OssDir "Core\AEAssist4.dll"),
+    (Join-Path $OssDir "Core\pack-combat-logs.bat"),
     (Join-Path $OssDir "TimelineSkills"),
     (Join-Path $OssDir "Timelines"),
     $AcrDir
@@ -65,10 +66,11 @@ if (Test-Path $LoaderIcon) {
     Copy-Item -Path $LoaderIcon -Destination (Join-Path $ImagesDest "icon.png") -Force
 }
 
-# 2. Core / TimelineSkills / Timelines 取 OSS staging，保证与发布包一致。
+# 2. Core / TimelineSkills / Timelines 取 OSS staging，保证与发布包一致；并将打包脚本复制一份到包根目录便于双击使用。
 foreach ($name in @("Core", "TimelineSkills", "Timelines")) {
     Copy-Item -Path (Join-Path $OssDir $name) -Destination $PluginRoot -Recurse -Force
 }
+Copy-Item -Path (Join-Path $OssDir "Core\pack-combat-logs.bat") -Destination (Join-Path $PluginRoot "pack-combat-logs.bat") -Force
 
 # 3. ACR 包：只带运行时 dll/json，跳过 pdb、md、开发用配置。
 $AcrRoot = Join-Path $PluginRoot "ACR"

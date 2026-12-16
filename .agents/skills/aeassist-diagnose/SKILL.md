@@ -12,6 +12,7 @@ description: Use when troubleshooting the AEAssist4 Dalamud plugin (skills not f
 | 需求 | 来源 | 说明 |
 |---|---|---|
 | 当前状态与最近一次裁决 | 调试 RPC 端点 | 框架线程投影内存快照；主日志异步满时仍保留最新寄存器 |
+| 单场战斗全流程结构化复盘 | `Log/combats/*.jsonl` | `combat-log-v1` 每场独立 JSONL；用 `tools/combat-log-analyzer.mjs` 离线检索（见 [aeassist-combat-log](../aeassist-combat-log/SKILL.md)） |
 | 近几秒时序过程与历史动作 | `Log/Log-*.log` | `WriteTo.Async` 默认 `blockWhenFull: false`，缓冲区满会静默丢行 |
 
 ## 第 0 步：预检与发现文件
@@ -87,6 +88,7 @@ Get-Content $latest.FullName -Tail 200
 ## 日志文件与常见误判
 
 - **双 sink（`CoreLogger.Initialize`）**：`Log/Log-*.log` 为异步（小时滚动、10 MB、留 30 份，满时丢行；Release 默认最低级别 `Information`）；`Log/Error-*.log` 为同步 Error+。完整采集与 `probe-report.ps1` 用法见 [`docs/field-testing.md`](../../../docs/field-testing.md)。
+- **结构化战斗日志（`CombatLogSession` / `CombatLogWriter`）**：每场战斗在 `Log/combats/` 下写入一份 `combat-log-v1` JSONL（保留最近 50 份）；若用户提供 `.jsonl`、目录或 `pack-combat-logs.bat` 打包的 `.zip`，直接按 [aeassist-combat-log](../aeassist-combat-log/SKILL.md) 运行 `node tools/combat-log-analyzer.mjs diagnose <target>` 复盘，格式见 [`docs/combat-log-schema-v1.md`](../../../docs/combat-log-schema-v1.md)。
 - **503 `framework-thread-timeout`**：游戏帧循环阻塞超 2 秒，查 `verdicts.frameSequence`。
 - **读数为上一帧结束状态**：投影在 `UpdatePriorities.SyncContextDrain`（`0`）排空，早于 `UpdatePriorities.CombatRoutine`（`5`）。
 - **最小 HTTP 实现**：仅支持 `GET`/`POST`、`Content-Length` 与 `Connection: close`（`DebugHttpProtocol`），不支持 keep-alive 或 chunked。

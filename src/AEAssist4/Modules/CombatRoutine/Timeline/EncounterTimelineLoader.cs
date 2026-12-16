@@ -53,7 +53,9 @@ public sealed record EncounterTimelineLoadResult(
     CompiledTimelineScript? CompiledEncounterScript = null,
     string? EncounterScriptInitFailureReason = null,
     TimelineScriptCompileRequest? PendingEncounterScriptCompile = null,
-    string? EncounterFilePath = null);
+    string? EncounterFilePath = null,
+    bool IsEncounterOnly = false,
+    string? EncounterId = null);
 
 /// <summary>
 /// 某个场景下的一份候选时间轴：文件路径 + 它自己声明的 <c>acrId</c> + 显示名（文件名去扩展名）。
@@ -457,6 +459,7 @@ public sealed class EncounterTimelineLoader
         string[]? scriptPaths = null;
         string[]? encounterScriptPaths = null;
         string? encounterFilePath = null;
+        string? encounterId = null;
         bool isEncounterOnly;
 
         using (document)
@@ -475,6 +478,11 @@ public sealed class EncounterTimelineLoader
 
             if (isEncounterOnly)
             {
+                if (root.TryGetProperty("id", out var encIdEl) && encIdEl.ValueKind == JsonValueKind.String)
+                    encounterId = encIdEl.GetString();
+                else
+                    encounterId = Path.GetFileNameWithoutExtension(filePath);
+
                 try
                 {
                     TimelineDocumentValidator.Validate(root, filePath, requireAcrId: false);
@@ -484,21 +492,24 @@ public sealed class EncounterTimelineLoader
                 }
                 catch (FormatException ex)
                 {
-                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Schema error: {ex.Message}");
+                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Schema error: {ex.Message}", EncounterFilePath: filePath, IsEncounterOnly: true, EncounterId: encounterId);
                 }
             }
             else
             {
+                if (root.TryGetProperty("encounterId", out var encIdEl) && encIdEl.ValueKind == JsonValueKind.String)
+                    encounterId = encIdEl.GetString();
+
                 try
                 {
                     TimelineDocumentValidator.Validate(root, filePath, requireAcrId: true);
                 }
                 catch (FormatException ex)
                 {
-                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Schema error: {ex.Message}");
+                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Schema error: {ex.Message}", EncounterId: encounterId);
                 }
 
-                var encounterId = root.GetProperty("encounterId").GetString()!;
+                encounterId ??= root.GetProperty("encounterId").GetString()!;
                 if (!TryResolveEncounterSchedule(
                         filePath,
                         encounterId,
@@ -508,7 +519,7 @@ public sealed class EncounterTimelineLoader
                         out var encOutcome,
                         out var encDiagnostic))
                 {
-                    return new(encOutcome, null, filePath, encDiagnostic);
+                    return new(encOutcome, null, filePath, encDiagnostic, EncounterFilePath: encounterFilePath, IsEncounterOnly: false, EncounterId: encounterId);
                 }
 
                 var actualHash = TimelineScheduleHash.Of(schedule!);
@@ -519,7 +530,10 @@ public sealed class EncounterTimelineLoader
                         EncounterTimelineLoadOutcome.InvalidJson,
                         null,
                         filePath,
-                        $"Encounter hash mismatch for '{encounterId}': expected '{declaredHash ?? "<missing>"}', actual '{actualHash}'.");
+                        $"Encounter hash mismatch for '{encounterId}': expected '{declaredHash ?? "<missing>"}', actual '{actualHash}'.",
+                        EncounterFilePath: encounterFilePath,
+                        IsEncounterOnly: false,
+                        EncounterId: encounterId);
                 }
 
                 scriptPaths = ReadScriptPaths(root);
@@ -541,11 +555,11 @@ public sealed class EncounterTimelineLoader
                 }
                 catch (FormatException ex)
                 {
-                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Response error: {ex.Message}");
+                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Response error: {ex.Message}", EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Response file read failed: {ex.Message}");
+                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"Response file read failed: {ex.Message}", EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
                 }
             }
         }
@@ -559,7 +573,10 @@ public sealed class EncounterTimelineLoader
                 EncounterTimelineLoadOutcome.Loaded,
                 new TimelinePublication(sessionKey, schedule, scriptPaths, EncounterScriptPaths: encounterScriptPaths),
                 filePath,
-                "Loaded.");
+                "Loaded.",
+                EncounterFilePath: encounterFilePath,
+                IsEncounterOnly: isEncounterOnly,
+                EncounterId: encounterId);
         }
 
         TimelineScriptCompileRequest? encounterCompileRequest = null;
@@ -573,7 +590,7 @@ public sealed class EncounterTimelineLoader
                     out var encScriptOutcome,
                     out var encScriptDiagnostic))
             {
-                return new(encScriptOutcome, null, filePath, encScriptDiagnostic);
+                return new(encScriptOutcome, null, filePath, encScriptDiagnostic, EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
             }
         }
 
@@ -588,7 +605,7 @@ public sealed class EncounterTimelineLoader
                     out var scriptOutcome,
                     out var scriptDiagnostic))
             {
-                return new(scriptOutcome, null, filePath, scriptDiagnostic);
+                return new(scriptOutcome, null, filePath, scriptDiagnostic, EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
             }
         }
 
@@ -610,7 +627,9 @@ public sealed class EncounterTimelineLoader
                 null,
                 null,
                 encounterCompileRequest,
-                encounterFilePath);
+                encounterFilePath,
+                isEncounterOnly,
+                encounterId);
         }
 
         CompiledTimelineScript? compiledEncounterScript = null;
@@ -621,7 +640,7 @@ public sealed class EncounterTimelineLoader
             var encOutcome = CompilePreparedScripts(encounterCompileRequest);
             EmitScriptWarnings(encOutcome.Warnings);
             if (encOutcome.FailureOutcome != EncounterTimelineLoadOutcome.None)
-                return new(encOutcome.FailureOutcome, null, filePath, encOutcome.FailureDiagnostic);
+                return new(encOutcome.FailureOutcome, null, filePath, encOutcome.FailureDiagnostic, EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
 
             if (encOutcome.ScriptInitFailureReason is not null)
             {
@@ -639,7 +658,10 @@ public sealed class EncounterTimelineLoader
                         EncounterTimelineLoadOutcome.InvalidJson,
                         null,
                         filePath,
-                        FormatPlanDiagnostics(encExtraction.Diagnostics));
+                        FormatPlanDiagnostics(encExtraction.Diagnostics),
+                        EncounterFilePath: encounterFilePath,
+                        IsEncounterOnly: isEncounterOnly,
+                        EncounterId: encounterId);
                 }
 
                 encounterPlan = encExtraction.Plan;
@@ -656,7 +678,7 @@ public sealed class EncounterTimelineLoader
             if (compiledOutcome.FailureOutcome != EncounterTimelineLoadOutcome.None)
             {
                 compiledEncounterScript?.Dispose();
-                return new(compiledOutcome.FailureOutcome, null, filePath, compiledOutcome.FailureDiagnostic);
+                return new(compiledOutcome.FailureOutcome, null, filePath, compiledOutcome.FailureDiagnostic, EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
             }
 
             if (compiledOutcome.ScriptInitFailureReason is not null)
@@ -672,7 +694,7 @@ public sealed class EncounterTimelineLoader
                 {
                     compiledScript.Dispose();
                     compiledEncounterScript?.Dispose();
-                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, FormatPlanDiagnostics(extraction.Diagnostics));
+                    return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, FormatPlanDiagnostics(extraction.Diagnostics), EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
                 }
 
                 if (!ValidateJobPlanReferences(
@@ -687,7 +709,7 @@ public sealed class EncounterTimelineLoader
                 {
                     compiledScript.Dispose();
                     compiledEncounterScript?.Dispose();
-                    return new(EncounterTimelineLoadOutcome.InvalidReference, null, filePath, refDiagnostic);
+                    return new(EncounterTimelineLoadOutcome.InvalidReference, null, filePath, refDiagnostic, EncounterFilePath: encounterFilePath, IsEncounterOnly: isEncounterOnly, EncounterId: encounterId);
                 }
 
                 jobPlan = extraction.Plan;
@@ -718,7 +740,9 @@ public sealed class EncounterTimelineLoader
             compiledEncounterScript,
             encounterInitFailure,
             null,
-            encounterFilePath);
+            encounterFilePath,
+            isEncounterOnly,
+            encounterId);
     }
 
     private static string[]? ReadScriptPaths(JsonElement root)
@@ -1483,6 +1507,21 @@ public sealed class EncounterTimelineLoader
     private void WarnIdentityOnce(string filePath, string diagnostic)
     {
         if (_identityWarnings.Add(filePath))
+        {
             CoreLogger.Warning($"Timeline '{Path.GetFileName(filePath)}' was skipped while listing candidates: {diagnostic} [{filePath}]");
+            if (CombatLog.IsActive && filePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                var isEnc = filePath.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase);
+                CombatLog.Warning(
+                    isEnc ? CombatLogCategory.Enc : CombatLogCategory.Job,
+                    isEnc ? "enc.load" : "job.load",
+                    nameof(EncounterTimelineLoader),
+                    diagnostic,
+                    CombatLog.Field("name", Path.GetFileNameWithoutExtension(filePath)),
+                    CombatLog.Field("filePath", filePath),
+                    CombatLog.Field("outcome", "Skipped"),
+                    CombatLog.Field("diagnostic", diagnostic));
+            }
+        }
     }
 }

@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Log;
 using ManualActionPress = AEAssist4.Framework.MemApi.ManualActionPress;
 using IMemApiAction = AEAssist4.Framework.MemApi.IMemApiAction;
 
@@ -37,7 +38,20 @@ internal sealed class ManualActionQueue
     {
         if (_scope is not { } scope || scope.Player != press.PlayerId || scope.Territory != press.TerritoryId
             || scope.Job != press.Job)
+        {
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Debug(
+                    CombatLogCategory.Req,
+                    "req.manual.drop",
+                    nameof(ManualActionQueue),
+                    null,
+                    CombatLog.Field("reason", _scope is null ? "out_of_scope" : "scope_mismatch"),
+                    CombatLog.Field("baseActionId", press.BaseActionId),
+                    CombatLog.Field("actualId", press.ActualId));
+            }
             return false;
+        }
 
         for (var i = _pending.Count - 1; i >= 0; i--)
         {
@@ -48,12 +62,51 @@ internal sealed class ManualActionQueue
             {
                 // 连按只保留一份，重新选中目标后按键则以这次输入为准。
                 _pending[i] = (press, BuildIntent(press));
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Debug(
+                        CombatLogCategory.Req,
+                        "req.manual.enqueue",
+                        nameof(ManualActionQueue),
+                        null,
+                        CombatLog.Field("baseActionId", press.BaseActionId),
+                        CombatLog.Field("actualId", press.ActualId),
+                        CombatLog.Field("targetId", press.Target.ObjectId),
+                        CombatLog.Field("isGcd", press.IsGcd),
+                        CombatLog.Field("replaced", true));
+                }
                 return true;
             }
         }
         if (_pending.Count >= Capacity)
+        {
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Debug(
+                    CombatLogCategory.Req,
+                    "req.manual.drop",
+                    nameof(ManualActionQueue),
+                    null,
+                    CombatLog.Field("reason", "capacity"),
+                    CombatLog.Field("baseActionId", press.BaseActionId),
+                    CombatLog.Field("actualId", press.ActualId));
+            }
             return false;
+        }
         _pending.Add((press, BuildIntent(press)));
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Debug(
+                CombatLogCategory.Req,
+                "req.manual.enqueue",
+                nameof(ManualActionQueue),
+                null,
+                CombatLog.Field("baseActionId", press.BaseActionId),
+                CombatLog.Field("actualId", press.ActualId),
+                CombatLog.Field("targetId", press.Target.ObjectId),
+                CombatLog.Field("isGcd", press.IsGcd),
+                CombatLog.Field("replaced", false));
+        }
         return true;
     }
 
@@ -65,6 +118,17 @@ internal sealed class ManualActionQueue
             var (press, intent) = _pending[i];
             if (state.NowMs >= intent.DeadlineMs || (actions is not null && actions.CheckActionChange(press.BaseActionId) != press.ActualId))
             {
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Debug(
+                        CombatLogCategory.Req,
+                        "req.manual.drop",
+                        nameof(ManualActionQueue),
+                        null,
+                        CombatLog.Field("reason", state.NowMs >= intent.DeadlineMs ? "expired" : "action_changed"),
+                        CombatLog.Field("actualId", press.ActualId),
+                        CombatLog.Field("action", intent.ActionKey.Value));
+                }
                 _pending.RemoveAt(i);
                 continue;
             }
@@ -91,6 +155,18 @@ internal sealed class ManualActionQueue
                 {
                     ExpectedCastTimeMs = castTime ?? actions?.GetCastTimeMs(press.ActualId) ?? 0
                 });
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Debug(
+                    CombatLogCategory.Req,
+                    "req.manual.drop",
+                    nameof(ManualActionQueue),
+                    null,
+                    CombatLog.Field("reason", "validation_failed"),
+                    CombatLog.Field("code", error.ToString()),
+                    CombatLog.Field("actualId", press.ActualId),
+                    CombatLog.Field("action", intent.ActionKey.Value));
+            }
         }
         return null;
     }

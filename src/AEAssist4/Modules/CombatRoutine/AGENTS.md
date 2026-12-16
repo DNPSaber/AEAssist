@@ -28,6 +28,7 @@
 2. 热重载在框架线程同步等待；ImGui 回调不得复用跨 ALC 卸载的本帧快照。
 3. `ExpectedKind` 须覆盖 `UiControlKind` 全值且与 `DrawOne` 的 `switch` 同步，否则控件静默不画。
 4. 热键：`Observe` 先于 `IsRecording`；录制期仍调 `EvaluateHotkeys` 但回调为 `static _ => false`；修饰键不算主键、`Esc` 优先、`reloadRequested` 后当帧直接 `return`。
+5. 结构化战斗日志：战斗、调度、plan、请求、选敌、帧采样、副本/职业时间轴及 ACR 日志按 `combat-log-v1` 写入 `CombatLog`（`combat.*` / `sched.*` / `plan.*` / `req.*` / `target.*` / `frame.*` / `enc.*` / `job.*` / `acr.log`，规范见 `docs/combat-log-schema-v1.md`）。
 
 ## Rotation：包生命周期与 ABI 握手
 

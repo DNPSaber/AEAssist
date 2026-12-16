@@ -5,10 +5,11 @@
 | 目的 | 工具 | 落点 |
 |---|---|---|
 | 查询当前状态与最近裁决 | 调试接口（只读回环 HTTP RPC） | 发现文件 `Log/debug-rpc.json` |
+| 单场战斗结构化事件复盘 | `tools/combat-log-analyzer.mjs`（支持 `.jsonl` / 目录 / `.zip`） | `Log/combats/*.jsonl` |
 | 回看近几秒完整动作与帧变化 | 世界探针（`WORLD` 日志）+ 主日志 | `Log/Log-*.log` |
 | 离线对照相同字段 | 模拟器离线跑道 | `Output/<Config>/Log/Simulator/Log-*.log` |
 
-字段级排查见 [.agents/skills/aeassist-diagnose/SKILL.md](../.agents/skills/aeassist-diagnose/SKILL.md) 与 [world-probe.md](world-probe.md)。
+字段级排查见 [.agents/skills/aeassist-diagnose/SKILL.md](../.agents/skills/aeassist-diagnose/SKILL.md)、[.agents/skills/aeassist-combat-log/SKILL.md](../.agents/skills/aeassist-combat-log/SKILL.md)、[combat-log-schema-v1.md](combat-log-schema-v1.md) 与 [world-probe.md](world-probe.md)。
 
 ## 1. 构建与产物核对
 
@@ -68,9 +69,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/debug-rpc-preflight.ps
 
 1. 攻击训练假人 2–3 分钟，覆盖常规循环、断歌、切目标、出射程与开关切换。
 2. 先读 `/snapshot` 的 `failures`，确认 `verdicts` 已发布；再查 `verdicts.lastSubmitFailure.code`（想动未动）与 `verdicts.lastNoDecision`（无决策）。
-3. 使用 `tools/probe-report.ps1` 汇总主日志或与离线日志对照：
+3. 使用 `tools/combat-log-analyzer.mjs` 分析 `Log/combats/` 或 `pack-combat-logs.bat` 打包出的 `.zip`，或用 `tools/probe-report.ps1` 汇总主日志与离线日志对照：
 
 ```powershell
+# 结构化战斗日志：列出场次、总览与自动诊断（支持 .jsonl / 目录 / .zip）
+node tools/combat-log-analyzer.mjs list "$env:APPDATA\XIVLauncherCN\plugin\AEAssist4\Log"
+node tools/combat-log-analyzer.mjs summary "$env:APPDATA\XIVLauncherCN\plugin\AEAssist4\Log" --fight 1
+node tools/combat-log-analyzer.mjs diagnose "$env:APPDATA\XIVLauncherCN\plugin\AEAssist4\Log" --fight 1 --focus all
+
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-report.ps1 `
   -LogPath "$env:APPDATA\XIVLauncherCN\plugin\AEAssist4\Log\Log-<timestamp>.log"
 

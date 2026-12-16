@@ -34,7 +34,7 @@
 | FFLogs 数据下载与分析 | skill `fflogs-cn-data` |
 | 模拟世界、离线模拟器、UI 自动化 | `test/AEAssist4.Simulation/`、`test/AEAssist4.Simulator/`、`docs/combat-routine-simulator-fixtures.md`、`docs/imgui-ui-automation.md` |
 | 界面风格、控件、动效（浮岛风格） | skill `aeassist-ui-islands`；`docs/ui-islands.md`、`src/AEAssist4.ImGuiEx/AGENTS.md` |
-| 真机排障（Debug RPC、日志） | skill `aeassist-diagnose`、`docs/field-testing.md` |
+| 真机排障（Debug RPC、战斗日志） | skill `aeassist-diagnose`、`aeassist-combat-log`、`docs/field-testing.md`、`docs/combat-log-schema-v1.md`、`tools/combat-log-analyzer.mjs` |
 | 运行时自动更新、版本发布 | `docs/runtime-auto-update.md`、`docs/contracts/auto-update-manifest-v1.md`、`src/AEAssist4.Loader/Updater/`、`tools/AEAssist4.ReleaseTool*/` |
 | 分析器、源生成器 | `src/AEAssist4.Analyzers/`（改动会触发全量验证） |
 | 删减、重构 | skill `aeassist-refactor` |
@@ -105,7 +105,7 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
 6. **i18n 与中文字面量**：字面量禁含中文（`AEAS0001`）；文案走 `App.Loc("key")`（`Config/loc/{lang}.json`）并附中文注释，ACR `LabelKey`/`TabNameKey` 同此。
 7. **文件组织**：一类一文件（紧密相关纯值/枚举/消息可同文件）；顶层类型至少一行中文注释。
 8. **Loader 标识**：`AEAssist4.Loader` 的 `InternalName` 不可改。
-9. **配置与日志**：配置经 `IPluginConfiguration` 持久化（集中于 `src/AEAssist4/Config/`）；日志走 `IPluginLog` 与 `CoreLogger`。
+9. **配置与日志**：配置经 `IPluginConfiguration` 持久化（集中于 `src/AEAssist4/Config/`）；文本日志走 `IPluginLog` 与 `CoreLogger`，单场战斗结构化事件走 `CombatLog`（`docs/combat-log-schema-v1.md`）。
 10. **跨半边界与开源引用**：`src/`/`test/`/`tools/` 不引用 `acr/` 工程；ACR（含 `templates/ExternalAcr/`）经 `ProjectReference`（`Private=false`）按需引用宿主，不读 Core 源码；外部 ACR 遵循 `docs/contracts/external-acr-repo-v1.md`，不入宿主 OSS 包。
 11. **职业事实归宿主**：动作表、量谱上界、`WORLD` 职业段与时间轴 `jobGauge` 由 `AEAssist4.Jobs` 静态 `JobCatalog`（一职业一 `IJobDefinition`）提供，无目录扫描/程序集装载，见 `docs/contracts/jobs.md` 与 `docs/simulation-add-a-job.md`。
 12. **测试口径**：只写业务行为测试（输入 → 决策/动作/状态/数值/错误），见 `docs/conventions/testing.md`。

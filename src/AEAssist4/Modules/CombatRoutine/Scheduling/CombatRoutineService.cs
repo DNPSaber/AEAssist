@@ -11,7 +11,9 @@ using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Services;
 using AEAssist4.Jobs;
+using Dalamud.Game.DutyState;
 using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AEAssist4.CombatRoutine;
@@ -46,6 +48,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly TargetOutlineController? _targetOutlineController;
     private readonly IMemApiAura _auras;
     private readonly IMemApiClient _client;
+    private readonly IMemApiDuty? _duty;
+    private readonly IDutyState? _dutyState;
     private readonly Configuration _configuration;
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly CombatFramePublisher _frames;
@@ -83,6 +87,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private (ulong RuntimeSessionId, uint TerritoryId, JobId? JobId)? _burstScope;
     private bool _burstObservedInCombat;
     private uint? _noCastingStatusId;
+    private bool _disposed;
     private const float MaxExternalNoCastingSeconds = 30f;
 
     [ActivatorUtilitiesConstructor]
@@ -107,12 +112,18 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         IClock? clock = null,
         RuntimePathLayout? pathLayout = null,
         TimelineSessionCoordinator? timelineCoordinator = null,
-        TargetOutlineController? targetOutlineController = null)
+        TargetOutlineController? targetOutlineController = null,
+        IMemApiDuty? duty = null,
+        IDutyState? dutyState = null)
     {
         _actions = actions;
         _manualActions = manualActions;
         _auras = auras;
         _client = client;
+        _duty = duty;
+        _dutyState = dutyState;
+        if (_dutyState is not null)
+            _dutyState.DutyWiped += OnDutyWiped;
         _configuration = configuration;
         _pluginInterface = pluginInterface;
         _bossModReborn = new(pluginInterface);
@@ -167,6 +178,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 return;
             _configuration.CombatRoutine.AutoMitigation = value;
             _configuration.Save(_pluginInterface);
+            EmitToggleLog("autoMitigation", value);
         }
     }
 
@@ -182,6 +194,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _configuration.CombatRoutine.BurstEnabled = value;
             _configuration.Save(_pluginInterface);
             CoreLogger.Info($"ACR state: burstEnabled={value}");
+            EmitToggleLog("burst", value);
         }
     }
 
@@ -198,6 +211,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _configuration.CombatRoutine.AoeEnabled = value;
             _configuration.Save(_pluginInterface);
             CoreLogger.Info($"ACR state: aoeEnabled={value}");
+            EmitToggleLog("aoe", value);
         }
     }
 
@@ -211,6 +225,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _configuration.CombatRoutine.AutoInterrupt = value;
             _configuration.Save(_pluginInterface);
             CoreLogger.Info($"ACR state: autoInterruptEnabled={value}");
+            EmitToggleLog("autoInterrupt", value);
         }
     }
 
@@ -224,6 +239,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _configuration.CombatRoutine.ProactiveAttackEnabled = value;
             _configuration.Save(_pluginInterface);
             CoreLogger.Info($"ACR state: proactiveAttackEnabled={value}");
+            EmitToggleLog("proactiveAttack", value);
         }
     }
 
@@ -249,6 +265,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         // 只在这次真的翻转时记一条：这三个开关是"整个循环到底跑不跑"的第一现场，
         // 日志里没有它的话，看到满屏静止的读数根本不知道是没启用还是被卡住了。
         CoreLogger.Info($"ACR state: enabled={value} rotation={_rotation?.Key ?? "<none>"}");
+        EmitToggleLog("enabled", value);
     }
 
     public bool IsPaused
@@ -267,7 +284,10 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             // 使用帧时间而非 IClock，确保与 PlanStateMachine.Resume 处于同一时基；且每次调用均刷新以便暂停恢复对齐。
             _execution.SetPaused(value || _noCastingStatusId.HasValue || IsExternalNoCastingActive(_execution.LastFrame.Header.SampledAtMs), _execution.LastFrame.Header.SampledAtMs);
             if (changed)
+            {
                 CoreLogger.Info($"ACR state: paused={value}");
+                EmitToggleLog("paused", value);
+            }
         }
     }
 
@@ -293,6 +313,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             else
                 _execution.Restart(_rotation?.Rotation);
             CoreLogger.Info($"ACR state: stopped={value}");
+            EmitToggleLog("stopped", value);
         }
     }
 
@@ -404,6 +425,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var frame = publishedFrame.BurstDisabled == initialBurstDisabled && publishedFrame.AoeDisabled == aoeDisabled
             ? publishedFrame
             : publishedFrame with { BurstDisabled = initialBurstDisabled, AoeDisabled = aoeDisabled };
+        ObserveCombatLogStartAndScope(in frame);
+        EmitFrameEventsAndLoss(in frame);
+        ObserveCountdownLog(in frame);
         _aoeRecorder?.Observe(frame);
         // 来源不支持敌对列表时只报一次：列表规则会退化成既有行为，这件事必须看得见。
         _targetAdmissionLog.ObserveEnemyList(frame.EnemyList);
@@ -471,8 +495,27 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             ApplyTargetSelection(selector, ref frame, state);
         // 记录总闸五输入变化，区分无动作与被总闸拦截/抑制。
         var gateBits = (IsEnabled ? 1 : 0) | (isDead ? 2 : 0) | (betweenAreas ? 4 : 0) | (occupied ? 8 : 0) | (actionsSuppressed ? 16 : 0);
-        if (_executionGate.ShouldLog(gateBits, frame.Header.SampledAtMs, 5_000, out _))
+        if (_executionGate.ShouldLog(gateBits, frame.Header.SampledAtMs, 5_000, out var gateSuppressed))
+        {
             CoreLogger.Info($"ACR state: executionGate={executionEnabled} enabled={IsEnabled} dead={isDead} betweenAreas={betweenAreas} occupied={occupied} suppressed={actionsSuppressed} paused={IsPaused} stopped={IsStopped}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Sched,
+                    "sched.exec.gate",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("executionEnabled", executionEnabled),
+                    CombatLog.Field("enabled", IsEnabled),
+                    CombatLog.Field("dead", isDead),
+                    CombatLog.Field("betweenAreas", betweenAreas),
+                    CombatLog.Field("occupied", occupied),
+                    CombatLog.Field("actionsSuppressed", actionsSuppressed),
+                    CombatLog.Field("paused", IsPaused),
+                    CombatLog.Field("stopped", IsStopped),
+                    CombatLog.Field("suppressed", gateSuppressed));
+            }
+        }
         timeline.SetPaused(effectivePaused || IsStopped || !executionEnabled);
         if (_rotation is { } active && _timelineCoordinator is { } coordinator)
         {
@@ -487,6 +530,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 _activeTimelineFrame = null;
             }
         }
+        UpdateCombatLogTimelineAndPhase(in frame);
 
         if (executionEnabled && !IsPaused && !IsStopped && state.KnockbackAtMs is null
             && ComputeTimelineKnockbackAtMs(in frame) is { } timelineKnockbackAtMs)
@@ -517,6 +561,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
         // 探针放在最后，传入经调度器补齐窗口与历史的 _execution.LastFrame。
         _probe.ObserveFrame(_execution.LastFrame, ProbeRotationSettings);
+        ObserveCombatLogEnd(in frame);
     }
 
     internal static uint? FindNoCastingStatus(in CombatFrame frame, IReadOnlySet<uint>? statusIds)
@@ -901,6 +946,12 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+        _disposed = true;
+        EndActiveFight(CombatEndReason.Shutdown);
+        if (_dutyState is not null)
+            _dutyState.DutyWiped -= OnDutyWiped;
         _ipcProvider?.Dispose();
         _bossModReborn.Dispose();
         _timelineCoordinator?.Dispose();
@@ -912,6 +963,18 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     {
         if (ReferenceEquals(_rotation, rotation))
             return;
+
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Combat,
+                "combat.rotation",
+                nameof(CombatRoutineService),
+                null,
+                CombatLog.Field("key", rotation?.Key),
+                CombatLog.Field("name", rotation?.DisplayName));
+            EndActiveFight(CombatEndReason.RotationUnloaded);
+        }
 
         // rotation 切换是 publication 边界：先去掉旧包状态，才能允许其 session 关闭和 ALC 回收。
         _execution.UnloadPublication();

@@ -128,7 +128,8 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         }
 
         if (autoSoulsow && level >= SoulsowLevel && !HasStatus(frame, SoulsowStatus)
-            && Ready(frame, Soulsow))
+            && ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Soulsow.Key), Soulsow, frame.AoeDisabled, out var soulsowResolved)
+            && soulsowResolved == SoulsowId)
         {
             return IntentBuild.Gcd(Soulsow.Key, ActionTarget.Self, prePull: countdown is > 0);
         }
@@ -556,8 +557,9 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         return true;
     }
 
+    // 播魂种（Soulsow）为无倒计时的常驻状态，真机采样时 RemainingMs 可为 0。
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0, SourceObjectId: var src }
+        FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { SourceObjectId: var src }
         && src == frame.Player.ObjectId;
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>

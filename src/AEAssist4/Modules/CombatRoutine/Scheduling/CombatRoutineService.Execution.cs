@@ -57,6 +57,16 @@ public sealed partial class CombatRoutineService
                     return false;
                 _burstSuppressedUntilMs = Math.Max(_burstSuppressedUntilMs, checked(frame.Header.SampledAtMs + result.BurstSuppressionMs));
                 CoreLogger.Info($"ACR state: burst suppressed for {result.BurstSuppressionMs}ms");
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Sched,
+                        "sched.burst.suppress",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("command", name),
+                        CombatLog.Field("durationMs", result.BurstSuppressionMs));
+                }
                 return true;
             }
             if (result.Outcome != NamedCommandOutcome.Execute)
@@ -70,6 +80,17 @@ public sealed partial class CombatRoutineService
         catch (Exception exception)
         {
             CoreLogger.Warning($"Named command failed: {exception.GetType().Name}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Warning(
+                    CombatLogCategory.Req,
+                    "req.cmd.fault",
+                    nameof(CombatRoutineService),
+                    exception.Message,
+                    CombatLog.Field("command", name),
+                    CombatLog.Field("invoker", invokerKey),
+                    CombatLog.Field("exception", exception.GetType().Name));
+            }
             return false;
         }
     }
@@ -132,21 +153,65 @@ public sealed partial class CombatRoutineService
         {
             // 区分"解析不出 id"与 ValidateLive 的"此刻不可用"。
             if (_resolveMissGate.ShouldLog(intent.ActionKey.Value, frame.Header.SampledAtMs, 2_000, out var missedSuppressed))
+            {
                 CoreLogger.Warning($"ACR action resolve miss: key={intent.ActionKey.Value} source={intent.Source} declared={query is not null} resolvedId={query?.ResolvedId} suppressed={missedSuppressed}");
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Warning(
+                        CombatLogCategory.Sched,
+                        "sched.exec.resolve_miss",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("action", intent.ActionKey.Value),
+                        CombatLog.Field("source", intent.Source),
+                        CombatLog.Field("declared", query is not null),
+                        CombatLog.Field("suppressed", missedSuppressed));
+                }
+            }
             return new(ContractErrorCode.ActionUnavailable, 0, null);
         }
         // 目录声明优先于作者意图（如声明 Self 的动作强制锁给自己）。
         var declared = ActionTargetResolver.DeclaredTarget(query, intent.Target);
         if (declared.Kind != intent.Target.Kind
             && _declaredTargetGate.ShouldLog((int)declared.Kind, frame.Header.SampledAtMs, 2_000, out var declaredSuppressed))
+        {
             CoreLogger.Warning($"ACR target overridden by catalog: action={intent.ActionKey.Value} source={intent.Source} intentTarget={intent.Target.Kind} declaredTarget={declared.Kind} suppressed={declaredSuppressed}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Warning(
+                    CombatLogCategory.Target,
+                    "target.override",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("action", intent.ActionKey.Value),
+                    CombatLog.Field("source", intent.Source),
+                    CombatLog.Field("intentTarget", intent.Target.Kind.ToString()),
+                    CombatLog.Field("declaredTarget", declared.Kind.ToString()),
+                    CombatLog.Field("suppressed", declaredSuppressed));
+            }
+        }
         var target = ActionTargetResolver.Resolve(frame, declared,
             query?.TargetCompatibility == ActionTargetCompatibility.DeadPartyMember);
         if (!target.Succeeded)
         {
             // 用 (int)Kind 避免每帧枚举 ToString 装箱。
             if (_targetResolveGate.ShouldLog((int)intent.Target.Kind, frame.Header.SampledAtMs, 2_000, out var targetSuppressed))
+            {
                 CoreLogger.Warning($"ACR target resolve failed: code={target.ErrorCode} spec={intent.Target.Kind} action={intent.ActionKey.Value} source={intent.Source} suppressed={targetSuppressed}");
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Warning(
+                        CombatLogCategory.Target,
+                        "target.resolve_fail",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("code", target.ErrorCode.ToString()),
+                        CombatLog.Field("spec", intent.Target.Kind.ToString()),
+                        CombatLog.Field("action", intent.ActionKey.Value),
+                        CombatLog.Field("source", intent.Source),
+                        CombatLog.Field("suppressed", targetSuppressed));
+                }
+            }
             return new(target.ErrorCode, actual, null);
         }
 
@@ -211,7 +276,23 @@ public sealed partial class CombatRoutineService
             // ItemUnavailable 一个码盖住了"背包里没有"和"正在复唱"两件事，处理方式却完全不同
             // （前者要换物品，后者只要等）。日志里必须分得开。
             if (_itemNotUsableGate.ShouldLog((int)actual, _execution.LastFrame.Header.SampledAtMs, 2_000, out var itemSuppressed))
+            {
                 CoreLogger.Warning($"ACR item not usable: id={actual} owned={item.Owned} recastMs={item.RecastRemainingMs:F0} action={intent.ActionKey.Value} suppressed={itemSuppressed}");
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Warning(
+                        CombatLogCategory.Sched,
+                        "sched.exec.not_usable",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("kind", "item"),
+                        CombatLog.Field("actionId", actual),
+                        CombatLog.Field("action", intent.ActionKey.Value),
+                        CombatLog.Field("owned", item.Owned),
+                        CombatLog.Field("recastMs", (long)item.RecastRemainingMs),
+                        CombatLog.Field("suppressed", itemSuppressed));
+                }
+            }
             _probe.ObserveBlocked(ContractErrorCode.ItemUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.Ok);
             return ContractErrorCode.ItemUnavailable;
         }
@@ -288,8 +369,25 @@ public sealed partial class CombatRoutineService
         // 等级、解锁和游戏就绪原因只在确实需要写日志时补读。
         if (_actionNotUsableGate.ShouldLog((int)actual, _execution.LastFrame.Header.SampledAtMs, 2_000, out var suppressed))
         {
+            var unlocked = _actions.IsUnlocked(actual);
+            var levelEnough = _actions.IsLevelEnough(actual);
             var ready = checkExplicitTarget ? _actions.IsReadyOnTarget(actual, target.ObjectId) : _actions.IsReady(actual);
-            CoreLogger.Warning($"ACR action not usable: id={actual} unlocked={_actions.IsUnlocked(actual)} levelEnough={_actions.IsLevelEnough(actual)} ready={ready} key={intent.ActionKey.Value} suppressed={suppressed}");
+            CoreLogger.Warning($"ACR action not usable: id={actual} unlocked={unlocked} levelEnough={levelEnough} ready={ready} key={intent.ActionKey.Value} suppressed={suppressed}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Warning(
+                    CombatLogCategory.Sched,
+                    "sched.exec.not_usable",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("kind", "action"),
+                    CombatLog.Field("actionId", actual),
+                    CombatLog.Field("action", intent.ActionKey.Value),
+                    CombatLog.Field("unlocked", unlocked),
+                    CombatLog.Field("levelEnough", levelEnough),
+                    CombatLog.Field("ready", ready),
+                    CombatLog.Field("suppressed", suppressed));
+            }
         }
         _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.Ok, ProbeRotationSettings);
         return ContractErrorCode.ActionUnavailable;
@@ -316,7 +414,22 @@ public sealed partial class CombatRoutineService
             TrackPendingQueuedGcd(before, after, adjusted, target.ObjectId, _execution.LastFrame, state);
         }
         if (result.Succeeded)
+        {
             _targetOutlineController?.ObserveSubmitted(_execution.LastFrame, intent, target, state.NowMs);
+            if (CombatLog.IsActive && intent.ActionKey.Value is "host.action.arms-length" or "host.action.surecast")
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Req,
+                    "req.kb.trigger",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("action", intent.ActionKey.Value),
+                    CombatLog.Field("actionId", actualId),
+                    state.KnockbackAtMs.HasValue
+                        ? CombatLog.Field("knockbackAtMs", state.KnockbackAtMs.Value)
+                        : CombatLog.FieldNull("knockbackAtMs"));
+            }
+        }
         // 探针在 `TryUseAction` 之后读：提交瞬间的"可用性/复唱/射程"读数与动作结果必须在同一行里，
         // 否则事后对不上"这一发是为什么出去的"。`LastFrame` 就是本帧 ACR 看过的那份帧。
         _probe.ObserveUse(intent, actualId, target, result, _execution.LastFrame, ProbeRotationSettings);

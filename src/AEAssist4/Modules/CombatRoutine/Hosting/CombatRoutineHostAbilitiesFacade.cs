@@ -24,6 +24,7 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
     private const int LogWindowMs = 1_000;
     private const int LogWindowQuota = 20;
     private const int LogDebugWindowQuota = 20;
+    private const int CombatLogDebugWindowQuota = 60;
 
     private readonly string _folderName;
     private readonly ICommandManager _commandManager;
@@ -38,6 +39,9 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
     private int _logDebugInWindow;
     private int _logSuppressed;
     private int _logDebugSuppressed;
+    private long _combatLogWindowStartMs;
+    private int _combatLogDebugInWindow;
+    private int _combatLogDebugSuppressed;
     private bool _disposed;
 
     public CombatRoutineHostAbilitiesFacade(string folderName, ICommandManager commandManager, IChatGui chatGui, IToastGui toastGui, IDalamudPluginInterface pluginInterface, IServiceProvider services)
@@ -148,6 +152,9 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
         ThrowIfDisposed();
         var isDebug = level == LogLevel.Debug;
         var nowMs = _clock.ElapsedMs;
+        var text = message ?? string.Empty;
+        EmitToCombatLog(level, isDebug, nowMs, text);
+
         if (nowMs - _logWindowStartMs >= LogWindowMs)
         {
             _logWindowStartMs = nowMs;
@@ -176,7 +183,6 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
             _logEmittedInWindow++;
         }
 
-        var text = message ?? string.Empty;
         var suppressed = isDebug ? _logDebugSuppressed : _logSuppressed;
         if (isDebug)
             _logDebugSuppressed = 0;
@@ -192,6 +198,56 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
             case LogLevel.Warning: CoreLogger.Warning(line); break;
             case LogLevel.Error: CoreLogger.Error(line); break;
             default: CoreLogger.Info(line); break;
+        }
+    }
+
+    // 战斗日志独立限流与路由：即使 CoreLogger 最低级别为 Info，激活中的战斗日志仍以 60/s 独立配额记录 ACR Debug 日志。
+    private void EmitToCombatLog(LogLevel level, bool isDebug, long nowMs, string text)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        if (nowMs - _combatLogWindowStartMs >= LogWindowMs)
+        {
+            _combatLogWindowStartMs = nowMs;
+            _combatLogDebugInWindow = 0;
+        }
+
+        var suppressed = 0;
+        if (isDebug)
+        {
+            if (_combatLogDebugInWindow >= CombatLogDebugWindowQuota)
+            {
+                _combatLogDebugSuppressed++;
+                return;
+            }
+
+            _combatLogDebugInWindow++;
+            suppressed = _combatLogDebugSuppressed;
+            _combatLogDebugSuppressed = 0;
+        }
+
+        var mappedLevel = level switch
+        {
+            LogLevel.Debug => CombatLogLevel.Debug,
+            LogLevel.Warning => CombatLogLevel.Warning,
+            LogLevel.Error => CombatLogLevel.Error,
+            _ => CombatLogLevel.Info,
+        };
+
+        if (suppressed > 0)
+        {
+            CombatLog.Write(
+                mappedLevel,
+                CombatLogCategory.Acr,
+                "acr.log",
+                _folderName,
+                text,
+                CombatLog.Field("suppressed", suppressed));
+        }
+        else
+        {
+            CombatLog.Write(mappedLevel, CombatLogCategory.Acr, "acr.log", _folderName, text);
         }
     }
 

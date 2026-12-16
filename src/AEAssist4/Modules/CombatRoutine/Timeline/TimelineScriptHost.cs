@@ -215,7 +215,20 @@ public sealed class TimelineScriptHost : IDisposable
         catch (Exception ex)
         {
             var host = new TimelineScriptHost(null, [], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, warn, commandSpecs);
-            host.Trip($"initialization exception ({ex.GetType().Name}: {ex.Message})");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Error(
+                    CombatLogCategory.Job,
+                    "job.script.error",
+                    nameof(TimelineScriptHost),
+                    ex.Message,
+                    CombatLog.Field("reason", "initialization"),
+                    CombatLog.Field("strikes", 1L),
+                    CombatLog.Field("elapsedMs", 0.0),
+                    CombatLog.Field("exceptionType", ex.GetType().Name),
+                    CombatLog.Field("msg", ex.Message));
+            }
+            host.Trip($"initialization exception ({ex.GetType().Name}: {ex.Message})", strikes: 1, elapsedMs: 0.0, exceptionType: ex.GetType().Name, msg: ex.Message);
             return host;
         }
     }
@@ -232,7 +245,7 @@ public sealed class TimelineScriptHost : IDisposable
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
     {
         var host = new TimelineScriptHost(null, [], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, logWarning, commandSpecs);
-        host.Trip(reason);
+        host.Trip(reason, strikes: 1, elapsedMs: 0.0, exceptionType: null, msg: reason);
         return host;
     }
 
@@ -354,7 +367,8 @@ public sealed class TimelineScriptHost : IDisposable
         }
         catch (Exception ex)
         {
-            HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<script>", callback.Method.Name, ex);
+            var elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+            HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<script>", callback.Method.Name, ex, elapsedMs);
         }
         finally
         {
@@ -387,7 +401,8 @@ public sealed class TimelineScriptHost : IDisposable
         }
         catch (Exception ex)
         {
-            HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<script>", callback.Method.Name, ex);
+            var elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+            HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<script>", callback.Method.Name, ex, elapsedMs);
             return false;
         }
         finally
@@ -452,12 +467,32 @@ public sealed class TimelineScriptHost : IDisposable
         compiled?.Dispose();
     }
 
-    private void HandleCallbackException(string scriptName, string methodName, Exception ex)
+    private void HandleCallbackException(string scriptName, string methodName, Exception ex, double elapsedMs)
     {
         _consecutiveExceptions++;
         _logWarning($"Timeline script '{scriptName}.{methodName}' threw {ex.GetType().Name}: {ex.Message}");
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Error(
+                CombatLogCategory.Job,
+                "job.script.error",
+                nameof(TimelineScriptHost),
+                ex.Message,
+                CombatLog.Field("reason", $"{scriptName}.{methodName}"),
+                CombatLog.Field("strikes", (long)_consecutiveExceptions),
+                CombatLog.Field("elapsedMs", elapsedMs),
+                CombatLog.Field("exceptionType", ex.GetType().Name),
+                CombatLog.Field("msg", ex.Message));
+        }
         if (_consecutiveExceptions >= MaxConsecutiveExceptions)
-            Trip($"consecutive exceptions ({_consecutiveExceptions}) in '{scriptName}.{methodName}'");
+        {
+            Trip(
+                $"consecutive exceptions ({_consecutiveExceptions}) in '{scriptName}.{methodName}'",
+                strikes: _consecutiveExceptions,
+                elapsedMs: elapsedMs,
+                exceptionType: ex.GetType().Name,
+                msg: ex.Message);
+        }
     }
 
     private void EvaluateFrameDuration(long ticks)
@@ -470,7 +505,12 @@ public sealed class TimelineScriptHost : IDisposable
         {
             _consecutiveSlowFrames++;
             if (_consecutiveSlowFrames >= MaxConsecutiveSlowFrames)
-                Trip($"frame duration {elapsedMs:F2}ms > {SlowFrameThresholdMs:F1}ms for {_consecutiveSlowFrames} consecutive frames");
+            {
+                Trip(
+                    $"frame duration {elapsedMs:F2}ms > {SlowFrameThresholdMs:F1}ms for {_consecutiveSlowFrames} consecutive frames",
+                    strikes: _consecutiveSlowFrames,
+                    elapsedMs: elapsedMs);
+            }
         }
         else
         {
@@ -478,7 +518,12 @@ public sealed class TimelineScriptHost : IDisposable
         }
     }
 
-    private void Trip(string reason)
+    private void Trip(
+        string reason,
+        int strikes = 0,
+        double elapsedMs = 0.0,
+        string? exceptionType = null,
+        string? msg = null)
     {
         if (_tripped)
             return;
@@ -486,6 +531,33 @@ public sealed class TimelineScriptHost : IDisposable
         _tripReason = reason;
         ClearBufferedOutputs();
         _logWarning($"Timeline script circuit breaker tripped ({reason}); script disabled while declarative timeline continues.");
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Error(
+                CombatLogCategory.Job,
+                "job.script.trip",
+                nameof(TimelineScriptHost),
+                reason,
+                CombatLog.Field("reason", reason),
+                CombatLog.Field("strikes", (long)strikes),
+                CombatLog.Field("elapsedMs", elapsedMs),
+                exceptionType is null ? CombatLog.FieldNull("exceptionType") : CombatLog.Field("exceptionType", exceptionType),
+                msg is null ? CombatLog.FieldNull("msg") : CombatLog.Field("msg", msg));
+        }
+    }
+
+    private void EmitActionDrop(string? target, string reason)
+    {
+        if (!CombatLog.IsActive)
+            return;
+        CombatLog.Warning(
+            CombatLogCategory.Job,
+            "job.action.drop",
+            nameof(TimelineScriptHost),
+            null,
+            CombatLog.Field("target", target ?? string.Empty),
+            CombatLog.Field("reason", reason),
+            CombatLog.Field("phaseId", _currentPhaseState.PhaseId));
     }
 
     private void LogRateLimited(bool warning, string message)
@@ -499,12 +571,16 @@ public sealed class TimelineScriptHost : IDisposable
             if (!TryConsumeToken(ref _warnLogTokens, ref _lastWarnLogRefillMs, nowMs))
                 return;
             _logWarning($"[TimelineScript] {message}");
+            if (CombatLog.IsActive)
+                CombatLog.Warning(CombatLogCategory.Job, "job.script.log", nameof(TimelineScriptHost), message);
         }
         else
         {
             if (!TryConsumeToken(ref _infoLogTokens, ref _lastInfoLogRefillMs, nowMs))
                 return;
             _logInfo($"[TimelineScript] {message}");
+            if (CombatLog.IsActive)
+                CombatLog.Info(CombatLogCategory.Job, "job.script.log", nameof(TimelineScriptHost), message);
         }
     }
 
@@ -595,6 +671,7 @@ public sealed class TimelineScriptHost : IDisposable
             if (string.IsNullOrWhiteSpace(commandName) || !host._commandNames.Contains(commandName))
             {
                 host.LogRateLimited(warning: true, $"Dropped undeclared command '{commandName}'.");
+                host.EmitActionDrop(commandName, "undeclared-command");
                 return;
             }
 
@@ -606,6 +683,7 @@ public sealed class TimelineScriptHost : IDisposable
                     if (parameters[i].Required)
                     {
                         host.LogRateLimited(warning: true, $"Dropped command '{commandName}': missing required parameter '{parameters[i].Name}'.");
+                        host.EmitActionDrop(commandName, "missing-required-parameter");
                         return;
                     }
                 }
@@ -620,19 +698,24 @@ public sealed class TimelineScriptHost : IDisposable
             if (string.IsNullOrWhiteSpace(commandName) || !host._commandNames.Contains(commandName))
             {
                 host.LogRateLimited(warning: true, $"Dropped undeclared command '{commandName}'.");
+                host.EmitActionDrop(commandName, "undeclared-command");
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(argName))
             {
                 host.LogRateLimited(warning: true, $"Dropped command '{commandName}': blank argument name.");
+                host.EmitActionDrop(commandName, "blank-argument-name");
                 return;
             }
 
             if (host._commandSpecs is not null && host._commandSpecs.TryGetValue(commandName, out var spec))
             {
                 if (!ValidateSingleArgument(commandName, spec, argName, argValue))
+                {
+                    host.EmitActionDrop(commandName, "invalid-argument");
                     return;
+                }
             }
 
             var args = RentCommandArgMap(1);
@@ -652,6 +735,7 @@ public sealed class TimelineScriptHost : IDisposable
             if (string.IsNullOrWhiteSpace(commandName) || !host._commandNames.Contains(commandName))
             {
                 host.LogRateLimited(warning: true, $"Dropped undeclared command '{commandName}'.");
+                host.EmitActionDrop(commandName, "undeclared-command");
                 return;
             }
 
@@ -663,12 +747,14 @@ public sealed class TimelineScriptHost : IDisposable
                 {
                     ReleaseUnusedCommandArgMap(argMap);
                     host.LogRateLimited(warning: true, $"Dropped command '{commandName}': blank argument name.");
+                    host.EmitActionDrop(commandName, "blank-argument-name");
                     return;
                 }
                 if (!argMap.TryAdd(name, value))
                 {
                     ReleaseUnusedCommandArgMap(argMap);
                     host.LogRateLimited(warning: true, $"Dropped command '{commandName}': duplicate argument '{name}'.");
+                    host.EmitActionDrop(commandName, "duplicate-argument");
                     return;
                 }
             }
@@ -678,6 +764,7 @@ public sealed class TimelineScriptHost : IDisposable
                 if (!ValidateArgumentMap(commandName, spec, argMap))
                 {
                     ReleaseUnusedCommandArgMap(argMap);
+                    host.EmitActionDrop(commandName, "invalid-argument");
                     return;
                 }
             }
@@ -691,6 +778,7 @@ public sealed class TimelineScriptHost : IDisposable
             if (string.IsNullOrWhiteSpace(mutationKey) || !host._mutationKeys.Contains(mutationKey))
             {
                 host.LogRateLimited(warning: true, $"Dropped undeclared mutation '{mutationKey}'.");
+                host.EmitActionDrop(mutationKey, "undeclared-mutation");
                 return;
             }
             host._pendingMutations.Add(mutationKey);
@@ -701,6 +789,7 @@ public sealed class TimelineScriptHost : IDisposable
             if (string.IsNullOrWhiteSpace(hotkeyKey) || !host._hotkeyKeys.Contains(hotkeyKey))
             {
                 host.LogRateLimited(warning: true, $"Dropped undeclared hotkey '{hotkeyKey}'.");
+                host.EmitActionDrop(hotkeyKey, "undeclared-hotkey");
                 return;
             }
             host._pendingHotkeys.Add(hotkeyKey);
@@ -711,6 +800,7 @@ public sealed class TimelineScriptHost : IDisposable
             if (maxDurationMs <= 0)
             {
                 host.LogRateLimited(warning: true, $"Dropped HoldBurst with non-positive duration {maxDurationMs}ms.");
+                host.EmitActionDrop("HoldBurst", "non-positive-duration");
                 return;
             }
             host._pendingBurstHold = true;

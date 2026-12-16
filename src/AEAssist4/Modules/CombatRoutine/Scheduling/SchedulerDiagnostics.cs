@@ -22,6 +22,7 @@ internal sealed class SchedulerDiagnostics(bool enabled)
     // `ACR diag:` Debug 镜像的按 (诊断键) 限流。环形缓冲**不**受限——面板要的是最近 128 条事实，
     // 而那 128 条正是会被 `ACR plan:` 的刷屏冲掉的那一份。
     private LogKeyPeriodicGate _diagMirrorGate;
+    private LogChangeGate _castBlockGate;
 
     // 「最近一次裁决」寄存器：所有写入必须先于日志限流门控，避免被折叠隐藏。见 DebugVerdicts。
     private readonly DebugVerdictRegisters _verdicts = new(enabled);
@@ -82,6 +83,26 @@ internal sealed class SchedulerDiagnostics(bool enabled)
     {
         if (enabled)
             _verdicts.NoteCastBlock(key, actualId, castTimeMs, maxCastTimeMs, movement, atMs, forceCancelCast, _castSettleHoldOnly && !forceCancelCast);
+
+        if (CombatLog.IsActive)
+        {
+            var blockKey = HashCode.Combine(key.Value, movement, forceCancelCast);
+            if (_castBlockGate.ShouldLog(blockKey, atMs, 2_000, out var suppressed))
+            {
+                CombatLog.Debug(
+                    CombatLogCategory.Sched,
+                    "sched.cast.block",
+                    nameof(SchedulerDiagnostics),
+                    null,
+                    CombatLog.Field("action", key.Value),
+                    actualId.HasValue ? CombatLog.Field("actionId", actualId.Value) : CombatLog.FieldNull("actionId"),
+                    CombatLog.Field("castTimeMs", castTimeMs),
+                    maxCastTimeMs.HasValue ? CombatLog.Field("maxCastTimeMs", maxCastTimeMs.Value) : CombatLog.FieldNull("maxCastTimeMs"),
+                    CombatLog.Field("movement", movement),
+                    CombatLog.Field("forceCancelCast", forceCancelCast),
+                    CombatLog.Field("suppressed", suppressed));
+            }
+        }
     }
 
     public void NoteCastCancel(CastCancelReason reason, uint actionId, ulong targetObjectId, long atMs)
@@ -91,6 +112,17 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         _verdicts.NoteCastCancel(reason, actionId, targetObjectId, atMs);
         RecordEntry(new DiagnosticEntry(DiagnosticKind.CastCancelled, (int)reason, actionId, (long)targetObjectId, string.Empty, string.Empty));
         CoreLogger.Info($"ACR cast cancelled: reason={reason} action={actionId} target={targetObjectId}");
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Sched,
+                "sched.cast.cancel",
+                nameof(SchedulerDiagnostics),
+                null,
+                CombatLog.Field("reason", CastCancelReasonName(reason)),
+                CombatLog.Field("actionId", actionId),
+                CombatLog.Field("targetId", targetObjectId));
+        }
     }
 
     public void NoteMitigation(ActionCatalogKey key, uint actualId, IncomingMitigation incoming, bool isPreparation, long atMs)
@@ -141,6 +173,19 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         if (!_requestRejectGate.ShouldLog(sourceKey, nowMs, 2_000, out var suppressed))
             return;
         CoreLogger.Info($"ACR request rejected: source={sourceKey} action={actionKey} outcome={outcome} reason={reason} suppressed={suppressed}");
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Req,
+                "req.reject",
+                nameof(SchedulerDiagnostics),
+                null,
+                CombatLog.Field("source", sourceKey),
+                CombatLog.Field("action", actionKey),
+                CombatLog.Field("outcome", RequestOutcomeName(outcome)),
+                CombatLog.Field("reason", RequestReasonName(reason)),
+                CombatLog.Field("suppressed", suppressed));
+        }
     }
 
     public void Record(string value)
@@ -201,8 +246,16 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         };
 
         // Debug 镜像先判级别再插值，并以结构化字段哈希作为无分配门控键；环形缓冲保留最近 128 条。
-        if (CoreLogger.IsDebugEnabled && _diagMirrorGate.ShouldLog(entry.ComputeHash(), _nowMs, DiagnosticMirrorPeriodMs))
-            CoreLogger.Debug($"ACR diag: {GetSlotText(writeIndex)}");
+        var emitCore = CoreLogger.IsDebugEnabled;
+        var emitCombat = CombatLog.IsActive;
+        if ((emitCore || emitCombat) && _diagMirrorGate.ShouldLog(entry.ComputeHash(), _nowMs, DiagnosticMirrorPeriodMs))
+        {
+            var text = GetSlotText(writeIndex);
+            if (emitCore)
+                CoreLogger.Debug($"ACR diag: {text}");
+            if (emitCombat)
+                CombatLog.Debug(CombatLogCategory.Sched, "sched.diag", nameof(SchedulerDiagnostics), text);
+        }
     }
 
     private string GetTextAt(int index)
@@ -236,6 +289,28 @@ internal sealed class SchedulerDiagnostics(bool enabled)
             CoreLogger.Info(message);
         else
             CoreLogger.Warning(message);
+
+        if (CombatLog.IsActive)
+        {
+            var isNormalWait = code is ContractErrorCode.WindowUnavailable or ContractErrorCode.DeadlineExpired or ContractErrorCode.StaleSession;
+            CombatLog.Write(
+                isNormalWait ? CombatLogLevel.Info : CombatLogLevel.Warning,
+                CombatLogCategory.Sched,
+                "sched.submit.fail",
+                nameof(SchedulerDiagnostics),
+                null,
+                CombatLog.Field("code", ErrorCodeName(code)),
+                CombatLog.Field("action", intent.ActionKey.Value),
+                CombatLog.Field("lane", intent.Lane == ActionLane.Gcd ? "Gcd" : "Ogcd"),
+                CombatLog.Field("source", intent.Source),
+                CombatLog.Field("canGcd", window.CanSubmitGcd),
+                CombatLog.Field("canOgcd", window.CanSubmitOgcd),
+                CombatLog.Field("closed", window.ClosedForCycle),
+                window.GcdRemainingMs.HasValue
+                    ? CombatLog.Field("gcdRemainMs", window.GcdRemainingMs.Value)
+                    : CombatLog.FieldNull("gcdRemainMs"),
+                CombatLog.Field("suppressed", suppressed));
+        }
     }
 
     // plan 状态变化探测器：按标量与 ProgressSequence 差分（不读 Snapshot.History，避免每帧分配）。
@@ -267,6 +342,24 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         var message = $"ACR plan: key={plan.PlanKey} activation={activation} state={state} abort={abort} cancel={cancel} step={plan.StepKey}#{plan.StepIndex} retry={plan.RetryCount} progress={progress} last={last}";
         CoreLogger.Info(message);
         Record(message);
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Plan,
+                "plan.transition",
+                nameof(SchedulerDiagnostics),
+                null,
+                CombatLog.Field("planKey", plan.PlanKey),
+                CombatLog.Field("activation", activation),
+                CombatLog.Field("state", state.ToString()),
+                CombatLog.Field("abort", abort.ToString()),
+                CombatLog.Field("cancel", cancel.ToString()),
+                CombatLog.Field("stepKey", plan.StepKey),
+                CombatLog.Field("stepIndex", plan.StepIndex),
+                CombatLog.Field("retryCount", plan.RetryCount),
+                CombatLog.Field("progress", progress),
+                CombatLog.Field("last", last.ToString()));
+        }
     }
 
     // "为什么没出技能"的主线索：只在"本来能动、但没人给出意图"时报，且按固定节奏。
@@ -295,6 +388,30 @@ internal sealed class SchedulerDiagnostics(bool enabled)
             + $"gcd={state.GcdRemainingMs:F0}/{state.GcdDurationMs:F0} lock={state.AnimationLockMs:F0} casting={state.IsCasting} cycle={state.GcdCycle} "
             + $"weave={window.RemainingWeaveCapacity}/{window.AllowedWeaves} used={window.ConfirmedWeaveCount}+{window.SubmittedWeaveReservations} secondHalf={window.SecondHalfOpen} closed={window.ClosedForCycle} "
             + $"plan={planText} rules={_rulesDecided}/{_rulesEvaluated} session={session}");
+
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Sched,
+                "sched.no_decision",
+                nameof(SchedulerDiagnostics),
+                null,
+                CombatLog.Field("forMs", state.NowMs - _noDecisionSinceMs.Value),
+                CombatLog.Field("stopped", stopFrame),
+                frame.Encounter.InCombat.HasValue ? CombatLog.Field("inCombat", frame.Encounter.InCombat.Value) : CombatLog.FieldNull("inCombat"),
+                frame.Encounter.CountdownRemainingMs.HasValue ? CombatLog.Field("countdownMs", frame.Encounter.CountdownRemainingMs.Value) : CombatLog.FieldNull("countdownMs"),
+                CombatLog.Field("gcdRemainMs", (long)state.GcdRemainingMs),
+                CombatLog.Field("gcdDurMs", (long)state.GcdDurationMs),
+                CombatLog.Field("lockMs", (long)state.AnimationLockMs),
+                CombatLog.Field("casting", state.IsCasting),
+                CombatLog.Field("cycle", state.GcdCycle),
+                CombatLog.Field("weaveRemain", window.RemainingWeaveCapacity),
+                CombatLog.Field("allowedWeaves", window.AllowedWeaves),
+                CombatLog.Field("closed", window.ClosedForCycle),
+                CombatLog.Field("plan", planText),
+                CombatLog.Field("rulesDecided", _rulesDecided),
+                CombatLog.Field("rulesEvaluated", _rulesEvaluated));
+        }
     }
 
     public void EmitResolverFault(string detail, Exception exception, long nowMs)
@@ -320,17 +437,44 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         if (seen.ShouldLog(type.GetHashCode()))
         {
             CoreLogger.Warning($"ACR {kind} fault in '{detail}': {exception}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Warning(
+                    CombatLogCategory.Sched,
+                    "sched.fault",
+                    nameof(SchedulerDiagnostics),
+                    exception.Message,
+                    CombatLog.Field("kind", kind),
+                    CombatLog.Field("detail", detail),
+                    CombatLog.Field("exception", type),
+                    CombatLog.Field("first", true));
+            }
             return;
         }
 
         if (repeat.ShouldLog(nowMs, 3_000))
+        {
             CoreLogger.Warning($"ACR {kind} fault in '{detail}': still throwing {type}.");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Warning(
+                    CombatLogCategory.Sched,
+                    "sched.fault",
+                    nameof(SchedulerDiagnostics),
+                    exception.Message,
+                    CombatLog.Field("kind", kind),
+                    CombatLog.Field("detail", detail),
+                    CombatLog.Field("exception", type),
+                    CombatLog.Field("first", false));
+            }
+        }
     }
 
     // 会话边界重置带键/带状态的门控；不重置纯时间型的 LogPeriodicGate，也不清 plan 观测值（ActivationId 单调不重用）。
     public void ResetGates()
     {
         _failGate.Reset();
+        _castBlockGate.Reset();
         _requestRejectGate.Reset();
         _openerMissGate.Reset();
         _resolverFaultGate.Reset();
@@ -343,6 +487,28 @@ internal sealed class SchedulerDiagnostics(bool enabled)
         _executionEventFaultRepeat.Reset();
         _noDecisionSinceMs = null;
     }
+
+    private static string CastCancelReasonName(CastCancelReason reason) => reason switch
+    {
+        CastCancelReason.Movement => "Movement",
+        CastCancelReason.BossModForceCancelCast => "BossModForceCancelCast",
+        CastCancelReason.TargetDead => "TargetDead",
+        CastCancelReason.DuplicateRaise => "DuplicateRaise",
+        CastCancelReason.ManualOrOther => "ManualOrOther",
+        _ => "Unknown",
+    };
+
+    private static string RequestOutcomeName(PriorityRequestSubmitOutcome outcome) => outcome switch
+    {
+        PriorityRequestSubmitOutcome.Accepted => "Accepted",
+        PriorityRequestSubmitOutcome.Rejected => "Rejected",
+        PriorityRequestSubmitOutcome.Unavailable => "Unavailable",
+        _ => "Unknown",
+    };
+
+    private static string RequestReasonName(PriorityRequestReason reason) => reason.ToString();
+
+    private static string ErrorCodeName(ContractErrorCode code) => code.ToString();
 
     private enum DiagnosticKind : byte
     {

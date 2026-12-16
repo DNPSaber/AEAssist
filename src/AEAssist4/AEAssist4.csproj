@@ -98,6 +98,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Branding\AE2Logo.png" LogicalName="AEAssist4.Branding.AE2Logo.png" />
+    <None Include="$(RepoRoot)tools\pack-combat-logs.bat" Link="pack-combat-logs.bat" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="ValidateCoreBuildVersion" BeforeTargets="PrepareForBuild">

@@ -208,7 +208,20 @@ public sealed class EncounterSensorHost : IDisposable
         catch (Exception ex)
         {
             var host = new EncounterSensorHost(null, [], null, schedule, logInfo, warn);
-            host.Trip($"initialization exception ({ex.GetType().Name}: {ex.Message})");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Error(
+                    CombatLogCategory.Enc,
+                    "enc.sensor.error",
+                    nameof(EncounterSensorHost),
+                    ex.Message,
+                    CombatLog.Field("reason", "initialization"),
+                    CombatLog.Field("strikes", 1L),
+                    CombatLog.Field("elapsedMs", 0.0),
+                    CombatLog.Field("exceptionType", ex.GetType().Name),
+                    CombatLog.Field("msg", ex.Message));
+            }
+            host.Trip($"initialization exception ({ex.GetType().Name}: {ex.Message})", strikes: 1, elapsedMs: 0.0, exceptionType: ex.GetType().Name, msg: ex.Message);
             return host;
         }
     }
@@ -221,7 +234,7 @@ public sealed class EncounterSensorHost : IDisposable
         Action<string>? logWarning = null)
     {
         var host = new EncounterSensorHost(null, [], null, schedule, logInfo, logWarning);
-        host.Trip(reason);
+        host.Trip(reason, strikes: 1, elapsedMs: 0.0, exceptionType: null, msg: reason);
         return host;
     }
 
@@ -331,8 +344,23 @@ public sealed class EncounterSensorHost : IDisposable
         if (!_variableAllowedValues[idx].Contains(value))
             return;
 
+        var oldVal = _variableValues[idx];
         _variableValues[idx] = value;
         _variablesMirror[name] = TimelineValue.FromUtf8String(value);
+
+        if (!string.Equals(oldVal, value, StringComparison.Ordinal) && CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Enc,
+                "enc.sensor.var",
+                nameof(EncounterSensorHost),
+                null,
+                CombatLog.Field("key", name),
+                CombatLog.Field("oldVal", oldVal),
+                CombatLog.Field("newVal", value),
+                CombatLog.Field("kind", "variable"),
+                CombatLog.Field("source", "declarative"));
+        }
     }
 
     /// <summary>结束一帧的耗时统计并在连续超时达到阈值时熔断。</summary>
@@ -367,7 +395,8 @@ public sealed class EncounterSensorHost : IDisposable
         }
         catch (Exception ex)
         {
-            HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<sensor>", callback.Method.Name, ex);
+            var elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / Stopwatch.Frequency;
+            HandleCallbackException(callback.Method.DeclaringType?.Name ?? "<sensor>", callback.Method.Name, ex, elapsedMs);
         }
         finally
         {
@@ -395,12 +424,32 @@ public sealed class EncounterSensorHost : IDisposable
         compiled?.Dispose();
     }
 
-    private void HandleCallbackException(string scriptName, string methodName, Exception ex)
+    private void HandleCallbackException(string scriptName, string methodName, Exception ex, double elapsedMs)
     {
         _consecutiveExceptions++;
         _logWarning($"Encounter sensor '{scriptName}.{methodName}' threw {ex.GetType().Name}: {ex.Message}");
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Error(
+                CombatLogCategory.Enc,
+                "enc.sensor.error",
+                nameof(EncounterSensorHost),
+                ex.Message,
+                CombatLog.Field("reason", $"{scriptName}.{methodName}"),
+                CombatLog.Field("strikes", (long)_consecutiveExceptions),
+                CombatLog.Field("elapsedMs", elapsedMs),
+                CombatLog.Field("exceptionType", ex.GetType().Name),
+                CombatLog.Field("msg", ex.Message));
+        }
         if (_consecutiveExceptions >= MaxConsecutiveExceptions)
-            Trip($"consecutive exceptions ({_consecutiveExceptions}) in '{scriptName}.{methodName}'");
+        {
+            Trip(
+                $"consecutive exceptions ({_consecutiveExceptions}) in '{scriptName}.{methodName}'",
+                strikes: _consecutiveExceptions,
+                elapsedMs: elapsedMs,
+                exceptionType: ex.GetType().Name,
+                msg: ex.Message);
+        }
     }
 
     private void EvaluateFrameDuration(long ticks)
@@ -413,7 +462,12 @@ public sealed class EncounterSensorHost : IDisposable
         {
             _consecutiveSlowFrames++;
             if (_consecutiveSlowFrames >= MaxConsecutiveSlowFrames)
-                Trip($"frame duration {elapsedMs:F2}ms > {SlowFrameThresholdMs:F1}ms for {_consecutiveSlowFrames} consecutive frames");
+            {
+                Trip(
+                    $"frame duration {elapsedMs:F2}ms > {SlowFrameThresholdMs:F1}ms for {_consecutiveSlowFrames} consecutive frames",
+                    strikes: _consecutiveSlowFrames,
+                    elapsedMs: elapsedMs);
+            }
         }
         else
         {
@@ -421,13 +475,31 @@ public sealed class EncounterSensorHost : IDisposable
         }
     }
 
-    private void Trip(string reason)
+    private void Trip(
+        string reason,
+        int strikes = 0,
+        double elapsedMs = 0.0,
+        string? exceptionType = null,
+        string? msg = null)
     {
         if (_tripped)
             return;
         _tripped = true;
         _tripReason = reason;
         _logWarning($"Encounter sensor circuit breaker tripped ({reason}); sensor callbacks disabled while timeline and ACR continue.");
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Error(
+                CombatLogCategory.Enc,
+                "enc.sensor.trip",
+                nameof(EncounterSensorHost),
+                reason,
+                CombatLog.Field("reason", reason),
+                CombatLog.Field("strikes", (long)strikes),
+                CombatLog.Field("elapsedMs", elapsedMs),
+                exceptionType is null ? CombatLog.FieldNull("exceptionType") : CombatLog.Field("exceptionType", exceptionType),
+                msg is null ? CombatLog.FieldNull("msg") : CombatLog.Field("msg", msg));
+        }
     }
 
     private void LogRateLimited(bool warning, string message)
@@ -441,12 +513,16 @@ public sealed class EncounterSensorHost : IDisposable
             if (!TryConsumeToken(ref _warnLogTokens, ref _lastWarnLogRefillMs, nowMs))
                 return;
             _logWarning($"[EncounterSensor] {message}");
+            if (CombatLog.IsActive)
+                CombatLog.Warning(CombatLogCategory.Enc, "enc.sensor.log", nameof(EncounterSensorHost), message);
         }
         else
         {
             if (!TryConsumeToken(ref _infoLogTokens, ref _lastInfoLogRefillMs, nowMs))
                 return;
             _logInfo($"[EncounterSensor] {message}");
+            if (CombatLog.IsActive)
+                CombatLog.Info(CombatLogCategory.Enc, "enc.sensor.log", nameof(EncounterSensorHost), message);
         }
     }
 
@@ -499,11 +575,26 @@ public sealed class EncounterSensorHost : IDisposable
                 return;
             }
 
+            var oldVal = host._variableValues[idx];
             host._variableValues[idx] = value;
             var tv = TimelineValue.FromUtf8String(value);
             host._variablesMirror[name] = tv;
             if (host._externalVariablesMirror is not null)
                 host._externalVariablesMirror[name] = tv;
+
+            if (!string.Equals(oldVal, value, StringComparison.Ordinal) && CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Enc,
+                    "enc.sensor.var",
+                    nameof(EncounterSensorHost),
+                    null,
+                    CombatLog.Field("key", name),
+                    CombatLog.Field("oldVal", oldVal),
+                    CombatLog.Field("newVal", value),
+                    CombatLog.Field("kind", "variable"),
+                    CombatLog.Field("source", "script"));
+            }
         }
 
         public bool GetFlag(string name)
@@ -523,11 +614,26 @@ public sealed class EncounterSensorHost : IDisposable
                 return;
             }
 
+            var oldVal = host._flagValues[idx];
             host._flagValues[idx] = value;
             var tv = TimelineValue.FromBool(value);
             host._variablesMirror[name] = tv;
             if (host._externalVariablesMirror is not null)
                 host._externalVariablesMirror[name] = tv;
+
+            if (oldVal != value && CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Enc,
+                    "enc.sensor.var",
+                    nameof(EncounterSensorHost),
+                    null,
+                    CombatLog.Field("key", name),
+                    CombatLog.Field("oldVal", oldVal),
+                    CombatLog.Field("newVal", value),
+                    CombatLog.Field("kind", "flag"),
+                    CombatLog.Field("source", "script"));
+            }
         }
 
         public long GetInt(string name)
@@ -547,11 +653,26 @@ public sealed class EncounterSensorHost : IDisposable
                 return;
             }
 
+            var oldVal = host._intValues[idx];
             host._intValues[idx] = value;
             var tv = TimelineValue.FromInt64(value);
             host._variablesMirror[name] = tv;
             if (host._externalVariablesMirror is not null)
                 host._externalVariablesMirror[name] = tv;
+
+            if (oldVal != value && CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Enc,
+                    "enc.sensor.var",
+                    nameof(EncounterSensorHost),
+                    null,
+                    CombatLog.Field("key", name),
+                    CombatLog.Field("oldVal", oldVal),
+                    CombatLog.Field("newVal", value),
+                    CombatLog.Field("kind", "int"),
+                    CombatLog.Field("source", "script"));
+            }
         }
 
         public void LogInfo(string message) => host.LogRateLimited(warning: false, message);

@@ -3,6 +3,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Localization;
+using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
 using AEAssist4.ImGuiEx.Controls;
@@ -35,6 +36,8 @@ internal sealed class ConfigWindow
     private readonly DebugRpcState _debugRpcState;
     private readonly ILocalization _localization;
     private readonly WaymarkPeerDiscoveryService _waymarkPeers;
+    private readonly CombatLogToolsLauncher _logTools;
+    private readonly RuntimePathLayout? _pathLayout;
 
     public ConfigWindow(
         Configuration configuration,
@@ -47,7 +50,9 @@ internal sealed class ConfigWindow
         DebugRpcServer debugRpc,
         DebugRpcState debugRpcState,
         ILocalization localization,
-        WaymarkPeerDiscoveryService waymarkPeers)
+        WaymarkPeerDiscoveryService waymarkPeers,
+        CombatLogToolsLauncher? logTools = null,
+        RuntimePathLayout? pathLayout = null)
     {
         _configuration = configuration;
         _data = data;
@@ -60,6 +65,8 @@ internal sealed class ConfigWindow
         _debugRpcState = debugRpcState;
         _localization = localization;
         _waymarkPeers = waymarkPeers;
+        _logTools = logTools ?? new CombatLogToolsLauncher();
+        _pathLayout = pathLayout;
     }
 
     /// <summary>画在主窗口右侧内容区里；滚动、毛玻璃由外层容器负责。</summary>
@@ -74,6 +81,7 @@ internal sealed class ConfigWindow
         Section("##cfg-debug-rpc", _drawDebugRpc ??= DrawDebugRpcSection);
         Section("##cfg-probe", _drawProbe ??= DrawProbeSection);
         Section("##cfg-waymark-peers", _drawWaymarkPeers ??= DrawWaymarkPeersSection);
+        Section("##cfg-combat-log", _drawCombatLog ??= DrawCombatLogSection);
     }
 
     private Action? _drawLanguage;
@@ -82,6 +90,9 @@ internal sealed class ConfigWindow
     private Action? _drawDebugRpc;
     private Action? _drawProbe;
     private Action? _drawWaymarkPeers;
+    private Action? _drawCombatLog;
+    private Action? _drawPackCombatLogsButton;
+    private string? _combatLogActionStatus;
 
     private static void Section(string id, Action content)
         => new Card { Id = id, ContentsAction = content }.Draw();
@@ -280,6 +291,59 @@ internal sealed class ConfigWindow
             UiText.Wrapped(_localization.Translate("config.waymark_peers_no_result")); // 当前副本尚未执行过标点查询
         }
     }
+
+    // 战斗日志：提供打开日志目录与一键打包最近 10 场战斗日志的快捷入口，方便排障反馈。
+    private void DrawCombatLogSection()
+    {
+        UiText.Label(App.Loc("config.combat_log_section")); // 战斗日志
+        UiText.Wrapped(App.Loc("config.combat_log_hint")); // 战斗日志按场次保存在 Log/combats 目录。反馈问题时可打开目录，或一键打包最近 10 场战斗日志。
+
+        if (ScaledButton.Draw(App.Loc("config.combat_log_open_dir"))) // 打开日志目录
+        {
+            var result = _logTools.OpenLogDirectory(ResolveLogDirectory());
+            _combatLogActionStatus = result.Ok
+                ? null
+                : App.Loc("config.combat_log_action_failed", result.Error ?? string.Empty); // 日志操作失败：{0}
+        }
+
+        UiLayout.SameLine(_drawPackCombatLogsButton ??= DrawPackCombatLogsButton);
+
+        if (!string.IsNullOrWhiteSpace(_combatLogActionStatus))
+            UiBanner.Error(_combatLogActionStatus);
+    }
+
+    private void DrawPackCombatLogsButton()
+    {
+        if (ScaledButton.Draw(App.Loc("config.combat_log_pack_recent"))) // 打包最近 10 场战斗日志
+        {
+            var result = _logTools.LaunchPackRecentLogs(
+                ResolveLogDirectory(),
+                ResolveRuntimeRoot(),
+                ResolveCoreDirectory());
+            _combatLogActionStatus = result.Ok
+                ? null
+                : App.Loc("config.combat_log_action_failed", result.Error ?? string.Empty); // 日志操作失败：{0}
+        }
+    }
+
+    private string ResolveLogDirectory()
+        => !string.IsNullOrWhiteSpace(_pathLayout?.LogDirectory)
+            ? _pathLayout.LogDirectory
+            : App.LogDirectory;
+
+    private string? ResolveRuntimeRoot()
+        => !string.IsNullOrWhiteSpace(_pathLayout?.RuntimeRoot)
+            ? _pathLayout.RuntimeRoot
+            : string.IsNullOrWhiteSpace(App.BaseDirectory)
+                ? null
+                : App.BaseDirectory;
+
+    private string? ResolveCoreDirectory()
+        => !string.IsNullOrWhiteSpace(_pathLayout?.CoreDirectory)
+            ? _pathLayout.CoreDirectory
+            : string.IsNullOrWhiteSpace(App.CoreDirectory)
+                ? null
+                : App.CoreDirectory;
 
     // 调试接口：一个只读的取数端点，默认关着。
     //

@@ -1,4 +1,6 @@
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Log;
+using Dalamud.Game.DutyState;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -18,6 +20,7 @@ public sealed partial class CombatRoutineService
     private long _observedProcessFrames;
     private int _consecutiveSkips;
     private LogPeriodicGate _heartbeatGate;
+    private LogPeriodicGate _combatHeartbeatGate;
     private LogChangeGate _skipGate;
     private LogPeriodicGate _skipRateGate;
     // 量谱那两路各一对（最低间隔 + 变化门控）。丢帧那路的键是枚举的底层整数；越界那路的键是
@@ -39,6 +42,440 @@ public sealed partial class CombatRoutineService
     // 目录声明把作者意图里的目标改掉时的那条 Warning（键取生效的目标种类：枚举不进 key，见上面那条注释）。
     private LogChangeGate _declaredTargetGate;
 
+    // ── 战斗日志会话状态 ────────────────────────────────────────────────
+    private bool _wipeObserved;
+    private bool _fightEnteredCombat;
+    private bool _suppressPullWindowForCombatLog;
+    private (ulong RuntimeSessionId, uint TerritoryId, JobId? JobId)? _combatLogScope;
+    private string? _loggedTimelineName;
+    private bool _lastCountdownPresent;
+    private long? _lastLoggedCountdownBucket;
+    private EventLossKind _lastEventLossKind = EventLossKind.Complete;
+    private long _lastEventLossLoggedMs = long.MinValue;
+
+    private void OnDutyWiped(IDutyStateEventArgs args)
+    {
+        if (CombatLog.IsActive)
+            _wipeObserved = true;
+    }
+
+    private void ObserveCombatLogStartAndScope(in CombatFrame frame)
+    {
+        if (CombatLog.Current is not { } session)
+            return;
+
+        var scope = (frame.Header.RuntimeSessionId, frame.Header.TerritoryId, frame.Player.JobId);
+        if (_combatLogScope is { } prevScope && prevScope != scope && session.IsFightActive)
+            EndActiveFight(CombatEndReason.ScopeChanged);
+        _combatLogScope = scope;
+
+        var sampledAtMs = frame.Header.SampledAtMs;
+        var pullWindowOpen = _execution.IsPullWindowOpen(sampledAtMs);
+        if (!pullWindowOpen || frame.Encounter.CountdownRemainingMs is >= 0)
+            _suppressPullWindowForCombatLog = false;
+        var combatRelevant = IsCombatLogStartRelevant(in frame, pullWindowOpen);
+        var frameSeq = _frames.Diagnostics.PublishedFrames + 1;
+        var phaseState = _timelineCoordinator?.CurrentPhaseState ?? default;
+
+        if (!session.IsFightActive)
+        {
+            if (!combatRelevant)
+                return;
+
+            var trigger = frame.Encounter.InCombat == true
+                ? CombatStartTrigger.InCombat
+                : frame.Encounter.CountdownRemainingMs is >= 0
+                    ? CombatStartTrigger.Countdown
+                    : CombatStartTrigger.PullWindow;
+
+            var (encounterTimeline, jobTimeline) = ResolveTimelineNames();
+            var rawDuty = _duty?.DutyName();
+            var dutyName = string.IsNullOrWhiteSpace(rawDuty) ? null : rawDuty;
+            var jobIdEnum = frame.Player.JobId;
+            var jobIdText = jobIdEnum?.ToString() ?? "Unknown";
+            var jobCode = ResolveJobCode(jobIdEnum);
+
+            _wipeObserved = false;
+            _fightEnteredCombat = frame.Encounter.InCombat == true;
+            _suppressPullWindowForCombatLog = false;
+            _loggedTimelineName = _timelineCoordinator?.ActiveTimelineName;
+            _lastCountdownPresent = false;
+            _lastLoggedCountdownBucket = null;
+            _lastEventLossKind = EventLossKind.Complete;
+            _lastEventLossLoggedMs = long.MinValue;
+            _combatHeartbeatGate.Reset();
+
+            var startInfo = new CombatLogStartInfo(
+                TerritoryId: frame.Header.TerritoryId,
+                ContentId: frame.Encounter.ContentId,
+                DutyName: dutyName,
+                JobId: jobIdText,
+                JobCode: jobCode,
+                RotationKey: _rotation?.Key,
+                RotationName: _rotation?.DisplayName,
+                RuntimeSessionId: unchecked((long)frame.Header.RuntimeSessionId),
+                Trigger: trigger,
+                EncounterTimeline: encounterTimeline,
+                JobTimeline: jobTimeline,
+                VerboseLog: _configuration.CombatRoutine.VerboseLog,
+                CoreVersion: null,
+                StartedAtMonoMs: sampledAtMs,
+                CombatElapsedMs: frame.Encounter.CombatElapsedMs,
+                CountdownRemainingMs: frame.Encounter.CountdownRemainingMs,
+                FrameSeq: frameSeq,
+                PhaseId: phaseState.PhaseId,
+                PhaseElapsedMs: phaseState.PhaseElapsedMs);
+            session.BeginFight(in startInfo);
+            return;
+        }
+
+        if (frame.Encounter.InCombat == true)
+            _fightEnteredCombat = true;
+
+        session.UpdateContext(
+            sampledAtMs,
+            frame.Encounter.CombatElapsedMs,
+            frame.Encounter.CountdownRemainingMs,
+            frameSeq,
+            phaseState.PhaseId,
+            phaseState.PhaseElapsedMs,
+            frame.Encounter.InCombat == true);
+    }
+
+    private void UpdateCombatLogTimelineAndPhase(in CombatFrame frame)
+    {
+        if (CombatLog.Current is not { IsFightActive: true } session)
+            return;
+
+        var phaseState = _timelineCoordinator?.CurrentPhaseState ?? default;
+        var frameSeq = _frames.Diagnostics.PublishedFrames + 1;
+        session.UpdateContext(
+            frame.Header.SampledAtMs,
+            frame.Encounter.CombatElapsedMs,
+            frame.Encounter.CountdownRemainingMs,
+            frameSeq,
+            phaseState.PhaseId,
+            phaseState.PhaseElapsedMs,
+            frame.Encounter.InCombat == true);
+
+        var activeName = _timelineCoordinator?.ActiveTimelineName;
+        if (!string.Equals(_loggedTimelineName, activeName, StringComparison.Ordinal))
+        {
+            _loggedTimelineName = activeName;
+            var (encounterTimeline, jobTimeline) = ResolveTimelineNames();
+            session.UpdateTimelines(encounterTimeline, jobTimeline);
+        }
+    }
+
+    private void ObserveCombatLogEnd(in CombatFrame frame)
+    {
+        if (CombatLog.Current is not { IsFightActive: true })
+            return;
+
+        if (frame.Encounter.InCombat == true)
+            _fightEnteredCombat = true;
+
+        var inCombat = frame.Encounter.InCombat == true;
+        var countdownActive = frame.Encounter.CountdownRemainingMs is >= 0;
+        var pullWindowOpen = _execution.IsPullWindowOpen(frame.Header.SampledAtMs);
+
+        // 团灭或进战后脱战：不再被倒计时残留的开怪窗口拖住，立即收尾并抑制同一次开怪窗口触发幽灵局。
+        if (!inCombat && !countdownActive && (_wipeObserved || _fightEnteredCombat))
+        {
+            if (pullWindowOpen)
+                _suppressPullWindowForCombatLog = true;
+            EndActiveFight(_wipeObserved ? CombatEndReason.Wipe : CombatEndReason.CombatEnded);
+            return;
+        }
+
+        if (inCombat || countdownActive || pullWindowOpen)
+            return;
+
+        EndActiveFight(CombatEndReason.CountdownCancelled);
+    }
+
+    private void EndActiveFight(CombatEndReason reason)
+    {
+        if (CombatLog.Current is { IsFightActive: true } session)
+            session.EndFight(reason);
+        _wipeObserved = false;
+        _fightEnteredCombat = false;
+        _loggedTimelineName = null;
+        _lastCountdownPresent = false;
+        _lastLoggedCountdownBucket = null;
+        _lastEventLossKind = EventLossKind.Complete;
+        _lastEventLossLoggedMs = long.MinValue;
+    }
+
+    private bool IsCombatLogStartRelevant(in CombatFrame frame, bool pullWindowOpen) =>
+        frame.Encounter.InCombat == true
+        || frame.Encounter.CountdownRemainingMs >= 0
+        || (!_suppressPullWindowForCombatLog && pullWindowOpen);
+
+    private (string? EncounterTimeline, string? JobTimeline) ResolveTimelineNames()
+    {
+        if (_timelineCoordinator is null)
+            return (null, null);
+
+        var activeName = _timelineCoordinator.ActiveTimelineName;
+        if (string.IsNullOrEmpty(activeName))
+            return (null, null);
+
+        var status = _timelineCoordinator.GetStatus();
+        var filePath = status.ActiveFilePath;
+        var isJobTimeline = !string.IsNullOrEmpty(filePath)
+            && filePath.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase);
+
+        if (isJobTimeline)
+            return (_timelineCoordinator.CurrentSchedule is not null ? activeName : null, activeName);
+
+        var isEncounterOnly = !string.IsNullOrEmpty(filePath)
+            && filePath.EndsWith(".encounter.json", StringComparison.OrdinalIgnoreCase);
+
+        if (isEncounterOnly)
+            return (activeName, null);
+
+        return (activeName, status.ScriptState != TimelineScriptRuntimeState.None ? activeName : null);
+    }
+
+    private void EmitFrameEventsAndLoss(in CombatFrame frame)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        var loss = frame.Events.Loss;
+        if (loss.Kind != EventLossKind.Complete)
+        {
+            var now = frame.Header.SampledAtMs;
+            var shouldEmitLoss = loss.Kind == EventLossKind.Partial
+                || _lastEventLossKind != loss.Kind
+                || now - _lastEventLossLoggedMs >= 5_000;
+            _lastEventLossKind = loss.Kind;
+            if (shouldEmitLoss)
+            {
+                _lastEventLossLoggedMs = now;
+                CombatLog.Warning(
+                    CombatLogCategory.Frame,
+                    "frame.event_loss",
+                    nameof(CombatRoutineService),
+                    loss.Reason,
+                    CombatLog.Field("kind", loss.Kind == EventLossKind.Partial ? "partial" : "unavailable"),
+                    CombatLog.Field("reason", loss.Reason),
+                    CombatLog.Field("windowStartMs", frame.Events.WindowStartMs),
+                    CombatLog.Field("windowEndMs", frame.Events.WindowEndMs));
+            }
+        }
+        else
+        {
+            _lastEventLossKind = EventLossKind.Complete;
+        }
+
+        var events = frame.Events.Events.Span;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var evt = ref events[i];
+            if (!TryClassifyEncounterEvent(in frame, in evt, out var level, out var kindName))
+                continue;
+
+            CombatLog.Write(
+                level,
+                CombatLogCategory.Enc,
+                "enc.event",
+                nameof(CombatRoutineService),
+                null,
+                CombatLog.Field("kind", kindName),
+                CombatLog.Field("actorId", evt.ActorObjectId),
+                CombatLog.Field("actionId", evt.ActionId),
+                CombatLog.Field("observedAtMs", evt.ObservedAtMs),
+                CombatLog.Field("seq", evt.SourceSequence),
+                evt.TargetObjectId.HasValue
+                    ? CombatLog.Field("targetId", evt.TargetObjectId.Value)
+                    : CombatLog.FieldNull("targetId"),
+                CombatLog.Field("aux", evt.AuxiliaryValue));
+        }
+    }
+
+    private static bool TryClassifyEncounterEvent(
+        in CombatFrame frame,
+        in CombatEvent evt,
+        out CombatLogLevel level,
+        out string kindName)
+    {
+        switch (evt.Kind)
+        {
+            case CombatEventKind.Headmarker:
+                level = CombatLogLevel.Info; kindName = "Headmarker"; return true;
+            case CombatEventKind.Tether:
+                level = CombatLogLevel.Info; kindName = "Tether"; return true;
+            case CombatEventKind.TetherBroken:
+                level = CombatLogLevel.Info; kindName = "TetherBroken"; return true;
+            case CombatEventKind.MapEffect:
+                level = CombatLogLevel.Info; kindName = "MapEffect"; return true;
+            case CombatEventKind.DirectorUpdate:
+                level = CombatLogLevel.Info; kindName = "DirectorUpdate"; return true;
+            case CombatEventKind.EventObjectState:
+                level = CombatLogLevel.Info; kindName = "EventObjectState"; return true;
+            case CombatEventKind.NpcYell:
+                level = CombatLogLevel.Info; kindName = "NpcYell"; return true;
+            case CombatEventKind.PlayActionTimeline:
+                level = CombatLogLevel.Debug; kindName = "PlayActionTimeline"; return true;
+            case CombatEventKind.EventObjectAnimation:
+                level = CombatLogLevel.Debug; kindName = "EventObjectAnimation"; return true;
+            case CombatEventKind.CastStarted:
+                if (IsFriendlyActor(in frame, evt.ActorObjectId))
+                    break;
+                level = CombatLogLevel.Info; kindName = "CastStarted"; return true;
+            case CombatEventKind.CastFinished:
+                if (IsFriendlyActor(in frame, evt.ActorObjectId))
+                    break;
+                level = CombatLogLevel.Info; kindName = "CastFinished"; return true;
+            case CombatEventKind.CastCancelled:
+                if (IsFriendlyActor(in frame, evt.ActorObjectId))
+                    break;
+                level = CombatLogLevel.Info; kindName = "CastCancelled"; return true;
+            case CombatEventKind.ActionEffect:
+                if (IsFriendlyActor(in frame, evt.ActorObjectId) || evt.ActionId is 7 or 8)
+                    break;
+                level = CombatLogLevel.Debug; kindName = "ActionEffect"; return true;
+            case CombatEventKind.StatusApplied:
+                if (IsFriendlyActor(in frame, evt.ActorObjectId))
+                    break;
+                level = CombatLogLevel.Debug; kindName = "StatusApplied"; return true;
+            case CombatEventKind.StatusRemoved:
+                if (IsFriendlyActor(in frame, evt.ActorObjectId))
+                    break;
+                level = CombatLogLevel.Debug; kindName = "StatusRemoved"; return true;
+        }
+
+        level = default;
+        kindName = string.Empty;
+        return false;
+    }
+
+    private static bool IsFriendlyActor(in CombatFrame frame, ulong objectId)
+    {
+        if (objectId == 0)
+            return false;
+        if (objectId == frame.Player.ObjectId)
+            return true;
+        var party = frame.Party.Span;
+        for (var i = 0; i < party.Length; i++)
+        {
+            if (party[i].ObjectId == objectId)
+                return true;
+        }
+        return false;
+    }
+
+    private void ObserveCountdownLog(in CombatFrame frame)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        var countdown = frame.Encounter.CountdownRemainingMs;
+        if (countdown is >= 0 and var remainingMs)
+        {
+            var bucket = (long)Math.Ceiling(remainingMs / 1_000d);
+            if (!_lastCountdownPresent)
+            {
+                _lastCountdownPresent = true;
+                _lastLoggedCountdownBucket = bucket;
+                CombatLog.Info(
+                    CombatLogCategory.Combat,
+                    "combat.countdown",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("state", "started"),
+                    CombatLog.Field("remainingMs", remainingMs));
+            }
+            else if (_lastLoggedCountdownBucket != bucket)
+            {
+                _lastLoggedCountdownBucket = bucket;
+                CombatLog.Debug(
+                    CombatLogCategory.Combat,
+                    "combat.countdown",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("state", "tick"),
+                    CombatLog.Field("remainingMs", remainingMs));
+            }
+        }
+        else if (_lastCountdownPresent)
+        {
+            _lastCountdownPresent = false;
+            _lastLoggedCountdownBucket = null;
+            CombatLog.Info(
+                CombatLogCategory.Combat,
+                "combat.countdown",
+                nameof(CombatRoutineService),
+                null,
+                CombatLog.Field("state", "ended"),
+                CombatLog.Field("inCombat", frame.Encounter.InCombat == true));
+        }
+    }
+
+    private static void EmitToggleLog(string toggle, bool value)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        CombatLog.Info(
+            CombatLogCategory.Combat,
+            "combat.toggle",
+            nameof(CombatRoutineService),
+            null,
+            CombatLog.Field("toggle", toggle),
+            CombatLog.Field("value", value));
+    }
+
+    private static string ResolveJobCode(JobId? job) => job switch
+    {
+        JobId.Gladiator => "GLA",
+        JobId.Pugilist => "PGL",
+        JobId.Marauder => "MRD",
+        JobId.Lancer => "LNC",
+        JobId.Archer => "ARC",
+        JobId.Conjurer => "CNJ",
+        JobId.Thaumaturge => "THM",
+        JobId.Carpenter => "CRP",
+        JobId.Blacksmith => "BSM",
+        JobId.Armorer => "ARM",
+        JobId.Goldsmith => "GSM",
+        JobId.Leatherworker => "LTW",
+        JobId.Weaver => "WVR",
+        JobId.Alchemist => "ALC",
+        JobId.Culinarian => "CUL",
+        JobId.Miner => "MIN",
+        JobId.Botanist => "BTN",
+        JobId.Fisher => "FSH",
+        JobId.Paladin => "PLD",
+        JobId.Monk => "MNK",
+        JobId.Warrior => "WAR",
+        JobId.Dragoon => "DRG",
+        JobId.Bard => "BRD",
+        JobId.WhiteMage => "WHM",
+        JobId.BlackMage => "BLM",
+        JobId.Arcanist => "ACN",
+        JobId.Summoner => "SMN",
+        JobId.Scholar => "SCH",
+        JobId.Rogue => "ROG",
+        JobId.Ninja => "NIN",
+        JobId.Machinist => "MCH",
+        JobId.DarkKnight => "DRK",
+        JobId.Astrologian => "AST",
+        JobId.Samurai => "SAM",
+        JobId.RedMage => "RDM",
+        JobId.BlueMage => "BLU",
+        JobId.Gunbreaker => "GNB",
+        JobId.Dancer => "DNC",
+        JobId.Reaper => "RPR",
+        JobId.Sage => "SGE",
+        JobId.Viper => "VPR",
+        JobId.Pictomancer => "PCT",
+        JobId.Beastmaster => "BST",
+        _ => "UNK",
+    };
+
     // 帧发布回调抛异常时的故障日志。首条记录完整堆栈，后续重复异常按类型折叠成计数，避免高频异常引发框架线程上的同步落盘与 I/O 阻塞。
     private void EmitPipelineFault(Exception exception, long monotonicMs)
     {
@@ -54,6 +491,18 @@ public sealed partial class CombatRoutineService
             CoreLogger.Error($"CombatRoutine execution failed: {exception}");
         else
             CoreLogger.Error($"CombatRoutine execution failed with {type} {suppressed} more time(s) in the last 3s; the first occurrence's stack is above.");
+
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Error(
+                CombatLogCategory.Sched,
+                "sched.fault",
+                nameof(CombatRoutineService),
+                exception.Message,
+                CombatLog.Field("kind", "pipeline"),
+                CombatLog.Field("exception", type),
+                CombatLog.Field("suppressed", suppressed));
+        }
     }
 
     // 跳帧差分：先过最低间隔再过变化门控，防止被间隔拦截时提前消费变化计数。
@@ -77,16 +526,63 @@ public sealed partial class CombatRoutineService
             return;
 
         CoreLogger.Info($"ACR frame skip: reason={reason} consecutive={_consecutiveSkips} suppressed={suppressed}");
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Frame,
+                "frame.skip",
+                nameof(CombatRoutineService),
+                null,
+                CombatLog.Field("reason", reason),
+                CombatLog.Field("consecutive", _consecutiveSkips),
+                CombatLog.Field("suppressed", suppressed));
+        }
     }
 
     // 周期心跳（放在 ProcessFrame 以覆盖跳帧期，允许按低频读取 Snapshot）。
     private void EmitHeartbeat(long monotonicMs)
     {
+        var emitCombatHeartbeat = CombatLog.IsActive && _combatHeartbeatGate.ShouldLog(monotonicMs, 3_000);
         var combatActive = _auras.IsInCombat() || (IsEnabled && !IsPaused && !IsStopped);
-        if (!_heartbeatGate.ShouldLog(monotonicMs, combatActive ? 3_000 : 30_000))
+        var emitCoreHeartbeat = _heartbeatGate.ShouldLog(monotonicMs, combatActive ? 3_000 : 30_000);
+        if (!emitCoreHeartbeat && !emitCombatHeartbeat)
             return;
 
         var diagnostics = _frames.Diagnostics;
+        var window = _execution.LastWindow;
+        var plan = _execution.ActivePlanSnapshot;
+
+        if (emitCombatHeartbeat)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Combat,
+                "combat.heartbeat",
+                nameof(CombatRoutineService),
+                null,
+                CombatLog.Field("published", diagnostics.PublishedFrames),
+                CombatLog.Field("skipped", diagnostics.SkippedFrames),
+                CombatLog.Field("submitted", _execution.SubmittedCount),
+                CombatLog.Field("enabled", IsEnabled),
+                CombatLog.Field("paused", IsPaused),
+                CombatLog.Field("stopped", IsStopped),
+                CombatLog.Field("suppressed", _execution.LastHostState.ActionsSuppressed),
+                CombatLog.Field("inCombat", _auras.IsInCombat()),
+                CombatLog.Field("rotation", _rotation?.Key),
+                CombatLog.Field("epoch", _execution.Epoch),
+                CombatLog.Field("planState", plan?.State.ToString() ?? "Idle"),
+                CombatLog.Field("planKey", plan?.PlanKey),
+                CombatLog.Field("stepKey", plan?.StepKey),
+                CombatLog.Field("gcdCycle", window.GcdCycle),
+                window.GcdRemainingMs.HasValue
+                    ? CombatLog.Field("gcdRemainMs", window.GcdRemainingMs.Value)
+                    : CombatLog.FieldNull("gcdRemainMs"),
+                CombatLog.Field("pullRemainMs", _execution.PullWindowRemainingMs),
+                CombatLog.Field("timeline", _timelineCoordinator?.ActiveTimelineName));
+        }
+
+        if (!emitCoreHeartbeat)
+            return;
+
         var published = diagnostics.PublishedFrames - _heartbeatDiagnostics.PublishedFrames;
         var skipped = diagnostics.SkippedFrames - _heartbeatDiagnostics.SkippedFrames;
         var (_, skipReason) = DominantSkipReason(_heartbeatDiagnostics, diagnostics);
@@ -105,8 +601,6 @@ public sealed partial class CombatRoutineService
         var callbackFaults = processFrames - published - skipped;
         var drift = callbackFaults > 0 ? $" callbackFault=+{callbackFaults}" : string.Empty;
 
-        var window = _execution.LastWindow;
-        var plan = _execution.ActivePlanSnapshot;
         var last = attempts.Count > 0 ? attempts[^1] : default;
         var lastText = attempts.Count == 0
             ? "none"
@@ -163,6 +657,18 @@ public sealed partial class CombatRoutineService
         {
             // 丢掉的是"这一帧的量谱分区"，不是整帧：帧照发，量谱相关的规则这一帧不成立。
             CoreLogger.Warning($"ACR gauge dropped: reason={current.GaugeDrop} frames=+{dropped} total={current.DroppedInvalidGauge} suppressed={dropSuppressed}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Warning(
+                    CombatLogCategory.Frame,
+                    "frame.gauge.drop",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("reason", current.GaugeDrop.ToString()),
+                    CombatLog.Field("frames", dropped),
+                    CombatLog.Field("total", current.DroppedInvalidGauge),
+                    CombatLog.Field("suppressed", dropSuppressed));
+            }
         }
 
         var anomalies = current.GaugeAnomalies - previous.GaugeAnomalies;
@@ -172,6 +678,19 @@ public sealed partial class CombatRoutineService
         {
             // 只报不拦：这个读数越界了，但帧已经照原样带出去了——它是"来源结构可能变了"的信号，不是判定。
             CoreLogger.Warning($"ACR gauge anomaly: field={current.GaugeAnomaly} value={current.GaugeAnomalyValue} readings=+{anomalies} total={current.GaugeAnomalies} suppressed={anomalySuppressed}");
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Warning(
+                    CombatLogCategory.Frame,
+                    "frame.gauge.anomaly",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("field", current.GaugeAnomaly),
+                    CombatLog.Field("value", current.GaugeAnomalyValue),
+                    CombatLog.Field("readings", anomalies),
+                    CombatLog.Field("total", current.GaugeAnomalies),
+                    CombatLog.Field("suppressed", anomalySuppressed));
+            }
         }
     }
 
