@@ -1837,6 +1837,145 @@ public sealed class WarriorCombatRunTests
         });
     }
 
+    [Fact]
+    public void PendingBurstInfuriateHolmgangAndShakeItOffGuardsWorkAsExpected()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = new[] { new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 30_000, 1) }
+            };
+
+            // 1. 战嚎 2 层防抖：刚提交战嚎且混沌状态未落地时，禁止立即交出第二层。
+            var recentInfuriate = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = WarriorActions.Infuriate.Key,
+                ActualId = WarriorActions.Infuriate.CanonicalId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var twoChargeInfuriateFrame = baseFrame with
+            {
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == WarriorActions.Infuriate.CanonicalId
+                        ? ((byte)1, (byte)2, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false)),
+                ExecutionHistory = new ExecutionHistory(new[] { recentInfuriate })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(twoChargeInfuriateFrame, ogcdKey, 1).Outcome);
+
+            // 2. 原初的解放/狂暴 P-12 守卫：状态落地前阻止普通裂石与连击，落地后立即释放免费裂石。
+            var recentRelease = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 2,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = WarriorActions.Burst.Key,
+                ActualId = WarriorActions.InnerReleaseId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var pendingReleaseGcd = baseFrame with
+            {
+                JobGauge = new(JobGaugeKind.Warrior, 1, null) { Warrior = new(60) },
+                ExecutionHistory = new ExecutionHistory(new[] { recentRelease })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingReleaseGcd, gcdKey, 1).Outcome);
+
+            var landedReleaseGcd = pendingReleaseGcd with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.ReleaseStatus, 1, 15_000, 3)
+                }
+            };
+            var freeFellCleave = rotation.Resolve(landedReleaseGcd, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, freeFellCleave.Outcome);
+            Assert.Equal(WarriorActions.SingleSpender.Key, freeFellCleave.Intent.ActionKey);
+
+            // 3. 战嚎 P-12 守卫：原初的混沌状态落地前阻止普通裂石与连击，落地后立即释放狂魂。
+            var pendingChaosGcd = baseFrame with
+            {
+                JobGauge = new(JobGaugeKind.Warrior, 1, null) { Warrior = new(60) },
+                ExecutionHistory = new ExecutionHistory(new[] { recentInfuriate })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingChaosGcd, gcdKey, 1).Outcome);
+
+            var landedChaosGcd = pendingChaosGcd with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.NascentChaosStatus, 1, 30_000, 1)
+                }
+            };
+            var innerChaos = rotation.Resolve(landedChaosGcd, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, innerChaos.Outcome);
+            Assert.Equal(WarriorActions.InnerChaos.Key, innerChaos.Intent.ActionKey);
+
+            // 4. 死斗自保防抖：刚提交死斗且状态未落地前阻断重复自保。
+            var recentHolmgang = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 3,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = WarriorActions.Holmgang.Key,
+                ActualId = WarriorActions.Holmgang.CanonicalId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var criticalHolmgang = BuildFrame(catalog, hp: 10, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AutoMitigationEnabled = true,
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 43 or 40 or 7531 or 44
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false)),
+                ExecutionHistory = new ExecutionHistory(new[] { recentHolmgang })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(criticalHolmgang, ogcdKey, 1).Outcome);
+
+            // 5. 摆脱不得剥离刚提交尚未落地的原初的血气/复仇/战栗。
+            var shakeOnlyStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == WarriorActions.Shake.CanonicalId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            var raidRequest = new MitigationRequest(Enemy, 1_000, 2_500);
+            foreach (var mitAction in new[] { WarriorActions.Intuition, WarriorActions.Vengeance, WarriorActions.Thrill })
+            {
+                var recentSelfMit = default(ExecutionHistoryEntry) with
+                {
+                    Sequence = 4,
+                    ActorObjectId = 1,
+                    TargetObjectId = 1,
+                    ActionKey = mitAction.Key,
+                    ActualId = mitAction.CanonicalId,
+                    OccurredAtMs = 500,
+                    State = ExecutionHistoryState.Submitted
+                };
+                var shakeGuardFrame = baseFrame with
+                {
+                    ActionStates = shakeOnlyStates,
+                    ExecutionHistory = new ExecutionHistory(new[] { recentSelfMit })
+                };
+                Assert.Null(rotation.ResolveMitigation(shakeGuardFrame, raidRequest, 1));
+            }
+
+            return true;
+        });
+    }
+
     private static CombatFrame BuildFrame(
         ActionCatalog catalog,
         uint hp,

@@ -92,7 +92,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     {
         _timeline.Refresh(timelineSource);
         var result = PickPull(frame, context);
-        _tracker.TrackTransposePending(frame, in result);
+        _tracker.TrackPostDecision(frame, in result);
         return result;
     }
 
@@ -121,7 +121,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
                 context,
                 ignoreWorldMaxCastTime: false,
                 out matchedRuleId);
-        _tracker.TrackTransposePending(frame, in result);
+        _tracker.TrackPostDecision(frame, in result);
         return result;
     }
 
@@ -143,7 +143,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
                 out matchedRuleId)
             ? suggested
             : PickOgcd(frame, aimedAt: null, circleHits: null, context, out matchedRuleId);
-        _tracker.TrackTransposePending(frame, in result);
+        _tracker.TrackPostDecision(frame, in result);
         return result;
     }
 
@@ -157,7 +157,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         _timeline.Refresh(timelineSource);
         var rawResult = PickOgcd(frame, aimedAt: null, circleHits: null, context, out var rawRuleId);
         var result = AcrResolverRouter.FilterIdleOgcd(in rawResult, rawRuleId, out matchedRuleId);
-        _tracker.TrackTransposePending(frame, in result);
+        _tracker.TrackPostDecision(frame, in result);
         return result;
     }
 
@@ -289,7 +289,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         return BlackMageOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
-    private static ResolverResult PickPull(ICombatFrame frame, ICallbackContext? context)
+    private ResolverResult PickPull(ICombatFrame frame, ICallbackContext? context)
     {
         if (!TryState(frame, out var level, out var gauge)
             || frame.Encounter.InCombat == true
@@ -311,9 +311,14 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
 
         if (gauge.InUmbralIce && level >= UmbralSoulLevel)
         {
+            var snapshot = _tracker.CaptureSnapshot(frame);
+            var effectiveMp = frame.Player.CurrentMp is { } rawMp
+                ? Math.Min(MaxMp, rawMp + snapshot.GetPendingIceMpGain(frame, in gauge))
+                : (uint?)null;
+            var heartsPending = snapshot.IsIceHeartsPending(frame, in gauge);
             if ((gauge.UmbralIceStacks < ElementStackCap
-                    || (level >= BlizzardIVLevel && gauge.UmbralHearts < UmbralHeartCap)
-                    || frame.Player.CurrentMp < MaxMp)
+                    || (level >= BlizzardIVLevel && gauge.UmbralHearts < UmbralHeartCap && !heartsPending)
+                    || effectiveMp < MaxMp)
                 && frame.ExecutionWindow.CanSubmitGcd
                 && Ready(frame, UmbralSoul))
                 return IntentBuild.Gcd(UmbralSoul.Key, ActionTarget.Self);

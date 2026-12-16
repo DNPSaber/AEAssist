@@ -1059,6 +1059,66 @@ public sealed class DragoonCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](stardiverBusyBase, potionCtx).Outcome);
     }
 
+    [Fact]
+    public void LifeSurgeDebounceAndSubmittedStardiverWeaveReservationBlockDoubleUse()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"];
+
+        // 1. 2 层龙剑刚提交且状态 116 尚未回包时，1500ms 防抖阻止连续交第二层龙剑。
+        var lifeSurgeDebounceFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+            comboLastActionId: VorpalThrustId,
+            statuses: new StatusSnapshot[] { new(1, PowerSurgeStatus, 1, 20_000, 1) },
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "lance-charge" or "battle-litany" or "geirskogul" or "jump" or "dragonfire-dive"
+                    => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                "life-surge" => s with { CurrentCharges = 1, MaximumCharges = 2, IsUsable = true, IsOffCooldown = true },
+                _ => s
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("life-surge"), LifeSurgeId,
+                    1, null, null, 9_500, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(lifeSurgeDebounceFrame, lifecycleCtx);
+        var lifeSurgeDecision = ogcd(lifeSurgeDebounceFrame, resolverCtx);
+        if (lifeSurgeDecision.Outcome == ResolverOutcome.Execute)
+            Assert.NotEqual("life-surge", lifeSurgeDecision.Intent.ActionKey.Value);
+
+        // 2. 坠星冲刚提交（SubmittedWeaveReservations == 1，ConfirmedWeaveCount == 0）时，StardiverSingleWeaveBusy 阻断同周期后续插槽。
+        var stardiverSubmittedBase = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 15_000),
+            inCombat: true, nowMs: 120_000, combatElapsedMs: 120_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[] { new(1, PowerSurgeStatus, 1, 20_000, 1), new(1, BattleLitanyStatus, 1, 18_000, 1) },
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "jump" or "mirage-dive" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                _ => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+            });
+        var stardiverSubmittedFrame = stardiverSubmittedBase with
+        {
+            ExecutionWindow = stardiverSubmittedBase.ExecutionWindow with
+            {
+                ConfirmedWeaveCount = 0,
+                SubmittedWeaveReservations = 1,
+                SubmittedReservations = 1,
+                RemainingWeaveCapacity = 1
+            },
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(2, new AttemptId(1, 2), null, new("stardiver"), StardiverId,
+                    1, 7, null, 119_700, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(stardiverSubmittedFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(stardiverSubmittedFrame, resolverCtx).Outcome);
+    }
+
     private static FrozenRotation LoadFrozenRotation()
     {
         var assemblyPath = Path.Combine(PackageDirectory(), "DragoonAI.dll");

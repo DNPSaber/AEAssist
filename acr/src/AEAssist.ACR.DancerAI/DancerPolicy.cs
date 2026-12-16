@@ -12,6 +12,11 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
     internal const long DowntimeDumpMs = 5_000;
     internal const long DowntimeDanceHoldMs = 14_000;
     internal const long ImprovisedFinishBeforeExpireMs = 1_800;
+    internal const long TransitionGraceMs = 1_500;
+    internal const long FeatherDebounceMs = 1_200;
+
+    internal static readonly uint[] FinishingMoveFollowUpIds = [FinishingMoveId, StandardStepId];
+    internal static readonly uint[] StarfallFollowUpIds = [StarfallDanceId];
 
     private readonly record struct AdviceEvalState(
         DancerPolicy Policy,
@@ -91,7 +96,9 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
     public ResolverResult Pull(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
         _timeline.Refresh(timelineSource);
-        return EvaluateGcdCore(frame, context, aimedAt: null, GcdEvalMode.Execute, isPull: true, out matchedRuleId);
+        var result = EvaluateGcdCore(frame, context, aimedAt: null, GcdEvalMode.Execute, isPull: true, out matchedRuleId);
+        _tracker.CommitGcdDecision(frame, in result);
+        return result;
     }
 
     /// <summary>在不可正常织入但允许空闲能力技时评估脱战/停手空闲 oGCD 动作。</summary>
@@ -115,7 +122,7 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
     {
         _timeline.Refresh(timelineSource);
         var adviceState = new AdviceEvalState(this, context, ActionKind.Gcd);
-        return AoeTargetingHelper.TryResolveAdvice(
+        var result = AoeTargetingHelper.TryResolveAdvice(
                 frame,
                 AttackRange,
                 in adviceState,
@@ -125,6 +132,8 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
                 CanAimAdvice)
             ? suggested
             : EvaluateGcdCore(frame, context, aimedAt: null, GcdEvalMode.Execute, isPull: false, out matchedRuleId);
+        _tracker.CommitGcdDecision(frame, in result);
+        return result;
     }
 
     /// <summary>评估当前帧 oGCD 动作。</summary>
@@ -261,11 +270,17 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
 
     internal ResolverResult? PickFeatherSpender(ICombatFrame frame, byte level, in EntitySnapshot target, ulong? native)
     {
-        if (!frame.AoeDisabled && level >= FanDanceIILevel
-            && GetSelfCircleHits(frame) >= 2
-            && Ready(frame, FanDanceII))
+        if (!frame.AoeDisabled && level >= FanDanceIILevel && GetSelfCircleHits(frame) >= 2)
         {
-            return SelfOgcd(FanDanceII);
+            if (Ready(frame, FanDanceII))
+                return SelfOgcd(FanDanceII);
+
+            // 扇舞·破仅在 1s CD 或防抖期间不可用，切勿回退打成单体扇舞·序导致双花幻扇。
+            if (PendingEffectQuery.IsActionOnDebounce(frame, FanDanceII.Key, FeatherDebounceMs)
+                || FrameQuery.Action(frame, FanDanceII.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 })
+            {
+                return null;
+            }
         }
 
         if (TargetQuery.CanReach(frame, FanDance.Key, in target, AttackRange)
@@ -275,6 +290,82 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
         }
 
         return null;
+    }
+
+    internal static int PendingSubmittedFeatherCost(ICombatFrame frame)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return 0;
+
+        var sinceMs = frame.Header.SampledAtMs - FeatherDebounceMs;
+        Span<AttemptId> seenAttempts = stackalloc AttemptId[12];
+        var seenCount = 0;
+        var pending = 0;
+
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs)
+                continue;
+            if (entry.AttemptId != default && ContainsAttempt(seenAttempts[..seenCount], entry.AttemptId))
+                continue;
+            if (entry.AttemptId != default && seenCount < seenAttempts.Length)
+                seenAttempts[seenCount++] = entry.AttemptId;
+
+            if (entry.State == ExecutionHistoryState.Submitted
+                && (entry.ActionKey == FanDance.Key || entry.ActionKey == FanDanceII.Key))
+            {
+                pending++;
+            }
+        }
+
+        return pending;
+    }
+
+    internal static bool IsRecentlyFinishedImprovisation(ICombatFrame frame)
+    {
+        if (HasStatus(frame, ImprovisedFinishStatus))
+            return true;
+
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return false;
+
+        var sinceMs = frame.Header.SampledAtMs - TransitionGraceMs;
+        Span<AttemptId> seenAttempts = stackalloc AttemptId[12];
+        var seenCount = 0;
+
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs)
+                continue;
+            if (entry.AttemptId != default && ContainsAttempt(seenAttempts[..seenCount], entry.AttemptId))
+                continue;
+            if (entry.AttemptId != default && seenCount < seenAttempts.Length)
+                seenAttempts[seenCount++] = entry.AttemptId;
+
+            if (entry.State is not (ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed))
+                continue;
+
+            if (entry.ActionKey == ImprovisedFinish.Key || entry.ActualId == ImprovisedFinishId)
+                return true;
+            if (entry.ActionKey == Improvisation.Key && entry.ActualId == ImprovisationId)
+                return false;
+        }
+
+        return false;
+    }
+
+    private static bool ContainsAttempt(ReadOnlySpan<AttemptId> seen, AttemptId id)
+    {
+        for (var i = 0; i < seen.Length; i++)
+        {
+            if (seen[i] == id)
+                return true;
+        }
+        return false;
     }
 
     internal int GetSelfCircleHits(ICombatFrame frame, float radius = AoeSelfRadius)
@@ -314,9 +405,12 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
             && hp * 100L <= maxHp * 5L;
     }
 
-    internal ResolverResult PickDanceGcd(ICombatFrame frame, DancerGauge gauge, bool forecast)
+    internal ResolverResult PickDanceGcd(ICombatFrame frame, DancerGauge gauge, in DancerTrackerSnapshot tracker, bool forecast)
     {
         var isTechnical = HasStatus(frame, TechnicalStepStatus) || gauge.CompletedSteps > StandardStepsRequired;
+        var requiredSteps = isTechnical ? TechnicalStepsRequired : StandardStepsRequired;
+        var effectiveCompleted = tracker.EffectiveCompletedSteps(frame, in gauge);
+
         if (isTechnical)
         {
             if (gauge.CompletedSteps >= TechnicalStepsRequired)
@@ -333,8 +427,12 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
                     ? SelfGcd(stdFinish) : ResolverResult.NoDecision;
         }
 
+        // 本地已派发当前舞步但量谱尚未推进时等待量谱对账（1000ms 超时自动回滚），避免重复按印或抢发未满结束舞步。
+        if (effectiveCompleted > gauge.CompletedSteps || effectiveCompleted >= requiredSteps)
+            return ResolverResult.NoDecision;
+
         if (StepAction(gauge.NextStepActionId) is { } step && Ready(frame, step, forecast: forecast))
-            return SelfGcd(step);
+            return LocalGcd(step);
 
         return ResolverResult.NoDecision;
     }
@@ -620,6 +718,11 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
 
     internal static ResolverResult Hit(in ActionCatalogEntry action) => IntentBuild.Gcd(action.Key);
     internal static ResolverResult SelfGcd(in ActionCatalogEntry action) => IntentBuild.Gcd(action.Key, ActionTarget.Self);
+    internal static ResolverResult LocalGcd(in ActionCatalogEntry action)
+    {
+        var result = IntentBuild.Gcd(action.Key, ActionTarget.Self);
+        return ResolverResult.Execute(result.Intent with { ConfirmPolicy = ConfirmPolicy.LocalDispatch });
+    }
     internal static ResolverResult SelfOgcd(in ActionCatalogEntry action) => IntentBuild.Ogcd(action.Key, target: ActionTarget.Self);
     internal static ResolverResult StrikeOgcd(in ActionCatalogEntry action) => IntentBuild.Ogcd(action.Key);
 }

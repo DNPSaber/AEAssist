@@ -55,7 +55,9 @@ internal static class DancerOgcdRules
         PriorityChain.EvaluatePhases<DancerOgcdContext>(Phases, in ctx, out matchedRuleId);
 
     private static bool CanEvaluateChannelGuard(in DancerOgcdContext ctx) =>
-        ctx.ImprovisationLeft > 0 || ChannelGuard.IsChanneling(ctx.Frame, ChannelGuard.DancerImprovisationStatus);
+        ctx.ImprovisationLeft > 0
+        || (!IsRecentlyFinishedImprovisation(ctx.Frame)
+            && ChannelGuard.IsChannelingOrStarting(ctx.Frame, ChannelGuard.DancerImprovisationStatus, Improvisation.Key));
 
     private static bool CanEvaluateCombatTargetOgcd(in DancerOgcdContext ctx) =>
         ctx.CanRunCombatTargetOgcd;
@@ -69,9 +71,11 @@ internal static class DancerOgcdRules
                 IntentBuild.Ogcd(improvisedFinish.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
             : ResolverResult.NoDecision;
 
-    // 仍处于即兴表演引导中且尚不能/尚未决定收尾时，阻断其他能力技防止打断引导。
+    // 仍处于即兴表演引导中（或刚起手尚未落地）且尚不能/尚未决定收尾时，阻断其他能力技防止打断引导。
     private static ResolverResult ChannelGuardRule(in DancerOgcdContext ctx) =>
-        ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.DancerImprovisationStatus) ?? ResolverResult.NoDecision;
+        (!IsRecentlyFinishedImprovisation(ctx.Frame)
+            ? ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.DancerImprovisationStatus, Improvisation.Key)
+            : null) ?? ResolverResult.NoDecision;
 
     // 1. 战斗中未指定舞伴时优先补上闭式舞姿
     private static ResolverResult ClosedPositionRule(in DancerOgcdContext ctx) =>
@@ -87,6 +91,7 @@ internal static class DancerOgcdRules
     {
         if (ctx.Frame.BurstDisabled || ctx.DowntimeBurstHold || ctx.TimelineBurstHold || ctx.SaveDying
             || ctx.FightRemainingMs <= 10_000
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Devilment.Key, TransitionGraceMs)
             || !Ready(ctx.Frame, Devilment))
         {
             return ResolverResult.NoDecision;
@@ -118,7 +123,9 @@ internal static class DancerOgcdRules
     private static ResolverResult FlourishRule(in DancerOgcdContext ctx) =>
         !ctx.Frame.BurstDisabled && !ctx.DowntimeImminent && !ctx.TimelineBurstHold && !ctx.SaveDying
         && ctx.FightRemainingMs > 8_000
-        && !ctx.TechReadySoon && Ready(ctx.Frame, Flourish)
+        && !ctx.TechReadySoon
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Flourish.Key, TransitionGraceMs)
+        && Ready(ctx.Frame, Flourish)
             ? ctx.FanDanceReady ? StrikeOgcd(FanDanceIII) : SelfOgcd(Flourish)
             : ResolverResult.NoDecision;
 
@@ -136,7 +143,7 @@ internal static class DancerOgcdRules
 
     // 6. 4 羽毛防溢出优先倾泻：避免下一发触发战技浪费 50% 幻扇概率
     private static ResolverResult OvercapFeatherRule(in DancerOgcdContext ctx) =>
-        ctx.Gauge.Feathers >= FeatherCap
+        ctx.EffectiveFeathers >= FeatherCap
         && ctx.Policy.PickFeatherSpender(ctx.Frame, ctx.Level, in ctx.Target, ctx.Native) is { } overcapFan
             ? overcapFan
             : ResolverResult.NoDecision;
@@ -149,7 +156,7 @@ internal static class DancerOgcdRules
 
     // 8. 扇舞·序 / 扇舞·破：爆发期或低等级消耗（技巧舞步解锁后平稳期留三扇）
     private static ResolverResult FeatherSpenderRule(in DancerOgcdContext ctx) =>
-        ctx.Gauge.Feathers > 0
+        ctx.EffectiveFeathers > 0
         && (ctx.InBurst || ctx.FightEnding || ctx.DowntimeImminent
             || ctx.Frame.BurstDisabled || ctx.Frame.AoeDisabled || ctx.Level < TechnicalStepLevel)
         && ctx.Policy.PickFeatherSpender(ctx.Frame, ctx.Level, in ctx.Target, ctx.Native) is { } fanSpender

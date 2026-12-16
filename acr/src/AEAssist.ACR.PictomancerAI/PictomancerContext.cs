@@ -13,6 +13,23 @@ namespace AEAssist.ACR.PictomancerAI;
 /// </summary>
 internal readonly ref struct PictomancerContext
 {
+    private const long PendingGraceMs = 1_500;
+    private static readonly uint[] PaletteFollowUpIds =
+    [
+        Cyan.CanonicalId,
+        Yellow.CanonicalId,
+        Magenta.CanonicalId,
+        AreaCyan.CanonicalId,
+        AreaYellow.CanonicalId,
+        AreaMagenta.CanonicalId,
+    ];
+    private static readonly uint[] HammerFollowUpIds =
+    [
+        Stamp.CanonicalId,
+        Brush.CanonicalId,
+        Polish.CanonicalId,
+    ];
+
     private readonly bool _isOgcd;
 
     private PictomancerContext(
@@ -127,6 +144,12 @@ internal readonly ref struct PictomancerContext
     public bool HoldDungeonBurst => Pack.IsDungeonTrash && SaveBurst && !Pack.HasHealthyPack();
 
     public bool HasSubtracting => HasStatus(Frame, Subtractive);
+    public bool StarryPending =>
+        StarryLeft == 0 && PendingEffectQuery.IsTransitionPending(Frame, StarryMuse.Key, PendingGraceMs);
+    public bool PalettePending =>
+        !HasSubtracting && PendingEffectQuery.IsTransitionPending(Frame, Palette.Key, PendingGraceMs, PaletteFollowUpIds);
+    public bool HammerPending =>
+        HammerLeft == 0 && PendingEffectQuery.IsTransitionPending(Frame, HammerMuse.Key, PendingGraceMs, HammerFollowUpIds);
     public ActionCatalogEntry Filler => HasTarget ? Color(Frame, Level, Aoe, HasSubtracting) : Red;
     public bool IsRainbowReady => HasTarget && Remaining(Frame, RainbowReady) > 0 && Ready(Frame, Rainbow, NativeTarget, Forecast);
     public bool IsPrismReady => HasTarget && Remaining(Frame, PrismReady) > 0 && Ready(Frame, Prism, NativeTarget, Forecast);
@@ -153,7 +176,11 @@ internal readonly ref struct PictomancerContext
     public ActionCatalogEntry Portrait => (Gauge.CreatureFlags & PictomancerCreatureFlags.MadeenPortrait) != 0 ? Madeen : Moogle;
     public bool HasPortrait => (Gauge.CreatureFlags & PortraitMask) != 0;
     public bool CanPortrait => HasTarget && HasPortrait && Ready(Frame, Portrait, NativeTarget);
-    public bool CanMuse => HasTarget && CreatureMuse is { } muse && Ready(Frame, muse, NativeTarget);
+    public bool CanMuse =>
+        HasTarget
+        && CreatureMuse is { } muse
+        && Ready(Frame, muse, NativeTarget)
+        && !PendingEffectQuery.IsActionOnDebounce(Frame, muse.Key, PendingGraceMs);
 
     public bool SpendMuse
     {

@@ -77,12 +77,16 @@ internal readonly ref struct SamuraiContext
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
     public byte Kenki => Gauge.Kenki;
+    public byte EffectiveKenki => (byte)Math.Max(0, Kenki - PendingSubmittedKenkiCost(Frame));
     public byte Meditation => Gauge.MeditationStacks;
     public SamuraiSen Sen => Gauge.Sen;
     public int SenCount => BitOperations.PopCount((uint)Gauge.Sen);
     public SamuraiKaeshi Kaeshi => Gauge.Kaeshi;
 
     public bool HasMeikyo => HasStatus(Frame, MeikyoShisuiStatus);
+    public bool IsMeikyoPending =>
+        !HasMeikyo && PendingEffectQuery.IsTransitionPending(Frame, MeikyoShisui.Key, MeikyoGraceMs, MeikyoFinisherIds);
+    public bool IsPostCastPending => !Forecast && Policy.IsPostCastPending(Frame, Gauge);
     public bool HasTendo => Level >= TendoLevel && HasStatus(Frame, TendoStatus);
     public bool HasFugetsu => Level < JinpuLevel || HasStatus(Frame, FugetsuStatus);
     public bool HasFuka => Level < ShifuLevel || HasStatus(Frame, FukaStatus);

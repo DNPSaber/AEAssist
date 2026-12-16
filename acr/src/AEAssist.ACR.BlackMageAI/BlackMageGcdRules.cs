@@ -60,10 +60,12 @@ internal static class BlackMageGcdRules
             guard: static (in BlackMageContext ctx) => ctx.HasCombatTarget,
             UrgentPolyglotAndThunderRules),
         PriorityPhase<BlackMageContext>.Table(
-            guard: static (in BlackMageContext ctx) => ctx.HasCombatTarget && ctx.Gauge.InAstralFire,
+            guard: static (in BlackMageContext ctx) =>
+                ctx.HasCombatTarget && ctx.Gauge.InAstralFire && !ctx.ElementTransitionPending,
             AstralFireRules),
         PriorityPhase<BlackMageContext>.Table(
-            guard: static (in BlackMageContext ctx) => ctx.HasCombatTarget && ctx.Gauge.InUmbralIce,
+            guard: static (in BlackMageContext ctx) =>
+                ctx.HasCombatTarget && ctx.Gauge.InUmbralIce && !ctx.ElementTransitionPending,
             UmbralIceRules),
         PriorityPhase<BlackMageContext>.Table(
             guard: static (in BlackMageContext ctx) =>
@@ -76,7 +78,8 @@ internal static class BlackMageGcdRules
             guard: static (in BlackMageContext ctx) =>
                 ctx.HasCombatTarget
                 && ctx.CastConstrained
-                && !ctx.IsHoldingForOgcdTransition,
+                && !ctx.IsHoldingForOgcdTransition
+                && !ctx.ElementTransitionPending,
             MovementFallbackRules),
     ];
 
@@ -98,8 +101,8 @@ internal static class BlackMageGcdRules
     {
         if (ctx.Gauge.InUmbralIce && ctx.Level >= UmbralSoulLevel
             && (ctx.Gauge.UmbralIceStacks < ElementStackCap
-                || (ctx.Level >= BlizzardIVLevel && ctx.Gauge.UmbralHearts < UmbralHeartCap)
-                || ctx.Mp < MaxMp)
+                || (ctx.Level >= BlizzardIVLevel && ctx.Gauge.UmbralHearts < UmbralHeartCap && !ctx.IceHeartsPending)
+                || ctx.EffectiveIceMp < MaxMp)
             && ctx.CanUseSelf(UmbralSoul))
         {
             return SelfGcd(UmbralSoul);
@@ -286,20 +289,22 @@ internal static class BlackMageGcdRules
 
         var level = ctx.Level;
         var gauge = ctx.Gauge;
-        var mp = ctx.Mp;
+        var effectiveMp = ctx.EffectiveIceMp;
 
         if (!ctx.IceReadyToLeave)
         {
-            if (gauge.UmbralIceStacks < ElementStackCap && gauge.UmbralHearts >= UmbralHeartCap && mp >= 9_000)
+            if (gauge.UmbralIceStacks < ElementStackCap
+                && (gauge.UmbralHearts >= UmbralHeartCap || ctx.IceHeartsPending)
+                && (effectiveMp >= 9_000 || ctx.IceMpPending))
             {
                 if (level >= HighBlizzardIILevel && ctx.CanCast(HighBlizzardII))
                     return Hit(HighBlizzardII);
                 if (level < HighBlizzardIILevel && ctx.CanCast(BlizzardII))
                     return Hit(BlizzardII);
             }
-            if (level >= FreezeLevel && ctx.CanCast(Freeze))
+            if (level >= FreezeLevel && !ctx.IceHeartsPending && !ctx.IceMpPending && ctx.CanCast(Freeze))
                 return Hit(Freeze);
-            if (!ctx.PrecombatEngaging && level < FreezeLevel && mp < 9_000 && ctx.CanCast(BlizzardII))
+            if (!ctx.PrecombatEngaging && level < FreezeLevel && effectiveMp < 9_000 && ctx.CanCast(BlizzardII))
                 return Hit(BlizzardII);
         }
 
@@ -338,7 +343,7 @@ internal static class BlackMageGcdRules
 
         var level = ctx.Level;
         var gauge = ctx.Gauge;
-        var mp = ctx.Mp;
+        var effectiveMp = ctx.EffectiveIceMp;
 
         if (ctx.TransposePending)
         {
@@ -358,7 +363,9 @@ internal static class BlackMageGcdRules
         {
             if (level >= BlizzardIVLevel)
             {
-                if ((gauge.UmbralHearts < UmbralHeartCap || (!ctx.IceMpPending && mp < 9_000)) && ctx.CanCast(BlizzardIV))
+                if (((!ctx.IceHeartsPending && gauge.UmbralHearts < UmbralHeartCap)
+                        || (!ctx.IceMpPending && effectiveMp < 9_000))
+                    && ctx.CanCast(BlizzardIV))
                     return Hit(BlizzardIV);
                 if (gauge.UmbralIceStacks < ElementStackCap && ctx.CanCast(BlizzardIII))
                     return Hit(BlizzardIII);
@@ -367,7 +374,7 @@ internal static class BlackMageGcdRules
             {
                 if (gauge.UmbralIceStacks < ElementStackCap && level >= BlizzardIIILevel && ctx.CanCast(BlizzardIII))
                     return Hit(BlizzardIII);
-                if (!ctx.PrecombatEngaging && mp < 9_000 && ctx.CanCast(Blizzard))
+                if (!ctx.PrecombatEngaging && effectiveMp < 9_000 && ctx.CanCast(Blizzard))
                     return Hit(Blizzard);
             }
         }
@@ -388,7 +395,11 @@ internal static class BlackMageGcdRules
                 return Hit(Fire);
         }
 
-        if (!ctx.PrecombatEngaging && level < BlizzardIIILevel && ctx.CanCast(Blizzard))
+        var holdingLowLevelIceMp = level >= FireLevel
+            && effectiveMp >= 9_000
+            && (ctx.PendingIceMpGain > 0
+                || (level >= TransposeLevel && (ctx.Ready(Transpose) || ctx.TransposePending)));
+        if (!ctx.PrecombatEngaging && level < BlizzardIIILevel && !holdingLowLevelIceMp && ctx.CanCast(Blizzard))
             return Hit(Blizzard);
 
         return ResolverResult.NoDecision;

@@ -88,6 +88,13 @@ internal readonly ref struct DarkKnightGcdContext(
         ? PickBloodSpender(Frame, Level, Target, WithinMeleeRange, Hits, PreferAreaSpenders)
         : null;
 
+    public bool HasDeliriumOrBloodWeaponStatus => DeliriumNewStacks > 0
+        || DeliriumOldStacks > 0
+        || HasStatus(Frame, BloodWeaponStatus);
+
+    public bool DeliriumPending => !HasDeliriumOrBloodWeaponStatus
+        && PendingEffectQuery.IsTransitionPending(Frame, BloodWeapon.Key, 1_500);
+
     public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
     public bool HoldBurstForDyingTrash => SettingQuery.ReadBoolOrDefault(Context, DarkKnightSettings.DungeonSaveBurst, true)
         && Pack.IsDyingPack();
@@ -104,6 +111,7 @@ internal readonly ref struct DarkKnightOgcdContext(
     EntitySnapshot? target,
     bool isSettled)
 {
+    private static readonly ActionCatalogKey[] DarksideTriggerKeys = [EdgeOfDarkness.Key, FloodOfDarkness.Key];
     public readonly ICombatFrame Frame = frame;
     public readonly IResolverContext Context = context;
     public readonly DarkKnightPolicy Policy = policy;
@@ -162,7 +170,10 @@ internal readonly ref struct DarkKnightOgcdContext(
         Hits,
         PreferArea);
 
-    public bool NeedInitialDarkside => DarksideMs == 0 && DarksideAction is not null;
+    public bool DarksidePending => DarksideMs == 0
+        && PendingEffectQuery.IsTransitionPending(Frame, DarksideTriggerKeys, 1_500);
+
+    public bool NeedInitialDarkside => DarksideMs == 0 && (DarksideAction is not null || DarksidePending);
     public bool UrgentDarkside => (DarksideMs <= DarksideRefreshThresholdMs || (DowntimeSoon && DarksideMs <= 35_000))
         && DarksideAction is not null;
     public bool NearMpCap => Mp >= MpCapReserveThreshold

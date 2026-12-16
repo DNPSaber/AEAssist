@@ -731,6 +731,50 @@ public sealed class EncounterPhaseTrackerAndConditionsTests
         Assert.Equal("p8", TickTracker(tracker, harness, inCombat: true).PhaseId);
     }
 
+    [Fact]
+    public void EncounterPhaseTrackerIgnoresPlayerActionEffectWhenTriggerOmitsEntityFilters()
+    {
+        var tracker = new EncounterPhaseTracker();
+        tracker.SetGraph(new TimelinePhaseGraph("p1",
+        [
+            new("p1", null, null, [], [],
+                [new("p2", TimelinePhaseTrigger.ActionEffect(3577, entityDataId: null, bnpcNameId: null, occurrence: 1))],
+                []),
+            new("p2", null, null, [], [], [], [])
+        ]));
+
+        const ulong playerId = 1UL;
+        const ulong bossId = 77UL;
+        var baseFrame = new CombatFrame(
+            new CombatFrameHeader(1_000, 1, 1),
+            new PlayerSnapshot(playerId, JobId.Bard, 100, default, 0f, 100, 100, 10_000, 10_000),
+            new CurrentTargetSnapshot(bossId),
+            ReadOnlyMemory<PartyMemberSnapshot>.Empty,
+            new[] { Entity(bossId, 999, 100, 100) },
+            ReadOnlyMemory<StatusSnapshot>.Empty,
+            null,
+            ReadOnlyMemory<ActionStateSnapshot>.Empty,
+            new EncounterSnapshot(true, 1_000, null, 1, 1, DutyState.InProgress, 1, false, true, false, 100),
+            default,
+            new CombatEventBatch(0, 1_000, new(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.ActionEffect, playerId, 3577, 990, SourceOrdinal: 2, SourceSequence: 1) }),
+            default,
+            default,
+            default);
+
+        // 玩家自身的 ActionEffect 不得在未指定 EntityDataId/BnpcNameId 时误触发副本转阶段。
+        Assert.Equal("p1", tracker.Tick(in baseFrame).PhaseId);
+
+        // 敌对实体的同 ActionId ActionEffect 仍正常触发转阶段。
+        var bossFrame = baseFrame with
+        {
+            Header = new CombatFrameHeader(1_100, 1, 1),
+            Events = new CombatEventBatch(1_000, 1_100, new(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.ActionEffect, bossId, 3577, 1_050, SourceOrdinal: 2, SourceSequence: 2) })
+        };
+        Assert.Equal("p2", tracker.Tick(in bossFrame).PhaseId);
+    }
+
     private static TimelinePhaseState TickTracker(
         EncounterPhaseTracker tracker,
         HeadlessCombatHarness harness,

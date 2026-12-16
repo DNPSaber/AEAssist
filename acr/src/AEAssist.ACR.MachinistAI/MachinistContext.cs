@@ -24,6 +24,35 @@ internal readonly ref struct MachinistContext
     public const long PartySupportStartMs = 5_000;
     public const long PartySupportDurationMs = 20_000;
     public const long PartySupportEndMs = PartySupportStartMs + PartySupportDurationMs;
+    private const long TransitionGraceMs = 1_500;
+
+    private static readonly uint[] OverheatFollowUpIds =
+    [
+        MachinistJobFacts.HeatBlast,
+        MachinistJobFacts.BlazingShot,
+        MachinistJobFacts.AutoCrossbow,
+    ];
+
+    private static readonly uint[] ReassembleFollowUpIds =
+    [
+        MachinistJobFacts.Drill,
+        MachinistJobFacts.HotShot,
+        MachinistJobFacts.AirAnchor,
+        MachinistJobFacts.ChainSaw,
+        MachinistJobFacts.Excavator,
+        MachinistJobFacts.SpreadShot,
+        MachinistJobFacts.Scattergun,
+        MachinistJobFacts.CleanShot,
+        MachinistJobFacts.HeatedCleanShot,
+        MachinistJobFacts.SplitShot,
+        MachinistJobFacts.HeatedSplitShot,
+        MachinistJobFacts.SlugShot,
+        MachinistJobFacts.HeatedSlugShot,
+        MachinistJobFacts.Bioblaster,
+        MachinistJobFacts.HeatBlast,
+        MachinistJobFacts.BlazingShot,
+        MachinistJobFacts.AutoCrossbow,
+    ];
 
     private MachinistContext(
         ICombatFrame frame,
@@ -187,6 +216,18 @@ internal readonly ref struct MachinistContext
         FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.Reassembled) ?? 0;
 
     public bool Reassembled => ReassembleRemainingMs > (ForecastMs ?? 0);
+    public bool ReassemblePending =>
+        !Reassembled
+        && PendingEffectQuery.IsTransitionPending(
+            Frame, MachinistActions.Reassemble.Key, TransitionGraceMs, ReassembleFollowUpIds);
+    public bool EffectiveReassembled => Reassembled || ReassemblePending;
+
+    public bool HyperchargePending =>
+        !IsOverheated
+        && PendingEffectQuery.IsTransitionPending(
+            Frame, MachinistActions.Hypercharge.Key, TransitionGraceMs, OverheatFollowUpIds);
+
+    public bool IsLastOverheatStackSpent => Tracker.IsLastOverheatStackSpent(Frame);
 
     public long FullMetalRemainingMs =>
         FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.FullMetalMachinist) ?? 0;
@@ -234,13 +275,15 @@ internal readonly ref struct MachinistContext
     public bool CanHeat =>
         HasGauge
         && Gauge is { IsOverheated: false } heat
+        && !PendingEffectQuery.IsActionOnDebounce(Frame, MachinistActions.Hypercharge.Key, TransitionGraceMs)
         && (FreeHeat || heat.Heat >= MachinistJobFacts.HeatCost)
         && Ready(Frame, MachinistActions.Hypercharge);
 
     public bool WildfireUp =>
         HasAttack
         && (Tracker.IsWildfireActiveOn(Attack.Target.ObjectId, Frame.Header.SampledAtMs)
-            || FrameQuery.OwnedStatusRemaining(Frame, Attack.Target.ObjectId, MachinistJobFacts.WildfireStatus) > 0);
+            || FrameQuery.OwnedStatusRemaining(Frame, Attack.Target.ObjectId, MachinistJobFacts.WildfireStatus) > 0
+            || PendingEffectQuery.IsActionOnDebounce(Frame, MachinistActions.Wildfire.Key, TransitionGraceMs, Attack.Target.ObjectId));
 
     public bool AllowWildfire =>
         HasAttack
@@ -401,7 +444,7 @@ internal readonly ref struct MachinistContext
     {
         get
         {
-            if (!Burst || IsOverheated || Reassembled)
+            if (!Burst || IsOverheated || EffectiveReassembled)
                 return false;
 
             var reassemble = FrameQuery.Action(Frame, MachinistActions.Reassemble.Key);

@@ -12,8 +12,11 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
     internal const long CountdownLeadMs = 500;
     internal const long FightEndDumpMs = 10_000;
     internal const long DowntimeDumpMs = 5_000;
+    internal const long SerpentsIreGraceMs = 1_500;
     internal const int AoeThreshold = 3;
     private const long TimelineBurstHoldMaxWaitMs = 35_000;
+
+    internal static readonly uint[] ReawakenFollowUpIds = [Reawaken.CanonicalId];
 
     private readonly struct ForecastEvalState(ViperPolicy policy, ICallbackContext? context)
     {

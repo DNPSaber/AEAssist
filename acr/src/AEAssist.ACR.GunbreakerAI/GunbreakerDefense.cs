@@ -11,6 +11,7 @@ internal static class GunbreakerDefense
 {
     private const int AllyEmergencyHp = 50;
     private const long AllyProtectLockMs = 1_500;
+    private const long DefensiveDedupWindowMs = 1_500;
 
     private static readonly uint[] ShortStatuses = [HeartOfStoneStatus, HeartOfCorundumStatus, ClarityOfCorundumStatus];
     private static readonly uint[] MajorStatuses = [NebulaStatus, GreatNebulaStatus];
@@ -22,7 +23,10 @@ internal static class GunbreakerDefense
         if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
-        return hp <= 15 && !HasStatus(frame, SuperbolideStatus) && Ready(frame, Superbolide)
+        return hp <= 15
+            && !HasStatus(frame, SuperbolideStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Superbolide.Key, DefensiveDedupWindowMs)
+            && Ready(frame, Superbolide)
             ? SelfOgcd(Superbolide)
             : null;
     }
@@ -56,6 +60,7 @@ internal static class GunbreakerDefense
         }
 
         if (HasStatus(frame, SuperbolideStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Superbolide.Key, DefensiveDedupWindowMs)
             || HasStatus(frame, RampartStatus)
             || HasStatus(frame, NebulaStatus)
             || HasStatus(frame, GreatNebulaStatus)
@@ -97,6 +102,7 @@ internal static class GunbreakerDefense
             SecondaryStatus = CamouflageStatus,
             ReprisalAction = Reprisal,
             ReprisalStatus = ReprisalStatus,
+            InvulnAction = Superbolide,
             InvulnStatuses = InvulnStatuses
         };
         return TankMitigationPlanner.TrashMitigation(frame, in set, isSettled);

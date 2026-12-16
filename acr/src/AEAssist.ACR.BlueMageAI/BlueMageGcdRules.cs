@@ -270,7 +270,7 @@ internal static class BlueMageGcdRules
     // 2+ 目标顺劈 / 群体填充（220p + 50% 溅射 = 330p > 单体 220p）。
     private static ResolverResult AoeFillerRule(in BlueMageGcdContext ctx)
     {
-        if (ctx.Frame.AoeDisabled || !ctx.Cleave2)
+        if (ctx.Frame.AoeDisabled || !ctx.Cleave2 || (ctx.EvalMode == GcdEvalMode.Execute && ctx.SwiftcastPending))
             return ResolverResult.NoDecision;
 
         if (IsTargetInSelfAoe(ctx.Frame, in ctx.Target, RamsVoiceRadius) && ctx.CanCast(RamsVoice))
@@ -287,7 +287,8 @@ internal static class BlueMageGcdRules
 
     // 禁读条/移动中或无损瞬发前瞻窗内的瞬发填充（哥布林乱拳）。
     private static ResolverResult CannotHardcastFillerRule(in BlueMageGcdContext ctx) =>
-        ctx.CannotHardcastWithoutSwiftcast || ctx.EvalMode == GcdEvalMode.ForecastLosslessInstant
+        !(ctx.EvalMode == GcdEvalMode.Execute && ctx.SwiftcastPending)
+        && (ctx.CannotHardcastWithoutSwiftcast || ctx.EvalMode == GcdEvalMode.ForecastLosslessInstant)
             ? TryCastTargeted(in ctx, GoblinPunch, MeleeRange)
             : ResolverResult.NoDecision;
 
@@ -295,7 +296,9 @@ internal static class BlueMageGcdRules
     // 禁读条且无即刻咏唱或仅评估无损瞬发时已在上一条收口，不向下落到普通读条填充。
     private static ResolverResult SingleFillerRule(in BlueMageGcdContext ctx)
     {
-        if (ctx.CannotHardcastWithoutSwiftcast || ctx.EvalMode == GcdEvalMode.ForecastLosslessInstant)
+        if (ctx.CannotHardcastWithoutSwiftcast
+            || ctx.EvalMode == GcdEvalMode.ForecastLosslessInstant
+            || (ctx.EvalMode == GcdEvalMode.Execute && ctx.SwiftcastPending))
             return ResolverResult.NoDecision;
 
         if (HasStatus(ctx.Frame, MightyGuardStatus)

@@ -101,8 +101,100 @@ internal sealed class SagePolicy
         return SageOgcdRules.Evaluate(in ctx, out ruleId);
     }
 
+    private static readonly uint[] EukrasianFollowUpIds =
+    [
+        EukrasianDosis.CanonicalId,
+        24308u,
+        24314u,
+        EukrasianDyskrasia.CanonicalId,
+        EukrasianDiagnosis.CanonicalId,
+        EukrasianPrognosis.CanonicalId,
+        37034u,
+    ];
+
+    private static readonly ActionCatalogKey[] AddersgallSpenderKeys =
+    [
+        Druochole.Key,
+        Kerachole.Key,
+        Ixochole.Key,
+        Taurochole.Key,
+    ];
+
     internal static bool IsEukrasiaActive(ICombatFrame frame, SageGauge? gauge) =>
         gauge?.Eukrasia == true || HasStatus(frame, frame.Player.ObjectId, EukrasiaStatus);
+
+    internal static bool IsEukrasiaPending(ICombatFrame frame, SageGauge? gauge) =>
+        IsEukrasiaActive(frame, gauge)
+        || PendingEffectQuery.IsTransitionPending(frame, Eukrasia.Key, 1_200, EukrasianFollowUpIds);
+
+    internal static bool CanStartEukrasia(ICombatFrame frame, bool eukrasia) =>
+        !eukrasia
+        && !PendingEffectQuery.IsTransitionPending(frame, Eukrasia.Key, 1_200, EukrasianFollowUpIds)
+        && CanCast(frame, Eukrasia);
+
+    internal static byte EffectiveAddersgall(ICombatFrame frame, SageGauge? gauge)
+    {
+        var raw = gauge?.Addersgall ?? 0;
+        if (raw == 0)
+            return 0;
+
+        var inFlight = CountInFlightActions(frame, AddersgallSpenderKeys, 1_500);
+        return raw > inFlight ? (byte)(raw - inFlight) : (byte)0;
+    }
+
+    internal static int CountInFlightActions(
+        ICombatFrame frame,
+        ReadOnlySpan<ActionCatalogKey> actionKeys,
+        long windowMs)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty || actionKeys.IsEmpty || windowMs < 0)
+            return 0;
+
+        var sinceMs = frame.Header.SampledAtMs - windowMs;
+        var count = 0;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.State != ExecutionHistoryState.Submitted || entry.OccurredAtMs < sinceMs)
+                continue;
+            if (!ContainsKey(actionKeys, entry.ActionKey))
+                continue;
+
+            var attemptId = entry.AttemptId;
+            var sequence = entry.Sequence;
+            var resolved = false;
+            for (var j = 0; j < entries.Length; j++)
+            {
+                if (j == i)
+                    continue;
+                ref readonly var other = ref entries[j];
+                if (other.AttemptId == attemptId
+                    && other.State != ExecutionHistoryState.Submitted
+                    && (attemptId != default || other.Sequence > sequence))
+                {
+                    resolved = true;
+                    break;
+                }
+            }
+
+            if (!resolved)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static bool ContainsKey(ReadOnlySpan<ActionCatalogKey> keys, ActionCatalogKey target)
+    {
+        for (var i = 0; i < keys.Length; i++)
+        {
+            if (keys[i] == target)
+                return true;
+        }
+
+        return false;
+    }
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
         FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);
@@ -150,6 +242,9 @@ internal sealed class SagePolicy
     // 真机上由 GetAdjustedActionId 将基础技替换为均衡变招，离线模拟器则使用显式变招条目。
     internal static ResolverResult? CastEukrasianDosis(ICombatFrame frame, ActionTarget target, ulong? nativeTarget)
     {
+        if ((frame.Player.CurrentMp ?? 10_000u) < 400u)
+            return null;
+
         var baseState = FrameQuery.Action(frame, Dosis.Key);
         if (baseState is { ResolvedId: 24293u or 24308u or 24314u }
             && CanCast(frame, Dosis)
@@ -169,6 +264,9 @@ internal sealed class SagePolicy
 
     internal static ResolverResult? CastEukrasianDyskrasia(ICombatFrame frame)
     {
+        if ((frame.Player.CurrentMp ?? 10_000u) < 400u)
+            return null;
+
         if (FrameQuery.Action(frame, Dyskrasia.Key) is { ResolvedId: 37032u } && CanCast(frame, Dyskrasia))
             return IntentBuild.Gcd(Dyskrasia.Key, ActionTarget.Self);
         if (CanCast(frame, EukrasianDyskrasia))
@@ -178,6 +276,9 @@ internal sealed class SagePolicy
 
     internal static ResolverResult? CastEukrasianDiagnosis(ICombatFrame frame, ActionTarget target)
     {
+        if ((frame.Player.CurrentMp ?? 10_000u) < 900u)
+            return null;
+
         if (FrameQuery.Action(frame, Diagnosis.Key) is { ResolvedId: 24291u } && CanCast(frame, Diagnosis))
             return IntentBuild.Gcd(Diagnosis.Key, target);
         if (CanCast(frame, EukrasianDiagnosis))
@@ -187,6 +288,9 @@ internal sealed class SagePolicy
 
     internal static ResolverResult? CastEukrasianPrognosis(ICombatFrame frame)
     {
+        if ((frame.Player.CurrentMp ?? 10_000u) < 900u)
+            return null;
+
         if (FrameQuery.Action(frame, Prognosis.Key) is { ResolvedId: 24292u or 37034u } && CanCast(frame, Prognosis))
             return IntentBuild.Gcd(Prognosis.Key, ActionTarget.Self);
         if (CanCast(frame, EukrasianPrognosis))

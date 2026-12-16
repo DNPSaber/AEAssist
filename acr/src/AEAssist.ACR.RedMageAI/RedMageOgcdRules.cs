@@ -79,7 +79,9 @@ internal static class RedMageOgcdRules
     // 2. 魔元化：单窗口常规开启或双决断第三剑后与鼓励对齐，禁爆发/停手/道中残血保留。
     private static ResolverResult ManaficationRule(in RedMageContext ctx)
     {
-        if (ctx.SecondBladeEmboldenHold || !ctx.CanAttemptManafication)
+        if (ctx.SecondBladeEmboldenHold
+            || !ctx.CanAttemptManafication
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Manafication.Key, 1_500))
             return ResolverResult.NoDecision;
 
         return ctx.ReadySelf(Manafication)
@@ -185,6 +187,9 @@ internal static class RedMageOgcdRules
 
         var reserveThirdBladeDoubleWeave = IsReserveThirdBladeDoubleWeave(in ctx);
         var canShift = ctx.Sustained && !ctx.InCombo && ctx.Swordplay == 0 && !ctx.Dualcast && !ctx.Accel
+            && !ctx.DualcastPending
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Acceleration.Key, 1_500)
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
             && !RedMagePolicy.HasStatus(ctx.Frame, GrandImpactReadyStatus) && !ctx.Swift && !ctx.DowntimeImminent
             && !reserveThirdBladeDoubleWeave
             && !ctx.HoldDungeonBurst
@@ -216,6 +221,10 @@ internal static class RedMageOgcdRules
             || ctx.HoldDungeonBurst
             || ctx.Level < AccelerationLevel
             || ctx.Accel
+            || ctx.Swift
+            || ctx.DualcastPending
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Acceleration.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
             || RedMagePolicy.HasStatus(ctx.Frame, GrandImpactReadyStatus)
             || ctx.Dualcast
             || !ctx.ReadySelf(Acceleration))
@@ -320,6 +329,9 @@ internal static class RedMageOgcdRules
             || ctx.Level < SwiftcastLevel
             || ctx.Dualcast
             || ctx.Accel
+            || ctx.DualcastPending
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Acceleration.Key, 1_500)
             || RedMagePolicy.HasStatus(ctx.Frame, GrandImpactReadyStatus)
             || ctx.ManaStacks >= ManaStacksCap
             || ctx.Combo != 0

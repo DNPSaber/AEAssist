@@ -165,6 +165,8 @@ public sealed partial class SimulatedCombatWorld
         _comboExpiresAtMs = 0;
         _pendingAction = null;
         _pendingFrameEventCount = 0;
+        _copiedPendingAction = false;
+        _copiedFrameEventCount = 0;
         _npcCastCount = 0;
         _npcCastGeneration = 0;
         ClearQueue();

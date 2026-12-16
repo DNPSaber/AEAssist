@@ -13,6 +13,7 @@ internal static class NinjaGcdRules
     private const long PrePullMudraLeadMs = 3_500;
     private const long PrePullSuitonReleaseMs = 1_300;
     private const byte MeleeComboMasteryLevel = 94;
+    private const uint RabbitMediumId = 2272;
 
     private static readonly PriorityRule<NinjaGcdContext>[] TenChiJinRules =
     [
@@ -54,7 +55,8 @@ internal static class NinjaGcdRules
             guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && ctx.HasTenChiJin,
             TenChiJinRules),
         PriorityPhase<NinjaGcdContext>.Table(
-            guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.HasTenChiJin && (ctx.HasMudra || ctx.Kassatsu > 0),
+            guard: static (in NinjaGcdContext ctx) =>
+                ctx.IsCombatPhase && !ctx.HasTenChiJin && !ctx.IsTenChiJinPending && (ctx.HasMudraOrPending || ctx.Kassatsu > 0),
             ActiveMudraRules),
         PriorityPhase<NinjaGcdContext>.Table(
             guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.IsNinjutsuLocked,
@@ -82,7 +84,7 @@ internal static class NinjaGcdRules
 
         return matchedRuleId switch
         {
-            "nin.gcd.prepull-suiton" when !ctx.HasMudra => MudraGoal.Suiton,
+            "nin.gcd.prepull-suiton" when !ctx.HasMudraOrPending => MudraGoal.Suiton,
             "nin.gcd.kassatsu-mudra" => ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits),
             "nin.gcd.mudra-start" when TryResolveMudraStartGoal(in ctx, out var goal) => goal,
             _ => MudraGoal.None,
@@ -103,7 +105,7 @@ internal static class NinjaGcdRules
                 return ResolverResult.NoDecision;
             }
 
-            if (ctx.HasMudra)
+            if (ctx.HasMudraOrPending)
             {
                 return ContinuePrePullSuiton(
                     ctx.Frame,
@@ -122,9 +124,10 @@ internal static class NinjaGcdRules
                 && ctx.Level >= JinLevel
                 && !ctx.HasShadowWalker
                 && !ctx.HasTenChiJin
+                && !ctx.IsTenChiJinPending
                 && NinjaPolicy.Ready(ctx.Frame, Ten))
             {
-                return IntentBuild.Gcd(Ten.Key, ActionTarget.Self, prePull: true);
+                return LocalGcd(Ten, ActionTarget.Self, prePull: true);
             }
 
             return ResolverResult.NoDecision;
@@ -132,7 +135,7 @@ internal static class NinjaGcdRules
 
         if (ctx.Tracker.MudraGoal == MudraGoal.Suiton
             && ctx.Tracker.LastPrePullCountdownMs is <= NinjaTracker.CountdownCancelThresholdMs
-            && ctx.HasMudra
+            && ctx.HasMudraOrPending
             && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.CountdownPull, true)
             && ctx.Target is ({ IsBoss: true } or { IsDummy: true }))
         {
@@ -168,7 +171,7 @@ internal static class NinjaGcdRules
     // 2. 已进入结印状态：必须完成当前忍术手势并施放忍术。
     private static ResolverResult GcdContinueMudra(in NinjaGcdContext ctx)
     {
-        if (ctx.HasTenChiJin || !ctx.HasMudra)
+        if (ctx.HasTenChiJin || ctx.IsTenChiJinPending || !ctx.HasMudraOrPending)
             return ResolverResult.NoDecision;
 
         return ContinueMudra(
@@ -246,7 +249,7 @@ internal static class NinjaGcdRules
     private static bool TryResolveMudraStartGoal(in NinjaGcdContext ctx, out MudraGoal goal)
     {
         goal = MudraGoal.None;
-        if (ctx.IsNinjutsuLocked || ctx.Level < NinjutsuLevel || !NinjaPolicy.Ready(ctx.Frame, Ten, ctx.Forecast))
+        if (ctx.IsNinjutsuLocked || ctx.IsKassatsuPending || ctx.Level < NinjutsuLevel || !NinjaPolicy.Ready(ctx.Frame, Ten, ctx.Forecast))
             return false;
 
         var mudraState = FrameQuery.Action(ctx.Frame, Ten.Key);
@@ -355,7 +358,7 @@ internal static class NinjaGcdRules
             return ResolverResult.NoDecision;
         }
 
-        return IntentBuild.Gcd(firstMudra.Key, ActionTarget.Self);
+        return LocalGcd(firstMudra, ActionTarget.Self);
     }
 
     private static ResolverResult ContinueMudra(
@@ -389,8 +392,8 @@ internal static class NinjaGcdRules
         long? countdown = null,
         bool forecast = false)
     {
-        // 真机 496 从低位开始每两位一印。只续合法前缀；变招与状态不同步时等待下一帧。
-        var seals = NinjaPolicy.MudraStacks(frame);
+        // 真机 496 从低位开始每两位一印；结合本地派发（900ms 回滚窗）推进手势，并在变兔子时立即清兔避免 6 秒卡死。
+        var seals = NinjaPolicy.PredictMudraSeals(frame, out var realSeals, out _, out var hasPendingNinjutsu);
         var resolved = FrameQuery.Action(frame, Ninjutsu.Key)?.ResolvedId;
         var current = seals switch
         {
@@ -403,7 +406,14 @@ internal static class NinjaGcdRules
             57 or 54 => SuitonId,
             _ => 0u
         };
-        if (current == 0 || (resolved != Ninjutsu.CanonicalId && resolved != current))
+        if (NinjaPolicy.HasStatus(frame, MudraStatus) && (current == 0 || resolved == RabbitMediumId))
+        {
+            return hasPendingNinjutsu
+                ? ResolverResult.NoDecision
+                : TryClearRabbitNinjutsu(frame, target, distance, hostile, resolved, countdown, forecast);
+        }
+
+        if (current == 0)
             return ResolverResult.NoDecision;
 
         ActionCatalogEntry? next = (seals, goal) switch
@@ -416,7 +426,19 @@ internal static class NinjaGcdRules
             _ => null
         };
         if (next is { } seal)
-            return NinjaPolicy.Ready(frame, seal, forecast) ? IntentBuild.Gcd(seal.Key, ActionTarget.Self, prePull: countdown > 0) : ResolverResult.NoDecision;
+        {
+            return NinjaPolicy.Ready(frame, seal, forecast)
+                ? LocalGcd(seal, ActionTarget.Self, prePull: countdown > 0)
+                : ResolverResult.NoDecision;
+        }
+
+        if (hasPendingNinjutsu
+            || !NinjaPolicy.HasStatus(frame, MudraStatus)
+            || realSeals != seals
+            || (resolved != Ninjutsu.CanonicalId && resolved != current))
+        {
+            return ResolverResult.NoDecision;
+        }
 
         if (countdown is { } remaining && (remaining > PrePullSuitonReleaseMs || current != SuitonId))
             return ResolverResult.NoDecision;
@@ -426,6 +448,43 @@ internal static class NinjaGcdRules
         return NinjaPolicy.ReadyOnTarget(frame, Ninjutsu, target, distance <= range, forecast)
             ? IntentBuild.Gcd(Ninjutsu.Key, hostile, prePull: countdown > 0)
             : ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult TryClearRabbitNinjutsu(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        float? distance,
+        ActionTarget hostile,
+        uint? resolved,
+        long? countdown,
+        bool forecast)
+    {
+        var state = FrameQuery.Action(frame, Ninjutsu.Key);
+        if (resolved == RabbitMediumId)
+        {
+            var rabbitReady = ActionReadyQuery.TryReadyResolved(state, Ninjutsu, frame.AoeDisabled, out _)
+                || (forecast && ActionReadyQuery.TryReadyByResolved(state, Ninjutsu,
+                    Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0), frame.AoeDisabled, out _));
+            return rabbitReady
+                ? IntentBuild.Gcd(Ninjutsu.Key, ActionTarget.Self, prePull: countdown > 0)
+                : ResolverResult.NoDecision;
+        }
+
+        if (!NinjaPolicy.Ready(frame, Ninjutsu, forecast))
+            return ResolverResult.NoDecision;
+
+        if (target is not null && NinjaPolicy.CanReach(frame, Ninjutsu, target, distance <= NinjutsuLongReach))
+            return IntentBuild.Gcd(Ninjutsu.Key, hostile, prePull: countdown > 0);
+
+        return resolved == Ninjutsu.CanonicalId
+            ? IntentBuild.Gcd(Ninjutsu.Key, ActionTarget.Self, prePull: countdown > 0)
+            : ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult LocalGcd(in ActionCatalogEntry action, ActionTarget target, bool prePull = false)
+    {
+        var gcd = IntentBuild.Gcd(action.Key, target, prePull);
+        return ResolverResult.Execute(gcd.Intent with { ConfirmPolicy = ConfirmPolicy.LocalDispatch });
     }
 
     internal static MudraGoal ChooseKassatsuGoal(ICombatFrame frame, byte level, int targetAoeHits)
@@ -489,9 +548,12 @@ internal static class NinjaGcdRules
         bool dotonStationaryOk,
         bool forecast)
     {
-        // 真机各忍术可同时显示可用，不能靠 Ready 顺序推断进度。按已结印锁定后续路线。
+        // 真机各忍术可同时显示可用，不能靠 Ready 顺序推断进度。按已结印与本地派发预测锁定后续路线。
         var area = selfHits >= 3 && !frame.AoeDisabled && !NinjaPolicy.HasStatus(frame, DotonStatus) && dotonStationaryOk;
-        var seals = FrameQuery.Status(frame, frame.Player.ObjectId, TenChiJinStatus)?.Stacks ?? 0;
+        var seals = NinjaPolicy.PredictTenChiJinSeals(frame, out var isFinishedLocally);
+        if (isFinishedLocally)
+            return ResolverResult.NoDecision;
+
         ActionCatalogEntry? step = seals switch
         {
             0 => area ? TcjFumaJin : TcjFuma,
@@ -504,9 +566,9 @@ internal static class NinjaGcdRules
         if (step is not { } action || !NinjaPolicy.Ready(frame, action, forecast))
             return ResolverResult.NoDecision;
         if (action == TcjDoton)
-            return IntentBuild.Gcd(action.Key, ActionTarget.Self);
+            return LocalGcd(action, ActionTarget.Self);
         return NinjaPolicy.CanReach(frame, action, target, distance <= (action == TcjFuma || action == TcjFumaJin ? NinjutsuLongReach : RangedReach))
-            ? IntentBuild.Gcd(action.Key, hostile)
+            ? LocalGcd(action, hostile)
             : ResolverResult.NoDecision;
     }
 

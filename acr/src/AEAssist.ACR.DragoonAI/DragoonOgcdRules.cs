@@ -138,6 +138,7 @@ internal static class DragoonOgcdRules
                     || NearChargeCap(lifeSurgeState, 3 * GcdDuration(ctx.Frame))));
         if (ctx.Level >= LifeSurgeLevel && ctx.LifeSurgeLeft == 0 && !ctx.OpenerWaitingPowerSurge
             && !ctx.StardiverSingleWeaveBusy
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, LifeSurge.Key, 1_500)
             && lifeSurgeAllowedInTrash
             && (ctx.Aoe ? CanReach(ctx.Frame, DoomSpike, in ctx.Target, ctx.Distance, DoomSpikeLineLength)
                         : CanReach(ctx.Frame, TrueThrust, in ctx.Target, ctx.Distance, MeleeRange))

@@ -1200,6 +1200,58 @@ public sealed class ViperCombatRunTests
         Assert.Equal("potion", allowed.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void SerpentsIrePendingGuardBlocksViceComboUntilReadyToReawakenOrReawakenLands()
+    {
+        var frozen = FreezeViperRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var emptyCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:viper-gcd"];
+
+        // 蛇灵气刚提交但祖灵降临预备（3671）尚未落地、飞蛇之魂为 2/3 时，禁止先打强碎灵蛇导致飞蛇之魂溢出。
+        var irePendingFrame = BuildViperFrame(
+            frozen.ActionCatalog,
+            new ViperGauge(2, 20, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+            statuses: new[]
+            {
+                new StatusSnapshot(1, HuntersInstinctStatus, 1, 25_000, 1),
+                new StatusSnapshot(1, SwiftscaledStatus, 1, 25_000, 1)
+            },
+            actionOverride: state => state.CanonicalId == VicewinderId
+                ? state with { CurrentCharges = 2, MaximumCharges = 2, IsUnlocked = true, IsUsable = true, IsOffCooldown = true }
+                : state.CanonicalId == ReawakenId
+                    ? state with { IsUsable = false }
+                    : DisableViperProcs(state)) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("serpents-ire"), SerpentsIreId,
+                    1, null, null, 4_700, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(irePendingFrame, lifecycleCtx);
+        var pendingDecision = gcd(irePendingFrame, emptyCtx);
+        Assert.Equal(ResolverOutcome.Execute, pendingDecision.Outcome);
+        Assert.NotEqual("vicewinder", pendingDecision.Intent.ActionKey.Value);
+        Assert.NotEqual("vicepit", pendingDecision.Intent.ActionKey.Value);
+
+        // 一旦 Reawaken 跟进完成或 ReadyToReawaken 落地，解除护栏。
+        var ireFollowedUpFrame = irePendingFrame with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("serpents-ire"), SerpentsIreId,
+                    1, null, null, 4_700, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect),
+                new ExecutionHistoryEntry(2, new AttemptId(1, 2), null, new("reawaken"), ReawakenId,
+                    1, null, null, 4_900, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect)
+            })
+        };
+        frozen.Update?.Invoke(ireFollowedUpFrame, lifecycleCtx);
+        var clearedDecision = gcd(ireFollowedUpFrame, emptyCtx);
+        Assert.Equal(ResolverOutcome.Execute, clearedDecision.Outcome);
+        Assert.Equal("vicewinder", clearedDecision.Intent.ActionKey.Value);
+    }
+
     private static uint ResolveCommandActionId(LoadedRotation loaded, CombatFrame frame, string commandName)
     {
         var result = loaded.Rotation.InvokeNamedCommand(frame, commandName, 1);

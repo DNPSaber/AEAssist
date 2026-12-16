@@ -200,6 +200,9 @@ public sealed partial class SimulatedCombatWorld
             case WorldEventKind.StatusLand:
                 HandleStatusLand(value);
                 break;
+            case WorldEventKind.ActionEffectLand:
+                HandleActionEffectLand(value);
+                break;
             case WorldEventKind.RemoveOwnedStatus:
                 RemoveOwnedStatus((uint)value.SourceOrdinal);
                 break;
@@ -238,6 +241,8 @@ public sealed partial class SimulatedCombatWorld
         _scheduledGaugeAtMs = -1;
         Array.Clear(_landings, 0, _landingCount);
         _landingCount = 0;
+        Array.Clear(_effectLandings, 0, _effectLandingCount);
+        _effectLandingCount = 0;
     }
 
     // ── 状态落地 ────────────────────────────────────────────────────
@@ -261,7 +266,90 @@ public sealed partial class SimulatedCombatWorld
         }
         var slot = _landingCount++;
         _landings[slot] = new StatusLanding(host, status, CaptureSnapshotFor(in status, host), allowDeadHost, Pending: true);
-        Enqueue(WorldEventKind.StatusLand, _clock.ElapsedMs + StatusLandDelayMs, slot);
+        var delayMs = Math.Max(StatusLandDelayMs, EffectLandDelayMs);
+        Enqueue(WorldEventKind.StatusLand, _clock.ElapsedMs + delayMs, slot);
+    }
+
+    private readonly record struct ActionEffectLanding(
+        ulong ActorId,
+        JobId Job,
+        uint ActionId,
+        SimulatedActionSpec Spec,
+        ulong StatusTarget,
+        uint MpCost,
+        JobGaugePayload CastGauge,
+        float Potency,
+        int Hits,
+        float DamageMultiplier,
+        bool GuaranteedHit,
+        bool GuaranteedCrit,
+        ulong GaugeEffectMask,
+        bool Pending);
+
+    private void ScheduleActionEffectLanding(
+        uint actionId,
+        in SimulatedActionSpec spec,
+        ulong statusTarget,
+        uint mpCost,
+        in JobGaugePayload castGauge,
+        float potency,
+        int hits,
+        float damageMultiplier,
+        bool guaranteedHit,
+        bool guaranteedCrit,
+        ulong gaugeEffectMask)
+    {
+        if (_effectLandingCount >= _effectLandings.Length)
+        {
+            if (_effectLandings.Length >= EventCapacity)
+                throw new InvalidOperationException("待落地战果表满了（与事件队列同量级，见 EventCapacity）");
+            Array.Resize(ref _effectLandings, Math.Min(_effectLandings.Length * 2, EventCapacity));
+        }
+        var slot = _effectLandingCount++;
+        _effectLandings[slot] = new ActionEffectLanding(
+            _player.ObjectId,
+            _player.Job,
+            actionId,
+            spec,
+            statusTarget,
+            mpCost,
+            castGauge,
+            potency,
+            hits,
+            damageMultiplier,
+            guaranteedHit,
+            guaranteedCrit,
+            gaugeEffectMask,
+            Pending: true);
+        Enqueue(WorldEventKind.ActionEffectLand, _clock.ElapsedMs + EffectLandDelayMs, slot);
+    }
+
+    private void HandleActionEffectLand(in WorldEvent value)
+    {
+        var slot = value.SourceOrdinal;
+        if (slot < 0 || slot >= _effectLandingCount)
+            return;
+        ref var landing = ref _effectLandings[slot];
+        if (!landing.Pending)
+            return;
+        var copy = landing;
+        landing = default;
+        if (copy.ActorId != _player.ObjectId || copy.Job != _player.Job || _player.IsDead)
+            return;
+        var spec = copy.Spec;
+        var castGauge = copy.CastGauge;
+        ApplySettledActionEffects(
+            copy.ActionId,
+            in spec,
+            copy.StatusTarget,
+            copy.MpCost,
+            in castGauge,
+            copy.Potency,
+            copy.Hits,
+            copy.DamageMultiplier,
+            copy.GuaranteedHit,
+            copy.GuaranteedCrit,
+            copy.GaugeEffectMask);
     }
 
     private void HandleStatusLand(in WorldEvent value)

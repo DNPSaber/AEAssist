@@ -40,7 +40,7 @@ public sealed class ManualActionTests
     [Fact]
     public void WaitingGcdDoesNotBlockAnOgcdAndRepeatedPressesMerge()
     {
-        var scheduler = new CombatScheduler();
+        var scheduler = new CombatScheduler(diagnosticsEnabled: true, actions: null, serverActionEffectAvailable: false);
         var harness = new HeadlessCombatHarness();
         var host = new ManualHost();
         using var rotation = new PlanRotation([]);
@@ -64,7 +64,7 @@ public sealed class ManualActionTests
     [InlineData(true)]
     public void OgcdPressKeepsItsPlaceWhenTheWindowIsTooLateOrTheActionIsUnavailable(bool unavailable)
     {
-        var scheduler = new CombatScheduler();
+        var scheduler = new CombatScheduler(diagnosticsEnabled: true, actions: null, serverActionEffectAvailable: false);
         var harness = new HeadlessCombatHarness();
         var host = new ManualHost();
         using var idle = new PlanRotation([]);

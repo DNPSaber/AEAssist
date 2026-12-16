@@ -16,7 +16,23 @@ internal sealed class NinjaPolicy
     internal const long ProcMarginMs = 250;
     internal const long BurstHoldWindowMs = 8_500;
     internal const long BurstHoldArriveThresholdMs = 1_500;
+    internal const long MudraRollbackWindowMs = 900;
+    internal const long TransitionGraceMs = 1_200;
     private const long StationaryDotonThresholdMs = 1_500;
+
+    private static readonly uint[] TenChiJinTerminalIds =
+    [
+        TcjHuton.CanonicalId,
+        TcjDoton.CanonicalId,
+        TcjSuiton.CanonicalId,
+    ];
+
+    private static readonly uint[] KassatsuFollowUpIds =
+    [
+        HyoshoRanryuId,
+        GokaMekkyakuId,
+        Ninjutsu.CanonicalId,
+    ];
 
     private readonly ref struct GcdForecastState(
         NinjaPolicy policy,
@@ -162,8 +178,8 @@ internal sealed class NinjaPolicy
             return ResolverResult.NoDecision;
         }
 
-        // 结印或天地人期间严禁插入任何能力技，否则会立刻打断忍术或结印失败（变兔子）。
-        if (HasStatus(frame, MudraStatus) || HasStatus(frame, TenChiJinStatus))
+        // 结印或天地人（含本地派发/落地过渡期）期间严禁插入任何能力技，否则会立刻打断忍术或结印失败（变兔子）。
+        if (IsMudraOrTcjLocked(frame))
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
@@ -379,6 +395,325 @@ internal sealed class NinjaPolicy
         FrameQuery.Status(frame, frame.Player.ObjectId, MudraStatus) is { RemainingMs: null or > 0 } mudra
             ? mudra.Stacks ?? 0
             : (byte)0;
+
+    internal static bool HasPendingMudra(ICombatFrame frame)
+    {
+        PredictMudraSeals(frame, out _, out var hasPendingDispatch, out _);
+        return hasPendingDispatch;
+    }
+
+    internal static bool IsMudraActiveOrPending(ICombatFrame frame) =>
+        HasStatus(frame, MudraStatus) || HasPendingMudra(frame);
+
+    internal static bool IsTenChiJinPending(ICombatFrame frame) =>
+        !HasStatus(frame, TenChiJinStatus)
+        && PendingEffectQuery.IsTransitionPending(frame, TenChiJin.Key, TransitionGraceMs, TenChiJinTerminalIds);
+
+    internal static bool IsTenChiJinActiveOrPending(ICombatFrame frame) =>
+        HasStatus(frame, TenChiJinStatus) || IsTenChiJinPending(frame);
+
+    internal static bool IsMudraOrTcjLocked(ICombatFrame frame) =>
+        IsMudraActiveOrPending(frame) || IsTenChiJinActiveOrPending(frame);
+
+    internal static bool IsKassatsuPending(ICombatFrame frame) =>
+        !HasStatus(frame, KassatsuStatus)
+        && PendingEffectQuery.IsTransitionPending(frame, Kassatsu.Key, TransitionGraceMs, KassatsuFollowUpIds);
+
+    internal static int PendingSubmittedNinkiCost(ICombatFrame frame)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return 0;
+
+        var sinceMs = frame.Header.SampledAtMs - TransitionGraceMs;
+        Span<AttemptId> seenAttempts = stackalloc AttemptId[16];
+        var seenCount = 0;
+        var pendingCost = 0;
+
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs)
+                continue;
+            if (entry.AttemptId != default && ContainsAttempt(seenAttempts[..seenCount], entry.AttemptId))
+                continue;
+            if (entry.AttemptId != default && seenCount < seenAttempts.Length)
+                seenAttempts[seenCount++] = entry.AttemptId;
+
+            if (entry.State == ExecutionHistoryState.Submitted && IsNinkiSpenderKey(entry.ActionKey))
+                pendingCost += NinkiCost;
+        }
+
+        return pendingCost;
+    }
+
+    /// <summary>
+    /// 结合本地派发（900ms 回滚窗）与真实结印状态推演当前已结手印编码，避免低帧/延迟下重复按印变兔子；零堆分配。
+    /// </summary>
+    internal static byte PredictMudraSeals(
+        ICombatFrame frame,
+        out byte realSeals,
+        out bool hasPendingDispatch,
+        out bool hasPendingNinjutsu)
+    {
+        var hasMudraStatus = HasStatus(frame, MudraStatus);
+        realSeals = MudraStacks(frame);
+        hasPendingDispatch = false;
+        hasPendingNinjutsu = false;
+
+        Span<byte> realCodes = stackalloc byte[3];
+        var realCount = 0;
+        if (hasMudraStatus && !TryDecodeMudraCodes(realSeals, realCodes, out realCount))
+            return realSeals;
+
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return realSeals;
+
+        var sinceMs = frame.Header.SampledAtMs - MudraRollbackWindowMs;
+        Span<AttemptId> seenAttempts = stackalloc AttemptId[16];
+        Span<byte> histCodes = stackalloc byte[3];
+        var seenCount = 0;
+        var histCount = 0;
+
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.AttemptId != default && ContainsAttempt(seenAttempts[..seenCount], entry.AttemptId))
+                continue;
+            if (entry.AttemptId != default && seenCount < seenAttempts.Length)
+                seenAttempts[seenCount++] = entry.AttemptId;
+
+            if (entry.State is not (ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed))
+                continue;
+
+            if (IsNinjutsuEntry(in entry))
+            {
+                if (hasMudraStatus && entry.OccurredAtMs >= sinceMs)
+                    hasPendingNinjutsu = true;
+                break;
+            }
+
+            if (entry.ActionKey == TenChiJin.Key || TryGetTcjStepKind(in entry) != 0)
+                break;
+
+            if (entry.OccurredAtMs < sinceMs)
+                continue;
+
+            var code = TryGetMudraCode(in entry);
+            if (code != 0 && histCount < histCodes.Length)
+                histCodes[histCount++] = code;
+        }
+
+        if (histCount == 0)
+            return realSeals;
+
+        hasPendingDispatch = true;
+        ReverseSpan(histCodes[..histCount]);
+
+        var maxOverlap = Math.Min(realCount, histCount);
+        var overlap = 0;
+        for (var k = maxOverlap; k >= 1; k--)
+        {
+            var matched = true;
+            for (var j = 0; j < k; j++)
+            {
+                if (realCodes[realCount - k + j] != histCodes[j])
+                {
+                    matched = false;
+                    break;
+                }
+            }
+
+            if (matched)
+            {
+                overlap = k;
+                break;
+            }
+        }
+
+        Span<byte> merged = stackalloc byte[3];
+        var mergedCount = 0;
+        for (var i = 0; i < realCount && mergedCount < 3; i++)
+            merged[mergedCount++] = realCodes[i];
+        for (var i = overlap; i < histCount && mergedCount < 3; i++)
+            merged[mergedCount++] = histCodes[i];
+
+        if (mergedCount == 0)
+            return 0;
+        if (mergedCount == 1)
+            return merged[0];
+        if (mergedCount == 2)
+            return merged[0] == merged[1] ? (byte)255 : (byte)(merged[0] | (merged[1] << 2));
+        if (merged[0] == merged[1] || merged[0] == merged[2] || merged[1] == merged[2])
+            return 255;
+        return (byte)(merged[0] | (merged[1] << 2) | (merged[2] << 4));
+    }
+
+    /// <summary>
+    /// 结合本地派发（900ms 回滚窗）与真实天地人状态推演当前天地人手势进度；零堆分配。
+    /// </summary>
+    internal static byte PredictTenChiJinSeals(ICombatFrame frame, out bool isFinishedLocally)
+    {
+        isFinishedLocally = false;
+        var realSeals = FrameQuery.Status(frame, frame.Player.ObjectId, TenChiJinStatus)?.Stacks ?? 0;
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return realSeals;
+
+        var sinceMs = frame.Header.SampledAtMs - MudraRollbackWindowMs;
+        Span<AttemptId> seenAttempts = stackalloc AttemptId[16];
+        var seenCount = 0;
+        byte histStep1 = 0;
+        byte histStep2 = 0;
+
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.AttemptId != default && ContainsAttempt(seenAttempts[..seenCount], entry.AttemptId))
+                continue;
+            if (entry.AttemptId != default && seenCount < seenAttempts.Length)
+                seenAttempts[seenCount++] = entry.AttemptId;
+
+            if (entry.State is not (ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed))
+                continue;
+
+            if (entry.ActionKey == TenChiJin.Key || IsNinjutsuEntry(in entry) || TryGetMudraCode(in entry) != 0)
+                break;
+
+            if (entry.OccurredAtMs < sinceMs)
+                continue;
+
+            var tcjKind = TryGetTcjStepKind(in entry);
+            if (tcjKind == 3)
+            {
+                isFinishedLocally = true;
+                return realSeals;
+            }
+            if (tcjKind == 2 && histStep2 == 0)
+                histStep2 = TryGetTcjStepCode(in entry);
+            else if (tcjKind == 1 && histStep1 == 0)
+                histStep1 = TryGetTcjStepCode(in entry);
+        }
+
+        if (realSeals == 0)
+        {
+            if (histStep1 != 0 && histStep2 != 0)
+                return (byte)(histStep1 | (histStep2 << 2));
+            return histStep1 != 0 ? histStep1 : (byte)0;
+        }
+
+        if (realSeals is >= 1 and <= 3 && histStep2 != 0)
+            return (byte)(realSeals | (histStep2 << 2));
+
+        return realSeals;
+    }
+
+    private static bool ContainsAttempt(ReadOnlySpan<AttemptId> seen, AttemptId id)
+    {
+        for (var i = 0; i < seen.Length; i++)
+        {
+            if (seen[i] == id)
+                return true;
+        }
+        return false;
+    }
+
+    private static void ReverseSpan(Span<byte> span)
+    {
+        for (int i = 0, j = span.Length - 1; i < j; i++, j--)
+            (span[i], span[j]) = (span[j], span[i]);
+    }
+
+    private static bool TryDecodeMudraCodes(byte seals, Span<byte> codes, out int count)
+    {
+        count = 0;
+        if (seals is >= 1 and <= 3)
+        {
+            codes[0] = seals;
+            count = 1;
+            return true;
+        }
+
+        if (seals is >= 5 and <= 15)
+        {
+            var c1 = (byte)(seals & 3);
+            var c2 = (byte)((seals >> 2) & 3);
+            if (c1 == 0 || c2 == 0 || c1 == c2)
+                return false;
+            codes[0] = c1;
+            codes[1] = c2;
+            count = 2;
+            return true;
+        }
+
+        if (seals is >= 21 and <= 63)
+        {
+            var c1 = (byte)(seals & 3);
+            var c2 = (byte)((seals >> 2) & 3);
+            var c3 = (byte)((seals >> 4) & 3);
+            if (c1 == 0 || c2 == 0 || c3 == 0 || c1 == c2 || c1 == c3 || c2 == c3)
+                return false;
+            codes[0] = c1;
+            codes[1] = c2;
+            codes[2] = c3;
+            count = 3;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsNinkiSpenderKey(ActionCatalogKey key) =>
+        key == Bunshin.Key
+        || key == Bhavacakra.Key
+        || key == HellfrogMedium.Key
+        || key == ZeshoMeppo.Key
+        || key == DeathfrogMedium.Key;
+
+    private static bool IsNinjutsuEntry(in ExecutionHistoryEntry entry) =>
+        entry.ActionKey == Ninjutsu.Key
+        || entry.ActualId is 2260 or FumaShurikenId or KatonId or RaitonId
+            or HyotonId or HutonId or DotonId or SuitonId or GokaMekkyakuId or HyoshoRanryuId;
+
+    private static byte TryGetMudraCode(in ExecutionHistoryEntry entry)
+    {
+        if (entry.ActionKey == Ten.Key || entry.ActualId is 2259 or 18805)
+            return 1;
+        if (entry.ActionKey == Chi.Key || entry.ActualId is 2261 or 18806)
+            return 2;
+        if (entry.ActionKey == Jin.Key || entry.ActualId is 2263 or 18807)
+            return 3;
+        return 0;
+    }
+
+    private static byte TryGetTcjStepKind(in ExecutionHistoryEntry entry)
+    {
+        if (entry.ActionKey == TcjFuma.Key || entry.ActionKey == TcjFumaChi.Key || entry.ActionKey == TcjFumaJin.Key
+            || entry.ActualId is 18873 or 18874 or 18875)
+            return 1;
+        if (entry.ActionKey == TcjKaton.Key || entry.ActionKey == TcjRaiton.Key || entry.ActionKey == TcjHyoton.Key
+            || entry.ActualId is 18876 or 18877 or 18878)
+            return 2;
+        if (entry.ActionKey == TcjHuton.Key || entry.ActionKey == TcjDoton.Key || entry.ActionKey == TcjSuiton.Key
+            || entry.ActualId is 18879 or 18880 or 18881)
+            return 3;
+        return 0;
+    }
+
+    private static byte TryGetTcjStepCode(in ExecutionHistoryEntry entry)
+    {
+        if (entry.ActionKey == TcjFuma.Key || entry.ActualId == 18873
+            || entry.ActionKey == TcjKaton.Key || entry.ActualId == 18876)
+            return 1;
+        if (entry.ActionKey == TcjFumaChi.Key || entry.ActualId == 18874
+            || entry.ActionKey == TcjRaiton.Key || entry.ActualId == 18877)
+            return 2;
+        if (entry.ActionKey == TcjFumaJin.Key || entry.ActualId == 18875
+            || entry.ActionKey == TcjHyoton.Key || entry.ActualId == 18878)
+            return 3;
+        return 0;
+    }
 
     internal static long CooldownRemaining(ICombatFrame frame, in ActionCatalogEntry action) =>
         FrameQuery.Action(frame, action.Key)?.CooldownRemainingMs ?? long.MaxValue;

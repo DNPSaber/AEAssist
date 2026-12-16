@@ -733,6 +733,114 @@ public sealed class BlueMageCombatRunTests
         Assert.Equal("potion", openResult.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void SurpanakhaPhantomFlurryAndSwiftcastPendingGuardsPreventInterruptions()
+    {
+        var builtDir = BuiltPackageDirectory();
+        var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(builtDir, PackageAssembly));
+        var packageType = asm.GetTypes().Single(static t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
+        var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        var info = Assert.Single(package.GetRotations());
+        var frozen = package.CreateRotation(info.RotationId).Freeze();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
+        var emptyCtx = new ResolverContext(1, default);
+
+        var sim = CreateBlueMageWorld(80);
+        sim.SetEncounter(sim.Encounter with { InCombat = true, CombatElapsedMs = 5_000 });
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var openWindow = new ExecutionWindow(
+            GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 0, GcdQueueOpenMs: 500,
+            AnimationLockRemainingMs: 0, EstimatedLatencyMs: 0, SafetyMarginMs: 0,
+            WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+            ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+            RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true,
+            CanSubmitOgcd: true, SecondHalfOpen: false, ClosedForCycle: false);
+
+        // 1. Surpanakha recently submitted before SurpanakhaFuryStatus lands (on 1s recast) -> holds oGCD & GCD against Swiftcast/filler.
+        ResolverResult ogcdUnderSurpanakha = ResolverResult.NoDecision;
+        ResolverResult gcdUnderSurpanakha = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var states = frame.ActionStates.ToArray();
+            for (var i = 0; i < states.Length; i++)
+            {
+                if (states[i].ActionKey.Value == "surpanakha")
+                    states[i] = states[i] with { IsUsable = false, IsOffCooldown = false, CurrentCharges = 3, MaximumCharges = 4, CooldownRemainingMs = 500 };
+            }
+            var surpFrame = frame with
+            {
+                ExecutionWindow = openWindow,
+                ActionStates = states,
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(1, new(1, 1), null, new("surpanakha"), SurpanakhaId,
+                        sim.Player.ObjectId, sim.Player.ObjectId, null, frame.Header.SampledAtMs - 200,
+                        ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            ogcdUnderSurpanakha = ogcdHandler(surpFrame, emptyCtx);
+            gcdUnderSurpanakha = gcdHandler(surpFrame, emptyCtx);
+        }));
+        Assert.Equal(ResolverOutcome.StopLane, ogcdUnderSurpanakha.Outcome);
+        Assert.Equal(ResolverOutcome.NoDecision, gcdUnderSurpanakha.Outcome);
+
+        // 2. Phantom Flurry starting -> ChannelGuard stops both GCD and oGCD lanes.
+        ResolverResult gcdUnderPhantom = ResolverResult.NoDecision;
+        ResolverResult ogcdUnderPhantom = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var phantomFrame = frame with
+            {
+                ExecutionWindow = openWindow,
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(2, new(1, 2), null, new("phantom-flurry"), 23288u,
+                        sim.Player.ObjectId, sim.Player.ObjectId, null, frame.Header.SampledAtMs - 200,
+                        ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            gcdUnderPhantom = gcdHandler(phantomFrame, emptyCtx);
+            ogcdUnderPhantom = ogcdHandler(phantomFrame, emptyCtx);
+        }));
+        Assert.Equal(ResolverOutcome.StopLane, gcdUnderPhantom.Outcome);
+        Assert.Equal(ResolverOutcome.StopLane, ogcdUnderPhantom.Outcome);
+
+        // 3. Swiftcast recently submitted before SwiftcastStatus lands -> holds Goblin Punch (moving) and Sonic Boom (stationary).
+        ResolverResult movingGcdUnderSwift = ResolverResult.NoDecision;
+        ResolverResult stationaryGcdUnderSwift = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var swiftHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(3, new(1, 3), null, new("swiftcast"), 7561u,
+                    sim.Player.ObjectId, sim.Player.ObjectId, null, frame.Header.SampledAtMs - 200,
+                    ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            });
+            var states = frame.ActionStates.ToArray();
+            for (var i = 0; i < states.Length; i++)
+            {
+                var k = states[i].ActionKey.Value;
+                if (k is not ("goblin-punch" or "sonic-boom" or "water-cannon"))
+                    states[i] = states[i] with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 };
+            }
+            var baseSwiftFrame = frame with
+            {
+                ExecutionWindow = openWindow,
+                ActionStates = states,
+                ExecutionHistory = swiftHistory
+            };
+            stationaryGcdUnderSwift = gcdHandler(baseSwiftFrame, emptyCtx);
+            var movingSwiftFrame = baseSwiftFrame with { Player = baseSwiftFrame.Player with { IsMoving = true } };
+            movingGcdUnderSwift = gcdHandler(movingSwiftFrame, emptyCtx);
+        }));
+        Assert.NotEqual("sonic-boom", stationaryGcdUnderSwift.Intent.ActionKey.Value);
+        Assert.NotEqual("goblin-punch", movingGcdUnderSwift.Intent.ActionKey.Value);
+    }
+
     private sealed class ReachabilitySpyFrame(CombatFrame inner, Func<ActionCatalogKey, ulong, bool?> reachability) : ICombatFrame
     {
         public CombatFrameHeader Header => inner.Header;

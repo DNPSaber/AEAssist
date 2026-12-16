@@ -44,10 +44,17 @@ internal readonly record struct RedMageTrackerSnapshot(
 /// <summary>赤魔法师跨帧状态追踪器：记录进战时间戳、倒计时起手状态、近战首剑标记与连续咏唱待生效窗口。</summary>
 internal sealed class RedMageTracker
 {
+    private const long DualcastPendingGraceMs = 1_000;
+    private const long FailureLookupWindowMs = 5_000;
+
     private bool _inCombat;
     private bool _countdownPull;
     private bool _firstBlade;
     private bool _wasHardcasting;
+    private uint? _lastCastActionId;
+    private long _lastCastRemainingMs = long.MaxValue;
+    private bool _castStartedWithoutInstant;
+    private long _dualcastPendingActionId;
     private long _dualcastPendingUntilMs = long.MinValue;
     private long _combatStartSampledAtMs = long.MinValue;
 
@@ -66,6 +73,10 @@ internal sealed class RedMageTracker
         _countdownPull = false;
         _firstBlade = false;
         _wasHardcasting = false;
+        _lastCastActionId = null;
+        _lastCastRemainingMs = long.MaxValue;
+        _castStartedWithoutInstant = false;
+        _dualcastPendingActionId = 0;
         _dualcastPendingUntilMs = long.MinValue;
         _combatStartSampledAtMs = long.MinValue;
     }
@@ -98,21 +109,160 @@ internal sealed class RedMageTracker
             _combatStartSampledAtMs = long.MinValue;
         _inCombat = inCombat;
 
+        var nowMs = frame.Header.SampledAtMs;
         var dualcastActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DualcastStatus) ?? 0) > 0;
-        if (dualcastActive)
+        var swiftActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, SwiftcastStatus) ?? 0) > 0;
+        var accelActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, AccelerationStatus) ?? 0) > 0;
+
+        if (dualcastActive || frame.Player.IsDead == true)
         {
             _wasHardcasting = false;
+            _lastCastActionId = null;
+            _lastCastRemainingMs = long.MaxValue;
+            _castStartedWithoutInstant = false;
+            _dualcastPendingActionId = 0;
+            _dualcastPendingUntilMs = long.MinValue;
+            return;
+        }
+
+        if (_dualcastPendingActionId != 0
+            && (nowMs >= _dualcastPendingUntilMs
+                || HasCastCancelledEvent(frame, (uint)_dualcastPendingActionId)
+                || IsLatestActionIdFailed(frame, (uint)_dualcastPendingActionId)))
+        {
+            _dualcastPendingActionId = 0;
             _dualcastPendingUntilMs = long.MinValue;
         }
-        else if (frame.Player.IsCasting == true && frame.Player.IsMoving != true && frame.Player.CastActionId is > 0)
+
+        if (frame.Player.IsCasting == true && frame.Player.CastActionId is { } castId and > 0)
         {
-            _wasHardcasting = true;
+            if (_lastCastActionId != castId)
+            {
+                _castStartedWithoutInstant = !swiftActive && !accelActive;
+            }
+            _wasHardcasting = _castStartedWithoutInstant;
+            _lastCastActionId = castId;
+            _lastCastRemainingMs = frame.Player.CastRemainingMs ?? long.MaxValue;
+            return;
         }
-        else if (_wasHardcasting)
+
+        if (_wasHardcasting && _lastCastActionId is { } completedCastId)
         {
-            _wasHardcasting = false;
-            if (frame.Player.IsMoving != true && frame.Player.IsDead != true)
-                _dualcastPendingUntilMs = frame.Header.SampledAtMs + 350;
+            var castCompleted = (_lastCastRemainingMs <= 500 || frame.Player.IsMoving != true || HasCastFinishedOrEffectEvent(frame, completedCastId))
+                && !HasCastCancelledEvent(frame, completedCastId)
+                && !IsLatestActionIdFailed(frame, completedCastId);
+            if (castCompleted && _castStartedWithoutInstant)
+            {
+                _dualcastPendingActionId = completedCastId;
+                _dualcastPendingUntilMs = nowMs + DualcastPendingGraceMs;
+            }
         }
+        else if (HasCompletedHardcastEvent(frame, !swiftActive && !accelActive, out var eventCastId))
+        {
+            _dualcastPendingActionId = eventCastId;
+            _dualcastPendingUntilMs = nowMs + DualcastPendingGraceMs;
+        }
+
+        _wasHardcasting = false;
+        _lastCastActionId = null;
+        _lastCastRemainingMs = long.MaxValue;
+        _castStartedWithoutInstant = false;
+    }
+
+    private static bool HasCastCancelledEvent(ICombatFrame frame, uint actionId)
+    {
+        var events = frame.Events.Events.Span;
+        var playerId = frame.Player.ObjectId;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var e = ref events[i];
+            if (e.Kind == CombatEventKind.CastCancelled
+                && e.ActorObjectId == playerId
+                && (e.ActionId == actionId || e.ActionId == 0))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasCastFinishedOrEffectEvent(ICombatFrame frame, uint actionId)
+    {
+        var events = frame.Events.Events.Span;
+        var playerId = frame.Player.ObjectId;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var e = ref events[i];
+            if ((e.Kind == CombatEventKind.ActionEffect || e.Kind == CombatEventKind.CastFinished)
+                && e.ErrorCode == ErrorCode.None
+                && e.ActorObjectId == playerId
+                && e.ActionId == actionId)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasCompletedHardcastEvent(ICombatFrame frame, bool noInstantBuff, out uint actionId)
+    {
+        actionId = 0;
+        if (!noInstantBuff)
+            return false;
+
+        var events = frame.Events.Events.Span;
+        var playerId = frame.Player.ObjectId;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var e = ref events[i];
+            if ((e.Kind != CombatEventKind.ActionEffect && e.Kind != CombatEventKind.CastFinished)
+                || e.ErrorCode != ErrorCode.None
+                || e.ActorObjectId != playerId
+                || !IsHardcastDualcastGrantingSpell(e.ActionId))
+            {
+                continue;
+            }
+
+            if (!HasCastCancelledEvent(frame, e.ActionId) && !IsLatestActionIdFailed(frame, e.ActionId))
+            {
+                actionId = e.ActionId;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool IsHardcastDualcastGrantingSpell(uint actionId) =>
+        actionId == Jolt.CanonicalId
+        || actionId == JoltII.CanonicalId
+        || actionId == JoltIII.CanonicalId
+        || actionId == Verfire.CanonicalId
+        || actionId == Verstone.CanonicalId
+        || actionId == VerthunderII.CanonicalId
+        || actionId == VeraeroII.CanonicalId
+        || actionId == Vercure.CanonicalId
+        || actionId == Verraise.CanonicalId;
+
+    private static bool IsLatestActionIdFailed(ICombatFrame frame, uint actionId)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        var sinceMs = frame.Header.SampledAtMs - FailureLookupWindowMs;
+        var found = false;
+        ExecutionHistoryEntry latest = default;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs || entry.ActualId != actionId)
+                continue;
+            if (!found || entry.Sequence > latest.Sequence)
+            {
+                latest = entry;
+                found = true;
+            }
+        }
+
+        return found && latest.State is ExecutionHistoryState.Cancelled
+            or ExecutionHistoryState.Rejected
+            or ExecutionHistoryState.TimedOut;
     }
 }

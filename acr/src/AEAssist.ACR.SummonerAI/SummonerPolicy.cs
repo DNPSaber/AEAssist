@@ -165,6 +165,9 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
 
     internal long TimelineNowMs(ICombatFrame frame) => _tracker.TimelineNowMs(frame);
 
+    internal bool IsAetherflowSpendPending(ICombatFrame frame, int currentStacks) =>
+        _tracker.IsAetherflowSpendPending(frame, currentStacks);
+
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
     {
         if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))

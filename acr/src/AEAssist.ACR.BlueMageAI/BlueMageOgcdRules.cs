@@ -40,18 +40,30 @@ internal static class BlueMageOgcdRules
         PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult SwiftcastRaiseRule(in BlueMageOgcdContext ctx) =>
-        ctx.HealEnabled && BlueMageHealing.NeedsSwiftcastForRaise(ctx.Frame)
+        ctx.HealEnabled
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+        && BlueMageHealing.NeedsSwiftcastForRaise(ctx.Frame)
             ? IntentBuild.Ogcd(Swiftcast.Key, target: ActionTarget.Self)
             : ResolverResult.NoDecision;
 
-    // 1. 穿甲散弹连击中优先续满 4 段，防止其他能力技/魔法破坏连击层数。
-    private static ResolverResult SurpanakhaChainRule(in BlueMageOgcdContext ctx) =>
-        HasStatus(ctx.Frame, SurpanakhaFuryStatus)
-        && !ctx.Frame.AoeDisabled
-        && IsTargetInSelfAoe(ctx.Frame, in ctx.Target, SurpanakhaRadius)
-        && Ready(ctx.Frame, Surpanakha)
-            ? IntentBuild.Ogcd(Surpanakha.Key, target: ActionTarget.Self)
+    // 1. 穿甲散弹连击中优先续满 4 段，防止其他能力技/魔法破坏连击层数（含状态落地前防抖阻断）。
+    private static ResolverResult SurpanakhaChainRule(in BlueMageOgcdContext ctx)
+    {
+        if (ctx.Frame.AoeDisabled || !IsTargetInSelfAoe(ctx.Frame, in ctx.Target, SurpanakhaRadius))
+            return ResolverResult.NoDecision;
+
+        var inChainOrStarting = HasStatus(ctx.Frame, SurpanakhaFuryStatus)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Surpanakha.Key, 1_500);
+        if (!inChainOrStarting)
+            return ResolverResult.NoDecision;
+
+        if (Ready(ctx.Frame, Surpanakha))
+            return IntentBuild.Ogcd(Surpanakha.Key, target: ActionTarget.Self);
+
+        return FrameQuery.Action(ctx.Frame, Surpanakha.Key) is { IsUnlocked: true, CurrentCharges: > 0 }
+            ? ResolverResult.StopLane
             : ResolverResult.NoDecision;
+    }
 
     // 1b. 爆发药：在月之笛爆发前夕或狂战士化/大爆发期间使用意力药（仅首领与木桩）。
     private static ResolverResult BurstPotionRule(in BlueMageOgcdContext ctx)
@@ -207,7 +219,10 @@ internal static class BlueMageOgcdRules
     // 7. 即刻咏唱：移动无可用瞬发 GCD、瞬发开启月之笛或加速月之笛内高威力长读条魔法（经前瞻核验）。
     private static ResolverResult SwiftcastRule(in BlueMageOgcdContext ctx)
     {
-        if (ctx.Level < SwiftcastLevel || HasStatus(ctx.Frame, SwiftcastStatus) || !Ready(ctx.Frame, Swiftcast))
+        if (ctx.Level < SwiftcastLevel
+            || HasStatus(ctx.Frame, SwiftcastStatus)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+            || !Ready(ctx.Frame, Swiftcast))
             return ResolverResult.NoDecision;
 
         var canApplyLongDot = !ctx.DotBlacklisted && !ctx.HoldBurst && ctx.FightRemainingMs >= 18_000 && ctx.NextDowntimeInMs > 12_000;

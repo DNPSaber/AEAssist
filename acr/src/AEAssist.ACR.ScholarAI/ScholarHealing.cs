@@ -49,6 +49,7 @@ internal static class ScholarHealing
         var hurt = party.HurtNearPlayer(GroupHealRadius, GroupGcdHp);
         var heavyGroupHurt = party.HurtNearPlayer(GroupHealRadius, CriticalGroupHp) >= GroupSize || lowest is { Hp: <= SingleGcdHp };
         var hasActiveHot = HasStatus(frame, self, WhisperingDawnStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, WhisperingDawn.Key, 2_500)
             || HasSacredSoil(frame, self)
             || HasStatus(frame, self, SeraphismStatus);
 
@@ -80,6 +81,15 @@ internal static class ScholarHealing
 
         var self = frame.Player.ObjectId;
         var seraphActive = gauge is { SeraphRemainingMs: > 0 };
+        var seraphOrSeraphismActive = seraphActive
+            || HasStatus(frame, self, SeraphismStatus)
+            || HasStatus(frame, self, DissipationStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, SummonSeraph.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Seraphism.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Dissipation.Key, 1_500);
+        var hasAetherflow = EffectiveAetherflow(frame, gauge) > 0;
+        var recitationPending = IsRecitationPending(frame, self);
+        var canUseRecitationFreeFlow = hasAetherflow || HasUsableRecitation(frame, self);
         var incomingParty = HealerThreatQuery.HasIncomingPartyDamage(frame, timeline, timelineNowMs, 6_000, out var partyImpactMs, out _, out var partySeverity);
 
         if (heal && party.WalkingDead is { } walkingDead)
@@ -87,16 +97,19 @@ internal static class ScholarHealing
             var wdTarget = walkingDead.Target(frame);
             if (!HasStatus(frame, walkingDead.Id, ExcogitationStatus))
             {
-                if (Ready(frame, Excogitation))
+                if (!recitationPending && canUseRecitationFreeFlow
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500)
+                    && Ready(frame, Excogitation))
                     return IntentBuild.Ogcd(Excogitation.Key, target: wdTarget);
                 if (CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (Ready(frame, Lustrate))
+            if (hasAetherflow && Ready(frame, Lustrate))
                 return IntentBuild.Ogcd(Lustrate.Key, target: wdTarget);
             if (mitigate && Ready(frame, Protraction) && !HasStatus(frame, walkingDead.Id, ProtractionStatus))
                 return IntentBuild.Ogcd(Protraction.Key, target: wdTarget);
-            if (!seraphActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
+            if (!seraphOrSeraphismActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500)
                 && !HasStatus(frame, walkingDead.Id, FeyUnionTargetStatus))
                 return IntentBuild.Ogcd(Aetherpact.Key, target: wdTarget);
         }
@@ -106,17 +119,20 @@ internal static class ScholarHealing
         {
             if (!HasStatus(frame, emergency.Id, ExcogitationStatus))
             {
-                if (Ready(frame, Excogitation))
+                if (!recitationPending && canUseRecitationFreeFlow
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500)
+                    && Ready(frame, Excogitation))
                     return IntentBuild.Ogcd(Excogitation.Key, target: emergency.Target(frame));
                 if (CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (Ready(frame, Lustrate))
+            if (hasAetherflow && Ready(frame, Lustrate))
                 return IntentBuild.Ogcd(Lustrate.Key, target: emergency.Target(frame));
         }
 
         // 高压团伤前瞻：即将命中前预下野战治疗阵（-10% 减伤 + HoT；四人本小怪需停稳）。
         if (mitigate && incomingParty && partyImpactMs <= 5_000 && partySeverity >= TimelineEventSeverity.Medium
+            && hasAetherflow
             && Ready(frame, SacredSoil)
             && !HasSacredSoil(frame, self)
             && IsSoilSettled(frame, isSoilSettled))
@@ -129,16 +145,21 @@ internal static class ScholarHealing
         var hurt = party.HurtNearPlayer(FairyHealRadius, GroupAbilityHp);
         var heavyGroupHurt = party.HurtNearPlayer(GroupHealRadius, GroupGcdHp);
         var hasActiveHot = HasStatus(frame, self, WhisperingDawnStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, WhisperingDawn.Key, 2_500)
             || HasSacredSoil(frame, self)
             || HasStatus(frame, self, SeraphismStatus);
 
         if (heal && hurt >= GroupSize)
         {
-            if (Ready(frame, WhisperingDawn) && !HasStatus(frame, self, WhisperingDawnStatus))
+            if (Ready(frame, WhisperingDawn)
+                && !HasStatus(frame, self, WhisperingDawnStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, WhisperingDawn.Key, 2_500))
                 return IntentBuild.Ogcd(WhisperingDawn.Key, target: ActionTarget.Self);
             if (heavyGroupHurt >= GroupSize || !hasActiveHot)
             {
-                if (seraphActive && Ready(frame, Consolation) && !HasStatus(frame, self, SeraphicVeilStatus))
+                if (seraphActive && Ready(frame, Consolation)
+                    && !HasStatus(frame, self, SeraphicVeilStatus)
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, Consolation.Key, 2_500))
                     return IntentBuild.Ogcd(Consolation.Key, target: ActionTarget.Self);
                 if (Ready(frame, FeyBlessing))
                     return IntentBuild.Ogcd(FeyBlessing.Key, target: ActionTarget.Self);
@@ -148,12 +169,15 @@ internal static class ScholarHealing
             {
                 if (CanPairRecitation(frame, self, Indomitability))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
-                if (Ready(frame, Indomitability))
+                if (!recitationPending && canUseRecitationFreeFlow
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, Indomitability.Key, 1_500)
+                    && Ready(frame, Indomitability))
                     return IntentBuild.Ogcd(Indomitability.Key, target: ActionTarget.Self);
             }
         }
 
         if (mitigate && (heavyGroupHurt >= GroupSize || (hurt >= GroupSize && !hasActiveHot))
+            && hasAetherflow
             && Ready(frame, SacredSoil)
             && !HasSacredSoil(frame, self)
             && IsSoilSettled(frame, isSoilSettled)
@@ -171,7 +195,9 @@ internal static class ScholarHealing
             var tbTarget = tbTankId == self ? ActionTarget.Self : ActionTarget.ForObjectId(tbTankId);
             if (heal && !HasStatus(frame, tbTankId, ExcogitationStatus))
             {
-                if (Ready(frame, Excogitation))
+                if (!recitationPending && canUseRecitationFreeFlow
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500)
+                    && Ready(frame, Excogitation))
                     return IntentBuild.Ogcd(Excogitation.Key, target: tbTarget);
                 if (CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
@@ -184,20 +210,23 @@ internal static class ScholarHealing
         {
             if (heal && !HasStatus(frame, tank.Id, ExcogitationStatus))
             {
-                if (Ready(frame, Excogitation))
+                if (!recitationPending && canUseRecitationFreeFlow
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500)
+                    && Ready(frame, Excogitation))
                     return IntentBuild.Ogcd(Excogitation.Key, target: tank.Target(frame));
                 if (CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
             if (mitigate && tank.Hp <= SingleGcdHp && Ready(frame, Protraction) && !HasStatus(frame, tank.Id, ProtractionStatus))
                 return IntentBuild.Ogcd(Protraction.Key, target: tank.Target(frame));
-            if (heal && !seraphActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
+            if (heal && !seraphOrSeraphismActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500)
                 && !HasStatus(frame, self, FeyUnionCasterStatus)
                 && !HasStatus(frame, tank.Id, FeyUnionTargetStatus))
                 return IntentBuild.Ogcd(Aetherpact.Key, target: tank.Target(frame));
         }
 
-        if (heal && lowest is { Hp: <= LustrateEmergencyHp } injured && Ready(frame, Lustrate))
+        if (heal && lowest is { Hp: <= LustrateEmergencyHp } injured && hasAetherflow && Ready(frame, Lustrate))
             return IntentBuild.Ogcd(Lustrate.Key, target: injured.Target(frame));
 
         return null;
@@ -215,6 +244,7 @@ internal static class ScholarHealing
         var self = frame.Player.ObjectId;
         var gauge = frame.JobGauge?.Scholar;
         var seraphActive = gauge is { SeraphRemainingMs: > 0 };
+        var hasAetherflow = EffectiveAetherflow(frame, gauge) > 0;
         var isMultiHit = request.IsMultiHit || request.MarkerKind == DamageMarkerKind.MultiHitStack;
         var allowFeyIllum = request.DamageType != TimelineDamageType.Physical;
         var holdBurstForDyingTrash = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.DungeonSaveBurst, true)
@@ -223,40 +253,55 @@ internal static class ScholarHealing
 
         if (isMultiHit)
         {
-            if (!holdBurstForDyingTrash && impact < 18_000 && !seraphActive && Ready(frame, SummonSeraph))
+            if (!holdBurstForDyingTrash && impact < 18_000 && !seraphActive
+                && !PendingEffectQuery.IsActionOnDebounce(frame, SummonSeraph.Key, 1_500)
+                && Ready(frame, SummonSeraph))
                 return PrepareSeraph(frame, impact);
-            if (impact < 15_000 && seraphActive && Ready(frame, Consolation) && !HasStatus(frame, self, SeraphicVeilStatus, impact))
+            if (impact < 15_000 && seraphActive && Ready(frame, Consolation)
+                && !HasStatus(frame, self, SeraphicVeilStatus, impact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Consolation.Key, 2_500))
                 return new(Consolation.Key, ActionTarget.Self);
-            if (impact < 14_000 && Ready(frame, SacredSoil) && !HasSacredSoil(frame, self, impact)
+            if (impact < 14_000 && hasAetherflow && Ready(frame, SacredSoil) && !HasSacredSoil(frame, self, impact)
                 && MitigationCenter(frame, request.MarkerTargetObjectId) is { } multiSoilPos)
                 return new(SacredSoil.Key, ActionTarget.ForLocation(multiSoilPos));
-            if (impact < 18_000 && Ready(frame, Expedient) && !HasStatus(frame, self, DesperateMeasuresStatus, impact))
+            if (impact < 18_000 && Ready(frame, Expedient)
+                && !HasStatus(frame, self, DesperateMeasuresStatus, impact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Expedient.Key, 1_500))
                 return new(Expedient.Key, ActionTarget.Self);
             if (allowFeyIllum && impact < 18_000 && Ready(frame, FeyIllumination)
                 && !HasStatus(frame, self, FeyIlluminationStatus, impact)
-                && !HasStatus(frame, self, SeraphicIlluminationStatus, impact))
+                && !HasStatus(frame, self, SeraphicIlluminationStatus, impact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, FeyIllumination.Key, 1_500))
                 return new(FeyIllumination.Key, ActionTarget.Self);
-            if (!holdBurstForDyingTrash && impact < 18_000 && Ready(frame, Seraphism) && !HasStatus(frame, self, SeraphismStatus, impact))
+            if (!holdBurstForDyingTrash && impact < 18_000 && Ready(frame, Seraphism)
+                && !HasStatus(frame, self, SeraphismStatus, impact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Seraphism.Key, 1_500))
                 return new(Seraphism.Key, ActionTarget.Self);
         }
 
         if (HasSacredSoil(frame, self, impact)
             || HasStatus(frame, self, DesperateMeasuresStatus, impact)
+            || (impact < 20_000 && PendingEffectQuery.IsActionOnDebounce(frame, Expedient.Key, 1_500))
             || HasStatus(frame, self, FeyIlluminationStatus, impact)
-            || HasStatus(frame, self, SeraphicIlluminationStatus, impact))
+            || HasStatus(frame, self, SeraphicIlluminationStatus, impact)
+            || (impact < 20_000 && PendingEffectQuery.IsActionOnDebounce(frame, FeyIllumination.Key, 1_500)))
         {
             return null;
         }
 
-        if (impact < 14_000 && Ready(frame, SacredSoil) && MitigationCenter(frame, request.MarkerTargetObjectId) is { } soilPos)
+        if (impact < 14_000 && hasAetherflow && Ready(frame, SacredSoil) && MitigationCenter(frame, request.MarkerTargetObjectId) is { } soilPos)
             return new(SacredSoil.Key, ActionTarget.ForLocation(soilPos));
         if (request.Severity != TimelineEventSeverity.Low && allowFeyIllum && impact < 18_000 && Ready(frame, FeyIllumination))
             return new(FeyIllumination.Key, ActionTarget.Self);
         if (request.Severity != TimelineEventSeverity.Low && impact < 18_000 && Ready(frame, Expedient))
             return new(Expedient.Key, ActionTarget.Self);
-        if (!holdBurstForDyingTrash && impact < 18_000 && !seraphActive && Ready(frame, SummonSeraph))
+        if (!holdBurstForDyingTrash && impact < 18_000 && !seraphActive
+            && !PendingEffectQuery.IsActionOnDebounce(frame, SummonSeraph.Key, 1_500)
+            && Ready(frame, SummonSeraph))
             return PrepareSeraph(frame, impact);
-        if (impact < 15_000 && seraphActive && Ready(frame, Consolation) && !HasStatus(frame, self, SeraphicVeilStatus, impact))
+        if (impact < 15_000 && seraphActive && Ready(frame, Consolation)
+            && !HasStatus(frame, self, SeraphicVeilStatus, impact)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Consolation.Key, 2_500))
             return new(Consolation.Key, ActionTarget.Self);
 
         return null;
@@ -311,11 +356,13 @@ internal static class ScholarHealing
     private static bool HasSacredSoil(ICombatFrame frame, ulong target, long afterMs = 0) =>
         HasStatus(frame, target, SacredSoilStatus, afterMs)
         || HasStatus(frame, target, SacredSoilAuraStatus, afterMs)
-        || HasStatus(frame, target, SacredSoilCasterStatus, afterMs);
+        || HasStatus(frame, target, SacredSoilCasterStatus, afterMs)
+        || (afterMs < 15_000 && PendingEffectQuery.IsActionOnDebounce(frame, SacredSoil.Key, 1_500));
 
     private static bool CanPairRecitation(ICombatFrame frame, ulong self, ActionCatalogEntry followUp) =>
         Ready(frame, Recitation)
         && !HasStatus(frame, self, RecitationStatus)
+        && !IsRecitationPending(frame, self)
         && (FrameQuery.Action(frame, followUp.Key) is
             {
                 Availability: Availability.Available,

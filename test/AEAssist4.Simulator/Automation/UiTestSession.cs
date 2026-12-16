@@ -12,7 +12,6 @@ using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Windows;
-using AEAssist4.Home;
 using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
@@ -56,7 +55,6 @@ internal sealed class UiTestSession : IDisposable
     public Configuration Configuration { get; }
     internal MainWindow MainWindow { get; }
     internal AboutPage AboutPage { get; }
-    internal HomeModule HomeModule { get; }
     internal List<string> OpenedUrls { get; } = [];
     public SimulatedCombatWorld World => _world;
     public MockKeyState KeyState => _host!.MockKeyState;
@@ -134,8 +132,6 @@ internal sealed class UiTestSession : IDisposable
             MainWindow = App.Resolve<MainWindow>();
             AboutPage = App.Resolve<AboutPage>();
             AboutPage.OpenUrl = OpenedUrls.Add;
-            HomeModule = Modules.Modules.OfType<HomeModule>().Single();
-            HomeModule.OpenUrl = OpenedUrls.Add;
             if (options.Suite is "host" or "all")
                 SeedContributorsForUiTest(simConfigDir);
 

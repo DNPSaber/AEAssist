@@ -10,9 +10,21 @@ namespace AEAssist.ACR.SamuraiAI;
 internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
 {
     internal const long EnpiPullLeadMs = 500;
+    internal const long MeikyoGraceMs = 1_500;
+    internal const long TrueNorthDebounceMs = 1_500;
+    internal const long KenkiGuardMs = 1_500;
     private const long HiganbanaRefreshMs = 5_000;
     private const long HiganbanaBurstRefreshMs = 8_000;
     private const long HiganbanaMinHorizonMs = 24_000;
+
+    internal static readonly uint[] MeikyoFinisherIds =
+    [
+        Gekko.CanonicalId,
+        Kasha.CanonicalId,
+        Yukikaze.CanonicalId,
+        Mangetsu.CanonicalId,
+        Oka.CanonicalId,
+    ];
 
     private readonly struct ForecastEvalState(SamuraiPolicy policy, ICallbackContext? context)
     {
@@ -29,26 +41,28 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         CarryHorizonMs: 15_000);
 
     private readonly AcrTimelineView _timeline = new();
+    private readonly SamuraiTracker _tracker = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _trashMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private FrameSliceMemo<EntitySnapshot, (int CircleHits, int GokenHits)> _aoeHitsMemo;
     private GcdForecastMemo _gcdForecastMemo;
 
-    /// <summary>重置跨帧时间轴与单帧缓存。</summary>
+    /// <summary>重置跨帧时间轴、读条追踪与单帧缓存。</summary>
     public void Reset()
     {
         _timeline.Reset();
+        _tracker.Reset();
         _trashMemo.Reset();
         _raidMemo.Reset();
         _aoeHitsMemo.Reset();
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴视图快照。</summary>
+    /// <summary>按帧刷新时间轴视图快照并推进读条完成防重入追踪。</summary>
     public void Observe(ICombatFrame frame)
     {
-        _ = frame;
         _timeline.Refresh(timelineSource);
+        _tracker.Observe(frame);
     }
 
     /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示与自动真北共用。</summary>
@@ -68,7 +82,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     /// <summary>求值武士 GCD 动作并返回命中规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, IResolverContext? context, out string? matchedRuleId)
     {
-        _timeline.Refresh(timelineSource);
+        Observe(frame);
         return EvaluateGcdCore(frame, context, GcdEvalMode.Execute, out matchedRuleId);
     }
 
@@ -240,6 +254,61 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         target is { } enemy
         && (enemy.IsHostile == true || FrameQuery.Action(frame, action.Key)?.NativeAcceptedTargetObjectId == enemy.ObjectId)
         && TargetQuery.CanReach(frame, action.Key, enemy.ObjectId, withinRange);
+
+    internal bool IsPostCastPending(ICombatFrame frame, in SamuraiGauge gauge) =>
+        _tracker.IsPostCastPending(frame, in gauge);
+
+    internal static int PendingSubmittedKenkiCost(ICombatFrame frame)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return 0;
+
+        var sinceMs = frame.Header.SampledAtMs - KenkiGuardMs;
+        Span<AttemptId> seenAttempts = stackalloc AttemptId[16];
+        var seenCount = 0;
+        var pending = 0;
+
+        for (var i = entries.Length - 1; i >= 0; i--)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.OccurredAtMs < sinceMs)
+                continue;
+            if (entry.AttemptId != default && ContainsAttempt(seenAttempts[..seenCount], entry.AttemptId))
+                continue;
+            if (entry.AttemptId != default && seenCount < seenAttempts.Length)
+                seenAttempts[seenCount++] = entry.AttemptId;
+
+            if (entry.State == ExecutionHistoryState.Submitted
+                || (entry.State == ExecutionHistoryState.Confirmed && entry.Evidence != ExecutionEvidenceKind.ActionEffect))
+            {
+                pending += KenkiCostOf(entry.ActionKey);
+            }
+        }
+
+        return pending;
+    }
+
+    private static bool ContainsAttempt(ReadOnlySpan<AttemptId> seen, AttemptId id)
+    {
+        for (var i = 0; i < seen.Length; i++)
+        {
+            if (seen[i] == id)
+                return true;
+        }
+        return false;
+    }
+
+    private static int KenkiCostOf(ActionCatalogKey key)
+    {
+        if (key == Zanshin.Key)
+            return ZanshinCost;
+        if (key == Senei.Key || key == Guren.Key || key == Shinten.Key || key == Kyuten.Key)
+            return SeneiGurenCost;
+        if (key == Gyoten.Key || key == Yaten.Key)
+            return GyotenCost;
+        return 0;
+    }
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };

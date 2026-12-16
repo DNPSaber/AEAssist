@@ -1520,6 +1520,170 @@ public sealed class DarkKnightCombatRunTests
         });
     }
 
+    [Fact]
+    public void PendingTransitionAndAllySelfDebounceGuardsPreventPrematureFollowUps()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+
+            // 1. AllyEmergency 排除自身 ObjectId，并对同一队友施加 TBN/献奉按目标防抖。
+            var selfInParty = new PartyMemberSnapshot(1, 1, JobId.DarkKnight, 100, 30, 100, 10_000, 10_000, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = Vector3.Zero,
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true
+            };
+            var lowAlly = PartyAlly(2, 20, 40, 5);
+            var secondAlly = PartyAlly(3, 21, 45, 5);
+            var allyFrame = BuildFrame(catalog, hp: 80, mp: 10_000, inCombat: true) with
+            {
+                AutoMitigationEnabled = true,
+                Party = new[] { selfInParty },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is TheBlackestNightId or OblationId
+                        ? ((byte)1, (byte)2, 0L, true)
+                        : ((byte)1, (byte)1, 0L, false))
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(allyFrame, ogcdKey, 1).Outcome);
+
+            var recentTbnOnAlly = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1,
+                ActorObjectId = 1,
+                TargetObjectId = lowAlly.ObjectId,
+                ActionKey = DrkActions.TheBlackestNight.Key,
+                ActualId = TheBlackestNightId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var oblationOnlyStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == OblationId
+                    ? ((byte)1, (byte)2, 0L, true)
+                    : ((byte)1, (byte)1, 15_000L, false));
+            var blockedSameAlly = allyFrame with
+            {
+                Party = new[] { selfInParty, lowAlly },
+                ActionStates = oblationOnlyStates,
+                ExecutionHistory = new ExecutionHistory(new[] { recentTbnOnAlly })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(blockedSameAlly, ogcdKey, 1).Outcome);
+
+            var allowedOtherAlly = blockedSameAlly with { Party = new[] { selfInParty, lowAlly, secondAlly } };
+            var otherAllyResult = rotation.Resolve(allowedOtherAlly, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, otherAllyResult.Outcome);
+            Assert.Equal(DrkActions.Oblation.Key, otherAllyResult.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(secondAlly.ObjectId), otherAllyResult.Intent.Target);
+
+            // 2. Personal 中行尸走肉与自身献奉防抖，避免状态落地前重交或双连献奉。
+            var recentLivingDead = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 2,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = DrkActions.LivingDead.Key,
+                ActualId = LivingDeadId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var criticalSelf = BuildFrame(catalog, hp: 10, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AutoMitigationEnabled = true,
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is LivingDeadId or RampartId or 3636
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false)),
+                ExecutionHistory = new ExecutionHistory(new[] { recentLivingDead })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(criticalSelf, ogcdKey, 1).Outcome);
+
+            var recentSelfOblation = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 3,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = DrkActions.Oblation.Key,
+                ActualId = OblationId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var midSelf = BuildFrame(catalog, hp: 50, mp: 10_000, inCombat: true) with
+            {
+                AutoMitigationEnabled = true,
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == OblationId
+                        ? ((byte)1, (byte)2, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false)),
+                ExecutionHistory = new ExecutionHistory(new[] { recentSelfOblation })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(midSelf, ogcdKey, 1).Outcome);
+
+            // 3. Delirium/BloodWeapon 状态未落地前阻止普通血溅与基础连击，状态落地后立即放行猩红旋风。
+            var recentDelirium = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 4,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = DrkActions.BloodWeapon.Key,
+                ActualId = DeliriumId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var pendingDeliriumGcd = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                JobGauge = DrkGauge(blood: 60, darksideMs: 30_000),
+                ExecutionHistory = new ExecutionHistory(new[] { recentDelirium })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingDeliriumGcd, gcdKey, 1).Outcome);
+
+            var landedDeliriumGcd = pendingDeliriumGcd with
+            {
+                Statuses = new[] { new StatusSnapshot(1, Delirium3836Status, 1, 15_000, 3) }
+            };
+            var scarlet = rotation.Resolve(landedDeliriumGcd, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, scarlet.Outcome);
+            Assert.Equal(DrkActions.ScarletDelirium.Key, scarlet.Intent.ActionKey);
+
+            // 4. 初始暗黑提交后若 DarksideMs 仍为 0，1500ms 宽限内暂缓爆发/输出能力技，暗黑落地后立刻施放掠影示现。
+            var recentEdge = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 5,
+                ActorObjectId = 1,
+                TargetObjectId = Enemy,
+                ActionKey = DrkActions.EdgeOfDarkness.Key,
+                ActualId = EdgeOfShadowId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var pendingDarksideOgcd = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                JobGauge = DrkGauge(blood: 0, darksideMs: 0),
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 16466 or 16467
+                        ? ((byte)1, (byte)1, 1_000L, false)
+                        : ((byte)1, (byte)1, 0L, true)),
+                ExecutionHistory = new ExecutionHistory(new[] { recentEdge })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingDarksideOgcd, ogcdKey, 1).Outcome);
+
+            var landedDarksideOgcd = pendingDarksideOgcd with
+            {
+                JobGauge = DrkGauge(blood: 0, darksideMs: 30_000)
+            };
+            var livingShadow = rotation.Resolve(landedDarksideOgcd, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, livingShadow.Outcome);
+            Assert.Equal(DrkActions.LivingShadow.Key, livingShadow.Intent.ActionKey);
+            return true;
+        });
+    }
+
     private static byte Blood(SimulatedCombatWorld world)
     {
         Assert.True(world.TryReadGauge(out var gauge));

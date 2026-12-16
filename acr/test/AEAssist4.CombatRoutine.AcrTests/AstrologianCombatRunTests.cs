@@ -1,9 +1,11 @@
 using System.Numerics;
 using System.Runtime.Loader;
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.Astrologian;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Microsoft.Extensions.DependencyInjection;
@@ -1308,6 +1310,292 @@ public sealed class AstrologianCombatRunTests
             Assert.Equal("potion", openResult.Intent.ActionKey.Value);
             return true;
         });
+    }
+
+    [Fact]
+    public void LightspeedPerTargetHealsCollectiveChannelAndMitigationOverlapGuardsWork()
+    {
+        var ally1 = Ally(FirstAlly, 2, 20, 4);
+        var ally2 = Ally(FirstAlly + 1, 3, 25, 5);
+        InRotation(World(100, ally1, ally2), mitigate: true, heal: true, (host, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 光速多充能防抖（1500ms）：已提交光速但状态尚未落地时，不连放第 2 层光速。
+            var pendingLightspeed = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, AstrologianActions.Lightspeed.Key, AstrologianActions.Lightspeed.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var lightspeedDebounceFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [Ally(FirstAlly, 2, 100, 4)],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["divination"] = 100_000, ["astral-draw"] = 40_000, ["oracle"] = 40_000, ["earthly-star"] = 40_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingLightspeed })
+            };
+            var noSecondLightspeed = rotation.Resolve(lightspeedDebounceFrame, ogcdKey, epoch);
+            Assert.NotEqual(AstrologianActions.Lightspeed.Key, noSecondLightspeed.Intent.ActionKey);
+
+            // 2. 先天禀赋 & 天星交错按目标区分防抖：同一目标 1500ms 内不重放，不同受伤目标仍可单保。
+            var pendingDignityAlly1 = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, AstrologianActions.EssentialDignity.Key, AstrologianActions.EssentialDignity.CanonicalId,
+                1, ally1.ObjectId, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var sameTargetDignityFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [ally1, ally2],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true) with
+            {
+                Header = new(501, 1, 1),
+                ExecutionHistory = new(new[] { pendingDignityAlly1 })
+            };
+            var dignityFallbackToIntersection = rotation.Resolve(sameTargetDignityFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, dignityFallbackToIntersection.Outcome);
+            Assert.Equal(AstrologianActions.CelestialIntersection.Key, dignityFallbackToIntersection.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(ally1.ObjectId), dignityFallbackToIntersection.Intent.Target);
+
+            // 若 ally2 血量最低（15%），针对 ally1 的防抖不阻塞给 ally2 放先天禀赋。
+            var lowerAlly2 = Ally(FirstAlly + 1, 3, 15, 5);
+            var otherTargetFrame = sameTargetDignityFrame with
+            {
+                Header = new(502, 1, 1),
+                Party = new[] { ally1, lowerAlly2 }
+            };
+            var dignityOnAlly2 = rotation.Resolve(otherTargetFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, dignityOnAlly2.Outcome);
+            Assert.Equal(AstrologianActions.EssentialDignity.Key, dignityOnAlly2.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(lowerAlly2.ObjectId), dignityOnAlly2.Intent.Target);
+
+            // 天星交错按目标防抖：ally1 已交错在途时切换为不重复给 ally1。
+            var pendingIntersectionAlly1 = new ExecutionHistoryEntry(
+                2, new AttemptId(1, 2), null, AstrologianActions.CelestialIntersection.Key, AstrologianActions.CelestialIntersection.CanonicalId,
+                1, ally1.ObjectId, null, 400, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var bothOnAlly1 = sameTargetDignityFrame with
+            {
+                Header = new(503, 1, 1),
+                ExecutionHistory = new(new[] { pendingDignityAlly1, pendingIntersectionAlly1 })
+            };
+            var noRepeatIntersection = rotation.Resolve(bothOnAlly1, ogcdKey, epoch);
+            Assert.NotEqual(AstrologianActions.CelestialIntersection.Key, noRepeatIntersection.Intent.ActionKey);
+
+            // 3. 命运之轮起始引导保护（HoldIfChannelingOrStarting）：状态未落地前 1200ms 内 GCD/oGCD StopLane、Mitigation 返回 null。
+            var pendingCu = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, AstrologianActions.CollectiveUnconscious.Key, AstrologianActions.CollectiveUnconscious.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var cuStartingFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [Ally(FirstAlly, 2, 100, 4)],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: true,
+                canSubmitOgcd: true) with
+            {
+                Header = new(504, 1, 1),
+                ExecutionHistory = new(new[] { pendingCu })
+            };
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(cuStartingFrame, gcdKey, epoch).Outcome);
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(cuStartingFrame, ogcdKey, epoch).Outcome);
+            Assert.Null(rotation.ResolveMitigation(cuStartingFrame, new MitigationRequest(0, 0, 3_500), epoch));
+
+            // 4. 太阳神之印在途（1500ms）阻止在 oGCD/Mitigation 叠交命运之轮。
+            var pendingSunSign = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, AstrologianActions.SunSign.Key, AstrologianActions.SunSign.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var hurtGroup = new[]
+            {
+                Ally(FirstAlly, 2, 60, 4),
+                Ally(FirstAlly + 1, 3, 60, 5),
+                Ally(FirstAlly + 2, 4, 60, 6)
+            };
+            var sunSignPendingFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: hurtGroup,
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["celestial-opposition"] = 60_000, ["horoscope"] = 60_000, ["earthly-star"] = 60_000 }) with
+            {
+                Header = new(505, 1, 1),
+                ExecutionHistory = new(new[] { pendingSunSign })
+            };
+            var ogcdOverlapGuard = rotation.Resolve(sunSignPendingFrame, ogcdKey, epoch);
+            Assert.NotEqual(AstrologianActions.CollectiveUnconscious.Key, ogcdOverlapGuard.Intent.ActionKey);
+            Assert.Null(rotation.ResolveMitigation(sunSignPendingFrame, new MitigationRequest(0, 0, 3_500), epoch));
+            return true;
+        });
+    }
+
+    [Fact]
+    public void DivinationAndLightspeedInFlightP12GuardsHoldDependentActions()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 4);
+        InRotation(World(100, tank), mitigate: true, heal: true, (host, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 占卜刚提交进入 120s CD 且 DivinationStatus 尚未落地：暂缓王冠之领主和地星引爆。
+            var pendingDivination = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, AstrologianActions.Divination.Key, AstrologianActions.Divination.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var divinationPendingFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(1, GiantDominanceStatus, 1, 5_000, 1)],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.Lord, AstrologianDraw.Umbral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["divination"] = 120_000, ["lightspeed"] = 90_000, ["oracle"] = 90_000, ["play-i"] = 30_000, ["astral-draw"] = 55_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingDivination })
+            };
+            var holdBeforeDivinationLands = rotation.Resolve(divinationPendingFrame, ogcdKey, epoch);
+            Assert.NotEqual(AstrologianActions.MinorArcana.Key, holdBeforeDivinationLands.Intent.ActionKey);
+            Assert.NotEqual(AstrologianActions.StellarDetonation.Key, holdBeforeDivinationLands.Intent.ActionKey);
+
+            var divinationLandedFrame = divinationPendingFrame with
+            {
+                Header = new(501, 1, 1),
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, GiantDominanceStatus, 1, 5_000, 1),
+                    new StatusSnapshot(1, AstrologianJobFacts.DivinationStatus, 1, 19_500, 1)
+                }
+            };
+            var releaseAfterDivinationLands = rotation.Resolve(divinationLandedFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, releaseAfterDivinationLands.Outcome);
+            Assert.Equal(AstrologianActions.MinorArcana.Key, releaseAfterDivinationLands.Intent.ActionKey);
+
+            // 2. 光速已提交但 LightspeedStatus 尚未落地且处于移动中：暂缓提前刷新 DoT 与瞬发吉星降级。
+            var pendingLightspeed = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, AstrologianActions.Lightspeed.Key, AstrologianActions.Lightspeed.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var movingLightspeedPending = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: true,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, CombustIIIStatus, 1, 5_000, 1)],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Header = new(502, 1, 1),
+                ExecutionHistory = new(new[] { pendingLightspeed })
+            };
+            var holdEarlyCombust = rotation.Resolve(movingLightspeedPending, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.NoDecision, holdEarlyCombust.Outcome);
+
+            var hurtTank = Ally(FirstAlly, 2, 30, 4);
+            var movingEmergencyLightspeedPending = movingLightspeedPending with
+            {
+                Header = new(503, 1, 1),
+                Party = new[] { hurtTank },
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 10, dummy: true).Snapshot, PartyEntity(hurtTank).Snapshot }
+            };
+            var holdCastDowngrade = rotation.Resolve(movingEmergencyLightspeedPending, gcdKey, epoch);
+            Assert.NotEqual(AstrologianActions.AspectedBenefic.Key, holdCastDowngrade.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    private static CombatFrame BuildAstrologianResolveFrame(
+        ActionCatalog catalog,
+        bool isMoving,
+        PartyMemberSnapshot[] allies,
+        EntitySnapshot[] enemies,
+        StatusSnapshot[] statuses,
+        AstrologianGauge gauge,
+        bool canSubmitGcd,
+        bool canSubmitOgcd,
+        Dictionary<string, long>? cooldownsMs = null)
+    {
+        var states = new ActionStateSnapshot[catalog.Entries.Count];
+        for (var i = 0; i < catalog.Entries.Count; i++)
+        {
+            var entry = catalog.Entries[i];
+            var cdMs = cooldownsMs is not null && cooldownsMs.TryGetValue(entry.Key.Value, out var value) ? value : 0L;
+            var spec = AstrologianActionTable.Resolve(entry, 100);
+            byte charges = entry.Key.Value switch
+            {
+                "essential-dignity" => 3,
+                "lightspeed" or "celestial-intersection" => 2,
+                _ => 1
+            };
+            var resolvedId = entry.Key.Value == "minor-arcana" && gauge.CrownCard == AstrologianCard.Lord
+                ? AstrologianActions.LordOfCrownsId
+                : spec?.ActionId ?? entry.CanonicalId;
+            states[i] = default(ActionStateSnapshot) with
+            {
+                ActionKey = entry.Key,
+                Availability = Availability.Available,
+                CanonicalId = entry.CanonicalId,
+                ResolvedId = resolvedId,
+                CastTimeMs = spec?.CastMs ?? 0,
+                IsUnlocked = true,
+                IsUsable = cdMs == 0,
+                IsOffCooldown = cdMs == 0,
+                CooldownRemainingMs = cdMs,
+                IsResourceSufficient = true,
+                CurrentCharges = cdMs == 0 ? charges : (byte)0,
+                MaximumCharges = charges,
+                NativeAcceptedTargetObjectId = entry.TargetCompatibility == ActionTargetCompatibility.Hostile ? Enemy : null
+            };
+        }
+
+        var entities = new EntitySnapshot[1 + enemies.Length + allies.Length];
+        entities[0] = Self().Snapshot;
+        for (var i = 0; i < enemies.Length; i++)
+            entities[1 + i] = enemies[i];
+        for (var i = 0; i < allies.Length; i++)
+            entities[1 + enemies.Length + i] = PartyEntity(allies[i]).Snapshot;
+
+        return default(CombatFrame) with
+        {
+            Header = new(500, 1, 1),
+            Player = new PlayerSnapshot(1, JobId.Astrologian, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                isMoving, false, null, null, false, true, Enemy)
+            {
+                Role = JobRole.Healer,
+                HitboxRadiusYalms = 0.5f
+            },
+            CurrentTarget = new(Enemy),
+            Party = allies,
+            Entities = entities,
+            Statuses = statuses,
+            JobGauge = new(JobGaugeKind.Astrologian, 1, null) { Astrologian = gauge },
+            ActionStates = states,
+            Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+            ExecutionWindow = new ExecutionWindow(0, 2_500, canSubmitGcd ? 0 : 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, canSubmitGcd, canSubmitOgcd, canSubmitOgcd, false, false),
+            AutoMitigationEnabled = true
+        };
     }
 
     private static SimulatedCombatWorld World(byte level = 100, params PartyMemberSnapshot[] allies)

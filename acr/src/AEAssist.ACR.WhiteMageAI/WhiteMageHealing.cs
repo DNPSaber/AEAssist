@@ -64,7 +64,9 @@ internal sealed class WhiteMageHealing
         var bloodFull = gauge is { BloodLily: >= LilyCap };
 
         // 暗骑「死而不僵」列为最高优先级单奶急救，优先于常规血线阈值判断。
-        if (party.WalkingDead is { } walkingDead && Single(frame, walkingDead, hasLily) is { } walkingDeadHeal)
+        if (party.WalkingDead is { } walkingDead
+            && !IsBenedictionPendingOn(frame, walkingDead.Id)
+            && Single(frame, walkingDead, hasLily) is { } walkingDeadHeal)
             return walkingDeadHeal;
 
         var lowest = party.LowestWithoutLivingDead;
@@ -75,9 +77,11 @@ internal sealed class WhiteMageHealing
 
         var self = frame.Player.ObjectId;
         var hasActiveHot = HasStatus(frame, self, AsylumStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Asylum.Key, 1_500)
             || HasStatus(frame, self, MedicaIIStatus)
             || HasStatus(frame, self, MedicaIIIStatus)
-            || HasStatus(frame, self, BellStatus);
+            || HasStatus(frame, self, BellStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Bell.Key, 1_500);
         var heavyGroupHurt = party.HurtNearPlayer(GroupHealRadius, CriticalGroupHp) >= GroupSize || lowest is { Hp: <= SingleGcdHp };
 
         if (party.HurtNearPlayer(GroupHealRadius, GroupGcdHp) >= GroupSize)
@@ -130,15 +134,19 @@ internal sealed class WhiteMageHealing
         {
             if (party.WalkingDead is { } walkingDead)
             {
-                if (Ready(frame, Benediction))
+                if (Ready(frame, Benediction) && !IsBenedictionPendingOn(frame, walkingDead.Id))
                     return IntentBuild.Ogcd(Benediction.Key, target: walkingDead.Target(frame));
-                if (Ready(frame, Tetra))
+                if (Ready(frame, Tetra) && !IsBenedictionPendingOn(frame, walkingDead.Id))
                     return IntentBuild.Ogcd(Tetra.Key, target: walkingDead.Target(frame));
             }
 
-            if (party.LowestWithoutLivingDead is { Hp: <= CriticalHp } critical && Ready(frame, Benediction))
+            if (party.LowestWithoutLivingDead is { Hp: <= CriticalHp } critical
+                && Ready(frame, Benediction)
+                && !IsBenedictionPendingOn(frame, critical.Id))
                 return IntentBuild.Ogcd(Benediction.Key, target: critical.Target(frame));
-            if (party.LowestWithoutLivingDead is { Hp: <= SingleGcdHp } injured && Ready(frame, Tetra))
+            if (party.LowestWithoutLivingDead is { Hp: <= SingleGcdHp } injured
+                && Ready(frame, Tetra)
+                && !IsBenedictionPendingOn(frame, injured.Id))
                 return IntentBuild.Ogcd(Tetra.Key, target: injured.Target(frame));
         }
 
@@ -170,9 +178,11 @@ internal sealed class WhiteMageHealing
 
             var heavyHurt = party.HurtNearPlayer(GroupHealRadius, GroupGcdHp);
             var hasActiveHot = HasStatus(frame, self, AsylumStatus)
+                || PendingEffectQuery.IsActionOnDebounce(frame, Asylum.Key, 1_500)
                 || HasStatus(frame, self, MedicaIIStatus)
                 || HasStatus(frame, self, MedicaIIIStatus)
-                || HasStatus(frame, self, BellStatus);
+                || HasStatus(frame, self, BellStatus)
+                || PendingEffectQuery.IsActionOnDebounce(frame, Bell.Key, 1_500);
 
             if (hurt >= GroupSize && (heavyHurt >= GroupSize || !hasActiveHot)
                 && CanPlaceAsylum(frame) && party.BestCenter(AsylumRadius, GroupAbilityHp, GroupSize) is { Position: { } asylum }
@@ -196,7 +206,9 @@ internal sealed class WhiteMageHealing
             var tbTarget = tbTankId == self ? ActionTarget.Self : ActionTarget.ForObjectId(tbTankId);
             if (Ready(frame, Aquaveil) && !HasStatus(frame, tbTankId, AquaveilStatus))
                 return IntentBuild.Ogcd(Aquaveil.Key, target: tbTarget);
-            if (Ready(frame, Benison) && !HasStatus(frame, tbTankId, BenisonStatus))
+            if (Ready(frame, Benison)
+                && !HasStatus(frame, tbTankId, BenisonStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Benison.Key, 1_500, tbTankId))
                 return IntentBuild.Ogcd(Benison.Key, target: tbTarget);
         }
 
@@ -204,7 +216,9 @@ internal sealed class WhiteMageHealing
         {
             if (Ready(frame, Aquaveil) && !HasStatus(frame, tank.Id, AquaveilStatus))
                 return IntentBuild.Ogcd(Aquaveil.Key, target: tank.Target(frame));
-            if (Ready(frame, Benison) && !HasStatus(frame, tank.Id, BenisonStatus))
+            if (Ready(frame, Benison)
+                && !HasStatus(frame, tank.Id, BenisonStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Benison.Key, 1_500, tank.Id))
                 return IntentBuild.Ogcd(Benison.Key, target: tank.Target(frame));
         }
         return null;
@@ -316,10 +330,18 @@ internal sealed class WhiteMageHealing
         FrameQuery.Action(frame, action.Key) is { IsUnlocked: true } state
         && state.ResolvedId == action.CanonicalId && (state.IsOffCooldown == false || state.CooldownRemainingMs > 0);
 
-    private static bool CanPlaceAsylum(ICombatFrame frame) =>
-        Ready(frame, Asylum) && !HasStatus(frame, frame.Player.ObjectId, AsylumStatus);
+    private static bool IsBenedictionPendingOn(ICombatFrame frame, ulong targetId) =>
+        PendingEffectQuery.IsActionOnDebounce(frame, Benediction.Key, 1_500, targetId);
 
-    private static bool CanPlaceBell(ICombatFrame frame) => Ready(frame, Bell) && !HasStatus(frame, frame.Player.ObjectId, BellStatus)
+    private static bool CanPlaceAsylum(ICombatFrame frame) =>
+        Ready(frame, Asylum)
+        && !HasStatus(frame, frame.Player.ObjectId, AsylumStatus)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, Asylum.Key, 1_500);
+
+    private static bool CanPlaceBell(ICombatFrame frame) =>
+        Ready(frame, Bell)
+        && !HasStatus(frame, frame.Player.ObjectId, BellStatus)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, Bell.Key, 1_500)
         && FrameQuery.Action(frame, Bell.Key)?.ResolvedId == Bell.CanonicalId;
 
     private static Vector3? GroundHealCenter(ICombatFrame frame, ulong markedTarget)
@@ -333,6 +355,9 @@ internal sealed class WhiteMageHealing
 
     private static ResolverResult? Single(ICombatFrame frame, in HealerAlly ally, bool useLily)
     {
+        if (IsBenedictionPendingOn(frame, ally.Id))
+            return null;
+
         var target = ally.Target(frame);
         if (useLily && CanCast(frame, Solace))
             return IntentBuild.Gcd(Solace.Key, target);

@@ -10,6 +10,7 @@ namespace AEAssist.ACR.WarriorAI;
 internal static class WarriorDefense
 {
     private const int AllyEmergencyHp = 50;
+    private const long DefensiveDedupWindowMs = 1_500;
 
     private static readonly uint[] ShortStatuses = [RawIntuitionStatus, BloodwhettingStatus];
     private static readonly uint[] MajorStatuses = [VengeanceStatus, DamnationStatus];
@@ -21,7 +22,10 @@ internal static class WarriorDefense
         if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
-        if (hp <= 12 && !HasStatus(frame, HolmgangStatus) && Ready(frame, Holmgang))
+        if (hp <= 12
+            && !HasStatus(frame, HolmgangStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Holmgang.Key, DefensiveDedupWindowMs)
+            && Ready(frame, Holmgang))
             return SelfOgcd(Holmgang);
 
         if (hp <= 45 && Ready(frame, Equilibrium))
@@ -38,6 +42,7 @@ internal static class WarriorDefense
         }
 
         if (HasStatus(frame, HolmgangStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Holmgang.Key, DefensiveDedupWindowMs)
             || HasStatus(frame, RampartStatus)
             || HasStatus(frame, VengeanceStatus)
             || HasStatus(frame, DamnationStatus)
@@ -45,9 +50,9 @@ internal static class WarriorDefense
             || HasStatus(frame, BloodwhettingStatus)
             || HasStatus(frame, ThrillStatus)
             || HasStatus(frame, ArmsLengthStatus)
-            || TankMitigationQuery.RecentlyUsedAnyDefensive(frame, Intuition, Rampart, Vengeance, 1_500)
-            || FrameQuery.RecentlyUsedAction(frame, Thrill.Key, 1_500)
-            || FrameQuery.RecentlyUsedAction(frame, ArmsLength.Key, 1_500))
+            || TankMitigationQuery.RecentlyUsedAnyDefensive(frame, Intuition, Rampart, Vengeance, DefensiveDedupWindowMs)
+            || FrameQuery.RecentlyUsedAction(frame, Thrill.Key, DefensiveDedupWindowMs)
+            || FrameQuery.RecentlyUsedAction(frame, ArmsLength.Key, DefensiveDedupWindowMs))
         {
             return null;
         }
@@ -81,6 +86,7 @@ internal static class WarriorDefense
             SecondaryStatus = ThrillStatus,
             ReprisalAction = Reprisal,
             ReprisalStatus = ReprisalStatus,
+            InvulnAction = Holmgang,
             InvulnStatuses = InvulnStatuses
         };
         return TankMitigationPlanner.TrashMitigation(frame, in set, isSettled);
@@ -110,12 +116,15 @@ internal static class WarriorDefense
         if (!TryLevel(frame, out _))
             return null;
 
-        // 摆脱会解除这些个人减伤；有正在生效的个人减伤或 Boss 定向死刑即将来袭时跳过摆脱。
+        // 摆脱会解除这些个人减伤；有正在生效的个人减伤、刚提交尚待落地或 Boss 定向死刑即将来袭时跳过摆脱。
         var allowShake = !HasStatus(frame, RawIntuitionStatus)
             && !HasStatus(frame, BloodwhettingStatus)
             && !HasStatus(frame, VengeanceStatus)
             && !HasStatus(frame, DamnationStatus)
             && !HasStatus(frame, ThrillStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Intuition.Key, DefensiveDedupWindowMs)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Vengeance.Key, DefensiveDedupWindowMs)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Thrill.Key, DefensiveDedupWindowMs)
             && !TankMitigationQuery.HasIncomingBossTankBuster(frame);
 
         return TankMitigationPlanner.SelectPartyMitigation(

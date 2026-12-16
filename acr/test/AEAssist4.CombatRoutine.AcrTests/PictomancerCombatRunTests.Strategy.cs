@@ -369,4 +369,88 @@ public sealed partial class PictomancerCombatRunTests
         Assert.Contains(potionAttempts, a => a.ActualId == 34675);
         Assert.True(potionUsedInWorld);
     }
+
+    [Fact]
+    public void StarryPaletteHammerAndCreatureMusePendingGuardsHoldUntilStatusesLand()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var burstGauge = new PictomancerGauge(75, 0,
+            PictomancerCanvasFlags.Wing | PictomancerCanvasFlags.Weapon,
+            PictomancerCreatureFlags.MadeenPortrait);
+
+        // 1. Starry Muse recently submitted without Starry status yet -> holds Palette, Portrait, CreatureMuse, and non-burst GCDs.
+        var starryHistory = new ExecutionHistoryEntry(
+            1, new(1, 1), null, new("starry-muse"), 34675u, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var starryPendingOgcd = BuildResolverFrame(frozen.ActionCatalog, burstGauge, inCombat: true, nowMs: 5_000,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "starry-muse"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 119_500 }
+                : s) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { starryHistory })
+        };
+        frozen.Update?.Invoke(starryPendingOgcd, lifecycleCtx);
+        var ogcdUnderStarryPending = frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](starryPendingOgcd, resolverCtx);
+        AssertNotAction(ogcdUnderStarryPending, "subtractive-palette");
+        AssertNotAction(ogcdUnderStarryPending, "retribution-of-the-madeen");
+        AssertNotAction(ogcdUnderStarryPending, "winged-muse");
+
+        var starryPendingGcd = BuildResolverFrame(frozen.ActionCatalog, burstGauge, inCombat: true, nowMs: 5_000,
+            canSubmitGcd: true, canSubmitOgcd: false) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { starryHistory })
+        };
+        frozen.Update?.Invoke(starryPendingGcd, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:pictomancer-gcd"](starryPendingGcd, resolverCtx).Outcome);
+
+        // 2. Subtractive Palette recently submitted -> holds un-inverted base RGB filler and duplicate Palette.
+        var paletteHistory = new ExecutionHistoryEntry(
+            2, new(1, 2), null, new("subtractive-palette"), 34683u, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var emptyGauge = new PictomancerGauge(75, 0, PictomancerCanvasFlags.None, PictomancerCreatureFlags.None);
+        var palettePendingGcd = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: true, nowMs: 5_000,
+            canSubmitGcd: true, canSubmitOgcd: false) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { paletteHistory })
+        };
+        frozen.Update?.Invoke(palettePendingGcd, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Gcd:pictomancer-gcd"](palettePendingGcd, resolverCtx), "fire-in-red");
+
+        // 3. Hammer Muse recently submitted while moving -> blocks Swiftcast.
+        var hammerHistory = new ExecutionHistoryEntry(
+            3, new(1, 3), null, new("striking-muse"), 34674u, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var hammerPendingOgcd = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: true, nowMs: 5_000,
+            canSubmitGcd: false, canSubmitOgcd: true, moving: true,
+            actionOverride: s => s.ActionKey.Value == "starry-muse"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 60_000 }
+                : s) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { hammerHistory })
+        };
+        frozen.Update?.Invoke(hammerPendingOgcd, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](hammerPendingOgcd, resolverCtx), "swiftcast");
+
+        // 4. Multi-charge Creature Muse recently submitted -> blocks duplicate Creature Muse before CanvasFlags updates.
+        var museHistory = new ExecutionHistoryEntry(
+            4, new(1, 4), null, new("winged-muse"), 34671u, 1, Dummy, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var wingGauge = new PictomancerGauge(0, 0, PictomancerCanvasFlags.Wing, PictomancerCreatureFlags.None);
+        var musePendingOgcd = BuildResolverFrame(frozen.ActionCatalog, wingGauge, inCombat: true, nowMs: 5_000,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "winged-muse" => s with { CurrentCharges = 2, MaximumCharges = 2 },
+                "starry-muse" => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 60_000 },
+                _ => s
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { museHistory })
+        };
+        frozen.Update?.Invoke(musePendingOgcd, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](musePendingOgcd, resolverCtx), "winged-muse");
+    }
 }

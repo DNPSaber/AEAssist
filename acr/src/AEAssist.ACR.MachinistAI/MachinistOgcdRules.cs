@@ -70,7 +70,7 @@ internal static class MachinistOgcdRules
         PriorityChain.EvaluatePhases<MachinistContext>(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult ChannelGuardRule(in MachinistContext ctx) =>
-        ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.MachinistFlamethrowerStatus)
+        ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.MachinistFlamethrowerStatus, FlamethrowerKey)
         ?? ResolverResult.NoDecision;
 
     // 野火一经确认，下一格必须接超荷，不能让刚退场的人偶或其他能力技拆开这对插入；
@@ -125,6 +125,7 @@ internal static class MachinistOgcdRules
     // 野火可把一层钻头留作第六发，但不能把空气锚、飞锯和掘地预备压到过热之后。
     private static ResolverResult WildfireRule(in MachinistContext ctx) =>
         ctx.PairWithWildfire && !ctx.ComboDuringHeat
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, MachinistActions.Wildfire.Key, 1_500)
         && !FixedToolReadyBy(ctx.Frame, ctx.Attack.NativeTarget, ctx.Coverage.IsPack, ctx.HeatDeadlineMs)
             ? IntentBuild.Ogcd(MachinistActions.Wildfire.Key)
             : ResolverResult.NoDecision;

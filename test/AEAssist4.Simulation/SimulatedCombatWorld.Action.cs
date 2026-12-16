@@ -377,27 +377,10 @@ public sealed partial class SimulatedCombatWorld
                 procAllowed[index] = ProcAllows(actionId, appliedStatuses[index], useOrdinal, weaponUseOrdinal);
         }
 
-        if (mpCost > 0)
-            RestoreMp(-(long)mpCost);
-        if (spec.RestoreMpPercent > 0)
-            RestoreMp((long)_player.MaxMp * spec.RestoreMpPercent / 100);
         if (consumedInstantStatus && spec.InstantCastStatus != 0)
             RemoveOwnedStatus(spec.InstantCastStatus);
-        if (mpCost == 0 && spec.FreeResourceStatus != 0)
-            RemoveOwnedStatus(spec.FreeResourceStatus);
         if (spec.DispelsTargetStatus)
             DispelTargetStatus(statusTarget);
-
-        // ── ③ 施加后果：量谱效果 → 状态 → 累积规则 ──
-        if (spec.GaugeEffects is { } gaugeEffects)
-        {
-            for (var index = 0; index < gaugeEffects.Count; index++)
-            {
-                var effect = gaugeEffects[index];
-                if (effect.Condition is not { } condition || ConditionMet(condition, castGauge))
-                    ApplyGaugeEffect(effect);
-            }
-        }
 
         if (appliedStatuses is not null)
         {
@@ -418,6 +401,108 @@ public sealed partial class SimulatedCombatWorld
             }
         }
 
+        var potency = ApplyPositionalEvaluation(spec.ActionId, statusTarget, ResolvePotency(spec, castGauge));
+        var hits = ResolveHits(spec, castGauge);
+        var damageMultiplier = DamageMultiplierFor(statusTarget);
+        var guaranteedHit = spec.GuaranteedCriticalDirectHit
+            && (spec.GuaranteedCriticalDirectHitStatus == 0 || OwnsStatus(spec.GuaranteedCriticalDirectHitStatus));
+        var guaranteedCrit = spec.GuaranteedCriticalHitStatus != 0 && OwnsStatus(spec.GuaranteedCriticalHitStatus);
+
+        // 先对"消耗状态前"的量谱效果条件做零分配位图快照，防止 ConsumedStatuses / ConsumedStatusStack
+        // 提前移除了 LacksStatus(...) 检查的状态（如战士第 3 发裂石、机工免费超荷）。
+        ulong gaugeEffectMask = 0;
+        if (spec.GaugeEffects is { } gaugeEffects)
+        {
+            for (var index = 0; index < gaugeEffects.Count && index < 64; index++)
+            {
+                var effect = gaugeEffects[index];
+                if (effect.Condition is not { } condition || ConditionMet(condition, castGauge))
+                    gaugeEffectMask |= 1UL << index;
+            }
+        }
+
+        ConsumeStatuses(spec);
+        if (spec.ConsumedStatusStack != 0)
+            RemoveOwnedStatus(spec.ConsumedStatusStack, singleStack: true);
+        if (spec.ReducedRecastActionId != 0 && TryFindSpec(spec.ReducedRecastActionId, out var reduced))
+            AdvanceRecastGroup(RecastGroupOf(reduced), spec.RecastReductionMs);
+
+        if (EffectLandDelayMs <= 0)
+        {
+            ApplySettledActionEffects(
+                actionId,
+                in spec,
+                statusTarget,
+                mpCost,
+                in castGauge,
+                potency,
+                hits,
+                damageMultiplier,
+                guaranteedHit,
+                guaranteedCrit,
+                gaugeEffectMask);
+        }
+        else
+        {
+            ScheduleActionEffectLanding(
+                actionId,
+                in spec,
+                statusTarget,
+                mpCost,
+                in castGauge,
+                potency,
+                hits,
+                damageMultiplier,
+                guaranteedHit,
+                guaranteedCrit,
+                gaugeEffectMask);
+        }
+
+        RecordActionUsed(actionId, spec);
+        if (spec.Kind == SimulatedActionKind.Gcd)
+            _weaponUseCount++;
+        ActionRequests++;
+        if (spec.Kind == SimulatedActionKind.Gcd && InRecoveryWindow(_clock.ElapsedMs))
+            PostResurrectionGcds++;
+        LastActionId = actionId;
+        LastSuccessfulActionId = actionId;
+        LastFailureActionId = 0;
+        LastFailureReason = null;
+    }
+
+    private void ApplySettledActionEffects(
+        uint actionId,
+        in SimulatedActionSpec spec,
+        ulong statusTarget,
+        uint mpCost,
+        in JobGaugePayload castGauge,
+        float potency,
+        int hits,
+        float damageMultiplier,
+        bool guaranteedHit,
+        bool guaranteedCrit,
+        ulong gaugeEffectMask)
+    {
+        if (mpCost > 0)
+            RestoreMp(-(long)mpCost);
+        if (spec.RestoreMpPercent > 0)
+            RestoreMp((long)_player.MaxMp * spec.RestoreMpPercent / 100);
+        if (mpCost == 0 && spec.FreeResourceStatus != 0)
+            RemoveOwnedStatus(spec.FreeResourceStatus);
+
+        if (spec.GaugeEffects is { } gaugeEffects)
+        {
+            for (var index = 0; index < gaugeEffects.Count; index++)
+            {
+                var effect = gaugeEffects[index];
+                var shouldApply = index < 64
+                    ? (gaugeEffectMask & (1UL << index)) != 0
+                    : (effect.Condition is not { } condition || ConditionMet(condition, castGauge));
+                if (shouldApply)
+                    ApplyGaugeEffect(effect);
+            }
+        }
+
         for (var index = 0; index < _gaugeRuleCount; index++)
         {
             var rule = _gaugeRules[index];
@@ -425,24 +510,12 @@ public sealed partial class SimulatedCombatWorld
                 ApplyGaugeEffect(rule.Effect);
         }
 
-        var potency = ApplyPositionalEvaluation(spec.ActionId, statusTarget, ResolvePotency(spec, castGauge));
-        var hits = ResolveHits(spec, castGauge);
-        var damageMultiplier = DamageMultiplierFor(statusTarget);
-        var guaranteedHit = spec.GuaranteedCriticalDirectHit
-            && (spec.GuaranteedCriticalDirectHitStatus == 0 || OwnsStatus(spec.GuaranteedCriticalDirectHitStatus));
-        var guaranteedCrit = spec.GuaranteedCriticalHitStatus != 0 && OwnsStatus(spec.GuaranteedCriticalHitStatus);
         if (!spec.AoeFromSelf)
             for (var hit = 0; hit < hits; hit++)
                 DealDamage(actionId, potency, damageMultiplier, isDot: false, targetObjectId: statusTarget,
                     guaranteedHit: guaranteedHit, guaranteedCrit: guaranteedCrit);
         if (spec.AoeRadiusYalms > 0f)
             DealAoeSplash(actionId, potency, hits, statusTarget, spec, guaranteedHit, guaranteedCrit);
-
-        ConsumeStatuses(spec);
-        if (spec.ConsumedStatusStack != 0)
-            RemoveOwnedStatus(spec.ConsumedStatusStack, singleStack: true);
-        if (spec.ReducedRecastActionId != 0 && TryFindSpec(spec.ReducedRecastActionId, out var reduced))
-            AdvanceRecastGroup(RecastGroupOf(reduced), spec.RecastReductionMs);
 
         if (spec.BreaksCombo
             || (spec.ComboFromActionId != 0 && (spec.ComboDurationMs <= 0 || !IsComboAfter(spec.ComboFromActionId))))
@@ -469,16 +542,7 @@ public sealed partial class SimulatedCombatWorld
             }
         }
 
-        RecordActionUsed(actionId, spec);
-        if (spec.Kind == SimulatedActionKind.Gcd)
-            _weaponUseCount++;
-        ActionRequests++;
-        if (spec.Kind == SimulatedActionKind.Gcd && InRecoveryWindow(_clock.ElapsedMs))
-            PostResurrectionGcds++;
-        LastActionId = actionId;
-        LastSuccessfulActionId = actionId;
-        LastFailureActionId = 0;
-        LastFailureReason = null;
+        EmitFrameEvent(CombatEventKind.ActionEffect, _player.ObjectId, actionId, statusTarget);
     }
 }
 

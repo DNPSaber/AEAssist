@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using static AEAssist4.Jobs.Astrologian.AstrologianActions;
 
 namespace AEAssist.ACR.AstrologianAI;
 
@@ -29,7 +30,7 @@ internal static class AstrologianGcdRules
 
     public static ResolverResult Evaluate(in AstrologianContext ctx, out string? matchedRuleId)
     {
-        if (ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus) is { } channelHold)
+        if (ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key) is { } channelHold)
         {
             matchedRuleId = ChannelHoldRuleId;
             return channelHold;

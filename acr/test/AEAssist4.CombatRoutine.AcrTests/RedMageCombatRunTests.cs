@@ -873,6 +873,93 @@ public sealed class RedMageCombatRunTests
     }
 
     [Fact]
+    public void AccelerationRespectsSwiftcastAndMutualDebounceAndManaficationHoldsJolt()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. Swiftcast active -> AccelerationRule does not stack Acceleration on top of Swiftcast while moving.
+        var swiftMovingFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, moving: true, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[] { new(1, SwiftcastStatus, 1, 10_000, 1) },
+            actionOverride: s => s.ActionKey.Value is "fleche" or "contre-sixte" or "embolden" or "manafication"
+                or "engagement" or "displacement" or "corps-a-corps"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+                : s);
+        frozen.Update?.Invoke(swiftMovingFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:redmage-ogcd"](swiftMovingFrame, resolverCtx), "acceleration");
+
+        // 2. Acceleration recently submitted (2 charges) -> blocks duplicate Acceleration and mutual Swiftcast.
+        var accelHistory = new ExecutionHistoryEntry(
+            1, new(1, 1), null, new("acceleration"), 7518u, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var accelPendingOgcd = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 5_000, moving: true, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "acceleration" => s with { CurrentCharges = 2, MaximumCharges = 2 },
+                "fleche" or "contre-sixte" or "embolden" or "manafication"
+                    or "engagement" or "displacement" or "corps-a-corps"
+                    => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 },
+                _ => s
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { accelHistory })
+        };
+        frozen.Update?.Invoke(accelPendingOgcd, lifecycleCtx);
+        var ogcdPending = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](accelPendingOgcd, resolverCtx);
+        AssertNotAction(ogcdPending, "acceleration");
+        AssertNotAction(ogcdPending, "swiftcast");
+
+        // 3. Manafication recently submitted -> GCD holds Jolt until Magicked Swordplay / Manafication lands.
+        var manaficationHistory = new ExecutionHistoryEntry(
+            2, new(1, 2), null, new("manafication"), ManaficationId, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var manaPendingGcd = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { manaficationHistory })
+        };
+        frozen.Update?.Invoke(manaPendingGcd, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Gcd:redmage-gcd"](manaPendingGcd, resolverCtx), "jolt-iii");
+    }
+
+    [Fact]
+    public void DualcastPendingSurvivesSlidecastAndBlocksIdleOgcdAndShortGcdReJolt()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        var castingJolt = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 5_000, canSubmitGcd: false, moving: false);
+        castingJolt = castingJolt with
+        {
+            Player = castingJolt.Player with { IsCasting = true, CastActionId = JoltIIIId, CastRemainingMs = 250 }
+        };
+        frozen.Update?.Invoke(castingJolt, lifecycleCtx);
+
+        // Slidecast completes while moving, Dualcast status delayed, GcdRemainingMs <= 150, IdleOgcd open.
+        var slidecastDone = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 5_300, canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, moving: true,
+            actionOverride: s => s.ActionKey.Value is "fleche" or "contre-sixte" or "embolden" or "manafication"
+                or "engagement" or "displacement" or "corps-a-corps"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+                : s);
+        slidecastDone = slidecastDone with
+        {
+            ExecutionWindow = slidecastDone.ExecutionWindow with { GcdRemainingMs = 100 }
+        };
+        frozen.Update?.Invoke(slidecastDone, lifecycleCtx);
+
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:redmage-gcd"](slidecastDone, resolverCtx).Outcome);
+        var idleOgcd = frozen.ResolverHandlers["Always:redmage-idle-ogcd"](slidecastDone, resolverCtx);
+        AssertNotAction(idleOgcd, "acceleration");
+        AssertNotAction(idleOgcd, "swiftcast");
+    }
+
+    [Fact]
     public void DualPresetsAndSettingsIsolateHighEndDungeonAndMovementHold()
     {
         var frozen = LoadFrozenRotation();

@@ -104,6 +104,122 @@ internal sealed class ScholarPolicy
         return ScholarOgcdRules.Evaluate(in ctx, out ruleId);
     }
 
+    private static readonly uint[] RecitationFollowUpIds =
+    [
+        Indomitability.CanonicalId,
+        Excogitation.CanonicalId,
+        Adloquium.CanonicalId,
+        Succor.CanonicalId,
+        ConcitationId,
+        ManifestationId,
+        AccessionId,
+    ];
+
+    private static readonly ActionCatalogKey[] AlwaysSpendAetherflowKeys =
+    [
+        EnergyDrain.Key,
+        Lustrate.Key,
+        SacredSoil.Key,
+    ];
+
+    private static readonly ActionCatalogKey[] RecitationOrAetherflowKeys =
+    [
+        Indomitability.Key,
+        Excogitation.Key,
+    ];
+
+    private static readonly ActionCatalogKey[] RecitationGcdKeys =
+    [
+        Adloquium.Key,
+        Succor.Key,
+    ];
+
+    internal static bool IsRecitationPending(ICombatFrame frame, ulong self) =>
+        !HasStatus(frame, self, RecitationStatus)
+        && PendingEffectQuery.IsTransitionPending(frame, Recitation.Key, 1_500, RecitationFollowUpIds);
+
+    internal static bool HasUsableRecitation(ICombatFrame frame, ulong self) =>
+        HasStatus(frame, self, RecitationStatus)
+        && CountInFlightActions(frame, RecitationOrAetherflowKeys, 1_500) == 0
+        && CountInFlightActions(frame, RecitationGcdKeys, 1_500) == 0;
+
+    internal static byte EffectiveAetherflow(ICombatFrame frame, ScholarGauge? gauge)
+    {
+        var raw = gauge?.Aetherflow ?? 0;
+        if (raw == 0)
+            return 0;
+
+        var inFlight = CountInFlightActions(frame, AlwaysSpendAetherflowKeys, 1_500);
+        var freeOrFlowInFlight = CountInFlightActions(frame, RecitationOrAetherflowKeys, 1_500);
+        if (HasStatus(frame, frame.Player.ObjectId, RecitationStatus))
+        {
+            var gcdConsumingRecitation = CountInFlightActions(frame, RecitationGcdKeys, 1_500);
+            var freeAllowance = gcdConsumingRecitation > 0 ? 0 : 1;
+            if (freeOrFlowInFlight > freeAllowance)
+                inFlight += freeOrFlowInFlight - freeAllowance;
+        }
+        else
+        {
+            inFlight += freeOrFlowInFlight;
+        }
+
+        return raw > inFlight ? (byte)(raw - inFlight) : (byte)0;
+    }
+
+    internal static int CountInFlightActions(
+        ICombatFrame frame,
+        ReadOnlySpan<ActionCatalogKey> actionKeys,
+        long windowMs)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty || actionKeys.IsEmpty || windowMs < 0)
+            return 0;
+
+        var sinceMs = frame.Header.SampledAtMs - windowMs;
+        var count = 0;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var entry = ref entries[i];
+            if (entry.State != ExecutionHistoryState.Submitted || entry.OccurredAtMs < sinceMs)
+                continue;
+            if (!ContainsKey(actionKeys, entry.ActionKey))
+                continue;
+
+            var attemptId = entry.AttemptId;
+            var sequence = entry.Sequence;
+            var resolved = false;
+            for (var j = 0; j < entries.Length; j++)
+            {
+                if (j == i)
+                    continue;
+                ref readonly var other = ref entries[j];
+                if (other.AttemptId == attemptId
+                    && other.State != ExecutionHistoryState.Submitted
+                    && (attemptId != default || other.Sequence > sequence))
+                {
+                    resolved = true;
+                    break;
+                }
+            }
+
+            if (!resolved)
+                count++;
+        }
+
+        return count;
+    }
+
+    private static bool ContainsKey(ReadOnlySpan<ActionCatalogKey> keys, ActionCatalogKey target)
+    {
+        for (var i = 0; i < keys.Length; i++)
+        {
+            if (keys[i] == target)
+                return true;
+        }
+
+        return false;
+    }
+
     internal static bool IsFairyMissing(ICombatFrame frame, byte level, ScholarGauge? gauge)
     {
         if (level < SummonEosLevel || FrameQuery.RecentlyUsedAction(frame, SummonEos.Key, 2000))

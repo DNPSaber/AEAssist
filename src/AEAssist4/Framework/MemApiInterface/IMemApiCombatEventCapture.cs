@@ -5,6 +5,9 @@ namespace AEAssist4.Framework.MemApi;
 /// <summary>宿主原生战斗事件采集器（从游戏回调采集帧间事件并以只读窥视/提交游标防跳帧丢事件）。</summary>
 public interface IMemApiCombatEventCapture
 {
+    /// <summary>底层 ActionEffect 共享钩子是否已成功安装并处于激活状态。</summary>
+    bool IsActionEffectHookActive => false;
+
     /// <summary>启动原生事件采集钩子；不可用时降级记录日志而不抛出异常。</summary>
     void Start();
 

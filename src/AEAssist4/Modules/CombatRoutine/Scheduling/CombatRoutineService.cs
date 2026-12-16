@@ -43,6 +43,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly IMemApiData? _data;
     private readonly IMemApiTarget? _targets;
     private readonly IMemApiManualActions? _manualActions;
+    private readonly IMemApiCombatEventCapture? _eventCapture;
     private readonly Func<ManualActionPress, bool> _captureManualAction;
     private readonly CombatFrameHandler<(TimelineInterpreter Timeline, IBindingDispatcher Dispatcher)> _runFrameHandler;
     private readonly CombatTimelineService? _timelineSnapshot;
@@ -117,12 +118,14 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         TargetOutlineController? targetOutlineController = null,
         IMemApiDuty? duty = null,
         IDutyState? dutyState = null,
-        IMemApiTarget? targets = null)
+        IMemApiTarget? targets = null,
+        IMemApiCombatEventCapture? eventCapture = null)
     {
         _actions = actions;
         _data = data;
         _targets = targets;
         _manualActions = manualActions;
+        _eventCapture = eventCapture;
         _auras = auras;
         _client = client;
         _duty = duty;
@@ -153,7 +156,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             actions: actions, dutyActions: _dutyActions,
             timelineEvents: timelineSnapshot is null ? null : () => timelineSnapshot.Current?.Events,
             onLineOfSightBlocked: _observeLineOfSightBlocked,
-            timelineContext: ReadTimelineMitigationContext);
+            timelineContext: ReadTimelineMitigationContext,
+            isServerActionEffectAvailable: () => IsServerActionEffectAvailable);
         _captureManualAction = press => CanCaptureManualActions && _execution.TryQueueManualAction(press);
         _runFrameHandler = RunFrameFromPublisher;
         _aoeRecorder = aoeRecorder;
@@ -331,6 +335,10 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _noCastingStatusId,
         _execution.LastFault,
         _execution.LastSubmitFailure);
+
+    internal bool IsServerActionEffectAvailable =>
+        (_eventCapture?.IsActionEffectHookActive ?? false)
+        || _source.GetType().FullName == "AEAssist4.Simulation.SimulatedCombatWorld";
 
     internal bool IsAutorotationActive => IsEnabled && !IsPaused && !IsStopped && _rotation is not null;
 

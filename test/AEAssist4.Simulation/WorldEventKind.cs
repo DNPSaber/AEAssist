@@ -67,4 +67,7 @@ public enum WorldEventKind : byte
 
     // NPC 读条结束，SourceOrdinal 为 NPC 读条代次。
     NpcCastComplete = 19,
+
+    // 玩家动作战果延迟落地（EffectLandDelayMs > 0 时结算 MP、量谱、连击并发送 ActionEffect 事件）。
+    ActionEffectLand = 20,
 }

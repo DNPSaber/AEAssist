@@ -28,6 +28,11 @@ internal static class DancerMitigation
                 ? new(channelFinish.Key, ActionTarget.Self)
                 : null;
         }
+        if (!DancerPolicy.IsRecentlyFinishedImprovisation(frame)
+            && ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.DancerImprovisationStatus, Improvisation.Key))
+        {
+            return null;
+        }
 
         var coveredByRanged = RangedMitigationQuery.IsCoveredByRangedPartyMitigation(frame, remaining);
         if (!coveredByRanged

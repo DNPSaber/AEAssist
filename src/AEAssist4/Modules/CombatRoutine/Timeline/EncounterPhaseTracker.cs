@@ -722,6 +722,7 @@ public sealed class EncounterPhaseTracker
         foreach (ref readonly var ev in frame.Events.Events.Span)
         {
             if (ev.Kind == CombatEventKind.ActionEffect && ev.ActionId == trigger.ActionId
+                && !(trigger.EntityDataId is null && trigger.BnpcNameId is null && ev.ActorObjectId == frame.Player.ObjectId)
                 && MatchesActorFilter(in frame, ev.ActorObjectId, trigger.EntityDataId, trigger.BnpcNameId))
                 observed++;
         }

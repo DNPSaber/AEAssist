@@ -557,6 +557,35 @@ public sealed class BardPriorityRuleTests
         Assert.Equal(BardActions.Of(BardAction.RefulgentArrow).Key, gcd.Intent.ActionKey);
     }
 
+    [Fact]
+    public void BarragePendingGuardHoldsBurstShotAndLadonsbiteUntilBarrageStatusLands()
+    {
+        var (world, publisher) = CreateReadyWorldWithActiveDots();
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+        var barrageDef = BardActions.Of(BardAction.Barrage);
+
+        ResolverResult gcdDecision = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var pendingFrame = frame with
+            {
+                ExecutionWindow = OpenWindow(),
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(
+                        1, new(1, 1), null, barrageDef.Key, barrageDef.CanonicalId,
+                        PlayerId, PlayerId, null, frame.Header.SampledAtMs - 200,
+                        ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            gcdDecision = entry.ResolveGcd(pendingFrame, null, control);
+        }));
+
+        Assert.NotEqual(BardActions.Of(BardAction.BurstShot).Key, gcdDecision.Intent.ActionKey);
+        Assert.NotEqual(BardActions.Of(BardAction.Ladonsbite).Key, gcdDecision.Intent.ActionKey);
+    }
+
     private static (ResolverResult Gcd, ResolverResult Ogcd) EvaluateWithSpy(
         SimulatedCombatWorld world,
         CombatFramePublisher publisher,

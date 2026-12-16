@@ -216,6 +216,7 @@ internal static class ViperGcdRules
         var offeringRoom = ctx.Frame.AoeDisabled || ctx.Gauge.SerpentOffering <= SerpentOfferingCap - 10;
 
         if (viceAvailable
+            && !ctx.IsSerpentsIrePending
             && viceAllowedOnTrash
             && (!coilAtCap || ctx.Frame.AoeDisabled)
             && offeringRoom

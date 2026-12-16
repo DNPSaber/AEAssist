@@ -37,7 +37,7 @@ internal static class SummonerOgcdRules
 
     // 1. 灼热之光（120 秒团辅）：遵守时间轴爆发窗、停手与双召唤避让；副本残血小怪及极残血 Boss 保留。
     private static ResolverResult SearingLightRule(in SummonerContext ctx) =>
-        ctx.SearingReady && !ctx.HoldLongBurst && !ctx.WaitForAllySearing && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
+        ctx.SearingReady && !ctx.SearingPending && !ctx.HoldLongBurst && !ctx.WaitForAllySearing && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
         && ctx.FightRemainingMs > 8_000
         && (ctx.Gauge.SummonRemainingMs > 0 || DemiCooldown(ctx.Frame) <= 2_500 || ctx.RawSearingCd == 0)
         && (ctx.Frame.ExecutionWindow.SecondHalfOpen || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
@@ -47,7 +47,8 @@ internal static class SummonerOgcdRules
     // 1.5. 爆发药（可选开关，双数分钟灼热之光或烈日巴哈姆特窗口开启）。
     private static ResolverResult BurstPotion(in SummonerContext ctx)
     {
-        if (SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.Potion, false)
+        if (!ctx.SearingPending
+            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.Potion, false)
             && !ctx.HoldLongBurst
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
@@ -67,7 +68,7 @@ internal static class SummonerOgcdRules
     // 2. 亚灵神迸发与核爆 / 苏生之炎。
     private static ResolverResult DemiOgcd(in SummonerContext ctx)
     {
-        if (ctx.Gauge.SummonRemainingMs <= 0)
+        if (ctx.Gauge.SummonRemainingMs <= 0 || ctx.SearingPending)
             return ResolverResult.NoDecision;
 
         if (Ready(ctx.Frame, EnkindleSolarBahamut, ctx.NativeTarget))
@@ -88,11 +89,11 @@ internal static class SummonerOgcdRules
 
     // 3. 灼热之闪（Lv96+）。
     private static ResolverResult SearingFlashRule(in SummonerContext ctx) =>
-        Ready(ctx.Frame, SearingFlash, ctx.NativeTarget) ? Strike(SearingFlash) : ResolverResult.NoDecision;
+        !ctx.SearingPending && Ready(ctx.Frame, SearingFlash, ctx.NativeTarget) ? Strike(SearingFlash) : ResolverResult.NoDecision;
 
     // 4. 山崩（泰坦奥义，即发避免被下一发黄宝石覆盖）。
     private static ResolverResult MountainBusterRule(in SummonerContext ctx) =>
-        Ready(ctx.Frame, MountainBuster, ctx.NativeTarget) ? Strike(MountainBuster) : ResolverResult.NoDecision;
+        !ctx.SearingPending && Ready(ctx.Frame, MountainBuster, ctx.NativeTarget) ? Strike(MountainBuster) : ResolverResult.NoDecision;
 
     // 5. 能量吸收 / 能量抽取（60 秒填充以太超流；副本残血小怪及极残血 Boss 保留）。
     private static ResolverResult EnergyDrainOrSiphon(in SummonerContext ctx)
@@ -111,7 +112,7 @@ internal static class SummonerOgcdRules
     // 6. 以太超流消耗：坏死爆发 / 溃烂爆发 / 痛苦核爆（灼热之光临近或二段窗待发时留豆，且防能量吸收溢出）。
     private static ResolverResult AetherflowSpend(in SummonerContext ctx)
     {
-        if (ctx.Gauge.AetherflowStacks <= 0)
+        if (ctx.Gauge.AetherflowStacks <= 0 || ctx.AetherflowSpendPending || ctx.SearingPending)
             return ResolverResult.NoDecision;
 
         var searingLeft = Remaining(ctx.Frame, SearingLightStatus);

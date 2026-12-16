@@ -185,11 +185,19 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         if ((!forecast && !frame.ExecutionWindow.CanSubmitGcd) || !TryLevel(frame, out _))
             return ResolverResult.NoDecision;
 
-        if (HasStatus(frame, WaningNocturneStatus) || HasStatus(frame, DiamondbackStatus) || HasStatus(frame, PhantomFlurryStatus))
+        if (HasStatus(frame, WaningNocturneStatus) || HasStatus(frame, DiamondbackStatus))
             return ResolverResult.NoDecision;
 
-        // 穿甲散弹连击中且仍有剩余可用层数时，不提前切 GCD 打断连击。
-        if (!forecast && HasStatus(frame, SurpanakhaFuryStatus) && IsReadyToChainSurpanakha(frame))
+        if (!forecast && ChannelGuard.HoldIfChannelingOrStarting(frame, PhantomFlurryStatus, PhantomFlurry.Key) is { } channelHold)
+        {
+            matchedRuleId = "blu.gcd.channel-guard";
+            return channelHold;
+        }
+        if (HasStatus(frame, PhantomFlurryStatus))
+            return ResolverResult.NoDecision;
+
+        // 穿甲散弹连击中且仍有剩余可用层数时，不提前切 GCD 打断连击（含状态落地前防抖窗口）。
+        if (!forecast && IsSurpanakhaChainBlockingGcd(frame))
             return ResolverResult.NoDecision;
 
         if (frame.Encounter.InCombat != true && !frame.IsProactiveAttack && !FrameQuery.IsCurrentTargetInCombat(frame))
@@ -234,7 +242,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         if (waxingLeft > 0 && waxingLeft <= ogcdLeadMs + WaxingExitSafetyMs)
             return ResolverResult.NoDecision;
 
-        // 鬼宿脚引导中不提前打断；仅在最后 0.7 秒尝试收尾技（若已替换为终结技）。
+        // 鬼宿脚引导或刚起手待落地期间不提前打断；仅在最后 0.7 秒尝试收尾技（若已替换为终结技）。
         if (HasStatus(frame, PhantomFlurryStatus))
         {
             var remaining = Remaining(frame, PhantomFlurryStatus);
@@ -253,7 +261,14 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
                 return IntentBuild.Ogcd(PhantomFlurry.Key, target: ActionTarget.Self);
             }
 
-            return ResolverResult.NoDecision;
+            matchedRuleId = "blu.ogcd.channel-guard";
+            return ResolverResult.StopLane;
+        }
+
+        if (ChannelGuard.HoldIfChannelingOrStarting(frame, PhantomFlurryStatus, PhantomFlurry.Key) is { } ogcdChannelHold)
+        {
+            matchedRuleId = "blu.ogcd.channel-guard";
+            return ogcdChannelHold;
         }
 
         var hasTarget = TryAttackTarget(frame, aimedAt, out var target, out var native);
@@ -496,9 +511,13 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         IsTargetInSelfAoe(frame, in target, radius) && IsSpellAvailable(frame, in action)
         && (Ready(frame, in action) || CooldownRemaining(frame, in action) is > 0 and var cd && cd <= withinMs);
 
-    private static bool IsReadyToChainSurpanakha(ICombatFrame frame) =>
+    private static bool IsSurpanakhaChainBlockingGcd(ICombatFrame frame) =>
         !frame.AoeDisabled
-        && FrameQuery.Action(frame, Surpanakha.Key) is { IsUnlocked: true, CurrentCharges: > 0, CooldownRemainingMs: <= 600 };
+        && FrameQuery.Action(frame, Surpanakha.Key) is { IsUnlocked: true, CurrentCharges: > 0, CooldownRemainingMs: <= 1_200 }
+        && (HasStatus(frame, SurpanakhaFuryStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Surpanakha.Key, 1_500))
+        && TryAttackTarget(frame, null, out var target, out _)
+        && IsTargetInSelfAoe(frame, in target, SurpanakhaRadius);
 
     internal static bool HasAnyDeepFreeze(ICombatFrame frame)
     {

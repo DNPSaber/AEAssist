@@ -336,22 +336,32 @@ public sealed partial class SimulatedCombatWorld
 
         var read = ReadActionSequence();
         if (read.Advanced && read.ActionId != 0)
-            _pendingAction = new CombatEvent(CombatEventKind.RequestAccepted, _player.ObjectId, read.ActionId, endInclusiveMs, ActionSequenceEventOrdinal, ++_worldCombatEventSequence);
+            _pendingAction = new CombatEvent(CombatEventKind.RequestAccepted, _player.ObjectId, read.ActionId, endInclusiveMs, ActionSequenceEventOrdinal, read.Sequence);
 
+        _copiedPendingAction = false;
+        _copiedFrameEventCount = 0;
         var written = 0;
         var truncated = false;
         if (_pendingAction is { } pending)
         {
             if (written < destination.Length)
+            {
                 destination[written++] = pending;
+                _copiedPendingAction = true;
+            }
             else
+            {
                 truncated = true;
+            }
         }
 
         for (var index = 0; index < _pendingFrameEventCount; index++)
         {
             if (written < destination.Length)
+            {
                 destination[written++] = _pendingFrameEvents[index];
+                _copiedFrameEventCount++;
+            }
             else
             {
                 truncated = true;
@@ -367,10 +377,24 @@ public sealed partial class SimulatedCombatWorld
 
     // 与真实适配器同形状：帧确实发布出去才清待投递事件，跳帧时下帧重发。
     // CopyEvents 在"本帧要不要跳帧"之前就会被调用，这里若在读取时就消费掉事件，一次来源抖动就永久丢一次确认。
+    // 注意 callback.Invoke(in frame) 可能在 OnPublished() 之前追加新事件到 _pendingFrameEvents，因此只消费本帧已复制的前缀。
     public void OnPublished()
     {
-        _pendingAction = null;
-        _pendingFrameEventCount = 0;
+        if (_copiedPendingAction)
+        {
+            _pendingAction = null;
+            _copiedPendingAction = false;
+        }
+
+        if (_copiedFrameEventCount > 0)
+        {
+            var consumed = Math.Min(_copiedFrameEventCount, _pendingFrameEventCount);
+            var remaining = _pendingFrameEventCount - consumed;
+            if (remaining > 0)
+                Array.Copy(_pendingFrameEvents, consumed, _pendingFrameEvents, 0, remaining);
+            _pendingFrameEventCount = remaining;
+            _copiedFrameEventCount = 0;
+        }
     }
 }
 

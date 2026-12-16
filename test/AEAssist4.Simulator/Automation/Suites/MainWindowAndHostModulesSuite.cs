@@ -1,7 +1,6 @@
 using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Windows;
-using AEAssist4.Home;
 using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.Simulator.Mocks;
 
@@ -60,14 +59,9 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             attack.Click();
             attack.ExpectChecked(before);
 
-            session.OpenedUrls.Clear();
-            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-discord").Click();
-            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-github").Click();
-            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-afdian").Click();
-            Require(session.OpenedUrls.Count == 3, $"Expected 3 opened URLs on Home, got {session.OpenedUrls.Count}");
-            Require(session.OpenedUrls.Contains(HomeModule.DiscordInviteUrl), "Discord invite URL was not opened from Home");
-            Require(session.OpenedUrls.Contains(HomeModule.GitHubRepoUrl), "GitHub repo URL was not opened from Home");
-            Require(session.OpenedUrls.Contains(HomeModule.AfdianSponsorUrl), "Afdian sponsor URL was not opened from Home");
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-discord").ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-github").ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##home-link-afdian").ExpectCount(0);
 
             session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
             session.StepFrame(16);
@@ -322,12 +316,14 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
 
             session.Locate(MainWin, UiWidgetRole.Button, idContains: "##about-github").Click();
             session.Locate(MainWin, UiWidgetRole.Button, idContains: "##about-discord").Click();
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##about-afdian").Click();
             session.Locate(MainWin, UiWidgetRole.Button, idContains: "##about-contributors-all").Click();
             session.Locate(MainWin, UiWidgetRole.Button, idContains: "##about-contributor-AnotherEnd").Click();
 
-            Require(session.OpenedUrls.Count == 4, $"Expected 4 opened URLs, got {session.OpenedUrls.Count}");
+            Require(session.OpenedUrls.Count == 5, $"Expected 5 opened URLs, got {session.OpenedUrls.Count}");
             Require(session.OpenedUrls.Contains(AboutPage.GitHubRepoUrl), "GitHub repo URL was not opened");
             Require(session.OpenedUrls.Contains(AboutPage.DiscordInviteUrl), "Discord invite URL was not opened");
+            Require(session.OpenedUrls.Contains(AboutPage.AfdianSponsorUrl), "Afdian sponsor URL was not opened");
             Require(session.OpenedUrls.Contains(AboutPage.ContributorsGraphUrl), "Contributors graph URL was not opened");
             Require(session.OpenedUrls.Contains("https://github.com/AnotherEnd"), "Contributor profile URL was not opened");
 

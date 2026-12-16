@@ -1157,6 +1157,155 @@ public sealed class DancerCombatRunTests
         Assert.Equal("potion", openResult.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void PredictiveDanceStepsUseLocalDispatchAndGuardImprovisationFlourishDevilmentAndFeathers()
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcdKey = frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key;
+        var ogcdKey = frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key;
+        var gcd = frozen.ResolverHandlers[gcdKey];
+        var ogcd = frozen.ResolverHandlers[ogcdKey];
+
+        var sim = World(100);
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        CombatFrame baseFrame = default;
+        Assert.True(publisher.TryPublish(f => baseFrame = f));
+
+        // 1. 舞步以 ConfirmPolicy.LocalDispatch 提交，且在 1000ms 回滚窗内不重复按同一未回包的舞步。
+        var dancingGauge = new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new(0, 0, 0, true, 15999u) };
+        var stepActionStates = baseFrame.ActionStates.ToArray();
+        for (var i = 0; i < stepActionStates.Length; i++)
+        {
+            if (stepActionStates[i].ActionKey.Value is "emboite" or "entrechat" or "jete" or "pirouette")
+                stepActionStates[i] = stepActionStates[i] with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 };
+        }
+        var step1Frame = baseFrame with
+        {
+            Header = baseFrame.Header with { SampledAtMs = 5_000 },
+            ActionStates = stepActionStates,
+            JobGauge = dancingGauge,
+            Statuses = new StatusSnapshot[] { new(sim.Player.ObjectId, DancerJobFacts.StandardStepStatus, sim.Player.ObjectId, 14_000, 1) },
+            ExecutionWindow = OpenDancerWindow()
+        };
+        frozen.Update?.Invoke(step1Frame, lifecycleCtx);
+        var step1Decision = gcd(step1Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step1Decision.Outcome);
+        Assert.Equal("emboite", step1Decision.Intent.ActionKey.Value);
+        Assert.Equal(ConfirmPolicy.LocalDispatch, step1Decision.Intent.ConfirmPolicy);
+
+        var step1PendingFrame = step1Frame with
+        {
+            Header = step1Frame.Header with { SampledAtMs = 5_200 },
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("emboite"), 15999u,
+                    sim.Player.ObjectId, null, null, 5_000, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(step1PendingFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(step1PendingFrame, resolverCtx).Outcome);
+
+        // 超过 1000ms 回滚窗仍未推进时安全回退重按。
+        var step1RollbackFrame = step1PendingFrame with
+        {
+            Header = step1PendingFrame.Header with { SampledAtMs = 6_100 }
+        };
+        frozen.Update?.Invoke(step1RollbackFrame, lifecycleCtx);
+        var rollbackDecision = gcd(step1RollbackFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, rollbackDecision.Outcome);
+        Assert.Equal("emboite", rollbackDecision.Intent.ActionKey.Value);
+
+        // 2. 即兴表演刚提交但状态 1827 尚未落地时，HoldIfChannelingOrStarting 阻断 GCD/oGCD。
+        var improvStartFrame = baseFrame with
+        {
+            Header = baseFrame.Header with { SampledAtMs = 7_000 },
+            ExecutionWindow = OpenDancerWindow(),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(2, new AttemptId(1, 2), null, new("improvisation"), ImprovisationId,
+                    sim.Player.ObjectId, null, null, 6_800, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(improvStartFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.StopLane, gcd(improvStartFrame, resolverCtx).Outcome);
+        Assert.Equal(ResolverOutcome.StopLane, ogcd(improvStartFrame, resolverCtx).Outcome);
+
+        // 3. 百花争艳刚提交但结束动作未落地时，禁止重开标准舞步；探戈刚提交时，禁止重开标准舞步。
+        var noTechOrFinish = baseFrame.ActionStates.ToArray();
+        for (var i = 0; i < noTechOrFinish.Length; i++)
+        {
+            if (noTechOrFinish[i].ActionKey.Value is "technical-step" or "finishing-move" or "tillana" or "starfall-dance" or "last-dance" or "saber-dance" or "dance-of-the-dawn")
+                noTechOrFinish[i] = noTechOrFinish[i] with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 };
+        }
+        var flourishPendingFrame = baseFrame with
+        {
+            Header = baseFrame.Header with { SampledAtMs = 8_000 },
+            ActionStates = noTechOrFinish,
+            ExecutionWindow = OpenDancerWindow(),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(3, new AttemptId(1, 3), null, new("flourish"), FlourishId,
+                    sim.Player.ObjectId, null, null, 7_700, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(flourishPendingFrame, lifecycleCtx);
+        var flourishGcd = gcd(flourishPendingFrame, resolverCtx);
+        Assert.NotEqual("standard-step", flourishGcd.Intent.ActionKey.Value);
+
+        var devilmentPendingFrame = flourishPendingFrame with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(4, new AttemptId(1, 4), null, new("devilment"), DevilmentId,
+                    sim.Player.ObjectId, null, null, 7_700, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(devilmentPendingFrame, lifecycleCtx);
+        var devilmentGcd = gcd(devilmentPendingFrame, resolverCtx);
+        Assert.NotEqual("standard-step", devilmentGcd.Intent.ActionKey.Value);
+
+        // 4. 扇舞·破（1s CD）防抖/冷却期间，只有 1 枚幻扇且多目标时严禁降级打成扇舞·序双花。
+        var aoeEntities = new EntitySnapshot[]
+        {
+            Hostile(Enemy, 2f).Snapshot,
+            Hostile(Enemy + 1, 2.5f).Snapshot
+        };
+        var fanStates = baseFrame.ActionStates.ToArray();
+        for (var i = 0; i < fanStates.Length; i++)
+        {
+            var key = fanStates[i].ActionKey.Value;
+            if (key == "fan-dance-ii")
+                fanStates[i] = fanStates[i] with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 700 };
+            else if (key == "fan-dance")
+                fanStates[i] = fanStates[i] with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 };
+            else if (key is "devilment" or "flourish")
+                fanStates[i] = fanStates[i] with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 };
+        }
+        var fanDoubleSpendFrame = baseFrame with
+        {
+            Header = baseFrame.Header with { SampledAtMs = 9_000 },
+            Entities = aoeEntities,
+            ActionStates = fanStates,
+            JobGauge = new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new(0, 1, 0, false, 0) },
+            Statuses = new StatusSnapshot[] { new(sim.Player.ObjectId, TechnicalFinishStatus, sim.Player.ObjectId, 15_000, 1) },
+            ExecutionWindow = OpenDancerWindow(),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(5, new AttemptId(1, 5), null, new("fan-dance-ii"), FanDanceIIId,
+                    sim.Player.ObjectId, null, null, 8_700, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(fanDoubleSpendFrame, lifecycleCtx);
+        var fanOgcd = ogcd(fanDoubleSpendFrame, resolverCtx);
+        if (fanOgcd.Outcome == ResolverOutcome.Execute)
+            Assert.NotEqual("fan-dance", fanOgcd.Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation LoadFrozenDancerRotation()
     {
         var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(PackageDirectory(), "DancerAI.dll"));

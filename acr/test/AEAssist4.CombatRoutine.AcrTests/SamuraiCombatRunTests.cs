@@ -966,6 +966,151 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal("potion", allowed.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void MeditateMeikyoPostCastIaijutsuOgiAndKenkiTrueNorthGuardsWork()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+
+        // 1. 默想刚起手但状态 1231 尚未落地时，ChannelGuard.HoldIfChannelingOrStarting 阻断 GCD 与 oGCD。
+        var meditateStartingFrame = BuildSamuraiFrame(frozen.ActionCatalog, new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None)) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("meditate"), 7497u,
+                    1, null, null, 4_800, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(meditateStartingFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.StopLane, gcd(meditateStartingFrame, resolverCtx).Outcome);
+        Assert.Equal(ResolverOutcome.StopLane, ogcd(meditateStartingFrame, resolverCtx).Outcome);
+
+        // 2. 明镜止水刚提交但状态 1233 尚未落地时，阻断常规连击起手（hakaze），待 1233 落地后打出月光。
+        var meikyoPendingFrame = BuildSamuraiFrame(frozen.ActionCatalog, new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            statuses: new StatusSnapshot[] { new(1, FugetsuStatus, 1, 30_000, 1), new(1, FukaStatus, 1, 30_000, 1) }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(2, new AttemptId(1, 2), null, new("meikyo-shisui"), MeikyoShisuiId,
+                    1, null, null, 4_700, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(meikyoPendingFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(meikyoPendingFrame, resolverCtx).Outcome);
+
+        // 3. 1.3s 读条彼岸花/雪月花读条完成（无 CastCancelled）但 Kaeshi/Sen 尚未更新时，1200ms 内禁止在 500ms 队列窗重排；更新后立即放行燕回返。
+        var threeSen = SamuraiSen.Setsu | SamuraiSen.Getsu | SamuraiSen.Ka;
+        var midareBase = BuildSamuraiFrame(frozen.ActionCatalog, new SamuraiGauge(0, 0, threeSen, SamuraiKaeshi.None),
+            statuses: new StatusSnapshot[] { new(1, FugetsuStatus, 1, 30_000, 1), new(1, FukaStatus, 1, 30_000, 1) });
+        var midareCastingFrame = midareBase with
+        {
+            Header = midareBase.Header with { SampledAtMs = 6_000 },
+            Player = midareBase.Player with { IsCasting = true, CastActionId = MidareSetsugekkaId, CastRemainingMs = 200 },
+            ExecutionWindow = midareBase.ExecutionWindow with { CanSubmitGcd = false, GcdRemainingMs = 1_500 }
+        };
+        frozen.Update?.Invoke(midareCastingFrame, lifecycleCtx);
+
+        var midareFinishedUnsettledFrame = midareBase with
+        {
+            Header = midareBase.Header with { SampledAtMs = 6_300 },
+            Player = midareBase.Player with { IsCasting = false, CastActionId = null, CastRemainingMs = null },
+            ExecutionWindow = midareBase.ExecutionWindow with { CanSubmitGcd = true, GcdRemainingMs = 400 }
+        };
+        frozen.Update?.Invoke(midareFinishedUnsettledFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(midareFinishedUnsettledFrame, resolverCtx).Outcome);
+
+        // 一旦 Kaeshi 更新为 Setsugekka（或 Sen 清空），立即解除护栏并放出燕回返·雪月花。
+        var midareSettledFrame = midareFinishedUnsettledFrame with
+        {
+            Header = midareBase.Header with { SampledAtMs = 6_400 },
+            JobGauge = new JobGaugePayload(JobGaugeKind.Samurai, 1, null) { Samurai = new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.Setsugekka) }
+        };
+        frozen.Update?.Invoke(midareSettledFrame, lifecycleCtx);
+        var kaeshiDecision = gcd(midareSettledFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, kaeshiDecision.Outcome);
+        Assert.Equal("tendo-kaeshi-setsugekka", kaeshiDecision.Intent.ActionKey.Value);
+
+        // 若读条被 CastCancelled 打断，则不触发读条后护栏，立刻允许重排雪月花。
+        var midareRecastFrame = midareBase with
+        {
+            Header = midareBase.Header with { SampledAtMs = 7_000 },
+            Player = midareBase.Player with { IsCasting = true, CastActionId = MidareSetsugekkaId, CastRemainingMs = 500 },
+            ExecutionWindow = midareBase.ExecutionWindow with { CanSubmitGcd = false, GcdRemainingMs = 2_000 }
+        };
+        frozen.Update?.Invoke(midareRecastFrame, lifecycleCtx);
+        var midareCancelledFrame = midareBase with
+        {
+            Header = midareBase.Header with { SampledAtMs = 7_200 },
+            Events = new CombatEventBatch(7_000, 7_200, new EventLoss(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.CastCancelled, 1, MidareSetsugekkaId, 7_150, 1, 10) })
+        };
+        frozen.Update?.Invoke(midareCancelledFrame, lifecycleCtx);
+        var retryDecision = gcd(midareCancelledFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, retryDecision.Outcome);
+        Assert.Equal("midare-setsugekka", retryDecision.Intent.ActionKey.Value);
+
+        // 奥义斩浪 1.3s 读条完成未更新前同样受护栏保护，不会在 500ms 窗内重排奥义斩浪。
+        var ogiReadyStatus = AEAssist4.Jobs.Samurai.SamuraiJobFacts.OgiNamikiriReadyStatus;
+        var ogiBase = BuildSamuraiFrame(frozen.ActionCatalog, new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            statuses: new StatusSnapshot[] { new(1, FugetsuStatus, 1, 30_000, 1), new(1, FukaStatus, 1, 30_000, 1), new(1, ogiReadyStatus, 1, 20_000, 1) });
+        var ogiCastingFrame = ogiBase with
+        {
+            Header = ogiBase.Header with { SampledAtMs = 8_000 },
+            Player = ogiBase.Player with { IsCasting = true, CastActionId = OgiNamikiriId, CastRemainingMs = 200 }
+        };
+        frozen.Update?.Invoke(ogiCastingFrame, lifecycleCtx);
+        var ogiFinishedFrame = ogiBase with
+        {
+            Header = ogiBase.Header with { SampledAtMs = 8_300 },
+            Player = ogiBase.Player with { IsCasting = false, CastActionId = null, CastRemainingMs = null }
+        };
+        frozen.Update?.Invoke(ogiFinishedFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(ogiFinishedFrame, resolverCtx).Outcome);
+
+        // 4. 闪影刚提交消费 25 剑气但量谱未扣减时，阻止震天/九天/晓天双花；2 层真北 1500ms 防抖。
+        var seneiKenkiGuardFrame = BuildSamuraiFrame(frozen.ActionCatalog, new SamuraiGauge(25, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            statuses: new StatusSnapshot[] { new(1, FugetsuStatus, 1, 30_000, 1), new(1, FukaStatus, 1, 30_000, 1) },
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ikishoten" or "meikyo-shisui" or "senei" or "guren" or "zanshin"
+                    => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 },
+                _ => s
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(3, new AttemptId(1, 3), null, new("senei"), SeneiId,
+                    1, Enemy, null, 4_800, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(seneiKenkiGuardFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(seneiKenkiGuardFrame, resolverCtx).Outcome);
+
+        var trueNorthGuardBase = BuildSamuraiFrame(frozen.ActionCatalog, new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            statuses: new StatusSnapshot[] { new(1, FugetsuStatus, 1, 30_000, 1), new(1, FukaStatus, 1, 30_000, 1) },
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ikishoten" or "meikyo-shisui"
+                    => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 },
+                "true-north" => s with { CurrentCharges = 1, MaximumCharges = 2, IsUsable = true, IsOffCooldown = true },
+                _ => s
+            });
+        var trueNorthGuardFrame = trueNorthGuardBase with
+        {
+            Player = trueNorthGuardBase.Player with { Combo = new ComboSnapshot(JinpuId, 20_000) },
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(4, new AttemptId(1, 4), null, new("true-north"), TrueNorthId,
+                    1, null, null, 4_500, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(trueNorthGuardFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(trueNorthGuardFrame, resolverCtx).Outcome);
+    }
+
     private static FrozenRotation FreezeSamuraiRotation()
     {
         var packageDir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder);

@@ -614,6 +614,45 @@ public sealed class BeastmasterCombatRunTests
         Assert.Equal("potion", openResult.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void SignatureMoveAndBorrowPendingGuardsHoldAxesAndSmashUntilStatusesLand()
+    {
+        var (_, _, frozen, _) = LoadPackageAndExport();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. SignatureMove recently submitted before affinity lands -> InstinctualAxeRule stops lane so stale affinity is not used.
+        var sigFrame = BuildScenarioFrame(
+            frozen.ActionCatalog,
+            new BeastmasterGauge(150, 0, 0, 1, 0, BeastmasterAffinity.None, 0, 0, 0)) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new(1, 1), null, new("signature-move"), SignatureMoveId,
+                    1, Enemy, null, 4_800, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(sigFrame, lifecycleCtx);
+        var sigGcd = gcdHandler(sigFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.StopLane, sigGcd.Outcome);
+
+        // 2. Borrow recently submitted before Instinct status lands -> holds SmashRule so BeastTech is not skipped.
+        var borrowFrame = BuildScenarioFrame(
+            frozen.ActionCatalog,
+            new BeastmasterGauge(0, 0, 0, 1, 0, BeastmasterAffinity.None, 0, 0, 0)) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(2, new(1, 2), null, new("borrow"), BorrowId,
+                    1, 1, null, 4_800, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(borrowFrame, lifecycleCtx);
+        var borrowGcd = gcdHandler(borrowFrame, resolverCtx);
+        Assert.NotEqual("smash", borrowGcd.Intent.ActionKey.Value);
+    }
+
     private static string PackageSourceDir =>
         Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder);
 

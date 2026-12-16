@@ -61,9 +61,10 @@ internal static class PaladinGcdRules
         || HasStatus(ctx.Frame, SupplicationReadyStatus)
         || HasStatus(ctx.Frame, AtonementReadyStatus);
 
-    // 武装戍卫通道引导锁：引导期间挂起当前 lane，防止打断引导。
+    // 武装戍卫通道引导锁：引导期间或刚提交尚未落地时挂起当前 lane，防止打断引导。
     private static ResolverResult ChannelGuardRule(in PaladinGcdContext ctx) =>
-        ChannelGuard.HoldIfChanneling(ctx.Frame, PassageOfArmsStatus) ?? ResolverResult.NoDecision;
+        ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.PaladinPassageOfArmsStatus, PassageOfArms.Key)
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult GcdCountdownPull(in PaladinGcdContext ctx)
     {
@@ -224,6 +225,9 @@ internal static class PaladinGcdRules
 
     private static ResolverResult GcdFillerSpenders(in PaladinGcdContext ctx)
     {
+        if (ctx.BurstTransitionPending)
+            return ResolverResult.NoDecision;
+
         if (ctx.RequiescatStacks > 0 && TryPickRequiescatSpell(in ctx, out var reqSpell))
             return reqSpell;
 
@@ -270,6 +274,9 @@ internal static class PaladinGcdRules
 
     private static ResolverResult GcdCombo(in PaladinGcdContext ctx)
     {
+        if (ctx.BurstTransitionPending)
+            return ResolverResult.NoDecision;
+
         var combo = ActiveCombo(ctx.Frame);
         if (ctx.Hits > 0 && combo == TotalEclipse.CanonicalId && Ready(ctx.Frame, Prominence))
             return WeaponSkill(Prominence, ctx.Hostile);
@@ -290,6 +297,9 @@ internal static class PaladinGcdRules
 
     private static ResolverResult GcdRangedFallback(in PaladinGcdContext ctx)
     {
+        if (ctx.BurstTransitionPending)
+            return ResolverResult.NoDecision;
+
         if (HasStatus(ctx.Frame, DivineMightStatus) && TryPickDivineMightSpell(in ctx, out var dm))
             return dm;
 

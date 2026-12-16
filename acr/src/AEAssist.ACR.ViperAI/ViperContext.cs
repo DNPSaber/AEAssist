@@ -117,6 +117,9 @@ internal readonly ref struct ViperContext
 
     public long ReawakenedMs => Remaining(Frame, ReawakenedStatus);
     public long ReadyToReawakenMs => Remaining(Frame, ReadyToReawakenStatus);
+    public bool IsSerpentsIrePending =>
+        !HasStatus(Frame, ReadyToReawakenStatus)
+        && PendingEffectQuery.IsTransitionPending(Frame, SerpentsIre.Key, SerpentsIreGraceMs, ReawakenFollowUpIds);
     public byte MaxTribute => Level >= OuroborosLevel ? AnguineTributeCap : BaseAnguineTributeCap;
     public bool InReawakenWindow => ReawakenedMs > 0 && Gauge.AnguineTribute > 0;
 

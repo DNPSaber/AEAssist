@@ -259,6 +259,7 @@ public static class BardOgcdRules
             || ctx.CooldownRemainingMs(BardAction.RadiantFinale) > 5_000;
 
         if (!ctx.HasBarrage
+            && !ctx.IsBarragePending
             && ctx.ResonantArrowRemainingMs == 0
             && !(ctx.InFullBurst && ctx.HasPotionBuff && ctx.RagingRemainingMs >= 14_500 && IsHeartbreakAtMaxCharges(in ctx))
             && ctx.NextDowntimeInMs > 3_500

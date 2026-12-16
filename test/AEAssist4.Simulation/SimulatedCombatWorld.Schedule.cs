@@ -1269,6 +1269,7 @@ public sealed partial class SimulatedCombatWorld
             if (ev.SourceSequence > _phaseObservedEventSequence
                 && ev.Kind == CombatEventKind.ActionEffect
                 && ev.ActionId == trigger.ActionId
+                && !(trigger.EntityDataId is null && trigger.BnpcNameId is null && ev.ActorObjectId == _player.ObjectId)
                 && MatchesPhaseActorFilter(ev.ActorObjectId, trigger.EntityDataId, trigger.BnpcNameId))
                 observed++;
         }

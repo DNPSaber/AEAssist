@@ -118,7 +118,7 @@ internal static class BeastmasterPolicy
         return null;
     }
 
-    private static BeastmasterAffinity ResolveAffinity(ICombatFrame frame, BeastmasterAffinity gaugeAffinity)
+    internal static BeastmasterAffinity ResolveAffinity(ICombatFrame frame, BeastmasterAffinity gaugeAffinity)
     {
         if (HasStatus(frame, AffinityVolantStatus))
             return BeastmasterAffinity.Volant;

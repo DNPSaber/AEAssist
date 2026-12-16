@@ -133,7 +133,8 @@ internal static class DancerGcdRules
 
     private static ResolverResult ChannelGuardRule(in DancerGcdContext ctx) =>
         (ctx.IsPull || ctx.Frame.ExecutionWindow.CanSubmitGcd)
-        && ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.DancerImprovisationStatus) is { } channelHold
+        && !IsRecentlyFinishedImprovisation(ctx.Frame)
+        && ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.DancerImprovisationStatus, Improvisation.Key) is { } channelHold
             ? channelHold
             : ResolverResult.NoDecision;
 
@@ -157,10 +158,12 @@ internal static class DancerGcdRules
 
         var isTechnical = HasStatus(ctx.Frame, TechnicalStepStatus) || ctx.Gauge.CompletedSteps > StandardStepsRequired;
         var requiredSteps = isTechnical ? TechnicalStepsRequired : StandardStepsRequired;
-        return ctx.Gauge.CompletedSteps < requiredSteps
+        var gauge = ctx.Gauge;
+        return ctx.Tracker.EffectiveCompletedSteps(ctx.Frame, in gauge) < requiredSteps
+            && !ctx.Tracker.IsStepDispatchPending(ctx.Frame, in gauge, ctx.Gauge.NextStepActionId)
             && StepAction(ctx.Gauge.NextStepActionId) is { } step
             && Ready(ctx.Frame, step)
-            ? SelfGcd(step)
+            ? LocalGcd(step)
             : ResolverResult.NoDecision;
     }
 
@@ -177,7 +180,7 @@ internal static class DancerGcdRules
 
     // 起舞状态机优先于一切普通战技：跳舞中绝对禁止插出普通战技。
     private static ResolverResult ActiveDanceStepRule(in DancerGcdContext ctx) =>
-        ctx.Policy.PickDanceGcd(ctx.Frame, ctx.Gauge, ctx.Forecast);
+        ctx.Policy.PickDanceGcd(ctx.Frame, ctx.Gauge, in ctx.Tracker, ctx.Forecast);
 
     // 临期高威预备抢救（防止 proc 过期）
     private static ResolverResult UrgentStarfall(in DancerGcdContext ctx) =>
@@ -288,9 +291,10 @@ internal static class DancerGcdRules
             ? Hit(LastDance)
             : ResolverResult.NoDecision;
 
-    // 标准舞步（30s）：不挤占即将到来的技巧舞步、不砸在残血小怪/极残血四人本 Boss 上且终战前有足够时间跳完时使用
+    // 标准舞步（30s）：不挤占即将到来的技巧舞步、百花/探戈刚提交后的落幕/结束动作过渡期、不砸在残血小怪/极残血四人本 Boss 上且终战前有足够时间跳完时使用
     private static ResolverResult StandardStepRule(in DancerGcdContext ctx) =>
         !ctx.Frame.AoeDisabled && ctx.TargetInFinishRange && ctx.FinishingMoveLeft <= ctx.NextGcdMs && !ctx.SaveDying
+        && !ctx.IsFlourishPending && !ctx.IsDevilmentStarfallPending
         && ctx.FightRemainingMs > 6_500 && (ctx.NextDowntimeInMs == long.MaxValue || ctx.NextDowntimeInMs > 6_500)
         && (ctx.Frame.BurstDisabled || ctx.TechCd > StandardHoldBeforeTechMs || ctx.FightRemainingMs <= 12_000)
         && CanStartStandardStep(ctx.Frame, ctx.Forecast)

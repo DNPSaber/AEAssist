@@ -67,6 +67,7 @@ internal static class BlackMageOgcdRules
     // 1.5. 群体/2 目标灵极冰 III 就绪时，用星灵移位切入星极火 I 直打核爆 + 耀星（优于火二/炎）。
     private static ResolverResult TransposeAoe(in BlackMageContext ctx) =>
         ctx.ShouldAoETranspose
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
             ? SelfOgcd(Transpose, allowIdle: true)
             : ResolverResult.NoDecision;
 
@@ -79,6 +80,7 @@ internal static class BlackMageOgcdRules
             || ctx.IsUntimedDungeonBossFinish
             || ctx.Level < LeyLinesLevel
             || ctx.LeyLinesActive
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, LeyLines.Key, 1_500)
             || ctx.Moving
             || ctx.TimelineBurstHold
             || ctx.NextDowntimeInMs <= 10_000
@@ -236,10 +238,11 @@ internal static class BlackMageOgcdRules
             || ctx.Level < TransposeLevel
             || !ctx.Gauge.InUmbralIce
             || ctx.Gauge.UmbralIceStacks < ElementStackCap
-            || ctx.Mp < 9_000
+            || !(ctx.EffectiveIceMp >= 9_000 || ctx.IceMpPending)
             || !ctx.Firestarter
-            || (ctx.Level >= BlizzardIVLevel && ctx.Gauge.UmbralHearts < UmbralHeartCap)
+            || (ctx.Level >= BlizzardIVLevel && ctx.Gauge.UmbralHearts < UmbralHeartCap && !ctx.IceHeartsPending)
             || (ctx.Level >= ParadoxLevel && ctx.Gauge.IsParadoxActive)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
             || !ctx.Ready(Transpose))
         {
             return ResolverResult.NoDecision;
@@ -255,6 +258,7 @@ internal static class BlackMageOgcdRules
             || !ctx.InCombat
             || ctx.Level >= BlizzardIIILevel
             || ctx.Level < TransposeLevel
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
             || !ctx.Ready(Transpose))
         {
             return ResolverResult.NoDecision;
@@ -262,17 +266,27 @@ internal static class BlackMageOgcdRules
 
         if (ctx.Gauge.InAstralFire && ctx.Mp < FireMpCost * 2)
             return SelfOgcd(Transpose);
-        if (ctx.Gauge.InUmbralIce && ctx.Mp >= 9_000)
+        if (ctx.Gauge.InUmbralIce && ctx.EffectiveIceMp >= 9_000)
             return SelfOgcd(Transpose);
 
         return ResolverResult.NoDecision;
     }
 
     private static bool IsSwiftcastReady(in BlackMageContext ctx) =>
-        ctx.Level >= SwiftcastLevel && !ctx.SwiftcastActive && !ctx.TriplecastActive && ctx.Ready(Swiftcast);
+        ctx.Level >= SwiftcastLevel
+        && !ctx.SwiftcastActive
+        && !ctx.TriplecastActive
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Triplecast.Key, 1_500)
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+        && ctx.Ready(Swiftcast);
 
     private static bool IsTriplecastReady(in BlackMageContext ctx) =>
-        ctx.Level >= TriplecastLevel && !ctx.SwiftcastActive && !ctx.TriplecastActive && ctx.Ready(Triplecast);
+        ctx.Level >= TriplecastLevel
+        && !ctx.SwiftcastActive
+        && !ctx.TriplecastActive
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Triplecast.Key, 1_500)
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+        && ctx.Ready(Triplecast);
 
     private static bool HasReadyInstantForMovement(in BlackMageContext ctx) =>
         ctx.Policy.ForecastGcd(

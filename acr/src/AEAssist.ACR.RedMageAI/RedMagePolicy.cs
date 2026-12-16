@@ -76,7 +76,10 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             ? suggested
             : EvaluateGcd(frame, aimedAt: null, circleHits: null, coneHits: null, GcdEvalMode.Execute, context, out ruleId);
 
+        var dualcastPending = _tracker.Snapshot.IsDualcastPending(frame.Header.SampledAtMs)
+            && !HasStatus(frame, DualcastStatus);
         if (result.Outcome == ResolverOutcome.NoDecision
+            && !dualcastPending
             && frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true }
             && PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out var idleRuleId) is { Outcome: ResolverOutcome.Execute } idleOgcd
             && (idleOgcd.Intent.ActionKey != Acceleration.Key && idleOgcd.Intent.ActionKey != Swiftcast.Key

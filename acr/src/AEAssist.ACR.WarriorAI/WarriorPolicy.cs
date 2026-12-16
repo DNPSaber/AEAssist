@@ -10,6 +10,9 @@ namespace AEAssist.ACR.WarriorAI;
 internal sealed class WarriorPolicy
 {
     internal const long ProcMarginMs = 250;
+    internal const long NascentChaosDurationMs = 30_000;
+    internal static readonly uint[] ChaosFollowUpIds = [InnerChaos.CanonicalId, ChaoticCyclone.CanonicalId];
+    internal static readonly uint[] SpenderFollowUpIds = [SingleSpender.CanonicalId, FellCleaveId, AreaSpender.CanonicalId, DecimateId];
     // 解放的三次消耗在 15 秒窗口内额外回转 15 秒战嚎。
     private const long ReleaseChargeHorizonMs = ReleaseDurationMs + ReleaseStacks * InfuriateReductionMs;
 

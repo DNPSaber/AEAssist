@@ -25,6 +25,7 @@ internal static class WhiteMageDamage
     private const int DyingTrashHpPercent = 5;
     private const int DyingDungeonTargetHpPercent = 25;
     private const uint LucidDreamingStatus = 1204;
+    private static readonly uint[] GlareIVFollowUpIds = [GlareIV.CanonicalId];
 
     private static readonly PriorityRule<GcdContext>[] NoTargetGcdRules =
     [
@@ -455,6 +456,10 @@ internal static class WhiteMageDamage
         private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
         private bool BloodFull => Gauge is { BloodLily: >= LilyCap };
         private StatusSnapshot? SacredSight => FrameQuery.Status(Frame, SelfId, SacredSightStatus);
+        private bool IsPresenceSacredSightPending =>
+            Level >= SacredSightLevel
+            && SacredSight is null
+            && PendingEffectQuery.IsTransitionPending(Frame, Presence.Key, 1_500, GlareIVFollowUpIds);
         private SimulatedActionSpec? FillerSpec => WhiteMageActionTable.Resolve(Filler, Level);
 
         public float HolyPotency
@@ -552,6 +557,7 @@ internal static class WhiteMageDamage
 
         public bool ShouldRefreshPrimaryDot =>
             MaintainPrimaryDot
+            && (!IsPresenceSacredSightPending || DotRemainingMs == 0)
             && DotRemainingMs <= DotRefreshMs + GcdLeadMs
             && CanCastOnTarget(Frame, Dot, NativeTarget);
 
@@ -602,13 +608,13 @@ internal static class WhiteMageDamage
             }
         }
 
-        public bool CanCastFiller => !ConserveMpForDot && CanCastOnTarget(Frame, Filler, NativeTarget);
+        public bool CanCastFiller => !IsPresenceSacredSightPending && !ConserveMpForDot && CanCastOnTarget(Frame, Filler, NativeTarget);
 
         public bool ShouldSpendLilyForBloodState
         {
             get
             {
-                if (!AllowLilyForDamage || Level < BloodLilyLevel || BloodFull || Gauge is not { Lily: > 0 } lilies)
+                if (IsPresenceSacredSightPending || !AllowLilyForDamage || Level < BloodLilyLevel || BloodFull || Gauge is not { Lily: > 0 } lilies)
                     return false;
 
                 if (CannotHardcast && !CanHoly && !CanCastFiller)
@@ -625,7 +631,8 @@ internal static class WhiteMageDamage
         }
 
         public bool ShouldRefreshMovementDot =>
-            CannotHardcast
+            !IsPresenceSacredSightPending
+            && CannotHardcast
             && MaintainPrimaryDot
             && DotRemainingMs <= DotMovementRefreshMs + GcdLeadMs
             && CanCastOnTarget(Frame, Dot, NativeTarget);
@@ -638,7 +645,7 @@ internal static class WhiteMageDamage
                     return true;
 
                 var target = Target;
-                var hasAlternativeGcd = CanCastFiller || CanHoly || ShouldRefreshPrimaryDot || ShouldRefreshMovementDot || GlareValue > 0;
+                var hasAlternativeGcd = CanCastFiller || CanHoly || ShouldRefreshPrimaryDot || ShouldRefreshMovementDot || GlareValue > 0 || IsPresenceSacredSightPending;
                 return ShouldHoldMisery(Frame, in target, Gauge, Timeline, TimelineNowMs, GcdMs, GcdLeadMs, CanHoly, hasAlternativeGcd);
             }
         }
@@ -736,6 +743,7 @@ internal static class WhiteMageDamage
             && HasTarget
             && Ready(Frame, Presence)
             && !HasStatus(Frame, Frame.Player.ObjectId, SacredSightStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(Frame, Presence.Key, 1_500)
             && Timeline.IsBurstAllowed(TimelineNowMs)
             && Timeline.FightRemainingMs(TimelineNowMs) > 2000
             && Timeline.NextDowntimeInMs(TimelineNowMs) > 2500

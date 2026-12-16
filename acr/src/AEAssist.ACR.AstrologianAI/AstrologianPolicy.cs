@@ -58,7 +58,7 @@ internal sealed class AstrologianPolicy
             return ResolverResult.NoDecision;
 
         ObserveFrame(frame);
-        if (ChannelGuard.HoldIfChanneling(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus) is { } channelHold)
+        if (ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key) is { } channelHold)
             return channelHold;
 
         var cooldown = FrameQuery.Action(frame, Divination.Key)?.CooldownRemainingMs ?? 0;
@@ -155,6 +155,14 @@ internal sealed class AstrologianPolicy
         saveDungeonBurst
         && TargetQuery.TryAttackTarget(frame, out var target, out _, HealRange)
         && DungeonTrashQuery.Measure(frame, in target).IsDyingPack();
+
+    internal static bool IsLightspeedPending(ICombatFrame frame) =>
+        !HasStatus(frame, frame.Player.ObjectId, LightspeedStatus)
+        && PendingEffectQuery.IsTransitionPending(frame, Lightspeed.Key, 1_500);
+
+    internal static bool IsDivinationInFlight(ICombatFrame frame) =>
+        !HasStatus(frame, frame.Player.ObjectId, DivinationStatus)
+        && PendingEffectQuery.IsTransitionPending(frame, Divination.Key, 1_500);
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
         FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);

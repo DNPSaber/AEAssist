@@ -37,7 +37,7 @@ internal static class PictomancerOgcdRules
     private static ResolverResult StarryMuseRule(in PictomancerContext ctx)
     {
         var stationaryForStarry = !ctx.Pack.IsDungeonTrash || IsSettledForStarry(ctx.Frame, ctx.Motion);
-        return ctx.StarryReady && !ctx.Moving && stationaryForStarry && !ctx.HoldDungeonBurst
+        return ctx.StarryReady && !ctx.StarryPending && !ctx.Moving && stationaryForStarry && !ctx.HoldDungeonBurst
             && !ctx.WaitForAllyStarry && !ctx.OpeningNeedsWing && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
             && ctx.FightRemainingMs > 8_000
             && (ctx.Frame.ExecutionWindow.SecondHalfOpen || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
@@ -79,7 +79,8 @@ internal static class PictomancerOgcdRules
             && (ctx.Level < CometLevel || ctx.Gauge.Paint > 0);
         var imminent = !ctx.Frame.BurstDisabled && ctx.StarryCd <= PaletteReserveMs;
 
-        return !ctx.HasSubtracting && (!ctx.HasInverted || ctx.Frame.AoeDisabled) && (freePalette || ctx.Gauge.Palette >= PaletteCost)
+        return !ctx.StarryPending && !ctx.PalettePending
+            && !ctx.HasSubtracting && (!ctx.HasInverted || ctx.Frame.AoeDisabled) && (freePalette || ctx.Gauge.Palette >= PaletteCost)
             && (!imminent || freePalette || spendBeforeStarry || ctx.Gauge.Palette == PaletteCap || ctx.SpendBurst)
             && (!ctx.FightEnding || ctx.FightRemainingMs >= 5_000 || ctx.Gauge.Paint > 0)
             && Ready(ctx.Frame, Palette)
@@ -90,7 +91,7 @@ internal static class PictomancerOgcdRules
     private static ResolverResult PortraitRule(in PictomancerContext ctx)
     {
         var portraitReserve = ctx.Portrait == Madeen ? MadeenReserveMs : PortraitReserveMs;
-        return ctx.CanPortrait && !ctx.HoldDungeonBurst
+        return !ctx.StarryPending && ctx.CanPortrait && !ctx.HoldDungeonBurst
             && (ctx.OverwritesPortrait && ctx.SpendMuse || ctx.SpendBurst || ctx.Frame.BurstDisabled
                 || ctx.StarryCd > portraitReserve || (ctx.InHighBuff && ctx.StarryCd > 8_000))
             ? Strike(ctx.Portrait)
@@ -98,13 +99,13 @@ internal static class PictomancerOgcdRules
     }
 
     private static ResolverResult CreatureMuseRule(in PictomancerContext ctx) =>
-        ctx.SpendMuse && !ctx.OverwritesPortrait && ctx.CreatureMuse is { } creature
+        !ctx.StarryPending && ctx.SpendMuse && !ctx.OverwritesPortrait && ctx.CreatureMuse is { } creature
             ? Strike(creature)
             : ResolverResult.NoDecision;
 
     private static ResolverResult HammerMuseRule(in PictomancerContext ctx) =>
         !ctx.Frame.AoeDisabled && !ctx.HoldDungeonBurst
-        && (ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) != 0 && ctx.HammerLeft == 0
+        && (ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) != 0 && ctx.HammerLeft == 0 && !ctx.HammerPending
         && (!ctx.DowntimeImminent || ctx.Moving || ctx.FightEnding)
         && (ctx.SpendBurst || !ctx.Frame.BurstDisabled && ctx.StarryCd <= 3500 || ctx.Aoe
             || (ctx.Level >= HammerComboLevel && ctx.StarryCd > 30_000 && WillCap(ctx.Frame, HammerMuse, ctx.StarryCd))
@@ -116,8 +117,12 @@ internal static class PictomancerOgcdRules
     private static ResolverResult SwiftcastRule(in PictomancerContext ctx)
     {
         var movingWithoutInstant = ctx.Moving && (ctx.Frame.AoeDisabled || ctx.Gauge.Paint == 0
-            && ctx.HammerLeft == 0 && Remaining(ctx.Frame, RainbowReady) == 0 && Remaining(ctx.Frame, PrismReady) == 0);
-        return !ctx.HoldDungeonBurst && movingWithoutInstant && Remaining(ctx.Frame, Swift) == 0 && Ready(ctx.Frame, Swiftcast)
+            && ctx.HammerLeft == 0 && !ctx.HammerPending && Remaining(ctx.Frame, RainbowReady) == 0 && Remaining(ctx.Frame, PrismReady) == 0);
+        return !ctx.HoldDungeonBurst
+            && movingWithoutInstant
+            && Remaining(ctx.Frame, Swift) == 0
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+            && Ready(ctx.Frame, Swiftcast)
             ? Ability(Swiftcast, allowIdle: true)
             : ResolverResult.NoDecision;
     }

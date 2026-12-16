@@ -115,7 +115,7 @@ internal static class NinjaOgcdRules
     // 1. 预防夺取/介毒之术 +40 忍气溢出：若忍气 > 60 且即将施放夺取/介毒之术，先泄一次忍气。
     private static ResolverResult OgcdPreDokumoriNinki(in NinjaOgcdContext ctx)
     {
-        if (ctx.Ninki > NinkiCap - 40
+        if (ctx.EffectiveNinki > NinkiCap - 40
             && ctx.Level >= NinkiMasteryLevel
             && ctx.DokumoriCd <= ctx.GcdMs
             && ctx.BurstAllowed
@@ -155,6 +155,8 @@ internal static class NinjaOgcdRules
     private static ResolverResult OgcdTrickAttack(in NinjaOgcdContext ctx)
     {
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldShortTrashBurst
+            && !ctx.IsMeisuiPending
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TrickAttack.Key, NinjaPolicy.TransitionGraceMs)
             && (ctx.ShadowWalker > 0 || NinjaPolicy.HasStatus(ctx.Frame, HideStatus))
             && NinjaPolicy.ReadyOnTarget(ctx.Frame, TrickAttack, ctx.Target, ctx.WithinMeleeRange))
         {
@@ -188,6 +190,7 @@ internal static class NinjaOgcdRules
         var kassatsuRange = kassatsuGoal is MudraGoal.Hyosho or MudraGoal.Fuma ? NinjutsuLongReach : RangedReach;
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldShortTrashBurst
             && ctx.Level >= KassatsuLevel
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Kassatsu.Key, NinjaPolicy.TransitionGraceMs)
             && ctx.Target is { } kassatsuTarget
             && TargetQuery.CanReach(ctx.Frame, Ninjutsu.Key, kassatsuTarget.ObjectId, ctx.Distance <= kassatsuRange)
             && TargetQuery.IsReachableOrUnknown(ctx.Frame, kassatsuRange > RangedReach ? HellfrogMedium.Key : ThrowingDagger.Key, kassatsuTarget.ObjectId)
@@ -208,6 +211,8 @@ internal static class NinjaOgcdRules
             && ctx.Frame.Player.IsMoving != true
             && (!ctx.Pack.IsDungeonTrash || NinjaPolicy.IsSettledForDoton(ctx.Frame, ctx.Motion))
             && !NinjaPolicy.HasStatus(ctx.Frame, KassatsuStatus)
+            && !NinjaPolicy.IsKassatsuPending(ctx.Frame)
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TenChiJin.Key, NinjaPolicy.TransitionGraceMs)
             && (ctx.InBurst || ctx.KunaiCd > 15_000 || ctx.DumpBeforeFightEnd)
             && ctx.Target is { } tcjTarget
             && TargetQuery.CanReach(ctx.Frame, ThrowingDagger.Key, tcjTarget.ObjectId, ctx.Distance is <= RangedReach)
@@ -224,9 +229,10 @@ internal static class NinjaOgcdRules
     {
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldLongTrashBurst
             && ctx.Level >= BunshinLevel
-            && ctx.Ninki >= NinkiCost
+            && ctx.EffectiveNinki >= NinkiCost
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Bunshin.Key, NinjaPolicy.TransitionGraceMs)
             && (ctx.MeleeReachable || ctx.SelfHits > 0)
-            && (ctx.InBurst || ctx.KunaiCd > 15_000 || ctx.Ninki >= 80 || ctx.DumpBeforeFightEnd)
+            && (ctx.InBurst || ctx.KunaiCd > 15_000 || ctx.EffectiveNinki >= 80 || ctx.DumpBeforeFightEnd)
             && NinjaPolicy.Ready(ctx.Frame, Bunshin))
         {
             return NinjaPolicy.SelfOgcd(Bunshin);
@@ -254,8 +260,10 @@ internal static class NinjaOgcdRules
     {
         if (ctx.Level >= MeisuiLevel
             && !ctx.HoldLongTrashBurst
+            && !ctx.IsTrickAttackPending
+            && !ctx.IsMeisuiPending
             && ctx.ShadowWalker > 0
-            && ctx.Ninki <= NinkiCap - 50
+            && ctx.EffectiveNinki <= NinkiCap - 50
             && (ctx.KunaiCd > 14_000 || ctx.DumpBeforeFightEnd)
             && NinjaPolicy.Ready(ctx.Frame, Meisui))
         {
@@ -268,16 +276,16 @@ internal static class NinjaOgcdRules
     // 11. 忍气消费（是生灭法 / 通灵之术·虾蟆仙 / 六道轮回 / 通灵之术·大虾蟆）。
     private static ResolverResult OgcdNinkiSpender(in NinjaOgcdContext ctx)
     {
-        if (ctx.Ninki < NinkiCost)
+        if (ctx.EffectiveNinki < NinkiCost)
             return ResolverResult.NoDecision;
 
         var spendNow = ctx.InBurst
             || ctx.HasMeisui
             || ctx.HasHigi
-            || ctx.Ninki >= 85
+            || ctx.EffectiveNinki >= 85
             || ctx.DumpBeforeFightEnd
             || ctx.DowntimeSoon
-            || (!ctx.ExpectedSoon && ctx.Level >= MeisuiLevel && !ctx.HoldLongTrashBurst && ctx.ShadowWalker > 0 && ctx.KunaiCd > 14_000 && NinjaPolicy.Ready(ctx.Frame, Meisui))
+            || (!ctx.ExpectedSoon && ctx.Level >= MeisuiLevel && !ctx.HoldLongTrashBurst && !ctx.IsTrickAttackPending && ctx.ShadowWalker > 0 && ctx.KunaiCd > 14_000 && NinjaPolicy.Ready(ctx.Frame, Meisui))
             || (!ctx.ExpectedSoon && (ctx.Level < BunshinLevel || ctx.BunshinCd > 6_000) && ctx.KunaiCd > 10_000);
         if (spendNow && TryPickNinkiSpender(in ctx, out var spender))
             return spender;

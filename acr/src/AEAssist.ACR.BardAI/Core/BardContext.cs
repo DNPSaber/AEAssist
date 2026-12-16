@@ -10,6 +10,8 @@ namespace AEAssist.ACR.BardAI.Core;
 /// </summary>
 public readonly ref struct BardContext
 {
+    private static readonly uint[] BarrageFollowUpIds = [BardActionIds.RefulgentArrow, BardActionIds.Shadowbite];
+
     private readonly BardGauge _gauge;
     private readonly BardSettingsSnapshot _settings;
 
@@ -70,6 +72,13 @@ public readonly ref struct BardContext
         ?? (byte)(RadiantEncoreRemainingMs > 0 ? 1 : 0);
     public long BarrageRemainingMs => OwnedStatusMs(BardJobStatusIds.Barrage);
     public bool HasBarrage => BarrageRemainingMs > 0;
+    public bool IsBarragePending =>
+        !HasBarrage
+        && PendingEffectQuery.IsTransitionPending(
+            Frame,
+            BardActions.Of(BardAction.Barrage).Key,
+            1_500,
+            BarrageFollowUpIds);
     public bool HasHawksEye => OwnedStatusMs(BardJobStatusIds.HawksEye) > 0;
 
     public bool BurstBlocked => Frame.BurstDisabled || Control.BurstBlocked;

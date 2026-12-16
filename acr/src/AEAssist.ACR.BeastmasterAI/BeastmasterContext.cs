@@ -14,6 +14,9 @@ internal readonly ref struct BeastmasterGcdContext(
     AcrTimelineView? timeline,
     TimelineSchedule? schedule)
 {
+    private const long PendingGraceMs = 1_500;
+    private static readonly uint[] BorrowFollowUpIds = [BeastmasterActions.BeastTech.CanonicalId];
+
     public readonly ICombatFrame Frame = frame;
     public readonly IResolverContext? ResolverContext = resolverContext;
     public readonly BeastmasterDefense Defense = defense;
@@ -35,6 +38,11 @@ internal readonly ref struct BeastmasterGcdContext(
     public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense);
     public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;
     public uint ComboLastActionId => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+    public bool IsSignatureMovePending => Defense.IsSignatureMovePending(Frame, Gauge);
+    public bool IsBorrowPending =>
+        Level >= BeastmasterJobFacts.BeastTechLevel
+        && !BeastmasterDefense.HasAnyBorrowedInstinct(Frame)
+        && PendingEffectQuery.IsTransitionPending(Frame, BeastmasterActions.Borrow.Key, PendingGraceMs, BorrowFollowUpIds);
 
     public bool CanAttack
     {

@@ -49,6 +49,7 @@ internal sealed unsafe class MemApiCombatEventCapture(
     private ulong _nextSequence = 1;
     private bool _overflowed;
     private bool _started;
+    private bool _actionEffectHookActive;
     private uint _warnedFlags;
 
     private Hook<ProcessPacketActorControlDelegate>? _actorControlHook;
@@ -79,11 +80,14 @@ internal sealed unsafe class MemApiCombatEventCapture(
         [FieldOffset(0x50)] public fixed ushort ActionTimelines[MaxTimelineSyncSlots];
     }
 
+    public bool IsActionEffectHookActive => _started && _actionEffectHookActive;
+
     public void Start()
     {
         if (_started)
             return;
         _started = true;
+        _ = objectTable;
 
         TryInstallActionEffectObserver();
         TryInstallHook(ref _actorControlHook, ActorControlSignature, OnActorControl, WarnFlag.ActorControl, "ActorControl");
@@ -99,6 +103,7 @@ internal sealed unsafe class MemApiCombatEventCapture(
     public void Stop()
     {
         _started = false;
+        _actionEffectHookActive = false;
         if (enemyActionEffects is MemApiEnemyActionEffects shared)
             shared.RegisterEventObserver(null);
 
@@ -168,7 +173,6 @@ internal sealed unsafe class MemApiCombatEventCapture(
 
     internal static bool TryDecodeActionEffect(
         uint source,
-        ulong localPlayerId,
         ActionEffectHandler.Header* header,
         GameObjectId* targets,
         out uint actionId,
@@ -177,7 +181,7 @@ internal sealed unsafe class MemApiCombatEventCapture(
         actionId = 0;
         firstTargetObjectId = null;
 
-        if (source == 0 || (localPlayerId != 0 && source == localPlayerId))
+        if (source == 0)
             return false;
 
         Span<ActionEffectHandler.Header> headerCopy = stackalloc ActionEffectHandler.Header[1];
@@ -346,9 +350,9 @@ internal sealed unsafe class MemApiCombatEventCapture(
         if (!_started)
             return;
 
-        var localPlayerId = objectTable?.LocalPlayer?.EntityId ?? 0;
-        if (TryDecodeActionEffect(source, localPlayerId, header, targets, out var actionId, out var firstTarget))
-            Enqueue(CombatEventKind.ActionEffect, source, actionId, clock.ElapsedMs, firstTarget);
+        var nowMs = clock.ElapsedMs;
+        if (TryDecodeActionEffect(source, header, targets, out var actionId, out var firstTarget))
+            Enqueue(CombatEventKind.ActionEffect, source, actionId, nowMs, firstTarget);
     }
 
     private void OnActorControl(
@@ -520,16 +524,21 @@ internal sealed unsafe class MemApiCombatEventCapture(
     private void TryInstallActionEffectObserver()
     {
         if (enemyActionEffects is not MemApiEnemyActionEffects shared)
+        {
+            _actionEffectHookActive = false;
             return;
+        }
 
         try
         {
             var error = shared.RegisterEventObserver(OnActionEffect);
+            _actionEffectHookActive = error is null && shared.IsHookActive;
             if (error is not null)
                 WarnOnce(WarnFlag.ActionEffect, $"Combat event capture ActionEffect hook unavailable: {error}");
         }
         catch (Exception exception)
         {
+            _actionEffectHookActive = false;
             WarnOnce(WarnFlag.ActionEffect, "Combat event capture ActionEffect hook unavailable", exception);
         }
     }

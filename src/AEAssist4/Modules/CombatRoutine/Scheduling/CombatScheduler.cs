@@ -19,6 +19,8 @@ namespace AEAssist4.CombatRoutine;
 public sealed class CombatScheduler
 {
     public const float ActionQueueWindowMs = 500;
+    // 在途服务器回包栅栏最大时长（防止丢包时永久阻塞双 lane）。
+    internal const long ServerAckBarrierMaxMs = 1_000;
     // 动作确认等服务器回包 3s；道具/药水无动作事件，等复唱起转（1.5s）。
     private const long ActionAttemptWindowMs = 3_000;
     private const long ItemAttemptWindowMs = 1_500;
@@ -31,6 +33,7 @@ public sealed class CombatScheduler
     private readonly FrameView _callbackFrame;
     // 缓存状态变化委托字段，保证稳态帧零分配。
     private readonly AttemptTransitioned _onAttemptTransition;
+    private readonly Action<ActionAttempt, long> _onAttemptLocallyDispatched;
     private readonly SchedulerDiagnostics _diagnostics;
     private readonly PlanCoordinator _plan;
     private readonly PriorityRequestFacade _priority = new();
@@ -42,6 +45,7 @@ public sealed class CombatScheduler
     private readonly FrameworkActionDecision? _frameworkActionDecision;
     private readonly DutyActionAutomation? _dutyActions;
     private readonly Func<uint, bool> _hasSubmittedAction;
+    private readonly Func<bool>? _isServerActionEffectAvailable;
     private long _epoch = 1;
     private long _executingFrame = long.MinValue;
     // 最后一次已知的帧时间戳（供帧外暂停/停止/卸载/换 scope 使用）；首帧前为 0。
@@ -72,7 +76,12 @@ public sealed class CombatScheduler
 
     public CombatScheduler(bool diagnosticsEnabled = true) : this(diagnosticsEnabled, null) { }
 
-    private CombatScheduler(bool diagnosticsEnabled, IMemApiAction? actions, Action<ulong, long>? onLineOfSightBlocked = null)
+    internal CombatScheduler(
+        bool diagnosticsEnabled,
+        IMemApiAction? actions,
+        Action<ulong, long>? onLineOfSightBlocked = null,
+        bool serverActionEffectAvailable = true,
+        Func<bool>? isServerActionEffectAvailable = null)
     {
         _actions = actions;
         _callbackFrame = new(actions, onLineOfSightBlocked, _rangeChecks);
@@ -80,8 +89,10 @@ public sealed class CombatScheduler
         _plan = new(_diagnostics);
         _resolvers = new(_plan, _diagnostics);
         _onAttemptTransition = OnAttemptTransition;
+        _onAttemptLocallyDispatched = OnAttemptLocallyDispatched;
         _attempts = new(AttemptCapacity, ExecutionHistoryCapacity, _diagnostics.Enabled ? _diagnostics.RecordExternalAction : null);
         _hasSubmittedAction = _attempts.HasSubmittedAction;
+        _isServerActionEffectAvailable = isServerActionEffectAvailable ?? (serverActionEffectAvailable ? null : static () => false);
     }
 
     internal CombatScheduler(CombatRoutineSettings settings, Func<IReadOnlySet<uint>?>? aoeActions,
@@ -90,14 +101,17 @@ public sealed class CombatScheduler
         IMemApiAction? actions = null, DutyActionAutomation? dutyActions = null,
         Func<IReadOnlyList<TimelineEncounterEvent>?>? timelineEvents = null,
         Action<ulong, long>? onLineOfSightBlocked = null,
-        Func<(TimelineSchedule? Schedule, TimelinePhaseState PhaseState)>? timelineContext = null)
-        : this(diagnosticsEnabled, actions, onLineOfSightBlocked)
+        Func<(TimelineSchedule? Schedule, TimelinePhaseState PhaseState)>? timelineContext = null,
+        Func<bool>? isServerActionEffectAvailable = null)
+        : this(diagnosticsEnabled, actions, onLineOfSightBlocked, isServerActionEffectAvailable: isServerActionEffectAvailable)
     {
         _settings = settings;
         _mitigation = new(aoeActions, tankBusterActions, damageMarkers, timelineEvents, timelineContext);
         _frameworkActionDecision = frameworkActionDecision;
         _dutyActions = dutyActions;
     }
+
+    private bool IsServerActionEffectAvailable => _isServerActionEffectAvailable?.Invoke() ?? true;
 
     public long Epoch => _epoch;
     public IReadOnlyList<ActionAttempt> Attempts => _attempts.Attempts;
@@ -423,10 +437,12 @@ public sealed class CombatScheduler
         var allowedWeaves = usedWeaves + remainingWeaves;
         // 关闸需绑定仍在进行的 plan 激活，在 GCD 进入排队窗口或周期翻页时自然释放。
         var closed = state.GcdRemainingMs > ActionQueueWindowMs && _plan.IsCycleClosed(state.GcdCycle);
-        var canGcd = !_stopped && !state.ActionsSuppressed && !closed && !state.IsCasting && !submittedGcd && state.GcdRemainingMs <= ActionQueueWindowMs;
-        // 在途 oGCD 通过 usedWeaves 扣减容量，不因单发未确认动作阻塞整个 oGCD 通道。
+        var serverAckPending = IsServerActionEffectAvailable
+            && _attempts.HasPendingServerAck(_epoch, state.NowMs, ServerAckBarrierMaxMs);
+        var canGcd = !_stopped && !state.ActionsSuppressed && !closed && !state.IsCasting && !submittedGcd && !serverAckPending && state.GcdRemainingMs <= ActionQueueWindowMs;
+        // 在途 oGCD 通过 usedWeaves 扣减容量，不因单发未确认动作阻塞整个 oGCD 通道（服务器回包栅栏启用时除外）。
         var ogcdQueueOpen = !_stopped && !state.ActionsSuppressed && !closed && !state.IsCasting && effectiveAnimationLockMs <= 0;
-        var canOgcd = ogcdQueueOpen && remainingWeaves > 0;
+        var canOgcd = ogcdQueueOpen && !serverAckPending && remainingWeaves > 0;
         // 后半段相位：GCD 后半段开始（如 2.5s GCD 在剩 (2.5-0.5)/2 = 1.0s 时开启）。
         var secondHalfOpen = state.GcdDurationMs > 0
             && state.GcdRemainingMs >= 0
@@ -1054,26 +1070,54 @@ public sealed class CombatScheduler
 
         var id = new AttemptId(_epoch, _attempts.NextSequence());
         RecordPendingAnimationLock(id, intent.Lane, frozen.ActualId, frozen.ExpectedCastTimeMs, in state);
-        ulong boundary = 0;
+        ulong maxBoundary = 0;
+        ulong ordinal0 = 0, ordinal1 = 0, ordinal2 = 0, ordinal3 = 0, otherMax = 0;
         var frameEvents = frame.Events.Events.Span;
         for (var i = 0; i < frameEvents.Length; i++)
         {
-            if (frameEvents[i].SourceSequence > boundary)
-                boundary = frameEvents[i].SourceSequence;
+            ref readonly var ev = ref frameEvents[i];
+            if (ev.SourceSequence > maxBoundary)
+                maxBoundary = ev.SourceSequence;
+            switch (ev.SourceOrdinal)
+            {
+                case 0:
+                    if (ev.SourceSequence > ordinal0) ordinal0 = ev.SourceSequence;
+                    break;
+                case 1:
+                    if (ev.SourceSequence > ordinal1) ordinal1 = ev.SourceSequence;
+                    break;
+                case 2:
+                    if (ev.SourceSequence > ordinal2) ordinal2 = ev.SourceSequence;
+                    break;
+                case 3:
+                    if (ev.SourceSequence > ordinal3) ordinal3 = ev.SourceSequence;
+                    break;
+                default:
+                    if (ev.SourceSequence > otherMax) otherMax = ev.SourceSequence;
+                    break;
+            }
         }
+        var boundaries = new AttemptSequenceBoundaries(true, ordinal0, ordinal1, ordinal2, ordinal3, otherMax, maxBoundary);
+        var confirmPolicy = intent.ConfirmPolicy == ConfirmPolicy.AwaitServer
+            && ActionConfirmationRules.ShouldConfirmOnLocalDispatch(frozen.ActualId)
+            ? ConfirmPolicy.LocalDispatch
+            : intent.ConfirmPolicy;
         // attempt 只保留锁定后的对象 ID；位置目标没有后续事件关联键。
         ulong? targetObjectId = frozen.Target.Value.Kind == ResolvedActionTargetKind.ObjectId
             ? frozen.Target.Value.ObjectId
             : null;
         // 地面目标把锁定下来的坐标一并记账：ObjectId 目标没有位置，报 null。
-        var expiresAt = state.NowMs + AttemptWindowMs(intent.Kind) + (castTimeMs ?? frozen.ExpectedCastTimeMs);
-        var attempt = new ActionAttempt(id, state.ActorId, intent.ActionKey, intent.Kind, frozen.ActualId, intent.Lane, targetObjectId, (long)boundary, expiresAt, ActionAttemptState.Submitted, state.GcdCycle, intent.Source)
+        var resolvedCastTimeMs = castTimeMs ?? frozen.ExpectedCastTimeMs;
+        var expiresAt = state.NowMs + AttemptWindowMs(intent.Kind) + resolvedCastTimeMs;
+        var attempt = new ActionAttempt(id, state.ActorId, intent.ActionKey, intent.Kind, frozen.ActualId, intent.Lane, targetObjectId, (long)maxBoundary, expiresAt, ActionAttemptState.Submitted, state.GcdCycle, intent.Source)
         {
             TargetLocationYalms = frozen.Target.Value.Kind == ResolvedActionTargetKind.Location ? frozen.Target.Value.Location : null,
             // 提交时刻：GCD 预留的第二个释放判据要按"提交之后"算，见 `AttemptLedger.Summarize`。
-            SubmittedAtMs = state.NowMs
+            SubmittedAtMs = state.NowMs,
+            ConfirmPolicy = confirmPolicy,
+            ExpectedCastTimeMs = resolvedCastTimeMs
         };
-        _attempts.Add(attempt);
+        _attempts.Add(attempt, boundaries);
         // 执行历史记录 Submitted 起点状态。
         _attempts.RecordSubmitted(attempt, state.NowMs);
         // 完整的动作序列是复盘旋转的唯一依据，因此这一行不限流：它的出现频率等于动作频率（GCD 2.5 秒上下）。
@@ -1083,11 +1127,11 @@ public sealed class CombatScheduler
             _diagnostics.NoteSubmitOk(intent, frozen.ActualId, state, state.NowMs);
             if (decision.Mitigation is { } mitigation)
                 _diagnostics.NoteMitigation(intent.ActionKey, frozen.ActualId, mitigation, decision.MitigationPreparation, state.NowMs);
-            CoreLogger.Info($"ACR submit ok: action={intent.ActionKey.Value} id={frozen.ActualId} kind={intent.Kind} lane={intent.Lane} weave={intent.Weave} target={DescribeTarget(frozen.Target.Value)} source={intent.Source} cycle={state.GcdCycle} gcdRemain={state.GcdRemainingMs:F0} attempt={id.Epoch}:{id.Sequence} confirm={intent.ConfirmPolicy}");
+            CoreLogger.Info($"ACR submit ok: action={intent.ActionKey.Value} id={frozen.ActualId} kind={intent.Kind} lane={intent.Lane} weave={intent.Weave} target={DescribeTarget(frozen.Target.Value)} source={intent.Source} cycle={state.GcdCycle} gcdRemain={state.GcdRemainingMs:F0} attempt={id.Epoch}:{id.Sequence} confirm={confirmPolicy}");
         }
         if (CombatLog.IsActive)
         {
-            EmitSubmitOkCombatLog(intent, frozen.ActualId, frozen.Target.Value, in state, id, decision.Source);
+            EmitSubmitOkCombatLog(intent, frozen.ActualId, frozen.Target.Value, in state, id, decision.Source, confirmPolicy);
             if (decision.Mitigation is { } mit)
             {
                 CombatLog.Info(
@@ -1141,7 +1185,7 @@ public sealed class CombatScheduler
         _settleRotation = rotation;
         _settleFrame = frame;
         _settleDeliver = deliver;
-        _attempts.Correlate(frame.Events, _epoch, _onAttemptTransition);
+        _attempts.Correlate(frame.Events, _epoch, _onAttemptTransition, IsServerActionEffectAvailable, _onAttemptLocallyDispatched);
         // 道具/药水没有动作事件，改看道具自己的复唱有没有起转——那是"喝下去了"的唯一证据。
         _attempts.ConfirmItems(frame, _onAttemptTransition);
         _plan.ActivePlan?.Observe(_attempts.Attempts, nowMs);
@@ -1162,6 +1206,16 @@ public sealed class CombatScheduler
         _settleRotation = null;
         _settleFrame = null;
         _settleDeliver = false;
+    }
+
+    private void OnAttemptLocallyDispatched(ActionAttempt attempt, long dispatchedAtMs)
+    {
+        if (attempt.Id == _pendingLockAttemptId && dispatchedAtMs < _pendingLockStartMs)
+        {
+            var duration = _pendingLockUntilMs - _pendingLockStartMs;
+            _pendingLockStartMs = dispatchedAtMs;
+            _pendingLockUntilMs = dispatchedAtMs + duration;
+        }
     }
 
     // attempt 结束后的副作用（顺序即状态变化语义）：请求绑定结算 → 失败警告 → 执行历史 → 诊断 → 包侧事件投递。
@@ -1474,7 +1528,8 @@ public sealed class CombatScheduler
         in ResolvedActionTarget target,
         in ExecutionHostState state,
         AttemptId id,
-        DecisionSource decisionSource)
+        DecisionSource decisionSource,
+        ConfirmPolicy confirmPolicy)
     {
         var targetField = target.Kind == ResolvedActionTargetKind.ObjectId
             ? CombatLog.Field("targetId", target.ObjectId)
@@ -1502,7 +1557,12 @@ public sealed class CombatScheduler
             CombatLog.Field("gcdRemainMs", (long)state.GcdRemainingMs),
             CombatLog.Field("attemptEpoch", id.Epoch),
             CombatLog.Field("attemptSeq", id.Sequence),
-            CombatLog.Field("confirmPolicy", intent.ConfirmPolicy == ConfirmPolicy.FireAndForget ? "FireAndForget" : "EventOrTimeout"));
+            CombatLog.Field("confirmPolicy", confirmPolicy switch
+            {
+                ConfirmPolicy.FireAndForget => "FireAndForget",
+                ConfirmPolicy.LocalDispatch => "LocalDispatch",
+                _ => "EventOrTimeout"
+            }));
     }
 
     private static string ActionKindName(ActionKind kind) => kind switch

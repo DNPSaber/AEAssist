@@ -10,7 +10,7 @@ internal static class SamuraiMitigation
 {
     public static MitigationAction? Select(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
-        if (ChannelGuard.IsChanneling(frame, ChannelGuard.SamuraiMeditateStatus)
+        if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key)
             || !SamuraiPolicy.TryLevel(frame, out var level))
             return null;
 

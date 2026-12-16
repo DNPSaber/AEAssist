@@ -32,7 +32,7 @@ internal static class GunbreakerOgcdRules
     [
         PriorityPhase<GunbreakerOgcdContext>.Rule("gnb.ogcd.emergency-invuln", OgcdEmergencyInvuln),
         PriorityPhase<GunbreakerOgcdContext>.Rule("gnb.ogcd.continuation-urgent", OgcdContinuationUrgent, CanEvaluateUrgentContinuation),
-        PriorityPhase<GunbreakerOgcdContext>.Table(null, DefenseAndEnmityRules),
+        PriorityPhase<GunbreakerOgcdContext>.Table(CanEvaluateNonEmergencyDefense, DefenseAndEnmityRules),
         PriorityPhase<GunbreakerOgcdContext>.Rule("gnb.ogcd.continuation", OgcdContinuation),
         PriorityPhase<GunbreakerOgcdContext>.Table(CanEvaluateOffensiveOgcd, BurstAndOffensiveRules),
     ];
@@ -44,8 +44,11 @@ internal static class GunbreakerOgcdRules
     private static bool CanEvaluateUrgentContinuation(in GunbreakerOgcdContext ctx) =>
         ctx.Frame.ExecutionWindow.RemainingWeaveCapacity <= 1;
 
+    private static bool CanEvaluateNonEmergencyDefense(in GunbreakerOgcdContext ctx) =>
+        !ctx.ReserveWeaveForContinuation;
+
     private static bool CanEvaluateOffensiveOgcd(in GunbreakerOgcdContext ctx) =>
-        ctx.Target is not null || ctx.Hits > 0;
+        !ctx.ReserveWeaveForContinuation && (ctx.Target is not null || ctx.Hits > 0);
 
     private static ResolverResult OgcdEmergencyInvuln(in GunbreakerOgcdContext ctx) =>
         GunbreakerDefense.EmergencyInvuln(ctx.Frame) ?? ResolverResult.NoDecision;
@@ -77,7 +80,7 @@ internal static class GunbreakerOgcdRules
     // 2. 60 秒核心爆发：无情（默认在 GCD 后半插以覆盖最多高威 GCD）。
     private static ResolverResult OgcdNoMercy(in GunbreakerOgcdContext ctx)
     {
-        if (ctx.Frame.BurstDisabled || ctx.HoldBurstForDyingTrash || !ctx.HasUptime || ctx.InNoMercy
+        if (ctx.Frame.BurstDisabled || ctx.HoldBurstForDyingTrash || !ctx.HasUptime || ctx.InNoMercy || ctx.NoMercyPending
             || ctx.OpenerWaitingForRaidBuff || ctx.WaitingForImminentRaidBuff
             || ctx.TimelineBurstHold || ctx.DowntimeBurstHold || ctx.FightRemainingMs <= 8_000
             || !Ready(ctx.Frame, NoMercy))
@@ -110,6 +113,7 @@ internal static class GunbreakerOgcdRules
     private static ResolverResult OgcdBloodfest(in GunbreakerOgcdContext ctx)
     {
         if (!ctx.Frame.BurstDisabled && !ctx.HoldBurstForDyingTrash && !ctx.ReadyToReign && !ctx.TimelineBurstHold
+            && !ctx.NoMercyPending && !ctx.BloodfestPending
             && ReadyOnTarget(ctx.Frame, Bloodfest, ctx.Target, ctx.WithinBloodfestRange)
             && (ctx.InNoMercy || ctx.DumpBeforeFightEnd || (ctx.NoMercyCdMs <= ctx.GcdMs && !ctx.OpenerWaitingForRaidBuff)))
         {
@@ -138,6 +142,7 @@ internal static class GunbreakerOgcdRules
             : ResolverResult.NoDecision;
 
     private static bool HoldForNoMercy(in GunbreakerOgcdContext ctx) =>
-        !ctx.Frame.BurstDisabled && !ctx.DumpBeforeFightEnd && !ctx.InNoMercy
-        && ctx.NoMercyCdMs <= NoMercyHoldWindowMs && !ctx.OpenerWaitingForRaidBuff;
+        ctx.NoMercyPending
+        || (!ctx.Frame.BurstDisabled && !ctx.DumpBeforeFightEnd && !ctx.InNoMercy
+            && ctx.NoMercyCdMs <= NoMercyHoldWindowMs && !ctx.OpenerWaitingForRaidBuff);
 }

@@ -1934,6 +1934,134 @@ public sealed class MachinistCombatRunTests
     }
 
     [Fact]
+    public void HyperchargeReassembleWildfireFlamethrowerAndLastBlazingShotGuardsWork()
+    {
+        var frozen = LoadFrozenMachinistRotation();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
+        var emptyCtx = new ResolverContext(1, default);
+
+        var world = new SimulatedCombatWorld();
+        Seed(world, MaxLevel);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 5_000 });
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Machinist, 1, null) { Machinist = new MachinistGauge(50, 0, false, false, 0, 0, 0) });
+
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        // 1. Hypercharge submitted without IsOverheated yet -> holds 2.5s regular GCDs; Wildfire Submitted triggers Hypercharge on oGCD.
+        ResolverResult gcdUnderHypercharge = ResolverResult.NoDecision;
+        ResolverResult ogcdUnderWildfire = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var baseFrame = frame with { ExecutionWindow = OpenMachinistWindow() };
+            var hyperPendingFrame = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(1, new(1, 1), null, new("hypercharge"), Hypercharge, 1, 1, null,
+                        baseFrame.Header.SampledAtMs - 200, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            gcdUnderHypercharge = gcdHandler(hyperPendingFrame, emptyCtx);
+
+            var wildfireSubmittedFrame = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(2, new(1, 2), null, new("wildfire"), Wildfire, 1, DummyId, null,
+                        baseFrame.Header.SampledAtMs - 200, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            ogcdUnderWildfire = ogcdHandler(wildfireSubmittedFrame, emptyCtx);
+        }));
+        Assert.Equal(ResolverOutcome.NoDecision, gcdUnderHypercharge.Outcome);
+        Assert.Equal(ResolverOutcome.Execute, ogcdUnderWildfire.Outcome);
+        Assert.Equal("hypercharge", ogcdUnderWildfire.Intent.ActionKey.Value);
+
+        // 2. Reassemble submitted without Reassembled status -> blocks FillerRule, ComboSaveRule, SpreadRule, and Bioblaster.
+        world.SetEntities(Pack());
+        world.PutOnRecast(AirAnchor, 30_000);
+        world.PutOnRecast(ChainSaw, 30_000);
+        world.PutOnRecast(Drill, DrillRecastMs * 2);
+        ResolverResult aoeGcdUnderReassemble = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var reassembleEntry = new ExecutionHistoryEntry(3, new(1, 3), null, new("reassemble"), Reassemble, 1, 1, null,
+                frame.Header.SampledAtMs - 200, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var aoeFrame = frame with
+            {
+                ExecutionWindow = OpenMachinistWindow(),
+                ExecutionHistory = new ExecutionHistory(new[] { reassembleEntry })
+            };
+            aoeGcdUnderReassemble = gcdHandler(aoeFrame, emptyCtx);
+        }));
+        Assert.Equal(ResolverOutcome.NoDecision, aoeGcdUnderReassemble.Outcome);
+
+        world.SetEntities(new[] { PlayerEntity(), EnemyEntity(DummyId, new Vector3(0, 0, 3)) });
+        ResolverResult singleFillerUnderReassemble = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var reassembleEntry = new ExecutionHistoryEntry(3, new(1, 3), null, new("reassemble"), Reassemble, 1, 1, null,
+                frame.Header.SampledAtMs - 200, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var singleFrame = frame with
+            {
+                ExecutionWindow = OpenMachinistWindow(),
+                ExecutionHistory = new ExecutionHistory(new[] { reassembleEntry })
+            };
+            singleFillerUnderReassemble = gcdHandler(singleFrame, emptyCtx);
+        }));
+        Assert.Equal(ResolverOutcome.NoDecision, singleFillerUnderReassemble.Outcome);
+
+        // 3. Flamethrower starting (ExecutionHistory before status lands) -> ChannelGuard stops both GCD and oGCD lanes.
+        ResolverResult gcdFlamethrowerStart = ResolverResult.NoDecision;
+        ResolverResult ogcdFlamethrowerStart = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var flameFrame = frame with
+            {
+                ExecutionWindow = OpenMachinistWindow(),
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(4, new(1, 4), null, new("flamethrower"), Flamethrower, 1, 1, null,
+                        frame.Header.SampledAtMs - 200, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            gcdFlamethrowerStart = gcdHandler(flameFrame, emptyCtx);
+            ogcdFlamethrowerStart = ogcdHandler(flameFrame, emptyCtx);
+        }));
+        Assert.Equal(ResolverOutcome.StopLane, gcdFlamethrowerStart.Outcome);
+        Assert.Equal(ResolverOutcome.StopLane, ogcdFlamethrowerStart.Outcome);
+
+        // 4. Last Overheated stack (Stacks=1) with recent BlazingShot submitted -> does not over-queue a 6th BlazingShot.
+        world.SetEntities(new[] { PlayerEntity(), EnemyEntity(DummyId, new Vector3(0, 0, 3)) });
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Machinist, 1, null)
+        {
+            Machinist = new MachinistGauge(0, 0, true, false, 1_500, 0, 0)
+        });
+        world.SetStatuses(new[]
+        {
+            new StatusSnapshot(SimulatedPlayer.Default.ObjectId, OverheatedStatus, SimulatedPlayer.Default.ObjectId, 1_500, 1)
+        });
+        ResolverResult sixthBlazingDecision = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var lastStackFrame = frame with
+            {
+                ExecutionWindow = OpenMachinistWindow(),
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(5, new(1, 5), null, new("blazing-shot"), BlazingShot, 1, DummyId, null,
+                        frame.Header.SampledAtMs - 200, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            sixthBlazingDecision = gcdHandler(lastStackFrame, emptyCtx);
+        }));
+        Assert.NotEqual("blazing-shot", sixthBlazingDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void UtilInterruptCommandFiresHeadGrazeOnInterruptibleTargetAndRejectsNonInterruptible()
     {
         var frozen = LoadFrozenMachinistRotation();

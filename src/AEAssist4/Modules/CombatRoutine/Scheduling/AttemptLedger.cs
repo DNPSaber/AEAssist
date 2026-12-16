@@ -7,11 +7,41 @@ namespace AEAssist4.CombatRoutine;
 // 宿主编排层在此挂优先级请求绑定结算、警告日志、执行历史与事件投递。
 internal delegate void AttemptTransitioned(int index, ActionAttemptState state, ContractErrorCode evidence);
 
+// attempt 各事件源序号的提交水位边界（避免 SourceOrdinal=1 的大序号遮蔽 SourceOrdinal=2 的小序号）。
+internal readonly record struct AttemptSequenceBoundaries(
+    bool HasPerOrdinal,
+    ulong Ordinal0,
+    ulong Ordinal1,
+    ulong Ordinal2,
+    ulong Ordinal3,
+    ulong OtherOrdinalMax,
+    ulong FallbackBoundary)
+{
+    public static AttemptSequenceBoundaries FromFallback(long boundary)
+        => new(false, 0, 0, 0, 0, 0, boundary > 0 ? (ulong)boundary : 0UL);
+
+    public ulong For(ushort sourceOrdinal)
+    {
+        if (!HasPerOrdinal)
+            return FallbackBoundary;
+
+        return sourceOrdinal switch
+        {
+            0 => Ordinal0,
+            1 => Ordinal1,
+            2 => Ordinal2,
+            3 => Ordinal3,
+            _ => OtherOrdinalMax
+        };
+    }
+}
+
 // attempt ledger：进行中/已结束 attempt 的有界列表、事件关联（确定性 FIFO 匹配 + 批内去重）、超时结算与执行历史。
 // 只做记账；状态变化的副作用（请求历史/投递/警告）由 onTransitioned 回调的编排层负责。
 internal sealed class AttemptLedger
 {
-    private readonly List<ActionAttempt> _attempts = [];
+    private readonly List<ActionAttempt> _attempts;
+    private readonly List<AttemptSequenceBoundaries> _boundaries;
     // 按 SourceOrdinal 维护高水位 + 64 位滑窗位图，有界 O(1) 去重（兼容批内小幅乱序与重复回放，避免整场无界增长）。
     private readonly Dictionary<ushort, SourceSequenceWindow> _consumedEvents = [];
     private readonly BoundedHistory<ExecutionHistoryEntry> _history;
@@ -28,6 +58,8 @@ internal sealed class AttemptLedger
     public AttemptLedger(int attemptCapacity, int historyCapacity, Action<string>? log = null)
     {
         Capacity = attemptCapacity;
+        _attempts = new(attemptCapacity);
+        _boundaries = new(attemptCapacity);
         _historyCapacity = historyCapacity;
         _history = new(historyCapacity);
         _log = log;
@@ -36,6 +68,8 @@ internal sealed class AttemptLedger
     internal AttemptLedger(int attemptCapacity, int historyCapacity, Action<uint>? externalLog)
     {
         Capacity = attemptCapacity;
+        _attempts = new(attemptCapacity);
+        _boundaries = new(attemptCapacity);
         _historyCapacity = historyCapacity;
         _history = new(historyCapacity);
         _externalLog = externalLog;
@@ -62,20 +96,57 @@ internal sealed class AttemptLedger
     // 执行历史快照（有界 + 截断时刻；截断表达"查不到 ≠ 没发生"）。
     public ExecutionHistory Snapshot() => new(_history.Snapshot(), _historyCutoffMs);
 
-    public void Add(ActionAttempt attempt)
+    public void Add(ActionAttempt attempt) => Add(attempt, AttemptSequenceBoundaries.FromFallback(attempt.SubmittedAfterEventSequence));
+
+    public void Add(ActionAttempt attempt, AttemptSequenceBoundaries boundaries)
     {
         _submitted++;
         if (_attempts.Count == Capacity)
+        {
             _attempts.RemoveAt(0);
+            _boundaries.RemoveAt(0);
+        }
         _attempts.Add(attempt);
+        _boundaries.Add(boundaries);
     }
 
-    // 消费事件批：仅 epoch、提交边界、actor、实际身份兼容且双方 target 相同的 Submitted attempt 被确认/拒绝；
+    // 存在等待服务器 ActionEffect 的在途动作（oGCD 自提交起，GCD 自客户端分发确认起，最多阻塞 maxBarrierMs）。
+    public bool HasPendingServerAck(long epoch, long nowMs, long maxBarrierMs)
+    {
+        for (var index = 0; index < _attempts.Count; index++)
+        {
+            var attempt = _attempts[index];
+            if (attempt.State != ActionAttemptState.Submitted
+                || attempt.Id.Epoch != epoch
+                || attempt.ConfirmPolicy != ConfirmPolicy.AwaitServer
+                || attempt.ExpectedCastTimeMs > 0
+                || attempt.ActionKind is not (ActionKind.Gcd or ActionKind.Ogcd))
+                continue;
+
+            if (attempt.Lane == ActionLane.Gcd && !attempt.IsLocallyDispatched)
+                continue;
+
+            var anchorMs = attempt.IsLocallyDispatched ? attempt.LocallyDispatchedAtMs : attempt.SubmittedAtMs;
+            if (nowMs - anchorMs < maxBarrierMs)
+                return true;
+        }
+        return false;
+    }
+
+    // 消费事件批：仅 epoch、分来源提交边界、actor、实际身份兼容且双方 target 相同的 Submitted attempt 被推进/确认/拒绝；
     // 一个事件最多完成一个 attempt，重复 batch event 不产生第二次状态变化；未匹配事件记录 External。
-    public void Correlate(CombatEventBatch batch, long epoch, AttemptTransitioned onTransitioned)
+    public void Correlate(
+        CombatEventBatch batch,
+        long epoch,
+        AttemptTransitioned onTransitioned,
+        bool serverActionEffectAvailable = true,
+        Action<ActionAttempt, long>? onLocallyDispatched = null)
     {
         foreach (var item in batch.Events.Span)
         {
+            if (item.Kind is not (CombatEventKind.RequestAccepted or CombatEventKind.ActionEffect or CombatEventKind.ActionRejected or CombatEventKind.CastCancelled))
+                continue;
+
             if (!TryConsumeEvent(item.SourceOrdinal, item.SourceSequence))
                 continue;
 
@@ -101,19 +172,55 @@ internal sealed class AttemptLedger
                 continue;
             }
 
-            // 带错误码的事件是拒绝证据，否则是战果确认。动作事件到达即效果已发生（三时刻的第二段），
-            // 与本地确认（第三段）分开记录。
-            var rejected = item.ErrorCode != ContractErrorCode.None;
-            var effectiveAtMs = rejected
-                ? ExecutionHistoryEntry.UnknownEffectiveAtMs
-                : batch.WindowEndMs;
+            // 带错误码或 ActionRejected 是拒绝证据；RequestAccepted 按策略直认或推进到已分发；ActionEffect 确认完成。
+            if (item.Kind == CombatEventKind.ActionRejected || item.ErrorCode != ContractErrorCode.None)
+            {
+                var rejectionCode = item.ErrorCode != ContractErrorCode.None ? item.ErrorCode : ContractErrorCode.RequestNotAccepted;
+                Transition(
+                    index,
+                    ActionAttemptState.Rejected,
+                    rejectionCode,
+                    batch.WindowEndMs,
+                    ExecutionHistoryEntry.UnknownEffectiveAtMs,
+                    onTransitioned);
+                continue;
+            }
+
+            if (item.Kind == CombatEventKind.RequestAccepted)
+            {
+                var attempt = _attempts[index];
+                if (attempt.ConfirmPolicy is ConfirmPolicy.LocalDispatch or ConfirmPolicy.FireAndForget || !serverActionEffectAvailable)
+                {
+                    Transition(
+                        index,
+                        ActionAttemptState.Confirmed,
+                        ContractErrorCode.None,
+                        batch.WindowEndMs,
+                        batch.WindowEndMs,
+                        onTransitioned,
+                        ExecutionEvidenceKind.RequestAccepted);
+                }
+                else
+                {
+                    var dispatched = attempt with
+                    {
+                        IsLocallyDispatched = true,
+                        LocallyDispatchedAtMs = batch.WindowEndMs
+                    };
+                    _attempts[index] = dispatched;
+                    onLocallyDispatched?.Invoke(dispatched, batch.WindowEndMs);
+                }
+                continue;
+            }
+
             Transition(
                 index,
-                rejected ? ActionAttemptState.Rejected : ActionAttemptState.Confirmed,
-                rejected ? item.ErrorCode : ContractErrorCode.None,
+                ActionAttemptState.Confirmed,
+                ContractErrorCode.None,
                 batch.WindowEndMs,
-                effectiveAtMs,
-                onTransitioned);
+                batch.WindowEndMs,
+                onTransitioned,
+                ExecutionEvidenceKind.ActionEffect);
         }
     }
 
@@ -246,9 +353,10 @@ internal sealed class AttemptLedger
         _gcdReadySinceMs ??= nowMs;
     }
 
-    // 取转好起点与提交时刻中较晚者计算宽限，避免提交时已转好导致下一帧误释放。
+    // 取转好起点与提交时刻中较晚者计算宽限，避免提交时已转好导致下一帧误释放；已被客户端接收分发的 GCD 不再误释放。
     private bool GcdQueueProvablyMissed(in ActionAttempt attempt, long nowMs)
-        => _gcdReadySinceMs is { } readySince
+        => !attempt.IsLocallyDispatched
+            && _gcdReadySinceMs is { } readySince
             && nowMs - Math.Max(readySince, attempt.SubmittedAtMs) >= GcdQueueMissGraceMs;
 
     // publication 换 generation：只清事件消费集（执行历史与已结束的 attempt 保留，供跨 publication 诊断）。
@@ -365,8 +473,8 @@ internal sealed class AttemptLedger
         return ExecutionHistoryEntry.UnknownEffectiveAtMs;
     }
 
-    /// <summary>写入状态转移历史记录，并携带生效时刻 EffectiveAtMs。</summary>
-    private void RecordTransition(in ActionAttempt attempt, ActionAttemptState state, long occurredAtMs, long effectiveAtMs)
+    /// <summary>写入状态转移历史记录，并携带生效时刻 EffectiveAtMs 与确认证据。</summary>
+    private void RecordTransition(in ActionAttempt attempt, ActionAttemptState state, long occurredAtMs, long effectiveAtMs, ExecutionEvidenceKind evidenceKind)
     {
         Record(new(
             ++_historySequence,
@@ -379,7 +487,7 @@ internal sealed class AttemptLedger
             attempt.TargetLocationYalms,
             occurredAtMs,
             HistoryStateOf(state),
-            EvidenceOf(state))
+            evidenceKind)
         {
             EffectiveAtMs = effectiveAtMs
         });
@@ -395,14 +503,21 @@ internal sealed class AttemptLedger
     }
 
     // attempt 只从 Submitted 转换一次，已结束的不会重复结算。
-    private void Transition(int index, ActionAttemptState state, ContractErrorCode evidence, long occurredAtMs, long effectiveAtMs, AttemptTransitioned onTransitioned)
+    private void Transition(
+        int index,
+        ActionAttemptState state,
+        ContractErrorCode evidence,
+        long occurredAtMs,
+        long effectiveAtMs,
+        AttemptTransitioned onTransitioned,
+        ExecutionEvidenceKind? evidenceKind = null)
     {
         var attempt = _attempts[index];
         if (attempt.State != ActionAttemptState.Submitted)
             return;
         _attempts[index] = attempt with { State = state };
         // 生效时刻随这条状态转移记录一起进历史，否则规划侧只能猜。
-        RecordTransition(attempt, state, occurredAtMs, effectiveAtMs);
+        RecordTransition(attempt, state, occurredAtMs, effectiveAtMs, evidenceKind ?? EvidenceOf(state));
         onTransitioned(index, state, evidence);
     }
 
@@ -412,14 +527,22 @@ internal sealed class AttemptLedger
         var exact = -1;
         var wildcard = -1;
         var wildcardCount = 0;
+        var isDispatchEvent = item.Kind == CombatEventKind.RequestAccepted && item.ErrorCode == ContractErrorCode.None;
+        var isActionEffect = item.Kind == CombatEventKind.ActionEffect;
         for (var index = 0; index < _attempts.Count; index++)
         {
             var attempt = _attempts[index];
             if (attempt.State != ActionAttemptState.Submitted
                 || attempt.Id.Epoch != epoch
-                || item.SourceSequence <= (ulong)attempt.SubmittedAfterEventSequence
-                || attempt.ActorId != item.ActorObjectId
-                || attempt.ActualId != item.ActionId)
+                || item.SourceSequence <= _boundaries[index].For(item.SourceOrdinal)
+                || attempt.ActorId != item.ActorObjectId)
+                continue;
+            if (isDispatchEvent && attempt.IsLocallyDispatched)
+                continue;
+            var actionMatches = isActionEffect
+                ? ActionConfirmationRules.MatchesActionEffectId(attempt.ActualId, item.ActionId)
+                : attempt.ActualId == item.ActionId;
+            if (!actionMatches)
                 continue;
             if (attempt.TargetObjectId is { } attemptTarget && item.TargetObjectId is { } eventTarget)
             {
@@ -436,19 +559,28 @@ internal sealed class AttemptLedger
 
         // 精确候选优先；没有精确候选才看"缺信息"那一档，而且只在它唯一时采纳。
         var candidate = exact >= 0 ? exact : wildcardCount == 1 ? wildcard : -1;
-        return candidate >= 0 && IsUnambiguous(attempt: _attempts[candidate], item, batch) ? candidate : -1;
+        return candidate >= 0 && IsUnambiguous(_attempts[candidate], _boundaries[candidate], item, batch) ? candidate : -1;
     }
 
     // 同一 batch 对同一 attempt 同时给出成功和失败/断条证据时，不猜它到底成没成。
-    private static bool IsUnambiguous(in ActionAttempt attempt, CombatEvent item, ReadOnlySpan<CombatEvent> batch)
+    private static bool IsUnambiguous(in ActionAttempt attempt, in AttemptSequenceBoundaries boundaries, CombatEvent item, ReadOnlySpan<CombatEvent> batch)
     {
         var itemIsCancel = item.Kind == CombatEventKind.CastCancelled;
+        var itemIsRejected = item.Kind == CombatEventKind.ActionRejected || item.ErrorCode != ContractErrorCode.None;
         for (var eventIndex = 0; eventIndex < batch.Length; eventIndex++)
         {
             var other = batch[eventIndex];
-            if (other.SourceSequence <= (ulong)attempt.SubmittedAfterEventSequence || other.ActorObjectId != attempt.ActorId || other.ActionId != attempt.ActualId)
+            if (other.Kind is not (CombatEventKind.RequestAccepted or CombatEventKind.ActionEffect or CombatEventKind.ActionRejected or CombatEventKind.CastCancelled))
                 continue;
-            if ((other.ErrorCode != ContractErrorCode.None) != (item.ErrorCode != ContractErrorCode.None)
+            if (other.SourceSequence <= boundaries.For(other.SourceOrdinal) || other.ActorObjectId != attempt.ActorId)
+                continue;
+            var otherMatches = other.Kind == CombatEventKind.ActionEffect
+                ? ActionConfirmationRules.MatchesActionEffectId(attempt.ActualId, other.ActionId)
+                : other.ActionId == attempt.ActualId;
+            if (!otherMatches)
+                continue;
+            var otherIsRejected = other.Kind == CombatEventKind.ActionRejected || other.ErrorCode != ContractErrorCode.None;
+            if (otherIsRejected != itemIsRejected
                 || (other.Kind == CombatEventKind.CastCancelled) != itemIsCancel)
                 return false;
         }

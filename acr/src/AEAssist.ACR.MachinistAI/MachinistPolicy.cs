@@ -7,6 +7,7 @@ namespace AEAssist.ACR.MachinistAI;
 /// <summary>机工士策略调度与共享前瞻查询：装配追踪器、单帧缓存、AoE 建议复核与 GCD/oGCD 规则链。</summary>
 internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
 {
+    internal static readonly ActionCatalogKey FlamethrowerKey = new("flamethrower");
     internal const long WildfireHeatReserveMs = 20_000;
     internal const long HeatSequenceMs = MachinistJobFacts.OverheatStacks * MachinistJobFacts.BlazingGcdMs;
     internal const long DowntimeQueenDumpMs = 14_000;
@@ -113,7 +114,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 GCD 动作并输出命中规则标识。</summary>
     internal ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? ruleId)
     {
-        if (!ChannelGuard.IsChanneling(frame, ChannelGuard.MachinistFlamethrowerStatus)
+        if (!ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.MachinistFlamethrowerStatus, FlamethrowerKey)
             && frame.ExecutionWindow.PrePullOpenMs is not > 0
             && frame.ExecutionWindow.CanSubmitGcd)
         {
@@ -491,15 +492,12 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     internal static bool ReadyForGcd(ICombatFrame frame, ActionCatalogEntry entry, ulong? nativeTarget, long? forecastMs) =>
         forecastMs is { } at ? ReadyBy(frame, entry, at, nativeTarget) : Ready(frame, entry, nativeTarget);
 
-    internal static bool CanUseSpread(ICombatFrame frame, bool reassembled)
+    internal static bool CanUseSpread(ICombatFrame frame, bool effectiveReassembled)
     {
         if (IsBaseSpread(frame))
             return true;
 
-        // 整备请求到状态出现之间也先拦住霰弹枪。
-        var applicationWindowMs = (frame.ExecutionWindow.WeaveLockBudgetMs ?? 600)
-            + (frame.ExecutionWindow.EstimatedLatencyMs ?? 0) + (frame.ExecutionWindow.SafetyMarginMs ?? 0);
-        return !reassembled && !FrameQuery.RecentlyUsedAction(frame, MachinistActions.Reassemble.Key, applicationWindowMs);
+        return !effectiveReassembled;
     }
 
     internal static bool Ready(ICombatFrame frame, ActionCatalogEntry entry, ulong? nativeTarget = null) =>

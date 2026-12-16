@@ -90,6 +90,96 @@ public sealed class JobCatalogTests
         Assert.Equal(3, sink.Lines.Count);
     }
 
+    [Fact]
+    public void MachinistProbeTrackerDeduplicatesPairedRequestAcceptedAndActionEffect()
+    {
+        var tracker = JobCatalog.For(JobId.Machinist)!.Client.CreateProbeTracker();
+        var sink = new RecordingProbeSink();
+        var frame = default(CombatFrame) with
+        {
+            Header = new(5_100, 1, 1),
+            Player = new(1, JobId.Machinist, 100, default, 0, 100, 100, 10_000, 10_000)
+        };
+
+        // 1) 同一次施放产生的 RequestAccepted 与 ActionEffect（同帧或延迟 <= 1200ms）：仅发射一条 source=observed。
+        tracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 5_100,
+            Verbose = true,
+            Frame = frame,
+            Event = new CombatEvent(CombatEventKind.RequestAccepted, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.SpreadShot, 5_100, 1, 1)
+        }, sink);
+        tracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 5_750,
+            Verbose = true,
+            Frame = frame with { Header = new(5_750, 1, 1) },
+            Event = new CombatEvent(CombatEventKind.ActionEffect, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.SpreadShot, 5_750, 2, 1)
+        }, sink);
+        Assert.Single(sink.Lines);
+
+        // 2) 下一轮 GCD 重新施放（或仅有 ActionEffect）时，仍可正常再次记录。
+        tracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 7_600,
+            Verbose = true,
+            Frame = frame with { Header = new(7_600, 1, 1) },
+            Event = new CombatEvent(CombatEventKind.RequestAccepted, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.SpreadShot, 7_600, 1, 2)
+        }, sink);
+        tracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 7_600,
+            Verbose = true,
+            Frame = frame with { Header = new(7_600, 1, 1) },
+            Event = new CombatEvent(CombatEventKind.ActionEffect, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.SpreadShot, 7_600, 2, 2)
+        }, sink);
+        Assert.Equal(2, sink.Lines.Count);
+
+        // 3) 独立合成的 ActionEffect（无前置 RequestAccepted）也照常记录，且若随后同窗补到 RequestAccepted 亦能去重。
+        tracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 10_000,
+            Verbose = true,
+            Frame = frame with { Header = new(10_000, 1, 1) },
+            Event = new CombatEvent(CombatEventKind.ActionEffect, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.Bioblaster, 10_000, 2, 3)
+        }, sink);
+        tracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 10_100,
+            Verbose = true,
+            Frame = frame with { Header = new(10_100, 1, 1) },
+            Event = new CombatEvent(CombatEventKind.RequestAccepted, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.Bioblaster, 10_100, 1, 3)
+        }, sink);
+        Assert.Equal(3, sink.Lines.Count);
+
+        // 4) RequestAccepted (ObservedAtMs = 5100) 先于同窗更早时间戳的 ActionEffect (ObservedAtMs = 5000) 到达（模拟器帧末推进形态）。
+        var simTracker = JobCatalog.For(JobId.Machinist)!.Client.CreateProbeTracker();
+        var simSink = new RecordingProbeSink();
+        simTracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 5_100,
+            Verbose = true,
+            Frame = frame with { Header = new(5_100, 1, 1) },
+            Event = new CombatEvent(CombatEventKind.RequestAccepted, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.SpreadShot, 5_100, 1, 10)
+        }, simSink);
+        simTracker.Observe(new JobProbeContext
+        {
+            Trigger = JobProbeTrigger.Event,
+            NowMs = 5_100,
+            Verbose = true,
+            Frame = frame with { Header = new(5_100, 1, 1) },
+            Event = new CombatEvent(CombatEventKind.ActionEffect, 1, AEAssist4.Jobs.Machinist.MachinistJobFacts.SpreadShot, 5_000, 2, 10)
+        }, simSink);
+        Assert.Single(simSink.Lines);
+    }
+
     private sealed class RecordingProbeSink : IJobProbeSink
     {
         public List<(string Channel, string Line)> Lines { get; } = [];

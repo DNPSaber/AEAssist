@@ -65,6 +65,17 @@ internal readonly ref struct PaladinGcdContext
         || HasStatus(Frame, BladeOfHonorReadyStatus)
         || FrameQuery.RecentlyUsedAction(Frame, FightOrFlight.Key, 20_000);
 
+    public bool FightOrFlightPending =>
+        FightOrFlightRemainingMs <= 0
+        && PendingEffectQuery.IsTransitionPending(Frame, FightOrFlight.Key, 1_500);
+
+    public bool RequiescatPending =>
+        RequiescatStacks == 0
+        && !HasStatus(Frame, ConfiteorReadyStatus)
+        && PendingEffectQuery.IsTransitionPending(Frame, Requiescat.Key, 1_500);
+
+    public bool BurstTransitionPending => FightOrFlightPending || RequiescatPending;
+
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
 }
 
@@ -131,6 +142,17 @@ internal readonly ref struct PaladinOgcdContext
         || HasStatus(Frame, ConfiteorReadyStatus)
         || HasStatus(Frame, BladeOfHonorReadyStatus)
         || FrameQuery.RecentlyUsedAction(Frame, FightOrFlight.Key, 20_000);
+
+    public bool FightOrFlightPending =>
+        FightOrFlightRemainingMs <= 0
+        && PendingEffectQuery.IsTransitionPending(Frame, FightOrFlight.Key, 1_500);
+
+    public bool RequiescatPending =>
+        RequiescatStacks == 0
+        && !HasStatus(Frame, ConfiteorReadyStatus)
+        && PendingEffectQuery.IsTransitionPending(Frame, Requiescat.Key, 1_500);
+
+    public bool BurstTransitionPending => FightOrFlightPending || RequiescatPending;
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
     public bool IsSettled => Motion?.IsSettled(Frame, 1_000) ?? (Frame.Player.IsMoving != true);

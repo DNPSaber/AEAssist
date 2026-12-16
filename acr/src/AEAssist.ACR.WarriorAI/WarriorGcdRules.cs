@@ -149,6 +149,9 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdBeastSpender(in WarriorGcdContext ctx)
     {
+        if (ctx.BurstTransitionPending)
+            return ResolverResult.NoDecision;
+
         // 狂暴的每一层都会被普通战技消耗；解放解锁前优先把已有兽魂打进狂暴。
         if (ctx.Spender is { } spend && (HasStatus(ctx.Frame, BerserkStatus) || ctx.Overflow || ctx.RoomBeforeRelease || ctx.DumpBeforeFightEnd
             || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || ctx.InfuriateAtMax || ctx.InfuriateNeedsRoom && !ctx.ExpectedSoon)))
@@ -171,10 +174,10 @@ internal static class WarriorGcdRules
     }
 
     private static ResolverResult GcdCombo(in WarriorGcdContext ctx) =>
-        ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
+        !ctx.HoldComboForBurstTransition && ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
 
     private static ResolverResult GcdRangedFallback(in WarriorGcdContext ctx) =>
-        ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach)
+        !ctx.HoldComboForBurstTransition && ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(Tomahawk.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 }

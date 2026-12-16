@@ -1407,6 +1407,251 @@ public sealed class WhiteMageCombatRunTests
         });
     }
 
+    [Fact]
+    public void PresenceOfMindPendingHoldsFillerAndEarlyDiaUntilSacredSightLands()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 4);
+        InRotation(World(100, tank), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 神速咏唱刚提交（SacredSightStatus 尚未落地）：暂缓闪灼填充与提前天辉续跳。
+            var pendingPresence = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, WhiteMageActions.Presence.Key, WhiteMageActions.Presence.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var holdFillerFrame = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1)],
+                gauge: new WhiteMageGauge(1, 0, 15_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingPresence })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(holdFillerFrame, gcdKey, epoch).Outcome);
+
+            var holdEarlyDiaFrame = holdFillerFrame with
+            {
+                Statuses = new[] { new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 2_000, 1) }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(holdEarlyDiaFrame, gcdKey, epoch).Outcome);
+
+            // 移动中也不因填充被暂缓而抢花朵或提前刷天辉。
+            var holdMovingDiaAndLily = holdFillerFrame with
+            {
+                Player = holdFillerFrame.Player with { IsMoving = true },
+                Statuses = new[] { new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 5_000, 1) }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(holdMovingDiaAndLily, gcdKey, epoch).Outcome);
+
+            // 白羽状态落地后，立即打出白耀。
+            var sacredSightLanded = holdFillerFrame with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1),
+                    new StatusSnapshot(1, WhiteMageJobFacts.SacredSightStatus, 1, 29_500, 3)
+                }
+            };
+            var glareResult = rotation.Resolve(sacredSightLanded, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, glareResult.Outcome);
+            Assert.Equal(WhiteMageActions.GlareIV.Key, glareResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void BenedictionDebouncesTetraAndEmergencyGcdAndHotBenisonGuardsWork()
+    {
+        var criticalTank = Ally(FirstAlly, 2, 20, 4);
+        InRotation(World(100, criticalTank), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 天赐祝福刚提交到 criticalTank（血线尚未回满）：1500ms 内禁止神名与紧急单奶 GCD 抢奶同一目标。
+            var pendingBenediction = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, WhiteMageActions.Benediction.Key, WhiteMageActions.Benediction.CanonicalId,
+                1, criticalTank.ObjectId, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var afterBenedictionFrame = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [criticalTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1)],
+                gauge: new WhiteMageGauge(1, 0, 15_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["benediction"] = 180_000, ["aquaveil"] = 60_000, ["divine-benison"] = 30_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingBenediction })
+            };
+            var noTetraSameTarget = rotation.Resolve(afterBenedictionFrame, ogcdKey, epoch);
+            Assert.NotEqual(WhiteMageActions.Tetra.Key, noTetraSameTarget.Intent.ActionKey);
+
+            var gcdEmergencyFrame = afterBenedictionFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, true, false, false, false, false)
+            };
+            var noSingleGcdSameTarget = rotation.Resolve(gcdEmergencyFrame, gcdKey, epoch);
+            Assert.NotEqual(WhiteMageActions.Solace.Key, noSingleGcdSameTarget.Intent.ActionKey);
+            Assert.NotEqual(WhiteMageActions.CureII.Key, noSingleGcdSameTarget.Intent.ActionKey);
+
+            // 若存在另一名更紧急目标，神名仍可救急该目标。
+            var secondEmergency = Ally(FirstAlly + 1, 3, 15, 5);
+            var otherTargetEmergency = afterBenedictionFrame with
+            {
+                Party = new[] { criticalTank, secondEmergency },
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 10, dummy: true).Snapshot, PartyEntity(criticalTank).Snapshot, PartyEntity(secondEmergency).Snapshot }
+            };
+            var tetraOtherTarget = rotation.Resolve(otherTargetEmergency, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, tetraOtherTarget.Outcome);
+            Assert.Equal(WhiteMageActions.Tetra.Key, tetraOtherTarget.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(secondEmergency.ObjectId), tetraOtherTarget.Intent.Target);
+
+            // 2. 礼仪之铃与庇护所 1500ms 防抖计入 hasActiveHot（非重伤群伤不抢群刷 GCD，也不重复下罩）。
+            var group1 = Ally(FirstAlly, 2, 62, 4);
+            var group2 = Ally(FirstAlly + 1, 3, 62, 5);
+            var group3 = Ally(FirstAlly + 2, 4, 62, 6);
+            var pendingBell = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, WhiteMageActions.Bell.Key, WhiteMageActions.Bell.CanonicalId,
+                1, 1, Vector3.Zero, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var bellPendingFrame = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [group1, group2, group3],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1)],
+                gauge: new WhiteMageGauge(0, 0, 15_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false,
+                cooldownsMs: new() { ["assize"] = 40_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingBell })
+            };
+            // hurt == 3 (<=65) 但 heavyGroupHurt == false 且 hasActiveHot == true（Bell 防抖），因此跳过治疗进输出。
+            var gcdBellHotGuard = rotation.Resolve(bellPendingFrame, gcdKey, epoch);
+            Assert.NotEqual(WhiteMageActions.CureIII.Key, gcdBellHotGuard.Intent.ActionKey);
+            Assert.NotEqual(WhiteMageActions.Medica.Key, gcdBellHotGuard.Intent.ActionKey);
+
+            var pendingAsylum = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, WhiteMageActions.Asylum.Key, WhiteMageActions.Asylum.CanonicalId,
+                1, 1, Vector3.Zero, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var asylumPendingOgcd = bellPendingFrame with
+            {
+                ExecutionHistory = new(new[] { pendingAsylum }),
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var noDoubleAsylum = rotation.Resolve(asylumPendingOgcd, ogcdKey, epoch);
+            Assert.NotEqual(WhiteMageActions.Asylum.Key, noDoubleAsylum.Intent.ActionKey);
+
+            // 3. 神祝祷按目标防抖（1500ms）：对同一坦克不连交第 2 层充能。
+            var midTank = Ally(FirstAlly, 2, 50, 4);
+            var pendingBenison = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, WhiteMageActions.Benison.Key, WhiteMageActions.Benison.CanonicalId,
+                1, midTank.ObjectId, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var benisonPendingFrame = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [midTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new WhiteMageGauge(0, 0, 15_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["tetragrammaton"] = 60_000, ["aquaveil"] = 60_000, ["presence-of-mind"] = 120_000, ["assize"] = 40_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingBenison })
+            };
+            var noDoubleBenison = rotation.Resolve(benisonPendingFrame, ogcdKey, epoch);
+            Assert.NotEqual(WhiteMageActions.Benison.Key, noDoubleBenison.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    private static CombatFrame BuildWhiteMageResolveFrame(
+        ActionCatalog catalog,
+        bool isMoving,
+        PartyMemberSnapshot[] allies,
+        EntitySnapshot[] enemies,
+        StatusSnapshot[] statuses,
+        WhiteMageGauge gauge,
+        bool canSubmitGcd,
+        bool canSubmitOgcd,
+        Dictionary<string, long>? cooldownsMs = null)
+    {
+        var states = new ActionStateSnapshot[catalog.Entries.Count];
+        for (var i = 0; i < catalog.Entries.Count; i++)
+        {
+            var entry = catalog.Entries[i];
+            var cdMs = cooldownsMs is not null && cooldownsMs.TryGetValue(entry.Key.Value, out var value) ? value : 0L;
+            var spec = WhiteMageActionTable.Resolve(entry, 100);
+            byte charges = entry.Key.Value switch
+            {
+                "tetragrammaton" or "divine-benison" => 2,
+                _ => 1
+            };
+            states[i] = default(ActionStateSnapshot) with
+            {
+                ActionKey = entry.Key,
+                Availability = Availability.Available,
+                CanonicalId = entry.CanonicalId,
+                ResolvedId = spec?.ActionId ?? entry.CanonicalId,
+                CastTimeMs = spec?.CastMs ?? 0,
+                IsUnlocked = true,
+                IsUsable = cdMs == 0,
+                IsOffCooldown = cdMs == 0,
+                CooldownRemainingMs = cdMs,
+                IsResourceSufficient = true,
+                CurrentCharges = cdMs == 0 ? charges : (byte)0,
+                MaximumCharges = charges,
+                NativeAcceptedTargetObjectId = entry.TargetCompatibility == ActionTargetCompatibility.Hostile ? Enemy : null
+            };
+        }
+
+        var entities = new EntitySnapshot[1 + enemies.Length + allies.Length];
+        entities[0] = Self().Snapshot;
+        for (var i = 0; i < enemies.Length; i++)
+            entities[1 + i] = enemies[i];
+        for (var i = 0; i < allies.Length; i++)
+            entities[1 + enemies.Length + i] = PartyEntity(allies[i]).Snapshot;
+
+        return default(CombatFrame) with
+        {
+            Header = new(500, 1, 1),
+            Player = new PlayerSnapshot(1, JobId.WhiteMage, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                isMoving, false, null, null, false, true, Enemy)
+            {
+                Role = JobRole.Healer,
+                HitboxRadiusYalms = 0.5f
+            },
+            CurrentTarget = new(Enemy),
+            Party = allies,
+            Entities = entities,
+            Statuses = statuses,
+            JobGauge = new(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = gauge },
+            ActionStates = states,
+            Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+            ExecutionWindow = new ExecutionWindow(0, 2_500, canSubmitGcd ? 0 : 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, canSubmitGcd, canSubmitOgcd, canSubmitOgcd, false, false),
+            AutoMitigationEnabled = true
+        };
+    }
+
     private static WhiteMageGauge Gauge(SimulatedCombatWorld world)
     {
         Assert.True(world.TryReadGauge(out var payload));

@@ -82,6 +82,9 @@ internal static class BeastmasterGcdRules
         if (ctx.Gauge is not { TpGauge: >= TpCost } gauge || ctx.Target is not { } target)
             return ResolverResult.NoDecision;
 
+        if (ctx.IsSignatureMovePending)
+            return ResolverResult.StopLane;
+
         if (IsDyingDungeonPack(ctx.Frame, ctx.ResolverContext, target, ctx.Defense))
             return ResolverResult.NoDecision;
 
@@ -132,7 +135,8 @@ internal static class BeastmasterGcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult SmashRule(in BeastmasterGcdContext ctx) =>
-        ctx.Target is { } target
+        !ctx.IsBorrowPending
+        && ctx.Target is { } target
         && ReadyOnTarget(
             ctx.Frame,
             Smash,

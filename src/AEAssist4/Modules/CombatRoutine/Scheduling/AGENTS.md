@@ -13,7 +13,7 @@
 - `IActionExecutionHost` / `IManualActionExecutionHost` / `ExecutionHostState` / `FrozenSubmission`（`ActionExecutionHost.cs`）、`ExecutionWindowGates`（`CastSubmissionGate`）、`CombatActionToggleGate` — `Freeze`/`ValidateLive`/`Request`、窗口闸门与 `BurstDisabled`/`AoeDisabled`。
 - `ManualActionQueue` / `HotbarPressSequence` — 热栏手动插队（容量 4，不阻断另 lane 与常规）；入 GCD 队列后每 `140ms`（`PulseIntervalMs`）续播热栏动画至出手/变更/关门（共用 `IMemApiAction.CanQueueGcd`）。
 - `DamageMarkerTracker` / `IncomingDamageMitigation`（`MitigationHintSource`/`IncomingMitigation`）— 识别伤害标记与读条/BossMod/时间轴减伤候选并去重退避；兼读顶层 `Events` 与当前活跃阶段 `PhaseGraph.Phases[*].Events`（`MatchesActionId` 含别名），并对阶段内高威胁或 `Medium` 团伤/多段无读条机制做时间轴预减伤；`CombatRoutineService` 同步以阶段 `Knockback` 事件回填 `KnockbackAtMs` 驱动防击退。
-- `AttemptLedger` / `GcdCycleTracker` — attempt 生命周期与 GCD 周期追踪（`WrapThresholdMs = 250`；队列未命中宽限 `GcdQueueMissGraceMs = 200`）。
+- `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期追踪（`WrapThresholdMs = 250`；队列未命中宽限 `GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容（宠物指令本地分发直认，舞步/忍术兔子 `ActionEffect` 兼容）。
 - `BossModRebornIpc`（`BossModFrameHints`）— `DutyState.InProgress` 非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`BossMod.Hints`/`Timeline`。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.AutorotationActive`/`GetDesiredPositional`/`DesiredPositionalChanged`/`TriggerNoCasting`/`EndNoCasting`；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。
 - `ICombatRoutineService`、`CombatRoutineOverviewState`、`ICombatRoutineHost`、`CombatRoutineSnapshot`、`SchedulerDiagnostics`、`BoundedHistory`、`FrameView`、`DebugVerdicts.cs`（`DebugVerdictRegisters`/`DebugVerdictSnapshot`/`*Verdict`/`CastCancelReason`）。

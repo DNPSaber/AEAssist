@@ -184,7 +184,7 @@ public static class BardGcdRules
     private static ResolverResult BurstFinishers(in BardContext ctx)
     {
         var fightRemainingMs = ctx.FightRemainingMs;
-        if (ctx.BurstHeadPending && fightRemainingMs > 5_000)
+        if ((ctx.BurstHeadPending || ctx.IsBarragePending) && fightRemainingMs > 5_000)
             return ResolverResult.NoDecision;
 
         var targetId = ctx.Targets.Primary.ObjectId;
@@ -322,6 +322,9 @@ public static class BardGcdRules
     // 8. AoE 与常规触发填充：影噬箭 (>=2 圆) -> 百首龙牙箭 (>=2 扇) -> 辉煌箭 (鹰眼) -> 爆发射击保底。
     private static ResolverResult AoeAndFiller(in BardContext ctx)
     {
+        if (ctx.IsBarragePending)
+            return ResolverResult.NoDecision;
+
         var targetId = ctx.Targets.Primary.ObjectId;
         if (!ctx.Frame.AoeDisabled && ctx.Targets.AoeCircleCount >= 2 && ctx.IsReady(BardAction.Shadowbite))
             return ctx.Gcd(BardAction.Shadowbite, targetId);

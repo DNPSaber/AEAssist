@@ -313,6 +313,180 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal("paradox", decision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void BlizzardIVAndFreezeDelayedHeartsAndMpDoNotDoubleCastAfterSlidecastOrInstant()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. UI3 Blizzard IV slidecast finishes (400ms -> not casting), both UH and MP delayed -> no 2nd Blizzard IV; leaves via Fire III.
+        var castingB4 = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 3, 0, 0, 0, 12_000, false, true, false, true),
+            mp: 200, inCombat: true, nowMs: 5_000, canSubmitGcd: false);
+        castingB4 = castingB4 with
+        {
+            Player = castingB4.Player with { IsCasting = true, CastActionId = 3576u, CastRemainingMs = 400 }
+        };
+        frozen.Update?.Invoke(castingB4, lifecycleCtx);
+
+        var delayedAfterB4 = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 3, 0, 0, 0, 11_500, false, true, false, true),
+            mp: 200, inCombat: true, nowMs: 5_450, canSubmitGcd: true);
+        frozen.Update?.Invoke(delayedAfterB4, lifecycleCtx);
+        var afterB4 = frozen.ResolverHandlers["Gcd:blackmage-gcd"](delayedAfterB4, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, afterB4.Outcome);
+        Assert.Equal("fire-iii", afterB4.Intent.ActionKey.Value);
+
+        // 2. UI3 AoE Freeze ActionEffect lands with delayed UH=0 and MP=200 -> no 2nd Freeze; Transpose AoE fires on oGCD.
+        var aoePack = BuildHostilePack(3, inCombat: true);
+        var freezeEffectFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 3, 0, 0, 0, 11_500, false, true, false, true),
+            mp: 200, inCombat: true, nowMs: 8_000, canSubmitGcd: true, canSubmitOgcd: true, entities: aoePack);
+        freezeEffectFrame = freezeEffectFrame with
+        {
+            Events = new CombatEventBatch(7_900, 8_000, new EventLoss(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.ActionEffect, 1, 159u, 8_000, 0, 1, 7) })
+        };
+        frozen.Update?.Invoke(freezeEffectFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Gcd:blackmage-gcd"](freezeEffectFrame, resolverCtx), "freeze");
+        var transposeAoe = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](freezeEffectFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, transposeAoe.Outcome);
+        Assert.Equal("transpose", transposeAoe.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void CancelledBlizzardIVDoesNotSetIceMpOrHeartsPending()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        var castingB4 = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 3, 0, 0, 0, 12_000, false, true, false, true),
+            mp: 200, inCombat: true, nowMs: 5_000, canSubmitGcd: false);
+        castingB4 = castingB4 with
+        {
+            Player = castingB4.Player with { IsCasting = true, CastActionId = 3576u, CastRemainingMs = 400 }
+        };
+        frozen.Update?.Invoke(castingB4, lifecycleCtx);
+
+        var cancelledFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 3, 0, 0, 0, 11_600, false, true, false, true),
+            mp: 200, inCombat: true, nowMs: 5_300, canSubmitGcd: true);
+        cancelledFrame = cancelledFrame with
+        {
+            Events = new CombatEventBatch(5_000, 5_300, new EventLoss(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.CastCancelled, 1, 3576u, 5_250, 0, 2) })
+        };
+        frozen.Update?.Invoke(cancelledFrame, lifecycleCtx);
+
+        var decision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](cancelledFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("blizzard-iv", decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void LowLevelIceMpSpellsAndElementTransitionsDoNotDoubleCastBeforeUpdate()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. Lv20 UI1 Blizzard finishes at 7500 MP -> EffectiveIceMp = 10000 -> no 2nd Blizzard, Transpose fires on oGCD.
+        var castingBlizz = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 1, 0, 0, 0, 12_000, false, true, false, true),
+            mp: 7_500, inCombat: true, nowMs: 5_000, canSubmitGcd: false, level: 20);
+        castingBlizz = castingBlizz with
+        {
+            Player = castingBlizz.Player with { IsCasting = true, CastActionId = 142u, CastRemainingMs = 300 }
+        };
+        frozen.Update?.Invoke(castingBlizz, lifecycleCtx);
+
+        var delayedBlizz = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 1, 0, 0, 0, 11_600, false, true, false, true),
+            mp: 7_500, inCombat: true, nowMs: 5_350, canSubmitGcd: true, canSubmitOgcd: true, level: 20);
+        frozen.Update?.Invoke(delayedBlizz, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Gcd:blackmage-gcd"](delayedBlizz, resolverCtx), "blizzard");
+        var transposeLow = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](delayedBlizz, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, transposeLow.Outcome);
+        Assert.Equal("transpose", transposeLow.Intent.ActionKey.Value);
+
+        // 2. Lv20 AoE UI1 Blizzard II finishes at 7500 MP -> no 2nd Blizzard II.
+        var aoePack = BuildHostilePack(3, inCombat: true);
+        var castingB2 = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 1, 0, 0, 0, 12_000, false, true, false, true),
+            mp: 7_500, inCombat: true, nowMs: 8_000, canSubmitGcd: false, entities: aoePack, level: 20);
+        castingB2 = castingB2 with
+        {
+            Player = castingB2.Player with { IsCasting = true, CastActionId = 25793u, CastRemainingMs = 300 }
+        };
+        frozen.Update?.Invoke(castingB2, lifecycleCtx);
+
+        var delayedB2 = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 1, 0, 0, 0, 11_600, false, true, false, true),
+            mp: 7_500, inCombat: true, nowMs: 8_350, canSubmitGcd: true, entities: aoePack, level: 20);
+        frozen.Update?.Invoke(delayedB2, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Gcd:blackmage-gcd"](delayedB2, resolverCtx), "blizzard-ii");
+
+        // 3. AF3 Blizzard III slidecast completes while gauge still shows AF3 -> does not start a 2nd Blizzard III.
+        var castingB3 = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 3, 0, 0, 10_000, false, false, true, true),
+            mp: 0, inCombat: true, nowMs: 12_000, canSubmitGcd: false);
+        castingB3 = castingB3 with
+        {
+            Player = castingB3.Player with { IsCasting = true, CastActionId = 154u, CastRemainingMs = 300 }
+        };
+        frozen.Update?.Invoke(castingB3, lifecycleCtx);
+
+        var delayedB3 = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 3, 0, 0, 9_600, false, false, true, true),
+            mp: 0, inCombat: true, nowMs: 12_350, canSubmitGcd: true);
+        frozen.Update?.Invoke(delayedB3, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Gcd:blackmage-gcd"](delayedB3, resolverCtx), "blizzard-iii");
+    }
+
+    [Fact]
+    public void TriplecastSwiftcastMutualAndLeyLinesTwoChargeDebounceWork()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var afGauge = new BlackMageGauge(3, 0, 3, 0, 0, 15_000, false, false, true, true);
+
+        // 1. Two-charge Ley Lines recently submitted -> does not double-cast Ley Lines before status lands.
+        var llHistory = new ExecutionHistoryEntry(
+            1, new(1, 1), null, new("ley-lines"), 3573u, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var llFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 8_000, inCombat: true,
+            nowMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "ley-lines"
+                ? s with { CurrentCharges = 2, MaximumCharges = 2 }
+                : s) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { llHistory })
+        };
+        frozen.Update?.Invoke(llFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](llFrame, resolverCtx), "ley-lines");
+
+        // 2. Triplecast recently submitted -> blocks both Triplecast (2nd charge) and Swiftcast while moving.
+        var tripleHistory = new ExecutionHistoryEntry(
+            2, new(1, 2), null, new("triplecast"), 7421u, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var moveFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 8_000, inCombat: true,
+            nowMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true, moving: true,
+            actionOverride: s => s.ActionKey.Value == "triplecast"
+                ? s with { CurrentCharges = 2, MaximumCharges = 2 }
+                : s) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { tripleHistory })
+        };
+        frozen.Update?.Invoke(moveFrame, lifecycleCtx);
+        var moveOgcd = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](moveFrame, resolverCtx);
+        AssertNotAction(moveOgcd, "triplecast");
+        AssertNotAction(moveOgcd, "swiftcast");
+    }
+
     [Theory]
     [InlineData(6400u, "xenoglossy")]
     [InlineData(800u, "despair")]

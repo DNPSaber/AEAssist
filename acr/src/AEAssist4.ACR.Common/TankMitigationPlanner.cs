@@ -81,6 +81,9 @@ public readonly ref struct TankTrashMitigationSet
     /// <summary>自身无敌状态 ID 列表（无敌期间不开小怪减伤）。</summary>
     public ReadOnlySpan<uint> InvulnStatuses { get; init; }
 
+    /// <summary>可选无敌保命技能（刚提交无敌且状态尚未落地时，禁止叠加小怪减伤）。</summary>
+    public ActionCatalogEntry? InvulnAction { get; init; }
+
     /// <summary>触发小怪减伤的最低健康小怪数量（≤ 0 时默认 4）。</summary>
     public int MinHealthyCount { get; init; }
 
@@ -176,6 +179,7 @@ public static class TankMitigationPlanner
             return true;
 
         if (TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.InvulnStatuses, 0)
+            || (set.InvulnAction is { } invuln && FrameQuery.RecentlyUsedAction(frame, invuln.Key, TrashStatusDelayMs))
             || TankMitigationQuery.HasStatusCoveringImpact(frame, player, set.RampartStatus, 0)
             || FrameQuery.RecentlyUsedAction(frame, set.RampartAction.Key, TrashStatusDelayMs))
         {
@@ -249,7 +253,8 @@ public static class TankMitigationPlanner
             return null;
 
         var player = frame.Player.ObjectId;
-        if (TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.InvulnStatuses, remaining))
+        if (TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.InvulnStatuses, remaining)
+            || (set.InvulnAction.Key.Value is { Length: > 0 } && FrameQuery.RecentlyUsedAction(frame, set.InvulnAction.Key, TrashStatusDelayMs)))
             return null;
 
         var hasShort = TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.ShortStatuses, remaining);

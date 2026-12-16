@@ -87,7 +87,7 @@ internal static class SageHealing
         {
             if (eukrasia && CastEukrasianPrognosis(frame) is { } ePrep)
                 return ePrep;
-            if (!eukrasia && HasMpForEukrasianHeal(frame) && CanCast(frame, Eukrasia))
+            if (!eukrasia && HasMpForEukrasianHeal(frame) && CanStartEukrasia(frame, eukrasia))
                 return IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self);
         }
 
@@ -96,7 +96,10 @@ internal static class SageHealing
         var hasActiveHot = HasStatus(frame, self, PhysisStatus)
             || HasStatus(frame, self, PhysisIIStatus)
             || HasStatus(frame, self, KeracholeStatus)
-            || HasStatus(frame, self, PhilosophiaStatus);
+            || HasStatus(frame, self, PhilosophiaStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Physis.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Kerachole.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Philosophia.Key, 1_500);
 
         if (hurtGroup >= GroupSize && !eukrasia && level >= PneumaLevel && !frame.AoeDisabled
             && TargetQuery.TryAttackTarget(frame, out var pneumaTarget, out var pneumaNative, PneumaRange)
@@ -113,11 +116,11 @@ internal static class SageHealing
                 && HasMpForEukrasianHeal(frame)
                 && !HealerStatusQuery.HasShieldBarrier(frame, self, ShieldBarrierGuardMs)
                 && !HasStatus(frame, self, EukrasianPrognosisStatus, 3000)
-                && CanCast(frame, Eukrasia))
+                && CanStartEukrasia(frame, eukrasia))
             {
                 return IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self);
             }
-            if (!eukrasia && CanCast(frame, Prognosis))
+            if (!IsEukrasiaPending(frame, gauge) && CanCast(frame, Prognosis))
                 return IntentBuild.Gcd(Prognosis.Key, ActionTarget.Self);
         }
 
@@ -141,9 +144,12 @@ internal static class SageHealing
     {
         var mitigate = frame.AutoMitigationEnabled;
         var self = frame.Player.ObjectId;
-        var addersgall = gauge?.Addersgall ?? 0;
+        var addersgall = EffectiveAddersgall(frame, gauge);
         var addersgallTimerMs = gauge?.AddersgallRemainingMs ?? AddersgallIntervalMs;
         var hasGall = addersgall > 0;
+        var hasKeracholeOrPending = HasStatus(frame, self, KeracholeStatus)
+            || HasStatus(frame, self, KerakeiaStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Kerachole.Key, 1_500);
         var inWeaveWindow = !frame.ExecutionWindow.CanSubmitGcd || frame.Encounter.InCombat != true;
         var incomingParty = HealerThreatQuery.HasIncomingPartyDamage(frame, timeline, timelineNowMs, 6_000, out var partyImpactMs, out _, out var partySeverity);
 
@@ -151,7 +157,7 @@ internal static class SageHealing
         {
             if (party.WalkingDead is { } walkingDead)
             {
-                if (hasGall && Ready(frame, Taurochole))
+                if (hasGall && Ready(frame, Taurochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500, walkingDead.Id))
                     return IntentBuild.Ogcd(Taurochole.Key, target: walkingDead.Target(frame));
                 if (hasGall && Ready(frame, Druochole))
                     return IntentBuild.Ogcd(Druochole.Key, target: walkingDead.Target(frame));
@@ -159,13 +165,13 @@ internal static class SageHealing
                     return IntentBuild.Ogcd(Krasis.Key, target: walkingDead.Target(frame));
                 if (mitigate && Ready(frame, Haima) && !HasStatus(frame, walkingDead.Id, HaimaStatus))
                     return IntentBuild.Ogcd(Haima.Key, target: walkingDead.Target(frame));
-                if (!hasGall && Ready(frame, Rhizomata))
+                if (!hasGall && Ready(frame, Rhizomata) && !PendingEffectQuery.IsActionOnDebounce(frame, Rhizomata.Key, 1_500))
                     return IntentBuild.Ogcd(Rhizomata.Key, target: ActionTarget.Self);
             }
 
             if (party.LowestExcludingOnlyLivingDead is { Hp: <= CriticalHp } critical)
             {
-                if (hasGall && Ready(frame, Taurochole))
+                if (hasGall && Ready(frame, Taurochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500, critical.Id))
                     return IntentBuild.Ogcd(Taurochole.Key, target: critical.Target(frame));
                 if (hasGall && Ready(frame, Druochole))
                     return IntentBuild.Ogcd(Druochole.Key, target: critical.Target(frame));
@@ -177,17 +183,18 @@ internal static class SageHealing
 
             if (party.HurtNearPlayer(IxocholeRadius, GroupAbilityHp) >= GroupSize)
             {
-                if (hasGall && Ready(frame, Ixochole))
+                if (hasGall && Ready(frame, Ixochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Ixochole.Key, 1_500))
                     return IntentBuild.Ogcd(Ixochole.Key, target: ActionTarget.Self);
-                if (hasGall && Ready(frame, Kerachole)
-                    && !HasStatus(frame, self, KeracholeStatus) && !HasStatus(frame, self, KerakeiaStatus))
+                if (hasGall && Ready(frame, Kerachole) && !hasKeracholeOrPending)
                     return IntentBuild.Ogcd(Kerachole.Key, target: ActionTarget.Self);
 
                 var heavyHurt = party.HurtNearPlayer(GroupHealRadiusOrDefault(), GroupGcdHp);
                 var hasActiveHot = HasStatus(frame, self, PhysisStatus)
                     || HasStatus(frame, self, PhysisIIStatus)
-                    || HasStatus(frame, self, KeracholeStatus)
-                    || HasStatus(frame, self, PhilosophiaStatus);
+                    || hasKeracholeOrPending
+                    || HasStatus(frame, self, PhilosophiaStatus)
+                    || PendingEffectQuery.IsActionOnDebounce(frame, Physis.Key, 1_500)
+                    || PendingEffectQuery.IsActionOnDebounce(frame, Philosophia.Key, 1_500);
 
                 if (heavyHurt >= GroupSize || !hasActiveHot)
                 {
@@ -231,7 +238,7 @@ internal static class SageHealing
 
             if (party.LowestExcludingOnlyLivingDead is { Hp: <= SingleGcdHp } injured)
             {
-                if (hasGall && Ready(frame, Taurochole) && !HasStatus(frame, self, KeracholeStatus))
+                if (hasGall && Ready(frame, Taurochole) && !hasKeracholeOrPending && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500, injured.Id))
                     return IntentBuild.Ogcd(Taurochole.Key, target: injured.Target(frame));
                 if (hasGall && Ready(frame, Druochole))
                     return IntentBuild.Ogcd(Druochole.Key, target: injured.Target(frame));
@@ -240,8 +247,7 @@ internal static class SageHealing
 
         // 高压团伤前瞻：即将命中前预开坚角清汁（-10% 减伤 + HoT）。
         if (mitigate && incomingParty && partyImpactMs <= 5_000 && partySeverity >= TimelineEventSeverity.Medium
-            && hasGall && Ready(frame, Kerachole)
-            && !HasStatus(frame, self, KeracholeStatus) && !HasStatus(frame, self, KerakeiaStatus))
+            && hasGall && Ready(frame, Kerachole) && !hasKeracholeOrPending)
         {
             return IntentBuild.Ogcd(Kerachole.Key, target: ActionTarget.Self);
         }
@@ -254,7 +260,8 @@ internal static class SageHealing
             var tbTarget = tbTankId == self ? ActionTarget.Self : ActionTarget.ForObjectId(tbTankId);
             if (mitigate && hasGall && Ready(frame, Taurochole)
                 && !HasStatus(frame, tbTankId, TaurocholeStatus)
-                && !HasStatus(frame, self, KeracholeStatus))
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500, tbTankId)
+                && !hasKeracholeOrPending)
             {
                 return IntentBuild.Ogcd(Taurochole.Key, target: tbTarget);
             }
@@ -268,7 +275,8 @@ internal static class SageHealing
         {
             if (hasGall && Ready(frame, Taurochole)
                 && !HasStatus(frame, tank.Id, TaurocholeStatus)
-                && !HasStatus(frame, self, KeracholeStatus))
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500, tank.Id)
+                && !hasKeracholeOrPending)
             {
                 return IntentBuild.Ogcd(Taurochole.Key, target: tank.Target(frame));
             }
@@ -313,17 +321,17 @@ internal static class SageHealing
 
                 if (Ready(frame, Druochole))
                     return IntentBuild.Ogcd(Druochole.Key, target: target);
-                if ((heal || mitigate) && Ready(frame, Kerachole) && !HasStatus(frame, self, KeracholeStatus))
+                if ((heal || mitigate) && Ready(frame, Kerachole) && !hasKeracholeOrPending)
                     return IntentBuild.Ogcd(Kerachole.Key, target: ActionTarget.Self);
-                if ((heal || mitigate) && Ready(frame, Taurochole) && !HasStatus(frame, self, KeracholeStatus))
+                if ((heal || mitigate) && Ready(frame, Taurochole) && !hasKeracholeOrPending && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500))
                     return IntentBuild.Ogcd(Taurochole.Key, target: target);
-                if (heal && Ready(frame, Ixochole))
+                if (heal && Ready(frame, Ixochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Ixochole.Key, 1_500))
                     return IntentBuild.Ogcd(Ixochole.Key, target: ActionTarget.Self);
             }
 
             var safeForRhizomata = addersgall == 0
                 || (addersgall == 1 && addersgallTimerMs > 4500);
-            if ((inWeaveWindow || lowMpRescue) && !holdForStopping && safeForRhizomata && Ready(frame, Rhizomata))
+            if ((inWeaveWindow || lowMpRescue) && !holdForStopping && safeForRhizomata && Ready(frame, Rhizomata) && !PendingEffectQuery.IsActionOnDebounce(frame, Rhizomata.Key, 1_500))
                 return IntentBuild.Ogcd(Rhizomata.Key, target: ActionTarget.Self);
         }
 
@@ -363,26 +371,33 @@ internal static class SageHealing
 
         var self = frame.Player.ObjectId;
         var gauge = frame.JobGauge?.Sage;
-        var hasGall = (gauge?.Addersgall ?? 0) > 0;
+        var hasGall = EffectiveAddersgall(frame, gauge) > 0;
         var isMultiHit = request.IsMultiHit || request.MarkerKind == DamageMarkerKind.MultiHitStack;
 
         // 连续分摊优先使用泛输血或自然哲学提供持续盾/回血，已有减伤覆盖时避免叠层浪费。
         if (isMultiHit)
         {
-            if (impact < 15_000 && Ready(frame, Panhaima) && !HasStatus(frame, self, PanhaimaStatus, impact))
+            if (impact < 15_000 && Ready(frame, Panhaima) && !HasStatus(frame, self, PanhaimaStatus, impact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Panhaima.Key, 1_500))
                 return new(Panhaima.Key, ActionTarget.Self);
-            if (impact < 20_000 && Ready(frame, Philosophia) && !HasStatus(frame, self, PhilosophiaStatus, impact))
+            if (impact < 20_000 && Ready(frame, Philosophia) && !HasStatus(frame, self, PhilosophiaStatus, impact)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Philosophia.Key, 1_500))
                 return new(Philosophia.Key, ActionTarget.Self);
         }
 
         if (HasStatus(frame, self, KeracholeStatus, impact)
+            || (impact < 15_000 && PendingEffectQuery.IsActionOnDebounce(frame, Kerachole.Key, 1_500))
             || HasStatus(frame, self, HolosStatus, impact)
-            || HasStatus(frame, self, PanhaimaStatus, impact))
+            || (impact < 20_000 && PendingEffectQuery.IsActionOnDebounce(frame, Holos.Key, 1_500))
+            || HasStatus(frame, self, PanhaimaStatus, impact)
+            || (impact < 15_000 && PendingEffectQuery.IsActionOnDebounce(frame, Panhaima.Key, 1_500)))
         {
             return null;
         }
 
-        if (impact < 15_000 && hasGall && Ready(frame, Kerachole) && !HasStatus(frame, self, TaurocholeStatus, impact))
+        if (impact < 15_000 && hasGall && Ready(frame, Kerachole)
+            && !HasStatus(frame, self, TaurocholeStatus, impact)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500))
             return new(Kerachole.Key, ActionTarget.Self);
         if (request.Severity != TimelineEventSeverity.Low && impact < 20_000 && Ready(frame, Holos))
             return new(Holos.Key, ActionTarget.Self);
@@ -453,7 +468,7 @@ internal static class SageHealing
             && level >= EukrasiaLevel
             && canAffordEukrasianHeal
             && !hasBarrier
-            && CanCast(frame, Eukrasia))
+            && CanStartEukrasia(frame, eukrasia))
         {
             return IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self);
         }
@@ -462,7 +477,7 @@ internal static class SageHealing
         if (level >= EukrasiaLevel
             && canAffordEukrasianHeal
             && !hasBarrier
-            && CanCast(frame, Eukrasia))
+            && CanStartEukrasia(frame, eukrasia))
         {
             return IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self);
         }

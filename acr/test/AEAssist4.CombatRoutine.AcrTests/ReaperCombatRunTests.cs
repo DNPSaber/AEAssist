@@ -1378,6 +1378,86 @@ public sealed class ReaperCombatRunTests
         var enshroudAfterReject = ogcd(afterRejectedFrame, ctx);
         Assert.Equal(ResolverOutcome.Execute, enshroudAfterReject.Outcome);
         Assert.Equal("enshroud", enshroudAfterReject.Intent.ActionKey.Value);
+
+        // 5. 夜游魂衣已由虚无收割消费后，即使 Enshroud 5s 冷却尚在起转宽限内，也不得回退误判为 Pending。
+        var enshroudHistory = new ExecutionHistoryEntry(
+            Sequence: 14,
+            AttemptId: new(1, 14),
+            RequestId: null,
+            ActionKey: new("enshroud"),
+            ActualId: EnshroudId,
+            ActorObjectId: 1,
+            TargetObjectId: 1,
+            TargetLocationYalms: null,
+            OccurredAtMs: pendingEnshroudBase.Header.SampledAtMs - 1_200,
+            State: ExecutionHistoryState.Confirmed,
+            Evidence: ExecutionEvidenceKind.ActionEffect);
+        var voidReapingFollowUp = new ExecutionHistoryEntry(
+            Sequence: 15,
+            AttemptId: new(1, 15),
+            RequestId: null,
+            ActionKey: new("void-reaping"),
+            ActualId: VoidReapingId,
+            ActorObjectId: 1,
+            TargetObjectId: Enemy,
+            TargetLocationYalms: null,
+            OccurredAtMs: pendingEnshroudBase.Header.SampledAtMs - 600,
+            State: ExecutionHistoryState.Confirmed,
+            Evidence: ExecutionEvidenceKind.ActionEffect);
+        var afterVoidReapingFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(50, 0, 0, 0, 0),
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)],
+            actionOverride: state =>
+            {
+                var s = DisableBurstGcds(state);
+                return s.CanonicalId switch
+                {
+                    EnshroudId => s with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 5_000, CooldownRemainingMs = 3_800 },
+                    ArcaneCircleId => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                    _ => s
+                };
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { enshroudHistory, voidReapingFollowUp })
+        };
+        var spenderAfterEnshroud = ogcd(afterVoidReapingFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, spenderAfterEnshroud.Outcome);
+        Assert.Equal("gluttony", spenderAfterEnshroud.Intent.ActionKey.Value);
+
+        // 6. 紧邻夜游魂切割后退出夜游魂附体时，共享 AvatarRecastGroup 的冷却起转不得被误判为血刀待落地。
+        var lemuresHistory = new ExecutionHistoryEntry(
+            Sequence: 16,
+            AttemptId: new(1, 16),
+            RequestId: null,
+            ActionKey: new("lemures-slice"),
+            ActualId: LemuresSliceId,
+            ActorObjectId: 1,
+            TargetObjectId: Enemy,
+            TargetLocationYalms: null,
+            OccurredAtMs: pendingBloodStalk.Header.SampledAtMs - 400,
+            State: ExecutionHistoryState.Confirmed,
+            Evidence: ExecutionEvidenceKind.ActionEffect);
+        var afterLemuresExitFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 50, 0, 0, 0),
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)],
+            actionOverride: state =>
+            {
+                var s = DisableBurstGcds(state);
+                return s.CanonicalId switch
+                {
+                    ArcaneCircleId => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                    BloodStalkId => s with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 1_000, CooldownRemainingMs = 600 },
+                    _ => s
+                };
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { lemuresHistory })
+        };
+        var enshroudAfterLemures = ogcd(afterLemuresExitFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, enshroudAfterLemures.Outcome);
+        Assert.Equal("enshroud", enshroudAfterLemures.Intent.ActionKey.Value);
     }
 
     [Fact]

@@ -52,9 +52,10 @@ internal static class PaladinOgcdRules
     private static bool CanEvaluateOffensiveOgcd(in PaladinOgcdContext ctx) =>
         ctx.HasUptime;
 
-    // 武装戍卫通道引导锁：引导期间挂起当前 lane，防止打断引导。
+    // 武装戍卫通道引导锁：引导期间或刚提交尚未落地时挂起当前 lane，防止打断引导。
     private static ResolverResult ChannelGuardRule(in PaladinOgcdContext ctx) =>
-        ChannelGuard.HoldIfChanneling(ctx.Frame, PassageOfArmsStatus) ?? ResolverResult.NoDecision;
+        ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.PaladinPassageOfArmsStatus, PassageOfArms.Key)
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefensePersonal(in PaladinOgcdContext ctx) =>
         PaladinDefense.Personal(ctx.Frame) ?? ResolverResult.NoDecision;

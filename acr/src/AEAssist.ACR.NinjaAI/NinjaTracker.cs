@@ -70,7 +70,7 @@ internal sealed class NinjaTracker
         if (_mudraGoal != MudraGoal.None
             && frame.ExecutionWindow.PrePullOpenMs is not > 0
             && !FrameQuery.IsCurrentTargetInCombat(frame)
-            && !NinjaPolicy.HasStatus(frame, MudraStatus))
+            && !NinjaPolicy.IsMudraActiveOrPending(frame))
         {
             Reset();
         }
@@ -89,7 +89,7 @@ internal sealed class NinjaTracker
             return;
         }
 
-        if (!NinjaPolicy.HasStatus(frame, MudraStatus) && !NinjaPolicy.HasStatus(frame, TenChiJinStatus))
+        if (!NinjaPolicy.IsMudraActiveOrPending(frame) && !NinjaPolicy.IsTenChiJinActiveOrPending(frame))
             _mudraGoal = MudraGoal.None;
     }
 }

@@ -38,6 +38,8 @@ internal sealed unsafe class MemApiEnemyActionEffects(IGameInteropProvider inter
 
     public bool CaptureActive { set => _captureActive = value; }
 
+    internal bool IsHookActive => Volatile.Read(ref _hook) is not null;
+
     public string? Start()
     {
         if (_aoeStarted)

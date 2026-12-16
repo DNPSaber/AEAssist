@@ -1340,6 +1340,183 @@ public sealed class PaladinCombatRunTests
         });
     }
 
+    [Fact]
+    public void PendingBurstChannelAndSheltronInterventionGuardsWorkAsExpected()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 16459 or 25748 or 25749 or 25750
+                        ? ((byte)1, (byte)1, 30_000L, false)
+                        : ((byte)1, (byte)1, 0L, true))
+            };
+
+            // 1. 战逃反应与安魂/君临待落地期间阻断 GcdFillerSpenders / GcdCombo / GcdRangedFallback。
+            var recentFof = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = PaladinActions.FightOrFlight.Key,
+                ActualId = PaladinActions.FightOrFlight.CanonicalId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var pendingFof = baseFrame with
+            {
+                Statuses = new[] { new StatusSnapshot(1, PaladinJobFacts.AtonementReadyStatus, 1, 20_000, 1) },
+                ExecutionHistory = new ExecutionHistory(new[] { recentFof })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingFof, gcdKey, 1).Outcome);
+
+            var landedFof = pendingFof with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, PaladinJobFacts.FightOrFlightStatus, 1, 20_000, 1),
+                    new StatusSnapshot(1, PaladinJobFacts.AtonementReadyStatus, 1, 20_000, 1)
+                }
+            };
+            var afterFof = rotation.Resolve(landedFof, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, afterFof.Outcome);
+            Assert.Equal(PaladinActions.Atonement.Key, afterFof.Intent.ActionKey);
+
+            var recentReq = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 2,
+                ActorObjectId = 1,
+                TargetObjectId = Enemy,
+                ActionKey = PaladinActions.Requiescat.Key,
+                ActualId = PaladinActions.ImperatorId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var pendingReq = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { recentReq })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingReq, gcdKey, 1).Outcome);
+
+            var landedReq = pendingReq with
+            {
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 25748 or 25749 or 25750
+                        ? ((byte)1, (byte)1, 30_000L, false)
+                        : ((byte)1, (byte)1, 0L, true)),
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, PaladinJobFacts.RequiescatStatus, 1, 30_000, 4),
+                    new StatusSnapshot(1, PaladinJobFacts.ConfiteorReadyStatus, 1, 30_000, 1)
+                }
+            };
+            var confiteor = rotation.Resolve(landedReq, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, confiteor.Outcome);
+            Assert.Equal(PaladinActions.Confiteor.Key, confiteor.Intent.ActionKey);
+
+            // 2. 武装戍卫刚提交尚未落地时，HoldIfChannelingOrStarting 与减伤入口立即挂起。
+            var recentPassage = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 3,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = PaladinActions.PassageOfArms.Key,
+                ActualId = PaladinActions.PassageOfArms.CanonicalId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var startingPassage = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { recentPassage })
+            };
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(startingPassage, gcdKey, 1).Outcome);
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(startingPassage, ogcdKey, 1).Outcome);
+            Assert.Null(rotation.ResolveMitigation(startingPassage, new MitigationRequest(Enemy, 1_000, 2_500), 1));
+            Assert.Null(rotation.ResolveTankBusterMitigation(startingPassage, new MitigationRequest(Enemy, 1_000, 2_500), 1));
+
+            // 3. 神圣领域提交防抖阻断同窗重复自保。
+            var recentHallowed = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 4,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = PaladinActions.HallowedGround.Key,
+                ActualId = PaladinActions.HallowedGround.CanonicalId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var criticalHallowed = BuildFrame(catalog, hp: 10, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AutoMitigationEnabled = true,
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == PaladinActions.HallowedGround.CanonicalId
+                    || entry.CanonicalId == PaladinActions.Sheltron.CanonicalId
+                    || entry.CanonicalId == PaladinActions.Bulwark.CanonicalId
+                    || entry.CanonicalId == PaladinActions.Rampart.CanonicalId
+                    || entry.CanonicalId == PaladinActions.Sentinel.CanonicalId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false)),
+                ExecutionHistory = new ExecutionHistory(new[] { recentHallowed })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(criticalHallowed, ogcdKey, 1).Outcome);
+
+            // 4. 忠义 < 100 且刚提交圣盾阵时，阻止干预；忠义为 100 时放行干预。
+            var ally = new PartyMemberSnapshot(2, 20, JobId.WhiteMage, 100, 40, 100, 10_000, 10_000, false)
+            {
+                Role = JobRole.Healer,
+                PositionYalms = new Vector3(5, 0, 0),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true
+            };
+            var recentSheltron = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 5,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = PaladinActions.Sheltron.Key,
+                ActualId = PaladinActions.HolySheltronId,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Submitted
+            };
+            var interventionStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == PaladinActions.Intervention.CanonicalId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            var blockedIntervention = baseFrame with
+            {
+                AutoMitigationEnabled = true,
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(50) },
+                Party = new[] { ally },
+                ActionStates = interventionStates,
+                ExecutionHistory = new ExecutionHistory(new[] { recentSheltron })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(blockedIntervention, ogcdKey, 1).Outcome);
+            Assert.Null(rotation.ResolveTankBusterMitigation(
+                blockedIntervention,
+                new MitigationRequest(Enemy, 1_000, 2_500) { TargetObjectId = ally.ObjectId },
+                1));
+
+            var allowedIntervention = blockedIntervention with
+            {
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) }
+            };
+            var intervention = rotation.Resolve(allowedIntervention, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, intervention.Outcome);
+            Assert.Equal(PaladinActions.Intervention.Key, intervention.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(ally.ObjectId), intervention.Intent.Target);
+            return true;
+        });
+    }
+
     private static CombatFrame BuildFrame(
         ActionCatalog catalog,
         uint hp,

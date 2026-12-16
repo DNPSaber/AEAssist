@@ -50,19 +50,19 @@ internal static class DarkKnightOgcdRules
         PriorityChain.EvaluatePhases<DarkKnightOgcdContext>(Phases, in ctx, out matchedRuleId);
 
     private static bool CanEvaluateUrgentDarkside(in DarkKnightOgcdContext ctx) =>
-        ctx.DarksideMs <= DarksideRefreshThresholdMs || (ctx.DowntimeSoon && ctx.DarksideMs <= 35_000);
+        !ctx.DarksidePending && (ctx.DarksideMs <= DarksideRefreshThresholdMs || (ctx.DowntimeSoon && ctx.DarksideMs <= 35_000));
 
     private static bool CanEvaluateBurstOgcd(in DarkKnightOgcdContext ctx) =>
         !ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside;
 
     private static bool CanEvaluateDarksideMpCap(in DarkKnightOgcdContext ctx) =>
-        ctx.HasDarkArts || ctx.NearMpCap;
+        !ctx.DarksidePending && (ctx.HasDarkArts || ctx.NearMpCap);
 
     private static bool CanEvaluateOffensiveOgcd(in DarkKnightOgcdContext ctx) =>
         ctx.HasUptime && !ctx.NeedInitialDarkside;
 
     private static bool CanEvaluateDarksideBurst(in DarkKnightOgcdContext ctx) =>
-        ctx.HasDarkArts || ctx.Mp >= DarkArtsMpCost;
+        !ctx.DarksidePending && (ctx.HasDarkArts || ctx.Mp >= DarkArtsMpCost);
 
     private static ResolverResult OgcdDefensePersonal(in DarkKnightOgcdContext ctx) =>
         DarkKnightDefense.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
@@ -79,7 +79,7 @@ internal static class DarkKnightOgcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDarksideUrgent(in DarkKnightOgcdContext ctx) =>
-        ctx.UrgentDarkside && ctx.DarksideAction is { } dsAction
+        !ctx.DarksidePending && ctx.UrgentDarkside && ctx.DarksideAction is { } dsAction
             ? DarksideIntent(dsAction, ctx.Hostile)
             : ResolverResult.NoDecision;
 
@@ -123,7 +123,7 @@ internal static class DarkKnightOgcdRules
     }
 
     private static ResolverResult OgcdDarksideMpCap(in DarkKnightOgcdContext ctx) =>
-        ctx.DarksideAction is { } dsAction && (ctx.HasDarkArts || ctx.NearMpCap)
+        !ctx.DarksidePending && ctx.DarksideAction is { } dsAction && (ctx.HasDarkArts || ctx.NearMpCap)
             ? DarksideIntent(dsAction, ctx.Hostile)
             : ResolverResult.NoDecision;
 
@@ -198,7 +198,8 @@ internal static class DarkKnightOgcdRules
 
     private static ResolverResult OgcdDarksideBurst(in DarkKnightOgcdContext ctx)
     {
-        if (ctx.DarksideAction is not { } burstDsAction
+        if (ctx.DarksidePending
+            || ctx.DarksideAction is not { } burstDsAction
             || ctx.HoldBurstForDyingTrash
             || (ctx.Raid.RemainingMs <= ProcMarginMs && !ctx.DumpBeforeFightEnd))
         {

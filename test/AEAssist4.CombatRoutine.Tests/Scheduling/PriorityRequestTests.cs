@@ -136,9 +136,9 @@ public sealed class PriorityRequestTests
         var reserved = Setup();
         reserved.Scheduler.RequestUtility(Intent("one"));
         Execute(reserved, 100);
-        // utility 在 100 帧被消费；101 帧的 forced 按固定顺序（Forced 先于 utility）正常提交。
+        // utility 在 100 帧被消费并经服务器 ActionEffect 确认；101 帧的 forced 按固定顺序（Forced 先于 utility）正常提交。
         Submit(reserved, Template("two"));
-        Execute(reserved, 101);
+        Execute(reserved, 101, [new(CombatEventKind.ActionEffect, 7, 1, 101, 1, 1)]);
         Assert.Equal(2, reserved.Host.Requests);
         reserved.Host.ValidationError = ContractErrorCode.OutOfRange;
         reserved.Scheduler.UnloadPublication();

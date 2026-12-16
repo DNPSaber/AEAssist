@@ -17,6 +17,8 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     internal const long FightEndDumpGcds = 4;
     internal const long DowntimeDumpGcds = 2;
     internal const long PerfectBalanceProtectGraceMs = 1_000;
+    internal const long TrueNorthDebounceMs = 1_500;
+    internal const long ChakraDebounceMs = 1_500;
     internal const long ChakraBurstYieldHorizonMs = 1_000;
     internal const byte ChakraHardOvercapThreshold = 9;
 
@@ -350,6 +352,10 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
         FrameQuery.RecentlyUsedAction(frame, PerfectBalance.Key, PerfectBalanceProtectGraceMs)
         || (FrameQuery.Action(frame, PerfectBalance.Key) is { NextChargeRemainingMs: > 0 and <= PerfectBalanceRecastMs } pb
             && PerfectBalanceRecastMs - pb.NextChargeRemainingMs <= PerfectBalanceProtectGraceMs);
+
+    internal static bool IsChakraSpenderOnDebounce(ICombatFrame frame) =>
+        PendingEffectQuery.IsActionOnDebounce(frame, SteelPeak.Key, ChakraDebounceMs)
+        || PendingEffectQuery.IsActionOnDebounce(frame, HowlingFist.Key, ChakraDebounceMs);
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
         FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) is > 0;

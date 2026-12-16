@@ -475,8 +475,11 @@ public sealed class CombatRoutineServiceWindowTests
         Assert.Equal(600f, scheduler.LastHostState.AnimationLockMs);
         Assert.Single(scheduler.Attempts);
 
-        // 700ms（已过 600ms，客户读数已归 0）：距 800ms 仍差 200ms，不能提前放行后续请求。
-        WithFrame(frame => scheduler.ExecuteFrame(frame, State(700, gcd: 900, animationLock: 0), host, rotation, true, false), nowMs: 700);
+        // 700ms（已过 600ms，客户读数已归 0；魔纹步本身 ActionEffect 已落盘）：距 800ms 仍差 200ms，不能提前放行后续请求。
+        WithFrame(
+            frame => scheduler.ExecuteFrame(frame, State(700, gcd: 900, animationLock: 0), host, rotation, true, false),
+            [new CombatEvent(CombatEventKind.ActionEffect, 7, betweenTheLinesId, 650, 2, 1)],
+            nowMs: 700);
         Assert.Equal(200L, scheduler.LastWindow.AnimationLockRemainingMs);
         Assert.False(scheduler.LastWindow.OgcdQueueOpen);
         Assert.False(scheduler.LastWindow.CanSubmitOgcd);

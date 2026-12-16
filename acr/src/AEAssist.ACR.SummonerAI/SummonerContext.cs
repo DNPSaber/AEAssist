@@ -142,6 +142,10 @@ internal readonly ref struct SummonerContext
     public long RawSearingCd => SearingLightCooldown(Frame);
     public long SearingCd => Policy.EffectiveSearingLightCooldown(RawSearingCd, NowMs, FightRemainingMs);
     public bool SearingReady => !Frame.BurstDisabled && Level >= SearingLightLevel && Ready(Frame, SearingLight);
+    public bool SearingPending =>
+        Remaining(Frame, SearingLightStatus) == 0
+        && PendingEffectQuery.IsActionOnDebounce(Frame, SearingLight.Key, 1_500);
+    public bool AetherflowSpendPending => Policy.IsAetherflowSpendPending(Frame, Gauge.AetherflowStacks);
     public bool WaitForAllySearing =>
         !Frame.BurstDisabled
         && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(Frame, SearingLightStatus, SearingReady ? 0 : RawSearingCd);

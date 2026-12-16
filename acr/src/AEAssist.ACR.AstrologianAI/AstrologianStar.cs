@@ -26,7 +26,9 @@ internal readonly record struct AstrologianStar(bool Linked, long? GiantRemainin
     }
 
     public static bool CanPlace(ICombatFrame frame) =>
-        !AstrologianHealing.HasStarStatus(frame) && Ready(frame, EarthlyStar)
+        !AstrologianHealing.HasStarStatus(frame)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, EarthlyStar.Key, 1_500)
+        && Ready(frame, EarthlyStar)
         && FrameQuery.Action(frame, EarthlyStar.Key)?.ResolvedId == EarthlyStar.CanonicalId;
 
     public static ResolverResult? Preplace(ICombatFrame frame, AcrTimelineView timeline, long nowMs,
@@ -34,6 +36,7 @@ internal readonly record struct AstrologianStar(bool Linked, long? GiantRemainin
     {
         if (frame.BurstDisabled || frame.AoeDisabled || earliestDivinationMs > LeadMs
             || HasStatus(frame, frame.Player.ObjectId, DivinationStatus)
+            || IsDivinationInFlight(frame)
             || FrameQuery.Action(frame, Divination.Key) is not { IsUnlocked: true }
             || !CanPlace(frame))
             return null;

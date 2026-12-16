@@ -24,7 +24,10 @@ internal static class DarkKnightDefense
         if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
-        if (hp <= 12 && !HasInvuln(frame) && Ready(frame, LivingDead))
+        if (hp <= 12
+            && !HasInvuln(frame)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, LivingDead.Key, DefensiveDedupWindowMs)
+            && Ready(frame, LivingDead))
             return SelfOgcd(LivingDead);
 
         if (hp <= 50
@@ -32,6 +35,7 @@ internal static class DarkKnightDefense
             && !HasStatus(frame, UndeadRebirthStatus)
             && (hp <= 35 || !TankMitigationQuery.ShouldHoldShortCooldownForBuster(frame))
             && !HasStatus(frame, TheBlackestNightStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, TheBlackestNight.Key, DefensiveDedupWindowMs, frame.Player.ObjectId)
             && Ready(frame, TheBlackestNight)
             && TankMitigationQuery.HasEnemyInReach(frame, CircleRadius))
         {
@@ -43,6 +47,7 @@ internal static class DarkKnightDefense
             && !HasStatus(frame, UndeadRebirthStatus)
             && !HasStatus(frame, OblationStatus)
             && !HasStatus(frame, ArmsLengthStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Oblation.Key, DefensiveDedupWindowMs, frame.Player.ObjectId)
             && !TankMitigationQuery.RecentlyUsedAnyDefensive(frame, TheBlackestNight, Rampart, ShadowWall, DefensiveDedupWindowMs)
             && !FrameQuery.RecentlyUsedAction(frame, ArmsLength.Key, DefensiveDedupWindowMs)
             && Ready(frame, Oblation))
@@ -52,6 +57,7 @@ internal static class DarkKnightDefense
 
         // 弃明投暗只偏重魔法减伤，不阻止铁壁/暗影墙在通用血量兜底中开启。
         var guarded = HasInvuln(frame)
+            || PendingEffectQuery.IsActionOnDebounce(frame, LivingDead.Key, DefensiveDedupWindowMs)
             || HasStatus(frame, RampartStatus)
             || TankMitigationQuery.HasAnyStatusCoveringImpact(frame, frame.Player.ObjectId, MajorStatuses, 0)
             || HasStatus(frame, TheBlackestNightStatus)
@@ -86,6 +92,7 @@ internal static class DarkKnightDefense
             SecondaryStatus = OblationStatus,
             ReprisalAction = Reprisal,
             ReprisalStatus = ReprisalStatus,
+            InvulnAction = LivingDead,
             InvulnStatuses = InvulnStatuses
         };
         return TankMitigationPlanner.TrashMitigation(frame, in set, isSettled);
@@ -115,7 +122,8 @@ internal static class DarkKnightDefense
         var lowestHp = AllyEmergencyHp;
         foreach (ref readonly var member in frame.Party.Span)
         {
-            if (member.CurrentHp is not > 0 || FrameQuery.HpPercent(member) is not { } hp || hp > lowestHp
+            if (member.ObjectId == frame.Player.ObjectId
+                || member.CurrentHp is not > 0 || FrameQuery.HpPercent(member) is not { } hp || hp > lowestHp
                 || (hp == lowestHp && target is { } best && member.Slot >= best.Slot)
                 || !PartyQuery.IsAllyReachable(frame, member, SupportRange)
                 || TankMitigationQuery.HasAnyTankInvulnCovering(frame, member.ObjectId, 0))
@@ -123,9 +131,14 @@ internal static class DarkKnightDefense
                 continue;
             }
 
+            var tbnPending = PendingEffectQuery.IsActionOnDebounce(frame, TheBlackestNight.Key, DefensiveDedupWindowMs, member.ObjectId);
+            var oblationPending = PendingEffectQuery.IsActionOnDebounce(frame, Oblation.Key, DefensiveDedupWindowMs, member.ObjectId);
             var tbnAllowed = (canRegularTbn || (canEmergencyTbn && hp <= EmergencyAllyTbnHp))
+                && !tbnPending
                 && !TankMitigationQuery.HasStatusCoveringImpact(frame, member.ObjectId, TheBlackestNightStatus, 0);
             var oblationAllowed = canOblation
+                && !oblationPending
+                && !tbnPending
                 && !TankMitigationQuery.HasStatusCoveringImpact(frame, member.ObjectId, OblationStatus, 0);
             if (!tbnAllowed && !oblationAllowed)
                 continue;
@@ -137,11 +150,16 @@ internal static class DarkKnightDefense
         if (target is not { } ally)
             return null;
 
+        var allyTbnPending = PendingEffectQuery.IsActionOnDebounce(frame, TheBlackestNight.Key, DefensiveDedupWindowMs, ally.ObjectId);
         if ((canRegularTbn || (canEmergencyTbn && lowestHp <= EmergencyAllyTbnHp))
+            && !allyTbnPending
             && !TankMitigationQuery.HasStatusCoveringImpact(frame, ally.ObjectId, TheBlackestNightStatus, 0))
             return IntentBuild.Ogcd(TheBlackestNight.Key, target: ActionTarget.ForObjectId(ally.ObjectId));
 
-        return canOblation && !TankMitigationQuery.HasStatusCoveringImpact(frame, ally.ObjectId, OblationStatus, 0)
+        return canOblation
+            && !allyTbnPending
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Oblation.Key, DefensiveDedupWindowMs, ally.ObjectId)
+            && !TankMitigationQuery.HasStatusCoveringImpact(frame, ally.ObjectId, OblationStatus, 0)
             ? IntentBuild.Ogcd(Oblation.Key, target: ActionTarget.ForObjectId(ally.ObjectId))
             : null;
     }

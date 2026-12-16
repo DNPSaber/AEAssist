@@ -282,11 +282,11 @@ public sealed partial class CombatSchedulerTests
         Assert.True(scheduler.CalculateWindow(State(750, gcd: 0, animationLock: 0, cycle: 1)).CanSubmitGcd);
     }
 
-    // 未结算的 oGCD 预留仅占用一个插槽容量（计入 `usedWeaves`），不关闭整条 oGCD lane。
+    // 未结算的 oGCD 预留仅占用一个插槽容量（计入 `usedWeaves`），在无服务器回包栅栏时不会关闭整条 oGCD lane。
     [Fact]
     public void AnUnconfirmedOgcdReservationDoesNotCloseTheOgcdLane()
     {
-        var scheduler = new CombatScheduler();
+        var scheduler = new CombatScheduler(diagnosticsEnabled: true, actions: null, serverActionEffectAvailable: false);
         WithFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 2_000), new Host(), new TestRotation(Intent(10)), true, false));
         var window = scheduler.CalculateWindow(State(110, gcd: 1_900));
         // 它在途、也确实占着一个插槽。
@@ -685,10 +685,12 @@ public sealed partial class CombatSchedulerTests
         harness.Execute(scheduler, new HarnessExecutionHost(), planRotation);
         // 倒计时窗口视为战斗相关：Plan（opener）照常推进并提交。
         Assert.Single(scheduler.Attempts);
+        harness.Events.Add(new CombatEvent(CombatEventKind.ActionEffect, harness.OpenState().ActorId, 10, harness.NowMs, 2, 1));
 
         // 倒计时窗口内仍调用 Resolver（Calls == 1），但仅声明 `PrePull` 的意图允许提交。
         var resolverRotation = new CountingRotation(Intent(11));
         harness.Execute(scheduler, new HarnessExecutionHost(), resolverRotation);
+        harness.Events.Clear();
         Assert.Equal(1, resolverRotation.Calls);
         Assert.Single(scheduler.Attempts);
     }

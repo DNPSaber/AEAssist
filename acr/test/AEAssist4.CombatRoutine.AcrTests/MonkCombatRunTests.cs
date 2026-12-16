@@ -751,7 +751,7 @@ public sealed class MonkCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, duringPbDecision.Outcome);
         Assert.Equal("dragon-kick", duringPbDecision.Intent.ActionKey.Value);
 
-        // 刚释放震脚 1s 窗口内（状态尚未回包前）阻止抢发乾坤/绝空
+        // 刚释放震脚 1s 窗口内（状态尚未回包前）阻止抢发乾坤/绝空，同时阻断 Phase 5 常规战技避免提前吞掉震脚
         var postPbGraceFrame = BuildResolverFrame(frozen.ActionCatalog, baseGauge, inCombat: true,
             nowMs: 10_000, combatElapsedMs: 10_000,
             statuses: new StatusSnapshot[] { new(1, FiresRuminationStatus, 1, 18_000, 1) },
@@ -760,10 +760,9 @@ public sealed class MonkCombatRunTests
                 : s);
         frozen.Update?.Invoke(postPbGraceFrame, lifecycleCtx);
         var postPbGraceDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](postPbGraceFrame, resolverCtx);
-        Assert.Equal(ResolverOutcome.Execute, postPbGraceDecision.Outcome);
-        Assert.Equal("dragon-kick", postPbGraceDecision.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.NoDecision, postPbGraceDecision.Outcome);
 
-        // 必杀技剩余时间未耗尽前不得重复开启震脚或抢发回应战技
+        // 必杀技剩余时间未耗尽前不得重复开启震脚或抢发回应战技/常规连击
         var pendingBlitzGauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 15_000);
         var pendingBlitzOgcdFrame = BuildResolverFrame(frozen.ActionCatalog, pendingBlitzGauge, inCombat: true,
             nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
@@ -779,8 +778,77 @@ public sealed class MonkCombatRunTests
             statuses: new StatusSnapshot[] { new(1, FiresRuminationStatus, 1, 18_000, 1) });
         frozen.Update?.Invoke(pendingBlitzGcdFrame, lifecycleCtx);
         var pendingBlitzGcdDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](pendingBlitzGcdFrame, resolverCtx);
-        Assert.Equal(ResolverOutcome.Execute, pendingBlitzGcdDecision.Outcome);
-        Assert.Equal("dragon-kick", pendingBlitzGcdDecision.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.NoDecision, pendingBlitzGcdDecision.Outcome);
+    }
+
+    [Fact]
+    public void ProtectPerfectBalanceHoldsRaptorFormAndTrueNorthChakraDebouncesWork()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:monk-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:monk-ogcd"];
+        var baseGauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+
+        // 1. P0 修复：猛豹/盗龙身形中刚释放震脚且状态尚未回包时，Phase 5 不得打出 twin-snakes 吃掉震脚。
+        var raptorDuringPbGrace = BuildResolverFrame(frozen.ActionCatalog, baseGauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000,
+            statuses: new StatusSnapshot[] { new(1, RaptorFormStatus, 1, 20_000, 1) }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("perfect-balance"), PerfectBalanceId,
+                    1, null, null, 9_800, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(raptorDuringPbGrace, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(raptorDuringPbGrace, resolverCtx).Outcome);
+
+        // 2. 跨组斗气（steel-peak / howling-fist）1500ms 防抖与 2 层真北 1500ms 防抖。
+        var chakraDebounceFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new MonkGauge(5, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0),
+            inCombat: true, nowMs: 10_500, combatElapsedMs: 10_500, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[] { new(1, RiddleOfFireStatus, 1, 15_000, 1) },
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "brotherhood" or "riddle-of-fire" or "riddle-of-wind" or "perfect-balance" or "steel-peak"
+                    => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 1_000 },
+                _ => s
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(2, new AttemptId(1, 2), null, new("steel-peak"), ForbiddenChakraId,
+                    1, 7, null, 10_000, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(chakraDebounceFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(chakraDebounceFrame, resolverCtx).Outcome);
+
+        var trueNorthCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-true-north"] = SettingValue.FromBool(true)
+        });
+        var trueNorthDebounceFrame = BuildResolverFrame(frozen.ActionCatalog, baseGauge,
+            inCombat: true, nowMs: 11_000, combatElapsedMs: 11_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[] { new(1, CoeurlFormStatus, 1, 20_000, 1) },
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "brotherhood" or "riddle-of-fire" or "riddle-of-wind" or "perfect-balance"
+                    => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                "true-north" => s with { CurrentCharges = 1, MaximumCharges = 2, IsUsable = true, IsOffCooldown = true },
+                _ => s
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(3, new AttemptId(1, 3), null, new("true-north"), TrueNorthId,
+                    1, null, null, 10_200, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        frozen.Update?.Invoke(trueNorthDebounceFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(trueNorthDebounceFrame, trueNorthCtx).Outcome);
     }
 
     [Fact]

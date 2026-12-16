@@ -10,9 +10,25 @@ namespace AEAssist.ACR.BeastmasterAI;
 internal sealed class BeastmasterDefense
 {
     private const long MitigationApplicationMs = 650;
+    private const long SignaturePendingGraceMs = 1_500;
+    private static readonly ActionCatalogKey[] SignatureMoveKeys = [SignatureMove.Key];
+    private static readonly uint[] InstinctualAxeFollowUpIds =
+    [
+        MountainBuster.CanonicalId,
+        MountainBuster.AoeReplacementId,
+        ColdWind.CanonicalId,
+        ColdWind.AoeReplacementId,
+        SpinningAxe.CanonicalId,
+        SpinningAxe.AoeReplacementId,
+        GaleAxe.CanonicalId,
+        GaleAxe.AoeReplacementId,
+    ];
+
     private long? _impactAtMs;
     private long _impactRecordedAtSampleMs = long.MinValue;
     private long _lastBeastTechAtMs = long.MinValue;
+    private BeastmasterAffinity _lastAffinity;
+    private long _confirmedSignatureSequence;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
 
     public void Reset()
@@ -20,6 +36,8 @@ internal sealed class BeastmasterDefense
         _impactAtMs = null;
         _impactRecordedAtSampleMs = long.MinValue;
         _lastBeastTechAtMs = long.MinValue;
+        _lastAffinity = BeastmasterAffinity.None;
+        _confirmedSignatureSequence = 0;
         _packMemo.Reset();
     }
 
@@ -48,6 +66,26 @@ internal sealed class BeastmasterDefense
 
         if (!frame.AutoMitigationEnabled || _impactAtMs <= frame.Header.SampledAtMs)
             _impactAtMs = null;
+
+        var currentAffinity = ResolveAffinity(frame, frame.JobGauge?.Beastmaster?.CurrentAffinity ?? BeastmasterAffinity.None);
+        if (currentAffinity != _lastAffinity)
+        {
+            if (FrameQuery.TryFindLatestActiveAction(in frame, SignatureMoveKeys, SignaturePendingGraceMs, out var latestSig))
+                _confirmedSignatureSequence = Math.Max(_confirmedSignatureSequence, latestSig.Sequence);
+            _lastAffinity = currentAffinity;
+        }
+    }
+
+    public bool IsSignatureMovePending(ICombatFrame frame, BeastmasterGauge? gauge)
+    {
+        if (!PendingEffectQuery.IsTransitionPending(frame, SignatureMove.Key, SignaturePendingGraceMs, InstinctualAxeFollowUpIds))
+            return false;
+
+        if (!HasActiveAffinity(frame, gauge))
+            return true;
+
+        return FrameQuery.TryFindLatestActiveAction(in frame, SignatureMoveKeys, SignaturePendingGraceMs, out var latest)
+            && latest.Sequence > _confirmedSignatureSequence;
     }
 
     public bool CanUseAutoBeastTech(ICombatFrame frame) =>

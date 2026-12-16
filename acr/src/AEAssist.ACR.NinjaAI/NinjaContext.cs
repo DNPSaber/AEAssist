@@ -55,8 +55,12 @@ internal readonly ref struct NinjaGcdContext(
     public bool IsCombatPhase => !IsPrePullWindow && (!IsPrecombatIdle || (!Forecast && Target is { InCombat: true }));
 
     public bool HasTenChiJin => NinjaPolicy.HasStatus(Frame, TenChiJinStatus);
+    public bool IsTenChiJinPending => NinjaPolicy.IsTenChiJinPending(Frame);
     public bool HasMudra => NinjaPolicy.HasStatus(Frame, MudraStatus);
-    public bool IsNinjutsuLocked => HasTenChiJin || HasMudra;
+    public bool HasPendingMudra => NinjaPolicy.HasPendingMudra(Frame);
+    public bool HasMudraOrPending => HasMudra || HasPendingMudra;
+    public bool IsNinjutsuLocked => HasTenChiJin || IsTenChiJinPending || HasMudra || HasPendingMudra;
+    public bool IsKassatsuPending => NinjaPolicy.IsKassatsuPending(Frame);
     public bool HasShadowWalker => NinjaPolicy.HasStatus(Frame, ShadowWalkerStatus);
 
     public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.DungeonSaveBurst, true);
@@ -112,8 +116,7 @@ internal readonly ref struct NinjaOgcdContext(
     public bool IsPull { get; } = isPull;
 
     public bool InCombat => Frame.Encounter.InCombat == true;
-    public bool IsMudraOrTcjLocked =>
-        NinjaPolicy.HasStatus(Frame, MudraStatus) || NinjaPolicy.HasStatus(Frame, TenChiJinStatus);
+    public bool IsMudraOrTcjLocked => NinjaPolicy.IsMudraOrTcjLocked(Frame);
 
     public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
     public float? Distance => Target is { } enemy ? FrameQuery.HitboxDistanceYalms(Frame.Player, enemy) : null;
@@ -132,10 +135,15 @@ internal readonly ref struct NinjaOgcdContext(
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
     public byte Ninki => Frame.JobGauge?.Ninja?.Ninki ?? 0;
+    public byte EffectiveNinki => (byte)Math.Max(0, Ninki - NinjaPolicy.PendingSubmittedNinkiCost(Frame));
     public long ShadowWalker => NinjaPolicy.Remaining(Frame, ShadowWalkerStatus);
     public bool HasHigi => NinjaPolicy.HasStatus(Frame, HigiStatus);
     public bool HasMeisui => NinjaPolicy.HasStatus(Frame, MeisuiStatus);
     public bool HasTenriReady => NinjaPolicy.HasStatus(Frame, TenriJindoReadyStatus);
+    public bool IsTrickAttackPending =>
+        PendingEffectQuery.IsTransitionPending(Frame, TrickAttack.Key, NinjaPolicy.TransitionGraceMs);
+    public bool IsMeisuiPending =>
+        PendingEffectQuery.IsTransitionPending(Frame, Meisui.Key, NinjaPolicy.TransitionGraceMs);
 
     public PartyBurstWindow RaidBurst => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs);
     public bool ExpectedSoon => !DumpBeforeFightEnd && RaidBurst.ExpectedSoon(GcdMs);

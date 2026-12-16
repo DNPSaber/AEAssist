@@ -260,12 +260,16 @@ internal readonly ref struct BlackMageContext
         && (CircleHits >= 2 ? PackAvgHpPercent <= 30 : TargetHpPercent <= 25);
 
     public bool IceMpPending => TrackerSnapshot.IsIceMpPending(Frame, in _gauge);
-    public bool TransposePending => TrackerSnapshot.IsTransposeEffectPending(Frame, Level, in _gauge, IceMpPending);
+    public bool IceHeartsPending => TrackerSnapshot.IsIceHeartsPending(Frame, in _gauge);
+    public uint PendingIceMpGain => TrackerSnapshot.GetPendingIceMpGain(Frame, in _gauge);
+    public uint? EffectiveIceMp => Mp is { } rawMp ? Math.Min(MaxMp, rawMp + PendingIceMpGain) : null;
+    public bool ElementTransitionPending => TrackerSnapshot.IsElementTransitionPending(Frame, in _gauge);
+    public bool TransposePending => TrackerSnapshot.IsTransposeEffectPending(Frame, Level, in _gauge, IceMpPending, EffectiveIceMp);
 
     public bool IceReadyToLeave =>
         Gauge.UmbralIceStacks >= ElementStackCap
-        && (Level < BlizzardIVLevel || Gauge.UmbralHearts >= UmbralHeartCap)
-        && (Mp >= 9_000 || IceMpPending);
+        && (Level < BlizzardIVLevel || Gauge.UmbralHearts >= UmbralHeartCap || IceHeartsPending)
+        && (EffectiveIceMp >= 9_000 || IceMpPending);
 
     public bool ShouldAoETranspose =>
         HasTarget
@@ -369,7 +373,11 @@ internal readonly ref struct BlackMageContext
                 if (Gauge.InUmbralIce
                     && (TransposePending
                         || ((IceReadyToLeave || (!PrecombatEngaging && (FightEnding || GcdDowntimeImminent)))
-                            && Cleave2 && ShouldAoETranspose)))
+                            && Cleave2 && ShouldAoETranspose)
+                        || (Level >= TransposeLevel
+                            && Level < BlizzardIIILevel
+                            && EffectiveIceMp >= 9_000
+                            && BlackMagePolicy.Ready(Frame, Transpose))))
                     return true;
             }
 

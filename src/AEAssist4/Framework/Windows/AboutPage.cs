@@ -18,12 +18,13 @@ using Dalamud.Plugin;
 
 namespace AEAssist4.Framework.Windows;
 
-// 主窗口内的"关于"页：展示插件 Logo、项目主页与 Discord 社区入口，以及异步加载的 GitHub 贡献者网格卡片。
+// 主窗口内的"关于"页：展示插件 Logo、项目主页、Discord 社区与爱发电赞助入口，以及异步加载的 GitHub 贡献者网格卡片。
 [Service]
 internal sealed class AboutPage
 {
     internal const string GitHubRepoUrl = "https://github.com/AEAssistDev/AEAssist";
     internal const string DiscordInviteUrl = "https://discord.gg/9zKsK9b6ba";
+    internal const string AfdianSponsorUrl = "https://ifdian.net/a/aeassist";
     internal const string ContributorsGraphUrl = "https://github.com/AEAssistDev/AEAssist/graphs/contributors";
 
     private const float LogoLogicalSize = 84f;
@@ -48,6 +49,7 @@ internal sealed class AboutPage
     private string _taglineText = string.Empty;
     private string _githubLabel = string.Empty;
     private string _discordLabel = string.Empty;
+    private string _afdianLabel = string.Empty;
     private string _contributorsTitle = string.Empty;
     private string _contributorsCountText = string.Empty;
     private string _viewAllLabel = string.Empty;
@@ -119,6 +121,7 @@ internal sealed class AboutPage
             _taglineText = App.Loc("about.tagline"); // 项目简介
             _githubLabel = App.Loc("about.github_button"); // GitHub 项目主页
             _discordLabel = App.Loc("about.discord_button"); // Discord 服务器
+            _afdianLabel = App.Loc("about.afdian_button"); // 爱发电赞助
             _contributorsTitle = App.Loc("about.contributors_title"); // 项目贡献者
             _viewAllLabel = App.Loc("about.contributors_view_all"); // 贡献者榜单
             _refreshLabel = App.Loc("about.contributors_refresh"); // 刷新
@@ -220,28 +223,88 @@ internal sealed class AboutPage
         var buttonTop = ImGui.GetCursorScreenPos().Y + 8f * scale;
         ImGui.SetCursorScreenPos(new Vector2(rightX, buttonTop));
 
-        var githubSize = IslandButton.MeasureLink(_githubLabel);
-        var discordSize = IslandButton.MeasureLink(_discordLabel);
         var btnGap = 10f * scale;
+        var rowGap = 4f * scale;
+        var usedW = 0f;
+        var buttonBottom = buttonTop;
 
-        if (IslandButton.Link("##about-github", _githubLabel, IslandGlyph.GitHub))
-            OpenUrl(GitHubRepoUrl);
-        if (ImGui.IsItemHovered())
-            UiTooltip.ForLast(GitHubRepoUrl);
+        DrawHeroLinkButton(
+            "##about-github",
+            _githubLabel,
+            IslandGlyph.GitHub,
+            GitHubRepoUrl,
+            null,
+            rightX,
+            rightW,
+            btnGap,
+            rowGap,
+            ref usedW,
+            ref buttonBottom);
+        DrawHeroLinkButton(
+            "##about-discord",
+            _discordLabel,
+            IslandGlyph.Discord,
+            DiscordInviteUrl,
+            UiColors.BrandDiscord,
+            rightX,
+            rightW,
+            btnGap,
+            rowGap,
+            ref usedW,
+            ref buttonBottom);
+        DrawHeroLinkButton(
+            "##about-afdian",
+            _afdianLabel,
+            IslandGlyph.Sponsor,
+            AfdianSponsorUrl,
+            UiColors.BrandAfdian,
+            rightX,
+            rightW,
+            btnGap,
+            rowGap,
+            ref usedW,
+            ref buttonBottom);
 
-        if (githubSize.X + btnGap + discordSize.X <= rightW)
-            ImGui.SameLine(0f, btnGap);
-        else
-            ImGui.SetCursorScreenPos(new Vector2(rightX, ImGui.GetCursorScreenPos().Y + 4f * scale));
-
-        if (IslandButton.Link("##about-discord", _discordLabel, IslandGlyph.Discord, UiColors.BrandDiscord))
-            OpenUrl(DiscordInviteUrl);
-        if (ImGui.IsItemHovered())
-            UiTooltip.ForLast(DiscordInviteUrl);
-
-        var contentBottom = MathF.Max(logoMax.Y, ImGui.GetItemRectMax().Y);
+        var contentBottom = MathF.Max(logoMax.Y, buttonBottom);
         ImGui.SetCursorScreenPos(new Vector2(start.X, contentBottom));
         ImGui.Dummy(new Vector2(availW, 0f));
+    }
+
+    private void DrawHeroLinkButton(
+        string id,
+        string label,
+        IslandGlyph glyph,
+        string url,
+        Vector4? tintColor,
+        float rightX,
+        float rightW,
+        float btnGap,
+        float rowGap,
+        ref float usedW,
+        ref float buttonBottom)
+    {
+        var btnWidth = IslandButton.MeasureLink(label).X;
+        if (usedW > 0f)
+        {
+            if (usedW + btnGap + btnWidth <= rightW)
+            {
+                ImGui.SameLine(0f, btnGap);
+                usedW += btnGap;
+            }
+            else
+            {
+                ImGui.SetCursorScreenPos(new Vector2(rightX, buttonBottom + rowGap));
+                usedW = 0f;
+            }
+        }
+
+        if (IslandButton.Link(id, label, glyph, tintColor))
+            OpenUrl(url);
+        if (ImGui.IsItemHovered())
+            UiTooltip.ForLast(url);
+
+        usedW += btnWidth;
+        buttonBottom = MathF.Max(buttonBottom, ImGui.GetItemRectMax().Y);
     }
 
     private void DrawContributorsContent()
@@ -444,7 +507,7 @@ internal sealed class AboutPage
         ImGui.Dummy(new Vector2(availW, 0f));
     }
 
-    internal static void OpenExternalUrl(string url)
+    private static void OpenExternalUrl(string url)
     {
         if (!AboutLayout.TryValidateExternalUrl(url, out var normalized))
         {

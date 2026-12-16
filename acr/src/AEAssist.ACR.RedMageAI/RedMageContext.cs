@@ -13,6 +13,39 @@ internal readonly ref struct RedMageContext
 {
     private const long FightEndDumpMs = 12_000;
     private const long DowntimeDumpMs = 5_000;
+    private const long PendingGraceMs = 1_500;
+
+    private static readonly ActionCatalogKey[] InstantTriggerKeys =
+    [
+        Acceleration.Key,
+        Swiftcast.Key,
+    ];
+
+    private static readonly uint[] InstantFollowUpIds =
+    [
+        VerthunderIII.CanonicalId,
+        VeraeroIII.CanonicalId,
+        Verthunder.CanonicalId,
+        Veraero.CanonicalId,
+        Impact.CanonicalId,
+        Scatter.CanonicalId,
+        Verfire.CanonicalId,
+        Verstone.CanonicalId,
+        JoltIII.CanonicalId,
+        JoltII.CanonicalId,
+        Jolt.CanonicalId,
+        VerthunderII.CanonicalId,
+        VeraeroII.CanonicalId,
+        Vercure.CanonicalId,
+        Verraise.CanonicalId,
+    ];
+
+    private static readonly uint[] ManaficationFollowUpIds =
+    [
+        EnchantedRiposte.CanonicalId,
+        RangedRiposte.CanonicalId,
+        EnchantedMoulinet.CanonicalId,
+    ];
 
     /// <summary>构造轻量赤魔法师单帧求值上下文。</summary>
     public RedMageContext(
@@ -181,18 +214,39 @@ internal readonly ref struct RedMageContext
     public long RaidBuffLeftMs => IsPrecombatGcd ? 0L : Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId);
     public bool InBurst => !IsPrecombatGcd && (EmboldenLeftMs > 0 || RaidBuffLeftMs > 0 || (IsOgcd && FightEnding));
 
-    public bool HoldForDualcastPending =>
-        EvalMode == GcdEvalMode.Execute
-        && !IsOgcd
-        && !Dualcast
+    public bool DualcastPending =>
+        !Dualcast
         && !Swift
         && !Accel
         && GrandImpactLeftMs == 0
         && ManaStacks == 0
         && Combo == 0
         && Swordplay == 0
-        && TrackerSnapshot.IsDualcastPending(Frame.Header.SampledAtMs)
-        && (Frame.ExecutionWindow.GcdRemainingMs ?? 0) > 150;
+        && TrackerSnapshot.IsDualcastPending(Frame.Header.SampledAtMs);
+
+    public bool HoldForDualcastPending =>
+        EvalMode == GcdEvalMode.Execute
+        && !IsOgcd
+        && DualcastPending;
+
+    public bool InstantBuffPending =>
+        !Dualcast
+        && !Swift
+        && !Accel
+        && PendingEffectQuery.IsTransitionPending(
+            Frame,
+            InstantTriggerKeys,
+            PendingGraceMs,
+            InstantFollowUpIds);
+
+    public bool ManaficationPending =>
+        !ManaficationRange
+        && Swordplay == 0
+        && PendingEffectQuery.IsTransitionPending(
+            Frame,
+            Manafication.Key,
+            PendingGraceMs,
+            ManaficationFollowUpIds);
 
     public bool HoldFinisherForMp =>
         !IsOgcd

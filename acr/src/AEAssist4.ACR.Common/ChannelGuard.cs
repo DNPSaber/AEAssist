@@ -40,9 +40,26 @@ public static class ChannelGuard
         return false;
     }
 
+    /// <summary>检查本地玩家当前是否处于指定引导状态，或刚提交引导技能且状态尚未在客户端落地（默认 1200ms 防抖窗）。</summary>
+    public static bool IsChannelingOrStarting(
+        ICombatFrame frame,
+        uint channelStatusId,
+        ActionCatalogKey triggerKey,
+        long startGraceMs = 1_200) =>
+        IsChanneling(frame, channelStatusId)
+        || PendingEffectQuery.IsActionOnDebounce(frame, triggerKey, startGraceMs);
+
     /// <summary>若玩家处于指定引导状态，返回 <see cref="ResolverResult.StopLane"/> 阻断后续出招，否则返回 null。</summary>
     public static ResolverResult? HoldIfChanneling(ICombatFrame frame, uint channelStatusId) =>
         IsChanneling(frame, channelStatusId) ? ResolverResult.StopLane : null;
+
+    /// <summary>若玩家处于指定引导状态或刚提交引导技能尚未落地，返回 <see cref="ResolverResult.StopLane"/> 阻断后续出招，否则返回 null。</summary>
+    public static ResolverResult? HoldIfChannelingOrStarting(
+        ICombatFrame frame,
+        uint channelStatusId,
+        ActionCatalogKey triggerKey,
+        long startGraceMs = 1_200) =>
+        IsChannelingOrStarting(frame, channelStatusId, triggerKey, startGraceMs) ? ResolverResult.StopLane : null;
 
     /// <summary>若玩家处于任意指定引导状态，返回 <see cref="ResolverResult.StopLane"/> 阻断后续出招，否则返回 null。</summary>
     public static ResolverResult? HoldIfChannelingAny(ICombatFrame frame, ReadOnlySpan<uint> channelStatusIds) =>

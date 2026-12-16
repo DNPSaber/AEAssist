@@ -69,7 +69,7 @@ internal static class ScholarDamage
         PriorityPhase<OgcdContext>.Rule(
             "sch.ogcd.aetherflow",
             AetherflowRule,
-            static (in OgcdContext ctx) => ctx.Frame.Encounter.InCombat == true && ctx.Aetherflow == 0),
+            static (in OgcdContext ctx) => ctx.Frame.Encounter.InCombat == true && ctx.RawAetherflow == 0),
         PriorityPhase<OgcdContext>.Table(static (in OgcdContext ctx) => ctx.HasTarget, TargetOgcdRules),
     ];
 
@@ -134,7 +134,8 @@ internal static class ScholarDamage
 
     // 1. 以太超流：在战斗中且叠层为 0 时立即施放（回 20% MP 并补充 3 层）。
     private static ResolverResult AetherflowRule(in OgcdContext ctx) =>
-        Ready(ctx.Frame, Aetherflow)
+        !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Aetherflow.Key, 1_500)
+        && Ready(ctx.Frame, Aetherflow)
             ? IntentBuild.Ogcd(Aetherflow.Key, target: ActionTarget.Self)
             : ResolverResult.NoDecision;
 
@@ -198,9 +199,12 @@ internal static class ScholarDamage
             || ctx.HoldBurstForDyingTrash
             || ctx.Frame.Encounter.InCombat != true
             || ctx.Level < 60
-            || ctx.Aetherflow != 0
+            || ctx.RawAetherflow != 0
+            || PendingEffectQuery.IsTransitionPending(ctx.Frame, Aetherflow.Key, 1_500)
             || ctx.Gauge is { SeraphRemainingMs: > 0 }
             || HasStatus(ctx.Frame, ctx.Self, SeraphismStatus)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, SummonSeraph.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Seraphism.Key, 1_500)
             || ctx.AetherflowCooldownMs <= 15_000
             || ctx.FightRemainingMs <= 10_000
             || ctx.NextDowntimeInMs <= 6_000
@@ -535,7 +539,8 @@ internal static class ScholarDamage
         }
 
         public ulong Self => Frame.Player.ObjectId;
-        public byte Aetherflow => Gauge?.Aetherflow ?? 0;
+        public byte RawAetherflow => Gauge?.Aetherflow ?? 0;
+        public byte Aetherflow => EffectiveAetherflow(Frame, Gauge);
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
         public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);

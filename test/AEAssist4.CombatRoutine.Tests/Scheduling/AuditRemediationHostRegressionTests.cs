@@ -205,7 +205,11 @@ public sealed class AuditRemediationHostRegressionTests
         ];
         foreach (var (nowMs, raidwideAtMs, cycle) in preemptFrames)
         {
-            var frame = BuildFrame(nowMs, player, encounter, [], [], [], actionStates);
+            var events = cycle > 1
+                ? new CombatEventBatch(nowMs - 20, nowMs, new(EventLossKind.Complete, null),
+                    new[] { new CombatEvent(CombatEventKind.ActionEffect, 7, 20, nowMs - 10, 1, (ulong)(cycle - 1)) })
+                : new CombatEventBatch(0, nowMs, new(EventLossKind.Complete, null), ReadOnlyMemory<CombatEvent>.Empty);
+            var frame = BuildFrame(nowMs, player, encounter, [], [], [], actionStates) with { Events = events };
             scheduler.ExecuteFrame(in frame, State(nowMs, gcd: 1_500, cycle: cycle) with { RaidwideAtMs = raidwideAtMs }, host, rotation, true, false);
             Assert.Equal(PlanState.Active, scheduler.PlanState);
             Assert.Equal(PlanAbortReason.None, scheduler.PlanAbortReason);
@@ -214,7 +218,11 @@ public sealed class AuditRemediationHostRegressionTests
         Assert.Equal(3, rotation.MitigationCalls);
 
         // 抢占结束，plan 立即推进并完成。
-        var resumedFrame = BuildFrame(1_300, player, encounter, [], [], [], actionStates);
+        var resumedFrame = BuildFrame(1_300, player, encounter, [], [], [], actionStates) with
+        {
+            Events = new CombatEventBatch(1_280, 1_300, new(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.ActionEffect, 7, 20, 1_290, 1, 3) })
+        };
         scheduler.ExecuteFrame(in resumedFrame, State(1_300, gcd: 1_500, cycle: 4), host, rotation, true, false);
 
         Assert.Equal(PlanState.Completed, scheduler.PlanState);

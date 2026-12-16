@@ -131,8 +131,8 @@ internal static class GunbreakerGcdRules
         if (ctx.GnashingReady)
             return IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile);
 
-        // 血壤会临时翻倍晶壤上限，剩余晶壤可以全部打进无情。
-        if (ctx.Ammo >= 1 && ctx.Spender is { } burstSpender)
+        // 血壤会临时翻倍晶壤上限，剩余晶壤可以全部打进无情；血壤尚未落地前先留给优先度更高的狮心连。
+        if (!ctx.BloodfestPending && ctx.Ammo >= 1 && ctx.Spender is { } burstSpender)
             return WeaponSkill(burstSpender, ctx.Hostile);
 
         return ResolverResult.NoDecision;
@@ -140,27 +140,27 @@ internal static class GunbreakerGcdRules
 
     // 6. 无情外：防止烈牙 2 层充能溢出（非即将进无情或即将满层时打出一轮烈牙）。
     private static ResolverResult GcdGnashingCapPrevent(in GunbreakerGcdContext ctx) =>
-        ctx.GnashingReady && !ctx.NoMercySoon && !ctx.ExpectedSoon
+        !ctx.BurstTransitionPending && ctx.GnashingReady && !ctx.NoMercySoon && !ctx.ExpectedSoon
         && NearChargeCap(FrameQuery.Action(ctx.Frame, GnashingFang.Key), 2 * ctx.GcdMs)
             ? IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 
     // 无情外且距离下一轮无情过远时，若心有灵狮无法活到下次无情则提前兑现。
     private static ResolverResult GcdReignFiller(in GunbreakerGcdContext ctx) =>
-        ctx.ReignReady && ctx.ReadyToReignMs <= ctx.NoMercyCdMs + 4 * ctx.GcdMs
+        !ctx.BurstTransitionPending && ctx.ReignReady && ctx.ReadyToReignMs <= ctx.NoMercyCdMs + 4 * ctx.GcdMs
             ? IntentBuild.Gcd(ReignOfBeasts.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 
     // 无情外若音速破预备将在无情前结束且没在等马上到来的团辅，直接兑现。
     private static ResolverResult GcdSonicBreakFiller(in GunbreakerGcdContext ctx) =>
-        ctx.SonicBreakReady && !ctx.NoMercySoon && !ctx.ExpectedSoon && ctx.ReadyToBreakMs <= 12_000
+        !ctx.BurstTransitionPending && ctx.SonicBreakReady && !ctx.NoMercySoon && !ctx.ExpectedSoon && ctx.ReadyToBreakMs <= 12_000
             ? IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 
     // 7. 晶壤防溢出：连击产弹或血壤到期前留出足够的消耗时间。
     private static ResolverResult GcdCartridgeSpender(in GunbreakerGcdContext ctx)
     {
-        if (ctx.Ammo < 1 || ctx.Spender is not { } spender)
+        if (ctx.BurstTransitionPending || ctx.Ammo < 1 || ctx.Spender is not { } spender)
             return ResolverResult.NoDecision;
 
         var holdForDoubleDown = ctx.Level >= DoubleDownLevel && !ctx.Frame.AoeDisabled
@@ -178,11 +178,11 @@ internal static class GunbreakerGcdRules
 
     // 8. 基础连击（1-2-3 / AoE 1-2）。
     private static ResolverResult GcdCombo(in GunbreakerGcdContext ctx) =>
-        ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
+        !ctx.BurstTransitionPending && ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
 
     // 超出近战范围则使用闪雷弹。
     private static ResolverResult GcdRangedFallback(in GunbreakerGcdContext ctx) =>
-        ReadyOnTarget(ctx.Frame, LightningShot, ctx.Target, ctx.WithinRangedReach)
+        !ctx.BurstTransitionPending && ReadyOnTarget(ctx.Frame, LightningShot, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(LightningShot.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 }

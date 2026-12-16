@@ -98,7 +98,13 @@ internal static class WarriorOgcdRules
         var infuriate = FrameQuery.Action(ctx.Frame, Infuriate.Key);
         var capSoon = NearChargeCap(infuriate, InfuriateCapHorizon(ctx.Level, ctx.GcdMs));
         if ((ctx.HasUptime || ctx.WithinRangedReach) && ctx.Beast is <= BeastCap - BeastCost
-            && !HasStatus(ctx.Frame, NascentChaosStatus) && Ready(ctx.Frame, Infuriate)
+            && !HasStatus(ctx.Frame, NascentChaosStatus)
+            && !PendingEffectQuery.IsTransitionPending(
+                ctx.Frame,
+                Infuriate.Key,
+                1_500,
+                ctx.Level >= ChaosLevel ? ChaosFollowUpIds : SpenderFollowUpIds)
+            && Ready(ctx.Frame, Infuriate)
             && (capSoon || (!ctx.HoldBurstForDyingTrash && ctx.HasUptime && ctx.HasTempest && (HasStatus(ctx.Frame, BerserkStatus)
                 || ctx.Raid.RemainingMs > ctx.GcdMs || ctx.DumpBeforeFightEnd))))
         {

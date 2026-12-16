@@ -1165,6 +1165,67 @@ public sealed class SummonerCombatRunTests
             }).ToArray()
     };
 
+    [Fact]
+    public void CrossGroupAetherflowGuardAndSearingLightPendingHoldWork()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. AetherflowStacks == 1 with recent Painflare -> blocks Fester/Necrotize double-spend.
+        var singleStackGauge = new SummonerGauge(
+            0, 1, 0, 0, true,
+            SummonerPet.Carbuncle, SummonerPetGlam.Carbuncle,
+            SummonerAttunement.None,
+            IsBahamutReady: false, IsPhoenixReady: false,
+            IsIfritReady: false, IsTitanReady: false, IsGarudaReady: false,
+            IsIfritAttuned: false, IsTitanAttuned: false, IsGarudaAttuned: false);
+        var painflareHistory = new ExecutionHistoryEntry(
+            1, new(1, 1), null, new("painflare"), 3578u, 1, Dummy, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var aetherflowPendingFrame = BuildResolverFrame(frozen.ActionCatalog, singleStackGauge, inCombat: true,
+            nowMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(1, 2703u, 1, 20_000, 1)],
+            actionOverride: s => s.ActionKey.Value is "searing-light" or "painflare" or "energy-drain" or "energy-siphon"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+                : s) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { painflareHistory })
+        };
+        frozen.Update?.Invoke(aetherflowPendingFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:summoner-ogcd"](aetherflowPendingFrame, resolverCtx), "fester");
+
+        // 2. Searing Light recently submitted without SearingLightStatus yet -> holds Fester and Ruin IV.
+        var searingHistory = new ExecutionHistoryEntry(
+            2, new(1, 2), null, new("searing-light"), 25801u, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var searingPendingOgcd = BuildResolverFrame(frozen.ActionCatalog, singleStackGauge, inCombat: true,
+            nowMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "searing-light"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 119_500 }
+                : s) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { searingHistory })
+        };
+        frozen.Update?.Invoke(searingPendingOgcd, lifecycleCtx);
+        var ogcdWhileSearingPending = frozen.ResolverHandlers["Ogcd:summoner-ogcd"](searingPendingOgcd, resolverCtx);
+        AssertNotAction(ogcdWhileSearingPending, "fester");
+        AssertNotAction(ogcdWhileSearingPending, "painflare");
+
+        var searingPendingGcd = BuildResolverFrame(frozen.ActionCatalog, singleStackGauge, inCombat: true,
+            nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new StatusSnapshot(1, 2701u, 1, 30_000, 1)],
+            actionOverride: s => s.ActionKey.Value is "summon-solar-bahamut" or "summon-bahamut" or "summon-phoenix"
+                or "dreadwyrm-trance" or "aethercharge" or "summon-topaz" or "summon-emerald" or "summon-ruby"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+                : s) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { searingHistory })
+        };
+        frozen.Update?.Invoke(searingPendingGcd, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Gcd:summoner-gcd"](searingPendingGcd, resolverCtx), "ruin-iv");
+    }
+
     private sealed class HeadlessHotkeyInput : ICombatHotkeyInput
     {
         private static readonly HashSet<int> NoKeys = [];

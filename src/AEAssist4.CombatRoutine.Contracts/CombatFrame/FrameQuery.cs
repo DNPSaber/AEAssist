@@ -120,13 +120,107 @@ public static class FrameQuery
         return null;
     }
 
-    /// <summary>近期是否有该动作的提交/确认记录（避免短时重复）。Submitted 未确认视为活跃。</summary>
+    /// <summary>近期是否有该动作的活跃提交/确认记录（避免短时重复）。同键最新状态为拒绝/超时/取消时返回 false。</summary>
     public static bool RecentlyUsedAction<TFrame>(in TFrame frame, ActionCatalogKey key, long windowMs) where TFrame : ICombatFrame
+        => HasRecentActiveAction(in frame, key, windowMs);
+
+    /// <summary>窗口内指定动作键（可选匹配目标 ObjectId）的最高序号记录是否仍为 Submitted 或 Confirmed；零堆分配。</summary>
+    public static bool HasRecentActiveAction<TFrame>(in TFrame frame, ActionCatalogKey key, long windowMs, ulong? targetObjectId = null) where TFrame : ICombatFrame
+        => TryFindLatestEntryForKey(frame.ExecutionHistory.Entries.Span, key, frame.Header.SampledAtMs - windowMs, targetObjectId, out var latest)
+            && IsActiveHistoryState(latest.State);
+
+    /// <summary>在窗口内查找多个动作键中各自最新且仍活跃（Submitted/Confirmed）的记录里序号最大者；零堆分配。</summary>
+    public static bool TryFindLatestActiveAction<TFrame>(in TFrame frame, ReadOnlySpan<ActionCatalogKey> keys, long windowMs, out ExecutionHistoryEntry entry) where TFrame : ICombatFrame
     {
-        var use = RecentActionUse.Find(frame.ExecutionHistory, key, frame.Header.SampledAtMs - windowMs);
-        // 提交未确认或窗口内已有确认均视为近期已使用。
-        return (use.Submitted is not null && (use.Confirmed is null || use.Confirmed.Value.Sequence < use.Submitted.Value.Sequence))
-            || use.Confirmed is not null;
+        entry = default;
+        if (keys.IsEmpty)
+            return false;
+
+        var entries = frame.ExecutionHistory.Entries.Span;
+        var sinceMs = frame.Header.SampledAtMs - windowMs;
+        var found = false;
+        for (var i = 0; i < keys.Length; i++)
+        {
+            if (!TryFindLatestEntryForKey(entries, keys[i], sinceMs, targetObjectId: null, out var candidate))
+                continue;
+            if (!IsActiveHistoryState(candidate.State))
+                continue;
+            if (!found || candidate.Sequence > entry.Sequence)
+            {
+                entry = candidate;
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    /// <summary>检查序号严格大于 <paramref name="afterSequence"/> 的记录中，是否存在最新状态仍为活跃的指定实际动作 ID；零堆分配。</summary>
+    public static bool HasActiveActionSince<TFrame>(in TFrame frame, long afterSequence, ReadOnlySpan<uint> actualActionIds) where TFrame : ICombatFrame
+    {
+        if (actualActionIds.IsEmpty)
+            return false;
+
+        var entries = frame.ExecutionHistory.Entries.Span;
+        for (var i = 0; i < actualActionIds.Length; i++)
+        {
+            var actionId = actualActionIds[i];
+            if (actionId == 0)
+                continue;
+            if (TryFindLatestEntryForActionIdAfter(entries, actionId, afterSequence, out var latest)
+                && IsActiveHistoryState(latest.State))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsActiveHistoryState(ExecutionHistoryState state)
+        => state is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed;
+
+    private static bool TryFindLatestEntryForKey(
+        ReadOnlySpan<ExecutionHistoryEntry> entries,
+        ActionCatalogKey key,
+        long sinceMs,
+        ulong? targetObjectId,
+        out ExecutionHistoryEntry latest)
+    {
+        latest = default;
+        var found = false;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var candidate = ref entries[i];
+            if (candidate.ActionKey != key || candidate.OccurredAtMs < sinceMs)
+                continue;
+            if (targetObjectId is { } expectedTarget && candidate.TargetObjectId != expectedTarget)
+                continue;
+            if (!found || candidate.Sequence > latest.Sequence)
+            {
+                latest = candidate;
+                found = true;
+            }
+        }
+        return found;
+    }
+
+    private static bool TryFindLatestEntryForActionIdAfter(
+        ReadOnlySpan<ExecutionHistoryEntry> entries,
+        uint actualActionId,
+        long afterSequence,
+        out ExecutionHistoryEntry latest)
+    {
+        latest = default;
+        var found = false;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var candidate = ref entries[i];
+            if (candidate.Sequence <= afterSequence || candidate.ActualId != actualActionId)
+                continue;
+            if (!found || candidate.Sequence > latest.Sequence)
+            {
+                latest = candidate;
+                found = true;
+            }
+        }
+        return found;
     }
 
     /// <summary>按 ObjectId 查找实体快照；有索引时 O(1)，手工帧无索引时回退线扫。</summary>

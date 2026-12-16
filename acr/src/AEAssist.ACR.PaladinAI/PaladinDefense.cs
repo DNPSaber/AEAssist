@@ -10,6 +10,7 @@ namespace AEAssist.ACR.PaladinAI;
 internal static class PaladinDefense
 {
     private const int AllyEmergencyHp = 50;
+    private const long DefensiveDedupWindowMs = 1_500;
 
     private static readonly uint[] ShortStatuses = [SheltronStatus, HolySheltronStatus];
     private static readonly uint[] MajorStatuses = [SentinelStatus, GuardianStatus];
@@ -23,16 +24,22 @@ internal static class PaladinDefense
         if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
-        if (hp <= 12 && !HasStatus(frame, HallowedGroundStatus) && Ready(frame, HallowedGround))
+        if (hp <= 12
+            && !HasStatus(frame, HallowedGroundStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, HallowedGround.Key, DefensiveDedupWindowMs)
+            && Ready(frame, HallowedGround))
             return SelfOgcd(HallowedGround);
 
         var oath = frame.JobGauge?.Paladin?.Oath ?? 0;
         var holdForBuster = TankMitigationQuery.ShouldHoldShortCooldownForBuster(frame);
         var sheltronActive = HasStatus(frame, SheltronStatus) || HasStatus(frame, HolySheltronStatus);
+        var hallowedPending = PendingEffectQuery.IsActionOnDebounce(frame, HallowedGround.Key, DefensiveDedupWindowMs);
         if ((hp <= 70 || (oath >= 95 && !holdForBuster))
             && (hp <= 40 || !holdForBuster)
             && !sheltronActive
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Sheltron.Key, DefensiveDedupWindowMs)
             && !HasStatus(frame, HallowedGroundStatus)
+            && !hallowedPending
             && Ready(frame, Sheltron)
             && TankMitigationQuery.HasEnemyInReach(frame, CircleRadius))
         {
@@ -41,14 +48,15 @@ internal static class PaladinDefense
 
         if (sheltronActive
             || HasStatus(frame, HallowedGroundStatus)
+            || hallowedPending
             || HasStatus(frame, RampartStatus)
             || HasStatus(frame, SentinelStatus)
             || HasStatus(frame, GuardianStatus)
             || HasStatus(frame, BulwarkStatus)
             || HasStatus(frame, ArmsLengthStatus)
-            || TankMitigationQuery.RecentlyUsedAnyDefensive(frame, Sheltron, Rampart, Sentinel, 1_500)
-            || FrameQuery.RecentlyUsedAction(frame, Bulwark.Key, 1_500)
-            || FrameQuery.RecentlyUsedAction(frame, ArmsLength.Key, 1_500))
+            || TankMitigationQuery.RecentlyUsedAnyDefensive(frame, Sheltron, Rampart, Sentinel, DefensiveDedupWindowMs)
+            || FrameQuery.RecentlyUsedAction(frame, Bulwark.Key, DefensiveDedupWindowMs)
+            || FrameQuery.RecentlyUsedAction(frame, ArmsLength.Key, DefensiveDedupWindowMs))
         {
             return null;
         }
@@ -82,6 +90,7 @@ internal static class PaladinDefense
             SecondaryStatus = BulwarkStatus,
             ReprisalAction = Reprisal,
             ReprisalStatus = ReprisalStatus,
+            InvulnAction = HallowedGround,
             InvulnStatuses = InvulnStatuses
         };
         return TankMitigationPlanner.TrashMitigation(frame, in set, isSettled);
@@ -108,7 +117,7 @@ internal static class PaladinDefense
     }
 
     public static MitigationAction? Mitigation(ICombatFrame frame, ICallbackContext context, MitigationRequest request) =>
-        ChannelGuard.IsChanneling(frame, ChannelGuard.PaladinPassageOfArmsStatus)
+        ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.PaladinPassageOfArmsStatus, PassageOfArms.Key)
             ? null
             : TryLevel(frame, out _)
             ? TankMitigationPlanner.SelectPartyMitigation(
@@ -124,7 +133,7 @@ internal static class PaladinDefense
 
     public static MitigationAction? TankBusterMitigation(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
-        if (ChannelGuard.IsChanneling(frame, ChannelGuard.PaladinPassageOfArmsStatus)
+        if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.PaladinPassageOfArmsStatus, PassageOfArms.Key)
             || !TryLevel(frame, out var level))
             return null;
 
@@ -160,7 +169,9 @@ internal static class PaladinDefense
     }
 
     private static bool CanUseIntervention(ICombatFrame frame, byte level) => level >= InterventionLevel
-        && FrameQuery.ActionReadyForExplicitTarget(frame, Intervention.Key);
+        && FrameQuery.ActionReadyForExplicitTarget(frame, Intervention.Key)
+        && !((frame.JobGauge?.Paladin?.Oath ?? 0) < OathCap
+            && PendingEffectQuery.IsActionOnDebounce(frame, Sheltron.Key, DefensiveDedupWindowMs));
 
     private static bool CanProtectAlly(ICombatFrame frame, in PartyMemberSnapshot member, long untilImpact) =>
         PartyQuery.IsAllyReachable(frame, member, InterventionRange)

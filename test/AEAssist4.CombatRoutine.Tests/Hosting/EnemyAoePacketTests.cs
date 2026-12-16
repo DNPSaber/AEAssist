@@ -35,7 +35,7 @@ public sealed unsafe class EnemyAoePacketTests
     }
 
     [Fact]
-    public void SharedActionEffectForwardingCapturesZeroAndSingleTargetHostileActionsAndSkipsLocalPlayer()
+    public void SharedActionEffectForwardingCapturesZeroSingleTargetAndLocalPlayerActions()
     {
         var clock = new TestClock { ElapsedMs = 500 };
         var interop = DispatchProxyStub.Create<Dalamud.Plugin.Services.IGameInteropProvider>((_, _) =>
@@ -51,6 +51,7 @@ public sealed unsafe class EnemyAoePacketTests
         // 离线状态下 Start() 不抛异常且安全降级，不阻塞队列转发验证。
         Assert.NotNull(effectsApi.Start());
         capture.Start();
+        Assert.False(capture.IsActionEffectHookActive);
 
         var zeroTargetHeader = new ActionEffectHandler.Header
         {
@@ -58,7 +59,7 @@ public sealed unsafe class EnemyAoePacketTests
             ActionType = (byte)ActionType.Action,
             NumTargets = 0
         };
-        Assert.True(MemApiCombatEventCapture.TryDecodeActionEffect(20, 1, &zeroTargetHeader, null, out var zeroActionId, out var zeroTarget));
+        Assert.True(MemApiCombatEventCapture.TryDecodeActionEffect(20, &zeroTargetHeader, null, out var zeroActionId, out var zeroTarget));
         Assert.Equal(9001u, zeroActionId);
         Assert.Null(zeroTarget);
 
@@ -72,14 +73,16 @@ public sealed unsafe class EnemyAoePacketTests
         new Span<ActionEffectHandler.TargetEffects>(singleEffects, 2).Clear();
         var targets = stackalloc ulong[] { 0xE0000000UL, 77UL };
 
-        Assert.True(MemApiCombatEventCapture.TryDecodeActionEffect(20, 1, &singleTargetHeader, (GameObjectId*)targets, out var singleActionId, out var singleTarget));
+        Assert.True(MemApiCombatEventCapture.TryDecodeActionEffect(20, &singleTargetHeader, (GameObjectId*)targets, out var singleActionId, out var singleTarget));
         Assert.Equal(9002u, singleActionId);
         Assert.Equal(77UL, singleTarget);
 
-        // 本地玩家自身触发的结算不入事件流（玩家已由 RequestAccepted 跟踪）。
-        Assert.False(MemApiCombatEventCapture.TryDecodeActionEffect(1, 1, &singleTargetHeader, (GameObjectId*)targets, out _, out _));
+        // 本地玩家自身触发的战果同样入事件流（供三段式确认关联）。
+        Assert.True(MemApiCombatEventCapture.TryDecodeActionEffect(1, &singleTargetHeader, (GameObjectId*)targets, out var localActionId, out var localTarget));
+        Assert.Equal(9002u, localActionId);
+        Assert.Equal(77UL, localTarget);
 
-        // 验证 MemApiEnemyActionEffects 共享转发链路在 AoE 录制关闭时仍能把单目标与零目标战果送达采集器。
+        // 验证 MemApiEnemyActionEffects 共享转发链路在 AoE 录制关闭时能把敌方与本地玩家战果送达采集器。
         Assert.NotNull(effectsApi.RegisterEventObserver(capture.OnActionEffect));
         capture.OnActionEffect(20, null, null, &singleTargetHeader, singleEffects, (GameObjectId*)targets);
         capture.OnActionEffect(1, null, null, &singleTargetHeader, singleEffects, (GameObjectId*)targets);
@@ -88,13 +91,18 @@ public sealed unsafe class EnemyAoePacketTests
         Span<AEAssist4.CombatRoutine.Contracts.CombatEvent> events = new AEAssist4.CombatRoutine.Contracts.CombatEvent[4];
         var count = capture.CopyPendingEvents(events, out var overflowed);
         Assert.False(overflowed);
-        Assert.Equal(2, count);
+        Assert.Equal(3, count);
         Assert.Equal(AEAssist4.CombatRoutine.Contracts.CombatEventKind.ActionEffect, events[0].Kind);
+        Assert.Equal(20UL, events[0].ActorObjectId);
         Assert.Equal(9002u, events[0].ActionId);
         Assert.Equal(77UL, events[0].TargetObjectId);
         Assert.Equal(AEAssist4.CombatRoutine.Contracts.CombatEventKind.ActionEffect, events[1].Kind);
-        Assert.Equal(9001u, events[1].ActionId);
-        Assert.Null(events[1].TargetObjectId);
+        Assert.Equal(1UL, events[1].ActorObjectId);
+        Assert.Equal(9002u, events[1].ActionId);
+        Assert.Equal(77UL, events[1].TargetObjectId);
+        Assert.Equal(AEAssist4.CombatRoutine.Contracts.CombatEventKind.ActionEffect, events[2].Kind);
+        Assert.Equal(9001u, events[2].ActionId);
+        Assert.Null(events[2].TargetObjectId);
     }
 
     private sealed class TestClock : AEAssist4.Framework.Services.IClock

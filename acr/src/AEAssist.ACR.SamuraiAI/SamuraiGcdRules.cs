@@ -37,7 +37,7 @@ internal static class SamuraiGcdRules
         PriorityPhase<SamuraiContext>.Rule("sam.gcd.countdown-pull", CountdownPullRule, CanEvaluateCountdownPull),
         PriorityPhase<SamuraiContext>.Table(CanEvaluateCombatGcd, IaijutsuAndKaeshiRules),
         PriorityPhase<SamuraiContext>.Table(CanEvaluateMeikyo, MeikyoRules),
-        PriorityPhase<SamuraiContext>.Table(CanEvaluateCombatGcd, SenComboAndRangedRules),
+        PriorityPhase<SamuraiContext>.Table(CanEvaluateSenCombo, SenComboAndRangedRules),
     ];
 
     /// <summary>按分层优先级阶段求值武士 GCD 决策，并输出命中的稳定规则标识。</summary>
@@ -62,14 +62,17 @@ internal static class SamuraiGcdRules
         ctx.EvalMode == GcdEvalMode.Execute && ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0;
 
     private static bool CanEvaluateCombatGcd(in SamuraiContext ctx) =>
-        ctx.HasCombatTargetOrAoe && !ctx.IsPrePullBlocked;
+        ctx.HasCombatTargetOrAoe && !ctx.IsPrePullBlocked && !ctx.IsPostCastPending;
 
     private static bool CanEvaluateMeikyo(in SamuraiContext ctx) =>
         CanEvaluateCombatGcd(in ctx) && ctx.HasMeikyo;
 
-    // 0a. 默想通道引导锁：引导期间挂起当前 lane，防止打断默想。
+    private static bool CanEvaluateSenCombo(in SamuraiContext ctx) =>
+        CanEvaluateCombatGcd(in ctx) && !ctx.IsMeikyoPending;
+
+    // 0a. 默想通道引导锁：引导中或刚起手尚未落地期间挂起当前 lane，防止打断默想。
     private static ResolverResult ChannelGuardRule(in SamuraiContext ctx) =>
-        ChannelGuard.HoldIfChanneling(ctx.Frame, ChannelGuard.SamuraiMeditateStatus) ?? ResolverResult.NoDecision;
+        ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) ?? ResolverResult.NoDecision;
 
     // 0b. 倒计时开怪燕飞（提前 500ms 且仅针对 Boss/训练假人）。
     private static ResolverResult CountdownPullRule(in SamuraiContext ctx)
@@ -178,6 +181,7 @@ internal static class SamuraiGcdRules
         if (!ctx.Moving
             && ctx.SenCount == 1
             && !ctx.HasMeikyo
+            && !ctx.IsMeikyoPending
             && ctx.HasFugetsu
             && ctx.NeedsHiganbana
             && ReadyOnTarget(ctx.Frame, Higanbana, ctx.Target, ctx.Distance is <= IaijutsuRange, ctx.Forecast))

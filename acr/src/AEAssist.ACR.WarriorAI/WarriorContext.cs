@@ -72,6 +72,31 @@ internal readonly ref struct WarriorGcdContext
         || HasStatus(Frame, WrathReadyStatus)
         || FrameQuery.RecentlyUsedAction(Frame, Burst.Key, 20_000);
 
+    public bool BurstPending => ReleaseStacks == 0
+        && !HasStatus(Frame, BerserkStatus)
+        && PendingEffectQuery.IsTransitionPending(Frame, Burst.Key, 1_500, SpenderFollowUpIds);
+
+    public bool InfuriatePending => Level >= ChaosLevel
+        ? !HasStatus(Frame, NascentChaosStatus)
+            && PendingEffectQuery.IsTransitionPending(Frame, Infuriate.Key, 1_500, ChaosFollowUpIds)
+        : (Beast ?? 0) < BeastCost
+            && PendingEffectQuery.IsTransitionPending(Frame, Infuriate.Key, 1_500, SpenderFollowUpIds);
+
+    public bool BurstTransitionPending => BurstPending || InfuriatePending;
+
+    public bool WillSpendPendingInfuriate => Level >= ChaosLevel
+        ? Overflow
+            || DumpBeforeFightEnd
+            || TempestRemainingMs > 0
+                && (Raid.RemainingMs > ProcMarginMs || !Raid.CanCarry(NascentChaosDurationMs, GcdMs + ProcMarginMs))
+        : HasStatus(Frame, BerserkStatus)
+            || Overflow
+            || RoomBeforeRelease
+            || DumpBeforeFightEnd
+            || TempestRemainingMs > 0 && (Raid.RemainingMs > ProcMarginMs || !ExpectedSoon);
+
+    public bool HoldComboForBurstTransition => BurstPending || (InfuriatePending && WillSpendPendingInfuriate);
+
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, EffectiveNowMs, InOwnBurst, GcdLeadMs);
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
     public long TempestRemainingMs => Remaining(Frame, TempestStatus);

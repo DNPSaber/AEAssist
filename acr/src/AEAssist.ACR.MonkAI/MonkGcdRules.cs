@@ -46,7 +46,7 @@ internal static class MonkGcdRules
             GcdPerfectBalance,
             guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive && ctx.PbStacks > 0),
         PriorityPhase<MonkGcdContext>.Table(
-            guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive,
+            guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive && !ctx.ProtectPerfectBalance,
             FormComboAndRangedRules),
     ];
 

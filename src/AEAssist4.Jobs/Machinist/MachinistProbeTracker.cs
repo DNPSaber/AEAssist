@@ -9,7 +9,14 @@ namespace AEAssist4.Jobs.Machinist;
 // 行格式走 `JobProbeLines`（与宿主 `WorldProbeLines` 共用实现），供分析脚本消费。
 public sealed class MachinistProbeTracker : IJobProbeTracker
 {
+    private const long PairedActionEffectDedupeWindowMs = 1_200;
+
     private readonly StringBuilder _builder = new(2048);
+    private bool _hasLastObserved;
+    private CombatEventKind _lastObservedKind;
+    private ulong _lastObservedActorId;
+    private uint _lastObservedActionId;
+    private long _lastObservedAtMs;
 
     public void Observe(in JobProbeContext context, IJobProbeSink sink)
     {
@@ -32,7 +39,25 @@ public sealed class MachinistProbeTracker : IJobProbeTracker
                         or MachinistJobFacts.AutoCrossbow or MachinistJobFacts.Bioblaster
                     && context.Frame.Player.JobId == JobId.Machinist
                     && context.Verbose)
+                {
+                    if (_hasLastObserved
+                        && combatEvent.Kind != _lastObservedKind
+                        && combatEvent.ActorObjectId == _lastObservedActorId
+                        && combatEvent.ActionId == _lastObservedActionId
+                        && Math.Abs(combatEvent.ObservedAtMs - _lastObservedAtMs) <= PairedActionEffectDedupeWindowMs)
+                    {
+                        // 同一发动作成对出现的 RequestAccepted 与 ActionEffect（含乱序/帧内时间戳差）仅记录一条 source=observed。
+                        _hasLastObserved = false;
+                        return;
+                    }
+
+                    _hasLastObserved = true;
+                    _lastObservedKind = combatEvent.Kind;
+                    _lastObservedActorId = combatEvent.ActorObjectId;
+                    _lastObservedActionId = combatEvent.ActionId;
+                    _lastObservedAtMs = combatEvent.ObservedAtMs;
                     Emit(context, sink, "observed", null, combatEvent.ActionId, combatEvent.SourceSequence);
+                }
                 return;
             default:
                 return;

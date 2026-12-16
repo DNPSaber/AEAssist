@@ -141,6 +141,7 @@ internal static class ViperOgcdRules
             && ctx.FightRemainingMs > FightEndDumpMs
             && Ready(ctx.Frame, SerpentsIre)
             && !HasStatus(ctx.Frame, ReadyToReawakenStatus)
+            && !ctx.IsSerpentsIrePending
             && ctx.CanGainCoilSafely
             && (ctx.MeleeReach || (ctx.HasTarget && CanReach(ctx.Frame, WrithingSnap, in ctx.Target, ctx.WithinRanged)) || ctx.AoeHits > 0)
             && ctx.IreWindowReady)

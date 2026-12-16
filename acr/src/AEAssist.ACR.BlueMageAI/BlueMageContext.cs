@@ -72,6 +72,8 @@ internal readonly ref struct BlueMageGcdContext
     public long TargetAvailableMs => HasTarget ? Policy.TargetAvailableRemainingMs(in Target, NowMs, NextDowntimeInMs) : 0L;
 
     public bool SwiftcastActive => HasStatus(Frame, SwiftcastStatus);
+    public bool SwiftcastPending =>
+        !SwiftcastActive && PendingEffectQuery.IsActionOnDebounce(Frame, Swiftcast.Key, 1_500);
 
     public bool CannotHardcastWithoutSwiftcast =>
         EvalMode != GcdEvalMode.ForecastUnconstrained

@@ -248,6 +248,9 @@ internal static class SummonerGcdRules
         if (!Ready(ctx.Frame, RuinIV, ctx.NativeTarget, ctx.Forecast))
             return ResolverResult.NoDecision;
 
+        if (ctx.SearingPending)
+            return ResolverResult.NoDecision;
+
         var searingLeft = Remaining(ctx.Frame, SearingLightStatus);
         var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
         var inBuff = searingLeft > 0 || raidBuffLeft > 0;

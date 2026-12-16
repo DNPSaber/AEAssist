@@ -51,6 +51,10 @@ internal static class SageDamage
             !ctx.CanUseAoeDot
                 ? CastEukrasianDosis(ctx.Frame, ctx.EukrasianDosisTarget(), ctx.NativeTarget) ?? ResolverResult.NoDecision
                 : ResolverResult.NoDecision),
+        new("sge.gcd.toxikon-eukrasia-fallback", static (in ctx) =>
+            ctx.CanCastToxikonIgnoreEukrasia
+                ? IntentBuild.Gcd(Toxikon.Key, ctx.PrimaryTarget)
+                : ResolverResult.NoDecision),
     ];
 
     private static readonly PriorityRule<DamageContext>[] BurstGcdRules =
@@ -657,9 +661,12 @@ internal static class SageDamage
         public bool ShouldCastPneumaAny =>
             PneumaHits >= 2 && !ShouldCastPneumaBurst && NextBurstInMs > 20_000;
 
-        // 箭毒：蛇刺充能瞬发，2+ 目标直接碾压注药与失衡，单目标作移动瞬发与溢层/终战倾泻。
+        // 箭毒：蛇刺充能瞬发，2+ 目标直接碾压注药与失衡，单目标作移动瞬发与溢层/终战倾泻；均衡激活但 MP 不足 400 时也可打出 0 蓝箭毒避免死锁。
+        public bool CanCastToxikonIgnoreEukrasia =>
+            Addersting > 0 && CanCastOnTarget(Frame, Toxikon, NativeTarget);
+
         public bool CanCastToxikon =>
-            !Eukrasia && Addersting > 0 && CanCastOnTarget(Frame, Toxikon, NativeTarget);
+            !Eukrasia && CanCastToxikonIgnoreEukrasia;
 
         public bool ShouldCastToxikonValue
         {
@@ -685,7 +692,7 @@ internal static class SageDamage
             !Eukrasia && CanCastBaseOnTarget(Frame, Dosis, NativeTarget, Eukrasia);
 
         public bool CanCastEukrasia =>
-            !Eukrasia && Level >= EukrasiaLevel && (Frame.Player.CurrentMp ?? 10_000u) >= 400u && CanCast(Frame, SageActions.Eukrasia);
+            Level >= EukrasiaLevel && (Frame.Player.CurrentMp ?? 10_000u) >= 400u && CanStartEukrasia(Frame, Eukrasia);
 
         public bool ShouldStartMovementDot =>
             CannotHardcast && CanCastEukrasia && MaintainPrimaryDot && DotRemaining <= DotMovementRefreshMs;

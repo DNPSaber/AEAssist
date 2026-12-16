@@ -50,7 +50,9 @@ internal static class AstrologianHealing
 
         var hurtCount = party.HurtNearPlayer(GroupHealRadius, GroupGcdHp);
         var hasStrongHot = HasStatus(frame, self, CelestialOppositionStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, CelestialOpposition.Key, 1_500)
             || HasStatus(frame, self, WheelOfFortuneStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, CollectiveUnconscious.Key, 1_500)
             || HasStatus(frame, self, GiantDominanceStatus);
         var heavyGroupHurt = party.HurtNearPlayer(GroupHealRadius, CriticalGroupHp) >= GroupSize || lowestHeal is { Hp: <= SingleGcdHp };
 
@@ -113,13 +115,18 @@ internal static class AstrologianHealing
         {
             if (party.WalkingDead is { } walkingDead)
             {
-                if (Ready(frame, EssentialDignity))
+                if (Ready(frame, EssentialDignity)
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, EssentialDignity.Key, 1_500, walkingDead.Id))
                     return IntentBuild.Ogcd(EssentialDignity.Key, target: walkingDead.Target(frame));
-                if (Ready(frame, CelestialIntersection) && !HasStatus(frame, walkingDead.Id, CelestialIntersectionStatus))
+                if (Ready(frame, CelestialIntersection)
+                    && !HasStatus(frame, walkingDead.Id, CelestialIntersectionStatus)
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialIntersection.Key, 1_500, walkingDead.Id))
                     return IntentBuild.Ogcd(CelestialIntersection.Key, target: walkingDead.Target(frame));
             }
 
-            if (lowestHeal is { Hp: <= CriticalHp } critical && Ready(frame, EssentialDignity))
+            if (lowestHeal is { Hp: <= CriticalHp } critical
+                && Ready(frame, EssentialDignity)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, EssentialDignity.Key, 1_500, critical.Id))
                 return IntentBuild.Ogcd(EssentialDignity.Key, target: critical.Target(frame));
 
             // 临近到期的大宇宙优先引爆，避免浪费蓄积治疗量。
@@ -135,7 +142,8 @@ internal static class AstrologianHealing
         {
             if (IsLadyOfCrownsReady(frame))
                 return IntentBuild.Ogcd(MinorArcana.Key, target: ActionTarget.Self);
-            if (Ready(frame, CelestialOpposition))
+            if (Ready(frame, CelestialOpposition)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialOpposition.Key, 1_500))
                 return IntentBuild.Ogcd(CelestialOpposition.Key, target: ActionTarget.Self);
             if (star.TryDetonate(frame) is { } detonate)
                 return detonate;
@@ -151,7 +159,9 @@ internal static class AstrologianHealing
             }
 
             var hasActiveGroupHot = HasStatus(frame, self, CelestialOppositionStatus)
+                || PendingEffectQuery.IsActionOnDebounce(frame, CelestialOpposition.Key, 1_500)
                 || HasStatus(frame, self, WheelOfFortuneStatus)
+                || PendingEffectQuery.IsActionOnDebounce(frame, CollectiveUnconscious.Key, 1_500)
                 || HasStatus(frame, self, AspectedHeliosStatus)
                 || HasStatus(frame, self, HeliosConjunctionStatus)
                 || HasStatus(frame, self, MacrocosmosStatus)
@@ -172,9 +182,12 @@ internal static class AstrologianHealing
             {
                 return IntentBuild.Ogcd(Microcosmos.Key, target: ActionTarget.Self);
             }
-            if (Ready(frame, EssentialDignity))
+            if (Ready(frame, EssentialDignity)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, EssentialDignity.Key, 1_500, injured.Id))
                 return IntentBuild.Ogcd(EssentialDignity.Key, target: injured.Target(frame));
-            if (Ready(frame, CelestialIntersection) && !HasStatus(frame, injured.Id, CelestialIntersectionStatus))
+            if (Ready(frame, CelestialIntersection)
+                && !HasStatus(frame, injured.Id, CelestialIntersectionStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialIntersection.Key, 1_500, injured.Id))
                 return IntentBuild.Ogcd(CelestialIntersection.Key, target: injured.Target(frame));
         }
 
@@ -191,17 +204,24 @@ internal static class AstrologianHealing
             var tbTarget = tbTankId == self ? ActionTarget.Self : ActionTarget.ForObjectId(tbTankId);
             if (Ready(frame, Exaltation) && !HasStatus(frame, tbTankId, ExaltationStatus))
                 return IntentBuild.Ogcd(Exaltation.Key, target: tbTarget);
-            if (Ready(frame, CelestialIntersection) && !HasStatus(frame, tbTankId, CelestialIntersectionStatus))
+            if (Ready(frame, CelestialIntersection)
+                && !HasStatus(frame, tbTankId, CelestialIntersectionStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialIntersection.Key, 1_500, tbTankId))
                 return IntentBuild.Ogcd(CelestialIntersection.Key, target: tbTarget);
         }
 
         if (mitigate && (hurt >= GroupSize || (imminentParty && partySeverity >= TimelineEventSeverity.Medium)))
         {
-            if (HasStatus(frame, self, SuntouchedStatus) && Ready(frame, SunSign) && !HasStatus(frame, self, SunSignStatus))
+            var hasSunSignOrPending = HasStatus(frame, self, SunSignStatus)
+                || PendingEffectQuery.IsActionOnDebounce(frame, SunSign.Key, 1_500);
+            var hasCuMitOrPending = HasStatus(frame, self, CollectiveUnconsciousMitStatus)
+                || PendingEffectQuery.IsActionOnDebounce(frame, CollectiveUnconscious.Key, 1_500);
+            if (HasStatus(frame, self, SuntouchedStatus) && Ready(frame, SunSign) && !hasSunSignOrPending && !hasCuMitOrPending)
                 return IntentBuild.Ogcd(SunSign.Key, target: ActionTarget.Self);
             if ((lowestHeal is { Hp: <= GroupGcdHp } || (imminentParty && partySeverity >= TimelineEventSeverity.High))
                 && Ready(frame, CollectiveUnconscious)
-                && !HasStatus(frame, self, CollectiveUnconsciousMitStatus))
+                && !hasCuMitOrPending
+                && !hasSunSignOrPending)
             {
                 return IntentBuild.Ogcd(CollectiveUnconscious.Key, target: ActionTarget.Self);
             }
@@ -212,7 +232,9 @@ internal static class AstrologianHealing
             if (tank.Hp <= SingleGcdHp && Ready(frame, Exaltation) && !HasStatus(frame, tank.Id, ExaltationStatus))
                 return IntentBuild.Ogcd(Exaltation.Key, target: tank.Target(frame));
             if (tank.Hp <= SingleGcdHp && !HealerStatusQuery.HasLivingDead(frame, tank.Id)
-                && Ready(frame, CelestialIntersection) && !HasStatus(frame, tank.Id, CelestialIntersectionStatus))
+                && Ready(frame, CelestialIntersection)
+                && !HasStatus(frame, tank.Id, CelestialIntersectionStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialIntersection.Key, 1_500, tank.Id))
                 return IntentBuild.Ogcd(CelestialIntersection.Key, target: tank.Target(frame));
             if (TryPlaySupportCard(frame, tank) is { } tankCard)
                 return tankCard;
@@ -227,7 +249,7 @@ internal static class AstrologianHealing
 
     public static MitigationAction? Mitigation(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
-        if (ChannelGuard.IsChanneling(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus)
+        if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key)
             || !TryLevel(frame, out var level))
             return null;
 
@@ -237,7 +259,9 @@ internal static class AstrologianHealing
 
         var self = frame.Player.ObjectId;
         if (HasStatus(frame, self, CollectiveUnconsciousMitStatus, impact)
-            || HasStatus(frame, self, SunSignStatus, impact))
+            || (impact < CollectiveUnconsciousMitDurationMs && PendingEffectQuery.IsActionOnDebounce(frame, CollectiveUnconscious.Key, 1_500))
+            || HasStatus(frame, self, SunSignStatus, impact)
+            || (impact < SunSignDurationMs && PendingEffectQuery.IsActionOnDebounce(frame, SunSign.Key, 1_500)))
         {
             return null;
         }
@@ -250,14 +274,20 @@ internal static class AstrologianHealing
             return new(SunSign.Key, ActionTarget.Self);
         if (impact < 10_000 && Ready(frame, CollectiveUnconscious))
             return new(CollectiveUnconscious.Key, ActionTarget.Self);
-        if (!isHeavy && impact < 10_000 && Ready(frame, CelestialOpposition))
+        if (!isHeavy && impact < 10_000 && Ready(frame, CelestialOpposition)
+            && !HasStatus(frame, self, CelestialOppositionStatus, impact)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialOpposition.Key, 1_500))
             return new(CelestialOpposition.Key, ActionTarget.Self);
-        if ((isHeavy || request.Severity != TimelineEventSeverity.Low) && impact < 20_000 && Ready(frame, NeutralSect))
+        if ((isHeavy || request.Severity != TimelineEventSeverity.Low) && impact < 20_000 && Ready(frame, NeutralSect)
+            && !HasStatus(frame, self, NeutralSectStatus, impact)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, NeutralSect.Key, 1_500))
             return new(NeutralSect.Key, ActionTarget.Self)
             {
                 IsPreparation = level >= SunSignLevel && MitigationTiming.CanFollowUp(frame.ExecutionWindow, impact)
             };
-        if (isHeavy && impact < 10_000 && Ready(frame, CelestialOpposition))
+        if (isHeavy && impact < 10_000 && Ready(frame, CelestialOpposition)
+            && !HasStatus(frame, self, CelestialOppositionStatus, impact)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialOpposition.Key, 1_500))
             return new(CelestialOpposition.Key, ActionTarget.Self);
 
         return null;
@@ -384,6 +414,8 @@ internal static class AstrologianHealing
             && !HasStatus(frame, frame.Player.ObjectId, LightspeedStatus)
             && !HasStatus(frame, frame.Player.ObjectId, SwiftcastStatus))
         {
+            if (IsLightspeedPending(frame))
+                return null;
             if (CanCast(frame, AspectedBenefic) && !HasStatus(frame, ally.Id, AspectedBeneficStatus, 2500))
                 return IntentBuild.Gcd(AspectedBenefic.Key, target);
             return null;

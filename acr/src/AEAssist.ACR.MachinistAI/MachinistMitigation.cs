@@ -9,7 +9,7 @@ internal static class MachinistMitigation
 {
     public static MitigationAction? Select(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
-        if (ChannelGuard.IsChanneling(frame, ChannelGuard.MachinistFlamethrowerStatus)
+        if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.MachinistFlamethrowerStatus, MachinistPolicy.FlamethrowerKey)
             || !MachinistPolicy.TryReadLevel(frame, out _)
             || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
             || remaining <= MeleeMitigationQuery.MitigationApplicationMs)

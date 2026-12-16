@@ -82,16 +82,24 @@ public readonly record struct RecentActionUse(
     // 最近一条 Confirmed 记录；无则为 null。
     ExecutionHistoryEntry? Confirmed)
 {
-    /// <summary>在历史中查找某动作 sinceMs 之后最新的提交/确认记录。</summary>
+    /// <summary>在历史中查找某动作 sinceMs 之后最新的提交/确认记录（已被拒绝/超时/取消的提交不视为在途）。</summary>
     public static RecentActionUse Find(ExecutionHistory history, ActionCatalogKey actionKey, long sinceMs)
     {
         ExecutionHistoryEntry? submitted = null, confirmed = null;
-        foreach (var entry in history.Entries.Span)
+        long latestFailureSequence = long.MinValue;
+        foreach (ref readonly var entry in history.Entries.Span)
         {
             if (entry.ActionKey != actionKey || entry.OccurredAtMs < sinceMs) continue;
-            if (entry.State == ExecutionHistoryState.Submitted && (submitted is null || entry.Sequence > submitted.Value.Sequence)) submitted = entry;
-            if (entry.State == ExecutionHistoryState.Confirmed && (confirmed is null || entry.Sequence > confirmed.Value.Sequence)) confirmed = entry;
+            if (entry.State == ExecutionHistoryState.Submitted && (submitted is null || entry.Sequence > submitted.Value.Sequence))
+                submitted = entry;
+            else if (entry.State == ExecutionHistoryState.Confirmed && (confirmed is null || entry.Sequence > confirmed.Value.Sequence))
+                confirmed = entry;
+            else if (entry.State is ExecutionHistoryState.Rejected or ExecutionHistoryState.TimedOut or ExecutionHistoryState.Cancelled
+                && entry.Sequence > latestFailureSequence)
+                latestFailureSequence = entry.Sequence;
         }
+        if (submitted is { } latestSubmitted && latestSubmitted.Sequence < latestFailureSequence)
+            submitted = null;
         return new(submitted, confirmed);
     }
 }

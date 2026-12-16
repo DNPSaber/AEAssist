@@ -82,7 +82,7 @@ internal static class PictomancerGcdRules
             static (in PictomancerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget && ctx.StarryLeft > 0,
             StarryRules),
         PriorityPhase<PictomancerContext>.Table(
-            static (in PictomancerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget && ctx.StarryLeft <= 0,
+            static (in PictomancerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget && ctx.StarryLeft <= 0 && !ctx.StarryPending,
             Rules),
     ];
 
@@ -200,7 +200,7 @@ internal static class PictomancerGcdRules
         ctx.IsAccelerated && ctx.IsHolyReady ? Hit(Holy) : ResolverResult.NoDecision;
 
     private static ResolverResult StarryAcceleratedFiller(in PictomancerContext ctx) =>
-        ctx.IsAccelerated && ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
+        ctx.IsAccelerated && !ctx.PalettePending && ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
 
     private static ResolverResult StarryHammer(in PictomancerContext ctx) =>
         ctx.Hammer is { } instantHammer ? Hit(instantHammer) : ResolverResult.NoDecision;
@@ -209,7 +209,7 @@ internal static class PictomancerGcdRules
         ctx.IsHolyReady ? Hit(Holy) : ResolverResult.NoDecision;
 
     private static ResolverResult StarryFiller(in PictomancerContext ctx) =>
-        ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
+        !ctx.PalettePending && ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
 
     private static ResolverResult PrismRule(in PictomancerContext ctx) =>
         ctx.IsPrismReady ? Hit(Prism) : ResolverResult.NoDecision;
@@ -291,7 +291,7 @@ internal static class PictomancerGcdRules
     }
 
     private static ResolverResult FillerRule(in PictomancerContext ctx) =>
-        ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
+        !ctx.PalettePending && ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
 
     private static ResolverResult OpeningAttack(
         ICombatFrame frame, byte level, PictomancerGauge gauge, in EntitySnapshot target, ulong? native)

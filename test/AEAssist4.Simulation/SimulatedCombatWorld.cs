@@ -71,6 +71,13 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     // 待落地状态缓冲：`WorldEvent.SourceOrdinal` 指向本数组下标且单调递增，陈旧事件通过 `Pending = false` 忽略。
     private StatusLanding[] _landings = new StatusLanding[InitialLandingCapacity];
     private int _landingCount;
+    private ActionEffectLanding[] _effectLandings = new ActionEffectLanding[InitialLandingCapacity];
+    private int _effectLandingCount;
+
+    /// <summary>
+    /// 玩家动作从结算到战果落地（MP/量谱/连击/ActionEffect 事件）的模拟延迟毫秒数；默认 0 保持即时结算。
+    /// </summary>
+    public long EffectLandDelayMs { get; set; } = 0;
 
     /// <summary>
     /// 是否记录诊断日志（<see cref="DamageLog"/>、<see cref="UseLog"/>、<see cref="QueuedFires"/>）。
@@ -150,6 +157,8 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private CombatEvent? _pendingAction;
     private CombatEvent[] _pendingFrameEvents = new CombatEvent[PendingFrameEventCapacity];
     private int _pendingFrameEventCount;
+    private bool _copiedPendingAction;
+    private int _copiedFrameEventCount;
     private ulong _worldCombatEventSequence;
     private readonly NpcCastRuntime[] _npcCasts = new NpcCastRuntime[MaxNpcCasts];
     private int _npcCastCount;

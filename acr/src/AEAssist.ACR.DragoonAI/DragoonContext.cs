@@ -136,11 +136,17 @@ internal readonly ref struct DragoonOgcdContext(
     {
         get
         {
+            if (Frame.ExecutionWindow.ConfirmedWeaveCount <= 0
+                && Frame.ExecutionWindow.SubmittedWeaveReservations <= 0)
+            {
+                return false;
+            }
+
             var stardiverCd = DragoonPolicy.Cooldown(Frame, Stardiver);
             var elapsedInCurrentGcdMs = Math.Max(0, DragoonPolicy.GcdDuration(Frame) - (Frame.ExecutionWindow.GcdRemainingMs ?? 0));
-            return Frame.ExecutionWindow.ConfirmedWeaveCount > 0
-                && stardiverCd < long.MaxValue
-                && (StardiverRecastMs - stardiverCd) <= elapsedInCurrentGcdMs;
+            return (stardiverCd < long.MaxValue && (StardiverRecastMs - stardiverCd) <= elapsedInCurrentGcdMs)
+                || (Frame.ExecutionWindow.SubmittedWeaveReservations > 0
+                    && PendingEffectQuery.IsActionOnDebounce(Frame, Stardiver.Key, Math.Max(1_500, elapsedInCurrentGcdMs)));
         }
     }
 

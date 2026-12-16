@@ -490,15 +490,27 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { SourceObjectId: var src }
         && (src is null or 0xE0000000UL || src == frame.Player.ObjectId);
 
+    private static readonly ActionCatalogKey[] AvatarTriggerKeys =
+    [
+        BloodStalk.Key, UnveiledGibbet.Key, UnveiledGallows.Key, GrimSwathe.Key
+    ];
+
+    private static ReadOnlySpan<uint> EnshroudSpenderIds =>
+        [VoidReapingId, CrossReapingId, GrimReapingId, CommunioId];
+
+    private static ReadOnlySpan<uint> ReaverSpenderIds =>
+        [GibbetId, GallowsId, GuillotineId, ExecutionersGibbetId, ExecutionersGallowsId, ExecutionersGuillotineId];
+
     internal static bool IsEnshroudPending(ICombatFrame frame)
     {
         if (HasStatus(frame, EnshroudedStatus))
             return false;
 
-        if (TryFindLatestSubmission(frame, Enshroud.Key, TransitionEffectGraceMs, out var seq))
-            return !HasFollowUpSince(frame, seq, isEnshroudSpender: true);
+        if (PendingEffectQuery.IsTransitionPending(frame, Enshroud.Key, TransitionEffectGraceMs, EnshroudSpenderIds))
+            return true;
 
-        return IsCooldownRecentlyStarted(frame, Enshroud.Key, TransitionEffectGraceMs, EnshroudId);
+        return !PendingEffectQuery.IsActionOnDebounce(frame, Enshroud.Key, TransitionEffectGraceMs)
+            && PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(frame, Enshroud.Key, TransitionEffectGraceMs, [EnshroudId]);
     }
 
     internal static bool IsReaverOrExecutionerPending(ICombatFrame frame)
@@ -510,132 +522,30 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return false;
         }
 
-        var gluttonyPending = TryFindLatestSubmission(frame, Gluttony.Key, TransitionEffectGraceMs, out var gluttonySeq)
-            ? !HasFollowUpSince(frame, gluttonySeq, isEnshroudSpender: false)
-            : IsCooldownRecentlyStarted(frame, Gluttony.Key, TransitionEffectGraceMs, GluttonyId);
+        var gluttonyPending = PendingEffectQuery.IsTransitionPending(frame, Gluttony.Key, TransitionEffectGraceMs, ReaverSpenderIds)
+            || (!PendingEffectQuery.IsActionOnDebounce(frame, Gluttony.Key, TransitionEffectGraceMs)
+                && PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(frame, Gluttony.Key, TransitionEffectGraceMs, [GluttonyId]));
         if (gluttonyPending)
             return true;
 
-        if (TryFindLatestAvatarSubmission(frame, TransitionEffectGraceMs, out var avatarSeq))
-            return !HasFollowUpSince(frame, avatarSeq, isEnshroudSpender: false);
+        if (PendingEffectQuery.IsTransitionPending(frame, AvatarTriggerKeys, TransitionEffectGraceMs, ReaverSpenderIds))
+            return true;
+
+        if (FrameQuery.TryFindLatestActiveAction(frame, AvatarTriggerKeys, TransitionEffectGraceMs, out _))
+            return false;
 
         // 仅在未紧邻夜游魂切割/钐割时检查化身系冷却起转，避免刚退出夜游魂附体时误判共组冷却。
-        return !HasRecentLemureSubmission(frame, AvatarRecastMs)
-            && (IsCooldownRecentlyStarted(frame, BloodStalk.Key, TransitionEffectGraceMs,
-                    BloodStalkId, UnveiledGibbetId, UnveiledGallowsId, GrimSwatheId)
-                || IsCooldownRecentlyStarted(frame, UnveiledGibbet.Key, TransitionEffectGraceMs, UnveiledGibbetId)
-                || IsCooldownRecentlyStarted(frame, UnveiledGallows.Key, TransitionEffectGraceMs, UnveiledGallowsId)
-                || IsCooldownRecentlyStarted(frame, GrimSwathe.Key, TransitionEffectGraceMs, GrimSwatheId));
-    }
-
-    private static bool IsCooldownRecentlyStarted(
-        ICombatFrame frame,
-        ActionCatalogKey key,
-        long graceMs,
-        uint expectedResolvedId1,
-        uint expectedResolvedId2 = 0,
-        uint expectedResolvedId3 = 0,
-        uint expectedResolvedId4 = 0)
-    {
-        if (FrameQuery.Action(frame, key) is not { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } state
-            || state.ResolvedId is not { } resolved)
-        {
-            return false;
-        }
-
-        if (resolved != expectedResolvedId1
-            && resolved != expectedResolvedId2
-            && resolved != expectedResolvedId3
-            && resolved != expectedResolvedId4)
-        {
-            return false;
-        }
-
-        return state.CooldownDurationMs - state.CooldownRemainingMs <= graceMs;
-    }
-
-    private static bool TryFindLatestSubmission(
-        ICombatFrame frame,
-        ActionCatalogKey key,
-        long windowMs,
-        out long sequence)
-    {
-        var sinceMs = frame.Header.SampledAtMs - windowMs;
-        ExecutionHistoryEntry? latest = null;
-        foreach (ref readonly var entry in frame.ExecutionHistory.Entries.Span)
-        {
-            if (entry.ActionKey != key)
-                continue;
-            if (latest is null || entry.Sequence > latest.Value.Sequence)
-                latest = entry;
-        }
-
-        if (latest is { } recent
-            && recent.OccurredAtMs >= sinceMs
-            && recent.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed)
-        {
-            sequence = recent.Sequence;
-            return true;
-        }
-
-        sequence = 0;
-        return false;
-    }
-
-    private static bool TryFindLatestAvatarSubmission(ICombatFrame frame, long windowMs, out long sequence)
-    {
-        var sinceMs = frame.Header.SampledAtMs - windowMs;
-        ExecutionHistoryEntry? latest = null;
-        foreach (ref readonly var entry in frame.ExecutionHistory.Entries.Span)
-        {
-            var key = entry.ActionKey;
-            if (key != BloodStalk.Key
-                && key != UnveiledGibbet.Key
-                && key != UnveiledGallows.Key
-                && key != GrimSwathe.Key)
-            {
-                continue;
-            }
-
-            if (latest is null || entry.Sequence > latest.Value.Sequence)
-                latest = entry;
-        }
-
-        if (latest is { } recent
-            && recent.OccurredAtMs >= sinceMs
-            && recent.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed)
-        {
-            sequence = recent.Sequence;
-            return true;
-        }
-
-        sequence = 0;
-        return false;
-    }
-
-    private static bool HasRecentLemureSubmission(ICombatFrame frame, long windowMs) =>
-        TryFindLatestSubmission(frame, LemuresSlice.Key, windowMs, out _)
-        || TryFindLatestSubmission(frame, LemuresScythe.Key, windowMs, out _);
-
-    private static bool HasFollowUpSince(ICombatFrame frame, long afterSequence, bool isEnshroudSpender)
-    {
-        foreach (ref readonly var entry in frame.ExecutionHistory.Entries.Span)
-        {
-            if (entry.Sequence <= afterSequence
-                || entry.State is not (ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed))
-            {
-                continue;
-            }
-
-            var matched = isEnshroudSpender
-                ? entry.ActualId is VoidReapingId or CrossReapingId or GrimReapingId or CommunioId
-                : entry.ActualId is GibbetId or GallowsId or GuillotineId
-                    or ExecutionersGibbetId or ExecutionersGallowsId or ExecutionersGuillotineId;
-            if (matched)
-                return true;
-        }
-
-        return false;
+        return !PendingEffectQuery.IsActionOnDebounce(frame, LemuresSlice.Key, AvatarRecastMs)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, LemuresScythe.Key, AvatarRecastMs)
+            && (PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(
+                    frame, BloodStalk.Key, TransitionEffectGraceMs,
+                    [BloodStalkId, UnveiledGibbetId, UnveiledGallowsId, GrimSwatheId])
+                || PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(
+                    frame, UnveiledGibbet.Key, TransitionEffectGraceMs, [UnveiledGibbetId])
+                || PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(
+                    frame, UnveiledGallows.Key, TransitionEffectGraceMs, [UnveiledGallowsId])
+                || PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(
+                    frame, GrimSwathe.Key, TransitionEffectGraceMs, [GrimSwatheId]));
     }
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>

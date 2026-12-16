@@ -213,9 +213,11 @@ public enum WeaveTiming : byte
 public enum ConfirmPolicy : byte
 {
     /// <summary>等待服务器回包确认（默认；缺少证据按超时/拒绝处理）。</summary>
-    AwaitServer,
+    AwaitServer = 0,
     /// <summary>不等服务器：提交成功当帧即算确认（极特殊 oGCD；由作者显式声明）。</summary>
-    FireAndForget
+    FireAndForget = 1,
+    /// <summary>客户端接受请求即确认（无需等待服务器 ActionEffect；如宠物指令等）。</summary>
+    LocalDispatch = 2
 }
 
 /// <summary>提交动作的意图值。</summary>
@@ -381,6 +383,18 @@ public readonly record struct ActionAttempt(
 
     /// <summary>提交时刻毫秒（帧时间轴），用于判定 GCD 预留在途时长。</summary>
     public long SubmittedAtMs { get; init; }
+
+    /// <summary>该次尝试的确认策略。</summary>
+    public ConfirmPolicy ConfirmPolicy { get; init; } = ConfirmPolicy.AwaitServer;
+
+    /// <summary>是否已收到客户端分发确认（RequestAccepted）。</summary>
+    public bool IsLocallyDispatched { get; init; }
+
+    /// <summary>收到客户端分发确认的战斗毫秒时刻。</summary>
+    public long LocallyDispatchedAtMs { get; init; }
+
+    /// <summary>提交时冻结的预计咏唱时长（毫秒；0 表示瞬发动作）。</summary>
+    public long ExpectedCastTimeMs { get; init; }
 }
 
 /// <summary>动作执行错误码。</summary>

@@ -75,6 +75,7 @@ internal static class MonkOgcdRules
         if (!ctx.Frame.AoeDisabled
             && ctx.Level >= HowlingFistLevel
             && ctx.Gauge.Chakra >= ChakraCost
+            && !MonkPolicy.IsChakraSpenderOnDebounce(ctx.Frame)
             && ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency
             && MonkPolicy.ReadyOnTarget(ctx.Frame, HowlingFist, ctx.Target, ctx.Distance is <= EnlightenmentLineLength))
         {
@@ -141,7 +142,9 @@ internal static class MonkOgcdRules
     // 4. 满 5 斗气倾泻；若红莲极意/义结金兰/预期团辅极临近（<= 1s）且未临近 10 档溢出，让路高优爆发
     private static ResolverResult OgcdChakraSpender(in MonkOgcdContext ctx)
     {
-        if (ctx.Gauge.Chakra < ChakraCost || ctx.YieldChakraForBurst)
+        if (ctx.Gauge.Chakra < ChakraCost
+            || ctx.YieldChakraForBurst
+            || MonkPolicy.IsChakraSpenderOnDebounce(ctx.Frame))
             return ResolverResult.NoDecision;
 
         if (ctx.Level >= HowlingFistLevel
@@ -217,6 +220,7 @@ internal static class MonkOgcdRules
             && ctx.Target is not { IsOmnidirectional: true }
             && ctx.Level >= TrueNorthLevel
             && !MonkPolicy.HasStatus(ctx.Frame, TrueNorthStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TrueNorth.Key, MonkPolicy.TrueNorthDebounceMs)
             && ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 1
             && MonkPolicy.Ready(ctx.Frame, TrueNorth)
             && ctx.Policy.ForecastGcd(ctx.Frame, ctx.Context, GcdEvalMode.ForecastConstrained, out _) is { Outcome: ResolverOutcome.Execute, Intent.Kind: ActionKind.Gcd } nextGcd

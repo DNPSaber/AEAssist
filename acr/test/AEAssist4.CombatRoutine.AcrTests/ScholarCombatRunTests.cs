@@ -4,6 +4,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.Scholar;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Microsoft.Extensions.DependencyInjection;
@@ -956,6 +957,268 @@ public sealed class ScholarCombatRunTests
             Assert.Equal("potion", openResult.Intent.ActionKey.Value);
             return true;
         });
+    }
+
+    [Fact]
+    public void AetherflowPendingGuardsDissipationAndInFlightSpenderPreventsDoubleSpend()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        InRotation(World(100, healthyTank), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 以太超流刚提交且进入 60s CD，量谱尚未回填 3 豆：禁止转化直接吃掉小仙女。
+            var pendingAetherflow = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.Aetherflow.Key, ScholarActions.Aetherflow.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var dissipationBlockedFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: new ScholarGauge(0, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["aetherflow"] = 60_000, ["chain-stratagem"] = 110_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingAetherflow })
+            };
+            var blockedDissipation = rotation.Resolve(dissipationBlockedFrame, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Dissipation.Key, blockedDissipation.Intent.ActionKey);
+
+            // 超过 1500ms 宽限期后，转化可正常释放。
+            var afterGrace = dissipationBlockedFrame with { Header = new(2_500, 1, 1) };
+            var allowedDissipation = rotation.Resolve(afterGrace, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, allowedDissipation.Outcome);
+            Assert.Equal(ScholarActions.Dissipation.Key, allowedDissipation.Intent.ActionKey);
+
+            // 2. 1 豆在途（深谋远虑已提交未确认）：不再双花能量吸收或生命活性法。
+            var hurtTank = Ally(FirstAlly, 2, 40, 5);
+            var pendingExcog = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.Excogitation.Key, ScholarActions.Excogitation.CanonicalId,
+                1, hurtTank.ObjectId, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var oneFlowInFlight = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [hurtTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: new ScholarGauge(1, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["aetherflow"] = 15_000, ["recitation"] = 60_000, ["protraction"] = 60_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingExcog })
+            };
+            var noDoubleSpend = rotation.Resolve(oneFlowInFlight, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Lustrate.Key, noDoubleSpend.Intent.ActionKey);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, noDoubleSpend.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void RecitationPendingPetDebounceAndSoilSeraphGuardsWork()
+    {
+        var ally1 = Ally(FirstAlly, 2, 60, 4);
+        var ally2 = Ally(FirstAlly + 1, 3, 60, 5);
+        var ally3 = Ally(FirstAlly + 2, 4, 60, 6);
+        InRotation(World(100, ally1, ally2, ally3), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 秘策刚提交（RecitationStatus 尚未落地）：暂缓不屈不挠之策，且不重复入队秘策。
+            var pendingRecitation = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.Recitation.Key, ScholarActions.Recitation.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var recitationPendingFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [ally1, ally2, ally3],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new ScholarGauge(1, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["whispering-dawn"] = 45_000, ["fey-blessing"] = 45_000, ["sacred-soil"] = 25_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingRecitation })
+            };
+            var holdIndom = rotation.Resolve(recitationPendingFrame, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Indomitability.Key, holdIndom.Intent.ActionKey);
+            Assert.NotEqual(ScholarActions.Recitation.Key, holdIndom.Intent.ActionKey);
+
+            var recitationLandedFrame = recitationPendingFrame with
+            {
+                Statuses = new[] { new StatusSnapshot(1, ScholarJobFacts.RecitationStatus, 1, 14_500, 1) }
+            };
+            var releaseIndom = rotation.Resolve(recitationLandedFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, releaseIndom.Outcome);
+            Assert.Equal(ScholarActions.Indomitability.Key, releaseIndom.Intent.ActionKey);
+
+            // 2. 仙光的低语与慰藉 2500ms 宠物延迟防抖。
+            var healthyGroup1 = Ally(FirstAlly, 2, 62, 4);
+            var healthyGroup2 = Ally(FirstAlly + 1, 3, 62, 5);
+            var healthyGroup3 = Ally(FirstAlly + 2, 4, 62, 6);
+            var pendingDawn = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.WhisperingDawn.Key, ScholarActions.WhisperingDawn.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var pendingConsolation = new ExecutionHistoryEntry(
+                2, new AttemptId(1, 2), null, ScholarActions.Consolation.Key, ScholarActions.Consolation.CanonicalId,
+                1, 1, null, 400, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var petDelayFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyGroup1, healthyGroup2, healthyGroup3],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new ScholarGauge(0, 0, 15_000, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: true,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["fey-blessing"] = 45_000, ["sacred-soil"] = 25_000, ["indomitability"] = 25_000, ["recitation"] = 60_000 }) with
+            {
+                Header = new(2_000, 1, 1),
+                ExecutionHistory = new(new[] { pendingDawn, pendingConsolation })
+            };
+            var ogcdPetGuard = rotation.Resolve(petDelayFrame, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.WhisperingDawn.Key, ogcdPetGuard.Intent.ActionKey);
+            Assert.NotEqual(ScholarActions.Consolation.Key, ogcdPetGuard.Intent.ActionKey);
+            // hasActiveHot 因仙光的低语在 2500ms 防抖窗内为真，Gcd 不应抢打士气高扬。
+            var gcdPetDelayFrame = petDelayFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, true, false, false, false, false)
+            };
+            var gcdHotGuard = rotation.Resolve(gcdPetDelayFrame, gcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Succor.Key, gcdHotGuard.Intent.ActionKey);
+
+            // 3. 野战治疗阵在途不叠交减伤；炽天召唤在途阻止转化与以太契约。
+            var pendingSoil = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.SacredSoil.Key, ScholarActions.SacredSoil.CanonicalId,
+                1, 1, Vector3.Zero, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var mitFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyGroup1],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingSoil })
+            };
+            var mitResult = rotation.ResolveMitigation(mitFrame, new MitigationRequest(0, 0, 3_500), epoch);
+            Assert.Null(mitResult);
+
+            var pendingSeraph = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.SummonSeraph.Key, ScholarActions.SummonSeraph.CanonicalId,
+                1, 1, null, 300, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var seraphTank = Ally(FirstAlly, 2, 60, 5);
+            var seraphPendingFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [seraphTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: new ScholarGauge(0, 60, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["aetherflow"] = 30_000, ["excogitation"] = 30_000, ["recitation"] = 60_000, ["protraction"] = 60_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingSeraph })
+            };
+            var afterSeraph = rotation.Resolve(seraphPendingFrame, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Dissipation.Key, afterSeraph.Intent.ActionKey);
+            Assert.NotEqual(ScholarActions.Aetherpact.Key, afterSeraph.Intent.ActionKey);
+
+            var healthySeraphPending = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [Ally(FirstAlly, 2, 100, 5)],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: new ScholarGauge(0, 60, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["aetherflow"] = 30_000 }) with
+            {
+                Header = new(500, 1, 1),
+                ExecutionHistory = new(new[] { pendingSeraph })
+            };
+            var holdDissipationAfterSeraph = rotation.Resolve(healthySeraphPending, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Dissipation.Key, holdDissipationAfterSeraph.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    private static CombatFrame BuildScholarResolveFrame(
+        ActionCatalog catalog,
+        PartyMemberSnapshot[] allies,
+        EntitySnapshot[] enemies,
+        StatusSnapshot[] statuses,
+        ScholarGauge gauge,
+        bool canSubmitGcd,
+        bool canSubmitOgcd,
+        Dictionary<string, long>? cooldownsMs = null)
+    {
+        var states = new ActionStateSnapshot[catalog.Entries.Count];
+        for (var i = 0; i < catalog.Entries.Count; i++)
+        {
+            var entry = catalog.Entries[i];
+            var cdMs = cooldownsMs is not null && cooldownsMs.TryGetValue(entry.Key.Value, out var value) ? value : 0L;
+            var spec = ScholarActionTable.Resolve(entry, 100);
+            states[i] = default(ActionStateSnapshot) with
+            {
+                ActionKey = entry.Key,
+                Availability = Availability.Available,
+                CanonicalId = entry.CanonicalId,
+                ResolvedId = spec?.ActionId ?? entry.CanonicalId,
+                CastTimeMs = spec?.CastMs ?? 0,
+                IsUnlocked = true,
+                IsUsable = cdMs == 0,
+                IsOffCooldown = cdMs == 0,
+                CooldownRemainingMs = cdMs,
+                IsResourceSufficient = true,
+                CurrentCharges = entry.Key.Value == "consolation" ? (byte)2 : (byte)1,
+                MaximumCharges = entry.Key.Value == "consolation" ? (byte)2 : (byte)1,
+                NativeAcceptedTargetObjectId = entry.TargetCompatibility == ActionTargetCompatibility.Hostile ? Enemy : null
+            };
+        }
+
+        var entities = new EntitySnapshot[1 + enemies.Length + allies.Length];
+        entities[0] = Self().Snapshot;
+        for (var i = 0; i < enemies.Length; i++)
+            entities[1 + i] = enemies[i];
+        for (var i = 0; i < allies.Length; i++)
+            entities[1 + enemies.Length + i] = PartyEntity(allies[i]).Snapshot;
+
+        return default(CombatFrame) with
+        {
+            Header = new(500, 1, 1),
+            Player = new PlayerSnapshot(1, JobId.Scholar, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                false, false, null, null, false, true, Enemy)
+            {
+                Role = JobRole.Healer,
+                HitboxRadiusYalms = 0.5f
+            },
+            CurrentTarget = new(Enemy),
+            Party = allies,
+            Entities = entities,
+            Statuses = statuses,
+            JobGauge = new(JobGaugeKind.Scholar, 1, null) { Scholar = gauge },
+            ActionStates = states,
+            Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+            ExecutionWindow = new ExecutionWindow(0, 2_500, canSubmitGcd ? 0 : 500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, canSubmitGcd, canSubmitOgcd, canSubmitOgcd, false, false),
+            AutoMitigationEnabled = true
+        };
     }
 
     private static SimulatedCombatWorld World(byte level = 100, params PartyMemberSnapshot[] allies)
