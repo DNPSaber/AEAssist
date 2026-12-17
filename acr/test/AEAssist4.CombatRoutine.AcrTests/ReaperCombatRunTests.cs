@@ -1487,6 +1487,186 @@ public sealed class ReaperCombatRunTests
         Assert.Equal("slice", result.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void PullWindowOpenWithoutPrePullCountdownEngagesDummyEvenWhenCountdownPullDisabled()
+    {
+        var frozen = FreezeReaperRotation();
+        var pull = frozen.ResolverHandlers["Pull:reaper-pull"];
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var disabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["countdown-pull"] = SettingValue.FromBool(false)
+        });
+
+        // 1. 倒计时 > 100ms（PrePullOpenMs > 0）且关闭 countdown-pull 时，不提前进入常规战斗 GCD。
+        var stillCountdownFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            inCombat: false,
+            isDummy: true,
+            prePullOpenMs: 200,
+            pullWindowOpen: true,
+            statuses: [new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1)]);
+        Assert.Equal(ResolverOutcome.NoDecision, pull(stillCountdownFrame, disabledCtx).Outcome);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(stillCountdownFrame, disabledCtx).Outcome);
+
+        // 2. 倒计时进最后 100ms 开窗（PullWindowOpen == true 且 PrePullOpenMs is not > 0）：退出 Pull 并立即打常规起手 GCD。
+        var pullWindowFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            inCombat: false,
+            isDummy: true,
+            prePullOpenMs: null,
+            pullWindowOpen: true,
+            statuses: [new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1)]);
+        Assert.Equal(ResolverOutcome.NoDecision, pull(pullWindowFrame, disabledCtx).Outcome);
+        var gcdDecision = gcd(pullWindowFrame, disabledCtx);
+        Assert.Equal(ResolverOutcome.Execute, gcdDecision.Outcome);
+        Assert.Equal("shadow-of-death", gcdDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void GluttonyDefersDuringPlentifulBurstReadyAndIdealHostWhileRunningInOpenerBloodsownLock()
+    {
+        var frozen = FreezeReaperRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 2m 爆发期死亡祭祀已结束（无 BloodsownCircle）、持有死亡祭品预备大丰收时，暴食让位。
+        var immortalReadyFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(80, 0, 0, 0, 0),
+            statuses:
+            [
+                new StatusSnapshot(1, ArcaneCircleStatus, 1, 14_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.ImmortalSacrificeStatus, 1, 20_000, 8),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is ArcaneCircleId or EnshroudId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 105_000 }
+                : s);
+        Assert.NotEqual("gluttony", ogcd(immortalReadyFrame, ctx).Intent.ActionKey.Value);
+
+        // 2. 持有夜游魂衣预备（IdealHost）时，暴食同样让位给第二次夜游魂衣 + 团契 + 完人。
+        var idealHostFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(80, 0, 0, 0, 0),
+            statuses:
+            [
+                new StatusSnapshot(1, ArcaneCircleStatus, 1, 12_000, 1),
+                new StatusSnapshot(1, IdealHostStatus, 1, 20_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is ArcaneCircleId or EnshroudId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 105_000 }
+                : s);
+        Assert.NotEqual("gluttony", ogcd(idealHostFrame, ctx).Intent.ActionKey.Value);
+
+        // 3. 0m 起手死亡祭祀（BloodsownCircle）尚余 > 2.5s 时，大丰收尚被锁定，暴食正常填充空窗。
+        var openerBloodsownFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(50, 0, 0, 0, 0),
+            statuses:
+            [
+                new StatusSnapshot(1, ArcaneCircleStatus, 1, 17_500, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.BloodsownCircleStatus, 1, 3_500, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.ImmortalSacrificeStatus, 1, 27_500, 8),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 25_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId == ArcaneCircleId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 117_500 }
+                : s);
+        var openerDecision = ogcd(openerBloodsownFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, openerDecision.Outcome);
+        Assert.Equal("gluttony", openerDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void SacrificiumWaitsBrieflyForImminentArcaneCircleUnlessEnshroudExpiringOrInBurst()
+    {
+        var frozen = FreezeReaperRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 神秘环冷却剩余 1.5s、未在爆发中且夜游魂剩余 20s (> 4s)：暂缓祭牲等神秘环落位。
+        var waitFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 5, 20_000),
+            combatElapsedMs: 118_500,
+            statuses:
+            [
+                new StatusSnapshot(1, EnshroudedStatus, 1, 20_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.OblatioStatus, 1, 20_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId switch
+            {
+                ArcaneCircleId => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 1_500 },
+                GluttonyId => s with { ResolvedId = SacrificiumId, IsUsable = true, IsOffCooldown = true },
+                SacrificiumId => s with { IsUsable = true, IsOffCooldown = true },
+                _ => s
+            });
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(waitFrame, ctx).Outcome);
+
+        // 2. 夜游魂剩余 <= 4s（或神秘环已开启）：立即打出祭牲不浪费。
+        var expiringFrame = waitFrame with
+        {
+            JobGauge = new JobGaugePayload(JobGaugeKind.Reaper, 1, null) { Reaper = new ReaperGauge(0, 0, 0, 5, 3_500) }
+        };
+        var expiringDecision = ogcd(expiringFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, expiringDecision.Outcome);
+        Assert.Equal("sacrificium", expiringDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OpeningOutOfMeleeHoldsUnbuffedHarvestMoonBeforeDeathsDesign()
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 开怪 0..3s 跑向近战位（distance=8y，目标无死亡烙印且移动中）：扣住无增伤收获月，等走近挂死亡之影。
+        var openingWalkFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 8f,
+            moving: true,
+            combatElapsedMs: 1_000,
+            statuses: [new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1)],
+            actionOverride: s => s.CanonicalId is PerfectioId or PlentifulHarvestId or CommunioId
+                ? s with { IsUsable = false }
+                : s);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(openingWalkFrame, ctx).Outcome);
+
+        // 2. 一旦死亡烙印落地（或战斗已过 3s 仍无法进近战）：正常放出收获月。
+        var withDdFrame = openingWalkFrame with
+        {
+            Statuses = new[]
+            {
+                new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 28_000, 1)
+            },
+            StatusIndex = default
+        };
+        var withDdDecision = gcd(withDdFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, withDdDecision.Outcome);
+        Assert.Equal("harvest-moon", withDdDecision.Intent.ActionKey.Value);
+
+        var afterThreeSecondsFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 8f,
+            moving: true,
+            combatElapsedMs: 3_500,
+            statuses: [new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1)],
+            actionOverride: s => s.CanonicalId is PerfectioId or PlentifulHarvestId or CommunioId
+                ? s with { IsUsable = false }
+                : s);
+        var delayedDecision = gcd(afterThreeSecondsFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, delayedDecision.Outcome);
+        Assert.Equal("harvest-moon", delayedDecision.Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation FreezeReaperRotation()
     {
         var packageDir = PackageDirectory();
@@ -1515,6 +1695,9 @@ public sealed class ReaperCombatRunTests
         bool isDummy = false,
         uint targetHp = 100_000,
         uint targetMaxHp = 100_000,
+        long? prePullOpenMs = null,
+        bool pullWindowOpen = false,
+        long? combatElapsedMs = null,
         StatusSnapshot[]? statuses = null,
         Func<ActionStateSnapshot, ActionStateSnapshot>? actionOverride = null)
     {
@@ -1526,7 +1709,7 @@ public sealed class ReaperCombatRunTests
         harness.Party.Clear();
         harness.Party.Add(new PartyMemberSnapshot(1, 1, JobId.Reaper, 100, 100_000, 100_000, 10_000, 10_000, false));
         harness.Gauge = new JobGaugePayload(JobGaugeKind.Reaper, 1, null) { Reaper = gauge };
-        harness.Encounter = new EncounterSnapshot(inCombat, inCombat ? 5_000 : null, null, 1, 1,
+        harness.Encounter = new EncounterSnapshot(inCombat, inCombat ? (combatElapsedMs ?? 5_000) : null, prePullOpenMs, 1, 1,
             dutyState, 1, false, !isDungeon, false, 100)
         {
             IsDungeon = isDungeon,
@@ -1586,7 +1769,11 @@ public sealed class ReaperCombatRunTests
                 OgcdQueueOpen: true,
                 CanSubmitOgcd: true,
                 SecondHalfOpen: false,
-                ClosedForCycle: false)
+                ClosedForCycle: false,
+                PrePullOpenMs: prePullOpenMs)
+            {
+                PullWindowOpen = pullWindowOpen
+            }
         };
     }
 

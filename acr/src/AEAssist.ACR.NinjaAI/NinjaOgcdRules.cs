@@ -29,6 +29,7 @@ internal static class NinjaOgcdRules
         new("nin.ogcd.trick-attack", OgcdTrickAttack),
         new("nin.ogcd.kassatsu", OgcdKassatsu),
         new("nin.ogcd.ten-chi-jin", OgcdTenChiJin),
+        new("nin.ogcd.burst-ninki", OgcdBurstPriorityNinki),
         new("nin.ogcd.bunshin", OgcdBunshin),
         new("nin.ogcd.assassinate", OgcdAssassinate),
     ];
@@ -224,6 +225,25 @@ internal static class NinjaOgcdRules
         return ResolverResult.NoDecision;
     }
 
+    // 7b. 爆发期内优先打出秘技（是生灭法 / 虾蟆仙）与命水，防止分身之术抢占忍气或将秘技/命水挤出百雷铳窗口。
+    private static ResolverResult OgcdBurstPriorityNinki(in NinjaOgcdContext ctx)
+    {
+        if (!ctx.InBurst)
+            return ResolverResult.NoDecision;
+
+        if (ctx.HasHigi
+            && ctx.EffectiveNinki >= NinkiCost
+            && TryPickNinkiSpender(in ctx, out var higiSpender))
+        {
+            return higiSpender;
+        }
+
+        if (CanUseMeisui(in ctx))
+            return NinjaPolicy.SelfOgcd(Meisui);
+
+        return ResolverResult.NoDecision;
+    }
+
     // 8. 分身之术（90s 冷却，消耗 50 忍气）。
     private static ResolverResult OgcdBunshin(in NinjaOgcdContext ctx)
     {
@@ -256,22 +276,18 @@ internal static class NinjaOgcdRules
     }
 
     // 10. 命水（120s 冷却）：将富余忍隐转化为 +50 忍气与命水增益（不抢百雷铳所需的忍隐，且防忍气溢出）。
-    private static ResolverResult OgcdMeisui(in NinjaOgcdContext ctx)
-    {
-        if (ctx.Level >= MeisuiLevel
-            && !ctx.HoldLongTrashBurst
-            && !ctx.IsTrickAttackPending
-            && !ctx.IsMeisuiPending
-            && ctx.ShadowWalker > 0
-            && ctx.EffectiveNinki <= NinkiCap - 50
-            && (ctx.KunaiCd > 14_000 || ctx.DumpBeforeFightEnd)
-            && NinjaPolicy.Ready(ctx.Frame, Meisui))
-        {
-            return NinjaPolicy.SelfOgcd(Meisui);
-        }
+    private static ResolverResult OgcdMeisui(in NinjaOgcdContext ctx) =>
+        CanUseMeisui(in ctx) ? NinjaPolicy.SelfOgcd(Meisui) : ResolverResult.NoDecision;
 
-        return ResolverResult.NoDecision;
-    }
+    private static bool CanUseMeisui(in NinjaOgcdContext ctx) =>
+        ctx.Level >= MeisuiLevel
+        && !ctx.HoldLongTrashBurst
+        && !ctx.IsTrickAttackPending
+        && !ctx.IsMeisuiPending
+        && ctx.ShadowWalker > 0
+        && ctx.EffectiveNinki <= NinkiCap - 50
+        && (ctx.KunaiCd > 14_000 || ctx.DumpBeforeFightEnd)
+        && NinjaPolicy.Ready(ctx.Frame, Meisui);
 
     // 11. 忍气消费（是生灭法 / 通灵之术·虾蟆仙 / 六道轮回 / 通灵之术·大虾蟆）。
     private static ResolverResult OgcdNinkiSpender(in NinjaOgcdContext ctx)

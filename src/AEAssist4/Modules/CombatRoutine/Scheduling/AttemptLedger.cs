@@ -153,6 +153,9 @@ internal sealed class AttemptLedger
             var index = FindMatchingAttempt(item, batch.Events.Span, epoch);
             if (index < 0)
             {
+                // 自动攻击（7/8）由游戏原生周期触发，不记为未关联外部动作噪声。
+                if (item.Kind == CombatEventKind.ActionEffect && item.ActionId is 7 or 8)
+                    continue;
                 if (_externalLog is not null)
                     _externalLog(item.ActionId);
                 else if (_log is not null)
@@ -547,7 +550,16 @@ internal sealed class AttemptLedger
             if (attempt.TargetObjectId is { } attemptTarget && item.TargetObjectId is { } eventTarget)
             {
                 if (attemptTarget != eventTarget)
+                {
+                    // 自身为圆心的范围技能（attempt.TargetObjectId == ActorId）在服务器回包时可能以首个命中敌对目标为 TargetObjectId。
+                    if (isActionEffect && attemptTarget == attempt.ActorId)
+                    {
+                        wildcardCount++;
+                        if (wildcard < 0)
+                            wildcard = index;
+                    }
                     continue;
+                }
                 if (exact < 0)
                     exact = index;
                 continue;

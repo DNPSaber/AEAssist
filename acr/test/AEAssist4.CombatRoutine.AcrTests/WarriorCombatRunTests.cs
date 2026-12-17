@@ -117,6 +117,82 @@ public sealed class WarriorCombatRunTests
         Assert.Equal(expected, attempts.Count(a => a.ActualId == 7386));
     }
 
+    [Fact]
+    public void SoloHighEndDummyUsesInfuriateAndOnslaughtProactivelyDuringTwoMinuteWindow()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var dummy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot with
+            {
+                InCombat = true,
+                IsDummy = true
+            };
+            var soloParty = new PartyMemberSnapshot[]
+            {
+                new(1, 1, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false)
+            };
+            var statuses = new StatusSnapshot[]
+            {
+                new(1, WarriorJobFacts.TempestStatus, 1, 40_000, 1),
+                new(1, WarriorJobFacts.ReleaseStatus, 1, 12_000, 3)
+            };
+
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [dummy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = soloParty,
+                Statuses = statuses,
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 10_000,
+                    IsHighEndDuty = true,
+                    IsDutyStarted = true,
+                    DutyState = DutyState.InProgress
+                },
+                JobGauge = new(JobGaugeKind.Warrior, 1, null) { Warrior = new(0) }
+            };
+
+            // 战嚎与猛攻各仅有 1 层且远未到溢出临界时，高难模式或 7.0 木桩讨伐战（1191）单人木桩在双数分钟窗口仍主动交出。
+            var highEndModeFrame = baseFrame with
+            {
+                Encounter = baseFrame.Encounter with { DutyMode = CombatDutyMode.HighEnd }
+            };
+            var stoneSkySeaFrame = baseFrame with
+            {
+                Header = baseFrame.Header with { TerritoryId = 1191 },
+                Encounter = baseFrame.Encounter with { DutyMode = CombatDutyMode.Auto }
+            };
+
+            foreach (var soloHighEndFrame in new[] { highEndModeFrame, stoneSkySeaFrame })
+            {
+                var infuriateFrame = soloHighEndFrame with
+                {
+                    ActionStates = BuildActionStates(catalog, entry => entry.CanonicalId == 52
+                        ? ((byte)1, (byte)2, 50_000L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+                };
+                var infuriateResult = rotation.Resolve(infuriateFrame, ogcdKey, 1);
+                Assert.Equal(ResolverOutcome.Execute, infuriateResult.Outcome);
+                Assert.Equal("infuriate", infuriateResult.Intent.ActionKey.Value);
+
+                var onslaughtFrame = soloHighEndFrame with
+                {
+                    ActionStates = BuildActionStates(catalog, entry => entry.CanonicalId == 7386
+                        ? ((byte)1, (byte)3, 25_000L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+                };
+                var onslaughtResult = rotation.Resolve(onslaughtFrame, ogcdKey, 1);
+                Assert.Equal(ResolverOutcome.Execute, onslaughtResult.Outcome);
+                Assert.Equal("onslaught", onslaughtResult.Intent.ActionKey.Value);
+            }
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -326,8 +402,11 @@ public sealed class WarriorCombatRunTests
             Assert.Equal(46u, pull.ActualId);
             Assert.InRange(pull.SubmittedAtMs, 3500, 3999);
         }
-        else
+        else if (cancelled)
             Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 4000);
+        else
+            // 最后 100ms 开怪窗口（PullWindowOpen）允许无预拉抢开，仅验证 100ms 之前保持静默。
+            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 3_900);
     }
 
     [Theory]

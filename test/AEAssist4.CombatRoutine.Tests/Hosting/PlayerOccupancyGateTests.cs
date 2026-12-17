@@ -1,5 +1,15 @@
+using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
+using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
+using AEAssist4.Simulation;
+using AEAssist4.Simulator.Mocks;
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
 using DalumdCondition = Dalamud.Plugin.Services.ICondition;
 using Xunit;
 
@@ -39,6 +49,90 @@ public sealed class PlayerOccupancyGateTests
     [Fact]
     public void BetweenAreasIsReportedSeparatelyInsteadOfThroughOccupancy()
         => Assert.False(new MemApiAura(new FakeCondition(ConditionFlag.BetweenAreas)).IsPlayerOccupied());
+
+    [Fact]
+    public void UntargetableLocalPlayerEntityDisablesExecutionGateUntilTargetable()
+    {
+        const uint selfActionId = 10u;
+        var world = new SimulatedCombatWorld();
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player with { IsTargetable = false }, "Player")]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = false, IsPvp = false });
+        world.DeclareRange([SimulatedActionSpec.Gcd(selfActionId, castMs: 0, recastMs: 2_500, rangeYalms: 0)]);
+
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, _) => method.Name switch
+        {
+            nameof(IDalamudPluginInterface.GetPluginConfigDirectory) => Path.GetTempPath(),
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+
+        var sessionKey = PackageSessionKey.Create("untargetable-test");
+        var registry = new PackageInvocationRegistry();
+        registry.RegisterSession(sessionKey, () => { });
+        var catalog = new ActionCatalog([
+            new(new("prep"), AEAssist4.CombatRoutine.Contracts.ActionKind.Gcd, selfActionId, ActionTargetCompatibility.Self, false)
+        ]);
+        ResolverCallback resolvePull = (_, _) => ResolverResult.Execute(
+            new(new("prep"), AEAssist4.CombatRoutine.Contracts.ActionKind.Gcd, ActionLane.Gcd, AEAssist4.CombatRoutine.Contracts.ActionTarget.Self, Source: "test"));
+        var frozen = AEAssist4.CombatRoutine.Contracts.Rotation.Create()
+            .ActionCatalog(catalog)
+            .Resolver(ResolverLane.Pull, "pull", resolvePull)
+            .Freeze();
+        var metadata = new RotationMetadata(
+            new RotationIdentity(new PackageId("untargetable.test"), new RotationId("untargetable.test")),
+            "untargetable-test", "test", [JobId.Bard], 1, 100, "Combat",
+            ResolverRegistrations: frozen.Resolvers, ActionCatalog: catalog);
+        var callbacks = new PackageCallbackMap
+        {
+            Resolvers = new Dictionary<string, CallbackId>(StringComparer.Ordinal)
+            {
+                ["Pull:pull"] = registry.Register(sessionKey, PackageCallbackKind.Resolve, resolvePull)
+            },
+            Commands = new Dictionary<string, CallbackId>(StringComparer.Ordinal),
+            Plans = new Dictionary<string, CallbackId>(StringComparer.Ordinal)
+        };
+        var proxy = new PackageRotationProxy(registry, sessionKey, metadata, callbacks, new RotationFactStore([], new TimelineInterpreter()));
+        var ui = DispatchProxyStub.Create<IRotationUiSession>((method, _) => method.Name switch
+        {
+            "get_Definition" => RotationUi.Empty,
+            "get_ContractSettings" => new Dictionary<string, SettingValue>(),
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        ((ICombatRoutineHost)service).SetCurrentRotation(new LoadedRotation("untargetable-test", "untargetable-test.dll", proxy, ui, metadata.Identity, sessionKey));
+
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = new CombatRoutineHotkeys(new RotationUiService(), dispatcher, new RecordingInput(), new HotkeyCapture());
+        var timeline = new TimelineInterpreter();
+
+        // 切图首帧自身不可选中：禁止进入提交，不触发 Self TargetUnavailable。
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(0, world.ActionRequests);
+
+        // 恢复可选中后正常提交自身准备动作。
+        world.SetEntities([new(player with { IsTargetable = true }, "Player")]);
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(1, world.ActionRequests);
+    }
+
+    [Fact]
+    public void MemApiDutyRecognizesDawntrailStoneSkySeaTerritoryAsHighEndDuty()
+    {
+        var dataManager = new MockDataManager();
+        Assert.True(MemApiDuty.IsHighEndDutyTerritory(1191, dataManager));
+        Assert.False(MemApiDuty.IsHighEndDutyTerritory(1, dataManager));
+        Assert.False(MemApiDuty.IsHighEndDutyTerritory(0, dataManager));
+    }
 
     // `ICondition` 的测试替身：只回答"这个字符串集合里有没有那个 flag"，
     // 其余成员按值类型默认值——不列出就是这条用例不需要它，不是它等于默认值。

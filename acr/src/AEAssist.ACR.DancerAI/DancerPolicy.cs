@@ -211,7 +211,12 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
             return DancerGcdRules.Evaluate(in pullCtx, out matchedRuleId);
         }
 
-        if (frame.Encounter.InCombat != true && !frame.IsProactiveAttack && !FrameQuery.IsCurrentTargetInCombat(frame))
+        var pullWindowFallback = frame.ExecutionWindow.PullWindowOpen
+            && frame.ExecutionWindow.PrePullOpenMs is not > 0;
+        if (frame.Encounter.InCombat != true
+            && !frame.IsProactiveAttack
+            && !FrameQuery.IsCurrentTargetInCombat(frame)
+            && !pullWindowFallback)
             return ResolverResult.NoDecision;
 
         EntitySnapshot target = default;

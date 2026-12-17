@@ -232,6 +232,46 @@ public sealed class AttemptLedgerTests
         Assert.Equal(ActionAttemptState.Cancelled, ledger.Attempts[2].State);
     }
 
+    [Fact]
+    public void SelfTargetedAoeConfirmsWhenServerActionEffectTargetsHitEnemy()
+    {
+        var ledger = new AttemptLedger(attemptCapacity: 8, historyCapacity: 32, log: static _ => { });
+        var selfAoe = Attempt(actualId: 36925) with { Id = new AttemptId(Epoch, 1), TargetObjectId = ActorObjectId };
+        ledger.Add(selfAoe);
+        ledger.RecordSubmitted(selfAoe, occurredAtMs: 1_000);
+
+        // 服务器对自身圆心 AoE 可能以首个命中敌人为 TargetObjectId 返回 ActionEffect。
+        ledger.Correlate(Batch(actionId: 36925, sequence: 10, windowEndMs: 1_150, error: ErrorCode.None, target: 42), Epoch, static (_, _, _) => { });
+
+        Assert.Equal(ActionAttemptState.Confirmed, ledger.Attempts[0].State);
+    }
+
+    [Fact]
+    public void AutoAttackActionEffectsDoNotEmitExternalNoise()
+    {
+        var externals = new List<uint>();
+        var ledger = new AttemptLedger(attemptCapacity: 8, historyCapacity: 32, externalLog: externals.Add);
+
+        var batch = new CombatEventBatch(
+            WindowStartMs: 900,
+            WindowEndMs: 1_000,
+            Loss: new EventLoss(EventLossKind.Complete, null),
+            Events: new[]
+            {
+                new CombatEvent(CombatEventKind.ActionEffect, ActorObjectId, 7, 950, 2, 1, 99),
+                new CombatEvent(CombatEventKind.ActionEffect, ActorObjectId, 8, 960, 2, 2, 99),
+                new CombatEvent(CombatEventKind.ActionEffect, ActorObjectId, 10, 970, 2, 3, 99)
+            });
+
+        ledger.Correlate(batch, Epoch, static (_, _, _) => { });
+        Assert.Equal([10u], externals);
+
+        // 7/8 事件已被消费，重复同一批不得再处理。
+        externals.Clear();
+        ledger.Correlate(batch, Epoch, static (_, _, _) => { });
+        Assert.Empty(externals);
+    }
+
     private static int Count(ReadOnlySpan<ExecutionHistoryEntry> entries, AttemptId id, ExecutionHistoryState state)
     {
         var found = 0;

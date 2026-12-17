@@ -256,7 +256,11 @@ public sealed class ViperCombatRunTests
         var attempts = RunWithTimeline(world, null, 1_900, null, countdownPull: enabled);
         if (!shouldPull)
         {
-            Assert.Empty(attempts);
+            if (countdownMs is null)
+                Assert.Empty(attempts);
+            else
+                // 最后 100ms 开怪窗口（PullWindowOpen）允许无预拉抢开，仅验证 100ms 之前保持静默。
+                Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 1_900);
             return;
         }
 
@@ -278,6 +282,50 @@ public sealed class ViperCombatRunTests
 
         var attempts = RunWithTimeline(world, null, 1_900, null, countdownPull: true);
         Assert.Empty(attempts);
+    }
+
+    [Fact]
+    public void PullWindowOpenWithoutCountdownPullUnblocksOpeningAttack()
+    {
+        var frozen = FreezeViperRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["countdown-pull"] = SettingValue.FromBool(false)
+        });
+        var gauge = new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None);
+        var gcd = frozen.ResolverHandlers["Gcd:viper-gcd"];
+
+        var idleFrame = BuildViperFrame(frozen.ActionCatalog, gauge, inCombat: false, isDummy: true, prePullOpenMs: null);
+        frozen.Update?.Invoke(idleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(idleFrame, noCountdownPullCtx).Outcome);
+
+        var activeCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 100 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 100 }
+        };
+        frozen.Update?.Invoke(activeCountdownFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(activeCountdownFrame, noCountdownPullCtx).Outcome);
+
+        var pullWindowFrame = idleFrame with
+        {
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = null }
+        };
+        frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
+        var decision = gcd(pullWindowFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Contains(decision.Intent.ActionKey.Value, new[] { "vicewinder", "steel-fangs" });
+
+        var zeroCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 0 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 0 }
+        };
+        frozen.Update?.Invoke(zeroCountdownFrame, lifecycleCtx);
+        var zeroDecision = gcd(zeroCountdownFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, zeroDecision.Outcome);
+        Assert.True(zeroDecision.Intent.PrePull);
     }
 
     [Fact]

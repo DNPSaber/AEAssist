@@ -888,6 +888,128 @@ public sealed class BlackMageCombatRunTests
     }
 
     [Fact]
+    public void PullWindowOpenWithoutCountdownPullUnblocksOpeningAttack()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["countdown-pull"] = SettingValue.FromBool(false)
+        });
+        var emptyGauge = new BlackMageGauge(0, 0, 0, 0, 0, 0, false, false, false, false);
+        var dummy = new EntitySnapshot[]
+        {
+            new(7, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                false, false, null, null, true, true, false, false, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+        var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"];
+
+        var idleFrame = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, mp: 10_000, inCombat: false, targetInCombat: false, entities: dummy);
+        frozen.Update?.Invoke(idleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(idleFrame, noCountdownPullCtx).Outcome);
+
+        var activeCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 100 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 100 }
+        };
+        frozen.Update?.Invoke(activeCountdownFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(activeCountdownFrame, noCountdownPullCtx).Outcome);
+
+        var pullWindowFrame = idleFrame with
+        {
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = null }
+        };
+        frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
+        var decision = gcd(pullWindowFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("fire-iii", decision.Intent.ActionKey.Value);
+
+        var zeroCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 0 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 0 }
+        };
+        frozen.Update?.Invoke(zeroCountdownFrame, lifecycleCtx);
+        var zeroDecision = gcd(zeroCountdownFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, zeroDecision.Outcome);
+        Assert.Equal("fire-iii", zeroDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void SoloDummyPolyglotBurstHandlesHighEndPartyBurstWindowAndCasualOwnBurst()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new BlackMageGauge(2, 0, 3, 0, 0, 20_000, false, false, true, true);
+        var dummy = new EntitySnapshot[]
+        {
+            new(7, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+        var soloParty = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        static ActionStateSnapshot AmpOnCooldown(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "amplifier"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 120_000, CooldownRemainingMs = 60_000 }
+                : state;
+
+        // 1. 高难单人木桩（HighEnd 模式与 7.0 木桩讨伐战 1191）：由 PartyBurstWindow 在双数分钟窗口放行通晓，非爆发窗口保持留层。
+        var highEndBase = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 8_000, inCombat: true,
+            combatElapsedMs: 12_000, entities: dummy, actionOverride: AmpOnCooldown) with
+        {
+            Party = soloParty
+        };
+        var highEndInBurst = highEndBase with
+        {
+            Encounter = highEndBase.Encounter with { DutyMode = CombatDutyMode.HighEnd }
+        };
+        frozen.Update?.Invoke(highEndInBurst, lifecycleCtx);
+        Assert.Equal("xenoglossy", frozen.ResolverHandlers["Gcd:blackmage-gcd"](highEndInBurst, resolverCtx).Intent.ActionKey.Value);
+
+        var stoneSkySeaInBurst = highEndBase with
+        {
+            Header = highEndBase.Header with { TerritoryId = 1191 },
+            Encounter = highEndBase.Encounter with { DutyMode = CombatDutyMode.Auto }
+        };
+        frozen.Update?.Invoke(stoneSkySeaInBurst, lifecycleCtx);
+        Assert.Equal("xenoglossy", frozen.ResolverHandlers["Gcd:blackmage-gcd"](stoneSkySeaInBurst, resolverCtx).Intent.ActionKey.Value);
+
+        var highEndOutBurst = highEndInBurst with
+        {
+            Encounter = highEndInBurst.Encounter with { CombatElapsedMs = 60_000 }
+        };
+        frozen.Update?.Invoke(highEndOutBurst, lifecycleCtx);
+        Assert.Equal("fire-iv", frozen.ResolverHandlers["Gcd:blackmage-gcd"](highEndOutBurst, resolverCtx).Intent.ActionKey.Value);
+
+        // 2. 日常单人木桩：无团辅队友且非高难时，开场与黑魔纹内倾泻通晓，窗外保留。
+        var casualOpening = highEndInBurst with
+        {
+            Encounter = highEndInBurst.Encounter with { IsHighEndDuty = false, CombatElapsedMs = 5_000 }
+        };
+        frozen.Update?.Invoke(casualOpening, lifecycleCtx);
+        Assert.Equal("xenoglossy", frozen.ResolverHandlers["Gcd:blackmage-gcd"](casualOpening, resolverCtx).Intent.ActionKey.Value);
+
+        var casualLeyLines = casualOpening with
+        {
+            Encounter = casualOpening.Encounter with { CombatElapsedMs = 45_000 },
+            Statuses = new StatusSnapshot[] { new(1, 737, 1, 20_000, 1) }
+        };
+        frozen.Update?.Invoke(casualLeyLines, lifecycleCtx);
+        Assert.Equal("xenoglossy", frozen.ResolverHandlers["Gcd:blackmage-gcd"](casualLeyLines, resolverCtx).Intent.ActionKey.Value);
+
+        var casualOutsideBurst = casualOpening with
+        {
+            Encounter = casualOpening.Encounter with { CombatElapsedMs = 60_000 }
+        };
+        frozen.Update?.Invoke(casualOutsideBurst, lifecycleCtx);
+        Assert.Equal("fire-iv", frozen.ResolverHandlers["Gcd:blackmage-gcd"](casualOutsideBurst, resolverCtx).Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void DungeonTrashDyingPackZeroMpHoldsManafontAndSwitchesToIceImmediately()
     {
         var frozen = LoadFrozenRotation();

@@ -142,10 +142,11 @@ internal readonly ref struct SamuraiContext
             !Frame.AoeDisabled && GokenHits >= 3);
 
     public bool AllowCountdownZeroPull =>
-        SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.CountdownPull, false)
-        && HasTarget
-        && (_target.IsBoss == true || _target.IsDummy == true)
-        && Frame.Encounter.CountdownRemainingMs is >= 0 and <= EnpiPullLeadMs;
+        (Frame.ExecutionWindow.PullWindowOpen && Frame.ExecutionWindow.PrePullOpenMs is not > 0)
+        || (SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.CountdownPull, false)
+            && HasTarget
+            && (_target.IsBoss == true || _target.IsDummy == true)
+            && Frame.Encounter.CountdownRemainingMs is >= 0 and <= EnpiPullLeadMs);
 
     public bool BypassedOutOfCombatForPull =>
         Frame.Encounter.InCombat != true

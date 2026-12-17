@@ -25,6 +25,8 @@ public interface ICombatRoutineService
     bool IsAutoInterruptEnabled { get; set; }
     /// <summary>允许 ACR 在脱战且无倒计时时主动开怪；不改变调度运行状态。</summary>
     bool IsProactiveAttackEnabled { get; set; }
+    /// <summary>副本战斗模式覆盖：自动识别、强制日常或强制高难。</summary>
+    CombatDutyMode DutyMode { get; set; }
     /// <summary>当前生效的禁咏唱/临时停手状态 id；无停手状态时为 null（供用户面轻量查询，避免构造全量 Snapshot）。</summary>
     uint? NoCastingStatusId => null;
     /// <summary>供主窗口概览页每帧读取的零堆分配状态摘要。</summary>

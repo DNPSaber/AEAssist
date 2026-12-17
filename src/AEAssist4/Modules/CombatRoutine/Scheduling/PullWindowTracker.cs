@@ -5,10 +5,10 @@ namespace AEAssist4.CombatRoutine;
 // 开怪窗口追踪器：维护倒计时归零后的开怪窗口状态机与帧时间边界，供未声明 opener 的 ACR 完成战斗外起手。
 internal sealed class PullWindowTracker
 {
-    // 倒计时进入最后 250ms 视为到点，容忍最后一帧抖动。
-    private const long PullLeadMs = 250;
-    // 倒计时消失时，仅当上次读数 <= 2s 才补开开怪窗口（60fps 下最后一秒可能被帧间隔跳过）；中途取消不开窗。
-    private const long PullReacquireMs = 2_000;
+    // 倒计时进入最后 100ms 视为到点，容忍最后一帧抖动。
+    private const long PullLeadMs = 100;
+    // 倒计时消失时，仅当上次读数 <= 1s 才补开开怪窗口（仅兜底最后一秒内被帧间隔跳过，如真机 349ms 读数）；1.4s–1.8s 等更早取消不开窗。
+    private const long PullReacquireMs = 1_000;
     // 开怪窗口时长：覆盖第一发落地到服务器置 InCombat 的间隔，超时则回到战斗外静默。
     private const long PullWindowMs = 3_000;
 

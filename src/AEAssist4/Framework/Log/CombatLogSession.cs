@@ -28,12 +28,14 @@ public sealed class CombatLogSession : IDisposable
     private volatile string? _encounterTimeline;
     private volatile string? _jobTimeline;
     private volatile bool _hadCombat;
+    private volatile bool _hadCountdown;
     private bool _disposed;
 
     private int _fightSequence;
     private int _eventSeq;
     private long _totalEvents;
     private long _startedAtMonoMs;
+    private long _countdownZeroMonoMs;
     private long _currentT;
     private long _currentM;
     private long _currentF;
@@ -115,19 +117,31 @@ public sealed class CombatLogSession : IDisposable
 
         var writer = new CombatLogWriter(filePath, _clock);
 
+        var hadCombat = info.Trigger == CombatStartTrigger.InCombat || info.CombatElapsedMs.HasValue;
+        var hadCountdown = info.Trigger == CombatStartTrigger.Countdown || info.CountdownRemainingMs.HasValue;
+        var countdownZeroMonoMs = info.CountdownRemainingMs.HasValue
+            ? info.StartedAtMonoMs + info.CountdownRemainingMs.Value
+            : info.StartedAtMonoMs;
+
+        Volatile.Write(ref _startedAtMonoMs, info.StartedAtMonoMs);
+        Volatile.Write(ref _countdownZeroMonoMs, countdownZeroMonoMs);
+        _hadCombat = hadCombat;
+        _hadCountdown = hadCountdown;
+
         var initialT = ComputeRelativeT(
             info.StartedAtMonoMs,
             info.StartedAtMonoMs,
             info.CombatElapsedMs,
-            info.CountdownRemainingMs);
+            info.CountdownRemainingMs,
+            hadCountdown,
+            hadCombat,
+            countdownZeroMonoMs);
 
-        Volatile.Write(ref _startedAtMonoMs, info.StartedAtMonoMs);
         Volatile.Write(ref _currentT, initialT);
         Volatile.Write(ref _currentM, info.StartedAtMonoMs);
         Volatile.Write(ref _currentF, info.FrameSeq);
         Volatile.Write(ref _currentPt, info.PhaseElapsedMs);
         _currentPhase = string.IsNullOrEmpty(info.PhaseId) ? null : info.PhaseId;
-        _hadCombat = info.Trigger == CombatStartTrigger.InCombat || info.CombatElapsedMs.HasValue;
         _encounterTimeline = info.EncounterTimeline;
         _jobTimeline = info.JobTimeline;
 
@@ -194,11 +208,20 @@ public sealed class CombatLogSession : IDisposable
         if (!_isFightActive)
             return;
 
+        if (countdownRemainingMs.HasValue)
+        {
+            _hadCountdown = true;
+            Volatile.Write(ref _countdownZeroMonoMs, sampledAtMs + countdownRemainingMs.Value);
+        }
+
         var t = ComputeRelativeT(
             sampledAtMs,
             Volatile.Read(ref _startedAtMonoMs),
             combatElapsedMs,
-            countdownRemainingMs);
+            countdownRemainingMs,
+            _hadCountdown,
+            _hadCombat,
+            Volatile.Read(ref _countdownZeroMonoMs));
 
         Volatile.Write(ref _currentT, t);
         Volatile.Write(ref _currentM, sampledAtMs);
@@ -372,13 +395,20 @@ public sealed class CombatLogSession : IDisposable
         long sampledAtMs,
         long startedAtMonoMs,
         long? combatElapsedMs,
-        long? countdownRemainingMs)
+        long? countdownRemainingMs,
+        bool hadCountdown,
+        bool hadCombat,
+        long countdownZeroMonoMs)
     {
         if (combatElapsedMs.HasValue)
             return combatElapsedMs.Value;
 
         if (countdownRemainingMs.HasValue)
             return -countdownRemainingMs.Value;
+
+        // 倒计时归零后、进入战斗前的开怪窗口帧以归零单调时刻为 0 点，避免回退为 sampledAtMs - startedAtMonoMs 导致跳变。
+        if (hadCountdown && !hadCombat)
+            return Math.Max(0L, sampledAtMs - countdownZeroMonoMs);
 
         return sampledAtMs - startedAtMonoMs;
     }

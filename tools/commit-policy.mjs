@@ -17,7 +17,6 @@ const internal = ['release', 'build', 'test', 'ui-test', 'ci', 'dev', 'debug', '
 const legacy = { 'target-selector': 'target', targeting: 'target', bard: 'brd', viper: 'vpr', warrior: 'war' }
 const groups = { feat: 'feature', improve: 'improvement', perf: 'improvement', balance: 'job', fix: 'fix' }
 const types = [...Object.keys(groups), 'refactor', 'docs', 'test', 'build', 'ci', 'chore', 'style']
-const scopes = [...Object.keys(modules), ...Object.keys(jobs), ...internal]
 const containsChinese = text => /\p{Script=Han}/u.test(text)
 const vague = /^(?:修复|优化|调整|修改|新增|更新)(?:了)?(?:一些|若干|部分|相关)?(?:问题|功能|参数|代码|内容|细节|错误|bug)?[。.!！]?$/i
 
@@ -29,7 +28,7 @@ export function parseCommit(message) {
   if (!title) errors.push('标题格式应为 type(scope): 中文描述，例如 fix(ui): 修复窗口重开后位置偏移的问题')
   else {
     if (!types.includes(title[1])) errors.push(`无效类型，可选：${types.join(', ')}`)
-    if (!scopes.includes(title[2])) errors.push(`无效范围，可选：${scopes.join(', ')}`)
+    if (Object.hasOwn(legacy, title[2])) errors.push(`旧范围 ${title[2]} 已停用，请改用 ${legacy[title[2]]}`)
     if (title[1] === 'balance' && !Object.hasOwn(jobs, title[2]) && !['acr', 'jobs'].includes(title[2]))
       errors.push('balance 仅用于职业缩写、acr 或 jobs 范围')
     if (!containsChinese(title[3])) errors.push('标题描述须包含中文')

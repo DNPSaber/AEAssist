@@ -123,6 +123,8 @@ public sealed partial class SimulatedCombatWorld
 
     public bool LastDamageWasDirectHit { get; private set; }
 
+    private bool _lastActionDealtCriticalHit;
+
     /// <summary>当前生效的增伤倍率（玩家 buff/条件 × 目标易伤 × 队友支援窗口，按层数的乘上去）。
     /// DoT 快照就是它在施加那一刻的值。</summary>
     private float DamageMultiplierFor(ulong targetObjectId)
@@ -298,9 +300,12 @@ public sealed partial class SimulatedCombatWorld
 
         // 暴击/直击是每次伤害事件单独判定的（含 DoT 每跳、纷乱箭的每一段）。累加器节拍：
         // 发动率 25% 时序列是"否否否是"，50% 时是"否是否"，100% 时次次触发。
+        // 必暴/必直（rate >= 1）直接判定成功，不推进常规累加器，避免清零普通技能攒下的进度。
         _damageHitIndex++;
-        LastDamageWasCritical = NextOutcome(ref _criticalAccumulator, criticalRate);
-        LastDamageWasDirectHit = NextOutcome(ref _directHitAccumulator, directHitRate);
+        LastDamageWasCritical = criticalRate >= 1 || NextOutcome(ref _criticalAccumulator, criticalRate);
+        LastDamageWasDirectHit = directHitRate >= 1 || NextOutcome(ref _directHitAccumulator, directHitRate);
+        if (!isDot && LastDamageWasCritical)
+            _lastActionDealtCriticalHit = true;
 
         var amount = potency * multiplier * (float)_determinationMultiplier;
         var adjustedPotency = (double)potency;
@@ -402,19 +407,14 @@ public sealed partial class SimulatedCombatWorld
         }
     }
 
-    // 累加器节拍：加一份发动率，满 1 触发并减 1。rate=0/1 两端单独处理，避免累加器留下残值。
+    // 累加器节拍：加一份发动率，满 1 触发并减 1。rate <= 0 直接返回 false 并清零累加器；
+    // rate >= 1（必暴/必直）已由 DealDamage 提前短路，不经由此方法。
     private static bool NextOutcome(ref double accumulator, double rate)
     {
         if (rate <= 0)
         {
             accumulator = 0;
             return false;
-        }
-
-        if (rate >= 1)
-        {
-            accumulator = 0;
-            return true;
         }
 
         accumulator += rate;
@@ -443,6 +443,7 @@ public sealed partial class SimulatedCombatWorld
         LastDamageAmount = 0;
         LastDamageWasCritical = false;
         LastDamageWasDirectHit = false;
+        _lastActionDealtCriticalHit = false;
         _damageHitIndex = 0;
         // 属性与命中率也是场景输入：Reset 之后回到裸装面板，场景要改就在 setup 里改。
         _combatStats = SimulatedCombatStats.Level100Base;

@@ -189,6 +189,9 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
         return env != null ? env->ActiveWeather : (byte)0;
     }
 
+    // 7.0 Stone, Sky, Sea 训练假人区域位于遗产之地（TerritoryId 1191），TerritoryIntendedUse=1（野外）且无 ContentFinderCondition 关联，需显式识别为高难场景。
+    private const uint DawntrailStoneSkySeaTerritoryId = 1191;
+
     public bool IsHighEndDuty()
     {
         var tid = GetCurrentTerritoryId();
@@ -196,15 +199,19 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
         if (_cachedHighEndTerritoryId == tid)
             return _cachedHighEndDuty;
 
-        var isHighEnd = _dataManager.GetExcelSheet<TerritoryType>() is { } sheet
-            && sheet.TryGetRow(tid, out var row)
-            && row.ContentFinderCondition.IsValid
-            && row.ContentFinderCondition.Value.HighEndDuty;
-
+        var isHighEnd = IsHighEndDutyTerritory(tid, _dataManager);
         _cachedHighEndTerritoryId = tid;
         _cachedHighEndDuty = isHighEnd;
         return isHighEnd;
     }
+
+    internal static bool IsHighEndDutyTerritory(uint tid, IDataManager dataManager) =>
+        tid != 0
+        && (tid == DawntrailStoneSkySeaTerritoryId
+            || (dataManager.GetExcelSheet<TerritoryType>() is { } sheet
+                && sheet.TryGetRow(tid, out var row)
+                && row.ContentFinderCondition.IsValid
+                && row.ContentFinderCondition.Value.HighEndDuty));
 
     public bool IsPvP() =>
         FFXIVClientStructs.FFXIV.Client.Game.GameMain.IsInPvPArea();

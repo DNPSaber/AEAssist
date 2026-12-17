@@ -29,13 +29,13 @@ public static class MonkActionTable
         var mastery2 = level >= MeleeMasteryIILevel;
         var beastMastery = level >= BeastChakraMasteryLevel;
 
-        var bootshinePotency = beastMastery ? 260 : mastery1 ? 220 : 210;
-        var trueStrikePotency = beastMastery ? 340 : mastery1 ? 300 : 290;
-        var snapPunchPotency = beastMastery ? 370 : mastery1 ? 330 : 320;
-        var dragonKickPotency = mastery1 ? 320 : 300;
-        var twinSnakesPotency = mastery2 ? 420 : mastery1 ? 400 : 380;
-        var demolishPotency = mastery2 ? 420 : mastery1 ? 400 : 380;
-        var sixSidedStarPotency = mastery2 ? 780 : 740;
+        var bootshinePotency = beastMastery ? 260 : mastery1 ? 220 : 180;
+        var trueStrikePotency = beastMastery ? 340 : mastery1 ? 300 : 260;
+        var snapPunchPotency = beastMastery ? 370 : mastery1 ? 330 : 290;
+        var dragonKickPotency = mastery2 ? 320 : mastery1 ? 280 : 240;
+        var twinSnakesPotency = mastery2 ? 420 : mastery1 ? 380 : 340;
+        var demolishPotency = mastery2 ? 420 : mastery1 ? 380 : 340;
+        var sixSidedStarPotency = mastery2 ? 780 : 710;
         var armPotency = level >= ShadowOfTheDestroyerLevel ? 120 : 110;
         var steelPeakPotency = level >= ForbiddenChakraLevel ? (mastery1 ? 400 : 310) : 180;
         var howlingFistPotency = level >= EnlightenmentLevel ? 160 : 100;
@@ -148,7 +148,7 @@ public static class MonkActionTable
             Ability(Thunderclap, ThunderclapLevel, 30_000, ThunderclapRange) with
             {
                 AnimationLockMs = 800f,
-                Charges = 2
+                Charges = (byte)(mastery1 ? 3 : 2)
             },
 
             // 防御与职能技能

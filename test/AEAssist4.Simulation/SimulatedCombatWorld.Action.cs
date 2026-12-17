@@ -312,8 +312,12 @@ public sealed partial class SimulatedCombatWorld
         else
             UseRecastCharge(spec);
 
-        if (spec.AnimationLockMs > 0)
-            _animationLockMs = MathF.Max(_animationLockMs, spec.AnimationLockMs);
+        var animationLockMs = _defaultAnimationLockOverrideMs is { } lockOverride
+            && spec.AnimationLockMs == SimulatedActionTiming.DefaultAnimationLockMs
+            ? lockOverride
+            : spec.AnimationLockMs;
+        if (animationLockMs > 0)
+            _animationLockMs = MathF.Max(_animationLockMs, animationLockMs);
 
         ScheduleAnimationLockEvent();
         SettleActionEffects(actionId, in spec, statusTarget, consumedInstantStatus: spec.CastMs > 0);
@@ -407,6 +411,18 @@ public sealed partial class SimulatedCombatWorld
         var guaranteedHit = spec.GuaranteedCriticalDirectHit
             && (spec.GuaranteedCriticalDirectHitStatus == 0 || OwnsStatus(spec.GuaranteedCriticalDirectHitStatus));
         var guaranteedCrit = spec.GuaranteedCriticalHitStatus != 0 && OwnsStatus(spec.GuaranteedCriticalHitStatus);
+        if (!guaranteedCrit && _simulationHooks is { } critHooks)
+        {
+            _hookActionTargetObjectId = statusTarget;
+            try
+            {
+                guaranteedCrit = critHooks.IsGuaranteedCriticalHit(actionId, HookWorldView);
+            }
+            finally
+            {
+                _hookActionTargetObjectId = 0;
+            }
+        }
 
         // 先对"消耗状态前"的量谱效果条件做零分配位图快照，防止 ConsumedStatuses / ConsumedStatusStack
         // 提前移除了 LacksStatus(...) 检查的状态（如战士第 3 发裂石、机工免费超荷）。
@@ -510,6 +526,7 @@ public sealed partial class SimulatedCombatWorld
                 ApplyGaugeEffect(rule.Effect);
         }
 
+        _lastActionDealtCriticalHit = false;
         if (!spec.AoeFromSelf)
             for (var hit = 0; hit < hits; hit++)
                 DealDamage(actionId, potency, damageMultiplier, isDot: false, targetObjectId: statusTarget,

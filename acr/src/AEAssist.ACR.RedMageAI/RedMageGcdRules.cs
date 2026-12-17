@@ -150,7 +150,8 @@ internal static class RedMageGcdRules
     private static ResolverResult Precombat(in RedMageContext ctx)
     {
         var frame = ctx.Frame;
-        if (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown || ctx.Target.InCombat != true)
+        if (!ctx.PullWindowFallback
+            && (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown || ctx.Target.InCombat != true))
             return ResolverResult.NoDecision;
 
         var level = ctx.Level;

@@ -1,3 +1,5 @@
+using AEAssist4.CombatRoutine.Contracts;
+
 namespace AEAssist4.Config;
 
 // CombatRoutine 模块的持久化配置：开关、选中 ACR、最近重载目录与白名单。
@@ -29,6 +31,8 @@ public sealed class CombatRoutineSettings
     public bool ProactiveAttackEnabled { get; set; }
     // 控制职业循环的副本读条减伤和自动防护。
     public bool AutoMitigation { get; set; }
+    // 副本战斗模式覆盖：自动识别、强制日常或强制高难。
+    public CombatDutyMode DutyMode { get; set; } = CombatDutyMode.Auto;
     // 未设置时使用宿主默认值，0 表示关闭自动内丹。
     public int? SecondWindHpThresholdPercent { get; set; }
     // 未设置时使用宿主默认值，0 表示关闭自动醒梦。
@@ -73,4 +77,8 @@ public sealed class CombatRoutineSettings
 
     internal RaiseTargetScope EffectiveRaiseScope => RaiseScope is RaiseTargetScope.PartyAndAlliance or RaiseTargetScope.AllPlayers
         ? RaiseScope : RaiseTargetScope.PartyOnly;
+
+    internal CombatDutyMode EffectiveDutyMode => Enum.IsDefined(DutyMode)
+        ? DutyMode
+        : CombatDutyMode.Auto;
 }

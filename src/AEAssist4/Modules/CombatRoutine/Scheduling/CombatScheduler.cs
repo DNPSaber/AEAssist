@@ -54,6 +54,7 @@ public sealed class CombatScheduler
     private long _lastGcdCycle = -1;
     private bool _submittedThisFrame;
     private bool _stopped;
+    private bool _observedInCombat;
     /// <summary>开怪窗口还剩多少毫秒（0 = 没开）。诊断心跳与离线用例读这一个读数。</summary>
     internal long PullWindowRemainingMs => _pullWindow.RemainingMs(_lastFrameMs);
     internal bool IsPullWindowOpen(long nowMs) => _pullWindow.IsOpen(nowMs);
@@ -181,6 +182,7 @@ public sealed class CombatScheduler
         _observedTerritory = null;
         _observedRuntimeSession = null;
         _observedJob = null;
+        _observedInCombat = false;
         _lastGcdActionId = 0;
         _lastGcdCycle = -1;
         ClearPendingAnimationLock();
@@ -297,6 +299,7 @@ public sealed class CombatScheduler
     {
         if (_stopped) return;
         _stopped = true;
+        _observedInCombat = false;
         _lastGcdActionId = 0;
         _lastGcdCycle = -1;
         ClearPendingAnimationLock();
@@ -316,6 +319,7 @@ public sealed class CombatScheduler
         if (!_stopped) return;
         _stopped = false;
         _pausedAt = null;
+        _observedInCombat = false;
         _plan.ClearActivation();
         _diagnostics.ResetGates();
         _epoch++;
@@ -335,6 +339,7 @@ public sealed class CombatScheduler
     {
         if (_stopped) return;
         _stopped = true;
+        _observedInCombat = false;
         _lastGcdActionId = 0;
         _lastGcdCycle = -1;
         ClearPendingAnimationLock();
@@ -360,6 +365,7 @@ public sealed class CombatScheduler
         if (!_stopped) return;
         _stopped = false;
         _pausedAt = null;
+        _observedInCombat = false;
         ClearPendingAnimationLock();
         _plan.ClearActivation();
         _attempts.Reset();
@@ -415,7 +421,7 @@ public sealed class CombatScheduler
 
     internal void ResetManualActions() => _manualActions.Reset();
 
-    public ExecutionWindow CalculateWindow(ExecutionHostState state, long? prePullOpenMs = null)
+    public ExecutionWindow CalculateWindow(ExecutionHostState state, long? prePullOpenMs = null, bool pullWindowOpen = false)
     {
         var effectiveAnimationLockMs = EffectiveAnimationLockMs(in state);
         // 复唱、动画锁与咏唱全部归零后，排队 GCD 才真正具备立刻触发条件；仍在动画锁或咏唱中不能提前判定排队丢失。
@@ -467,13 +473,16 @@ public sealed class CombatScheduler
             canOgcd,
             secondHalfOpen,
             closed,
-            prePullOpenMs);
+            prePullOpenMs)
+        {
+            PullWindowOpen = pullWindowOpen
+        };
     }
 
-    /// <summary>倒计时期间返回距离开怪的剩余毫秒，否则返回 null；具体提前量由包侧规划器判定。</summary>
-    private static long? PrePullOpenMsOf(in CombatFrame frame)
+    /// <summary>倒计时期间（且尚未进入开怪窗口）返回距离开怪的剩余毫秒，否则返回 null；具体提前量由包侧规划器判定。</summary>
+    private static long? PrePullOpenMsOf(in CombatFrame frame, bool pullWindowOpen)
     {
-        if (frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
+        if (pullWindowOpen || frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
             return null;
         if (frame.Encounter.CountdownRemainingMs is not { } remaining || remaining < 0)
             return null;
@@ -508,9 +517,14 @@ public sealed class CombatScheduler
     {
         var burstDisabled = inputFrame.BurstDisabled || _settings?.BurstEnabled == false;
         var aoeDisabled = inputFrame.AoeDisabled || _settings?.AoeEnabled == false;
-        var toggled = burstDisabled != inputFrame.BurstDisabled || aoeDisabled != inputFrame.AoeDisabled;
+        var encounter = _settings is { EffectiveDutyMode: var dutyMode }
+            ? CombatRoutineService.ApplyDutyModeOverride(inputFrame.Encounter, dutyMode)
+            : inputFrame.Encounter;
+        var toggled = burstDisabled != inputFrame.BurstDisabled
+            || aoeDisabled != inputFrame.AoeDisabled
+            || encounter != inputFrame.Encounter;
         var frame = toggled
-            ? inputFrame with { BurstDisabled = burstDisabled, AoeDisabled = aoeDisabled }
+            ? inputFrame with { BurstDisabled = burstDisabled, AoeDisabled = aoeDisabled, Encounter = encounter }
             : inputFrame;
         paused |= hostState.ActionsSuppressed;
         if (!enabled || paused || _stopped || hostState.GcdCycle != _lastGcdCycle)
@@ -525,12 +539,14 @@ public sealed class CombatScheduler
         ObserveScope(in frame);
         _manualActions.Observe(frame, hostState.ManualActionsEnabled && enabled && !paused && !_stopped && rotation is not null);
         _pullWindow.Observe(in frame);
+        var rawPullWindowOpen = _pullWindow.IsOpen(frame.Header.SampledAtMs);
         if (enabled && !paused && !_stopped)
-            TryActivateOpener(in frame);
+            TryActivateOpener(in frame, rawPullWindowOpen);
+        var pullWindowOpen = IsPullWindowOpenForFrame(in frame);
         Settle(in frame, hostState.NowMs, rotation, enabled && !paused && !_stopped);
         _priority.Queue.Expire(hostState.NowMs);
         var effectiveHostState = WithEffectiveAnimationLock(in hostState);
-        LastWindow = CalculateWindow(effectiveHostState, PrePullOpenMsOf(in frame));
+        LastWindow = CalculateWindow(effectiveHostState, PrePullOpenMsOf(in frame, pullWindowOpen), pullWindowOpen);
         // 包侧回调统一看到补齐后的帧：发布帧 + 本帧执行窗口 + scheduler 持有的两份历史。每帧只构造一次并只装箱一次。
         if (frame.BurstDisabled || frame.AoeDisabled)
             _priority.Queue.CancelDisabledActions(hostState.NowMs, frame.BurstDisabled, frame.AoeDisabled);
@@ -599,7 +615,7 @@ public sealed class CombatScheduler
     {
         // 战斗相关性 gate：玩家或当前目标进战、倒计时窗口内、或倒计时归零后的开怪窗口里运行；
         // Forced 请求、High 请求与宿主 utility 是显式发起，不在战斗外拦截。
-        var pullWindowOpen = _pullWindow.IsOpen(frame.Header.SampledAtMs);
+        var pullWindowOpen = IsPullWindowOpenForFrame(in frame);
         var combatRelevant = CombatRelevant(frame, pullWindowOpen);
         // 让位给 GCD 的 plan 步骤意图：只在"resolver 链没给出别的动作"时才用它（见下面的出口）。
         ActionIntent? deferredPlanIntent = null;
@@ -623,7 +639,7 @@ public sealed class CombatScheduler
             {
                 _plan.SetCycleHold(LastWindow.GcdCycle, holdPlan.ActivationId);
                 // 关闸后立即重算窗口，确保本帧快照与诊断反映关闸结果。
-                LastWindow = CalculateWindow(hostState);
+                LastWindow = CalculateWindow(hostState, PrePullOpenMsOf(in frame, pullWindowOpen), pullWindowOpen);
                 return default;
             }
             if (planned is { } plannedIntent && !castGate.Blocks(_callbackFrame, plannedIntent))
@@ -1010,7 +1026,8 @@ public sealed class CombatScheduler
         if (toggleRejection != ContractErrorCode.None)
             return Fail(toggleRejection, intent);
 
-        var currentWindow = CalculateWindow(state, PrePullOpenMsOf(frame));
+        var pullWindowOpen = IsPullWindowOpenForFrame(in frame);
+        var currentWindow = CalculateWindow(state, PrePullOpenMsOf(in frame, pullWindowOpen), pullWindowOpen);
         if (intent.DeadlineMs is { } deadline && state.NowMs > deadline)
             return Fail(ContractErrorCode.DeadlineExpired, intent);
         var allowed = decision.Source switch
@@ -1189,8 +1206,15 @@ public sealed class CombatScheduler
         // 道具/药水没有动作事件，改看道具自己的复唱有没有起转——那是"喝下去了"的唯一证据。
         _attempts.ConfirmItems(frame, _onAttemptTransition);
         _plan.ActivePlan?.Observe(_attempts.Attempts, nowMs);
-        // 玩家死亡或跨区读图时，在途尚未确认的 attempt 无法再成立，提前静默结算为 Cancelled。
-        if (frame.Player.IsDead == true || frame.Encounter.IsBetweenAreas == true)
+        var combatEnded = _observedInCombat
+            && frame.Encounter.InCombat == false
+            && frame.Encounter.CountdownRemainingMs is not >= 0;
+        if (frame.Encounter.InCombat == true)
+            _observedInCombat = true;
+        else if (combatEnded)
+            _observedInCombat = false;
+        // 玩家死亡、跨区读图或脱战收尾时，在途尚未确认的 attempt 无法再成立，提前静默结算为 Cancelled。
+        if (frame.Player.IsDead == true || frame.Encounter.IsBetweenAreas == true || combatEnded)
         {
             _attempts.CancelSubmitted(_onAttemptTransition, _settleAtMs);
             _plan.ActivePlan?.Observe(_attempts.Attempts, nowMs);
@@ -1316,6 +1340,7 @@ public sealed class CombatScheduler
             _dutyActions?.Reset();
             // 换 scope 也把开怪窗口作废：上一张图的倒计时不是这一张图的"马上开打"。
             _pullWindow.Reset();
+            _observedInCombat = false;
             ClearPendingAnimationLock();
             _diagnostics.ResetGates();
             // 换 scope 会取消 plan、清空优先级请求、终止在途 attempt，记一条 Info 留痕。
@@ -1348,9 +1373,13 @@ public sealed class CombatScheduler
         || frame.Encounter.CountdownRemainingMs is >= 0
         || pullWindowOpen;
 
-    private void TryActivateOpener(in CombatFrame frame)
+    private bool IsPullWindowOpenForFrame(in CombatFrame frame) =>
+        _pullWindow.IsOpen(frame.Header.SampledAtMs)
+        && !(frame.Encounter.CountdownRemainingMs is > 0 && _plan.IsCountdownOpenerActive);
+
+    private void TryActivateOpener(in CombatFrame frame, bool pullWindowOpen)
     {
-        var (activatedKey, policy, alreadyActivated) = _plan.TryActivateOpener(frame);
+        var (activatedKey, policy, alreadyActivated) = _plan.TryActivateOpener(frame, pullWindowOpen);
         if (activatedKey is not null)
         {
             if (_diagnostics.Enabled)

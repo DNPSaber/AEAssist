@@ -1111,6 +1111,178 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, ogcd(trueNorthGuardFrame, resolverCtx).Outcome);
     }
 
+    [Fact]
+    public void PullWindowOpenWithoutPrePullCountdownEngagesDummyEvenWhenCountdownPullDisabled()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var emptyCtx = new ResolverContext(1, default);
+
+        // 1. 倒计时 > 100ms（PrePullOpenMs > 0）且关闭 countdown-pull 时，即使 PullWindowOpen 为 true 也不得提前抢跑。
+        var stillCountdownFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            inCombat: false,
+            prePullOpenMs: 200,
+            pullWindowOpen: true,
+            isDummy: true);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(stillCountdownFrame, emptyCtx).Outcome);
+
+        // 2. 倒计时进最后 100ms 开窗（PullWindowOpen == true 且 PrePullOpenMs is not > 0）：即使关闭 countdown-pull 也立即接战。
+        var pullWindowFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            inCombat: false,
+            prePullOpenMs: null,
+            pullWindowOpen: true,
+            isDummy: true);
+        var engageDecision = gcd(pullWindowFrame, emptyCtx);
+        Assert.Equal(ResolverOutcome.Execute, engageDecision.Outcome);
+        Assert.Equal("hakaze", engageDecision.Intent.ActionKey.Value);
+        Assert.True(engageDecision.Intent.PrePull);
+    }
+
+    [Fact]
+    public void MeikyoAllowsInitialHiganbanaAtOneSenWhileDeferringRefreshUntilMeikyoEnds()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 模拟起手：明镜止水第 1 击打出月光获得风月 + 月闪，目标尚无彼岸花时立即挂彼岸花（居合不耗明镜层数）。
+        var openerAfterGekkoFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(50, 0, SamuraiSen.Getsu, SamuraiKaeshi.None),
+            isDummy: true,
+            statuses:
+            [
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.MeikyoShisuiStatus, 1, 12_000, 2),
+                new StatusSnapshot(1, FugetsuStatus, 1, 38_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is OgiNamikiriId or TendoSetsugekkaId or TendoGokenId
+                or MidareSetsugekkaId or TenkaGokenId or KaeshiGokenId or KaeshiSetsugekkaId
+                or TendoKaeshiGokenId or TendoKaeshiSetsugekkaId or KaeshiNamikiriId
+                ? s with { IsUsable = false }
+                : s);
+        var openerHiganbana = gcd(openerAfterGekkoFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, openerHiganbana.Outcome);
+        Assert.Equal("higanbana", openerHiganbana.Intent.ActionKey.Value);
+
+        // 2. 目标已有彼岸花且处于刷新窗（3s）时，明镜止水期间优先打完三闪而不中途断明镜刷新。
+        var refreshDuringMeikyoFrame = openerAfterGekkoFrame with
+        {
+            Statuses = new[]
+            {
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.MeikyoShisuiStatus, 1, 12_000, 2),
+                new StatusSnapshot(1, FugetsuStatus, 1, 38_000, 1),
+                new StatusSnapshot(Enemy, HiganbanaStatus, 1, 3_000, 1)
+            },
+            StatusIndex = default
+        };
+        var meikyoContinue = gcd(refreshDuringMeikyoFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, meikyoContinue.Outcome);
+        Assert.Equal("kasha", meikyoContinue.Intent.ActionKey.Value);
+
+        // 3. 完整起手模拟中，彼岸花在 8 秒内（第 1 击月光之后）即落位，不再拖到 21.5 秒。
+        var world = World();
+        var attempts = Run(world, 10_000);
+        var gekko = attempts.First(a => a.ActualId == GekkoId);
+        var higanbana = attempts.First(a => a.ActualId == HiganbanaId);
+        Assert.True(gekko.SubmittedAtMs < higanbana.SubmittedAtMs);
+        Assert.True(higanbana.SubmittedAtMs < 8_000, $"Expected opener Higanbana before 8000ms, got {higanbana.SubmittedAtMs}ms.");
+    }
+
+    [Fact]
+    public void MeleeDoesNotDumpKenkiCapWithGyotenWhileOutOfMeleeGapCloseStillWorks()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        ActionStateSnapshot GyotenCapTestStates(ActionStateSnapshot state) =>
+            state.CanonicalId is IkishotenId or MeikyoShisuiId or SeneiId or GurenId
+                or ZanshinId or ShohaId or HagakureId or ShintenId or KyutenId
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                : state;
+
+        // 1. 近战位（2.5y）剑气 90（已超 85 阈值）但震天/九天不可用且非爆发尾窗：不得在近战位交晓天泄剑气。
+        var meleeCapFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(90, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 2.5f,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: GyotenCapTestStates);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(meleeCapFrame, ctx).Outcome);
+
+        // 2. 脱离近战位（8y）剑气 90：仍允许晓天追击并泄剑气。
+        var rangedCapFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(90, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: GyotenCapTestStates);
+        var rangedResult = ogcd(rangedCapFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, rangedResult.Outcome);
+        Assert.Equal("gyoten", rangedResult.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void SoloNonHighEndOwnBurstSpendsKenkiWithShintenWhileHighEndHoldsForBurst()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        ActionStateSnapshot ShintenOnlyStates(ActionStateSnapshot state) =>
+            state.CanonicalId is IkishotenId or MeikyoShisuiId or SeneiId or GurenId
+                or ZanshinId or ShohaId or HagakureId or KyutenId
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                : state;
+
+        // 1. 单人非高难副本/野外（IsHighEndDuty == false 且无团辅队友）处于自身爆发态：震天正常倾泻剑气。
+        var soloCasualFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(50, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            isDungeon: true,
+            inBossBattle: true,
+            isBoss: true,
+            combatElapsedMs: 2_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.TendoStatus, 1, 20_000, 1)
+            ],
+            actionOverride: ShintenOnlyStates);
+        var casualDecision = ogcd(soloCasualFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, casualDecision.Outcome);
+        Assert.Equal("shinten", casualDecision.Intent.ActionKey.Value);
+
+        // 2. 单人高难木桩（IsHighEndDuty == true）且尚未进 120s 团辅窗（2s < 9s）：继续留剑气对齐团辅。
+        var soloHighEndFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(50, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            isDungeon: false,
+            isDummy: true,
+            combatElapsedMs: 2_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.TendoStatus, 1, 20_000, 1)
+            ],
+            actionOverride: ShintenOnlyStates);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(soloHighEndFrame, ctx).Outcome);
+    }
+
     private static FrozenRotation FreezeSamuraiRotation()
     {
         var packageDir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder);
@@ -1136,6 +1308,8 @@ public sealed class SamuraiCombatRunTests
         uint targetHp = 100_000,
         uint targetMaxHp = 100_000,
         long? prePullOpenMs = null,
+        bool pullWindowOpen = false,
+        long? combatElapsedMs = null,
         StatusSnapshot[]? statuses = null,
         Func<ActionStateSnapshot, ActionStateSnapshot>? actionOverride = null)
     {
@@ -1147,7 +1321,7 @@ public sealed class SamuraiCombatRunTests
         harness.Party.Clear();
         harness.Party.Add(new PartyMemberSnapshot(1, 1, JobId.Samurai, 100, 100_000, 100_000, 10_000, 10_000, false));
         harness.Gauge = new JobGaugePayload(JobGaugeKind.Samurai, 1, null) { Samurai = gauge };
-        harness.Encounter = new EncounterSnapshot(inCombat, inCombat ? 5_000 : null, prePullOpenMs, 1, 1,
+        harness.Encounter = new EncounterSnapshot(inCombat, inCombat ? (combatElapsedMs ?? 5_000) : null, prePullOpenMs, 1, 1,
             DutyState.InProgress, 1, false, !isDungeon, false, 100)
         {
             IsDungeon = isDungeon,
@@ -1200,6 +1374,9 @@ public sealed class SamuraiCombatRunTests
                 SecondHalfOpen: false,
                 ClosedForCycle: false,
                 PrePullOpenMs: prePullOpenMs)
+            {
+                PullWindowOpen = pullWindowOpen
+            }
         };
     }
 

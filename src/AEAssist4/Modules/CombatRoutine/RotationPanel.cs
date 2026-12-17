@@ -37,6 +37,8 @@ internal sealed partial class RotationPanel
         "combat.tab_dev",                   // 开发者
     ];
 
+    private static readonly CombatDutyMode[] DutyModes = [CombatDutyMode.Auto, CombatDutyMode.Casual, CombatDutyMode.HighEnd];
+
     private readonly ICombatRoutineService _combatRoutine;
     private readonly RotationManager _rotationManager;
     private readonly IBindingDispatcher _bindingDispatcher;
@@ -52,6 +54,7 @@ internal sealed partial class RotationPanel
     private UiToastState _recapCopyToast;
     private string _reloadFolderName;
     private string? _studioLaunchError;
+    private readonly Action _drawDutyModeOptions;
 
     public RotationPanel(ICombatRoutineService combatRoutine, RotationManager rotationManager,
         IBindingDispatcher bindingDispatcher, Configuration configuration,
@@ -73,6 +76,7 @@ internal sealed partial class RotationPanel
         _clock = clock;
         _pathLayout = pathLayout;
         _reloadFolderName = configuration.CombatRoutine.LastReloadFolder;
+        _drawDutyModeOptions = DrawDutyModeOptions;
     }
 
     private long NowMs() => _clock?.ElapsedMs ?? (_combatRoutine?.Snapshot.LastFrame.Header.SampledAtMs ?? 0L);
@@ -683,11 +687,26 @@ internal sealed partial class RotationPanel
         });
         UiTooltip.ForLast(App.Loc("combat.policy_target_switch_ms_hint")); // 目标切换延迟说明及推荐值
 
+        using (UiLayout.WithItemWidth(200f))
+            UiSelect.Combo(App.Loc("combat.duty_mode.label"), StatusCapsule.DutyModeOptionLabel(_combatRoutine.DutyMode), _drawDutyModeOptions); // 副本模式
+        UiTooltip.ForLast(App.Loc("combat.duty_mode.tip")); // 自动：根据当前副本自动识别高难或日常（含木人讨伐歼灭战）。日常 / 高难：强制覆盖副本战斗模式。
+
         UiLayout.Divider();
         DrawFrameworkToggle(FrameworkCombatToggle.AutoMitigation);
         UiLayout.SameLine(() => DrawFrameworkToggle(FrameworkCombatToggle.Burst));
         UiLayout.SameLine(() => DrawFrameworkToggle(FrameworkCombatToggle.Aoe));
         DrawFrameworkToggle(FrameworkCombatToggle.AutoInterrupt);
+    }
+
+    private void DrawDutyModeOptions()
+    {
+        var current = _combatRoutine.DutyMode;
+        for (var i = 0; i < DutyModes.Length; i++)
+        {
+            var mode = DutyModes[i];
+            if (UiSelect.Selectable(StatusCapsule.DutyModeOptionLabel(mode), mode == current))
+                _combatRoutine.DutyMode = mode;
+        }
     }
 
     private void DrawFrameworkToggle(FrameworkCombatToggle toggle)

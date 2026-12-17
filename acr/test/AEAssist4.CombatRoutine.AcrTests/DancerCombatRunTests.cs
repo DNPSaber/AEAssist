@@ -499,6 +499,70 @@ public sealed class DancerCombatRunTests
     }
 
     [Fact]
+    public void PullWindowOpenWithoutCountdownPullUnblocksOpeningAttackAndPrioritizesDanceSteps()
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["countdown-pull"] = SettingValue.FromBool(false)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:dancer-gcd"];
+
+        var sim = World(100);
+        sim.SetEncounter(sim.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = null });
+        sim.SetEntities([
+            Entity(sim.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100_000, inCombat: false),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(3, 0, 0), 100_000, dummy: true, inCombat: false)
+        ]);
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        CombatFrame baseFrame = default;
+        Assert.True(publisher.TryPublish(f => baseFrame = f));
+
+        var idleFrame = baseFrame with { ExecutionWindow = OpenDancerWindow() };
+        frozen.Update?.Invoke(idleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(idleFrame, noCountdownPullCtx).Outcome);
+
+        var activeCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 100 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 100 }
+        };
+        frozen.Update?.Invoke(activeCountdownFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(activeCountdownFrame, noCountdownPullCtx).Outcome);
+
+        var pullWindowFrame = idleFrame with
+        {
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = null }
+        };
+        frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
+        var decision = gcd(pullWindowFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Contains(decision.Intent.ActionKey.Value, new[] { "technical-step", "standard-step", "cascade" });
+
+        // 正在起舞时即使 PullWindowOpen，仍优先完成舞步。
+        var dancingStates = pullWindowFrame.ActionStates.ToArray();
+        for (var i = 0; i < dancingStates.Length; i++)
+        {
+            if (dancingStates[i].ActionKey.Value is "emboite" or "entrechat" or "jete" or "pirouette")
+                dancingStates[i] = dancingStates[i] with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 };
+        }
+        var dancingPullFrame = pullWindowFrame with
+        {
+            ActionStates = dancingStates,
+            JobGauge = new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new(0, 0, 0, true, 15999u) },
+            Statuses = new StatusSnapshot[] { new(sim.Player.ObjectId, DancerJobFacts.StandardStepStatus, sim.Player.ObjectId, 14_000, 1) }
+        };
+        frozen.Update?.Invoke(dancingPullFrame, lifecycleCtx);
+        var stepDecision = gcd(dancingPullFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, stepDecision.Outcome);
+        Assert.Equal("emboite", stepDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void CountdownOpenerWaitsWhenOutOfFinishRangeEarlyAndCompletesOnApproach()
     {
         var ally = Ally(FirstAlly, 2, JobId.Dragoon, JobRole.MeleeDps);

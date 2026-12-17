@@ -418,6 +418,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     // 同一类少报每 3 秒最多留一行（后面压掉多少条写在 `suppressed` 里）。
     private const int IdentityMissLogPeriodMs = 3_000;
 
+    internal long IdentityMissCount => _identityMissCount;
+
     // 玩家动作事件来源：游戏的动作序号推进即"这个窗口里确实用掉了一个动作"。
     // 序号是游戏自己维护的真实观测，不是宿主合成出来的——所以这里可以报 Complete/空批，
     // 而不是像没有来源时那样报 Unavailable。
@@ -429,6 +431,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             _eventCapture.Start();
         }
 
+        ActionSequenceRead? actionRead = null;
         if (actions is not null)
         {
             var read = actions.ReadActionSequence();
@@ -437,20 +440,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
                 loss = new(EventLossKind.Unavailable, "ActionManagerUnavailable");
                 return 0;
             }
-
-            // 序号推进但反查不出动作 ID 时不产事件，但需限流留痕以区分"游戏未执行"与"执行了但未识别"。
-            // 注意 reason=NoGroupChanged 亦可能源于 ACR 停摆期间玩家手动或原生触发动作。
-            if (read.Advanced && read.ActionId == 0)
-            {
-                _identityMissCount++;
-                var nowMs = clock is not null ? clock.ElapsedMs : windowEndMs;
-                if (_identityMissGate.ShouldLog(0, nowMs, IdentityMissLogPeriodMs, out var suppressed))
-                    CoreLogger.Warning($"Action identity miss: sequence={read.Sequence} total={_identityMissCount} suppressed={suppressed} reason=NoGroupChanged");
-            }
-
-            if (read.Advanced && read.ActionId != 0 && objectTable?.LocalPlayer is { } player)
-                _pendingAction = new CombatEvent(CombatEventKind.RequestAccepted, player.EntityId, read.ActionId,
-                    windowEndMs, ActionSequenceEventOrdinal, read.Sequence);
+            actionRead = read;
         }
 
         var captureCount = 0;
@@ -463,6 +453,28 @@ internal sealed class MemApiCombatFrameSnapshotSource(
                 ref readonly var ev = ref _captureScratch[i];
                 if (ev.Kind == CombatEventKind.CastCancelled && ev.ActorObjectId != 0)
                     _recentCancelledCasts[(ev.ActorObjectId, ev.ActionId)] = ev.ObservedAtMs;
+            }
+        }
+
+        if (actionRead is { Advanced: true } advancedRead)
+        {
+            var localPlayerId = objectTable?.LocalPlayer?.EntityId;
+            // 序号推进但反查不出动作 ID 时不产事件，但需限流留痕以区分"游戏未执行"与"执行了但未识别"。
+            // 注意 reason=NoGroupChanged 亦可能源于 ACR 停摆期间玩家手动或原生触发动作；自动攻击（7/8）不引发复唱组变化，属正常现象。
+            if (advancedRead.ActionId == 0)
+            {
+                if (!HasLocalAutoAttackEffect(_captureScratch.AsSpan(0, captureCount), localPlayerId))
+                {
+                    _identityMissCount++;
+                    var nowMs = clock is not null ? clock.ElapsedMs : windowEndMs;
+                    if (_identityMissGate.ShouldLog(0, nowMs, IdentityMissLogPeriodMs, out var suppressed))
+                        CoreLogger.Warning($"Action identity miss: sequence={advancedRead.Sequence} total={_identityMissCount} suppressed={suppressed} reason=NoGroupChanged");
+                }
+            }
+            else if (localPlayerId is { } playerId)
+            {
+                _pendingAction = new CombatEvent(CombatEventKind.RequestAccepted, playerId, advancedRead.ActionId,
+                    windowEndMs, ActionSequenceEventOrdinal, advancedRead.Sequence);
             }
         }
 
@@ -529,6 +541,21 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         _copiedCaptureCount = 0;
         _copiedDiffCount = 0;
         ClearFrameCaches();
+    }
+
+    private static bool HasLocalAutoAttackEffect(ReadOnlySpan<CombatEvent> captured, uint? localPlayerId)
+    {
+        if (localPlayerId is not { } playerId || playerId == 0)
+            return false;
+        for (var i = 0; i < captured.Length; i++)
+        {
+            ref readonly var ev = ref captured[i];
+            if (ev.Kind == CombatEventKind.ActionEffect
+                && ev.ActorObjectId == playerId
+                && ev.ActionId is 7 or 8)
+                return true;
+        }
+        return false;
     }
 
     public void Dispose()

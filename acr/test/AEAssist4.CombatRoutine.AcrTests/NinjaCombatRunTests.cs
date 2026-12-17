@@ -384,7 +384,8 @@ public sealed class NinjaCombatRunTests
         }
         else
         {
-            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 6_000);
+            // 最后 100ms 开怪窗口（PullWindowOpen）允许无预拉抢开，仅验证 100ms 之前保持静默。
+            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 5_900);
         }
     }
 
@@ -405,7 +406,10 @@ public sealed class NinjaCombatRunTests
             world.Declare(SimulatedActionSpec.Item(itemId, recastMs: 270_000, animationLockMs: 1100));
         }
 
-        var attempts = Run(world, 12_000, ("potion", enabled));
+        var attempts = RunWithFrames(world, 20_000, (scenario, stepElapsed) =>
+        {
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = elapsed + stepElapsed });
+        }, ("potion", enabled));
         if (expected)
         {
             var potion = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
@@ -1272,6 +1276,77 @@ public sealed class NinjaCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, ogcd(ogcdGuardFrame, resolverCtx).Outcome);
     }
 
+    [Fact]
+    public void PullWindowOpenWithoutPrePullCountdownEngagesDummyEvenWhenCountdownPullDisabled()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["countdown-pull"] = SettingValue.FromBool(false)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+
+        // 1. 倒计时 > 100ms（PrePullOpenMs > 0）且关闭 countdown-pull 时，保持脱战静默。
+        var stillCountdownFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: false,
+            targetInCombat: false, prePullOpenMs: 200, pullWindowOpen: true);
+        frozen.Update?.Invoke(stillCountdownFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(stillCountdownFrame, resolverCtx).Outcome);
+
+        // 2. 倒计时进最后 100ms 开窗（PullWindowOpen == true 且 PrePullOpenMs is not > 0）：即使关闭 countdown-pull 也立即接战。
+        var pullWindowFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: false,
+            targetInCombat: false, prePullOpenMs: null, pullWindowOpen: true);
+        frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
+        var engageDecision = gcd(pullWindowFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, engageDecision.Outcome);
+        Assert.Equal("ten", engageDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void BurstPrioritizesZeshoMeppoAndMeisuiBeforeBunshinInsideTrickWindow()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        ActionStateSnapshot SetupBurstWindow(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "mug" or "ten-chi-jin" or "kassatsu" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 45_000 },
+            "trick-attack" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 },
+            _ => s
+        };
+
+        // 1. 百雷铳窗口内持有秘技预备（HasHigi）且分身也可用时，优先打是生灭法（700p）而非被分身抢走忍气。
+        var higiVsBunshinFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(60, 0), inCombat: true,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            statuses:
+            [
+                new StatusSnapshot(7, KunaisBaneStatusId, 1, 12_000, 1),
+                new StatusSnapshot(1, HigiStatusId, 1, 20_000, 1),
+                new StatusSnapshot(1, ShadowWalkerStatusId, 1, 15_000, 1)
+            ],
+            actionOverride: SetupBurstWindow);
+        frozen.Update?.Invoke(higiVsBunshinFrame, lifecycleCtx);
+        var higiDecision = ogcd(higiVsBunshinFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, higiDecision.Outcome);
+        Assert.Equal("zesho-meppo", higiDecision.Intent.ActionKey.Value);
+
+        // 2. 秘技已消耗、持有忍隐且百雷铳冷却 > 14s 时，命水优先于分身之术释放（+50 忍气与命水增伤）。
+        var meisuiVsBunshinFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(50, 0), inCombat: true,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            statuses:
+            [
+                new StatusSnapshot(7, KunaisBaneStatusId, 1, 11_000, 1),
+                new StatusSnapshot(1, ShadowWalkerStatusId, 1, 14_000, 1)
+            ],
+            actionOverride: SetupBurstWindow);
+        frozen.Update?.Invoke(meisuiVsBunshinFrame, lifecycleCtx);
+        var meisuiDecision = ogcd(meisuiVsBunshinFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, meisuiDecision.Outcome);
+        Assert.Equal("meisui", meisuiDecision.Intent.ActionKey.Value);
+    }
+
     private static void AssertNotAction(ResolverResult decision, string unexpectedKey)
     {
         if (decision.Outcome == ResolverOutcome.Execute)
@@ -1311,7 +1386,9 @@ public sealed class NinjaCombatRunTests
         bool inBossBattle = false,
         EntitySnapshot[]? entities = null,
         long? combatElapsedMs = null,
-        byte level = 100)
+        byte level = 100,
+        long? prePullOpenMs = null,
+        bool pullWindowOpen = false)
     {
         var harness = new HeadlessCombatHarness { NowMs = nowMs };
         var resolvedEntities = entities ??
@@ -1327,7 +1404,7 @@ public sealed class NinjaCombatRunTests
             IsDead: false, InCombat: inCombat, CurrentTargetObjectId: targetId);
         harness.CurrentTarget = targetId is { } tid ? new CurrentTargetSnapshot(tid) : default;
         harness.Gauge = new(JobGaugeKind.Ninja, 1, null) { Ninja = gauge };
-        harness.Encounter = new EncounterSnapshot(inCombat, inCombat ? (combatElapsedMs ?? nowMs) : null, null, 1, 1,
+        harness.Encounter = new EncounterSnapshot(inCombat, inCombat ? (combatElapsedMs ?? nowMs) : null, prePullOpenMs, 1, 1,
             dutyState, 1, false, !isDungeon, false, level)
         {
             IsDungeon = isDungeon,
@@ -1373,7 +1450,11 @@ public sealed class NinjaCombatRunTests
                 OgcdQueueOpen: ogcdQueueOpen ?? canSubmitOgcd,
                 CanSubmitOgcd: canSubmitOgcd,
                 SecondHalfOpen: false,
-                ClosedForCycle: false)
+                ClosedForCycle: false,
+                PrePullOpenMs: prePullOpenMs)
+            {
+                PullWindowOpen = pullWindowOpen
+            }
         };
     }
 

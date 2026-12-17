@@ -280,8 +280,11 @@ public sealed class PaladinCombatRunTests
             Assert.Equal(7384u, pull.ActualId);
             Assert.InRange(pull.SubmittedAtMs, 2500, 3999);
         }
-        else
+        else if (cancelled)
             Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 4000);
+        else
+            // 最后 100ms 开怪窗口（PullWindowOpen）允许无预拉抢开，仅验证 100ms 之前保持静默。
+            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 3_900);
     }
 
     [Theory]

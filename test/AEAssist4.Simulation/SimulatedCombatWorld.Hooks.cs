@@ -129,6 +129,8 @@ public sealed partial class SimulatedCombatWorld
 
         public bool TryReadCustomGaugeField(byte slot, out int value) =>
             world.TryReadCustomGaugeField(slot, out value);
+
+        public bool LastActionDealtCriticalHit => world._lastActionDealtCriticalHit;
     }
 
     // 钩子受控写入适配器：只在动作结算后传递给 ApplyAfterAction。

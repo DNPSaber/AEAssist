@@ -30,7 +30,7 @@ public sealed partial class SimulatedCombatWorld
         // 必须在 Declare 之前 SetSkillSpeed，声明之后改速度不会回头改已经进表的行。
         if (spec.Kind == SimulatedActionKind.Gcd && !spec.UsesAdditionalGlobalCooldown
             && _skillSpeed is { } skillSpeed
-            && spec.RecastMs == _timing.GcdRecastMs)
+            && (spec.RecastMs == _timing.GcdRecastMs || spec.RecastMs == SimulatedActionTiming.GcdRecastMs))
         {
             spec = spec with { RecastMs = SimulatedActionTiming.GcdMsForSkillSpeed(skillSpeed) };
         }

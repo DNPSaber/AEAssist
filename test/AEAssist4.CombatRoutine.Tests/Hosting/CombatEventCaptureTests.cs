@@ -379,6 +379,37 @@ public sealed unsafe class CombatEventCaptureTests
         resolved.Stop();
     }
 
+    [Fact]
+    public void SnapshotSourceSuppressesIdentityMissWarningWhenCaptureHasLocalAutoAttack()
+    {
+        var capture = CreateCapture(out var clock);
+        clock.ElapsedMs = 100;
+        var nextRead = new ActionSequenceRead(true, true, 10, 0);
+        var player = Player(1);
+        var source = CreateSnapshotSource(clock, localPlayer: player, capture: capture, readActionSequence: () => nextRead);
+        Span<CombatEvent> batch = new CombatEvent[16];
+
+        // 自动攻击 7 / 8 命中本玩家时，Sequence 推进且 ActionId == 0 属正常现象，不计入 identityMiss。
+        capture.Enqueue(CombatEventKind.ActionEffect, player.EntityId, 7, 100, targetObjectId: 20);
+        Assert.Equal(1, source.CopyEvents(0, 100, batch, out _));
+        Assert.Equal(0, source.IdentityMissCount);
+        source.OnPublished();
+
+        clock.ElapsedMs = 200;
+        nextRead = new ActionSequenceRead(true, true, 11, 0);
+        capture.Enqueue(CombatEventKind.ActionEffect, player.EntityId, 8, 200, targetObjectId: 20);
+        Assert.Equal(1, source.CopyEvents(100, 200, batch, out _));
+        Assert.Equal(0, source.IdentityMissCount);
+        source.OnPublished();
+
+        // 若采集到的 ActionId=7 属于其他角色或非 7/8 技能，仍应正常计入 identityMiss。
+        clock.ElapsedMs = 300;
+        nextRead = new ActionSequenceRead(true, true, 12, 0);
+        capture.Enqueue(CombatEventKind.ActionEffect, 99, 7, 300, targetObjectId: 20);
+        Assert.Equal(1, source.CopyEvents(200, 300, batch, out _));
+        Assert.Equal(1, source.IdentityMissCount);
+    }
+
     private static MemApiCombatEventCapture CreateCapture(out FakeClock clock)
     {
         clock = new FakeClock();

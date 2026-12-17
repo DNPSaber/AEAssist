@@ -102,6 +102,7 @@ public sealed class DebugRpcCombatSectionsTests
         public bool IsAoeEnabled { get; set; } = true;
         public bool IsAutoInterruptEnabled { get; set; } = true;
         public bool IsProactiveAttackEnabled { get; set; }
+        public CombatDutyMode DutyMode { get; set; }
         public CombatRoutineSnapshot Snapshot { get; } = snapshot;
         public ActionExecutionResult RequestSprint(string source = "ui-sprint") => default;
         public bool InvokeNamedCommand(string name, string? invokerKey = null) => false;

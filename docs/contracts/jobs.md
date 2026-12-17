@@ -39,7 +39,7 @@
 | `CreateGaugeModel()` | 每次调用新建一份 `JobGaugeModel`（每世界独立实例） |
 | `TryReadGaugeField(in JobGaugePayload, SimulatedGaugeFieldId, out int)` | 纯值读取指定载荷中的字段（不触碰可变模型） |
 | `TryGetActionId(string catalogKey, out uint? actionId)` | 目录 key → 动作 ID 映射 |
-| `SimulationHooks` | 可选 `IJobSimulationHooks?`（默认 `null`）：提供 `EvaluateCondition`、`ApplyAfterAction`、`AdjustPotency`、`AdjustRecastMs` |
+| `SimulationHooks` | 可选 `IJobSimulationHooks?`（默认 `null`）：提供 `EvaluateCondition`、`ApplyAfterAction`、`AdjustPotency`、`AdjustRecastMs`、`AdjustCastMs`、`AllowPassiveMpRegen`、`IsGuaranteedCriticalHit` |
 | `CustomGaugeFields` | 可选 `IReadOnlyList<CustomGaugeFieldMetadata>`（默认空表）：声明职业定义自管槽位（`Slot`、`Name`、`MinValue`、`MaxValue`），无需扩展封闭枚举 |
 
 ## `IJobClient`

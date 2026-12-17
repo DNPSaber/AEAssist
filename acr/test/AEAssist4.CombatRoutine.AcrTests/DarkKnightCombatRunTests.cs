@@ -206,6 +206,98 @@ public sealed class DarkKnightCombatRunTests
     }
 
     [Fact]
+    public void SoloDummyBurstHandlesHighEndPartyBurstWindowAndCasualOwnBurst()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var dummy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot with
+            {
+                InCombat = true,
+                IsDummy = true
+            };
+            var soloParty = new PartyMemberSnapshot[]
+            {
+                new(1, 1, JobId.DarkKnight, 100, 100, 100, 10_000, 10_000, false)
+            };
+
+            static ActionStateSnapshot[] OnlyActionReady(ActionCatalog cat, uint canonicalId, byte charges = 1, byte maxCharges = 1, long cd = 0) =>
+                BuildActionStates(cat, entry => entry.CanonicalId == canonicalId
+                    ? (charges, maxCharges, cd, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+
+            // 1. 高难单人木桩（HighEnd 模式与 7.0 木桩讨伐战 1191）：PartyBurstWindow 在 2 分钟爆发窗内驱动暗影使者、暗黑锋与血溅倾泻。
+            var highEndFrame = BuildFrame(catalog, hp: 100, mp: 6_000, inCombat: true, enemies: [dummy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = soloParty,
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 12_000,
+                    IsHighEndDuty = true,
+                    IsDutyStarted = true,
+                    DutyState = DutyState.InProgress,
+                    DutyMode = CombatDutyMode.HighEnd
+                },
+                JobGauge = DrkGauge(blood: 50, hasDarkArts: false, darksideMs: 25_000)
+            };
+            var stoneSkySeaFrame = highEndFrame with
+            {
+                Header = highEndFrame.Header with { TerritoryId = 1191 },
+                Encounter = highEndFrame.Encounter with { DutyMode = CombatDutyMode.Auto }
+            };
+            foreach (var burstFrame in new[] { highEndFrame, stoneSkySeaFrame })
+            {
+                Assert.Equal("shadowbringer", rotation.Resolve(burstFrame with { ActionStates = OnlyActionReady(catalog, DrkActions.Shadowbringer.CanonicalId, 1, 2, 45_000) }, ogcdKey, 1).Intent.ActionKey.Value);
+                Assert.Equal("edge-of-darkness", rotation.Resolve(burstFrame with { ActionStates = OnlyActionReady(catalog, DrkActions.EdgeOfDarkness.CanonicalId) }, ogcdKey, 1).Intent.ActionKey.Value);
+                Assert.Equal("bloodspiller", rotation.Resolve(burstFrame with { ActionStates = OnlyActionReady(catalog, DrkActions.Bloodspiller.CanonicalId) }, gcdKey, 1).Intent.ActionKey.Value);
+            }
+
+            // 2. 日常单人木桩：无团辅队友且非高难时，仅在自身爆发（如血乱/影身）内倾泻，爆发外保留。
+            var casualNoBurst = highEndFrame with
+            {
+                Encounter = highEndFrame.Encounter with { IsHighEndDuty = false, CombatElapsedMs = 45_000 }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(casualNoBurst with { ActionStates = OnlyActionReady(catalog, DrkActions.Shadowbringer.CanonicalId, 1, 2, 45_000) }, ogcdKey, 1).Outcome);
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(casualNoBurst with { ActionStates = OnlyActionReady(catalog, DrkActions.EdgeOfDarkness.CanonicalId) }, ogcdKey, 1).Outcome);
+            Assert.NotEqual("bloodspiller", rotation.Resolve(casualNoBurst with
+            {
+                ActionStates = BuildActionStates(catalog, entry => entry.CanonicalId is 3617 or 7392 ? ((byte)1, (byte)1, 0L, true) : ((byte)1, (byte)1, 30_000L, false))
+            }, gcdKey, 1).Intent.ActionKey.Value);
+
+            var casualOwnBurst = casualNoBurst with
+            {
+                JobGauge = new(JobGaugeKind.DarkKnight, 1, null)
+                {
+                    DarkKnight = new(50, false, 25_000, 15_000, DarkKnightDeliriumStep.ScarletDelirium)
+                }
+            };
+            Assert.Equal("shadowbringer", rotation.Resolve(casualOwnBurst with { ActionStates = OnlyActionReady(catalog, DrkActions.Shadowbringer.CanonicalId, 1, 2, 45_000) }, ogcdKey, 1).Intent.ActionKey.Value);
+            Assert.Equal("edge-of-darkness", rotation.Resolve(casualOwnBurst with { ActionStates = OnlyActionReady(catalog, DrkActions.EdgeOfDarkness.CanonicalId) }, ogcdKey, 1).Intent.ActionKey.Value);
+            Assert.Equal("bloodspiller", rotation.Resolve(casualOwnBurst with
+            {
+                ActionStates = BuildActionStates(catalog, entry => entry.CanonicalId is 3617 or 7392 ? ((byte)1, (byte)1, 0L, true) : ((byte)1, (byte)1, 30_000L, false))
+            }, gcdKey, 1).Intent.ActionKey.Value);
+
+            // 3. 8 人带团辅队友时即使开启自身爆发仍等待团辅窗口。
+            var partyWithBuffer = casualOwnBurst with
+            {
+                Party = new PartyMemberSnapshot[]
+                {
+                    soloParty[0],
+                    new(2, 23, JobId.Bard, 100, 100, 100, 10_000, 10_000, false)
+                }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(partyWithBuffer with { ActionStates = OnlyActionReady(catalog, DrkActions.Shadowbringer.CanonicalId, 1, 2, 45_000) }, ogcdKey, 1).Outcome);
+            return true;
+        });
+    }
+
+    [Fact]
     public void TimelineBurstWindowHoldsShadowbringerAndDumpsChargesInsideShiftedWindow()
     {
         var world = World();
@@ -339,9 +431,14 @@ public sealed class DarkKnightCombatRunTests
             Assert.Equal(UnmendId, pull.ActualId);
             Assert.InRange(pull.SubmittedAtMs, 3500, 3999);
         }
-        else
+        else if (cancelled)
         {
             Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 4000);
+        }
+        else
+        {
+            // 最后 100ms 开怪窗口（PullWindowOpen）允许无预拉抢开，仅验证 100ms 之前保持静默。
+            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 3_900);
         }
     }
 

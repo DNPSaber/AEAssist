@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 using Xunit;
 using static AEAssist4.CombatRoutine.Tests.SchedulerScaffold;
 
@@ -35,12 +36,12 @@ public sealed class PullWindowTests
     [Fact]
     public void CountdownDisappearingInItsLastSecondAlsoOpensTheWindow()
     {
-        // 60fps 下最后一秒常被帧间隔整个跳过：读到 1.4 秒，下一帧就直接没有倒计时了（真机读到 349ms）。
+        // 60fps 下最后一秒内可能被帧间隔跳过：读到 800ms，下一帧就直接没有倒计时了（真机读到 349ms）。
         var scheduler = new CombatScheduler();
         var rotation = new TestRotation(Intent(10));
         var host = new Host();
 
-        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100), host, rotation, true, false), countdownMs: 1_400, nowMs: 100);
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100), host, rotation, true, false), countdownMs: 800, nowMs: 100);
         Assert.Empty(scheduler.Attempts);
 
         WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(200), host, rotation, true, false), countdownMs: null, nowMs: 200);
@@ -63,6 +64,19 @@ public sealed class PullWindowTests
     }
 
     [Fact]
+    public void CountdownDisappearingAbove1SecondDoesNotOpenThePullWindow()
+    {
+        var scheduler = new CombatScheduler();
+        var rotation = new TestRotation(Intent(10));
+        var host = new Host();
+
+        // 1.4 秒（>1s）时取消倒计时：不得补开开怪窗口。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100), host, rotation, true, false), countdownMs: 1_400, nowMs: 100);
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(200), host, rotation, true, false), countdownMs: null, nowMs: 200);
+        Assert.Empty(scheduler.Attempts);
+    }
+
+    [Fact]
     public void TheWindowClosesOnItsOwnWhenCombatNeverStarts()
     {
         var scheduler = new CombatScheduler();
@@ -76,5 +90,132 @@ public sealed class PullWindowTests
         // 而不是从此永远每帧往外扔动作。
         WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(3_200), host, rotation, true, false), countdownMs: null, nowMs: 3_200);
         Assert.Single(scheduler.Attempts);
+    }
+
+    [Fact]
+    public void CountdownWithin100MsOpensPullWindowAndClearsPrePullOpenMs()
+    {
+        var scheduler = new CombatScheduler();
+        var rotation = new GcdTestRotation(Intent(10, ActionLane.Gcd));
+        var host = new Host();
+
+        // 200ms 尚未进入 100ms 开怪窗口：PrePullOpenMs 保持 200，非预拉常规队列不放行。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 0), host, rotation, true, false), countdownMs: 200, nowMs: 100);
+        Assert.False(scheduler.IsPullWindowOpen(100));
+        Assert.False(scheduler.LastWindow.PullWindowOpen);
+        Assert.Equal(200L, scheduler.LastWindow.PrePullOpenMs);
+        Assert.Empty(scheduler.Attempts);
+
+        // 100ms 进入开怪窗口：PrePullOpenMs 清为 null，PullWindowOpen 为 true，非预拉 GCD 可提交。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(200, gcd: 0), host, rotation, true, false), countdownMs: 100, nowMs: 200);
+        Assert.True(scheduler.IsPullWindowOpen(200));
+        Assert.True(scheduler.LastWindow.PullWindowOpen);
+        Assert.Null(scheduler.LastWindow.PrePullOpenMs);
+        Assert.Single(scheduler.Attempts);
+    }
+
+    [Fact]
+    public void ActiveCastAt100MsStillProtectsPrecastingJob()
+    {
+        var scheduler = new CombatScheduler();
+        var rotation = new ScriptedRotation([new("gcd", ResolverLane.Gcd)], [ResolverResult.Execute(Intent(10, ActionLane.Gcd))]);
+        var host = new Host();
+
+        // 预读条中的法系/治疗在 <=100ms 仍由 IsCasting 保护，不得被打断。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(200, gcd: 0, casting: true), host, rotation, true, false), countdownMs: 100, nowMs: 200);
+        Assert.True(scheduler.LastWindow.PullWindowOpen);
+        Assert.Null(scheduler.LastWindow.PrePullOpenMs);
+        Assert.False(scheduler.LastWindow.CanSubmitGcd);
+        Assert.False(scheduler.LastWindow.CanSubmitOgcd);
+        Assert.Empty(scheduler.Attempts);
+    }
+
+    [Fact]
+    public void PullWindowFallsBackToCombatStartOpenerAndDoesNotRetriggerOnCombatStart()
+    {
+        var scheduler = new CombatScheduler();
+        var activations = 0;
+        scheduler.RegisterPlans([PlanDefinition.Create("combat-opener", PlanKind.Opener, PlanActivationPolicy.CombatStart)
+            .WithSteps([new("01.hit")])
+            .WithCallback((_, _) => PlanStepResult.Execute(Intent(10, ActionLane.Gcd)))]);
+        var rotation = new OpenerProbeRotation(() => activations++);
+        var host = new Host();
+
+        // 500ms：未进开怪窗口且无 Countdown 起手，CombatStart 起手不提前激活。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 0), host, rotation, true, false), countdownMs: 500, nowMs: 100);
+        Assert.Equal(PlanState.Idle, scheduler.PlanState);
+        Assert.Empty(scheduler.Attempts);
+
+        // 100ms：进入开怪窗口，回退激活 CombatStart 起手并提交第一步。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(500, gcd: 0), host, rotation, true, false), countdownMs: 100, nowMs: 500);
+        Assert.Equal(PlanState.Active, scheduler.PlanState);
+        Assert.Equal(1, activations);
+        var openerAttempt = Assert.Single(scheduler.Attempts);
+        Assert.Equal(10u, openerAttempt.ActualId);
+
+        // 确认起手步完成，随后真正进战（InCombat=true）：去重应阻止 CombatStart 起手再次激活。
+        WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { Encounter = frame.Encounter with { InCombat = true, CombatElapsedMs = 0, CountdownRemainingMs = null } },
+            State(600, gcd: 0),
+            host,
+            rotation,
+            true,
+            false),
+            [new(CombatEventKind.ActionEffect, 7, 10, 600, 1, 1)],
+            nowMs: 600);
+        Assert.Equal(PlanState.Completed, scheduler.PlanState);
+        Assert.Equal(1, activations);
+    }
+
+    [Fact]
+    public void ActiveCountdownOpenerKeepsPrePullOpenMsUntilZeroAndIsNotPreemptedAt100Ms()
+    {
+        var scheduler = new CombatScheduler();
+        scheduler.RegisterPlans([PlanDefinition.Create("opener", PlanKind.Opener, PlanActivationPolicy.Countdown, 45_000)
+            .WithSteps([new("01.drill", CountdownOffsetMs: 0)])
+            .WithCallback((_, _) => PlanStepResult.Execute(Intent(10, ActionLane.Gcd)))]);
+        var rotation = new CountdownOpenerFallbackProbeRotation(Intent(10, ActionLane.Gcd), Intent(11, ActionLane.Gcd));
+        var host = new Host();
+
+        // 500ms：Countdown 起手激活，等待 CountdownOffsetMs=0。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 0), host, rotation, true, false), countdownMs: 500, nowMs: 100);
+        Assert.Equal(PlanState.Active, scheduler.PlanState);
+        Assert.Empty(scheduler.Attempts);
+
+        // 100ms（>0）：显式 Countdown 起手仍在等待 0 点，不得提前清零 PrePullOpenMs 或让常规 GCD 抢跑。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(500, gcd: 0), host, rotation, true, false), countdownMs: 100, nowMs: 500);
+        Assert.Equal(PlanState.Active, scheduler.PlanState);
+        Assert.Equal(100L, scheduler.LastWindow.PrePullOpenMs);
+        Assert.False(scheduler.LastWindow.PullWindowOpen);
+        Assert.Empty(scheduler.Attempts);
+
+        // 0ms：起手到点执行 10 号动作，而非常规 GCD 11 号动作。
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(600, gcd: 0), host, rotation, true, false), countdownMs: 0, nowMs: 600);
+        var attempt = Assert.Single(scheduler.Attempts);
+        Assert.Equal(10u, attempt.ActualId);
+    }
+
+    private sealed class CountdownOpenerFallbackProbeRotation(ActionIntent openerIntent, ActionIntent fallbackGcdIntent)
+        : TestRotation(fallbackGcdIntent)
+    {
+        public override IReadOnlyList<ResolverRegistration> ResolverRegistrations => [new("gcd", ResolverLane.Gcd)];
+        public override PlanStepResult AdvancePlan(ICombatFrame frame, long epoch, PlanInvocation invocation) =>
+            PlanStepResult.Execute(openerIntent);
+    }
+
+    private sealed class GcdTestRotation(ActionIntent intent) : TestRotation(intent)
+    {
+        public override IReadOnlyList<ResolverRegistration> ResolverRegistrations => [new("gcd", ResolverLane.Gcd)];
+    }
+
+    private sealed class OpenerProbeRotation(Action onPlanAdvance) : TestRotation(Intent(11, ActionLane.Gcd))
+    {
+        public override IReadOnlyList<ResolverRegistration> ResolverRegistrations => [new("gcd", ResolverLane.Gcd)];
+        public override ResolverResult Resolve(ICombatFrame frame, string resolverKey, long epoch) => ResolverResult.NoDecision;
+        public override PlanStepResult AdvancePlan(ICombatFrame frame, long epoch, PlanInvocation invocation)
+        {
+            onPlanAdvance();
+            return PlanStepResult.Execute(Intent(10, ActionLane.Gcd));
+        }
     }
 }

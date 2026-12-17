@@ -137,6 +137,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             || frame.Encounter.DutyState == DutyState.Complete
             || frame.Encounter.IsBetweenAreas == true
             || FrameQuery.IsCurrentTargetInCombat(frame)
+            || (frame.ExecutionWindow.PullWindowOpen && frame.ExecutionWindow.PrePullOpenMs is not > 0)
             || !frame.ExecutionWindow.CanSubmitGcd
             || !TryState(frame, out var level, out _))
         {
@@ -230,7 +231,8 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        if (frame.Encounter.InCombat != true && !frame.IsProactiveAttack && !FrameQuery.IsCurrentTargetInCombat(frame))
+        var pullWindowEngage = frame.ExecutionWindow.PullWindowOpen && frame.ExecutionWindow.PrePullOpenMs is not > 0;
+        if (frame.Encounter.InCombat != true && !frame.IsProactiveAttack && !FrameQuery.IsCurrentTargetInCombat(frame) && !pullWindowEngage)
         {
             if (mode != GcdEvalMode.Execute)
             {
@@ -577,8 +579,9 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             | (frame.Encounter.InCombat == true ? 1UL << 6 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.DungeonSaveBurst, true) ? 1UL << 7 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true) ? 1UL << 8 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true) ? 1UL << 9 : 0UL);
+            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true) ? 1UL << 9 : 0UL)
+            | (frame.ExecutionWindow.PullWindowOpen ? 1UL << 10 : 0UL);
         var gcdRem = (ulong)(uint)Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0) & 0xFFFFFUL;
-        return flags | (gcdRem << 10);
+        return flags | (gcdRem << 11);
     }
 }

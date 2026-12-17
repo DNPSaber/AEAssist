@@ -93,6 +93,54 @@ public sealed class RedMageCombatRunTests
         Assert.Contains(gcds, x => x.ActualId == GrandImpactId);
     }
 
+    [Fact]
+    public void PullWindowOpenWithoutCountdownPullUnblocksOpeningAttack()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["countdown-pull"] = SettingValue.FromBool(false)
+        });
+        var dummy = new EntitySnapshot[]
+        {
+            new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5f), 0.5f, 0f,
+                false, false, null, null, true, true, false, false, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        var idleFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: false, entities: dummy);
+        frozen.Update?.Invoke(idleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(idleFrame, noCountdownPullCtx).Outcome);
+
+        var activeCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 100 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 100 }
+        };
+        frozen.Update?.Invoke(activeCountdownFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(activeCountdownFrame, noCountdownPullCtx).Outcome);
+
+        var pullWindowFrame = idleFrame with
+        {
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = null }
+        };
+        frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
+        var decision = gcd(pullWindowFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("jolt-iii", decision.Intent.ActionKey.Value);
+
+        var zeroCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 0 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 0 }
+        };
+        frozen.Update?.Invoke(zeroCountdownFrame, lifecycleCtx);
+        var zeroDecision = gcd(zeroCountdownFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, zeroDecision.Outcome);
+        Assert.Equal("jolt-iii", zeroDecision.Intent.ActionKey.Value);
+    }
+
     [Theory]
     [InlineData(true, false, 1, 2)]
     [InlineData(false, true, 2, 1)]

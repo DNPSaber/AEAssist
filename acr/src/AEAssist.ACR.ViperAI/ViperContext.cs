@@ -178,10 +178,14 @@ internal readonly ref struct ViperContext
         && (Target.IsBoss == true || Target.IsDummy == true)
         && Frame.Encounter.CountdownRemainingMs is >= 0 and <= CountdownLeadMs;
 
+    public bool AllowPullWindowFallback => Frame.ExecutionWindow.PullWindowOpen
+        && Frame.ExecutionWindow.PrePullOpenMs is not > 0;
+
     public bool BypassedOutOfCombatForPull => !InCombat
         && !Frame.IsProactiveAttack
         && !FrameQuery.IsCurrentTargetInCombat(Frame);
 
     public bool IsPrePullBlocked => EvalMode == GcdEvalMode.Execute
-        && (Frame.ExecutionWindow.PrePullOpenMs is > 0 || (BypassedOutOfCombatForPull && !AllowCountdownZeroPull));
+        && (Frame.ExecutionWindow.PrePullOpenMs is > 0
+            || (BypassedOutOfCombatForPull && !AllowCountdownZeroPull && !AllowPullWindowFallback));
 }

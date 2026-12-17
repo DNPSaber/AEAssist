@@ -55,7 +55,8 @@ internal readonly ref struct DancerGcdContext
     public bool IsCombatOrEngaged =>
         Frame.Encounter.InCombat == true
         || Frame.IsProactiveAttack
-        || FrameQuery.IsCurrentTargetInCombat(Frame);
+        || FrameQuery.IsCurrentTargetInCombat(Frame)
+        || (Frame.ExecutionWindow.PullWindowOpen && Frame.ExecutionWindow.PrePullOpenMs is not > 0);
 
     public bool AutoPartner => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPartner, true);
     public bool AutoPreDance => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPreDance, false);

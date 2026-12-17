@@ -178,14 +178,16 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        if (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown)
+        var pullWindowFallback = frame.ExecutionWindow.PullWindowOpen
+            && frame.ExecutionWindow.PrePullOpenMs is not > 0;
+        if (!pullWindowFallback && TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown)
         {
             var pull = CountdownPull(frame, context);
             matchedRuleId = pull.Outcome == ResolverOutcome.Execute ? "drg.gcd.countdown-pull" : null;
             return pull;
         }
 
-        if (frame.Encounter.InCombat != true && !frame.IsProactiveAttack)
+        if (!pullWindowFallback && frame.Encounter.InCombat != true && !frame.IsProactiveAttack)
         {
             var preCombat = PickPreCombatJoinGcd(frame, level, lineHits, forecast: mode != GcdEvalMode.Execute);
             matchedRuleId = preCombat.Outcome == ResolverOutcome.Execute ? "drg.gcd.pre-combat-join" : null;

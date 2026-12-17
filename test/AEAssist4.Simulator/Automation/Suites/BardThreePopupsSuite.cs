@@ -334,14 +334,49 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsulePosition(ui.OverlayLayout, 420f, 120f));
             session.StepFrame(3);
 
-            // 快捷面板的"起手"一行：显示当前起手，点开换一个，设置立刻写进去。
+            // 快捷面板的"起手"、"时间轴"与"副本模式"：先确保帧快照已反映当前副本，再校验自动高难/日常展示与三态双向切换。
+            session.AdvanceWorld(ticks: 1, stepMs: 100);
             session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-quick").Click();
             session.StepFrame(4);
             session.Locate(null, UiWidgetRole.Button, label: App.Loc("ai.bard.opener.3g100"), idContains: "##quick-opener").ExpectVisible();
             session.Locate(null, UiWidgetRole.Button, idContains: "##quick-timeline").ExpectVisible();
+            session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.auto_high_end"), idContains: "##quick-duty-mode").ExpectVisible();
             session.Input.MoveMouse(parked);
             session.StepFrame(2);
             session.CaptureFullViewport("20a_quick_panel.png", auditLayout: false);
+
+            // 自动模式下切换世界副本性质：高难 -> 日常 -> 高难，快捷面板按钮文本应实时反映识别结果。
+            var savedEncounter = session.World.Encounter;
+            session.World.SetEncounter(savedEncounter with { IsHighEndDuty = false });
+            session.AdvanceWorld(ticks: 1, stepMs: 100);
+            session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.auto_casual"), idContains: "##quick-duty-mode").ExpectVisible();
+            session.World.SetEncounter(savedEncounter);
+            session.AdvanceWorld(ticks: 1, stepMs: 100);
+            session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.auto_high_end"), idContains: "##quick-duty-mode").ExpectVisible();
+
+            // 快捷面板切换副本模式：自动 -> 高难 -> 日常 -> 自动。
+            session.Locate(null, UiWidgetRole.Button, idContains: "##quick-duty-mode").Click();
+            session.StepFrame(4);
+            session.CaptureFullViewport("20b2_quick_duty_mode_options.png", auditLayout: false);
+            session.Locate(null, UiWidgetRole.Selectable, label: App.Loc("combat.duty_mode.high_end")).InPopup().Click();
+            session.StepFrame(3);
+            Require(session.CombatRoutine.DutyMode == CombatDutyMode.HighEnd, $"Expected DutyMode=HighEnd, got {session.CombatRoutine.DutyMode}");
+            session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.high_end"), idContains: "##quick-duty-mode").ExpectVisible();
+
+            session.Locate(null, UiWidgetRole.Button, idContains: "##quick-duty-mode").Click();
+            session.StepFrame(4);
+            session.Locate(null, UiWidgetRole.Selectable, label: App.Loc("combat.duty_mode.casual")).InPopup().Click();
+            session.StepFrame(3);
+            Require(session.CombatRoutine.DutyMode == CombatDutyMode.Casual, $"Expected DutyMode=Casual, got {session.CombatRoutine.DutyMode}");
+            session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.casual"), idContains: "##quick-duty-mode").ExpectVisible();
+
+            session.Locate(null, UiWidgetRole.Button, idContains: "##quick-duty-mode").Click();
+            session.StepFrame(4);
+            session.Locate(null, UiWidgetRole.Selectable, label: App.Loc("combat.duty_mode.auto")).InPopup().Click();
+            session.StepFrame(3);
+            Require(session.CombatRoutine.DutyMode == CombatDutyMode.Auto, $"Expected DutyMode=Auto, got {session.CombatRoutine.DutyMode}");
+            session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.auto_high_end"), idContains: "##quick-duty-mode").ExpectVisible();
+
             session.Locate(null, UiWidgetRole.Button, idContains: "##quick-opener").Click();
             session.StepFrame(4);
             session.CaptureFullViewport("20b_quick_opener_options.png", auditLayout: false);

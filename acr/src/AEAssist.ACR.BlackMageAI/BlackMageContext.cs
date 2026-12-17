@@ -84,7 +84,12 @@ internal readonly ref struct BlackMageContext
         }
         else if (!isOgcd && IsPrecombat)
         {
-            if (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown)
+            if (frame.ExecutionWindow.PullWindowOpen && frame.ExecutionWindow.PrePullOpenMs is not > 0)
+            {
+                hasTarget = BlackMagePolicy.TryAttackTarget(frame, aimedAt, out target, out nativeTarget);
+                precombatGcdBlocked = false;
+            }
+            else if (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown)
             {
                 precombatGcdBlocked = true;
             }
@@ -211,7 +216,15 @@ internal readonly ref struct BlackMageContext
     public bool Cleave2 => HasTarget && CircleHits >= 2;
     public bool AoeOrCleave => Aoe || (Cleave2 && Level >= FlareStarLevel);
 
-    public long RaidBuffLeftMs => HasTarget ? Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId) : 0;
+    public bool IsOpening => Frame.Encounter.CombatElapsedMs is >= 0 and < 12_000;
+    public bool HasMedicated => (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
+    public bool InOwnBurst => LeyLinesActive
+        || HasMedicated
+        || FrameQuery.RecentlyUsedAction(Frame, Manafont.Key, 15_000);
+    public PartyBurstWindow Raid => HasTarget
+        ? Policy.ReadPartyBurst(Frame, in _target, Timeline, NowMs, InOwnBurst)
+        : default;
+    public long RaidBuffLeftMs => Raid.RemainingMs;
     public bool InHighBuff => RaidBuffLeftMs > 0;
     public bool DotBlacklisted => HasTarget && Timeline.IsDotBlacklisted(Target.DataId);
 

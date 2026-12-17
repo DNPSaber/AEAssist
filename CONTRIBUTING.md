@@ -25,11 +25,11 @@ git config --local commit.template .gitmessage
 | `fix` | 问题修复 |
 | `refactor`、`docs`、`test`、`build`、`ci`、`chore`、`style` | 不展示 |
 
-范围选最贴近用户的一个：
+范围优先选最贴近用户的一个（也允许其他单个小写英文/数字/连字符范围，如 `macos`、`updater`；但旧别名如 `bard`、`target-selector` 不可用于新提交）：
 
-- 功能：`ui`、`home`、`settings`、`core`、`loader`、`combat`、`acr`、`target`、`mitigation`、`timeline`、`automation`、`actions`、`jobs`、`online`。
+- 功能：`ui`、`home`、`settings`、`core`、`loader`、`combat`、`acr`、`target`、`mitigation`、`timeline`、`automation`、`actions`、`jobs`、`online`（用于自动添加中文模块前缀）。
 - 职业：`pld war drk gnb`、`whm sch ast sge`、`mnk drg nin sam rpr vpr`、`brd mch dnc`、`blm smn rdm pct blu bst`。职业缩写优先归入「职业调整」，包括该职业的修复。
-- 内部：`release build test ui-test ci dev debug tools bench gate workflow trainer repo docs simulator contracts analyzers`，默认不展示，即使类型是 `fix`。
+- 内部：`release build test ui-test ci dev debug tools bench gate workflow trainer repo docs simulator contracts analyzers`，默认不展示，即使类型是 `fix`。其他自定义范围若不希望进入日志，使用 `refactor`/`docs`/`chore` 等内部类型或写 `Release-Note: skip`。
 
 ## 覆盖展示文案
 

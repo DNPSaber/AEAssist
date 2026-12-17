@@ -50,10 +50,19 @@ internal static class ReaperOgcdRules
     public static ResolverResult Evaluate(in ReaperOgcdContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<ReaperOgcdContext>(Phases, in ctx, out matchedRuleId);
 
-    // 2a. 夜游魂附体期间能力技：祭牲（Lv92+）
+    // 2a. 夜游魂附体期间能力技：祭牲（Lv92+，神秘环临近 <= 2.5s 且夜游魂剩余 > 4s 时短暂等待进团辅）
     private static ResolverResult OgcdEnshroudedSacrificium(in ReaperOgcdContext ctx)
     {
+        var holdForArcaneCircle = ctx.ArcaneCircleCd is >= 0 and <= 2_500
+            && !ctx.InBurst
+            && !ctx.Frame.BurstDisabled
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && ctx.FightRemainingMs > 10_000
+            && !PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, ArcaneCircleStatus)
+            && ctx.Gauge.EnshroudedRemainingMs > 4_000;
         if (ctx.Enshrouded
+            && !holdForArcaneCircle
             && !ctx.Frame.AoeDisabled
             && ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
             && ReaperPolicy.PickReplacement(ctx.Frame, Sacrificium, Gluttony, ctx.Native) is { } sacrificium
@@ -155,9 +164,13 @@ internal static class ReaperOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 暴食（60s CD）：授予 2 层处刑人/妖异之镰，仅在近战或有效扇形目标范围内施放，避免远程触发后被勾刃顶掉
+    // 6. 暴食（60s CD）：授予 2 层处刑人/妖异之镰，仅在近战或有效扇形目标范围内施放，避免远程触发后被勾刃顶掉；
+    //    神秘环爆发中大丰收/夜游魂衣预备就绪时让位，防止 2m 暴食把第二发团契与完人挤出神秘环。
     private static ResolverResult OgcdGluttony(in ReaperOgcdContext ctx)
     {
+        var holdForBurstFinisher = ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
+            || (ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+                && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus));
         if (ctx.Enshrouded
             || ctx.PackDying
             || ctx.Level < GluttonyLevel
@@ -165,6 +178,7 @@ internal static class ReaperOgcdRules
             || ctx.HasReaverOrExecutioner
             || ctx.HasPerfectio
             || ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
+            || holdForBurstFinisher
             || (!ctx.WithinMelee && ctx.ConeHits < 3)
             || ctx.Gauge.Soul < SoulCost
             || (ctx.Gauge.Shroud > ShroudCap - 20 && !ctx.FightEnding)

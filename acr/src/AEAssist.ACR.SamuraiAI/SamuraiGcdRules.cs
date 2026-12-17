@@ -175,13 +175,14 @@ internal static class SamuraiGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 5. 1 闪彼岸花 DoT：确保风月快照、尊重时间轴黑名单/离场/停手且避免打断明镜三闪，4 人本残血小怪跳过。
+    // 5. 1 闪彼岸花 DoT：确保风月快照、尊重时间轴黑名单/离场/停手；目标尚无彼岸花时起手即可落花，刷新期避免打断明镜三闪，4 人本残血小怪跳过。
     private static ResolverResult HiganbanaDot(in SamuraiContext ctx)
     {
+        var hasHiganbanaDot = ctx.Target is { } target
+            && (FrameQuery.OwnedStatusRemaining(ctx.Frame, target.ObjectId, HiganbanaStatus) ?? 0) > 0;
         if (!ctx.Moving
             && ctx.SenCount == 1
-            && !ctx.HasMeikyo
-            && !ctx.IsMeikyoPending
+            && (!hasHiganbanaDot || (!ctx.HasMeikyo && !ctx.IsMeikyoPending))
             && ctx.HasFugetsu
             && ctx.NeedsHiganbana
             && ReadyOnTarget(ctx.Frame, Higanbana, ctx.Target, ctx.Distance is <= IaijutsuRange, ctx.Forecast))

@@ -18,7 +18,7 @@ internal sealed class MonkGaugeModel : JobGaugeModel
 
     internal static readonly IReadOnlyList<CustomGaugeFieldMetadata> Fields =
     [
-        new(ChakraSlot, "chakra", 0, ChakraCap),
+        new(ChakraSlot, "chakra", 0, BrotherhoodChakraCap),
         new(BeastChakra1Slot, "beastChakra1", 0, 3),
         new(BeastChakra2Slot, "beastChakra2", 0, 3),
         new(BeastChakra3Slot, "beastChakra3", 0, 3),
@@ -49,6 +49,12 @@ internal sealed class MonkGaugeModel : JobGaugeModel
     }
 
     public override void Apply(in SimulatedGaugeEffect effect) { }
+
+    public override void OnPlayerStatusRemoved(uint statusId, byte level)
+    {
+        if (statusId == MeditativeBrotherhoodStatus && _gauge is { } gauge && gauge.Chakra > ChakraCap)
+            _gauge = gauge with { Chakra = ChakraCap };
+    }
 
     public override void AdvanceTime(long deltaMs, long nowMs, ulong procSeed, SimulatedProcScript? procScript)
     {
@@ -97,7 +103,7 @@ internal sealed class MonkGaugeModel : JobGaugeModel
 
     internal static int Read(MonkGauge gauge, byte slot) => slot switch
     {
-        ChakraSlot => Math.Min(gauge.Chakra, ChakraCap),
+        ChakraSlot => Math.Min(gauge.Chakra, BrotherhoodChakraCap),
         BeastChakra1Slot => (byte)gauge.BeastChakra1,
         BeastChakra2Slot => (byte)gauge.BeastChakra2,
         BeastChakra3Slot => (byte)gauge.BeastChakra3,
@@ -136,7 +142,7 @@ internal sealed class MonkGaugeModel : JobGaugeModel
 
     private static MonkGauge Normalize(MonkGauge gauge) =>
         new(
-            Math.Min(ChakraCap, gauge.Chakra),
+            Math.Min(BrotherhoodChakraCap, gauge.Chakra),
             Enum.IsDefined(gauge.BeastChakra1) ? gauge.BeastChakra1 : MonkBeastChakra.None,
             Enum.IsDefined(gauge.BeastChakra2) ? gauge.BeastChakra2 : MonkBeastChakra.None,
             Enum.IsDefined(gauge.BeastChakra3) ? gauge.BeastChakra3 : MonkBeastChakra.None,

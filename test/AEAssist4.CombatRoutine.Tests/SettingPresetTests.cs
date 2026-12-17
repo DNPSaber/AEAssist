@@ -142,6 +142,7 @@ public sealed class SettingPresetTests
         public bool IsAoeEnabled { get; set; } = true;
         public bool IsAutoInterruptEnabled { get; set; } = true;
         public bool IsProactiveAttackEnabled { get; set; }
+        public CombatDutyMode DutyMode { get; set; }
         public CombatRoutineSnapshot Snapshot => throw new NotSupportedException();
         public ContractExecutionResult RequestSprint(string source = "ui-sprint") => throw new NotSupportedException();
         public bool InvokeNamedCommand(string name, string? invokerKey = null) => throw new NotSupportedException();

@@ -481,6 +481,63 @@ public sealed class CombatLogTests : IDisposable
         Assert.NotNull(missingRes.Error);
     }
 
+    [Fact]
+    public void CountdownToPullWindowMaintainsContinuousRelativeTimeWithoutTenSecondJump()
+    {
+        var clock = new FakeClock(1_000);
+        using var session = new CombatLogSession(_tempDir, "1.0.0", clock);
+
+        var startInfo = new CombatLogStartInfo(
+            TerritoryId: 500,
+            ContentId: null,
+            DutyName: null,
+            JobId: "Bard",
+            JobCode: "BRD",
+            RotationKey: null,
+            RotationName: null,
+            RuntimeSessionId: 1,
+            Trigger: CombatStartTrigger.Countdown,
+            EncounterTimeline: null,
+            JobTimeline: null,
+            VerboseLog: false,
+            CoreVersion: "1.0.0",
+            StartedAtMonoMs: 1_000,
+            CombatElapsedMs: null,
+            CountdownRemainingMs: 10_000,
+            FrameSeq: 1,
+            PhaseId: null,
+            PhaseElapsedMs: 0);
+
+        session.BeginFight(in startInfo);
+        var path = session.ActiveFilePath!;
+
+        // 倒计时进行中（m=5_000, cd=6_000 -> 归零点=11_000, t=-6_000）
+        clock.Advance(4_000);
+        session.UpdateContext(5_000, combatElapsedMs: null, countdownRemainingMs: 6_000, frameSeq: 2, phaseId: null, phaseElapsedMs: 0, inCombat: false);
+        session.Write(CombatLogLevel.Info, CombatLogCategory.Sched, "sched.cd");
+
+        // 倒计时归零后、尚未进战前的开怪窗口帧（m=11_100, cd=null, combat=null）-> t 应为 100 而非 10_100
+        clock.Advance(6_100);
+        session.UpdateContext(11_100, combatElapsedMs: null, countdownRemainingMs: null, frameSeq: 3, phaseId: null, phaseElapsedMs: 0, inCombat: false);
+        session.Write(CombatLogLevel.Info, CombatLogCategory.Sched, "sched.pull");
+
+        // 进战后改用 combatElapsedMs
+        clock.Advance(150);
+        session.UpdateContext(11_250, combatElapsedMs: 150, countdownRemainingMs: null, frameSeq: 4, phaseId: null, phaseElapsedMs: 150, inCombat: true);
+        session.Write(CombatLogLevel.Info, CombatLogCategory.Combat, "combat.hit");
+
+        session.EndFight(CombatEndReason.CombatEnded);
+
+        var lines = File.ReadAllLines(path, Encoding.UTF8);
+        Assert.Equal(5, lines.Length);
+        using var cdDoc = JsonDocument.Parse(lines[1]);
+        using var pullDoc = JsonDocument.Parse(lines[2]);
+        using var combatDoc = JsonDocument.Parse(lines[3]);
+        Assert.Equal(-6_000, cdDoc.RootElement.GetProperty("t").GetInt64());
+        Assert.Equal(100, pullDoc.RootElement.GetProperty("t").GetInt64());
+        Assert.Equal(150, combatDoc.RootElement.GetProperty("t").GetInt64());
+    }
+
     private static CombatLogStartInfo CreateStartInfo(uint territoryId, string jobCode, long monoMs) => new(
         TerritoryId: territoryId,
         ContentId: null,

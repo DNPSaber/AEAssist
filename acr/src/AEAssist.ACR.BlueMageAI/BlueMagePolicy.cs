@@ -200,16 +200,26 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         if (!forecast && IsSurpanakhaChainBlockingGcd(frame))
             return ResolverResult.NoDecision;
 
+        var pullWindowActive = frame.ExecutionWindow.PullWindowOpen
+            && frame.ExecutionWindow.PrePullOpenMs is not > 0;
+        var hasTarget = false;
+        EntitySnapshot target = default;
+        ulong? native = null;
         if (frame.Encounter.InCombat != true && !frame.IsProactiveAttack && !FrameQuery.IsCurrentTargetInCombat(frame))
         {
-            return PickPrecombatGcd(
-                frame,
-                ReadBoolSetting(context, BlueMageSettings.Heal),
-                ReadBoolSetting(context, BlueMageSettings.Cleanse),
-                out matchedRuleId);
+            if (!pullWindowActive || !(hasTarget = TryAttackTarget(frame, aimedAt, out target, out native)))
+            {
+                return PickPrecombatGcd(
+                    frame,
+                    ReadBoolSetting(context, BlueMageSettings.Heal),
+                    ReadBoolSetting(context, BlueMageSettings.Cleanse),
+                    out matchedRuleId);
+            }
         }
-
-        var hasTarget = TryAttackTarget(frame, aimedAt, out var target, out var native);
+        else
+        {
+            hasTarget = TryAttackTarget(frame, aimedAt, out target, out native);
+        }
         var nowMs = 0L;
         var hits = 0;
         if (hasTarget)

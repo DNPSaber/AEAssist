@@ -264,6 +264,112 @@ public sealed class AcrStructureRefactorTests
     }
 
     [Fact]
+    public void PartyBurstWindowAssumesStandardRaidBuffsOnlyForSoloHighEndAndFallsBackToTimeline()
+    {
+        var dummy = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = false, IsDummy = true };
+        var soloParty = new[]
+        {
+            new PartyMemberSnapshot(1, PlayerId, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false),
+        };
+        var strictOptions = new PartyBurstOptions(
+            ExpectedBuffStartMs: 5_000,
+            ReactiveBurstEndMs: 25_000,
+            CarryHorizonMs: 15_000,
+            RequireOwnBurstForPhaseFallback: true);
+
+        // (a) 单人高难木桩：仅在显式 HighEnd 模式或 7.0 木桩讨伐战（1191）下按标准 120s 周期提供倒计时与爆发窗。
+        var soloAutoNonSss = BaseFrame() with
+        {
+            Player = BasePlayer(JobId.Warrior, 100),
+            Encounter = BaseEncounter() with { CombatElapsedMs = 2_000, IsHighEndDuty = true },
+            Party = soloParty,
+        };
+        Assert.Equal(default, PartyBurstWindow.Read(soloAutoNonSss, dummy, null, 2_000, inOwnBurst: false, in strictOptions));
+
+        var soloHighEndPreBurst = soloAutoNonSss with
+        {
+            Encounter = soloAutoNonSss.Encounter with { DutyMode = CombatDutyMode.HighEnd },
+        };
+        var preBurst = PartyBurstWindow.Read(soloHighEndPreBurst, dummy, null, 2_000, inOwnBurst: false, in strictOptions);
+        Assert.Equal(0, preBurst.RemainingMs);
+        Assert.Equal(3_000, preBurst.ExpectedInMs);
+
+        var soloHighEndInBurst = soloHighEndPreBurst with
+        {
+            Encounter = soloHighEndPreBurst.Encounter with { CombatElapsedMs = 10_000 },
+        };
+        var inBurst = PartyBurstWindow.Read(soloHighEndInBurst, dummy, null, 10_000, inOwnBurst: false, in strictOptions);
+        Assert.Equal(15_000, inBurst.RemainingMs);
+        Assert.Null(inBurst.ExpectedInMs);
+
+        var stoneSkySeaPreBurst = soloAutoNonSss with
+        {
+            Header = soloAutoNonSss.Header with { TerritoryId = 1191 },
+        };
+        var sssPreBurst = PartyBurstWindow.Read(stoneSkySeaPreBurst, dummy, null, 2_000, inOwnBurst: false, in strictOptions);
+        Assert.Equal(0, sssPreBurst.RemainingMs);
+        Assert.Equal(3_000, sssPreBurst.ExpectedInMs);
+
+        var stoneSkySeaInBurst = stoneSkySeaPreBurst with
+        {
+            Encounter = stoneSkySeaPreBurst.Encounter with { CombatElapsedMs = 10_000 },
+        };
+        var sssInBurst = PartyBurstWindow.Read(stoneSkySeaInBurst, dummy, null, 10_000, inOwnBurst: false, in strictOptions);
+        Assert.Equal(15_000, sssInBurst.RemainingMs);
+        Assert.Null(sssInBurst.ExpectedInMs);
+
+        // (b) 单人日常木桩无团辅队友时返回 default。
+        var soloCasual = soloHighEndInBurst with
+        {
+            Encounter = soloHighEndInBurst.Encounter with { IsHighEndDuty = false },
+        };
+        Assert.Equal(default, PartyBurstWindow.Read(soloCasual, dummy, null, 10_000, inOwnBurst: false, in strictOptions));
+
+        // (c) 8 人高难小队若全队无团辅职业仍返回 default。
+        var eightManNoBufferParty = new[]
+        {
+            new PartyMemberSnapshot(1, PlayerId, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false),
+            new PartyMemberSnapshot(2, 20, JobId.Paladin, 100, 100, 100, 10_000, 10_000, false),
+            new PartyMemberSnapshot(3, 21, JobId.WhiteMage, 100, 100, 100, 10_000, 10_000, false),
+            new PartyMemberSnapshot(4, 22, JobId.Sage, 100, 100, 100, 10_000, 10_000, false),
+            new PartyMemberSnapshot(5, 23, JobId.Samurai, 100, 100, 100, 10_000, 10_000, false),
+            new PartyMemberSnapshot(6, 24, JobId.Viper, 100, 100, 100, 10_000, 10_000, false),
+            new PartyMemberSnapshot(7, 25, JobId.Machinist, 100, 100, 100, 10_000, 10_000, false),
+            new PartyMemberSnapshot(8, 26, JobId.BlackMage, 100, 100, 100, 10_000, 10_000, false),
+        };
+        var eightManNoBufferFrame = soloHighEndInBurst with { Party = eightManNoBufferParty };
+        Assert.Equal(default, PartyBurstWindow.Read(eightManNoBufferFrame, dummy, null, 10_000, inOwnBurst: true, in strictOptions));
+
+        // (d) 单人无团辅队友但存在时间轴爆发窗时，沿用时间轴爆发窗。
+        var schedule = new TimelineSchedule(
+            180_000,
+            [],
+            [],
+            [],
+            [
+                new TimelineBurstWindow(60_000, 80_000, TimelineBurstMode.Allowed),
+            ]);
+        var timeline = new AcrTimelineView();
+        timeline.SetSchedule(schedule);
+
+        var timelineBeforeBurst = soloCasual with
+        {
+            Encounter = BaseEncounter() with { CombatElapsedMs = 50_000, IsHighEndDuty = false },
+        };
+        var timelineExpected = PartyBurstWindow.Read(timelineBeforeBurst, dummy, timeline, 50_000, inOwnBurst: false, in strictOptions);
+        Assert.Equal(0, timelineExpected.RemainingMs);
+        Assert.Equal(10_000, timelineExpected.ExpectedInMs);
+
+        var timelineInsideBurst = soloCasual with
+        {
+            Encounter = BaseEncounter() with { CombatElapsedMs = 65_000, IsHighEndDuty = false },
+        };
+        var timelineActive = PartyBurstWindow.Read(timelineInsideBurst, dummy, timeline, 65_000, inOwnBurst: false, in strictOptions);
+        Assert.Equal(15_000, timelineActive.RemainingMs);
+        Assert.Null(timelineActive.ExpectedInMs);
+    }
+
+    [Fact]
     public void TankDungeonEnmityHandlesPullProvokeDebounceAndPaladinPassageHold()
     {
         var warSpec = new TankEnmitySpec(

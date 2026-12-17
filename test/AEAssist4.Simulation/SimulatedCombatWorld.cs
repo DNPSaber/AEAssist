@@ -133,6 +133,7 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
 
     // 动作机制的状态：复唱组（定长表）、动画锁、咏唱、道具复唱、动作序号。
     private float _animationLockMs;
+    private float? _defaultAnimationLockOverrideMs;
     private uint _castingActionId;
     private long _castRemainingMs;
     private uint _comboActionId;

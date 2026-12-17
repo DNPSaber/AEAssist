@@ -139,6 +139,7 @@ internal static class DarkKnightOgcdRules
         if (ctx.HoldBurstForDyingTrash
             ? NearChargeCap(shadowbringer, 2 * ctx.GcdMs)
             : (ctx.Raid.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd
+                || ctx.SoloCasualBurst
                 || ctx.DowntimeSoon && NearChargeCap(shadowbringer, 15_000)
                 || !ctx.ExpectedSoon && NearChargeCap(shadowbringer, 2 * ctx.GcdMs)))
         {
@@ -201,7 +202,7 @@ internal static class DarkKnightOgcdRules
         if (ctx.DarksidePending
             || ctx.DarksideAction is not { } burstDsAction
             || ctx.HoldBurstForDyingTrash
-            || (ctx.Raid.RemainingMs <= ProcMarginMs && !ctx.DumpBeforeFightEnd))
+            || (ctx.Raid.RemainingMs <= ProcMarginMs && !ctx.DumpBeforeFightEnd && !ctx.SoloCasualBurst))
         {
             return ResolverResult.NoDecision;
         }

@@ -294,6 +294,34 @@ public sealed class BlueMageCombatRunTests
         frozen.Update?.Invoke(pullFrame, lifecycleCtx);
         Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Pull:blue-mage-pull"](pullFrame, emptyResolverCtx).Outcome);
 
+        // 1b. 开怪准备窗 Fallback：PullWindowOpen = true 且 PrePullOpenMs 非 > 0 时，跳过 PickPrecombatGcd 直接放行起手攻击。
+        var outOfCombatDummy = new EntitySnapshot[]
+        {
+            new(Enemy, (uint)Enemy, CombatEntityCategory.Hostile, new Vector3(3f, 0f, 0f), 0.5f, 0f,
+                false, false, null, null, true, true, false, false, 100_000, 100_000, 0, 0, null, IsDummy: true)
+        };
+        var precombatIdleFrame = BuildResolverFrame(frozen.ActionCatalog, inCombat: false,
+            canSubmitGcd: true, canSubmitOgcd: false, entities: outOfCombatDummy);
+        frozen.Update?.Invoke(precombatIdleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:blue-mage-gcd"](precombatIdleFrame, emptyResolverCtx).Outcome);
+
+        var activeCountdownFrame = precombatIdleFrame with
+        {
+            Encounter = precombatIdleFrame.Encounter with { CountdownRemainingMs = 100 },
+            ExecutionWindow = precombatIdleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 100 }
+        };
+        frozen.Update?.Invoke(activeCountdownFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:blue-mage-gcd"](activeCountdownFrame, emptyResolverCtx).Outcome);
+
+        var pullWindowFrame = precombatIdleFrame with
+        {
+            ExecutionWindow = precombatIdleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = null }
+        };
+        frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
+        var pullWindowGcd = frozen.ResolverHandlers["Gcd:blue-mage-gcd"](pullWindowFrame, emptyResolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, pullWindowGcd.Outcome);
+        Assert.Contains(pullWindowGcd.Intent.ActionKey.Value, new[] { "whistle", "bristle", "breath-of-magic", "moon-flute", "sonic-boom" });
+
         // 2. P-06 / P-13: 移动且近战可打瞬发哥布林乱拳时，oGCD（含复唱期前瞻）不应恐慌抢交即刻咏唱；超近战距且无瞬发 GCD 时由 Always 空闲通道触发即刻。
         var movingMeleeOgcdFrame = BuildResolverFrame(frozen.ActionCatalog, inCombat: true,
             canSubmitGcd: false, canSubmitOgcd: true, moving: true, distanceYalms: 2f,

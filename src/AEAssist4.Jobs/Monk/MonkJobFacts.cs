@@ -6,12 +6,13 @@ public static class MonkJobFacts
     /// <summary>
     /// 这份武僧事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "9a18edee3e489eda53956e3a2e4218f9350d1d55bfe8ffad3fdd3b2cbc637765";
+    public const string FactsHash = "fb902071a3af3e75554aebc0c8afb010a942837ccf3dd6faab4a34a81c6e1ebe";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
 
     public const byte ChakraCap = 5;
+    public const byte BrotherhoodChakraCap = 10;
     public const byte ChakraCost = 5;
     public const byte BeastChakraCount = 3;
     public const byte OpoOpoFuryCap = 1;
@@ -42,11 +43,13 @@ public static class MonkJobFacts
     public const byte ForbiddenChakraLevel = 54;
     public const byte MasterfulBlitzLevel = 60;
     public const byte RiddleOfEarthLevel = 64;
+    internal const byte DeepMeditationLevel = 38;
     public const byte RiddleOfFireLevel = 68;
     public const byte BrotherhoodLevel = 70;
     public const byte RiddleOfWindLevel = 72;
     public const byte EnlightenmentLevel = 74;
     public const byte DeepMeditationIILevel = 74;
+    internal const byte EnhancedBrotherhoodLevel = 88;
     public const byte SixSidedStarLevel = 80;
     public const byte ShadowOfTheDestroyerLevel = 82;
     public const byte MeleeMasteryLevel = 84;

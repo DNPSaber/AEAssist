@@ -213,7 +213,8 @@ internal sealed class NinjaPolicy
         var extraFlags = (countdownPull ? 1UL : 0UL)
             | (saveBurst ? 2UL : 0UL)
             | (motion is not null ? 4UL : 0UL)
-            | (timeline is not null ? 8UL : 0UL);
+            | (timeline is not null ? 8UL : 0UL)
+            | (frame.ExecutionWindow.PullWindowOpen ? 16UL : 0UL);
         var state = new GcdForecastState(this, context, timeline, motion);
         return _gcdForecastMemo.GetOrEvaluate(
             frame,

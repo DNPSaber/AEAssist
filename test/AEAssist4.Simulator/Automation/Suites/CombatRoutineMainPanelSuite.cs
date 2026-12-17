@@ -79,6 +79,24 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             Require(cr.AllowTripleWeave == !tripleBefore, "AllowTripleWeave did not flip");
 
             session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("combat.policy_weave_safety_ms")).SetSlider("120");
+
+            // 副本模式下拉：Auto -> HighEnd -> Casual -> Auto 双向切换并校验持久化设置跟随。
+            var dutyModeCombo = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("combat.duty_mode.label"));
+            dutyModeCombo.ExpectVisible();
+            Require(session.CombatRoutine.DutyMode == CombatDutyMode.Auto, $"Expected initial DutyMode=Auto, got {session.CombatRoutine.DutyMode}");
+
+            dutyModeCombo.SelectCombo(App.Loc("combat.duty_mode.high_end"));
+            Require(session.CombatRoutine.DutyMode == CombatDutyMode.HighEnd && cr.DutyMode == CombatDutyMode.HighEnd,
+                $"Expected DutyMode=HighEnd after combo select, got {session.CombatRoutine.DutyMode}");
+
+            dutyModeCombo.SelectCombo(App.Loc("combat.duty_mode.casual"));
+            Require(session.CombatRoutine.DutyMode == CombatDutyMode.Casual && cr.DutyMode == CombatDutyMode.Casual,
+                $"Expected DutyMode=Casual after combo select, got {session.CombatRoutine.DutyMode}");
+
+            dutyModeCombo.SelectCombo(App.Loc("combat.duty_mode.auto"));
+            Require(session.CombatRoutine.DutyMode == CombatDutyMode.Auto && cr.DutyMode == CombatDutyMode.Auto,
+                $"Expected DutyMode=Auto after combo restore, got {session.CombatRoutine.DutyMode}");
+
             session.CaptureWindow(MainWin, "07_combat_overview.png");
         });
 

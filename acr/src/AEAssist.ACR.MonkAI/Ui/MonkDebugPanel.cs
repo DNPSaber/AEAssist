@@ -104,10 +104,11 @@ internal sealed class MonkDebugPanel : PriorityDebugPanelBase
     protected override void PopulateSnapshot(IAcrPanelContext context, PriorityDebugSnapshot snapshot)
     {
         var m = _monitor.Metrics;
+        var chakraCap = m.BrotherhoodRemainingMs > 0 || m.Chakra > ChakraCap ? BrotherhoodChakraCap : ChakraCap;
         snapshot.Bars.Add(new ProgressEntry(
             context.Resolve("ai.mnk.debug.bar_chakra"),
-            Math.Clamp(m.Chakra / (float)ChakraCap, 0f, 1f),
-            $"{m.Chakra}/{ChakraCap}"));
+            Math.Clamp(m.Chakra / (float)chakraCap, 0f, 1f),
+            $"{m.Chakra}/{chakraCap}"));
 
         snapshot.Bars.Add(new ProgressEntry(
             context.Resolve("ai.mnk.debug.bar_beast"),

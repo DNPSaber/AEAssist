@@ -3,6 +3,17 @@
 namespace AEAssist4.CombatRoutine.Contracts;
 // ─────────────────────────── 遭遇状态 ───────────────────────────
 
+/// <summary>副本战斗模式覆盖：自动识别、强制日常或强制高难。</summary>
+public enum CombatDutyMode : byte
+{
+    /// <summary>自动识别。</summary>
+    Auto = 0,
+    /// <summary>强制日常。</summary>
+    Casual = 1,
+    /// <summary>强制高难。</summary>
+    HighEnd = 2,
+}
+
 /// <summary>副本/任务状态。</summary>
 public enum DutyState : byte
 {
@@ -55,4 +66,6 @@ public readonly record struct EncounterSnapshot(
     public bool? IsDungeon { get; init; }
     // 玩家当前所在的进行中 FATE。未进入、活动已结束或来源未提供时为 null。
     public ushort? ActiveFateId { get; init; }
+    // 副本战斗模式覆盖（自动/日常/高难）。
+    public CombatDutyMode DutyMode { get; init; }
 }

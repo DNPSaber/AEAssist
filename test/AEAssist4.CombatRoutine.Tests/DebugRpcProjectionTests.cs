@@ -192,6 +192,7 @@ public sealed class DebugRpcProjectionTests
         public bool IsAoeEnabled { get; set; } = true;
         public bool IsAutoInterruptEnabled { get; set; } = true;
         public bool IsProactiveAttackEnabled { get; set; }
+        public CombatDutyMode DutyMode { get; set; }
         public CombatRoutineSnapshot Snapshot { get; } = new(
             7, true, false, false, scheduler.Epoch, null, scheduler.LastWindow, scheduler.Attempts.ToArray(),
             scheduler.PlanState, scheduler.LastResult, scheduler.Diagnostics.ToArray(), default,

@@ -120,7 +120,9 @@ internal static class DarkKnightGcdRules
         if (ctx.Blood >= BloodCost && ctx.DeliriumNewStacks == 0
             && ctx.BloodSpender is { } spender
             && (ctx.ComboBloodOverflow || ctx.BloodWeaponOverflow || ctx.RoomBeforeBurst || ctx.DumpBeforeFightEnd
-                || (!ctx.HoldBurstForDyingTrash && ctx.Raid.RemainingMs > ProcMarginMs && (!ctx.ExpectedSoon || ctx.Raid.RemainingMs > 0))))
+                || (!ctx.HoldBurstForDyingTrash
+                    && ((ctx.Raid.RemainingMs > ProcMarginMs && (!ctx.ExpectedSoon || ctx.Raid.RemainingMs > 0))
+                        || ctx.SoloCasualBurst))))
         {
             return WeaponSkill(spender, ctx.Hostile);
         }

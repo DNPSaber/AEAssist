@@ -127,7 +127,10 @@ internal static class BlackMageGcdRules
             && (gauge.PolyglotStacks >= maxPoly
                 || (gauge.PolyglotStacks >= maxPoly - 1 && gauge.EnochianRemainingMs is > 0 and <= PolyglotOvercapWindowMs))
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
-        var dumpForBuff = ctx.InHighBuff
+        var soloCasualBurst = !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+            && ctx.Frame.Encounter.IsHighEndDuty != true
+            && (ctx.IsOpening || ctx.LeyLinesActive || ctx.HasMedicated);
+        var dumpForBuff = (ctx.InHighBuff || soloCasualBurst)
             && !(ctx.Level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap && ctx.FightRemainingMs <= 4_500)
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
         var dumpForEnd = ctx.FightRemainingMs <= 6_000

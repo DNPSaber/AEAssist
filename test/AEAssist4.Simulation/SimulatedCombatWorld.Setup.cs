@@ -153,6 +153,7 @@ public sealed partial class SimulatedCombatWorld
         _gcdDurationOverrideMs = null;
         _skillSpeed = null;
         _spellSpeed = null;
+        _defaultAnimationLockOverrideMs = null;
         _dotSpeedMultiplier = 1.0;
         _potionItemId = 0;
         _nextExclusiveRecastGroup = (ushort)(_timing.GcdRecastGroup + 1);
@@ -594,6 +595,14 @@ public sealed partial class SimulatedCombatWorld
     {
         _skillSpeed = skillSpeed;
         RefreshSpeedDerivedScalars();
+    }
+
+    /// <summary>覆盖离线模拟中默认动画锁（仅作用于使用 <see cref="SimulatedActionTiming.DefaultAnimationLockMs"/> 的常规动作，不影响药水/长后摇技能；传 null 恢复默认 600ms）。</summary>
+    public void SetDefaultAnimationLockMs(float? animationLockMs)
+    {
+        if (animationLockMs is { } ms && (!float.IsFinite(ms) || ms < 0f))
+            throw new ArgumentOutOfRangeException(nameof(animationLockMs), "动画锁不能为负数或非有限数");
+        _defaultAnimationLockOverrideMs = animationLockMs;
     }
 
     /// <summary>按满级咏唱速度改写读条时长、基准 GCD 与法系/治疗 DoT 速度倍率；null = 恢复无修正。</summary>

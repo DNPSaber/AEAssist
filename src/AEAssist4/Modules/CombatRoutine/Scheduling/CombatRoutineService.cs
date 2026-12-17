@@ -59,6 +59,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly ICombatFrameSnapshotSource _source;
     private readonly MemApiCombatFrameSnapshotSource? _nativeSource;
     private readonly ICombatFrameTargetSelector? _targetSelector;
+    private readonly IRotationUiService? _rotationUi;
     // 真机世界探针：只读旁路，所有入口自带异常隔离；关掉时每帧只剩一次布尔判断。
     private readonly IWorldProbe _probe;
     // 视线拒绝记忆：ValidateLive 与包侧 IsActionTargetReachable 拿到游戏的 562 就记一笔，发布器把未过期的项上帧，选择时跳过它们。
@@ -82,6 +83,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private ulong _trackedCastTargetId;
     private long _trackedCastEndsAtMs;
     private bool _trackedCastSawMovement;
+    private bool _trackedCastConfirmed;
     private JobId? _trackedCastJob;
     private CastCancelReason? _pendingHostCancelReason;
     private uint _pendingHostCancelActionId;
@@ -119,13 +121,15 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         IMemApiDuty? duty = null,
         IDutyState? dutyState = null,
         IMemApiTarget? targets = null,
-        IMemApiCombatEventCapture? eventCapture = null)
+        IMemApiCombatEventCapture? eventCapture = null,
+        IRotationUiService? rotationUi = null)
     {
         _actions = actions;
         _data = data;
         _targets = targets;
         _manualActions = manualActions;
         _eventCapture = eventCapture;
+        _rotationUi = rotationUi;
         _auras = auras;
         _client = client;
         _duty = duty;
@@ -249,6 +253,20 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _configuration.Save(_pluginInterface);
             CoreLogger.Info($"ACR state: proactiveAttackEnabled={value}");
             EmitToggleLog("proactiveAttack", value);
+        }
+    }
+
+    public CombatDutyMode DutyMode
+    {
+        get => _configuration.CombatRoutine.EffectiveDutyMode;
+        set
+        {
+            var normalized = Enum.IsDefined(value) ? value : CombatDutyMode.Auto;
+            if (DutyMode == normalized)
+                return;
+            _configuration.CombatRoutine.DutyMode = normalized;
+            _configuration.Save(_pluginInterface);
+            CoreLogger.Info($"ACR state: dutyMode={normalized}");
         }
     }
 
@@ -435,9 +453,12 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
         var initialBurstDisabled = BurstDisabledAt(publishedFrame.Header.SampledAtMs);
         var aoeDisabled = !IsAoeEnabled;
-        var frame = publishedFrame.BurstDisabled == initialBurstDisabled && publishedFrame.AoeDisabled == aoeDisabled
+        var overriddenEncounter = ApplyDutyModeOverride(publishedFrame.Encounter, _configuration.CombatRoutine.EffectiveDutyMode);
+        var frame = publishedFrame.BurstDisabled == initialBurstDisabled
+            && publishedFrame.AoeDisabled == aoeDisabled
+            && overriddenEncounter == publishedFrame.Encounter
             ? publishedFrame
-            : publishedFrame with { BurstDisabled = initialBurstDisabled, AoeDisabled = aoeDisabled };
+            : publishedFrame with { BurstDisabled = initialBurstDisabled, AoeDisabled = aoeDisabled, Encounter = overriddenEncounter };
         ObserveCombatLogStartAndScope(in frame);
         EmitFrameEventsAndLoss(in frame);
         ObserveCountdownLog(in frame);
@@ -452,9 +473,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _configuration.Save(_pluginInterface);
         }
 
-        // 骑乘/过场等占用状态禁止提交动作（如骑乘用动作会下坐骑）。判据为 MemApiAura.IsPlayerOccupied。
+        // 骑乘/过场等占用或切图首帧自身不可选中时禁止提交动作（如骑乘用动作会下坐骑，不可选中首帧会触发 Self TargetUnavailable）。
         var occupied = _auras.IsPlayerOccupied();
-        var executionEnabled = IsEnabled && !isDead && !betweenAreas && !occupied;
+        var playerUntargetable = FrameQuery.TryFindEntity(frame, frame.Player.ObjectId, out var selfEntity)
+            && selfEntity.IsTargetable != true;
+        var executionEnabled = IsEnabled && !isDead && !betweenAreas && !occupied && !playerUntargetable;
         _damageMarkers?.Observe(frame, executionEnabled && !IsStopped && _onlineData?.HasDamageVfx == true
             && (_configuration.CombatRoutine.AutoMitigation || _dutyActions.IsMitigationEnabled(frame)));
         var bossMod = executionEnabled && !IsPaused && !IsStopped ? _bossModReborn.Read(in frame) : default;
@@ -490,6 +513,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             gcdDurationMs,
             _actions.AnimationLock,
             isAnyCasting,
+            SafetyMarginMs: ReadWeaveSafetyMarginMs(),
             GcdCycle: _gcdCycles.Advance(frame.Header.SampledAtMs, gcdRemainingMs, gcdDurationMs),
             AllowTripleWeave: _configuration.CombatRoutine.AllowTripleWeave)
         {
@@ -504,13 +528,13 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             KnockbackAtMs = bossMod.KnockbackAtMs,
             ManualActionsEnabled = CanCaptureManualActions
         };
-        if (!isDead && !betweenAreas && !occupied && !actionsSuppressed && _targetSelector is { } selector)
+        if (!isDead && !betweenAreas && !occupied && !playerUntargetable && !actionsSuppressed && _targetSelector is { } selector)
             ApplyTargetSelection(selector, ref frame, state);
-        // 记录总闸五输入变化，区分无动作与被总闸拦截/抑制。
-        var gateBits = (IsEnabled ? 1 : 0) | (isDead ? 2 : 0) | (betweenAreas ? 4 : 0) | (occupied ? 8 : 0) | (actionsSuppressed ? 16 : 0);
+        // 记录总闸六输入变化，区分无动作与被总闸拦截/抑制。
+        var gateBits = (IsEnabled ? 1 : 0) | (isDead ? 2 : 0) | (betweenAreas ? 4 : 0) | (occupied ? 8 : 0) | (actionsSuppressed ? 16 : 0) | (playerUntargetable ? 32 : 0);
         if (_executionGate.ShouldLog(gateBits, frame.Header.SampledAtMs, 5_000, out var gateSuppressed))
         {
-            CoreLogger.Info($"ACR state: executionGate={executionEnabled} enabled={IsEnabled} dead={isDead} betweenAreas={betweenAreas} occupied={occupied} suppressed={actionsSuppressed} paused={IsPaused} stopped={IsStopped}");
+            CoreLogger.Info($"ACR state: executionGate={executionEnabled} enabled={IsEnabled} dead={isDead} betweenAreas={betweenAreas} occupied={occupied} untargetable={playerUntargetable} suppressed={actionsSuppressed} paused={IsPaused} stopped={IsStopped}");
             if (CombatLog.IsActive)
             {
                 CombatLog.Info(
@@ -523,6 +547,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                     CombatLog.Field("dead", isDead),
                     CombatLog.Field("betweenAreas", betweenAreas),
                     CombatLog.Field("occupied", occupied),
+                    CombatLog.Field("playerUntargetable", playerUntargetable),
                     CombatLog.Field("actionsSuppressed", actionsSuppressed),
                     CombatLog.Field("paused", IsPaused),
                     CombatLog.Field("stopped", IsStopped),
@@ -575,6 +600,34 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         // 探针放在最后，传入经调度器补齐窗口与历史的 _execution.LastFrame。
         _probe.ObserveFrame(_execution.LastFrame, ProbeRotationSettings);
         ObserveCombatLogEnd(in frame);
+    }
+
+    internal static EncounterSnapshot ApplyDutyModeOverride(EncounterSnapshot encounter, CombatDutyMode dutyMode) =>
+        dutyMode switch
+        {
+            CombatDutyMode.HighEnd => encounter with
+            {
+                DutyMode = CombatDutyMode.HighEnd,
+                IsHighEndDuty = true,
+                IsDungeon = false,
+                InBossBattle = encounter.InCombat == true ? true : encounter.InBossBattle
+            },
+            CombatDutyMode.Casual => encounter with
+            {
+                DutyMode = CombatDutyMode.Casual,
+                IsHighEndDuty = false
+            },
+            _ => encounter.DutyMode == CombatDutyMode.Auto
+                ? encounter
+                : encounter with { DutyMode = CombatDutyMode.Auto }
+        };
+
+    private float ReadWeaveSafetyMarginMs()
+    {
+        var read = _rotationUi?.Current?.ReadPreference(HostPreferenceKey.WeaveSafetyMarginMs, SettingValueKind.FiniteDouble);
+        return read is { Kind: HostPreferenceReadKind.Found } found && double.IsFinite(found.Value.Number)
+            ? (float)Math.Clamp(found.Value.Number, 0d, 500d)
+            : 100f;
     }
 
     internal static uint? FindNoCastingStatus(in CombatFrame frame, IReadOnlySet<uint>? statusIds)
@@ -651,6 +704,21 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             return (isAnyCasting, false);
         }
 
+        if (_trackedCastActionId != 0 && !_trackedCastConfirmed)
+        {
+            foreach (ref readonly var evt in frame.Events.Events.Span)
+            {
+                if (evt.Kind == CombatEventKind.ActionEffect
+                    && evt.ErrorCode == Contracts.ErrorCode.None
+                    && evt.ActorObjectId == frame.Player.ObjectId
+                    && ActionConfirmationRules.MatchesActionEffectId(_trackedCastActionId, evt.ActionId))
+                {
+                    _trackedCastConfirmed = true;
+                    break;
+                }
+            }
+        }
+
         // 上一帧的战斗读条已结束或切换为另一动作时，判断是否因移动被提前打断。
         if (_trackedCastActionId != 0 && (combatCast is null || combatCast.Value.ActionId != _trackedCastActionId))
         {
@@ -665,16 +733,18 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 var hasActionEffectEvent = false;
                 foreach (ref readonly var evt in frame.Events.Events.Span)
                 {
-                    if (evt.ActorObjectId != frame.Player.ObjectId || evt.ActionId != _trackedCastActionId)
+                    if (evt.ActorObjectId != frame.Player.ObjectId)
                         continue;
-                    if (evt.Kind == CombatEventKind.CastCancelled)
+                    if (evt.Kind == CombatEventKind.CastCancelled && evt.ActionId == _trackedCastActionId)
                         hasCastCancelledEvent = true;
-                    else if (evt.Kind == CombatEventKind.ActionEffect && evt.ErrorCode == Contracts.ErrorCode.None)
+                    else if (evt.Kind == CombatEventKind.ActionEffect
+                        && evt.ErrorCode == Contracts.ErrorCode.None
+                        && ActionConfirmationRules.MatchesActionEffectId(_trackedCastActionId, evt.ActionId))
                         hasActionEffectEvent = true;
                 }
 
                 var interrupted = hasCastCancelledEvent
-                    || (!hasActionEffectEvent
+                    || (!(hasActionEffectEvent || _trackedCastConfirmed)
                         && (_trackedCastEndsAtMs != long.MaxValue
                             ? nowMs < _trackedCastEndsAtMs
                             : frame.Player.IsMoving == true || _trackedCastSawMovement));
@@ -694,6 +764,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _trackedCastTargetId = 0;
             _trackedCastEndsAtMs = 0;
             _trackedCastSawMovement = false;
+            _trackedCastConfirmed = false;
             _lastBossModCancelCastMs = long.MinValue;
         }
 
@@ -737,6 +808,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             }
 
             var sameTrackedCast = _trackedCastActionId == currentCast.ActionId;
+            if (!sameTrackedCast)
+                _trackedCastConfirmed = false;
             _trackedCastActionId = currentCast.ActionId;
             _trackedCastTargetId = castTargetId;
             _trackedCastEndsAtMs = frame.Player.CastRemainingMs is { } remainingMs
@@ -764,6 +837,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _trackedCastTargetId = 0;
         _trackedCastEndsAtMs = 0;
         _trackedCastSawMovement = false;
+        _trackedCastConfirmed = false;
         _lastBossModCancelCastMs = long.MinValue;
         _pendingHostCancelReason = null;
         _pendingHostCancelActionId = 0;

@@ -59,6 +59,9 @@ internal readonly ref struct DarkKnightGcdContext(
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+    public bool SoloCasualBurst => !RaidBuffQuery.HasPartyBuffer(Frame)
+        && Frame.Encounter.IsHighEndDuty != true
+        && InOwnBurst;
 
     public ActionCatalogEntry? Combo => PickCombo(Frame, Level, Target, WithinMeleeRange, Hits);
     public bool ComboBloodOverflow => Combo is { } nextCombo
@@ -160,6 +163,9 @@ internal readonly ref struct DarkKnightOgcdContext(
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+    public bool SoloCasualBurst => !RaidBuffQuery.HasPartyBuffer(Frame)
+        && Frame.Encounter.IsHighEndDuty != true
+        && InOwnBurst;
 
     public ActionCatalogEntry? DarksideAction => PickDarksideSpender(
         Frame,

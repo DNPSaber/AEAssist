@@ -28,4 +28,7 @@ public interface IJobSimulationHooks
 
     /// <summary>是否允许当前时刻触发自然回蓝跳（默认 true；黑魔法师处于星极火/灵极冰等状态时返回 false）。</summary>
     bool AllowPassiveMpRegen(ISimulatedWorldView world) => true;
+
+    /// <summary>判断本次动作命中是否必然暴击（用于需要组合条件或多重状态的职业规则）。</summary>
+    bool IsGuaranteedCriticalHit(uint actionId, ISimulatedWorldView world) => false;
 }

@@ -325,6 +325,8 @@ public readonly record struct ExecutionWindow(
     /// <summary>GCD 空闲、无在途动作且没有倒计时限制时，可提交显式声明的能力技。</summary>
     public bool CanSubmitIdleOgcd => OgcdQueueOpen && !ClosedForCycle && GcdRemainingMs == 0
         && SubmittedReservations == 0 && PrePullOpenMs is not > 0;
+    /// <summary>当前是否处于开怪准备窗口。</summary>
+    public bool PullWindowOpen { get; init; }
 }
 
 // ─────────────────────────── 动作执行与结果 ───────────────────────────

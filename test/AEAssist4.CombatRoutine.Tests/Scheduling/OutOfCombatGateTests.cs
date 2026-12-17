@@ -155,6 +155,54 @@ public sealed class OutOfCombatGateTests
         Assert.Empty(scheduler.Attempts);
     }
 
+    [Fact]
+    public void DutyModeOverrideUpdatesEncounterFactsOnExecuteFrame()
+    {
+        var baseEncounter = new EncounterSnapshot(
+            InCombat: true, CombatElapsedMs: 1_000, CountdownRemainingMs: null, TerritoryId: 100, ContentId: 10,
+            DutyState: DutyState.InProgress, WeatherId: 0, IsPvp: false, IsHighEndDuty: false,
+            IsLevelSynced: false, SyncedLevel: null)
+        {
+            IsDungeon = true,
+            InBossBattle = false
+        };
+
+        var settings = new CombatRoutineSettings { DutyMode = CombatDutyMode.HighEnd };
+        var highEndScheduler = new CombatScheduler(settings, null);
+        WithOutOfCombatFrame(frame => highEndScheduler.ExecuteFrame(
+            frame with { Encounter = baseEncounter },
+            State(100), new Host(), null, true, false));
+        Assert.Equal(CombatDutyMode.HighEnd, highEndScheduler.LastFrame.Encounter.DutyMode);
+        Assert.True(highEndScheduler.LastFrame.Encounter.IsHighEndDuty);
+        Assert.False(highEndScheduler.LastFrame.Encounter.IsDungeon);
+        Assert.True(highEndScheduler.LastFrame.Encounter.InBossBattle);
+
+        // 脱战时强制高难不伪造 InBossBattle。
+        WithOutOfCombatFrame(frame => highEndScheduler.ExecuteFrame(
+            frame with { Encounter = baseEncounter with { InCombat = false, CombatElapsedMs = null } },
+            State(200), new Host(), null, true, false), 200);
+        Assert.True(highEndScheduler.LastFrame.Encounter.IsHighEndDuty);
+        Assert.False(highEndScheduler.LastFrame.Encounter.InBossBattle);
+
+        // 强制日常：IsHighEndDuty 覆写为 false。
+        settings.DutyMode = CombatDutyMode.Casual;
+        WithOutOfCombatFrame(frame => highEndScheduler.ExecuteFrame(
+            frame with { Encounter = baseEncounter with { IsHighEndDuty = true } },
+            State(300), new Host(), null, true, false), 300);
+        Assert.Equal(CombatDutyMode.Casual, highEndScheduler.LastFrame.Encounter.DutyMode);
+        Assert.False(highEndScheduler.LastFrame.Encounter.IsHighEndDuty);
+
+        // 自动模式：保留帧来源原始高难/迷宫/Boss 战事实。
+        settings.DutyMode = CombatDutyMode.Auto;
+        WithOutOfCombatFrame(frame => highEndScheduler.ExecuteFrame(
+            frame with { Encounter = baseEncounter with { IsHighEndDuty = true } },
+            State(400), new Host(), null, true, false), 400);
+        Assert.Equal(CombatDutyMode.Auto, highEndScheduler.LastFrame.Encounter.DutyMode);
+        Assert.True(highEndScheduler.LastFrame.Encounter.IsHighEndDuty);
+        Assert.True(highEndScheduler.LastFrame.Encounter.IsDungeon);
+        Assert.False(highEndScheduler.LastFrame.Encounter.InBossBattle);
+    }
+
     private static void WithOutOfCombatFrame(Action<CombatFrame> callback, long nowMs = 100) =>
         new CombatFramePublisher(new Source([], nowMs, OutOfCombat), new TargetMemory(), eventCapacity: 16)
             .TryPublish(callback);

@@ -99,6 +99,8 @@ internal readonly ref struct RedMageContext
     public bool InCombat => Frame.Encounter.InCombat == true;
     public bool IsProactiveAttack => Frame.IsProactiveAttack;
     public bool IsPrecombatGcd => !IsOgcd && !InCombat && !IsProactiveAttack;
+    public bool PullWindowFallback => Frame.ExecutionWindow.PullWindowOpen
+        && Frame.ExecutionWindow.PrePullOpenMs is not > 0;
 
     public uint Mp => Frame.Player.CurrentMp ?? 0u;
     public bool Moving => Frame.Player.IsMoving == true;

@@ -45,8 +45,12 @@ internal readonly ref struct NinjaGcdContext(
 
     public bool IsPrePullWindow => PrePullCountdown is > 0;
 
+    public bool IsPullWindowEngage =>
+        Frame.ExecutionWindow.PullWindowOpen && Frame.ExecutionWindow.PrePullOpenMs is not > 0;
+
     public bool IsPrecombatIdle =>
         !IsPrePullWindow
+        && !IsPullWindowEngage
         && Frame.Encounter.InCombat != true
         && !Frame.IsProactiveAttack
         && !FrameQuery.IsCurrentTargetInCombat(Frame);

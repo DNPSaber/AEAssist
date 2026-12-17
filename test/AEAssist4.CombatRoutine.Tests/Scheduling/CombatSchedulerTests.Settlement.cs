@@ -674,4 +674,65 @@ public sealed partial class CombatSchedulerTests
         Assert.Equal(ActionAttemptState.Submitted, scheduler.Attempts[1].State);
         Assert.DoesNotContain(scheduler.Diagnostics, entry => entry.StartsWith("TimedOut:", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void CombatEndSilentlyCancelsInFlightAttemptsWithoutTimeoutWarning()
+    {
+        var scheduler = new CombatScheduler();
+        var host = new Host();
+        var rotation = new ScriptedRotation(
+            [new("gcd", ResolverLane.Gcd)],
+            [ResolverResult.Execute(Intent(10, ActionLane.Gcd))]);
+
+        // 战斗中提交一发动作但未等到回包。
+        WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { Encounter = frame.Encounter with { InCombat = true, CombatElapsedMs = 1_000 } },
+            State(100, gcd: 0, duration: 2_500),
+            host,
+            rotation,
+            true,
+            false), nowMs: 100);
+        Assert.Equal(ActionAttemptState.Submitted, Assert.Single(scheduler.Attempts).State);
+
+        // 脱战且无倒计时：孤儿在途 attempt 立即静默取消，不触发超时告警。
+        WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { Encounter = frame.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = null } },
+            State(150, gcd: 0, duration: 2_500),
+            host,
+            null,
+            true,
+            false), nowMs: 150);
+
+        Assert.Equal(ActionAttemptState.Cancelled, scheduler.Attempts[0].State);
+        Assert.DoesNotContain(scheduler.Diagnostics, entry => entry.StartsWith("TimedOut:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ActionEffectOnCombatEndFrameStillConfirmsBeforeOrphanCancel()
+    {
+        var scheduler = new CombatScheduler();
+        var host = new Host();
+        var rotation = new ScriptedRotation(
+            [new("gcd", ResolverLane.Gcd)],
+            [ResolverResult.Execute(Intent(10, ActionLane.Gcd))]);
+
+        WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { Encounter = frame.Encounter with { InCombat = true, CombatElapsedMs = 1_000 } },
+            State(100, gcd: 0, duration: 2_500),
+            host,
+            rotation,
+            true,
+            false), nowMs: 100);
+
+        var hit = new CombatEvent(CombatEventKind.ActionEffect, 7, 10, 150, 1, 1);
+        WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { Encounter = frame.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = null } },
+            State(150, gcd: 0, duration: 2_500),
+            host,
+            null,
+            true,
+            false), [hit], nowMs: 150);
+
+        Assert.Equal(ActionAttemptState.Confirmed, scheduler.Attempts[0].State);
+    }
 }

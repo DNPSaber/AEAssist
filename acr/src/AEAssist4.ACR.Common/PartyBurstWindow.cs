@@ -20,6 +20,9 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
 {
     private const long CycleMs = RaidBuffQuery.CycleMs;
 
+    // 7.0 木桩讨伐战（Stone, Sky, Sea）区域 TerritoryId。
+    private const uint DawntrailStoneSkySeaTerritoryId = 1191;
+
     /// <summary>读取当前帧的团辅剩余时长与下次团辅预计开窗倒计时。</summary>
     public static PartyBurstWindow Read(
         ICombatFrame frame,
@@ -41,7 +44,12 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
             || (options.AllowNullBossInHighEndDuty
                 && target is { IsBoss: null }
                 && frame.Encounter.IsHighEndDuty == true);
-        if (!bossLike || !RaidBuffQuery.HasPartyBuffer(frame))
+        var assumeStandardRaidBuffs = frame.Encounter.IsHighEndDuty == true
+            && target is ({ IsBoss: true } or { IsDummy: true })
+            && frame.Party.Length <= 1
+            && (frame.Encounter.DutyMode == CombatDutyMode.HighEnd
+                || frame.Header.TerritoryId == DawntrailStoneSkySeaTerritoryId);
+        if (!bossLike || (!RaidBuffQuery.HasPartyBuffer(frame) && !assumeStandardRaidBuffs && timeline is not { HasBurstWindows: true }))
             return new(0, null);
 
         var phase = Phase(frame, effectiveLeadMs);
@@ -89,7 +97,7 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
             ? afterFirstMinute
             : options.ExpectedBuffStartMs;
 
-        if ((!options.RequireOwnBurstForPhaseFallback || inOwnBurst)
+        if ((!options.RequireOwnBurstForPhaseFallback || inOwnBurst || assumeStandardRaidBuffs)
             && currentPhase >= expectedStart
             && currentPhase < options.ReactiveBurstEndMs)
         {

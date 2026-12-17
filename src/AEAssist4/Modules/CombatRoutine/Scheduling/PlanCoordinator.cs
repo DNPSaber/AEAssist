@@ -24,6 +24,11 @@ internal sealed class PlanCoordinator(SchedulerDiagnostics diagnostics)
     public PlanState State => _activePlan?.State ?? PlanState.Idle;
     public PlanAbortReason AbortReason => _activePlan?.AbortReason ?? PlanAbortReason.None;
     public PlanActivationSnapshot? Snapshot => _activePlan?.Snapshot;
+    public bool IsCountdownOpenerActive =>
+        _activePlan is { State: PlanState.Active } active
+        && _plans.TryGetValue(active.PlanKey, out var def)
+        && def.Kind == PlanKind.Opener
+        && def.ActivationPolicy == PlanActivationPolicy.Countdown;
 
     // 本 GCD 周期是否被 plan 关闸。窗口侧的条件（GCD 还没进排队窗口）由调用方另判——那是窗口语义。
     public bool IsCycleClosed(long gcdCycle) =>
@@ -105,28 +110,50 @@ internal sealed class PlanCoordinator(SchedulerDiagnostics diagnostics)
     // 倒计时/战斗开始触发的 opener 激活。
     // 返回值里 policy 为 null 表示帧条件不成立；ActivatedPlanKey 非 null 表示这次真的激活了；
     // alreadyActivated 区分"同 scope 已经激活过"（静默）与"压根没声明对应 opener"（主类会报一条 miss）。
-    public (string? ActivatedPlanKey, PlanActivationPolicy? Policy, bool AlreadyActivated) TryActivateOpener(in CombatFrame frame)
+    // 倒计时进入开怪窗口（<= 100ms）或倒计时刚结束仍在开怪窗口内且未声明 Countdown 起手时，回退尝试 CombatStart 起手（仍受去重保护）。
+    public (string? ActivatedPlanKey, PlanActivationPolicy? Policy, bool AlreadyActivated) TryActivateOpener(in CombatFrame frame, bool pullWindowOpen = false)
     {
         if (_activePlan is { State: PlanState.Active } || frame.Header.RuntimeSessionId == 0 || frame.Header.TerritoryId == 0)
             return (null, null, false);
-        // 倒计时或战斗开始事实缺失时不激活。
+        // 倒计时或战斗开始事实缺失时不激活；开怪窗口内允许回退尝试 CombatStart 起手。
         var encounter = frame.Encounter;
         var policy = encounter.CountdownRemainingMs is >= 0 ? PlanActivationPolicy.Countdown
-            : encounter.InCombat == true && encounter.CombatElapsedMs is >= 0 ? PlanActivationPolicy.CombatStart
+            : pullWindowOpen || (encounter.InCombat == true && encounter.CombatElapsedMs is >= 0) ? PlanActivationPolicy.CombatStart
             : (PlanActivationPolicy?)null;
         if (policy is null) return (null, null, false);
+
+        var (activatedKey, alreadyActivated) = TryActivateOpenerForPolicy(policy.Value, frame.Header.TerritoryId, frame.Header.RuntimeSessionId);
+        if (activatedKey is not null || alreadyActivated)
+            return (activatedKey, policy, alreadyActivated);
+
+        if (policy == PlanActivationPolicy.Countdown && pullWindowOpen)
+        {
+            var (fallbackKey, fallbackAlreadyActivated) = TryActivateOpenerForPolicy(PlanActivationPolicy.CombatStart, frame.Header.TerritoryId, frame.Header.RuntimeSessionId);
+            if (fallbackKey is not null || fallbackAlreadyActivated)
+                return (fallbackKey, PlanActivationPolicy.CombatStart, fallbackAlreadyActivated);
+        }
+
+        return (null, policy, false);
+    }
+
+    private (string? ActivatedPlanKey, bool AlreadyActivated) TryActivateOpenerForPolicy(
+        PlanActivationPolicy policy,
+        uint territoryId,
+        ulong runtimeSessionId)
+    {
+        var anyDeclared = false;
         foreach (var plan in _plans.Values)
         {
             if (plan.Kind != PlanKind.Opener || plan.ActivationPolicy != policy) continue;
-            var scope = (plan.Key, frame.Header.TerritoryId, frame.Header.RuntimeSessionId);
+            anyDeclared = true;
+            var scope = (plan.Key, territoryId, runtimeSessionId);
             if (_activatedOpeners.Add(scope))
             {
                 _activePlan = new ActivePlan(plan, new ActivationId(++_activationSequence));
-                return (plan.Key, policy, false);
+                return (plan.Key, false);
             }
-            return (null, policy, true);
         }
-        return (null, policy, false);
+        return (null, anyDeclared);
     }
 
     // 倒计时观测与取消处理：必须在 CheckBoundaries 之前运行，取消时撤销该 opener 的去重记录。

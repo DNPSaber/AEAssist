@@ -40,6 +40,7 @@ public sealed class MonkCombatRunTests
     private const uint EnlightenmentId = 16474;
     private const uint SixSidedStarId = 16476;
     private const uint SteelPeakId = 25761;
+    private const uint ThunderclapId = 25762;
     private const uint RiddleOfWindId = 25766;
     private const uint ShadowOfTheDestroyerId = 25767;
     private const uint RisingPhoenixId = 25768;
@@ -64,6 +65,7 @@ public sealed class MonkCombatRunTests
     private const uint PerfectBalanceStatus = 110;
     private const uint RiddleOfEarthStatus = 1179;
     private const uint RiddleOfFireStatus = 1181;
+    private const uint MeditativeBrotherhoodStatus = 1182;
     private const uint FeintStatus = 1195;
     private const uint FormlessFistStatus = 2513;
     private const uint WindsRuminationStatus = 3842;
@@ -241,6 +243,57 @@ public sealed class MonkCombatRunTests
     }
 
     [Fact]
+    public void PullWindowOpenWithoutCountdownPullUnblocksOpeningAttack()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["countdown-pull"] = SettingValue.FromBool(false),
+            ["auto-meditation"] = SettingValue.FromBool(false),
+            ["auto-form-shift"] = SettingValue.FromBool(false)
+        });
+        var fullChakraGauge = new MonkGauge(5, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var dummy = new EntitySnapshot[]
+        {
+            new(7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+                false, false, null, null, true, true, false, false, 100_000, 100_000, 0, 0, null, IsDummy: true)
+        };
+        var gcd = frozen.ResolverHandlers["Gcd:monk-gcd"];
+
+        var idleFrame = BuildResolverFrame(frozen.ActionCatalog, fullChakraGauge, inCombat: false, targetInCombat: false, entities: dummy);
+        frozen.Update?.Invoke(idleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(idleFrame, noCountdownPullCtx).Outcome);
+
+        var activeCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 100 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 100 }
+        };
+        frozen.Update?.Invoke(activeCountdownFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(activeCountdownFrame, noCountdownPullCtx).Outcome);
+
+        var pullWindowFrame = idleFrame with
+        {
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = null }
+        };
+        frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
+        var decision = gcd(pullWindowFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("dragon-kick", decision.Intent.ActionKey.Value);
+
+        var zeroCountdownFrame = idleFrame with
+        {
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 0 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 0 }
+        };
+        frozen.Update?.Invoke(zeroCountdownFrame, lifecycleCtx);
+        var zeroDecision = gcd(zeroCountdownFrame, noCountdownPullCtx);
+        Assert.Equal(ResolverOutcome.Execute, zeroDecision.Outcome);
+        Assert.Equal("dragon-kick", zeroDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void TimelineFightEndUsesSixSidedStarOnFinalGcd()
     {
         var world = World(100);
@@ -400,10 +453,10 @@ public sealed class MonkCombatRunTests
         Assert.True(model.TryReadCustomField(0, out var chakra) && chakra == 3);
         Assert.True(model.TryReadCustomField(4, out var nadi) && nadi == 1);
         Assert.True(model.TryReadCustomField(7, out var coeurlFury) && coeurlFury == 2);
-        Assert.True(model.TryWriteCustomField(0, 5));
-        Assert.False(model.TryWriteCustomField(0, 6));
+        Assert.True(model.TryWriteCustomField(0, 10));
+        Assert.False(model.TryWriteCustomField(0, 11));
         var clone = model.Clone();
-        Assert.True(clone.TryReadCustomField(0, out var clonedChakra) && clonedChakra == 5);
+        Assert.True(clone.TryReadCustomField(0, out var clonedChakra) && clonedChakra == 10);
     }
 
     [Fact]
@@ -1011,6 +1064,310 @@ public sealed class MonkCombatRunTests
         var allowed = frozen.ResolverHandlers["Ogcd:monk-ogcd"](sufficientWeave, potionCtx);
         Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
         Assert.Equal("potion", allowed.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OpoOpoFormBootshineLeapingOpoAndShadowGuaranteeCritAndPreserveAccumulator()
+    {
+        var world = World(100);
+        // CriticalHit=3200 => CriticalHitRate=0.25, CriticalHitMultiplier=1.60；DirectHit=420 => 0%。
+        world.SetCombatStats(new SimulatedCombatStats(3_200, 420, 440));
+        var target = ResolvedActionTarget.ForObjectId(Enemy);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+
+        // 先在魔猿身形下用双龙脚获得 1 层猴功力，并推进常规暴击累加器到 0.75（3 次非暴击：0.25 -> 0.50 -> 0.75）。
+        world.SetStatuses([new(world.Player.ObjectId, OpoOpoFormStatus, world.Player.ObjectId, 30_000, 1)]);
+        Assert.True(world.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+        Assert.False(world.LastDamageWasCritical); // acc = 0.25
+        world.Advance(2_500);
+
+        Assert.True(world.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+        Assert.False(world.LastDamageWasCritical); // acc = 0.50
+        world.Advance(2_500);
+
+        Assert.True(world.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+        Assert.False(world.LastDamageWasCritical); // acc = 0.75
+        world.Advance(2_500);
+
+        // 在魔猿身形下打猿舞连击（基础 260 + 猴功力 200 = 460）：必然暴击，且期望威力按 1.60 暴击倍率计入。
+        world.SetStatuses([new(world.Player.ObjectId, OpoOpoFormStatus, world.Player.ObjectId, 30_000, 1)]);
+        var ratedBefore = world.TotalRatedPotency;
+        Assert.True(world.TryUseAction(LeapingOpoId, MemActionKind.Action, target).Succeeded);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.Equal(460.0 * 1.60, world.TotalRatedPotency - ratedBefore, 6);
+        world.Advance(2_500);
+
+        // 第 4 次常规技能累加 0.75 + 0.25 = 1.0，必须仍触发暴击，证明必暴未清零常规暴击节拍。
+        Assert.True(world.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+        Assert.True(world.LastDamageWasCritical);
+        world.Advance(2_500);
+
+        // 无魔猿/无相/震脚时，猿舞连击不再必暴。
+        world.SetStatuses([]);
+        var normalRatedBefore = world.TotalRatedPotency;
+        Assert.True(world.TryUseAction(LeapingOpoId, MemActionKind.Action, target).Succeeded);
+        Assert.False(world.LastDamageWasCritical);
+        Assert.Equal(260.0 * (1.0 + 0.25 * 0.60), world.TotalRatedPotency - normalRatedBefore, 6);
+        world.Advance(2_500);
+
+        // 无相身形下的破坏神脚也必然暴击。
+        world.SetStatuses([new(world.Player.ObjectId, FormlessFistStatus, world.Player.ObjectId, 30_000, 1)]);
+        Assert.True(world.TryUseAction(ShadowOfTheDestroyerId, MemActionKind.Action, self).Succeeded);
+        Assert.True(world.LastDamageWasCritical);
+    }
+
+    [Fact]
+    public void BrotherhoodRaisesChakraCapToTenAndTruncatesExcessOnExpiryAndBlitzGrantsChakra()
+    {
+        var world = World(100);
+        var target = ResolvedActionTarget.ForObjectId(Enemy);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+
+        // 1. 金兰期间必暴猿舞连击应同时吃到斗气之魂 II（+1）与金兰自身/队友开脉（>=2 格），总斗气突破 5 格。
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(4, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        });
+        world.SetStatuses([
+            new(world.Player.ObjectId, OpoOpoFormStatus, world.Player.ObjectId, 30_000, 1),
+            new(world.Player.ObjectId, MeditativeBrotherhoodStatus, world.Player.ObjectId, 20_000, 1)
+        ]);
+        Assert.True(world.TryUseAction(LeapingOpoId, MemActionKind.Action, target).Succeeded);
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterOpo));
+        Assert.True(chakraAfterOpo >= 6, $"Expected chakra >= 6 under Brotherhood, got {chakraAfterOpo}");
+        Assert.True(world.TryReadGauge(out var payloadAfterOpo));
+        Assert.True(payloadAfterOpo.Monk.HasValue);
+        Assert.Equal(chakraAfterOpo, payloadAfterOpo.Monk.Value.Chakra);
+
+        // 2. 金兰期间必杀技（如爆裂脚）也可通过金兰开脉继续涨斗气至突破旧 5 格上限（最高 10 格），且六合星可按 7 格全额消耗。
+        world.Advance(2_500);
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(9, MonkBeastChakra.OpoOpo, MonkBeastChakra.OpoOpo, MonkBeastChakra.OpoOpo, MonkNadi.None, 0, 0, 0, 15_000)
+        });
+        Assert.True(world.TryUseAction(ElixirBurstId, MemActionKind.Action, self).Succeeded);
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterBlitz));
+        Assert.Equal(10, chakraAfterBlitz);
+
+        world.Advance(2_500);
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(7, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        });
+        var potencyBeforeSss = world.TotalPotency;
+        Assert.True(world.TryUseAction(SixSidedStarId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(780d + 7d * 80d, world.TotalPotency - potencyBeforeSss, 6);
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterSss));
+        Assert.Equal(0, chakraAfterSss);
+
+        // 3. 金兰自然到期结束瞬间，超出 5 格的斗气直接截断归为 5 格；此后打必暴猿舞连击维持上限 5 不再上涨。
+        world.Advance(5_000);
+        world.SetStatuses([
+            new(world.Player.ObjectId, MeditativeBrotherhoodStatus, world.Player.ObjectId, 500, 1),
+            new(world.Player.ObjectId, OpoOpoFormStatus, world.Player.ObjectId, 30_000, 1)
+        ]);
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(7, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        });
+        world.Advance(500);
+        Assert.False(world.TryGetStatus(MeditativeBrotherhoodStatus, (uint)world.Player.ObjectId, out _));
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterExpiry));
+        Assert.Equal(5, chakraAfterExpiry);
+        Assert.True(world.TryReadGauge(out var payloadAfterExpiry));
+        Assert.True(payloadAfterExpiry.Monk.HasValue);
+        Assert.Equal(5, payloadAfterExpiry.Monk.Value.Chakra);
+
+        Assert.True(world.TryUseAction(LeapingOpoId, MemActionKind.Action, target).Succeeded);
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterPostExpiryOpo));
+        Assert.Equal(5, chakraAfterPostExpiryOpo);
+
+        // 4. 提前移除金兰（非自然到期）时同样立即截断超出 5 格的斗气。
+        world.Advance(2_500);
+        world.SetStatuses([new(world.Player.ObjectId, MeditativeBrotherhoodStatus, world.Player.ObjectId, 20_000, 1)]);
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(7, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        });
+        Assert.False(world.IsReady(ForbiddenMeditationId));
+        Assert.False(world.IsReady(EnlightenedMeditationId));
+        Assert.True(world.RemoveNpcStatus(world.Player.ObjectId, MeditativeBrotherhoodStatus));
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterManualRemove));
+        Assert.Equal(5, chakraAfterManualRemove);
+
+        // 5. 金兰期间脱战施放阴阳斗气最多补满到 5 档，不能凭斗气积蓄技涨到 6~10 档。
+        world.Advance(2_500);
+        world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null });
+        world.SetStatuses([new(world.Player.ObjectId, MeditativeBrotherhoodStatus, world.Player.ObjectId, 20_000, 1)]);
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        });
+        Assert.True(world.TryUseAction(ForbiddenMeditationId, MemActionKind.Action, self).Succeeded);
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterOutOfCombatMeditation));
+        Assert.Equal(5, chakraAfterOutOfCombatMeditation);
+        world.Advance(2_500);
+        Assert.False(world.IsReady(ForbiddenMeditationId));
+    }
+
+    [Fact]
+    public void SkillSpeed959ScalesLevel100MonkGcdTo1940MsWith10MsFloor()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Monk, Level = 100, Role = JobRole.MeleeDps });
+        world.SetSkillSpeed(959);
+        world.DeclareRange(pack.World.ActionsForLevel(100));
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000)
+        ]);
+        world.SetCurrentTarget(Enemy);
+
+        Assert.Equal(1_940d, world.GetRecastTime(DragonKickId).TotalMilliseconds, 6);
+        Assert.Equal(1_940d, world.GetRecastTime(LeapingOpoId).TotalMilliseconds, 6);
+        Assert.True(world.TryUseAction(DragonKickId, MemActionKind.Action, ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        Assert.Equal(1_940f, world.GetGCDDurationMs());
+    }
+
+    [Fact]
+    public void Level80And90PotenciesThunderclapChargesAndPerfectBalanceGuardsMatchGameFacts()
+    {
+        var target = ResolvedActionTarget.ForObjectId(Enemy);
+
+        // 80 级验证
+        var w80 = World(80);
+        var self80 = ResolvedActionTarget.ForObjectId(w80.Player.ObjectId);
+        Assert.Equal(2, w80.MaxCharges(ThunderclapId));
+        var p = w80.TotalPotency;
+        Assert.True(w80.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(240d, w80.TotalPotency - p, 6);
+        w80.Advance(2_500);
+        p = w80.TotalPotency;
+        Assert.True(w80.TryUseAction(TwinSnakesId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(340d, w80.TotalPotency - p, 6);
+        w80.Advance(2_500);
+        p = w80.TotalPotency;
+        Assert.True(w80.TryUseAction(DemolishId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(340d, w80.TotalPotency - p, 6);
+        w80.Advance(2_500);
+        p = w80.TotalPotency;
+        Assert.True(w80.TryUseAction(BootshineId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(180d, w80.TotalPotency - p, 6);
+        Assert.True(w80.LastDamageWasCritical); // 前置破碎拳切换到魔猿身形
+        Assert.True(w80.TryReadCustomGaugeField(0, out var c80));
+        Assert.Equal(1, c80); // 80 级已有斗气之魂 II，必暴稳定开 1 格斗气
+        Assert.True(w80.TryWriteCustomGaugeField(0, 0));
+        w80.Advance(2_500);
+        p = w80.TotalPotency;
+        Assert.True(w80.TryUseAction(SixSidedStarId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(710d, w80.TotalPotency - p, 6);
+        w80.Advance(5_000);
+        w80.SetStatuses([new(w80.Player.ObjectId, OpoOpoFormStatus, w80.Player.ObjectId, 30_000, 1)]);
+        p = w80.TotalPotency;
+        Assert.True(w80.TryUseAction(ArmOfTheDestroyerId, MemActionKind.Action, self80).Succeeded);
+        Assert.Equal(120d, w80.TotalPotency - p, 6);
+        w80.Advance(2_500);
+        w80.SetStatuses([]);
+        p = w80.TotalPotency;
+        Assert.True(w80.TryUseAction(ArmOfTheDestroyerId, MemActionKind.Action, self80).Succeeded);
+        Assert.Equal(110d, w80.TotalPotency - p, 6);
+
+        // 90 级验证
+        var w90 = World(90);
+        Assert.Equal(3, w90.MaxCharges(ThunderclapId));
+        p = w90.TotalPotency;
+        Assert.True(w90.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(280d, w90.TotalPotency - p, 6);
+        w90.Advance(2_500);
+        p = w90.TotalPotency;
+        Assert.True(w90.TryUseAction(TwinSnakesId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(380d, w90.TotalPotency - p, 6);
+        w90.Advance(2_500);
+        p = w90.TotalPotency;
+        Assert.True(w90.TryUseAction(DemolishId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(380d, w90.TotalPotency - p, 6);
+        w90.Advance(2_500);
+        p = w90.TotalPotency;
+        Assert.True(w90.TryUseAction(SixSidedStarId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(710d, w90.TotalPotency - p, 6);
+
+        // 震脚脱战不可用、身上已有任意 1 枚兽形查克拉时不可用
+        var pbGuardWorld = World(100);
+        pbGuardWorld.SetEncounter(pbGuardWorld.Encounter with { InCombat = false, CombatElapsedMs = null });
+        Assert.False(pbGuardWorld.IsReady(PerfectBalanceId));
+        pbGuardWorld.SetEncounter(pbGuardWorld.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+        pbGuardWorld.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(0, MonkBeastChakra.OpoOpo, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        });
+        Assert.False(pbGuardWorld.IsReady(PerfectBalanceId));
+    }
+
+    [Fact]
+    public void DelayedEffectLandingPreservesOpoGuaranteedCritAndChakraAcrossExpiryAndOgcdWeave()
+    {
+        var world = World(100);
+        world.EffectLandDelayMs = 800;
+        var target = ResolvedActionTarget.ForObjectId(Enemy);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+
+        // 魔猿身形仅剩 150ms，战果延迟 800ms 落地（落地时魔猿身形早已到期）。
+        world.SetStatuses([new(world.Player.ObjectId, OpoOpoFormStatus, world.Player.ObjectId, 150, 1)]);
+        Assert.True(world.TryUseAction(LeapingOpoId, MemActionKind.Action, target).Succeeded);
+        Assert.False(world.LastDamageWasCritical);
+
+        // 600ms 动画锁结束后（此时魔猿身形已于 150ms 到期），在飞行中途穿插 0 威力能力技，不得清掉即将落地的战技暴击与开脉。
+        world.Advance(600);
+        Assert.True(world.TryUseAction(BrotherhoodId, MemActionKind.Action, self).Succeeded);
+
+        world.Advance(200); // t=800ms，猿舞连击战果落地
+        Assert.True(world.LastDamageWasCritical);
+        Assert.True(world.TryReadCustomGaugeField(0, out var chakraAfterLanding));
+        Assert.Equal(1, chakraAfterLanding);
+    }
+
+    [Fact]
+    public void DefaultAnimationLockOverrideEnables1940MsDoubleWeaveWithoutClippingLongLocks()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Monk, Level = 100, Role = JobRole.MeleeDps });
+        world.SetSkillSpeed(959);
+        world.SetDefaultAnimationLockMs(550f);
+        world.DeclareRange(pack.World.ActionsForLevel(100));
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000)
+        ]);
+        world.SetCurrentTarget(Enemy);
+
+        var target = ResolvedActionTarget.ForObjectId(Enemy);
+        var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+
+        // 1940ms GCD 内：t=0 打双龙脚（550ms 锁）、t=550 插义结金兰（550ms 锁）、t=1100 插红莲极意（550ms 锁），1940ms 准时接下一 GCD。
+        Assert.True(world.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(550f, world.AnimationLock);
+        Assert.Equal(1_940d, world.GetRecastTime(DragonKickId).TotalMilliseconds, 6);
+
+        world.Advance(550);
+        Assert.Equal(0f, world.AnimationLock);
+        Assert.True(world.TryUseAction(BrotherhoodId, MemActionKind.Action, self).Succeeded);
+        Assert.Equal(550f, world.AnimationLock);
+
+        world.Advance(550);
+        Assert.Equal(0f, world.AnimationLock);
+        Assert.True(world.TryUseAction(RiddleOfFireId, MemActionKind.Action, self).Succeeded);
+        Assert.Equal(550f, world.AnimationLock);
+
+        world.Advance(840); // 总计 1940ms
+        Assert.Equal(0f, world.AnimationLock);
+        Assert.True(world.TryUseAction(DragonKickId, MemActionKind.Action, target).Succeeded);
+
+        // 长后摇技能（轻身步 800ms）不受默认动画锁覆盖影响。
+        world.Advance(550);
+        Assert.True(world.TryUseAction(ThunderclapId, MemActionKind.Action, target).Succeeded);
+        Assert.Equal(800f, world.AnimationLock);
     }
 
     private static FrozenRotation LoadFrozenRotation()

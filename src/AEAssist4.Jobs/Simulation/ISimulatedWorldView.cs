@@ -41,4 +41,7 @@ public interface ISimulatedWorldView
 
     /// <summary>按自定义槽位读取职业定义自管量谱字段值。</summary>
     bool TryReadCustomGaugeField(byte slot, out int value);
+
+    /// <summary>最近一次已结算动作是否至少产生了一次暴击命中。</summary>
+    bool LastActionDealtCriticalHit => false;
 }

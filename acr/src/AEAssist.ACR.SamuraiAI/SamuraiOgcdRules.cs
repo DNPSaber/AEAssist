@@ -243,7 +243,10 @@ internal static class SamuraiOgcdRules
             && ikishotenState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and var ikiCd } && ikiCd <= 2 * ctx.GcdMs;
         var reserve = ComputeKenkiReserve(in ctx);
         var mustDumpForCap = ctx.EffectiveKenki >= KenkiOvercapThreshold || (ikishotenSoon && ctx.EffectiveKenki > KenkiCap - IkishotenKenkiGain);
-        var spendInBurst = (ctx.Raid.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon)
+        var soloCasualOwnBurst = ctx.InOwnBurst
+            && !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+            && ctx.Frame.Encounter.IsHighEndDuty != true;
+        var spendInBurst = (ctx.Raid.RemainingMs > ProcMarginMs || soloCasualOwnBurst || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon)
             && ctx.EffectiveKenki >= ShintenCost + reserve;
 
         if (!mustDumpForCap && !spendInBurst)
@@ -291,7 +294,7 @@ internal static class SamuraiOgcdRules
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && gyotenWeaveSafe
             && ctx.EffectiveKenki >= GyotenCost + reserve
-            && (gyotenBurstTailDump || mustDumpForCap || gyotenGapClose)
+            && (gyotenBurstTailDump || gyotenGapClose || (!ctx.MeleeReach && mustDumpForCap))
             && ReadyOnTarget(ctx.Frame, Gyoten, ctx.Target, ctx.Distance is <= GyotenRange))
         {
             return IntentBuild.Ogcd(Gyoten.Key, target: ctx.Hostile);

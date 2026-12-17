@@ -25,6 +25,8 @@ internal sealed class StatusCapsule
     internal const string QuickWindowId = "###aeassist-capsule-quick";
     private const string OpenerPopupId = "##aeassist-quick-opener";
     private const string TimelinePopupId = "##aeassist-quick-timeline";
+    private const string DutyModePopupId = "##aeassist-quick-duty-mode";
+    private static readonly CombatDutyMode[] DutyModes = [CombatDutyMode.Auto, CombatDutyMode.Casual, CombatDutyMode.HighEnd];
 
     // 以下尺寸取自设计稿（逻辑像素）：高 48 = 行高 32 + 上下各 8；左内边距 18 = 10 + 8；元素间距 12。
     private const float RowHeight = 32f;
@@ -54,6 +56,7 @@ internal sealed class StatusCapsule
     private readonly Action _drawQuick;
     private readonly Action _drawOpenerOptions;
     private readonly Action _drawTimelineOptions;
+    private readonly Action _drawDutyModeOptions;
     private readonly IslandFlyout _quick = new(QuickWindowId);
     private IRotationUiSession? _session;
     private Vector4 _accent;
@@ -70,6 +73,7 @@ internal sealed class StatusCapsule
         _drawQuick = DrawQuick;
         _drawOpenerOptions = DrawOpenerOptions;
         _drawTimelineOptions = DrawTimelineOptions;
+        _drawDutyModeOptions = DrawDutyModeOptions;
     }
 
     // 纯函数：某个状态的环绕光参数——走一圈的秒数、每段拖尾占周长的比例、几段光、亮度。
@@ -364,6 +368,23 @@ internal sealed class StatusCapsule
         if (candidates.Count == 0)
             UiTooltip.ForLast(App.Loc("combat.capsule_timeline_empty")); // 这里没有可用的时间轴
 
+        var dutyMode = _combatRoutine.DutyMode;
+        var isHighEndDuty = dutyMode == CombatDutyMode.Auto
+            && _combatRoutine.Snapshot?.LastFrame.Encounter.IsHighEndDuty == true;
+        ImGui.SetCursorPosX(left);
+        RowText(drawList, App.Loc("combat.duty_mode.label"), UiColors.IslandText, row); // 副本模式
+        DrawSelectButton(
+            "##quick-duty-mode",
+            DutyModeQuickLabel(dutyMode, isHighEndDuty),
+            DutyModePopupId,
+            _drawDutyModeOptions,
+            right,
+            row,
+            buttonHeight,
+            enabled: true,
+            scale,
+            App.Loc("combat.duty_mode.tip")); // 自动：根据当前副本自动识别高难或日常（含木人讨伐歼灭战）。日常 / 高难：强制覆盖副本战斗模式。
+
         // 浮层一行：先量出右侧整组按钮的宽度，再靠右排。
         var hotkeysLabel = App.Loc("combat.capsule_pane_hotkeys"); // 热键面板
         var controlsLabel = App.Loc("combat.launcher_controls"); // 开关面板
@@ -425,12 +446,14 @@ internal sealed class StatusCapsule
     }
 
     // 行右侧的下拉按钮：靠右对齐，点开后在按钮正下方弹出选项列表。
-    private void DrawSelectButton(string id, string label, string popupId, Action drawOptions, float right, float row, float buttonHeight, bool enabled, float scale)
+    private void DrawSelectButton(string id, string label, string popupId, Action drawOptions, float right, float row, float buttonHeight, bool enabled, float scale, string? tooltip = null)
     {
         var size = IslandButton.Measure(label, IslandButtonKind.Select, chevron: true);
         ImGui.SameLine(right - size.X, 0f);
         if (IslandButton.Draw(id, label, IslandButtonKind.Select, _accent, chevron: true, rowHeight: row, enabled: enabled))
             IslandPanel.OpenPopup(popupId);
+        if (!string.IsNullOrEmpty(tooltip))
+            UiTooltip.ForLast(tooltip);
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         var below = new Vector2(min.X, MathF.Floor(max.Y - (row - buttonHeight) * 0.5f + 4f * scale));
@@ -479,6 +502,38 @@ internal sealed class StatusCapsule
             using var id = ImRaii.PushId(index);
             if (UiSelect.Selectable(candidate, string.Equals(candidate, active, StringComparison.Ordinal)))
                 _combatRoutine.SelectTimeline(candidate);
+        }
+    }
+
+    internal static string DutyModeOptionKey(CombatDutyMode mode) => mode switch
+    {
+        CombatDutyMode.Casual => "combat.duty_mode.casual",
+        CombatDutyMode.HighEnd => "combat.duty_mode.high_end",
+        _ => "combat.duty_mode.auto",
+    };
+
+    internal static string DutyModeQuickKey(CombatDutyMode mode, bool isHighEndDuty) => mode switch
+    {
+        CombatDutyMode.Casual => "combat.duty_mode.casual",
+        CombatDutyMode.HighEnd => "combat.duty_mode.high_end",
+        _ => isHighEndDuty ? "combat.duty_mode.auto_high_end" : "combat.duty_mode.auto_casual",
+    };
+
+    internal static string DutyModeOptionLabel(CombatDutyMode mode) => App.Loc(DutyModeOptionKey(mode)); // 自动 / 日常 / 高难
+
+    private static string DutyModeQuickLabel(CombatDutyMode mode, bool isHighEndDuty)
+        => App.Loc(DutyModeQuickKey(mode, isHighEndDuty)); // 自动 (高难) / 自动 (日常) / 日常 / 高难
+
+    private void DrawDutyModeOptions()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        using var spacing = UiLayout.WithItemSpacing(new Vector2(8f * scale, 4f * scale));
+        var current = _combatRoutine.DutyMode;
+        for (var index = 0; index < DutyModes.Length; index++)
+        {
+            var mode = DutyModes[index];
+            if (UiSelect.Selectable(DutyModeOptionLabel(mode), mode == current))
+                _combatRoutine.DutyMode = mode;
         }
     }
 

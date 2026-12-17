@@ -37,6 +37,10 @@ test('public titles are labelled and categorized; internal changes and bodies st
   }
   for (const type of ['chore', 'docs', 'test', 'ci', 'build', 'style', 'refactor'])
     assert.deepEqual(parse(`${type}(ui): 调整内部结构`), [])
+  assert.deepEqual(parse('docs(macos): 增加 macOS 开发指引并修正跨平台构建路径'), [])
+  assert.deepEqual(parse('feat(updater): 支持断点续传'), [
+    { category: 'feature', zh: '支持断点续传。', en: '支持断点续传。' },
+  ])
   assert.deepEqual(parse('fix(build): 修复打包路径'), [])
   assert.deepEqual(parse('fix(ui): 调整内部结构\n\nRelease-Note: skip'), [])
 })
