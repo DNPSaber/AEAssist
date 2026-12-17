@@ -4,16 +4,16 @@ Debug 构建始终直接加载本地 Core。Release 构建启用自动更新时�
 
 ## 主界面版本号
 
-- Core 在构建时将仓库根的 `version.json` 版本写入 `AssemblyInformationalVersion`，构建日期写入 `BuildDate`。发布脚本指定 `-VersionFile` 时，构建和打包使用同一份版本文件。Loader 仍独立维护自己的程序集版本。
+- Core 在构建时基于仓库根的 `version.json`（及可选 `AEAssistReleaseBump` / `AEAssistReleaseVersion`）推导目标版本并写入 `AssemblyInformationalVersion`，构建日期写入 `BuildDate`。发布脚本指定 `-VersionFile` 时，构建和打包使用同一份版本文件。Loader 仍独立维护自己的程序集版本。
 - Debug 显示构建版本和 `Debug` 标识。Release 在线加载优先显示实际安装的版本；直接加载本地内容或回滚后，只有运行目录和 Core 的 SHA-256 匹配安装记录时才采用记录中的版本。无匹配记录、旧 Loader 或模拟器使用 Core 自带的构建版本。构建日期不受下载和解压时间影响。
 
 ## 主窗口更新日志
 
 - Release 升级后首次打开主窗口，右侧按版本从新到旧显示「上次已读版本 < 版本 ≤ 实际运行版本」的条目。只打开设置、只显示悬浮图标或未打开窗口就退出不会标为已读；从左侧「更新日志」可以回看全部历史。它与职业面板里各 ACR 自己的日志独立。
 - 配置字段 `LastSeenReleaseVersion` 只在首次建立基线和实际绘制日志后保存。没有记录时，Core 在 Loader 确认前读取匹配本次版本的 `runtime-state.json → pendingApply.previousReleaseVersion`；新装或无法确定旧版本时从当前版本开始，不主动显示历史。回退不降低已读版本，Debug 仅允许手动查看。
-- 构建 Core 时，`tools/generate-release-notes.mjs`（Node.js 20+）从 `tools/release-notes.seed.json` 的历史基线继续，按主线版本文件的变更划分发布区间。每次递增**之前**的版本号标记刚发布的内容；下次构建包含上次递增后至 HEAD 的非合并提交，包括合入分支的改动。发布前先提交功能代码，发布成功后单独提交版本递增，使用一键发布脚本时后者自动完成。未提交的工作区改动不进入日志。
+- 构建 Core 时，`tools/generate-release-notes.mjs`（Node.js 20+）从 `tools/release-notes.seed.json` 的历史基线继续，按主线 `version.json` 的变更划分发布区间（`schemaVersion: 1` 记录下一版，递增前版本号标记刚发布的内容；`schemaVersion: 2` 记录已发布版本，提交本身即边界；`v1 → v2` 迁移提交不生成发布区间）。本地/发布构建分别包含上次发布后至 HEAD 的非合并提交，包括合入分支的改动。发布前先提交功能代码，发布成功后单独提交版本号更新，使用一键发布脚本时后者自动完成。未提交的工作区改动不进入日志。
 - [提交规范](../CONTRIBUTING.md)由本地 Hook、PR 检查和发布预检共用。公开条目按「新增功能」「功能优化」「职业调整」「问题修复」分组，同版中文文案去重。职业范围优先归入职业调整，内部类型或范围默认不展示。可在正文用多条 `Release-Note: 中文说明` 覆盖标题，`Release-Note-en: English text` 按顺序全部配对或全部省略；缺少英文时保留中文。`Release-Note: skip` 单独使用。无公开条目的版本显示维护提示。
-- 运行 `node tools/generate-release-notes.mjs version.json --check` 严格预览本版，省略 `--check` 输出完整 JSON。开发构建缺少 Git 历史时回退到已有基线。一键发布要求完整历史，构建前检查本次未发布的非合并提交；旧版本宽松解析，不改写历史。结果嵌入 Core，用户无需 Git、Node 或联网读取日志。
+- 运行 `node tools/generate-release-notes.mjs version.json --check` 严格预览常规版本（`y+1, z=0`），加 `--bump patch` 预览小版本（`z+1`），省略 `--check` 输出完整 JSON。开发构建缺少 Git 历史时回退到已有基线。一键发布要求完整历史，构建前检查本次未发布的非合并提交；旧版本宽松解析，不改写历史。结果嵌入 Core，用户无需 Git、Node 或联网读取日志。
 
 ## 触发与加载顺序
 
@@ -47,7 +47,7 @@ Load config + runtime state
 - 每个主版本一个完整目录：`<prefix>/<version>/`，其中包含该版本的 `manifest.json` 与主程序/内置 ACR 文件；切换主版本只切换 Core 与内置 ACR，不强制牵连独立可选包。
 - 每个独立发布的可选内容包（`timelines`、`timeline-skills`）使用独立频道目录：`<prefix>/modules/<id>/<modVersion>/`，由 `versions.json → modules.<id>` 索引，与主版本生命周期完全解耦（单独更新时无需修改 `version.json` 或发布新 Core）。若索引未列出 `modules.<id>`，Loader 自动回退到所选 Core 清单内的旧式 `optionalModules`。
 - `versions.json` 只列最近的三个主版本（发布工具滚动保留），`latest` 是最高版本；每个独立模块同样保留最近三个版本；索引格式见 [contracts/auto-update-manifest-v1.md](contracts/auto-update-manifest-v1.md)。
-- 版本号是严格的 `major.minor.patch`（如 `1.0.0`、`1.0.1`），由仓库根的 `version.json` 记录「下一次 Core 发布」的版本；独立模块版本由发布工具读取远端 `versions.json → modules.<id>` 后按内容指纹（`releaseId`）自动判定是否递增 patch。
+- 版本号是严格的 `major.minor.patch`（`x.y.z`，如 `1.0.8`、`1.1.0`、`1.1.1`）：`x` 为架构大版本，`y` 为常规发布（自增 `y` 并将 `z` 归 `0`），`z` 为小改动发布（仅自增 `z`）。仓库根 `version.json`（`schemaVersion: 2`）记录「最近一次已发布的 Core 版本」（兼容 `schemaVersion: 1` 记录下一版本）；独立模块版本由发布工具读取远端 `versions.json → modules.<id>` 后按内容指纹（`releaseId`）自动判定是否递增。
 - 下载 URL = 对应清单目录 + `files[].path`；只允许 `https://`（本机测试允许 `http://localhost`）。
 - 单文件上限 512 MiB，全量上限 4 GiB；`sha256` 缺失或非法即拒绝。
 
@@ -101,10 +101,11 @@ Load config + runtime state
 # 只做一次：复制配置模板并填写 bucket / region / secretId / secretKey
 New-Item -ItemType Directory -Force config/local | Out-Null
 Copy-Item tools/AEAssist4.ReleaseTool/release.config.example.json config/local/release.json
-.\publish-release.bat                # 版本来自 version.json；成功后自增 patch 并提交/推送 version.json
+.\publish-release.bat                # 常规发布：y+1、z 归 0（如 1.0.8 → 1.1.0），成功后写回并推送 version.json
+.\publish-small.bat                  # 小版本发布：仅 z+1（如 1.1.0 → 1.1.1），成功后写回并推送 version.json
 ```
 
-`publish-release.bat` 只是启动器（`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish-release.ps1 %*`），实际流程在 `tools/publish-release.ps1`：提交检查与更新日志预览 → `build-release.bat`（Release/x64 宿主 + ACR + TimelineSkills + OssRelease + 本地分发 zip）→ 构建发布工具 → `Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --publish --version-file version.json` → 提交并推送 `version.json`。每个阶段的完整输出写进 `artifacts/agent-logs/publish-release.{notes,build,tool,publish,git}.log`；发布成功后 CLI 把 `version.json` 写成下一个 patch 版本，脚本以 `chore(release): 递增下一次发布版本号` 单独提交。
+`publish-release.bat` 只是启动器（`powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish-release.ps1 %*`），`publish-small.bat` 则委托 `tools/publish-small.ps1` 以 `-Bump patch -LogPrefix publish-small` 调用同一流程：提交检查与更新日志预览 → `build-release.bat`（Release/x64 宿主 + ACR + TimelineSkills + OssRelease + 本地分发 zip）→ 构建发布工具 → `Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --publish --version-file version.json --bump <mode>` → 提交并推送 `version.json`。每个阶段的完整输出写进 `artifacts/agent-logs/<publish-release|publish-small>.{notes,build,tool,publish,git}.log`；发布成功后 CLI 把实际发布的版本写回 `version.json`，脚本以 `chore(release): 更新发布版本号为 <version>` 单独提交（需大版本迭代可传 `-Bump major`）。
 
 脚本结束时会用 Windows 消息框汇报结果：成功（信息）、完成但有警告（警告，例如 COS 已发布但 `git push` 失败）、失败（错误，弹窗里直接给出阶段名、原因、该阶段日志末 25 行与完整日志路径）。CI 或自动化调用加 `-NoPrompt`（或设 `AEASSIST4_RELEASE_NOPROMPT=1`）跳过弹窗，只把相同结论打印到控制台；退出码非 0 表示「发布未完成」。发布失败时 `version.json` 不变，可直接重试。
 
@@ -130,7 +131,7 @@ Copy-Item tools/AEAssist4.ReleaseTool/release.config.example.json config/local/r
 `build-release.bat` 最后一步会调用 `tools/package-local-bundle.ps1`，生成 `Output/<Configuration>/AEAssist4-<version>-win-x64.zip`（通常约 31 MB）：
 
 - 根目录为 `AEAssist4/`，含 Loader 根文件、`Core/`、`TimelineSkills/`、`Timelines/` 和全部 23 个 ACR 包；已排除 `.pdb`、`.xml`、`Log/`、`*.log`、`*.tmp-*`。
-- 版本号取自 `version.json`（即下一次发布的版本）；zip 只用于分发，不会上传到 COS。
+- 版本号按目标版本解析（`version.json` 为 `schemaVersion: 2` 时按 `AEAssistReleaseBump` 推算，默认常规版 `y+1, z=0`）；zip 只用于分发，不会上传到 COS。
 - 单独重跑：`powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-local-bundle.ps1 -Configuration Release`。
 - 接收方解压到 Dalamud 插件目录后即可使用；若要完全避免联网下载，在 Loader 版本窗口点「使用已安装版本」，或把 `{PluginConfigDir}/loader.config.json` 的 `autoUpdate` 设为 `false`。
 
@@ -144,7 +145,7 @@ Copy-Item tools/AEAssist4.ReleaseTool/release.config.example.json config/local/r
 | `packages` | 要发布的 ACR 包目录名；空列表表示全部非外部包 |
 | `includePdb` / `keepStale` | 是否带 `.pdb`、是否跳过版本目录内的陈旧文件删除 |
 
-版本号不在配置里：CLI 读取 `version.json`（可用 `--version-file` 覆盖），GUI 显示该文件里的「下一版本」。
+版本号不在配置里：CLI 读取 `version.json` 并按 `--bump`（默认 `minor`，可选 `patch`/`major`）计算目标版本（可用 `--version-file` / `--version` 覆盖），GUI 在「发布版本」下拉框切换常规/小版本/大版本预览。
 
 ### 手动 CLI
 
@@ -152,7 +153,8 @@ Copy-Item tools/AEAssist4.ReleaseTool/release.config.example.json config/local/r
 dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll                      # GUI
 dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --validate-only      # 只生成清单
 dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --dry-run            # 只对比云端
-dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --publish            # 发布并自增 version.json
+dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --publish            # 常规发布（y+1, z=0）并写回 version.json
+dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --publish --bump patch  # 小版本发布（z+1）并写回 version.json
 dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --publish --config config/local/release.json
 dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --publish --skip-modules                  # 仅发布主程序与 ACR，不同步可选包
 dotnet Output/Tools/ReleaseTool/AEAssist4.ReleaseTool.dll --validate-only --module timelines        # 单独校验官方时间轴清单

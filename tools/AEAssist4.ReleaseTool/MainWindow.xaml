@@ -48,8 +48,19 @@
         <TextBox Grid.Row="2" Grid.Column="1" x:Name="AcrDirectoryBox" Margin="0,4" VerticalContentAlignment="Center" />
         <Button Grid.Row="2" Grid.Column="2" x:Name="BrowseAcrButton" Content="浏览..." Margin="6,4,0,4" Padding="12,2" Click="BrowseAcr_Click" />
 
-        <TextBlock Grid.Row="3" Grid.Column="0" Text="下一版本" VerticalAlignment="Center" Margin="0,4" />
-        <TextBox Grid.Row="3" Grid.Column="1" x:Name="VersionBox" Margin="0,4" VerticalContentAlignment="Center" IsReadOnly="True" ToolTip="来自仓库根 version.json；发布成功后自动自增 patch。" />
+        <TextBlock Grid.Row="3" Grid.Column="0" Text="发布版本" VerticalAlignment="Center" Margin="0,4" />
+        <Grid Grid.Row="3" Grid.Column="1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="180" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ComboBox Grid.Column="0" x:Name="BumpModeBox" Margin="0,4,6,4" VerticalContentAlignment="Center" SelectedIndex="0" SelectionChanged="BumpMode_SelectionChanged">
+            <ComboBoxItem Tag="minor" Content="常规版本（y+1, z=0）" />
+            <ComboBoxItem Tag="patch" Content="小版本（z+1）" />
+            <ComboBoxItem Tag="major" Content="大版本（x+1, y=0, z=0）" />
+          </ComboBox>
+          <TextBox Grid.Column="1" x:Name="VersionBox" Margin="0,4" VerticalContentAlignment="Center" IsReadOnly="True" ToolTip="基于仓库根 version.json 与左侧发布类型计算；发布成功后更新 version.json。" />
+        </Grid>
         <Button Grid.Row="3" Grid.Column="2" x:Name="RefreshPackagesButton" Content="刷新 ACR 包" Margin="6,4,0,4" Padding="12,2" Click="RefreshPackages_Click" />
 
         <TextBlock Grid.Row="4" Grid.Column="0" Text="ACR 包" VerticalAlignment="Top" Margin="0,8" />

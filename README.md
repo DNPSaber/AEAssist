@@ -135,10 +135,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1
 
 宿主的 `Output/Release/OssRelease/` 包含 `Core/`、`Loader/`、`TimelineSkills/` 与官方副本轴 `Timelines/_baseline/`，**不包含 ACR**。详见[运行时更新机制](docs/runtime-auto-update.md)。
 
-正式发布前，按[配置示例](tools/AEAssist4.ReleaseTool/release.config.example.json)填写本地 `config/local/release.json`。以下命令会上传版本、递增补丁版本号并提交推送：
+正式发布前，按[配置示例](tools/AEAssist4.ReleaseTool/release.config.example.json)填写本地 `config/local/release.json`。常规发布（`y+1, z=0`）与小改动发布（仅 `z+1`）分别运行：
 
 ```powershell
-.\publish-release.bat
+.\publish-release.bat   # 常规版本（y+1, z=0）
+.\publish-small.bat     # 小版本（仅 z+1）
 ```
 
 </details>

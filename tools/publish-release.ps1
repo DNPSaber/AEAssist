@@ -7,13 +7,15 @@
     0. 检查待发布的提交信息，预览面向用户的更新日志
     1. build-release.bat                          宿主 + ACR + TimelineSkills + OssRelease + 本地分发 zip
     2. dotnet build tools\AEAssist4.ReleaseTool   发布工具（CLI）
-    3. AEAssist4.ReleaseTool --publish            版本号取自 version.json；成功后自增 patch
+    3. AEAssist4.ReleaseTool --publish            按模式计算版本号；成功后写回 version.json
     4. git add / commit / push version.json
+  默认使用 -Bump minor（常规发布：y+1，z 归 0）；小改动发布见 publish-small.bat（-Bump patch：仅 z+1）。
   任一步失败立即停止，并把该阶段日志尾部（默认 25 行）放进结束弹窗；完整日志见日志目录。
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-release.ps1
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-release.ps1 -NoPrompt   # CI / 脚本调用：不弹窗
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-release.ps1 -Bump patch   # 小版本：仅 z+1
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-release.ps1 -NoPrompt     # CI / 脚本调用：不弹窗
 #>
 [CmdletBinding()]
 param(
@@ -21,6 +23,11 @@ param(
     [string]$ConfigFile = '',
     # 版本文件；默认仓库根的 version.json。
     [string]$VersionFile = 'version.json',
+    # 版本自增模式：minor（常规版本 y+1 z=0，默认）、patch（小版本 z+1）或 major（大版本 x+1 y=0 z=0）。
+    [ValidateSet('major', 'minor', 'patch')]
+    [string]$Bump = 'minor',
+    # 日志文件名前缀，区分常规发布与小版本发布日志。
+    [string]$LogPrefix = 'publish-release',
     # 不弹结束提示框（CI / agent 调用）；也可用环境变量 AEASSIST4_RELEASE_NOPROMPT=1。
     [switch]$NoPrompt,
     # 仅发布主程序与 ACR，不同步可选内容包到 modules/<id>/。
@@ -36,11 +43,11 @@ Set-Location $repo
 
 $logDir = Join-Path $repo 'artifacts\agent-logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-$notesLog = Join-Path $logDir 'publish-release.notes.log'
-$buildLog = Join-Path $logDir 'publish-release.build.log'
-$toolLog = Join-Path $logDir 'publish-release.tool.log'
-$publishLog = Join-Path $logDir 'publish-release.publish.log'
-$gitLog = Join-Path $logDir 'publish-release.git.log'
+$notesLog = Join-Path $logDir "$LogPrefix.notes.log"
+$buildLog = Join-Path $logDir "$LogPrefix.build.log"
+$toolLog = Join-Path $logDir "$LogPrefix.tool.log"
+$publishLog = Join-Path $logDir "$LogPrefix.publish.log"
+$gitLog = Join-Path $logDir "$LogPrefix.git.log"
 foreach ($log in @($notesLog, $buildLog, $toolLog, $publishLog, $gitLog)) {
     Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
 }
@@ -52,13 +59,44 @@ if ([string]::IsNullOrWhiteSpace($configPath)) { $configPath = $env:AEASSIST4_RE
 if ([string]::IsNullOrWhiteSpace($configPath)) { $configPath = 'config\local\release.json' }
 if (-not [System.IO.Path]::IsPathRooted($configPath)) { $configPath = Join-Path $repo $configPath }
 
-function Read-ReleaseVersion {
+function Read-ReleaseVersionDoc {
     param([Parameter(Mandatory)][string]$Path)
     $json = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
     if ([string]::IsNullOrWhiteSpace($json.version)) {
         throw "版本文件缺少 version 字段：$Path"
     }
-    return [string]$json.version
+    $schemaProp = $json.PSObject.Properties['schemaVersion']
+    $schema = if ($schemaProp) { [int]$schemaProp.Value } else { 1 }
+    if ($schema -notin @(1, 2)) {
+        throw "版本文件 schemaVersion 不受支持（$schema）：$Path"
+    }
+    return [pscustomobject]@{
+        SchemaVersion = $schema
+        Version       = ([string]$json.version).Trim()
+    }
+}
+
+function Resolve-TargetVersion {
+    param(
+        [Parameter(Mandatory)]$VersionDoc,
+        [Parameter(Mandatory)][string]$BumpMode
+    )
+    if ($VersionDoc.Version -notmatch '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
+        throw "版本号格式无效（需为 x.y.z）：$($VersionDoc.Version)"
+    }
+    if ($VersionDoc.SchemaVersion -eq 1) {
+        return $VersionDoc.Version
+    }
+
+    $major = [int]$Matches[1]
+    $minor = [int]$Matches[2]
+    $patch = [int]$Matches[3]
+    return switch ($BumpMode.ToLowerInvariant()) {
+        'major' { "{0}.0.0" -f ($major + 1) }
+        'minor' { "{0}.{1}.0" -f $major, ($minor + 1) }
+        'patch' { "{0}.{1}.{2}" -f $major, $minor, ($patch + 1) }
+        default { throw "无效的 Bump 模式：$BumpMode" }
+    }
 }
 
 # 跑一步并把 stdout/stderr 同时送到控制台与独立日志；返回该步退出码。
@@ -184,37 +222,50 @@ try {
             throw "发布配置不存在：$configPath`n请从 tools\AEAssist4.ReleaseTool\release.config.example.json 复制到 config\local\release.json 并填写 bucket / region / secretId / secretKey。"
         }
         if (-not (Test-Path -LiteralPath $versionPath)) {
-            throw "版本文件不存在：$versionPath（需要形如 { `"schemaVersion`": 1, `"version`": `"1.0.0`" } 的内容）。"
+            throw "版本文件不存在：$versionPath（需要形如 { `"schemaVersion`": 2, `"version`": `"1.0.8`" } 的内容）。"
         }
-        $version = Read-ReleaseVersion $versionPath
+        $versionDoc = Read-ReleaseVersionDoc $versionPath
+        $version = Resolve-TargetVersion -VersionDoc $versionDoc -BumpMode $Bump
+        $bumpDesc = switch ($Bump) {
+            'minor' { 'regular: y+1, z=0' }
+            'patch' { 'small: z+1' }
+            default { 'major: x+1, y=0, z=0' }
+        }
 
         Write-Host ''
         Write-Host '============================================================' -ForegroundColor Cyan
         Write-Host ' AEAssist4 publish'
         Write-Host "   repo    : $repo"
         Write-Host "   config  : $configPath"
-        Write-Host "   version : $version  (from $versionPath; auto bumps patch on success)"
+        Write-Host "   mode    : $Bump ($bumpDesc)"
+        Write-Host "   version : $version  (base=$($versionDoc.Version), schema=$($versionDoc.SchemaVersion), from $versionPath)"
         Write-Host '============================================================' -ForegroundColor Cyan
 
         $stage = '检查提交与更新日志'
         $activeLog = $notesLog
         $code = Invoke-Logged -Title $stage -LogPath $notesLog -Action {
-            & .\tools\run-node.cmd tools/generate-release-notes.mjs $versionPath --check
+            & .\tools\run-node.cmd tools/generate-release-notes.mjs $versionPath --check --version $version
         }
         if ($code -ne 0) { throw '提交信息或发布历史校验失败，请查看更新日志预检报告。' }
 
         $stage = '构建 Release 产物'
         $activeLog = $buildLog
-        # 自定义 -VersionFile 也要传给 Core 构建和本地分发包，发布成功自增前锁定同一份版本输入。
+        # 自定义 -VersionFile / -Bump 也要传给 Core 构建和本地分发包，发布成功写回前锁定同一份目标版本。
         $previousNotesMode = $env:AEAssistNotesMode
         $previousVersionFile = $env:AEAssistVersionFile
+        $previousReleaseVersion = $env:AEAssistReleaseVersion
+        $previousReleaseBump = $env:AEAssistReleaseBump
         try {
             $env:AEAssistNotesMode = 'strict'
             $env:AEAssistVersionFile = $versionPath
+            $env:AEAssistReleaseVersion = $version
+            $env:AEAssistReleaseBump = $Bump
             $code = Invoke-Logged -Title '构建 Release 产物 (build-release.bat)' -LogPath $buildLog -Action { cmd.exe /c build-release.bat }
         } finally {
             $env:AEAssistNotesMode = $previousNotesMode
             $env:AEAssistVersionFile = $previousVersionFile
+            $env:AEAssistReleaseVersion = $previousReleaseVersion
+            $env:AEAssistReleaseBump = $previousReleaseBump
         }
         if ($code -ne 0) { throw "构建失败（退出码 $code）。" }
 
@@ -231,13 +282,13 @@ try {
         $stage = '发布到 COS'
         $activeLog = $publishLog
         $code = Invoke-Logged -Title '发布到 COS (--publish)' -LogPath $publishLog -Action {
-            $publishArgs = @('Output\Tools\ReleaseTool\AEAssist4.ReleaseTool.dll', '--publish', '--config', $configPath, '--version-file', $VersionFile)
+            $publishArgs = @('Output\Tools\ReleaseTool\AEAssist4.ReleaseTool.dll', '--publish', '--config', $configPath, '--version-file', $VersionFile, '--bump', $Bump, '--version', $version)
             if ($SkipModules) { $publishArgs += '--skip-modules' }
             & dotnet @publishArgs
         }
         if ($code -ne 0) { throw "发布失败（退出码 $code）。version.json 未改动，可直接重试。" }
 
-        $nextVersion = Read-ReleaseVersion $versionPath
+        $nextVersion = (Read-ReleaseVersionDoc $versionPath).Version
         $outcome = 'success'
         $activeLog = $gitLog
 
@@ -249,7 +300,7 @@ try {
 
             & git diff --cached --quiet -- $VersionFile
             if ($LASTEXITCODE -ne 0) {
-                if ((Invoke-GitLogged -GitArgs @('commit', '-m', 'chore(release): 递增下一次发布版本号', '--', $VersionFile)) -ne 0) {
+                if ((Invoke-GitLogged -GitArgs @('commit', '-m', "chore(release): 更新发布版本号为 $nextVersion", '--', $VersionFile)) -ne 0) {
                     throw 'git commit 失败。'
                 }
             } else {

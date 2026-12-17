@@ -6,7 +6,35 @@ import { collectNotes } from './commit-policy.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const json = path => JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
-const versionPattern = /^\d+\.\d+\.\d+$/
+const versionPattern = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/
+
+export function parseVersion(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  const match = versionPattern.exec(text)
+  if (!match) throw new Error('Invalid release version')
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+export function bumpVersion(version, bump = 'minor') {
+  const [major, minor, patch] = parseVersion(version)
+  if (bump === 'major') return `${major + 1}.0.0`
+  if (bump === 'minor') return `${major}.${minor + 1}.0`
+  if (bump === 'patch') return `${major}.${minor}.${patch + 1}`
+  throw new Error('Invalid release bump: ' + bump)
+}
+
+export function resolveTargetVersion(doc, options = {}) {
+  const bump = options.bump || 'minor'
+  if (options.explicitVersion) {
+    parseVersion(options.explicitVersion)
+    return options.explicitVersion.trim()
+  }
+  parseVersion(doc?.version)
+  const schema = doc?.schemaVersion ?? 1
+  if (schema === 2) return bumpVersion(doc.version, bump)
+  if (schema === 1) return doc.version
+  throw new Error('Unsupported version schemaVersion: ' + schema)
+}
 
 const categories = { feature: '新增功能', improvement: '功能优化', job: '职业调整', fix: '问题修复' }
 function ordered(notes) {
@@ -14,10 +42,9 @@ function ordered(notes) {
   return Object.keys(categories).flatMap(category => unique.filter(note => note.category === category))
 }
 
-export function generate(repo, versionPath, seed, strict = false) {
+export function generate(repo, versionPath, seed, strict = false, options = {}) {
   versionPath = resolve(repo, versionPath)
-  const current = json(versionPath).version
-  if (!versionPattern.test(current)) throw new Error('Invalid release version')
+  const current = resolveTargetVersion(json(versionPath), options)
   const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', windowsHide: true,
     maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const releases = {}
@@ -36,17 +63,26 @@ export function generate(repo, versionPath, seed, strict = false) {
     if (strict && git('rev-parse', '--is-shallow-repository') === 'true')
       throw new Error('Release notes require full Git history. Fetch the complete repository before publishing.')
     git('merge-base', '--is-ancestor', start, 'HEAD')
-    // 发布后 version.json 才递增；边界提交的父版本才是刚刚发布的版本。区间内保留合入分支的实际提交。
+    // v1 发布后才递增下一次版本号（边界提交父版本为已发版本）；v2 记录已发布版本号（边界提交自身为已发版本）。
     const input = relative(repo, versionPath).split(sep).join('/')
     const path = input.startsWith('../') || isAbsolute(input) ? 'version.json' : input
     const bumps = git('log', '--first-parent', '--reverse', '--format=%H', `${start}..HEAD`, '--', path)
-    const readVersion = rev => JSON.parse(git('show', `${rev}:${path}`).replace(/^\uFEFF/, '')).version
+    const readDoc = rev => {
+      const d = JSON.parse(git('show', `${rev}:${path}`).replace(/^\uFEFF/, ''))
+      return { schemaVersion: d.schemaVersion ?? 1, version: d.version }
+    }
     for (const bump of bumps.split('\n').filter(Boolean)) {
       if (!git('ls-tree', bump + '^', '--', path)) continue
-      const previous = readVersion(bump + '^')
-      const next = readVersion(bump)
-      if (!versionPattern.test(previous) || !versionPattern.test(next)) throw new Error('Invalid historical version')
-      if (previous !== next) append(previous, bump)
+      const previous = readDoc(bump + '^')
+      const next = readDoc(bump)
+      if (!versionPattern.test(previous.version) || !versionPattern.test(next.version)) throw new Error('Invalid historical version')
+      if (previous.schemaVersion === 1 && next.schemaVersion === 1) {
+        if (previous.version !== next.version) append(previous.version, bump)
+      } else if (previous.schemaVersion === 1 && next.schemaVersion === 2) {
+        // 一次性从 v1 迁移到 v2 仅切换语义，不生成发布区间边界。
+      } else if (previous.version !== next.version) {
+        append(next.version, bump)
+      }
     }
     append(current, 'HEAD')
   } catch (error) {
@@ -57,22 +93,48 @@ export function generate(repo, versionPath, seed, strict = false) {
   return releases
 }
 
+function parseCliArgs(argv) {
+  let check = false
+  let bump = 'minor'
+  let explicitVersion
+  const positional = []
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--check') { check = true; continue }
+    if (arg === '--bump' || arg.startsWith('--bump=')) {
+      const value = arg === '--bump' ? argv[++i] : arg.slice('--bump='.length)
+      if (!value) throw new Error('--bump requires a value (major, minor, or patch)')
+      bump = value
+      continue
+    }
+    if (arg === '--version' || arg.startsWith('--version=')) {
+      const value = arg === '--version' ? argv[++i] : arg.slice('--version='.length)
+      if (!value) throw new Error('--version requires a major.minor.patch value')
+      explicitVersion = value
+      continue
+    }
+    positional.push(arg)
+  }
+  return { check, bump, explicitVersion, versionPath: positional[0], output: positional[1], mode: positional[2] }
+}
+
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [, , versionPath, output, mode] = process.argv
   const seed = json(new URL('release-notes.seed.json', import.meta.url))
   try {
-    const preview = output === '--check'
-    const releases = generate(root, resolve(versionPath), seed, preview || mode === 'strict')
-    if (preview) {
-      const current = json(versionPath).version
-      const notes = releases[current]
+    const cli = parseCliArgs(process.argv.slice(2))
+    const resolvedVersionPath = resolve(cli.versionPath)
+    const options = { bump: cli.bump, explicitVersion: cli.explicitVersion }
+    const current = resolveTargetVersion(json(resolvedVersionPath), options)
+    const releases = generate(root, resolvedVersionPath, seed, cli.check || cli.mode === 'strict', options)
+    if (cli.check) {
+      const notes = releases[current] ?? []
       console.log('v' + current + ' · ' + notes.length + ' 条更新说明')
       for (const note of notes) console.log('[' + categories[note.category] + '] ' + note.zh)
       if (!notes.length) console.warn('本次没有公开条目，界面将显示维护提示。')
-    } else if (!output) console.log(JSON.stringify(releases, null, 2))
+    } else if (!cli.output) console.log(JSON.stringify(releases, null, 2))
     else {
       const text = JSON.stringify(releases) + '\n'
-      if (!existsSync(output) || readFileSync(output, 'utf8') !== text) writeFileSync(output, text)
+      if (!existsSync(cli.output) || readFileSync(cli.output, 'utf8') !== text) writeFileSync(cli.output, text)
     }
   } catch (error) {
     console.error(error.message)

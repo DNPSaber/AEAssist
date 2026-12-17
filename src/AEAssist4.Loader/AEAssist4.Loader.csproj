@@ -8,7 +8,16 @@
     <DalamudLibPath Condition="'$(DALAMUD_HOME)' == ''">$(DalamudDevPath)\</DalamudLibPath>
     <Platforms>x64</Platforms>
     <AEAssistVersionFile Condition="'$(AEAssistVersionFile)' == ''">$(RepoRoot)version.json</AEAssistVersionFile>
-    <LoaderReleaseVersion Condition="Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;([0-9]+\.[0-9]+\.[0-9]+)&quot;').Groups[1].Value)</LoaderReleaseVersion>
+    <AEAssistReleaseBump Condition="'$(AEAssistReleaseBump)' == ''">minor</AEAssistReleaseBump>
+    <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(AEAssistReleaseVersion)', '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$').Value)</LoaderReleaseVersion>
+    <_VersionFileSchema Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;schemaVersion&quot;\s*:\s*([0-9]+)').Groups[1].Value)</_VersionFileSchema>
+    <_VersionBaseMajor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[1].Value)</_VersionBaseMajor>
+    <_VersionBaseMinor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[2].Value)</_VersionBaseMinor>
+    <_VersionBasePatch Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[3].Value)</_VersionBasePatch>
+    <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And ('$(_VersionFileSchema)' == '' Or '$(_VersionFileSchema)' == '1')">$(_VersionBaseMajor).$(_VersionBaseMinor).$(_VersionBasePatch)</LoaderReleaseVersion>
+    <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'minor'">$(_VersionBaseMajor).$([MSBuild]::Add($(_VersionBaseMinor), 1)).0</LoaderReleaseVersion>
+    <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'patch'">$(_VersionBaseMajor).$(_VersionBaseMinor).$([MSBuild]::Add($(_VersionBasePatch), 1))</LoaderReleaseVersion>
+    <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'major'">$([MSBuild]::Add($(_VersionBaseMajor), 1)).0.0</LoaderReleaseVersion>
     <!-- DalamudPackager 既生成插件清单 JSON（Dalamud 靠它加载），也会顺手打一个 zip。
          清单必须有，zip 不需要（本仓分发形态是整目录拷贝）；打包与否由本工程的
          `DalamudPackager.targets` 决定（它存在时 SDK 的默认打包目标被跳过）。 -->

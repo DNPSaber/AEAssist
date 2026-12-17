@@ -141,3 +141,41 @@ test('a shallow checkout can build locally but cannot supply a release preview',
   assert.equal(generate(repo, path, seed)['1.0.3'].length, 1)
   assert.throws(() => generate(repo, path, seed, true), /full Git history/)
 })
+
+test('schemaVersion 2 migrates cleanly from v1 and tracks regular and small releases by next version', t => {
+  const { repo, git, commit } = repository(t)
+  const path = join(repo, 'version.json')
+  const writeVersion = (doc, msg = 'chore(release): 更新发布版本号') => {
+    writeFileSync(path, JSON.stringify(doc))
+    git('add', 'version.json')
+    commit(msg)
+  }
+  writeVersion({ schemaVersion: 1, version: '1.0.9' }, 'chore(release): 递增下一次发布版本号')
+  const seed = { through: git('rev-parse', 'HEAD'), releases: { '1.0.8': [] } }
+  commit('feat(ui): 迁移前新增功能')
+  // 从 v1(1.0.9) 一次性迁移到 v2(1.0.8)：不吞掉尚未发布的提交。
+  writeVersion({ schemaVersion: 2, version: '1.0.8' }, 'chore(release): 切换版本文件到已发布语义')
+  commit('fix(core): 迁移后修复核心问题')
+  const beforeRelease = generate(repo, path, seed, true)
+  assert.deepEqual(beforeRelease['1.1.0'].map(x => x.zh), ['界面：迁移前新增功能。', '核心框架：迁移后修复核心问题。'])
+  assert.equal(beforeRelease['1.0.9'], undefined)
+  const smallPreview = generate(repo, path, seed, true, { bump: 'patch' })
+  assert.deepEqual(smallPreview['1.0.9'].map(x => x.zh), ['界面：迁移前新增功能。', '核心框架：迁移后修复核心问题。'])
+
+  // 常规发布 1.1.0 后写回 version.json = 1.1.0
+  writeVersion({ schemaVersion: 2, version: '1.1.0' }, 'chore(release): 更新发布版本号为 1.1.0')
+  commit('fix(whm): 常规发布后的小改动')
+  const afterSmall = generate(repo, path, seed, true, { bump: 'patch' })
+  assert.deepEqual(afterSmall['1.1.0'].map(x => x.zh), ['界面：迁移前新增功能。', '核心框架：迁移后修复核心问题。'])
+  assert.deepEqual(afterSmall['1.1.1'].map(x => x.zh), ['白魔法师：常规发布后的小改动。'])
+
+  // 小版本发布 1.1.1 后，下一次常规发布应为 1.2.0
+  writeVersion({ schemaVersion: 2, version: '1.1.1' }, 'chore(release): 更新发布版本号为 1.1.1')
+  commit('feat(settings): 支持新选项')
+  const nextRegular = generate(repo, path, seed, true, { bump: 'minor' })
+  assert.deepEqual(nextRegular['1.1.1'].map(x => x.zh), ['白魔法师：常规发布后的小改动。'])
+  assert.deepEqual(nextRegular['1.2.0'].map(x => x.zh), ['插件设置：支持新选项。'])
+
+  const explicit = generate(repo, path, seed, true, { explicitVersion: '2.0.0' })
+  assert.deepEqual(explicit['2.0.0'].map(x => x.zh), ['插件设置：支持新选项。'])
+})

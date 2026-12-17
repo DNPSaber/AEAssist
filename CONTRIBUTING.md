@@ -52,6 +52,7 @@ Release-Note-en: Reset the icon to its default size with one click.
 node tools/check-commits.mjs --file <提交信息文件>
 node tools/check-commits.mjs --range <起始完整SHA> <结束完整SHA>
 node tools/generate-release-notes.mjs version.json --check
+node tools/generate-release-notes.mjs version.json --check --bump patch
 node --test tools/generate-release-notes.test.mjs
 ```
 

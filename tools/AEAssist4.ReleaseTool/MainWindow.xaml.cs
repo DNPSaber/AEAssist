@@ -16,7 +16,7 @@ public partial class MainWindow : Window
     private readonly ReleaseToolConfig _config;
     private readonly string _configPath;
     private readonly string _versionFilePath;
-    private ReleaseSemanticVersion? _version;
+    private ReleaseVersionFile? _versionFile;
     private ReleaseBuildResult? _buildResult;
     private ReleaseManifest? _manifest;
     private ReleasePlan? _plan;
@@ -40,13 +40,11 @@ public partial class MainWindow : Window
         _versionFilePath = ToolPaths.DefaultVersionFile();
         try
         {
-            _version = ReleaseVersionFile.ReadVersion(_versionFilePath);
-            VersionBox.Text = _version.ToString();
+            _versionFile = ReleaseVersionFile.Read(_versionFilePath);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException)
         {
-            _version = null;
-            VersionBox.Text = "-";
+            _versionFile = null;
             AppendLog($"版本文件读取失败：{_versionFilePath}：{ex.Message}");
         }
 
@@ -157,6 +155,26 @@ public partial class MainWindow : Window
     private static bool IsStandaloneModuleTarget(string target)
         => target is "timelines" or "timeline-skills" or "modules-all";
 
+    private ReleaseVersionBump SelectedBump()
+        => ReleaseSemanticVersion.TryParseBump((BumpModeBox?.SelectedItem as ComboBoxItem)?.Tag as string, out var bump)
+            ? bump
+            : ReleaseVersionBump.Minor;
+
+    private ReleaseSemanticVersion? ResolveTargetVersion()
+        => _versionFile?.ResolveTargetVersion(SelectedBump());
+
+    private void BumpMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded)
+            return;
+
+        _manifest = null;
+        _plan = null;
+        _modulePreviews.Clear();
+        _validatedTarget = null;
+        UpdateTargetUiState();
+    }
+
     private void PublishTarget_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded)
@@ -173,11 +191,26 @@ public partial class MainWindow : Window
     {
         var target = SelectedPublishTarget();
         var standalone = IsStandaloneModuleTarget(target);
+        if (BumpModeBox is not null)
+            BumpModeBox.IsEnabled = !_busy && !standalone;
+
         if (VersionBox is not null)
         {
-            VersionBox.Text = standalone
-                ? "（独立模块由云端 versions.json 自动递增）"
-                : _version?.ToString() ?? "-";
+            if (standalone)
+            {
+                VersionBox.Text = "（独立模块由云端 versions.json 自动递增）";
+                VersionBox.ToolTip = "独立模块版本号由云端 versions.json 推导，不修改本地 version.json。";
+            }
+            else
+            {
+                var targetVersion = ResolveTargetVersion();
+                VersionBox.Text = targetVersion?.ToString() ?? "-";
+                VersionBox.ToolTip = _versionFile is null
+                    ? $"版本文件读取失败：{_versionFilePath}"
+                    : _versionFile.SchemaVersion == ReleaseVersionFile.LegacyNextVersionSchemaVersion
+                        ? $"来自 {_versionFilePath}（schema v1）；发布成功后自增并写入下一版本。"
+                        : $"上次已发布：{_versionFile.Version}；本次将发布：{targetVersion}，成功后记录为 {_versionFile.ResolveNextStoredVersion(targetVersion!.Value, SelectedBump())}。";
+            }
         }
 
         if (OssDirectoryBox is not null)
@@ -395,7 +428,7 @@ public partial class MainWindow : Window
             return null;
         }
 
-        if (_version is not { } version)
+        if (ResolveTargetVersion() is not { } version)
         {
             MessageBox.Show(this, $"版本文件无效：{_versionFilePath}", "版本无效", MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
@@ -497,7 +530,7 @@ public partial class MainWindow : Window
             if (_manifest is null)
                 return;
 
-            if (_version is not { } version)
+            if (ResolveTargetVersion() is not { } version)
             {
                 MessageBox.Show(this, $"版本文件无效：{_versionFilePath}", "版本无效", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -603,11 +636,12 @@ public partial class MainWindow : Window
             if (_manifest is null)
                 return;
 
-            if (_version is not { } version)
+            if (_versionFile is null || ResolveTargetVersion() is not { } version)
             {
                 MessageBox.Show(this, $"版本文件无效：{_versionFilePath}", "版本无效", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            var bump = SelectedBump();
 
             string? error = null;
             StatusText.Text = "读取版本索引...";
@@ -723,13 +757,13 @@ public partial class MainWindow : Window
                 moduleItems,
                 keepModuleVersions: 3);
 
-            var nextVersion = version.NextPatch();
-            ReleaseVersionFile.WriteVersion(_versionFilePath, nextVersion);
-            _version = nextVersion;
-            VersionBox.Text = nextVersion.ToString();
+            var nextStored = _versionFile.ResolveNextStoredVersion(version, bump);
+            ReleaseVersionFile.WriteVersion(_versionFilePath, nextStored, _versionFile.SchemaVersion);
+            _versionFile = ReleaseVersionFile.Read(_versionFilePath);
+            UpdateTargetUiState();
 
             SaveSettings();
-            AppendLog($"发布成功：{publisher.IndexUrl}（{version}）；version.json -> {nextVersion}");
+            AppendLog($"发布成功：{publisher.IndexUrl}（{version}）；version.json -> {nextStored}");
             StatusText.Text = "发布成功";
             ProgressBar.IsIndeterminate = false;
             ProgressBar.Value = 100;
@@ -744,8 +778,8 @@ public partial class MainWindow : Window
 
             MessageBox.Show(
                 this,
-                $"发布成功，版本索引 URL 已复制到剪贴板：\n{publisher.IndexUrl}\n\n" +
-                $"version.json 已自增到 {nextVersion}，记得提交并推送。",
+                $"发布 {version} 成功，版本索引 URL 已复制到剪贴板：\n{publisher.IndexUrl}\n\n" +
+                $"version.json 已更新为 {nextStored}，记得提交并推送。",
                 "发布成功",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -969,6 +1003,8 @@ public partial class MainWindow : Window
         _busy = busy;
         if (PublishTargetBox is not null)
             PublishTargetBox.IsEnabled = !busy;
+        if (BumpModeBox is not null)
+            BumpModeBox.IsEnabled = !busy;
         VersionBox.IsEnabled = !busy;
         BucketBox.IsEnabled = !busy;
         RegionBox.IsEnabled = !busy;

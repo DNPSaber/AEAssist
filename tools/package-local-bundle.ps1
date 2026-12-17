@@ -29,11 +29,33 @@ foreach ($required in @(
 }
 
 $Version = "dev"
-if (Test-Path $VersionFile) {
+if (-not [string]::IsNullOrWhiteSpace($env:AEAssistReleaseVersion)) {
+    if ($env:AEAssistReleaseVersion.Trim() -notmatch '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
+        throw "Invalid AEAssistReleaseVersion: '$($env:AEAssistReleaseVersion)'."
+    }
+    $Version = $env:AEAssistReleaseVersion.Trim()
+} elseif (Test-Path $VersionFile) {
     try {
         $parsed = Get-Content -Path $VersionFile -Raw -Encoding UTF8 | ConvertFrom-Json
-        if (-not [string]::IsNullOrWhiteSpace($parsed.version)) {
-            $Version = [string]$parsed.version
+        $verProp = $parsed.PSObject.Properties['version']
+        if ($verProp -and -not [string]::IsNullOrWhiteSpace([string]$verProp.Value)) {
+            $rawVer = ([string]$verProp.Value).Trim()
+            $schemaProp = $parsed.PSObject.Properties['schemaVersion']
+            $schemaVersion = if ($schemaProp) { [int]$schemaProp.Value } else { 1 }
+            if ($schemaVersion -eq 2 -and $rawVer -match '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
+                $bump = if ([string]::IsNullOrWhiteSpace($env:AEAssistReleaseBump)) { "minor" } else { $env:AEAssistReleaseBump.Trim().ToLowerInvariant() }
+                $major = [int]$Matches[1]
+                $minor = [int]$Matches[2]
+                $patch = [int]$Matches[3]
+                $Version = switch ($bump) {
+                    "major" { "{0}.0.0" -f ($major + 1) }
+                    "minor" { "{0}.{1}.0" -f $major, ($minor + 1) }
+                    "patch" { "{0}.{1}.{2}" -f $major, $minor, ($patch + 1) }
+                    default { throw "Invalid AEAssistReleaseBump: '$bump'." }
+                }
+            } else {
+                $Version = $rawVer
+            }
         }
     } catch {
         Write-Warning "Could not read version.json; using 'dev'."

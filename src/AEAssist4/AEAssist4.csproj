@@ -10,7 +10,16 @@
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <!-- 仅给 Core 写入展示版本；不改变程序集绑定版本、Loader 或 ACR 契约版本。 -->
     <AEAssistVersionFile Condition="'$(AEAssistVersionFile)' == ''">$(RepoRoot)version.json</AEAssistVersionFile>
-    <CoreBuildVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;([0-9]+\.[0-9]+\.[0-9]+)&quot;').Groups[1].Value)</CoreBuildVersion>
+    <AEAssistReleaseBump Condition="'$(AEAssistReleaseBump)' == ''">minor</AEAssistReleaseBump>
+    <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(AEAssistReleaseVersion)', '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$').Value)</CoreBuildVersion>
+    <_VersionFileSchema Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;schemaVersion&quot;\s*:\s*([0-9]+)').Groups[1].Value)</_VersionFileSchema>
+    <_VersionBaseMajor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[1].Value)</_VersionBaseMajor>
+    <_VersionBaseMinor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[2].Value)</_VersionBaseMinor>
+    <_VersionBasePatch Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[3].Value)</_VersionBasePatch>
+    <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And ('$(_VersionFileSchema)' == '' Or '$(_VersionFileSchema)' == '1')">$(_VersionBaseMajor).$(_VersionBaseMinor).$(_VersionBasePatch)</CoreBuildVersion>
+    <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'minor'">$(_VersionBaseMajor).$([MSBuild]::Add($(_VersionBaseMinor), 1)).0</CoreBuildVersion>
+    <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'patch'">$(_VersionBaseMajor).$(_VersionBaseMinor).$([MSBuild]::Add($(_VersionBasePatch), 1))</CoreBuildVersion>
+    <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'major'">$([MSBuild]::Add($(_VersionBaseMajor), 1)).0.0</CoreBuildVersion>
     <InformationalVersion>$(CoreBuildVersion)</InformationalVersion>
     <CoreBuildDate Condition="'$(CoreBuildDate)' == ''">$([System.DateTime]::Now.ToString('yyyy-MM-dd'))</CoreBuildDate>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -93,7 +102,7 @@
       <NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</NotesNode>
       <NotesNode Condition="'$(NotesNode)' == ''">node</NotesNode>
     </PropertyGroup>
-    <Exec Command="$(NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot;" />
+    <Exec Command="$(NotesNode) &quot;$(RepoRoot)tools/generate-release-notes.mjs&quot; &quot;$(AEAssistVersionFile)&quot; &quot;$(IntermediateOutputPath)release-notes.json&quot; &quot;$(AEAssistNotesMode)&quot; --version &quot;$(CoreBuildVersion)&quot;" />
   </Target>
 
   <ItemGroup>

@@ -79,9 +79,35 @@ internal static class CliRunner
                 versionFileText = ToolPaths.DefaultVersionFile();
             var versionFile = Path.GetFullPath(ToolPaths.ResolveInputPath(versionFileText));
 
+            var bump = ReleaseVersionBump.Minor;
+            if (options.TryGetValue("bump", out var bumpArg))
+            {
+                if (string.IsNullOrWhiteSpace(bumpArg))
+                {
+                    Console.Error.WriteLine("--bump requires a value: major, minor, or patch.");
+                    return 1;
+                }
+
+                bump = ReleaseSemanticVersion.ParseBump(bumpArg);
+            }
+
+            ReleaseSemanticVersion? explicitTargetVersion = null;
+            if (options.TryGetValue("version", out var versionArg))
+            {
+                if (string.IsNullOrWhiteSpace(versionArg))
+                {
+                    Console.Error.WriteLine("--version requires a major.minor.patch value (e.g. 1.1.0).");
+                    return 1;
+                }
+
+                explicitTargetVersion = ReleaseSemanticVersion.Parse(versionArg);
+            }
+
             var source = Path.GetFullPath(ToolPaths.ResolveInputPath(sourceText));
             var acr = Path.GetFullPath(ToolPaths.ResolveInputPath(acrText));
-            var version = ReleaseVersionFile.ReadVersion(versionFile);
+            var versionDoc = ReleaseVersionFile.Read(versionFile);
+            var version = explicitTargetVersion ?? versionDoc.ResolveTargetVersion(bump);
+            var nextStored = versionDoc.ResolveNextStoredVersion(version, bump);
             var bucket = options.GetValueOrDefault("bucket") ?? config.Bucket;
             var region = options.GetValueOrDefault("region") ?? config.Region;
             var prefix = options.GetValueOrDefault("prefix") ?? config.Prefix;
@@ -97,7 +123,7 @@ internal static class CliRunner
             Console.WriteLine($"Config : {configPath}");
             Console.WriteLine($"Source : {source}");
             Console.WriteLine($"ACR    : {acr}");
-            Console.WriteLine($"Version: {version} (next: {version.NextPatch()}, from {versionFile})");
+            Console.WriteLine($"Version: {version} (bump={bump.ToString().ToLowerInvariant()}, base={versionDoc.Version}, schema={versionDoc.SchemaVersion}, stored-after={nextStored}, from {versionFile})");
 
             var result = ReleaseManifestBuilder.Build(
                 new ReleaseBuildOptions
@@ -158,7 +184,7 @@ internal static class CliRunner
                     ReleaseManifestJson.Write(modManifestPath, modBuild.Manifest);
                     Console.WriteLine($"Module : {definition.Id} ({modBuild.Manifest.Files.Count} files, releaseId={modBuild.Manifest.ReleaseId})");
                 }
-                Console.WriteLine($"Next   : {version.NextPatch()} (version file unchanged)");
+                Console.WriteLine($"Stored : {nextStored} (version file unchanged)");
                 return 0;
             }
 
@@ -237,7 +263,7 @@ internal static class CliRunner
 
             if (dryRun)
             {
-                Console.WriteLine($"Next   : {version.NextPatch()} (version file unchanged)");
+                Console.WriteLine($"Stored : {nextStored} (version file unchanged)");
                 return 0;
             }
 
@@ -270,10 +296,9 @@ internal static class CliRunner
                 moduleItems,
                 KeepVersions).GetAwaiter().GetResult();
 
-            var nextVersion = version.NextPatch();
-            ReleaseVersionFile.WriteVersion(versionFile, nextVersion);
+            ReleaseVersionFile.WriteVersion(versionFile, nextStored, versionDoc.SchemaVersion);
             Console.WriteLine($"Published: {publisher.IndexUrl} ({version})");
-            Console.WriteLine($"Version file: {versionFile} -> {nextVersion} (commit version.json to git)");
+            Console.WriteLine($"Version file: {versionFile} -> {nextStored} (commit version.json to git)");
             return 0;
         }
         catch (OperationCanceledException)
@@ -578,6 +603,8 @@ internal static class CliRunner
               --source <dir>        OssRelease directory (default: config source, then Output/Release/OssRelease)
               --acr <dir>           ACR directory (default: config acr, then Output/Release/ACR)
               --version-file <file> Version file (default: version.json at repo root)
+              --bump <mode>         Version bump mode: minor (y+1, z=0, default), patch (z+1), or major (x+1, y=0, z=0)
+              --version <v>         Explicit major.minor.patch target version override for full releases
               --packages a,b        ACR package folder names (default: config packages, then all)
               --module <id|all>     Standalone optional module mode (timelines, timeline-skills, or all)
               --module-dir <dir>    Custom source directory for a single --module target

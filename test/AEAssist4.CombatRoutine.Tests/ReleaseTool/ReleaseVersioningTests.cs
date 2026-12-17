@@ -35,17 +35,57 @@ public sealed class ReleaseVersioningTests
     }
 
     [Fact]
+    public void BumpSupportsRegularSmallAndMajorModes()
+    {
+        var baseVersion = ReleaseSemanticVersion.Parse("1.2.5");
+        Assert.Equal("1.3.0", baseVersion.NextMinor().ToString());
+        Assert.Equal("1.2.6", baseVersion.NextPatch().ToString());
+        Assert.Equal("2.0.0", baseVersion.NextMajor().ToString());
+        Assert.Equal("1.3.0", baseVersion.Bump(ReleaseVersionBump.Minor).ToString());
+        Assert.Equal("1.2.6", baseVersion.Bump(ReleaseVersionBump.Patch).ToString());
+        Assert.Equal("2.0.0", baseVersion.Bump(ReleaseVersionBump.Major).ToString());
+        Assert.True(ReleaseSemanticVersion.TryParseBump("MINOR", out var minor));
+        Assert.Equal(ReleaseVersionBump.Minor, minor);
+        Assert.Equal(ReleaseVersionBump.Patch, ReleaseSemanticVersion.ParseBump("patch"));
+        Assert.Equal(ReleaseVersionBump.Major, ReleaseSemanticVersion.ParseBump("major"));
+        Assert.False(ReleaseSemanticVersion.TryParseBump("invalid", out _));
+        Assert.Throws<FormatException>(() => ReleaseSemanticVersion.ParseBump("invalid"));
+    }
+
+    [Fact]
     public void VersionFileRoundTripsWithSchema()
     {
         using var temp = new TemporaryDirectory();
         var path = Path.Combine(temp.Path, "version.json");
 
-        ReleaseVersionFile.WriteVersion(path, ReleaseSemanticVersion.Parse("1.0.2"));
+        ReleaseVersionFile.WriteVersion(path, ReleaseSemanticVersion.Parse("1.0.8"));
 
-        Assert.Equal("1.0.2", ReleaseVersionFile.ReadVersion(path).ToString());
+        var doc = ReleaseVersionFile.Read(path);
+        Assert.Equal(ReleaseVersionFile.CurrentSchemaVersion, doc.SchemaVersion);
+        Assert.Equal("1.0.8", doc.Version);
+        Assert.Equal("1.1.0", doc.ResolveTargetVersion(ReleaseVersionBump.Minor).ToString());
+        Assert.Equal("1.0.9", doc.ResolveTargetVersion(ReleaseVersionBump.Patch).ToString());
+        Assert.Equal("2.0.0", doc.ResolveTargetVersion(ReleaseVersionBump.Major).ToString());
+        Assert.Equal("1.1.0", doc.ResolveNextStoredVersion(ReleaseSemanticVersion.Parse("1.1.0"), ReleaseVersionBump.Minor).ToString());
         var text = File.ReadAllText(path);
-        Assert.Contains("\"schemaVersion\": 1", text);
+        Assert.Contains("\"schemaVersion\": 2", text);
         Assert.DoesNotContain("\\n", text);
+    }
+
+    [Fact]
+    public void LegacySchemaV1VersionFileStaysCompatible()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "version.json");
+
+        ReleaseVersionFile.WriteVersion(path, ReleaseSemanticVersion.Parse("1.0.2"), ReleaseVersionFile.LegacyNextVersionSchemaVersion);
+
+        var doc = ReleaseVersionFile.Read(path);
+        Assert.Equal(1, doc.SchemaVersion);
+        Assert.Equal("1.0.2", doc.ResolveTargetVersion(ReleaseVersionBump.Minor).ToString());
+        Assert.Equal("1.0.2", doc.ResolveTargetVersion(ReleaseVersionBump.Patch).ToString());
+        Assert.Equal("1.1.0", doc.ResolveNextStoredVersion(ReleaseSemanticVersion.Parse("1.0.2"), ReleaseVersionBump.Minor).ToString());
+        Assert.Equal("1.0.3", doc.ResolveNextStoredVersion(ReleaseSemanticVersion.Parse("1.0.2"), ReleaseVersionBump.Patch).ToString());
     }
 
     [Fact]
