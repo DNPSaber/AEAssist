@@ -9,7 +9,6 @@ namespace AEAssist.ACR.BlackMageAI;
 internal static class BlackMageOgcdRules
 {
     private const long TargetLostTransposeDebounceMs = 1_500;
-    private const long OpeningWindowMs = 12_000;
 
     /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
     public static readonly PriorityRule<BlackMageContext>[] Rules =
@@ -18,9 +17,9 @@ internal static class BlackMageOgcdRules
         new("blm.ogcd.manafont", ManafontRule),
         new("blm.ogcd.transpose-aoe", TransposeAoe),
         new("blm.ogcd.ley-lines", LeyLinesRule),
-        new("blm.ogcd.potion", BurstPotion),
         new("blm.ogcd.amplifier", AmplifierRule),
         new("blm.ogcd.triplecast", TriplecastRule),
+        new("blm.ogcd.potion", BurstPotion),
         new("blm.ogcd.swiftcast", SwiftcastRule),
         new("blm.ogcd.transpose-firestarter", TransposeFirestarter),
         new("blm.ogcd.transpose-low-level", TransposeLowLevel),
@@ -35,7 +34,7 @@ internal static class BlackMageOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        return PriorityChain.Evaluate<BlackMageContext>(Rules, in ctx, out matchedRuleId);
+        return PriorityChain.Evaluate(Rules, in ctx, out matchedRuleId);
     }
 
     // 0. 战斗中失目标防抖：失目标超过阈值时用星灵移位从星极火切回灵极冰。
@@ -74,6 +73,7 @@ internal static class BlackMageOgcdRules
     // 2. 黑魔纹：开场或团辅窗口/不溢出 2 层充能时释放，停手/终战前与 4 人本 Boss 极残血保留；副本小怪站定且健康波次才开启。
     private static ResolverResult LeyLinesRule(in BlackMageContext ctx)
     {
+        var minLeyLinesWindowMs = Math.Max(10_000L, ctx.GcdMs * 4L);
         if (!ctx.HasTarget
             || !ctx.InCombat
             || ctx.Frame.BurstDisabled
@@ -83,8 +83,8 @@ internal static class BlackMageOgcdRules
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, LeyLines.Key, 1_500)
             || ctx.Moving
             || ctx.TimelineBurstHold
-            || ctx.NextDowntimeInMs <= 10_000
-            || ctx.FightRemainingMs <= 10_000
+            || ctx.NextDowntimeInMs <= minLeyLinesWindowMs
+            || ctx.FightRemainingMs <= minLeyLinesWindowMs
             || !ctx.Gauge.InAstralFire
             || !(ctx.HasFireCastAhead || ctx.Mp >= DespairMinMp || (ctx.Level >= FlareStarLevel && ctx.Gauge.AstralSoulStacks >= AstralSoulCap))
             || !ctx.Ready(LeyLines))
@@ -92,13 +92,26 @@ internal static class BlackMageOgcdRules
             return ResolverResult.NoDecision;
         }
 
+        // 开场首轮刚入火尚未打出炽炎时（AS=0）：让位给详述与三连咏唱双插，解放后续 3 发瞬发炽炎无损织入黑魔纹与爆发药。
+        if (ctx.IsFreshBurstOpen
+            && ctx.Gauge.AstralSoulStacks == 0
+            && !ctx.TriplecastActive
+            && !ctx.AoeOrCleave
+            && !ctx.IsDungeonTrash
+            && ShouldDeferOpeningLeyLines(in ctx))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        ref readonly var tune = ref BlackMageTuning.Active;
+        var capGuardMs = (long)Math.Round(tune.LeyLinesCapGuardMs);
         bool llOpen;
         if (ctx.IsDungeonTrash && ctx.SaveBurst)
         {
             var llAction = FrameQuery.Action(ctx.Frame, LeyLines.Key);
             var chargeReady = (llAction?.MaximumCharges ?? 1) < 2
                 || (llAction?.CurrentCharges ?? 0) >= 2
-                || WillCap(ctx.Frame, LeyLines, 15_000);
+                || WillCap(ctx.Frame, LeyLines, capGuardMs);
             llOpen = ctx.TrackerSnapshot.IsSettled(ctx.Frame, 1_500)
                 && ctx.CircleHits >= 3
                 && ctx.PackAvgHpPercent >= 45
@@ -109,14 +122,18 @@ internal static class BlackMageOgcdRules
             var llAction = FrameQuery.Action(ctx.Frame, LeyLines.Key);
             var nextChargeMs = llAction?.NextChargeRemainingMs ?? 0;
             var nextBurstInMs = NextBurstStartInMs(in ctx);
-            var freshFirePhase = ctx.Mp >= 6_400 || ctx.Gauge.UmbralHearts >= 2;
+            var freshFirePhase = BlackMageMicroRollout.EstimateUsefulFireGcdsRemaining(ctx.MiniState) >= (int)Math.Round(tune.LeyLinesMinUsefulFireGcds);
+            var slackMs = (long)Math.Round(tune.LeyLinesSpareChargeSlackMs);
+            var noUpcomingBurst = nextBurstInMs == long.MaxValue;
             var spareChargeForNextBurst = (llAction?.CurrentCharges ?? 0) >= 1
                 && freshFirePhase
-                && ctx.NextDowntimeInMs > 15_000
-                && ctx.FightRemainingMs > 18_000
-                && (nextChargeMs <= nextBurstInMs + 5_000 || ctx.FightRemainingMs <= nextBurstInMs + 10_000);
-            llOpen = IsOpening(ctx.Frame) || ctx.InHighBuff || !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
-                || WillCap(ctx.Frame, LeyLines, 15_000) || ctx.FightRemainingMs <= 25_000
+                && ctx.NextDowntimeInMs > Math.Max(15_000L, ctx.GcdMs * 6L)
+                && ctx.FightRemainingMs > Math.Max(18_000L, ctx.GcdMs * 7L)
+                && (noUpcomingBurst
+                    || nextChargeMs <= nextBurstInMs + slackMs
+                    || ctx.FightRemainingMs <= nextBurstInMs + 10_000);
+            llOpen = ctx.InBurstOpenPhase || BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs > 0 || !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+                || WillCap(ctx.Frame, LeyLines, capGuardMs) || ctx.FightRemainingMs <= (long)Math.Round(tune.LeyLinesEndFightDumpMs)
                 || spareChargeForNextBurst;
         }
 
@@ -126,10 +143,13 @@ internal static class BlackMageOgcdRules
     // 2.5. 爆发药（可选开关，双数分钟团辅落地或临近开窗时在详述/三连之后织入）。
     private static ResolverResult BurstPotion(in BlackMageContext ctx)
     {
+        var potionExpMs = (long)Math.Round(BlackMageTuning.Active.PotionExpectedInMaxMs);
+        var effectiveRaid = BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx);
+        var inHighBuff = effectiveRaid.RemainingMs > 0;
         var buffAligned = RaidBuffQuery.HasPartyBuffer(ctx.Frame)
-            ? (ctx.InHighBuff || ctx.Raid.ExpectedInMs is <= 2_500)
+            ? (inHighBuff || (effectiveRaid.ExpectedInMs is { } expMs && expMs <= potionExpMs))
             : (ctx.LeyLinesActive
-                || ctx.InHighBuff
+                || inHighBuff
                 || FrameQuery.RecentlyUsedAction(ctx.Frame, Manafont.Key, 15_000)
                 || (ctx.Level < LeyLinesLevel && ctx.Gauge.InAstralFire));
         if (ctx.HasTarget
@@ -137,9 +157,9 @@ internal static class BlackMageOgcdRules
             && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BlackMageSettings.Potion, false)
             && !ctx.IsUntimedDungeonBossFinish
             && !ctx.TimelineBurstHold
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && ctx.InPotionBurstWindow
             && buffAligned
-            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.FightRemainingMs, ctx.NextDowntimeInMs, BlackMageMicroRollout.IsBossOrHighEndTarget(in ctx)))
         {
             return IntentBuild.Potion(Potion.Key);
         }
@@ -188,8 +208,9 @@ internal static class BlackMageOgcdRules
         }
 
         EvaluateStationaryNextGcd(in ctx, hasReadyInstantForMovement, out var nextGcdNeedsCast, out var nextGcdBlockedByMaxCastTime);
-        var castBlockedInstantNeeded = nextGcdBlockedByMaxCastTime
-            && !hasReadyInstantForMovement && !ctx.TransposePending
+        var windowRescueInstant = NeedsWindowEndInstant(in ctx, hasReadyInstantForMovement);
+        var castBlockedInstantNeeded = (nextGcdBlockedByMaxCastTime && !hasReadyInstantForMovement || windowRescueInstant)
+            && !ctx.TransposePending
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
 
         if (ctx.InCombat && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying) && !ctx.IsUntimedDungeonBossFinish)
@@ -197,9 +218,9 @@ internal static class BlackMageOgcdRules
             var shouldBurstTriple = ctx.HasFireCastAhead
                 && (nextGcdNeedsCast || nextGcdBlockedByMaxCastTime)
                 && !ctx.OgcdDowntimeImminent
-                && ctx.FightRemainingMs > 6_000
-                && (ctx.InHighBuff || ctx.LeyLinesActive || IsOpening(ctx.Frame)
-                    || WillCap(ctx.Frame, Triplecast, 8_000)
+                && ctx.FightRemainingMs > Math.Max(5_500L, ctx.GcdMs * 5L / 2)
+                && (BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs > 0 || ctx.LeyLinesActive || ctx.InBurstOpenPhase
+                    || WillCap(ctx.Frame, Triplecast, Math.Max(7_500L, (long)(ctx.GcdMs * BlackMageTuning.Active.TripleCapGuardGcds)))
                     || (ctx.IsDungeonTrash && ctx.Aoe && ctx.HasHealthyPack));
             if (shouldBurstTriple)
                 return SelfOgcd(Triplecast, allowIdle: nextGcdBlockedByMaxCastTime);
@@ -226,8 +247,9 @@ internal static class BlackMageOgcdRules
         }
 
         EvaluateStationaryNextGcd(in ctx, hasReadyInstantForMovement, out var nextGcdNeedsCast, out var nextGcdBlockedByMaxCastTime);
-        var castBlockedInstantNeeded = nextGcdBlockedByMaxCastTime
-            && !hasReadyInstantForMovement && !ctx.TransposePending
+        var windowRescueInstant = NeedsWindowEndInstant(in ctx, hasReadyInstantForMovement);
+        var castBlockedInstantNeeded = (nextGcdBlockedByMaxCastTime && !hasReadyInstantForMovement || windowRescueInstant)
+            && !ctx.TransposePending
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
 
         if (castBlockedInstantNeeded)
@@ -235,7 +257,8 @@ internal static class BlackMageOgcdRules
 
         if (ctx.InCombat && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying)
             && !(ctx.Gauge.InAstralFire && ctx.Gauge.AstralFireStacks < ElementStackCap && ctx.Firestarter)
-            && ctx.HasFireCastAhead && nextGcdNeedsCast && !ctx.OgcdDowntimeImminent && ctx.FightRemainingMs > 4_000)
+            && ctx.HasFireCastAhead && nextGcdNeedsCast && !ctx.OgcdDowntimeImminent
+            && ctx.FightRemainingMs > Math.Max(3_800L, ctx.GcdMs * 2L))
             return SelfOgcd(Swiftcast);
 
         return ResolverResult.NoDecision;
@@ -380,18 +403,58 @@ internal static class BlackMageOgcdRules
         FrameQuery.Action(frame, action.Key) is { CurrentCharges: { } current, MaximumCharges: { } maximum, NextChargeRemainingMs: var nextMs }
         && (current >= maximum || current == maximum - 1 && nextMs <= withinMs);
 
+    private static bool ShouldDeferOpeningLeyLines(in BlackMageContext ctx)
+    {
+        var ampPending = ctx.Level >= AmplifierLevel
+            && ctx.Gauge.PolyglotStacks < ctx.MaxPolyglot
+            && ctx.FightRemainingMs > 6_000
+            && ctx.Ready(Amplifier);
+        if (ampPending)
+            return true;
+
+        if (!IsTriplecastReady(in ctx)
+            || ctx.IsUntimedDungeonBossFinish
+            || ctx.OgcdDowntimeImminent
+            || ctx.FightRemainingMs <= 6_000
+            || !ctx.HasFireCastAhead)
+        {
+            return false;
+        }
+
+        var hasReadyInstant = HasReadyInstantForMovement(in ctx);
+        EvaluateStationaryNextGcd(in ctx, hasReadyInstant, out var nextGcdNeedsCast, out var nextGcdBlockedByMaxCastTime);
+        return nextGcdNeedsCast || nextGcdBlockedByMaxCastTime;
+    }
+
     private static long NextBurstStartInMs(in BlackMageContext ctx)
     {
         if (ctx.Timeline.HasBurstWindows)
             return ctx.Timeline.NextAllowedBurstInMs(ctx.NowMs);
         if (ctx.Raid.ExpectedInMs is { } expectedIn)
             return expectedIn;
-        if (PartyBurstWindow.Phase(ctx.Frame) is { } phase)
-            return phase < 9_000 ? 9_000 - phase : 129_000 - phase;
+        if (ctx.BurstClock.HasObservedBurst)
+            return ctx.BurstClock.UntilNextBurstStartMs;
         return long.MaxValue;
     }
 
-    private static bool IsOpening(ICombatFrame frame) => frame.Encounter.CombatElapsedMs is >= 0 and < OpeningWindowMs;
+    private static bool NeedsWindowEndInstant(in BlackMageContext ctx, bool hasReadyInstantForMovement)
+    {
+        if (!ctx.InCombat || ctx.InstantReady || !ctx.Gauge.InAstralFire || ctx.PrecombatEngaging)
+            return false;
+
+        var mini = ctx.MiniState;
+        if (mini.WindowRemainingMs == long.MaxValue || mini.WindowRemainingMs <= 200)
+            return false;
+
+        // 耀星 (900p) 严格高于瞬发绝望 (630p)：临停手读条无法落定时优先用即刻/三连抢出耀星。
+        if (ctx.Level >= FlareStarLevel && ctx.Gauge.AstralSoulStacks >= AstralSoulCap)
+            return !BlackMageMicroRollout.CanFitCastBeforeWindowEnd(mini.FlareStarCastMs, mini.WindowRemainingMs);
+
+        if (!hasReadyInstantForMovement && ctx.Level >= FireIVLevel && (ctx.Mp ?? 0) >= ctx.NextFireIVCost)
+            return !BlackMageMicroRollout.CanFitCastBeforeWindowEnd(mini.FireIVCastMs, mini.WindowRemainingMs);
+
+        return false;
+    }
 
     private static ResolverResult SelfOgcd(ActionCatalogEntry action, bool allowIdle = false) =>
         ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = allowIdle });

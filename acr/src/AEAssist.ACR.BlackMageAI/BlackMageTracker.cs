@@ -25,9 +25,28 @@ internal readonly record struct BlackMageTrackerSnapshot(
     long ElementTransitionUntilMs,
     long TransposePendingUntilMs,
     long TargetLostDurationMs,
-    long StationaryDurationMs)
+    long StationaryDurationMs,
+    BurstAnchorTracker BurstAnchor)
 {
     internal const long TransposeEffectGraceMs = 1_200;
+
+    /// <summary>读取当前帧的相对爆发时钟。</summary>
+    public BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs,
+        bool ownAnchorActive,
+        long? ownCycleCooldownRemainingMs = null) =>
+        BurstAnchor.Read(
+            frame,
+            timeline,
+            timelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownAnchorActive,
+            ownCycleCooldownRemainingMs);
 
     /// <summary>计算当前时间轴推进毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -136,6 +155,7 @@ internal sealed class BlackMageTracker
 
     private long _transposePendingUntilMs = long.MinValue;
     private long _handledInstantSequence;
+    private BurstAnchorTracker _burstAnchor;
 
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
@@ -160,9 +180,10 @@ internal sealed class BlackMageTracker
 
         _transposePendingUntilMs = long.MinValue;
         _handledInstantSequence = 0;
+        _burstAnchor.Reset();
     }
 
-    /// <summary>在每帧更新时观测战斗起止、冰相回蓝/灵极心窗口、切冰切火宽限、星灵移位回落与移动/失目标状态。</summary>
+    /// <summary>在每帧更新时观测战斗起止、相对爆发锚点、冰相回蓝/灵极心窗口、切冰切火宽限、星灵移位回落与移动/失目标状态。</summary>
     public void Observe(ICombatFrame frame, bool hasAttackTarget)
     {
         var inCombat = frame.Encounter.InCombat == true;
@@ -171,6 +192,24 @@ internal sealed class BlackMageTracker
         else if (!inCombat)
             _combatStartSampledAtMs = long.MinValue;
         _inCombat = inCombat;
+
+        var leyLinesActive = HasOwnedStatus(frame, LeyLinesStatus);
+        var medicated = HasOwnedStatus(frame, BurstPotionGuard.MedicatedStatusId);
+        if (inCombat)
+        {
+            ulong? targetId = hasAttackTarget
+                ? (TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, AttackRange)
+                    ? attackTarget.ObjectId
+                    : frame.CurrentTarget.ObjectId)
+                : frame.CurrentTarget.ObjectId;
+            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
+            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
+            _burstAnchor.Observe(frame, raidBuffActive || (!hasPartyBuffer && (leyLinesActive || medicated)));
+        }
+        else
+        {
+            _burstAnchor.Observe(frame, false);
+        }
 
         var gauge = frame.JobGauge?.BlackMage;
         var nowMs = frame.Header.SampledAtMs;
@@ -357,7 +396,8 @@ internal sealed class BlackMageTracker
             _elementTransitionUntilMs,
             _transposePendingUntilMs,
             _motion.TargetLostDurationMs(frame),
-            _motion.StationaryDurationMs(frame));
+            _motion.StationaryDurationMs(frame),
+            _burstAnchor);
 
     private void ObserveCompletedEvents(
         ICombatFrame frame,

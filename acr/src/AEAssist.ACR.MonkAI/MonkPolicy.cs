@@ -11,16 +11,18 @@ namespace AEAssist.ACR.MonkAI;
 internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 {
     internal const long ProcMarginMs = 250;
-    internal const long OpenerBurstDelayMs = 4_800;
     internal const long TimelineBurstHoldLimitMs = 25_000;
-    internal const long RiddleOfWindAlignHorizonMs = 6_000;
     internal const long FightEndDumpGcds = 4;
     internal const long DowntimeDumpGcds = 2;
     internal const long PerfectBalanceProtectGraceMs = 1_000;
     internal const long TrueNorthDebounceMs = 1_500;
     internal const long ChakraDebounceMs = 1_500;
-    internal const long ChakraBurstYieldHorizonMs = 1_000;
+    internal const long RangedChakraStallDebounceMs = 3_000;
     internal const byte ChakraHardOvercapThreshold = 9;
+
+    internal static long RiddleOfWindAlignHorizon(long gcdMs) => 3L * gcdMs;
+
+    internal static long ChakraBurstYieldHorizon(long gcdMs) => gcdMs / 2L;
 
     internal static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 5_000,
@@ -62,7 +64,31 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             Reset();
 
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        var target = AttackTarget(frame);
+        _tracker.Observe(frame, IsRangedChakraStalled(frame, target), _timeline, target);
+    }
+
+    private bool IsRangedChakraStalled(ICombatFrame frame, EntitySnapshot? target)
+    {
+        if (frame.Encounter.InCombat != true
+            || frame.Player.IsDead == true
+            || frame.AoeDisabled
+            || frame.JobGauge?.Monk is not { Chakra: >= ChakraCost }
+            || !RoutineGuard.TryActiveLevel(frame, JobId.Monk, MinLevel, MaxLevel, out var level)
+            || level < HowlingFistLevel)
+        {
+            return false;
+        }
+
+        if (target is not { } enemy)
+            return false;
+
+        var distance = FrameQuery.HitboxDistanceYalms(frame.Player, enemy);
+        var withinMelee = distance is <= MeleeRange;
+        var meleeReachable = CanReach(frame, Bootshine, target, withinMelee);
+        var nativeMeleeBlocked = withinMelee && frame.IsActionTargetReachable(Bootshine.Key, enemy.ObjectId) == false;
+        var hasUptime = meleeReachable || (ReadNearbyTargetsCached(frame) > 0 && !nativeMeleeBlocked);
+        return !hasUptime && CanReach(frame, HowlingFist, target, distance is <= EnlightenmentLineLength);
     }
 
     /// <summary>响应宿主执行事件并更新必杀技命轮补偿追踪。</summary>
@@ -112,6 +138,17 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             gauge,
             _tracker.Snapshot);
         return MonkOgcdRules.Evaluate(in ctx, out matchedRuleId);
+    }
+
+    /// <summary>在不可正常织入但允许空闲能力技时评估远程空闲 oGCD 动作。</summary>
+    public ResolverResult IdleOgcd(ICombatFrame frame, IResolverContext context) =>
+        IdleOgcd(frame, context, out _);
+
+    /// <summary>在不可正常织入但允许空闲能力技时评估远程空闲 oGCD 动作并输出命中的稳定规则标识。</summary>
+    public ResolverResult IdleOgcd(ICombatFrame frame, IResolverContext context, out string? matchedRuleId)
+    {
+        var rawResult = Ogcd(frame, context, out var rawRuleId);
+        return AcrResolverRouter.FilterIdleOgcd(in rawResult, rawRuleId, out matchedRuleId);
     }
 
     /// <summary>推导下一发 GCD 期望身位（供宿主身位引导事实读取，复用单帧前瞻缓存）。</summary>

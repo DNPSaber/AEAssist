@@ -11,6 +11,7 @@
 | 文档 | 外部攻略基线 | 职责 |
 |---|---|---|
 | [strategy-optimization-playbook.md](strategy-optimization-playbook.md) | — | 跨职业纯优先级策略优化方法论、核心 API 杠杆与多轴 A/B 消融实验手册 |
+| [oracle-driven-optimization.md](oracle-driven-optimization.md) | — | 1~3 层预言机驱动策略推导与 Route A/B 闭环体系（`audit-acr` / 微前瞻 / `--grid` / `optimize-acr`）及武僧/黑魔实证读数 |
 | [acr-pitfalls.md](acr-pitfalls.md) | — | ACR 实战与工程错题集及双维度巡检清单 |
 | [bard-baseline.md](bard-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/ranged/bard/basic-guide/) | 吟游诗人 100 级 PvE 纯优先级循环、战歌 43/43/34 轴、爆发对齐、时间轴联动与死亡恢复 |
 | [machinist-baseline.md](machinist-baseline.md) | [The Balance 7.3](https://www.thebalanceffxiv.com/jobs/ranged/machinist/basic-guide/) | 机工士 1–100 级 PvE 单体/AoE 循环、工具优先级与野火超荷对齐 |
@@ -35,4 +36,4 @@
 | [red-mage-baseline.md](red-mage-baseline.md) | [The Balance 7.4](https://www.thebalanceffxiv.com/jobs/casters/red-mage/basic-guide/) | 赤魔法师 1–100 级 PvE 连续咏唱与魔元近战连击 |
 | [blue-mage-baseline.md](blue-mage-baseline.md) | [Icy Veins 80 级循环](https://www.icy-veins.com/ffxiv/blue-mage-pve-dps-rotation-openers-abilities) | 青魔法师 1–80 级动态装配技能池、月笛爆发与以太复制策略 |
 | [beastmaster-baseline.md](beastmaster-baseline.md) | [国服职业说明](https://actff1.web.sdo.com/project/20260901beastmaster/zc12rldu694r/index.html) · [Icy Veins 7.56](https://www.icy-veins.com/ffxiv/beastmaster-pve-dps-rotation-openers-abilities) | 驯兽师 1–50 级兽笛召唤、兽心技协作与技力管理 |
-| [negative-results.md](negative-results.md) | — | 诗人规划/估值/离线搜索体系退场复盘与已确认机制硬边界 |
+| [negative-results.md](negative-results.md) | — | 诗人规划/估值体系、第 4 层整策略 CART 蒸馏与自动残差挖掘退场复盘及已确认机制硬边界 |

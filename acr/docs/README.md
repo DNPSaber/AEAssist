@@ -8,6 +8,7 @@ ACR 半边（`acr/`）的现行文档索引。宿主文档索引在 `../../docs/
 |---|---|
 | 全 23 职 PvE 循环基线与外部攻略核对 | [ai-acr/README.md](ai-acr/README.md)（索引 23 职业基线与外部攻略来源）、[negative-results.md](ai-acr/negative-results.md) |
 | ACR 纯优先级策略优化方法论与基线评测（`eval-acr` / `eval-bard`） | `ai-acr/strategy-optimization-playbook.md` |
+| 1~3 层预言机驱动策略推导与 Route A/B 闭环体系（`audit-acr` / 微前瞻 / `--grid` / `optimize-acr`） | [ai-acr/oracle-driven-optimization.md](ai-acr/oracle-driven-optimization.md) |
 | ACR 实战与工程错题集（脱战、四人本资源、移动与边界检查清单） | `ai-acr/acr-pitfalls.md` |
 | ACR 发布门禁与性能基准 | `combat-routine-release-baseline.md`、`combat-routine-performance.md` |
 | 诗人技能表与世界机制外部核对 | `ffxiv-brd-pve.md`、`ffxiv-mechanics-crosscheck.md` |

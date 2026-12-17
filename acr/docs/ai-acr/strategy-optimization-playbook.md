@@ -12,8 +12,8 @@
    - `<Job>Policy.cs`：建帧调度、持有 `FrameSliceMemo` 与 `GcdForecastMemo`；通过 `GcdEvalMode`（`Execute` / `ForecastConstrained` / `ForecastLosslessInstant` / `ForecastUnconstrained`）驱动同一套 GCD 规则链进行前瞻预测，替代手写镜像逻辑。
    - `<Job>Tracker.cs`（有跨帧状态职业）：纯标量跨帧状态追踪器，仅在帧观测入口（`Observe` / `ObserveUpdate`）更新状态，决策与前瞻调用保持纯函数无副作用（读取只读快照或无写入查询）。
    - `<Job>PackageEntry.cs`：唯一包入口，装配动作目录、UI、命令与生命周期。
-2. **禁止重型搜参 / 状态树规划内核**：参见 [negative-results.md](negative-results.md)，7KB 帧投影或 CMA-ES 搜参收益不如明确的高优先级机制护栏。
-3. **单线程与时间隔离**：受 `AEAS0010`/`AEAS0011` 约束，禁止文件与系统时钟读取；一切时间、冷却、位置、目标、团辅与时间轴均从宿主帧快照 / `ICombatTimeline` / 虚拟单调时间读出。
+2. **禁止重型搜参 / 状态树规划内核，采用离线预言机 + 栈上微前瞻体系**：参见 [negative-results.md](negative-results.md) 与 [oracle-driven-optimization.md](oracle-driven-optimization.md)，7KB 帧投影或在线搜参收益不如明确的高优先级机制护栏；长视界求解、反事实归因与网格证伪统一放在离线 `audit-acr`，在线仅允许 `<= 64 B`、`0.00 B/frame` 的 `K <= 5` 步栈上确定性微前瞻（`<Job>MicroRollout`）与 `GcdMs` 无量纲尺度判定。
+3. **单线程、时间隔离与相对爆发时钟**：受 `AEAS0010`/`AEAS0011` 约束，禁止文件与系统时钟读取；一切时间、冷却、位置、目标、团辅与时间轴均从宿主帧快照 / `ICombatTimeline` / 虚拟单调时间读出。爆发周期判定禁止对绝对战斗时间（`CombatElapsedMs`、`TimelineNowMs` 或 `PartyBurstWindow.Phase` 模周期切分）做硬截断，统一通过 `BurstAnchorTracker` / `BurstRelativeClock` 与 `AcrTimelineView.CurrentAllowedBurstStartMs`/`LastAllowedBurstStartMs` 追踪相对爆发起点（`SinceLastBurstStartMs`、`UntilNextBurstStartMs`）。
 4. **设置与安全优先于输出贪婪**：
    - `IsBurstEnabled == false`、`IsAoeEnabled == false`、`AutoMitigationEnabled == false`、限时抑制与 `DotBlacklist` 一律硬拦截。
    - 治疗/减伤/驱散/坦克拉怪/防跌落保护/低等级同步（Lv1–100）及单人无团辅合约优先于攒资源；禁止修改 `AEAssist4.Jobs.*` 公开常数或破坏 `FactsHash`。
@@ -26,7 +26,8 @@
 |---|---|---|
 | `RaidBuffQuery` | `AEAssist4.ACR.Common` | `ActiveRemainingMs(frame, targetId, excludePlayerSource)` 感知队友团辅与敌方易伤剩余毫秒；`HasPartyBuffer(frame)` 判断队内是否存在团辅队友（避免单人训练假人死等）。 |
 | `FrameQuery.Action` | `Contracts` | 读取 `CurrentCharges`、`MaximumCharges`、`NextChargeRemainingMs`、`CooldownRemainingMs`、`CastTimeMs`、`ResolvedId` 与 `NativeAcceptedTargetObjectId`，用于精确防溢出与充能对齐。 |
-| `AcrTimelineView` | `AEAssist4.ACR.Common` | 按 `ReferenceEquals` 零分配投影 `ICombatTimeline`：`FightRemainingMs`、`NextDowntimeInMs`、`IsBurstAllowed`、`NextAllowedBurstStartMs`、`CurrentAllowedBurstEndMs`、`IsDotBlacklisted`。 |
+| `AcrTimelineView` | `AEAssist4.ACR.Common` | 按 `ReferenceEquals` 零分配投影 `ICombatTimeline`：`FightRemainingMs`、`NextDowntimeInMs`、`IsBurstAllowed`、`CurrentAllowedBurstStartMs`、`LastAllowedBurstStartMs`、`NextAllowedBurstStartMs`、`CurrentAllowedBurstEndMs`、`IsDotBlacklisted`。 |
+| `BurstCycleAnchor` | `AEAssist4.ACR.Common` | 标量 `BurstAnchorTracker` 与只读快照 `BurstRelativeClock`（`SinceLastBurstStartMs`、`UntilNextBurstStartMs`、`IsWithinBurstWindow`），基于时间轴允许窗与上升沿重锚追踪 120s 爆发周期。 |
 | `TargetQuery` | `AEAssist4.ACR.Common` | 统一目标准入、`CanReach` 原生可达性、圆/扇形/直线敌人数统计；**2 目标顺劈**与 **3+ 目标群攻**阈值按实际威力分别判定。 |
 | `ActionReadyQuery` / `PartyQuery` | `AEAssist4.ACR.Common` | 统一 `AoeDisabled`、升级替换 ID 解析、队员可达/黑名单隔离。 |
 | `DecisionTraceRing` / `AcrDebugMonitor<TMetrics>` | `AEAssist4.ACR.Common` | 按帧头去重采样指标并以 `"<job>.<lane>.<rule>"` 零分配记录命中规则，供单测与调试面板核对。 |
@@ -63,18 +64,25 @@
 
 ---
 
-## 四、可复现的 A/B 消融实验与门禁验收流程
+## 四、可复现的预言机审计、A/B 消融实验与门禁验收流程
 
-遵循「基线采样 → 单项改动 → 多场景多种子对比 → 固化单测 → Release 门禁」闭环：
+遵循「预言机归因与网格证伪 → 基线采样 → 单项改动 → 多场景多种子对比 / Route A/B 闭环优化 → 固化单测 → Release 门禁」闭环（三层推导与 Route A/B 闭环细节见 [oracle-driven-optimization.md](oracle-driven-optimization.md)）：
 
-1. **采集改动前基线**：
+1. **离线双源预言机诊断与网格证伪（`audit-acr`）**：
+   ```powershell
+   dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll audit-acr `
+     --job <job> --acr-dir Output/Debug/ACR --scenario free-390 --grid `
+     --json artifacts/acr-eval/<job>-audit.json --markdown artifacts/acr-eval/<job>-audit.md
+   ```
+   - 核对第 1 层模型束搜索上界差距（`OptimalityGapPercent`）、Top-5 反事实分歧（`CounterfactualDeltaRpps`）、FFLogs 共识与结构不变量，以及第 3 层 19 格速度/起手/停手错峰爆发（`free-lv100-shifted-burst`）与多工况/等级网格的 `FailedActions == 0`、`GcdUptime` 与防停转（`ResourceOrRotationStallMaxGapMs`）。
+2. **采集改动前基线**：
    ```powershell
    dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
    dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr `
      --job <bard|mch|pct|war|whm> --acr-dir Output/Debug/ACR --seeds 1,2,3 `
      --tag baseline --json artifacts/acr-eval/<job>-baseline.json --markdown artifacts/acr-eval/<job>-baseline.md
    ```
-2. **单项消融实验（每次只改 1–2 个机制或阈值）**：
+3. **单项消融实验（每次只改 1–2 个机制或阈值）**：
    ```powershell
    dotnet build acr/src/AEAssist.ACR.<Job>AI -c Debug -p:Platform=x64
    dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr `
@@ -83,11 +91,23 @@
      --compare artifacts/acr-eval/<job>-baseline.json --fail-below-baseline
    ```
    - 核对 **TotalContribution**、**rPPS**、**SupportWindowShare**、**OvercapMs**、**Waste** 与 **`FailedActions == 0`**。若某项改动破坏低等级、无团辅训练假人、治疗/减伤安全或 `*CombatRunTests` 契约，必须收敛其作用域。
-3. **测试固化与文档同步**：补充 `*PriorityRuleTests` / `*CombatRunTests` 精确单测与 `<Job>StrategyBenchmarkTests.cs` 回归下限，并同步 `acr/docs/ai-acr/<job>-baseline.md`。
-4. **Release x64 六步发布门禁**：
+4. **Route A/B 离线快筛与闭环优化（`eval-worker` / `optimize-acr`，`mnk` / `blm`）**：
+   ```powershell
+   dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-worker `
+     --job <mnk|blm> --acr-dir Output/Release/ACR --suite <fast|full|grid-full> `
+     [--tuning-json <path.json>] [--residual-json <path.json>] [--out artifacts/acr-eval/<job>-worker.json]
+
+   dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll optimize-acr `
+     --job <mnk|blm> --mode <residual|param> --acr-dir Output/Release/ACR --workers <N> `
+     --candidates <path.json>   # --mode residual 必填；--mode param 使用 --param-spec <path.json>
+   ```
+   - `--mode residual`（Route A 残差提升）**必须**通过 `--candidates <path.json>` 注入由 Agent 结合 `audit-acr` 分歧与 `--grid` 反例诊断构造的候选规则集；`--mode param`（Route B 参数寻优）配合 `--param-spec <path.json>` 执行坐标模式 + `(1+λ)` 演化搜参。两者均以并行 `eval-worker --suite fast` 快筛，并经 `full` + `grid-full` 单调门禁后才可写入 `MonkResidualRules.g.cs` 或 `<Job>Tuning`。
+5. **测试固化与文档同步**：补充 `*PriorityRuleTests` / `*CombatRunTests` 精确单测与 `<Job>StrategyBenchmarkTests.cs` 回归下限，并同步 `acr/docs/ai-acr/<job>-baseline.md`。
+6. **Release x64 发布门禁**：
    - `dotnet build AEAssist4.sln -c Release -p:Platform=x64`（0 警告 0 错误）
    - `dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64`（0 警告 0 错误）
    - `dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job <job> --acr-dir Output/Release/ACR --seeds 1,2,3 --compare artifacts/acr-eval/<job>-baseline.json --fail-below-baseline`
+   - `dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll audit-acr --job <job> --acr-dir Output/Release/ACR --grid`（19/19 网格全通）
    - `dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor`（`TestsFailed: 0`）
    - `dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --duration-sec=30`（`23/23 passed, 0 failed`）
    - `dotnet acr/test/AEAssist4.CombatRoutine.Benchmarks/bin/x64/Release/AEAssist4.CombatRoutine.Benchmarks.dll --output artifacts/CombatRoutineBenchmarks`（使用默认 10,000 帧预热 / 100,000 帧测量；所有 40 档达标且全 23 职决策档均 `<= 64 B/frame`）

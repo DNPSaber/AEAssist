@@ -12,9 +12,8 @@ internal static class MonkGcdRules
     private const long ProcMarginMs = 250;
     private const long PullLeadMs = 500;
 
-    private static readonly PriorityRule<MonkGcdContext>[] BlitzAndReplyRules =
+    private static readonly PriorityRule<MonkGcdContext>[] ReplyAndFinisherRules =
     [
-        new("mnk.gcd.blitz", GcdBlitz),
         new("mnk.gcd.six-sided-star", GcdSixSidedStar),
         new("mnk.gcd.urgent-reply", GcdUrgentReply),
         new("mnk.gcd.reply", GcdReply),
@@ -38,9 +37,20 @@ internal static class MonkGcdRules
             "mnk.gcd.downtime-prep",
             GcdDowntimePrep,
             guard: static (in MonkGcdContext ctx) => ctx.IsDowntimePhase),
+        PriorityPhase<MonkGcdContext>.Rule(
+            "mnk.gcd.blitz",
+            GcdBlitz,
+            guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive),
+        PriorityPhase<MonkGcdContext>.Table(
+            guard: static (in MonkGcdContext ctx) => MonkResidualRules.GcdRules.Length > 0 && IsResidualGcdEnabled(in ctx),
+            MonkResidualRules.GcdRules),
+        PriorityPhase<MonkGcdContext>.Rule(
+            "mnk.gcd.residual-override",
+            MonkResidualOverride.EvaluateGcd,
+            guard: static (in MonkGcdContext ctx) => MonkResidualOverride.IsActive && IsResidualGcdEnabled(in ctx)),
         PriorityPhase<MonkGcdContext>.Table(
             guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive,
-            BlitzAndReplyRules),
+            ReplyAndFinisherRules),
         PriorityPhase<MonkGcdContext>.Rule(
             "mnk.gcd.perfect-balance",
             GcdPerfectBalance,
@@ -49,6 +59,17 @@ internal static class MonkGcdRules
             guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive && !ctx.ProtectPerfectBalance,
             FormComboAndRangedRules),
     ];
+
+    private static bool IsResidualGcdEnabled(in MonkGcdContext ctx) =>
+        !ctx.Forecast
+        && ctx.IsCombatActive
+        && ctx.Level >= MaxLevel
+        && ctx.Hits == 1
+        && ctx.MeleeReachable
+        && !ctx.Frame.BurstDisabled
+        && !ctx.DumpSoon
+        && ctx.Target is { } resTarget
+        && (resTarget.IsDummy == true || !ctx.Policy.MeasureTrashCached(ctx.Frame, in resTarget).IsDungeonTrash);
 
     /// <summary>按分层优先级阶段求值武僧 GCD 动作并输出命中规则标识。</summary>
     public static ResolverResult Evaluate(in MonkGcdContext ctx, out string? matchedRuleId) =>
@@ -107,8 +128,8 @@ internal static class MonkGcdRules
         if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoFormShift, true)
             && level >= FormShiftLevel
             && MonkPolicy.ReadPerfectBalanceStacks(frame) == 0
-            && MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount
-            && gauge.BlitzRemainingMs <= 0
+            && (level < MasterfulBlitzLevel
+                || (MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount && gauge.BlitzRemainingMs <= 0))
             && !MonkPolicy.HasStatus(frame, FormlessFistStatus)
             && (prePullMs is > PullLeadMs and <= 15_000
                 || (prePullMs is not (> 0 and <= PullLeadMs)
@@ -142,8 +163,8 @@ internal static class MonkGcdRules
         if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoFormShift, true)
             && level >= FormShiftLevel
             && MonkPolicy.ReadPerfectBalanceStacks(frame) == 0
-            && MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount
-            && gauge.BlitzRemainingMs <= 0
+            && (level < MasterfulBlitzLevel
+                || (MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount && gauge.BlitzRemainingMs <= 0))
             && !MonkPolicy.HasStatus(frame, FormlessFistStatus)
             && MonkPolicy.Ready(frame, FormShift))
         {
@@ -263,8 +284,9 @@ internal static class MonkGcdRules
     // 6. AoE 群体循环（>=3 目标，或近战单体够不到但自身 5 码范围内有敌人）
     private static ResolverResult GcdAoeCombo(in MonkGcdContext ctx)
     {
+        var gauge = ctx.Gauge;
         if (ctx.UseAoeCombo
-            && PickAoeFormGcd(ctx.Frame, ctx.Level, ctx.HasFormless, ctx.UseAoeFinishers, ctx.AreaOnly, ctx.Forecast) is { } aoeSkill)
+            && PickAoeFormGcd(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.HasFormless, ctx.UseAoeFinishers, ctx.AreaOnly, ctx.Hits, ctx.Forecast) is { } aoeSkill)
         {
             return IntentBuild.Gcd(aoeSkill.Key, ActionTarget.Self);
         }
@@ -394,6 +416,15 @@ internal static class MonkGcdRules
     private static ActionCatalogEntry? PickPerfectBalanceGcd(in MonkGcdContext ctx)
     {
         var gauge = ctx.Gauge;
+        var spendOpoFuryIn3Target = ShouldSpendOpoFuryIn3Target(
+            ctx.Frame,
+            ctx.Level,
+            in gauge,
+            ctx.Target,
+            ctx.WithinMeleeRange,
+            ctx.UseAoeFinishers,
+            ctx.Hits,
+            ctx.Forecast);
         // 已有太阳或双命轮待开时直接同形；开场有团辅/高难时间轴且双命轮皆无时先双太阴（0m 双真空波，1m 凤凰舞，2m 起梦幻斗舞对齐团辅）。
         var wantDistinct = ctx.IsLunarNadiOpen && !ctx.IsSolarNadiOpen && !ctx.PreferDoubleLunarOpener;
 
@@ -402,7 +433,7 @@ internal static class MonkGcdRules
             var desired = DetermineSameChakraTarget(in ctx, in gauge);
             if (desired == MonkBeastChakra.OpoOpo)
             {
-                if (ctx.UseAoeCombo && MonkPolicy.Ready(ctx.Frame, ArmOfTheDestroyer, ctx.Forecast))
+                if (ctx.UseAoeCombo && !spendOpoFuryIn3Target && MonkPolicy.Ready(ctx.Frame, ArmOfTheDestroyer, ctx.Forecast))
                     return ArmOfTheDestroyer;
                 if (PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } opo)
                     return opo;
@@ -430,7 +461,7 @@ internal static class MonkGcdRules
 
         if (!hasOpo)
         {
-            if (ctx.UseAoeCombo && MonkPolicy.Ready(ctx.Frame, ArmOfTheDestroyer, ctx.Forecast))
+            if (ctx.UseAoeCombo && !spendOpoFuryIn3Target && MonkPolicy.Ready(ctx.Frame, ArmOfTheDestroyer, ctx.Forecast))
                 return ArmOfTheDestroyer;
             if (PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } opo)
                 return opo;
@@ -452,7 +483,7 @@ internal static class MonkGcdRules
                 return coe;
         }
 
-        return ctx.UseAoeCombo && MonkPolicy.Ready(ctx.Frame, ArmOfTheDestroyer, ctx.Forecast)
+        return ctx.UseAoeCombo && !spendOpoFuryIn3Target && MonkPolicy.Ready(ctx.Frame, ArmOfTheDestroyer, ctx.Forecast)
             ? ArmOfTheDestroyer
             : PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast);
     }
@@ -481,7 +512,32 @@ internal static class MonkGcdRules
         return MonkBeastChakra.Coeurl;
     }
 
-    private static ActionCatalogEntry? PickAoeFormGcd(ICombatFrame frame, byte level, bool hasFormless, bool useAoeFinishers, bool areaOnly, bool forecast)
+    private static bool ShouldSpendOpoFuryIn3Target(
+        ICombatFrame frame,
+        byte level,
+        in MonkGauge gauge,
+        EntitySnapshot? target,
+        bool withinMeleeRange,
+        bool useAoeFinishers,
+        int hits,
+        bool forecast) =>
+        hits == 3
+        && !useAoeFinishers
+        && level >= BeastChakraMasteryLevel
+        && gauge.OpoOpoFury > 0
+        && MonkPolicy.ReadyOnTarget(frame, Bootshine, target, withinMeleeRange, forecast);
+
+    private static ActionCatalogEntry? PickAoeFormGcd(
+        ICombatFrame frame,
+        byte level,
+        in MonkGauge gauge,
+        EntitySnapshot? target,
+        bool withinMeleeRange,
+        bool hasFormless,
+        bool useAoeFinishers,
+        bool areaOnly,
+        int hits,
+        bool forecast)
     {
         if (!hasFormless && !areaOnly)
         {
@@ -496,6 +552,11 @@ internal static class MonkGcdRules
             return Rockbreaker;
         if (!hasFormless && MonkPolicy.HasStatus(frame, RaptorFormStatus) && level >= FourPointFuryLevel && MonkPolicy.Ready(frame, FourPointFury, forecast))
             return FourPointFury;
+        if ((hasFormless || MonkPolicy.HasStatus(frame, OpoOpoFormStatus))
+            && ShouldSpendOpoFuryIn3Target(frame, level, in gauge, target, withinMeleeRange, useAoeFinishers, hits, forecast))
+        {
+            return null;
+        }
         return MonkPolicy.Ready(frame, ArmOfTheDestroyer, forecast) ? ArmOfTheDestroyer : null;
     }
 

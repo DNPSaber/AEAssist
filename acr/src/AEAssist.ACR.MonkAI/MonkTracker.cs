@@ -1,3 +1,4 @@
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Monk;
 using static AEAssist4.Jobs.Monk.MonkActions;
@@ -15,15 +16,35 @@ internal enum BlitzTargetKind : byte
     Celestial = 4
 }
 
-/// <summary>武僧跨帧追踪器只读快照：携带进战起点与阴阳命轮补偿状态（零堆分配）。</summary>
+/// <summary>武僧跨帧追踪器只读快照：携带进战起点、相对爆发锚点、交战 GCD 计数与阴阳命轮补偿状态（零堆分配）。</summary>
 internal readonly record struct MonkTrackerSnapshot(
     bool InCombat,
     long CombatStartSampledAtMs,
     bool LunarOpen,
     bool SolarOpen,
     MonkNadi PrevNadi,
-    BlitzTargetKind PendingBlitzKind)
+    BlitzTargetKind PendingBlitzKind,
+    long RangedChakraStallStartMs,
+    BurstAnchorTracker BurstAnchor,
+    int EngagementGcdCount)
 {
+    /// <summary>读取当前帧的相对爆发时钟。</summary>
+    public BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs,
+        bool ownAnchorActive,
+        long? ownCycleCooldownRemainingMs = null) =>
+        BurstAnchor.Read(
+            frame,
+            timeline,
+            timelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownAnchorActive,
+            ownCycleCooldownRemainingMs);
     /// <summary>判断太阴命轮是否开启（优先读取量谱真实值，空缺时回退跨帧补偿）。</summary>
     public bool IsLunarNadiOpen(in MonkGauge gauge) =>
         gauge.Nadi != MonkNadi.None ? (gauge.Nadi & MonkNadi.Lunar) != 0 : LunarOpen;
@@ -31,6 +52,12 @@ internal readonly record struct MonkTrackerSnapshot(
     /// <summary>判断太阳命轮是否开启（优先读取量谱真实值，空缺时回退跨帧补偿）。</summary>
     public bool IsSolarNadiOpen(in MonkGauge gauge) =>
         gauge.Nadi != MonkNadi.None ? (gauge.Nadi & MonkNadi.Solar) != 0 : SolarOpen;
+
+    /// <summary>计算当前处于远距满斗气停滞状态的持续时长（毫秒）。</summary>
+    public long RangedChakraStallMs(ICombatFrame frame) =>
+        RangedChakraStallStartMs != long.MinValue
+            ? Math.Max(0, frame.Header.SampledAtMs - RangedChakraStallStartMs)
+            : 0;
 
     /// <summary>计算当前时间轴参考时刻（毫秒）；无战斗经过时长时回退本地进战采样差。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -60,6 +87,11 @@ internal sealed class MonkTracker
     private bool _solarOpen;
     private MonkNadi _prevNadi;
     private BlitzTargetKind _pendingBlitzKind;
+    private long _rangedChakraStallStartMs = long.MinValue;
+    private BurstAnchorTracker _burstAnchor;
+    private int _engagementGcdCount;
+    private long _lastEngagementActiveSampledAtMs = long.MinValue;
+    private long _lastGcdCountedAtMs = long.MinValue;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
     public MonkTrackerSnapshot Snapshot => new(
@@ -68,7 +100,10 @@ internal sealed class MonkTracker
         _lunarOpen,
         _solarOpen,
         _prevNadi,
-        _pendingBlitzKind);
+        _pendingBlitzKind,
+        _rangedChakraStallStartMs,
+        _burstAnchor,
+        _engagementGcdCount);
 
     /// <summary>判断当前帧是否切换了地图或运行时会话。</summary>
     public bool NeedsSessionReset(ICombatFrame frame) =>
@@ -87,10 +122,19 @@ internal sealed class MonkTracker
         _solarOpen = false;
         _prevNadi = MonkNadi.None;
         _pendingBlitzKind = BlitzTargetKind.None;
+        _rangedChakraStallStartMs = long.MinValue;
+        _burstAnchor.Reset();
+        _engagementGcdCount = 0;
+        _lastEngagementActiveSampledAtMs = long.MinValue;
+        _lastGcdCountedAtMs = long.MinValue;
     }
 
-    /// <summary>在每帧更新时推进会话、进战起止与阴阳命轮补偿状态。</summary>
-    public void Observe(ICombatFrame frame)
+    /// <summary>在每帧更新时推进会话、进战起止、相对爆发锚点、交战 GCD 计数、远距满斗气停滞计时与阴阳命轮补偿状态。</summary>
+    public void Observe(
+        ICombatFrame frame,
+        bool isRangedChakraStalled = false,
+        AcrTimelineView? timeline = null,
+        EntitySnapshot? target = null)
     {
         _hasObservedSession = true;
         _territoryId = frame.Header.TerritoryId;
@@ -98,10 +142,56 @@ internal sealed class MonkTracker
 
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && !_inCombat)
+        {
             _combatStartSampledAtMs = frame.Header.SampledAtMs;
+        }
         else if (!inCombat)
+        {
             _combatStartSampledAtMs = long.MinValue;
+            _engagementGcdCount = 0;
+            _lastEngagementActiveSampledAtMs = long.MinValue;
+            _lastGcdCountedAtMs = long.MinValue;
+        }
         _inCombat = inCombat;
+
+        if (inCombat)
+        {
+            var timelineNowMs = frame.Encounter.CombatElapsedMs is > 0 and { } elapsed
+                ? elapsed
+                : (_combatStartSampledAtMs != long.MinValue
+                    ? Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs)
+                    : 0);
+            var inDowntime = timeline?.IsDowntimeAt(timelineNowMs) == true;
+            if (target is not null && !inDowntime)
+            {
+                if (_lastEngagementActiveSampledAtMs != long.MinValue
+                    && frame.Header.SampledAtMs - _lastEngagementActiveSampledAtMs > 6_000)
+                {
+                    _engagementGcdCount = 0;
+                }
+
+                _lastEngagementActiveSampledAtMs = frame.Header.SampledAtMs;
+            }
+
+            var brotherhoodActive = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BrotherhoodStatus) is > 0;
+            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
+            var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
+            _burstAnchor.Observe(frame, brotherhoodActive || raidBuffActive || timelineInAllowedBurst);
+        }
+        else
+        {
+            _burstAnchor.Observe(frame, false);
+        }
+
+        if (isRangedChakraStalled)
+        {
+            if (_rangedChakraStallStartMs == long.MinValue)
+                _rangedChakraStallStartMs = frame.Header.SampledAtMs;
+        }
+        else
+        {
+            _rangedChakraStallStartMs = long.MinValue;
+        }
 
         if (frame.JobGauge?.Monk is { } gauge)
             UpdateNadiTracking(frame, in gauge);
@@ -131,11 +221,21 @@ internal sealed class MonkTracker
         }
     }
 
-    /// <summary>兼容无事件回调的直接 GCD 调用路径：在非前瞻决策返回后记录刚提交的必杀技预期种类。</summary>
+    /// <summary>兼容无事件回调的直接 GCD 调用路径：在非前瞻决策返回后记录刚提交的交战 GCD 与必杀技预期种类。</summary>
     public void TrackGcdSubmission(ICombatFrame frame, in ResolverResult result)
     {
         if (result.Outcome != ResolverOutcome.Execute || result.Intent.Kind != ActionKind.Gcd)
             return;
+
+        if (frame.Encounter.InCombat == true)
+        {
+            if (_lastGcdCountedAtMs == long.MinValue
+                || frame.Header.SampledAtMs - _lastGcdCountedAtMs >= 1_200)
+            {
+                _engagementGcdCount++;
+                _lastGcdCountedAtMs = frame.Header.SampledAtMs;
+            }
+        }
 
         var key = result.Intent.ActionKey;
         var kind = key == MasterfulBlitz.Key

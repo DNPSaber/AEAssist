@@ -445,3 +445,71 @@ test('diagnose suppresses GCD dead zone during combat.toggle disabled window and
     assert.equal(loaded[0].events.length, 6)
   }
 })
+
+test('summary, diagnose, and html track AoE/Burst toggles and distinguish host toggle payloads', (t) => {
+  const dir = makeTempDir(t)
+  const jsonlPath = join(dir, '20261217_120000_T339_PLD_0001.jsonl')
+  const rows = [
+    {
+      seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start',
+      d: {
+        schemaVersion: 1,
+        fightId: 'pld_toggles',
+        startedAtUtc: '2026-12-17T12:00:00Z',
+        territoryId: 339,
+        jobId: 'Paladin',
+        jobCode: 'PLD',
+        aoeEnabled: false,
+        burstEnabled: true,
+        autoMitigation: false,
+        autoInterrupt: true,
+        proactiveAttack: false,
+        dutyMode: 'HighEnd',
+      },
+    },
+    { seq: 2, t: 100, m: 1100, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 9, actionName: 'fast-blade', kind: 'Gcd' } },
+    { seq: 3, t: 500, m: 1500, lvl: 'inf', cat: 'combat', ev: 'combat.toggle', d: { toggle: 'burst', value: false } },
+    { seq: 4, t: 1000, m: 2000, lvl: 'inf', cat: 'combat', ev: 'combat.heartbeat', d: { aoeEnabled: false, burstEnabled: false, autoMitigation: false, dutyMode: 'HighEnd' } },
+    // AoE / Burst toggles must NOT suppress real GCD dead zones.
+    { seq: 5, t: 5000, m: 6000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 15, actionName: 'riot-blade', kind: 'Gcd' } },
+    // Host stopped/enabled toggles MUST suppress GCD dead zones during stop window.
+    { seq: 6, t: 5500, m: 6500, lvl: 'inf', cat: 'combat', ev: 'combat.toggle', d: { toggle: 'stopped', value: true } },
+    { seq: 7, t: 5500, m: 6500, lvl: 'inf', cat: 'combat', ev: 'combat.toggle', d: { toggle: 'enabled', value: false } },
+    { seq: 8, t: 11000, m: 12000, lvl: 'inf', cat: 'combat', ev: 'combat.toggle', d: { toggle: 'stopped', value: false } },
+    { seq: 9, t: 11000, m: 12000, lvl: 'inf', cat: 'combat', ev: 'combat.toggle', d: { toggle: 'enabled', value: true } },
+    { seq: 10, t: 11200, m: 12200, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 3539, actionName: 'rage-of-halone', kind: 'Gcd' } },
+    { seq: 11, t: 12000, m: 13000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 12000 } },
+  ]
+  writeFileSync(jsonlPath, rows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const [fight] = loadCombatLogs(jsonlPath)
+  const summary = buildFightSummary(fight)
+  assert.equal(summary.toggles.aoeEnabled.initial, false)
+  assert.equal(summary.toggles.aoeEnabled.final, false)
+  assert.equal(summary.toggles.aoeEnabled.everDisabled, true)
+  assert.equal(summary.toggles.burstEnabled.initial, true)
+  assert.equal(summary.toggles.burstEnabled.final, false)
+  assert.equal(summary.toggles.burstEnabled.everDisabled, true)
+  assert.equal(summary.toggles.burstEnabled.changes.length, 1)
+  assert.equal(summary.toggles.dutyMode.final, 'HighEnd')
+
+  const summaryText = runCliCmd(['summary', jsonlPath])
+  assert.match(summaryText, /Toggles: aoe=off\s+burst=off\(changed:1\)\s+autoMit=off\s+autoInt=on\s+proactive=off\s+dutyMode=HighEnd/)
+
+  const diag = diagnoseFight(fight, 'acr')
+  const ids = new Set(diag.findings.map(f => f.id))
+  assert.equal(diag.status, 'warnings')
+  assert.ok(ids.has('aoe_disabled'))
+  assert.ok(ids.has('burst_disabled'))
+  assert.ok(ids.has('gcd_dead_zone'))
+  const deadZone = diag.findings.find(f => f.id === 'gcd_dead_zone')
+  assert.equal(deadZone.count, 1)
+  assert.equal(deadZone.samples[0].fromT, 100)
+  assert.equal(deadZone.samples[0].toT, 5000)
+
+  const htmlPath = join(dir, 'toggles.html')
+  runCliCmd(['html', jsonlPath, '--out', htmlPath])
+  const html = readFileSync(htmlPath, 'utf8')
+  assert.match(html, /AoE: <b>OFF<\/b>/)
+  assert.match(html, /Burst: <b>OFF \(1x\)<\/b>/)
+})

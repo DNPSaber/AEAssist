@@ -7,7 +7,7 @@
 - **路径模板**：`{LogDirectory}/combats/{yyyyMMdd_HHmmss}_T{territoryId}_{jobCode}_{seq:D4}.jsonl`（`CombatLogSession.BeginFight`；`LogDirectory` 由 `RuntimePathLayout.ResolveLogDirectory` 解析）。
 - **滚动保留**：默认保留最近 `50` 份 `.jsonl`（`CombatLogSession.DefaultMaxRetainedFiles`），新建时清理最旧文件；文件以 `FileShare.ReadWrite | FileShare.Delete` 打开，支持战斗进行中读取或打包。
 - **异步写入与丢弃计数**：`CombatLogWriter` 使用容量 `16384` 的有界 `Channel`（`BoundedChannelFullMode.DropWrite`），批刷新上限 `256` 条或 `250ms`；队列满时丢弃事件并累计，在下一次写出前插入 `log.dropped` 提示记录。
-- **打包脚本入口**：`CombatLogToolsLauncher.LaunchPackRecentLogs` 定位并调用 `pack-combat-logs.bat`（`--log-dir <dir> --count <N> --select --no-pause`）将近期战斗日志与主日志打成 `.zip`。
+- **打包脚本入口**：`CombatLogToolsLauncher.LaunchPackRecentLogs` 定位并调用 `pack-combat-logs.bat`（`--log-dir <dir> --count <N> --select --no-pause`）将近期战斗日志与主日志打成 `.zip`；可通过界面按钮（默认 10 场）或聊天命令 `/ae log [3-100]`（默认 `10`）触发。
 
 ## 记录信封（Envelope）
 
@@ -30,8 +30,9 @@
 
 ## 生命周期事件
 
-- **首行 `combat.start`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `schemaVersion`（`1`）、`fightId`、`startedAtUtc`、`coreVersion`、`territoryId`、`contentId`、`dutyName`、`jobId`、`jobCode`、`rotationKey`、`rotationName`、`runtimeSessionId`、`trigger`（`"in_combat"` \| `"countdown"` \| `"pull_window"`）、`encounterTimeline`、`jobTimeline`、`verboseLog`。
+- **首行 `combat.start`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `schemaVersion`（`1`）、`fightId`、`startedAtUtc`、`coreVersion`、`territoryId`、`contentId`、`dutyName`、`jobId`、`jobCode`、`rotationKey`、`rotationName`、`runtimeSessionId`、`trigger`（`"in_combat"` \| `"countdown"` \| `"pull_window"`）、`encounterTimeline`、`jobTimeline`、`verboseLog`，以及可选宿主开关与模式快照（`aoeEnabled`、`burstEnabled`、`autoMitigation`、`autoInterrupt`、`proactiveAttack`、`dutyMode`）。
 - **末行 `combat.end`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `endedAtUtc`、`endReason`（`"combat_ended"` \| `"wipe"` \| `"countdown_cancelled"` \| `"scope_changed"` \| `"rotation_unloaded"` \| `"shutdown"`）、`hadCombat`、`durationMs`、`totalEvents`、`droppedEvents`、`countsByLevel`（`dbg`/`inf`/`wrn`/`err`）、`countsByCategory`、`finalPhaseId`、`finalPhaseElapsedMs`、`encounterTimeline`、`jobTimeline`。Channel 满时由 `CombatLogWriter._fallbackEndItem` 保底写出。
+- **心跳 `combat.heartbeat`**（`cat: "combat"`, `lvl: "inf"`）：每 3 秒输出帧发布/跳过/提交统计、`enabled`/`paused`/`stopped`/`aoeEnabled`/`burstEnabled`/`autoMitigation`/`dutyMode`、`suppressed`、`inCombat`、`rotation`、`epoch`、`planState`/`planKey`/`stepKey`、`gcdCycle`/`gcdRemainMs`/`pullRemainMs`/`timeline`。
 - **丢行标记 `log.dropped`**（`cat: "combat"`, `lvl: "wrn"`）：`d` 为 `{ "dropped": <long> }`。
 
 ## 事件分类表（`ev`）

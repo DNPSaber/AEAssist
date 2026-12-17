@@ -1287,4 +1287,112 @@ public sealed class AcrStructureRefactorTests
         Assert.Equal(ResolverOutcome.NoDecision, filteredNone.Outcome);
         Assert.Null(noneRule);
     }
+
+    [Fact]
+    public void BurstAnchorTrackerAndTimelineBurstStartQueriesWorkAcrossPriority123()
+    {
+        var schedule = new TimelineSchedule(
+            lengthMs: 300_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows:
+            [
+                new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed),
+                new TimelineBurstWindow(123_500, 149_100, TimelineBurstMode.Allowed)
+            ]);
+        var timeline = new AcrTimelineView();
+        timeline.SetSchedule(schedule);
+
+        Assert.Null(timeline.CurrentAllowedBurstStartMs(0));
+        Assert.Null(timeline.LastAllowedBurstStartMs(0));
+        Assert.Equal(1_400L, timeline.CurrentAllowedBurstStartMs(10_000));
+        Assert.Equal(1_400L, timeline.LastAllowedBurstStartMs(10_000));
+        Assert.Null(timeline.CurrentAllowedBurstStartMs(60_000));
+        Assert.Equal(1_400L, timeline.LastAllowedBurstStartMs(60_000));
+        Assert.Equal(123_500L, timeline.CurrentAllowedBurstStartMs(130_000));
+        Assert.Equal(123_500L, timeline.LastAllowedBurstStartMs(130_000));
+
+        // Priority 1: 时间轴爆发窗权威驱动。
+        var tracker = new BurstAnchorTracker();
+        var f0 = BaseFrame() with { Header = new CombatFrameHeader(0, 1, 1) };
+        var p1At0 = tracker.Read(f0, timeline, 0, 0, null, false);
+        Assert.Null(p1At0.SinceLastBurstStartMs);
+        Assert.Equal(1_400L, p1At0.UntilNextBurstStartMs);
+        Assert.False(p1At0.HasObservedBurst);
+        Assert.False(p1At0.InActiveBurst);
+
+        var p1At10 = tracker.Read(f0, timeline, 10_000, 0, null, false);
+        Assert.Equal(8_600L, p1At10.SinceLastBurstStartMs);
+        Assert.Equal(0L, p1At10.UntilNextBurstStartMs);
+        Assert.Equal(1, p1At10.ObservedBurstCount);
+        Assert.True(p1At10.InActiveBurst);
+        Assert.True(p1At10.IsWithinBurstWindow(20_000));
+
+        var p1At60 = tracker.Read(f0, timeline, 60_000, 0, null, false);
+        Assert.Equal(58_600L, p1At60.SinceLastBurstStartMs);
+        Assert.Equal(63_500L, p1At60.UntilNextBurstStartMs);
+        Assert.False(p1At60.InActiveBurst);
+        Assert.False(p1At60.IsWithinBurstWindow(25_000, 2_500));
+
+        // Priority 2: 无时间轴时在上升沿重锚并跨不应期校准 35s 停手偏移后的 155s 二分爆发。
+        CombatFrame FrameAt(long ms, bool inCombat = true) =>
+            BaseFrame() with
+            {
+                Header = new CombatFrameHeader(ms, 1, 1),
+                Encounter = BaseEncounter() with { InCombat = inCombat, CombatElapsedMs = inCombat ? ms : null }
+            };
+
+        tracker.Observe(FrameAt(5_000), inBurstAnchorSignal: true);
+        tracker.Observe(FrameAt(10_000), inBurstAnchorSignal: true);
+        var p2At10 = tracker.Read(FrameAt(10_000), null, 10_000, 0, null, false);
+        Assert.Equal(5_000L, p2At10.SinceLastBurstStartMs);
+        Assert.Equal(1, p2At10.ObservedBurstCount);
+        Assert.True(p2At10.InActiveBurst);
+
+        tracker.Observe(FrameAt(25_000), inBurstAnchorSignal: false);
+        tracker.Observe(FrameAt(28_000), inBurstAnchorSignal: true); // 30s 不应期内不重锚
+        var p2At28 = tracker.Read(FrameAt(28_000), null, 28_000, 0, null, false);
+        Assert.Equal(23_000L, p2At28.SinceLastBurstStartMs);
+        Assert.Equal(1, p2At28.ObservedBurstCount);
+        Assert.False(p2At28.InActiveBurst);
+
+        tracker.Observe(FrameAt(65_000), inBurstAnchorSignal: false);
+        var p2At155Pre = tracker.Read(FrameAt(155_000), null, 155_000, 0, null, false);
+        Assert.Equal(150_000L, p2At155Pre.SinceLastBurstStartMs);
+        Assert.Equal(0L, p2At155Pre.UntilNextBurstStartMs);
+        Assert.True(p2At155Pre.IsWithinBurstWindow(25_000, preStartMs: 2_500));
+
+        tracker.Observe(FrameAt(155_000), inBurstAnchorSignal: true);
+        var p2At155Active = tracker.Read(FrameAt(155_000), null, 155_000, 18_000, null, true);
+        Assert.Equal(0L, p2At155Active.SinceLastBurstStartMs);
+        Assert.Equal(2, p2At155Active.ObservedBurstCount);
+        Assert.True(p2At155Active.InActiveBurst);
+
+        tracker.Observe(FrameAt(160_000, inCombat: false), inBurstAnchorSignal: false);
+        var afterReset = tracker.Read(FrameAt(160_000, inCombat: false), null, 0, 0, null, false);
+        Assert.False(afterReset.HasObservedBurst);
+        Assert.Null(afterReset.SinceLastBurstStartMs);
+
+        // Priority 3: 无状态单帧回退。
+        var stateless = default(BurstAnchorTracker);
+        var p3Raid = stateless.Read(FrameAt(12_000), null, 12_000, 15_000, null, false);
+        Assert.Equal(5_000L, p3Raid.SinceLastBurstStartMs);
+        Assert.True(p3Raid.InActiveBurst);
+
+        var p3Own = stateless.Read(FrameAt(5_000), null, 5_000, 0, null, ownAnchorActive: true);
+        Assert.Equal(0L, p3Own.SinceLastBurstStartMs);
+        Assert.True(p3Own.InActiveBurst);
+
+        var p3Expected = stateless.Read(FrameAt(3_500), null, 3_500, 0, raidExpectedInMs: 1_500, ownAnchorActive: false);
+        Assert.Null(p3Expected.SinceLastBurstStartMs);
+        Assert.Equal(1_500L, p3Expected.UntilNextBurstStartMs);
+        Assert.False(p3Expected.HasObservedBurst);
+        Assert.True(p3Expected.IsNearOrInBurstWindow(20_000, 2_500));
+
+        var p3Cooldown = stateless.Read(FrameAt(60_000), null, 60_000, 0, null, false, ownCycleCooldownRemainingMs: 60_000);
+        Assert.Equal(60_000L, p3Cooldown.SinceLastBurstStartMs);
+        Assert.Equal(60_000L, p3Cooldown.UntilNextBurstStartMs);
+        Assert.False(p3Cooldown.InActiveBurst);
+    }
 }

@@ -34,9 +34,38 @@ internal static class MonkOgcdRules
             OgcdHowlingFistRanged,
             guard: static (in MonkOgcdContext ctx) => !ctx.HasUptime),
         PriorityPhase<MonkOgcdContext>.Table(
-            guard: static (in MonkOgcdContext ctx) => ctx.HasUptime && !ctx.IsDowntimeQueueBlocked,
+            guard: static (in MonkOgcdContext ctx) => MonkResidualRules.OgcdRules.Length > 0 && IsResidualOgcdEnabled(in ctx),
+            MonkResidualRules.OgcdRules),
+        PriorityPhase<MonkOgcdContext>.Rule(
+            "mnk.ogcd.residual-override",
+            MonkResidualOverride.EvaluateOgcd,
+            guard: static (in MonkOgcdContext ctx) => MonkResidualOverride.IsActive && IsResidualOgcdEnabled(in ctx)),
+        PriorityPhase<MonkOgcdContext>.Table(
+            guard: static (in MonkOgcdContext ctx) =>
+                ctx.HasUptime && !ctx.IsDowntimeQueueBlocked,
             BurstAndChakraRules),
     ];
+
+    private static bool IsResidualOgcdEnabled(in MonkOgcdContext ctx) =>
+        ctx.HasUptime
+        && !ctx.IsDowntimeQueueBlocked
+        && ctx.Level >= MaxLevel
+        && ctx.Hits <= 1
+        && !ctx.Frame.BurstDisabled
+        && !ctx.HoldLongTrashBurst
+        && !ctx.HoldShortTrashBurst;
+
+    private static ulong GetEffectiveSuppressedOgcdMask(in MonkOgcdContext ctx)
+    {
+        if ((!MonkResidualRules.HasSuppressedOgcdRules && !MonkResidualOverride.HasSuppressRules)
+            || !IsResidualOgcdEnabled(in ctx))
+        {
+            return 0UL;
+        }
+
+        return MonkResidualRules.GetSuppressedOgcdMask(in ctx)
+            | MonkResidualOverride.GetSuppressedOgcdMask(in ctx);
+    }
 
     /// <summary>按分层优先级阶段求值武僧 oGCD 动作并输出命中规则标识。</summary>
     public static ResolverResult Evaluate(in MonkOgcdContext ctx, out string? matchedRuleId) =>
@@ -69,17 +98,24 @@ internal static class MonkOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 1b. 离开近战时仅在直线多目标收益大于单体时释放空鸣拳/万象斗气圈，其余保留给回到近战后的阴阳斗气斩。
+    // 1b. 离开近战且无 5 码范围命中时：满足直线群攻收益、开启自动斗气且停滞达到防抖窗、高斗气防溢出或终战/停手倾泻时，以空闲能力技释放空鸣拳/万象斗气圈。
     private static ResolverResult OgcdHowlingFistRanged(in MonkOgcdContext ctx)
     {
+        var autoMeditation = SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.AutoMeditation, true);
         if (!ctx.Frame.AoeDisabled
             && ctx.Level >= HowlingFistLevel
             && ctx.Gauge.Chakra >= ChakraCost
             && !MonkPolicy.IsChakraSpenderOnDebounce(ctx.Frame)
-            && ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency
+            && !ctx.YieldChakraForBurst
+            && (ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency
+                || (autoMeditation && ctx.RangedChakraStallMs >= MonkPolicy.RangedChakraStallDebounceMs)
+                || ctx.Gauge.Chakra >= MonkPolicy.ChakraHardOvercapThreshold
+                || ctx.FightEnding
+                || ctx.DowntimeSoon)
             && MonkPolicy.ReadyOnTarget(ctx.Frame, HowlingFist, ctx.Target, ctx.Distance is <= EnlightenmentLineLength))
         {
-            return IntentBuild.Ogcd(HowlingFist.Key, target: ctx.Hostile);
+            var ogcd = IntentBuild.Ogcd(HowlingFist.Key, target: ctx.Hostile);
+            return ogcd with { Intent = ogcd.Intent with { AllowIdleOgcd = true } };
         }
 
         return ResolverResult.NoDecision;
@@ -88,14 +124,17 @@ internal static class MonkOgcdRules
     // 2a. 义结金兰（对齐开场团辅窗）
     private static ResolverResult OgcdBrotherhood(in MonkOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 0)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.AllowBurstWindow
             && !ctx.HoldLongTrashBurst
             && ctx.Level >= BrotherhoodLevel
             && ctx.OpenerSettled
             && !ctx.WaitForExpectedSupport
             && !PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, BrotherhoodStatus)
-            && ctx.FightRemainingMs > 10_000
-            && ctx.DowntimeInMs > 10_000
+            && ctx.FightRemainingMs > 5L * ctx.GcdMs
+            && ctx.DowntimeInMs > 5L * ctx.GcdMs
             && MonkPolicy.Ready(ctx.Frame, Brotherhood))
         {
             return MonkPolicy.SelfOgcd(Brotherhood);
@@ -107,14 +146,17 @@ internal static class MonkOgcdRules
     // 2b. 红莲极意（对齐义结金兰，若金兰即将在 <= 4s 内就绪则略微等待重叠）
     private static ResolverResult OgcdRiddleOfFire(in MonkOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 1)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.AllowBurstWindow
             && !ctx.HoldShortTrashBurst
             && ctx.Level >= RiddleOfFireLevel
             && ctx.OpenerSettled
             && !ctx.WaitForExpectedSupport
             && !ctx.WaitForBrotherhood
-            && ctx.FightRemainingMs > 8_000
-            && ctx.DowntimeInMs > 8_000
+            && ctx.FightRemainingMs > 4L * ctx.GcdMs
+            && ctx.DowntimeInMs > 4L * ctx.GcdMs
             && MonkPolicy.Ready(ctx.Frame, RiddleOfFire))
         {
             return MonkPolicy.SelfOgcd(RiddleOfFire);
@@ -126,21 +168,34 @@ internal static class MonkOgcdRules
     // 3. 偶数分钟爆发药（红莲/金兰期间或团辅+爆发即将在 1 GCD 内落地时提前 1 拍饮用，覆盖梦幻斗舞/乾坤斗气弹）
     private static ResolverResult OgcdPotion(in MonkOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 2)) != 0)
+            return ResolverResult.NoDecision;
+
+        var preBurstLead = 3L * ctx.GcdMs / 2L;
         if (!SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.Potion, false)
             || ctx.HoldLongTrashBurst
-            || !ctx.MeleeReachable
-            || PartyBurstWindow.Phase(ctx.Frame) is not <= 25_000)
+            || !ctx.HasUptime
+            || !ctx.BurstClock.IsWithinBurstWindow(postStartMs: 25_000, preStartMs: preBurstLead))
         {
             return ResolverResult.NoDecision;
         }
+
+        var raid = ctx.ReadRaidWindow();
+        var twoMinuteAnchorOk = ctx.Level < BrotherhoodLevel
+            || ctx.BrotherhoodActive
+            || ctx.BrotherhoodCd <= preBurstLead
+            || ctx.BrotherhoodCd >= 95_000
+            || raid.RemainingMs > 0
+            || raid.ExpectedInMs <= preBurstLead;
+        if (!twoMinuteAnchorOk)
+            return ResolverResult.NoDecision;
 
         var burstActive = ctx.RofActive || ctx.BrotherhoodActive;
         var preBurstReady = !burstActive
             && ctx.AllowBurstWindow
             && ctx.Level >= RiddleOfFireLevel
-            && (ctx.RofCd <= 3_000 || ctx.BrotherhoodCd <= 3_000)
-            && ctx.ReadRaidWindow() is var raid
-            && (raid.RemainingMs > 0 || raid.ExpectedInMs is <= 3_000);
+            && (ctx.RofCd <= preBurstLead || ctx.BrotherhoodCd <= preBurstLead)
+            && (raid.RemainingMs > 0 || raid.ExpectedInMs <= preBurstLead || ctx.BurstClock.UntilNextBurstStartMs <= preBurstLead);
         if ((burstActive || preBurstReady)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
@@ -153,6 +208,9 @@ internal static class MonkOgcdRules
     // 4. 满 5 斗气倾泻；若红莲极意/义结金兰/预期团辅极临近（<= 1s）且未临近 10 档溢出，让路高优爆发
     private static ResolverResult OgcdChakraSpender(in MonkOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 3)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.Gauge.Chakra < ChakraCost
             || ctx.YieldChakraForBurst
             || MonkPolicy.IsChakraSpenderOnDebounce(ctx.Frame))
@@ -175,13 +233,16 @@ internal static class MonkOgcdRules
     // 5. 疾风极意（卡 CD 释放；若红莲极意在 6s 内就绪且有余裕则对齐红莲）
     private static ResolverResult OgcdRiddleOfWind(in MonkOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 4)) != 0)
+            return ResolverResult.NoDecision;
+
         if (!ctx.Frame.BurstDisabled
             && !ctx.HoldLongTrashBurst
             && ctx.HasUptime
             && ctx.OpenerSettled
             && !ctx.WaitRowForRof
-            && ctx.FightRemainingMs > 6_000
-            && ctx.DowntimeInMs > 6_000
+            && ctx.FightRemainingMs > 3L * ctx.GcdMs
+            && ctx.DowntimeInMs > 3L * ctx.GcdMs
             && MonkPolicy.Ready(ctx.Frame, RiddleOfWind))
         {
             return MonkPolicy.SelfOgcd(RiddleOfWind);
@@ -190,17 +251,30 @@ internal static class MonkOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 震脚（红莲极意期间优先开启，或防 2/2 充能溢出，或终战倾泻）
+    // 6. 震脚（红莲极意期间开启并保证红莲能覆盖必杀技，或红莲前预开铺垫，或防 2/2 充能溢出，或终战倾泻）
     private static ResolverResult OgcdPerfectBalance(in MonkOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 5)) != 0)
+            return ResolverResult.NoDecision;
+
         var gauge = ctx.Gauge;
         var pbState = FrameQuery.Action(ctx.Frame, PerfectBalance.Key);
-        var hasThreeBeast = MonkPolicy.CountBeastChakras(in gauge) >= BeastChakraCount;
+        var beastChakraCount = MonkPolicy.CountBeastChakras(in gauge);
+        var hasThreeBeast = beastChakraCount >= BeastChakraCount;
         var hasFormless = MonkPolicy.HasStatus(ctx.Frame, FormlessFistStatus);
-        var urgentRofFinish = ctx.RofActive && MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus) <= 5 * ctx.GcdMs;
+        var rofRemainingMs = ctx.RofActive ? MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus) : 0;
+        var gcdRemainingMs = Math.Max(0L, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L);
+        var pbStacks = MonkPolicy.ReadPerfectBalanceStacks(ctx.Frame);
+        var pbCharges = pbState?.CurrentCharges ?? 0;
+        var nearCap = MonkPolicy.NearChargeCap(pbState, 3 * ctx.GcdMs);
+        var mini = MonkMicroRollout.FromOgcdContext(in ctx, pbState, rofRemainingMs, beastChakraCount, pbStacks);
+        var rofCanCoverBlitz = ctx.Level < MasterfulBlitzLevel
+            || MonkMicroRollout.CanCompleteBlitzInsideRof(in mini)
+            || (nearCap && !MonkMicroRollout.CanHoldForNextRofWithoutOvercap(in mini));
+        var urgentRofFinish = ctx.RofActive && rofCanCoverBlitz && rofRemainingMs <= 5 * ctx.GcdMs;
         if (!ctx.HasUptime
             || ctx.Level < PerfectBalanceLevel
-            || MonkPolicy.ReadPerfectBalanceStacks(ctx.Frame) != 0
+            || pbStacks != 0
             || hasThreeBeast
             || gauge.BlitzRemainingMs > 0
             || MonkPolicy.IsPerfectBalanceRecentlyUsed(ctx.Frame)
@@ -210,24 +284,35 @@ internal static class MonkOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        var pbCharges = pbState?.CurrentCharges ?? 0;
-        var pbOvercapSoon = MonkPolicy.NearChargeCap(pbState, 3 * ctx.GcdMs)
-            && (ctx.Frame.BurstDisabled || ctx.Level < RiddleOfFireLevel || ctx.RofCd > 10_000);
-        var pbInBurst = !ctx.Frame.BurstDisabled && (ctx.RofActive || ctx.Level < RiddleOfFireLevel);
+        var pbOvercapSoon = MonkPolicy.NearChargeCap(pbState, ctx.GcdMs)
+            && (ctx.Frame.BurstDisabled
+                || ctx.Level < RiddleOfFireLevel
+                || ctx.RofCd > 7L * ctx.GcdMs + ctx.GcdMs / 2L);
+        var pbInBurst = !ctx.Frame.BurstDisabled
+            && (ctx.Level < RiddleOfFireLevel || (ctx.RofActive && rofCanCoverBlitz));
+        var openerAfterFirstGcd = ctx.RofCd > 0
+            || ctx.Gauge.OpoOpoFury > 0
+            || ctx.Gauge.RaptorFury > 0
+            || ctx.Gauge.CoeurlFury > 0
+            || ctx.BurstClock.HasObservedBurst
+            || ctx.Tracker.EngagementGcdCount >= 1
+            || (ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0) > 0;
+        var preBurstLeadMs = MonkMicroRollout.ComputeOptimalPbPreBurstLeadMs(in mini);
         var pbPreBurst = !ctx.Frame.BurstDisabled
             && ctx.Level >= RiddleOfFireLevel
             && !ctx.RofActive
             && !ctx.HoldShortTrashBurst
-            && ctx.AllowBurstWindow
-            && ctx.FightRemainingMs > 12_000
-            && ctx.DowntimeInMs > 12_000
-            && (pbCharges >= 2 || MonkPolicy.NearChargeCap(pbState, 3 * ctx.GcdMs)
-                ? (ctx.RofCd <= 6_500 && (ctx.RofCd > 0 || ctx.Gauge.OpoOpoFury > 0 || ctx.TimelineNowMs >= 500))
-                : (ctx.RofCd is > 0 and <= 4_000));
+            && ctx.AllowPerfectBalancePreBurstWindow
+            && ctx.FightRemainingMs > 6L * ctx.GcdMs
+            && ctx.DowntimeInMs > 6L * ctx.GcdMs
+            && openerAfterFirstGcd
+            && (pbCharges >= 2 || nearCap
+                ? ctx.RofCd <= preBurstLeadMs
+                : ctx.RofCd == 0);
         var pbAllowedInTrash = !ctx.BossNearlyDead
             && (!ctx.TrashSave
                 || (!ctx.Pack.IsDyingPack()
-                    && ((pbState?.MaximumCharges ?? 1) < 2 || MonkPolicy.NearChargeCap(pbState, 3 * ctx.GcdMs))));
+                    && ((pbState?.MaximumCharges ?? 1) < 2 || nearCap)));
         if (pbAllowedInTrash && (pbInBurst || pbPreBurst || pbOvercapSoon || (ctx.FightEnding && ctx.FightRemainingMs >= 3 * ctx.GcdMs)))
             return MonkPolicy.SelfOgcd(PerfectBalance);
 

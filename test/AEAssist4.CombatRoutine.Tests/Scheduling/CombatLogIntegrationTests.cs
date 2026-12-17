@@ -566,6 +566,95 @@ public sealed class CombatLogIntegrationTests : IDisposable
         Assert.Single(records, r => r.GetProperty("ev").GetString() == "enc.bmr.unavailable");
     }
 
+    [Fact]
+    public void StartAndHeartbeatRecordCombatTogglesAndDutyModeAcrossToggleChanges()
+    {
+        var clock = new FakeClock(1_000);
+        using var session = new CombatLogSession(_tempDir, "1.0.0-test", clock);
+        CombatLog.SetCurrent(session);
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Paladin, Role = JobRole.Tank, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player")]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
+        {
+            TerritoryId = 339,
+            InCombat = true,
+            CombatElapsedMs = 0,
+            IsPvp = false,
+            DutyState = DutyState.InProgress
+        });
+
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings
+            {
+                AoeEnabled = false,
+                BurstEnabled = false,
+                AutoMitigation = true,
+                AutoInterrupt = false,
+                ProactiveAttackEnabled = true,
+                DutyMode = CombatDutyMode.HighEnd
+            }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world,
+            auras,
+            CombatRoutineServiceStubs.Client(),
+            world,
+            config,
+            CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(),
+            null,
+            new WorldProbe(config, world, auras));
+
+        var dispatcher = DispatchProxyStub.Create<IBindingDispatcher>((_, _) => null);
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // First combat frame emits combat.start; second emits initial combat.heartbeat.
+        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
+        var path = session.ActiveFilePath!;
+        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
+
+        // Toggle AoE back on mid-fight and advance past the 3s heartbeat interval.
+        service.IsAoeEnabled = true;
+        Step(world, clock, 3_100, service, hotkeys, timeline, dispatcher);
+
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
+        {
+            TerritoryId = 339,
+            InCombat = false,
+            CombatElapsedMs = null,
+            IsPvp = false,
+            DutyState = DutyState.InProgress
+        });
+        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
+
+        var records = ReadAllRecords(path);
+        var startData = records.First(r => r.GetProperty("ev").GetString() == "combat.start").GetProperty("d");
+        Assert.False(startData.GetProperty("aoeEnabled").GetBoolean());
+        Assert.False(startData.GetProperty("burstEnabled").GetBoolean());
+        Assert.True(startData.GetProperty("autoMitigation").GetBoolean());
+        Assert.False(startData.GetProperty("autoInterrupt").GetBoolean());
+        Assert.True(startData.GetProperty("proactiveAttack").GetBoolean());
+        Assert.Equal("HighEnd", startData.GetProperty("dutyMode").GetString());
+
+        var toggle = records.Single(r => r.GetProperty("ev").GetString() == "combat.toggle").GetProperty("d");
+        Assert.Equal("aoe", toggle.GetProperty("toggle").GetString());
+        Assert.True(toggle.GetProperty("value").GetBoolean());
+
+        var heartbeats = records.Where(r => r.GetProperty("ev").GetString() == "combat.heartbeat").ToArray();
+        Assert.True(heartbeats.Length >= 2);
+        Assert.False(heartbeats[0].GetProperty("d").GetProperty("aoeEnabled").GetBoolean());
+        Assert.False(heartbeats[0].GetProperty("d").GetProperty("burstEnabled").GetBoolean());
+        Assert.True(heartbeats[^1].GetProperty("d").GetProperty("aoeEnabled").GetBoolean());
+        Assert.Equal("HighEnd", heartbeats[^1].GetProperty("d").GetProperty("dutyMode").GetString());
+    }
+
     private static void Step(
         SimulatedCombatWorld world,
         FakeClock clock,

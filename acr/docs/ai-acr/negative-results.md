@@ -32,3 +32,16 @@
 | 任意打乱战歌或靠余量放宽切点 | 切歌间隔错位会累计导致放浪神落到猛者之后；必须以绝对 120s 周期锚点与硬切点维持 0 断档。 |
 | 合并多目标为单目标或拟合宽限 | 多目标 DoT 必须按独立实体与 `DotBlacklist` 判定；模拟世界状态落地遵循 300ms 服务器延迟常量。 |
 | 脱离时间轴 `BurstWindows` 强开 | 存在时间轴 `Allowed`/`Forbidden` 声明时必须严格服从；无时间轴声明时退化为反应式爆发。 |
+
+---
+
+## 三、第 4 层整策略 CART 蒸馏与自动残差挖掘退场复盘
+
+后续在武僧（`MonkAI`）与黑魔法师（`BlackMageAI`）上探索的第 4 层离线 CART 蒸馏与自动残差挖掘流水线已正式退场并从工具链移除，具体实证结论与根因如下：
+
+1. **全量整策略 CART 蒸馏退场（`distill-acr` / `*DistilledRules.g.cs` / `use-distilled-dps`）**：
+   - **实证对比读数**：仅在极短单窗（如武僧 `free-short-35s` `609.41` vs Oracle `604.00 rPPS`）接近或略超束搜索上界；但在全量 6 场景 `eval-acr` 与 19 格 `audit-acr --grid` 门禁下，激活 `use-distilled-dps` 显著落后于生产默认策略——武僧为 **`353.77 rPPS`、`9/19` 网格**（vs 生产默认 **`429.98 rPPS`、`19/19`**），黑魔为 **`316.13 rPPS`、`11/19` 网格**、FFLogs `2/7`（vs 生产默认 **`415.56 rPPS`、`19/19`**、FFLogs `7/7`）。
+   - **根因**：（a）深度受限的浅层轴对齐 CART 分裂无法表达多步状态耦合的栈上微前瞻不变量（如武僧 `CanCompleteBlitzInsideRof` / `CanHoldForNextRofWithoutOvercap`、黑魔 2 步 `核爆 -> 耀星` AF3 魔力与星极魂推演）；（b）跨轮次 DAgger 整树重拟合对少量新增样本高度敏感，常在 `d0/d1` 后即饱和或震荡，叠加截断续演方差与 Oracle 轨迹分布偏移导致泛化崩溃。
+2. **自动 CART 残差候选挖掘退场（`AutoMineResidualCandidates`）**：
+   - 从反事实分歧样本中自动拟合 CART 分裂生成残差规则候选时，极易对 `fast` 筛选集过拟合，产出的规则门槛泛化性差并在 `full` / `19/19 grid-full` 严格门禁下失效。
+   - **胜出替代方案**：改由 Agent 结合 `audit-acr` Top-5 反事实归因与 `--grid` 反例格直接诊断机制缺口并显式构造结构化/残差候选（经 `optimize-acr --mode residual --candidates <path.json>` 注入），再通过 `eval-worker --suite fast` 并行快筛与 `full` / `grid-full` 单调门禁验证接收（如武僧 Route A `MonkResidualRules.g.cs` 与黑魔 Route B `BlackMageTuning`）。

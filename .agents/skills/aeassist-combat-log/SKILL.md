@@ -30,7 +30,7 @@ node tools/combat-log-analyzer.mjs diagnose <target> --fight 1 --focus all
 
 ### 1. ACR Rotation / Scheduling / Targeting Bugs (`--focus acr`)
 
-Check GCD dead zones (`> 3000ms`), `sched.submit.fail`, `sched.cast.block`, `sched.no_decision`, `target.reject`, `frame.skip`, `frame.gauge.*`, and ACR logs:
+Check `summary` `Toggles:` (`aoe`, `burst`, `autoMit`, `dutyMode`), `aoe_disabled` / `burst_disabled` findings (turning off AoE skips splash-damage skills too), GCD dead zones (`> 3000ms`), `sched.submit.fail`, `sched.cast.block`, `sched.no_decision`, `target.reject`, `frame.skip`, `frame.gauge.*`, and ACR logs:
 
 ```powershell
 # Automated ACR triage

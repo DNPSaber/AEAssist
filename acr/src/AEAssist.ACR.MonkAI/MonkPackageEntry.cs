@@ -57,6 +57,14 @@ public sealed class MonkPackageEntry : IRoutinePackage, ICombatRoutinePackageHos
             })
             .Events((ev, frame, _) => policy.OnExecutionEvent(ev, frame))
             .Resolver(ResolverLane.Pull, "monk-pull", (frame, context) => policy.Pull(frame, context))
+            .Resolver(ResolverLane.Always, "monk-idle-ogcd", (frame, context) =>
+            {
+                if (frame.ExecutionWindow is not { CanSubmitOgcd: false, CanSubmitIdleOgcd: true })
+                    return ResolverResult.NoDecision;
+                var result = policy.IdleOgcd(frame, context, out var ruleId);
+                debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "mnk-idle-ogcd", in result);
+                return result;
+            })
             .Resolver(ResolverLane.Gcd, "monk-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

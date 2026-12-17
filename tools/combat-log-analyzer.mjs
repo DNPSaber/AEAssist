@@ -238,6 +238,12 @@ export function parseCombatLogContent(content, sourceName, mtimeMs = 0) {
     encounterTimeline: endD.encounterTimeline ?? startD.encounterTimeline ?? null,
     jobTimeline: endD.jobTimeline ?? startD.jobTimeline ?? null,
     verboseLog: startD.verboseLog ?? null,
+    aoeEnabled: typeof startD.aoeEnabled === 'boolean' ? startD.aoeEnabled : null,
+    burstEnabled: typeof startD.burstEnabled === 'boolean' ? startD.burstEnabled : null,
+    autoMitigation: typeof startD.autoMitigation === 'boolean' ? startD.autoMitigation : null,
+    autoInterrupt: typeof startD.autoInterrupt === 'boolean' ? startD.autoInterrupt : null,
+    proactiveAttack: typeof startD.proactiveAttack === 'boolean' ? startD.proactiveAttack : null,
+    dutyMode: typeof startD.dutyMode === 'string' ? startD.dutyMode : null,
     endReason: endD.endReason ?? (endEv ? 'unknown' : 'incomplete'),
     hadCombat: typeof endD.hadCombat === 'boolean'
       ? endD.hadCombat
@@ -599,6 +605,30 @@ export function buildFightSummary(fight) {
   }
   const targetStats = { switchCount: 0, rejectCount: 0, resolveFail: 0, overrideCount: 0, enemyListUnavailable: 0, rejectReasons: {} }
   const frameStats = { skip: 0, eventLoss: 0, gaugeDrop: 0, gaugeAnomaly: 0 }
+  const makeToggleSummary = (initial) => ({
+    initial: typeof initial === 'boolean' ? initial : null,
+    final: typeof initial === 'boolean' ? initial : null,
+    everDisabled: initial === false,
+    changes: [],
+  })
+  const toggles = {
+    aoeEnabled: makeToggleSummary(meta.aoeEnabled),
+    burstEnabled: makeToggleSummary(meta.burstEnabled),
+    autoMitigation: makeToggleSummary(meta.autoMitigation),
+    autoInterrupt: makeToggleSummary(meta.autoInterrupt),
+    proactiveAttack: makeToggleSummary(meta.proactiveAttack),
+    dutyMode: {
+      initial: meta.dutyMode ?? null,
+      final: meta.dutyMode ?? null,
+    },
+  }
+  const toggleByName = {
+    aoe: toggles.aoeEnabled,
+    burst: toggles.burstEnabled,
+    autoMitigation: toggles.autoMitigation,
+    autoInterrupt: toggles.autoInterrupt,
+    proactiveAttack: toggles.proactiveAttack,
+  }
   const timelineStats = {
     encounterTimeline: meta.encounterTimeline,
     jobTimeline: meta.jobTimeline,
@@ -721,6 +751,41 @@ export function buildFightSummary(fight) {
       case 'job.action.dispatch': timelineStats.jobDispatches++; break
       case 'job.action.drop': timelineStats.jobDrops++; break
       case 'job.hold_burst': timelineStats.holdBursts++; break
+      case 'combat.heartbeat': {
+        for (const [field, tracker] of [
+          ['aoeEnabled', toggles.aoeEnabled],
+          ['burstEnabled', toggles.burstEnabled],
+          ['autoMitigation', toggles.autoMitigation],
+        ]) {
+          if (typeof d[field] === 'boolean') {
+            if (tracker.initial === null)
+              tracker.initial = d[field]
+            tracker.final = d[field]
+            if (d[field] === false)
+              tracker.everDisabled = true
+          }
+        }
+        if (typeof d.dutyMode === 'string') {
+          if (toggles.dutyMode.initial === null)
+            toggles.dutyMode.initial = d.dutyMode
+          toggles.dutyMode.final = d.dutyMode
+        }
+        break
+      }
+      case 'combat.toggle': {
+        if (typeof d.toggle === 'string' && typeof d.value === 'boolean') {
+          const tracker = toggleByName[d.toggle]
+          if (tracker) {
+            if (tracker.initial === null)
+              tracker.initial = !d.value
+            tracker.final = d.value
+            if (d.value === false)
+              tracker.everDisabled = true
+            tracker.changes.push({ seq: ev.seq, t: ev.t, value: d.value })
+          }
+        }
+        break
+      }
     }
 
     if (
@@ -746,6 +811,7 @@ export function buildFightSummary(fight) {
 
   return {
     meta,
+    toggles,
     phases,
     timeline: timelineStats,
     actions: actionStats,
@@ -943,6 +1009,14 @@ export function diagnoseFight(fight, focus = 'all') {
   const burstSuppresses = []
   const bmrUnavailable = []
   const prolongedHoldBursts = []
+  const aoeDisabledSamples = []
+  const burstDisabledSamples = []
+
+  const startEv = events.find(e => e.ev === 'combat.start')
+  if (meta.aoeEnabled === false)
+    aoeDisabledSamples.push({ seq: startEv?.seq ?? 1, t: startEv?.t ?? 0, ev: 'combat.start', aoeEnabled: false })
+  if (meta.burstEnabled === false)
+    burstDisabledSamples.push({ seq: startEv?.seq ?? 1, t: startEv?.t ?? 0, ev: 'combat.start', burstEnabled: false })
 
   // Hold burst state tracker (supports both explicit durationMs and paired start/end)
   let holdStartT = null
@@ -952,6 +1026,9 @@ export function diagnoseFight(fight, focus = 'all') {
   const gcdSubmissions = []
   const disabledIntervals = []
   let activeDisableStart = null
+  let rotEnabled = null
+  let rotPaused = false
+  let rotStopped = false
 
   for (const ev of events) {
     const d = ev.d ?? {}
@@ -1029,13 +1106,38 @@ export function diagnoseFight(fight, focus = 'all') {
     if (ev.ev === 'sched.submit.ok' && ev.t >= 0 && isGcdSubmission(ev))
       gcdSubmissions.push(ev)
 
+    if (ev.ev === 'combat.heartbeat') {
+      if (d.aoeEnabled === false && aoeDisabledSamples.length === 0)
+        aoeDisabledSamples.push({ seq: ev.seq, t: ev.t, ev: ev.ev, aoeEnabled: false })
+      if (d.burstEnabled === false && burstDisabledSamples.length === 0)
+        burstDisabledSamples.push({ seq: ev.seq, t: ev.t, ev: ev.ev, burstEnabled: false })
+    }
+
     if (ev.ev === 'combat.toggle') {
-      const disabled = d.enabled === false || d.paused === true || d.active === false
-      if (disabled && activeDisableStart === null)
-        activeDisableStart = ev.t
-      else if (!disabled && activeDisableStart !== null) {
-        disabledIntervals.push([activeDisableStart, ev.t])
-        activeDisableStart = null
+      if (d.toggle === 'aoe' && d.value === false)
+        aoeDisabledSamples.push({ seq: ev.seq, t: ev.t, ev: ev.ev, toggle: 'aoe', value: false })
+      else if (d.toggle === 'burst' && d.value === false)
+        burstDisabledSamples.push({ seq: ev.seq, t: ev.t, ev: ev.ev, toggle: 'burst', value: false })
+
+      let rotationStateChanged = false
+      if (typeof d.toggle === 'string' && typeof d.value === 'boolean') {
+        if (d.toggle === 'enabled') { rotEnabled = d.value; rotationStateChanged = true }
+        else if (d.toggle === 'paused') { rotPaused = d.value; rotationStateChanged = true }
+        else if (d.toggle === 'stopped') { rotStopped = d.value; rotationStateChanged = true }
+      } else {
+        if (typeof d.enabled === 'boolean') { rotEnabled = d.enabled; rotationStateChanged = true }
+        if (typeof d.paused === 'boolean') { rotPaused = d.paused; rotationStateChanged = true }
+        if (typeof d.active === 'boolean') { rotEnabled = d.active; rotationStateChanged = true }
+      }
+
+      if (rotationStateChanged) {
+        const disabled = rotEnabled === false || rotPaused === true || rotStopped === true
+        if (disabled && activeDisableStart === null)
+          activeDisableStart = ev.t
+        else if (!disabled && activeDisableStart !== null) {
+          disabledIntervals.push([activeDisableStart, ev.t])
+          activeDisableStart = null
+        }
       }
     }
     if (ev.ev === 'sched.exec.gate') {
@@ -1296,6 +1398,26 @@ export function diagnoseFight(fight, focus = 'all') {
       samples: burstSuppresses.slice(0, 5).map(e => ({ seq: e.seq, t: e.t, src: e.src, msg: e.msg, d: e.d })),
     })
   }
+  if (aoeDisabledSamples.length > 0) {
+    addFinding({
+      id: 'aoe_disabled',
+      severity: 'warning',
+      scopes: ['acr'],
+      title: 'AoE toggle was disabled during fight (skips AoE and splash-damage actions)',
+      count: aoeDisabledSamples.length,
+      samples: aoeDisabledSamples.slice(0, 5),
+    })
+  }
+  if (burstDisabledSamples.length > 0) {
+    addFinding({
+      id: 'burst_disabled',
+      severity: 'warning',
+      scopes: ['acr'],
+      title: 'Burst toggle was disabled during fight (skips burst actions and potions)',
+      count: burstDisabledSamples.length,
+      samples: burstDisabledSamples.slice(0, 5),
+    })
+  }
 
   const sevRank = { error: 3, warning: 2, info: 1 }
   findings.sort((a, b) => (sevRank[b.severity] - sevRank[a.severity]) || (b.count - a.count))
@@ -1340,6 +1462,14 @@ export function generateHtmlReport(fight) {
 
   const { meta } = fight
   const title = `AEAssist4 Combat Log — ${meta.fightId}`
+  const togglePill = (label, state) => {
+    if (state.final === null)
+      return ''
+    const text = state.final ? 'ON' : 'OFF'
+    const warnStyle = state.everDisabled ? ' style="border-color:var(--wrn);color:var(--wrn)"' : ''
+    const suffix = state.changes.length > 0 ? ` (${state.changes.length}x)` : ''
+    return `<span class="pill"${warnStyle}>${label}: <b>${text}${suffix}</b></span>`
+  }
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -1406,6 +1536,8 @@ export function generateHtmlReport(fight) {
     <span class="pill">Dropped: <b>${meta.droppedEvents}</b></span>
     <span class="pill">Enc: <b>${escapeHtml(meta.encounterTimeline || '-')}</b></span>
     <span class="pill">Job: <b>${escapeHtml(meta.jobTimeline || '-')}</b></span>
+    ${togglePill('AoE', summary.toggles.aoeEnabled)}
+    ${togglePill('Burst', summary.toggles.burstEnabled)}
   </div>
 </header>
 <div class="main">
@@ -1744,6 +1876,12 @@ export function runCli(argv) {
     console.log(`Started: ${m.startedAtUtc ?? '-'}  Ended: ${m.endedAtUtc ?? '-'}  Duration: ${formatDuration(m.durationMs)}  EndReason: ${m.endReason}  HadCombat: ${m.hadCombat}`)
     console.log(`Duty: ${m.dutyName ?? '-'} (T${m.territoryId ?? '?'} / C${m.contentId ?? '-'})  Job: ${m.jobId ?? '-'} (${m.jobCode ?? '-'})  Rotation: ${m.rotationName ?? m.rotationKey ?? '-'}`)
     console.log(`Trigger: ${m.trigger ?? '-'}  Core: ${m.coreVersion ?? '-'}  Session: ${m.runtimeSessionId ?? '-'}  Verbose: ${m.verboseLog ?? '-'}`)
+    const fmtToggle = (t) => {
+      if (t.final === null) return '-'
+      const label = t.final ? 'on' : 'off'
+      return t.changes.length > 0 ? `${label}(changed:${t.changes.length})` : label
+    }
+    console.log(`Toggles: aoe=${fmtToggle(s.toggles.aoeEnabled)}  burst=${fmtToggle(s.toggles.burstEnabled)}  autoMit=${fmtToggle(s.toggles.autoMitigation)}  autoInt=${fmtToggle(s.toggles.autoInterrupt)}  proactive=${fmtToggle(s.toggles.proactiveAttack)}  dutyMode=${s.toggles.dutyMode.final ?? '-'}`)
     console.log(`Timelines: enc=${s.timeline.encounterTimeline ?? '-'}  job=${s.timeline.jobTimeline ?? '-'}  syncs=${s.timeline.phaseSyncs} (drift>1s=${s.timeline.largeSyncDrifts})  sensorErr/Trip=${s.timeline.sensorErrors}/${s.timeline.sensorTrips}  scriptErr/Trip=${s.timeline.scriptErrors}/${s.timeline.scriptTrips}  jobDispatch/Drop=${s.timeline.jobDispatches}/${s.timeline.jobDrops}`)
     console.log(`Counts: lines=${m.totalLines}  events=${m.totalEvents}  dropped=${m.droppedEvents}  lvl=${JSON.stringify(m.countsByLevel)}  cat=${JSON.stringify(m.countsByCategory)}`)
     console.log(`Sched: ok=${s.actions.submitOk} fail=${s.actions.submitFail} attempt=${s.actions.attemptCount} cancel=${s.actions.castCancel} block=${s.actions.castBlock} noDec=${s.actions.noDecision} opener=${s.actions.opener} burstSuppress=${s.actions.burstSuppress} fault=${s.actions.schedFault}`)

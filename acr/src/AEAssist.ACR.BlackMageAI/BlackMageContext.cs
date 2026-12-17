@@ -12,9 +12,6 @@ namespace AEAssist.ACR.BlackMageAI;
 /// </summary>
 internal readonly ref struct BlackMageContext
 {
-    private const long FightEndDumpMs = 12_000;
-    private const long GcdDowntimeDumpMs = 4_500;
-    private const long OgcdDowntimeDumpMs = 5_000;
     private const long ManafontEffectGraceMs = 1_500;
     private const int DungeonBossFinishHpPercent = 5;
 
@@ -195,18 +192,33 @@ internal readonly ref struct BlackMageContext
         }
     }
 
+    public int GcdMs
+    {
+        get
+        {
+            if (Frame.ExecutionWindow.GcdDurationMs is > 0 and var raw)
+                return (int)Math.Clamp(raw, 1_500L, 3_000L);
+            return LeyLinesActive ? 2_125 : 2_500;
+        }
+    }
+
+    public long FightEndDumpMs => Math.Max(10_000L, GcdMs * 5L);
+    public long GcdDowntimeDumpMsBudget => Math.Max(4_000L, GcdMs * 2L);
+    public long OgcdDowntimeDumpMsBudget => Math.Max(4_500L, GcdMs * 2L + 200L);
+    public BlackMageMiniState MiniState => BlackMageMicroRollout.FromContext(in this);
+
     public bool CastConstrained => CannotHardcast || CastLimitMs is not null;
     public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
 
     public bool GcdDowntimeImminent =>
         WorldDowntimeMs is { } worldDowntime
-            ? worldDowntime is >= 0 and <= GcdDowntimeDumpMs
-            : Timeline.NextDowntimeInMs(NowMs) is > 0 and <= GcdDowntimeDumpMs;
+            ? worldDowntime >= 0 && worldDowntime <= GcdDowntimeDumpMsBudget
+            : Timeline.NextDowntimeInMs(NowMs) is > 0 && Timeline.NextDowntimeInMs(NowMs) <= GcdDowntimeDumpMsBudget;
 
     public bool OgcdDowntimeImminent =>
         WorldDowntimeMs is { } worldDowntime
-            ? worldDowntime is >= 0 and <= OgcdDowntimeDumpMs
-            : Timeline.NextDowntimeInMs(NowMs) is > 0 and <= OgcdDowntimeDumpMs;
+            ? worldDowntime >= 0 && worldDowntime <= OgcdDowntimeDumpMsBudget
+            : Timeline.NextDowntimeInMs(NowMs) is > 0 && Timeline.NextDowntimeInMs(NowMs) <= OgcdDowntimeDumpMsBudget;
 
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool SaveBurst => BlackMagePolicy.ReadBoolSetting(ResolverContext, BlackMageSettings.DungeonSaveBurst);
@@ -216,7 +228,6 @@ internal readonly ref struct BlackMageContext
     public bool Cleave2 => HasTarget && CircleHits >= 2;
     public bool AoeOrCleave => Aoe || (Cleave2 && Level >= FlareStarLevel);
 
-    public bool IsOpening => Frame.Encounter.CombatElapsedMs is >= 0 and < 12_000;
     public bool HasMedicated => (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
     public bool InOwnBurst => LeyLinesActive
         || HasMedicated
@@ -226,6 +237,33 @@ internal readonly ref struct BlackMageContext
         : default;
     public long RaidBuffLeftMs => Raid.RemainingMs;
     public bool InHighBuff => RaidBuffLeftMs > 0;
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var raid = Raid;
+            var ampCd = FrameQuery.Action(Frame, Amplifier.Key)?.CooldownRemainingMs;
+            long? ownCycleCd = ampCd is > 0 and < long.MaxValue ? ampCd : null;
+            return TrackerSnapshot.ReadBurstClock(
+                Frame,
+                Timeline,
+                NowMs,
+                raid.RemainingMs,
+                raid.ExpectedInMs,
+                InOwnBurst,
+                ownCycleCd);
+        }
+    }
+    public bool InBurstOpenPhase =>
+        BurstClock.ObservedBurstCount == 0
+        || BurstClock.IsWithinBurstWindow(12_000, preStartMs: 2_500);
+    public bool IsFreshBurstOpen =>
+        BurstClock.ObservedBurstCount == 0
+        || (BurstClock.SinceLastBurstStartMs is <= 12_000
+            && (BurstClock.InActiveBurst || !Timeline.HasBurstWindows));
+    public bool InPotionBurstWindow =>
+        BurstClock.ObservedBurstCount == 0
+        || BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500);
     public bool DotBlacklisted => HasTarget && Timeline.IsDotBlacklisted(Target.DataId);
 
     public long TargetAliveMs
@@ -319,7 +357,9 @@ internal readonly ref struct BlackMageContext
     {
         get
         {
-            if (!HasTarget || InstantReady || !Gauge.InAstralFire || GcdDowntimeImminent || FightRemainingMs <= 2_600)
+            if (!HasTarget || InstantReady || !Gauge.InAstralFire
+                || GcdDowntimeImminent
+                || BlackMageMicroRollout.ShouldUseInstantFinisherForWindowEnd(MiniState))
                 return false;
 
             var mainFireSpell = AoeOrCleave
@@ -351,6 +391,7 @@ internal readonly ref struct BlackMageContext
 
             return (Level >= FlareStarLevel && Gauge.AstralSoulStacks >= AstralSoulCap)
                 || (AoeOrCleave && (Mp >= FlareMinMp || (Level < FlareLevel && Mp >= FireIIMpCost * 2)))
+                || (!AoeOrCleave && BlackMageMicroRollout.ShouldUseFlareToCompleteFlareStar(MiniState))
                 || (!AoeOrCleave && !inEndOfFireTail && (
                     (Level >= FireIVLevel && Mp >= NextFireIVCost)
                     || (Level < FireIVLevel && Mp >= FireMpCost * 2)));

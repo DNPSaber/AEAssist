@@ -24,6 +24,7 @@ internal static class Program
     private static readonly HashSet<string> DeployBooleanFlags = new(StringComparer.Ordinal) { "no-backup", "allow-baseline" };
     private static readonly HashSet<string> StudioBooleanFlags = new(StringComparer.Ordinal) { "no-open" };
     private static readonly HashSet<string> EvalBardBooleanFlags = new(StringComparer.Ordinal) { "fail-below-baseline" };
+    private static readonly HashSet<string> AuditAcrBooleanFlags = new(StringComparer.Ordinal) { "grid", "skip-oracle" };
     private static readonly HashSet<string> EncounterSampleBooleanFlags = new(StringComparer.Ordinal) { "resample" };
     private static readonly HashSet<string> SyncEncounterBooleanFlags = new(StringComparer.Ordinal) { "dry-run" };
 
@@ -37,7 +38,10 @@ internal static class Program
           AEAssist4.Timeline.Validator export-api [--acr-dir <dir>] [--acr <id|folder>] [--out-dir <dir>]
           AEAssist4.Timeline.Validator verify-acr --acr-dir <dir> [--acr <folder|id>] [--duration-sec <30>] [--export-capabilities <out-dir-or-file>] [--json <report.json>]
           AEAssist4.Timeline.Validator eval-bard [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--seeds 1,2,3,4,5] [--scenarios <csv>] [--tag <label>] [--json <out.json>] [--markdown <out.md>] [--compare <baseline.json>] [--fail-below-baseline]
-          AEAssist4.Timeline.Validator eval-acr --job <mch|pct|war|whm|bard> [--acr-dir <dir>] [--schedules-dir <dir>] [--seeds 1,2,3] [--scenarios <csv>] [--tag <label>] [--json <out.json>] [--markdown <out.md>] [--compare <baseline.json>] [--fail-below-baseline]
+          AEAssist4.Timeline.Validator eval-acr --job <mch|pct|war|whm|bard> [--acr-dir <dir>] [--schedules-dir <dir>] [--seeds 1,2,3] [--scenarios <csv>] [--tag <label>] [--setting <key>=<value>] [--workers <N>] [--json <out.json>] [--markdown <out.md>] [--compare <baseline.json>] [--fail-below-baseline]
+          AEAssist4.Timeline.Validator audit-acr --job <job> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--scenario free-390|m1s] [--horizon-sec 150] [--beam-width 96] [--potion true|false] [--grid] [--workers <N>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
+          AEAssist4.Timeline.Validator eval-worker --job <mnk|blm> --acr-dir <dir> --suite <fast|full|grid-full> [--schedules-dir <dir>] [--fflogs-dir <dir>] [--tuning-json <path>] [--residual-json <path>] [--setting <key>=<value>] [--out <path.json>]
+          AEAssist4.Timeline.Validator optimize-acr --job <mnk|blm> --mode <residual|param> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--workers <N>] [--rounds <N>] [--population <N>] [--seed <N>] [--candidates <path.json>] [--param-spec <path.json>] [--emit-cs <path>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
           AEAssist4.Timeline.Validator validate [--level=L1|L2|L3|L4|L5|all] [--encounter <path>] [--job <path>] [--file <path>] [--capabilities <path>] [--acr-dir <dir>] [--profile <name|path>] [--json <report.json>]
           AEAssist4.Timeline.Validator replay-encounter --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--json <report.json>] [--drop-first-cast <actionId>]
           AEAssist4.Timeline.Validator generate-encounter [--encounter <id>] [--reports <url|code:fight,...>] [--cache-dir <dir>] [--resample] --out <out.encounter.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
@@ -64,6 +68,9 @@ internal static class Program
                 "verify-acr" => RunVerifyAcr(args[1..]),
                 "eval-bard" => RunEvalBard(args[1..]),
                 "eval-acr" => RunEvalAcr(args[1..]),
+                "audit-acr" => RunAuditAcr(args[1..]),
+                "eval-worker" => RunEvalWorker(args[1..]),
+                "optimize-acr" => RunOptimizeAcr(args[1..]),
                 "validate" => RunValidateSubcommand(args[1..]),
                 "replay-encounter" => RunReplay(args[1..]),
                 "generate-encounter" => await RunGenerateEncounterAsync(args[1..]),
@@ -1160,9 +1167,16 @@ internal static class Program
 
     private static int RunEvalAcr(string[] args)
     {
-        if (!TryParseOptions(args, out var opts, out var err, EvalBardBooleanFlags))
+        var multiOptions = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (!TryParseOptions(args, out var opts, out var err, EvalBardBooleanFlags, multiOptions))
         {
             Console.Error.WriteLine(err);
+            return 2;
+        }
+
+        if (!TryParseSettingOverrides(multiOptions, out var settingOverrides, out var settingErr))
+        {
+            Console.Error.WriteLine(settingErr);
             return 2;
         }
 
@@ -1207,6 +1221,14 @@ internal static class Program
                 StringComparer.OrdinalIgnoreCase);
         }
 
+        var workers = 1;
+        if (opts.TryGetValue("workers", out var workersStr) && !string.IsNullOrWhiteSpace(workersStr)
+            && (!int.TryParse(workersStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out workers) || workers <= 0))
+        {
+            Console.Error.WriteLine($"error: invalid --workers '{workersStr}'; expected a positive integer.");
+            return 2;
+        }
+
         try
         {
             var (exitCode, _) = EvalAcrCommand.Run(
@@ -1219,8 +1241,268 @@ internal static class Program
                 jsonPath,
                 markdownPath,
                 comparePath,
-                failBelowBaseline);
+                failBelowBaseline,
+                settingOverrides,
+                workers);
             return exitCode;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int RunAuditAcr(string[] args)
+    {
+        var multiOptions = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (!TryParseOptions(args, out var opts, out var err, AuditAcrBooleanFlags, multiOptions))
+        {
+            Console.Error.WriteLine(err);
+            return 2;
+        }
+
+        if (!TryParseSettingOverrides(multiOptions, out var settingOverrides, out var settingErr))
+        {
+            Console.Error.WriteLine(settingErr);
+            return 2;
+        }
+
+        if (!opts.TryGetValue("job", out var jobKey) || string.IsNullOrWhiteSpace(jobKey))
+        {
+            Console.Error.WriteLine("error: missing required --job <job>.");
+            return 2;
+        }
+
+        opts.TryGetValue("acr-dir", out var explicitAcrDir);
+        opts.TryGetValue("schedules-dir", out var schedulesDir);
+        opts.TryGetValue("fflogs-dir", out var fflogsDir);
+        opts.TryGetValue("json", out var jsonPath);
+        opts.TryGetValue("markdown", out var markdownPath);
+
+        var scenario = opts.TryGetValue("scenario", out var sc) && !string.IsNullOrWhiteSpace(sc)
+            ? sc
+            : "free-390";
+
+        var horizonSec = 150;
+        if (opts.TryGetValue("horizon-sec", out var hStr) && !string.IsNullOrWhiteSpace(hStr)
+            && (!int.TryParse(hStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out horizonSec) || horizonSec <= 0))
+        {
+            Console.Error.WriteLine($"error: invalid --horizon-sec '{hStr}'; expected a positive integer.");
+            return 2;
+        }
+
+        var beamWidth = 96;
+        if (opts.TryGetValue("beam-width", out var bStr) && !string.IsNullOrWhiteSpace(bStr)
+            && (!int.TryParse(bStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out beamWidth) || beamWidth <= 0))
+        {
+            Console.Error.WriteLine($"error: invalid --beam-width '{bStr}'; expected a positive integer.");
+            return 2;
+        }
+
+        var potionEnabled = true;
+        if (opts.TryGetValue("potion", out var pStr) && !string.IsNullOrWhiteSpace(pStr)
+            && !bool.TryParse(pStr, out potionEnabled))
+        {
+            Console.Error.WriteLine($"error: invalid --potion '{pStr}'; expected true or false.");
+            return 2;
+        }
+
+        var runGrid = opts.ContainsKey("grid");
+        var skipOracle = opts.ContainsKey("skip-oracle");
+
+        var workers = 1;
+        if (opts.TryGetValue("workers", out var workersStr) && !string.IsNullOrWhiteSpace(workersStr)
+            && (!int.TryParse(workersStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out workers) || workers <= 0))
+        {
+            Console.Error.WriteLine($"error: invalid --workers '{workersStr}'; expected a positive integer.");
+            return 2;
+        }
+
+        HashSet<string>? gridCellFilter = null;
+        if (opts.TryGetValue("grid-cells", out var cellsStr) && !string.IsNullOrWhiteSpace(cellsStr))
+        {
+            gridCellFilter = new HashSet<string>(
+                cellsStr.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                StringComparer.OrdinalIgnoreCase);
+        }
+
+        try
+        {
+            var (exitCode, _) = AuditAcrCommand.Run(
+                jobKey,
+                explicitAcrDir,
+                schedulesDir,
+                fflogsDir,
+                scenario,
+                horizonSec,
+                beamWidth,
+                potionEnabled,
+                runGrid,
+                jsonPath,
+                markdownPath,
+                settingOverrides,
+                workers,
+                gridCellFilter,
+                skipOracle);
+            return exitCode;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int RunEvalWorker(string[] args)
+    {
+        var multiOptions = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (!TryParseOptions(args, out var opts, out var err, null, multiOptions))
+        {
+            Console.Error.WriteLine(err);
+            return 2;
+        }
+
+        if (!TryParseSettingOverrides(multiOptions, out var settingOverrides, out var settingErr))
+        {
+            Console.Error.WriteLine(settingErr);
+            return 2;
+        }
+
+        if (!opts.TryGetValue("job", out var jobKey) || string.IsNullOrWhiteSpace(jobKey))
+        {
+            Console.Error.WriteLine("error: eval-worker requires --job <mnk|blm>.");
+            return 2;
+        }
+
+        var suite = opts.TryGetValue("suite", out var suiteStr) && !string.IsNullOrWhiteSpace(suiteStr) ? suiteStr : "fast";
+        opts.TryGetValue("acr-dir", out var explicitAcrDir);
+        opts.TryGetValue("schedules-dir", out var schedulesDir);
+        opts.TryGetValue("fflogs-dir", out var fflogsDir);
+        opts.TryGetValue("tuning-json", out var tuningJsonPath);
+        opts.TryGetValue("residual-json", out var residualJsonPath);
+        opts.TryGetValue("out", out var outPath);
+        if (string.IsNullOrWhiteSpace(outPath))
+            opts.TryGetValue("json", out outPath);
+
+        try
+        {
+            var (exitCode, _) = EvalWorkerCommand.Run(
+                jobKey,
+                explicitAcrDir,
+                schedulesDir,
+                fflogsDir,
+                suite,
+                tuningJsonPath,
+                residualJsonPath,
+                outPath,
+                settingOverrides);
+            return exitCode;
+        }
+        catch (FileNotFoundException ex)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 2;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int RunOptimizeAcr(string[] args)
+    {
+        var multiOptions = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        if (!TryParseOptions(args, out var opts, out var err, null, multiOptions))
+        {
+            Console.Error.WriteLine(err);
+            return 2;
+        }
+
+        if (!TryParseSettingOverrides(multiOptions, out var settingOverrides, out var settingErr))
+        {
+            Console.Error.WriteLine(settingErr);
+            return 2;
+        }
+
+        if (!opts.TryGetValue("job", out var jobKey) || string.IsNullOrWhiteSpace(jobKey))
+        {
+            Console.Error.WriteLine("error: optimize-acr requires --job <mnk|blm>.");
+            return 2;
+        }
+
+        if (!opts.TryGetValue("mode", out var mode) || string.IsNullOrWhiteSpace(mode))
+        {
+            Console.Error.WriteLine("error: optimize-acr requires --mode <residual|param>.");
+            return 2;
+        }
+
+        opts.TryGetValue("acr-dir", out var explicitAcrDir);
+        opts.TryGetValue("schedules-dir", out var schedulesDir);
+        opts.TryGetValue("fflogs-dir", out var fflogsDir);
+        opts.TryGetValue("candidates", out var candidatesPath);
+        opts.TryGetValue("param-spec", out var paramSpecPath);
+        opts.TryGetValue("emit-cs", out var emitCsPath);
+        opts.TryGetValue("json", out var jsonPath);
+        opts.TryGetValue("markdown", out var markdownPath);
+
+        var workers = 4;
+        if (opts.TryGetValue("workers", out var wStr) && !string.IsNullOrWhiteSpace(wStr)
+            && (!int.TryParse(wStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out workers) || workers <= 0))
+        {
+            Console.Error.WriteLine($"error: invalid --workers '{wStr}'; expected a positive integer.");
+            return 2;
+        }
+
+        var rounds = 6;
+        if (opts.TryGetValue("rounds", out var rStr) && !string.IsNullOrWhiteSpace(rStr)
+            && (!int.TryParse(rStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out rounds) || rounds <= 0))
+        {
+            Console.Error.WriteLine($"error: invalid --rounds '{rStr}'; expected a positive integer.");
+            return 2;
+        }
+
+        var population = 8;
+        if (opts.TryGetValue("population", out var popStr) && !string.IsNullOrWhiteSpace(popStr)
+            && (!int.TryParse(popStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out population) || population <= 0))
+        {
+            Console.Error.WriteLine($"error: invalid --population '{popStr}'; expected a positive integer.");
+            return 2;
+        }
+
+        var seed = 42;
+        if (opts.TryGetValue("seed", out var seedStr) && !string.IsNullOrWhiteSpace(seedStr)
+            && (!int.TryParse(seedStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out seed)))
+        {
+            Console.Error.WriteLine($"error: invalid --seed '{seedStr}'; expected an integer.");
+            return 2;
+        }
+
+        try
+        {
+            var (exitCode, _) = OptimizeAcrCommand.Run(
+                jobKey,
+                mode,
+                explicitAcrDir,
+                schedulesDir,
+                fflogsDir,
+                workers,
+                rounds,
+                population,
+                seed,
+                candidatesPath,
+                paramSpecPath,
+                emitCsPath,
+                jsonPath,
+                markdownPath,
+                settingOverrides);
+            return exitCode;
+        }
+        catch (FileNotFoundException ex)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 2;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException)
         {
@@ -1611,7 +1893,8 @@ internal static class Program
         string[] args,
         out Dictionary<string, string> options,
         out string error,
-        IReadOnlySet<string>? booleanFlags = null)
+        IReadOnlySet<string>? booleanFlags = null,
+        Dictionary<string, List<string>>? multiOptions = null)
     {
         options = new Dictionary<string, string>(StringComparer.Ordinal);
         error = string.Empty;
@@ -1631,6 +1914,8 @@ internal static class Program
                 var key = arg[2..eq];
                 var val = arg[(eq + 1)..];
                 options[key] = val;
+                if (multiOptions is not null)
+                    AddMultiOption(multiOptions, key, val);
             }
             else
             {
@@ -1638,6 +1923,8 @@ internal static class Program
                 if (booleanFlags is not null && booleanFlags.Contains(key))
                 {
                     options[key] = "true";
+                    if (multiOptions is not null)
+                        AddMultiOption(multiOptions, key, "true");
                     continue;
                 }
 
@@ -1646,10 +1933,58 @@ internal static class Program
                     error = $"error: missing value for option '--{key}'.";
                     return false;
                 }
-                options[key] = args[++i];
+                var val = args[++i];
+                options[key] = val;
+                if (multiOptions is not null)
+                    AddMultiOption(multiOptions, key, val);
             }
         }
 
+        return true;
+    }
+
+    private static void AddMultiOption(Dictionary<string, List<string>> multiOptions, string key, string value)
+    {
+        if (!multiOptions.TryGetValue(key, out var list))
+        {
+            list = [];
+            multiOptions[key] = list;
+        }
+        list.Add(value);
+    }
+
+    private static bool TryParseSettingOverrides(
+        Dictionary<string, List<string>> multiOptions,
+        out IReadOnlyDictionary<string, string>? settingOverrides,
+        out string error)
+    {
+        settingOverrides = null;
+        error = string.Empty;
+        if (!multiOptions.TryGetValue("setting", out var entries) || entries.Count == 0)
+            return true;
+
+        var dict = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            var eq = entry.IndexOf('=');
+            if (eq <= 0)
+            {
+                error = $"error: invalid --setting '{entry}'; expected '<key>=<value>'.";
+                return false;
+            }
+
+            var key = entry[..eq].Trim();
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                error = $"error: empty key in --setting '{entry}'.";
+                return false;
+            }
+
+            var val = entry[(eq + 1)..];
+            dict[key] = val;
+        }
+
+        settingOverrides = dict;
         return true;
     }
 

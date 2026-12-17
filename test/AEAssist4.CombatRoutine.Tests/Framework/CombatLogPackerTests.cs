@@ -251,6 +251,10 @@ public sealed class CombatLogPackerTests
             "config.combat_log_open_dir",
             "config.combat_log_pack_recent",
             "config.combat_log_action_failed",
+            "command.ae_help",
+            "command.ae_usage",
+            "command.log_usage",
+            "command.log_pack_started",
         ];
 
         using var zhDoc = LoadEmbeddedLocJson("zh-cn.json");
@@ -266,6 +270,12 @@ public sealed class CombatLogPackerTests
 
         Assert.Contains("{0}", zhDoc.RootElement.GetProperty("config.combat_log_action_failed").GetString(), StringComparison.Ordinal);
         Assert.Contains("{0}", enDoc.RootElement.GetProperty("config.combat_log_action_failed").GetString(), StringComparison.Ordinal);
+        Assert.Contains("{0}", zhDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
+        Assert.Contains("{0}", enDoc.RootElement.GetProperty("command.log_pack_started").GetString(), StringComparison.Ordinal);
+        Assert.Contains("log", zhDoc.RootElement.GetProperty("command.ae_help").GetString(), StringComparison.Ordinal);
+        Assert.Contains("log", enDoc.RootElement.GetProperty("command.ae_help").GetString(), StringComparison.Ordinal);
+        Assert.Contains("log", zhDoc.RootElement.GetProperty("command.ae_usage").GetString(), StringComparison.Ordinal);
+        Assert.Contains("log", enDoc.RootElement.GetProperty("command.ae_usage").GetString(), StringComparison.Ordinal);
     }
 
     private static JsonDocument LoadEmbeddedLocJson(string fileName)

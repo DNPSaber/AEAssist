@@ -94,6 +94,20 @@ public sealed class AcrTimelineView
     private bool IsInside(long timelineNowMs, TimelineWindowFlags mask) =>
         _timeline.IsInside(timelineNowMs, mask, in _phaseState);
 
+    /// <summary>返回当前正在生效（已扣除禁止窗并合并相邻区间）的 <see cref="TimelineBurstMode.Allowed"/> 窗口起点；不在允许窗内时返回 null。</summary>
+    public long? CurrentAllowedBurstStartMs(long timelineNowMs)
+    {
+        var spans = _effectiveAllowedBursts;
+        for (var i = 0; i < spans.Length; i++)
+        {
+            var span = spans[i];
+            if (timelineNowMs >= span.StartMs && timelineNowMs < span.EndMs)
+                return span.StartMs;
+        }
+
+        return null;
+    }
+
     /// <summary>返回当前正在生效（已扣除禁止窗并合并相邻区间）的 <see cref="TimelineBurstMode.Allowed"/> 窗口结束时刻；不在允许窗内时返回 null。</summary>
     public long? CurrentAllowedBurstEndMs(long timelineNowMs)
     {
@@ -106,6 +120,32 @@ public sealed class AcrTimelineView
         }
 
         return null;
+    }
+
+    /// <summary>返回最近一次已开始（起点不晚于 <paramref name="timelineNowMs"/>）的 <see cref="TimelineBurstMode.Allowed"/> 窗口起点；无则返回 null。</summary>
+    public long? LastAllowedBurstStartMs(long timelineNowMs)
+    {
+        var spans = _effectiveAllowedBursts;
+        for (var i = spans.Length - 1; i >= 0; i--)
+        {
+            if (spans[i].StartMs <= timelineNowMs)
+                return spans[i].StartMs;
+        }
+
+        return null;
+    }
+
+    internal int CountAllowedBurstsStartedBy(long timelineNowMs)
+    {
+        var count = 0;
+        var spans = _effectiveAllowedBursts;
+        for (var i = 0; i < spans.Length; i++)
+        {
+            if (spans[i].StartMs <= timelineNowMs)
+                count++;
+        }
+
+        return count;
     }
 
     /// <summary>返回下一个尚未开始（含被禁止窗切分后的恢复段）的 <see cref="TimelineBurstMode.Allowed"/> 窗口起点；无则返回 null。</summary>

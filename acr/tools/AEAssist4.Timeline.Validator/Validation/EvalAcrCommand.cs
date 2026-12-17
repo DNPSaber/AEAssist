@@ -70,8 +70,18 @@ public static class EvalAcrCommand
         string? jsonPath,
         string? markdownPath,
         string? comparePath,
-        bool failBelowBaseline)
+        bool failBelowBaseline,
+        IReadOnlyDictionary<string, string>? settingOverrides = null,
+        int workers = 1,
+        Action<LoadedRotation>? preEnableHook = null,
+        bool quiet = false)
     {
+        if (workers <= 0)
+        {
+            Console.Error.WriteLine($"error: invalid --workers '{workers}'; expected a positive integer.");
+            return (2, null);
+        }
+
         var profile = ResolveProfile(jobKey);
         if (profile is null)
         {
@@ -129,15 +139,30 @@ public static class EvalAcrCommand
             baselineReport = JsonSerializer.Deserialize<AcrEvalReport>(File.ReadAllText(comparePath), JsonOptions);
         }
 
-        var scenarioMetrics = new List<AcrScenarioMetrics>(selectedScenarios.Length);
-
-        foreach (var scenario in selectedScenarios)
+        List<AcrScenarioMetrics> scenarioMetrics;
+        if (workers > 1 && selectedScenarios.Length > 1 && preEnableHook is null)
         {
-            var seedRuns = new List<SingleRunResult>(seeds.Count);
-            foreach (var seed in seeds)
-                seedRuns.Add(RunSingleScenario(profile, jobFolder, scenario, seed));
+            scenarioMetrics = RunScenariosWithWorkerProcesses(
+                profile,
+                resolvedAcrDir,
+                resolvedSchedulesDir,
+                seeds,
+                selectedScenarios,
+                tag,
+                settingOverrides,
+                workers);
+        }
+        else
+        {
+            scenarioMetrics = new List<AcrScenarioMetrics>(selectedScenarios.Length);
+            foreach (var scenario in selectedScenarios)
+            {
+                var seedRuns = new List<SingleRunResult>(seeds.Count);
+                foreach (var seed in seeds)
+                    seedRuns.Add(RunSingleScenario(profile, jobFolder, scenario, seed, settingOverrides, preEnableHook));
 
-            scenarioMetrics.Add(AggregateSeeds(profile, scenario, seeds, seedRuns));
+                scenarioMetrics.Add(AggregateSeeds(profile, scenario, seeds, seedRuns));
+            }
         }
 
         var aggregate = ComputeAggregate(scenarioMetrics);
@@ -171,7 +196,8 @@ public static class EvalAcrCommand
             File.WriteAllText(markdownPath, markdown);
         }
 
-        PrintConsoleSummary(report);
+        if (!quiet)
+            PrintConsoleSummary(report);
 
         if (failBelowBaseline && baselineReport is not null)
         {
@@ -194,6 +220,136 @@ public static class EvalAcrCommand
         return (aggregate.TotalFailedActions == 0 ? 0 : 1, report);
     }
 
+    internal static AcrEvalReport RunCustomScenarios(
+        string jobKey,
+        string? explicitAcrDir,
+        string? schedulesDir,
+        IReadOnlyList<ulong> seeds,
+        IReadOnlyList<(string Id, string Mode, string ScheduleName, long DurationMs, int TargetCount)> customScenarios,
+        IReadOnlyDictionary<string, string>? settingOverrides = null,
+        Action<LoadedRotation>? preEnableHook = null)
+    {
+        var profile = ResolveProfile(jobKey)
+            ?? throw new ArgumentException($"Unsupported job '{jobKey}'.", nameof(jobKey));
+        var resolvedAcrDir = CapabilitiesCommand.TryResolveAcrDirectory(explicitAcrDir)
+            ?? throw new DirectoryNotFoundException($"ACR directory not found ({explicitAcrDir ?? "Output/Release/ACR or Output/Debug/ACR"}).");
+        var jobFolder = ResolveJobFolder(resolvedAcrDir, profile.FolderName)
+            ?? throw new DirectoryNotFoundException($"{profile.FolderName} folder not found under '{resolvedAcrDir}'.");
+        var resolvedSchedulesDir = ResolveSchedulesDir(schedulesDir)
+            ?? throw new DirectoryNotFoundException($"Schedules directory not found ({schedulesDir ?? "test/AEAssist4.Simulation/Schedules"}).");
+        FightSchedules.LoadDirectory(resolvedSchedulesDir);
+
+        var scenarioMetrics = new List<AcrScenarioMetrics>(customScenarios.Count);
+        foreach (var item in customScenarios)
+        {
+            var scenario = new ScenarioSpec(item.Id, item.Mode, item.ScheduleName, item.DurationMs, item.TargetCount);
+            var seedRuns = new List<SingleRunResult>(seeds.Count);
+            foreach (var seed in seeds)
+                seedRuns.Add(RunSingleScenario(profile, jobFolder, scenario, seed, settingOverrides, preEnableHook));
+            scenarioMetrics.Add(AggregateSeeds(profile, scenario, seeds, seedRuns));
+        }
+
+        var aggregate = ComputeAggregate(scenarioMetrics);
+        return new AcrEvalReport(
+            Job: profile.Key,
+            Tag: "worker-custom",
+            AcrDirectory: resolvedAcrDir,
+            Seeds: seeds,
+            Aggregate: aggregate,
+            Scenarios: scenarioMetrics,
+            BaselineDiff: null);
+    }
+
+    private static List<AcrScenarioMetrics> RunScenariosWithWorkerProcesses(
+        JobProfile profile,
+        string resolvedAcrDir,
+        string resolvedSchedulesDir,
+        IReadOnlyList<ulong> seeds,
+        ScenarioSpec[] selectedScenarios,
+        string tag,
+        IReadOnlyDictionary<string, string>? settingOverrides,
+        int workers)
+    {
+        var effectiveWorkers = Math.Min(workers, selectedScenarios.Length);
+        var chunks = Enumerable.Range(0, effectiveWorkers)
+            .Select(_ => new List<ScenarioSpec>())
+            .ToArray();
+        for (var i = 0; i < selectedScenarios.Length; i++)
+            chunks[i % effectiveWorkers].Add(selectedScenarios[i]);
+
+        var seedsCsv = string.Join(',', seeds);
+        var tempDir = Path.Combine(Path.GetTempPath(), $"ae-eval-workers-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            var tasks = new Task<AcrEvalReport>[effectiveWorkers];
+            for (var w = 0; w < effectiveWorkers; w++)
+            {
+                var workerIndex = w;
+                var chunk = chunks[w];
+                var chunkJson = Path.Combine(tempDir, $"worker-{workerIndex}.json");
+                var scenariosCsv = string.Join(',', chunk.Select(static s => $"{s.Id}:{s.Mode}"));
+
+                var childArgs = new List<string>
+                {
+                    "eval-acr",
+                    "--job", profile.Key,
+                    "--acr-dir", resolvedAcrDir,
+                    "--schedules-dir", resolvedSchedulesDir,
+                    "--seeds", seedsCsv,
+                    "--scenarios", scenariosCsv,
+                    "--tag", tag,
+                    "--workers", "1",
+                    "--json", chunkJson,
+                };
+                if (settingOverrides is not null)
+                {
+                    foreach (var kv in settingOverrides)
+                    {
+                        childArgs.Add("--setting");
+                        childArgs.Add($"{kv.Key}={kv.Value}");
+                    }
+                }
+
+                tasks[w] = Task.Run(async () =>
+                {
+                    var (exitCode, _, stderr) = await EvalWorkerCommand.RunChildValidatorAsync(childArgs).ConfigureAwait(false);
+                    if ((exitCode != 0 && exitCode != 1) || !File.Exists(chunkJson))
+                        throw new InvalidOperationException($"eval-acr child worker {workerIndex} failed (exit={exitCode}): {stderr}");
+
+                    var childReport = JsonSerializer.Deserialize<AcrEvalReport>(await File.ReadAllTextAsync(chunkJson).ConfigureAwait(false), JsonOptions)
+                        ?? throw new InvalidOperationException($"Failed to deserialize eval-acr child report '{chunkJson}'.");
+                    return childReport;
+                });
+            }
+
+            Task.WaitAll(tasks);
+
+            var byKey = new Dictionary<string, AcrScenarioMetrics>(StringComparer.OrdinalIgnoreCase);
+            foreach (var t in tasks)
+            {
+                foreach (var sm in t.Result.Scenarios)
+                    byKey[$"{sm.ScenarioId}:{sm.Mode}"] = sm;
+            }
+
+            var merged = new List<AcrScenarioMetrics>(selectedScenarios.Length);
+            foreach (var scen in selectedScenarios)
+            {
+                var key = $"{scen.Id}:{scen.Mode}";
+                if (!byKey.TryGetValue(key, out var item))
+                    throw new InvalidOperationException($"Missing scenario '{key}' from eval-acr worker output.");
+                merged.Add(item);
+            }
+
+            return merged;
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
     private sealed record SingleRunResult(
         long DurationMs,
         long ActiveMs,
@@ -212,7 +368,9 @@ public static class EvalAcrCommand
         JobProfile profile,
         string jobFolder,
         ScenarioSpec scenario,
-        ulong seed)
+        ulong seed,
+        IReadOnlyDictionary<string, string>? settingOverrides,
+        Action<LoadedRotation>? preEnableHook = null)
     {
         var schedule = FightSchedules.Resolve(scenario.ScheduleName);
         var durationMs = scenario.DurationMs;
@@ -326,6 +484,10 @@ public static class EvalAcrCommand
             combat.IsBurstEnabled = true;
             combat.IsAoeEnabled = true;
             host.MockFramework.TriggerFrame();
+            ApplySettingOverrides(manager.Snapshot.CurrentRotation?.Ui, settingOverrides, profile.RotationKey);
+            host.MockFramework.TriggerFrame();
+            if (manager.Snapshot.CurrentRotation is { } loadedRotation)
+                preEnableHook?.Invoke(loadedRotation);
             combat.IsEnabled = true;
 
             var actionNames = new Dictionary<uint, string>();
@@ -1068,6 +1230,69 @@ public static class EvalAcrCommand
         }
 
         return list;
+    }
+
+    internal static void ApplySettingOverrides(
+        IRotationUiSession? ui,
+        IReadOnlyDictionary<string, string>? settingOverrides,
+        string rotationKey)
+    {
+        if (settingOverrides is not { Count: > 0 })
+            return;
+
+        if (ui is null)
+            throw new InvalidOperationException($"Rotation '{rotationKey}' has no active UI session to apply --setting overrides.");
+
+        foreach (var (key, rawValue) in settingOverrides)
+        {
+            var value = ParseSettingValue(ui, key, rawValue);
+            if (!ui.SetSetting(key, value) && !ui.SetControl(key, value))
+                throw new InvalidOperationException($"Failed to apply --setting '{key}={rawValue}' to rotation '{rotationKey}'.");
+        }
+
+        ui.PublishFrame();
+    }
+
+    private static SettingValue ParseSettingValue(IRotationUiSession ui, string key, string rawValue)
+    {
+        UiControl? matchedControl = null;
+        foreach (var c in ui.Definition.Settings)
+        {
+            if (string.Equals(c.Key, key, StringComparison.Ordinal))
+            {
+                matchedControl = c;
+                break;
+            }
+        }
+        if (matchedControl is null)
+        {
+            foreach (var c in ui.Definition.Controls)
+            {
+                if (string.Equals(c.Key, key, StringComparison.Ordinal))
+                {
+                    matchedControl = c;
+                    break;
+                }
+            }
+        }
+
+        if (matchedControl is { Kind: UiControlKind.Select })
+            return SettingValue.FromOptionKey(rawValue);
+
+        if (matchedControl is { Kind: UiControlKind.Integer }
+            && long.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var intValue))
+            return SettingValue.FromInt64(intValue);
+
+        if (string.Equals(rawValue, "true", StringComparison.OrdinalIgnoreCase))
+            return SettingValue.FromBool(true);
+        if (string.Equals(rawValue, "false", StringComparison.OrdinalIgnoreCase))
+            return SettingValue.FromBool(false);
+
+        if (double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var numericValue)
+            && double.IsFinite(numericValue))
+            return SettingValue.FromFiniteDouble(numericValue);
+
+        return SettingValue.FromText(rawValue);
     }
 
     private static void RemoveService(IServiceCollection services, Type serviceType)

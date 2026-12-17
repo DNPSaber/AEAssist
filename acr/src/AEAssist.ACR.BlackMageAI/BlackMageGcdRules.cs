@@ -8,9 +8,6 @@ namespace AEAssist.ACR.BlackMageAI;
 /// <summary>黑魔法师 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class BlackMageGcdRules
 {
-    private const long ThunderRefreshMs = 2_800;
-    private const long PolyglotOvercapWindowMs = 6_000;
-    private const long MoveThunderMaxRemainingMs = 12_000;
     private const uint UnattributedFireIIISafeMp = 4_000;
 
     private static readonly PriorityRule<BlackMageContext>[] UrgentPolyglotAndThunderRules =
@@ -117,39 +114,74 @@ internal static class BlackMageGcdRules
         if (ctx.PrecombatEngaging || ctx.Gauge.PolyglotStacks <= 0 || ctx.PolyglotAction is not { } spendPoly)
             return ResolverResult.NoDecision;
 
+        ref readonly var tune = ref BlackMageTuning.Active;
         var gauge = ctx.Gauge;
         var maxPoly = ctx.MaxPolyglot;
+        var overcapWindowMs = Math.Max(5_000L, (long)(ctx.GcdMs * tune.PolyOvercapWindowGcds));
+        var ampSoonWindowMs = Math.Max(4_500L, (long)(ctx.GcdMs * tune.AmpSoonWindowGcds));
         var polyOvercapping = maxPoly > 0 && gauge.PolyglotStacks >= maxPoly
-            && gauge.EnochianRemainingMs is > 0 and <= PolyglotOvercapWindowMs;
+            && gauge.EnochianRemainingMs > 0 && gauge.EnochianRemainingMs <= overcapWindowMs;
         var ampSoon = ctx.Level >= AmplifierLevel
-            && (FrameQuery.Action(ctx.Frame, Amplifier.Key)?.CooldownRemainingMs ?? long.MaxValue) <= 5_000;
+            && (FrameQuery.Action(ctx.Frame, Amplifier.Key)?.CooldownRemainingMs ?? long.MaxValue) <= ampSoonWindowMs;
         var ampOvercap = maxPoly > 0 && ampSoon
             && (gauge.PolyglotStacks >= maxPoly
-                || (gauge.PolyglotStacks >= maxPoly - 1 && gauge.EnochianRemainingMs is > 0 and <= PolyglotOvercapWindowMs))
+                || (gauge.PolyglotStacks >= maxPoly - 1 && gauge.EnochianRemainingMs > 0 && gauge.EnochianRemainingMs <= overcapWindowMs))
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
+        var effectiveRaid = BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx);
+        var inHighBuff = effectiveRaid.RemainingMs > 0;
         var soloCasualBurst = !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
             && ctx.Frame.Encounter.IsHighEndDuty != true
-            && (ctx.IsOpening || ctx.LeyLinesActive || ctx.HasMedicated);
-        var dumpForBuff = (ctx.InHighBuff || soloCasualBurst)
-            && !(ctx.Level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap && ctx.FightRemainingMs <= 4_500)
+            && (ctx.InBurstOpenPhase || ctx.LeyLinesActive || ctx.HasMedicated);
+        var potionReadyForNextWeave = !ctx.Frame.BurstDisabled
+            && BlackMageMicroRollout.IsBossOrHighEndTarget(in ctx)
+            && ctx.FightRemainingMs > BurstPotionGuard.DefaultMinRemainingMs
+            && ctx.NextDowntimeInMs > BurstPotionGuard.DefaultMinRemainingMs
+            && !FrameQuery.RecentlyUsedAction(ctx.Frame, Potion.Key, BurstPotionGuard.HoldMs)
+            && FrameQuery.ActionReady(ctx.Frame, Potion.Key);
+        var potionImminent = SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BlackMageSettings.Potion, false)
+            && !ctx.HasMedicated
+            && !ctx.TimelineBurstHold
+            && ctx.InPotionBurstWindow
+            && (inHighBuff || effectiveRaid.ExpectedInMs is <= 0 || (effectiveRaid.ExpectedInMs is { } expMs && expMs <= (long)Math.Round(tune.PotionExpectedInMaxMs)) || ctx.LeyLinesActive || ctx.InBurstOpenPhase)
+            && potionReadyForNextWeave
+            && (effectiveRaid.RemainingMs > ctx.GcdMs * 2L || effectiveRaid.ExpectedInMs is > 0)
+            && ctx.Gauge.InAstralFire
+            && (ctx.InstantReady || !ctx.CannotHardcast)
+            && ctx.Mp >= ctx.NextFireIVCost;
+        var dumpForBuff = (inHighBuff || soloCasualBurst)
+            && !potionImminent
+            && !(ctx.Level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap && ctx.FightRemainingMs <= ctx.GcdMs * 2L)
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
-        var dumpForEnd = ctx.FightRemainingMs <= 6_000
-            || (ctx.FightEnding && gauge.PolyglotStacks > 0 && (!gauge.InAstralFire || ctx.Mp < FireIVMpCost));
+        var endDumpWindowMs = Math.Max(overcapWindowMs, (long)gauge.PolyglotStacks * ctx.GcdMs + ctx.GcdMs);
         var holdPolyForImminentFlareStar = ctx.Level >= FlareStarLevel
             && gauge.AstralSoulStacks >= AstralSoulCap
             && gauge.InAstralFire
             && ctx.CanCast(FlareStar);
+        var dumpForEnd = (ctx.FightRemainingMs <= endDumpWindowMs && !holdPolyForImminentFlareStar)
+            || (ctx.FightEnding && gauge.PolyglotStacks > 0 && (!gauge.InAstralFire || ctx.Mp < FireIVMpCost));
+        var polyDowntimeMaxMs = (long)Math.Round(tune.PolyDowntimeDumpMaxMs);
         var dumpForDowntime = (ctx.GcdDowntimeImminent
                 && ((maxPoly > 0 && gauge.PolyglotStacks >= maxPoly)
                     || (ctx.UsingWorldDowntime && gauge.PolyglotStacks > 0 && !holdPolyForImminentFlareStar)))
             || (maxPoly > 0
                 && gauge.PolyglotStacks >= maxPoly
-                && ctx.NextDowntimeInMs is > 0 and <= 15_000
+                && ctx.NextDowntimeInMs is > 0
+                && ctx.NextDowntimeInMs <= polyDowntimeMaxMs
                 && gauge.EnochianRemainingMs > 0
                 && gauge.EnochianRemainingMs <= ctx.NextDowntimeInMs + 5_000);
         var dumpForAoeTrash = ctx.IsDungeonTrash && ctx.Aoe && ctx.HasHealthyPack && gauge.PolyglotStacks >= 2;
+        var holdForImminentBurst = tune.HoldPolyForImminentBurstGcds > 0.0
+            && !polyOvercapping
+            && !ampOvercap
+            && !dumpForEnd
+            && !dumpForDowntime
+            && !inHighBuff
+            && !soloCasualBurst
+            && ctx.BurstClock.UntilNextBurstStartMs > 0
+            && ctx.BurstClock.UntilNextBurstStartMs <= (long)(tune.HoldPolyForImminentBurstGcds * ctx.GcdMs);
 
-        return (polyOvercapping || ampOvercap || dumpForBuff || dumpForEnd || dumpForDowntime || dumpForAoeTrash)
+        return !holdForImminentBurst
+            && (polyOvercapping || ampOvercap || dumpForBuff || dumpForEnd || dumpForDowntime || dumpForAoeTrash)
             && ctx.CanCast(spendPoly)
             ? Hit(spendPoly)
             : ResolverResult.NoDecision;
@@ -174,8 +206,20 @@ internal static class BlackMageGcdRules
                 : ResolverResult.NoDecision;
         }
 
-        var minSurviveMs = ctx.CircleHits >= 2 && ctx.Level >= ThunderIVLevel ? 11_000L : 9_000L;
-        return ctx.DotRemainingMs <= ThunderRefreshMs && ctx.TargetAliveMs >= minSurviveMs
+        ref readonly var tune = ref BlackMageTuning.Active;
+        var minSurviveMs = ctx.CircleHits >= 2 && ctx.Level >= ThunderIVLevel
+            ? 14_000L
+            : (ctx.Level >= HighThunderLevel ? (long)Math.Round(tune.ThunderMinSurviveSingleMs) : 9_000L);
+        var thunderRefreshMs = Math.Max(2_500L, (long)(ctx.GcdMs * tune.ThunderRefreshGcdMult));
+        var raidBuffLeftMs = BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs;
+        var deferForBuffFlareStar = ctx.DotRemainingMs > 0
+            && ctx.Gauge.InAstralFire
+            && ctx.Level >= FlareStarLevel
+            && ctx.Gauge.AstralSoulStacks >= AstralSoulCap
+            && raidBuffLeftMs is > 0
+            && raidBuffLeftMs <= (long)(ctx.GcdMs * tune.DeferThunderForFlareStarGcds)
+            && ctx.CanCast(FlareStar);
+        return !deferForBuffFlareStar && ctx.DotRemainingMs <= thunderRefreshMs && ctx.TargetAliveMs >= minSurviveMs
             ? Hit(thunderAction)
             : ResolverResult.NoDecision;
     }
@@ -243,18 +287,29 @@ internal static class BlackMageGcdRules
 
         if (level >= FireIVLevel)
         {
+            var mini = ctx.MiniState;
             if (!ctx.PrecombatEngaging
-                && (ctx.FightRemainingMs <= 2_600 || (ctx.UsingWorldDowntime && ctx.NextDowntimeInMs <= 2_600))
+                && BlackMageMicroRollout.ShouldUseInstantFinisherForWindowEnd(in mini)
                 && level >= DespairLevel && level >= FlareStarLevel && mp >= DespairMinMp
                 && ctx.CanCast(Despair))
                 return Hit(Despair);
 
             if (!ctx.PrecombatEngaging
                 && !(ctx.Cleave2 && !ctx.Aoe && level >= FlareStarLevel)
+                && BlackMageMicroRollout.ShouldUseFlareToCompleteFlareStar(in mini)
+                && ctx.CanCast(Flare))
+                return Hit(Flare);
+
+            if (!ctx.PrecombatEngaging
+                && !(ctx.Cleave2 && !ctx.Aoe && level >= FlareStarLevel)
                 && level >= ParadoxLevel && gauge.IsParadoxActive && mp >= ParadoxAfMpCost
                 && (level < FlareStarLevel
                     || (gauge.AstralSoulStacks == 0 && gauge.UmbralHearts == 0 && mp <= 3_200)
-                    || mp < ctx.NextFireIVCost)
+                    || mp < ctx.NextFireIVCost
+                    || BlackMageMicroRollout.ShouldPreferParadoxForBuffExpiry(
+                        in mini,
+                        BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs,
+                        ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0))
                 && ctx.CanUse(Paradox))
                 return Hit(Paradox);
 
@@ -481,7 +536,7 @@ internal static class BlackMageGcdRules
         && ctx.Thunderhead
         && !ctx.DotBlacklisted
         && !ctx.SkipDotForDyingTrash
-        && ctx.DotRemainingMs <= MoveThunderMaxRemainingMs
+        && ctx.DotRemainingMs <= (long)Math.Round(BlackMageTuning.Active.MoveThunderMaxRemainingMs)
         && ctx.ThunderAction is { } afMoveThunder
         && ctx.CanUse(afMoveThunder)
             ? Hit(afMoveThunder)
@@ -502,7 +557,7 @@ internal static class BlackMageGcdRules
         && ctx.Thunderhead
         && !ctx.DotBlacklisted
         && !ctx.SkipDotForDyingTrash
-        && ctx.DotRemainingMs <= MoveThunderMaxRemainingMs
+        && ctx.DotRemainingMs <= (long)Math.Round(BlackMageTuning.Active.MoveThunderMaxRemainingMs)
         && ctx.ThunderAction is { } moveThunder
         && ctx.CanUse(moveThunder)
             ? Hit(moveThunder)

@@ -124,7 +124,13 @@ public sealed partial class CombatRoutineService
                 CountdownRemainingMs: frame.Encounter.CountdownRemainingMs,
                 FrameSeq: frameSeq,
                 PhaseId: phaseState.PhaseId,
-                PhaseElapsedMs: phaseState.PhaseElapsedMs);
+                PhaseElapsedMs: phaseState.PhaseElapsedMs,
+                AoeEnabled: IsAoeEnabled,
+                BurstEnabled: IsBurstEnabled,
+                AutoMitigationEnabled: IsAutoMitigationEnabled,
+                AutoInterruptEnabled: IsAutoInterruptEnabled,
+                ProactiveAttackEnabled: IsProactiveAttackEnabled,
+                DutyMode: DutyMode.ToString());
             session.BeginFight(in startInfo);
             return;
         }
@@ -565,6 +571,10 @@ public sealed partial class CombatRoutineService
                 CombatLog.Field("enabled", IsEnabled),
                 CombatLog.Field("paused", IsPaused),
                 CombatLog.Field("stopped", IsStopped),
+                CombatLog.Field("aoeEnabled", IsAoeEnabled),
+                CombatLog.Field("burstEnabled", IsBurstEnabled),
+                CombatLog.Field("autoMitigation", IsAutoMitigationEnabled),
+                CombatLog.Field("dutyMode", DutyMode.ToString()),
                 CombatLog.Field("suppressed", _execution.LastHostState.ActionsSuppressed),
                 CombatLog.Field("inCombat", _auras.IsInCombat()),
                 CombatLog.Field("rotation", _rotation?.Key),
@@ -613,7 +623,7 @@ public sealed partial class CombatRoutineService
 
         CoreLogger.Info(
             $"ACR heartbeat: frames=+{published}pub/+{skipped}skip attempts=+{attemptDelta}{drift} skipReason={skipReason} "
-            + $"enabled={IsEnabled} paused={IsPaused} stopped={IsStopped} suppressed={_execution.LastHostState.ActionsSuppressed} dead={_client.IsDead} betweenAreas={_auras.IsBetweenAreas()} inCombat={_auras.IsInCombat()} "
+            + $"enabled={IsEnabled} paused={IsPaused} stopped={IsStopped} aoe={IsAoeEnabled} burst={IsBurstEnabled} autoMit={IsAutoMitigationEnabled} dutyMode={DutyMode} suppressed={_execution.LastHostState.ActionsSuppressed} dead={_client.IsDead} betweenAreas={_auras.IsBetweenAreas()} inCombat={_auras.IsInCombat()} "
             + $"rotation={_rotation?.Key ?? "<none>"} epoch={_execution.Epoch} "
             + $"plan={plan?.State.ToString() ?? "Idle"}/{plan?.PlanKey ?? "-"} step={plan?.StepKey ?? "-"}#{plan?.StepIndex ?? -1} abort={plan?.AbortReason.ToString() ?? "-"} "
             + $"window[{windowText}] last={lastText} lastError={_execution.LastResult.ErrorCode} "

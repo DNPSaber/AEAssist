@@ -1,8 +1,10 @@
+using System.Globalization;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Localization;
+using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Windows;
 using Dalamud.Game.Command;
 using Dalamud.Plugin;
@@ -11,12 +13,15 @@ using Dalamud.Plugin.Services;
 namespace AEAssist4.Framework.Services;
 
 /// <summary>
-/// 宿主斜杠命令服务：注册 <c>/ae</c> 并按子命令分发（主窗体 / ACR 总览 / 暂停 / 停止 / 设置 / 目标选择器）。
+/// 宿主斜杠命令服务：注册 <c>/ae</c> 并按子命令分发（主窗体 / ACR 总览 / 启动 / 暂停 / 停止 / 设置 / 目标选择器 / 战斗日志打包）。
 /// </summary>
 [Service]
 internal sealed class HostCommandService : IDisposable
 {
     public const string MainCommand = "/ae";
+    internal const int MinPackLogCount = 3;
+    internal const int DefaultPackLogCount = 10;
+    internal const int MaxPackLogCount = 100;
     private static readonly TargetSelectorPriority[] Priorities = Enum.GetValues<TargetSelectorPriority>();
 
     private readonly ICommandManager _commandManager;
@@ -27,6 +32,8 @@ internal sealed class HostCommandService : IDisposable
     private readonly IRotationUiService _rotationUiService;
     private readonly Configuration _configuration;
     private readonly IDalamudPluginInterface _pluginInterface;
+    private readonly CombatLogToolsLauncher _logTools;
+    private readonly RuntimePathLayout? _pathLayout;
     private bool _registered;
     private bool _disposed;
 
@@ -38,7 +45,9 @@ internal sealed class HostCommandService : IDisposable
         ICombatRoutineService combatRoutine,
         IRotationUiService rotationUiService,
         Configuration configuration,
-        IDalamudPluginInterface pluginInterface)
+        IDalamudPluginInterface pluginInterface,
+        CombatLogToolsLauncher logTools,
+        RuntimePathLayout? pathLayout = null)
     {
         _commandManager = commandManager;
         _chatGui = chatGui;
@@ -48,6 +57,8 @@ internal sealed class HostCommandService : IDisposable
         _rotationUiService = rotationUiService;
         _configuration = configuration;
         _pluginInterface = pluginInterface;
+        _logTools = logTools;
+        _pathLayout = pathLayout;
     }
 
     /// <summary>向 Dalamud 命令管理器注册宿主命令。</summary>
@@ -91,6 +102,16 @@ internal sealed class HostCommandService : IDisposable
             return;
         }
 
+        if (string.Equals(subcommand, "start", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subcommand, "run", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subcommand, "resume", StringComparison.OrdinalIgnoreCase))
+        {
+            _combatRoutine.IsStopped = false;
+            _combatRoutine.IsPaused = false;
+            _combatRoutine.IsEnabled = true;
+            return;
+        }
+
         if (string.Equals(subcommand, "pause", StringComparison.OrdinalIgnoreCase))
         {
             if (_combatRoutine.IsPaused)
@@ -128,8 +149,75 @@ internal sealed class HostCommandService : IDisposable
             return;
         }
 
+        if (string.Equals(subcommand, "log", StringComparison.OrdinalIgnoreCase))
+        {
+            HandleLogCommand(tokens.AsSpan(1));
+            return;
+        }
+
         HostChatFormatter.Print(_chatGui, _localization.Translate("command.ae_usage")); // 命令行用法提示
     }
+
+    private void HandleLogCommand(ReadOnlySpan<string> args)
+    {
+        int count;
+        if (args.Length == 0)
+        {
+            count = DefaultPackLogCount;
+        }
+        else if (args.Length == 1
+            && int.TryParse(args[0], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            && parsed >= MinPackLogCount
+            && parsed <= MaxPackLogCount)
+        {
+            count = parsed;
+        }
+        else
+        {
+            PrintLogUsage();
+            return;
+        }
+
+        var result = _logTools.LaunchPackRecentLogs(
+            ResolveLogDirectory(),
+            ResolveRuntimeRoot(),
+            ResolveCoreDirectory(),
+            count);
+        if (result.Ok)
+        {
+            HostChatFormatter.Print(
+                _chatGui,
+                _localization.Translate("command.log_pack_started", count)); // 已开始打包战斗日志提示
+        }
+        else
+        {
+            HostChatFormatter.PrintError(
+                _chatGui,
+                _localization.Translate("config.combat_log_action_failed", result.Error ?? string.Empty)); // 日志操作失败：{0}
+        }
+    }
+
+    private void PrintLogUsage() =>
+        HostChatFormatter.Print(_chatGui, _localization.Translate("command.log_usage")); // 战斗日志打包命令用法提示
+
+    private string ResolveLogDirectory()
+        => !string.IsNullOrWhiteSpace(_pathLayout?.LogDirectory)
+            ? _pathLayout.LogDirectory
+            : App.LogDirectory;
+
+    private string? ResolveRuntimeRoot()
+        => !string.IsNullOrWhiteSpace(_pathLayout?.RuntimeRoot)
+            ? _pathLayout.RuntimeRoot
+            : string.IsNullOrWhiteSpace(App.BaseDirectory)
+                ? null
+                : App.BaseDirectory;
+
+    private string? ResolveCoreDirectory()
+        => !string.IsNullOrWhiteSpace(_pathLayout?.CoreDirectory)
+            ? _pathLayout.CoreDirectory
+            : string.IsNullOrWhiteSpace(App.CoreDirectory)
+                ? null
+                : App.CoreDirectory;
 
     private void HandleTargetCommand(ReadOnlySpan<string> args)
     {

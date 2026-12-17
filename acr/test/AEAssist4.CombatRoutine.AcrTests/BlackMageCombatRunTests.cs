@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.Loader;
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Jobs;
@@ -986,15 +988,19 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal("fire-iv", frozen.ResolverHandlers["Gcd:blackmage-gcd"](highEndOutBurst, resolverCtx).Intent.ActionKey.Value);
 
         // 2. 日常单人木桩：无团辅队友且非高难时，开场与黑魔纹内倾泻通晓，窗外保留。
-        var casualOpening = highEndInBurst with
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var casualOpening = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 8_000, inCombat: true,
+            nowMs: 5_000, combatElapsedMs: 5_000, entities: dummy) with
         {
-            Encounter = highEndInBurst.Encounter with { IsHighEndDuty = false, CombatElapsedMs = 5_000 }
+            Encounter = highEndBase.Encounter with { IsHighEndDuty = false, DutyMode = CombatDutyMode.Auto, CombatElapsedMs = 5_000 },
+            Party = soloParty
         };
         frozen.Update?.Invoke(casualOpening, lifecycleCtx);
         Assert.Equal("xenoglossy", frozen.ResolverHandlers["Gcd:blackmage-gcd"](casualOpening, resolverCtx).Intent.ActionKey.Value);
 
         var casualLeyLines = casualOpening with
         {
+            Header = casualOpening.Header with { SampledAtMs = 45_000 },
             Encounter = casualOpening.Encounter with { CombatElapsedMs = 45_000 },
             Statuses = new StatusSnapshot[] { new(1, 737, 1, 20_000, 1) }
         };
@@ -1003,7 +1009,9 @@ public sealed class BlackMageCombatRunTests
 
         var casualOutsideBurst = casualOpening with
         {
-            Encounter = casualOpening.Encounter with { CombatElapsedMs = 60_000 }
+            Header = casualOpening.Header with { SampledAtMs = 70_000 },
+            Encounter = casualOpening.Encounter with { CombatElapsedMs = 70_000 },
+            ActionStates = highEndBase.ActionStates
         };
         frozen.Update?.Invoke(casualOutsideBurst, lifecycleCtx);
         Assert.Equal("fire-iv", frozen.ResolverHandlers["Gcd:blackmage-gcd"](casualOutsideBurst, resolverCtx).Intent.ActionKey.Value);
@@ -1688,7 +1696,14 @@ public sealed class BlackMageCombatRunTests
                 ? state with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = nextChargeMs }
                 : state;
 
-        // 1. Fresh AF3 (10,000 MP / 3 UH) at 45s with next charge finishing at 115s (< 129s burst): spends spare charge.
+        // 先观测起手 5s 团辅以建立相对爆发时钟锚点，再验证 45s 富裕黑魔纹充能决策。
+        var openerAnchorFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 3, 3, 0, 15_000, false, false, true, true),
+            mp: 10_000, inCombat: true, nowMs: 5_000, combatElapsedMs: 5_000,
+            statuses: [new(1, 141, 1004, 18_000, 1)]) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(openerAnchorFrame, lifecycleCtx);
+
+        // 1. Fresh AF3 (10,000 MP / 3 UH) at 45s with next charge finishing at 115s (< 125s burst): spends spare charge.
         var freshAfGauge = new BlackMageGauge(0, 0, 3, 3, 0, 15_000, false, false, true, true);
         var spareReadyFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
             nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
@@ -1796,6 +1811,408 @@ public sealed class BlackMageCombatRunTests
         var decision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](frame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
         Assert.Equal("xenoglossy", decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void MiniStateFits64BytesAndHalfMpNoHeartsFireTailCompletesFlareStarViaFlare()
+    {
+        var packagePath = Path.Combine(PackageDirectory(), PackageAssembly);
+        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(packagePath);
+        var miniStateType = assembly.GetType("AEAssist.ACR.BlackMageAI.BlackMageMiniState", throwOnError: true)!;
+        Assert.True(miniStateType.IsValueType);
+        Assert.True(System.Runtime.InteropServices.Marshal.SizeOf(miniStateType) <= 64);
+
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 无灵极心半蓝火尾（1600 MP, 4 层星极魂, 无悖论, 站定）：通过核爆 (+3) -> 耀星补满 6 层星极魂。
+        var halfMpTailGauge = new BlackMageGauge(0, 0, 3, 0, 4, 15_000, false, false, true, true);
+        var stationaryFrame = BuildResolverFrame(frozen.ActionCatalog, halfMpTailGauge, mp: 1_600, inCombat: true,
+            nowMs: 40_000, combatElapsedMs: 40_000, moving: false,
+            actionOverride: state => state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = 60_000 }
+                : state with
+                {
+                    CastTimeMs = state.ActionKey.Value is "despair" or "paradox" or "xenoglossy" ? 0 : 2_000
+                });
+        frozen.Update?.Invoke(stationaryFrame, lifecycleCtx);
+        var flareDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](stationaryFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, flareDecision.Outcome);
+        Assert.Equal("flare", flareDecision.Intent.ActionKey.Value);
+
+        // 当剩余窗口不足以在核爆后再落定耀星且仅余单发窗口时，退回瞬发绝望收尾不空交读条。
+        var shortWindowFrame = stationaryFrame with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 2_500 }
+        };
+        frozen.Update?.Invoke(shortWindowFrame, lifecycleCtx);
+        var despairDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](shortWindowFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, despairDecision.Outcome);
+        Assert.Equal("despair", despairDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void UnattributedFireIIIInCombatCompletesFlareStarViaFlareWithoutFailures()
+    {
+        var attempts = Run(100, enemyCount: 1, duration: 28_000);
+        var gcds = attempts.Where(x => x.ActionKind == ActionKind.Gcd).ToArray();
+        Assert.Equal(152u, gcds[0].ActualId);
+        Assert.Contains(gcds, x => x.ActualId == BlackMageActions.Flare.CanonicalId);
+        Assert.Contains(gcds, x => x.ActualId == BlackMageActions.FlareStar.CanonicalId);
+    }
+
+    [Fact]
+    public void M1STimelineAndInCombatOpenerWeaveAmplifierAndTriplecastWithinOpeningWindow()
+    {
+        var m1sSchedule = new TimelineSchedule(
+            120_000,
+            [],
+            [],
+            [],
+            [new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed)]);
+        var m1sAttempts = Run(100, enemyCount: 1, duration: 30_000, timeline: m1sSchedule,
+            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))));
+
+        var ampAttempt = Assert.Single(m1sAttempts, a => a.ActualId == BlackMageActions.Amplifier.CanonicalId);
+        var tripleAttempt = m1sAttempts.First(a => a.ActualId == BlackMageActions.Triplecast.CanonicalId);
+        var leyLinesAttempt = m1sAttempts.First(a => a.ActualId == BlackMageActions.LeyLines.CanonicalId);
+        Assert.InRange(ampAttempt.SubmittedAtMs, 0, 6_000);
+        Assert.InRange(tripleAttempt.SubmittedAtMs, 0, 8_000);
+        Assert.InRange(leyLinesAttempt.SubmittedAtMs, 0, 8_000);
+        Assert.Contains(m1sAttempts, a => a.ActionKind == ActionKind.Potion);
+
+        var freeAttempts = Run(100, enemyCount: 1, duration: 30_000,
+            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))));
+        var freeAmp = Assert.Single(freeAttempts, a => a.ActualId == BlackMageActions.Amplifier.CanonicalId);
+        var freeTriple = freeAttempts.First(a => a.ActualId == BlackMageActions.Triplecast.CanonicalId);
+        Assert.InRange(freeAmp.SubmittedAtMs, 0, 6_000);
+        Assert.InRange(freeTriple.SubmittedAtMs, 0, 8_000);
+    }
+
+    [Fact]
+    public void HighSpellSpeedAndShortMidFightDowntimeCompleteWithoutCastFailures()
+    {
+        var downtimeSchedule = new TimelineSchedule(
+            125_000,
+            [new TimelineSegment(108_000, 116_000, TimelineWindowFlags.Untargetable)],
+            [],
+            [],
+            []);
+        var attempts = Run(100, enemyCount: 1, duration: 125_000, timeline: downtimeSchedule, spellSpeed: 2_000,
+            prepare: world => world.SetSchedule(new FightSchedule([new FightSegment(108_000, 116_000, FightWindow.Untargetable)], 125_000)));
+        Assert.True(attempts.Count(a => a.ActualId == BlackMageActions.FlareStar.CanonicalId) >= 3);
+        Assert.DoesNotContain(attempts, a => a.SubmittedAtMs is >= 108_000 and < 116_000 && a.ActionKind == ActionKind.Gcd
+            && a.ActualId != BlackMageActions.UmbralSoul.CanonicalId);
+    }
+
+    [Fact]
+    public void AstralFireAt3200Mp3AstralSoulCastsFireIVBeforeFlareToFlareStarAt1600Mp4AstralSoul()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        static ActionStateSnapshot CastProfile(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = 60_000 }
+                : state with
+                {
+                    CastTimeMs = state.ActionKey.Value is "despair" or "paradox" or "xenoglossy" ? 0 : 2_000
+                };
+
+        // 1. 3200 MP + 3 星极魂（0 灵极心）：先打炽炎（540）再在 1600 MP + 4 星极魂转核爆（432）-> 耀星（900），不早交核爆浪费 1600 MP。
+        var mp3200Gauge = new BlackMageGauge(0, 0, 3, 0, 3, 15_000, false, false, true, true);
+        var mp3200Frame = BuildResolverFrame(frozen.ActionCatalog, mp3200Gauge, mp: 3_200, inCombat: true,
+            nowMs: 15_000, combatElapsedMs: 15_000, actionOverride: CastProfile);
+        frozen.Update?.Invoke(mp3200Frame, lifecycleCtx);
+        var firstGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](mp3200Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, firstGcd.Outcome);
+        Assert.Equal("fire-iv", firstGcd.Intent.ActionKey.Value);
+
+        // 2. 至 1600 MP + 4 星极魂时，再打一发炽炎无法凑满 6 层星极魂，转为核爆 -> 耀星。
+        var mp1600Gauge = new BlackMageGauge(0, 0, 3, 0, 4, 13_000, false, false, true, true);
+        var mp1600Frame = BuildResolverFrame(frozen.ActionCatalog, mp1600Gauge, mp: 1_600, inCombat: true,
+            nowMs: 17_500, combatElapsedMs: 17_500, actionOverride: CastProfile);
+        frozen.Update?.Invoke(mp1600Frame, lifecycleCtx);
+        var secondGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](mp1600Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, secondGcd.Outcome);
+        Assert.Equal("flare", secondGcd.Intent.ActionKey.Value);
+
+        // 3. 核爆后 6 层星极魂 0 MP 直接打耀星收尾。
+        var soul6Gauge = new BlackMageGauge(0, 0, 3, 0, 6, 11_000, false, false, true, true);
+        var soul6Frame = BuildResolverFrame(frozen.ActionCatalog, soul6Gauge, mp: 0, inCombat: true,
+            nowMs: 20_000, combatElapsedMs: 20_000, actionOverride: CastProfile);
+        frozen.Update?.Invoke(soul6Frame, lifecycleCtx);
+        var thirdGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](soul6Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, thirdGcd.Outcome);
+        Assert.Equal("flare-star", thirdGcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void InstantReadyInAstralFireDoesNotPreemptFireIVWithParadoxNearBuffExpiry()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 1004, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var gauge = new BlackMageGauge(0, 0, 3, 2, 1, 15_000, true, false, true, true);
+        static ActionStateSnapshot CastProfile(ActionStateSnapshot state) => state with
+        {
+            CastTimeMs = state.ActionKey.Value is "despair" or "paradox" or "xenoglossy" ? 0 : 2_000
+        };
+
+        // 1. 团辅仅剩 1500ms 但持有三连瞬发时：瞬发炽炎 (540 + 1 星极魂) 仍可吃满团辅，不被悖论提前抢占。
+        var instantFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 9_200, inCombat: true,
+            nowMs: 23_500, combatElapsedMs: 23_500,
+            statuses: [new(1, 141, 1004, 1_500, 1), new(1, 1211, 1, 10_000, 3)],
+            actionOverride: CastProfile) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(instantFrame, lifecycleCtx);
+        var instantGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](instantFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, instantGcd.Outcome);
+        Assert.Equal("fire-iv", instantGcd.Intent.ActionKey.Value);
+
+        // 2. 无瞬发且团辅剩余时间（含 GCD 排队余量）不足以读完炽炎时，优先瞬发悖论吃进团辅。
+        var queuedExpiryFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 9_200, inCombat: true,
+            nowMs: 23_000, combatElapsedMs: 23_000,
+            statuses: [new(1, 141, 1004, 2_100, 1)],
+            actionOverride: CastProfile) with { Party = partyWithBuffer };
+        queuedExpiryFrame = queuedExpiryFrame with
+        {
+            ExecutionWindow = queuedExpiryFrame.ExecutionWindow with { GcdRemainingMs = 400 }
+        };
+        frozen.Update?.Invoke(queuedExpiryFrame, lifecycleCtx);
+        var paradoxGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](queuedExpiryFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, paradoxGcd.Outcome);
+        Assert.Equal("paradox", paradoxGcd.Intent.ActionKey.Value);
+
+        // 3. 无瞬发但团辅剩余足够读完炽炎时，继续打炽炎。
+        var ampleBuffFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 9_200, inCombat: true,
+            nowMs: 22_500, combatElapsedMs: 22_500,
+            statuses: [new(1, 141, 1004, 2_500, 1)],
+            actionOverride: CastProfile) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(ampleBuffFrame, lifecycleCtx);
+        var fireIvGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](ampleBuffFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, fireIvGcd.Outcome);
+        Assert.Equal("fire-iv", fireIvGcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void PolyglotHoldsOneGcdForImminentPotionOnQueuedOpenerFrame()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 1004, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var dummyEntities = new EntitySnapshot[]
+        {
+            new(7, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+        var gauge = new BlackMageGauge(1, 0, 3, 0, 0, 20_000, false, false, true, true);
+
+        // 1. GCD 排队窗口内团辅已激活但爆发药待织入：先打瞬发炽炎并织入黑魔纹 + 爆发药，不抢在药前交异言。
+        var prePotionFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 8_000, inCombat: true,
+            nowMs: 6_200, combatElapsedMs: 6_200,
+            statuses: [new(1, 141, 1004, 18_000, 1), new(1, 1211, 1, 12_000, 3)],
+            entities: dummyEntities) with { Party = partyWithBuffer };
+        prePotionFrame = prePotionFrame with
+        {
+            ExecutionWindow = prePotionFrame.ExecutionWindow with { GcdRemainingMs = 400 }
+        };
+        frozen.Update?.Invoke(prePotionFrame, lifecycleCtx);
+        var heldGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](prePotionFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, heldGcd.Outcome);
+        Assert.Equal("fire-iv", heldGcd.Intent.ActionKey.Value);
+
+        // 2. 强化药落地后立即释放异言吃满团辅 + 药水增伤。
+        var postPotionFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 6_400, inCombat: true,
+            nowMs: 8_700, combatElapsedMs: 8_700,
+            statuses: [new(1, 141, 1004, 15_500, 1), new(1, 49, 1, 29_000, 1), new(1, 1211, 1, 9_500, 2)],
+            entities: dummyEntities) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(postPotionFrame, lifecycleCtx);
+        var polyGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](postPotionFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, polyGcd.Outcome);
+        Assert.Equal("xenoglossy", polyGcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ShiftedTwoMinuteBurstAfterDowntimeFiresPotionLeyLinesAndTriplecast()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 1004, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var dummyEntities = new EntitySnapshot[]
+        {
+            new(7, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+        var freshAfGauge = new BlackMageGauge(0, 0, 3, 3, 0, 15_000, false, false, true, true);
+
+        // 1. 起手 5s 观测到团辅，65s 处于非爆发平缓期。
+        var openerFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
+            nowMs: 5_000, combatElapsedMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, 141, 1004, 18_000, 1)], entities: dummyEntities) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(openerFrame, lifecycleCtx);
+
+        var midFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
+            nowMs: 65_000, combatElapsedMs: 65_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyEntities) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(midFrame, lifecycleCtx);
+
+        // 2. 经过 35s 停手偏移至 155s（155_000 % 120_000 = 35_000 > 22_000）：黑魔纹、爆发药与三连咏唱均正常触发。
+        var shiftedLeyLinesFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
+            nowMs: 155_000, combatElapsedMs: 155_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, 141, 1004, 18_000, 1)], entities: dummyEntities,
+            actionOverride: s => s.ActionKey.Value == "amplifier"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 110_000 }
+                : s) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(shiftedLeyLinesFrame, lifecycleCtx);
+        var llDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](shiftedLeyLinesFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, llDecision.Outcome);
+        Assert.Equal("ley-lines", llDecision.Intent.ActionKey.Value);
+
+        var shiftedTripleFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
+            nowMs: 156_000, combatElapsedMs: 156_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, 737, 1, 29_000, 1), new(1, 141, 1004, 17_000, 1)],
+            entities: dummyEntities,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "amplifier" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 109_000 },
+                "ley-lines" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 119_000 },
+                "fire-iv" => s with { CastTimeMs = 2_800 },
+                _ => s
+            }) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(shiftedTripleFrame, lifecycleCtx);
+        var tripleDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](shiftedTripleFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, tripleDecision.Outcome);
+        Assert.Equal("triplecast", tripleDecision.Intent.ActionKey.Value);
+
+        var shiftedPotionFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
+            nowMs: 157_000, combatElapsedMs: 157_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, 737, 1, 28_000, 1), new(1, 1211, 1, 14_000, 3), new(1, 141, 1004, 16_000, 1)],
+            entities: dummyEntities,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "potion" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                "amplifier" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 108_000 },
+                "triplecast" => s with { IsUsable = false, IsOffCooldown = false, CurrentCharges = 0, MaximumCharges = 2, CooldownRemainingMs = 59_000 },
+                "ley-lines" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 118_000 },
+                _ => s
+            }) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(shiftedPotionFrame, lifecycleCtx);
+        var potionDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](shiftedPotionFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, potionDecision.Outcome);
+        Assert.Equal("potion", potionDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void HighEndNullBossTargetEnablesBurstPotionAndPolyglotDump()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 1004, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var nullBossEntities = new EntitySnapshot[]
+        {
+            new(7, 19287, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                null, null, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null)
+        };
+        var gauge = new BlackMageGauge(1, 0, 3, 2, 1, 15_000, false, false, true, true);
+
+        frozen.Enter?.Invoke(lifecycleCtx);
+
+        var ogcdFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 8_400, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, 737, 1, 15_000, 1)], entities: nullBossEntities,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "potion" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                "amplifier" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 110_000 },
+                "triplecast" => s with { IsUsable = false, IsOffCooldown = false, CurrentCharges = 0, MaximumCharges = 2, CooldownRemainingMs = 50_000 },
+                "swiftcast" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 35_000 },
+                _ => s
+            }) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(ogcdFrame, lifecycleCtx);
+        var ogcdDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](ogcdFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcdDecision.Outcome);
+        Assert.Equal("potion", ogcdDecision.Intent.ActionKey.Value);
+
+        var gcdFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 8_400, inCombat: true,
+            nowMs: 11_000, combatElapsedMs: 11_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new(1, 737, 1, 14_000, 1), new(1, 49, 1, 29_000, 1)],
+            entities: nullBossEntities) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(gcdFrame, lifecycleCtx);
+        var gcdDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](gcdFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, gcdDecision.Outcome);
+        Assert.Equal("xenoglossy", gcdDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ImminentDowntimeFlareStarTriggersSwiftcastRescue()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new BlackMageGauge(0, 0, 3, 0, 6, 15_000, false, false, true, true);
+        var dummyEntities = new EntitySnapshot[]
+        {
+            new(7, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 2_800, inCombat: true,
+            nowMs: 40_000, combatElapsedMs: 40_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyEntities,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "flare-star" or "fire-iv" => s with { CastTimeMs = 2_000 },
+                "amplifier" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 110_000 },
+                "triplecast" => s with { IsUsable = false, IsOffCooldown = false, CurrentCharges = 0, MaximumCharges = 2, CooldownRemainingMs = 40_000 },
+                "swiftcast" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                _ => s
+            }) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 1_200 }
+        };
+
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var ogcdDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcdDecision.Outcome);
+        Assert.Equal("swiftcast", ogcdDecision.Intent.ActionKey.Value);
+    }
+
+    private sealed class TestPanelContext : IAcrPanelContext
+    {
+        public bool IsPoppedOut => false;
+        public string Resolve(string textId) => textId;
+        public string Resolve(string textId, params object?[] args) => string.Format(textId, args);
     }
 
     private sealed class ReachabilitySpyFrame(CombatFrame inner, Func<ActionCatalogKey, ulong, bool?> reachability) : ICombatFrame
@@ -1981,12 +2398,13 @@ public sealed class BlackMageCombatRunTests
     private static ActionAttempt[] Run(byte level, int enemyCount, int duration, int? countdownMs = null,
         bool disableAoe = false, bool dutyTargeting = false, Action<SimulatedCombatWorld>? prepare = null,
         Action<SimulatedCombatWorld>? inspect = null, TimelineSchedule? timeline = null,
-        bool startsOutOfCombat = false, bool proactiveAttack = false, Action<IRotationUiSession>? configure = null)
+        bool startsOutOfCombat = false, bool proactiveAttack = false, Action<IRotationUiSession>? configure = null,
+        uint spellSpeed = 850)
     {
         var pack = JobCatalog.For(JobId.BlackMage)!;
         var world = new SimulatedCombatWorld();
         world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.BlackMage, Level = 100, Role = JobRole.MagicDps });
-        world.SetSpellSpeed(850);
+        world.SetSpellSpeed(spellSpeed);
         var inCombat = !startsOutOfCombat && countdownMs is null;
         world.SetEncounter(world.Encounter with
         {

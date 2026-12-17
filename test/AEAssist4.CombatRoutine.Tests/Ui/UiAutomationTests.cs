@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Localization;
+using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
@@ -155,7 +158,7 @@ public sealed class UiAutomationTests
         Assert.False(mainWindow.IsOpen);
         mainWindow.IsOpen = true;
 
-        // /ae pause -> toggle pause, /ae stop -> stop
+        // /ae pause -> toggle pause, /ae stop -> stop, /ae start (run/resume) -> running
         combat.IsStopped = false;
         combat.IsPaused = false;
         combat.IsEnabled = true;
@@ -165,6 +168,32 @@ public sealed class UiAutomationTests
         Assert.True(combat.IsEnabled && !combat.IsPaused && !combat.IsStopped);
         Assert.True(commands.ProcessCommand("/ae stop"));
         Assert.True(!combat.IsEnabled && combat.IsStopped);
+
+        // From Stopped -> /ae start switches to Running, and is idempotent when already Running
+        Assert.True(commands.ProcessCommand("/ae start"));
+        Assert.True(combat.IsEnabled && !combat.IsPaused && !combat.IsStopped);
+        Assert.True(commands.ProcessCommand("/ae start"));
+        Assert.True(combat.IsEnabled && !combat.IsPaused && !combat.IsStopped);
+
+        // From Paused -> /ae start switches to Running
+        Assert.True(commands.ProcessCommand("/ae pause"));
+        Assert.True(combat.IsEnabled && combat.IsPaused && !combat.IsStopped);
+        Assert.True(commands.ProcessCommand("/ae start"));
+        Assert.True(combat.IsEnabled && !combat.IsPaused && !combat.IsStopped);
+
+        // Aliases & casing: /ae run from Stopped, /ae RESUME from Paused
+        Assert.True(commands.ProcessCommand("/ae stop"));
+        Assert.True(!combat.IsEnabled && combat.IsStopped);
+        Assert.True(commands.ProcessCommand("/ae run"));
+        Assert.True(combat.IsEnabled && !combat.IsPaused && !combat.IsStopped);
+        Assert.True(commands.ProcessCommand("/ae pause"));
+        Assert.True(combat.IsPaused);
+        Assert.True(commands.ProcessCommand("/ae RESUME"));
+        Assert.True(combat.IsEnabled && !combat.IsPaused && !combat.IsStopped);
+
+        var loc = provider.GetRequiredService<ILocalization>();
+        Assert.Contains("start", loc.Translate("command.ae_help"), StringComparison.Ordinal);
+        Assert.Contains("start", loc.Translate("command.ae_usage"), StringComparison.Ordinal);
 
         // /ae hub -> toggle AcrHubWindow on active IRotationUiSession
         var identity = new RotationIdentity(new("demo"), new("rot"));
@@ -319,9 +348,119 @@ public sealed class UiAutomationTests
         }
     }
 
+    [Fact]
+    public void HostCommandServiceLogCommandValidatesRangeAndLaunchesPacker()
+    {
+        using var dir = new TemporaryDirectory();
+        var runtimeRoot = Path.Combine(dir.Path, "runtime");
+        var coreDir = Path.Combine(runtimeRoot, "Core");
+        var logDir = Path.Combine(dir.Path, "Log");
+        Directory.CreateDirectory(coreDir);
+        var scriptPath = Path.Combine(runtimeRoot, "pack-combat-logs.bat");
+        File.WriteAllText(scriptPath, "@echo off\r\n");
+
+        var capturedProcesses = new List<ProcessStartInfo>();
+        var returnNullProcess = false;
+        var launcher = new CombatLogToolsLauncher(psi =>
+        {
+            capturedProcesses.Add(psi);
+            return returnNullProcess ? null : new Process();
+        });
+        var pathLayout = new RuntimePathLayout(
+            runtimeRoot,
+            coreDir,
+            Path.Combine(coreDir, "Resources"),
+            Path.Combine(runtimeRoot, "ACR"),
+            Path.Combine(runtimeRoot, "TimelineSkills"),
+            Path.Combine(runtimeRoot, "Timelines"),
+            logDir);
+
+        var world = new SimulatedCombatWorld();
+        var host = new MockDalamudHost(world, dir.Path);
+        var chatGui = new RecordingChatGui();
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(host);
+        ServiceRegistrar.Register(services);
+        services.AddSingleton<IChatGui>(chatGui);
+        services.AddSingleton(launcher);
+        services.AddSingleton(pathLayout);
+
+        using var provider = services.BuildServiceProvider();
+        var commands = (MockCommandManager)provider.GetRequiredService<ICommandManager>();
+        var config = provider.GetRequiredService<Configuration>();
+        var loc = provider.GetRequiredService<ILocalization>();
+        var hostCommands = provider.GetRequiredService<HostCommandService>();
+
+        hostCommands.Register();
+        try
+        {
+            // /ae log & /ae LOG -> default count 10
+            Assert.True(commands.ProcessCommand("/ae log"));
+            Assert.Single(capturedProcesses);
+            Assert.Equal("cmd.exe", capturedProcesses[^1].FileName);
+            Assert.Contains(scriptPath, capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Contains($"--log-dir \"{logDir}\"", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Contains("--count 10", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Contains("--select", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Contains("--no-pause", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", 10)}", chatGui.Messages[^1]);
+
+            Assert.True(commands.ProcessCommand("/ae   LOG  "));
+            Assert.Equal(2, capturedProcesses.Count);
+            Assert.Contains("--count 10", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+
+            // Explicit counts within [3, 100]
+            foreach (var count in new[] { 3, 25, 100 })
+            {
+                Assert.True(commands.ProcessCommand($"/ae log {count}"));
+                Assert.Contains($"--count {count}", capturedProcesses[^1].Arguments, StringComparison.Ordinal);
+                Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_pack_started", count)}", chatGui.Messages[^1]);
+            }
+
+            // Chinese localization feedback
+            config.UiLanguage = "zh-CN";
+            loc.Reload();
+            Assert.True(commands.ProcessCommand("/ae log 15"));
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} 已开始打包最近 15 场战斗日志，完成后将自动定位压缩包。", chatGui.Messages[^1]);
+
+            // Out-of-range, non-numeric, or extra tokens must not launch packer and must print usage
+            var launchCountBeforeInvalid = capturedProcesses.Count;
+            string[] invalidCommands =
+            [
+                "/ae log 0",
+                "/ae log 2",
+                "/ae log -5",
+                "/ae log +10",
+                "/ae log 101",
+                "/ae log 999999999999",
+                "/ae log abc",
+                "/ae log 10 extra",
+            ];
+            foreach (var invalid in invalidCommands)
+            {
+                Assert.True(commands.ProcessCommand(invalid));
+                Assert.Equal(launchCountBeforeInvalid, capturedProcesses.Count);
+                Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.log_usage")}", chatGui.Messages[^1]);
+            }
+
+            // Launcher failure prints PrintError with localized failure message
+            returnNullProcess = true;
+            Assert.True(commands.ProcessCommand("/ae log 5"));
+            Assert.Single(chatGui.ErrorMessages);
+            Assert.Equal(
+                $"{HostChatFormatter.PrefixGlyphs} {loc.Translate("config.combat_log_action_failed", "Failed to start pack-combat-logs process.")}",
+                chatGui.ErrorMessages[^1]);
+        }
+        finally
+        {
+            hostCommands.Dispose();
+        }
+    }
+
     private sealed class RecordingChatGui : MockChatGui, IChatGui
     {
         public List<string> Messages { get; } = [];
+        public List<string> ErrorMessages { get; } = [];
 
         void IChatGui.Print(SeString message, string? messageTag, ushort? tagColor) =>
             Messages.Add(message.TextValue);
@@ -329,10 +468,16 @@ public sealed class UiAutomationTests
         void IChatGui.Print(string message, string? messageTag, ushort? tagColor) =>
             Messages.Add(message);
 
-        void IChatGui.PrintError(SeString message, string? messageTag, ushort? tagColor) =>
+        void IChatGui.PrintError(SeString message, string? messageTag, ushort? tagColor)
+        {
             Messages.Add(message.TextValue);
+            ErrorMessages.Add(message.TextValue);
+        }
 
-        void IChatGui.PrintError(string message, string? messageTag, ushort? tagColor) =>
+        void IChatGui.PrintError(string message, string? messageTag, ushort? tagColor)
+        {
             Messages.Add(message);
+            ErrorMessages.Add(message);
+        }
     }
 }

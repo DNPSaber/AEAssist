@@ -538,6 +538,50 @@ public sealed class CombatLogTests : IDisposable
         Assert.Equal(150, combatDoc.RootElement.GetProperty("t").GetInt64());
     }
 
+    [Fact]
+    public void StartMetadataIncludesToggleAndDutyModeFieldsOnlyWhenProvided()
+    {
+        var clock = new FakeClock(1_000);
+        using var session = new CombatLogSession(_tempDir, "1.0.0", clock);
+
+        var omittedInfo = CreateStartInfo(339, "PLD", 1_000);
+        session.BeginFight(in omittedInfo);
+        var omittedPath = session.ActiveFilePath!;
+        session.EndFight(CombatEndReason.CombatEnded);
+
+        clock.Advance(1_000);
+        var richInfo = CreateStartInfo(339, "PLD", 2_000) with
+        {
+            AoeEnabled = false,
+            BurstEnabled = true,
+            AutoMitigationEnabled = false,
+            AutoInterruptEnabled = true,
+            ProactiveAttackEnabled = false,
+            DutyMode = "HighEnd"
+        };
+        session.BeginFight(in richInfo);
+        var richPath = session.ActiveFilePath!;
+        session.EndFight(CombatEndReason.CombatEnded);
+
+        using var omittedDoc = JsonDocument.Parse(File.ReadAllLines(omittedPath, Encoding.UTF8)[0]);
+        var omittedData = omittedDoc.RootElement.GetProperty("d");
+        Assert.False(omittedData.TryGetProperty("aoeEnabled", out _));
+        Assert.False(omittedData.TryGetProperty("burstEnabled", out _));
+        Assert.False(omittedData.TryGetProperty("autoMitigation", out _));
+        Assert.False(omittedData.TryGetProperty("autoInterrupt", out _));
+        Assert.False(omittedData.TryGetProperty("proactiveAttack", out _));
+        Assert.False(omittedData.TryGetProperty("dutyMode", out _));
+
+        using var richDoc = JsonDocument.Parse(File.ReadAllLines(richPath, Encoding.UTF8)[0]);
+        var richData = richDoc.RootElement.GetProperty("d");
+        Assert.False(richData.GetProperty("aoeEnabled").GetBoolean());
+        Assert.True(richData.GetProperty("burstEnabled").GetBoolean());
+        Assert.False(richData.GetProperty("autoMitigation").GetBoolean());
+        Assert.True(richData.GetProperty("autoInterrupt").GetBoolean());
+        Assert.False(richData.GetProperty("proactiveAttack").GetBoolean());
+        Assert.Equal("HighEnd", richData.GetProperty("dutyMode").GetString());
+    }
+
     private static CombatLogStartInfo CreateStartInfo(uint territoryId, string jobCode, long monoMs) => new(
         TerritoryId: territoryId,
         ContentId: null,

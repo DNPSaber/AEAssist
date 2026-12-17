@@ -1,5 +1,7 @@
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.Loader;
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -1054,9 +1056,12 @@ public sealed class MonkCombatRunTests
             inCombat: true, nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
             entities: [dummyEntity],
             statuses: [new(1, RiddleOfFireStatus, 1, 18_000, 1)],
-            actionOverride: s => s.ActionKey.Value == "potion"
-                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
-                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 });
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "potion" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                "brotherhood" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 110_000 },
+                _ => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+            });
 
         var shortWeave = readyBase with { ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 700 } };
         frozen.Update?.Invoke(shortWeave, lifecycleCtx);
@@ -1496,15 +1501,698 @@ public sealed class MonkCombatRunTests
         Assert.DoesNotContain(attempts, a => a.ActualId == SixSidedStarId);
     }
 
-    private static FrozenRotation LoadFrozenRotation()
+    [Fact]
+    public void PerfectBalancePreloadsAfterFirstGcdEvenWithDelayedTimelineBurstWindow()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var world = World(100);
+        world.DeclareParty(SimulatedPartySpec.Default);
+        world.DeclareGaugeRules([.. pack.World.GaugeRules]);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0, DutyState = DutyState.InProgress, IsHighEndDuty = true });
+        PartyMemberSnapshot[] party =
+        [
+            new(1, world.Player.ObjectId, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.MeleeDps },
+            new(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.RangedDps },
+        ];
+        world.SetParty(party);
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 10_000_000),
+            new SimEntity(new EntitySnapshot(20, 0, CombatEntityCategory.PartyMember, new Vector3(0, 0, 1), 0.5f, 0f,
+                null, null, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null)
+            {
+                Role = JobRole.RangedDps,
+                IsPlayerCharacter = true,
+            }, "PartyBard")
+        ]);
+
+        var schedule = new TimelineSchedule(
+            lengthMs: 180_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows:
+            [
+                new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed),
+                new TimelineBurstWindow(123_500, 149_100, TimelineBurstMode.Allowed)
+            ]);
+
+        var attempts = RunWithTimeline(world, schedule, 12_000, (scenario, elapsed) =>
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = elapsed }));
+
+        var firstGcd = attempts.First(a => a.ActionKind == ActionKind.Gcd);
+        var firstPb = attempts.First(a => a.ActualId == PerfectBalanceId);
+        Assert.Equal(DragonKickId, firstGcd.ActualId);
+        Assert.True(firstPb.SubmittedAtMs > firstGcd.SubmittedAtMs, "Expected Perfect Balance after opener GCD 1.");
+        Assert.DoesNotContain(attempts, a => a.ActualId is TwinSnakesId or DemolishId && a.SubmittedAtMs < firstPb.SubmittedAtMs);
+
+        var brotherhood = Assert.Single(attempts, a => a.ActualId == BrotherhoodId);
+        var riddleOfFire = Assert.Single(attempts, a => a.ActualId == RiddleOfFireId);
+        Assert.True(brotherhood.SubmittedAtMs >= 4_800, $"Expected Brotherhood >= 4800ms, got {brotherhood.SubmittedAtMs}");
+        Assert.True(riddleOfFire.SubmittedAtMs >= 4_800, $"Expected Riddle of Fire >= 4800ms, got {riddleOfFire.SubmittedAtMs}");
+    }
+
+    [Fact]
+    public void PerfectBalanceHoldsAtRiddleOfFireTailWhenNextRofExistsAndReleasesAtFightEnd()
+    {
+        var longSchedule = new TimelineSchedule(
+            lengthMs: 180_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows:
+            [
+                new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed),
+                new TimelineBurstWindow(123_500, 149_100, TimelineBurstMode.Allowed)
+            ]);
+        var shortSchedule = new TimelineSchedule(
+            lengthMs: 120_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows:
+            [
+                new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed)
+            ]);
+
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        StatusSnapshot[] rofTailStatuses = [new(1, RiddleOfFireStatus, 1, 3_000, 1)];
+
+        static ActionStateSnapshot SetupTailActions(ActionStateSnapshot state, long nextPbChargeMs) =>
+            state.ActionKey.Value switch
+            {
+                "perfect-balance" => state with
+                {
+                    CurrentCharges = 1,
+                    MaximumCharges = 2,
+                    NextChargeRemainingMs = nextPbChargeMs,
+                    IsUsable = true,
+                    IsOffCooldown = true
+                },
+                "riddle-of-fire" => state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 43_000 },
+                "brotherhood" or "riddle-of-wind" => state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                _ => state
+            };
+
+        var longFrozen = LoadFrozenRotation(new StaticTimeline(longSchedule));
+        var holdTailFrame = BuildResolverFrame(longFrozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 83_000, combatElapsedMs: 83_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: rofTailStatuses,
+            actionOverride: s => SetupTailActions(s, nextPbChargeMs: 20_000));
+        longFrozen.Update?.Invoke(holdTailFrame, lifecycleCtx);
+        var holdTailDecision = longFrozen.ResolverHandlers["Ogcd:monk-ogcd"](holdTailFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, holdTailDecision.Outcome);
+
+        var nearCapFrame = BuildResolverFrame(longFrozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 83_000, combatElapsedMs: 83_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: rofTailStatuses,
+            actionOverride: s => SetupTailActions(s, nextPbChargeMs: 3_000));
+        longFrozen.Update?.Invoke(nearCapFrame, lifecycleCtx);
+        var nearCapDecision = longFrozen.ResolverHandlers["Ogcd:monk-ogcd"](nearCapFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, nearCapDecision.Outcome);
+        Assert.Equal("perfect-balance", nearCapDecision.Intent.ActionKey.Value);
+
+        var shortFrozen = LoadFrozenRotation(new StaticTimeline(shortSchedule));
+        var fightEndFrame = BuildResolverFrame(shortFrozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 83_000, combatElapsedMs: 83_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: rofTailStatuses,
+            actionOverride: s => SetupTailActions(s, nextPbChargeMs: 20_000));
+        shortFrozen.Update?.Invoke(fightEndFrame, lifecycleCtx);
+        var fightEndDecision = shortFrozen.ResolverHandlers["Ogcd:monk-ogcd"](fightEndFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, fightEndDecision.Outcome);
+        Assert.Equal("perfect-balance", fightEndDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void DoubleLunarOpenerHoldsOddMinuteTailAndLandsPhantomRushInTwoMinuteBurst()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var world = World(100);
+        world.DeclareParty(SimulatedPartySpec.Default);
+        world.DeclareGaugeRules([.. pack.World.GaugeRules]);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0, DutyState = DutyState.InProgress, IsHighEndDuty = true });
+        PartyMemberSnapshot[] party =
+        [
+            new(1, world.Player.ObjectId, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.MeleeDps },
+            new(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.RangedDps },
+        ];
+        world.SetParty(party);
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 10_000_000),
+            new SimEntity(new EntitySnapshot(20, 0, CombatEntityCategory.PartyMember, new Vector3(0, 0, 1), 0.5f, 0f,
+                null, null, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null)
+            {
+                Role = JobRole.RangedDps,
+                IsPlayerCharacter = true,
+            }, "PartyBard")
+        ]);
+
+        var schedule = new TimelineSchedule(
+            lengthMs: 300_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows:
+            [
+                new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed),
+                new TimelineBurstWindow(123_500, 149_100, TimelineBurstMode.Allowed)
+            ]);
+
+        RunWithTimeline(world, schedule, 155_000, (scenario, elapsed) =>
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = elapsed }));
+
+        var casts = world.UseLog.ToArray();
+        var firstPb = casts.First(c => c.ActionId == PerfectBalanceId);
+        Assert.DoesNotContain(casts, c => c.ActionId is TwinSnakesId or DemolishId && c.AtMs < firstPb.AtMs);
+
+        var openerElixirs = casts.Where(c => c.ActionId == ElixirBurstId && c.AtMs < 30_000).ToArray();
+        Assert.Equal(2, openerElixirs.Length);
+
+        Assert.Contains(casts, c => c.ActionId == RisingPhoenixId && c.AtMs is >= 60_000 and <= 115_000);
+        Assert.DoesNotContain(casts, c => c.ActionId == PhantomRushId && c.AtMs is >= 60_000 and <= 115_000);
+
+        var twoMinRof = Assert.Single(casts, c => c.ActionId == RiddleOfFireId && c.AtMs is >= 120_000 and <= 135_000);
+        var twoMinPhantom = Assert.Single(casts, c => c.ActionId == PhantomRushId && c.AtMs is >= 120_000 and <= 150_000);
+        var twoMinElixir = Assert.Single(casts, c => c.ActionId == ElixirBurstId && c.AtMs is >= 120_000 and <= 150_000);
+        Assert.InRange(twoMinPhantom.AtMs, twoMinRof.AtMs, twoMinRof.AtMs + 20_000);
+        Assert.InRange(twoMinElixir.AtMs, twoMinRof.AtMs, twoMinRof.AtMs + 20_000);
+    }
+
+    [Fact]
+    public void Level50PerfectBalanceContinuesFormComboWithoutBlitzDeadlock()
+    {
+        var world = World(50);
+        var attempts = Run(world, 90_000);
+
+        Assert.Contains(attempts, a => a.ActualId == PerfectBalanceId);
+        var gcdTimes = attempts
+            .Where(a => a.ActionKind == ActionKind.Gcd)
+            .Select(a => a.SubmittedAtMs)
+            .OrderBy(t => t)
+            .ToArray();
+        Assert.True(gcdTimes.Length >= 35, $"Expected continuous Lv50 GCDs across 90s, got {gcdTimes.Length}.");
+
+        long maxGap = gcdTimes[0];
+        for (var i = 1; i < gcdTimes.Length; i++)
+            maxGap = Math.Max(maxGap, gcdTimes[i] - gcdTimes[i - 1]);
+        maxGap = Math.Max(maxGap, 90_000 - gcdTimes[^1]);
+        Assert.True(maxGap <= 4_000, $"Expected no Lv50 rotation stall after Perfect Balance, actual max gap {maxGap}ms.");
+    }
+
+    [Fact]
+    public void HighSkillSpeedMicroRolloutScalesPreBurstAndAvoidsDoublePerfectBalanceAtRofTail()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var world = World(100);
+        world.SetSkillSpeed(2_000);
+        Assert.True(world.GetGCDDurationMs() < 1_900f, $"Expected SkillSpeed 2000 GCD < 1900ms, got {world.GetGCDDurationMs()}.");
+        world.DeclareParty(SimulatedPartySpec.Default);
+        world.DeclareGaugeRules([.. pack.World.GaugeRules]);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0, DutyState = DutyState.InProgress, IsHighEndDuty = true });
+        PartyMemberSnapshot[] party =
+        [
+            new(1, world.Player.ObjectId, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.MeleeDps },
+            new(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.RangedDps },
+        ];
+        world.SetParty(party);
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 10_000_000),
+            new SimEntity(new EntitySnapshot(20, 0, CombatEntityCategory.PartyMember, new Vector3(0, 0, 1), 0.5f, 0f,
+                null, null, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null)
+            {
+                Role = JobRole.RangedDps,
+                IsPlayerCharacter = true,
+            }, "PartyBard")
+        ]);
+
+        var schedule = new TimelineSchedule(
+            lengthMs: 300_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows:
+            [
+                new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed),
+                new TimelineBurstWindow(123_500, 149_100, TimelineBurstMode.Allowed)
+            ]);
+
+        RunWithTimeline(world, schedule, 155_000, (scenario, elapsed) =>
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = elapsed }));
+
+        var casts = world.UseLog.ToArray();
+        Assert.Equal(2, casts.Count(c => c.ActionId == ElixirBurstId && c.AtMs < 30_000));
+        Assert.Contains(casts, c => c.ActionId == RisingPhoenixId && c.AtMs is >= 60_000 and <= 115_000);
+        Assert.DoesNotContain(casts, c => c.ActionId == PhantomRushId && c.AtMs is >= 60_000 and <= 115_000);
+
+        var twoMinRof = Assert.Single(casts, c => c.ActionId == RiddleOfFireId && c.AtMs is >= 120_000 and <= 135_000);
+        var twoMinPhantom = Assert.Single(casts, c => c.ActionId == PhantomRushId && c.AtMs is >= 120_000 and <= 150_000);
+        var twoMinElixir = Assert.Single(casts, c => c.ActionId == ElixirBurstId && c.AtMs is >= 120_000 and <= 150_000);
+        Assert.InRange(twoMinPhantom.AtMs, twoMinRof.AtMs, twoMinRof.AtMs + 20_000);
+        Assert.InRange(twoMinElixir.AtMs, twoMinRof.AtMs, twoMinRof.AtMs + 20_000);
+
+        // 微前瞻边界：同一 RoF 剩余 6.6s（1s GCD 剩余），高技速 1.76s 可完结必杀放行，标准 2.0s 或存在临期绝空拳则保留震脚。
+        var frozen = LoadFrozenRotation(new StaticTimeline(schedule));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+
+        static ActionStateSnapshot TailCooldowns(ActionStateSnapshot state) =>
+            state.ActionKey.Value switch
+            {
+                "perfect-balance" => state with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 20_000, IsUsable = true, IsOffCooldown = true },
+                "riddle-of-fire" => state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 46_600 },
+                "brotherhood" or "riddle-of-wind" => state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                _ => state
+            };
+
+        var fastBase = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 80_000, combatElapsedMs: 80_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, RiddleOfFireStatus, 1, 6_600, 1)],
+            actionOverride: TailCooldowns);
+        var fastFrame = fastBase with { ExecutionWindow = fastBase.ExecutionWindow with { GcdDurationMs = 1_760, GcdRemainingMs = 1_000 } };
+        frozen.Update?.Invoke(fastFrame, lifecycleCtx);
+        var fastDecision = frozen.ResolverHandlers["Ogcd:monk-ogcd"](fastFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, fastDecision.Outcome);
+        Assert.Equal("perfect-balance", fastDecision.Intent.ActionKey.Value);
+
+        var slowFrame = fastBase with { ExecutionWindow = fastBase.ExecutionWindow with { GcdDurationMs = 2_000, GcdRemainingMs = 1_000 } };
+        frozen.Update?.Invoke(slowFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:monk-ogcd"](slowFrame, resolverCtx).Outcome);
+
+        var urgentReplyFastBase = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 80_000, combatElapsedMs: 80_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, RiddleOfFireStatus, 1, 6_600, 1), new(1, WindsRuminationStatus, 1, 3_000, 1)],
+            actionOverride: TailCooldowns);
+        var urgentReplyFastFrame = urgentReplyFastBase with
+        {
+            ExecutionWindow = urgentReplyFastBase.ExecutionWindow with { GcdDurationMs = 1_760, GcdRemainingMs = 1_000 }
+        };
+        frozen.Update?.Invoke(urgentReplyFastFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:monk-ogcd"](urgentReplyFastFrame, resolverCtx).Outcome);
+    }
+
+    [Fact]
+    public void PreBurstDowntimePhaseRecoversWithoutOvercapOrStall()
+    {
+        var pack = JobCatalog.For(JobId.Monk)!;
+        var world = World(100);
+        world.DeclareParty(SimulatedPartySpec.Default);
+        world.DeclareGaugeRules([.. pack.World.GaugeRules]);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0, DutyState = DutyState.InProgress, IsHighEndDuty = true });
+        PartyMemberSnapshot[] party =
+        [
+            new(1, world.Player.ObjectId, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.MeleeDps },
+            new(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.RangedDps },
+        ];
+        world.SetParty(party);
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 10_000_000),
+            new SimEntity(new EntitySnapshot(20, 0, CombatEntityCategory.PartyMember, new Vector3(0, 0, 1), 0.5f, 0f,
+                null, null, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null)
+            {
+                Role = JobRole.RangedDps,
+                IsPlayerCharacter = true,
+            }, "PartyBard")
+        ]);
+
+        var timeline = new TimelineSchedule(
+            lengthMs: 155_000,
+            segments: [new TimelineSegment(108_000, 116_000, TimelineWindowFlags.Untargetable)],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows:
+            [
+                new TimelineBurstWindow(1_400, 25_400, TimelineBurstMode.Allowed),
+                new TimelineBurstWindow(123_500, 149_100, TimelineBurstMode.Allowed)
+            ]);
+        world.SetSchedule(new FightSchedule(timeline));
+
+        RunWithTimeline(world, timeline, 155_000, (scenario, elapsed) =>
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = elapsed }));
+
+        var casts = world.UseLog.ToArray();
+        Assert.DoesNotContain(casts, c => c.AtMs is >= 108_000 and < 116_000
+            && c.ActionId is not (ForbiddenMeditationId or FormShiftId));
+        Assert.Contains(casts, c => c.AtMs is >= 116_000 and < 120_000
+            && c.ActionId is not (ForbiddenMeditationId or FormShiftId));
+        Assert.Contains(casts, c => c.ActionId == RiddleOfFireId && c.AtMs is >= 120_000 and <= 135_000);
+        Assert.Contains(casts, c => c.ActionId is PhantomRushId or ElixirBurstId or RisingPhoenixId && c.AtMs is >= 120_000 and <= 150_000);
+    }
+
+    [Fact]
+    public void RangedDisconnectUsesIdleOgcdEnlightenmentAndMeditatesWithoutStalling()
+    {
+        var world = World(100, enemies: 1, distance: 7.0f);
+        world.SetStatuses([new(world.Player.ObjectId, FormlessFistStatus, world.Player.ObjectId, 30_000, 1)]);
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(5, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        });
+
+        var attempts = Run(world, 12_000);
+        Assert.True(attempts.Count(a => a.ActualId == EnlightenmentId) >= 2,
+            $"Expected >= 2 Enlightenment casts during 12s 6y disconnect, got {attempts.Count(a => a.ActualId == EnlightenmentId)}.");
+        Assert.True(attempts.Count(a => a.ActualId == ForbiddenMeditationId) >= 4,
+            $"Expected >= 4 Forbidden Meditation casts to refill chakra at range, got {attempts.Count(a => a.ActualId == ForbiddenMeditationId)}.");
+
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var fullChakra = new MonkGauge(5, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var idleOgcd = frozen.ResolverHandlers["Always:monk-idle-ogcd"];
+
+        // 近战可达时 IdleOgcd 不得抢发常规爆发/震脚 oGCD。
+        var meleeBase = BuildResolverFrame(frozen.ActionCatalog, fullChakra, inCombat: true,
+            nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false);
+        var meleeIdleFrame = meleeBase with { ExecutionWindow = meleeBase.ExecutionWindow with { GcdRemainingMs = 0, OgcdQueueOpen = true } };
+        Assert.True(meleeIdleFrame.ExecutionWindow.CanSubmitIdleOgcd);
+        frozen.Update?.Invoke(meleeIdleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, idleOgcd(meleeIdleFrame, resolverCtx).Outcome);
+
+        // 离开近战且无 5 码命中时先防抖 3s，随后通过 IdleOgcd 放行万象斗气圈（AllowIdleOgcd = true）。
+        EntitySnapshot[] rangedTarget =
+        [
+            new(7, 7, CombatEntityCategory.Hostile, new Vector3(7f, 0f, 0f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null)
+        ];
+        var rangedStart = BuildResolverFrame(frozen.ActionCatalog, fullChakra, inCombat: true,
+            nowMs: 10_000, canSubmitGcd: true, canSubmitOgcd: false, entities: rangedTarget);
+        var rangedStartIdle = rangedStart with { ExecutionWindow = rangedStart.ExecutionWindow with { GcdRemainingMs = 0, OgcdQueueOpen = true } };
+        frozen.Update?.Invoke(rangedStartIdle, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, idleOgcd(rangedStartIdle, resolverCtx).Outcome);
+
+        var rangedAfterDebounce = BuildResolverFrame(frozen.ActionCatalog, fullChakra, inCombat: true,
+            nowMs: 13_000, canSubmitGcd: true, canSubmitOgcd: false, entities: rangedTarget);
+        var rangedReadyIdle = rangedAfterDebounce with { ExecutionWindow = rangedAfterDebounce.ExecutionWindow with { GcdRemainingMs = 0, OgcdQueueOpen = true } };
+        frozen.Update?.Invoke(rangedReadyIdle, lifecycleCtx);
+        var idleDecision = idleOgcd(rangedReadyIdle, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, idleDecision.Outcome);
+        Assert.Equal("howling-fist", idleDecision.Intent.ActionKey.Value);
+        Assert.True(idleDecision.Intent.AllowIdleOgcd);
+    }
+
+    [Fact]
+    public void ShiftedTwoMinuteBurstAfterDowntimeFiresPotionBrotherhoodAndPerfectBalance()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var gauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var dummyTarget = new[]
+        {
+            new EntitySnapshot(7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+
+        // 1. 起手 5s 观测到金兰 + 团辅，锚定首轮爆发起点；65s 脱出爆发期。
+        var openerFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 5_000, combatElapsedMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyTarget,
+            statuses: [new(1, AEAssist4.Jobs.Monk.MonkJobFacts.BrotherhoodStatus, 1, 18_000, 1), new(1, 141, 20, 18_000, 1)]) with
+        {
+            Party = partyWithBuffer
+        };
+        frozen.Update?.Invoke(openerFrame, lifecycleCtx);
+
+        var midFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 65_000, combatElapsedMs: 65_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyTarget) with
+        {
+            Party = partyWithBuffer
+        };
+        frozen.Update?.Invoke(midFrame, lifecycleCtx);
+
+        // 2. 经过 35s 停手偏移至 155s（155_000 % 120_000 = 35_000 > 25_000）：金兰、爆发药与震脚均应正常触发。
+        var shiftedBrotherhoodFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 155_000, combatElapsedMs: 155_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyTarget,
+            statuses: [new(1, 141, 20, 18_000, 1)]) with
+        {
+            Party = partyWithBuffer
+        };
+        frozen.Update?.Invoke(shiftedBrotherhoodFrame, lifecycleCtx);
+        var brotherhoodDecision = frozen.ResolverHandlers["Ogcd:monk-ogcd"](shiftedBrotherhoodFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, brotherhoodDecision.Outcome);
+        Assert.Equal("brotherhood", brotherhoodDecision.Intent.ActionKey.Value);
+
+        var shiftedPotionFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 156_000, combatElapsedMs: 156_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyTarget,
+            statuses: [new(1, AEAssist4.Jobs.Monk.MonkJobFacts.BrotherhoodStatus, 1, 19_000, 1), new(1, RiddleOfFireStatus, 1, 19_000, 1), new(1, 141, 20, 17_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "potion" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                "brotherhood" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 119_000 },
+                "riddle-of-fire" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 59_000 },
+                _ => s
+            }) with
+        {
+            Party = partyWithBuffer
+        };
+        frozen.Update?.Invoke(shiftedPotionFrame, lifecycleCtx);
+        var potionDecision = frozen.ResolverHandlers["Ogcd:monk-ogcd"](shiftedPotionFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, potionDecision.Outcome);
+        Assert.Equal("potion", potionDecision.Intent.ActionKey.Value);
+
+        var shiftedPbFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 157_000, combatElapsedMs: 157_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyTarget,
+            statuses:
+            [
+                new(1, AEAssist4.Jobs.Monk.MonkJobFacts.BrotherhoodStatus, 1, 18_000, 1),
+                new(1, RiddleOfFireStatus, 1, 18_000, 1),
+                new(1, SimulatedPotions.MedicatedStatusId, 1, 28_000, 1),
+                new(1, 141, 20, 16_000, 1)
+            ],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "potion" => s with { IsUnlocked = true, IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 269_000 },
+                "brotherhood" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 118_000 },
+                "riddle-of-fire" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 58_000 },
+                "riddle-of-wind" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 88_000 },
+                _ => s
+            }) with
+        {
+            Party = partyWithBuffer
+        };
+        frozen.Update?.Invoke(shiftedPbFrame, lifecycleCtx);
+        var pbDecision = frozen.ResolverHandlers["Ogcd:monk-ogcd"](shiftedPbFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, pbDecision.Outcome);
+        Assert.Equal("perfect-balance", pbDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ThreeTargetAoeSpendsExistingOpoOpoFuryWithLeapingOpoInComboAndPerfectBalance()
+    {
+        var comboWorld = World(100, enemies: 3);
+        comboWorld.PutOnRecast(PerfectBalanceId, 0);
+        comboWorld.PutOnRecast(RiddleOfFireId, 0);
+        comboWorld.PutOnRecast(BrotherhoodId, 0);
+        comboWorld.PutOnRecast(RiddleOfWindId, 0);
+        comboWorld.SetStatuses([new(comboWorld.Player.ObjectId, OpoOpoFormStatus, comboWorld.Player.ObjectId, 30_000, 1)]);
+        comboWorld.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 1, 0, 0, 0)
+        });
+
+        var comboAttempts = Run(comboWorld, 9_000);
+        var comboGcds = comboAttempts.Where(a => a.ActionKind == ActionKind.Gcd).Select(a => a.ActualId).ToArray();
+        Assert.Equal(
+            new[] { LeapingOpoId, TwinSnakesId, DemolishId, ShadowOfTheDestroyerId },
+            comboGcds.Take(4));
+
+        var pbWorld = World(100, enemies: 3);
+        pbWorld.PutOnRecast(RiddleOfFireId, 0);
+        pbWorld.PutOnRecast(BrotherhoodId, 0);
+        pbWorld.PutOnRecast(RiddleOfWindId, 0);
+        pbWorld.SetStatuses([new(pbWorld.Player.ObjectId, PerfectBalanceStatus, pbWorld.Player.ObjectId, 20_000, 3)]);
+        pbWorld.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 1, 0, 0, 0)
+        });
+
+        var pbAttempts = Run(pbWorld, 5_000);
+        var pbGcds = pbAttempts.Where(a => a.ActionKind == ActionKind.Gcd).Select(a => a.ActualId).ToArray();
+        Assert.Equal(new[] { LeapingOpoId, ShadowOfTheDestroyerId }, pbGcds.Take(2));
+    }
+
+    [Fact]
+    public void ResidualOgcdPreBurstSingleChargeAndChakraHoldForRiddleOfFire()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var emptyGauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+
+        frozen.Enter?.Invoke(lifecycleCtx);
+
+        // 1. 单充能震脚在红莲极意前 2.5 GCD 预开窗内触发预开震脚（mnk.r2.ogcd.pb-preburst-1charge）。
+        var preBurstPbFrame = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: true,
+            nowMs: 56_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "perfect-balance" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 20_000, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+                "riddle-of-fire" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 3_500 },
+                "brotherhood" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 64_000 },
+                "riddle-of-wind" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 34_000 },
+                _ => s
+            });
+        frozen.Update?.Invoke(preBurstPbFrame, lifecycleCtx);
+        var pbDecision = frozen.ResolverHandlers["Ogcd:monk-ogcd"](preBurstPbFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, pbDecision.Outcome);
+        Assert.Equal("perfect-balance", pbDecision.Intent.ActionKey.Value);
+
+        // 2. 当红莲极意已转好或满 5 斗气需倾泻时，预开震脚不抢占高优爆发或铁山靠。
+        var yieldToChakraGauge = new MonkGauge(5, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var yieldToChakraFrame = BuildResolverFrame(frozen.ActionCatalog, yieldToChakraGauge, inCombat: true,
+            nowMs: 56_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "perfect-balance" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 20_000, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+                "riddle-of-fire" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 3_500 },
+                "brotherhood" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 64_000 },
+                "riddle-of-wind" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 34_000 },
+                _ => s
+            });
+        frozen.Update?.Invoke(yieldToChakraFrame, lifecycleCtx);
+        var chakraDecision = frozen.ResolverHandlers["Ogcd:monk-ogcd"](yieldToChakraFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, chakraDecision.Outcome);
+        Assert.Equal("steel-peak", chakraDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ResidualOgcdSuppressesPerfectBalanceRightBeforeTimelineDowntime()
+    {
+        var timeline = new TimelineSchedule(
+            lengthMs: 150_000,
+            segments: [new TimelineSegment(68_000, 75_000, TimelineWindowFlags.Untargetable)],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows: []);
+        var frozen = LoadFrozenRotation(new StaticTimeline(timeline));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var emptyGauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var preDowntimeFrame = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: true,
+            nowMs: 63_000, combatElapsedMs: 63_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, RiddleOfFireStatus, 1, 10_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "perfect-balance" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 1_000, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+                "riddle-of-fire" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 43_000 },
+                "brotherhood" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 },
+                "riddle-of-wind" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 20_000 },
+                _ => s
+            });
+        frozen.Update?.Invoke(preDowntimeFrame, lifecycleCtx);
+
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:monk-ogcd"](preDowntimeFrame, resolverCtx).Outcome);
+    }
+
+    private static DecisionTraceEntry[] CaptureTraces(FrozenRotation frozen)
+    {
+        var panel = Assert.IsAssignableFrom<PriorityDebugPanelBase>(
+            Assert.Single(frozen.StandalonePanels, p => p is PriorityDebugPanelBase));
+        var populate = typeof(PriorityDebugPanelBase).GetMethod(
+            "PopulateSnapshot",
+            BindingFlags.Instance | BindingFlags.NonPublic,
+            binder: null,
+            [typeof(IAcrPanelContext), typeof(PriorityDebugSnapshot)],
+            modifiers: null);
+        Assert.NotNull(populate);
+        var snapshot = new PriorityDebugSnapshot(24);
+        populate.Invoke(panel, [new TestEchoPanelContext(), snapshot]);
+        return snapshot.Traces.ToArray();
+    }
+
+    private sealed class TestEchoPanelContext : IAcrPanelContext
+    {
+        public bool IsPoppedOut => false;
+        public string Resolve(string textId) => textId;
+        public string Resolve(string textId, params object?[] args) => string.Format(textId, args);
+    }
+
+    private static FrozenRotation LoadFrozenRotation(ICombatTimeline? timeline = null)
     {
         var assemblyPath = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder, "MonkAI.dll");
         Assert.True(File.Exists(assemblyPath), $"Built package assembly not found: {assemblyPath}");
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
         var packageType = assembly.GetTypes().Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
         var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        if (timeline is not null && package is ICombatRoutinePackageHost packageHost)
+            packageHost.Start(new TestHostAbilities(timeline));
         var info = Assert.Single(package.GetRotations());
         return package.CreateRotation(info.RotationId).Freeze();
+    }
+
+    private sealed class TestHostAbilities(ICombatTimeline timeline) : ICombatRoutineHostAbilities
+    {
+        public ICombatRoutineHostServices Services { get; } = new HostServices(timeline);
+        public IChatCommandHost Commands { get; } = new NoopCommands();
+        public IInterPluginHost Ipc { get; } = new NoopIpc();
+        public IGameChatHost Chat { get; } = new NoopChat();
+        public IGameLogHost Log { get; } = new NoopLog();
+
+        private sealed class HostServices(ICombatTimeline timeline) : ICombatRoutineHostServices
+        {
+            public T? Get<T>() where T : class => typeof(T) == typeof(ICombatTimeline) ? timeline as T : null;
+            public object? Get(Type serviceType) => serviceType == typeof(ICombatTimeline) ? timeline : null;
+        }
+
+        private sealed class NoopCommands : IChatCommandHost
+        {
+            public ChatCommandRegistration Register(string command, ChatCommandHandler handler) => new NoopRegistration(command);
+            public void Unregister(string command) { }
+
+            private sealed class NoopRegistration(string command) : ChatCommandRegistration
+            {
+                public override string Command => command;
+                public override void Dispose() { }
+            }
+        }
+
+        private sealed class NoopIpc : IInterPluginHost
+        {
+            public IpcSubscription Subscribe(string channel, IpcMessageHandler handler) => new NoopSubscription(channel);
+            public void Unsubscribe(IpcSubscription subscription) { }
+            public void Send(string channel, string message) { }
+
+            private sealed class NoopSubscription(string channel) : IpcSubscription
+            {
+                public override string Channel => channel;
+                public override void Dispose() { }
+            }
+        }
+
+        private sealed class NoopChat : IGameChatHost
+        {
+            public void Print(string message) { }
+            public void ShowError(string message) { }
+            public void ShowToast(string message) { }
+        }
+
+        private sealed class NoopLog : IGameLogHost
+        {
+            public void Debug(string message) { }
+            public void Info(string message) { }
+            public void Warning(string message) { }
+            public void Error(string message) { }
+        }
     }
 
     private static EntitySnapshot[] BuildHostilePack(int count, bool inCombat, uint hp = 100_000, uint maxHp = 100_000) =>

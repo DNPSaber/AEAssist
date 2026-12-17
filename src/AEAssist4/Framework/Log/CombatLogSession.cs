@@ -160,7 +160,7 @@ public sealed class CombatLogSession : IDisposable
             ? info.CoreVersion
             : _defaultCoreVersion ?? CoreVersionInfo.Create(null).DisplayText;
 
-        var startFields = new CombatLogField[]
+        var startFields = new List<CombatLogField>(22)
         {
             CombatLogField.Int("schemaVersion", 1),
             CombatLogField.Str("fightId", fightId),
@@ -181,6 +181,18 @@ public sealed class CombatLogSession : IDisposable
             CombatLogField.Str("jobTimeline", info.JobTimeline),
             CombatLogField.Bool("verboseLog", info.VerboseLog),
         };
+        if (info.AoeEnabled.HasValue)
+            startFields.Add(CombatLogField.Bool("aoeEnabled", info.AoeEnabled.Value));
+        if (info.BurstEnabled.HasValue)
+            startFields.Add(CombatLogField.Bool("burstEnabled", info.BurstEnabled.Value));
+        if (info.AutoMitigationEnabled.HasValue)
+            startFields.Add(CombatLogField.Bool("autoMitigation", info.AutoMitigationEnabled.Value));
+        if (info.AutoInterruptEnabled.HasValue)
+            startFields.Add(CombatLogField.Bool("autoInterrupt", info.AutoInterruptEnabled.Value));
+        if (info.ProactiveAttackEnabled.HasValue)
+            startFields.Add(CombatLogField.Bool("proactiveAttack", info.ProactiveAttackEnabled.Value));
+        if (!string.IsNullOrWhiteSpace(info.DutyMode))
+            startFields.Add(CombatLogField.Str("dutyMode", info.DutyMode));
 
         writer.WriteStartRecord(
             seq: 1,
