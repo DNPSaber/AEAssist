@@ -379,6 +379,7 @@
   "combat.capsule_hide": "Hide status capsule",
   "combat.capsule_all_settings": "All settings",
   "combat.launcher_capsule": "Status capsule",
+  "combat.launcher_disable_pvp": "Disable in PvP",
   "combat.capsule_pane_hotkeys": "Hotkey panel",
   "combat.capsule_opener": "Opener",
   "combat.capsule_timeline": "Current timeline",

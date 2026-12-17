@@ -13,7 +13,7 @@ internal sealed class DarkKnightPolicy
     internal const long DarksideRefreshThresholdMs = 5_000;
     internal const uint MpCapReserveThreshold = 8_800;
 
-    private static readonly PartyBurstOptions BurstOptions = new(
+    internal static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 5_000,
         CarryHorizonMs: 15_000);
 
@@ -37,13 +37,45 @@ internal sealed class DarkKnightPolicy
     private FrameSliceMemo<EntitySnapshot, (int Hits, bool PreferAreaSpenders)> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private BurstAnchorTracker _burstAnchor;
+    private bool _hasAnchoredBurst;
 
-    /// <summary>重置单帧切片缓存。</summary>
+    /// <summary>重置单帧切片缓存与跨帧爆发锚点。</summary>
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
+        _burstAnchor.Reset();
+        _hasAnchoredBurst = false;
+    }
+
+    /// <summary>在每帧更新时观测战斗起止、团队爆发与时间轴允许爆发窗。</summary>
+    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            _hasAnchoredBurst = false;
+            _burstAnchor.Observe(frame, false);
+            return;
+        }
+
+        var target = AttackTarget(frame);
+        var timelineNowMs = TimelineNowMs(frame);
+        var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
+        var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
+        var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
+        var soloMedicated = !hasPartyBuffer
+            && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) is > 0;
+        var shadowActive = (frame.JobGauge?.DarkKnight?.ShadowRemainingMs ?? 0) > 0
+            || FrameQuery.RecentlyUsedAction(frame, LivingShadow.Key, 20_000);
+        var soloTwoMinuteAnchor = !hasPartyBuffer
+            && shadowActive
+            && (_hasAnchoredBurst || frame.Encounter.CombatElapsedMs is null or < 30_000);
+        var anchorSignal = raidBuffActive || timelineInAllowedBurst || soloMedicated || soloTwoMinuteAnchor;
+        if (anchorSignal)
+            _hasAnchoredBurst = true;
+        _burstAnchor.Observe(frame, anchorSignal);
     }
 
     public ResolverResult Gcd(
@@ -278,15 +310,51 @@ internal sealed class DarkKnightPolicy
         EntitySnapshot? target,
         AcrTimelineView? timeline,
         long timelineNowMs,
-        bool inOwnBurst) =>
-        PartyBurstWindow.Read(
+        bool inOwnBurst)
+    {
+        var cachedRaidRemainingMs = FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId);
+        var burstClock = ReadBurstClock(frame, timeline, timelineNowMs, cachedRaidRemainingMs, raidExpectedInMs: null);
+        return PartyBurstWindow.Read(
             frame,
             target,
             timeline,
             timelineNowMs,
             inOwnBurst,
             in BurstOptions,
-            cachedRaidRemainingMs: FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId));
+            cachedRaidRemainingMs: cachedRaidRemainingMs,
+            burstClock: burstClock);
+    }
+
+    internal BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long nowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs)
+    {
+        var allowOwnTwoMinuteFallback = !RaidBuffQuery.HasPartyBuffer(frame)
+            && (_hasAnchoredBurst || frame.Encounter.CombatElapsedMs is null or < 30_000);
+        var shadowActive = allowOwnTwoMinuteFallback
+            && ((frame.JobGauge?.DarkKnight?.ShadowRemainingMs ?? 0) > 0
+                || FrameQuery.RecentlyUsedAction(frame, LivingShadow.Key, 20_000));
+        var lsCd = FrameQuery.Action(frame, LivingShadow.Key)?.CooldownRemainingMs;
+        long? ownCycleCd = allowOwnTwoMinuteFallback && lsCd is > 0 and < long.MaxValue ? lsCd : null;
+        return _burstAnchor.Read(
+            frame,
+            timeline,
+            nowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            shadowActive,
+            ownCycleCd);
+    }
+
+    internal static bool AssumesStandardRaidBuffs(ICombatFrame frame, EntitySnapshot? target) =>
+        frame.Encounter.IsHighEndDuty == true
+        && TargetQuery.IsBossOrHighEndTarget(frame, target)
+        && frame.Party.Length <= 1
+        && (frame.Encounter.DutyMode == CombatDutyMode.HighEnd
+            || frame.Header.TerritoryId == 1191);
 
     private static ulong TriState(bool? value) => value switch
     {
@@ -310,7 +378,9 @@ internal sealed class DarkKnightPolicy
                 continue;
 
             hits++;
-            includesBoss |= bossBattle && entity is { IsBoss: true, CurrentHp: > 1, IsDummy: not true, HasIgnoreMarker: false };
+            includesBoss |= bossBattle
+                && entity is { CurrentHp: > 1, IsDummy: not true, HasIgnoreMarker: false }
+                && TargetQuery.IsBossOrHighEndTarget(frame, in entity);
         }
 
         return (hits, includesBoss && hits >= 3);

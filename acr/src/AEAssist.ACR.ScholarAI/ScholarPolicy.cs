@@ -30,14 +30,14 @@ internal sealed class ScholarPolicy
 
     public void ObserveUpdate(ICombatFrame frame)
     {
-        if (_tracker.ObserveUpdate(frame))
-            _timeline.Refresh(_timelineSource);
+        _timeline.Refresh(_timelineSource);
+        _tracker.ObserveUpdate(frame, _timeline);
     }
 
     public void ObserveFrame(ICombatFrame frame)
     {
-        if (_tracker.ObserveFrame(frame))
-            _timeline.Refresh(_timelineSource);
+        _timeline.Refresh(_timelineSource);
+        _tracker.ObserveFrame(frame, _timeline);
     }
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)

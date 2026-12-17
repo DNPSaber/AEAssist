@@ -52,7 +52,20 @@ internal static class BeastmasterPolicy
         out string? matchedRuleId)
     {
         var ctx = new BeastmasterGcdContext(frame, context, defense, timeline, schedule);
-        return BeastmasterGcdRules.Evaluate(in ctx, out matchedRuleId);
+        var result = BeastmasterGcdRules.Evaluate(in ctx, out matchedRuleId);
+        if (result.Outcome == ResolverOutcome.NoDecision
+            && frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true }
+            && !BeastmasterDefense.HasAnyBorrowedInstinct(frame))
+        {
+            var ogcdResult = Ogcd(frame, context, timeline, schedule, defense, out var ogcdRuleId);
+            if (ogcdResult.Outcome == ResolverOutcome.Execute && ogcdResult.Intent.AllowIdleOgcd)
+            {
+                result = ogcdResult;
+                matchedRuleId = ogcdRuleId;
+            }
+        }
+
+        return result;
     }
 
     public static ResolverResult Ogcd(
@@ -230,8 +243,10 @@ internal static class BeastmasterPolicy
         && (enemy.IsHostile == true || FrameQuery.Action(frame, action.Key)?.NativeAcceptedTargetObjectId == enemy.ObjectId)
         && TargetQuery.CanReach(frame, action.Key, enemy.ObjectId, withinRange);
 
-    internal static ResolverResult SelfOgcd(in ActionCatalogEntry action) =>
-        IntentBuild.Ogcd(action.Key, target: ActionTarget.Self);
+    internal static ResolverResult SelfOgcd(in ActionCatalogEntry action, bool allowIdle = false) =>
+        allowIdle
+            ? ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+            : IntentBuild.Ogcd(action.Key, target: ActionTarget.Self);
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };

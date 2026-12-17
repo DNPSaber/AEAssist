@@ -47,6 +47,14 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-panel-bard.debug").Click();
             session.StepFrame(2);
             Require(session.TryFindWindow(DebugPopoutWin) is not { Visible: true }, "Standalone BardDebugPanel should close when toggled off");
+
+            // 禁用 PVP 默认开启：点一下关掉、再点回来，确认与配置同步。
+            var pvpDisable = session.Locate(MainWin, UiWidgetRole.PillToggle, idContains: "##launch-disable-pvp");
+            pvpDisable.ExpectChecked(true);
+            pvpDisable.Click();
+            Require(!session.Configuration.DisableInPvp, "Disable in PvP should turn off from the quick launcher");
+            pvpDisable.Click();
+            Require(session.Configuration.DisableInPvp, "Disable in PvP should turn back on from the quick launcher");
         });
 
         session.RecordStep("Popup 1 HotkeyBar: 8 skill/macro tiles, dispatch, and right-click lock context menu", () =>

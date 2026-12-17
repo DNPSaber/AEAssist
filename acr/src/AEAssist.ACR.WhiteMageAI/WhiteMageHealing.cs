@@ -20,8 +20,8 @@ internal sealed class WhiteMageHealing
     private const long BellExpiringMs = 2_500;
     private const byte CaressLevel = 100;
 
-    // 同一轮连续分摊的节制可跨到下一个穿插窗口，过期后恢复常规血线判断。
-    private long? _stackCaressUntilMs;
+    // 限制等待前置状态、动画锁及提交确认的总时间，避免异常时卡住循环。
+    private const long CaressTimeoutMs = 2_500;
 
     // 标记减伤与治疗前瞻可能在不同穿插窗口发现同一波伤害。
     private Preplacement? _asylum;
@@ -31,7 +31,6 @@ internal sealed class WhiteMageHealing
 
     public void Reset()
     {
-        _stackCaressUntilMs = null;
         StackPlenary.Reset();
         _asylum = null;
         _bell = null;
@@ -124,7 +123,7 @@ internal sealed class WhiteMageHealing
         if (!heal && !mitigate)
             return null;
 
-        if (mitigate && CanFollowStackTemperance(frame, delayCaress))
+        if (mitigate && !delayCaress && AwaitingCaress(frame) && CanCastCaress(frame))
             return IntentBuild.Ogcd(Caress.Key, target: ActionTarget.Self);
 
         var self = frame.Player.ObjectId;
@@ -153,7 +152,7 @@ internal sealed class WhiteMageHealing
         var hurt = party.HurtNearPlayer(AssizeRadius, GroupAbilityHp);
         if (heal && hurt >= GroupSize && Ready(frame, Assize))
             return IntentBuild.Ogcd(Assize.Key, target: ActionTarget.Self);
-        if (mitigate && hurt >= GroupSize && HasStatus(frame, self, DivineGraceStatus) && Ready(frame, Caress))
+        if (mitigate && hurt >= GroupSize && CanCastCaress(frame))
             return IntentBuild.Ogcd(Caress.Key, target: ActionTarget.Self);
 
         if (heal)
@@ -236,7 +235,7 @@ internal sealed class WhiteMageHealing
         // 第二段必须在节制的防重复检查之前处理，且须等神爱抚的前置状态实际生效。
         var multiStack = request.MarkerKind == DamageMarkerKind.MultiHitStack;
         var delayCaress = multiStack && SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.DelayCaress, false);
-        if (multiStack && CanFollowStackTemperance(frame, delayCaress))
+        if (multiStack && !delayCaress && AwaitingCaress(frame) && CanCastCaress(frame))
             return new(Caress.Key, ActionTarget.Self);
 
         // 明确的分摊标记优先于时间轴的通用多段提示。预放无需等队伍掉血。
@@ -267,8 +266,6 @@ internal sealed class WhiteMageHealing
         if (stackWithoutBell && Ready(frame, Temperance))
         {
             var followUp = level >= CaressLevel && !delayCaress;
-            if (followUp)
-                _stackCaressUntilMs = request.ImpactAtMs + (frame.ExecutionWindow.GcdDurationMs is > 0 and { } gcd ? gcd : 2_500);
             return new(Temperance.Key, ActionTarget.Self)
             {
                 IsPreparation = followUp && MitigationTiming.CanFollowUp(frame.ExecutionWindow, impact)
@@ -311,20 +308,31 @@ internal sealed class WhiteMageHealing
         return null;
     }
 
-    private bool CanFollowStackTemperance(ICombatFrame frame, bool delayCaress)
+    // Always 先于常规 GCD 决策。最后一插空间不足时保留空转，直至可直接交能力技。
+    public static ResolverResult FollowTemperance(ICombatFrame frame, IResolverContext context)
     {
-        if (_stackCaressUntilMs is not { } deadline)
-            return false;
+        if (!frame.AutoMitigationEnabled || frame.Encounter.InCombat != true
+            || !AwaitingCaress(frame) || SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.DelayCaress, false))
+            return ResolverResult.NoDecision;
 
-        var self = frame.Player.ObjectId;
-        if (delayCaress || frame.Header.SampledAtMs > deadline || HasStatus(frame, self, DivineCaressStatus))
-        {
-            _stackCaressUntilMs = null;
-            return false;
-        }
+        var window = frame.ExecutionWindow;
+        if ((!window.CanSubmitOgcd && !window.CanSubmitIdleOgcd) || !CanCastCaress(frame))
+            return ResolverResult.StopForFrame;
 
-        return HasStatus(frame, self, DivineGraceStatus) && Ready(frame, Caress);
+        var next = IntentBuild.Ogcd(Caress.Key, target: ActionTarget.Self);
+        return ResolverResult.Execute(next.Intent with { AllowIdleOgcd = true });
     }
+
+    private static bool AwaitingCaress(ICombatFrame frame) =>
+        TryLevel(frame, out var level) && level >= CaressLevel
+        && PendingEffectQuery.IsActionOnDebounce(frame, Temperance.Key, CaressTimeoutMs)
+        && FrameQuery.Action(frame, Caress.Key) is { IsUnlocked: true }
+        && !HasStatus(frame, frame.Player.ObjectId, DivineCaressStatus)
+        && RecentActionUse.Find(frame.ExecutionHistory, Caress.Key, frame.Header.SampledAtMs - CaressTimeoutMs).Confirmed is null;
+
+    private static bool CanCastCaress(ICombatFrame frame) =>
+        HasStatus(frame, frame.Player.ObjectId, DivineGraceStatus) && Ready(frame, Caress)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, Caress.Key, CaressTimeoutMs);
 
     private static bool OnCooldown(ICombatFrame frame, ActionCatalogEntry action) =>
         FrameQuery.Action(frame, action.Key) is { IsUnlocked: true } state

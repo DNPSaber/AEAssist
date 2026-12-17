@@ -30,30 +30,40 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
         ExpectedBuffStartMs: 5_000,
         CarryHorizonMs: 35_000,
         MinSettledWindowMs: 15_000,
+        AllowNullBossInHighEndDuty: true,
         RequireOwnBurstForPhaseFallback: false);
 
     private readonly AcrTimelineView _timeline = new();
+    private readonly ViperTracker _tracker = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _trashMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private FrameSliceMemo<EntitySnapshot, int> _aoeHitsMemo;
     private GcdForecastMemo _gcdForecastMemo;
 
-    /// <summary>重置跨帧时间轴与单帧切片缓存。</summary>
+    /// <summary>重置跨帧时间轴、战斗计时器与单帧切片缓存。</summary>
     public void Reset()
     {
         _timeline.Reset();
+        _tracker.Reset();
         _trashMemo.Reset();
         _raidMemo.Reset();
         _aoeHitsMemo.Reset();
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴视图快照。</summary>
+    /// <summary>按帧刷新时间轴视图快照并追踪入战时刻与相对爆发锚点。</summary>
     public void Observe(ICombatFrame frame)
     {
-        _ = frame;
         _timeline.Refresh(timelineSource);
+        var target = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedReach)
+            ? attackTarget
+            : (EntitySnapshot?)null;
+        _tracker.Observe(frame, _timeline, target);
     }
+
+    internal ViperTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
+
+    internal long TimelineNowMs(ICombatFrame frame) => _tracker.TimelineNowMs(frame);
 
     /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示 fact 使用。</summary>
     public byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
@@ -211,7 +221,8 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
         EntitySnapshot? targetOpt,
         long effectiveNowMs,
         bool inOwnBurst,
-        long gcdLeadMs) =>
+        long gcdLeadMs,
+        BurstRelativeClock? burstClock = null) =>
         PartyBurstWindow.Read(
             frame,
             targetOpt,
@@ -220,9 +231,10 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
             inOwnBurst,
             in BurstOptions,
             gcdLeadMs,
-            ReadRaidBuffRemaining(frame, targetOpt?.ObjectId));
+            ReadRaidBuffRemaining(frame, targetOpt?.ObjectId),
+            burstClock: burstClock);
 
-    private long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
+    internal long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId);
 
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)

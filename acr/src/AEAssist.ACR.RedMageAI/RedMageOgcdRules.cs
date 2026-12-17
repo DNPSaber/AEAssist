@@ -46,7 +46,7 @@ internal static class RedMageOgcdRules
             && ctx.EmboldenReady
             && (ctx.Level < ManaficationLevel || ctx.ReadySelf(Manafication))
             && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000)
+            && (ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500)))
         {
             var target = ctx.Target;
             if (BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
@@ -62,7 +62,8 @@ internal static class RedMageOgcdRules
         var waitForBlade = ctx.TrackerSnapshot.CountdownPull
             && ctx.Level >= ManaficationLevel
             && !ctx.TrackerSnapshot.FirstBlade
-            && ctx.NowMs < 12_000;
+            && !ctx.Sustained
+            && (ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.SinceLastBurstStartMs is <= 10_000);
         var bladeWindow = ctx.Frame.ExecutionWindow;
         var secondWeaveClose = Math.Max(600L, bladeWindow.WeaveLockBudgetMs ?? 600)
             + (bladeWindow.EstimatedLatencyMs ?? 0) + (bladeWindow.SafetyMarginMs ?? 0);
@@ -130,7 +131,7 @@ internal static class RedMageOgcdRules
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
             && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && (ctx.Raid.RemainingMs > 0 || ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500))
             && (ctx.EmboldenLeftMs > 0
                 || ctx.ManaficationRange
                 || ctx.Swordplay > 0
@@ -377,14 +378,24 @@ internal static class RedMageOgcdRules
             return ResolverResult.NoDecision;
 
         var nextGcdNeedsCast = true;
+        var nextGcdIsJolt = false;
         if (!ctx.Moving)
         {
             var nextGcd = ForecastNextGcd(in ctx, GcdEvalMode.ForecastUnconstrained);
             nextGcdNeedsCast = !IsForecastGcdInstant(ctx.Frame, in nextGcd);
+            nextGcdIsJolt = nextGcd.Outcome == ResolverOutcome.Execute
+                && (nextGcd.Intent.ActionKey == JoltIII.Key
+                    || nextGcd.Intent.ActionKey == JoltII.Key
+                    || nextGcd.Intent.ActionKey == Jolt.Key);
         }
 
+        var safeUpgradeJolt = nextGcdIsJolt
+            && !ctx.HoldDungeonBurst
+            && !ctx.DowntimeImminent
+            && (ctx.EmboldenCdMs > 42_000 || ctx.Level < EmboldenLevel);
+
         if (ctx.Moving
-            || (nextGcdNeedsCast && (ctx.InBurst || (!ctx.TrackerSnapshot.CountdownPull && !ctx.Sustained && ctx.Level < FlecheLevel && ctx.EmboldenCdMs > 40_000))))
+            || (nextGcdNeedsCast && (ctx.InBurst || safeUpgradeJolt || (!ctx.TrackerSnapshot.CountdownPull && !ctx.Sustained && ctx.Level < FlecheLevel && ctx.EmboldenCdMs > 40_000))))
         {
             return SelfAbility(Swiftcast, allowIdle: ctx.Moving);
         }

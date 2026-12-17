@@ -101,7 +101,7 @@ internal readonly ref struct ViperContext
 
     public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : NormalRecastMs;
     public long GcdLeadMs => !IsOgcd && InCombat && Frame.ExecutionWindow.GcdRemainingMs is > 0 and { } rem ? rem : 0L;
-    public long NowMs => InCombat && Frame.Encounter.CombatElapsedMs is { } elapsed ? Math.Max(0L, elapsed) : 0L;
+    public long NowMs => Policy.TimelineNowMs(Frame);
     public long EffectiveNowMs => NowMs + GcdLeadMs;
     public long FightRemainingMs => Timeline.FightRemainingMs(EffectiveNowMs);
     public long DowntimeInMs => Timeline.NextDowntimeInMs(EffectiveNowMs);
@@ -127,12 +127,61 @@ internal readonly ref struct ViperContext
         || ReadyToReawakenMs > 0
         || FrameQuery.RecentlyUsedAction(Frame, SerpentsIre.Key, 20_000);
 
+    private bool Own120BurstAnchorActive =>
+        ReadyToReawakenMs > 0
+        || FrameQuery.RecentlyUsedAction(Frame, SerpentsIre.Key, 20_000);
+
+    private BurstRelativeClock ReadAnchorOnlyBurstClock()
+    {
+        ulong? targetId = HasTarget ? Target.ObjectId : null;
+        var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, targetId);
+        return Policy.TrackerSnapshot.ReadBurstClock(
+            Frame,
+            Timeline,
+            EffectiveNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs: null,
+            ownAnchorActive: false,
+            ownCycleCooldownRemainingMs: null);
+    }
+
     public PartyBurstWindow Raid
     {
         get
         {
             EntitySnapshot? targetOpt = HasTarget ? Target : null;
-            return Policy.ReadPartyBurst(Frame, targetOpt, EffectiveNowMs, InOwnBurst, GcdLeadMs);
+            return Policy.ReadPartyBurst(Frame, targetOpt, EffectiveNowMs, InOwnBurst, GcdLeadMs, ReadAnchorOnlyBurstClock());
+        }
+    }
+
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            ulong? targetId = HasTarget ? Target.ObjectId : null;
+            var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, targetId);
+            var ireCd = FrameQuery.Action(Frame, SerpentsIre.Key)?.CooldownRemainingMs;
+            long? ownCycleCd = ireCd is > 0 and < long.MaxValue ? ireCd : null;
+            var rawClock = Policy.TrackerSnapshot.ReadBurstClock(
+                Frame,
+                Timeline,
+                EffectiveNowMs,
+                activeRaidRemainingMs,
+                raidExpectedInMs: null,
+                Own120BurstAnchorActive,
+                ownCycleCd);
+            if (rawClock.HasObservedBurst || Timeline.HasBurstWindows)
+                return rawClock;
+
+            var raid = Raid;
+            return Policy.TrackerSnapshot.ReadBurstClock(
+                Frame,
+                Timeline,
+                EffectiveNowMs,
+                activeRaidRemainingMs,
+                raid.ExpectedInMs,
+                Own120BurstAnchorActive,
+                ownCycleCd);
         }
     }
 

@@ -74,6 +74,14 @@ internal readonly ref struct GunbreakerGcdContext(
     public bool BurstTransitionPending => NoMercyPending || BloodfestPending;
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var raid = Raid;
+            return Policy.ReadBurstClock(Frame, Timeline, TimelineNowMs, raid.RemainingMs, raid.ExpectedInMs);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
 
     public bool SonicBreakReady => ReadyToBreakMs > 0
@@ -215,9 +223,19 @@ internal readonly ref struct GunbreakerOgcdContext(
         && ContinuationPending;
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var raid = Raid;
+            return Policy.ReadBurstClock(Frame, Timeline, TimelineNowMs, raid.RemainingMs, raid.ExpectedInMs);
+        }
+    }
 
     // 若小队有团辅职业且起手尚未打完第一套基础连击攒晶壤，或团辅将在 ~1 个 GCD 内落地，短暂延后无情对齐团辅。
-    public bool OpenerWaitingForRaidBuff => Frame.Encounter.CombatElapsedMs is >= 0 and < 7_000
+    public bool OpenerWaitingForRaidBuff =>
+        BurstClock.ObservedBurstCount == 0
+        && Policy.OpenerElapsedMs(Frame) is >= 0 and < 7_000
         && Raid.RemainingMs == 0
         && RaidBuffQuery.HasPartyBuffer(Frame)
         && Ammo == 0

@@ -30,10 +30,8 @@ internal sealed class SagePolicy
 
     public void ObserveFrame(ICombatFrame frame)
     {
-        if (!_tracker.Observe(frame))
-            return;
-
         _timeline.Refresh(_timelineSource);
+        _tracker.Observe(frame, _timeline);
     }
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)

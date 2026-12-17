@@ -1072,6 +1072,21 @@ public sealed class RedMageCombatRunTests
     }
 
     [Fact]
+    public void ShiftedBurstAfter35SecondDowntimeHasZeroFailedActionsAndReengagesBurst()
+    {
+        var attempts = Run(100, enemyCount: 1, duration: 190_000,
+            prepare: world => world.SetSchedule(new FightSchedule(
+            [
+                new FightSegment(95_000, 130_000, FightWindow.Untargetable)
+            ])),
+            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))));
+
+        Assert.Contains(attempts, a => a.ActualId == EmboldenId && a.SubmittedAtMs >= 130_000);
+        Assert.Contains(attempts, a => a.ActualId == ManaficationId && a.SubmittedAtMs >= 130_000);
+        Assert.Contains(attempts, a => a.ActualId == ResolutionId && a.SubmittedAtMs >= 130_000);
+    }
+
+    [Fact]
     public void AccelerationNearCapFiresEvenWhenShortCdApproachingWithin12Seconds()
     {
         var frozen = LoadFrozenRotation();

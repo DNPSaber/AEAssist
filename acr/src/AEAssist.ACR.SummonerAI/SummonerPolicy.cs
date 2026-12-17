@@ -62,7 +62,7 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        _tracker.Observe(frame, _timeline);
     }
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
@@ -164,6 +164,22 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
     internal void RefreshTimeline() => _timeline.Refresh(timelineSource);
 
     internal long TimelineNowMs(ICombatFrame frame) => _tracker.TimelineNowMs(frame);
+
+    internal BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        long timelineNowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs,
+        bool ownAnchorActive,
+        long? ownCycleCooldownRemainingMs = null) =>
+        _tracker.ReadBurstClock(
+            frame,
+            _timeline,
+            timelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownAnchorActive,
+            ownCycleCooldownRemainingMs);
 
     internal bool IsAetherflowSpendPending(ICombatFrame frame, int currentStacks) =>
         _tracker.IsAetherflowSpendPending(frame, currentStacks);

@@ -53,7 +53,7 @@ internal static class SageGcdRules
             ctx.Level,
             ctx.Gauge,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.DungeonSaveBurst,
             out subRuleId);
 
@@ -68,7 +68,7 @@ internal static class SageGcdRules
             ctx.Frame,
             ctx.Level,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
             out var rawRuleId);

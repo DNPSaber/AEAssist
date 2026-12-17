@@ -155,7 +155,10 @@ internal static class ViperOgcdRules
     // 6. 灵巧爆发药（双数分钟祖灵入窗前启用；已知 >=490s 长时间轴高难优先对齐 2m 双祖灵与 8m 爆发）。
     private static ResolverResult BurstPotion(in ViperContext ctx)
     {
-        var deferOpenerPotTo2m = ctx.NowMs < 60_000
+        var inOpenerCycle = ctx.BurstClock.ObservedBurstCount <= 1
+            && (ctx.BurstClock.SinceLastBurstStartMs is null || ctx.BurstClock.SinceLastBurstStartMs < 60_000)
+            && ctx.NowMs < 60_000;
+        var deferOpenerPotTo2m = inOpenerCycle
             && ctx.FightRemainingMs < long.MaxValue
             && ctx.FightRemainingMs >= 490_000;
 
@@ -164,7 +167,8 @@ internal static class ViperOgcdRules
             && ctx.HasTarget
             && ctx.MeleeReach
             && (ctx.ReadyToReawakenMs > 0 || (ctx.ReawakenedMs > 0 && ctx.Gauge.AnguineTribute == ctx.MaxTribute))
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && ctx.BurstClock.IsWithinBurstWindow(postStartMs: 22_000)
+            && (ctx.BurstClock.HasObservedBurst || ctx.Timeline.HasBurstWindows || ctx.Raid.ExpectedInMs is <= 8_500 || ctx.InOwnBurst)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);

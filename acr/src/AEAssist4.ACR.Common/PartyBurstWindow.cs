@@ -32,7 +32,8 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
         bool inOwnBurst,
         in PartyBurstOptions options,
         long leadMs = 0,
-        long? cachedRaidRemainingMs = null)
+        long? cachedRaidRemainingMs = null,
+        BurstRelativeClock? burstClock = null)
     {
         var effectiveLeadMs = Math.Max(0L, leadMs);
         var remaining = cachedRaidRemainingMs
@@ -40,19 +41,22 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
         if (remaining > effectiveLeadMs)
             return new(remaining - effectiveLeadMs, null);
 
-        var bossLike = target is ({ IsBoss: true } or { IsDummy: true })
-            || (options.AllowNullBossInHighEndDuty
-                && target is { IsBoss: null }
-                && frame.Encounter.IsHighEndDuty == true);
+        var bossLike = target is { } t
+            && (options.AllowNullBossInHighEndDuty
+                ? TargetQuery.IsBossOrHighEndTarget(frame, in t)
+                : t is ({ IsBoss: true } or { IsDummy: true }));
         var assumeStandardRaidBuffs = frame.Encounter.IsHighEndDuty == true
-            && target is ({ IsBoss: true } or { IsDummy: true })
+            && bossLike
             && frame.Party.Length <= 1
             && (frame.Encounter.DutyMode == CombatDutyMode.HighEnd
                 || frame.Header.TerritoryId == DawntrailStoneSkySeaTerritoryId);
         if (!bossLike || (!RaidBuffQuery.HasPartyBuffer(frame) && !assumeStandardRaidBuffs && timeline is not { HasBurstWindows: true }))
             return new(0, null);
 
-        var phase = Phase(frame, effectiveLeadMs);
+        var phase = timeline is not { HasBurstWindows: true }
+            && burstClock is { IsAnchored: true, SinceLastBurstStartMs: >= 0 and var since }
+            ? (since + effectiveLeadMs) % CycleMs
+            : Phase(frame, effectiveLeadMs);
         if (timeline is { HasBurstWindows: true })
         {
             if (timeline.CurrentAllowedBurstEndMs(timelineNowMs) is { } burstEnd)
@@ -92,8 +96,11 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
         if (phase is not { } currentPhase)
             return new(0, null);
 
+        var afterFirstMinuteWindow = frame.Encounter.CombatElapsedMs >= CycleMs / 2
+            || burstClock is { IsAnchored: true, HasObservedBurst: true, ObservedBurstCount: >= 2 }
+            || burstClock is { IsAnchored: true, HasObservedBurst: true, SinceLastBurstStartMs: >= CycleMs / 2 };
         var expectedStart = options.AfterFirstMinuteExpectedStartMs is { } afterFirstMinute
-            && frame.Encounter.CombatElapsedMs >= CycleMs / 2
+            && afterFirstMinuteWindow
             ? afterFirstMinute
             : options.ExpectedBuffStartMs;
 

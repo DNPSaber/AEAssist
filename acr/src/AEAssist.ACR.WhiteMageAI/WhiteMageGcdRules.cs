@@ -73,7 +73,7 @@ internal static class WhiteMageGcdRules
             ctx.Level,
             ctx.Lilies,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.AllowLilyForDamage,
             ctx.DungeonSaveBurst,
             ctx.Potion,
@@ -95,7 +95,7 @@ internal static class WhiteMageGcdRules
             ctx.Frame,
             ctx.Level,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
             out var ogcdRuleId);

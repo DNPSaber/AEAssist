@@ -144,6 +144,24 @@ internal readonly ref struct SummonerContext
 
     public long RawSearingCd => SearingLightCooldown(Frame);
     public long SearingCd => Policy.EffectiveSearingLightCooldown(RawSearingCd, NowMs, FightRemainingMs);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var searingActive = Remaining(Frame, SearingLightStatus) > 0;
+            var ownAnchor = searingActive || Remaining(Frame, BurstPotionGuard.MedicatedStatusId) > 0;
+            var activeRaidRemainingMs = HasTarget ? Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId) : 0L;
+            var searingCd = RawSearingCd;
+            long? ownCycleCd = searingCd is > 0 and < long.MaxValue ? searingCd : null;
+            return Policy.ReadBurstClock(
+                Frame,
+                NowMs,
+                activeRaidRemainingMs,
+                raidExpectedInMs: null,
+                ownAnchor,
+                ownCycleCd);
+        }
+    }
     public bool SearingReady => !Frame.BurstDisabled && Level >= SearingLightLevel && Ready(Frame, SearingLight);
     public bool SearingPending =>
         Remaining(Frame, SearingLightStatus) == 0

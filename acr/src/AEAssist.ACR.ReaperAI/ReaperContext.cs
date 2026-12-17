@@ -84,6 +84,44 @@ internal readonly ref struct ReaperGcdContext(
         || Policy.RefreshTimeline().CurrentAllowedBurstEndMs(NowMs + GcdLeadMs) is not null;
 
     public long ArcaneCircleCd => ReaperPolicy.ArcaneCircleCooldown(Frame);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var timeline = Policy.RefreshTimeline();
+            var activeRaidRemainingMs = AllyRaidBuffLeft;
+            long? ownCycleCd = ArcaneCircleCd is > 0 and < long.MaxValue ? ArcaneCircleCd : null;
+            var tracker = Policy.TrackerSnapshot;
+            var rawClock = tracker.ReadBurstClock(
+                Frame,
+                timeline,
+                NowMs,
+                activeRaidRemainingMs,
+                raidExpectedInMs: null,
+                ArcaneCircleLeft > 0,
+                ownCycleCd);
+            if (rawClock.HasObservedBurst || timeline.HasBurstWindows)
+                return rawClock;
+
+            var raid = PartyBurstWindow.Read(
+                Frame,
+                Target,
+                timeline,
+                NowMs,
+                ArcaneCircleLeft > 0 || AllyRaidBuffLeft > 0,
+                in ReaperPolicy.BurstOptions,
+                cachedRaidRemainingMs: activeRaidRemainingMs,
+                burstClock: rawClock);
+            return tracker.ReadBurstClock(
+                Frame,
+                timeline,
+                NowMs,
+                activeRaidRemainingMs,
+                raid.ExpectedInMs,
+                ArcaneCircleLeft > 0,
+                ownCycleCd);
+        }
+    }
     public long DdRemaining => ReaperPolicy.RemainingOnTarget(Frame, Target.ObjectId, DeathsDesignStatus);
 
     public bool RecentlyAppliedDd =>
@@ -161,6 +199,44 @@ internal readonly ref struct ReaperOgcdContext(
         || Policy.RefreshTimeline().CurrentAllowedBurstEndMs(NowMs) is not null;
 
     public long ArcaneCircleCd => ReaperPolicy.ArcaneCircleCooldown(Frame);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var timeline = Policy.RefreshTimeline();
+            var activeRaidRemainingMs = AllyRaidBuffLeft;
+            long? ownCycleCd = ArcaneCircleCd is > 0 and < long.MaxValue ? ArcaneCircleCd : null;
+            var tracker = Policy.TrackerSnapshot;
+            var rawClock = tracker.ReadBurstClock(
+                Frame,
+                timeline,
+                NowMs,
+                activeRaidRemainingMs,
+                raidExpectedInMs: null,
+                ArcaneCircleLeft > 0,
+                ownCycleCd);
+            if (rawClock.HasObservedBurst || timeline.HasBurstWindows)
+                return rawClock;
+
+            var raid = PartyBurstWindow.Read(
+                Frame,
+                Target,
+                timeline,
+                NowMs,
+                ArcaneCircleLeft > 0 || AllyRaidBuffLeft > 0,
+                in ReaperPolicy.BurstOptions,
+                cachedRaidRemainingMs: activeRaidRemainingMs,
+                burstClock: rawClock);
+            return tracker.ReadBurstClock(
+                Frame,
+                timeline,
+                NowMs,
+                activeRaidRemainingMs,
+                raid.ExpectedInMs,
+                ArcaneCircleLeft > 0,
+                ownCycleCd);
+        }
+    }
 
     public long NextAllowedBurst
     {

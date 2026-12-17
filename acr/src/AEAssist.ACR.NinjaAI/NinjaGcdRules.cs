@@ -100,7 +100,7 @@ internal static class NinjaGcdRules
         if (ctx.PrePullCountdown is { } countdown)
         {
             if (!SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.CountdownPull, true)
-                || ctx.Target is not ({ IsBoss: true } or { IsDummy: true }))
+                || !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target))
             {
                 return ResolverResult.NoDecision;
             }
@@ -137,7 +137,7 @@ internal static class NinjaGcdRules
             && ctx.Tracker.LastPrePullCountdownMs is <= NinjaTracker.CountdownCancelThresholdMs
             && ctx.HasMudraOrPending
             && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.CountdownPull, true)
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true }))
+            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target))
         {
             return ContinuePrePullSuiton(
                 ctx.Frame,

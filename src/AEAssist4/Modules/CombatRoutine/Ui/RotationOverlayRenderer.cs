@@ -30,7 +30,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     public const long LayoutFlushThrottleMs = 500;
     private const long HotkeyActiveMs = 600;
     private const long GateFeedbackDurationMs = 2_000;
-    private const float GcdCooldownToleranceMs = 250f;
+    internal const float GcdCooldownToleranceMs = 250f;
     private const int MaxCachedCooldownSeconds = 120;
     private static readonly string[] CooldownSecondsText = CreateCooldownSecondsText();
 
@@ -44,6 +44,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly IMemApiTargetOutline? _targetOutline;
     private readonly RotationManager? _rotationManager;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly Configuration? _configuration;
     private readonly HotkeyIconSkin _skin;
     private readonly AcrHubWindow _hubWindow;
     private readonly StatusCapsule _capsule;
@@ -96,6 +97,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _targetOutline = targetOutline;
         _rotationManager = rotationManager;
         _pathLayout = pathLayout;
+        _configuration = configuration;
         _skin = new HotkeyIconSkin(icons);
         _hubWindow = new AcrHubWindow(
             dispatcher,
@@ -113,7 +115,10 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
 
     public void Draw()
     {
-        if (_targetOutline?.MarkerPosition is { } position)
+        // 禁用 PVP：PVP 地图中隐藏所有游戏内浮层，只保留主窗口与恢复图标（默认开启）。
+        var hideInPvp = _combatRoutine.IsPvpArea && (_configuration?.DisableInPvp ?? true);
+
+        if (!hideInPvp && _targetOutline?.MarkerPosition is { } position)
             UiWorldMarker.DrawDownTriangle(position);
 
         if (_ui.Current is not { } session)
@@ -139,6 +144,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         var hasVisibleHotkeysPane = HasVisibleHotkeysPane();
         // 全局强调色跟着当前 ACR 布局里选的主色走：主窗口、设置窗口等其余界面读的是同一个。
         UiColors.SetAccent(OverlayItemHelper.ToVector4(layout.AccentColor));
+        if (hideInPvp)
+            return;
 
         // Popup 1（热键）与 Popup 2（开关）。显隐匀速淡入淡出：隐藏之后还要再画几帧，把淡出放完。
         for (var index = 0; index < _panes.Count; index++)
@@ -843,10 +850,20 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         var (enabled, chord) = session.ReadHotkey(item.Key);
         var label = icon is null ? (item.CustomDisplayName ?? LocalizeLabel(item.LabelKey)) : null;
         var active = IsHotkeyActive(item.Key);
+        // 置灰取"现在能不能按"（多充能还有层时不灰）；CD 数字另取"下一层倒计时"，维持原有显示语义。
+        // 两条读数都先扣掉 GCD，避免公共复唱让整排技能在每次 GCD 中误灰。
+        var cooldownMs = item.ActionId == 0
+            ? 0f
+            : NormalizeRemainingCooldownMs(_action.GetCooldownMs(item.ActionId), remainingGcdMs);
         var result = _skin.Draw(item.ButtonId, cell, icon, label, HotkeyFormatter.FormatCompact(chord), enabled, active,
-            troubled: false);
+            troubled: false, coolingDown: IsCoolingDown(cooldownMs));
         if (icon is not null)
-            DrawHotkeyStatus(item, result.IconMin, result.IconMax, iconSize, remainingGcdMs);
+        {
+            var displayMs = item.ActionId == 0
+                ? 0f
+                : ReadDisplayCooldownMs(item.ActionId, cooldownMs, remainingGcdMs);
+            DrawHotkeyStatus(item, result.IconMin, result.IconMax, iconSize, displayMs);
+        }
 
         if (result.Pressed)
         {
@@ -857,19 +874,34 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         ShowHotkeyTooltip(session, item);
     }
 
-    private void DrawHotkeyStatus(OverlayItem item, Vector2 iconMin, Vector2 iconMax, float iconSize, float remainingGcdMs)
+    // CD 数字沿用旧语义：先问"再攒一层要多久"，读不到才回退到"现在能不能按"。
+    private float ReadDisplayCooldownMs(uint actionId, float normalizedCooldownMs, float remainingGcdMs)
+    {
+        var nextChargeMs = _action.GetNextChargeMs(actionId);
+        if (!float.IsFinite(nextChargeMs) || nextChargeMs <= 0f)
+            return normalizedCooldownMs;
+        return NormalizeRemainingCooldownMs(nextChargeMs, remainingGcdMs);
+    }
+
+    // 与 GCD 剩余重合的读数只是公共复唱，不算技能独立冷却；不可读（+∞）保持原值由 IsCoolingDown 过滤。
+    internal static float NormalizeRemainingCooldownMs(float remainingMs, float remainingGcdMs)
+        => float.IsFinite(remainingMs) && remainingMs > 0f
+           && MathF.Abs(remainingMs - remainingGcdMs) < GcdCooldownToleranceMs
+            ? 0f
+            : remainingMs;
+
+    // 冷却"正在走"的判据：有限且为正（读不到是 +∞，已就绪是 0，都会被排除）。置灰与 CD 数字共用这一处。
+    internal static bool IsCoolingDown(float remainingMs)
+        => float.IsFinite(remainingMs) && remainingMs > 0f;
+
+    private void DrawHotkeyStatus(OverlayItem item, Vector2 iconMin, Vector2 iconMax, float iconSize, float remainingMs)
     {
         if (item.ActionId == 0)
             return;
 
         var scale = ImGuiHelpers.GlobalScale;
         var drawList = ImGui.GetWindowDrawList();
-        var remainingMs = _action.GetNextChargeMs(item.ActionId);
-        if (!float.IsFinite(remainingMs) || remainingMs <= 0f)
-            remainingMs = _action.GetCooldownMs(item.ActionId);
-        if (float.IsFinite(remainingMs) && remainingMs > 0f && MathF.Abs(remainingMs - remainingGcdMs) < GcdCooldownToleranceMs)
-            remainingMs = 0f;
-        if (float.IsFinite(remainingMs) && remainingMs > 0f && remainingMs < 3_600_000f)
+        if (IsCoolingDown(remainingMs) && remainingMs < 3_600_000f)
         {
             var wholeSeconds = (int)MathF.Ceiling(remainingMs / 1000f);
             var seconds = (uint)wholeSeconds < (uint)CooldownSecondsText.Length

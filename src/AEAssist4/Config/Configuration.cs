@@ -53,6 +53,9 @@ public class Configuration : IPluginConfiguration
     // null 表示尚未从首个激活的 ACR 迁移，不能在配置初始化时填入默认位置。
     public StatusCapsuleSettings? StatusCapsule { get; set; }
 
+    // PVP 地图中禁用 AE：隐藏所有游戏内浮层并停止战斗循环，只保留主窗口与恢复图标（默认开启）。
+    public bool DisableInPvp { get; set; } = true;
+
     public CombatRoutineSettings CombatRoutine { get; set; } = new();
 
     public TargetSelectorSettings TargetSelector { get; set; } = new();
@@ -72,6 +75,9 @@ public class Configuration : IPluginConfiguration
 
     // 标点侧信道队友发现设置（纯游戏内零外服，默认关闭自动应答）。
     public WaymarkPeerDiscoverySettings WaymarkPeerDiscovery { get; set; } = new();
+
+    // 当前是否处于「禁用 PVP」生效范围：选项开启且处于 PVP 区域。
+    public bool ShouldDisableInPvp(bool isInPvpArea) => DisableInPvp && isInPvpArea;
 
     // 规范化反序列化后的嵌套配置，防止 JSON 中显式写入 null 导致运行期空引用。
     public Configuration Normalize()

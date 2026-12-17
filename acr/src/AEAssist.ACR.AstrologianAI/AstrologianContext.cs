@@ -12,7 +12,7 @@ internal readonly ref struct AstrologianContext
         HealerPartySnapshot allies,
         AstrologianStar star,
         AcrTimelineView timeline,
-        long timelineNowMs,
+        AstrologianTrackerSnapshot tracker,
         bool heal,
         bool esuna,
         bool saveDungeonBurst,
@@ -24,7 +24,7 @@ internal readonly ref struct AstrologianContext
         Allies = allies;
         Star = star;
         Timeline = timeline;
-        TimelineNowMs = timelineNowMs;
+        Tracker = tracker;
         Heal = heal;
         Esuna = esuna;
         SaveDungeonBurst = saveDungeonBurst;
@@ -37,7 +37,8 @@ internal readonly ref struct AstrologianContext
     public HealerPartySnapshot Allies { get; }
     public AstrologianStar Star { get; }
     public AcrTimelineView Timeline { get; }
-    public long TimelineNowMs { get; }
+    public AstrologianTrackerSnapshot Tracker { get; }
+    public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public bool Heal { get; }
     public bool Esuna { get; }
     public bool SaveDungeonBurst { get; }

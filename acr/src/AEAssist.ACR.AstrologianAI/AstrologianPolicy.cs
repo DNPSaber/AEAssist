@@ -76,10 +76,8 @@ internal sealed class AstrologianPolicy
 
     public void ObserveFrame(ICombatFrame frame)
     {
-        if (!_tracker.Observe(frame))
-            return;
-
         _timeline.Refresh(_timelineSource);
+        _tracker.Observe(frame, _timeline);
     }
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, MotionStateTracker? motion, out string? ruleId)
@@ -99,7 +97,6 @@ internal sealed class AstrologianPolicy
         var saveDungeonBurst = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DungeonSaveBurst, true);
         var potion = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Potion, false);
         var holdDungeonBurst = IsDyingDungeonPack(frame, saveDungeonBurst);
-        var timelineNowMs = tracker.TimelineNowMs(frame);
 
         var ctx = new AstrologianContext(
             frame,
@@ -107,7 +104,7 @@ internal sealed class AstrologianPolicy
             _party,
             star,
             _timeline,
-            timelineNowMs,
+            tracker,
             heal,
             esuna,
             saveDungeonBurst,
@@ -128,7 +125,6 @@ internal sealed class AstrologianPolicy
 
         _party.Refresh(frame);
         var tracker = _tracker.CaptureSnapshot();
-        var timelineNowMs = tracker.TimelineNowMs(frame);
         var star = Star(frame, context, motion, in tracker);
         var heal = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Heal, true);
         var saveDungeonBurst = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DungeonSaveBurst, true);
@@ -141,7 +137,7 @@ internal sealed class AstrologianPolicy
             _party,
             star,
             _timeline,
-            timelineNowMs,
+            tracker,
             heal,
             esuna: false,
             saveDungeonBurst,

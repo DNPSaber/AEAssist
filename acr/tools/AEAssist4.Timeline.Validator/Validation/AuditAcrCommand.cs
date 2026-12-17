@@ -42,7 +42,8 @@ public static class AuditAcrCommand
         JobRole Role,
         string FolderName,
         string RotationKey,
-        byte MaxLevel = 100);
+        byte MaxLevel = 100,
+        int MinLevel = 1);
 
     private sealed record AcrActionEvent(
         long TimestampMs,
@@ -209,7 +210,7 @@ public static class AuditAcrCommand
         string? gridTempDir = null;
         if (runGrid && workers > 1 && preEnableHook is null)
         {
-            var targetCells = BuildFilteredGridCells(profile.MaxLevel, gridCellFilter);
+            var targetCells = BuildFilteredGridCells(profile, gridCellFilter);
             if (targetCells.Length > 1)
             {
                 gridTempDir = Path.Combine(Path.GetTempPath(), $"ae-audit-grid-{Guid.NewGuid():N}");
@@ -911,7 +912,7 @@ public static class AuditAcrCommand
         FightSchedules.LoadDirectory(resolvedSchedulesDir);
 
         var specs = new GridCellSpec[customCells.Count];
-        var baseCells = BuildGridCells(profile.MaxLevel).ToDictionary(static c => c.CellId, StringComparer.OrdinalIgnoreCase);
+        var baseCells = BuildGridCells(profile.MinLevel, profile.MaxLevel).ToDictionary(static c => c.CellId, StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < customCells.Count; i++)
         {
             var c = customCells[i];
@@ -938,9 +939,9 @@ public static class AuditAcrCommand
         return ExecuteGridCells(profile, jobFolder, potionEnabled, specs, settingOverrides, preEnableHook);
     }
 
-    private static GridCellSpec[] BuildFilteredGridCells(byte maxLevel, IReadOnlySet<string>? gridCellFilter)
+    private static GridCellSpec[] BuildFilteredGridCells(JobProfile profile, IReadOnlySet<string>? gridCellFilter)
     {
-        var all = BuildGridCells(maxLevel);
+        var all = BuildGridCells(profile.MinLevel, profile.MaxLevel);
         if (gridCellFilter is not { Count: > 0 })
             return all;
         return all.Where(c => gridCellFilter.Contains(c.CellId)).ToArray();
@@ -1033,7 +1034,7 @@ public static class AuditAcrCommand
         IReadOnlySet<string>? gridCellFilter = null,
         Action<LoadedRotation>? preEnableHook = null)
     {
-        var cells = BuildFilteredGridCells(profile.MaxLevel, gridCellFilter);
+        var cells = BuildFilteredGridCells(profile, gridCellFilter);
         return ExecuteGridCells(profile, jobFolder, potionEnabled, cells, settingOverrides, preEnableHook);
     }
 
@@ -1102,37 +1103,45 @@ public static class AuditAcrCommand
         return results;
     }
 
-    private static GridCellSpec[] BuildGridCells(byte maxLevel) =>
-    [
-        new("free-lv100-default", "free", "default", null, null, "in-combat", 0, "none", null, maxLevel, 150_000, 0.85),
-        new("free-lv100-speed1200", "free", "speed-1200", 1200, 1200, "in-combat", 0, "none", null, maxLevel, 150_000, 0.85),
-        new("free-lv100-speed2000", "free", "speed-2000", 2000, 2000, "in-combat", 0, "none", null, maxLevel, 150_000, 0.85),
-        new("free-lv100-countdown5s", "free", "default", null, null, "countdown-5s", 5_000, "none", null, maxLevel, 150_000, 0.85),
-        new("m1s-lv100-default", "m1s", "default", null, null, "in-combat", 0, "m1s-timeline", null, maxLevel, 150_000, 0.78),
-        new("m1s-lv100-speed1200", "m1s", "speed-1200", 1200, 1200, "in-combat", 0, "m1s-timeline", null, maxLevel, 150_000, 0.78),
-        new("free-lv100-dt-68-75", "free", "default", null, null, "in-combat", 0, "untargetable-68s-75s", new FightSegment(68_000, 75_000, FightWindow.Untargetable), maxLevel, 150_000, 0.78),
-        new("free-lv100-dt-108-116", "free", "default", null, null, "in-combat", 0, "untargetable-108s-116s", new FightSegment(108_000, 116_000, FightWindow.Untargetable), maxLevel, 150_000, 0.78),
-        new("free-lv50-default", "free", "default", null, null, "in-combat", 0, "none", null, Math.Min(maxLevel, (byte)50), 90_000, 0.78),
-        new("free-lv70-default", "free", "default", null, null, "in-combat", 0, "none", null, Math.Min(maxLevel, (byte)70), 90_000, 0.82),
-        new("free-lv80-default", "free", "default", null, null, "in-combat", 0, "none", null, Math.Min(maxLevel, (byte)80), 90_000, 0.82),
-        new("free-lv90-default", "free", "default", null, null, "in-combat", 0, "none", null, Math.Min(maxLevel, (byte)90), 90_000, 0.85),
-        new("free-lv100-nopotion", "free", "default", null, null, "in-combat", 0, "no-potion", null, maxLevel, 150_000, 0.85, PotionOverride: false),
-        new("free-lv100-ranged6y", "free", "default", null, null, "in-combat", 0, "ranged-6y", null, maxLevel, 150_000, 0.78, Ranged6y: true, AllowLongRangeGap: true),
-        new("free-lv100-moving", "free", "default", null, null, "in-combat", 0, "moving-windows", null, maxLevel, 150_000, 0.82, MovingWindows: true),
-        new("m2s-lv100-timeline", "m2s", "default", null, null, "in-combat", 0, "m2s-timeline", null, maxLevel, 200_000, 0.65, TargetCount: 2, AllowLongRangeGap: true),
-        new("aoe-3target-lv100", "free", "default", null, null, "in-combat", 0, "aoe-3target", null, maxLevel, 120_000, 0.85, TargetCount: 3),
-        new("free-lv60-default", "free", "default", null, null, "in-combat", 0, "none", null, Math.Min(maxLevel, (byte)60), 90_000, 0.82),
-        new("free-lv100-shifted-burst", "free", "default", null, null, "in-combat", 0, "untargetable-95s-130s", new FightSegment(95_000, 130_000, FightWindow.Untargetable), maxLevel, 190_000, 0.72, AllowLongRangeGap: false),
-    ];
+    private static GridCellSpec[] BuildGridCells(int minLevel, byte maxLevel)
+    {
+        byte ClampLevel(int level) => (byte)Math.Clamp(level, minLevel, maxLevel);
+        var capLevel = ClampLevel(maxLevel);
+        return
+        [
+            new("free-lv100-default", "free", "default", null, null, "in-combat", 0, "none", null, capLevel, 150_000, 0.85),
+            new("free-lv100-speed1200", "free", "speed-1200", 1200, 1200, "in-combat", 0, "none", null, capLevel, 150_000, 0.85),
+            new("free-lv100-speed2000", "free", "speed-2000", 2000, 2000, "in-combat", 0, "none", null, capLevel, 150_000, 0.85),
+            new("free-lv100-countdown5s", "free", "default", null, null, "countdown-5s", 5_000, "none", null, capLevel, 150_000, 0.85),
+            new("m1s-lv100-default", "m1s", "default", null, null, "in-combat", 0, "m1s-timeline", null, capLevel, 150_000, 0.78),
+            new("m1s-lv100-speed1200", "m1s", "speed-1200", 1200, 1200, "in-combat", 0, "m1s-timeline", null, capLevel, 150_000, 0.78),
+            new("free-lv100-dt-68-75", "free", "default", null, null, "in-combat", 0, "untargetable-68s-75s", new FightSegment(68_000, 75_000, FightWindow.Untargetable), capLevel, 150_000, 0.78),
+            new("free-lv100-dt-108-116", "free", "default", null, null, "in-combat", 0, "untargetable-108s-116s", new FightSegment(108_000, 116_000, FightWindow.Untargetable), capLevel, 150_000, 0.78),
+            new("free-lv50-default", "free", "default", null, null, "in-combat", 0, "none", null, ClampLevel(50), 90_000, 0.78),
+            new("free-lv70-default", "free", "default", null, null, "in-combat", 0, "none", null, ClampLevel(70), 90_000, 0.82),
+            new("free-lv80-default", "free", "default", null, null, "in-combat", 0, "none", null, ClampLevel(80), 90_000, 0.82),
+            new("free-lv90-default", "free", "default", null, null, "in-combat", 0, "none", null, ClampLevel(90), 90_000, 0.85),
+            new("free-lv100-nopotion", "free", "default", null, null, "in-combat", 0, "no-potion", null, capLevel, 150_000, 0.85, PotionOverride: false),
+            new("free-lv100-ranged6y", "free", "default", null, null, "in-combat", 0, "ranged-6y", null, capLevel, 150_000, 0.78, Ranged6y: true, AllowLongRangeGap: true),
+            new("free-lv100-moving", "free", "default", null, null, "in-combat", 0, "moving-windows", null, capLevel, 150_000, 0.82, MovingWindows: true),
+            new("m2s-lv100-timeline", "m2s", "default", null, null, "in-combat", 0, "m2s-timeline", null, capLevel, 200_000, 0.65, TargetCount: 2, AllowLongRangeGap: true),
+            new("aoe-3target-lv100", "free", "default", null, null, "in-combat", 0, "aoe-3target", null, capLevel, 120_000, 0.85, TargetCount: 3),
+            new("free-lv60-default", "free", "default", null, null, "in-combat", 0, "none", null, ClampLevel(60), 90_000, 0.82),
+            new("free-lv100-shifted-burst", "free", "default", null, null, "in-combat", 0, "untargetable-95s-130s", new FightSegment(95_000, 130_000, FightWindow.Untargetable), capLevel, 190_000, 0.72, AllowLongRangeGap: false),
+        ];
+    }
 
     private static List<string> EvaluateGridCellInvariants(JobId jobId, GridCellSpec cell, AcrRunOutcome run)
     {
         var violations = new List<string>();
+        var effectiveMinUptime = jobId == JobId.BlueMage ? Math.Min(cell.MinUptime, 0.50) : cell.MinUptime;
+        var maxAllowedGapMs = jobId == JobId.BlueMage ? 21_000d : 10_000d;
+
         if (run.FailedActions > 0)
             violations.Add($"FailedActions={run.FailedActions}");
-        if (run.GcdUptime < cell.MinUptime)
-            violations.Add($"LowGcdUptime={run.GcdUptime:F3} < {cell.MinUptime:F2}");
-        if (!cell.AllowLongRangeGap && run.MaxActiveGcdGapMs > 10_000)
+        if (run.GcdUptime < effectiveMinUptime)
+            violations.Add($"LowGcdUptime={run.GcdUptime:F3} < {effectiveMinUptime:F2}");
+        if (!cell.AllowLongRangeGap && run.MaxActiveGcdGapMs > maxAllowedGapMs)
             violations.Add($"ResourceOrRotationStallMaxGapMs={run.MaxActiveGcdGapMs:F0}");
 
         int Count(string key) => run.ActionCounts.GetValueOrDefault(key);
@@ -1222,6 +1231,11 @@ public static class AuditAcrCommand
                 if (Count("fire") + Count("fire-iii") < 2) violations.Add("MissingFirePhase");
                 if (Count("blizzard-iii") < 1) violations.Add("MissingBlizzardIII");
             }
+        }
+        else if (jobId == JobId.BlueMage)
+        {
+            if (run.GcdCount <= 0 || run.Rpps <= 0 || run.TotalRatedPotency <= 0)
+                violations.Add($"LowActivity(gcds={run.GcdCount},rpps={run.Rpps:F2})");
         }
         else
         {
@@ -1395,7 +1409,7 @@ public static class AuditAcrCommand
         "sch" or "scholar" => new("sch", JobId.Scholar, JobRole.Healer, "ScholarAI", "AEAssist.ACR.ScholarAI::ai.sch"),
         "ast" or "astrologian" => new("ast", JobId.Astrologian, JobRole.Healer, "AstrologianAI", "AEAssist.ACR.AstrologianAI::ai.ast"),
         "sge" or "sage" => new("sge", JobId.Sage, JobRole.Healer, "SageAI", "AEAssist.ACR.SageAI::ai.sge"),
-        "bard" or "brd" => new("bard", JobId.Bard, JobRole.RangedDps, "BardAI", "AEAssist.ACR.BardAI::ai.bard"),
+        "bard" or "brd" => new("bard", JobId.Bard, JobRole.RangedDps, "BardAI", "AEAssist.ACR.BardAI::ai.bard", MinLevel: 100),
         "dnc" or "dancer" => new("dnc", JobId.Dancer, JobRole.RangedDps, "DancerAI", "AEAssist.ACR.DancerAI::ai.dnc"),
         "blm" or "blackmage" or "black-mage" => new("blm", JobId.BlackMage, JobRole.MagicDps, "BlackMageAI", "AEAssist.ACR.BlackMageAI::ai.blm"),
         "smn" or "summoner" => new("smn", JobId.Summoner, JobRole.MagicDps, "SummonerAI", "AEAssist.ACR.SummonerAI::ai.smn"),

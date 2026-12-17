@@ -1321,18 +1321,21 @@ public sealed class AcrStructureRefactorTests
         Assert.Equal(1_400L, p1At0.UntilNextBurstStartMs);
         Assert.False(p1At0.HasObservedBurst);
         Assert.False(p1At0.InActiveBurst);
+        Assert.True(p1At0.IsAnchored);
 
         var p1At10 = tracker.Read(f0, timeline, 10_000, 0, null, false);
         Assert.Equal(8_600L, p1At10.SinceLastBurstStartMs);
         Assert.Equal(0L, p1At10.UntilNextBurstStartMs);
         Assert.Equal(1, p1At10.ObservedBurstCount);
         Assert.True(p1At10.InActiveBurst);
+        Assert.True(p1At10.IsAnchored);
         Assert.True(p1At10.IsWithinBurstWindow(20_000));
 
         var p1At60 = tracker.Read(f0, timeline, 60_000, 0, null, false);
         Assert.Equal(58_600L, p1At60.SinceLastBurstStartMs);
         Assert.Equal(63_500L, p1At60.UntilNextBurstStartMs);
         Assert.False(p1At60.InActiveBurst);
+        Assert.True(p1At60.IsAnchored);
         Assert.False(p1At60.IsWithinBurstWindow(25_000, 2_500));
 
         // Priority 2: 无时间轴时在上升沿重锚并跨不应期校准 35s 停手偏移后的 155s 二分爆发。
@@ -1349,6 +1352,7 @@ public sealed class AcrStructureRefactorTests
         Assert.Equal(5_000L, p2At10.SinceLastBurstStartMs);
         Assert.Equal(1, p2At10.ObservedBurstCount);
         Assert.True(p2At10.InActiveBurst);
+        Assert.True(p2At10.IsAnchored);
 
         tracker.Observe(FrameAt(25_000), inBurstAnchorSignal: false);
         tracker.Observe(FrameAt(28_000), inBurstAnchorSignal: true); // 30s 不应期内不重锚
@@ -1356,11 +1360,13 @@ public sealed class AcrStructureRefactorTests
         Assert.Equal(23_000L, p2At28.SinceLastBurstStartMs);
         Assert.Equal(1, p2At28.ObservedBurstCount);
         Assert.False(p2At28.InActiveBurst);
+        Assert.True(p2At28.IsAnchored);
 
         tracker.Observe(FrameAt(65_000), inBurstAnchorSignal: false);
         var p2At155Pre = tracker.Read(FrameAt(155_000), null, 155_000, 0, null, false);
         Assert.Equal(150_000L, p2At155Pre.SinceLastBurstStartMs);
         Assert.Equal(0L, p2At155Pre.UntilNextBurstStartMs);
+        Assert.True(p2At155Pre.IsAnchored);
         Assert.True(p2At155Pre.IsWithinBurstWindow(25_000, preStartMs: 2_500));
 
         tracker.Observe(FrameAt(155_000), inBurstAnchorSignal: true);
@@ -1368,31 +1374,218 @@ public sealed class AcrStructureRefactorTests
         Assert.Equal(0L, p2At155Active.SinceLastBurstStartMs);
         Assert.Equal(2, p2At155Active.ObservedBurstCount);
         Assert.True(p2At155Active.InActiveBurst);
+        Assert.True(p2At155Active.IsAnchored);
 
         tracker.Observe(FrameAt(160_000, inCombat: false), inBurstAnchorSignal: false);
         var afterReset = tracker.Read(FrameAt(160_000, inCombat: false), null, 0, 0, null, false);
         Assert.False(afterReset.HasObservedBurst);
         Assert.Null(afterReset.SinceLastBurstStartMs);
+        Assert.False(afterReset.IsAnchored);
 
         // Priority 3: 无状态单帧回退。
         var stateless = default(BurstAnchorTracker);
         var p3Raid = stateless.Read(FrameAt(12_000), null, 12_000, 15_000, null, false);
         Assert.Equal(5_000L, p3Raid.SinceLastBurstStartMs);
         Assert.True(p3Raid.InActiveBurst);
+        Assert.False(p3Raid.IsAnchored);
 
         var p3Own = stateless.Read(FrameAt(5_000), null, 5_000, 0, null, ownAnchorActive: true);
         Assert.Equal(0L, p3Own.SinceLastBurstStartMs);
         Assert.True(p3Own.InActiveBurst);
+        Assert.False(p3Own.IsAnchored);
 
         var p3Expected = stateless.Read(FrameAt(3_500), null, 3_500, 0, raidExpectedInMs: 1_500, ownAnchorActive: false);
         Assert.Null(p3Expected.SinceLastBurstStartMs);
         Assert.Equal(1_500L, p3Expected.UntilNextBurstStartMs);
         Assert.False(p3Expected.HasObservedBurst);
+        Assert.False(p3Expected.IsAnchored);
         Assert.True(p3Expected.IsNearOrInBurstWindow(20_000, 2_500));
 
         var p3Cooldown = stateless.Read(FrameAt(60_000), null, 60_000, 0, null, false, ownCycleCooldownRemainingMs: 60_000);
         Assert.Equal(60_000L, p3Cooldown.SinceLastBurstStartMs);
         Assert.Equal(60_000L, p3Cooldown.UntilNextBurstStartMs);
         Assert.False(p3Cooldown.InActiveBurst);
+        Assert.False(p3Cooldown.IsAnchored);
+
+        var p3OddMinute = stateless.Read(FrameAt(300_000), null, 300_000, 0, null, false);
+        Assert.Equal(60_000L, p3OddMinute.SinceLastBurstStartMs);
+        Assert.Equal(60_000L, p3OddMinute.UntilNextBurstStartMs);
+        Assert.Equal(1, p3OddMinute.ObservedBurstCount);
+        Assert.False(p3OddMinute.InActiveBurst);
+        Assert.False(p3OddMinute.IsAnchored);
+
+        var p3Opener = stateless.Read(FrameAt(10_000), null, 10_000, 0, null, false);
+        Assert.Null(p3Opener.SinceLastBurstStartMs);
+        Assert.Equal(0L, p3Opener.UntilNextBurstStartMs);
+        Assert.False(p3Opener.InActiveBurst);
+        Assert.False(p3Opener.IsAnchored);
+
+        // IsWithinPostBurstWindow 边界检查。
+        var nullClock = new BurstRelativeClock(null, 0, 0, false);
+        Assert.False(nullClock.IsWithinPostBurstWindow(0, 20_000));
+        var activeClock = new BurstRelativeClock(10_000, 0, 1, true);
+        Assert.True(activeClock.IsWithinPostBurstWindow(0, 10_000));
+        Assert.True(activeClock.IsWithinPostBurstWindow(10_000, 20_000));
+        Assert.False(activeClock.IsWithinPostBurstWindow(10_001, 20_000));
+        Assert.False(activeClock.IsWithinPostBurstWindow(0, 9_999));
+    }
+
+    [Fact]
+    public void TargetQueryAndBurstPotionGuardHandleNullBossInHighEndDutySafely()
+    {
+        var highEndFrame = BaseFrame() with
+        {
+            Encounter = BaseEncounter() with { IsHighEndDuty = true, IsDungeon = false, InBossBattle = false },
+            ExecutionWindow = OpenWindow(),
+            ActionStates = new[] { ReadyState(MachinistActions.Potion, MachinistActions.Potion.CanonicalId) },
+        };
+        var casualFrame = highEndFrame with
+        {
+            Encounter = highEndFrame.Encounter with { IsHighEndDuty = false, IsDungeon = false },
+        };
+        var dungeonTrashFrame = highEndFrame with
+        {
+            Encounter = highEndFrame.Encounter with { IsHighEndDuty = true, IsDungeon = true, InBossBattle = false },
+        };
+
+        var boss = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = true, IsDummy = false };
+        var dummy = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = false, IsDummy = true };
+        var nullBoss = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = null, IsDummy = false };
+        var nonBoss = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = false, IsDummy = false };
+
+        Assert.True(TargetQuery.IsBossOrHighEndTarget(casualFrame, in boss));
+        Assert.True(TargetQuery.IsBossOrHighEndTarget(casualFrame, in dummy));
+        Assert.True(TargetQuery.IsBossOrHighEndTarget(highEndFrame, in nullBoss));
+        Assert.True(TargetQuery.IsBossOrHighEndTarget(highEndFrame, (EntitySnapshot?)nullBoss));
+        Assert.False(TargetQuery.IsBossOrHighEndTarget(casualFrame, in nullBoss));
+        Assert.False(TargetQuery.IsBossOrHighEndTarget(dungeonTrashFrame, in nullBoss));
+        Assert.False(TargetQuery.IsBossOrHighEndTarget(highEndFrame, in nonBoss));
+        Assert.False(TargetQuery.IsBossOrHighEndTarget(highEndFrame, (EntitySnapshot?)null));
+
+        var bossPlusAddFrame = highEndFrame with
+        {
+            Entities = new[] { boss, nullBoss },
+        };
+        Assert.False(TargetQuery.IsBossOrHighEndTarget(bossPlusAddFrame, in nullBoss));
+        Assert.True(TargetQuery.IsBossOrHighEndTarget(bossPlusAddFrame, in boss));
+
+        Assert.True(BurstPotionGuard.CanUse(highEndFrame, MachinistActions.Potion.Key, in nullBoss, 120_000, 120_000));
+        Assert.True(BurstPotionGuard.CanUse(highEndFrame, MachinistActions.Potion.Key, (EntitySnapshot?)nullBoss, 120_000, 120_000));
+        Assert.False(BurstPotionGuard.CanUse(bossPlusAddFrame, MachinistActions.Potion.Key, in nullBoss, 120_000, 120_000));
+        Assert.False(BurstPotionGuard.CanUse(casualFrame, MachinistActions.Potion.Key, in nullBoss, 120_000, 120_000));
+        Assert.False(BurstPotionGuard.CanUse(dungeonTrashFrame, MachinistActions.Potion.Key, (EntitySnapshot?)nullBoss, 120_000, 120_000));
+        Assert.False(BurstPotionGuard.CanUse(highEndFrame, MachinistActions.Potion.Key, (EntitySnapshot?)null, 120_000, 120_000));
+    }
+
+    [Fact]
+    public void PartyBurstWindowDefaultsDisallowNullBossAndAnchoredClockReAnchorsPhase()
+    {
+        var defaultOptions = new PartyBurstOptions(
+            ExpectedBuffStartMs: 5_000,
+            ReactiveBurstEndMs: 25_000,
+            CarryHorizonMs: 15_000);
+        Assert.False(defaultOptions.AllowNullBossInHighEndDuty);
+
+        var optInNullBossOptions = defaultOptions with { AllowNullBossInHighEndDuty = true };
+        var nullBoss = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = null, IsDummy = false };
+        var soloParty = new[]
+        {
+            new PartyMemberSnapshot(1, PlayerId, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false),
+        };
+        var soloHighEndNullBoss = BaseFrame() with
+        {
+            Player = BasePlayer(JobId.Warrior, 100),
+            Encounter = BaseEncounter() with
+            {
+                CombatElapsedMs = 10_000,
+                IsHighEndDuty = true,
+                DutyMode = CombatDutyMode.HighEnd,
+            },
+            Party = soloParty,
+        };
+        Assert.Equal(default, PartyBurstWindow.Read(soloHighEndNullBoss, nullBoss, null, 10_000, inOwnBurst: false, in defaultOptions));
+
+        var soloWindow = PartyBurstWindow.Read(soloHighEndNullBoss, nullBoss, null, 10_000, inOwnBurst: false, in optInNullBossOptions);
+        Assert.Equal(15_000, soloWindow.RemainingMs);
+        Assert.Null(soloWindow.ExpectedInMs);
+
+        // 停手漂移后（CombatElapsedMs = 165_000，绝对取模相位为 45_000），传入 IsAnchored == true 的 BurstRelativeClock 可恢复二分钟窗口判定。
+        var driftedFrame = BaseFrame() with
+        {
+            Encounter = BaseEncounter() with { CombatElapsedMs = 165_000, IsHighEndDuty = true },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100, 100, 10_000, 10_000, false),
+            },
+        };
+        Assert.Equal(default, PartyBurstWindow.Read(driftedFrame, nullBoss, null, 165_000, inOwnBurst: true, in optInNullBossOptions));
+
+        var unanchoredClock = new BurstRelativeClock(
+            SinceLastBurstStartMs: 10_000,
+            UntilNextBurstStartMs: 0,
+            ObservedBurstCount: 1,
+            InActiveBurst: false,
+            IsAnchored: false);
+        Assert.Equal(default, PartyBurstWindow.Read(
+            driftedFrame,
+            nullBoss,
+            null,
+            165_000,
+            inOwnBurst: true,
+            in optInNullBossOptions,
+            burstClock: unanchoredClock));
+
+        var reanchoredClock = new BurstRelativeClock(
+            SinceLastBurstStartMs: 10_000,
+            UntilNextBurstStartMs: 0,
+            ObservedBurstCount: 2,
+            InActiveBurst: true,
+            IsAnchored: true);
+        var reanchored = PartyBurstWindow.Read(
+            driftedFrame,
+            nullBoss,
+            null,
+            165_000,
+            inOwnBurst: true,
+            in optInNullBossOptions,
+            burstClock: reanchoredClock);
+        Assert.Equal(15_000, reanchored.RemainingMs);
+        Assert.Null(reanchored.ExpectedInMs);
+
+        // leadMs 叠加于相对爆发时钟相位，且未观测到爆发时回退绝对相位。
+        var preBurstClock = new BurstRelativeClock(
+            SinceLastBurstStartMs: 1_000,
+            UntilNextBurstStartMs: 119_000,
+            ObservedBurstCount: 1,
+            InActiveBurst: false,
+            IsAnchored: true);
+        var preBurstWithLead = PartyBurstWindow.Read(
+            driftedFrame,
+            nullBoss,
+            null,
+            165_000,
+            inOwnBurst: false,
+            in optInNullBossOptions,
+            leadMs: 1_500,
+            burstClock: preBurstClock);
+        Assert.Equal(0, preBurstWithLead.RemainingMs);
+        Assert.Equal(2_500, preBurstWithLead.ExpectedInMs);
+
+        var unobservedClock = new BurstRelativeClock(null, 3_000, 0, false, IsAnchored: false);
+        var earlyFrame = driftedFrame with
+        {
+            Encounter = BaseEncounter() with { CombatElapsedMs = 1_000, IsHighEndDuty = true },
+        };
+        var fallbackPhase = PartyBurstWindow.Read(
+            earlyFrame,
+            nullBoss,
+            null,
+            1_000,
+            inOwnBurst: false,
+            in optInNullBossOptions,
+            leadMs: 1_500,
+            burstClock: unobservedClock);
+        Assert.Equal(0, fallbackPhase.RemainingMs);
+        Assert.Equal(2_500, fallbackPhase.ExpectedInMs);
     }
 }

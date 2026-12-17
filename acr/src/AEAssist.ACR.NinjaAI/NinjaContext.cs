@@ -75,7 +75,7 @@ internal readonly ref struct NinjaGcdContext(
         && (!Pack.IsDungeonTrash || (NinjaPolicy.IsSettledForDoton(Frame, Motion) && !Pack.IsDyingPack()));
 
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
-    public long TimelineNowMs => NinjaPolicy.TimelineNowMs(Frame);
+    public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => Timeline?.NextDowntimeInMs(TimelineNowMs) ?? long.MaxValue;
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
@@ -91,7 +91,20 @@ internal readonly ref struct NinjaGcdContext(
     public long KunaiCd => NinjaPolicy.CooldownRemaining(Frame, TrickAttack);
     public long EffectiveKunaiWaitMs => NinjaPolicy.EffectiveBurstWaitMs(Timeline, TimelineNowMs, KunaiCd);
 
-    public PartyBurstWindow RaidBurst => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs);
+    private BurstRelativeClock ReadAnchorOnlyBurstClock()
+    {
+        var activeRaidRemainingMs = Policy.ReadRaidBuffRemainingCached(Frame, Target?.ObjectId);
+        return Tracker.ReadBurstClock(
+            Frame,
+            Timeline,
+            TimelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs: null,
+            ownAnchorActive: false,
+            ownCycleCooldownRemainingMs: null);
+    }
+
+    public PartyBurstWindow RaidBurst => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, ReadAnchorOnlyBurstClock());
     public bool ExpectedSoon => !DumpBeforeFightEnd && RaidBurst.ExpectedSoon(GcdMs);
     public bool InBurst => Policy.HasOwnBurst(Frame, Target) || RaidBurst.RemainingMs > NinjaPolicy.ProcMarginMs;
     public uint Combo => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
@@ -109,6 +122,7 @@ internal readonly ref struct NinjaOgcdContext(
     MotionStateTracker? motion,
     byte level,
     EntitySnapshot? target,
+    NinjaTrackerSnapshot tracker,
     bool isPull)
 {
     public NinjaPolicy Policy { get; } = policy;
@@ -118,6 +132,7 @@ internal readonly ref struct NinjaOgcdContext(
     public MotionStateTracker? Motion { get; } = motion;
     public byte Level { get; } = level;
     public EntitySnapshot? Target { get; } = target;
+    public NinjaTrackerSnapshot Tracker { get; } = tracker;
     public bool IsPull { get; } = isPull;
 
     public bool InCombat => Frame.Encounter.InCombat == true;
@@ -133,7 +148,7 @@ internal readonly ref struct NinjaOgcdContext(
     public int FrogHits => Policy.GetFrogHitsCached(Frame, Target);
 
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
-    public long TimelineNowMs => NinjaPolicy.TimelineNowMs(Frame);
+    public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => Timeline?.NextDowntimeInMs(TimelineNowMs) ?? long.MaxValue;
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
@@ -150,7 +165,49 @@ internal readonly ref struct NinjaOgcdContext(
     public bool IsMeisuiPending =>
         PendingEffectQuery.IsTransitionPending(Frame, Meisui.Key, NinjaPolicy.TransitionGraceMs);
 
-    public PartyBurstWindow RaidBurst => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs);
+    private BurstRelativeClock ReadAnchorOnlyBurstClock()
+    {
+        var activeRaidRemainingMs = Policy.ReadRaidBuffRemainingCached(Frame, Target?.ObjectId);
+        return Tracker.ReadBurstClock(
+            Frame,
+            Timeline,
+            TimelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs: null,
+            ownAnchorActive: false,
+            ownCycleCooldownRemainingMs: null);
+    }
+
+    public PartyBurstWindow RaidBurst => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, ReadAnchorOnlyBurstClock());
+
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var activeRaidRemainingMs = Policy.ReadRaidBuffRemainingCached(Frame, Target?.ObjectId);
+            long? ownCycleCd = DokumoriCd is > 0 and < long.MaxValue ? DokumoriCd : null;
+            var rawClock = Tracker.ReadBurstClock(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                activeRaidRemainingMs,
+                raidExpectedInMs: null,
+                Policy.HasOwn120Burst(Frame, Target),
+                ownCycleCd);
+            if (rawClock.HasObservedBurst || Timeline is { HasBurstWindows: true })
+                return rawClock;
+
+            var raid = RaidBurst;
+            return Tracker.ReadBurstClock(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                activeRaidRemainingMs,
+                raid.ExpectedInMs,
+                Policy.HasOwn120Burst(Frame, Target),
+                ownCycleCd);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && RaidBurst.ExpectedSoon(GcdMs);
     public bool HoldBurstForRaid =>
         RaidBurst.ExpectedInMs is > NinjaPolicy.BurstHoldArriveThresholdMs and <= NinjaPolicy.BurstHoldWindowMs

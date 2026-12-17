@@ -101,7 +101,9 @@ internal static class MachinistOgcdRules
             || ctx.OgcdFullMetal
             || support.InSupportWindow
             || (support.HasPartyCoordination && support.TimeToNextSupportMs is >= 0 and <= 5_000)
-            || (!support.HasPartyCoordination && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000);
+            || (!support.HasPartyCoordination
+                && (ctx.BurstClock.ObservedBurstCount == 0
+                    || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500)));
         if (!inBurstWindow)
             return ResolverResult.NoDecision;
 

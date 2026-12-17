@@ -48,20 +48,28 @@ internal static class PictomancerOgcdRules
     // 1.5. 爆发药（可选开关，双数分钟星空爆发窗口开启）。
     private static ResolverResult BurstPotion(in PictomancerContext ctx)
     {
-        if (SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.Potion, false)
-            && !ctx.HoldDungeonBurst
-            && !ctx.TimelineBurstHold
-            && !ctx.DowntimeBurstHold
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
-            && (ctx.StarryLeft > 0
-                || ctx.InHighBuff
-                || (ctx.Level < 70 && ctx.HasSubtracting))
-            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+        if (!SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.Potion, false)
+            || ctx.HoldDungeonBurst
+            || ctx.TimelineBurstHold
+            || ctx.DowntimeBurstHold)
         {
-            return IntentBuild.Potion(Potion.Key);
+            return ResolverResult.NoDecision;
         }
 
-        return ResolverResult.NoDecision;
+        var clock = ctx.BurstClock;
+        var raid = ctx.RaidBurst;
+        var inBurstWindow = clock.ObservedBurstCount == 0
+            || clock.IsWithinBurstWindow(22_000, preStartMs: 2_500)
+            || raid.RemainingMs > 0;
+        if (!inBurstWindow)
+            return ResolverResult.NoDecision;
+
+        return (ctx.StarryLeft > 0
+                || ctx.InHighBuff
+                || (ctx.Level < 70 && ctx.HasSubtracting))
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs)
+            ? IntentBuild.Potion(Potion.Key)
+            : ResolverResult.NoDecision;
     }
 
     // 满层或即将溢出生物构想时优先消耗，避免停机恢复期后持续卡层数。

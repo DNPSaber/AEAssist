@@ -23,9 +23,14 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
     private readonly AcrTimelineView _timeline = new();
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
+    private BurstAnchorTracker _burstAnchor;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private GcdForecastMemo _gcdMemo;
+
+    private static readonly PartyBurstOptions BurstOptions = new(
+        ExpectedBuffStartMs: 5_000,
+        ExcludePlayerSource: true);
 
     private readonly ref struct AdviceEvalState(
         PictomancerPolicy policy,
@@ -64,6 +69,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
         _timeline.Reset();
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
+        _burstAnchor.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
         _gcdMemo.Reset();
@@ -78,7 +84,56 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
         else if (!inCombat)
             _combatStartSampledAtMs = long.MinValue;
         _inCombat = inCombat;
+
+        if (inCombat)
+        {
+            var hasTarget = TryAttackTarget(frame, null, out var target, out _);
+            ulong? targetId = hasTarget ? target.ObjectId : frame.CurrentTarget.ObjectId;
+            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
+            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
+            var starryActive = Remaining(frame, Starry) > 0;
+            var medicated = Remaining(frame, BurstPotionGuard.MedicatedStatusId) > 0;
+            var timelineNowMs = TimelineNowMs(frame);
+            var timelineInAllowedBurst = _timeline.HasBurstWindows && _timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
+            _burstAnchor.Observe(frame, raidBuffActive || starryActive || timelineInAllowedBurst || (!hasPartyBuffer && medicated));
+        }
+        else
+        {
+            _burstAnchor.Observe(frame, false);
+        }
     }
+
+    internal BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        long timelineNowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs,
+        bool ownAnchorActive,
+        long? ownCycleCooldownRemainingMs = null) =>
+        _burstAnchor.Read(
+            frame,
+            _timeline,
+            timelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownAnchorActive,
+            ownCycleCooldownRemainingMs);
+
+    internal PartyBurstWindow ReadPartyBurst(
+        ICombatFrame frame,
+        in EntitySnapshot target,
+        long timelineNowMs,
+        bool inOwnBurst,
+        in BurstRelativeClock burstClock) =>
+        PartyBurstWindow.Read(
+            frame,
+            target,
+            _timeline,
+            timelineNowMs,
+            inOwnBurst,
+            in BurstOptions,
+            cachedRaidRemainingMs: GetRaidBuffRemainingMs(frame, target.ObjectId),
+            burstClock: burstClock);
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
@@ -301,9 +356,9 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
         };
 
     internal static bool ShouldPaintCreature(ICombatFrame frame, PictomancerGauge gauge, byte level,
-        long rawStarryCd, long starryCd, bool aoe, bool subtracting)
+        long rawStarryCd, long starryCd, bool aoe, bool subtracting, bool isOpening)
     {
-        if (IsOpening(frame) && !frame.BurstDisabled && rawStarryCd == 0
+        if (isOpening && !frame.BurstDisabled && rawStarryCd == 0
             && CreatureMotif(gauge, level) == WingMotif)
             return true;
         var moon = NextCreatureMuse(gauge, level);
@@ -357,8 +412,6 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
         }
         return Ready(frame, Stamp, native, forecast) ? Stamp : null;
     }
-
-    internal static bool IsOpening(ICombatFrame frame) => frame.Encounter.CombatElapsedMs is >= 0 and < OpeningWindowMs;
 
     internal static long Remaining(ICombatFrame frame, uint status) =>
         FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, status) ?? 0;

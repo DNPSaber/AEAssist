@@ -399,6 +399,8 @@ public sealed class NinjaCombatRunTests
         const uint itemId = 42_022;
         var world = World();
         world.SetEncounter(world.Encounter with { CombatElapsedMs = elapsed });
+        if (elapsed == 60_000)
+            world.PutOnRecast(DokumoriId, 60_000);
         world.SetStatuses([new(world.Player.ObjectId, ShadowWalkerStatusId, world.Player.ObjectId, 20_000, 1)]);
         if (configured)
         {

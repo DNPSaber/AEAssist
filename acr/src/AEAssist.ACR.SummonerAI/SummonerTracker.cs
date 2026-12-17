@@ -1,3 +1,4 @@
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Summoner.SummonerActions;
 using static AEAssist4.Jobs.Summoner.SummonerJobFacts;
@@ -14,6 +15,7 @@ internal sealed class SummonerTracker
     private long _combatStartSampledAtMs = long.MinValue;
     private int _lastAetherflowStacks;
     private long _confirmedAetherflowSequence;
+    private BurstAnchorTracker _burstAnchor;
 
     /// <summary>重置跨帧战斗计时状态。</summary>
     public void Reset()
@@ -22,10 +24,11 @@ internal sealed class SummonerTracker
         _combatStartSampledAtMs = long.MinValue;
         _lastAetherflowStacks = 0;
         _confirmedAetherflowSequence = 0;
+        _burstAnchor.Reset();
     }
 
-    /// <summary>观测当前帧的进战状态、以太超流层数变化并更新本地战斗起算时刻。</summary>
-    public void Observe(ICombatFrame frame)
+    /// <summary>观测当前帧的进战状态、相对爆发锚点、以太超流层数变化并更新本地战斗起算时刻。</summary>
+    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && !_inCombat)
@@ -41,7 +44,41 @@ internal sealed class SummonerTracker
                 _confirmedAetherflowSequence = Math.Max(_confirmedAetherflowSequence, latest.Sequence);
         }
         _lastAetherflowStacks = stacks;
+
+        if (inCombat)
+        {
+            ulong? targetId = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, AttackRange)
+                ? attackTarget.ObjectId
+                : frame.CurrentTarget.ObjectId;
+            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
+            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
+            var searingActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, SearingLightStatus) ?? 0) > 0;
+            var medicated = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
+            _burstAnchor.Observe(frame, raidBuffActive || searingActive || (!hasPartyBuffer && medicated));
+        }
+        else
+        {
+            _burstAnchor.Observe(frame, false);
+        }
     }
+
+    /// <summary>读取当前帧的相对爆发时钟。</summary>
+    public BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs,
+        bool ownAnchorActive,
+        long? ownCycleCooldownRemainingMs = null) =>
+        _burstAnchor.Read(
+            frame,
+            timeline,
+            timelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownAnchorActive,
+            ownCycleCooldownRemainingMs);
 
     /// <summary>判断仅剩 1 层以太超流时是否仍有近期提交的痛苦核爆/溃烂爆发/坏死爆发尚未扣层。</summary>
     public bool IsAetherflowSpendPending(ICombatFrame frame, int currentStacks) =>

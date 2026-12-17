@@ -59,7 +59,7 @@ internal static class DarkKnightGcdRules
             return ResolverResult.NoDecision;
 
         return countdown <= UnmendLeadMs
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
+            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, DarkKnightSettings.CountdownPull, false)
             && ReadyOnTarget(ctx.Frame, Unmend, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(Unmend.Key, ctx.Hostile, prePull: true)

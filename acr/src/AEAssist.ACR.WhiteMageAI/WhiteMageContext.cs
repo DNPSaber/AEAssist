@@ -14,7 +14,7 @@ internal readonly ref struct WhiteMageContext
         HealerPartySnapshot allies,
         WhiteMageGauge? lilies,
         AcrTimelineView timeline,
-        long timelineNowMs,
+        WhiteMageTrackerSnapshot tracker,
         bool heal,
         bool delayCaress,
         bool esuna,
@@ -28,7 +28,7 @@ internal readonly ref struct WhiteMageContext
         Allies = allies;
         Lilies = lilies;
         Timeline = timeline;
-        TimelineNowMs = timelineNowMs;
+        Tracker = tracker;
         Heal = heal;
         DelayCaress = delayCaress;
         Esuna = esuna;
@@ -43,7 +43,8 @@ internal readonly ref struct WhiteMageContext
     public HealerPartySnapshot Allies { get; }
     public WhiteMageGauge? Lilies { get; }
     public AcrTimelineView Timeline { get; }
-    public long TimelineNowMs { get; }
+    public WhiteMageTrackerSnapshot Tracker { get; }
+    public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public bool Heal { get; }
     public bool DelayCaress { get; }
     public bool Esuna { get; }

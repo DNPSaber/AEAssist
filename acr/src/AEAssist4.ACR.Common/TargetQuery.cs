@@ -94,4 +94,35 @@ public static class TargetQuery
     /// <summary>检查目标对指定技能是否未被游戏原生明确拒绝（即原生返回 <c>true</c> 或 <c>null</c>）。</summary>
     public static bool IsReachableOrUnknown(ICombatFrame frame, ActionCatalogKey actionKey, ulong targetObjectId) =>
         frame.IsActionTargetReachable(actionKey, targetObjectId) != false;
+
+    /// <summary>
+    /// 统一判定目标是否为首领/木桩，或在高难副本中 <see cref="EntitySnapshot.IsBoss"/> 未知（<c>null</c>）、
+    /// 非 4 人本小怪且场上无其他已知首领实体的目标。
+    /// </summary>
+    public static bool IsBossOrHighEndTarget(ICombatFrame frame, in EntitySnapshot target)
+    {
+        if (target is ({ IsBoss: true } or { IsDummy: true }))
+            return true;
+
+        if (target.IsBoss is not null
+            || frame.Encounter.IsHighEndDuty != true
+            || DungeonTrashQuery.IsDungeonTrash(frame, in target))
+        {
+            return false;
+        }
+
+        foreach (ref readonly var e in frame.Entities.Span)
+        {
+            if (e.IsHostile == true && e.IsBoss == true)
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 统一判定可空目标是否为首领/木桩，或在高难副本中 <see cref="EntitySnapshot.IsBoss"/> 未知（<c>null</c>）且非 4 人本小怪的目标。
+    /// </summary>
+    public static bool IsBossOrHighEndTarget(ICombatFrame frame, EntitySnapshot? target) =>
+        target is { } t && IsBossOrHighEndTarget(frame, in t);
 }

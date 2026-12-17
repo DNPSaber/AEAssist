@@ -21,6 +21,12 @@ internal static class ScholarDamage
     private const int DyingSaveBurstTrashHpPercent = 25;
     private const int DissipationHealthyHp = 85;
     private const int AoeDotCutoverCount = 5;
+    private static readonly PartyBurstOptions BurstOptions = new(
+        ExpectedBuffStartMs: OpenerChainMs,
+        ReactiveBurstEndMs: 25_000,
+        CarryHorizonMs: 35_000,
+        AllowNullBossInHighEndDuty: true,
+        RequireOwnBurstForPhaseFallback: false);
 
     private static readonly PriorityRule<DamageContext>[] TargetPrimaryGcdRules =
     [
@@ -80,7 +86,7 @@ internal static class ScholarDamage
         byte level,
         ScholarGauge? gauge,
         AcrTimelineView timeline,
-        long timelineNowMs,
+        in ScholarTrackerSnapshot tracker,
         bool dungeonSaveBurst,
         bool usePotion,
         out string? ruleId)
@@ -91,7 +97,7 @@ internal static class ScholarDamage
             frame,
             level,
             timeline,
-            timelineNowMs,
+            tracker,
             dungeonSaveBurst,
             usePotion,
             hasTarget,
@@ -108,7 +114,7 @@ internal static class ScholarDamage
         HealerPartySnapshot allies,
         bool heal,
         AcrTimelineView timeline,
-        long timelineNowMs,
+        in ScholarTrackerSnapshot tracker,
         bool dungeonSaveBurst,
         bool usePotion,
         out string? ruleId)
@@ -121,7 +127,7 @@ internal static class ScholarDamage
             allies,
             heal,
             timeline,
-            timelineNowMs,
+            tracker,
             dungeonSaveBurst,
             usePotion,
             hasTarget,
@@ -230,6 +236,7 @@ internal static class ScholarDamage
     }
 
     private static bool ShouldApplyDot(
+        ICombatFrame frame,
         in EntitySnapshot target,
         long dotRemaining,
         AcrTimelineView timeline,
@@ -256,7 +263,7 @@ internal static class ScholarDamage
             return false;
 
         var dyingThreshold = holdLowHpTrashDot ? DyingSaveBurstTrashHpPercent : DyingTrashHpPercent;
-        if (target.IsBoss != true && target.IsDummy != true && FrameQuery.HpPercent(in target) is { } hp && hp <= dyingThreshold)
+        if (!TargetQuery.IsBossOrHighEndTarget(frame, in target) && FrameQuery.HpPercent(in target) is { } hp && hp <= dyingThreshold)
             return false;
 
         return true;
@@ -294,7 +301,7 @@ internal static class ScholarDamage
             var remaining = FrameQuery.OwnedStatusRemaining(frame, candidate.ObjectId, dotStatusId) ?? 0;
             if (remaining > DotRefreshMs)
                 continue;
-            if (!ShouldApplyDot(in candidate, remaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, minDotLife, holdLowHpTrashDot))
+            if (!ShouldApplyDot(frame, in candidate, remaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, minDotLife, holdLowHpTrashDot))
                 continue;
 
             return candidate.ObjectId;
@@ -317,6 +324,7 @@ internal static class ScholarDamage
         public readonly ICombatFrame Frame;
         public readonly byte Level;
         public readonly AcrTimelineView Timeline;
+        public readonly ScholarTrackerSnapshot Tracker;
         public readonly long TimelineNowMs;
         public readonly bool DungeonSaveBurst;
         public readonly bool UsePotion;
@@ -328,7 +336,7 @@ internal static class ScholarDamage
             ICombatFrame frame,
             byte level,
             AcrTimelineView timeline,
-            long timelineNowMs,
+            in ScholarTrackerSnapshot tracker,
             bool dungeonSaveBurst,
             bool usePotion,
             bool hasTarget,
@@ -338,7 +346,8 @@ internal static class ScholarDamage
             Frame = frame;
             Level = level;
             Timeline = timeline;
-            TimelineNowMs = timelineNowMs;
+            Tracker = tracker;
+            TimelineNowMs = tracker.TimelineNowMs(frame);
             DungeonSaveBurst = dungeonSaveBurst;
             UsePotion = usePotion;
             HasTarget = hasTarget;
@@ -432,6 +441,7 @@ internal static class ScholarDamage
 
             var target = Target;
             maintainPrimaryDot = ShouldApplyDot(
+                Frame,
                 in target,
                 dotRemaining,
                 Timeline,
@@ -503,7 +513,7 @@ internal static class ScholarDamage
                     || Frame.BurstDisabled
                     || HoldBurstForDyingTrash
                     || !Timeline.IsBurstAllowed(TimelineNowMs)
-                    || (Target.IsBoss != true && Target.IsDummy != true)
+                    || !TargetQuery.IsBossOrHighEndTarget(Frame, Target)
                     || FightRemainingMs <= 25_000
                     || NextDowntimeInMs <= 20_000
                     || ConserveMpForDot
@@ -515,8 +525,19 @@ internal static class ScholarDamage
                     return false;
                 }
 
-                var inTwoMinutePhase = PartyBurstWindow.Phase(Frame) is null or <= 22_000
-                    || PartyBurstWindow.Phase(Frame, 3_000) <= 22_000;
+                var chainCd = Ready(Frame, ChainStratagem)
+                    ? 0L
+                    : (FrameQuery.Action(Frame, ChainStratagem.Key)?.CooldownRemainingMs ?? long.MaxValue);
+                var burstClock = Tracker.ReadBurstClock(
+                    Frame,
+                    Timeline,
+                    TimelineNowMs,
+                    RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId),
+                    raidExpectedInMs: null,
+                    ownAnchorActive: true,
+                    chainCd is > 0 and < long.MaxValue ? chainCd : null);
+                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstClock.HasObservedBurst)
+                    || burstClock.IsWithinBurstWindow(22_000, preStartMs: 3_000);
                 return inTwoMinutePhase && CanCastOnTarget(Frame, RuinII, NativeTarget);
             }
         }
@@ -542,6 +563,7 @@ internal static class ScholarDamage
         public readonly HealerPartySnapshot Allies;
         public readonly bool Heal;
         public readonly AcrTimelineView Timeline;
+        public readonly ScholarTrackerSnapshot Tracker;
         public readonly long TimelineNowMs;
         public readonly bool DungeonSaveBurst;
         public readonly bool UsePotion;
@@ -556,7 +578,7 @@ internal static class ScholarDamage
             HealerPartySnapshot allies,
             bool heal,
             AcrTimelineView timeline,
-            long timelineNowMs,
+            in ScholarTrackerSnapshot tracker,
             bool dungeonSaveBurst,
             bool usePotion,
             bool hasTarget,
@@ -569,7 +591,8 @@ internal static class ScholarDamage
             Allies = allies;
             Heal = heal;
             Timeline = timeline;
-            TimelineNowMs = timelineNowMs;
+            Tracker = tracker;
+            TimelineNowMs = tracker.TimelineNowMs(frame);
             DungeonSaveBurst = dungeonSaveBurst;
             UsePotion = usePotion;
             HasTarget = hasTarget;
@@ -583,6 +606,14 @@ internal static class ScholarDamage
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
         public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+
+        private BurstRelativeClock BaseBurstClock => Tracker.ReadBurstClock(
+            Frame,
+            Timeline,
+            TimelineNowMs,
+            HasTarget ? RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId) : 0,
+            raidExpectedInMs: null,
+            HasTarget && HasStatus(Frame, Target.ObjectId, ChainStratagemStatus));
 
         public bool HoldBurstForDyingTrash
         {
@@ -600,14 +631,25 @@ internal static class ScholarDamage
                 if (!UsePotion || HoldBurstForDyingTrash || !Timeline.IsBurstAllowed(TimelineNowMs))
                     return false;
 
-                var chainReadyOrSoon = HasStatus(Frame, Target.ObjectId, ChainStratagemStatus)
-                    || (FrameQuery.Action(Frame, ChainStratagem.Key) is { IsUnlocked: true } chainState
-                        && (Ready(Frame, ChainStratagem) || chainState.CooldownRemainingMs <= 5_000));
+                var hasChain = HasStatus(Frame, Target.ObjectId, ChainStratagemStatus);
+                var chainCd = Ready(Frame, ChainStratagem)
+                    ? 0L
+                    : (FrameQuery.Action(Frame, ChainStratagem.Key)?.CooldownRemainingMs ?? long.MaxValue);
+                var chainReadyOrSoon = hasChain
+                    || (FrameQuery.Action(Frame, ChainStratagem.Key) is { IsUnlocked: true } && chainCd <= 5_000);
                 if (!chainReadyOrSoon)
                     return false;
 
-                var inTwoMinutePhase = PartyBurstWindow.Phase(Frame) is null or <= 22_000
-                    || PartyBurstWindow.Phase(Frame, 3_000) <= 22_000;
+                var burstClock = Tracker.ReadBurstClock(
+                    Frame,
+                    Timeline,
+                    TimelineNowMs,
+                    RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId),
+                    raidExpectedInMs: null,
+                    hasChain,
+                    chainCd is > 0 and < long.MaxValue ? chainCd : null);
+                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstClock.HasObservedBurst)
+                    || burstClock.IsWithinBurstWindow(22_000, preStartMs: 3_000);
                 if (!inTwoMinutePhase)
                     return false;
 
@@ -616,19 +658,45 @@ internal static class ScholarDamage
             }
         }
 
-        public bool DelayOpenerChain =>
-            (RaidBuffQuery.HasPartyBuffer(Frame) || Timeline.HasBurstWindows)
-            && (Target.IsBoss == true || Target.IsDummy == true)
-            && Frame.Encounter.CombatElapsedMs is >= 0 and < OpenerChainMs;
+        public bool DelayOpenerChain
+        {
+            get
+            {
+                if (!TargetQuery.IsBossOrHighEndTarget(Frame, Target))
+                    return false;
+
+                if (Timeline.HasBurstWindows)
+                {
+                    var target = Target;
+                    var hasChain = HasStatus(Frame, Target.ObjectId, ChainStratagemStatus);
+                    var activeRaidRem = RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId);
+                    var burst = PartyBurstWindow.Read(
+                        Frame,
+                        target,
+                        Timeline,
+                        TimelineNowMs,
+                        inOwnBurst: hasChain,
+                        in BurstOptions,
+                        cachedRaidRemainingMs: activeRaidRem,
+                        burstClock: BaseBurstClock);
+                    return burst.RemainingMs <= 0 && burst.ExpectedInMs is > 0;
+                }
+
+                return RaidBuffQuery.HasPartyBuffer(Frame)
+                    && !BaseBurstClock.IsAnchored
+                    && TimelineNowMs < OpenerChainMs;
+            }
+        }
 
         public bool CanOpenerDissipation =>
             !Frame.BurstDisabled
             && !HoldBurstForDyingTrash
             && HasTarget
             && Level >= 60
-            && (Target.IsBoss == true || Target.IsDummy == true)
+            && TargetQuery.IsBossOrHighEndTarget(Frame, Target)
             && (Frame.Encounter.IsHighEndDuty == true || Target.IsDummy == true || !Heal)
-            && Frame.Encounter.CombatElapsedMs is >= 0 and < 15_000
+            && (!BaseBurstClock.IsAnchored || BaseBurstClock.ObservedBurstCount <= 1)
+            && TimelineNowMs < 15_000
             && (Frame.Player.CurrentMp ?? 10_000u) >= 8_000u
             && CountHits(Frame, Frame.Player.PositionYalms, 10f) <= 1
             && (Timeline.IsBurstAllowed(TimelineNowMs) || !Timeline.HasBurstWindows)
@@ -657,13 +725,15 @@ internal static class ScholarDamage
             get
             {
                 var target = Target;
+                var hasChain = HasStatus(Frame, Target.ObjectId, ChainStratagemStatus);
                 var burst = PartyBurstWindow.Read(
                     Frame,
                     target,
                     Timeline,
                     TimelineNowMs,
-                    inOwnBurst: HasStatus(Frame, Target.ObjectId, ChainStratagemStatus),
-                    options: new PartyBurstOptions(ExpectedBuffStartMs: 5_000));
+                    inOwnBurst: hasChain,
+                    in BurstOptions,
+                    burstClock: BaseBurstClock);
                 return burst.RemainingMs > 0 || burst.ExpectedInMs is > 0 and <= 20_000;
             }
         }
@@ -676,7 +746,7 @@ internal static class ScholarDamage
                     || HoldBurstForDyingTrash
                     || !HasTarget
                     || Level < 60
-                    || (Target.IsBoss != true && Target.IsDummy != true)
+                    || !TargetQuery.IsBossOrHighEndTarget(Frame, Target)
                     || (Frame.Encounter.IsHighEndDuty != true && Target.IsDummy != true && Heal)
                     || (Frame.Player.CurrentMp ?? 10_000u) < 7_000u
                     || AetherflowCooldownMs < 14_000)
@@ -684,19 +754,35 @@ internal static class ScholarDamage
                     return false;
                 }
 
-                var phase = PartyBurstWindow.Phase(Frame);
-                if (phase is not (>= 20_000 and <= 85_000))
-                    return false;
-
                 var target = Target;
+                var hasChain = HasStatus(Frame, Target.ObjectId, ChainStratagemStatus);
+                var baseBurstClock = BaseBurstClock;
                 var burst = PartyBurstWindow.Read(
                     Frame,
                     target,
                     Timeline,
                     TimelineNowMs,
-                    inOwnBurst: HasStatus(Frame, Target.ObjectId, ChainStratagemStatus),
-                    options: new PartyBurstOptions(ExpectedBuffStartMs: 5_000, CarryHorizonMs: 35_000));
-                return burst.RemainingMs <= 0 && burst.ExpectedInMs is null or > 30_000;
+                    inOwnBurst: hasChain,
+                    in BurstOptions,
+                    burstClock: baseBurstClock);
+                if (burst.RemainingMs > 0 || burst.ExpectedInMs is <= 30_000)
+                    return false;
+
+                var chainCd = Ready(Frame, ChainStratagem)
+                    ? 0L
+                    : (FrameQuery.Action(Frame, ChainStratagem.Key)?.CooldownRemainingMs ?? long.MaxValue);
+                var burstClock = Tracker.ReadBurstClock(
+                    Frame,
+                    Timeline,
+                    TimelineNowMs,
+                    burst.RemainingMs,
+                    burst.ExpectedInMs,
+                    hasChain,
+                    chainCd is > 0 and < long.MaxValue ? chainCd : null);
+                return burstClock.HasObservedBurst
+                    && !burstClock.InActiveBurst
+                    && burstClock.SinceLastBurstStartMs is >= 20_000 and <= 85_000
+                    && (Timeline.HasBurstWindows || burstClock.UntilNextBurstStartMs > 30_000);
             }
         }
 

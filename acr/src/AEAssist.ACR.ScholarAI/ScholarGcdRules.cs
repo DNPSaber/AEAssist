@@ -74,7 +74,7 @@ internal static class ScholarGcdRules
             ctx.Level,
             ctx.Gauge,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
             out subRuleId);
@@ -93,7 +93,7 @@ internal static class ScholarGcdRules
             ctx.Allies,
             ctx.Heal,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
             out var rawRuleId);

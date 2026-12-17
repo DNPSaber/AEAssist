@@ -345,7 +345,7 @@ internal static class ScholarHealing
             return true;
 
         if (TargetQuery.TryAttackTarget(frame, out var target, out _)
-            && (target.IsBoss == true || target.IsDummy == true))
+            && TargetQuery.IsBossOrHighEndTarget(frame, in target))
         {
             return true;
         }

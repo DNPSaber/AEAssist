@@ -137,6 +137,12 @@ public readonly ref struct BardContext
     public bool CanSubmitOgcd => Frame.ExecutionWindow.CanSubmitOgcd;
     public long GcdDurationMs => Math.Max(BardJobFacts.GcdSlotMs, Frame.ExecutionWindow.GcdDurationMs ?? BardJobFacts.GcdSlotMs);
     public long OpenerRagingDelayMs => Math.Max(0L, (BurstStartGcd - 2) * GcdDurationMs);
+    public BurstRelativeClock BurstClock => Runtime.ReadBurstClock(
+        Frame,
+        Timeline,
+        TimelineNowMs,
+        AnyRaidBuffRemainingMs,
+        raidExpectedInMs: null);
 
     /// <summary>动作是否未被控制面屏蔽。</summary>
     public bool IsBlocked(BardAction action) =>
@@ -218,8 +224,8 @@ public readonly ref struct BardContext
 
         var timelineNowMs = TimelineNowMs;
         var waitMs = rsCooldownMs;
-        if (!Runtime.HasOpenedBurstOnce && !Timeline.HasBurstWindows)
-            waitMs = Math.Max(waitMs, Math.Max(0L, OpenerRagingDelayMs - timelineNowMs));
+        if (!Timeline.HasBurstWindows)
+            waitMs = Math.Max(waitMs, Runtime.RemainingOpenerDelayMs(Frame, OpenerRagingDelayMs, BurstClock));
 
         if (Timeline.HasBurstWindows)
         {

@@ -82,7 +82,7 @@ internal static class WarriorOgcdRules
     private static ResolverResult OgcdPotion(in WarriorOgcdContext ctx)
     {
         if (ctx.Melee && ctx.Releasing
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && IsPotionBurstWindow(in ctx)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.Potion, false)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
@@ -90,6 +90,21 @@ internal static class WarriorOgcdRules
         }
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool IsPotionBurstWindow(in WarriorOgcdContext ctx)
+    {
+        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
+            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+
+        if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
+        {
+            return ctx.Raid.RemainingMs > 0
+                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+        }
+
+        return ctx.InOwnBurst || ctx.HasUptime;
     }
 
     private static ResolverResult OgcdInfuriate(in WarriorOgcdContext ctx)

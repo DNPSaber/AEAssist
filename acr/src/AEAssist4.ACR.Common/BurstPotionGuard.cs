@@ -62,7 +62,7 @@ public static class BurstPotionGuard
             potionKey,
             fightRemainingMs,
             downtimeInMs,
-            target is ({ IsBoss: true } or { IsDummy: true }),
+            TargetQuery.IsBossOrHighEndTarget(frame, in target),
             minRemainingMs);
 
     /// <summary>带首领/训练假人目标判定的统一爆发药可用性检查（可空目标版）。</summary>
@@ -78,6 +78,6 @@ public static class BurstPotionGuard
             potionKey,
             fightRemainingMs,
             downtimeInMs,
-            target is ({ IsBoss: true } or { IsDummy: true }),
+            TargetQuery.IsBossOrHighEndTarget(frame, target),
             minRemainingMs);
 }

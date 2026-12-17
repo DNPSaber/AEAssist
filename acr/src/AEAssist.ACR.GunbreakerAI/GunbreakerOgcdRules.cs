@@ -92,7 +92,7 @@ internal static class GunbreakerOgcdRules
             + Math.Max(0L, ctx.Frame.ExecutionWindow.EstimatedLatencyMs ?? 0)
             + Math.Max(0L, ctx.Frame.ExecutionWindow.SafetyMarginMs ?? 0);
         var shouldDoubleWeavePotion = ctx.Melee
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && IsPotionBurstWindow(in ctx)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.Potion, false)
             && ctx.Frame.ExecutionWindow.GcdRemainingMs >= doubleWeaveMinRemainingMs
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
@@ -110,7 +110,7 @@ internal static class GunbreakerOgcdRules
     private static ResolverResult OgcdPotion(in GunbreakerOgcdContext ctx)
     {
         if (ctx.Melee && ctx.InNoMercy
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && IsPotionBurstWindow(in ctx)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.Potion, false)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
@@ -118,6 +118,21 @@ internal static class GunbreakerOgcdRules
         }
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool IsPotionBurstWindow(in GunbreakerOgcdContext ctx)
+    {
+        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
+            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+
+        if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
+        {
+            return ctx.Raid.RemainingMs > 0
+                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+        }
+
+        return ctx.InOwnBurst || ctx.HasUptime;
     }
 
     // 4. 血壤：临时增加 2/3 档容量并补充相同数量，无需提前清空。

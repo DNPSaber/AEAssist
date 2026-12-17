@@ -29,7 +29,7 @@ internal static class SageOgcdRules
             ctx.Frame,
             ctx.Level,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
             out subRuleId);

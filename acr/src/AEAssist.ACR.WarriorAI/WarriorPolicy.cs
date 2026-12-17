@@ -16,7 +16,7 @@ internal sealed class WarriorPolicy
     // 解放的三次消耗在 15 秒窗口内额外回转 15 秒战嚎。
     internal const long ReleaseChargeHorizonMs = ReleaseDurationMs + ReleaseStacks * InfuriateReductionMs;
 
-    private static readonly PartyBurstOptions BurstOptions = new(
+    internal static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 9_000,
         CarryHorizonMs: 24_000,
         TimelineSettledStartMs: 5_000,
@@ -43,12 +43,32 @@ internal sealed class WarriorPolicy
     private FrameSliceMemo<EntitySnapshot, (int Hits, bool PreferAreaSpenders)> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private BurstAnchorTracker _burstAnchor;
 
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
+        _burstAnchor.Reset();
+    }
+
+    /// <summary>在每帧更新时观测战斗起止、团队爆发与时间轴允许爆发窗。</summary>
+    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
+    {
+        if (frame.Encounter.InCombat != true)
+        {
+            _burstAnchor.Observe(frame, false);
+            return;
+        }
+
+        var target = AttackTarget(frame);
+        var timelineNowMs = TimelineNowMs(frame);
+        var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
+        var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
+        var soloMedicated = !RaidBuffQuery.HasPartyBuffer(frame)
+            && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) is > 0;
+        _burstAnchor.Observe(frame, raidBuffActive || timelineInAllowedBurst || soloMedicated);
     }
 
     public ResolverResult Gcd(
@@ -270,8 +290,17 @@ internal sealed class WarriorPolicy
         AcrTimelineView? timeline,
         long effectiveNowMs,
         bool inOwnBurst,
-        long leadMs = 0) =>
-        PartyBurstWindow.Read(
+        long leadMs = 0)
+    {
+        var cachedRaidRemainingMs = FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId);
+        var burstClock = _burstAnchor.Read(
+            frame,
+            timeline,
+            effectiveNowMs,
+            cachedRaidRemainingMs,
+            raidExpectedInMs: null,
+            ownAnchorActive: false);
+        return PartyBurstWindow.Read(
             frame,
             target,
             timeline,
@@ -279,7 +308,31 @@ internal sealed class WarriorPolicy
             inOwnBurst,
             in BurstOptions,
             leadMs,
-            cachedRaidRemainingMs: FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId));
+            cachedRaidRemainingMs: cachedRaidRemainingMs,
+            burstClock: burstClock);
+    }
+
+    internal BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        AcrTimelineView? timeline,
+        long nowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs) =>
+        _burstAnchor.Read(
+            frame,
+            timeline,
+            nowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownAnchorActive: false);
+
+    internal static bool AssumesStandardRaidBuffs(ICombatFrame frame, EntitySnapshot? target) =>
+        frame.Encounter.IsHighEndDuty == true
+        && TargetQuery.IsBossOrHighEndTarget(frame, target)
+        && frame.Party.Length <= 1
+        && (frame.Encounter.DutyMode == CombatDutyMode.HighEnd
+            || frame.Header.TerritoryId == 1191);
 
     private static ulong TriState(bool? value) => value switch
     {
@@ -303,7 +356,9 @@ internal sealed class WarriorPolicy
                 continue;
 
             hits++;
-            includesBoss |= bossBattle && entity is { IsBoss: true, CurrentHp: > 1, IsDummy: not true, HasIgnoreMarker: false };
+            includesBoss |= bossBattle
+                && entity is { CurrentHp: > 1, IsDummy: not true, HasIgnoreMarker: false }
+                && TargetQuery.IsBossOrHighEndTarget(frame, in entity);
         }
 
         // 同时命中首领与多个目标时，优先对部位和小怪分摊兽魂伤害。

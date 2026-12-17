@@ -81,7 +81,7 @@ internal static class SamuraiGcdRules
         if (countdown is not > 0 || countdown > EnpiPullLeadMs || ctx.Target is not { } preTarget)
             return ResolverResult.NoDecision;
 
-        if ((preTarget.IsBoss == true || preTarget.IsDummy == true)
+        if (TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in preTarget)
             && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.CountdownPull, false)
             && ReadyOnTarget(ctx.Frame, preTarget, ctx.Distance is <= EnpiRange, Enpi))
         {

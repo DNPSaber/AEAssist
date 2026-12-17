@@ -155,7 +155,7 @@ internal sealed partial class RotationPanel
         }
     }
 
-    private static void DrawQuickLauncherStrip(LoadedRotation current)
+    private void DrawQuickLauncherStrip(LoadedRotation current)
     {
         var ui = current.Ui;
         var layout = ui.OverlayLayout;
@@ -208,7 +208,7 @@ internal sealed partial class RotationPanel
                 ui.ApplyOverlayLayout(ToggleStandalonePanelLauncher(ui.OverlayLayout, panel));
         }
 
-        // 状态胶囊的开关排在最后；这一行放不下就换到下一行，不把前面的按钮挤出窗口。
+        // 状态胶囊及其「禁用 PVP」选项排在最后；这一行放不下就换到下一行，不把前面的按钮挤出窗口。
         var capsuleOn = ui.OverlayLayout.CapsuleVisible;
         var capsuleLabel = App.Loc("combat.launcher_capsule"); // 状态胶囊
         var capsuleSize = PillToggle.MeasureScreen(capsuleLabel, LauncherPillHeight, LauncherPillPadding);
@@ -217,6 +217,17 @@ internal sealed partial class RotationPanel
             ImGui.SameLine();
         if (PillToggle.Draw("##launch-capsule", capsuleLabel, capsuleOn, accent, capsuleSize))
             ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleVisible(ui.OverlayLayout, !capsuleOn));
+
+        var disableInPvp = _configuration.DisableInPvp;
+        var pvpDisableLabel = App.Loc("combat.launcher_disable_pvp"); // 禁用 PVP
+        var pvpDisableSize = PillToggle.MeasureScreen(pvpDisableLabel, LauncherPillHeight, LauncherPillPadding);
+        if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + pvpDisableSize.X <= ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X)
+            ImGui.SameLine();
+        if (PillToggle.Draw("##launch-disable-pvp", pvpDisableLabel, disableInPvp, accent, pvpDisableSize))
+        {
+            _configuration.DisableInPvp = !disableInPvp;
+            SaveConfiguration();
+        }
     }
 
     internal static bool HasNonEmptyPaneKind(IReadOnlyList<OverlayPane> panes, OverlayPaneKind kind)

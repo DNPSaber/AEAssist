@@ -46,7 +46,7 @@ public static class BardTargetAnalyzer
             return default;
 
         var primaryBlacklisted = timeline.IsDotBlacklisted(primary.DataId);
-        var primaryDying = IsDyingTarget(in primary, timeline, timelineNowMs);
+        var primaryDying = IsDyingTarget(frame, in primary, timeline, timelineNowMs);
         var primaryCaustic = ReadCausticRemainingMs(frame, primary.ObjectId);
         var primaryStorm = ReadStormRemainingMs(frame, primary.ObjectId);
 
@@ -86,7 +86,7 @@ public static class BardTargetAnalyzer
                     || !TargetQuery.CanReach(frame, causticKey, in candidate, WeaponRangeYalms)
                     || !TargetQuery.CanReach(frame, ironJawsKey, in candidate, WeaponRangeYalms))
                     continue;
-                if (timeline.IsDotBlacklisted(candidate.DataId) || IsDyingTarget(in candidate, timeline, timelineNowMs))
+                if (timeline.IsDotBlacklisted(candidate.DataId) || IsDyingTarget(frame, in candidate, timeline, timelineNowMs))
                     continue;
 
                 hasSecondary = true;
@@ -120,7 +120,7 @@ public static class BardTargetAnalyzer
     private static long ReadStormRemainingMs(ICombatFrame frame, ulong objectId) =>
         Math.Max(0L, FrameQuery.OwnedStatusRemaining(frame, objectId, BardJobStatusIds.Stormbite, BardJobStatusIds.Windbite) ?? 0L);
 
-    private static bool IsDyingTarget(in EntitySnapshot entity, AcrTimelineView timeline, long timelineNowMs)
+    private static bool IsDyingTarget(ICombatFrame frame, in EntitySnapshot entity, AcrTimelineView timeline, long timelineNowMs)
     {
         if (entity.IsDummy == true)
             return false;
@@ -131,7 +131,7 @@ public static class BardTargetAnalyzer
         if (timeline.TargetDespawnMs(entity.DataId) is { } despawn && despawn - timelineNowMs < MinDotLifeRemainingMs)
             return true;
 
-        if (entity.IsBoss != true && FrameQuery.HpPercent(in entity) is <= DyingHpPercentThreshold)
+        if (!TargetQuery.IsBossOrHighEndTarget(frame, in entity) && FrameQuery.HpPercent(in entity) is <= DyingHpPercentThreshold)
             return true;
 
         return false;

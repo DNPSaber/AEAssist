@@ -27,7 +27,7 @@ internal static class ScholarOgcdRules
             ctx.Allies,
             ctx.Heal,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
             out subRuleId);

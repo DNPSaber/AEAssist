@@ -13,7 +13,7 @@
   "ai.whm.moving_lily_hint": "关闭后，移动时仅在蓝花满 3 朵且红花未满时主动消耗 1 朵。自动治疗和站定时的循环不受影响。",
   "ai.whm.short.moving_lily": "移动蓝花",
   "ai.whm.delay_caress": "神爱延迟",
-  "ai.whm.delay_caress_hint": "连续分摊时，若礼仪之铃冷却，默认在节制后立即接神爱抚。开启后，等到自身周围 20 米内至少 3 人血量不高于 80% 时再使用神爱抚。",
+  "ai.whm.delay_caress_hint": "关闭时，100 级自动节制后暂停自动 GCD，优先接神爱抚，最多等待 2.5 秒。开启后，不暂停 GCD，等自身周围 20 米内至少 3 人血量不高于 80% 时再使用神爱抚。",
   "ai.whm.short.delay_caress": "神爱延迟",
   "ai.whm.potion": "双数分钟爆发使用意念药",
   "ai.whm.potion_hint": "面对首领或训练假人时，在神速咏唱 2 分钟爆发窗口内自动使用配置的意念药。",

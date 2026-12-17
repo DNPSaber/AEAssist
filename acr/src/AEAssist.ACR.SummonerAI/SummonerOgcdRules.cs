@@ -18,6 +18,19 @@ internal static class SummonerOgcdRules
         MinSettledWindowMs: 15_000,
         ExcludePlayerSource: true);
 
+    private static readonly PartyBurstOptions OpenerSupportBurstOptions = BurstWindowOptions with
+    {
+        AllowNullBossInHighEndDuty = true,
+    };
+
+    private static readonly PartyBurstOptions AnchoredBurstWindowOptions = new(
+        ExpectedBuffStartMs: 0,
+        ReactiveBurstEndMs: 20_000,
+        CarryHorizonMs: 5_000,
+        TimelineSettledStartMs: 0,
+        MinSettledWindowMs: 15_000,
+        ExcludePlayerSource: true);
+
     /// <summary>战斗阶段 oGCD 优先级规则表。</summary>
     public static readonly PriorityRule<SummonerContext>[] Rules =
     [
@@ -59,7 +72,7 @@ internal static class SummonerOgcdRules
             return ResolverResult.NoDecision;
 
         if (partyOrHighEnd && !ctx.Pack.IsDungeonTrash && ctx.Gauge.SummonRemainingMs > 4_000
-            && ctx.Frame.Encounter.CombatElapsedMs is >= 0 and < 4_500)
+            && ShouldHoldSearingForOpenerOrSupport(in ctx))
             return ResolverResult.NoDecision;
 
         return ctx.Gauge.SummonRemainingMs > 0 || DemiCooldown(ctx.Frame) <= 2_500 || ctx.RawSearingCd == 0
@@ -70,22 +83,42 @@ internal static class SummonerOgcdRules
     // 1.5. 爆发药（可选开关，双数分钟灼热之光或烈日巴哈姆特窗口开启）。
     private static ResolverResult BurstPotion(in SummonerContext ctx)
     {
-        if (!ctx.SearingPending
-            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.Potion, false)
-            && !ctx.HoldLongBurst
-            && !ctx.TimelineBurstHold
-            && !ctx.DowntimeBurstHold
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
-            && (Remaining(ctx.Frame, SearingLightStatus) > 0
-                || ctx.Gauge.SummonRemainingMs > 0
-                || ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) > 0
-                || ctx.Level < SearingLightLevel)
-            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+        if (ctx.SearingPending
+            || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.Potion, false)
+            || ctx.HoldLongBurst
+            || ctx.TimelineBurstHold
+            || ctx.DowntimeBurstHold)
         {
-            return IntentBuild.Potion(Potion.Key);
+            return ResolverResult.NoDecision;
         }
 
-        return ResolverResult.NoDecision;
+        var clock = ctx.BurstClock;
+        ref readonly var options = ref (clock.IsAnchored && !ctx.Policy.Timeline.HasBurstWindows
+            ? ref AnchoredBurstWindowOptions
+            : ref BurstWindowOptions);
+        var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
+        var burst = PartyBurstWindow.Read(
+            ctx.Frame,
+            ctx.Target,
+            ctx.Policy.Timeline,
+            ctx.NowMs,
+            inOwnBurst: Remaining(ctx.Frame, SearingLightStatus) > 0,
+            in options,
+            cachedRaidRemainingMs: raidBuffLeft,
+            burstClock: clock);
+        var inPotionWindow = clock.ObservedBurstCount == 0
+            || clock.IsWithinBurstWindow(22_000, preStartMs: 2_500)
+            || burst.RemainingMs > 0;
+        if (!inPotionWindow)
+            return ResolverResult.NoDecision;
+
+        return (Remaining(ctx.Frame, SearingLightStatus) > 0
+                || ctx.Gauge.SummonRemainingMs > 0
+                || raidBuffLeft > 0
+                || ctx.Level < SearingLightLevel)
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs)
+            ? IntentBuild.Potion(Potion.Key)
+            : ResolverResult.NoDecision;
     }
 
     // 2. 亚灵神迸发与核爆 / 苏生之炎。
@@ -202,12 +235,21 @@ internal static class SummonerOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static bool ShouldHoldForPartySupport(in SummonerContext ctx, long maxHoldMs)
+    private static bool ShouldHoldForPartySupport(
+        in SummonerContext ctx,
+        long maxHoldMs,
+        bool allowNullBossWithoutTimeline = false)
     {
         if (ctx.Pack.IsDungeonTrash || ctx.Frame.BurstDisabled || ctx.FightEnding || ctx.DowntimeImminent
             || !RaidBuffQuery.HasPartyBuffer(ctx.Frame))
             return false;
 
+        var clock = ctx.BurstClock;
+        ref readonly var options = ref (clock.IsAnchored && !ctx.Policy.Timeline.HasBurstWindows
+            ? ref AnchoredBurstWindowOptions
+            : ref (allowNullBossWithoutTimeline && !ctx.Policy.Timeline.HasBurstWindows
+                ? ref OpenerSupportBurstOptions
+                : ref BurstWindowOptions));
         var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
         var burst = PartyBurstWindow.Read(
             ctx.Frame,
@@ -215,9 +257,21 @@ internal static class SummonerOgcdRules
             ctx.Policy.Timeline,
             ctx.NowMs,
             inOwnBurst: Remaining(ctx.Frame, SearingLightStatus) > 0,
-            in BurstWindowOptions,
-            cachedRaidRemainingMs: raidBuffLeft);
+            in options,
+            cachedRaidRemainingMs: raidBuffLeft,
+            burstClock: clock);
         return burst.RemainingMs == 0 && burst.ExpectedWithin(maxHoldMs);
+    }
+
+    private static bool ShouldHoldSearingForOpenerOrSupport(in SummonerContext ctx)
+    {
+        var clock = ctx.BurstClock;
+        var inOpening = clock.ObservedBurstCount == 0
+            || (clock.ObservedBurstCount == 1 && clock.SinceLastBurstStartMs is >= 0 and < 4_500);
+        return inOpening
+            && (RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+                ? ShouldHoldForPartySupport(in ctx, maxHoldMs: 4_500, allowNullBossWithoutTimeline: true)
+                : ctx.Gauge.SummonRemainingMs > 10_500);
     }
 
     // 7. 日光普照（Lv100 烈日巴哈附赠群体治疗能力技，有治疗需求或临期时施放）。

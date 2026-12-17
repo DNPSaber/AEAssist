@@ -71,7 +71,7 @@ internal static class PaladinGcdRules
         if (ctx.Frame.ExecutionWindow.PrePullOpenMs is not (> 0 and { } countdown))
             return ResolverResult.NoDecision;
 
-        if (ctx.Target is not ({ IsBoss: true } or { IsDummy: true })
+        if (!TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
             || !SettingQuery.ReadBoolOrDefault(ctx.Context, PaladinSettings.CountdownPull, false))
             return ResolverResult.StopLane;
 
@@ -398,7 +398,8 @@ internal static class PaladinGcdRules
         if (ctx.Hits != 2)
             return false;
         return !ctx.WithinMeleeRange
-            || (ctx.Level < 94 && (ctx.Level < AtonementLevel || ctx.Target is { IsHostile: true, IsBoss: not true, IsDummy: not true }));
+            || (ctx.Level < 94 && (ctx.Level < AtonementLevel
+                || (ctx.Target is { IsHostile: true } target && !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in target))));
     }
 
     private static bool CanCarryPastBurst(ICombatFrame frame, uint statusId, long gcdMs) =>

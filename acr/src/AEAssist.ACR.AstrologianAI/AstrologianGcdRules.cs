@@ -69,7 +69,7 @@ internal static class AstrologianGcdRules
             ctx.Frame,
             ctx.Level,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.SaveDungeonBurst,
             out subRuleId);
 
@@ -97,7 +97,7 @@ internal static class AstrologianGcdRules
             ctx.Star,
             ctx.Level,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.SaveDungeonBurst,
             ctx.Potion,
             out var ogcdRuleId);

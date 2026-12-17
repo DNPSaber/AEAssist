@@ -58,12 +58,17 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴视图快照并推进读条完成防重入追踪。</summary>
+    /// <summary>按帧刷新时间轴视图快照并推进读条完成防重入与相对爆发锚点追踪。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        var target = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _)
+            ? attackTarget
+            : (EntitySnapshot?)null;
+        _tracker.Observe(frame, _timeline, target);
     }
+
+    internal SamuraiTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
 
     /// <summary>预测下一发 GCD 战技所需的身位方向，供宿主身位提示与自动真北共用。</summary>
     public byte EvaluateDesiredPositional(ICombatFrame frame, ICallbackContext? context)
@@ -174,7 +179,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         ICombatFrame frame,
         EntitySnapshot? target,
         long timelineNowMs,
-        bool inOwnBurst) =>
+        bool inOwnBurst,
+        BurstRelativeClock? burstClock = null) =>
         PartyBurstWindow.Read(
             frame,
             target,
@@ -182,9 +188,10 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
             timelineNowMs,
             inOwnBurst,
             in BurstOptions,
-            cachedRaidRemainingMs: ReadRaidBuffRemaining(frame, target?.ObjectId));
+            cachedRaidRemainingMs: ReadRaidBuffRemaining(frame, target?.ObjectId),
+            burstClock: burstClock);
 
-    private long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
+    internal long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId);
 
     internal static bool NeedsHiganbana(

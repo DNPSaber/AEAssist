@@ -49,7 +49,8 @@ internal sealed class NinjaPolicy
     private static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 8_500,
         ReactiveBurstEndMs: 24_000,
-        CarryHorizonMs: 15_000);
+        CarryHorizonMs: 15_000,
+        AllowNullBossInHighEndDuty: true);
 
     private static readonly GcdForecastEvaluator<GcdForecastState> GcdForecastEvaluator = EvaluateGcdForecast;
 
@@ -73,8 +74,9 @@ internal sealed class NinjaPolicy
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧观测战斗状态与倒计时水遁追踪状态。</summary>
-    public void Observe(ICombatFrame frame) => _tracker.Observe(frame);
+    /// <summary>按帧观测战斗状态、相对爆发锚点与倒计时水遁追踪状态。</summary>
+    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null) =>
+        _tracker.Observe(frame, timeline, AttackTarget(frame));
 
     /// <summary>求值脱战隐遁刷新忍术充能决策。</summary>
     public ResolverResult Pull(ICombatFrame frame, IResolverContext? context = null) =>
@@ -89,6 +91,7 @@ internal sealed class NinjaPolicy
             return ResolverResult.NoDecision;
         }
 
+        var snapshot = _tracker.CaptureSnapshot();
         var ctx = new NinjaOgcdContext(
             this,
             frame,
@@ -97,6 +100,7 @@ internal sealed class NinjaPolicy
             motion: null,
             level,
             target: null,
+            snapshot,
             isPull: true);
         return NinjaOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
@@ -131,7 +135,7 @@ internal sealed class NinjaPolicy
         out string? matchedRuleId,
         MotionStateTracker? motion = null)
     {
-        Observe(frame);
+        Observe(frame, timeline);
         if (!TryLevel(frame, out var level))
         {
             matchedRuleId = null;
@@ -186,6 +190,7 @@ internal sealed class NinjaPolicy
         }
 
         var target = AttackTarget(frame);
+        var snapshot = _tracker.CaptureSnapshot();
         var ctx = new NinjaOgcdContext(
             this,
             frame,
@@ -194,6 +199,7 @@ internal sealed class NinjaPolicy
             motion,
             level,
             target,
+            snapshot,
             isPull: false);
         return NinjaOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
@@ -316,6 +322,10 @@ internal sealed class NinjaPolicy
         || HasTargetDebuff(frame, target, TrickAttackDebuffStatus)
         || HasTargetDebuff(frame, target, DokumoriDebuffStatus);
 
+    internal bool HasOwn120Burst(ICombatFrame frame, EntitySnapshot? target) =>
+        HasTargetDebuff(frame, target, DokumoriDebuffStatus)
+        || HasTargetDebuff(frame, target, MugDebuffStatus);
+
     internal static long KunaiOrTrickRemaining(ICombatFrame frame, EntitySnapshot? target)
     {
         if (target is not { } enemy)
@@ -340,7 +350,8 @@ internal sealed class NinjaPolicy
         ICombatFrame frame,
         EntitySnapshot? target,
         AcrTimelineView? timeline,
-        long timelineNowMs)
+        long timelineNowMs,
+        BurstRelativeClock? burstClock = null)
     {
         var inOwnBurst = HasOwnBurst(frame, target);
         return PartyBurstWindow.Read(
@@ -350,7 +361,8 @@ internal sealed class NinjaPolicy
             timelineNowMs,
             inOwnBurst,
             in BurstOptions,
-            cachedRaidRemainingMs: ReadRaidBuffRemainingCached(frame, target?.ObjectId));
+            cachedRaidRemainingMs: ReadRaidBuffRemainingCached(frame, target?.ObjectId),
+            burstClock: burstClock);
     }
 
     internal static long TimelineNowMs(ICombatFrame frame) =>

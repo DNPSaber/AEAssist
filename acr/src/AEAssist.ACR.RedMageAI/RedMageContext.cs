@@ -163,7 +163,7 @@ internal readonly ref struct RedMageContext
     public bool Dualcast => IsOgcd || IsPrecombatGcd ? DualcastRemainingMs > 0 : DualcastRemainingMs > StatusLeadMs;
     public bool Swift => IsOgcd || IsPrecombatGcd ? SwiftcastRemainingMs > 0 : SwiftcastRemainingMs > StatusLeadMs;
     public bool Accel => IsOgcd || IsPrecombatGcd ? AccelerationRemainingMs > 0 : AccelerationRemainingMs > StatusLeadMs;
-    public bool ManaficationRange => !IsPrecombatGcd && RedMagePolicy.HasStatus(Frame, ManaficationStatus);
+    public bool ManaficationRange => !IsPrecombatGcd && RedMagePolicy.Remaining(Frame, ManaficationStatus) > StatusLeadMs;
 
     public long NowMs
     {
@@ -257,9 +257,43 @@ internal readonly ref struct RedMageContext
             || ((Combo == Verflare.CanonicalId || Combo == Verholy.CanonicalId) && Level >= ScorchLevel)
             || (ManaStacks >= ManaStacksCap && Level >= VerflareLevel));
 
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            if (IsPrecombatGcd)
+                return default;
+
+            var ownBurst = EmboldenLeftMs > 0 || (IsOgcd && FightEnding);
+            var rawRaid = Policy.ReadPartyBurst(Frame, Target, NowMs, ownBurst);
+            var emboldenCd = Level >= EmboldenLevel ? EmboldenCdMs : (long?)null;
+            long? ownCycleCd = emboldenCd is > 0 and < long.MaxValue ? emboldenCd : null;
+            return TrackerSnapshot.ReadBurstClock(
+                Frame,
+                Policy.RefreshTimeline(),
+                NowMs,
+                rawRaid.RemainingMs,
+                rawRaid.ExpectedInMs,
+                EmboldenLeftMs > 0,
+                ownCycleCd);
+        }
+    }
+
+    public PartyBurstWindow Raid
+    {
+        get
+        {
+            if (IsPrecombatGcd)
+                return default;
+
+            var ownBurst = EmboldenLeftMs > 0 || (IsOgcd && FightEnding);
+            return Policy.ReadPartyBurst(Frame, Target, NowMs, ownBurst, BurstClock);
+        }
+    }
+
     public bool IsRepeatBurstWindow =>
         !IsPrecombatGcd
-        && TrackerSnapshot.IsRepeatBurst(Level, Frame.Header.SampledAtMs, NowMs)
+        && TrackerSnapshot.IsRepeatBurst(Level, BurstClock)
         && !FightEnding
         && !DowntimeImminent;
 
@@ -273,7 +307,7 @@ internal readonly ref struct RedMageContext
         && !Frame.BurstDisabled
         && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(Frame, EmboldenPartyStatus, EmboldenReady ? 0 : EmboldenCdMs);
 
-    public bool Sustained => !IsPrecombatGcd && TrackerSnapshot.IsSustained(Frame.Header.SampledAtMs, NowMs);
+    public bool Sustained => !IsPrecombatGcd && TrackerSnapshot.IsSustained(BurstClock);
     public bool ThirdBlade => ManaStacks >= ManaStacksCap;
     public bool SecondBlade => ManaStacks == 2 && (Combo == Zwerchhau.CanonicalId || Combo == EnchantedZwerchhau.CanonicalId);
 

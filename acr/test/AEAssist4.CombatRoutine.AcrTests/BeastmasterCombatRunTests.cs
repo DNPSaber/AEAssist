@@ -653,6 +653,59 @@ public sealed class BeastmasterCombatRunTests
         Assert.NotEqual("smash", borrowGcd.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void CaptureRuleSkipsBossTargetAndTargetsNormalLowHpTrash()
+    {
+        var (_, _, frozen, _) = LoadPackageAndExport();
+        var gcd = frozen.ResolverHandlers[Assert.Single(frozen.Resolvers, r => r.Lane == ResolverLane.Gcd).Key];
+        var captureCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-capture"] = SettingValue.FromBool(true),
+        });
+
+        var bossTarget = BuildScenarioFrame(
+            frozen.ActionCatalog,
+            new BeastmasterGauge(0, 0, 0, 1, 0, BeastmasterAffinity.None, 0, 0, 0),
+            isDungeon: false,
+            inBossBattle: true,
+            isBoss: true,
+            targetHp: 20_000,
+            targetMaxHp: 100_000,
+            window: default(ExecutionWindow) with { CanSubmitGcd = true });
+        frozen.Update?.Invoke(bossTarget, new LifecycleContext(1, default));
+        var bossDecision = gcd(bossTarget, captureCtx);
+        Assert.Equal(ResolverOutcome.Execute, bossDecision.Outcome);
+        Assert.Equal("smash", bossDecision.Intent.ActionKey.Value);
+
+        var normalTrash = BuildScenarioFrame(
+            frozen.ActionCatalog,
+            new BeastmasterGauge(0, 0, 0, 1, 0, BeastmasterAffinity.None, 0, 0, 0),
+            isDungeon: true,
+            inBossBattle: false,
+            isBoss: false,
+            targetHp: 20_000,
+            targetMaxHp: 100_000,
+            window: default(ExecutionWindow) with { CanSubmitGcd = true });
+        frozen.Update?.Invoke(normalTrash, new LifecycleContext(1, default));
+        var trashDecision = gcd(normalTrash, captureCtx);
+        Assert.Equal(ResolverOutcome.Execute, trashDecision.Outcome);
+        Assert.Equal("capture", trashDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OutOfMeleeDistanceBorrowsIdleInstinctAndKeepsGcdRollingWithBeastTech()
+    {
+        var world = World(50);
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 10_000, 10_000, isDummy: false),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(4.5f, 0, 0), 10_000_000, 10_000_000, isDummy: true)
+        ]);
+        var attempts = Run(world, 30_000);
+        Assert.Contains(attempts, static a => a.ActualId == BorrowId);
+        Assert.True(attempts.Count(static a => a.ActualId == BeastTechId) >= 8,
+            $"Expected >= 8 BeastTech casts out of melee range, got {attempts.Count(static a => a.ActualId == BeastTechId)}.");
+    }
+
     private static string PackageSourceDir =>
         Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder);
 
@@ -860,7 +913,7 @@ public sealed class BeastmasterCombatRunTests
         float distance = 2.5f,
         bool isDungeon = false,
         bool inBossBattle = false,
-        bool isBoss = false,
+        bool? isBoss = false,
         bool isDummy = false,
         uint targetHp = 100_000,
         uint targetMaxHp = 100_000,

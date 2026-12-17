@@ -355,6 +355,18 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
     public uint? NoCastingStatusId => _noCastingStatusId;
 
+    public bool IsPvpArea => _execution.LastFrame.Encounter.IsPvp == true;
+
+    // 切到「停止」三态；与界面点停止走同一组属性，已停止时不重复触发。
+    private void StopForPvp()
+    {
+        if (!IsEnabled && IsStopped && !IsPaused)
+            return;
+        IsPaused = false;
+        IsStopped = true;
+        IsEnabled = false;
+    }
+
     public CombatRoutineOverviewState OverviewState => new(
         IsEnabled,
         IsPaused,
@@ -457,6 +469,10 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
     private void RunFrame(in CombatFrame publishedFrame, TimelineInterpreter timeline, IBindingDispatcher dispatcher)
     {
+        // 禁用 PVP：PVP 地图中自动停止战斗循环；PVP 中手动点「运行」会在下一帧被再次停止，离开 PVP 后保持停止。
+        if (publishedFrame.Encounter.IsPvp == true && _configuration.DisableInPvp)
+            StopForPvp();
+
         var isDead = _client.IsDead;
         var betweenAreas = _auras.IsBetweenAreas();
         var currentBurstScope = (publishedFrame.Header.RuntimeSessionId, publishedFrame.Header.TerritoryId, publishedFrame.Player.JobId);

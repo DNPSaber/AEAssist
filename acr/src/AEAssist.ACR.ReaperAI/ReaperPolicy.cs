@@ -15,6 +15,11 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     internal const long DowntimeBurstHoldMs = 12_000;
     internal const long TransitionEffectGraceMs = 1_500;
 
+    internal static readonly PartyBurstOptions BurstOptions = new(
+        ExpectedBuffStartMs: 5_000,
+        ExcludePlayerSource: true,
+        CarryHorizonMs: 15_000);
+
     private readonly struct AdviceEvalState(ReaperPolicy policy, ICallbackContext? context, ActionKind kind)
     {
         public readonly ReaperPolicy Policy = policy;
@@ -49,12 +54,17 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴并追踪入战时刻。</summary>
+    /// <summary>按帧刷新时间轴并追踪入战时刻与相对爆发锚点。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        var target = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedRange)
+            ? attackTarget
+            : (EntitySnapshot?)null;
+        _tracker.Observe(frame, _timeline, target);
     }
+
+    internal ReaperTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
 
     /// <summary>评估脱战拉怪前的播魂种与倒计时勾刃。</summary>
     public ResolverResult Pull(ICombatFrame frame, IResolverContext? context = null) =>
@@ -151,7 +161,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             if (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true)
                 && !FrameQuery.CannotHardcast(frame)
                 && TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedRange)
-                && target is ({ IsBoss: true } or { IsDummy: true })
+                && TargetQuery.IsBossOrHighEndTarget(frame, in target)
                 && ReadyOnTarget(frame, Harpe, target, FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= RangedRange, native))
             {
                 return IntentBuild.Gcd(Harpe.Key, ActionTarget.ForObjectId(target.ObjectId), prePull: true);

@@ -81,7 +81,9 @@ internal static class SamuraiOgcdRules
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Ikishoten.Key, KenkiGuardMs)
             && Ready(ctx.Frame, Ikishoten)
             && (ctx.Raid.RemainingMs > 0 || !ctx.ExpectedSoon || ctx.DumpBeforeFightEnd
-                || ctx.TimelineNowMs < 5_000 || ctx.EffectiveKenki <= 35))
+                || (!ctx.BurstClock.HasObservedBurst && ctx.TimelineNowMs < 5_000)
+                || (ctx.BurstClock.ObservedBurstCount == 1 && ctx.BurstClock.SinceLastBurstStartMs < 5_000)
+                || ctx.EffectiveKenki <= 35))
         {
             return SelfOgcd(Ikishoten);
         }
@@ -96,7 +98,7 @@ internal static class SamuraiOgcdRules
             && ctx.MeleeReach
             && ctx.HasFugetsu
             && (ctx.InOwnBurst || ctx.Raid.RemainingMs > ProcMarginMs)
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && ctx.BurstClock.IsWithinBurstWindow(postStartMs: 22_000)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);

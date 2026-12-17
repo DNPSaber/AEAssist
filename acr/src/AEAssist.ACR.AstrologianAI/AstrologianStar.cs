@@ -16,7 +16,7 @@ internal readonly record struct AstrologianStar(bool Linked, long? GiantRemainin
     public static Vector3? TargetPosition(ICombatFrame frame, bool waitOnTrash)
     {
         if (!TargetQuery.TryAttackTarget(frame, out var target, out _, HealRange)
-            || (waitOnTrash && target.IsBoss != true && target.IsDummy != true)
+            || (waitOnTrash && !TargetQuery.IsBossOrHighEndTarget(frame, in target))
             || target.IsHostile != true || target.PositionYalms is not { } position || !Geometry.IsFinite(position)
             || frame.Player.PositionYalms is not { } self || !Geometry.IsFinite(self)
             || Vector3.DistanceSquared(self, position) > HealRange * HealRange)

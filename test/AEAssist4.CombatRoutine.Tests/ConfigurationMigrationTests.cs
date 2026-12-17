@@ -18,6 +18,20 @@ public sealed class ConfigurationMigrationTests
         Assert.False(configuration.Migrate());
     }
 
+    // 禁用 PVP 默认开启：只在 PVP 地图且选项开启时生效，关闭选项后 PVP 里也照常显示和运行。
+    [Fact]
+    public void PvpDisableDefaultsOnAndOnlyAppliesInPvpAreas()
+    {
+        var configuration = new Configuration();
+
+        Assert.True(configuration.DisableInPvp);
+        Assert.True(configuration.ShouldDisableInPvp(isInPvpArea: true));
+        Assert.False(configuration.ShouldDisableInPvp(isInPvpArea: false));
+
+        configuration.DisableInPvp = false;
+        Assert.False(configuration.ShouldDisableInPvp(isInPvpArea: true));
+    }
+
     [Fact]
     public void VersionZeroConfigurationAdoptsTheNewDefaultsExactlyOnce()
     {

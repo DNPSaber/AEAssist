@@ -77,6 +77,7 @@ public sealed class GunbreakerPackageEntry : IRoutinePackage, ICombatRoutinePack
             {
                 _ = lifecycle;
                 _timeline.Refresh(_timelineSource);
+                policy.Observe(frame, _timeline);
                 monitor.Observe(frame, GunbreakerDebugPanel.Sampler);
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;

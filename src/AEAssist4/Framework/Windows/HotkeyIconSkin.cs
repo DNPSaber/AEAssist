@@ -16,6 +16,8 @@ internal sealed class HotkeyIconSkin
     private const string FrameAtlas = "ui/uld/IconA_Frame_hr1.tex";
     private const string ChargeAtlas = "ui/uld/IconA_ChargeIcon_hr1.tex";
     private static readonly string[] ChargeLabels = ["0", "1", "2", "3"];
+    // ABGR：中灰 0x80 + 半透明 0x99。冷却与禁用共用这一灰度，表示"当前不可用"。
+    private const uint MutedTint = 0x99808080u;
 
     // 图集只传递当前绘制帧的句柄；UV 取子图内部，避免线性采样混入邻格。
     internal readonly record struct Sprite(ImTextureID Handle, Vector2 Uv0, Vector2 Uv1);
@@ -58,7 +60,7 @@ internal sealed class HotkeyIconSkin
 
     // 画一个格子并返回是否被点及图标区域（便于调用方零分配叠加状态）。
     internal TileDrawResult Draw(string id, Vector2 cell, ImTextureID? icon, string? label, string badge, bool enabled,
-        bool active, bool troubled, Vector4? face = null)
+        bool active, bool troubled, Vector4? face = null, bool coolingDown = false)
     {
         var buttonId = id.StartsWith("##", StringComparison.Ordinal) ? id : "##" + id;
         var pressed = ImGui.InvisibleButton(buttonId, cell);
@@ -83,19 +85,21 @@ internal sealed class HotkeyIconSkin
         var frame = icon.HasValue ? Frame(enabled, active) : null;
         if (icon is { } handle)
         {
-            // 禁用的图标压暗并半透明；按住时逐渐压暗作为按下反馈。
+            // 冷却或禁用的图标压暗并半透明；按住时逐渐压暗作为按下反馈。冷却优先于按下反馈，压过意图明确的灰。
             var shade = (uint)Math.Clamp(255f - 55f * pressT, 0f, 255f);
-            var tint = !enabled && frame is null ? 0x99808080u : 0xFF000000u | (shade << 16) | (shade << 8) | shade;
+            var tint = coolingDown || (!enabled && frame is null)
+                ? MutedTint
+                : 0xFF000000u | (shade << 16) | (shade << 8) | shade;
             drawList.AddImageRounded(handle, drawMin, drawMax, Vector2.Zero, Vector2.One, ImGui.GetColorU32(tint), rounding); // 经 GetColorU32 才会跟着面板淡入淡出
         }
         else
         {
             var fill = face ?? UiColors.Mix(UiColors.IslandTile, UiColors.IslandTileHovered, hoverT);
-            if (!enabled)
+            if (!enabled || coolingDown)
                 fill.W *= 0.6f;
             drawList.AddRectFilled(drawMin, drawMax, ImGui.GetColorU32(fill), rounding);
             if (!string.IsNullOrEmpty(label))
-                DrawLabel(drawList, min, max, label, enabled, scale);
+                DrawLabel(drawList, min, max, label, enabled && !coolingDown, scale);
         }
 
         if (frame is { } border)

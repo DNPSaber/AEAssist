@@ -11,7 +11,7 @@ internal sealed class PaladinPolicy
 {
     internal const long ProcMarginMs = 250;
 
-    private static readonly PartyBurstOptions BurstOptions = new(
+    internal static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 9_000,
         CarryHorizonMs: 15_000,
         AllowNullBossInHighEndDuty: true);
@@ -37,12 +37,49 @@ internal sealed class PaladinPolicy
     private FrameSliceMemo<EntitySnapshot, int> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
+    private BurstAnchorTracker _burstAnchor;
+    private long _combatStartSampledAtMs = long.MinValue;
 
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
+        _burstAnchor.Reset();
+        _combatStartSampledAtMs = long.MinValue;
+    }
+
+    /// <summary>在每帧更新时观测战斗起止、团队爆发与时间轴允许爆发窗。</summary>
+    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
+    {
+        var inCombat = frame.Encounter.InCombat == true;
+        if (inCombat && _combatStartSampledAtMs == long.MinValue)
+            _combatStartSampledAtMs = frame.Header.SampledAtMs;
+        else if (!inCombat)
+            _combatStartSampledAtMs = long.MinValue;
+
+        if (!inCombat)
+        {
+            _burstAnchor.Observe(frame, false);
+            return;
+        }
+
+        var target = AttackTarget(frame);
+        var timelineNowMs = TimelineNowMs(frame);
+        var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
+        var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
+        var soloMedicated = !RaidBuffQuery.HasPartyBuffer(frame)
+            && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) is > 0;
+        _burstAnchor.Observe(frame, raidBuffActive || timelineInAllowedBurst || soloMedicated);
+    }
+
+    internal long? OpenerElapsedMs(ICombatFrame frame)
+    {
+        if (frame.Encounter.InCombat != true)
+            return null;
+        if (_combatStartSampledAtMs != long.MinValue)
+            return Math.Max(0L, frame.Header.SampledAtMs - _combatStartSampledAtMs);
+        return frame.Encounter.CombatElapsedMs;
     }
 
     public ResolverResult Gcd(
@@ -198,15 +235,47 @@ internal sealed class PaladinPolicy
         EntitySnapshot? target,
         AcrTimelineView? timeline,
         long timelineNowMs,
-        bool inOwnBurst) =>
-        PartyBurstWindow.Read(
+        bool inOwnBurst)
+    {
+        var cachedRaidRemainingMs = FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId);
+        var burstClock = _burstAnchor.Read(
+            frame,
+            timeline,
+            timelineNowMs,
+            cachedRaidRemainingMs,
+            raidExpectedInMs: null,
+            ownAnchorActive: false);
+        return PartyBurstWindow.Read(
             frame,
             target,
             timeline,
             timelineNowMs,
             inOwnBurst,
             in BurstOptions,
-            cachedRaidRemainingMs: FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId));
+            cachedRaidRemainingMs: cachedRaidRemainingMs,
+            burstClock: burstClock);
+    }
+
+    internal BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long nowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs) =>
+        _burstAnchor.Read(
+            frame,
+            timeline,
+            nowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownAnchorActive: false);
+
+    internal static bool AssumesStandardRaidBuffs(ICombatFrame frame, EntitySnapshot? target) =>
+        frame.Encounter.IsHighEndDuty == true
+        && TargetQuery.IsBossOrHighEndTarget(frame, target)
+        && frame.Party.Length <= 1
+        && (frame.Encounter.DutyMode == CombatDutyMode.HighEnd
+            || frame.Header.TerritoryId == 1191);
 
     private static int NearbyTargets(ICombatFrame frame)
     {

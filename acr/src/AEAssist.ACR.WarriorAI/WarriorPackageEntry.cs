@@ -75,6 +75,7 @@ public sealed class WarriorPackageEntry : IRoutinePackage, ICombatRoutinePackage
             {
                 _ = lifecycle;
                 _timeline.Refresh(_timelineSource);
+                policy.Observe(frame, _timeline);
                 monitor.Observe(frame, WarriorDebugPanel.Sampler);
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;

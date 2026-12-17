@@ -265,7 +265,7 @@ internal static class PictomancerGcdRules
         ctx.CanPaint && !ctx.Frame.AoeDisabled && !ctx.FightEnding && !ctx.HoldDungeonBurst
         && ctx.CreatureMotif is { } creature && ctx.FightRemainingMs >= 5_000
         && Ready(ctx.Frame, creature, forecast: ctx.Forecast)
-        && ShouldPaintCreature(ctx.Frame, ctx.Gauge, ctx.Level, ctx.RawStarryCd, ctx.StarryCd, ctx.Aoe, ctx.HasSubtracting)
+        && ShouldPaintCreature(ctx.Frame, ctx.Gauge, ctx.Level, ctx.RawStarryCd, ctx.StarryCd, ctx.Aoe, ctx.HasSubtracting, ctx.IsOpening)
             ? Paint(creature)
             : ResolverResult.NoDecision;
 

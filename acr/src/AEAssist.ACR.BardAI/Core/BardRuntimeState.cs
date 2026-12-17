@@ -42,6 +42,7 @@ public sealed class BardRuntimeState
     private long _lastPotionSubmittedAtMs = NeverMs;
     private bool _hasOpenedBurstOnce;
     private long _lastBurstAnchorMs = NeverMs;
+    private BurstAnchorTracker _burstAnchor;
 
     private bool _wasDead;
     private long _lastLiveBurstRemainingMs;
@@ -146,6 +147,7 @@ public sealed class BardRuntimeState
         _lastPotionSubmittedAtMs = NeverMs;
         _hasOpenedBurstOnce = false;
         _lastBurstAnchorMs = NeverMs;
+        _burstAnchor.Reset();
         _wasDead = false;
         _lastLiveBurstRemainingMs = 0;
         _diedTimelineMs = NeverMs;
@@ -209,6 +211,20 @@ public sealed class BardRuntimeState
 
         UpdateSongTracking(frame, nowMs);
         UpdateBurstTracking(frame, nowMs);
+        if (frame.Encounter.InCombat == true)
+        {
+            var ownBurstActive = _live.RagingRemainingMs > 0 || _live.BattleVoiceRemainingMs > 0 || _live.RadiantFinaleRemainingMs > 0;
+            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(
+                frame,
+                frame.CurrentTarget.ObjectId is > 0 and var tid ? tid : null,
+                excludePlayerSource: true) > 0;
+            var timelineInAllowedBurst = timeline.HasBurstWindows && timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
+            _burstAnchor.Observe(frame, ownBurstActive || raidBuffActive || timelineInAllowedBurst);
+        }
+        else
+        {
+            _burstAnchor.Observe(frame, false);
+        }
         return resetOccurred;
     }
 
@@ -224,6 +240,58 @@ public sealed class BardRuntimeState
             SecondaryCausticRemainingMs = targets.SecondaryCausticRemainingMs,
             SecondaryStormRemainingMs = targets.SecondaryStormRemainingMs,
         };
+    }
+
+    /// <summary>读取以最近已观测爆发为锚点的相对爆发时钟（零堆分配）。</summary>
+    public BurstRelativeClock ReadBurstClock(
+        ICombatFrame frame,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long activeRaidRemainingMs,
+        long? raidExpectedInMs)
+    {
+        var ownActive = _live.RagingRemainingMs > 0 || _live.BattleVoiceRemainingMs > 0 || _live.RadiantFinaleRemainingMs > 0;
+        long? ownCycleCd = _live.RagingCooldownMs is > 0 and < long.MaxValue ? _live.RagingCooldownMs : null;
+        return _burstAnchor.Read(
+            frame,
+            timeline,
+            timelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs,
+            ownActive,
+            ownCycleCd);
+    }
+
+    /// <summary>基于进战相对时钟与爆发锚点判定起手猛者延迟是否已就绪（不依赖绝对周期取模）。</summary>
+    public bool IsOpenerDelayReady(ICombatFrame frame, long delayMs, in BurstRelativeClock burstClock)
+    {
+        if (delayMs <= 0 || _hasOpenedBurstOnce || (burstClock.IsAnchored && burstClock.HasObservedBurst))
+            return true;
+
+        if (frame.Encounter.InCombat != true)
+            return false;
+
+        return OpenerElapsedMs(frame) >= delayMs;
+    }
+
+    /// <summary>计算距起手猛者延迟就绪的剩余毫秒数。</summary>
+    public long RemainingOpenerDelayMs(ICombatFrame frame, long delayMs, in BurstRelativeClock burstClock)
+    {
+        if (IsOpenerDelayReady(frame, delayMs, in burstClock))
+            return 0L;
+
+        return Math.Max(0L, delayMs - OpenerElapsedMs(frame));
+    }
+
+    private long OpenerElapsedMs(ICombatFrame frame)
+    {
+        var localElapsed = _combatStartSampledAtMs == NeverMs
+            ? 0L
+            : Math.Max(0L, frame.Header.SampledAtMs - _combatStartSampledAtMs);
+        var encounterElapsed = frame.Encounter.CombatElapsedMs is { } elapsed
+            ? Math.Max(0L, elapsed)
+            : 0L;
+        return Math.Max(localElapsed, encounterElapsed);
     }
 
     /// <summary>获取以战斗开始为原点的单调毫秒（未进战时返回 0）。</summary>
@@ -347,6 +415,7 @@ public sealed class BardRuntimeState
         _diedTimelineMs = NeverMs;
         _hasOpenedBurstOnce = false;
         _lastBurstAnchorMs = NeverMs;
+        _burstAnchor.Reset();
         if (!isDead)
             _wasDead = false;
 

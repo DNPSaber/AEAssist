@@ -29,6 +29,8 @@ public interface ICombatRoutineService
     CombatDutyMode DutyMode { get; set; }
     /// <summary>当前生效的禁咏唱/临时停手状态 id；无停手状态时为 null（供用户面轻量查询，避免构造全量 Snapshot）。</summary>
     uint? NoCastingStatusId => null;
+    /// <summary>最近一帧是否处于 PVP 区域（供浮层轻量查询，避免构造全量 Snapshot）。</summary>
+    bool IsPvpArea => false;
     /// <summary>供主窗口概览页每帧读取的零堆分配状态摘要。</summary>
     CombatRoutineOverviewState OverviewState => new(IsEnabled, IsPaused, IsStopped, NoCastingStatusId, null, null);
     CombatRoutineSnapshot Snapshot { get; }

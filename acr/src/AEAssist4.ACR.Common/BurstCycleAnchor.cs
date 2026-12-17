@@ -10,7 +10,8 @@ public readonly record struct BurstRelativeClock(
     long? SinceLastBurstStartMs,
     long UntilNextBurstStartMs,
     int ObservedBurstCount,
-    bool InActiveBurst)
+    bool InActiveBurst,
+    bool IsAnchored = false)
 {
     /// <summary>当前战斗或上下文中是否已经观测到至少一次爆发窗口。</summary>
     public bool HasObservedBurst => ObservedBurstCount > 0;
@@ -24,6 +25,10 @@ public readonly record struct BurstRelativeClock(
     /// <summary>判断当前是否接近或处于爆发窗口内（等同 <see cref="IsWithinBurstWindow"/>）。</summary>
     public bool IsNearOrInBurstWindow(long postStartMs, long preStartMs) =>
         IsWithinBurstWindow(postStartMs, preStartMs);
+
+    /// <summary>判断距离上次爆发起点是否落在 [<paramref name="minMs"/>, <paramref name="maxMs"/>] 毫秒区间内。</summary>
+    public bool IsWithinPostBurstWindow(long minMs, long maxMs) =>
+        SinceLastBurstStartMs is { } since && since >= minMs && since <= maxMs;
 }
 
 /// <summary>
@@ -101,7 +106,7 @@ public struct BurstAnchorTracker
             var observedCount = Math.Max(timelineCount, _observedBurstCount);
             if (observedCount == 0 && (sinceLast is not null || ownAnchorActive))
                 observedCount = 1;
-            return new(sinceLast, untilNext, observedCount, inActive);
+            return new(sinceLast, untilNext, observedCount, inActive, IsAnchored: true);
         }
 
         if (_hasAnchor)
@@ -111,21 +116,28 @@ public struct BurstAnchorTracker
             var untilNext = inActive
                 ? 0L
                 : (elapsed < RaidBuffQuery.CycleMs ? RaidBuffQuery.CycleMs - elapsed : 0L);
-            return new(elapsed, untilNext, Math.Max(1, _observedBurstCount), inActive);
+            return new(elapsed, untilNext, Math.Max(1, _observedBurstCount), inActive, IsAnchored: true);
         }
 
         if (activeRaidRemainingMs > 0)
-            return new(Math.Max(0L, standardBurstDurationMs - activeRaidRemainingMs), 0L, 1, true);
+            return new(Math.Max(0L, standardBurstDurationMs - activeRaidRemainingMs), 0L, 1, true, IsAnchored: false);
 
         if (ownAnchorActive)
-            return new(0L, 0L, 1, true);
+            return new(0L, 0L, 1, true, IsAnchored: false);
 
         if (raidExpectedInMs is { } exp)
-            return new(null, Math.Max(0L, exp), 0, false);
+            return new(null, Math.Max(0L, exp), 0, false, IsAnchored: false);
 
         if (ownCycleCooldownRemainingMs is > 0 and var cd)
-            return new(Math.Max(0L, RaidBuffQuery.CycleMs - cd), cd, 1, false);
+            return new(Math.Max(0L, RaidBuffQuery.CycleMs - cd), cd, 1, false, IsAnchored: false);
 
-        return new(null, 0L, 0, false);
+        if (frame.Encounter.CombatElapsedMs is >= 0 and var elapsedMs)
+        {
+            var phase = elapsedMs % RaidBuffQuery.CycleMs;
+            if (phase >= 30_000)
+                return new(phase, RaidBuffQuery.CycleMs - phase, 1, false, IsAnchored: false);
+        }
+
+        return new(null, 0L, 0, false, IsAnchored: false);
     }
 }

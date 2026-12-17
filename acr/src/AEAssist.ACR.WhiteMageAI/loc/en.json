@@ -13,7 +13,7 @@
   "ai.whm.moving_lily_hint": "When off, spend one lily while moving only at three lilies with an incomplete Blood Lily. Automatic healing and stationary actions are unaffected.",
   "ai.whm.short.moving_lily": "Move Lily",
   "ai.whm.delay_caress": "Delay Divine Caress",
-  "ai.whm.delay_caress_hint": "For multi-hit stacks while Liturgy of the Bell is on cooldown, follow Temperance with Divine Caress immediately by default. Turn on to wait until at least 3 party members within 20 yalms are at or below 80% HP.",
+  "ai.whm.delay_caress_hint": "Off at level 100, automatic Temperance holds the next automatic GCD for up to 2.5 seconds to cast Divine Caress first. Turn on to continue GCDs and wait until at least 3 party members within 20 yalms are at or below 80% HP.",
   "ai.whm.short.delay_caress": "Delay Caress",
   "ai.whm.potion": "Use Mind Potion in even-minute burst",
   "ai.whm.potion_hint": "Automatically consume the configured Mind Potion during Presence of Mind 2-minute burst windows against bosses or dummies.",

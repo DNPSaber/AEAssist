@@ -161,6 +161,35 @@ internal readonly ref struct PictomancerContext
 
     public long RaidBuffLeft => HasTarget ? Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId) : 0;
     public bool InHighBuff => RaidBuffLeft > 0;
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var ownAnchor = StarryLeft > 0 || Remaining(Frame, BurstPotionGuard.MedicatedStatusId) > 0;
+            var starryCd = RawStarryCd;
+            long? ownCycleCd = starryCd is > 0 and < long.MaxValue ? starryCd : null;
+            return Policy.ReadBurstClock(
+                Frame,
+                NowMs,
+                RaidBuffLeft,
+                raidExpectedInMs: null,
+                ownAnchor,
+                ownCycleCd);
+        }
+    }
+
+    public PartyBurstWindow RaidBurst => HasTarget
+        ? Policy.ReadPartyBurst(
+            Frame,
+            Target,
+            NowMs,
+            StarryLeft > 0 || Remaining(Frame, BurstPotionGuard.MedicatedStatusId) > 0,
+            BurstClock)
+        : default;
+
+    public bool IsOpening =>
+        BurstClock.ObservedBurstCount == 0
+        || (BurstClock.ObservedBurstCount == 1 && BurstClock.SinceLastBurstStartMs is >= 0 and < OpeningWindowMs);
     public bool IsAccelerated => StarryLeft > 0 && HasStatus(Frame, Inspiration) && HasStatus(Frame, Hyperphantasia);
     public bool IsFinishingSubtractive => Filler == Magenta || Filler == AreaMagenta;
     public bool ReservePalette => !Frame.BurstDisabled && !FightEnding
@@ -201,7 +230,7 @@ internal readonly ref struct PictomancerContext
             if (!dungeonCreatureReady)
                 return false;
 
-            var opening = IsOpening(Frame);
+            var opening = IsOpening;
             return SpendBurst
                 || opening && prepared == PomMuse
                 || Frame.BurstDisabled
@@ -215,7 +244,7 @@ internal readonly ref struct PictomancerContext
     public bool OverwritesPortrait => HasPortrait && (CreatureMuse == WingMuse || CreatureMuse == MawMuse);
     public bool OpeningNeedsWing =>
         !Frame.AoeDisabled
-        && IsOpening(Frame)
+        && IsOpening
         && Level >= RainbowLevel
         && RawStarryCd == 0
         && (CreatureMuse == PomMuse || PictomancerPolicy.CreatureMotif(Gauge, Level) == WingMotif);

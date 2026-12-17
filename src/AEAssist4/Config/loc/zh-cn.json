@@ -379,6 +379,7 @@
   "combat.capsule_hide": "隐藏状态胶囊",
   "combat.capsule_all_settings": "全部设置",
   "combat.launcher_capsule": "状态胶囊",
+  "combat.launcher_disable_pvp": "禁用 PVP",
   "combat.capsule_pane_hotkeys": "热键面板",
   "combat.capsule_opener": "起手",
   "combat.capsule_timeline": "当前时间轴",

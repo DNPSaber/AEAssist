@@ -256,9 +256,13 @@ internal static class RedMageGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 2.5. 自定义起手前 10 秒内优先消耗非连咏状态下的显贵冲击。
+    // 2.5. 自定义起手首轮爆发窗内优先消耗非连咏状态下的显贵冲击。
     private static ResolverResult CountdownGrandImpact(in RedMageContext ctx) =>
-        ctx.TrackerSnapshot.CountdownPull && ctx.NowMs < 10_000 && !ctx.Dualcast && IsGrandImpactReady(in ctx)
+        ctx.TrackerSnapshot.CountdownPull
+        && !ctx.Sustained
+        && (ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.SinceLastBurstStartMs is <= 8_000)
+        && !ctx.Dualcast
+        && IsGrandImpactReady(in ctx)
             ? Hit(GrandImpact)
             : ResolverResult.NoDecision;
 

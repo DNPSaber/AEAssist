@@ -90,13 +90,15 @@ internal static class PaladinOgcdRules
 
         // 起手放到王权剑/预备就绪后（约 5.7s），使战逃反应、绝对统治与后续爆发全覆盖 2m 团辅与爆发药窗口；低等级放宽至暴乱剑后。
         var combo = ActiveCombo(ctx.Frame);
-        var elapsed = ctx.Frame.Encounter.CombatElapsedMs;
+        var elapsed = ctx.Policy.OpenerElapsedMs(ctx.Frame);
         var openerProcReady = ctx.Level >= DivineMagicMasteryLevel
             ? HasStatus(ctx.Frame, DivineMightStatus)
                 || HasStatus(ctx.Frame, AtonementReadyStatus)
                 || (combo == RiotBlade.CanonicalId && elapsed >= FightOrFlightRiotLateHoldMs)
             : combo == RiotBlade.CanonicalId;
         var openerSettled = openerProcReady
+            || ctx.BurstClock.ObservedBurstCount >= 2
+            || (ctx.BurstClock.HasObservedBurst && ctx.BurstClock.SinceLastBurstStartMs is >= FightOrFlightHoldWindowMs)
             || elapsed is null or >= FightOrFlightHoldWindowMs
             || ((ctx.Hits >= 2 || !ctx.Melee) && elapsed >= FightOrFlightAreaOrRangedHoldMs)
             || ctx.Level < RiotBladeLevel
@@ -123,12 +125,27 @@ internal static class PaladinOgcdRules
     private static ResolverResult OgcdPotion(in PaladinOgcdContext ctx)
     {
         if (!ctx.Melee || ctx.FightOrFlightRemainingMs <= 0
-            || PartyBurstWindow.Phase(ctx.Frame) is not <= 22_000
+            || !IsPotionBurstWindow(in ctx)
             || !SettingQuery.ReadBoolOrDefault(ctx.Context, PaladinSettings.Potion, false)
             || !BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
             return ResolverResult.NoDecision;
 
         return IntentBuild.Potion(Potion.Key);
+    }
+
+    private static bool IsPotionBurstWindow(in PaladinOgcdContext ctx)
+    {
+        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
+            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+
+        if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
+        {
+            return ctx.Raid.RemainingMs > 0
+                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+        }
+
+        return ctx.InOwnBurst || ctx.HasUptime;
     }
 
     private static ResolverResult OgcdExpiacion(in PaladinOgcdContext ctx)

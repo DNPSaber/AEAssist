@@ -26,6 +26,28 @@ internal readonly ref struct MachinistContext
     public const long PartySupportEndMs = PartySupportStartMs + PartySupportDurationMs;
     private const long TransitionGraceMs = 1_500;
 
+    private static readonly PartyBurstOptions SupportBurstOptions = new(
+        ExpectedBuffStartMs: PartySupportStartMs,
+        ReactiveBurstEndMs: PartySupportEndMs,
+        CarryHorizonMs: RaidBuffQuery.CycleMs,
+        TimelineSettledStartMs: PartySupportStartMs,
+        MinSettledWindowMs: 15_000,
+        OnTimeBurstTailLimitMs: 35_000,
+        ExcludePlayerSource: true,
+        AllowNullBossInHighEndDuty: true,
+        RequireOwnBurstForPhaseFallback: false);
+
+    private static readonly PartyBurstOptions AnchoredSupportBurstOptions = new(
+        ExpectedBuffStartMs: 0,
+        ReactiveBurstEndMs: PartySupportDurationMs,
+        CarryHorizonMs: RaidBuffQuery.CycleMs,
+        TimelineSettledStartMs: PartySupportStartMs,
+        MinSettledWindowMs: 15_000,
+        OnTimeBurstTailLimitMs: 35_000,
+        ExcludePlayerSource: true,
+        AllowNullBossInHighEndDuty: true,
+        RequireOwnBurstForPhaseFallback: false);
+
     private static readonly uint[] OverheatFollowUpIds =
     [
         MachinistJobFacts.HeatBlast,
@@ -136,6 +158,62 @@ internal readonly ref struct MachinistContext
         }
     }
 
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var leadMs = Math.Max(0L, StrategyLeadMs);
+            var rawRaidBuffRemainingMs = HasAttack
+                ? Policy.GetRaidBuffRemainingMs(Frame, Attack.Target.ObjectId, IsPreview)
+                : 0L;
+            var raidRemainingMs = Math.Max(0L, rawRaidBuffRemainingMs - leadMs);
+            var ownAnchor = WildfireUp
+                || OgcdFullMetal
+                || (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
+            var wfCd = WildfireState?.CooldownRemainingMs;
+            long? ownCycleCd = wfCd is > 0 and < long.MaxValue ? wfCd : null;
+
+            long? expectedInMs = null;
+            if (raidRemainingMs <= 0 && HasAttack && !Timeline.HasBurstWindows)
+            {
+                var initialClock = Tracker.ReadBurstClock(
+                    Frame,
+                    Timeline,
+                    EffectiveNowMs,
+                    raidRemainingMs,
+                    raidExpectedInMs: null,
+                    ownAnchorActive: ownAnchor,
+                    ownCycleCooldownRemainingMs: null);
+                ref readonly var options = ref (initialClock.IsAnchored && !Timeline.HasBurstWindows
+                    ? ref AnchoredSupportBurstOptions
+                    : ref SupportBurstOptions);
+                var target = Attack.Target;
+                var raid = PartyBurstWindow.Read(
+                    Frame,
+                    target,
+                    Timeline,
+                    EffectiveNowMs,
+                    inOwnBurst: ownAnchor,
+                    in options,
+                    leadMs: leadMs,
+                    cachedRaidRemainingMs: rawRaidBuffRemainingMs,
+                    burstClock: initialClock);
+                if (raid.RemainingMs > 0)
+                    raidRemainingMs = raid.RemainingMs;
+                expectedInMs = raid.ExpectedInMs;
+            }
+
+            return Tracker.ReadBurstClock(
+                Frame,
+                Timeline,
+                EffectiveNowMs,
+                raidRemainingMs,
+                expectedInMs,
+                ownAnchor,
+                ownCycleCd);
+        }
+    }
+
     public MachinistSupportWindow SupportWindow
     {
         get
@@ -150,34 +228,65 @@ internal readonly ref struct MachinistContext
                 : 0L;
             var raidBuffRemainingMs = Math.Max(0L, rawRaidBuffRemainingMs - leadMs);
 
-            var hasCombatClock = Frame.Encounter.InCombat == true && Frame.Encounter.CombatElapsedMs is >= 0;
+            var partyClock = hasPartyBuffer
+                ? Tracker.ReadBurstClock(
+                    Frame,
+                    timeline: null,
+                    effectiveNowMs,
+                    raidBuffRemainingMs,
+                    raidExpectedInMs: null,
+                    ownAnchorActive: false,
+                    ownCycleCooldownRemainingMs: null)
+                : default;
+
             var cycleInSupport = false;
             var cycleTimeToNextSupport = long.MaxValue;
-            if (hasPartyBuffer && hasCombatClock)
+            if (hasPartyBuffer && HasAttack)
             {
-                var phase = effectiveNowMs % RaidBuffQuery.CycleMs;
-                if (phase >= PartySupportStartMs && phase < PartySupportEndMs)
+                ref readonly var options = ref (partyClock.IsAnchored
+                    ? ref AnchoredSupportBurstOptions
+                    : ref SupportBurstOptions);
+                var target = Attack.Target;
+                var raid = PartyBurstWindow.Read(
+                    Frame,
+                    target,
+                    timeline: null,
+                    effectiveNowMs,
+                    inOwnBurst: WildfireUp || OgcdFullMetal,
+                    in options,
+                    leadMs: leadMs,
+                    cachedRaidRemainingMs: rawRaidBuffRemainingMs,
+                    burstClock: partyClock);
+                if (raid.RemainingMs > 0)
                 {
                     cycleInSupport = true;
-                    cycleTimeToNextSupport = 0;
+                    cycleTimeToNextSupport = 0L;
                 }
-                else
+                else if (raid.ExpectedInMs is { } exp)
                 {
-                    cycleTimeToNextSupport = phase < PartySupportStartMs
-                        ? PartySupportStartMs - phase
-                        : RaidBuffQuery.CycleMs + PartySupportStartMs - phase;
+                    cycleTimeToNextSupport = exp;
                 }
             }
 
-            var timelineInBurst = hasTimelineBurstWindows && Timeline.CurrentAllowedBurstEndMs(effectiveNowMs) is not null;
-            var timelineTimeToNextBurst = hasTimelineBurstWindows
-                ? (timelineInBurst ? 0L : Timeline.NextAllowedBurstInMs(effectiveNowMs))
+            var timelineClock = !hasPartyBuffer && hasTimelineBurstWindows
+                ? Tracker.ReadBurstClock(
+                    Frame,
+                    Timeline,
+                    effectiveNowMs,
+                    raidBuffRemainingMs,
+                    raidExpectedInMs: null,
+                    ownAnchorActive: false,
+                    ownCycleCooldownRemainingMs: null)
+                : default;
+            var timelineInBurst = !hasPartyBuffer && hasTimelineBurstWindows && timelineClock.InActiveBurst;
+            var timelineTimeToNextBurst = !hasPartyBuffer && hasTimelineBurstWindows
+                ? (timelineInBurst ? 0L : timelineClock.UntilNextBurstStartMs)
                 : long.MaxValue;
 
             var inSupportWindow = raidBuffRemainingMs > 0 || cycleInSupport || (!hasPartyBuffer && timelineInBurst);
             var timeToNextSupportMs = raidBuffRemainingMs > 0
                 ? 0L
-                : hasPartyBuffer && hasCombatClock
+                : hasPartyBuffer
                     ? cycleTimeToNextSupport
                     : timelineTimeToNextBurst;
             return new(hasPartyCoordination, inSupportWindow, timeToNextSupportMs);

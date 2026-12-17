@@ -34,7 +34,7 @@ internal static class AstrologianOgcdRules
             ctx.Star,
             ctx.Level,
             ctx.Timeline,
-            ctx.TimelineNowMs,
+            ctx.Tracker,
             ctx.SaveDungeonBurst,
             ctx.Potion,
             out subRuleId);

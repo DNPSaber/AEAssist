@@ -68,9 +68,7 @@ internal readonly ref struct SamuraiContext
     public bool HasCombatTargetOrAoe => HasTarget || CircleHits > 0 || GokenHits > 0;
 
     public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2_500;
-    public long TimelineNowMs => Frame.Encounter.InCombat == true && Frame.Encounter.CombatElapsedMs is { } elapsed
-        ? Math.Max(0L, elapsed)
-        : 0L;
+    public long TimelineNowMs => Policy.TrackerSnapshot.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
     public long DowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
@@ -115,7 +113,50 @@ internal readonly ref struct SamuraiContext
     public bool PackDying => SaveTrashBurst && TrashPack.IsDyingPack();
     public bool SkipTrashHiganbana => SaveTrashBurst && TrashPack.IsDyingPack(maxSingleHp: 40f, maxPackAvgHp: 45f);
 
-    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, TimelineNowMs, InOwnBurst);
+    private BurstRelativeClock ReadAnchorOnlyBurstClock()
+    {
+        var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, HasTarget ? _target.ObjectId : null);
+        return Policy.TrackerSnapshot.ReadBurstClock(
+            Frame,
+            Timeline,
+            TimelineNowMs,
+            activeRaidRemainingMs,
+            raidExpectedInMs: null,
+            ownAnchorActive: false,
+            ownCycleCooldownRemainingMs: null);
+    }
+
+    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, TimelineNowMs, InOwnBurst, ReadAnchorOnlyBurstClock());
+
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, HasTarget ? _target.ObjectId : null);
+            var ikiCd = FrameQuery.Action(Frame, Ikishoten.Key)?.CooldownRemainingMs;
+            long? ownCycleCd = ikiCd is > 0 and < long.MaxValue ? ikiCd : null;
+            var rawClock = Policy.TrackerSnapshot.ReadBurstClock(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                activeRaidRemainingMs,
+                raidExpectedInMs: null,
+                InOwnBurst,
+                ownCycleCd);
+            if (rawClock.HasObservedBurst || Timeline.HasBurstWindows)
+                return rawClock;
+
+            var raid = Raid;
+            return Policy.TrackerSnapshot.ReadBurstClock(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                activeRaidRemainingMs,
+                raid.ExpectedInMs,
+                InOwnBurst,
+                ownCycleCd);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
 
     public bool UseAoeRotation => !Frame.AoeDisabled
@@ -145,7 +186,7 @@ internal readonly ref struct SamuraiContext
         (Frame.ExecutionWindow.PullWindowOpen && Frame.ExecutionWindow.PrePullOpenMs is not > 0)
         || (SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.CountdownPull, false)
             && HasTarget
-            && (_target.IsBoss == true || _target.IsDummy == true)
+            && TargetQuery.IsBossOrHighEndTarget(Frame, in _target)
             && Frame.Encounter.CountdownRemainingMs is >= 0 and <= EnpiPullLeadMs);
 
     public bool BypassedOutOfCombatForPull =>

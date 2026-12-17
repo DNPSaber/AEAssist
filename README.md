@@ -100,7 +100,6 @@ dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:EnableWindowsTarge
 **已知限制**
 
 - main 分支的离线模拟器与时间轴 Studio 为 Windows 目标，macOS 支持见 `macos` 分支
-- 游戏内时间轴编辑器需 dotnet 执行环境，Wine 内需另行放置 Windows 版 dotnet（mac 原生启动规划中）
 - 更新源码时 `git pull` 后重新构建即可，本地无路径修改需要暂存
 
 ## 开发指南

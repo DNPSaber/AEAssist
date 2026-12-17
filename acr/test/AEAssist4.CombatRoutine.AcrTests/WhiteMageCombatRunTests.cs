@@ -192,6 +192,7 @@ public sealed class WhiteMageCombatRunTests
             var first = Assert.IsType<MitigationAction>(rotation.ResolveMitigation(frame, request, epoch));
             Assert.Equal("temperance", first.ActionKey.Value);
             Assert.Equal(preparation, first.IsPreparation);
+            frame = frame with { ExecutionHistory = TemperanceHistory(first.ActionKey) };
 
             // 节制已生效但神爱抚还没解锁或状态尚未下发，不重复交减伤。
             frame = frame with
@@ -220,7 +221,7 @@ public sealed class WhiteMageCombatRunTests
             }
             else
             {
-                // 标记已经过期，下一次正常的穿插窗口仍能接上神爱抚。
+                // 标记已经过期，仍能依据执行记录补上神爱抚。
                 var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
                 var next = rotation.Resolve(frame with { Header = new(2_600, 1, 1) }, ogcd, epoch);
                 Assert.Equal(ResolverOutcome.Execute, next.Outcome);
@@ -228,6 +229,51 @@ public sealed class WhiteMageCombatRunTests
                 var expired = rotation.Resolve(frame with { Header = new(8_000, 1, 1) }, ogcd, epoch);
                 Assert.NotEqual(ResolverOutcome.Execute, expired.Outcome);
             }
+            return true;
+        });
+    }
+
+    private static ExecutionHistory TemperanceHistory(ActionCatalogKey key) =>
+        new(new[] { default(ExecutionHistoryEntry) with
+        {
+            Sequence = 1, ActorObjectId = 1, ActionKey = key, ActualId = 16536,
+            OccurredAtMs = 500, State = ExecutionHistoryState.Confirmed
+        } });
+
+    [Fact]
+    public void RaidwideTemperanceHoldsGcdUntilCaressEvenWithoutWeaveSpace()
+    {
+        InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var frame = StackMitigationFrame(rotation, 100);
+            var epoch = combat.Snapshot.Epoch;
+            var always = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Always).Key;
+            var request = new MitigationRequest(0, 45292, 12_000) { Severity = TimelineEventSeverity.High };
+            var first = Assert.IsType<MitigationAction>(rotation.ResolveMitigation(frame, request, epoch));
+            Assert.Equal("temperance", first.ActionKey.Value);
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame, always, epoch).Outcome);
+            frame = frame with
+            {
+                Header = new(950, 1, 1), ExecutionHistory = TemperanceHistory(first.ActionKey),
+                ExecutionWindow = default(ExecutionWindow) with { CanSubmitGcd = true, GcdRemainingMs = 413 }
+            };
+            Assert.Equal(ResolverOutcome.StopForFrame, rotation.Resolve(frame, always, epoch).Outcome);
+            frame = frame with
+            {
+                Header = new(1_370, 1, 1),
+                ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 0, OgcdQueueOpen = true }
+            };
+            Assert.Equal(ResolverOutcome.StopForFrame, rotation.Resolve(frame, always, epoch).Outcome);
+            frame = frame with { Statuses = new[] { new StatusSnapshot(1, WhiteMageJobFacts.DivineGraceStatus, 1, 29_000, 1) } };
+            var next = rotation.Resolve(frame, always, epoch);
+            Assert.Equal(ResolverOutcome.Execute, next.Outcome);
+            Assert.Equal("divine-caress", next.Intent.ActionKey.Value);
+            Assert.True(next.Intent.AllowIdleOgcd);
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame with { Header = new(3_100, 1, 1) }, always, epoch).Outcome);
+            var firstEntry = frame.ExecutionHistory.Entries.Span[0];
+            var second = firstEntry with { Sequence = 2, ActionKey = next.Intent.ActionKey, ActualId = 37011, OccurredAtMs = 1_370 };
+            frame = frame with { ExecutionHistory = new(new[] { firstEntry, second }) };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame, always, epoch).Outcome);
             return true;
         });
     }
@@ -254,6 +300,7 @@ public sealed class WhiteMageCombatRunTests
             var first = Assert.IsType<MitigationAction>(rotation.ResolveMitigation(frame, request, combat.Snapshot.Epoch));
             Assert.Equal("temperance", first.ActionKey.Value);
             Assert.Equal(enableAfterTemperance, first.IsPreparation);
+            frame = frame with { ExecutionHistory = TemperanceHistory(first.ActionKey) };
 
             if (enableAfterTemperance)
                 EnableDelay();
@@ -268,6 +315,8 @@ public sealed class WhiteMageCombatRunTests
                 }
             };
             Assert.Null(rotation.ResolveMitigation(frame, request, epoch));
+            var always = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Always).Key;
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame, always, epoch).Outcome);
             var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             Assert.NotEqual(ResolverOutcome.Execute, rotation.Resolve(frame, ogcd, epoch).Outcome);
             frame = frame with

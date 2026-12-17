@@ -32,10 +32,10 @@ internal sealed class WhiteMagePolicy
 
     public void ObserveFrame(ICombatFrame frame)
     {
-        if (!_tracker.Observe(frame))
+        _timeline.Refresh(_timelineSource);
+        if (!_tracker.Observe(frame, _timeline))
             return;
 
-        _timeline.Refresh(_timelineSource);
         if (frame.Encounter.InCombat == true)
             Healing.StackPlenary.Observe(frame);
         else
@@ -59,7 +59,7 @@ internal sealed class WhiteMagePolicy
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.DungeonSaveBurst, true);
         var potion = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.Potion, false);
         var lilies = frame.JobGauge?.WhiteMage;
-        var timelineNowMs = _tracker.CaptureSnapshot().TimelineNowMs(frame);
+        var tracker = _tracker.CaptureSnapshot();
         // 关闭移动蓝花后，移动时仅满蓝花可用于攒血百合。输出侧仍检查血百合是否已满。
         var allowLilyForDamage = !(heal && Healing.StackPlenary.Active)
             && (!FrameQuery.CannotHardcast(frame) || lilies is { Lily: >= LilyCap } || movingLily);
@@ -71,7 +71,7 @@ internal sealed class WhiteMagePolicy
             _party,
             lilies,
             _timeline,
-            timelineNowMs,
+            tracker,
             heal,
             delayCaress,
             esuna,
@@ -92,7 +92,7 @@ internal sealed class WhiteMagePolicy
         }
 
         _party.Refresh(frame);
-        var timelineNowMs = _tracker.CaptureSnapshot().TimelineNowMs(frame);
+        var tracker = _tracker.CaptureSnapshot();
         var heal = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.Heal, true);
         var delayCaress = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.DelayCaress, false);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.DungeonSaveBurst, true);
@@ -105,7 +105,7 @@ internal sealed class WhiteMagePolicy
             _party,
             frame.JobGauge?.WhiteMage,
             _timeline,
-            timelineNowMs,
+            tracker,
             heal,
             delayCaress,
             esuna: false,

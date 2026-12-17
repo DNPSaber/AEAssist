@@ -148,7 +148,12 @@ internal static class NinjaOgcdRules
             && ctx.BurstAllowed
             && !ctx.HoldLongTrashBurst
             && ctx.MeleeReachable
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && ctx.BurstClock.IsWithinBurstWindow(postStartMs: 22_000, preStartMs: 8_500)
+            && (ctx.BurstClock.HasObservedBurst
+                || ctx.Timeline?.HasBurstWindows == true
+                || ctx.RaidBurst.ExpectedInMs is <= 8_500
+                || ctx.InBurst
+                || (ctx.BurstClock.SinceLastBurstStartMs is null && ctx.BurstClock.UntilNextBurstStartMs == 0))
             && (ctx.InBurst || ctx.DokumoriCd <= 5_000 || ctx.KunaiCd <= 5_000 || ctx.RaidBurst.ExpectedInMs is <= 8_500)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {

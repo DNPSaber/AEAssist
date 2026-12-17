@@ -217,9 +217,8 @@ public static class BardOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        var openerDelayReady = ctx.Runtime.HasOpenedBurstOnce
-            || ctx.Timeline.HasBurstWindows
-            || ctx.TimelineNowMs >= ctx.OpenerRagingDelayMs;
+        var openerDelayReady = ctx.Timeline.HasBurstWindows
+            || ctx.Runtime.IsOpenerDelayReady(ctx.Frame, ctx.OpenerRagingDelayMs, ctx.BurstClock);
 
         if (openerDelayReady
             && ctx.IsReady(BardAction.RagingStrikes)

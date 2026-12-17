@@ -60,7 +60,7 @@ internal static class GunbreakerGcdRules
             return ResolverResult.NoDecision;
 
         return countdown <= LightningShotLeadMs
-            && ctx.Target is ({ IsBoss: true } or { IsDummy: true })
+            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.CountdownPull, false)
             && ReadyOnTarget(ctx.Frame, LightningShot, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(LightningShot.Key, ctx.Hostile, prePull: true)

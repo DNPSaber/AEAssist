@@ -19,6 +19,11 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     private const long SecondaryDotRefreshThresholdMs = 8_000;
     internal const long CoreBuffWaitMs = 2_500;
 
+    internal static readonly PartyBurstOptions BurstOptions = new(
+        ExpectedBuffStartMs: 5_000,
+        ExcludePlayerSource: true,
+        CarryHorizonMs: 15_000);
+
     private readonly struct AdviceEvalState(DragoonPolicy policy, ICallbackContext? context, ActionKind kind)
     {
         public readonly DragoonPolicy Policy = policy;
@@ -58,12 +63,17 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴并追踪入战时刻。</summary>
+    /// <summary>按帧刷新时间轴并追踪入战时刻与相对爆发锚点。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        _tracker.Observe(frame);
+        var target = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedReach)
+            ? attackTarget
+            : (EntitySnapshot?)null;
+        _tracker.Observe(frame, _timeline, target);
     }
+
+    internal DragoonTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
 
     /// <summary>求值龙骑士 GCD 动作并返回命中规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, IResolverContext? context, out string? matchedRuleId)
@@ -289,7 +299,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
 
         if (!TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedReach)
-            || target is not ({ IsBoss: true } or { IsDummy: true }))
+            || !TargetQuery.IsBossOrHighEndTarget(frame, in target))
             return ResolverResult.StopLane;
 
         if (countdown > CountdownPullLeadMs)

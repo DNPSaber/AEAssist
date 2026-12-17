@@ -21,8 +21,8 @@ internal static class BeastmasterOgcdRules
 
     private static readonly PriorityRule<BeastmasterOgcdContext>[] KinshipOffensiveRules =
     [
-        new("bst.ogcd.release", ReleaseRule),
         new("bst.ogcd.borrow", BorrowRule),
+        new("bst.ogcd.release", ReleaseRule),
     ];
 
     private static readonly PriorityRule<BeastmasterOgcdContext>[] HostileFinisherRules =
@@ -96,7 +96,7 @@ internal static class BeastmasterOgcdRules
         if (!CanReach(ctx.Frame, Smash, target, withinMelee))
             return ResolverResult.NoDecision;
 
-        return (ctx.Raid.RemainingMs > ProcMarginMs || PartyBurstWindow.Phase(ctx.Frame) is <= 22_000)
+        return (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.BurstClock.HasObservedBurst || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500))
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.DowntimeInMs)
             ? IntentBuild.Potion(Potion.Key)
             : ResolverResult.NoDecision;
@@ -135,18 +135,19 @@ internal static class BeastmasterOgcdRules
         BeastmasterDefense.NeedsDefensiveBorrow(ctx.Frame)
         && BeastmasterDefense.IsDefensiveHornConfigured(ctx.Frame)
         && Ready(ctx.Frame, Borrow)
-            ? SelfOgcd(Borrow)
+            ? SelfOgcd(Borrow, allowIdle: true)
             : ResolverResult.NoDecision;
 
     private static ResolverResult ReleaseRule(in BeastmasterOgcdContext ctx) =>
-        Ready(ctx.Frame, Release)
+        !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Borrow.Key, 1_500)
+        && Ready(ctx.Frame, Release)
             ? SelfOgcd(Release)
             : ResolverResult.NoDecision;
 
     private static ResolverResult BorrowRule(in BeastmasterOgcdContext ctx) =>
         !BeastmasterDefense.HasAnyBorrowedInstinct(ctx.Frame)
         && Ready(ctx.Frame, Borrow)
-            ? SelfOgcd(Borrow)
+            ? SelfOgcd(Borrow, allowIdle: true)
             : ResolverResult.NoDecision;
 
     private static ResolverResult ShieldBashRule(in BeastmasterOgcdContext ctx)

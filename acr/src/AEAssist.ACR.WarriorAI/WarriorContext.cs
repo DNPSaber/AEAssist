@@ -98,6 +98,14 @@ internal readonly ref struct WarriorGcdContext
     public bool HoldComboForBurstTransition => BurstPending || (InfuriatePending && WillSpendPendingInfuriate);
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, EffectiveNowMs, InOwnBurst, GcdLeadMs);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var raid = Raid;
+            return Policy.ReadBurstClock(Frame, Target, Timeline, EffectiveNowMs, raid.RemainingMs, raid.ExpectedInMs);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
     public long TempestRemainingMs => Remaining(Frame, TempestStatus);
 
@@ -250,6 +258,14 @@ internal readonly ref struct WarriorOgcdContext
         || FrameQuery.RecentlyUsedAction(Frame, Burst.Key, 20_000);
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var raid = Raid;
+            return Policy.ReadBurstClock(Frame, Target, Timeline, TimelineNowMs, raid.RemainingMs, raid.ExpectedInMs);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
     public bool IsSettled => Motion?.IsSettled(Frame, 1_000) ?? (Frame.Player.IsMoving != true);
 

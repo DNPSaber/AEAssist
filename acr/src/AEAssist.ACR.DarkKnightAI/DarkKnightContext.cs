@@ -58,6 +58,14 @@ internal readonly ref struct DarkKnightGcdContext(
         || FrameQuery.RecentlyUsedAction(Frame, BloodWeapon.Key, 16_000);
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var raid = Raid;
+            return Policy.ReadBurstClock(Frame, Timeline, TimelineNowMs, raid.RemainingMs, raid.ExpectedInMs);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
     public bool SoloCasualBurst => !RaidBuffQuery.HasPartyBuffer(Frame)
         && Frame.Encounter.IsHighEndDuty != true
@@ -162,6 +170,14 @@ internal readonly ref struct DarkKnightOgcdContext(
         || FrameQuery.RecentlyUsedAction(Frame, BloodWeapon.Key, 16_000);
 
     public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var raid = Raid;
+            return Policy.ReadBurstClock(Frame, Timeline, TimelineNowMs, raid.RemainingMs, raid.ExpectedInMs);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
     public bool SoloCasualBurst => !RaidBuffQuery.HasPartyBuffer(Frame)
         && Frame.Encounter.IsHighEndDuty != true

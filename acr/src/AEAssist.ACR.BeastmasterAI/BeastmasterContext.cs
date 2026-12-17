@@ -95,7 +95,30 @@ internal readonly ref struct BeastmasterOgcdContext(
     public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;
     public bool HasFamiliar => Gauge is { ActiveBattlehorn: > 0 };
     public bool InOwnBurst => HasActiveAffinity(Frame, Gauge) || FrameQuery.RecentlyUsedAction(Frame, BeastmasterActions.SignatureMove.Key, 15_000);
-    public PartyBurstWindow Raid => PartyBurstWindow.Read(Frame, Target, Timeline, TimelineNowMs, InOwnBurst, in BurstOptions);
+    private PartyBurstWindow ReadRawRaid() => PartyBurstWindow.Read(Frame, Target, Timeline, TimelineNowMs, InOwnBurst, in BurstOptions);
+
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            if (Defense is null)
+                return default;
+
+            var rawRaid = ReadRawRaid();
+            return Defense.ReadBurstClock(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                rawRaid.RemainingMs,
+                rawRaid.ExpectedInMs,
+                InOwnBurst);
+        }
+    }
+
+    public PartyBurstWindow Raid =>
+        Defense is not null
+            ? PartyBurstWindow.Read(Frame, Target, Timeline, TimelineNowMs, InOwnBurst, in BurstOptions, burstClock: BurstClock)
+            : ReadRawRaid();
     public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
     public bool CanSpendKinship => HasFamiliar && BeastmasterPolicy.CanSpendKinship(Frame);
 

@@ -283,8 +283,7 @@ internal static class ReaperOgcdRules
 
         var inBurstWindow = ctx.ArcaneCircleLeft > 12_000
             || (ctx.InBurst
-                && ctx.Frame.Encounter.CombatElapsedMs is >= 0 and { } ms
-                && (ms % RaidBuffQuery.CycleMs) is <= 25_000 or >= 115_000);
+                && ctx.BurstClock.IsWithinBurstWindow(postStartMs: 25_000, preStartMs: 5_000));
 
         return (preBurstPotion || inBurstWindow)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);

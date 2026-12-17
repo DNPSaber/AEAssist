@@ -106,7 +106,7 @@ internal static class DarkKnightOgcdRules
                 || ctx.ExpectedSoon
                 || (!ctx.HoldBurstForDyingTrash && !ctx.Frame.BurstDisabled
                     && (Ready(ctx.Frame, LivingShadow) || Ready(ctx.Frame, BloodWeapon))))
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && IsPotionBurstWindow(in ctx)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, DarkKnightSettings.Potion, false)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
@@ -114,6 +114,21 @@ internal static class DarkKnightOgcdRules
         }
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool IsPotionBurstWindow(in DarkKnightOgcdContext ctx)
+    {
+        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
+            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+
+        if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
+        {
+            return ctx.Raid.RemainingMs > 0
+                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+        }
+
+        return ctx.InOwnBurst || ctx.HasUptime;
     }
 
     private static ResolverResult OgcdBloodWeapon(in DarkKnightOgcdContext ctx)

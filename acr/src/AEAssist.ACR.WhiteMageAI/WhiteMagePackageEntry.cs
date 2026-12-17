@@ -47,6 +47,7 @@ public sealed class WhiteMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
                 policy.ObserveFrame(frame);
                 monitor.Observe(frame, SampleMetrics);
             })
+            .Resolver(ResolverLane.Always, "white-mage-caress", WhiteMageHealing.FollowTemperance)
             .Resolver(ResolverLane.Gcd, "white-mage-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);
