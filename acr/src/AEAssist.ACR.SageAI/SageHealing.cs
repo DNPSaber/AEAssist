@@ -21,7 +21,6 @@ internal static class SageHealing
     private const int GroupSize = 3;
     private const long AddersgallNearCapMs = 5500;
     private const long ShieldBarrierGuardMs = 2_500;
-    private const int MpOvercapDumpPercent = 90;
     private const uint EukrasianHealMpCost = 900;
 
     public static ResolverResult? Gcd(
@@ -140,7 +139,8 @@ internal static class SageHealing
         bool urgentOnly,
         AcrTimelineView? timeline = null,
         long timelineNowMs = 0,
-        bool dungeonSaveBurst = true)
+        bool dungeonSaveBurst = true,
+        bool includeNonUrgentAddersgall = true)
     {
         var mitigate = frame.AutoMitigationEnabled;
         var self = frame.Player.ObjectId;
@@ -301,39 +301,113 @@ internal static class SageHealing
             return IntentBuild.Ogcd(Soteria.Key, target: ActionTarget.Self);
         }
 
-        // 蛇胆防溢出与回蓝 + 根素充能：满 3 豆或 2 豆临近溢出且 MP <= 90% 时优先灵橡清汁给受伤队友或最低血坦克回蓝，残血停手时保留。
+        // 蛇胆防溢出与回蓝 + 根素充能：低蓝急救立即执行；非紧急防溢出与根素可在常规输出 oGCD 之后填充，避免抢占爆发药织入窗。
         if (frame.Encounter.InCombat == true && level >= AddersgallLevel)
         {
             var currentMp = frame.Player.CurrentMp ?? 10_000u;
-            var mpPercent = FrameQuery.MpPercent(frame.Player) ?? 100;
             var lowMpRescue = currentMp < EukrasianHealMpCost;
-            var lowMpNeed = mpPercent <= MpOvercapDumpPercent;
-            var atCap = addersgall >= AddersgallCap;
-            var nearCap = addersgall == AddersgallCap - 1 && addersgallTimerMs <= AddersgallNearCapMs;
-            var holdForStopping = !lowMpRescue && IsStoppingOrDying(frame, timeline, timelineNowMs, dungeonSaveBurst);
+            if (!includeNonUrgentAddersgall && !lowMpRescue)
+                return null;
 
-            if (hasGall && !holdForStopping && (atCap || (nearCap && inWeaveWindow) || lowMpRescue))
-            {
-                var dumpTarget = party.LowestExcludingOnlyLivingDead is { Hp: < 100 } injuredAlly
-                    ? injuredAlly
-                    : (party.LowestTank ?? party.LowestExcludingOnlyLivingDead);
-                var target = dumpTarget is { } targetAlly ? targetAlly.Target(frame) : ActionTarget.Self;
-
-                if (Ready(frame, Druochole))
-                    return IntentBuild.Ogcd(Druochole.Key, target: target);
-                if ((heal || mitigate) && Ready(frame, Kerachole) && !hasKeracholeOrPending)
-                    return IntentBuild.Ogcd(Kerachole.Key, target: ActionTarget.Self);
-                if ((heal || mitigate) && Ready(frame, Taurochole) && !hasKeracholeOrPending && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500))
-                    return IntentBuild.Ogcd(Taurochole.Key, target: target);
-                if (heal && Ready(frame, Ixochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Ixochole.Key, 1_500))
-                    return IntentBuild.Ogcd(Ixochole.Key, target: ActionTarget.Self);
-            }
-
-            var safeForRhizomata = addersgall == 0
-                || (addersgall == 1 && addersgallTimerMs > 4500);
-            if ((inWeaveWindow || lowMpRescue) && !holdForStopping && safeForRhizomata && Ready(frame, Rhizomata) && !PendingEffectQuery.IsActionOnDebounce(frame, Rhizomata.Key, 1_500))
-                return IntentBuild.Ogcd(Rhizomata.Key, target: ActionTarget.Self);
+            return EvaluateAddersgallMaintenance(
+                frame,
+                party,
+                gauge,
+                heal,
+                timeline,
+                timelineNowMs,
+                dungeonSaveBurst,
+                addersgall,
+                addersgallTimerMs,
+                hasGall,
+                hasKeracholeOrPending,
+                inWeaveWindow,
+                lowMpRescue);
         }
+
+        return null;
+    }
+
+    public static ResolverResult? OgcdAddersgallMaintenance(
+        ICombatFrame frame,
+        byte level,
+        HealerPartySnapshot party,
+        SageGauge? gauge,
+        bool heal,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        bool dungeonSaveBurst)
+    {
+        if (frame.Encounter.InCombat != true || level < AddersgallLevel)
+            return null;
+
+        var self = frame.Player.ObjectId;
+        var addersgall = EffectiveAddersgall(frame, gauge);
+        var addersgallTimerMs = gauge?.AddersgallRemainingMs ?? AddersgallIntervalMs;
+        var hasGall = addersgall > 0;
+        var hasKeracholeOrPending = HasStatus(frame, self, KeracholeStatus)
+            || HasStatus(frame, self, KerakeiaStatus)
+            || PendingEffectQuery.IsActionOnDebounce(frame, Kerachole.Key, 1_500);
+        var inWeaveWindow = !frame.ExecutionWindow.CanSubmitGcd || frame.Encounter.InCombat != true;
+        var lowMpRescue = (frame.Player.CurrentMp ?? 10_000u) < EukrasianHealMpCost;
+
+        return EvaluateAddersgallMaintenance(
+            frame,
+            party,
+            gauge,
+            heal,
+            timeline,
+            timelineNowMs,
+            dungeonSaveBurst,
+            addersgall,
+            addersgallTimerMs,
+            hasGall,
+            hasKeracholeOrPending,
+            inWeaveWindow,
+            lowMpRescue);
+    }
+
+    private static ResolverResult? EvaluateAddersgallMaintenance(
+        ICombatFrame frame,
+        HealerPartySnapshot party,
+        SageGauge? gauge,
+        bool heal,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        bool dungeonSaveBurst,
+        byte addersgall,
+        long addersgallTimerMs,
+        bool hasGall,
+        bool hasKeracholeOrPending,
+        bool inWeaveWindow,
+        bool lowMpRescue)
+    {
+        var mitigate = frame.AutoMitigationEnabled;
+        var atCap = addersgall >= AddersgallCap;
+        var nearCap = addersgall == AddersgallCap - 1 && addersgallTimerMs <= AddersgallNearCapMs;
+        var holdForStopping = !lowMpRescue && IsStoppingOrDying(frame, timeline, timelineNowMs, dungeonSaveBurst);
+
+        if (hasGall && !holdForStopping && (atCap || (nearCap && inWeaveWindow) || lowMpRescue))
+        {
+            var dumpTarget = party.LowestExcludingOnlyLivingDead is { Hp: < 100 } injuredAlly
+                ? injuredAlly
+                : (party.LowestTank ?? party.LowestExcludingOnlyLivingDead);
+            var target = dumpTarget is { } targetAlly ? targetAlly.Target(frame) : ActionTarget.Self;
+
+            if (Ready(frame, Druochole))
+                return IntentBuild.Ogcd(Druochole.Key, target: target);
+            if ((heal || mitigate) && Ready(frame, Kerachole) && !hasKeracholeOrPending)
+                return IntentBuild.Ogcd(Kerachole.Key, target: ActionTarget.Self);
+            if ((heal || mitigate) && Ready(frame, Taurochole) && !hasKeracholeOrPending && !PendingEffectQuery.IsActionOnDebounce(frame, Taurochole.Key, 1_500))
+                return IntentBuild.Ogcd(Taurochole.Key, target: target);
+            if (heal && Ready(frame, Ixochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Ixochole.Key, 1_500))
+                return IntentBuild.Ogcd(Ixochole.Key, target: ActionTarget.Self);
+        }
+
+        var safeForRhizomata = addersgall == 0
+            || (addersgall == 1 && addersgallTimerMs > 4500);
+        if ((inWeaveWindow || lowMpRescue) && !holdForStopping && safeForRhizomata && Ready(frame, Rhizomata) && !PendingEffectQuery.IsActionOnDebounce(frame, Rhizomata.Key, 1_500))
+            return IntentBuild.Ogcd(Rhizomata.Key, target: ActionTarget.Self);
 
         return null;
     }

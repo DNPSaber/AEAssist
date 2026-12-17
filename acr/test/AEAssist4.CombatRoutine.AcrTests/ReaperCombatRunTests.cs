@@ -1667,6 +1667,166 @@ public sealed class ReaperCombatRunTests
         Assert.Equal("harvest-moon", delayedDecision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void ArcaneCircleTakesPriorityOverEnshroudOgcdsAndSacrificiumPreservesLemuresSlots()
+    {
+        var frozen = FreezeReaperRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 夜游魂附体中神秘环就绪时，优先织入神秘环而非先交祭牲/夜游魂切割导致团辅延后。
+        var enshroudAcReadyFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 2, 4, 18_000),
+            statuses:
+            [
+                new StatusSnapshot(1, EnshroudedStatus, 1, 18_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.OblatioStatus, 1, 18_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId switch
+            {
+                GluttonyId => s with { ResolvedId = SacrificiumId, IsUsable = true, IsOffCooldown = true },
+                SacrificiumId => s with { IsUsable = true, IsOffCooldown = true },
+                BloodStalkId => s with { ResolvedId = LemuresSliceId, IsUsable = true, IsOffCooldown = true },
+                LemuresSliceId => s with { IsUsable = true, IsOffCooldown = true },
+                _ => s
+            });
+        var acDecision = ogcd(enshroudAcReadyFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, acDecision.Outcome);
+        Assert.Equal("arcane-circle", acDecision.Intent.ActionKey.Value);
+
+        // 2. 已进入首轮收割后（LemureShroud <= 4）且神秘环尚有 1.5s 冷却：立即打出祭牲，避免空留首格导致第二发夜游魂切割溢出。
+        var midEnshroudWaitFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 1, 4, 18_000),
+            statuses:
+            [
+                new StatusSnapshot(1, EnshroudedStatus, 1, 18_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.OblatioStatus, 1, 18_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId switch
+            {
+                ArcaneCircleId => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 1_500 },
+                GluttonyId => s with { ResolvedId = SacrificiumId, IsUsable = true, IsOffCooldown = true },
+                SacrificiumId => s with { IsUsable = true, IsOffCooldown = true },
+                _ => s
+            });
+        var sacDecision = ogcd(midEnshroudWaitFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, sacDecision.Outcome);
+        Assert.Equal("sacrificium", sacDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void BloodStalkAndGluttonyDeferToExpiringBloodsownPlentifulHarvestAndPreBurstNeedShroud()
+    {
+        var frozen = FreezeReaperRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 死亡祭祀（BloodsownCircle）仅剩 <= 2.5s 时，暴食与血刀均让位给即将解锁的大丰收与第二次夜游魂衣。
+        var expiringBloodsownWithGluttony = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(80, 0, 0, 0, 0),
+            statuses:
+            [
+                new StatusSnapshot(1, ArcaneCircleStatus, 1, 13_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.BloodsownCircleStatus, 1, 1_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.ImmortalSacrificeStatus, 1, 21_000, 8),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is ArcaneCircleId or EnshroudId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 105_000 }
+                : s);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(expiringBloodsownWithGluttony, ctx).Outcome);
+
+        var expiringBloodsownBloodStalkOnly = expiringBloodsownWithGluttony with
+        {
+            ActionStates = expiringBloodsownWithGluttony.ActionStates.ToArray().Select(s =>
+                s.CanonicalId == GluttonyId
+                    ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+                    : s).ToArray()
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(expiringBloodsownBloodStalkOnly, ctx).Outcome);
+
+        // 2. 临近 2 分钟神秘环（<= 10s）但魂衣不足 50 时，50 灵魂主动交血刀凑够 50 魂衣以便提前进魂衣打双附体。
+        var needShroudPreBurst = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(50, 40, 0, 0, 0),
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)],
+            actionOverride: s => s.CanonicalId switch
+            {
+                ArcaneCircleId => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 6_000 },
+                GluttonyId => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                _ => s
+            });
+        var stalkDecision = ogcd(needShroudPreBurst, ctx);
+        Assert.Equal(ResolverOutcome.Execute, stalkDecision.Outcome);
+        Assert.Equal("blood-stalk", stalkDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void TwoTargetBurstUsesWhorlOfDeathLv94AvoidsNightmareScytheAndPerfectioGuardsExpiringDd()
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 双目标爆发窗内缺死亡烙印时，优先使用死亡之涡同时挂双目标易伤。
+        var twoTargetBurstFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 2.5f,
+            extraHostileCount: 1,
+            statuses: [new StatusSnapshot(1, ArcaneCircleStatus, 1, 15_000, 1)],
+            actionOverride: s => s.CanonicalId is PerfectioId or PlentifulHarvestId or HarvestMoonId
+                ? s with { IsUsable = false }
+                : s);
+        var whorlDecision = gcd(twoTargetBurstFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, whorlDecision.Outcome);
+        Assert.Equal("whorl-of-death", whorlDecision.Intent.ActionKey.Value);
+
+        // 2. Lv100 双目标持有 SpinningScythe 连击时，不再续打低效 NightmareScythe，切回单体高威力连击。
+        var twoTargetComboBase = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 2.5f,
+            extraHostileCount: 1,
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 25_000, 1)],
+            actionOverride: s => s.CanonicalId is PerfectioId or PlentifulHarvestId or HarvestMoonId or SoulSliceId or SoulScytheId
+                ? s with { IsUsable = false }
+                : s);
+        var twoTargetComboFrame = twoTargetComboBase with
+        {
+            Player = twoTargetComboBase.Player with { Combo = new ComboSnapshot(SpinningScytheId, 20_000) }
+        };
+        var comboDecision = gcd(twoTargetComboFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, comboDecision.Outcome);
+        Assert.Equal("slice", comboDecision.Intent.ActionKey.Value);
+
+        // 3. 完人就绪且死亡烙印将在本 GCD 排队窗口内过期（200ms <= 400ms + 200ms）时，先补死亡之影再出完人。
+        var expiringDdBeforePerfectio = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 2.5f,
+            statuses:
+            [
+                new StatusSnapshot(1, PerfectioParataStatus, 1, 20_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 200, 1)
+            ],
+            actionOverride: s => s.CanonicalId is PlentifulHarvestId or HarvestMoonId
+                ? s with { IsUsable = false }
+                : s);
+        expiringDdBeforePerfectio = expiringDdBeforePerfectio with
+        {
+            ExecutionWindow = expiringDdBeforePerfectio.ExecutionWindow with { GcdRemainingMs = 400 }
+        };
+        var ddBeforePerfectio = gcd(expiringDdBeforePerfectio, ctx);
+        Assert.Equal(ResolverOutcome.Execute, ddBeforePerfectio.Outcome);
+        Assert.Equal("shadow-of-death", ddBeforePerfectio.Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation FreezeReaperRotation()
     {
         var packageDir = PackageDirectory();

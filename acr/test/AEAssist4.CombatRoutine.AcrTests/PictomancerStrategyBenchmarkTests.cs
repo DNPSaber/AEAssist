@@ -68,9 +68,9 @@ public sealed class PictomancerStrategyBenchmarkTests
         Assert.Equal(0, result.FailedActions);
         Assert.Equal(0, result.ExpiredProcs);
         Assert.True(result.LivingMuseOvercapMs <= 2_000, $"Expected LivingMuseOvercapMs <= 2000, actual {result.LivingMuseOvercapMs}.");
-        Assert.True(result.RatedPotencyPerSec >= 338.0, $"Expected rPPS >= 338.0, actual {result.RatedPotencyPerSec:F2}.");
-        Assert.True(result.SupportBuffShare >= 0.33, $"Expected SupportBuffShare >= 0.33, actual {result.SupportBuffShare:P2}.");
-        Assert.True(result.StarryAvgGcds >= 8.5, $"Expected StarryAvgGcds >= 8.5, actual {result.StarryAvgGcds:F2}.");
+        Assert.True(result.RatedPotencyPerSec >= 350.0, $"Expected rPPS >= 350.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.SupportBuffShare >= 0.34, $"Expected SupportBuffShare >= 0.34, actual {result.SupportBuffShare:P2}.");
+        Assert.True(result.StarryAvgGcds >= 8.8, $"Expected StarryAvgGcds >= 8.8, actual {result.StarryAvgGcds:F2}.");
     }
 
     [Fact]
@@ -80,9 +80,9 @@ public sealed class PictomancerStrategyBenchmarkTests
 
         Assert.Equal(0, result.FailedActions);
         Assert.Equal(0, result.ExpiredProcs);
-        Assert.True(result.LivingMuseOvercapMs <= 7_000, $"Expected LivingMuseOvercapMs <= 7000, actual {result.LivingMuseOvercapMs}.");
-        Assert.True(result.RatedPotencyPerSec >= 338.0, $"Expected rPPS >= 338.0, actual {result.RatedPotencyPerSec:F2}.");
-        Assert.True(result.StarryAvgGcds >= 8.2, $"Expected StarryAvgGcds >= 8.2, actual {result.StarryAvgGcds:F2}.");
+        Assert.True(result.LivingMuseOvercapMs <= 5_000, $"Expected LivingMuseOvercapMs <= 5000, actual {result.LivingMuseOvercapMs}.");
+        Assert.True(result.RatedPotencyPerSec >= 342.0, $"Expected rPPS >= 342.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.StarryAvgGcds >= 8.5, $"Expected StarryAvgGcds >= 8.5, actual {result.StarryAvgGcds:F2}.");
     }
 
     private static ScenarioBenchmarkMetrics RunScenario(string scheduleName, bool useTimeline, long durationMs, ulong seed)

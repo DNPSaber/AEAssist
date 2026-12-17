@@ -13,7 +13,7 @@ internal sealed class GunbreakerPolicy
     internal const long TimelineBurstHoldLimitMs = 10_000;
 
     private static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 9_000,
+        ExpectedBuffStartMs: 5_000,
         CarryHorizonMs: 15_000);
 
     internal static readonly TankEnmitySpec EnmitySpec = new(

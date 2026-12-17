@@ -15,8 +15,8 @@ internal static class DragoonOgcdRules
     /// <summary>团辅开启与爆发药阶段 oGCD 优先级规则表。</summary>
     internal static readonly PriorityRule<DragoonOgcdContext>[] BurstBuffRules =
     [
-        new("drg.ogcd.lance-charge", LanceChargeBurst),
         new("drg.ogcd.battle-litany", BattleLitanyBurst),
+        new("drg.ogcd.lance-charge", LanceChargeBurst),
         new("drg.ogcd.potion", BurstPotion),
         new("drg.ogcd.geirskogul", GeirskogulBurst),
     ];
@@ -29,9 +29,9 @@ internal static class DragoonOgcdRules
         new("drg.ogcd.starcross", StarcrossBurst),
         new("drg.ogcd.nastrond", NastrondBurst),
         new("drg.ogcd.stardiver", StardiverBurst),
+        new("drg.ogcd.jump", HighJump),
         new("drg.ogcd.dragonfire-dive", DragonfireDiveBurst),
         new("drg.ogcd.rise-of-the-dragon", RiseOfTheDragonBurst),
-        new("drg.ogcd.jump", HighJump),
         new("drg.ogcd.mirage-dive", MirageDiveProc),
     ];
 
@@ -115,11 +115,12 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 5. 武神枪 (60s -> 苍天龙血)。
+    // 5. 武神枪 (60s -> 苍天龙血，对齐猛枪与即将就位的战斗连祷)。
     private static ResolverResult GeirskogulBurst(in DragoonOgcdContext ctx)
     {
         if (ctx.Level >= GeirskogulLevel && !ctx.Frame.BurstDisabled && !ctx.HoldShortTrashBurst
-            && !ctx.OpenerWaitingPowerSurge && !ctx.WaitForLanceCharge && !ctx.DowntimeBurstHold
+            && !ctx.OpenerWaitingPowerSurge && !ctx.WaitForLanceCharge && !ctx.WaitForLitany
+            && !ctx.BattleLitanyImminent && !ctx.DowntimeBurstHold
             && ctx.FightRemainingMs > 6_000
             && ReadyOnTarget(ctx.Frame, Geirskogul, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
             return HostileOgcd(Geirskogul, in ctx.Target);
@@ -127,7 +128,7 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 龙剑按下一发战技的射程判断，直线群攻不要求贴身；88+ 四人本小怪留 1 层给 Boss。
+    // 6. 龙剑按下一发战技的射程判断，直线群攻不要求贴身；88+ 双充能保留至爆发窗且防近上限溢出，四人本小怪留 1 层给 Boss。
     private static ResolverResult LifeSurgeBuff(in DragoonOgcdContext ctx)
     {
         var lifeSurgeState = FrameQuery.Action(ctx.Frame, LifeSurge.Key);
@@ -140,6 +141,7 @@ internal static class DragoonOgcdRules
             && !ctx.StardiverSingleWeaveBusy
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, LifeSurge.Key, 1_500)
             && lifeSurgeAllowedInTrash
+            && !ShouldHoldLifeSurgeForBurst(in ctx, lifeSurgeState)
             && (ctx.Aoe ? CanReach(ctx.Frame, DoomSpike, in ctx.Target, ctx.Distance, DoomSpikeLineLength)
                         : CanReach(ctx.Frame, TrueThrust, in ctx.Target, ctx.Distance, MeleeRange))
             && ShouldUseLifeSurge(ctx.Level, ctx.Aoe, ctx.ComboAction, ctx.InHighBuff, ctx.FightEnding)
@@ -265,6 +267,42 @@ internal static class DragoonOgcdRules
             return HostileOgcd(MirageDive, in ctx.Target);
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool ShouldHoldLifeSurgeForBurst(in DragoonOgcdContext ctx, ActionStateSnapshot? lifeSurgeState)
+    {
+        if (ctx.Level < EnhancedLifeSurgeLevel
+            || lifeSurgeState is not { CurrentCharges: { } charges, MaximumCharges: >= 2 and { } max }
+            || charges >= max
+            || ctx.Frame.BurstDisabled
+            || ctx.InHighBuff
+            || ctx.FightEnding
+            || ctx.DowntimeImminent)
+        {
+            return false;
+        }
+
+        var nextBurstCd = Math.Min(
+            ctx.Level >= LanceChargeLevel ? ctx.LanceChargeCd : long.MaxValue,
+            ctx.Level >= GeirskogulLevel ? ctx.GeirskogulCd : long.MaxValue);
+        if (ctx.Timeline.HasBurstWindows && !ctx.Timeline.IsBurstAllowed(ctx.NowMs))
+            nextBurstCd = Math.Max(nextBurstCd, ctx.Timeline.NextAllowedBurstInMs(ctx.NowMs));
+
+        if (nextBurstCd == long.MaxValue)
+            return false;
+
+        if (ctx.DowntimeInMs > 0 && nextBurstCd >= ctx.DowntimeInMs)
+            return false;
+
+        if (ctx.FightRemainingMs < long.MaxValue && ctx.FightRemainingMs <= nextBurstCd + 5_000)
+            return false;
+
+        var nextChargeMs = Math.Max(0, lifeSurgeState.Value.NextChargeRemainingMs ?? 0);
+        var nearCapHorizon = 3 * GcdDuration(ctx.Frame);
+        if (nextChargeMs > 0 && nextChargeMs <= nearCapHorizon && nextBurstCd > nextChargeMs)
+            return false;
+
+        return nextBurstCd <= 20_000 || (nextChargeMs > 0 && nextChargeMs + 5_000 >= nextBurstCd);
     }
 
     private static bool ShouldUseLifeSurge(byte level, bool aoe, uint comboAction,

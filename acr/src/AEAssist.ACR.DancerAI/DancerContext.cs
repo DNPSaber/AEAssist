@@ -65,11 +65,12 @@ internal readonly ref struct DancerGcdContext
     public long NextGcdMs => Math.Max(0, Forecast ? Frame.ExecutionWindow.GcdRemainingMs ?? 0 : 0);
     public long NowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
-    public long NextDowntimeInMs => Policy.Timeline.NextDowntimeInMs(NowMs);
+    public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs);
     public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
     public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
     public bool DowntimeDanceHold => NextDowntimeInMs is > 0 and <= DowntimeDanceHoldMs;
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+    public bool TimelineDanceHold => Policy.IsTimelineDanceHeld(NowMs, FightRemainingMs);
 
     public bool InBurst =>
         Remaining(Frame, TechnicalFinishStatus) > NextGcdMs
@@ -156,12 +157,13 @@ internal readonly ref struct DancerOgcdContext
     public bool CanRunCombatTargetOgcd => HasTarget && (!AllowIdle || Frame.ExecutionWindow.CanSubmitOgcd);
     public long NowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
-    public long NextDowntimeInMs => Policy.Timeline.NextDowntimeInMs(NowMs);
+    public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs);
     public bool SaveDying => HasTarget && Policy.IsDyingDungeonPackOrBoss(Frame, in Target, SaveBurst, FightRemainingMs);
     public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
     public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
     public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 12_000;
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+    public bool TimelineDanceHold => Policy.IsTimelineDanceHeld(NowMs, FightRemainingMs);
 
     public long TechBuffLeft => Remaining(Frame, TechnicalFinishStatus);
     public long RawTechCd => TechnicalCooldown(Frame);
@@ -170,7 +172,7 @@ internal readonly ref struct DancerOgcdContext
         Level >= TechnicalStepLevel
         && !Frame.BurstDisabled
         && !Frame.AoeDisabled
-        && !TimelineBurstHold
+        && !TimelineDanceHold
         && !DowntimeBurstHold
         && !SaveDying
         && RawTechCd <= 4_500

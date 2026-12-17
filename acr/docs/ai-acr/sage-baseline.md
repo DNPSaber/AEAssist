@@ -9,23 +9,27 @@
 | 包入口与时间轴 | `SagePackageEntry` 实现 `ICombatRoutinePackageHost`，将宿主 `ICombatTimeline` 注入 `SagePolicy` 并在 `OnEnter` / `OnUpdate` 零分配刷新 `AcrTimelineView`；注册 8 条带 `CommandSpec` 的命名命令与 `SageDebugPanel`（`sge.debug`） |
 | 规则调度 | `SagePolicy` 维护 `HealerPartySnapshot` 并构建单帧栈上下文 `SageContext`，通过 `PriorityChain` 调度 `SageGcdRules` 与 `SageOgcdRules` |
 | 职业事实与模拟钩子 | 宿主 `AEAssist4.Jobs.Sage`（`SageActionTable`、`SageGaugeModel`、`SageSimulationHooks`、`SageJobWorld`）声明 7.58 国服 1–100 级动作/威力/DoT/状态、蛇胆（20 秒充能）/蛇刺/均衡与 4 项自定义时间轴字段，并结算均衡变招、蛇胆/蛇刺消耗、根素回复、拯救与活化 |
-| 输出与时机 | `SageDamage` 以 `PriorityChain` + `readonly ref struct` 零分配求值：结合 `AcrTimelineView`（终战/停手/爆发窗/DoT 黑名单）、`RaidBuffQuery`（2m 团辅对齐）、`DungeonTrashQuery`（4 人本非 Boss 小怪且开启 `dungeon-save-burst` 时，对 `HP <= 25%` 目标跳过 `EukrasianDosis` DoT，在残血收尾波次 `IsDyingPack()` 保留 `心神风息`、`魂灵风息` 与低余量 DoT）、`TargetQuery.CanReach`（原生可达性校验）、`发炎III` 充能防溢出与团辅双层蓄能、`心神风息` 60 秒对齐、`魂灵风息` 120 秒调度、`均衡注药III`/`均衡失衡` 维护及移动 `箭毒II` |
+| 输出与时机 | `SageDamage` 以 `PriorityChain` + `readonly ref struct` 零分配求值：结合 `AcrTimelineView`（终战/停手/爆发窗/DoT 黑名单）、`RaidBuffQuery`（2m 团辅对齐）、`DungeonTrashQuery`（4 人本非 Boss 小怪且开启 `dungeon-save-burst` 时，对 `HP <= 25%` 目标跳过 `EukrasianDosis` DoT，在残血收尾波次 `IsDyingPack()` 保留 `心神风息`、`魂灵风息` 与低余量 DoT）、`TargetQuery.CanReach`（原生可达性校验）、`发炎III` 充能防溢出与团辅双层蓄能（停手前单层未临满且临近爆发时保留）、`心神风息` 60 秒对齐、`魂灵风息` 120 秒调度、`均衡注药III`/`均衡失衡` 2.8s 精准续期及移动 `箭毒II` |
 | 治疗、心关与减伤 | `SageHealing` 消费 `HealerPartySnapshot` 并接入 `HealerStatusQuery`：开启 `Eukrasia` 均衡状态时优先检查并施放 `EukrasianDiagnosis` 抢救 `WalkingDead`（先于常规紧急治疗与群奶），非紧急单/群盾前通过 `HasShieldBarrier(frame, ..., 2_500)` 门控防顶学者鼓舞与未到期均衡盾，未触发 `LivingDead` 期间暂缓核心单奶/死刑单保；分级处理紧急/群体/单体治疗、蛇胆 3 豆、2 豆 3 秒内临满防溢出（自然回蓝高蓝量保护）或 2 豆 5.5 秒临溢出且 `MP <= 90%` 优先 `灵橡清汁` 回蓝 + `根素` 充能（残血停手保留）、能力技织入窗自动 `心关` 挂给存活坦克，以及多段分摊/团伤机制回调 |
 | 驱散 | `SageCleanse` 以 `康复` 驱散射程内队员可净化减益状态 |
 | 玩家控制 | `SageSettings` 提供 `heal`（自动治疗）、`esuna`（自动康复）、`auto_kardia`（自动心关）、`potion`（双数分钟爆发意念药，默认关）与 `dungeon-save-burst`（道中留爆发，默认开）开关、4 组减伤热键及 `preset.high_end`（`heal=false, esuna=true, auto_kardia=true, dungeon-save-burst=false`）/ `preset.dungeon`（`heal=true, esuna=true, auto_kardia=true, dungeon-save-burst=true, potion=false`）双预设；全部设置通过 `SettingQuery.ReadBoolOrDefault` 零分配安全读取 |
 
-- **决策优先级（`SagePolicy` / `SageGcdRules` / `SageOgcdRules`）**：紧急治疗能力技窗口让渡 → 紧急治疗 GCD（均衡激活时优先 `WalkingDead` 均衡诊断急救）→ `康复` 驱散 → 常规治疗 GCD（均衡盾受 `HasShieldBarrier` 非紧急盾门控）→ 输出 GCD（`eukrasian-dyskrasia-finish` → `eukrasian-dosis-finish` → `phlegma-burst-or-cap` → `pneuma-burst` → `eukrasia-aoe-dot` → `eukrasia-dot-primary` → `eukrasia-dot-secondary` → `toxikon-aoe-or-dump` → `dyskrasia-aoe` → `pneuma-filler` → `dosis-filler` → `toxikon-movement` → `eukrasia-movement-dot` → `dyskrasia-movement`）→ 空闲 oGCD（`AllowIdleOgcd`）；oGCD lane 优先治疗/减伤与蛇胆防溢出，空余插槽交 `potion`（经 `BurstPotionGuard` 对齐 2 分钟心神风息/发炎/团辅爆发窗）→ `心神风息`。
+- **决策优先级（`SagePolicy` / `SageGcdRules` / `SageOgcdRules`）**：紧急治疗能力技窗口让渡 → 紧急治疗 GCD（均衡激活时优先 `WalkingDead` 均衡诊断急救）→ `康复` 驱散 → 常规治疗 GCD（均衡盾受 `HasShieldBarrier` 非紧急盾门控）→ 输出 GCD（`eukrasian-dyskrasia-finish` → `eukrasian-dosis-finish` → `phlegma-burst-or-cap` → `pneuma-burst` → `eukrasia-aoe-dot` → `eukrasia-dot-primary` → `eukrasia-dot-secondary` → `toxikon-aoe-or-dump` → `dyskrasia-aoe` → `pneuma-filler` → `dosis-filler` → `toxikon-movement` → `eukrasia-movement-dot` → `dyskrasia-movement`）→ 空闲 oGCD（`AllowIdleOgcd`）；oGCD lane 优先紧急/常规治疗减伤、自动心关与低蓝（`MP < 900`）根素急救 → 输出能力技（经 `BurstPotionGuard` 对齐 2 分钟爆发窗的 `potion` → `心神风息`）→ 非紧急蛇胆防溢出与根素充能（`sge.ogcd.addersgall`）。
 - **时间轴字段**：蛇胆/蛇刺/均衡在 `jobGauge` 中公开 `addersgall`（0–3）、`addersting`（0–3）、`eukrasia`（0–1）、`addersgallTimerMs`（0–20000，满蛇胆时为 0）。
 - **控制命令**：`mit.party.kerachole`、`mit.party.holos`、`mit.party.panhaima`、`mit.party.philosophia`、`mit.ally.taurochole`、`mit.ally.haima`、`mit.ally.krasis`、`util.anti_kb`。
 
-## 离线无头基准快照（`seed=1`，Debug 模拟世界）
+## Release 六场景回归汇总（`eval-acr`，`seeds=1,2,3`，`v1`）
 
-| 场景 | 模式 | rPPS | Contribution | Support Share | Dot Uptime | Phlegma In Support | Psyche In Support | Addersgall Overcap | Failed |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `free` (390s) | reactive | `207.57` | `62790` | `28.81%` | `98.46%` | `7/11` | `4/7` | `2500ms` | `0` |
-| `lindwurm` (390s) | timeline | `204.25` | `60090` | `27.81%` | `97.53%` | `5/11` | `4/4` | `2500ms` | `0` |
-| `m1s` (515.9s) | timeline | `194.61` | `77810` | `28.67%` | `98.17%` | `9/14` | `5/5` | `2500ms` | `0` |
-| `m2s` (573.3s, 2T) | timeline | `200.80` | `86290` | `18.79%` | `95.74%` | `4/15` | `3/5` | `2200ms` | `0` |
+- 平均 `rPPS`：`256.17`（基线 `253.19`，`+2.98` / `+1.18%`）| 平均 `Contribution`：`111675.6`（基线 `110799.5`，`+876.1` / `+0.79%`）| 平均 `Support Share`：`25.26%`（基线 `24.86%`，`+0.40pp`）| `Failed`：`0`。
+
+| 场景 | 模式 | rPPS | Contribution | Support Share | GCD CPM | Failed |
+|---|---|---:|---:|---:|---:|---:|
+| `free-390` | reactive | `244.11` | `102628` | `26.8%` | `26.0` | `0` |
+| `lindwurm` | timeline | `237.46` | `96864` | `27.4%` | `26.0` | `0` |
+| `m1s` | timeline | `235.61` | `131034` | `26.2%` | `25.9` | `0` |
+| `m2s` | timeline | `227.39` | `133813` | `20.2%` | `25.1` | `0` |
+| `m3s` | timeline | `235.56` | `159547` | `25.8%` | `26.0` | `0` |
+| `aoe-3target` | reactive | `356.90` | `46168` | `25.0%` | `28.0` | `0` |
 
 ## 验证
 

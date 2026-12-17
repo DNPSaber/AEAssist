@@ -140,7 +140,7 @@ internal readonly ref struct ViperContext
     public byte CoilCap => Level >= EnhancedRattleLevel ? RattlingCoilCap : BaseRattlingCoilCap;
 
     public bool IreWindowReady => Raid.RemainingMs > 0
-        || Raid.ExpectedWithin(4_000)
+        || Raid.ExpectedWithin(6_000)
         || !RaidBuffQuery.HasPartyBuffer(Frame);
 
     public bool CanGainCoilSafely => Gauge.RattlingCoilStacks < CoilCap

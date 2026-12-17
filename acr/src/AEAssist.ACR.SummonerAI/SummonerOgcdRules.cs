@@ -10,6 +10,14 @@ namespace AEAssist.ACR.SummonerAI;
 /// <summary>召唤师 oGCD 纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class SummonerOgcdRules
 {
+    private static readonly PartyBurstOptions BurstWindowOptions = new(
+        ExpectedBuffStartMs: 5_000,
+        ReactiveBurstEndMs: 25_000,
+        CarryHorizonMs: 5_000,
+        TimelineSettledStartMs: 5_000,
+        MinSettledWindowMs: 15_000,
+        ExcludePlayerSource: true);
+
     /// <summary>战斗阶段 oGCD 优先级规则表。</summary>
     public static readonly PriorityRule<SummonerContext>[] Rules =
     [
@@ -35,14 +43,29 @@ internal static class SummonerOgcdRules
     public static ResolverResult Evaluate(in SummonerContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<SummonerContext>(Phases, in ctx, out matchedRuleId);
 
-    // 1. 灼热之光（120 秒团辅）：遵守时间轴爆发窗、停手与双召唤避让；副本残血小怪及极残血 Boss 保留。
-    private static ResolverResult SearingLightRule(in SummonerContext ctx) =>
-        ctx.SearingReady && !ctx.SearingPending && !ctx.HoldLongBurst && !ctx.WaitForAllySearing && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
-        && ctx.FightRemainingMs > 8_000
-        && (ctx.Gauge.SummonRemainingMs > 0 || DemiCooldown(ctx.Frame) <= 2_500 || ctx.RawSearingCd == 0)
-        && (ctx.Frame.ExecutionWindow.SecondHalfOpen || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
+    // 1. 灼热之光（120 秒团辅）：遵守时间轴爆发窗、停手与双召唤避让；高难/有团辅队友时先开亚灵神并对齐 5s 团辅窗；副本残血小怪及极残血 Boss 保留。
+    private static ResolverResult SearingLightRule(in SummonerContext ctx)
+    {
+        if (!ctx.SearingReady || ctx.SearingPending || ctx.HoldLongBurst || ctx.WaitForAllySearing
+            || ctx.TimelineBurstHold || ctx.DowntimeBurstHold || ctx.FightRemainingMs <= 8_000)
+            return ResolverResult.NoDecision;
+
+        if (ctx.Gauge.SummonRemainingMs <= 0
+            && !(ctx.Frame.ExecutionWindow.SecondHalfOpen || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd))
+            return ResolverResult.NoDecision;
+
+        var partyOrHighEnd = RaidBuffQuery.HasPartyBuffer(ctx.Frame) || ctx.Frame.Encounter.IsHighEndDuty == true;
+        if (partyOrHighEnd && ctx.Level >= AetherchargeLevel && ctx.Gauge.SummonRemainingMs <= 0 && DemiCooldown(ctx.Frame) <= 3_500)
+            return ResolverResult.NoDecision;
+
+        if (partyOrHighEnd && !ctx.Pack.IsDungeonTrash && ctx.Gauge.SummonRemainingMs > 4_000
+            && ctx.Frame.Encounter.CombatElapsedMs is >= 0 and < 4_500)
+            return ResolverResult.NoDecision;
+
+        return ctx.Gauge.SummonRemainingMs > 0 || DemiCooldown(ctx.Frame) <= 2_500 || ctx.RawSearingCd == 0
             ? SelfOgcd(SearingLight, allowIdle: true)
             : ResolverResult.NoDecision;
+    }
 
     // 1.5. 爆发药（可选开关，双数分钟灼热之光或烈日巴哈姆特窗口开启）。
     private static ResolverResult BurstPotion(in SummonerContext ctx)
@@ -71,16 +94,33 @@ internal static class SummonerOgcdRules
         if (ctx.Gauge.SummonRemainingMs <= 0 || ctx.SearingPending)
             return ResolverResult.NoDecision;
 
-        if (Ready(ctx.Frame, EnkindleSolarBahamut, ctx.NativeTarget))
-            return Strike(EnkindleSolarBahamut);
-        if (Ready(ctx.Frame, EnkindleBahamut, ctx.NativeTarget))
-            return Strike(EnkindleBahamut);
-        if (Ready(ctx.Frame, EnkindlePhoenix, ctx.NativeTarget))
-            return Strike(EnkindlePhoenix);
-        if (Ready(ctx.Frame, Sunflare, ctx.NativeTarget))
-            return Strike(Sunflare);
-        if (Ready(ctx.Frame, Deathflare, ctx.NativeTarget))
-            return Strike(Deathflare);
+        var waitForSearing = !ctx.Pack.IsDungeonTrash
+            && !ctx.Frame.BurstDisabled
+            && !ctx.HoldLongBurst
+            && !ctx.FightEnding
+            && !ctx.DowntimeImminent
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && !ctx.WaitForAllySearing
+            && ctx.FightRemainingMs > 8_000
+            && ctx.Level >= SearingLightLevel
+            && Remaining(ctx.Frame, SearingLightStatus) == 0
+            && ctx.SearingCd <= 2_500;
+        var waitForBurst = ctx.Gauge.SummonRemainingMs > 5_000
+            && (waitForSearing || ShouldHoldForPartySupport(in ctx, maxHoldMs: 4_500));
+        if (!waitForBurst)
+        {
+            if (Ready(ctx.Frame, EnkindleSolarBahamut, ctx.NativeTarget))
+                return Strike(EnkindleSolarBahamut);
+            if (Ready(ctx.Frame, EnkindleBahamut, ctx.NativeTarget))
+                return Strike(EnkindleBahamut);
+            if (Ready(ctx.Frame, EnkindlePhoenix, ctx.NativeTarget))
+                return Strike(EnkindlePhoenix);
+            if (Ready(ctx.Frame, Sunflare, ctx.NativeTarget))
+                return Strike(Sunflare);
+            if (Ready(ctx.Frame, Deathflare, ctx.NativeTarget))
+                return Strike(Deathflare);
+        }
         if (PickRekindleTarget(ctx.Frame, ctx.Gauge.SummonRemainingMs) is { } rekindleTarget)
             return IntentBuild.Ogcd(Rekindle.Key, target: rekindleTarget);
 
@@ -88,17 +128,31 @@ internal static class SummonerOgcdRules
     }
 
     // 3. 灼热之闪（Lv96+）。
-    private static ResolverResult SearingFlashRule(in SummonerContext ctx) =>
-        !ctx.SearingPending && Ready(ctx.Frame, SearingFlash, ctx.NativeTarget) ? Strike(SearingFlash) : ResolverResult.NoDecision;
+    private static ResolverResult SearingFlashRule(in SummonerContext ctx)
+    {
+        if (ctx.SearingPending || !Ready(ctx.Frame, SearingFlash, ctx.NativeTarget))
+            return ResolverResult.NoDecision;
+
+        if (Remaining(ctx.Frame, SearingFlashReadyStatus) > 6_000 && ShouldHoldForPartySupport(in ctx, maxHoldMs: 4_500))
+            return ResolverResult.NoDecision;
+
+        return Strike(SearingFlash);
+    }
 
     // 4. 山崩（泰坦奥义，即发避免被下一发黄宝石覆盖）。
     private static ResolverResult MountainBusterRule(in SummonerContext ctx) =>
         !ctx.SearingPending && Ready(ctx.Frame, MountainBuster, ctx.NativeTarget) ? Strike(MountainBuster) : ResolverResult.NoDecision;
 
-    // 5. 能量吸收 / 能量抽取（60 秒填充以太超流；副本残血小怪及极残血 Boss 保留）。
+    // 5. 能量吸收 / 能量抽取（60 秒填充以太超流；副本残血小怪及极残血 Boss 保留；开场/2m 灼热之光临近时短等对齐）。
     private static ResolverResult EnergyDrainOrSiphon(in SummonerContext ctx)
     {
-        if (ctx.Gauge.AetherflowStacks > 0 || ctx.HoldLongBurst)
+        if (ctx.Gauge.AetherflowStacks > 0 || ctx.HoldLongBurst || ctx.SearingPending)
+            return ResolverResult.NoDecision;
+
+        if (!ctx.Pack.IsDungeonTrash && !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeImminent
+            && ctx.FightRemainingMs > 15_000
+            && (ShouldHoldForPartySupport(in ctx, maxHoldMs: 4_500)
+                || (ctx.Level >= SearingLightLevel && ctx.SearingCd is > 0 and <= 4_500 && !ctx.WaitForAllySearing)))
             return ResolverResult.NoDecision;
 
         if (ctx.Hits5 >= 3 && Ready(ctx.Frame, EnergySiphon, ctx.NativeTarget))
@@ -109,7 +163,7 @@ internal static class SummonerOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 以太超流消耗：坏死爆发 / 溃烂爆发 / 痛苦核爆（灼热之光临近或二段窗待发时留豆，且防能量吸收溢出）。
+    // 6. 以太超流消耗：坏死爆发 / 溃烂爆发 / 痛苦核爆（1m 留豆至 2m 灼热之光/团辅内打出，并防能量吸收溢出）。
     private static ResolverResult AetherflowSpend(in SummonerContext ctx)
     {
         if (ctx.Gauge.AetherflowStacks <= 0 || ctx.AetherflowSpendPending || ctx.SearingPending)
@@ -119,18 +173,22 @@ internal static class SummonerOgcdRules
         var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
         var inBuff = searingLeft > 0 || raidBuffLeft > 0;
         var edCd = FrameQuery.Action(ctx.Frame, EnergyDrain.Key)?.CooldownRemainingMs ?? 0;
+        var canReachNextBurst = ctx.FightRemainingMs != long.MaxValue
+            ? ctx.FightRemainingMs > ctx.SearingCd + 5_000
+            : ctx.Hits5 < 3;
         var searingPending = !ctx.Frame.BurstDisabled
             && !ctx.HoldLongBurst
+            && !ctx.Pack.IsDungeonTrash
             && !ctx.DowntimeBurstHold
-            && ctx.FightRemainingMs > 8_000
             && ctx.Level >= SearingLightLevel
-            && (ctx.SearingCd is > 0 and <= 16_000 || (ctx.SearingReady && !ctx.WaitForAllySearing && !ctx.TimelineBurstHold));
+            && canReachNextBurst
+            && ((ctx.SearingReady && !ctx.WaitForAllySearing && !ctx.TimelineBurstHold)
+                || (ctx.SearingCd is > 0 and <= 65_000 && (edCd > 2_500 || ctx.SearingCd <= 5_000)));
         var shouldPool = !ctx.Frame.BurstDisabled
             && !ctx.FightEnding
-            && !ctx.DowntimeImminent
+            && (!ctx.DowntimeImminent || edCd > 12_000)
             && !inBuff
-            && searingPending
-            && edCd > ctx.SearingCd + 3_000;
+            && searingPending;
 
         if (shouldPool)
             return ResolverResult.NoDecision;
@@ -142,6 +200,24 @@ internal static class SummonerOgcdRules
             return Strike(Fester);
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool ShouldHoldForPartySupport(in SummonerContext ctx, long maxHoldMs)
+    {
+        if (ctx.Pack.IsDungeonTrash || ctx.Frame.BurstDisabled || ctx.FightEnding || ctx.DowntimeImminent
+            || !RaidBuffQuery.HasPartyBuffer(ctx.Frame))
+            return false;
+
+        var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
+        var burst = PartyBurstWindow.Read(
+            ctx.Frame,
+            ctx.Target,
+            ctx.Policy.Timeline,
+            ctx.NowMs,
+            inOwnBurst: Remaining(ctx.Frame, SearingLightStatus) > 0,
+            in BurstWindowOptions,
+            cachedRaidRemainingMs: raidBuffLeft);
+        return burst.RemainingMs == 0 && burst.ExpectedWithin(maxHoldMs);
     }
 
     // 7. 日光普照（Lv100 烈日巴哈附赠群体治疗能力技，有治疗需求或临期时施放）。

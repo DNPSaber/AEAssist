@@ -267,6 +267,126 @@ public sealed partial class PictomancerCombatRunTests
         Assert.InRange(medRemaining, 28_000, 30_000);
     }
 
+    [Fact]
+    public void SingleTargetFullPaintSkipsHolyOvercapAndStarryAcceleratedHoly()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var fullPaintGauge = new PictomancerGauge(
+            0,
+            5,
+            PictomancerCanvasFlags.Pom | PictomancerCanvasFlags.Weapon | PictomancerCanvasFlags.Landscape,
+            PictomancerCreatureFlags.None);
+        ActionStateSnapshot DelayStarry(ActionStateSnapshot s) => s.ActionKey.Value == "starry-muse"
+            ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 60_000 }
+            : s;
+
+        // 1. Outside Starry on 1 target: Paint == 5 before Water in Blue still casts Water in Blue (+25 Palette) rather than Holy.
+        var normalFrame = BuildResolverFrame(frozen.ActionCatalog, fullPaintGauge, inCombat: true, nowMs: 20_000,
+            statuses: [new(1, PictomancerJobFacts.HueTwo, 1, 20_000, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: DelayStarry);
+        frozen.Update?.Invoke(normalFrame, lifecycleCtx);
+        var normalGcd = frozen.ResolverHandlers["Gcd:pictomancer-gcd"](normalFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, normalGcd.Outcome);
+        Assert.Equal("water-in-blue", normalGcd.Intent.ActionKey.Value);
+
+        // 2. Inside Starry with Hyperphantasia on 1 target: skips Holy so Hyperphantasia & Paint are not wasted on 570p.
+        var starryFrame = BuildResolverFrame(frozen.ActionCatalog, fullPaintGauge, inCombat: true, nowMs: 20_000,
+            statuses:
+            [
+                new(1, PictomancerJobFacts.Starry, 1, 18_000, 1),
+                new(1, PictomancerJobFacts.Inspiration, 1, 18_000, 1),
+                new(1, PictomancerJobFacts.Hyperphantasia, 1, 18_000, 5)
+            ],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: DelayStarry);
+        frozen.Update?.Invoke(starryFrame, lifecycleCtx);
+        var starryGcd = frozen.ResolverHandlers["Gcd:pictomancer-gcd"](starryFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, starryGcd.Outcome);
+        Assert.Equal("fire-in-red", starryGcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void StarryBurstPrioritizesSubtractivePaletteBeforePotion()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>
+        {
+            [PictomancerActions.Potion.Key.Value] = SettingValue.FromBool(true)
+        });
+        var dummyEntity = new EntitySnapshot[]
+        {
+            new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+        var frame = BuildResolverFrame(frozen.ActionCatalog,
+            new PictomancerGauge(0, 1, PictomancerCanvasFlags.None, PictomancerCreatureFlags.None),
+            inCombat: true, nowMs: 10_000,
+            statuses:
+            [
+                new(1, PictomancerJobFacts.Starry, 1, 18_000, 1),
+                new(1, PictomancerJobFacts.FreePalette, 1, 28_000, 1)
+            ],
+            canSubmitGcd: false, canSubmitOgcd: true, entities: dummyEntity,
+            actionOverride: s => s.ActionKey.Value == "starry-muse"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 115_000 }
+                : s);
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var ogcd = frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](frame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcd.Outcome);
+        Assert.Equal("subtractive-palette", ogcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void SingleTargetCometHeldWithinBurstReserveWithPartyBufferButReleasedOnTwoTargetCleave()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var cometGauge = new PictomancerGauge(
+            25,
+            2,
+            PictomancerCanvasFlags.Pom | PictomancerCanvasFlags.Weapon | PictomancerCanvasFlags.Landscape,
+            PictomancerCreatureFlags.None);
+        var monoStatus = new StatusSnapshot[] { new(1, PictomancerJobFacts.Monochrome, 1, int.MaxValue, 1) };
+        ActionStateSnapshot StarryIn25s(ActionStateSnapshot s) => s.ActionKey.Value == "starry-muse"
+            ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 25_000 }
+            : s;
+
+        // 1. Solo dummy (no party buffer): 25s > PaletteReserveMs (22s), spends Comet normally.
+        var soloFrame = BuildResolverFrame(frozen.ActionCatalog, cometGauge, inCombat: true, nowMs: 15_000,
+            statuses: monoStatus, canSubmitGcd: true, canSubmitOgcd: false, actionOverride: StarryIn25s);
+        frozen.Update?.Invoke(soloFrame, lifecycleCtx);
+        var soloGcd = frozen.ResolverHandlers["Gcd:pictomancer-gcd"](soloFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, soloGcd.Outcome);
+        Assert.Equal("comet-in-black", soloGcd.Intent.ActionKey.Value);
+
+        // 2. Party with raid buffer on 1 target: 25s <= CometReserveMs (28s), holds Comet for upcoming 2m burst.
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.Pictomancer, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.MagicDps },
+            new(2, 25, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.RangedDps }
+        };
+        var partyFrame = soloFrame with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(partyFrame, lifecycleCtx);
+        var partyGcd = frozen.ResolverHandlers["Gcd:pictomancer-gcd"](partyFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, partyGcd.Outcome);
+        Assert.Equal("fire-in-red", partyGcd.Intent.ActionKey.Value);
+
+        // 3. Party with raid buffer on 2 targets: Cleave2 releases Comet immediately (> 12s).
+        var twoTargetFrame = BuildResolverFrame(frozen.ActionCatalog, cometGauge, inCombat: true, nowMs: 15_000,
+            statuses: monoStatus, canSubmitGcd: true, canSubmitOgcd: false,
+            entities: BuildHostilePack(2, inCombat: true), actionOverride: StarryIn25s) with
+        {
+            Party = partyWithBuffer
+        };
+        frozen.Update?.Invoke(twoTargetFrame, lifecycleCtx);
+        var cleaveGcd = frozen.ResolverHandlers["Gcd:pictomancer-gcd"](twoTargetFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, cleaveGcd.Outcome);
+        Assert.Equal("comet-in-black", cleaveGcd.Intent.ActionKey.Value);
+    }
+
     private static void AssertNotAction(ResolverResult decision, string unexpectedKey)
     {
         if (decision.Outcome == ResolverOutcome.Execute)

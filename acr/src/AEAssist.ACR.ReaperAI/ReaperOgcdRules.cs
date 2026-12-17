@@ -9,18 +9,18 @@ namespace AEAssist.ACR.ReaperAI;
 /// <summary>钐镰客 oGCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class ReaperOgcdRules
 {
-    /// <summary>夜游魂附体阶段 oGCD 优先级规则表。</summary>
-    internal static readonly PriorityRule<ReaperOgcdContext>[] EnshroudedRules =
-    [
-        new("rpr.ogcd.enshrouded-sacrificium", OgcdEnshroudedSacrificium),
-        new("rpr.ogcd.enshrouded-lemure", OgcdEnshroudedLemure),
-    ];
-
     /// <summary>团辅与爆发药阶段 oGCD 优先级规则表。</summary>
     internal static readonly PriorityRule<ReaperOgcdContext>[] BurstUtilityRules =
     [
         new("rpr.ogcd.arcane-circle", OgcdArcaneCircle),
         new("rpr.ogcd.potion", OgcdPotion),
+    ];
+
+    /// <summary>夜游魂附体阶段 oGCD 优先级规则表。</summary>
+    internal static readonly PriorityRule<ReaperOgcdContext>[] EnshroudedRules =
+    [
+        new("rpr.ogcd.enshrouded-sacrificium", OgcdEnshroudedSacrificium),
+        new("rpr.ogcd.enshrouded-lemure", OgcdEnshroudedLemure),
     ];
 
     /// <summary>魂衣与灵魂消耗阶段 oGCD 优先级规则表。</summary>
@@ -33,10 +33,11 @@ internal static class ReaperOgcdRules
 
     private static readonly PriorityPhase<ReaperOgcdContext>[] Phases =
     [
+        PriorityPhase<ReaperOgcdContext>.Rule("rpr.ogcd.arcane-circle", OgcdArcaneCircle),
         PriorityPhase<ReaperOgcdContext>.Table(
             static (in ReaperOgcdContext ctx) => ctx.Enshrouded,
             EnshroudedRules),
-        PriorityPhase<ReaperOgcdContext>.Table(null, BurstUtilityRules),
+        PriorityPhase<ReaperOgcdContext>.Rule("rpr.ogcd.potion", OgcdPotion),
         PriorityPhase<ReaperOgcdContext>.Table(
             static (in ReaperOgcdContext ctx) =>
                 !ctx.Enshrouded
@@ -50,13 +51,14 @@ internal static class ReaperOgcdRules
     public static ResolverResult Evaluate(in ReaperOgcdContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<ReaperOgcdContext>(Phases, in ctx, out matchedRuleId);
 
-    // 2a. 夜游魂附体期间能力技：祭牲（Lv92+，神秘环临近 <= 2.5s 且夜游魂剩余 > 4s 时短暂等待进团辅）
+    // 2a. 夜游魂附体期间能力技：祭牲（Lv92+，仅在尚未进入首轮收割前等待临近爆发，避免占用收割后唯四织入窗导致虚空魂溢出）
     private static ResolverResult OgcdEnshroudedSacrificium(in ReaperOgcdContext ctx)
     {
-        var holdForArcaneCircle = ctx.ArcaneCircleCd is >= 0 and <= 2_500
+        var burstWaitMs = BurstWaitMs(in ctx);
+        var holdForArcaneCircle = ctx.Gauge.LemureShroud >= LemureShroudCap
+            && burstWaitMs is > 0 and <= 3_000
             && !ctx.InBurst
             && !ctx.Frame.BurstDisabled
-            && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
             && ctx.FightRemainingMs > 10_000
             && !PartyBuffOverlapQuery.HasOtherPartyMemberBuff(ctx.Frame, ArcaneCircleStatus)
@@ -147,8 +149,10 @@ internal static class ReaperOgcdRules
 
         if (ctx.Gauge.Shroud >= ShroudCost)
         {
-            var preBurstEnshroud = !ctx.Frame.BurstDisabled && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
-                && ctx.ArcaneCircleCd is > 0 and <= 3_500 && ctx.DdRemaining >= 10_000
+            var burstWaitMs = BurstWaitMs(in ctx);
+            var preBurstEnshroud = !ctx.Frame.BurstDisabled && !ctx.DowntimeBurstHold
+                && ctx.DowntimeInMs > 15_000
+                && burstWaitMs is > 0 and <= 3_000 && ctx.DdRemaining >= 10_000
                 && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus)
                 && !ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus);
             var poolShroudForBurst = !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeSoon
@@ -165,12 +169,12 @@ internal static class ReaperOgcdRules
     }
 
     // 6. 暴食（60s CD）：授予 2 层处刑人/妖异之镰，仅在近战或有效扇形目标范围内施放，避免远程触发后被勾刃顶掉；
-    //    神秘环爆发中大丰收/夜游魂衣预备就绪时让位，防止 2m 暴食把第二发团契与完人挤出神秘环。
+    //    神秘环爆发中大丰收就绪（或死亡祭祀 <= 2.5s 即将解锁）/夜游魂衣预备就绪时让位，防止 2m 暴食把第二发团契与完人挤出神秘环。
     private static ResolverResult OgcdGluttony(in ReaperOgcdContext ctx)
     {
         var holdForBurstFinisher = ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
             || (ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
-                && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus));
+                && ReaperPolicy.Remaining(ctx.Frame, BloodsownCircleStatus) <= 2_500);
         if (ctx.Enshrouded
             || ctx.PackDying
             || ctx.Level < GluttonyLevel
@@ -196,13 +200,19 @@ internal static class ReaperOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. 隐匿挥割 / 绞决爪 / 缢杀爪 / 束缚挥割：防止灵魂溢出并尽量对齐团辅
+    // 7. 隐匿挥割 / 绞决爪 / 缢杀爪 / 束缚挥割：防止灵魂溢出并尽量对齐团辅；
+    //    大丰收或夜游魂衣预备就绪时让位，防止插刀把第二发团契与完人挤出神秘环。
     private static ResolverResult OgcdBloodStalk(in ReaperOgcdContext ctx)
     {
+        var holdForBurstFinisher = (ctx.Level >= EnshroudLevel && ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus))
+            || (ctx.Level >= PlentifulHarvestLevel && !ctx.Frame.AoeDisabled
+                && ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+                && ReaperPolicy.Remaining(ctx.Frame, BloodsownCircleStatus) <= 2_500);
         if (ctx.Enshrouded
             || ctx.Level < BloodStalkLevel
             || ctx.HasReaverOrExecutioner
             || ctx.HasPerfectio
+            || holdForBurstFinisher
             || ctx.Gauge.Soul < SoulCost
             || (ctx.Gauge.Shroud > ShroudCap - 10 && !ctx.FightEnding)
             || (ctx.DdRemaining <= 0 && !ctx.FightEnding))
@@ -212,11 +222,17 @@ internal static class ReaperOgcdRules
 
         var gluttonyCd = ReaperPolicy.GluttonyCooldown(ctx.Frame);
         var gluttonySoon = ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled && gluttonyCd <= 4_500;
+        var burstWaitMs = BurstWaitMs(in ctx);
+        var needShroudForBurst = ctx.Level >= EnshroudLevel
+            && !ctx.Frame.BurstDisabled
+            && !ctx.DowntimeBurstHold
+            && ctx.Gauge.Shroud < ShroudCost
+            && burstWaitMs is >= 0 and <= 10_000;
         var poolSoulForBurst = !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeSoon
             && (ctx.ArcaneCircleCd <= 18_000 || ctx.NextAllowedBurst <= 18_000);
 
         if ((!gluttonySoon || ctx.Gauge.Soul >= SoulCap || ctx.FightEnding)
-            && (ctx.Gauge.Soul >= 90 || ctx.InBurst || ctx.FightEnding || ctx.DowntimeSoon
+            && (ctx.Gauge.Soul >= 90 || ctx.InBurst || ctx.FightEnding || ctx.DowntimeSoon || needShroudForBurst
                 || (gluttonyCd > 8_000 && (!poolSoulForBurst || ctx.Gauge.Soul >= 80))))
         {
             var hasUnveiled = ReaperPolicy.HasStatus(ctx.Frame, EnhancedGibbetStatus)
@@ -248,12 +264,29 @@ internal static class ReaperOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static bool ShouldDrinkPotion(in ReaperOgcdContext ctx) =>
-        SettingQuery.ReadBoolOrDefault(ctx.Context, ReaperSettings.Potion, false)
-        && ctx.WithinMelee
-        && (ctx.ArcaneCircleLeft > 12_000
+    private static long BurstWaitMs(in ReaperOgcdContext ctx) =>
+        ctx.TimelineBurstHold ? Math.Max(ctx.ArcaneCircleCd, ctx.NextAllowedBurst) : ctx.ArcaneCircleCd;
+
+    private static bool ShouldDrinkPotion(in ReaperOgcdContext ctx)
+    {
+        if (!SettingQuery.ReadBoolOrDefault(ctx.Context, ReaperSettings.Potion, false) || !ctx.WithinMelee)
+            return false;
+
+        var burstWaitMs = BurstWaitMs(in ctx);
+        var preBurstPotion = !ctx.Enshrouded
+            && !ctx.Frame.BurstDisabled
+            && !ctx.DowntimeBurstHold
+            && ctx.DowntimeInMs > 20_000
+            && ctx.Level >= EnshroudLevel
+            && ctx.Gauge.Shroud >= ShroudCost
+            && burstWaitMs is > 0 and <= 4_500;
+
+        var inBurstWindow = ctx.ArcaneCircleLeft > 12_000
             || (ctx.InBurst
                 && ctx.Frame.Encounter.CombatElapsedMs is >= 0 and { } ms
-                && (ms % RaidBuffQuery.CycleMs) is <= 25_000 or >= 115_000))
-        && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
+                && (ms % RaidBuffQuery.CycleMs) is <= 25_000 or >= 115_000);
+
+        return (preBurstPotion || inBurstWindow)
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
+    }
 }

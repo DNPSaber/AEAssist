@@ -1672,6 +1672,132 @@ public sealed class BlackMageCombatRunTests
         Assert.True(medicatedStatusLanded);
     }
 
+    [Fact]
+    public void LeyLinesSpendsSpareChargeOnFreshAstralFireWhenNextChargeRechargesBeforeNextBurst()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 1004, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        static ActionStateSnapshot LeyLinesOneCharge(ActionStateSnapshot state, long nextChargeMs) =>
+            state.ActionKey.Value == "ley-lines"
+                ? state with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = nextChargeMs }
+                : state;
+
+        // 1. Fresh AF3 (10,000 MP / 3 UH) at 45s with next charge finishing at 115s (< 129s burst): spends spare charge.
+        var freshAfGauge = new BlackMageGauge(0, 0, 3, 3, 0, 15_000, false, false, true, true);
+        var spareReadyFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
+            nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => LeyLinesOneCharge(s, 70_000)) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(spareReadyFrame, lifecycleCtx);
+        var spareDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](spareReadyFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, spareDecision.Outcome);
+        Assert.Equal("ley-lines", spareDecision.Intent.ActionKey.Value);
+
+        // 2. Tail of AF3 (1,600 MP / 0 UH) outside burst: holds spare charge for a full Fire phase.
+        var tailAfGauge = new BlackMageGauge(0, 0, 3, 0, 5, 15_000, false, false, true, true);
+        var tailAfFrame = BuildResolverFrame(frozen.ActionCatalog, tailAfGauge, mp: 1_600, inCombat: true,
+            nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => LeyLinesOneCharge(s, 70_000)) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(tailAfFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](tailAfFrame, resolverCtx), "ley-lines");
+
+        // 3. Next charge won't finish before next burst (95s > 84s + 5s): holds charge for 2m burst.
+        var lateChargeFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
+            nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => LeyLinesOneCharge(s, 95_000)) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(lateChargeFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](lateChargeFrame, resolverCtx), "ley-lines");
+    }
+
+    [Fact]
+    public void OpenerWeavesAmplifierBeforePotionWhenPartyBufferIsPresent()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 1004, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var afGauge = new BlackMageGauge(0, 0, 3, 0, 0, 15_000, false, false, true, true);
+
+        var dummyEntities = new EntitySnapshot[]
+        {
+            new(7, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true)
+        };
+
+        // 1. Pre-raid-buff weave after Ley Lines: weaves Amplifier, holds Potion until party buffs arrive.
+        var preBuffFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 10_000, inCombat: true,
+            nowMs: 1_500, combatElapsedMs: 1_500, statuses: [new(1, 737, 1, 19_000, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true, entities: dummyEntities) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(preBuffFrame, lifecycleCtx);
+        var preBuffOgcd = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](preBuffFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, preBuffOgcd.Outcome);
+        Assert.Equal("amplifier", preBuffOgcd.Intent.ActionKey.Value);
+
+        // 2. Once party buff (Battle Voice 141) is active and Amplifier/Triplecast are spent, Potion weaves cleanly.
+        var inBuffFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 8_000, inCombat: true,
+            nowMs: 7_500, combatElapsedMs: 7_500,
+            statuses: [new(1, 737, 1, 14_000, 1), new(1, 141, 1004, 18_000, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true, entities: dummyEntities,
+            actionOverride: s => s.ActionKey.Value is "amplifier" or "triplecast"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 120_000, CooldownRemainingMs = 110_000, CurrentCharges = 0 }
+                : s) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(inBuffFrame, lifecycleCtx);
+        var inBuffOgcd = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](inBuffFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, inBuffOgcd.Outcome);
+        Assert.Equal("potion", inBuffOgcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void MovingAtEndOfFireTailUsesInstantParadoxBeforeSpendingPolyglot()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new BlackMageGauge(1, 0, 3, 0, 0, 20_000, true, false, true, true);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 2_800, inCombat: true,
+            nowMs: 40_000, combatElapsedMs: 40_000, moving: true,
+            actionOverride: state => state with
+            {
+                CastTimeMs = state.ActionKey.Value is "paradox" or "xenoglossy" or "despair" ? 0 : 2_000
+            });
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+
+        var decision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("paradox", decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void MaxPolyglotStacksDumpBeforeImminentDowntimeToAvoidEnochianCap()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new BlackMageGauge(3, 0, 3, 0, 1, 12_000, false, false, true, true);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 8_000, inCombat: true,
+            nowMs: 50_000, combatElapsedMs: 50_000) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 10_000 }
+        };
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+
+        var decision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("xenoglossy", decision.Intent.ActionKey.Value);
+    }
+
     private sealed class ReachabilitySpyFrame(CombatFrame inner, Func<ActionCatalogKey, ulong, bool?> reachability) : ICombatFrame
     {
         public CombatFrameHeader Header => inner.Header;

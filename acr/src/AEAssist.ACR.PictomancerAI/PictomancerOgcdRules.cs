@@ -14,9 +14,9 @@ internal static class PictomancerOgcdRules
     public static readonly PriorityRule<PictomancerContext>[] Rules =
     [
         new("pct.ogcd.starry-muse", StarryMuseRule),
-        new("pct.ogcd.potion", BurstPotion),
         new("pct.ogcd.capping-creature-muse", CappingCreatureMuse),
         new("pct.ogcd.subtractive-palette", SubtractivePalette),
+        new("pct.ogcd.potion", BurstPotion),
         new("pct.ogcd.portrait", PortraitRule),
         new("pct.ogcd.creature-muse", CreatureMuseRule),
         new("pct.ogcd.hammer-muse", HammerMuseRule),
@@ -77,7 +77,7 @@ internal static class PictomancerOgcdRules
         var spendBeforeStarry = ctx.StarryCd is > 0 and <= 3500
             && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
             && (ctx.Level < CometLevel || ctx.Gauge.Paint > 0);
-        var imminent = !ctx.Frame.BurstDisabled && ctx.StarryCd <= PaletteReserveMs;
+        var imminent = !ctx.Frame.BurstDisabled && ctx.StarryCd <= (ctx.Cleave2 ? 12_000 : PaletteReserveMs);
 
         return !ctx.StarryPending && !ctx.PalettePending
             && !ctx.HasSubtracting && (!ctx.HasInverted || ctx.Frame.AoeDisabled) && (freePalette || ctx.Gauge.Palette >= PaletteCost)

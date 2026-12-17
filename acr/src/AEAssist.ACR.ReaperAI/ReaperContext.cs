@@ -48,7 +48,28 @@ internal readonly ref struct ReaperGcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
-    public long DowntimeInMs => Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
+    public long DowntimeInMs
+    {
+        get
+        {
+            var timelineDowntime = Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
+            if (Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
+                return Math.Min(timelineDowntime, hintDowntime);
+            return timelineDowntime;
+        }
+    }
+
+    public long NextAllowedBurst
+    {
+        get
+        {
+            var timeline = Policy.RefreshTimeline();
+            return timeline.HasBurstWindows && !timeline.IsBurstAllowed(NowMs)
+                ? timeline.NextAllowedBurstInMs(NowMs)
+                : long.MaxValue;
+        }
+    }
+
     public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
     public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;
 
@@ -115,7 +136,17 @@ internal readonly ref struct ReaperOgcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
-    public long DowntimeInMs => Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
+    public long DowntimeInMs
+    {
+        get
+        {
+            var timelineDowntime = Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
+            if (Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
+                return Math.Min(timelineDowntime, hintDowntime);
+            return timelineDowntime;
+        }
+    }
+
     public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
     public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;
     public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeBurstHoldMs;

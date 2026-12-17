@@ -93,7 +93,7 @@ internal static class DragoonGcdRules
                 && (primaryDot > DotRefreshThresholdMs || ctx.Timeline.IsDotBlacklisted(ctx.Target.DataId))
                 && ctx.FightRemainingMs >= FightEndDumpMs
                 && ctx.DowntimeInMs >= 10_000
-                && ctx.Policy.TryFindSecondaryDotTarget(ctx.Frame, ctx.Target.ObjectId, ctx.Level, ctx.SaveBurst,
+                && ctx.Policy.TryFindSecondaryDotTarget(ctx.Frame, ctx.Target.ObjectId, ctx.Level, ctx.NowMs, ctx.SaveBurst,
                     DotRefreshThresholdMs, ctx.Forecast, out var secondaryTarget))
             {
                 return HostileGcd(ChaosThrust, in secondaryTarget);

@@ -123,14 +123,25 @@ internal static class MonkOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 3. 偶数分钟爆发药（红莲+金兰期间对 Boss/训练假人）
+    // 3. 偶数分钟爆发药（红莲/金兰期间或团辅+爆发即将在 1 GCD 内落地时提前 1 拍饮用，覆盖梦幻斗舞/乾坤斗气弹）
     private static ResolverResult OgcdPotion(in MonkOgcdContext ctx)
     {
-        if (SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.Potion, false)
-            && !ctx.HoldLongTrashBurst
-            && ctx.MeleeReachable
-            && (ctx.RofActive || ctx.BrotherhoodActive)
-            && PartyBurstWindow.Phase(ctx.Frame) is <= 25_000
+        if (!SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.Potion, false)
+            || ctx.HoldLongTrashBurst
+            || !ctx.MeleeReachable
+            || PartyBurstWindow.Phase(ctx.Frame) is not <= 25_000)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var burstActive = ctx.RofActive || ctx.BrotherhoodActive;
+        var preBurstReady = !burstActive
+            && ctx.AllowBurstWindow
+            && ctx.Level >= RiddleOfFireLevel
+            && (ctx.RofCd <= 3_000 || ctx.BrotherhoodCd <= 3_000)
+            && ctx.ReadRaidWindow() is var raid
+            && (raid.RemainingMs > 0 || raid.ExpectedInMs is <= 3_000);
+        if ((burstActive || preBurstReady)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
@@ -186,7 +197,7 @@ internal static class MonkOgcdRules
         var pbState = FrameQuery.Action(ctx.Frame, PerfectBalance.Key);
         var hasThreeBeast = MonkPolicy.CountBeastChakras(in gauge) >= BeastChakraCount;
         var hasFormless = MonkPolicy.HasStatus(ctx.Frame, FormlessFistStatus);
-        var urgentRofFinish = ctx.RofActive && MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus) <= 4 * ctx.GcdMs;
+        var urgentRofFinish = ctx.RofActive && MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus) <= 5 * ctx.GcdMs;
         if (!ctx.HasUptime
             || ctx.Level < PerfectBalanceLevel
             || MonkPolicy.ReadPerfectBalanceStacks(ctx.Frame) != 0
@@ -199,14 +210,25 @@ internal static class MonkOgcdRules
             return ResolverResult.NoDecision;
         }
 
+        var pbCharges = pbState?.CurrentCharges ?? 0;
         var pbOvercapSoon = MonkPolicy.NearChargeCap(pbState, 3 * ctx.GcdMs)
             && (ctx.Frame.BurstDisabled || ctx.Level < RiddleOfFireLevel || ctx.RofCd > 10_000);
         var pbInBurst = !ctx.Frame.BurstDisabled && (ctx.RofActive || ctx.Level < RiddleOfFireLevel);
+        var pbPreBurst = !ctx.Frame.BurstDisabled
+            && ctx.Level >= RiddleOfFireLevel
+            && !ctx.RofActive
+            && !ctx.HoldShortTrashBurst
+            && ctx.AllowBurstWindow
+            && ctx.FightRemainingMs > 12_000
+            && ctx.DowntimeInMs > 12_000
+            && (pbCharges >= 2 || MonkPolicy.NearChargeCap(pbState, 3 * ctx.GcdMs)
+                ? (ctx.RofCd <= 6_500 && (ctx.RofCd > 0 || ctx.Gauge.OpoOpoFury > 0 || ctx.TimelineNowMs >= 500))
+                : (ctx.RofCd is > 0 and <= 4_000));
         var pbAllowedInTrash = !ctx.BossNearlyDead
             && (!ctx.TrashSave
                 || (!ctx.Pack.IsDyingPack()
                     && ((pbState?.MaximumCharges ?? 1) < 2 || MonkPolicy.NearChargeCap(pbState, 3 * ctx.GcdMs))));
-        if (pbAllowedInTrash && (pbInBurst || pbOvercapSoon || (ctx.FightEnding && ctx.FightRemainingMs >= 3 * ctx.GcdMs)))
+        if (pbAllowedInTrash && (pbInBurst || pbPreBurst || pbOvercapSoon || (ctx.FightEnding && ctx.FightRemainingMs >= 3 * ctx.GcdMs)))
             return MonkPolicy.SelfOgcd(PerfectBalance);
 
         return ResolverResult.NoDecision;

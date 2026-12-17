@@ -86,10 +86,10 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdExpiringProcs(in WarriorGcdContext ctx)
     {
-        if (ctx.RuinationReady && Remaining(ctx.Frame, RuinationReadyStatus) <= ctx.GcdMs + ProcMarginMs)
+        if (ctx.RuinationReady && ctx.RuinationRemainingMs <= ctx.GcdMs + ProcMarginMs)
             return IntentBuild.Gcd(Ruination.Key, ctx.Hostile);
 
-        if (ctx.RendReady && Remaining(ctx.Frame, RendReadyStatus) <= ctx.GcdMs + ProcMarginMs)
+        if (ctx.RendReady && ctx.RendRemainingMs <= ctx.GcdMs + ProcMarginMs)
             return IntentBuild.Gcd(Rend.Key, ctx.Hostile);
 
         if (ctx.Chaos is { } urgentChaos && ctx.ChaosRemainingMs <= ctx.GcdMs + ProcMarginMs)
@@ -109,11 +109,33 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdInnerChaos(in WarriorGcdContext ctx)
     {
-        if (ctx.Chaos is { } chaosAction && (ctx.Overflow || ctx.DumpBeforeFightEnd
-            || ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000
-            || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.Raid.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs))))
+        if (ctx.Chaos is { } chaosAction)
         {
-            return WeaponSkill(chaosAction, ctx.Hostile);
+            var carryOverflow = ctx.ReleaseStacks == 0
+                && ctx.TempestRemainingMs > 0
+                && !ctx.BurstTransitionPending
+                && ctx.Spender is not null
+                && (ctx.Level >= InnerChaosLevel || ctx.Hits >= 3)
+                && !ctx.DumpBeforeFightEnd
+                && !(ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000)
+                && ctx.Raid.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs);
+
+            var deferForEndingBurstProcs = ctx.ReleaseStacks == 0
+                && !ctx.Overflow
+                && !ctx.DumpBeforeFightEnd
+                && !(ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000)
+                && ctx.Raid.RemainingMs > ProcMarginMs
+                && ctx.Raid.RemainingMs <= 2 * ctx.GcdMs + ProcMarginMs
+                && (ctx.RuinationReady || ctx.RendReady && !ctx.HoldNonExpiringRend)
+                && !NearChargeCap(FrameQuery.Action(ctx.Frame, Infuriate.Key), InfuriateCapHorizon(ctx.Level, ctx.GcdMs));
+
+            if (!deferForEndingBurstProcs
+                && ((ctx.Overflow && !carryOverflow) || ctx.DumpBeforeFightEnd
+                    || ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000
+                    || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.Raid.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs))))
+            {
+                return WeaponSkill(chaosAction, ctx.Hostile);
+            }
         }
 
         return ResolverResult.NoDecision;
@@ -121,10 +143,10 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdDumpProcs(in WarriorGcdContext ctx)
     {
-        if ((ctx.DumpBeforeFightEnd || ctx.DowntimeSoon && Remaining(ctx.Frame, RuinationReadyStatus) <= 18_000) && ctx.RuinationReady)
+        if ((ctx.DumpBeforeFightEnd || ctx.DowntimeSoon && ctx.RuinationRemainingMs <= 18_000) && ctx.RuinationReady)
             return IntentBuild.Gcd(Ruination.Key, ctx.Hostile);
 
-        if ((ctx.DumpBeforeFightEnd || ctx.DowntimeSoon && Remaining(ctx.Frame, RendReadyStatus) <= 18_000) && ctx.RendReady)
+        if ((ctx.DumpBeforeFightEnd || ctx.DowntimeSoon && ctx.RendRemainingMs <= 18_000) && ctx.RendReady)
             return IntentBuild.Gcd(Rend.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;
@@ -153,7 +175,8 @@ internal static class WarriorGcdRules
             return ResolverResult.NoDecision;
 
         // 狂暴的每一层都会被普通战技消耗；解放解锁前优先把已有兽魂打进狂暴。
-        if (ctx.Spender is { } spend && (HasStatus(ctx.Frame, BerserkStatus) || ctx.Overflow || ctx.RoomBeforeRelease || ctx.DumpBeforeFightEnd
+        if (ctx.Spender is { } spend && (HasStatus(ctx.Frame, BerserkStatus) || ctx.Overflow || ctx.RoomBeforeRelease
+            || ctx.SpendBeforeReleaseCombo || ctx.DumpBeforeFightEnd
             || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || ctx.InfuriateAtMax || ctx.InfuriateNeedsRoom && !ctx.ExpectedSoon)))
         {
             return WeaponSkill(spend, ctx.Hostile);
@@ -164,10 +187,10 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdNonBurstProcs(in WarriorGcdContext ctx)
     {
-        if (ctx.RuinationReady && !ctx.Raid.CanCarry(Remaining(ctx.Frame, RuinationReadyStatus), ctx.GcdMs + ProcMarginMs))
+        if (ctx.RuinationReady && !ctx.Raid.CanCarry(ctx.RuinationRemainingMs, ctx.GcdMs + ProcMarginMs))
             return IntentBuild.Gcd(Ruination.Key, ctx.Hostile);
 
-        if (ctx.RendReady && !ctx.HoldNonExpiringRend && !ctx.Raid.CanCarry(Remaining(ctx.Frame, RendReadyStatus), ctx.GcdMs + ProcMarginMs))
+        if (ctx.RendReady && !ctx.HoldNonExpiringRend && !ctx.Raid.CanCarry(ctx.RendRemainingMs, ctx.GcdMs + ProcMarginMs))
             return IntentBuild.Gcd(Rend.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;

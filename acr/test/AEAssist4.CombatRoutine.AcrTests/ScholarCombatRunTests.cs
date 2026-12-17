@@ -1159,6 +1159,100 @@ public sealed class ScholarCombatRunTests
         });
     }
 
+    [Fact]
+    public void OpenerDissipationPrecedesAetherflowAtFullMpAndRuinIIWeavesPotionDuringChainStratagem()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        InRotation(World(100, healthyTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 高难满蓝起手先交转化再滞后以太超流，低蓝时仍优先以太超流回蓝。
+            var openerFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new ScholarGauge(0, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true) with
+            {
+                Encounter = new EncounterSnapshot(true, 1_500, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            var openerDecision = rotation.Resolve(openerFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, openerDecision.Outcome);
+            Assert.Equal(ScholarActions.Dissipation.Key, openerDecision.Intent.ActionKey);
+
+            var lowMpOpener = openerFrame with
+            {
+                Player = openerFrame.Player with { CurrentMp = 5_000 }
+            };
+            var lowMpDecision = rotation.Resolve(lowMpOpener, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, lowMpDecision.Outcome);
+            Assert.Equal(ScholarActions.Aetherflow.Key, lowMpDecision.Intent.ActionKey);
+
+            // 2. 起手转化后等待连环计落地前不抢泄能量吸收。
+            var preChainFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(1, ScholarJobFacts.DissipationStatus, 1, 27_000, 1)],
+                gauge: new ScholarGauge(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true) with
+            {
+                Encounter = new EncounterSnapshot(true, 3_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            var holdEnergyDrain = rotation.Resolve(preChainFrame, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, holdEnergyDrain.Intent.ActionKey);
+
+            // 3. 开启爆发药且连环计覆盖、爆发药就绪时以毁坏让出 2.5s 喝药插槽；未开药或已强化药时正常读极炎法。
+            var potionWindowFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses:
+                [
+                    new StatusSnapshot(Enemy, ScholarJobFacts.BiolysisStatus, 1, 25_000, 1),
+                    new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 15_000, 1)
+                ],
+                gauge: new ScholarGauge(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Encounter = new EncounterSnapshot(true, 368_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+
+            var noPotionGcd = rotation.Resolve(potionWindowFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, noPotionGcd.Outcome);
+            Assert.Equal(ScholarActions.Filler.Key, noPotionGcd.Intent.ActionKey);
+
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+
+            var weavePotionGcd = rotation.Resolve(potionWindowFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, weavePotionGcd.Outcome);
+            Assert.Equal(ScholarActions.RuinII.Key, weavePotionGcd.Intent.ActionKey);
+
+            var medicatedFrame = potionWindowFrame with
+            {
+                Statuses = potionWindowFrame.Statuses.ToArray()
+                    .Append(new StatusSnapshot(1, SimulatedPotions.MedicatedStatusId, 1, 25_000, 1))
+                    .ToArray()
+            };
+            var alreadyMedicatedGcd = rotation.Resolve(medicatedFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, alreadyMedicatedGcd.Outcome);
+            Assert.Equal(ScholarActions.Filler.Key, alreadyMedicatedGcd.Intent.ActionKey);
+            return true;
+        });
+    }
+
     private static CombatFrame BuildScholarResolveFrame(
         ActionCatalog catalog,
         PartyMemberSnapshot[] allies,

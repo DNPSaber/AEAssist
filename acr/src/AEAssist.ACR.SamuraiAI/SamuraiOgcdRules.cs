@@ -17,6 +17,7 @@ internal static class SamuraiOgcdRules
     [
         new("sam.ogcd.ikishoten", IkishotenBurst),
         new("sam.ogcd.potion", BurstPotion),
+        new("sam.ogcd.shoha-urgent", UrgentShohaMeditation),
         new("sam.ogcd.meikyo", MeikyoShisuiWindow),
         new("sam.ogcd.senei-guren", SeneiOrGuren),
         new("sam.ogcd.zanshin", ZanshinBurst),
@@ -72,13 +73,15 @@ internal static class SamuraiOgcdRules
     }
 
     // 1. 意气冲天：剑气 <= 50 且非禁止爆发时优先开启，生成奥义斩浪与残心预备（残血小怪保留）。
+    //    起手前 5 秒或低剑气（<= 35）时不因临近团辅而空转 120s 冷却。
     private static ResolverResult IkishotenBurst(in SamuraiContext ctx)
     {
         if (!ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.HasUptime && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
             && ctx.FightRemainingMs > 2 * ctx.GcdMs && ctx.DowntimeInMs > 5_000
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Ikishoten.Key, KenkiGuardMs)
             && Ready(ctx.Frame, Ikishoten)
-            && (ctx.Raid.RemainingMs > 0 || !ctx.ExpectedSoon || ctx.DumpBeforeFightEnd))
+            && (ctx.Raid.RemainingMs > 0 || !ctx.ExpectedSoon || ctx.DumpBeforeFightEnd
+                || ctx.TimelineNowMs < 5_000 || ctx.EffectiveKenki <= 35))
         {
             return SelfOgcd(Ikishoten);
         }
@@ -97,6 +100,24 @@ internal static class SamuraiOgcdRules
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 2.5 照破防溢出抢救：满 3 层剑压且下一发 GCD 即将打出居合术/奥义斩浪时，优先于闪影/残心/明镜倾泻。
+    private static ResolverResult UrgentShohaMeditation(in SamuraiContext ctx)
+    {
+        var nextGcdGrantsMeditation = HasStatus(ctx.Frame, OgiNamikiriReadyStatus)
+            || ctx.SenCount >= 3
+            || (ctx.SenCount == 2 && ctx.UseAoeIaijutsu)
+            || (ctx.SenCount == 1 && ctx.NeedsHiganbana);
+
+        if (ctx.Meditation >= MeditationCap
+            && nextGcdGrantsMeditation
+            && ReadyOnTarget(ctx.Frame, Shoha, ctx.Target, ctx.Distance is <= LineLength))
+        {
+            return IntentBuild.Ogcd(Shoha.Key, target: ctx.Hostile);
         }
 
         return ResolverResult.NoDecision;
@@ -241,8 +262,12 @@ internal static class SamuraiOgcdRules
         var ikishotenState = FrameQuery.Action(ctx.Frame, Ikishoten.Key);
         var ikishotenSoon = !ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.Level >= IkishotenLevel
             && ikishotenState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and var ikiCd } && ikiCd <= 2 * ctx.GcdMs;
+        var ikishotenImminent = ikishotenSoon && ikishotenState is { CooldownRemainingMs: >= 0 and var ikiImminentCd } && ikiImminentCd <= ctx.GcdMs;
         var reserve = ComputeKenkiReserve(in ctx);
-        var mustDumpForCap = ctx.EffectiveKenki >= KenkiOvercapThreshold || (ikishotenSoon && ctx.EffectiveKenki > KenkiCap - IkishotenKenkiGain);
+        var mustDumpForCap = ctx.EffectiveKenki >= KenkiOvercapThreshold
+            || (ikishotenSoon && ctx.EffectiveKenki > KenkiCap - IkishotenKenkiGain)
+            || (ikishotenImminent && ctx.EffectiveKenki > KenkiCap - IkishotenKenkiGain - 10
+                && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon));
         var soloCasualOwnBurst = ctx.InOwnBurst
             && !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
             && ctx.Frame.Encounter.IsHighEndDuty != true;
@@ -273,8 +298,12 @@ internal static class SamuraiOgcdRules
         var ikishotenState = FrameQuery.Action(ctx.Frame, Ikishoten.Key);
         var ikishotenSoon = !ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.Level >= IkishotenLevel
             && ikishotenState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and var ikiCd } && ikiCd <= 2 * ctx.GcdMs;
+        var ikishotenImminent = ikishotenSoon && ikishotenState is { CooldownRemainingMs: >= 0 and var ikiImminentCd } && ikiImminentCd <= ctx.GcdMs;
         var reserve = ComputeKenkiReserve(in ctx);
-        var mustDumpForCap = ctx.EffectiveKenki >= KenkiOvercapThreshold || (ikishotenSoon && ctx.EffectiveKenki > KenkiCap - IkishotenKenkiGain);
+        var mustDumpForCap = ctx.EffectiveKenki >= KenkiOvercapThreshold
+            || (ikishotenSoon && ctx.EffectiveKenki > KenkiCap - IkishotenKenkiGain)
+            || (ikishotenImminent && ctx.EffectiveKenki > KenkiCap - IkishotenKenkiGain - 10
+                && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon));
 
         var holdGyotenMoving = ctx.Frame.Player.IsMoving == true
             && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.HoldGyotenWhileMoving, true);

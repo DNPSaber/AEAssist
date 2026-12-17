@@ -9,7 +9,9 @@ namespace AEAssist.ACR.PaladinAI;
 /// <summary>骑士 oGCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class PaladinOgcdRules
 {
-    private const long FightOrFlightHoldWindowMs = 2_000;
+    private const long FightOrFlightHoldWindowMs = 7_000;
+    private const long FightOrFlightAreaOrRangedHoldMs = 2_000;
+    private const long FightOrFlightRiotLateHoldMs = 4_500;
 
     internal static readonly PriorityRule<PaladinOgcdContext>[] DefenseAndEnmityRules =
     [
@@ -23,8 +25,8 @@ internal static class PaladinOgcdRules
     [
         new("pld.ogcd.blade-of-honor", OgcdBladeOfHonor),
         new("pld.ogcd.fight-or-flight", OgcdFightOrFlight),
-        new("pld.ogcd.imperator", OgcdImperator),
         new("pld.ogcd.potion", OgcdPotion),
+        new("pld.ogcd.imperator", OgcdImperator),
     ];
 
     internal static readonly PriorityRule<PaladinOgcdContext>[] OffensiveOgcdRules =
@@ -86,15 +88,20 @@ internal static class PaladinOgcdRules
         if (ctx.Frame.BurstDisabled || !ctx.HasUptime || ctx.DowntimeSoon || ctx.HoldBurstForDyingTrash || !Ready(ctx.Frame, FightOrFlight))
             return ResolverResult.NoDecision;
 
-        // 起手放到第二拍暴乱剑后，使战逃反应完整覆盖悔罪四连、荣耀之剑与团辅窗口。
+        // 起手放到王权剑/预备就绪后（约 5.7s），使战逃反应、绝对统治与后续爆发全覆盖 2m 团辅与爆发药窗口；低等级放宽至暴乱剑后。
         var combo = ActiveCombo(ctx.Frame);
         var elapsed = ctx.Frame.Encounter.CombatElapsedMs;
-        var openerSettled = combo == RiotBlade.CanonicalId
+        var openerProcReady = ctx.Level >= DivineMagicMasteryLevel
+            ? HasStatus(ctx.Frame, DivineMightStatus)
+                || HasStatus(ctx.Frame, AtonementReadyStatus)
+                || (combo == RiotBlade.CanonicalId && elapsed >= FightOrFlightRiotLateHoldMs)
+            : combo == RiotBlade.CanonicalId;
+        var openerSettled = openerProcReady
             || elapsed is null or >= FightOrFlightHoldWindowMs
+            || ((ctx.Hits >= 2 || !ctx.Melee) && elapsed >= FightOrFlightAreaOrRangedHoldMs)
             || ctx.Level < RiotBladeLevel
             || ctx.Hits >= 3
-            || ctx.Raid.RemainingMs > 0
-            || ctx.Raid.ExpectedInMs <= ctx.GcdMs;
+            || ctx.Raid.RemainingMs > 0;
 
         return openerSettled ? SelfOgcd(FightOrFlight) : ResolverResult.NoDecision;
     }

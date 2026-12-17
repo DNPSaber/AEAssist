@@ -2055,6 +2055,155 @@ public sealed class WarriorCombatRunTests
         });
     }
 
+    [Fact]
+    public void SpendsBeastBeforeComboWhenInnerReleaseIsImminentToPreventDrift()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                JobGauge = new(JobGaugeKind.Warrior, 1, null) { Warrior = new(50) },
+                Statuses = new[] { new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 30_000, 1) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                {
+                    if (entry.CanonicalId == WarriorActions.Burst.CanonicalId)
+                        return ((byte)1, (byte)1, 600L, false);
+                    if (entry.CanonicalId == WarriorActions.Infuriate.CanonicalId)
+                        return ((byte)1, (byte)2, 15_000L, true);
+                    return ((byte)1, (byte)1, 0L, true);
+                })
+            };
+
+            // 连击下一段为暴风斩（+20 兽魂 -> 70 > 50）且原初的解放将在 1 GCD 内就绪：先打裂石保住解放零漂移。
+            var maimComboFrame = baseFrame with
+            {
+                Player = baseFrame.Player with { Combo = new ComboSnapshot(WarriorActions.Maim.CanonicalId, 20_000) }
+            };
+            var spend = rotation.Resolve(maimComboFrame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, spend.Outcome);
+            Assert.Equal(WarriorActions.SingleSpender.Key, spend.Intent.ActionKey);
+
+            // 若连击下一段为重劈（+0 兽魂 -> 50 <= 50），不会触发解放前清层，继续推进连击。
+            var freshComboResult = rotation.Resolve(baseFrame, gcdKey, 2);
+            Assert.Equal(ResolverOutcome.Execute, freshComboResult.Outcome);
+            Assert.Equal(WarriorActions.HeavySwing.Key, freshComboResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void DefersOverflowInnerChaosToFellCleaveWhenNascentChaosCanCarryToExpectedBuff()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var party = new PartyMemberSnapshot[]
+            {
+                new(1, 1, JobId.Warrior, 100, 100_000, 100_000, 10_000, 10_000, false),
+                new(2, 23, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+            };
+
+            var frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = party,
+                Player = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]).Player with
+                {
+                    Combo = new ComboSnapshot(WarriorActions.Maim.CanonicalId, 20_000)
+                },
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 115_000,
+                    IsDutyStarted = true
+                },
+                JobGauge = new(JobGaugeKind.Warrior, 1, null) { Warrior = new(100) },
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.NascentChaosStatus, 1, 25_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 38 or 52
+                        ? ((byte)0, (byte)1, 30_000L, false)
+                        : ((byte)1, (byte)1, 0L, true))
+            };
+
+            // 兽魂 100 面临暴风斩溢出但团辅即将在 14s 后开启，先打裂石泄 50 兽魂并将狂魂留进团辅。
+            var result = rotation.Resolve(frame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+            Assert.Equal(WarriorActions.SingleSpender.Key, result.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void PrioritizesPrimalRendAndRuinationOverInnerChaosAtEndOfRaidBuff()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var party = new PartyMemberSnapshot[]
+            {
+                new(1, 1, JobId.Warrior, 100, 100_000, 100_000, 10_000, 10_000, false),
+                new(2, 23, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+            };
+
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = party,
+                JobGauge = new(JobGaugeKind.Warrior, 1, null) { Warrior = new(80) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == WarriorActions.Infuriate.CanonicalId
+                        ? ((byte)0, (byte)2, 45_000L, false)
+                        : entry.CanonicalId == WarriorActions.Burst.CanonicalId
+                            ? ((byte)0, (byte)1, 45_000L, false)
+                            : ((byte)1, (byte)1, 0L, true))
+            };
+
+            var rendFrame = baseFrame with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.NascentChaosStatus, 1, 25_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.RendReadyStatus, 1, 20_000, 1),
+                    new StatusSnapshot(1, 141, 23, 4_500, 1)
+                }
+            };
+            var rendResult = rotation.Resolve(rendFrame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, rendResult.Outcome);
+            Assert.Equal(WarriorActions.Rend.Key, rendResult.Intent.ActionKey);
+
+            var ruinationFrame = baseFrame with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.NascentChaosStatus, 1, 25_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.RuinationReadyStatus, 1, 15_000, 1),
+                    new StatusSnapshot(1, 141, 23, 4_500, 1)
+                }
+            };
+            var ruinationResult = rotation.Resolve(ruinationFrame, gcdKey, 2);
+            Assert.Equal(ResolverOutcome.Execute, ruinationResult.Outcome);
+            Assert.Equal(WarriorActions.Ruination.Key, ruinationResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
     private static CombatFrame BuildFrame(
         ActionCatalog catalog,
         uint hp,

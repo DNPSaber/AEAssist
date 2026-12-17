@@ -76,6 +76,7 @@ internal static class ScholarGcdRules
             ctx.Timeline,
             ctx.TimelineNowMs,
             ctx.DungeonSaveBurst,
+            ctx.Potion,
             out subRuleId);
 
     private static ResolverResult IdleHealOgcd(in ScholarContext ctx) =>

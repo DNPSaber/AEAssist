@@ -135,6 +135,13 @@ internal readonly ref struct MonkGcdContext
     public bool UseAoeCombo => Hits >= 3 || AreaOnly;
     // 满级三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
     public bool UseAoeFinishers => AreaOnly || Hits >= (Level >= MeleeMasteryIILevel ? 4 : 3);
+    public bool PreferDoubleLunarOpener =>
+        IsLunarNadiOpen
+        && !IsSolarNadiOpen
+        && TimelineNowMs < 40_000
+        && Frame.Encounter.IsDungeon != true
+        && (RaidBuffQuery.HasPartyBuffer(Frame) || Timeline.HasBurstWindows)
+        && FightRemainingMs > 125_000;
     public bool HoldWindsForRof
     {
         get
@@ -143,10 +150,32 @@ internal readonly ref struct MonkGcdContext
                 return false;
 
             var rofCd = FrameQuery.Action(Frame, RiddleOfFire.Key)?.CooldownRemainingMs ?? long.MaxValue;
-            return rofCd is > 0 and <= 10_000
+            var rofImminentOrReady = rofCd is > 0 and <= 10_000
+                || (rofCd == 0 && Timeline.IsBurstAllowed(TimelineNowMs) && !IsHoldingDungeonBurst);
+            return rofImminentOrReady
                 && WindsReplyLeft > rofCd + GcdMs + MonkPolicy.ProcMarginMs
                 && FightRemainingMs > rofCd + 2 * GcdMs
                 && DowntimeInMs > rofCd + 2 * GcdMs;
+        }
+    }
+
+    private bool IsHoldingDungeonBurst
+    {
+        get
+        {
+            if (!SettingQuery.ReadBoolOrDefault(Context, MonkSettings.DungeonSaveBurst, true) || !HasTarget)
+                return false;
+
+            if (Frame.Encounter.IsDungeon == true
+                && FightRemainingMs == long.MaxValue
+                && _target.IsDummy != true
+                && FrameQuery.HpPercent(_target) is <= 5)
+            {
+                return true;
+            }
+
+            var pack = Policy.MeasureTrashCached(Frame, in _target);
+            return pack.IsDungeonTrash && pack.IsDyingPack();
         }
     }
 
@@ -302,9 +331,11 @@ internal readonly ref struct MonkOgcdContext
 
     public bool WaitRowForRof =>
         !Frame.BurstDisabled
+        && !HoldShortTrashBurst
         && Level >= RiddleOfFireLevel
         && !RofActive
-        && RofCd is > 0 and <= MonkPolicy.RiddleOfWindAlignHorizonMs
+        && TimelineAllowsBurst
+        && RofCd <= MonkPolicy.RiddleOfWindAlignHorizonMs
         && FightRemainingMs > RofCd + 15_000
         && DowntimeInMs > RofCd + 15_000;
 

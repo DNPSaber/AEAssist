@@ -397,7 +397,8 @@ internal static class PaladinGcdRules
             return true;
         if (ctx.Hits != 2)
             return false;
-        return ctx.Level < AtonementLevel || ctx.Target is { IsHostile: true, IsBoss: not true, IsDummy: not true };
+        return !ctx.WithinMeleeRange
+            || (ctx.Level < 94 && (ctx.Level < AtonementLevel || ctx.Target is { IsHostile: true, IsBoss: not true, IsDummy: not true }));
     }
 
     private static bool CanCarryPastBurst(ICombatFrame frame, uint statusId, long gcdMs) =>

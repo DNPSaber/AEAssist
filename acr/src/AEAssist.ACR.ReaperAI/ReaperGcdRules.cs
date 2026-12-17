@@ -219,7 +219,7 @@ internal static class ReaperGcdRules
             return ResolverResult.NoDecision;
 
         if (ctx.PerfectioLeft > ctx.NextGcdMs && !ctx.Frame.AoeDisabled
-            && (ctx.DdRemaining > 0 || ctx.RecentlyAppliedDd || ctx.PackDying || ctx.FightRemainingMs <= 4_000
+            && (ctx.DdRemaining > ctx.GcdLeadMs + 200 || ctx.RecentlyAppliedDd || ctx.PackDying || ctx.FightRemainingMs <= 4_000
                 || ctx.PerfectioLeft <= UrgentProcMs
                 || PickDeathsDesign(in ctx) is null)
             && ReaperPolicy.PickReplacement(ctx.Frame, Perfectio, Communio, ctx.Native, ctx.Forecast) is { } perfectio
@@ -271,9 +271,11 @@ internal static class ReaperGcdRules
         if (ctx.IsPostComboLocked)
             return ResolverResult.NoDecision;
 
+        var burstApproach = !ctx.Frame.BurstDisabled
+            && (ctx.ArcaneCircleCd <= 4_500 || ctx.NextAllowedBurst <= 5_000);
         if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > 8_000
             && ctx.DowntimeInMs > 12_000
-            && ((!ctx.Frame.BurstDisabled && ctx.ArcaneCircleCd <= 4_500 && ctx.DdRemaining <= 20_000)
+            && ((burstApproach && ctx.DdRemaining <= 20_000)
                 || (ctx.Level >= EnshroudLevel && (ctx.Gauge.Shroud >= ShroudCost || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)) && ctx.DdRemaining <= 12_000)
                 || (ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled && ReaperPolicy.GluttonyCooldown(ctx.Frame) <= 2_500 && ctx.Gauge.Soul >= SoulCost && ctx.DdRemaining <= 8_000))
             && PickDeathsDesign(in ctx) is { } preBurstDd)
@@ -372,8 +374,19 @@ internal static class ReaperGcdRules
 
     private static ActionCatalogEntry? PickDeathsDesign(in ReaperGcdContext ctx)
     {
-        if (ctx.CircleHits >= 3 && ReaperPolicy.Ready(ctx.Frame, WhorlOfDeath, forecast: ctx.Forecast))
+        var twoTargetBurst = ctx.CircleHits == 2
+            && (ctx.InBurst
+                || ctx.ArcaneCircleCd <= 4_500
+                || ctx.NextAllowedBurst <= 5_000
+                || ctx.PerfectioLeft > 0
+                || ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+                || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
+                || ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus));
+        if ((ctx.CircleHits >= 3 || twoTargetBurst)
+            && ReaperPolicy.Ready(ctx.Frame, WhorlOfDeath, forecast: ctx.Forecast))
+        {
             return WhorlOfDeath;
+        }
 
         return ReaperPolicy.ReadyOnTarget(ctx.Frame, ShadowOfDeath, ctx.Target, ctx.WithinMelee, ctx.Native, ctx.Forecast)
             ? ShadowOfDeath
@@ -383,7 +396,8 @@ internal static class ReaperGcdRules
     private static ActionCatalogEntry? PickCombo(in ReaperGcdContext ctx)
     {
         var combo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
-        if (!ctx.Frame.AoeDisabled && ctx.CircleHits >= 2
+        var nightmareThreshold = ctx.Level >= PotencyMastery3Level ? 3 : 2;
+        if (!ctx.Frame.AoeDisabled && ctx.CircleHits >= nightmareThreshold
             && combo == SpinningScytheId
             && ReaperPolicy.Ready(ctx.Frame, NightmareScythe, forecast: ctx.Forecast))
         {

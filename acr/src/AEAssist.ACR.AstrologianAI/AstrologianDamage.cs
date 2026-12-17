@@ -67,13 +67,13 @@ internal static class AstrologianDamage
 
     private static readonly PriorityRule<OgcdContext>[] OgcdRules =
     [
-        new("ast.ogcd.potion", static (in OgcdContext ctx) =>
-            ctx.ShouldPotion
-                ? IntentBuild.Potion(Potion.Key)
-                : ResolverResult.NoDecision),
         new("ast.ogcd.divination", static (in OgcdContext ctx) =>
             ctx.ShouldDivination
                 ? IntentBuild.Ogcd(Divination.Key, target: ActionTarget.Self)
+                : ResolverResult.NoDecision),
+        new("ast.ogcd.potion", static (in OgcdContext ctx) =>
+            ctx.ShouldPotion
+                ? IntentBuild.Potion(Potion.Key)
                 : ResolverResult.NoDecision),
         new("ast.ogcd.lightspeed", static (in OgcdContext ctx) =>
             ctx.ShouldLightspeed

@@ -88,7 +88,18 @@ internal static class GunbreakerOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        var weave = ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd ? WeaveTiming.Asap : WeaveTiming.SecondHalf;
+        var doubleWeaveMinRemainingMs = 600L + BurstPotionGuard.AnimationLockMs
+            + Math.Max(0L, ctx.Frame.ExecutionWindow.EstimatedLatencyMs ?? 0)
+            + Math.Max(0L, ctx.Frame.ExecutionWindow.SafetyMarginMs ?? 0);
+        var shouldDoubleWeavePotion = ctx.Melee
+            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
+            && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.Potion, false)
+            && ctx.Frame.ExecutionWindow.GcdRemainingMs >= doubleWeaveMinRemainingMs
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
+
+        var weave = ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd || shouldDoubleWeavePotion
+            ? WeaveTiming.Asap
+            : WeaveTiming.SecondHalf;
         return ResolverResult.Execute(new(NoMercy.Key, ActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Weave: weave)
         {
             AllowIdleOgcd = true
@@ -112,10 +123,18 @@ internal static class GunbreakerOgcdRules
     // 4. 血壤：临时增加 2/3 档容量并补充相同数量，无需提前清空。
     private static ResolverResult OgcdBloodfest(in GunbreakerOgcdContext ctx)
     {
+        var noMercyWillFitBeforeNextGcd = !ctx.Frame.BurstDisabled
+            && !ctx.HoldBurstForDyingTrash
+            && !ctx.InNoMercy
+            && ctx.NoMercyCdMs <= (ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0);
+        var wouldStealNoMercyWeave = noMercyWillFitBeforeNextGcd
+            && ctx.Frame.ExecutionWindow.RemainingWeaveCapacity <= 1
+            && !ctx.OpenerWaitingForRaidBuff;
+
         if (!ctx.Frame.BurstDisabled && !ctx.HoldBurstForDyingTrash && !ctx.ReadyToReign && !ctx.TimelineBurstHold
-            && !ctx.NoMercyPending && !ctx.BloodfestPending
+            && !ctx.NoMercyPending && !ctx.BloodfestPending && !wouldStealNoMercyWeave
             && ReadyOnTarget(ctx.Frame, Bloodfest, ctx.Target, ctx.WithinBloodfestRange)
-            && (ctx.InNoMercy || ctx.DumpBeforeFightEnd || (ctx.NoMercyCdMs <= ctx.GcdMs && !ctx.OpenerWaitingForRaidBuff)))
+            && (ctx.InNoMercy || ctx.DumpBeforeFightEnd || ctx.NoMercyCdMs <= ctx.GcdMs))
         {
             return IntentBuild.Ogcd(Bloodfest.Key, target: ctx.Hostile);
         }
@@ -144,5 +163,5 @@ internal static class GunbreakerOgcdRules
     private static bool HoldForNoMercy(in GunbreakerOgcdContext ctx) =>
         ctx.NoMercyPending
         || (!ctx.Frame.BurstDisabled && !ctx.DumpBeforeFightEnd && !ctx.InNoMercy
-            && ctx.NoMercyCdMs <= NoMercyHoldWindowMs && !ctx.OpenerWaitingForRaidBuff);
+            && ctx.NoMercyCdMs <= NoMercyHoldWindowMs);
 }

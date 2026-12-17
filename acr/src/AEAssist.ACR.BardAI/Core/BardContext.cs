@@ -98,9 +98,19 @@ public readonly ref struct BardContext
         ? Math.Max(0L, fightEnd - TimelineNowMs)
         : long.MaxValue;
 
-    public long NextDowntimeInMs => Timeline.NextUntargetableStartMs(TimelineNowMs) is { } nextDowntime
-        ? Math.Max(0L, nextDowntime - TimelineNowMs)
-        : long.MaxValue;
+    public long NextDowntimeInMs
+    {
+        get
+        {
+            var timelineDowntime = Timeline.NextUntargetableStartMs(TimelineNowMs) is { } nextDowntime
+                ? Math.Max(0L, nextDowntime - TimelineNowMs)
+                : long.MaxValue;
+            var hintDowntime = Frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
+                ? hintMs
+                : long.MaxValue;
+            return Math.Min(timelineDowntime, hintDowntime);
+        }
+    }
 
     public bool BattleVoiceSettled => IsBurstBuffSettled(BattleVoiceRemainingMs, BardAction.BattleVoice);
     public bool RadiantFinaleSettled => CodaCount == 0 || IsBurstBuffSettled(RadiantFinaleRemainingMs, BardAction.RadiantFinale);

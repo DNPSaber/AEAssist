@@ -106,26 +106,39 @@ internal static class BlackMageOgcdRules
         }
         else
         {
+            var llAction = FrameQuery.Action(ctx.Frame, LeyLines.Key);
+            var nextChargeMs = llAction?.NextChargeRemainingMs ?? 0;
+            var nextBurstInMs = NextBurstStartInMs(in ctx);
+            var freshFirePhase = ctx.Mp >= 6_400 || ctx.Gauge.UmbralHearts >= 2;
+            var spareChargeForNextBurst = (llAction?.CurrentCharges ?? 0) >= 1
+                && freshFirePhase
+                && ctx.NextDowntimeInMs > 15_000
+                && ctx.FightRemainingMs > 18_000
+                && (nextChargeMs <= nextBurstInMs + 5_000 || ctx.FightRemainingMs <= nextBurstInMs + 10_000);
             llOpen = IsOpening(ctx.Frame) || ctx.InHighBuff || !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
-                || WillCap(ctx.Frame, LeyLines, 10_000) || ctx.FightRemainingMs <= 25_000;
+                || WillCap(ctx.Frame, LeyLines, 15_000) || ctx.FightRemainingMs <= 25_000
+                || spareChargeForNextBurst;
         }
 
         return llOpen ? SelfOgcd(LeyLines) : ResolverResult.NoDecision;
     }
 
-    // 2.5. 爆发药（可选开关，双数分钟黑魔纹/魔泉/团辅窗口开启）。
+    // 2.5. 爆发药（可选开关，双数分钟团辅落地或临近开窗时在详述/三连之后织入）。
     private static ResolverResult BurstPotion(in BlackMageContext ctx)
     {
+        var buffAligned = RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+            ? (ctx.InHighBuff || ctx.Raid.ExpectedInMs is <= 2_500)
+            : (ctx.LeyLinesActive
+                || ctx.InHighBuff
+                || FrameQuery.RecentlyUsedAction(ctx.Frame, Manafont.Key, 15_000)
+                || (ctx.Level < LeyLinesLevel && ctx.Gauge.InAstralFire));
         if (ctx.HasTarget
             && ctx.InCombat
             && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BlackMageSettings.Potion, false)
             && !ctx.IsUntimedDungeonBossFinish
             && !ctx.TimelineBurstHold
             && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000
-            && (ctx.LeyLinesActive
-                || ctx.InHighBuff
-                || FrameQuery.RecentlyUsedAction(ctx.Frame, Manafont.Key, 15_000)
-                || (ctx.Level < LeyLinesLevel && ctx.Gauge.InAstralFire))
+            && buffAligned
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
@@ -366,6 +379,17 @@ internal static class BlackMageOgcdRules
     private static bool WillCap(ICombatFrame frame, ActionCatalogEntry action, long withinMs) =>
         FrameQuery.Action(frame, action.Key) is { CurrentCharges: { } current, MaximumCharges: { } maximum, NextChargeRemainingMs: var nextMs }
         && (current >= maximum || current == maximum - 1 && nextMs <= withinMs);
+
+    private static long NextBurstStartInMs(in BlackMageContext ctx)
+    {
+        if (ctx.Timeline.HasBurstWindows)
+            return ctx.Timeline.NextAllowedBurstInMs(ctx.NowMs);
+        if (ctx.Raid.ExpectedInMs is { } expectedIn)
+            return expectedIn;
+        if (PartyBurstWindow.Phase(ctx.Frame) is { } phase)
+            return phase < 9_000 ? 9_000 - phase : 129_000 - phase;
+        return long.MaxValue;
+    }
 
     private static bool IsOpening(ICombatFrame frame) => frame.Encounter.CombatElapsedMs is >= 0 and < OpeningWindowMs;
 

@@ -152,10 +152,15 @@ internal static class ViperOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 灵巧爆发药（双数分钟祖灵入窗前启用）。
+    // 6. 灵巧爆发药（双数分钟祖灵入窗前启用；已知 >=490s 长时间轴高难优先对齐 2m 双祖灵与 8m 爆发）。
     private static ResolverResult BurstPotion(in ViperContext ctx)
     {
-        if (SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, ViperSettings.Potion, false)
+        var deferOpenerPotTo2m = ctx.NowMs < 60_000
+            && ctx.FightRemainingMs < long.MaxValue
+            && ctx.FightRemainingMs >= 490_000;
+
+        if (!deferOpenerPotTo2m
+            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, ViperSettings.Potion, false)
             && ctx.HasTarget
             && ctx.MeleeReach
             && (ctx.ReadyToReawakenMs > 0 || (ctx.ReawakenedMs > 0 && ctx.Gauge.AnguineTribute == ctx.MaxTribute))

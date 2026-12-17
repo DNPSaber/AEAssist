@@ -1300,6 +1300,164 @@ public sealed class ViperCombatRunTests
         Assert.Equal("vicewinder", clearedDecision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void FillerReawakenUsesReadyToReawakenAndFiftyOfferingWhenSerpentsIreCooldownOverSixtySeconds()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var actions = rotation.ActionCatalog.Entries;
+            var reawakenEntry = actions.Single(e => e.CanonicalId == ReawakenId);
+            var steelFangsEntry = actions.Single(e => e.CanonicalId == SteelFangsId);
+            var ireEntry = actions.Single(e => e.CanonicalId == SerpentsIreId);
+            var party = new[]
+            {
+                new PartyMemberSnapshot(1, 1, JobId.Viper, 100, 100_000, 100_000, 10_000, 10_000, false),
+                new PartyMemberSnapshot(2, 2, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false),
+            };
+            var healthyBuffs = new[]
+            {
+                new StatusSnapshot(1, HuntersInstinctStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, SwiftscaledStatus, 1, 30_000, 1),
+            };
+
+            // 1. 蛇灵气剩余冷却 > 60s（距下次 2m 团辅 > 35s）且持有 50 灵力值时，立即在填充期打出祖灵降临。
+            var fiftyOfferingFrame = FollowupFrame() with
+            {
+                Party = party,
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 55_000, IsHighEndDuty = true },
+                Statuses = healthyBuffs,
+                JobGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+                {
+                    Viper = new(0, 50, 0, ViperDreadCombo.None, ViperSerpentCombo.None)
+                },
+                ActionStates = new[]
+                {
+                    ReadyState(reawakenEntry),
+                    ReadyState(steelFangsEntry),
+                    ReadyState(ireEntry) with { IsOffCooldown = false, CooldownRemainingMs = 65_000 },
+                }
+            };
+            var fiftyResult = rotation.Resolve(fiftyOfferingFrame, gcd, 1);
+            Assert.Equal(ResolverOutcome.Execute, fiftyResult.Outcome);
+            Assert.Equal(reawakenEntry.Key, fiftyResult.Intent.ActionKey);
+
+            // 2. 蛇灵气剩余冷却 > 50s 且持有祖灵降临预备（即使灵力 < 50）时，同样立即消耗预备不空转至临期。
+            var readyBuffFrame = fiftyOfferingFrame with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, HuntersInstinctStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, SwiftscaledStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, ReadyToReawakenStatus, 1, 25_000, 1),
+                },
+                JobGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+                {
+                    Viper = new(0, 10, 0, ViperDreadCombo.None, ViperSerpentCombo.None)
+                },
+            };
+            var readyBuffResult = rotation.Resolve(readyBuffFrame, gcd, 1);
+            Assert.Equal(ResolverOutcome.Execute, readyBuffResult.Outcome);
+            Assert.Equal(reawakenEntry.Key, readyBuffResult.Intent.ActionKey);
+
+            // 3. 蛇灵气剩余冷却 <= 60s 且无预备、灵力仅 50 时，继续留给即将到来的 2m 团辅窗。
+            var holdBeforeTwoMinFrame = fiftyOfferingFrame with
+            {
+                ActionStates = new[]
+                {
+                    ReadyState(reawakenEntry),
+                    ReadyState(steelFangsEntry),
+                    ReadyState(ireEntry) with { IsOffCooldown = false, CooldownRemainingMs = 55_000 },
+                }
+            };
+            var holdResult = rotation.Resolve(holdBeforeTwoMinFrame, gcd, 1);
+            Assert.Equal(ResolverOutcome.Execute, holdResult.Outcome);
+            Assert.Equal(steelFangsEntry.Key, holdResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void SerpentsIreAcceptsSixSecondPreBurstLeadWithoutDelayingPullWeave()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var ireEntry = rotation.ActionCatalog.Entries.Single(e => e.CanonicalId == SerpentsIreId);
+            var scheduler = new CombatScheduler();
+
+            var pullWeaveFrame = FollowupFrame() with
+            {
+                Party = new[]
+                {
+                    new PartyMemberSnapshot(1, 1, JobId.Viper, 100, 100_000, 100_000, 10_000, 10_000, false),
+                    new PartyMemberSnapshot(2, 2, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false),
+                },
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 700, IsHighEndDuty = true },
+                ExecutionWindow = scheduler.CalculateWindow(new ExecutionHostState(700, 1, 2_300, 3_000, 0, false)),
+                JobGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+                {
+                    Viper = new(1, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None)
+                },
+                ActionStates = new[] { ReadyState(ireEntry) }
+            };
+
+            var result = rotation.Resolve(pullWeaveFrame, ogcd, 1);
+            Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+            Assert.Equal(ireEntry.Key, result.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void BurstPotionDefersOpenerOnKnownLongTimelineAndDrinksAtTwoMinutes()
+    {
+        var longSchedule = new TimelineSchedule(
+            lengthMs: 515_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows: []);
+
+        InRotation(World(), (_, loaded) =>
+        {
+            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+
+            var rotation = loaded.Rotation;
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var potionEntry = rotation.ActionCatalog.Entries.Single(e => e.Key.Value == "potion");
+            var scheduler = new CombatScheduler();
+
+            var openerFrame = FollowupFrame() with
+            {
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 8_000, IsHighEndDuty = true },
+                ExecutionWindow = scheduler.CalculateWindow(new ExecutionHostState(8_000, 1, 1_200, 2_500, 0, false)),
+                Statuses = new[] { new StatusSnapshot(1, ReadyToReawakenStatus, 1, 20_000, 1) },
+                JobGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+                {
+                    Viper = new(0, 50, 0, ViperDreadCombo.None, ViperSerpentCombo.None)
+                },
+                ActionStates = new[] { ReadyState(potionEntry) }
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(openerFrame, ogcd, 1).Outcome);
+
+            var twoMinFrame = openerFrame with
+            {
+                Header = new(124_000, 20, 1),
+                Encounter = openerFrame.Encounter with { CombatElapsedMs = 124_000 },
+                ExecutionWindow = scheduler.CalculateWindow(new ExecutionHostState(124_000, 1, 1_200, 2_500, 0, false)),
+            };
+            var twoMinResult = rotation.Resolve(twoMinFrame, ogcd, 1);
+            Assert.Equal(ResolverOutcome.Execute, twoMinResult.Outcome);
+            Assert.Equal(potionEntry.Key, twoMinResult.Intent.ActionKey);
+            return true;
+        }, timeline: longSchedule);
+    }
+
     private static uint ResolveCommandActionId(LoadedRotation loaded, CombatFrame frame, string commandName)
     {
         var result = loaded.Rotation.InvokeNamedCommand(frame, commandName, 1);

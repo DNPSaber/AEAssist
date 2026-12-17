@@ -12,7 +12,8 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
     internal const long PortraitReserveMs = 48_000;
     internal const long MadeenReserveMs = 72_000;
     internal const long WeaponReserveMs = 16_000;
-    internal const long PaletteReserveMs = 12_000;
+    internal const long PaletteReserveMs = 22_000;
+    internal const long CometReserveMs = 28_000;
     internal const long OpeningWindowMs = 12_000;
     internal const long FightEndDumpMs = 12_000;
     internal const long DowntimeDumpMs = 4_500;
@@ -217,6 +218,9 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
 
     internal long GetRaidBuffRemainingMs(ICombatFrame frame, ulong targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
+
+    internal bool HasBurstAlignment(ICombatFrame frame) =>
+        _timeline.HasBurstWindows || RaidBuffQuery.HasPartyBuffer(frame);
 
     internal static bool ReadBoolSetting(ICallbackContext? context, string key, bool fallback = true) =>
         SettingQuery.ReadBoolOrDefault(context, key, fallback);

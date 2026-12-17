@@ -225,7 +225,8 @@ internal readonly ref struct GunbreakerOgcdContext(
 
     public bool WaitingForImminentRaidBuff => !DumpBeforeFightEnd
         && Raid.RemainingMs == 0
-        && Raid.ExpectedInMs is > 0 and <= 3_500;
+        && Raid.ExpectedInMs is > 0 and <= 5_000
+        && Raid.ExpectedInMs > Math.Max(1_200L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
 
     public bool TimelineBurstHold => Timeline is { HasBurstWindows: true }
         && !Timeline.IsBurstAllowed(TimelineNowMs)

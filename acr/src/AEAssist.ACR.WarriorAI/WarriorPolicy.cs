@@ -14,7 +14,7 @@ internal sealed class WarriorPolicy
     internal static readonly uint[] ChaosFollowUpIds = [InnerChaos.CanonicalId, ChaoticCyclone.CanonicalId];
     internal static readonly uint[] SpenderFollowUpIds = [SingleSpender.CanonicalId, FellCleaveId, AreaSpender.CanonicalId, DecimateId];
     // 解放的三次消耗在 15 秒窗口内额外回转 15 秒战嚎。
-    private const long ReleaseChargeHorizonMs = ReleaseDurationMs + ReleaseStacks * InfuriateReductionMs;
+    internal const long ReleaseChargeHorizonMs = ReleaseDurationMs + ReleaseStacks * InfuriateReductionMs;
 
     private static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 9_000,

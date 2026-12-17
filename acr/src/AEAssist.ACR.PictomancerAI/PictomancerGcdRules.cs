@@ -197,7 +197,9 @@ internal static class PictomancerGcdRules
         ctx.IsPrismReady ? Hit(Prism) : ResolverResult.NoDecision;
 
     private static ResolverResult StarryAcceleratedHoly(in PictomancerContext ctx) =>
-        ctx.IsAccelerated && ctx.IsHolyReady ? Hit(Holy) : ResolverResult.NoDecision;
+        ctx.IsAccelerated && ctx.IsHolyReady && (ctx.Cleave2 || ctx.CannotHardcast && !ctx.HasSwift)
+            ? Hit(Holy)
+            : ResolverResult.NoDecision;
 
     private static ResolverResult StarryAcceleratedFiller(in PictomancerContext ctx) =>
         ctx.IsAccelerated && !ctx.PalettePending && ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
@@ -206,7 +208,9 @@ internal static class PictomancerGcdRules
         ctx.Hammer is { } instantHammer ? Hit(instantHammer) : ResolverResult.NoDecision;
 
     private static ResolverResult StarryHoly(in PictomancerContext ctx) =>
-        ctx.IsHolyReady ? Hit(Holy) : ResolverResult.NoDecision;
+        ctx.IsHolyReady && (ctx.Cleave2 || ctx.CannotHardcast && !ctx.HasSwift || ctx.Filler != Blue && ctx.Filler != AreaBlue)
+            ? Hit(Holy)
+            : ResolverResult.NoDecision;
 
     private static ResolverResult StarryFiller(in PictomancerContext ctx) =>
         !ctx.PalettePending && ctx.ReadyFiller ? Hit(ctx.Filler) : ResolverResult.NoDecision;
@@ -219,7 +223,7 @@ internal static class PictomancerGcdRules
 
     private static ResolverResult CometRule(in PictomancerContext ctx) =>
         ctx.IsCometReady && (ctx.WaitForAllyStarry || ctx.FightEnding || ctx.RaidBuffEnding || ctx.PaletteCapping
-            || (ctx.CannotHardcast || !ctx.ReservePalette || ctx.InHighBuff || ctx.Gauge.Paint == PaintCap)
+            || (ctx.CannotHardcast || !ctx.ReserveComet || ctx.InHighBuff || ctx.Cleave2 && ctx.Gauge.Paint == PaintCap)
             && (!ctx.HasSubtracting || ctx.CannotHardcast || ctx.Gauge.Paint == PaintCap || ctx.Gauge.Palette >= PaletteCost))
             ? Hit(Comet)
             : ResolverResult.NoDecision;
@@ -240,7 +244,7 @@ internal static class PictomancerGcdRules
 
     private static ResolverResult PaintLandscape(in PictomancerContext ctx) =>
         ctx.CanPaint && !ctx.FightEnding && !ctx.HoldDungeonBurst
-        && !ctx.WaitForAllyStarry && ctx.PrepareLandscape && (ctx.StarryCd <= 2 * MotifRecastMs || !ctx.HasSubtracting)
+        && !ctx.WaitForAllyStarry && ctx.PrepareLandscape && (ctx.StarryCd <= 3 * MotifRecastMs || !ctx.HasSubtracting)
             ? Paint(StarrySkyMotif)
             : ResolverResult.NoDecision;
 
@@ -279,7 +283,7 @@ internal static class PictomancerGcdRules
 
         var fillerCastMs = FrameQuery.Action(ctx.Frame, ctx.Filler.Key)?.CastTimeMs ?? 0;
         var fightEndClip = ctx.FightRemainingMs < long.MaxValue && fillerCastMs > 0 && fillerCastMs >= ctx.FightRemainingMs - 200;
-        var paintWouldOvercap = ctx.Gauge.Paint == PaintCap && (ctx.Filler == Blue || ctx.Filler == AreaBlue
+        var paintWouldOvercap = ctx.Cleave2 && ctx.Gauge.Paint == PaintCap && (ctx.Filler == Blue || ctx.Filler == AreaBlue
             || ctx.Filler == Magenta || ctx.Filler == AreaMagenta);
 
         return paintWouldOvercap || (ctx.CannotHardcast && !ctx.HasSwift)

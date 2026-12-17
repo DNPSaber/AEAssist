@@ -91,8 +91,11 @@ internal readonly ref struct SummonerContext
     public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
     public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
     public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 10_000;
+    public long EffectiveNowMs => NowMs + Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
+    public bool EffectiveTimelineBurstHold => Policy.IsTimelineBurstHeld(EffectiveNowMs, FightRemainingMs);
     public long NextAllowedBurstInMs => Policy.Timeline.NextAllowedBurstInMs(NowMs);
+    public long EffectiveNextAllowedBurstInMs => Policy.Timeline.NextAllowedBurstInMs(EffectiveNowMs);
 
     public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, SummonerSettings.DungeonSaveBurst, true);
     public DungeonPackMetrics Pack => HasTarget ? Policy.MeasurePack(Frame, Target) : default;

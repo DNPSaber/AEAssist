@@ -316,6 +316,26 @@ internal sealed class NinjaPolicy
         || HasTargetDebuff(frame, target, TrickAttackDebuffStatus)
         || HasTargetDebuff(frame, target, DokumoriDebuffStatus);
 
+    internal static long KunaiOrTrickRemaining(ICombatFrame frame, EntitySnapshot? target)
+    {
+        if (target is not { } enemy)
+            return 0;
+
+        var kunai = FrameQuery.OwnedStatusRemaining(frame, enemy.ObjectId, KunaisBaneDebuffStatus) ?? 0;
+        var trick = FrameQuery.OwnedStatusRemaining(frame, enemy.ObjectId, TrickAttackDebuffStatus) ?? 0;
+        return Math.Max(kunai, trick);
+    }
+
+    internal static long EffectiveBurstWaitMs(AcrTimelineView? timeline, long nowMs, long actionCdMs)
+    {
+        if (timeline is null || timeline.IsBurstAllowed(nowMs))
+            return actionCdMs;
+
+        return timeline.HasBurstWindows
+            ? Math.Max(actionCdMs, timeline.NextAllowedBurstInMs(nowMs))
+            : long.MaxValue;
+    }
+
     internal PartyBurstWindow ReadPartyBurst(
         ICombatFrame frame,
         EntitySnapshot? target,

@@ -125,6 +125,17 @@ internal readonly ref struct WarriorGcdContext
     public bool InfuriateNeedsRoom => NeedsInfuriateRoom(Frame, Beast, InfuriateCapHorizon(Level, GcdMs));
     public bool RoomBeforeRelease => !HoldBurstForDyingTrash && NeedsRoomBeforeRelease(Frame, Level, Beast, GcdMs);
 
+    public bool SpendBeforeReleaseCombo =>
+        !HoldBurstForDyingTrash && !Frame.BurstDisabled && Level >= ReleaseLevel
+        && ReleaseStacks == 0 && !HasStatus(Frame, WrathReadyStatus)
+        && !HasStatus(Frame, NascentChaosStatus)
+        && Beast is >= BeastCost and <= BeastCap - BeastCost
+        && Combo is { } next
+        && Beast + WarriorActionTable.ComboBeastGain(next, Level) > BeastCap - BeastCost
+        && (TempestRemainingMs > GcdMs + ProcMarginMs || (next != StormsEye && next != Tempest))
+        && FrameQuery.ActionReadySoon(Frame, Burst.Key, GcdMs)
+        && NearChargeCap(FrameQuery.Action(Frame, Infuriate.Key), ReleaseChargeHorizonMs);
+
     public bool ExtendWithRelease =>
         !Frame.BurstDisabled && !HoldBurstForDyingTrash && !RoomBeforeRelease && ReleaseStacks == 0
         && (Ready(Frame, Burst) && TempestRemainingMs > 4 * GcdMs + ProcMarginMs
@@ -161,6 +172,8 @@ internal readonly ref struct WarriorGcdContext
             : null;
 
     public long ChaosRemainingMs => Math.Max(0L, Remaining(Frame, NascentChaosStatus) - GcdLeadMs);
+    public long RuinationRemainingMs => Math.Max(0L, Remaining(Frame, RuinationReadyStatus) - GcdLeadMs);
+    public long RendRemainingMs => Math.Max(0L, Remaining(Frame, RendReadyStatus) - GcdLeadMs);
 
     public bool InfuriateAtMax =>
         Beast is > BeastCap - BeastCost && !HasStatus(Frame, NascentChaosStatus)

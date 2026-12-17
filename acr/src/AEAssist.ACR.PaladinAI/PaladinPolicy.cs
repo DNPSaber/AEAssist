@@ -13,7 +13,8 @@ internal sealed class PaladinPolicy
 
     private static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 9_000,
-        CarryHorizonMs: 15_000);
+        CarryHorizonMs: 15_000,
+        AllowNullBossInHighEndDuty: true);
 
     internal static readonly TankEnmitySpec EnmitySpec = new(
         JobId.Paladin,

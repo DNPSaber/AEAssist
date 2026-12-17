@@ -20,20 +20,23 @@
 ## 策略机制与时间轴感知
 
 - **纯优先级规则链与调试面板**：`SummonerPackageEntry` 注册 `ResolverLane.Pull`、`ResolverLane.Always`、`ResolverLane.Gcd` 与 `ResolverLane.Ogcd`；`SummonerPolicy` 通过只读栈上下文 `SummonerContext` 驱动 `SummonerGcdRules`（`PrecombatRules` + `Rules`）与 `SummonerOgcdRules`（`Rules`）经 `PriorityChain` 零堆分配求值。独立调试面板 `SummonerDebugPanel`（`smn.debug`）基于 `AcrDebugMonitor<SummonerDebugMetrics>` 展示以太超流、属性以太、亚灵神冷却/剩余时间、灼热之光、三蛮神就绪状态、宝石兽状态及最近 24 条决策轨迹。
-- **时间轴前瞻与团辅感知**：通过 `ICombatRoutinePackageHost` 接入 `ICombatTimeline` 与 `AcrTimelineView` 零分配刷新。遵守副本 `BurstWindows`（临近允许爆发窗时顺延「灼热之光」与亚灵神）；临近停手（`NextDowntimeInMs <= 10s`）不开启「灼热之光」，`NextDowntimeInMs <= 8.5s` 不浪费亚灵神；适配国服 7.58 真实 60 秒「毁绝预备」（`FurtherRuinDurationMs = 60_000`），`UrgentRuinIV` 结合 `SummonerPolicy.NoTargetBeforeProcExpires`（同时覆盖全局 `Segments` 与多目标 `Targets[].Targetable` 区间，如 M2S 53s 双 Boss 离场窗）在无法再出手前提前倾泻即将过期的「毁绝预备」，保证 `ExpiredProcs == 0`。同步接入 `RaidBuffQuery.ActiveRemainingMs(..., excludePlayerSource: true)`，在「灼热之光」临近（`<= 16s` 且不影响下次「能量吸收」）时保留以太超流（坏死爆发/溃烂爆发）至团辅内集中打出。
+- **时间轴前瞻与团辅感知**：通过 `ICombatRoutinePackageHost` 接入 `ICombatTimeline` 与 `AcrTimelineView` 零分配刷新。遵守副本 `BurstWindows`（`DemiSummon` 基于 `EffectiveNowMs = NowMs + GcdRemainingMs` 对齐 GCD 预输入窗，防止临近开窗前多打一发 `RuinIII` 产生 +2.5s 飘移；临近允许爆发窗时顺延「灼热之光」与亚灵神）；高难/有团辅队友时先开亚灵神、起手对齐 5s 团队支援窗后再在首插位施放「灼热之光」（确保后续「烈日龙神迸发 / 烈日核爆 / 灼热之闪 / 能量吸收」吃满团辅与 5% 增伤）；临近停手（`NextDowntimeInMs <= 10s`）不开启「灼热之光」，`NextDowntimeInMs <= 8.5s` 不浪费亚灵神；适配国服 7.58 真实 60 秒「毁绝预备」（`FurtherRuinDurationMs = 60_000`），`UrgentRuinIV` 结合 `SummonerPolicy.NoTargetBeforeProcExpires`（同时覆盖全局 `Segments` 与多目标 `Targets[].Targetable` 区间，如 M2S 53s 双 Boss 离场窗）在无法再出手前提前倾泻即将过期的「毁绝预备」，保证 `ExpiredProcs == 0`。同步接入 `RaidBuffQuery.ActiveRemainingMs(..., excludePlayerSource: true)` 与 `PartyBurstWindow`，在非小怪道中场景下将 1 分钟「能量吸收」产出的以太超流保留至 2 分钟「灼热之光」/团辅窗集中打出 4 发「坏死爆发」，并按「能量吸收」冷却近上限（`<= 2.5s`）防溢出。
 - **双召唤灼热之光错峰**：检查小队其他召唤师施加在自身或队友身上的「灼热之光（2703）」剩余时间，避免互相覆盖 20 秒 +5% 团辅。
 - **精确 AoE 阈值**：3+ 目标启用「灵极核爆 / 星极核爆 / 炼狱之炎」、「能量抽取」、「痛苦核爆（Lv92+，Lv40–91 为 2+）」及蛮神灾祸/灾变；基础填充「三重灾祸（120p）」在 4+ 目标下优于「毁荡（400p）」。
 
-## 无头基准快照（`SummonerStrategyBenchmarkTests`, `seed=1`）
+## 无头基准快照（`eval-acr --job smn --seeds 1,2,3`，`v3`）
 
-| Scenario | Mode | rPPS | Support Window Share | DemiAvgGcds | ExpiredProcs | Failed |
+| Scenario | Mode | rPPS | Contrib | Support Window Share | GcdCpm | Failed |
 |---|---|---:|---:|---:|---:|---:|
-| free-390 | reactive | `368.22` | `23.88%` | `6.00` | `0` | `0` |
-| lindwurm | timeline | `376.07` | `29.46%` | `6.00` | `0` | `0` |
-| m1s | timeline | `367.36` | `30.00%` | `6.00` | `0` | `0` |
-| m2s | timeline | `334.98` | `20.26%` | `6.00` | `0` | `0` |
+| free-390 | reactive | `374.46` | `162471` | `37.0%` | `24.8` | `0` |
+| lindwurm | timeline | `379.69` | `159921` | `36.5%` | `25.1` | `0` |
+| m1s | timeline | `370.24` | `212204` | `35.4%` | `24.8` | `0` |
+| m2s | timeline | `338.68` | `204325` | `23.0%` | `22.4` | `0` |
+| m3s | timeline | `369.73` | `257807` | `33.5%` | `24.8` | `0` |
+| aoe-3target | reactive | `563.70` | `74180` | `32.1%` | `25.0` | `0` |
 
-> `eval-acr --job smn --seeds 1,2,3` 6 场景均值：`rPPS=393.62`，`contrib=176120.7`，`supp=26.16%`，`failed=0`。
+> `eval-acr --job smn --seeds 1,2,3` 6 场景均值：`rPPS=399.42`（vs 基线 `+5.80` / `+1.47%`），`contrib=178484.6`（`+2363.9` / `+1.34%`），`supp=32.91%`（`+6.75pp`），`failed=0`。
+> `JobSimDump`（`m1s` + `preset.high_end` + `potion=true`）：`rPPS=377.14`（vs 基线 `373.29`），`contrib=216040.2`（vs `213809.8`），`supp=35.44%`（vs `30.78%`），`failed=0`。
 
 ## 验证
 

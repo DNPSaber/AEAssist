@@ -1584,6 +1584,167 @@ public sealed class WhiteMageCombatRunTests
         });
     }
 
+    [Fact]
+    public void AssizeWaitsForImminentPartyBurstWhenHealthyButFiresImmediatelyOnLowMpOrGroupHeal()
+    {
+        var bard = new PartyMemberSnapshot(2, FirstAlly, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        {
+            IsTargetable = true,
+            HitboxRadiusYalms = 0.5f,
+            PositionYalms = new Vector3(4, 0, 0),
+            Role = JobRole.RangedDps
+        };
+        var injuredA = Ally(FirstAlly + 1, 3, 75, 4);
+        var injuredB = Ally(FirstAlly + 2, 4, 75, 5);
+        var injuredC = Ally(FirstAlly + 3, 5, 75, 6);
+
+        InRotation(World(100, bard), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var baseFrame = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [bard],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new WhiteMageGauge(0, 0, 15_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["presence-of-mind"] = 120_000 }) with
+            {
+                Encounter = new EncounterSnapshot(true, 2_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+
+            // 满蓝且全队满血时，距 5s 团辅窗不足 5s 应短暂保留法令等待进窗。
+            var held = rotation.Resolve(baseFrame, ogcdKey, epoch);
+            Assert.NotEqual(WhiteMageActions.Assize.Key, held.Intent.ActionKey);
+
+            // 进入 5s 团辅窗后立即打出法令。
+            var inBurst = baseFrame with
+            {
+                Encounter = baseFrame.Encounter with { CombatElapsedMs = 6_000 }
+            };
+            var burstAssize = rotation.Resolve(inBurst, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, burstAssize.Outcome);
+            Assert.Equal(WhiteMageActions.Assize.Key, burstAssize.Intent.ActionKey);
+
+            // 低蓝（< 5000）时跳过等待，立即交法令回蓝。
+            var lowMp = baseFrame with
+            {
+                Player = baseFrame.Player with { CurrentMp = 4_000 }
+            };
+            var mpAssize = rotation.Resolve(lowMp, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, mpAssize.Outcome);
+            Assert.Equal(WhiteMageActions.Assize.Key, mpAssize.Intent.ActionKey);
+
+            // 至少 3 名队友需团血急救时，不受输出延后门控影响，立即交法令抬血。
+            var hurtParty = baseFrame with
+            {
+                Party = new[] { bard, injuredA, injuredB, injuredC },
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 10, dummy: true).Snapshot, PartyEntity(bard).Snapshot, PartyEntity(injuredA).Snapshot, PartyEntity(injuredB).Snapshot, PartyEntity(injuredC).Snapshot }
+            };
+            var healAssize = rotation.Resolve(hurtParty, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, healAssize.Outcome);
+            Assert.Equal(WhiteMageActions.Assize.Key, healAssize.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void PartyBurstWindowHoldsNonCappingLilyUnlessFinishingBloodLilyOrNearCap()
+    {
+        var bard = new PartyMemberSnapshot(2, FirstAlly, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        {
+            IsTargetable = true,
+            HitboxRadiusYalms = 0.5f,
+            PositionYalms = new Vector3(4, 0, 0),
+            Role = JobRole.RangedDps
+        };
+
+        InRotation(World(100, bard), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 处于 5..25s 团辅窗尾段（神速已过、存在诗人队友）：1 花 0 红花不浪费 GCD 打狂喜之心，改打闪灼。
+            var inBurstLowBlood = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [bard],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1)],
+                gauge: new WhiteMageGauge(1, 0, 17_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Encounter = new EncounterSnapshot(true, 23_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            var glareResult = rotation.Resolve(inBurstLowBlood, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, glareResult.Outcome);
+            Assert.Equal(WhiteMageActions.Filler.Key, glareResult.Intent.ActionKey);
+
+            // 若已有 2 朵红花且团辅剩余时间足够（20s <= 25s 且 >= 1 GCD + 1.5s），补出第 3 朵红花把苦难塞进团辅。
+            var finishBlood = inBurstLowBlood with
+            {
+                Encounter = inBurstLowBlood.Encounter with { CombatElapsedMs = 20_000 },
+                JobGauge = new JobGaugePayload(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = new(2, 2, 15_000) }
+            };
+            var finisherResult = rotation.Resolve(finishBlood, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, finisherResult.Outcome);
+            Assert.Equal(WhiteMageActions.Rapture.Key, finisherResult.Intent.ActionKey);
+
+            // 出团辅窗后（25.5s）恢复平滑倾泻百合喂养红花。
+            var outBurst = inBurstLowBlood with
+            {
+                Encounter = inBurstLowBlood.Encounter with { CombatElapsedMs = 25_500 }
+            };
+            var raptureResult = rotation.Resolve(outBurst, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, raptureResult.Outcome);
+            Assert.Equal(WhiteMageActions.Rapture.Key, raptureResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void NearCapLilyInAoeRescuesBeforeDotRefreshEvenAtZeroBloodLily()
+    {
+        var ally = Ally(FirstAlly, 2, 100, 4);
+        InRotation(World(100, ally), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var nearCapAoe = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [ally],
+                enemies: [Hostile(Enemy, 3).Snapshot, Hostile(Enemy + 1, 4).Snapshot, Hostile(Enemy + 2, 5).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 2_000, 1)],
+                gauge: new WhiteMageGauge(2, 0, 2_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Encounter = new EncounterSnapshot(true, 58_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+
+            var rescueResult = rotation.Resolve(nearCapAoe, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, rescueResult.Outcome);
+            Assert.Equal(WhiteMageActions.Rapture.Key, rescueResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
     private static CombatFrame BuildWhiteMageResolveFrame(
         ActionCatalog catalog,
         bool isMoving,

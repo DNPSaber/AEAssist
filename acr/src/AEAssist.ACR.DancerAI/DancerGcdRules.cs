@@ -216,7 +216,7 @@ internal static class DancerGcdRules
 
     // 技巧舞步（120s 团辅）：存在可用目标、场上无同职技巧舞步结束覆盖且未受时间轴/停手/残血小怪抑制时优先开启
     private static ResolverResult TechnicalStepRule(in DancerGcdContext ctx) =>
-        !ctx.Frame.BurstDisabled && !ctx.Frame.AoeDisabled && !ctx.TimelineBurstHold && !ctx.DowntimeDanceHold && !ctx.SaveDying
+        !ctx.Frame.BurstDisabled && !ctx.Frame.AoeDisabled && !ctx.TimelineDanceHold && !ctx.DowntimeDanceHold && !ctx.SaveDying
         && ctx.FightRemainingMs > 12_000 && ctx.TargetInFinishRange
         && !HasActivePartyTechnicalFinish(ctx.Frame)
         && CanStartTechnicalStep(ctx.Frame, ctx.Forecast)
@@ -291,15 +291,27 @@ internal static class DancerGcdRules
             ? Hit(LastDance)
             : ResolverResult.NoDecision;
 
-    // 标准舞步（30s）：不挤占即将到来的技巧舞步、百花/探戈刚提交后的落幕/结束动作过渡期、不砸在残血小怪/极残血四人本 Boss 上且终战前有足够时间跳完时使用
-    private static ResolverResult StandardStepRule(in DancerGcdContext ctx) =>
-        !ctx.Frame.AoeDisabled && ctx.TargetInFinishRange && ctx.FinishingMoveLeft <= ctx.NextGcdMs && !ctx.SaveDying
-        && !ctx.IsFlourishPending && !ctx.IsDevilmentStarfallPending
-        && ctx.FightRemainingMs > 6_500 && (ctx.NextDowntimeInMs == long.MaxValue || ctx.NextDowntimeInMs > 6_500)
-        && (ctx.Frame.BurstDisabled || ctx.TechCd > StandardHoldBeforeTechMs || ctx.FightRemainingMs <= 12_000)
-        && CanStartStandardStep(ctx.Frame, ctx.Forecast)
-            ? SelfGcd(StandardStep)
-            : ResolverResult.NoDecision;
+    // 标准舞步（30s）：不挤占即将到来的技巧舞步、百花/探戈刚提交后的落幕/结束动作过渡期、不覆盖现有落幕舞预备、不砸在残血小怪/极残血四人本 Boss 上且终战前有足够时间跳完时使用
+    private static ResolverResult StandardStepRule(in DancerGcdContext ctx)
+    {
+        if (ctx.Frame.AoeDisabled || !ctx.TargetInFinishRange || ctx.FinishingMoveLeft > ctx.NextGcdMs || ctx.SaveDying
+            || ctx.IsFlourishPending || ctx.IsDevilmentStarfallPending
+            || ctx.FightRemainingMs <= 6_500 || (ctx.NextDowntimeInMs != long.MaxValue && ctx.NextDowntimeInMs <= 6_500)
+            || (!ctx.Frame.BurstDisabled && ctx.TechCd <= StandardHoldBeforeTechMs && ctx.FightRemainingMs > 12_000)
+            || !CanStartStandardStep(ctx.Frame, ctx.Forecast))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        // 双色标准舞步结束会重新授予落幕舞；先消耗上一次留下的预备，避免 540 威力被覆盖。
+        if (ctx.LastDanceLeft > ctx.NextGcdMs && Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs) > ctx.NextGcdMs + BaseGcdMs
+            && ReadyOnTarget(ctx.Frame, LastDance, in ctx.Target, ctx.Native, ctx.Forecast))
+        {
+            return Hit(LastDance);
+        }
+
+        return SelfGcd(StandardStep);
+    }
 
     // 临期对称/非对称触发与连击续段
     private static ResolverResult UrgentFlow(in DancerGcdContext ctx) =>

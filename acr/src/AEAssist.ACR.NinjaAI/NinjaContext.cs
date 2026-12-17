@@ -89,6 +89,7 @@ internal readonly ref struct NinjaGcdContext(
     public long RaijuRemaining => NinjaPolicy.ReadRaiju(Frame).RemainingMs;
     public long KamaitachiRemaining => NinjaPolicy.Remaining(Frame, PhantomKamaitachiReadyStatus);
     public long KunaiCd => NinjaPolicy.CooldownRemaining(Frame, TrickAttack);
+    public long EffectiveKunaiWaitMs => NinjaPolicy.EffectiveBurstWaitMs(Timeline, TimelineNowMs, KunaiCd);
 
     public PartyBurstWindow RaidBurst => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs);
     public bool ExpectedSoon => !DumpBeforeFightEnd && RaidBurst.ExpectedSoon(GcdMs);
@@ -159,6 +160,7 @@ internal readonly ref struct NinjaOgcdContext(
     public long KunaiCd => NinjaPolicy.CooldownRemaining(Frame, TrickAttack);
     public long DokumoriCd => NinjaPolicy.CooldownRemaining(Frame, Mug);
     public long BunshinCd => NinjaPolicy.CooldownRemaining(Frame, Bunshin);
+    public long KunaiOrTrickRemainingMs => NinjaPolicy.KunaiOrTrickRemaining(Frame, Target);
     public bool BurstAllowed => !Frame.BurstDisabled && (Timeline?.IsBurstAllowed(TimelineNowMs) ?? true);
 
     public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.DungeonSaveBurst, true);

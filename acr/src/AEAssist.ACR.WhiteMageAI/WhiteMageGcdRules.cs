@@ -76,6 +76,7 @@ internal static class WhiteMageGcdRules
             ctx.TimelineNowMs,
             ctx.AllowLilyForDamage,
             ctx.DungeonSaveBurst,
+            ctx.Potion,
             out subRuleId);
 
     private static ResolverResult IdleHealOgcd(in WhiteMageContext ctx)

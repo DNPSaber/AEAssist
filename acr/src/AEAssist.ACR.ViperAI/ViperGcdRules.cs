@@ -152,7 +152,8 @@ internal static class ViperGcdRules
         var reawakenFiller = !ctx.TimelineBurstHold
             && ctx.Raid.ExpectedInMs is null
             && (!ctx.HasPartyOrTimelineBurst
-                || (ireCd > 50_000 && ctx.Gauge.SerpentOffering >= 70));
+                || (ireCd > 60_000 && (ctx.ReadyToReawakenMs > 0 || ctx.Gauge.SerpentOffering >= 50))
+                || (ireCd > 50_000 && (ctx.ReadyToReawakenMs > 0 || ctx.Gauge.SerpentOffering >= 70)));
 
         if (ctx.DumpBeforeFightEnd
             || readyToReawakenExpiring

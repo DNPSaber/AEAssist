@@ -102,13 +102,14 @@ internal static class GunbreakerGcdRules
         if (!ctx.DumpBeforeFightEnd && !ctx.DowntimeSoon)
             return ResolverResult.NoDecision;
 
+        var allowSonicBreak = ctx.SonicBreakReady && Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs) > 6_000;
         if (ctx.DoubleDownReady)
             return IntentBuild.Gcd(DoubleDown.Key, ActionTarget.Self);
-        if (ctx.GnashingReady)
-            return IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile);
         if (ctx.ReignReady)
             return IntentBuild.Gcd(ReignOfBeasts.Key, ctx.Hostile);
-        if (ctx.SonicBreakReady)
+        if (ctx.GnashingReady)
+            return IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile);
+        if (allowSonicBreak)
             return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
         if (ctx.Ammo >= 1 && ctx.Spender is { } dumpSpender)
             return WeaponSkill(dumpSpender, ctx.Hostile);
@@ -124,7 +125,7 @@ internal static class GunbreakerGcdRules
 
         if (ctx.DoubleDownReady)
             return IntentBuild.Gcd(DoubleDown.Key, ActionTarget.Self);
-        if (ctx.SonicBreakReady)
+        if (ctx.Hits < 3 && ctx.SonicBreakReady && Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs) > 6_000)
             return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
         if (ctx.ReignReady)
             return IntentBuild.Gcd(ReignOfBeasts.Key, ctx.Hostile);
@@ -134,6 +135,9 @@ internal static class GunbreakerGcdRules
         // 血壤会临时翻倍晶壤上限，剩余晶壤可以全部打进无情；血壤尚未落地前先留给优先度更高的狮心连。
         if (!ctx.BloodfestPending && ctx.Ammo >= 1 && ctx.Spender is { } burstSpender)
             return WeaponSkill(burstSpender, ctx.Hostile);
+
+        if (ctx.SonicBreakReady && Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs) > 6_000)
+            return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;
     }

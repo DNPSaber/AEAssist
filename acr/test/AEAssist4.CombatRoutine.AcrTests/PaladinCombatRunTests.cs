@@ -1520,6 +1520,133 @@ public sealed class PaladinCombatRunTests
         });
     }
 
+    [Fact]
+    public void OpenerHoldsFightOrFlightUntilRoyalAuthorityAndWeavesPotionBeforeImperator()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            var rotation = loaded.Rotation;
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+
+            var boss = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot with
+            {
+                IsBoss = true,
+                IsDummy = false
+            };
+
+            // 起手 700ms 仅有先锋剑连击时暂缓战逃，待王权剑付与预备后再开。
+            var earlyComboFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [boss]) with
+            {
+                CurrentTarget = new(Enemy),
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 700,
+                    IsDutyStarted = true
+                },
+                Player = new PlayerSnapshot(
+                    1, JobId.Paladin, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                    IsMoving: false, IsDead: false, InCombat: true)
+                {
+                    Role = JobRole.Tank,
+                    HitboxRadiusYalms = 0.5f,
+                    Combo = new ComboSnapshot(PaladinActions.FastBlade.CanonicalId, 28_000)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 20 or 7383
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 0L, false))
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(earlyComboFrame, ogcdKey, 1).Outcome);
+
+            // 王权剑付与神圣魔法效果提高后，立即释放战逃反应。
+            var procReadyFrame = earlyComboFrame with
+            {
+                Encounter = earlyComboFrame.Encounter with { CombatElapsedMs = 5_700 },
+                Statuses = new[] { new StatusSnapshot(1, PaladinJobFacts.DivineMightStatus, 1, 30_000, 1) }
+            };
+            var fofResult = rotation.Resolve(procReadyFrame, ogcdKey, 2);
+            Assert.Equal(ResolverOutcome.Execute, fofResult.Outcome);
+            Assert.Equal(PaladinActions.FightOrFlight.Key, fofResult.Intent.ActionKey);
+
+            // 战逃生效后，爆发药与绝对统治同窗就绪且织入窗充足时优先喝药再开绝对统治。
+            var burstWeaveFrame = procReadyFrame with
+            {
+                ExecutionWindow = procReadyFrame.ExecutionWindow with { GcdRemainingMs = 1_600 },
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, PaladinJobFacts.FightOrFlightStatus, 1, 19_000, 1),
+                    new StatusSnapshot(1, PaladinJobFacts.DivineMightStatus, 1, 29_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.Kind == ActionKind.Potion || entry.CanonicalId == 7383
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 0L, false))
+            };
+            var potionResult = rotation.Resolve(burstWeaveFrame, ogcdKey, 3);
+            Assert.Equal(ResolverOutcome.Execute, potionResult.Outcome);
+            Assert.Equal(ActionKind.Potion, potionResult.Intent.Kind);
+
+            // 3+ 目标群怪不延迟起手战逃。
+            var packFrame = earlyComboFrame with
+            {
+                Entities = new[]
+                {
+                    earlyComboFrame.Entities.Span[0],
+                    boss,
+                    Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 1f), 100_000).Snapshot,
+                    Entity(Enemy + 2, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, -1f), 100_000).Snapshot
+                }
+            };
+            var aoeFof = rotation.Resolve(packFrame, ogcdKey, 4);
+            Assert.Equal(ResolverOutcome.Execute, aoeFof.Outcome);
+            Assert.Equal(PaladinActions.FightOrFlight.Key, aoeFof.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void TwoTargetLv100UsesSingleTargetInMeleeAndAreaComboOutsideMelee()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var nonBladeStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId is 16459 or 25748 or 25749 or 25750
+                    ? ((byte)1, (byte)1, 30_000L, false)
+                    : ((byte)1, (byte)1, 0L, true));
+
+            var meleeA = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot with { IsBoss = true, IsDummy = false };
+            var meleeB = Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(-2.5f, 0, 0), 100_000).Snapshot with { IsBoss = true, IsDummy = false };
+            var meleeFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [meleeA, meleeB]) with
+            {
+                CurrentTarget = new(Enemy),
+                ActionStates = nonBladeStates
+            };
+            var meleeGcd = rotation.Resolve(meleeFrame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, meleeGcd.Outcome);
+            Assert.Equal(PaladinActions.FastBlade.Key, meleeGcd.Intent.ActionKey);
+
+            var midA = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(4.5f, 0, 0), 100_000).Snapshot with { IsBoss = true, IsDummy = false };
+            var midB = Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(-4.5f, 0, 0), 100_000).Snapshot with { IsBoss = true, IsDummy = false };
+            var outOfMeleeFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [midA, midB]) with
+            {
+                CurrentTarget = new(Enemy),
+                ActionStates = nonBladeStates
+            };
+            var aoeGcd = rotation.Resolve(outOfMeleeFrame, gcdKey, 2);
+            Assert.Equal(ResolverOutcome.Execute, aoeGcd.Outcome);
+            Assert.Equal(PaladinActions.TotalEclipse.Key, aoeGcd.Intent.ActionKey);
+            return true;
+        });
+    }
+
     private static CombatFrame BuildFrame(
         ActionCatalog catalog,
         uint hp,

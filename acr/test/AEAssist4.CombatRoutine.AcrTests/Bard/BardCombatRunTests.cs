@@ -287,6 +287,34 @@ public sealed class BardCombatRunTests
         }
     }
 
+    [Fact]
+    public void HeartbreakNearCapSpendsBeforeCappingWhenBurstIsOverFiveSecondsAway()
+    {
+        // 军神期距下一波爆发 11s（<=18s 但 >5s），2 层碎心箭且第 3 层仅剩 2s；
+        // 在 1500ms 模拟期内自然充能尚未满 3 层，近上限防溢出仍应提前交出 1 层以防卡充能。
+        var trace = Run(
+            durationMs: 1_500,
+            enableBurst: true,
+            prepare: world =>
+            {
+                world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+                world.SetStatuses([
+                    new StatusSnapshot(DummyId, BardJobStatusIds.CausticBite, world.Player.ObjectId, 30_000, 1),
+                    new StatusSnapshot(DummyId, BardJobStatusIds.Stormbite, world.Player.ObjectId, 30_000, 1),
+                ]);
+                world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+                    new BardGauge(BardSong.ArmysPaeon, 25_000, 0, 20,
+                        BardCoda.Wanderer, BardCoda.Mage, BardCoda.Army)));
+                world.PutOnRecast(BardActionIds.WanderersMinuet, 60_000);
+                world.PutOnRecast(BardActionIds.RagingStrikes, 109_000);
+                world.PutOnRecast(BardActionIds.EmpyrealArrow, 0);
+                world.PutOnRecast(BardActionIds.Sidewinder, 0);
+                world.PutOnRecast(BardActionIds.HeartbreakShot, 43_000);
+            });
+
+        Assert.Contains(trace, static x => x.Id == BardActionIds.HeartbreakShot);
+    }
+
     private static (long Ms, uint Id, SimulatedActionKind Kind)[] Run(
         int durationMs,
         bool enableBurst,

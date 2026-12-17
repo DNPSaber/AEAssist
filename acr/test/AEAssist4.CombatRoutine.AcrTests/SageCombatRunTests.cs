@@ -1071,6 +1071,164 @@ public sealed class SageCombatRunTests
         });
     }
 
+    [Fact]
+    public void DotRefreshWaitsUntil2800msWindowAndRespectsLv94DowntimeThreshold()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 5);
+        var timeline = new TimelineSchedule(
+            60_000,
+            [new TimelineSegment(20_000, 28_000, TimelineWindowFlags.Untargetable)],
+            [],
+            [],
+            []);
+
+        InRotation(World(100, tank), mitigate: false, heal: true, autoKardia: false, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 剩余 3500ms（> 2800ms）时继续填充注药 III，不提前进均衡浪费 DoT 跳数。
+            var holdDotFrame = BuildResolveFrame(
+                rotation.ActionCatalog,
+                playerMp: 10_000,
+                isMoving: false,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 10, dummy: false).Snapshot with { IsBoss = true }],
+                statuses: [new StatusSnapshot(Enemy, SageJobFacts.EukrasianDosisIIIStatus, 1, 3_500, 1)],
+                gauge: new SageGauge(1, 0, false, 15_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false,
+                onCooldownActionKeys: ["phlegma"]);
+            var holdDecision = rotation.Resolve(holdDotFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, holdDecision.Outcome);
+            Assert.Equal(SageActions.Dosis.Key, holdDecision.Intent.ActionKey);
+
+            // 剩余 2500ms（<= 2800ms）时开启均衡续 DoT；但若 12s 后停手（< Lv94 最小 13.5s 收益线）则跳过补 DoT。
+            var refreshDotFrame = holdDotFrame with
+            {
+                Statuses = new[] { new StatusSnapshot(Enemy, SageJobFacts.EukrasianDosisIIIStatus, 1, 2_500, 1) }
+            };
+            var refreshDecision = rotation.Resolve(refreshDotFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, refreshDecision.Outcome);
+            Assert.Equal(SageActions.Eukrasia.Key, refreshDecision.Intent.ActionKey);
+
+            var preDowntimeFrame = refreshDotFrame with
+            {
+                Encounter = refreshDotFrame.Encounter with { CombatElapsedMs = 8_000 }
+            };
+            var skipDecision = rotation.Resolve(preDowntimeFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, skipDecision.Outcome);
+            Assert.Equal(SageActions.Dosis.Key, skipDecision.Intent.ActionKey);
+            return true;
+        }, timeline: new StaticCombatTimeline(timeline));
+    }
+
+    [Fact]
+    public void BurstPotionYieldsOnlyToLowMpRhizomataRescueAndOtherwisePrecedesNonUrgentAddersgall()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 5);
+        InRotation(World(100, tank), mitigate: false, heal: true, autoKardia: false, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 蓝量充足且队友满血时，爆发药优先于非紧急根素抢占织入窗。
+            var healthyPotionFrame = BuildResolveFrame(
+                rotation.ActionCatalog,
+                playerMp: 10_000,
+                isMoving: false,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 3, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new SageGauge(0, 0, false, 15_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                onCooldownActionKeys: ["psyche"]) with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var potionDecision = rotation.Resolve(healthyPotionFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, potionDecision.Outcome);
+            Assert.Equal(SageActions.Potion.Key, potionDecision.Intent.ActionKey);
+
+            // 低蓝急救（MP < 900）时根素立即优先于爆发药，保障治疗资源。
+            var lowMpFrame = healthyPotionFrame with
+            {
+                Player = healthyPotionFrame.Player with { CurrentMp = 400 }
+            };
+            var rescueDecision = rotation.Resolve(lowMpFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, rescueDecision.Outcome);
+            Assert.Equal(SageActions.Rhizomata.Key, rescueDecision.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void PreDowntimeHoldsSinglePhlegmaChargeForUpcomingBurstUnlessNearCap()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 5);
+        var timeline = new TimelineSchedule(
+            60_000,
+            [new TimelineSegment(8_000, 18_000, TimelineWindowFlags.Untargetable)],
+            [],
+            [],
+            [new TimelineBurstWindow(25_000, 45_000, TimelineBurstMode.Allowed)]);
+
+        InRotation(World(100, tank), mitigate: false, heal: true, autoKardia: false, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var baseFrame = BuildResolveFrame(
+                rotation.ActionCatalog,
+                playerMp: 10_000,
+                isMoving: false,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 3, dummy: false).Snapshot with { IsBoss = true }],
+                statuses: [new StatusSnapshot(Enemy, SageJobFacts.EukrasianDosisIIIStatus, 1, 25_000, 1)],
+                gauge: new SageGauge(1, 0, false, 15_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false);
+
+            var singleChargeStates = baseFrame.ActionStates.ToArray();
+            for (var i = 0; i < singleChargeStates.Length; i++)
+            {
+                if (singleChargeStates[i].ActionKey == SageActions.Phlegma.Key)
+                {
+                    singleChargeStates[i] = singleChargeStates[i] with
+                    {
+                        CurrentCharges = 1,
+                        MaximumCharges = 2,
+                        NextChargeRemainingMs = 25_000
+                    };
+                    break;
+                }
+            }
+
+            // 距离短停手 3s、下轮爆发 20s，单层发炎且充能剩余 25s 不会在停手期溢出：保留到爆发窗再打。
+            var holdFrame = baseFrame with { ActionStates = singleChargeStates };
+            var holdResult = rotation.Resolve(holdFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, holdResult.Outcome);
+            Assert.Equal(SageActions.Dosis.Key, holdResult.Intent.ActionKey);
+
+            // 满 2 层发炎在停手前立即倾泻防溢出。
+            var fullResult = rotation.Resolve(baseFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, fullResult.Outcome);
+            Assert.Equal(SageActions.Phlegma.Key, fullResult.Intent.ActionKey);
+            return true;
+        }, timeline: new StaticCombatTimeline(timeline));
+    }
+
     private static ActionAttempt[] Run(
         SimulatedCombatWorld world,
         int duration,

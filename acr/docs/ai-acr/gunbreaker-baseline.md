@@ -6,9 +6,10 @@
 
 - **续剑最高优先级（防吞）**：oGCD 队列始终最先处理 `Jugular Rip`（撕喉）、`Abdomen Tear`（裂膛）、`Eye Gouge`（穿目）、`Hypervelocity`（超高速）与 `Fated Brand`（命运之印），确保每次 `Gnashing Fang` 3 连、`Burst Strike` 与 `Fated Circle` 的续剑窗口绝不被后续战技顶掉。
 - **60 秒无情 + 血壤循环（7.58 口径）**：
-  - `No Mercy`（无情，60s 冷却、+20% 伤害）默认在 GCD 后半段穿插（`WeaveTiming.SecondHalf`），尽量覆盖最多高威战技并附加 `Ready to Break`（音速破预备）。
+  - **起手与团辅对齐（`ExpectedBuffStartMs = 5_000`）**：存在团辅队友时，第 1 GCD 后先交 `Bloodfest` 开启 60 秒冷却并补满晶壤与 `Ready to Reign`；第 2 GCD 后（`WaitingForImminentRaidBuff` 仅在团辅尚超过当前 GCD/1.2s 时等待）开启 `No Mercy`（若爆发药就绪且本 GCD 剩余 `>= 1.4s` 含延迟余量，先以 `Asap` 切入 `No Mercy` 再同窗双插 `Potion`，否则使用 `WeaveTiming.SecondHalf`）以确保 8 个核心爆发 GCD 全吃无情、爆发药与 20 秒团辅窗；无团辅单人木桩仍保持 `No Mercy` 优先于 `Bloodfest`。
+  - **防 `No Mercy` 漂移与 `Blasting Zone` 同步**：`HoldForNoMercy` 在起手等待团辅期间同样扣住 `Danger Zone / Blasting Zone` 与 `Bow Shock`，并在非起手期禁止 `Bloodfest` 抢占 `No Mercy` 转好前的最后一个插槽，消除 60 秒轴 +2.5s 漂移与半数 `Blasting Zone` 空吃无情的问题。
   - `Bloodfest`（血壤，60s 冷却）与无情窗口同步，30 秒内将晶壤上限临时翻倍（Lv76–87 临时上限 4 并补充 2 档、Lv88+ 临时上限 6 并补充 3 档），已有晶壤可保留。100 级附加 `Ready to Reign`（心有灵狮）。
-  - 无情窗内按期望单 GCD 威力降序：`Double Down`（倍攻，1000p）→ `Sonic Break`（音速破，340p + 5×120p DoT）→ `Reign of Beasts` 3 连（崛起之心 800p → 支配之心 900p → 终结之心 1000p）→ `Gnashing Fang` 3 连（烈牙 2 层充能，30s 充能）→ `Burst Strike` / `Fated Circle` 倾泻。
+  - 无情窗内按目标数与剩余生效时间排序：1–2 目标为 `Double Down`（1000p）→ `Sonic Break`（340p + 5×120p DoT，剩余可打时间 `<= 6s` 时让位于瞬发高威技）→ `Reign of Beasts` 3 连（800p → 900p → 1000p）→ `Gnashing Fang` 3 连（2280p/3 GCD）→ `Burst Strike` / `Fated Circle`；3+ 目标将 `Reign of Beasts` 3 连与 `Fated Circle` 置于 `Sonic Break` 之前。
   - `Bow Shock`（弓形冲波，60s）与 `Danger Zone / Blasting Zone`（危险领域 / 爆破领域，30s）在无情窗外接近无情时短暂延后最多 5s 以吃满 +20% 增伤。
 - **晶壤防溢出与团辅对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
   - 平时保留晶壤至无情/团辅窗口；仅当下一段基础连击（`Solid Barrel` / `Demon Slaughter`）将导致晶壤溢出、或血壤即将结束且持有额外晶壤、或处于外部团辅窗口时通过 `Burst Strike`（单体）/ `Fated Circle`（2+ 目标）倾泻。

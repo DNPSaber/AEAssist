@@ -8,7 +8,7 @@ namespace AEAssist.ACR.BlackMageAI;
 /// <summary>黑魔法师 GCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class BlackMageGcdRules
 {
-    private const long ThunderRefreshMs = 4_500;
+    private const long ThunderRefreshMs = 2_800;
     private const long PolyglotOvercapWindowMs = 6_000;
     private const long MoveThunderMaxRemainingMs = 12_000;
     private const uint UnattributedFireIIISafeMp = 4_000;
@@ -139,9 +139,14 @@ internal static class BlackMageGcdRules
             && gauge.AstralSoulStacks >= AstralSoulCap
             && gauge.InAstralFire
             && ctx.CanCast(FlareStar);
-        var dumpForDowntime = ctx.GcdDowntimeImminent
-            && ((maxPoly > 0 && gauge.PolyglotStacks >= maxPoly)
-                || (ctx.UsingWorldDowntime && gauge.PolyglotStacks > 0 && !holdPolyForImminentFlareStar));
+        var dumpForDowntime = (ctx.GcdDowntimeImminent
+                && ((maxPoly > 0 && gauge.PolyglotStacks >= maxPoly)
+                    || (ctx.UsingWorldDowntime && gauge.PolyglotStacks > 0 && !holdPolyForImminentFlareStar)))
+            || (maxPoly > 0
+                && gauge.PolyglotStacks >= maxPoly
+                && ctx.NextDowntimeInMs is > 0 and <= 15_000
+                && gauge.EnochianRemainingMs > 0
+                && gauge.EnochianRemainingMs <= ctx.NextDowntimeInMs + 5_000);
         var dumpForAoeTrash = ctx.IsDungeonTrash && ctx.Aoe && ctx.HasHealthyPack && gauge.PolyglotStacks >= 2;
 
         return (polyOvercapping || ampOvercap || dumpForBuff || dumpForEnd || dumpForDowntime || dumpForAoeTrash)
@@ -244,7 +249,7 @@ internal static class BlackMageGcdRules
                 && ctx.CanCast(Despair))
                 return Hit(Despair);
 
-            if (!ctx.PrecombatEngaging && (!ctx.CannotHardcast || ctx.InstantReady)
+            if (!ctx.PrecombatEngaging
                 && !(ctx.Cleave2 && !ctx.Aoe && level >= FlareStarLevel)
                 && level >= ParadoxLevel && gauge.IsParadoxActive && mp >= ParadoxAfMpCost
                 && (level < FlareStarLevel

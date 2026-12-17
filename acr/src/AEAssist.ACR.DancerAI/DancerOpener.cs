@@ -10,16 +10,19 @@ internal static class DancerOpener
 {
     internal const string AutoPull = "countdown-pull";
     private const string PartnerStep = "01.closed-position";
-    private const string StandardStepStart = "02.standard-step";
-    private const string DanceStepOne = "03.step-1";
-    private const string DanceStepTwo = "04.step-2";
-    private const string PullFinish = "05.double-standard-finish";
+    private const string PotionStep = "02.potion";
+    private const string StandardStepStart = "03.standard-step";
+    private const string DanceStepOne = "04.step-1";
+    private const string DanceStepTwo = "05.step-2";
+    private const string PullFinish = "06.double-standard-finish";
+    private const long PotionLeadMs = 15_500;
     private const long PullLeadMs = 500;
 
     public static PlanDefinition Build() => PlanDefinition.Create(
             "dancer-countdown", PlanKind.Opener, PlanActivationPolicy.Countdown)
         .WithSteps([
             new(PartnerStep, CountdownOffsetMs: 16_000),
+            new(PotionStep, CountdownOffsetMs: PotionLeadMs),
             new(StandardStepStart, CountdownOffsetMs: 14_500),
             new(DanceStepOne, CountdownOffsetMs: 12_000),
             new(DanceStepTwo, CountdownOffsetMs: 10_500),
@@ -72,6 +75,21 @@ internal static class DancerOpener
             return DancerPolicy.Ready(frame, step)
                 ? PlanStepResult.Execute(IntentBuild.Gcd(step.Key, ActionTarget.Self, prePull: true).Intent)
                 : PlanStepResult.Wait;
+        }
+
+        if (context.StepKey == PotionStep)
+        {
+            if (!SettingQuery.ReadBoolOrDefault(context, DancerSettings.Potion, false)
+                || frame.BurstDisabled
+                || !TargetQuery.TryAttackTarget(frame, out var target, out _, AttackRange)
+                || !BurstPotionGuard.CanUse(frame, Potion.Key, in target, long.MaxValue, long.MaxValue))
+            {
+                return PlanStepResult.Skip;
+            }
+
+            return remaining > PotionLeadMs
+                ? PlanStepResult.Wait
+                : PlanStepResult.Execute(IntentBuild.Potion(Potion.Key).Intent with { PrePull = true });
         }
 
         // 归零前完成标准舞步结束或直接起手

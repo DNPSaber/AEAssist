@@ -96,8 +96,7 @@ public static class BardGcdRules
         if (fightRemainingMs < 8_000 || ctx.NextDowntimeInMs < 6_000)
             return ResolverResult.NoDecision;
 
-        var safetyMs = ctx.IronJawsSafetyMs;
-        var minSafetyMs = Math.Max(safetyMs, 3_000L);
+        var minSafetyMs = Math.Max(ctx.IronJawsSafetyMs, 3_000L);
 
         if (!ctx.Targets.PrimaryDotBlacklisted && !ctx.Targets.PrimaryDying)
         {
@@ -106,16 +105,7 @@ public static class BardGcdRules
             if (caustic > 0 && storm > 0)
             {
                 var low = Math.Min(caustic, storm);
-                var safetyHit = safetyMs > 0 && low <= minSafetyMs;
-                var ragingRemainingMs = ctx.RagingRemainingMs;
-                // 本窗开始前施加的 DoT，快照里不含猛者：`剩余 < DoT 时长 - 猛者时长 + 猛者剩余` 即"施加于开窗之前"。
-                var snapshotPredatesWindow = low < BardJobFacts.DotDurationMs - RagingStrikesDurationMs + ragingRemainingMs;
-                var ragingSnapshot = ragingRemainingMs is > 0 and <= RagingDotSnapshotLeadMs
-                    && snapshotPredatesWindow
-                    && fightRemainingMs >= 15_000;
-                var armysSafety = ctx.ActiveSong == BardSong.ArmysPaeon && low <= minSafetyMs;
-
-                if (safetyHit || ragingSnapshot || armysSafety)
+                if (ShouldEmergencyRefreshDots(in ctx, low, minSafetyMs, fightRemainingMs))
                     return ctx.Gcd(BardAction.IronJaws, ctx.Targets.Primary.ObjectId);
             }
         }
@@ -128,12 +118,28 @@ public static class BardGcdRules
             {
                 var secId = ctx.Targets.SecondaryDotTarget.ObjectId;
                 var secLow = Math.Min(secCaustic, secStorm);
-                if (secLow <= minSafetyMs && ctx.IsReady(BardAction.IronJaws, secId))
+                if (secLow <= minSafetyMs
+                    && ctx.IsReady(BardAction.IronJaws, secId))
+                {
                     return ctx.Gcd(BardAction.IronJaws, secId);
+                }
             }
         }
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool ShouldEmergencyRefreshDots(in BardContext ctx, long lowMs, long minSafetyMs, long fightRemainingMs)
+    {
+        var safetyHit = ctx.IronJawsSafetyMs > 0 && lowMs <= minSafetyMs;
+        var ragingRemainingMs = ctx.RagingRemainingMs;
+        // 本窗开始前施加的 DoT，快照里不含猛者：`剩余 < DoT 时长 - 猛者时长 + 猛者剩余` 即"施加于开窗之前"。
+        var snapshotPredatesWindow = lowMs < BardJobFacts.DotDurationMs - RagingStrikesDurationMs + ragingRemainingMs;
+        var ragingSnapshot = ragingRemainingMs is > 0 and <= RagingDotSnapshotLeadMs
+            && snapshotPredatesWindow
+            && fightRemainingMs >= 15_000;
+        var armysSafety = ctx.ActiveSong == BardSong.ArmysPaeon && lowMs <= minSafetyMs;
+        return safetyHit || ragingSnapshot || armysSafety;
     }
 
     // 3. 临期预备抢救：仅剩不足两个 GCD 时立刻兑现爆裂箭/纷乱箭/返场余音/共鸣箭，杜绝过期浪费。

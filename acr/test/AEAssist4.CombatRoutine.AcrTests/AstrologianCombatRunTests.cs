@@ -1308,6 +1308,28 @@ public sealed class AstrologianCombatRunTests
             var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
             Assert.Equal(ResolverOutcome.Execute, openResult.Outcome);
             Assert.Equal("potion", openResult.Intent.ActionKey.Value);
+
+            // 2/6 分钟重爆发窗占卜就绪时先发占卜避免被 800ms 爆发药动画锁推迟，随后再喝药覆盖神谕与后续爆发。
+            var reburstWindow = openWindow with
+            {
+                Header = new(365_700, 1, 1),
+                Encounter = openWindow.Encounter with { CombatElapsedMs = 365_700 },
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 1_900, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var reburstResult = rotation.Resolve(reburstWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.Execute, reburstResult.Outcome);
+            Assert.Equal("divination", reburstResult.Intent.ActionKey.Value);
+
+            var postDivinationWindow = reburstWindow with
+            {
+                Header = new(366_300, 1, 1),
+                Encounter = reburstWindow.Encounter with { CombatElapsedMs = 366_300 },
+                Statuses = new[] { new StatusSnapshot(1, AstrologianJobFacts.DivinationStatus, 1, 19_400, 1) },
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 1_300, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var postDivinationResult = rotation.Resolve(postDivinationWindow, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.Execute, postDivinationResult.Outcome);
+            Assert.Equal("potion", postDivinationResult.Intent.ActionKey.Value);
             return true;
         });
     }

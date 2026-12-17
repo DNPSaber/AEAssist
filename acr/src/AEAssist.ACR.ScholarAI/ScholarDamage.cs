@@ -34,6 +34,8 @@ internal static class ScholarDamage
                 : ResolverResult.NoDecision),
         new("sch.gcd.art-of-war", static (in ctx) =>
             ctx.CanArtOfWar ? IntentBuild.Gcd(ArtOfWar.Key, ActionTarget.Self) : ResolverResult.NoDecision),
+        new("sch.gcd.ruin2-potion-weave", static (in ctx) =>
+            ctx.ShouldWeavePotionWithRuinII ? IntentBuild.Gcd(RuinII.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
         new("sch.gcd.filler", static (in ctx) =>
             ctx.CanCastFiller ? IntentBuild.Gcd(Filler.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
     ];
@@ -69,7 +71,7 @@ internal static class ScholarDamage
         PriorityPhase<OgcdContext>.Rule(
             "sch.ogcd.aetherflow",
             AetherflowRule,
-            static (in OgcdContext ctx) => ctx.Frame.Encounter.InCombat == true && ctx.RawAetherflow == 0),
+            static (in OgcdContext ctx) => ctx.Frame.Encounter.InCombat == true && ctx.RawAetherflow == 0 && !ctx.HoldOpenerAetherflowForDissipation),
         PriorityPhase<OgcdContext>.Table(static (in OgcdContext ctx) => ctx.HasTarget, TargetOgcdRules),
     ];
 
@@ -80,6 +82,7 @@ internal static class ScholarDamage
         AcrTimelineView timeline,
         long timelineNowMs,
         bool dungeonSaveBurst,
+        bool usePotion,
         out string? ruleId)
     {
         _ = gauge;
@@ -90,6 +93,7 @@ internal static class ScholarDamage
             timeline,
             timelineNowMs,
             dungeonSaveBurst,
+            usePotion,
             hasTarget,
             target,
             nativeTarget);
@@ -155,6 +159,7 @@ internal static class ScholarDamage
         && ctx.FightRemainingMs > 6_000
         && ctx.NextDowntimeInMs > 6_000
         && !ctx.DelayOpenerChain
+        && !ctx.WillOpenerDissipation
         && !HasStatus(ctx.Frame, ctx.Target.ObjectId, ChainStratagemStatus, 2_000)
             ? IntentBuild.Ogcd(ChainStratagem.Key, target: ctx.PrimaryTarget)
             : ResolverResult.NoDecision;
@@ -182,17 +187,21 @@ internal static class ScholarDamage
         }
 
         var aetherflowCd = ctx.AetherflowCooldownMs;
-        var dumpBeforeRefresh = aetherflowCd <= Math.Max(5_000L, ctx.Aetherflow * 3_000L);
+        var dumpBeforeRefresh = !ctx.HoldOpenerAetherflowForDissipation && aetherflowCd <= Math.Max(5_000L, ctx.Aetherflow * 3_000L);
         var dumpBeforeEnd = ctx.FightRemainingMs <= 8_000 || ctx.NextDowntimeInMs <= 4_000;
+        var waitForOpenerChain = !ctx.Frame.BurstDisabled
+            && !ctx.HoldBurstForDyingTrash
+            && ctx.Timeline.IsBurstAllowed(ctx.TimelineNowMs)
+            && (ctx.DelayOpenerChain || Ready(ctx.Frame, ChainStratagem));
         var dumpInBurst = !ctx.Frame.BurstDisabled && ctx.InBurstNow && ctx.Aetherflow > ctx.ReserveStackForHeal(aetherflowCd);
-        var dumpExcess = !ctx.Heal && aetherflowCd <= 20_000;
+        var dumpForNextAetherflow = !ctx.Heal && ctx.Aetherflow > 0 && aetherflowCd <= 20_000 && !ctx.BurstExpectedSoon;
 
-        return dumpBeforeRefresh || dumpBeforeEnd || dumpInBurst || dumpExcess
+        return dumpBeforeEnd || (!waitForOpenerChain && (dumpBeforeRefresh || dumpInBurst || dumpForNextAetherflow))
             ? IntentBuild.Ogcd(EnergyDrain.Key, target: ctx.PrimaryTarget)
             : ResolverResult.NoDecision;
     }
 
-    // 5. 转化：爆发内以太超流已耗尽、炽天未在场、小队健康且未来 20s 无高压团伤时补充 3 层以太超流进爆发。
+    // 5. 转化：爆发内（或距下轮爆发 > 35s 的奇数分钟错峰期）以太超流已耗尽、炽天未在场、小队健康且未来 20s 无高压团伤时补充 3 层以太超流。
     private static ResolverResult DissipationRule(in OgcdContext ctx)
     {
         if (ctx.Frame.BurstDisabled
@@ -205,10 +214,11 @@ internal static class ScholarDamage
             || HasStatus(ctx.Frame, ctx.Self, SeraphismStatus)
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, SummonSeraph.Key, 1_500)
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Seraphism.Key, 1_500)
-            || ctx.AetherflowCooldownMs <= 15_000
+            || (!ctx.CanOpenerDissipation
+                && !ctx.CanOddMinuteDissipation
+                && (ctx.AetherflowCooldownMs <= 15_000 || !ctx.InBurstNow))
             || ctx.FightRemainingMs <= 10_000
             || ctx.NextDowntimeInMs <= 6_000
-            || !ctx.InBurstNow
             || ctx.AvoidDissipationForThreat
             || (ctx.Heal && (ctx.Allies.LowestWithoutLivingDead is { Hp: < DissipationHealthyHp } || ctx.Allies.WalkingDead is not null))
             || !Ready(ctx.Frame, Dissipation))
@@ -309,6 +319,7 @@ internal static class ScholarDamage
         public readonly AcrTimelineView Timeline;
         public readonly long TimelineNowMs;
         public readonly bool DungeonSaveBurst;
+        public readonly bool UsePotion;
         public readonly bool HasTarget;
         public readonly EntitySnapshot Target;
         public readonly ulong? NativeTarget;
@@ -319,6 +330,7 @@ internal static class ScholarDamage
             AcrTimelineView timeline,
             long timelineNowMs,
             bool dungeonSaveBurst,
+            bool usePotion,
             bool hasTarget,
             EntitySnapshot target,
             ulong? nativeTarget)
@@ -328,6 +340,7 @@ internal static class ScholarDamage
             Timeline = timeline;
             TimelineNowMs = timelineNowMs;
             DungeonSaveBurst = dungeonSaveBurst;
+            UsePotion = usePotion;
             HasTarget = hasTarget;
             Target = target;
             NativeTarget = nativeTarget;
@@ -482,6 +495,32 @@ internal static class ScholarDamage
         public bool CanCastFiller =>
             !ConserveMpForDot && CanCastOnTarget(Frame, Filler, NativeTarget);
 
+        public bool ShouldWeavePotionWithRuinII
+        {
+            get
+            {
+                if (!UsePotion
+                    || Frame.BurstDisabled
+                    || HoldBurstForDyingTrash
+                    || !Timeline.IsBurstAllowed(TimelineNowMs)
+                    || (Target.IsBoss != true && Target.IsDummy != true)
+                    || FightRemainingMs <= 25_000
+                    || NextDowntimeInMs <= 20_000
+                    || ConserveMpForDot
+                    || !HasStatus(Frame, Target.ObjectId, ChainStratagemStatus, 10_000)
+                    || (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0
+                    || FrameQuery.RecentlyUsedAction(Frame, Potion.Key, BurstPotionGuard.HoldMs)
+                    || !FrameQuery.ActionReady(Frame, Potion.Key))
+                {
+                    return false;
+                }
+
+                var inTwoMinutePhase = PartyBurstWindow.Phase(Frame) is null or <= 22_000
+                    || PartyBurstWindow.Phase(Frame, 3_000) <= 22_000;
+                return inTwoMinutePhase && CanCastOnTarget(Frame, RuinII, NativeTarget);
+            }
+        }
+
         public bool CanCastRuinII =>
             CannotHardcast && !CanCastFiller && !CanArtOfWar && !ConserveMpForDot && CanCastOnTarget(Frame, RuinII, NativeTarget);
 
@@ -582,10 +621,88 @@ internal static class ScholarDamage
             && (Target.IsBoss == true || Target.IsDummy == true)
             && Frame.Encounter.CombatElapsedMs is >= 0 and < OpenerChainMs;
 
+        public bool CanOpenerDissipation =>
+            !Frame.BurstDisabled
+            && !HoldBurstForDyingTrash
+            && HasTarget
+            && Level >= 60
+            && (Target.IsBoss == true || Target.IsDummy == true)
+            && (Frame.Encounter.IsHighEndDuty == true || Target.IsDummy == true || !Heal)
+            && Frame.Encounter.CombatElapsedMs is >= 0 and < 15_000
+            && (Frame.Player.CurrentMp ?? 10_000u) >= 8_000u
+            && CountHits(Frame, Frame.Player.PositionYalms, 10f) <= 1
+            && (Timeline.IsBurstAllowed(TimelineNowMs) || !Timeline.HasBurstWindows)
+            && FightRemainingMs > 10_000
+            && NextDowntimeInMs > 6_000
+            && !AvoidDissipationForThreat
+            && (!Heal || (Allies.LowestWithoutLivingDead is not { Hp: < DissipationHealthyHp } && Allies.WalkingDead is null))
+            && Ready(Frame, Dissipation);
+
+        public bool HoldOpenerAetherflowForDissipation =>
+            CanOpenerDissipation
+            && (Gauge?.HasPet == true || FrameQuery.RecentlyUsedAction(Frame, SummonEos.Key, 2_000));
+
+        public bool WillOpenerDissipation =>
+            Frame.Encounter.InCombat == true
+            && RawAetherflow == 0
+            && HoldOpenerAetherflowForDissipation
+            && !PendingEffectQuery.IsTransitionPending(Frame, ScholarActions.Aetherflow.Key, 1_500)
+            && Gauge is not { SeraphRemainingMs: > 0 }
+            && !HasStatus(Frame, Self, SeraphismStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(Frame, SummonSeraph.Key, 1_500)
+            && !PendingEffectQuery.IsActionOnDebounce(Frame, Seraphism.Key, 1_500);
+
+        public bool BurstExpectedSoon
+        {
+            get
+            {
+                var target = Target;
+                var burst = PartyBurstWindow.Read(
+                    Frame,
+                    target,
+                    Timeline,
+                    TimelineNowMs,
+                    inOwnBurst: HasStatus(Frame, Target.ObjectId, ChainStratagemStatus),
+                    options: new PartyBurstOptions(ExpectedBuffStartMs: 5_000));
+                return burst.RemainingMs > 0 || burst.ExpectedInMs is > 0 and <= 20_000;
+            }
+        }
+
+        public bool CanOddMinuteDissipation
+        {
+            get
+            {
+                if (Frame.BurstDisabled
+                    || HoldBurstForDyingTrash
+                    || !HasTarget
+                    || Level < 60
+                    || (Target.IsBoss != true && Target.IsDummy != true)
+                    || (Frame.Encounter.IsHighEndDuty != true && Target.IsDummy != true && Heal)
+                    || (Frame.Player.CurrentMp ?? 10_000u) < 7_000u
+                    || AetherflowCooldownMs < 14_000)
+                {
+                    return false;
+                }
+
+                var phase = PartyBurstWindow.Phase(Frame);
+                if (phase is not (>= 20_000 and <= 85_000))
+                    return false;
+
+                var target = Target;
+                var burst = PartyBurstWindow.Read(
+                    Frame,
+                    target,
+                    Timeline,
+                    TimelineNowMs,
+                    inOwnBurst: HasStatus(Frame, Target.ObjectId, ChainStratagemStatus),
+                    options: new PartyBurstOptions(ExpectedBuffStartMs: 5_000, CarryHorizonMs: 35_000));
+                return burst.RemainingMs <= 0 && burst.ExpectedInMs is null or > 30_000;
+            }
+        }
+
         public bool InBurstNow =>
             HasStatus(Frame, Target.ObjectId, ChainStratagemStatus)
-            || RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId) > 0
-            || HasStatus(Frame, Self, DissipationStatus);
+            || RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId) > 0;
 
         public long AetherflowCooldownMs => Ready(Frame, ScholarActions.Aetherflow)
             ? 0L

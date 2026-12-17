@@ -6,7 +6,7 @@
 
 - 舞者不注册脱战 `Pull` 队列。玩家与目标均未进战时，仅选中敌人不会起舞或开怪。
 - 由 `DancerOpener` 声明宿主 plan 运行：倒计时约 16s 自动以闭式舞姿指定舞伴（近战 > 远敏 > 法系 > 防护），约 15s 预跳标准舞步并完成两步舞步，归零前（`<= 0.5s`）打出双色标准舞步结束开怪。
-- 「倒计时双色标准舞步开怪」（`countdown-pull`）控制计划最后的开怪动作，不影响前面的选舞伴和预舞。剩余不足 4.5 秒时不再起标准舞步。已进战直接进入常规循环。
+- 「倒计时双色标准舞步开怪」（`countdown-pull`）控制计划最后的开怪动作，不影响前面的选舞伴和预舞。剩余不足 4.5 秒时不再起标准舞步。当开启「爆发药」（`potion`）时，倒计时约 1.5s 经 `BurstPotionGuard` 自动预饮巧力之宝药并衔接双色标准舞步结束开怪。已进战直接进入常规循环。
 
 ## 核心循环（1–100 级）
 
@@ -20,6 +20,7 @@
 - **起舞状态机**：`gauge.IsDancing` 为真时严格锁定舞步与结束动作——按 `DancerGauge.NextStepActionId`（`15999` 蔷薇曲脚步 / `16000` 小鸟交叠跳 / `16001` 绿叶小踢腿 / `16002` 金冠趾尖转）推进舞步，完成后施放双色标准舞步结束 / 四色技巧舞步结束，绝不在起舞中误插普通战技或进攻型能力技。
 - **爆发窗口与资源调度**：
   - 70 级起进攻之探戈绑定技巧舞步结束的 20s 团辅窗；百花争艳卡 CD 对齐 2 分钟窗口。
+  - 时间轴对齐：技巧舞步具备 `6.5s` 四步预跳提前量（`IsTimelineDanceHeld`），临近允许爆发窗 `<= 6.5s` 时提前起跳使技巧舞步结束精准落窗；标准舞步在释放前若已有落幕舞预备且未临近停手/终战，先泄落幕舞再起跳避免 540 威力覆盖；巧力药仅在技巧舞步前夕或主要爆发窗剩余 `>= 10s`（或终战 `<= 32s`）时饮用，避免浪费于爆发尾窗。
   - 爆发期内优先消耗 **拂晓舞**（Lv100，1000p）→ **提拉纳**（防 50 伶俐溢出：`Esprit <= 50` 才优先打提拉纳，否则先打剑舞/拂晓舞泄伶俐）→ **流星舞**（600p 必暴直）→ **结束动作**（Lv96，850p）→ **剑舞**（540p）→ **落幕舞**（Lv92，540p）。
   - 非爆发期将伶俐留至 `>= 80` 防溢出，幻扇蓄层至 4 层后优先倾泻扇舞·序/破（仅次于已持有的扇舞·急与临期扇舞·终）防止浪费 50% 幻扇概率，在技巧舞步/队友团辅窗集中泄扇舞·终 / 扇舞·急 / 扇舞·序/破。
   - 即兴表演引导期间通过 `ChannelGuard` 保护引导不被常规战技/能力技/打断技误中断，同时保留 `ImprovisedFinish` 在目标可攻击或临期时的优先收尾（含空闲窗口让位）。
@@ -45,7 +46,7 @@
   - `util.anti_kb`（亲疏自行）
   - `util.interrupt`（伤头打断）
 - **自动减伤（`DancerMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.DancerImprovisationStatus)` 守卫即兴表演引导状态（引导期间且非起舞时仅允许收尾 `即兴表演结束`，阻止其他减伤打断引导）；识别团伤时优先检查远敏互斥减伤（策动/行吟/防守之桑巴）避免顶掉，可用时施放防守之桑巴；若桑巴冷却且无远敏团减覆盖则补即兴表演并在下一窗口转即兴表演结束，或在临近命中且小队掉血时补治疗之华尔兹。
-- **时间轴与团辅感知**：通过 `AcrTimelineView` 消费 `BurstWindows`、停手窗口（`NextDowntimeInMs`）与终战倾泻（`FightRemainingMs <= 12s`），并结合 `RaidBuffQuery` 感知队友高增伤团辅。内置 `DancerJobDefinition` 对外提供 `esprit`、`feathers`、`completedSteps`、`isDancing`、`nextStepActionId` 五项时间轴与调试字段。
+- **时间轴与团辅感知**：通过 `AcrTimelineView` 消费 `BurstWindows`、停手窗口（`NextDowntimeInMs`，无轴时回退消费 `WorldHints.NextDowntimeInMs`）与终战倾泻（`FightRemainingMs <= 12s`），并结合 `RaidBuffQuery` 感知队友高增伤团辅。内置 `DancerJobDefinition` 对外提供 `esprit`、`feathers`、`completedSteps`、`isDancing`、`nextStepActionId` 五项时间轴与调试字段。
 
 ## 验证
 

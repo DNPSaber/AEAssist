@@ -1370,6 +1370,135 @@ public sealed class DancerCombatRunTests
             Assert.NotEqual("fan-dance", fanOgcd.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void TimelineDancePrepLeadStartsTechnicalStepEarlyAndHoldsFarBurstWindows()
+    {
+        // 1. 距爆发窗 <= 6.5s 时提前起跳技巧舞步，避免无谓填充延后技巧舞步结束。
+        var nearWindow = new StaticCombatTimeline(new TimelineSchedule(
+            120_000, [], [], [], [new TimelineBurstWindow(4_200, 29_900, TimelineBurstMode.Allowed)]));
+        var nearRun = Run(World(100), 2_000, timeline: nearWindow);
+        Assert.Equal(TechnicalStepId, nearRun.First(a => a.ActionKind == ActionKind.Gcd).ActualId);
+
+        // 2. 距爆发窗 > 6.5s 时继续保留技巧舞步，直到进入 6.5s 预跳窗口后再起跳。
+        var farWindow = new StaticCombatTimeline(new TimelineSchedule(
+            120_000, [], [], [], [new TimelineBurstWindow(15_000, 35_000, TimelineBurstMode.Allowed)]));
+        var farRun = Run(World(100), 12_000, timeline: farWindow);
+        var techCast = Assert.Single(farRun, a => a.ActualId == TechnicalStepId);
+        Assert.InRange(techCast.SubmittedAtMs, 8_500, 12_000);
+    }
+
+    [Fact]
+    public void BurstPotionSkipsBurstTailAndPrePullCountdownConsumesPotion()
+    {
+        // 1. 技巧舞步结束/进攻之探戈仅剩不足 10s 尾窗且非终战期时不浪费巧力药。
+        var frozen = LoadFrozenDancerRotation();
+        var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
+
+        var sim = World(100);
+        sim.Declare(SimulatedPotions.Dexterity);
+        sim.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        sim.PutOnRecast(TechnicalStepId, 20_000);
+        sim.PutOnRecast(DevilmentId, 0);
+        sim.PutOnRecast(FlourishId, 0);
+        sim.SetStatuses([new StatusSnapshot(sim.Player.ObjectId, TechnicalFinishStatus, sim.Player.ObjectId, 1_500, 1)]);
+
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult tailResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var openWindow = OpenDancerWindow() with { GcdRemainingMs = 1_500 };
+            tailResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+        }));
+        Assert.NotEqual("potion", tailResult.Intent.ActionKey.Value);
+
+        // 2. 倒计时开启爆发药时于开怪前自动饮用巧力药并衔接双色标准舞步结束。
+        var ally = Ally(FirstAlly, 2, JobId.Dragoon, JobRole.MeleeDps);
+        var pullWorld = World(100, ally);
+        pullWorld.Declare(SimulatedPotions.Dexterity);
+        pullWorld.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        pullWorld.SetEncounter(pullWorld.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = 16_000 });
+        pullWorld.SetEntities([
+            Entity(SimulatedPlayer.Default.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100_000, inCombat: false),
+            Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(3, 0, 0), 100_000, dummy: true, inCombat: false),
+            PartyEntity(ally)
+        ]);
+
+        InRotation(pullWorld, mitigate: false, (host, combat, _) =>
+        {
+            combat.IsEnabled = true;
+            combat.IsBurstEnabled = true;
+            combat.IsAoeEnabled = true;
+
+            for (long elapsed = 0; elapsed <= 16_400; elapsed += 200)
+            {
+                pullWorld.Advance(200);
+                if (elapsed >= 16_000 && pullWorld.Encounter.InCombat != true)
+                    pullWorld.SetEncounter(pullWorld.Encounter with { InCombat = true, CombatElapsedMs = 0, CountdownRemainingMs = null });
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            var useLogIds = pullWorld.UseLog.Select(x => x.ActionId).ToArray();
+            var potIndex = Array.IndexOf(useLogIds, SimulatedPotions.DexterityPotionItemId);
+            var finishIndex = Array.IndexOf(useLogIds, DoubleStandardFinishId);
+            Assert.True(potIndex >= 0, "Expected pre-pull Dexterity Potion when potion toggle is enabled.");
+            Assert.True(finishIndex > potIndex, "Expected Double Standard Finish pull after pre-pull potion.");
+            Assert.Equal(0u, pullWorld.LastFailureActionId);
+            return 0;
+        }, potion: true);
+    }
+
+    [Fact]
+    public void StandardStepConsumesExistingLastDanceFirstAndRespectsWorldHintsDowntime()
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+
+        // 1. 技巧舞步冷却在 6.5s~9s 之间且已有落幕舞预备时，先打落幕舞再起标准舞步，不覆盖 540 威力。
+        var world = World(100);
+        world.PutOnRecast(TechnicalStepId, 112_000);
+        world.PutOnRecast(FlourishId, 30_000);
+        world.PutOnRecast(DevilmentId, 112_000);
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, DancerJobFacts.LastDanceReadyStatus, world.Player.ObjectId, 20_000, 1)]);
+
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        ResolverResult beforeStandard = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            beforeStandard = gcdHandler(frame with { ExecutionWindow = OpenDancerWindow() }, new ResolverContext(1, default));
+        }));
+        Assert.Equal(ResolverOutcome.Execute, beforeStandard.Outcome);
+        Assert.Equal("last-dance", beforeStandard.Intent.ActionKey.Value);
+
+        // 2. 无轴战斗中 WorldHints 报告 4s 内即将停手时，止损保留标准舞步。
+        world.Advance(100);
+        world.PutOnRecast(TechnicalStepId, 60_000);
+        world.SetStatuses([]);
+        ResolverResult downtimeHold = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var hintFrame = frame with
+            {
+                ExecutionWindow = OpenDancerWindow(),
+                WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 4_000 }
+            };
+            downtimeHold = gcdHandler(hintFrame, new ResolverContext(1, default));
+        }));
+        Assert.Equal(ResolverOutcome.Execute, downtimeHold.Outcome);
+        Assert.NotEqual("standard-step", downtimeHold.Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation LoadFrozenDancerRotation()
     {
         var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(PackageDirectory(), "DancerAI.dll"));
@@ -1517,6 +1646,12 @@ public sealed class DancerCombatRunTests
         private static readonly HashSet<int> NoKeys = [];
         public HostInputState Capture(bool isPaused, bool inCombat) =>
             new(true, false, isPaused, inCombat, NoKeys, false, false, false);
+    }
+
+    private sealed class StaticCombatTimeline(TimelineSchedule? current) : ICombatTimeline
+    {
+        public TimelineSchedule? Current => current;
+        public TimelinePhaseState PhaseState => default;
     }
 
     private sealed class TestCallbackContext : ICallbackContext

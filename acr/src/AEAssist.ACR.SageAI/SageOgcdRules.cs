@@ -10,13 +10,18 @@ internal static class SageOgcdRules
     [
         PriorityPhase<SageContext>.Rule("sge.ogcd.heal", HealOgcd),
         PriorityPhase<SageContext>.SubChain(null, DamageOgcd, "sge.ogcd.damage"),
+        PriorityPhase<SageContext>.Rule("sge.ogcd.addersgall", AddersgallOgcd),
     ];
 
     public static ResolverResult Evaluate(in SageContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<SageContext>(Phases, in ctx, out matchedRuleId);
 
     private static ResolverResult HealOgcd(in SageContext ctx) =>
-        SageHealing.Ogcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.AutoKardia, urgentOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst)
+        SageHealing.Ogcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.AutoKardia, urgentOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst, includeNonUrgentAddersgall: false)
+        ?? ResolverResult.NoDecision;
+
+    private static ResolverResult AddersgallOgcd(in SageContext ctx) =>
+        SageHealing.OgcdAddersgallMaintenance(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst)
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult DamageOgcd(in SageContext ctx, out string? subRuleId) =>

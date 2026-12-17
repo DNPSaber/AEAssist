@@ -16,7 +16,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     internal const long OpenerLitanyMinElapsedMs = 4_500;
     private const long PowerSurgeRefreshThresholdMs = 16_000;
     private const long DotRefreshThresholdMs = 11_000;
-    private const long SecondaryDotRefreshThresholdMs = 5_000;
+    private const long SecondaryDotRefreshThresholdMs = 8_000;
     internal const long CoreBuffWaitMs = 2_500;
 
     private readonly struct AdviceEvalState(DragoonPolicy policy, ICallbackContext? context, ActionKind kind)
@@ -337,11 +337,11 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         }
 
         return allowSecondaryDot
-            && TryFindSecondaryDotTarget(frame, target.ObjectId, level, saveBurst,
+            && TryFindSecondaryDotTarget(frame, target.ObjectId, level, nowMs, saveBurst,
                 SecondaryDotRefreshThresholdMs, forecast, out _);
     }
 
-    internal bool TryFindSecondaryDotTarget(ICombatFrame frame, ulong primaryId, byte level, bool saveBurst,
+    internal bool TryFindSecondaryDotTarget(ICombatFrame frame, ulong primaryId, byte level, long nowMs, bool saveBurst,
         long refreshThresholdMs, bool forecast, out EntitySnapshot secondaryTarget)
     {
         Span<ulong> candidateIds = stackalloc ulong[8];
@@ -364,7 +364,8 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
                 continue;
             if (!FrameQuery.TryFindEntity(frame, id, out var candidate)
                 || candidate is not { IsHostile: true, IsTargetable: true, IsDead: false }
-                || _timeline.IsDotBlacklisted(candidate.DataId))
+                || _timeline.IsDotBlacklisted(candidate.DataId)
+                || IsTargetUntargetableSoon(candidate.DataId, nowMs, 12_000))
                 continue;
 
             var candPack = MeasureTrashCached(frame, in candidate);
@@ -385,6 +386,32 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         }
 
         return found;
+    }
+
+    internal bool IsTargetUntargetableSoon(uint dataId, long nowMs, long windowMs)
+    {
+        if (timelineSource?.Current?.Targets is not { Count: > 0 } targets)
+            return false;
+
+        var checkAt = nowMs + windowMs;
+        for (var i = 0; i < targets.Count; i++)
+        {
+            var target = targets[i];
+            if (target.DataId != dataId)
+                continue;
+            if (target.DespawnMs <= checkAt)
+                return true;
+            var intervals = target.Targetable;
+            if (intervals.Count == 0)
+                return false;
+            for (var j = 0; j < intervals.Count; j++)
+            {
+                if (intervals[j].StartMs <= nowMs && intervals[j].EndMs >= nowMs)
+                    return intervals[j].EndMs < checkAt;
+            }
+            return true;
+        }
+        return false;
     }
 
     internal bool AllTargetsUntargetableSoon(long nowMs, long windowMs)

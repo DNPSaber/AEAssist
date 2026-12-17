@@ -11,6 +11,7 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
     internal const long FightEndDumpMs = 12_000;
     internal const long DowntimeDumpMs = 5_000;
     internal const long DowntimeDanceHoldMs = 14_000;
+    internal const long TechnicalDancePrepLeadMs = 6_500;
     internal const long ImprovisedFinishBeforeExpireMs = 1_800;
     internal const long TransitionGraceMs = 1_500;
     internal const long FeatherDebounceMs = 1_200;
@@ -683,6 +684,18 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
         return true;
     }
 
+    internal long EffectiveNextDowntimeInMs(ICombatFrame frame, long nowMs)
+    {
+        var timelineDowntime = _timeline.NextDowntimeInMs(nowMs);
+        if (!_timeline.HasFacts
+            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime })
+        {
+            return worldDowntime;
+        }
+
+        return timelineDowntime;
+    }
+
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
     {
         if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
@@ -692,11 +705,22 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
         return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
     }
 
+    internal bool IsTimelineDanceHeld(long nowMs, long fightRemainingMs)
+    {
+        if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
+            return false;
+
+        var nextIn = _timeline.NextAllowedBurstInMs(nowMs);
+        return nextIn > TechnicalDancePrepLeadMs
+            && nextIn <= 35_000
+            && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
+    }
+
     internal long EffectiveTechnicalCooldown(long rawTechCd, long nowMs, long fightRemainingMs)
     {
-        if (!IsTimelineBurstHeld(nowMs, fightRemainingMs))
+        if (!IsTimelineDanceHeld(nowMs, fightRemainingMs))
             return rawTechCd;
-        return Math.Max(rawTechCd, _timeline.NextAllowedBurstInMs(nowMs));
+        return Math.Max(rawTechCd, _timeline.NextAllowedBurstInMs(nowMs) - TechnicalDancePrepLeadMs);
     }
 
     internal static long TechnicalCooldown(ICombatFrame frame) =>

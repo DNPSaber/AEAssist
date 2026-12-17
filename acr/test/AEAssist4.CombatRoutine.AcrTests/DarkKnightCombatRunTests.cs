@@ -1781,6 +1781,165 @@ public sealed class DarkKnightCombatRunTests
         });
     }
 
+    [Fact]
+    public void PotionWeavesAheadOfLivingShadowAndOnBurstOpeningInEvenMinuteWindow()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            var rotation = loaded.Rotation;
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var bard = new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100, 100, 10_000, 10_000, false)
+            {
+                Role = JobRole.RangedDps,
+                PositionYalms = new Vector3(5f, 0, 0),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true
+            };
+
+            var openerFrame = BuildFrame(catalog, hp: 100, mp: 6_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = new[] { bard },
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 1_500,
+                    IsDutyStarted = true,
+                    IsHighEndDuty = true
+                },
+                ExecutionWindow = default(ExecutionWindow) with
+                {
+                    GcdDurationMs = 2_500,
+                    GcdRemainingMs = 1_600,
+                    OgcdQueueOpen = true,
+                    CanSubmitOgcd = true
+                },
+                JobGauge = DrkGauge(blood: 0, darksideMs: 30_000),
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.Kind == ActionKind.Potion || entry.CanonicalId is LivingShadowId or BloodWeaponId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+
+            var result = rotation.Resolve(openerFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+            Assert.Equal(ActionKind.Potion, result.Intent.Kind);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void BurstWeaveOrderPrioritizesSaltedEarthAndCarveBeforeSecondShadowbringerAndAvoidsEightyBloodDeliriumDrift()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var raidBuff = new[] { new StatusSnapshot(1, 141, 20, 15_000, 1) };
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 6_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = raidBuff,
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 126_000,
+                    IsDutyStarted = true,
+                    IsHighEndDuty = true
+                }
+            };
+
+            // 1. 80 暗血时血乱直接就绪施放避免 60s CD 漂移；90 暗血时仍保留给血溅防大幅溢出。
+            var deliriumOnlyStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == BloodWeaponId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+
+            var eightyBlood = baseFrame with
+            {
+                JobGauge = DrkGauge(blood: 80, darksideMs: 30_000),
+                ActionStates = deliriumOnlyStates
+            };
+            var deliriumAt80 = rotation.Resolve(eightyBlood, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, deliriumAt80.Outcome);
+            Assert.Equal(DrkActions.BloodWeapon.Key, deliriumAt80.Intent.ActionKey);
+
+            var ninetyBlood = baseFrame with
+            {
+                JobGauge = DrkGauge(blood: 90, darksideMs: 30_000),
+                ActionStates = deliriumOnlyStates
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(ninetyBlood, ogcdKey, 1).Outcome);
+
+            // 2. 暗影使者仅 1 层时，优先织入腐秽大地与精雕怒斩，再消耗第 2 层暗影使者与腐秽黑暗。
+            var burstStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == ShadowbringerId
+                    ? ((byte)1, (byte)2, 30_000L, true)
+                    : entry.CanonicalId is SaltedEarthId or CarveAndSpitId or SaltAndDarknessId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false));
+
+            var saltedFirst = rotation.Resolve(baseFrame with
+            {
+                JobGauge = DrkGauge(blood: 0, darksideMs: 30_000),
+                ActionStates = burstStates
+            }, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, saltedFirst.Outcome);
+            Assert.Equal(DrkActions.SaltedEarth.Key, saltedFirst.Intent.ActionKey);
+
+            var afterSalted = baseFrame with
+            {
+                JobGauge = DrkGauge(blood: 0, darksideMs: 30_000),
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, 141, 20, 15_000, 1),
+                    new StatusSnapshot(1, DrkFacts.SaltedEarthStatus, 1, 12_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == ShadowbringerId
+                        ? ((byte)1, (byte)2, 30_000L, true)
+                        : entry.CanonicalId is CarveAndSpitId or SaltAndDarknessId
+                            ? ((byte)1, (byte)1, 0L, true)
+                            : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var carveBeforeSecondSb = rotation.Resolve(afterSalted, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, carveBeforeSecondSb.Outcome);
+            Assert.Equal(DrkActions.CarveAndSpit.Key, carveBeforeSecondSb.Intent.ActionKey);
+
+            // 3. 吸血深渊按目标周围 5 码计数：目标处聚怪 3 只且自身 5 码外时仍选中吸血深渊。
+            var farCenter = new Vector3(8f, 0, 0);
+            EntitySnapshot[] targetCluster =
+            [
+                Entity(Enemy, CombatEntityCategory.Hostile, farCenter, 100_000).Snapshot,
+                Entity(Enemy + 1, CombatEntityCategory.Hostile, farCenter + new Vector3(1f, 0, 0), 100_000).Snapshot,
+                Entity(Enemy + 2, CombatEntityCategory.Hostile, farCenter + new Vector3(0, 0, 1f), 100_000).Snapshot
+            ];
+            var clusterFrame = BuildFrame(catalog, hp: 100, mp: 6_000, inCombat: true, enemies: targetCluster) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = raidBuff,
+                JobGauge = DrkGauge(blood: 0, darksideMs: 30_000),
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is AbyssalDrainId or CarveAndSpitId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var drain = rotation.Resolve(clusterFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, drain.Outcome);
+            Assert.Equal(DrkActions.AbyssalDrain.Key, drain.Intent.ActionKey);
+            return true;
+        });
+    }
+
     private static byte Blood(SimulatedCombatWorld world)
     {
         Assert.True(world.TryReadGauge(out var gauge));

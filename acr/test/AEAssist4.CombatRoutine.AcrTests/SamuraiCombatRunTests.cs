@@ -1283,6 +1283,101 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, ogcd(soloHighEndFrame, ctx).Outcome);
     }
 
+    [Fact]
+    public void UrgentShohaPreemptsSeneiAndZanshinAndBurstAlignmentHoldsOgiAndMidareBeforeRaidWindow()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 满 3 层剑压且奥义斩浪就绪时，照破优先于闪影与残心先行倾泻，防止下发奥义斩浪溢出剑压。
+        var shohaUrgentFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(75, 3, SamuraiSen.None, SamuraiKaeshi.None),
+            isDummy: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.OgiNamikiriReadyStatus, 1, 25_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.ZanshinReadyStatus, 1, 25_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is IkishotenId or MeikyoShisuiId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                : s);
+        var shohaResult = ogcd(shohaUrgentFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, shohaResult.Outcome);
+        Assert.Equal("shoha", shohaResult.Intent.ActionKey.Value);
+
+        // 2. 存在团辅队友且距离 2 分钟团辅开窗 2 秒（123.0s -> 125.0s）时：
+        //    - 奥义斩浪（剩余 25s）不再被自身 InOwnBurst 短路抢放，而是等待团辅；
+        //    - 3 闪雪月花（未处于连击中段）让位 1 GCD 垫刃风/晓风以吃满团辅。
+        var partyWithBuffer = new[]
+        {
+            new PartyMemberSnapshot(1, 1, JobId.Samurai, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new PartyMemberSnapshot(2, 1003, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var ogiHoldFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            isDummy: true,
+            combatElapsedMs: 123_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.OgiNamikiriReadyStatus, 1, 25_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is KaeshiGokenId or KaeshiSetsugekkaId
+                or TendoKaeshiGokenId or TendoKaeshiSetsugekkaId or KaeshiNamikiriId
+                ? s with { IsUsable = false }
+                : s) with
+        {
+            Party = partyWithBuffer
+        };
+        var ogiHoldResult = gcd(ogiHoldFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, ogiHoldResult.Outcome);
+        Assert.Equal("hakaze", ogiHoldResult.Intent.ActionKey.Value);
+
+        var midareHoldFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu | SamuraiSen.Getsu | SamuraiSen.Ka, SamuraiKaeshi.None),
+            isDummy: true,
+            combatElapsedMs: 123_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is KaeshiGokenId or KaeshiSetsugekkaId
+                or TendoKaeshiGokenId or TendoKaeshiSetsugekkaId or KaeshiNamikiriId
+                or OgiNamikiriId or TendoSetsugekkaId
+                ? s with { IsUsable = false }
+                : s) with
+        {
+            Party = partyWithBuffer
+        };
+        var midareHoldResult = gcd(midareHoldFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, midareHoldResult.Outcome);
+        Assert.Equal("hakaze", midareHoldResult.Intent.ActionKey.Value);
+
+        // 3. 单人无团辅木桩不等待团辅窗口，立即释放奥义斩浪与雪月花。
+        var soloOgiFrame = ogiHoldFrame with
+        {
+            Party = new[] { partyWithBuffer[0] },
+            Encounter = ogiHoldFrame.Encounter with { IsHighEndDuty = false }
+        };
+        Assert.Equal("ogi-namikiri", gcd(soloOgiFrame, ctx).Intent.ActionKey.Value);
+
+        var soloMidareFrame = midareHoldFrame with
+        {
+            Party = new[] { partyWithBuffer[0] },
+            Encounter = midareHoldFrame.Encounter with { IsHighEndDuty = false }
+        };
+        Assert.Equal("midare-setsugekka", gcd(soloMidareFrame, ctx).Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation FreezeSamuraiRotation()
     {
         var packageDir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder);

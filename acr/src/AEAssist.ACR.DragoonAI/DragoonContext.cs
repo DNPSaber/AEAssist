@@ -157,7 +157,11 @@ internal readonly ref struct DragoonOgcdContext(
     public bool WaitForLitany =>
         Level >= BattleLitanyLevel
         && !Frame.BurstDisabled
+        && !HoldLongTrashBurst
         && !LitanyBurstHold
+        && !HasPartyLitany
+        && FightRemainingMs > 8_000
+        && BattleLitanyLeft == 0
         && BattleLitanyCd is > 0 and <= 6_000;
 
     public bool WaitForLanceCharge =>

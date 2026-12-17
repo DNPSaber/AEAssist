@@ -586,6 +586,40 @@ public sealed class BardPriorityRuleTests
         Assert.NotEqual(BardActions.Of(BardAction.Ladonsbite).Key, gcdDecision.Intent.ActionKey);
     }
 
+    [Fact]
+    public void WorldHintsDowntimeTriggersApexDumpAndSkipsBarrageWithoutTimeline()
+    {
+        var (world, publisher) = CreateReadyWorldWithActiveDots();
+        world.SetStatuses([
+            new StatusSnapshot(TargetId, BardJobStatusIds.CausticBite, PlayerId, 30_000, 1),
+            new StatusSnapshot(TargetId, BardJobStatusIds.Stormbite, PlayerId, 30_000, 1),
+            new StatusSnapshot(PlayerId, BardJobStatusIds.RagingStrikes, PlayerId, 15_000, 1),
+            new StatusSnapshot(PlayerId, BardJobStatusIds.BattleVoice, PlayerId, 15_000, 1),
+            new StatusSnapshot(PlayerId, BardJobStatusIds.RadiantFinale, PlayerId, 15_000, 1),
+        ]);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+            new BardGauge(BardSong.WanderersMinuet, 25_000, 0, 85,
+                BardCoda.Wanderer, BardCoda.None, BardCoda.None)));
+
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+        ResolverResult gcd = ResolverResult.NoDecision;
+        ResolverResult ogcd = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var hintFrame = frame with
+            {
+                ExecutionWindow = OpenWindow(),
+                WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 4_000 },
+            };
+            gcd = entry.ResolveGcd(hintFrame, null, control);
+            ogcd = entry.ResolveOgcd(hintFrame, null, control);
+        }));
+
+        Assert.Equal(BardActions.Of(BardAction.ApexArrow).Key, gcd.Intent.ActionKey);
+        Assert.NotEqual(BardActions.Of(BardAction.Barrage).Key, ogcd.Intent.ActionKey);
+    }
+
     private static (ResolverResult Gcd, ResolverResult Ogcd) EvaluateWithSpy(
         SimulatedCombatWorld world,
         CombatFramePublisher publisher,

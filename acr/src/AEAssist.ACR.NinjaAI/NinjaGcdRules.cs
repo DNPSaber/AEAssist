@@ -227,8 +227,15 @@ internal static class NinjaGcdRules
             return ResolverResult.NoDecision;
 
         if (ctx.KamaitachiRemaining > 0
-            && (ctx.InBurst || ctx.KamaitachiRemaining <= 2 * ctx.GcdMs + ProcMarginMs || ctx.DowntimeSoon || ctx.DumpBeforeFightEnd
-                || (!ctx.ExpectedSoon && ctx.KamaitachiRemaining <= 12_000 && ctx.Ninki <= NinkiCap - 10))
+            && (ctx.InBurst
+                || ctx.KamaitachiRemaining <= 2 * ctx.GcdMs + ProcMarginMs
+                || ctx.DowntimeSoon
+                || ctx.DumpBeforeFightEnd
+                || (!ctx.WithinMeleeRange && !NinjaPolicy.CanReach(ctx.Frame, SpinningEdge, ctx.Target, ctx.WithinMeleeRange))
+                || (!ctx.ExpectedSoon
+                    && !ctx.RaidBurst.CanCarry(ctx.KamaitachiRemaining, ctx.GcdMs)
+                    && ctx.KamaitachiRemaining <= 12_000
+                    && ctx.Ninki <= NinkiCap - 10))
             && NinjaPolicy.ReadyOnTarget(ctx.Frame, PhantomKamaitachi, ctx.Target, ctx.Distance is <= RangedReach, ctx.Forecast))
         {
             return IntentBuild.Gcd(PhantomKamaitachi.Key, ctx.Hostile);
@@ -254,12 +261,13 @@ internal static class NinjaGcdRules
 
         var mudraState = FrameQuery.Action(ctx.Frame, Ten.Key);
         var nearCap = NinjaPolicy.NearChargeCap(mudraState, 2 * ctx.GcdMs + 1500);
+        var effectiveKunaiWait = ctx.EffectiveKunaiWaitMs;
         var needSuiton = !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
             && ctx.Level >= JinLevel
             && ctx.ShadowWalker == 0
             && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
-            && ctx.KunaiCd <= SuitonPrepLeadMs
+            && effectiveKunaiWait <= SuitonPrepLeadMs
             && ctx.FightRemainingMs > 10_000
             && !ctx.DowntimeSoon;
 
@@ -269,15 +277,33 @@ internal static class NinjaGcdRules
             return true;
         }
 
-        // 只剩一层且下一层赶不上百雷铳时，留给水遁，不提前打空。
+        var nextAfterSpendMs = mudraState switch
+        {
+            { CurrentCharges: 0, CooldownRemainingMs: { } readyIn } => Math.Max(0, readyIn) + MudraRecastMs,
+            { CurrentCharges: 1, MaximumCharges: > 1, NextChargeRemainingMs: { } next } => next,
+            { MaximumCharges: <= 1 } => MudraRecastMs,
+            _ => 0,
+        };
+        // 只剩可用一层（含预输入队列中即将就绪的第一层）且下一层赶不上百雷铳时，留给水遁，不提前打空。
         var reserveSuiton = !ctx.Frame.BurstDisabled && ctx.Level >= JinLevel && ctx.ShadowWalker == 0
-            && ctx.KunaiCd > SuitonPrepLeadMs && ctx.KunaiCd < MudraRecastMs
-            && mudraState is { CurrentCharges: 1, NextChargeRemainingMs: { } next } && next > ctx.KunaiCd;
-        var shouldSpendMudra = ctx.InBurst
-            || nearCap
-            || ctx.DumpBeforeFightEnd
-            || ctx.DowntimeSoon
-            || (!ctx.ExpectedSoon && ctx.KunaiCd > SuitonPrepLeadMs + 3_000 && ctx.RaijuStacks < 3);
+            && effectiveKunaiWait > SuitonPrepLeadMs
+            && effectiveKunaiWait < nextAfterSpendMs + 4_000
+            && !nearCap;
+        var holdMudraForBurst = !nearCap
+            && !ctx.InBurst
+            && !ctx.DumpBeforeFightEnd
+            && !ctx.DowntimeSoon
+            && ctx.Timeline is { HasBurstWindows: true }
+            && (ctx.Frame.AoeDisabled || ctx.TargetAoeHits < 3)
+            && ctx.RaidBurst.ExpectedInMs is > 0 and <= 15_000;
+        var shouldSpendMudra = !holdMudraForBurst
+            && (ctx.InBurst
+                || nearCap
+                || ctx.DumpBeforeFightEnd
+                || ctx.DowntimeSoon
+                || (!ctx.ExpectedSoon
+                    && (ctx.ShadowWalker > 0 || effectiveKunaiWait > SuitonPrepLeadMs || ctx.Frame.BurstDisabled)
+                    && ctx.RaijuStacks < 3));
 
         if (shouldSpendMudra && (!reserveSuiton || ctx.DumpBeforeFightEnd))
         {
@@ -612,7 +638,9 @@ internal static class NinjaGcdRules
         if (ctx.Combo == GustSlash.CanonicalId)
         {
             var needKazematoi = ctx.Level >= ArmorCrushLevel
-                && (ctx.Kazematoi == 0 || (ctx.Kazematoi <= 2 && !ctx.InBurst && ctx.FightRemainingMs > 18_000));
+                && (ctx.Kazematoi == 0
+                    || (ctx.Kazematoi == 1 && ctx.FightRemainingMs > 5 * ctx.GcdMs)
+                    || (ctx.Kazematoi <= 2 && !ctx.InBurst && ctx.FightRemainingMs > 18_000));
             if (needKazematoi && NinjaPolicy.ReadyOnTarget(ctx.Frame, ArmorCrush, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast))
                 return ArmorCrush;
 

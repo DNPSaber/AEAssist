@@ -101,16 +101,20 @@ internal static class DancerOgcdRules
         return canDevilment ? SelfOgcd(Devilment) : ResolverResult.NoDecision;
     }
 
-    // 2b. 爆发药：在技巧舞步前夕或双数分钟爆发窗内使用巧力药（仅首领与木桩）。
+    // 2b. 爆发药：在技巧舞步前夕或爆发窗口前段使用巧力药（仅首领与木桩）。
     private static ResolverResult BurstPotionRule(in DancerOgcdContext ctx)
     {
-        if (ctx.TimelineBurstHold || ctx.DowntimeBurstHold || ctx.SaveDying
+        if (ctx.TimelineDanceHold || ctx.DowntimeBurstHold || ctx.SaveDying
             || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, DancerSettings.Potion, false))
         {
             return ResolverResult.NoDecision;
         }
 
-        if (!ctx.TechReadySoon && !ctx.InBurst)
+        var burstMeat = ctx.TechBuffLeft >= 10_000
+            || Remaining(ctx.Frame, DevilmentStatus) >= 10_000
+            || (ctx.HasTarget && ctx.Policy.GetAllyRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) >= 10_000)
+            || (ctx.InBurst && ctx.FightRemainingMs <= 32_000);
+        if (!ctx.TechReadySoon && !burstMeat)
             return ResolverResult.NoDecision;
 
         var target = ctx.Target;

@@ -12,7 +12,7 @@ namespace AEAssist.ACR.SageAI;
 /// <summary>以零分配纯优先级规则链、时间轴前瞻与团辅对齐裁决贤者伤害 GCD 与 oGCD。</summary>
 internal static class SageDamage
 {
-    private const long DotRefreshMs = 4500;
+    private const long DotRefreshMs = 2800;
     private const long DotMovementRefreshMs = 7500;
     private const long OpenerBurstMs = 5000;
     private const long PhlegmaNearCapMs = 2600;
@@ -214,8 +214,14 @@ internal static class SageDamage
         if (frame.BurstDisabled)
             return true;
 
-        if (inBurstNow || fightRemainingMs <= FightEndDumpMs || nextDowntimeInMs <= DowntimeDumpMs)
+        if (inBurstNow || fightRemainingMs <= FightEndDumpMs)
             return true;
+
+        if (nextDowntimeInMs <= DowntimeDumpMs
+            && (charges >= maxCharges || nextChargeMs <= 15_000 || nextBurstInMs > 42_000))
+        {
+            return true;
+        }
 
         // 团辅马上就绪（如开场前 5 秒）：短暂保留双层发炎以吃满团辅，不超时溢出过多。
         if (charges >= maxCharges)
@@ -283,7 +289,7 @@ internal static class SageDamage
         if (target.IsDummy == true && !timeline.HasFacts)
             return true;
 
-        if (fightRemainingMs < minDotLifeMs || nextDowntimeInMs < MinDotLifeDowntimeMs)
+        if (fightRemainingMs < minDotLifeMs || nextDowntimeInMs < minDotLifeMs)
             return false;
 
         if (dotRemaining > 0 && (fightRemainingMs <= dotRemaining || nextDowntimeInMs <= dotRemaining))

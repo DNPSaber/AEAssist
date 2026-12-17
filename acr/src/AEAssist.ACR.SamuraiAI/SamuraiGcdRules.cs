@@ -139,7 +139,7 @@ internal static class SamuraiGcdRules
         var ogiReady = ogiRemaining > 0
             && ReadyOnTarget(ctx.Frame, OgiNamikiri, ctx.Target, ctx.Distance is <= ConeRadius, ctx.Forecast);
         if (ogiReady && (ogiRemaining <= ctx.GcdMs + 1_500 || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon
-            || (ctx.HasFugetsu && ctx.HasFuka && (ctx.Raid.RemainingMs > ProcMarginMs || ctx.InOwnBurst || !ctx.ExpectedSoon || ogiRemaining <= 10_000))))
+            || (ctx.HasFugetsu && ctx.HasFuka && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ogiRemaining <= 10_000))))
         {
             return IntentBuild.Gcd(OgiNamikiri.Key, ctx.Hostile);
         }
@@ -147,11 +147,22 @@ internal static class SamuraiGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 3. 3 闪雪月花（优先天道雪月花，移动中暂缓读条）。
+    // 3. 3 闪雪月花（优先天道雪月花，移动中暂缓读条；距团辅开窗仅差 1 GCD 且可打 0 闪连击垫步时让位以吃满团辅）。
     private static ResolverResult MidareSetsugekkaFinisher(in SamuraiContext ctx)
     {
         if (ctx.Moving || ctx.SenCount != 3)
             return ResolverResult.NoDecision;
+
+        if (!ctx.HasMeikyo && !ctx.UseAoeRotation && !ctx.DumpBeforeFightEnd && !ctx.DowntimeSoon
+            && ctx.Raid.RemainingMs == 0
+            && ctx.Raid.ExpectedInMs is > 1_300 and var expectedIn
+            && expectedIn <= ctx.GcdMs + 1_300
+            && ctx.MeleeReach)
+        {
+            var lastCombo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+            if (lastCombo == 0 || lastCombo == Hakaze.CanonicalId || lastCombo == GyofuId)
+                return ResolverResult.NoDecision;
+        }
 
         if (ctx.HasTendo && ReadyOnTarget(ctx.Frame, TendoSetsugekka, ctx.Target, ctx.Distance is <= IaijutsuRange, ctx.Forecast))
             return IntentBuild.Gcd(TendoSetsugekka.Key, ctx.Hostile);

@@ -1312,7 +1312,7 @@ public sealed class NinjaCombatRunTests
 
         ActionStateSnapshot SetupBurstWindow(ActionStateSnapshot s) => s.ActionKey.Value switch
         {
-            "mug" or "ten-chi-jin" or "kassatsu" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 45_000 },
+            "mug" or "ten-chi-jin" or "kassatsu" or "assassinate" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 45_000 },
             "trick-attack" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 },
             _ => s
         };
@@ -1345,6 +1345,92 @@ public sealed class NinjaCombatRunTests
         var meisuiDecision = ogcd(meisuiVsBunshinFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, meisuiDecision.Outcome);
         Assert.Equal("meisui", meisuiDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OpenerWeavesPotionAndBunshinBeforeKunaisBane()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true)
+        });
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+        var bossEntity = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null)
+        {
+            IsBoss = true
+        };
+
+        // 1. 起手首段能力技槽：介毒之术/百雷铳就绪前先穿插爆发药，避免长动画锁被挤到爆发末段。
+        var potionOpenerFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(50, 0), inCombat: true,
+            nowMs: 3_000, combatElapsedMs: 3_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [bossEntity],
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 15_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "potion"
+                ? s with { Availability = Availability.Available, ResolvedId = 44162, IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s);
+        frozen.Update?.Invoke(potionOpenerFrame, lifecycleCtx);
+        var potionDecision = ogcd(potionOpenerFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, potionDecision.Outcome);
+        Assert.Equal("potion", potionDecision.Intent.ActionKey.Value);
+
+        // 2. 起手介毒/药后、百雷铳就绪且忍隐充足时，分身之术先于百雷铳开启。
+        var bunshinOpenerFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(50, 0), inCombat: true,
+            nowMs: 5_000, combatElapsedMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [bossEntity],
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 15_000, 1)],
+            actionOverride: s => s.ActionKey.Value is "potion" or "mug"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 115_000 }
+                : s);
+        frozen.Update?.Invoke(bunshinOpenerFrame, lifecycleCtx);
+        var bunshinDecision = ogcd(bunshinOpenerFrame, potionCtx);
+        Assert.Equal(ResolverOutcome.Execute, bunshinDecision.Outcome);
+        Assert.Equal("bunshin", bunshinDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ReserveSuitonHoldsQueuedLastMudraAndPhantomKamaitachiFallsBackAtRange()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+
+        // 1. 结印处于 0→1 层预输入队列窗（CurrentCharges=0, CooldownRemainingMs=160）且百雷铳 18.7s 后就绪时，留给水遁不提前打雷遁。
+        var reserveQueuedMudraFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 49_300, combatElapsedMs: 49_300, canSubmitGcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ten" => s with { CurrentCharges = 0, MaximumCharges = 2, IsUnlocked = true, IsUsable = true, IsOffCooldown = false, CooldownRemainingMs = 160, NextChargeRemainingMs = 160 },
+                "trick-attack" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 18_700 },
+                "mug" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 70_000 },
+                _ => s
+            });
+        frozen.Update?.Invoke(reserveQueuedMudraFrame, lifecycleCtx);
+        var holdDecision = gcd(reserveQueuedMudraFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, holdDecision.Outcome);
+        Assert.NotEqual("ten", holdDecision.Intent.ActionKey.Value);
+
+        // 2. 脱离近战范围（10m，超过 3m 但 <= 20m）且持有残影镰鼬预备时，优先打残影镰鼬（700 威力）而非飞刀（200 威力）。
+        var rangedTarget = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(10f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null);
+        var rangedKamaitachiFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 25_000, combatElapsedMs: 25_000, canSubmitGcd: true,
+            entities: [rangedTarget],
+            statuses: [new StatusSnapshot(1, AEAssist4.Jobs.Ninja.NinjaJobFacts.PhantomKamaitachiReadyStatus, 1, 20_000, 1)],
+            actionOverride: s => s.ActionKey.Value is "ten" or "phantom-kamaitachi" or "throwing-dagger" or "spinning-edge"
+                ? s.ActionKey.Value == "ten"
+                    ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 15_000 }
+                    : s
+                : s);
+        frozen.Update?.Invoke(rangedKamaitachiFrame, lifecycleCtx);
+        var rangedDecision = gcd(rangedKamaitachiFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, rangedDecision.Outcome);
+        Assert.Equal("phantom-kamaitachi", rangedDecision.Intent.ActionKey.Value);
     }
 
     private static void AssertNotAction(ResolverResult decision, string unexpectedKey)

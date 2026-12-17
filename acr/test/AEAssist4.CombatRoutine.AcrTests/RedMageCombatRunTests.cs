@@ -1065,6 +1065,34 @@ public sealed class RedMageCombatRunTests
         Assert.Contains(sustainedAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);
         Assert.Contains(sustainedAttempts, a => a.ActualId == EmboldenId);
         Assert.True(sustainedPotionUsed);
+
+        var potionAttempt = sustainedAttempts.First(a => a.ActionKind == ActionKind.Potion);
+        var emboldenAttempt = sustainedAttempts.First(a => a.ActualId == EmboldenId);
+        Assert.True(potionAttempt.SubmittedAtMs < emboldenAttempt.SubmittedAtMs);
+    }
+
+    [Fact]
+    public void AccelerationNearCapFiresEvenWhenShortCdApproachingWithin12Seconds()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        var nearCapFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: state => state.ActionKey.Value switch
+            {
+                "acceleration" => state with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 3_500 },
+                "fleche" => state with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 8_000 },
+                "contre-sixte" or "embolden" or "manafication" or "engagement" or "displacement" or "corps-a-corps"
+                    => state with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 },
+                _ => state
+            });
+        frozen.Update?.Invoke(nearCapFrame, lifecycleCtx);
+
+        var decision = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](nearCapFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("acceleration", decision.Intent.ActionKey.Value);
     }
 
     private sealed class ReachabilitySpyFrame(CombatFrame inner, Func<ActionCatalogKey, ulong, bool?> reachability) : ICombatFrame

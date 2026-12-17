@@ -182,9 +182,10 @@ internal static class SummonerGcdRules
     private static ResolverResult DemiSummon(in SummonerContext ctx)
     {
         var holdDemiForDowntime = ctx.NextDowntimeInMs is > 0 and <= DemiDowntimeHoldMs;
-        var timelineHold = ctx.TimelineBurstHold
+        var timelineHold = ctx.EffectiveTimelineBurstHold
             && !ctx.Frame.BurstDisabled
-            && ctx.NextAllowedBurstInMs <= 6_000;
+            && ctx.EffectiveNextAllowedBurstInMs <= 6_000
+            && ctx.EffectiveNextAllowedBurstInMs > 1_500;
         if (!ctx.Frame.IsProactiveAttack
             && ctx.Gauge.SummonRemainingMs <= 0
             && !holdDemiForDowntime

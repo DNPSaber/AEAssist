@@ -13,6 +13,7 @@ internal static class RedMageOgcdRules
     /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
     public static readonly PriorityRule<RedMageContext>[] Rules =
     [
+        new("rdm.ogcd.opener-potion", OpenerBurstPotion),
         new("rdm.ogcd.embolden", EmboldenRule),
         new("rdm.ogcd.second-blade-weave", SecondBladeWeave),
         new("rdm.ogcd.manafication", ManaficationRule),
@@ -33,6 +34,28 @@ internal static class RedMageOgcdRules
     public static ResolverResult Evaluate(in RedMageContext ctx, out string? matchedRuleId) =>
         PriorityChain.Evaluate<RedMageContext>(Rules, in ctx, out matchedRuleId);
 
+    // 0. 无倒计时起手（Potion 开启时）在首轮双插位先饮爆发药再接魔元化/鼓励，对齐 FFLogs GCD 2 药水并覆盖全部爆发技能。
+    private static ResolverResult OpenerBurstPotion(in RedMageContext ctx)
+    {
+        if (!ctx.IsRepeatBurstWindow
+            && !ctx.InCombo
+            && ctx.Swordplay == 0
+            && !ctx.HoldDungeonBurst
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && ctx.EmboldenReady
+            && (ctx.Level < ManaficationLevel || ctx.ReadySelf(Manafication))
+            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
+            && PartyBurstWindow.Phase(ctx.Frame) is <= 22_000)
+        {
+            var target = ctx.Target;
+            if (BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
+                return IntentBuild.Potion(Potion.Key);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
     // 1. 鼓励：避开队友同源鼓励与时间轴禁爆发/停手窗口，开窗即织入以覆盖整轮近战与能力技爆发。
     private static ResolverResult EmboldenRule(in RedMageContext ctx)
     {
@@ -52,8 +75,17 @@ internal static class RedMageOgcdRules
             && !ctx.CanReach(EnchantedRiposte, MeleeRange)
             && ctx.CanReach(RangedRiposte, SpellRange);
 
+        var waitForOpenerManafication = !ctx.IsRepeatBurstWindow
+            && !ctx.InCombo
+            && ctx.Swordplay == 0
+            && ctx.Level >= ManaficationLevel
+            && ctx.ReadySelf(Manafication)
+            && !ctx.ManaficationPending
+            && (FrameQuery.OwnedStatusRemaining(ctx.Frame, ctx.Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) > 0
+                || FrameQuery.RecentlyUsedAction(ctx.Frame, Potion.Key, 2_000));
+
         if ((!ctx.IsRepeatBurstWindow || ctx.ThirdBlade || lateSecond || rangedBurst)
-            && !waitForBlade && ctx.EmboldenReady && !ctx.HoldDungeonBurst && !ctx.WaitForAllyEmbolden
+            && !waitForBlade && !waitForOpenerManafication && ctx.EmboldenReady && !ctx.HoldDungeonBurst && !ctx.WaitForAllyEmbolden
             && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold && ctx.FightRemainingMs > 8_000)
         {
             return SelfAbility(Embolden, allowIdle: true);
@@ -241,14 +273,14 @@ internal static class RedMageOgcdRules
             && !RedMagePolicy.HasStatus(ctx.Frame, VerstoneReadyStatus);
         var safeBeforeDowntime = ctx.NextDowntimeInMs <= 0 || ctx.NextDowntimeInMs > 16_000;
         var aoe2 = ctx.CircleHits >= 2 && !ctx.InCombo && ctx.Swordplay == 0 && !nextGcdEntersMelee;
-        var capSoon = WillCap(ctx.Frame, Acceleration, 2_500);
+        var capSoon = WillCap(ctx.Frame, Acceleration, 5_000);
         var spareCharge = FrameQuery.Action(ctx.Frame, Acceleration.Key) is { CurrentCharges: >= 2 };
         var preDowntime = ctx.NextDowntimeInMs is > 5_500 and <= 10_000 && !ctx.InCombo && !nextGcdEntersMelee;
 
         if (ctx.Moving
             || (safeBeforeDowntime && (ctx.InBurst || aoe2
-                || (!ctx.TrackerSnapshot.CountdownPull && !ctx.Sustained && (capSoon || (spareCharge && needProc)))
-                || (capSoon && !RedMagePolicy.ShortCooldownSoon(ctx.Frame, 12_000))))
+                || capSoon
+                || (spareCharge && (needProc || ctx.AoeSpell))))
             || preDowntime)
         {
             return SelfAbility(Acceleration, allowIdle: ctx.Moving);

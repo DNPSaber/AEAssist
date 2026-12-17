@@ -1167,6 +1167,165 @@ public sealed class DragoonCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, ogcd(stardiverSubmittedFrame, resolverCtx).Outcome);
     }
 
+    [Fact]
+    public void OpenerAndEvenMinuteBurstPrioritizeBattleLitanyBeforeLanceChargeAndGeirskogul()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"];
+
+        // 1. 起手早于 4.5s 且 Lance Charge 已开时，Geirskogul 等待即将就位的 Battle Litany（不抢跑于连祷之前）。
+        var openerEarlyFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 3_500, combatElapsedMs: 3_500, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[]
+            {
+                new(1, PowerSurgeStatus, 1, 28_000, 1),
+                new(1, LanceChargeStatus, 1, 19_000, 1)
+            },
+            actionOverride: s => s.ActionKey.Value == "lance-charge"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 59_000 }
+                : s);
+        frozen.Update?.Invoke(openerEarlyFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(openerEarlyFrame, resolverCtx).Outcome);
+
+        // 2. 偶数分钟波次两者同时就绪时，Battle Litany 优先于 Lance Charge 落入第一插窗，避免连祷跨分钟漂移。
+        var evenMinuteFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 125_000, combatElapsedMs: 125_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[] { new(1, PowerSurgeStatus, 1, 20_000, 1) });
+        frozen.Update?.Invoke(evenMinuteFrame, lifecycleCtx);
+        var evenDecision = ogcd(evenMinuteFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, evenDecision.Outcome);
+        Assert.Equal("battle-litany", evenDecision.Intent.ActionKey.Value);
+
+        // 3. 完整起手模拟中，Battle Litany 必先于 Geirskogul 释放。
+        var attempts = Run(World(), 25_000);
+        var litany = Assert.Single(attempts, a => a.ActualId == BattleLitanyId);
+        var geirskogul = Assert.Single(attempts, a => a.ActualId == GeirskogulId);
+        Assert.True(litany.SubmittedAtMs < geirskogul.SubmittedAtMs,
+            $"Expected Battle Litany ({litany.SubmittedAtMs}ms) before Geirskogul ({geirskogul.SubmittedAtMs}ms).");
+    }
+
+    [Fact]
+    public void LifeSurgePoolsNonCappingChargeForUpcomingBurstAndDumpsAtNearCap()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"];
+
+        static ActionStateSnapshot BuildStates(ActionStateSnapshot s, long nextChargeMs, long lanceCdMs) => s.ActionKey.Value switch
+        {
+            "life-surge" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = nextChargeMs, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+            "lance-charge" => s with { IsUnlocked = true, IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = lanceCdMs },
+            "battle-litany" or "geirskogul" or "dragonfire-dive" or "jump" => s with { IsUnlocked = true, IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 },
+            _ => s
+        };
+
+        // 1. 爆发临近 (10s) 且第 2 层距满尚远 (30s) 时，平伤期保留 1 层龙剑进爆发。
+        var holdFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 53_000, combatElapsedMs: 53_000, canSubmitGcd: false, canSubmitOgcd: true,
+            comboLastActionId: LanceBarrageId,
+            statuses: new StatusSnapshot[] { new(1, PowerSurgeStatus, 1, 20_000, 1) },
+            actionOverride: s => BuildStates(s, nextChargeMs: 30_000, lanceCdMs: 10_000));
+        frozen.Update?.Invoke(holdFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(holdFrame, resolverCtx).Outcome);
+
+        // 2. 第 2 层即将在爆发前溢出 (nextChargeMs=5s <= 3*GCD 且 < lanceCdMs=10s) 时，立即释放防溢出。
+        var nearCapFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 53_000, combatElapsedMs: 53_000, canSubmitGcd: false, canSubmitOgcd: true,
+            comboLastActionId: LanceBarrageId,
+            statuses: new StatusSnapshot[] { new(1, PowerSurgeStatus, 1, 20_000, 1) },
+            actionOverride: s => BuildStates(s, nextChargeMs: 5_000, lanceCdMs: 10_000));
+        frozen.Update?.Invoke(nearCapFrame, lifecycleCtx);
+        var nearCapDecision = ogcd(nearCapFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, nearCapDecision.Outcome);
+        Assert.Equal("life-surge", nearCapDecision.Intent.ActionKey.Value);
+
+        // 3. 处于自身爆发 (Lance Charge) 或关闭爆发开关时立即释放。
+        var inBurstFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 53_000, combatElapsedMs: 53_000, canSubmitGcd: false, canSubmitOgcd: true,
+            comboLastActionId: LanceBarrageId,
+            statuses: new StatusSnapshot[] { new(1, PowerSurgeStatus, 1, 20_000, 1), new(1, LanceChargeStatus, 1, 15_000, 1) },
+            actionOverride: s => BuildStates(s, nextChargeMs: 30_000, lanceCdMs: 55_000));
+        frozen.Update?.Invoke(inBurstFrame, lifecycleCtx);
+        Assert.Equal("life-surge", ogcd(inBurstFrame, resolverCtx).Intent.ActionKey.Value);
+
+        var burstDisabledFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 53_000, combatElapsedMs: 53_000, canSubmitGcd: false, canSubmitOgcd: true,
+            comboLastActionId: LanceBarrageId,
+            statuses: new StatusSnapshot[] { new(1, PowerSurgeStatus, 1, 20_000, 1) },
+            actionOverride: s => BuildStates(s, nextChargeMs: 30_000, lanceCdMs: 10_000),
+            burstDisabled: true);
+        frozen.Update?.Invoke(burstDisabledFrame, lifecycleCtx);
+        Assert.Equal("life-surge", ogcd(burstDisabledFrame, resolverCtx).Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void HighJumpTakesPriorityOverDragonfireDiveOnceLifeIsActive()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        var frame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 16_000),
+            inCombat: true, nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: new StatusSnapshot[]
+            {
+                new(1, PowerSurgeStatus, 1, 20_000, 1),
+                new(1, LanceChargeStatus, 1, 15_000, 1),
+                new(1, BattleLitanyStatus, 1, 15_000, 1)
+            },
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "lance-charge" or "battle-litany" or "geirskogul" or "stardiver" or "life-surge"
+                    => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 },
+                "jump" or "dragonfire-dive"
+                    => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                _ => s
+            });
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var decision = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("jump", decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OffTargetChaoticSpringSkipsSecondaryTargetLeavingSoon()
+    {
+        static uint RunFirstGcdWithSecondaryTargetEnd(long secondaryEndMs)
+        {
+            var world = World();
+            world.SetEntities([
+                Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100_000),
+                Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 2.5f), 100_000),
+                Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(0.5f, 0f, 2.5f), 100_000)
+            ]);
+            Assert.True(world.TryUseAction(TrueThrustId, MemActionKind.Action, ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+            world.Advance(2_500);
+            world.SetStatuses([
+                new(world.Player.ObjectId, PowerSurgeStatus, world.Player.ObjectId, 25_000, 1),
+                new(Enemy, 2719, world.Player.ObjectId, 20_000, 1)
+            ]);
+
+            var schedule = new TimelineSchedule(
+                lengthMs: 60_000,
+                segments: [],
+                dotBlacklist: [],
+                targets: [
+                    new TimelineTarget("primary", (uint)Enemy, TimelineTargetRole.Focus, 0, 60_000, [new TimelineInterval(0, 60_000)]),
+                    new TimelineTarget("secondary", (uint)(Enemy + 1), TimelineTargetRole.Focus, 0, 60_000, [new TimelineInterval(0, secondaryEndMs)])
+                ],
+                burstWindows: []);
+
+            var attempts = Run(world, 3_000, timeline: new TestCombatTimeline(schedule));
+            return attempts.First(a => a.ActionKind == ActionKind.Gcd).ActualId;
+        }
+
+        Assert.Equal(LanceBarrageId, RunFirstGcdWithSecondaryTargetEnd(12_000));
+        Assert.Equal(SpiralBlowId, RunFirstGcdWithSecondaryTargetEnd(60_000));
+    }
+
     private static FrozenRotation LoadFrozenRotation()
     {
         var assemblyPath = Path.Combine(PackageDirectory(), "DragoonAI.dll");
@@ -1199,7 +1358,8 @@ public sealed class DragoonCombatRunTests
         long? combatElapsedMs = null,
         uint comboLastActionId = 0,
         bool isMoving = false,
-        int confirmedWeaveCount = 0)
+        int confirmedWeaveCount = 0,
+        bool burstDisabled = false)
     {
         var harness = new HeadlessCombatHarness { NowMs = nowMs };
         var resolvedEntities = entities ??
@@ -1245,6 +1405,7 @@ public sealed class DragoonCombatRunTests
 
         return captured with
         {
+            BurstDisabled = burstDisabled,
             ExecutionWindow = new ExecutionWindow(
                 GcdCycle: 1,
                 GcdDurationMs: 2_500,
@@ -1295,6 +1456,12 @@ public sealed class DragoonCombatRunTests
         public bool BurstDisabled => inner.BurstDisabled;
         public bool AoeDisabled => inner.AoeDisabled;
         public bool IsProactiveAttack => ((ICombatFrame)inner).IsProactiveAttack;
+    }
+
+    private sealed class TestCombatTimeline(TimelineSchedule? current) : ICombatTimeline
+    {
+        public TimelineSchedule? Current => current;
+        public TimelinePhaseState PhaseState => default;
     }
 
     private sealed class TestCallbackContext : ICallbackContext

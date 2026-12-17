@@ -189,7 +189,10 @@ public sealed class MonkCombatRunTests
     [InlineData(100, 4, ShadowOfTheDestroyerId, FourPointFuryId, RockbreakerId)]
     public void AreaComboChoosesEachFormByLevelAndPackSize(byte level, int enemies, uint first, uint second, uint third)
     {
-        var attempts = Run(World(level, enemies), 7_000);
+        var world = World(level, enemies);
+        if (level >= 50)
+            world.PutOnRecast(PerfectBalanceId, 0);
+        var attempts = Run(world, 7_000);
         Assert.Equal(new[] { first, second, third }, attempts.Where(a => a.ActionKind == ActionKind.Gcd)
             .Take(3).Select(a => a.ActualId));
     }
@@ -308,13 +311,13 @@ public sealed class MonkCombatRunTests
         world.SetEncounter(world.Encounter with { CombatElapsedMs = 100_000 });
 
         var schedule = new TimelineSchedule(
-            lengthMs: 102_000,
+            lengthMs: 101_500,
             segments: [],
             dotBlacklist: [],
             targets: [],
             burstWindows: []);
 
-        var attempts = RunWithTimeline(world, schedule, 2_000, (scenario, elapsed) =>
+        var attempts = RunWithTimeline(world, schedule, 1_000, (scenario, elapsed) =>
             scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 100_000 + elapsed }));
 
         Assert.Contains(attempts, a => a.ActualId == SixSidedStarId && a.TargetObjectId == Enemy);
@@ -1368,6 +1371,129 @@ public sealed class MonkCombatRunTests
         world.Advance(550);
         Assert.True(world.TryUseAction(ThunderclapId, MemActionKind.Action, target).Succeeded);
         Assert.Equal(800f, world.AnimationLock);
+    }
+
+    [Fact]
+    public void RiddleOfWindAndWindsReplyWaitWhenRiddleOfFireIsReadyUnlessDungeonTrashHoldsBurst()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var bardParty = new[]
+        {
+            new PartyMemberSnapshot(1, 1, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var dummyTarget = new[]
+        {
+            new EntitySnapshot(7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null, IsDummy: true)
+        };
+
+        // 4.8s 起手等待 5.0s 团辅窗时，疾风极意不得抢在红莲/金兰前提前交出。
+        var openerWaitFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 4_800, combatElapsedMs: 4_800, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: dummyTarget,
+            actionOverride: s => s.ActionKey.Value == "perfect-balance"
+                ? s with { CurrentCharges = 0, MaximumCharges = 2, IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 }
+                : s) with
+        {
+            Party = bardParty
+        };
+        frozen.Update?.Invoke(openerWaitFrame, lifecycleCtx);
+        var openerOgcd = frozen.ResolverHandlers["Ogcd:monk-ogcd"](openerWaitFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, openerOgcd.Outcome);
+
+        // 红莲极意已就绪待开时，绝空拳短暂让路给红莲极意；但残血小怪扣留红莲时不阻塞绝空拳。
+        var windsHoldFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000,
+            statuses: [new(1, WindsRuminationStatus, 1, 12_000, 1)],
+            entities: dummyTarget);
+        frozen.Update?.Invoke(windsHoldFrame, lifecycleCtx);
+        var windsHoldDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](windsHoldFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, windsHoldDecision.Outcome);
+        Assert.Equal("dragon-kick", windsHoldDecision.Intent.ActionKey.Value);
+
+        var dyingTrashFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000,
+            isDungeon: true, inBossBattle: false,
+            statuses: [new(1, WindsRuminationStatus, 1, 12_000, 1)],
+            entities: BuildHostilePack(3, inCombat: true, hp: 20_000, maxHp: 100_000));
+        frozen.Update?.Invoke(dyingTrashFrame, lifecycleCtx);
+        var dyingTrashDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](dyingTrashFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, dyingTrashDecision.Outcome);
+        Assert.Equal("winds-reply", dyingTrashDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void DoubleLunarOpenerRespectsPartyRaidBuffsAndDungeonBoundary()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var lunarGauge = new MonkGauge(0, MonkBeastChakra.OpoOpo, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.Lunar, 0, 0, 0, 0);
+        var bardParty = new[]
+        {
+            new PartyMemberSnapshot(1, 1, JobId.Monk, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        StatusSnapshot[] pbStatuses = [new(1, PerfectBalanceStatus, 1, 18_000, 2)];
+
+        // 非四人本且队内存在团辅职业时，起手 40s 内已开太阴仍走双太阴（魔猿），将梦幻斗舞对齐 2 分钟团辅。
+        var raidOpenerFrame = BuildResolverFrame(frozen.ActionCatalog, lunarGauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, statuses: pbStatuses) with
+        {
+            Party = bardParty
+        };
+        frozen.Update?.Invoke(raidOpenerFrame, lifecycleCtx);
+        var raidDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](raidOpenerFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, raidDecision.Outcome);
+        Assert.Equal("dragon-kick", raidDecision.Intent.ActionKey.Value);
+
+        // 四人本内即使有团辅职业，仍保持太阴 -> 太阳 -> 梦幻斗舞以抢先在短 Boss 战打出高威必杀。
+        var dungeonFrame = BuildResolverFrame(frozen.ActionCatalog, lunarGauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, isDungeon: true, inBossBattle: true, statuses: pbStatuses) with
+        {
+            Party = bardParty
+        };
+        frozen.Update?.Invoke(dungeonFrame, lifecycleCtx);
+        var dungeonDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](dungeonFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, dungeonDecision.Outcome);
+        Assert.Equal("twin-snakes", dungeonDecision.Intent.ActionKey.Value);
+
+        // 单人无团辅木桩保持太阴 -> 太阳循环。
+        var soloFrame = BuildResolverFrame(frozen.ActionCatalog, lunarGauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, statuses: pbStatuses);
+        frozen.Update?.Invoke(soloFrame, lifecycleCtx);
+        var soloDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](soloFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, soloDecision.Outcome);
+        Assert.Equal("twin-snakes", soloDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void FinalGcdPrefersHigherPotencyFiresReplyOverSixSidedStar()
+    {
+        var world = World(100);
+        world.SetStatuses([new(world.Player.ObjectId, FiresRuminationStatus, world.Player.ObjectId, 15_000, 1)]);
+        world.PutOnRecast(PerfectBalanceId, 0);
+        world.PutOnRecast(RiddleOfFireId, 0);
+        world.PutOnRecast(BrotherhoodId, 0);
+        world.PutOnRecast(RiddleOfWindId, 0);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 100_000 });
+
+        var schedule = new TimelineSchedule(
+            lengthMs: 101_500,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows: []);
+
+        var attempts = RunWithTimeline(world, schedule, 1_000, (scenario, elapsed) =>
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 100_000 + elapsed }));
+
+        Assert.Contains(attempts, a => a.ActualId == FiresReplyId && a.TargetObjectId == Enemy);
+        Assert.DoesNotContain(attempts, a => a.ActualId == SixSidedStarId);
     }
 
     private static FrozenRotation LoadFrozenRotation()

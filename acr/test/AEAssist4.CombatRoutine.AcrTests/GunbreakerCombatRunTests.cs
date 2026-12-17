@@ -1366,6 +1366,164 @@ public sealed class GunbreakerCombatRunTests
         });
     }
 
+    [Fact]
+    public void OpenerHoldsBlastingZoneForNoMercyAndPreventsBloodfestWeaveTheft()
+    {
+        var pack = JobCatalog.For(JobId.Gunbreaker)!;
+        var potionSpec = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
+        var world = World();
+        world.Declare(potionSpec);
+        world.SetPotionItemId(potionSpec.ActionId);
+
+        InRotation(world, (_, loaded) =>
+        {
+            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            var rotation = loaded.Rotation;
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var boss = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot with
+            {
+                IsBoss = true,
+                IsDummy = false,
+                InCombat = true
+            };
+            var bard = new PartyMemberSnapshot(2, 1003, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.RangedDps
+            };
+
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [boss]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = new[] { bard },
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = true,
+                    CombatElapsedMs = 700,
+                    IsDutyStarted = true,
+                    IsHighEndDuty = true
+                },
+                ExecutionWindow = default(ExecutionWindow) with
+                {
+                    GcdDurationMs = 2_500,
+                    GcdRemainingMs = 1_900,
+                    RemainingWeaveCapacity = 2,
+                    CanSubmitGcd = false,
+                    OgcdQueueOpen = true,
+                    CanSubmitOgcd = true
+                }
+            };
+
+            // 1. 起手第 1 GCD 后（Ammo=0 且存在团辅队友）：先交血壤开启 60s 冷却，并扣住爆破领域等待无情。
+            var gcd1States = BuildActionStates(catalog, entry =>
+                entry.CanonicalId is NoMercyId or BloodfestId or DangerZoneId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            var gcd1Result = rotation.Resolve(baseFrame with { ActionStates = gcd1States }, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, gcd1Result.Outcome);
+            Assert.Equal("bloodfest", gcd1Result.Intent.ActionKey.Value);
+
+            var holdDangerZoneStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId is NoMercyId or DangerZoneId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            Assert.Equal(ResolverOutcome.NoDecision,
+                rotation.Resolve(baseFrame with { ActionStates = holdDangerZoneStates }, ogcdKey, 2).Outcome);
+
+            // 2. 起手第 2 GCD 且爆发药就绪时：无情按 Asap 抢入前半插以在同一 GCD 内双插爆发药。
+            var gcd2PotionStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == NoMercyId || entry.Kind == ActionKind.Potion
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            var gcd2Frame = baseFrame with
+            {
+                Encounter = baseFrame.Encounter with { CombatElapsedMs = 3_200 },
+                JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(3, 0) },
+                ActionStates = gcd2PotionStates
+            };
+            var noMercyAsap = rotation.Resolve(gcd2Frame, ogcdKey, 3);
+            Assert.Equal(ResolverOutcome.Execute, noMercyAsap.Outcome);
+            Assert.Equal("no-mercy", noMercyAsap.Intent.ActionKey.Value);
+            Assert.Equal(WeaveTiming.Asap, noMercyAsap.Intent.Weave);
+
+            // 3. 非起手期仅剩 1 个插槽且无情将在下个 GCD 前转好时：禁止血壤抢占最后一插导致无情漂移。
+            var weaveReserveStates = BuildActionStates(catalog, entry => entry.CanonicalId switch
+            {
+                BloodfestId => ((byte)1, (byte)1, 0L, true),
+                NoMercyId => ((byte)1, (byte)1, 300L, false),
+                _ => ((byte)1, (byte)1, 30_000L, false)
+            });
+            var weaveReserveFrame = baseFrame with
+            {
+                Encounter = baseFrame.Encounter with { CombatElapsedMs = 183_800 },
+                JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(2, 0) },
+                ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 1_300, RemainingWeaveCapacity = 1 },
+                ActionStates = weaveReserveStates
+            };
+            Assert.Equal(ResolverOutcome.NoDecision,
+                rotation.Resolve(weaveReserveFrame, ogcdKey, 4).Outcome);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void NoMercyAndShortDowntimePrioritizeAreaReignAndSkipShortSonicBreak()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            EntitySnapshot[] threeEnemies =
+            [
+                Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, -1f), 100_000).Snapshot,
+                Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0f), 100_000).Snapshot,
+                Entity(Enemy + 2, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 1f), 100_000).Snapshot,
+            ];
+
+            // 1. 三目标无情窗内：狮心三连期望威力高于单体音速破。
+            var areaBurstFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: threeEnemies) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, NoMercyStatus, 1, 15_000, 1),
+                    new StatusSnapshot(1, AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts.ReadyToBreakStatus, 1, 20_000, 1),
+                    new StatusSnapshot(1, ReadyToReignStatus, 1, 20_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is SonicBreakId or ReignOfBeastsId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var areaResult = rotation.Resolve(areaBurstFrame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, areaResult.Outcome);
+            Assert.Equal("reign-of-beasts", areaResult.Intent.ActionKey.Value);
+
+            // 2. 即将停手（<= 6s）且持有晶壤时：倾泻爆发击而非只剩 1-2 跳的音速破。
+            var shortDowntimeFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [threeEnemies[0]]) with
+            {
+                CurrentTarget = new(Enemy),
+                JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(1, 0) },
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts.ReadyToBreakStatus, 1, 20_000, 1)
+                },
+                WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 4_000 },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is SonicBreakId or BurstStrikeId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var dumpResult = rotation.Resolve(shortDowntimeFrame, gcdKey, 2);
+            Assert.Equal(ResolverOutcome.Execute, dumpResult.Outcome);
+            Assert.Equal("burst-strike", dumpResult.Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
     private static CombatFrame BuildFrame(
         ActionCatalog catalog,
         uint hp,

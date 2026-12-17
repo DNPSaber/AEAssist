@@ -262,8 +262,8 @@ public static class BardOgcdRules
             && !ctx.IsBarragePending
             && ctx.ResonantArrowRemainingMs == 0
             && !(ctx.InFullBurst && ctx.HasPotionBuff && ctx.RagingRemainingMs >= 14_500 && IsHeartbreakAtMaxCharges(in ctx))
-            && ctx.NextDowntimeInMs > 3_500
-            && ctx.FightRemainingMs > 2_500
+            && ctx.NextDowntimeInMs > 5_000
+            && ctx.FightRemainingMs > 4_000
             && ctx.IsReady(BardAction.Barrage)
             && !FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.Of(BardAction.Barrage).Key, 1_500)
             && ((ragingMs > 0 && bvSettled && rfSettled)
@@ -340,7 +340,7 @@ public static class BardOgcdRules
         var preventOvercap = charges >= maxCharges
             || (charges >= maxCharges - 1
                 && nextChargeMs <= HeartbreakNearCapMs
-                && ctx.TimeToNextBurstMs > 18_000);
+                && ctx.TimeToNextBurstMs > Math.Max(5_000, nextChargeMs + 2_500));
         if (preventOvercap)
             return ctx.Ogcd(action, ActionTarget.ForObjectId(ctx.Targets.Primary.ObjectId));
 

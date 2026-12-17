@@ -176,15 +176,30 @@ internal static class MonkGcdRules
             ? IntentBuild.Gcd(blitzAction.Key, blitzTarget)
             : ResolverResult.NoDecision;
 
-    // 2. 六合星导脚（终战或停手前最后一拍高威收尾）
+    // 2. 六合星导脚（终战或停手前最后一拍高威收尾；若非保护期有更高威的乾坤斗气弹或绝空拳则让路）
     private static ResolverResult GcdSixSidedStar(in MonkGcdContext ctx)
     {
-        if (ctx.FinalGcdBeforeEndOrDowntime
-            && ctx.Level >= SixSidedStarLevel
-            && MonkPolicy.ReadyOnTarget(ctx.Frame, SixSidedStar, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast))
+        if (!ctx.FinalGcdBeforeEndOrDowntime || ctx.Level < SixSidedStarLevel)
+            return ResolverResult.NoDecision;
+
+        if (!ctx.ProtectPerfectBalance)
         {
-            return IntentBuild.Gcd(SixSidedStar.Key, ctx.Hostile);
+            if (ctx.FiresReplyLeft > 0
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, FiresReply, ctx.Target, ctx.Distance is <= FiresReplyRange, ctx.Forecast))
+            {
+                return ResolverResult.NoDecision;
+            }
+
+            if (ctx.WindsReplyLeft > 0
+                && ctx.Gauge.Chakra != 4
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, WindsReply, ctx.Target, ctx.Distance is <= EnlightenmentLineLength, ctx.Forecast))
+            {
+                return ResolverResult.NoDecision;
+            }
         }
+
+        if (MonkPolicy.ReadyOnTarget(ctx.Frame, SixSidedStar, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast))
+            return IntentBuild.Gcd(SixSidedStar.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;
     }
@@ -379,8 +394,8 @@ internal static class MonkGcdRules
     private static ActionCatalogEntry? PickPerfectBalanceGcd(in MonkGcdContext ctx)
     {
         var gauge = ctx.Gauge;
-        // 若已有混合双命轮（梦幻斗舞）或仅有太阳命轮（需太阴），或双命轮皆无（先开太阴）：构建 3 枚同形（优先魔猿）
-        var wantDistinct = ctx.IsLunarNadiOpen && !ctx.IsSolarNadiOpen;
+        // 已有太阳或双命轮待开时直接同形；开场有团辅/高难时间轴且双命轮皆无时先双太阴（0m 双真空波，1m 凤凰舞，2m 起梦幻斗舞对齐团辅）。
+        var wantDistinct = ctx.IsLunarNadiOpen && !ctx.IsSolarNadiOpen && !ctx.PreferDoubleLunarOpener;
 
         if (!wantDistinct)
         {

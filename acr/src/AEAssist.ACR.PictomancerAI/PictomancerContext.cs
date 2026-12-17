@@ -163,7 +163,10 @@ internal readonly ref struct PictomancerContext
     public bool InHighBuff => RaidBuffLeft > 0;
     public bool IsAccelerated => StarryLeft > 0 && HasStatus(Frame, Inspiration) && HasStatus(Frame, Hyperphantasia);
     public bool IsFinishingSubtractive => Filler == Magenta || Filler == AreaMagenta;
-    public bool ReservePalette => !Frame.BurstDisabled && !FightEnding && StarryCd <= PaletteReserveMs;
+    public bool ReservePalette => !Frame.BurstDisabled && !FightEnding
+        && StarryCd <= (Cleave2 ? 12_000 : PaletteReserveMs);
+    public bool ReserveComet => !Frame.BurstDisabled && !FightEnding
+        && StarryCd <= (Cleave2 ? 12_000 : Policy.HasBurstAlignment(Frame) ? CometReserveMs : PaletteReserveMs);
     public bool ReserveWeapon => !Frame.BurstDisabled && !FightEnding && StarryCd <= WeaponReserveMs;
     public bool HammerUrgent => HammerLeft <= (Level >= HammerComboLevel ? 3 : 1) * NormalRecastMs + 600;
     public bool RaidBuffEnding => RaidBuffLeft is > 0 and <= 2_800;

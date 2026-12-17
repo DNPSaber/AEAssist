@@ -1226,6 +1226,127 @@ public sealed class SummonerCombatRunTests
         AssertNotAction(frozen.ResolverHandlers["Gcd:summoner-gcd"](searingPendingGcd, resolverCtx), "ruin-iv");
     }
 
+    [Fact]
+    public void HighEndOpenerSummonsDemiBeforeSearingLightAndAlignsWithSupportWindow()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        PartyMemberSnapshot[] party =
+        [
+            new(1, 1, JobId.Summoner, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.MagicDps },
+            new(2, Ally, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false) { Role = JobRole.RangedDps }
+        ];
+
+        // 1. Pre-Demi frame in high-end duty does not waste Searing Light before Summon Solar Bahamut.
+        var preDemiGauge = ReadyCarbuncleGauge().Summoner!.Value;
+        var preDemiFrame = BuildResolverFrame(frozen.ActionCatalog, preDemiGauge, inCombat: true,
+            nowMs: 1_600, canSubmitGcd: false, canSubmitOgcd: true, secondHalfOpen: true, party: party);
+        frozen.Update?.Invoke(preDemiFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:summoner-ogcd"](preDemiFrame, resolverCtx), "searing-light");
+
+        // 2. Active Demi before 4.5s holds Searing Light and Enkindle Solar Bahamut for the 5s party support window.
+        var activeDemiGauge = preDemiGauge with { IsBahamutReady = false, SummonRemainingMs = 13_500 };
+        var earlyBurstFrame = BuildResolverFrame(frozen.ActionCatalog, activeDemiGauge, inCombat: true,
+            nowMs: 2_500, canSubmitGcd: false, canSubmitOgcd: true, secondHalfOpen: false, party: party,
+            actionOverride: s => s.ActionKey.Value is "searing-light" or "enkindle-solar-bahamut" or "sunflare"
+                ? s
+                : s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 });
+        frozen.Update?.Invoke(earlyBurstFrame, lifecycleCtx);
+        var earlyDecision = frozen.ResolverHandlers["Ogcd:summoner-ogcd"](earlyBurstFrame, resolverCtx);
+        AssertNotAction(earlyDecision, "searing-light");
+        AssertNotAction(earlyDecision, "enkindle-solar-bahamut");
+
+        // 3. Inside the 5s window with Demi active, Searing Light fires immediately on first weave before Enkindle.
+        var alignedBurstFrame = BuildResolverFrame(frozen.ActionCatalog, activeDemiGauge, inCombat: true,
+            nowMs: 5_500, canSubmitGcd: false, canSubmitOgcd: true, secondHalfOpen: false, party: party,
+            actionOverride: s => s.ActionKey.Value is "searing-light" or "enkindle-solar-bahamut" or "sunflare"
+                ? s
+                : s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 });
+        frozen.Update?.Invoke(alignedBurstFrame, lifecycleCtx);
+        var alignedDecision = frozen.ResolverHandlers["Ogcd:summoner-ogcd"](alignedBurstFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, alignedDecision.Outcome);
+        Assert.Equal("searing-light", alignedDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OneMinuteAetherflowPoolsUntilTwoMinuteSearingLightWithoutOvercappingEnergyDrain()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var twoStackGauge = new SummonerGauge(
+            0, 0, 0, 2, true,
+            SummonerPet.Carbuncle, SummonerPetGlam.Carbuncle,
+            SummonerAttunement.None,
+            IsBahamutReady: false, IsPhoenixReady: false,
+            IsIfritReady: false, IsTitanReady: false, IsGarudaReady: false,
+            IsIfritAttuned: false, IsTitanAttuned: false, IsGarudaAttuned: false);
+
+        // 1. 1m stacks pool toward 2m Searing Light when Energy Drain is not near cap.
+        var poolFrame = BuildResolverFrame(frozen.ActionCatalog, twoStackGauge, inCombat: true,
+            nowMs: 70_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "searing-light" => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 55_000 },
+                "energy-drain" or "energy-siphon" => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 55_000 },
+                "fester" => s,
+                _ => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+            });
+        frozen.Update?.Invoke(poolFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:summoner-ogcd"](poolFrame, resolverCtx), "fester");
+
+        // 2. Near Energy Drain cap (<= 2.5s) while Searing Light is still > 5s away dumps immediately to prevent overflow.
+        var nearCapFrame = BuildResolverFrame(frozen.ActionCatalog, twoStackGauge, inCombat: true,
+            nowMs: 110_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "searing-light" => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 15_000 },
+                "energy-drain" or "energy-siphon" => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 2_000 },
+                "fester" => s,
+                _ => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+            });
+        frozen.Update?.Invoke(nearCapFrame, lifecycleCtx);
+        var nearCapDecision = frozen.ResolverHandlers["Ogcd:summoner-ogcd"](nearCapFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, nearCapDecision.Outcome);
+        Assert.Equal("fester", nearCapDecision.Intent.ActionKey.Value);
+
+        // 3. Dungeon trash pack spends Aetherflow immediately without 60s pooling.
+        var trashEntities = BuildHostilePack(3, inCombat: true, hp: 90_000, maxHp: 100_000);
+        var trashFrame = BuildResolverFrame(frozen.ActionCatalog, twoStackGauge, inCombat: true,
+            nowMs: 70_000, canSubmitGcd: false, canSubmitOgcd: true,
+            isDungeon: true, inBossBattle: false, entities: trashEntities,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "searing-light" => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 55_000 },
+                "energy-drain" or "energy-siphon" => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 55_000 },
+                "painflare" or "fester" => s,
+                _ => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+            });
+        frozen.Update?.Invoke(trashFrame, lifecycleCtx);
+        var trashDecision = frozen.ResolverHandlers["Ogcd:summoner-ogcd"](trashFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, trashDecision.Outcome);
+        Assert.Equal("painflare", trashDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void DemiSummonQueuesOnTimeIntoTimelineBurstWindowWithoutExtraRuinFiller()
+    {
+        var timeline = new TimelineSchedule(
+            35_000,
+            [],
+            [],
+            [],
+            [new TimelineBurstWindow(5_900, 25_000, TimelineBurstMode.Allowed)]);
+        var attempts = Run(100, enemyCount: 1, duration: 20_000, timeline: timeline, prepare: world =>
+        {
+            world.SetGauge(ReadyCarbuncleGauge());
+        });
+
+        var solar = Assert.Single(attempts, x => x.ActualId == SummonerActions.SummonSolarBahamut.CanonicalId);
+        Assert.InRange(solar.SubmittedAtMs, 4_000, 6_500);
+    }
+
     private sealed class HeadlessHotkeyInput : ICombatHotkeyInput
     {
         private static readonly HashSet<int> NoKeys = [];
