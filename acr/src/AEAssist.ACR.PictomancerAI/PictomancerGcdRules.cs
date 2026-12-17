@@ -104,24 +104,37 @@ internal static class PictomancerGcdRules
             ? OpeningAttack(ctx.Frame, ctx.Level, ctx.Gauge, ctx.Target, ctx.NativeTarget)
             : ResolverResult.NoDecision;
 
-    // 战前对自身补画（零伤害画布即使开启 AoeDisabled 也允许绘制）。
+    // 战前对自身补画（零伤害画布即使开启 AoeDisabled 也允许绘制；脱战时画作为瞬发，允许移动中补画）。
     private static ResolverResult PrecombatPaint(in PictomancerContext ctx)
     {
         if (ctx.Frame.Encounter.DutyState == DutyState.Complete
             || ctx.Frame.Encounter.IsBetweenAreas == true
-            || !SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.AutoPaint, true)
-            || !ctx.CanPaint)
+            || !SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.AutoPaint, true))
             return ResolverResult.NoDecision;
 
-        if (CreatureMotif(ctx.Gauge, ctx.Level) is { } creature && Ready(ctx.Frame, creature))
+        if (CreatureMotif(ctx.Gauge, ctx.Level) is { } creature
+            && CanPrecombatPaint(in ctx, creature)
+            && Ready(ctx.Frame, creature))
             return Paint(creature);
-        if ((ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) == 0 && Ready(ctx.Frame, HammerMotif))
+        if ((ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) == 0
+            && CanPrecombatPaint(in ctx, HammerMotif)
+            && Ready(ctx.Frame, HammerMotif))
             return Paint(HammerMotif);
-        if (!ctx.Frame.BurstDisabled && (ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Landscape) == 0 && Ready(ctx.Frame, StarrySkyMotif))
+        if (!ctx.Frame.BurstDisabled
+            && (ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Landscape) == 0
+            && CanPrecombatPaint(in ctx, StarrySkyMotif)
+            && Ready(ctx.Frame, StarrySkyMotif))
             return Paint(StarrySkyMotif);
 
         return ResolverResult.NoDecision;
     }
+
+    // 绘灵法师脱战时所有画作均为瞬发（0ms 咏唱），允许移动中直接补画；
+    // 仅当战斗状态未知且帧上明确报告存在读条时长时，才回退至常规读条门控。
+    private static bool CanPrecombatPaint(in PictomancerContext ctx, ActionCatalogEntry motif) =>
+        ctx.Frame.Encounter.InCombat == false
+        || FrameQuery.Action(ctx.Frame, motif.Key)?.CastTimeMs is <= 0
+        || ctx.CanPaint;
 
     private static ResolverResult PrecombatOpening(in PictomancerContext ctx) =>
         ctx.PrecombatHasTarget && !ctx.PrecombatTargetInCombat

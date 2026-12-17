@@ -180,6 +180,7 @@ public sealed class DebugRpcProjectionTests
         Assert.Equal("CastSettleHold", projector.Query("verdicts.lastCastBlock.reason").Node!.GetValue<string>());
         Assert.Equal(config.CombatRoutine.EffectiveCastSettleHoldMs, projector.Query("config.castSettleHoldMs").Node!.GetValue<int>());
         Assert.Equal(config.CombatRoutine.CancelCastOnDeadTarget, projector.Query("config.cancelCastOnDeadTarget").Node!.GetValue<bool>());
+        Assert.Equal(config.CombatRoutine.SimulateHotbarPress, projector.Query("config.simulateHotbarPress").Node!.GetValue<bool>());
     }
 
     private sealed class SnapshotOnlyService(CombatScheduler scheduler) : ICombatRoutineService

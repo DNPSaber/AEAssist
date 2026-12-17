@@ -669,6 +669,14 @@ internal sealed partial class RotationPanel
                 _hostWindows.OpenMeleePositional();
         }
 
+        var simulateHotbarPress = _configuration.CombatRoutine.SimulateHotbarPress;
+        if (ConfigCheckbox.Draw(App.Loc("combat.simulate_hotbar_press"), ref simulateHotbarPress)) // 热键栏模拟按键效果
+        {
+            _configuration.CombatRoutine.SimulateHotbarPress = simulateHotbarPress;
+            SaveConfiguration();
+        }
+        UiTooltip.ForLast(App.Loc("combat.simulate_hotbar_press_hint")); // 热键栏模拟按键效果说明
+
         ConfigCheckbox.Draw(App.Loc("combat.allow_triple_weave"), _configuration.CombatRoutine.AllowTripleWeave, allowTriple => // 允许第三插
         {
             _configuration.CombatRoutine.AllowTripleWeave = allowTriple;

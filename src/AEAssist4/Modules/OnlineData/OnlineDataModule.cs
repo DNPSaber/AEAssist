@@ -21,12 +21,11 @@ namespace AEAssist4.OnlineData;
 internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeRecorder recorder, IMemApiData gameData,
     Configuration configuration, IDalamudPluginInterface pluginInterface, IClock clock) : IModule
 {
-    private const string ResourcePageRoot = "https://github.com/aeassist-acr/Resource/blob/main/";
-    private const string DamageVfxPageRoot = "https://github.com/AEAssistDev/Resources/blob/main/";
+    private const string AeAssistResourcesPageRoot = "https://github.com/AEAssistDev/Resources/blob/main/";
     private readonly OnlineDataListView _aoeActions = new(gameData.GetActionName);
     private readonly OnlineDataListView _tankActions = new(gameData.GetActionName);
     private readonly OnlineDataListView _invincibleStatuses = new(gameData.GetStatusName, showStatuses: true);
-    private readonly OnlineDataListView _noCastingStatuses = new(gameData.GetStatusName, showStatuses: true);
+    private readonly NoCastingStatusListView _noCastingStatuses = new(gameData.GetStatusName);
     private readonly OnlineDataListView _recordedActions = new(gameData.GetActionName);
     private bool _showTankActions;
     private bool _showNoCastingStatuses;
@@ -90,7 +89,12 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
         _showNoCastingStatuses = DrawSourcePicker("##OnlineStatusSource", invincible, noCasting, _showNoCastingStatuses);
 
         if (_showNoCastingStatuses)
-            DrawOnlineList(OnlineDataCenter.NoCastingStatusFile, dataCenter.NoCastingStatusSnapshot, _noCastingStatuses);
+        {
+            var snapshot = dataCenter.NoCastingStatusSnapshot;
+            DrawResourceHeader(AeAssistResourcesPageRoot, OnlineDataCenter.NoCastingStatusFile, snapshot);
+            if (snapshot.Data is { } table)
+                _noCastingStatuses.Draw(OnlineDataCenter.NoCastingStatusFile, table);
+        }
         else
             DrawOnlineList(OnlineDataCenter.InvincibleStatusFile, dataCenter.InvincibleStatusSnapshot, _invincibleStatuses);
     }
@@ -112,7 +116,7 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
 
     private void DrawOnlineList(string fileName, OnlineResourceSnapshot<ImmutableHashSet<uint>> snapshot, OnlineDataListView list)
     {
-        DrawResourceHeader(ResourcePageRoot, fileName, snapshot);
+        DrawResourceHeader(AeAssistResourcesPageRoot, fileName, snapshot);
         if (snapshot.Data is { } ids)
             list.Draw(fileName, ids);
     }
@@ -133,7 +137,7 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
             3 => (OnlineDataCenter.TankBusterVfxFile, dataCenter.TankBusterVfxSnapshot),
             _ => (OnlineDataCenter.MultiHitSharedVfxFile, dataCenter.MultiHitSharedVfxSnapshot)
         };
-        DrawResourceHeader(DamageVfxPageRoot, fileName, snapshot);
+        DrawResourceHeader(AeAssistResourcesPageRoot, fileName, snapshot);
 
         if (!ReferenceEquals(_shownVfxPaths, snapshot.Data))
         {

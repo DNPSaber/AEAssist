@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.OnlineData;
 using Xunit;
 using static AEAssist4.CombatRoutine.Tests.SchedulerScaffold;
 
@@ -44,16 +45,87 @@ public class PauseLinearizationTests
     [Fact]
     public void StopCastingStatusMustBeOnTheLocalPlayerAndStillPresent()
     {
-        var ids = new HashSet<uint> { 639, 960 };
+        var rules = NoCastingStatusTable.Create(
+        [
+            new(639, NoCastingStopMode.FullDuration),
+            new(960, NoCastingStopMode.FullDuration)
+        ]);
         WithFrame(frame =>
         {
             var player = frame.Player.ObjectId;
             StatusSnapshot[] statuses = [new(player + 1, 639, null, 500, null), new(player, 639, null, 0, null), new(player, 960, null, null, null)];
 
-            Assert.Null(CombatRoutineService.FindNoCastingStatus(frame with { Statuses = statuses }, null));
-            Assert.Equal(639u, CombatRoutineService.FindNoCastingStatus(frame with { Statuses = statuses }, ids));
-            Assert.Equal(960u, CombatRoutineService.FindNoCastingStatus(frame with { Statuses = statuses.AsMemory(2) }, ids));
-            Assert.Null(CombatRoutineService.FindNoCastingStatus(frame with { Statuses = statuses.AsMemory(0, 1) }, ids));
+            Assert.Equal(default, CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = statuses }, null));
+            Assert.Equal(639u, CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = statuses }, rules).SuppressingStatusId);
+            Assert.Equal(960u, CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = statuses.AsMemory(2) }, rules).SuppressingStatusId);
+            Assert.Equal(default, CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = statuses.AsMemory(0, 1) }, rules));
+        });
+    }
+
+    [Theory]
+    [InlineData(5_000L, null, null, 3_500L)]
+    [InlineData(1_501L, null, null, 1L)]
+    [InlineData(1_500L, null, 3793u, null)]
+    [InlineData(0L, null, 3793u, null)]
+    [InlineData(null, null, 3793u, null)]
+    [InlineData(3_000L, 2_000, null, 1_000L)]
+    [InlineData(2_000L, 2_000, 3793u, null)]
+    public void OnExpireStatusSuppressesOnlyWithinLeadWindowAndTightensMaxCastTime(
+        long? remainingMs, int? customLeadMs, uint? expectedSuppressId, long? expectedMaxCastTimeMs)
+    {
+        var rules = NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire, customLeadMs)]);
+        WithFrame(frame =>
+        {
+            StatusSnapshot[] statuses = [new(frame.Player.ObjectId, 3793, null, remainingMs, null)];
+            var evaluation = CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = statuses }, rules);
+            Assert.Equal(expectedSuppressId, evaluation.SuppressingStatusId);
+            Assert.Equal(expectedMaxCastTimeMs, evaluation.MaxCastTimeMs);
+        });
+    }
+
+    [Fact]
+    public void MixedNoCastingRulesPrioritizeImmediateStopAndMinimumMaxCastTime()
+    {
+        var rules = NoCastingStatusTable.Create(
+        [
+            new(639, NoCastingStopMode.FullDuration),
+            new(3793, NoCastingStopMode.OnExpire),
+            new(1132, NoCastingStopMode.OnExpire, 2_000)
+        ]);
+
+        WithFrame(frame =>
+        {
+            var player = frame.Player.ObjectId;
+
+            // 两个倒计时结束类状态同时存在：取更紧的可读条上限。
+            StatusSnapshot[] twoCountdowns =
+            [
+                new(player, 3793, null, 5_000, null), // 允许 3500ms
+                new(player, 1132, null, 4_200, null)  // 允许 2200ms
+            ];
+            var evalTwo = CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = twoCountdowns }, rules);
+            Assert.Null(evalTwo.SuppressingStatusId);
+            Assert.Equal(2_200L, evalTwo.MaxCastTimeMs);
+
+            // 前一个在倒计时外，后一个已进窗口 -> 立即停手。
+            StatusSnapshot[] secondInWindow =
+            [
+                new(player, 3793, null, 5_000, null),
+                new(player, 1132, null, 1_900, null)
+            ];
+            var evalSecond = CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = secondInWindow }, rules);
+            Assert.Equal(1132u, evalSecond.SuppressingStatusId);
+            Assert.Null(evalSecond.MaxCastTimeMs);
+
+            // OnExpire 在倒计时外 + FullDuration 同时存在 -> FullDuration 立即停手。
+            StatusSnapshot[] mixedFull =
+            [
+                new(player, 3793, null, 5_000, null),
+                new(player, 639, null, 5_000, null)
+            ];
+            var evalMixed = CombatRoutineService.EvaluateNoCastingStatus(frame with { Statuses = mixedFull }, rules);
+            Assert.Equal(639u, evalMixed.SuppressingStatusId);
+            Assert.Null(evalMixed.MaxCastTimeMs);
         });
     }
 

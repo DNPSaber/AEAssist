@@ -102,4 +102,40 @@ public sealed partial class PictomancerCombatRunTests
         var firstAttack = attempts.First(x => x.TargetObjectId == Dummy);
         Assert.Equal(34656u, firstAttack.ActualId);
     }
+
+    [Fact]
+    public void OutOfCombatPaintsAllThreeCanvasesWhileMoving()
+    {
+        var attempts = Run(100, enemyCount: 0, duration: 10_000, startsOutOfCombat: true,
+            prepare: world => world.SetPlayer(world.Player with { IsMoving = true }));
+
+        Assert.Equal(new uint[] { 34664, 34668, 34669 }, attempts.Select(x => x.ActualId));
+        Assert.All(attempts, x => Assert.Equal(1ul, x.TargetObjectId));
+    }
+
+    [Fact]
+    public void OutOfCombatMovingAndHoldCastsStillPaintsWhileInCombatDowntimeMovingStillHolds()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var emptyGauge = new PictomancerGauge(0, 0, PictomancerCanvasFlags.None, PictomancerCreatureFlags.None);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 脱战移动且处于 HoldCasts 时，战前补画仍应放行。
+        var movingPrecombatFrame = BuildResolverFrame(
+            frozen.ActionCatalog, emptyGauge, inCombat: false, targetInCombat: false,
+            canSubmitGcd: true, canSubmitOgcd: false, moving: true) with { HoldCasts = true };
+        frozen.Update?.Invoke(movingPrecombatFrame, lifecycleCtx);
+        var pullDecision = frozen.ResolverHandlers["Pull:pictomancer-pull"](movingPrecombatFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, pullDecision.Outcome);
+        Assert.Equal("pom-motif", pullDecision.Intent.ActionKey.Value);
+
+        // 进战后停机无目标且移动（无即刻咏唱）时，3.0s 读条作画仍须受移动保护拦截。
+        var inCombatDowntimeMovingFrame = BuildResolverFrame(
+            frozen.ActionCatalog, emptyGauge, inCombat: true, targetInCombat: false,
+            canSubmitGcd: true, canSubmitOgcd: false, moving: true, entities: []);
+        frozen.Update?.Invoke(inCombatDowntimeMovingFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision,
+            frozen.ResolverHandlers["Gcd:pictomancer-gcd"](inCombatDowntimeMovingFrame, resolverCtx).Outcome);
+    }
 }

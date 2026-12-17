@@ -96,6 +96,12 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private bool _disposed;
     private const float MaxExternalNoCastingSeconds = 30f;
 
+    /// <summary>单帧停手状态评估结果：立即停手的状态 ID 与对新读条允许的最大时长（毫秒）。</summary>
+    internal readonly record struct NoCastingStatusEvaluation(uint? SuppressingStatusId, long? MaxCastTimeMs);
+
+    // 供测试注入停手规则表；为 null 时读取 OnlineDataCenter.NoCastingStatusRules。
+    internal Func<NoCastingStatusTable?>? NoCastingStatusRulesOverride { get; set; }
+
     [ActivatorUtilitiesConstructor]
     public CombatRoutineService(
         IMemApiAction actions,
@@ -495,12 +501,21 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _damageMarkers?.Observe(frame, executionEnabled && !IsStopped && _onlineData?.HasDamageVfx == true
             && (_configuration.CombatRoutine.AutoMitigation || _dutyActions.IsMitigationEnabled(frame)));
         var bossMod = executionEnabled && !IsPaused && !IsStopped ? _bossModReborn.Read(in frame) : default;
-        if (frame.WorldHints != bossMod.WorldHints)
-            frame = frame with { WorldHints = bossMod.WorldHints };
         if (frame.Encounter.IsPvp == true || IsStopped)
             _externalNoCastingUntilMs = long.MinValue;
         var externalNoCasting = executionEnabled && !IsStopped && frame.Encounter.IsPvp != true && IsExternalNoCastingActive(frame.Header.SampledAtMs);
-        _noCastingStatusId = executionEnabled && !IsStopped ? FindNoCastingStatus(frame, _onlineData?.NoCastingStatus) : null;
+        var noCastingRules = NoCastingStatusRulesOverride?.Invoke() ?? _onlineData?.NoCastingStatusRules;
+        var noCasting = executionEnabled && !IsStopped
+            ? EvaluateNoCastingStatus(in frame, noCastingRules)
+            : default;
+        _noCastingStatusId = noCasting.SuppressingStatusId;
+        var effectiveMaxCastTimeMs = MinNullable(bossMod.MaxCastTimeMs, noCasting.MaxCastTimeMs);
+        var effectiveWorldHints = bossMod.WorldHints.IsAvailable && noCasting.MaxCastTimeMs.HasValue
+            && effectiveMaxCastTimeMs != bossMod.WorldHints.MaxCastTimeMs
+            ? bossMod.WorldHints with { MaxCastTimeMs = effectiveMaxCastTimeMs }
+            : bossMod.WorldHints;
+        if (frame.WorldHints != effectiveWorldHints)
+            frame = frame with { WorldHints = effectiveWorldHints };
         var actionsSuppressed = _noCastingStatusId.HasValue || bossMod.SuppressActions || externalNoCasting;
         if (_configuration.CombatRoutine.AutoAutos && executionEnabled && !IsPaused && !IsStopped
             && (actionsSuppressed || frame.Encounter.CountdownRemainingMs is >= 0))
@@ -535,7 +550,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             HoldCasts = bossMod.HoldCasts || castSettleHold,
             RaidwideAtMs = bossMod.RaidwideAtMs,
             TankBusterAtMs = bossMod.TankBusterAtMs,
-            MaxCastTimeMs = bossMod.MaxCastTimeMs,
+            MaxCastTimeMs = effectiveMaxCastTimeMs,
             ForceCancelCast = bossMod.ForceCancelCast,
             SuppressActions = bossMod.SuppressActions,
             ExternalNoCasting = externalNoCasting,
@@ -618,7 +633,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             PositionalGuides = null;
         }
         _targetOutlineController?.Refresh(frame, executionEnabled && !actionsSuppressed, IsPaused, IsStopped);
-        if (executionEnabled && !effectivePaused && !IsStopped)
+        if (_configuration.CombatRoutine.SimulateHotbarPress && executionEnabled && !effectivePaused && !IsStopped)
             _hotbarPresses.Advance(_actions, frame, state);
         else
             _hotbarPresses.Reset();
@@ -656,14 +671,39 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             : 100f;
     }
 
-    internal static uint? FindNoCastingStatus(in CombatFrame frame, IReadOnlySet<uint>? statusIds)
+    internal static NoCastingStatusEvaluation EvaluateNoCastingStatus(in CombatFrame frame, NoCastingStatusTable? rules)
     {
-        if (statusIds is not null)
-            foreach (ref readonly var status in frame.Statuses.Span)
-                if (status.TargetObjectId == frame.Player.ObjectId && statusIds.Contains(status.StatusId))
-                    return status.StatusId;
-        return null;
+        if (rules is null || rules.Count == 0)
+            return default;
+
+        long? minMaxCastTimeMs = null;
+        foreach (ref readonly var status in frame.Statuses.Span)
+        {
+            if (status.TargetObjectId != frame.Player.ObjectId || !rules.TryGetRule(status.StatusId, out var rule))
+                continue;
+
+            if (rule.Mode == NoCastingStopMode.FullDuration)
+                return new(status.StatusId, null);
+
+            var leadMs = (long)rule.EffectiveLeadMs;
+            // RemainingMs 缺失或已落入结束前停手窗（含 0ms 结算临界帧）时立即停手。
+            if (status.RemainingMs is not { } remainingMs || remainingMs <= leadMs)
+                return new(status.StatusId, null);
+
+            var allowedCastMs = remainingMs - leadMs;
+            minMaxCastTimeMs = minMaxCastTimeMs is { } current ? Math.Min(current, allowedCastMs) : allowedCastMs;
+        }
+
+        return new(null, minMaxCastTimeMs);
     }
+
+    private static long? MinNullable(long? first, long? second) => (first, second) switch
+    {
+        (null, null) => null,
+        ({ } a, null) => a,
+        (null, { } b) => b,
+        ({ } a, { } b) => Math.Min(a, b)
+    };
 
     private (bool IsAnyCasting, bool CastSettleHold) ObserveAndManageCast(
         in CombatFrame frame,

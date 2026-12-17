@@ -287,6 +287,22 @@ public sealed class IslandFxTests
         Assert.True(running.TailFraction > stopped.TailFraction);
     }
 
+    // 运行与暂停的外圈跑马灯同步当前 ACR 主题色（切换主题色即刻更新），停止状态保持中性灰不变。
+    [Fact]
+    public void CapsuleOrbitColorFollowsAcrAccentExceptWhenStopped()
+    {
+        var accentA = new Vector4(0.25f, 0.72f, 0.58f, 1f);
+        var accentB = new Vector4(0.95f, 0.45f, 0.30f, 1f);
+
+        Assert.Equal(accentA, StatusCapsule.OrbitColorFor(CombatControlState.Running, accentA));
+        Assert.Equal(accentA, StatusCapsule.OrbitColorFor(CombatControlState.Paused, accentA));
+        Assert.Equal(accentB, StatusCapsule.OrbitColorFor(CombatControlState.Running, accentB));
+        Assert.Equal(accentB, StatusCapsule.OrbitColorFor(CombatControlState.Paused, accentB));
+
+        Assert.Equal(UiColors.IslandStopped, StatusCapsule.OrbitColorFor(CombatControlState.Stopped, accentA));
+        Assert.Equal(UiColors.IslandStopped, StatusCapsule.OrbitColorFor(CombatControlState.Stopped, accentB));
+    }
+
     // 线性过渡：每帧走固定的一步，不越过目标；时长为 0 时直接到位。
     [Fact]
     public void ATransitionMovesAtAConstantPaceAndNeverOvershoots()

@@ -23,6 +23,8 @@ public sealed class CombatRoutineSettings
     public bool AllowTripleWeave { get; set; }
     // 将 PvE 战斗中手动按下的热栏技能交给 ACR 调度。
     public bool QueueManualActions { get; set; }
+    // 自动释放或排入队列的技能是否在游戏原生热键栏上播放模拟按压动画（默认开启）。
+    public bool SimulateHotbarPress { get; set; } = true;
     // 所有 ACR 共用的自动爆发开关。
     public bool BurstEnabled { get; set; } = true;
     // 所有 ACR 共用的进攻性AoE开关。

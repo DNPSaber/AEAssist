@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.OnlineData;
+using AEAssist4.Simulator.Mocks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -152,6 +153,145 @@ public sealed class OnlineDataTests
         Assert.Equal(DamageMarkerKind.None,
             OnlineDataCenter.ClassifyDamageVfx("vfx/common/eff/footstep.avfx"u8, multiHit, shared, spread, tankBuster));
     }
+
+    [Fact]
+    public async Task NoCastingStatusTableDownloadsCachesRestoresAndParsesStructuredAndLegacyFormats()
+    {
+        using var directory = new TemporaryDirectory();
+        var resource = NoCastingResource(directory);
+        const string structuredPayload = """
+            {
+              "fullDuration": [639, 960],
+              "onExpire": [
+                3793,
+                { "id": 3802, "leadMs": 1200, "note": "Vanguard Acceleration Bomb" }
+              ]
+            }
+            """;
+
+        using var initial = Client(request =>
+        {
+            Assert.Empty(request.Headers.IfNoneMatch);
+            return Reply(HttpStatusCode.OK, structuredPayload, "\"v2-first\"");
+        });
+
+        Assert.Null(resource.Current);
+        Assert.True(await resource.RefreshAsync(initial, TestCancellation));
+        var table = Assert.IsType<NoCastingStatusTable>(resource.Current);
+        Assert.Equal(4, table.Count);
+        Assert.True(table.TryGetRule(639, out var pyretic));
+        Assert.Equal(NoCastingStopMode.FullDuration, pyretic.Mode);
+        Assert.Equal(0, pyretic.EffectiveLeadMs);
+        Assert.True(table.TryGetRule(3793, out var accelDefault));
+        Assert.Equal(NoCastingStopMode.OnExpire, accelDefault.Mode);
+        Assert.Equal(NoCastingStatusRule.DefaultOnExpireLeadMs, accelDefault.EffectiveLeadMs);
+        Assert.True(table.TryGetRule(3802, out var accelCustom));
+        Assert.Equal(NoCastingStopMode.OnExpire, accelCustom.Mode);
+        Assert.Equal(1200, accelCustom.EffectiveLeadMs);
+
+        var restored = NoCastingResource(directory);
+        await restored.RestoreAsync(TestCancellation);
+        var cached = Assert.IsType<NoCastingStatusTable>(restored.Current);
+        Assert.Equal(4, cached.Count);
+        Assert.True(cached.TryGetRule(3802, out var cachedCustom));
+        Assert.Equal(1200, cachedCustom.EffectiveLeadMs);
+
+        using var unchanged = Client(request =>
+        {
+            Assert.Equal("\"v2-first\"", Assert.Single(request.Headers.IfNoneMatch).ToString());
+            return new(HttpStatusCode.NotModified);
+        });
+        Assert.False(await restored.RefreshAsync(unchanged, TestCancellation));
+        Assert.Same(cached, restored.Current);
+
+        const string legacyAndMixedPayload = """
+            [
+              639,
+              { "id": 3793, "mode": "onExpire", "leadMs": 1800 }
+            ]
+            """;
+        using var updated = Client(_ => Reply(HttpStatusCode.OK, legacyAndMixedPayload, "\"v2-second\""));
+        Assert.True(await restored.RefreshAsync(updated, TestCancellation));
+        Assert.True(restored.Current!.TryGetRule(639, out var restoredPyretic));
+        Assert.Equal(NoCastingStopMode.FullDuration, restoredPyretic.Mode);
+        Assert.True(restored.Current.TryGetRule(3793, out var restoredAccel));
+        Assert.Equal(NoCastingStopMode.OnExpire, restoredAccel.Mode);
+        Assert.Equal(1800, restoredAccel.EffectiveLeadMs);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"fullDuration":[]}""")]
+    [InlineData("""{"fullDuration":[0]}""")]
+    [InlineData("""{"onExpire":[{"id":3793,"leadMs":-1}]}""")]
+    [InlineData("""{"onExpire":[{"id":3793,"leadMs":10001}]}""")]
+    [InlineData("""{"fullDuration":[3793],"onExpire":[3793]}""")]
+    [InlineData("""{"unknownKey":[639]}""")]
+    [InlineData("""{"fullDuration":[{"id":639,"leadMs":500}]}""")]
+    [InlineData("""{"onExpire":[{"id":3793,"unknown":1}]}""")]
+    public async Task InvalidNoCastingStatusTablePayloadIsRejectedAndPreservesCache(string invalidPayload)
+    {
+        using var directory = new TemporaryDirectory();
+        var resource = NoCastingResource(directory);
+        using var initial = Client(_ => Reply(HttpStatusCode.OK, """{"fullDuration":[639],"onExpire":[3793]}""", "\"first\""));
+        Assert.True(await resource.RefreshAsync(initial, TestCancellation));
+        var previous = resource.Current;
+
+        using var invalid = Client(_ => Reply(HttpStatusCode.OK, invalidPayload, "\"bad\""));
+        await Assert.ThrowsAnyAsync<Exception>(async () => await resource.RefreshAsync(invalid, TestCancellation));
+
+        Assert.Same(previous, resource.Current);
+    }
+
+    [Fact]
+    public async Task StaleVersion1NoCastingCacheIsIgnoredAndDoesNotSendLegacyEtag()
+    {
+        using var directory = new TemporaryDirectory();
+        await File.WriteAllTextAsync(Path.Combine(directory.Path, OnlineDataCenter.NoCastingStatusFile),
+            """{"formatVersion":1,"revision":1,"payload":{"data":[639,3793],"eTag":"\"old-repo-etag\""}}""",
+            TestCancellation);
+
+        var resource = NoCastingResource(directory);
+        await resource.RestoreAsync(TestCancellation);
+        Assert.Null(resource.Current);
+
+        using var client = Client(request =>
+        {
+            Assert.Empty(request.Headers.IfNoneMatch);
+            return Reply(HttpStatusCode.OK, """{"fullDuration":[639],"onExpire":[3793]}""", "\"new-repo\"");
+        });
+        Assert.True(await resource.RefreshAsync(client, TestCancellation));
+        Assert.NotNull(resource.Current);
+        Assert.Equal(2, resource.Current.Count);
+    }
+
+    [Fact]
+    public void OnlineDataCenterNoCastingStatusHasNoBuiltinFallbackBeforeSyncOrCache()
+    {
+        using var directory = new TemporaryDirectory();
+        using var pluginInterface = new MockPluginInterface(new MockUiBuilder(), directory.Path);
+        using var center = new OnlineDataCenter(pluginInterface);
+        Assert.Null(center.NoCastingStatusRules);
+        Assert.Null(center.NoCastingStatus);
+
+        var table = NoCastingStatusTable.Create(
+        [
+            new(639, NoCastingStopMode.FullDuration),
+            new(3793, NoCastingStopMode.OnExpire)
+        ]);
+        Assert.True(table.TryGetRule(639, out var full));
+        Assert.Equal(NoCastingStopMode.FullDuration, full.Mode);
+        Assert.Equal(0, full.EffectiveLeadMs);
+        Assert.True(table.TryGetRule(3793, out var onExpire));
+        Assert.Equal(NoCastingStopMode.OnExpire, onExpire.Mode);
+        Assert.Equal(NoCastingStatusRule.DefaultOnExpireLeadMs, onExpire.EffectiveLeadMs);
+    }
+
+    private static OnlineJsonResource<NoCastingStatusTable> NoCastingResource(TemporaryDirectory directory) =>
+        new(new Uri("https://data.invalid/NoCastingStatus.json"),
+            Path.Combine(directory.Path, OnlineDataCenter.NoCastingStatusFile),
+            OnlineDataCenter.IsValidNoCastingStatusTable,
+            cacheFormatVersion: 2);
 
     private static OnlineJsonResource<ImmutableHashSet<uint>> Resource(TemporaryDirectory directory) =>
         new(new Uri("https://data.invalid/AoeActions.json"), Path.Combine(directory.Path, "AoeActions.json"),

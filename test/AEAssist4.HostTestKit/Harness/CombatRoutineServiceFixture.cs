@@ -39,6 +39,7 @@ public sealed class CombatRoutineServiceFixture : ICombatFrameSnapshotSource
             // 夹具不测探针：关掉它，避免每条用例都往进程级日志 sink 里写 WORLD 行。
             Probe = new ProbeSettings { Enabled = false }
         };
+        Configuration = configuration;
         Service = new CombatRoutineService(
             action ?? CombatRoutineServiceStubs.Action(() => RangeCheck),
             CombatRoutineServiceStubs.Aura(),
@@ -56,6 +57,8 @@ public sealed class CombatRoutineServiceFixture : ICombatFrameSnapshotSource
     }
 
     public List<EntitySnapshot> ObjectTable { get; } = [];
+
+    public Configuration Configuration { get; }
 
     public CombatRoutineService Service { get; }
 

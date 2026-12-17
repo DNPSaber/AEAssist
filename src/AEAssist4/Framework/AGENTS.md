@@ -19,7 +19,7 @@
 - `Log/` — `CoreLogger`、五个限流门控（`LogChangeGate` / `LogKeyChangeGate` / `LogPeriodicGate` / `LogKeyPeriodicGate` / `LogOnceSet`）与结构化战斗日志（`CombatLog`、`CombatLogSession`、`CombatLogWriter`、`CombatLogToolsLauncher`、`CombatLogField`/`CombatLogStartInfo`）。
 - `MemApi/` 与 `MemApiInterface/` — Dalamud 适配层与接口/DTO（共用命名空间 `AEAssist4.Framework.MemApi`），见 `MemApi/AGENTS.md`。
 - `Modules/` — `IModule` / `IModuleStartup` / `ModuleManager` / `ModuleInfo`、`ICombatFrameTargetSelector`、`IAoeTargetingProvider`。
-- `OnlineData/` — `OnlineDataCenter`（AoE、死刑、无敌、停手 ID 名单）、`OnlineJsonResource<T>`（后台刷新并缓存最后有效快照）、`GitHubContributorsService`（后台拉取并缓存 GitHub 贡献者名单与头像）、`EnemyAoeRecorder`（本地全队 AoE 采集）；仅随真实插件入口启动、随 Core 卸载停止。
+- `OnlineData/` — `OnlineDataCenter`（AoE、死刑、无敌 ID 名单与支持 `FullDuration`/`OnExpire` 分类的 `NoCastingStatusTable` 停手规则表）、`OnlineJsonResource<T>`（后台刷新并缓存最后有效快照）、`GitHubContributorsService`（后台拉取并缓存 GitHub 贡献者名单与头像）、`EnemyAoeRecorder`（本地全队 AoE 采集）；仅随真实插件入口启动、随 Core 卸载停止。
 - `Services/` — `Clock`（兼实现 `IClock` 与 `IComputeClock`）、`FrameworkDispatcher`、`HostCommandService`（`/ae` 斜杠命令）、`TimerManager`、`AtomicJsonStore`、`PotionItemResolver`。
 - `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`MeleePositionalSettingsWindow`（独立身位设置）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`HotkeyIconSkin`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
 

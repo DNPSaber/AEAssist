@@ -80,7 +80,7 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 
 ### macOS 开发指引（社群实测）
 
-官方开发环境为 Windows x64。以下为 Apple Silicon Mac + XIV on Mac（国际服 Dalamud）实测可行的构建步骤，main 分支不承诺 macOS 支持，模拟器与时间轴编辑器等限制见下。
+官方开发环境为 Windows x64。以下为 Apple Silicon Mac + XIV on Mac（国际服 Dalamud）实测可行的构建步骤，main 分支不承诺 macOS 支持。模拟器与时间轴工具链的 macOS 支持在官方 `macos` 分支维护（Studio 原生 arm64、模拟器经 Rosetta 运行、一键启动脚本），Mac 使用者请切换到该分支并见其 README。
 
 **环境** Apple Silicon Mac · XIV on Mac · .NET 10 SDK（osx-arm64）· Node.js 20+
 
@@ -99,8 +99,8 @@ dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:EnableWindowsTarge
 
 **已知限制**
 
-- 离线模拟器为 WPF（WindowsDesktop），macOS 无法运行，请在游戏内木桩测试
-- 时间轴编辑器 Studio 需 dotnet 执行环境，Wine 内需另行放置 Windows 版 dotnet
+- main 分支的离线模拟器与时间轴 Studio 为 Windows 目标，macOS 支持见 `macos` 分支
+- 游戏内时间轴编辑器需 dotnet 执行环境，Wine 内需另行放置 Windows 版 dotnet（mac 原生启动规划中）
 - 更新源码时 `git pull` 后重新构建即可，本地无路径修改需要暂存
 
 ## 开发指南

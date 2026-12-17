@@ -177,6 +177,21 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             var cr = session.Configuration.CombatRoutine;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.proactive_attack")).ExpectCount(0); // 主动攻击
 
+            var simulateHotbarCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox,
+                label: App.Loc("combat.simulate_hotbar_press")); // 热键栏模拟按键效果
+            simulateHotbarCheckbox.ExpectChecked(true);
+            Require(cr.SimulateHotbarPress, "SimulateHotbarPress should default to true");
+
+            simulateHotbarCheckbox.Click();
+            simulateHotbarCheckbox.ExpectChecked(false);
+            Require(!cr.SimulateHotbarPress && !SavedCombatRoutineSettings().SimulateHotbarPress,
+                "SimulateHotbarPress should persist false after clicking checkbox");
+
+            simulateHotbarCheckbox.Click();
+            simulateHotbarCheckbox.ExpectChecked(true);
+            Require(cr.SimulateHotbarPress && SavedCombatRoutineSettings().SimulateHotbarPress,
+                "SimulateHotbarPress should persist true after clicking checkbox again");
+
             var tripleBefore = cr.AllowTripleWeave;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.allow_triple_weave")).Click();
             Require(cr.AllowTripleWeave == !tripleBefore, "AllowTripleWeave did not flip");
@@ -226,12 +241,14 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
     }
 
     // 模拟插件接口会缓存原对象，从隔离的配置文件重新读取才能验证交互是否真正落盘。
-    private static MeleePositionalStyle SavedStyle()
+    private static CombatRoutineSettings SavedCombatRoutineSettings()
     {
         var path = App.Resolve<IDalamudPluginInterface>().ConfigFile.FullName;
-        return JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(path))?.CombatRoutine.MeleePositionalStyle
-            ?? throw new InvalidOperationException("Missing saved positional style");
+        return JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(path))?.CombatRoutine
+            ?? throw new InvalidOperationException("Missing saved combat routine settings");
     }
+
+    private static MeleePositionalStyle SavedStyle() => SavedCombatRoutineSettings().MeleePositionalStyle;
 
     private static void Require(bool condition, string message)
     {

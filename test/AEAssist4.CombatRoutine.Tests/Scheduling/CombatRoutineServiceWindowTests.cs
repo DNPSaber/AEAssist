@@ -2,6 +2,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.OnlineData;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
 using Dalamud.Plugin;
@@ -287,6 +288,161 @@ public sealed class CombatRoutineServiceWindowTests
 
         static object? RecordVoid(List<ulong> list, ulong id) { list.Add(id); return null; }
         bool RecordCancel(ulong id) { cancelCalls.Add(id); return true; }
+    }
+
+    [Fact]
+    public void AccelerationBombAllowsInstantAndShortCastsOutsideLeadWindowBlocksLongCastsAndSuppressesNearExpiry()
+    {
+        const uint instantGcdId = 100u;
+        const uint shortCastGcdId = 101u;
+        const uint longCastGcdId = 102u;
+        const ulong enemyId = 7UL;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.BlackMage, Role = JobRole.MagicDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(1, 0, 0) };
+        world.SetEntities([new(player, "Player"), new(enemy, "Boss")]);
+        world.SetCurrentTarget(enemyId);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([
+            SimulatedActionSpec.Gcd(instantGcdId, castMs: 0, recastMs: 2_500, rangeYalms: 25),
+            SimulatedActionSpec.Gcd(shortCastGcdId, castMs: 1_500, recastMs: 2_500, rangeYalms: 25),
+            SimulatedActionSpec.Gcd(longCastGcdId, castMs: 3_000, recastMs: 2_500, rangeYalms: 25)
+        ]);
+
+        var instantKey = new ActionCatalogKey("instant_gcd");
+        var shortCastKey = new ActionCatalogKey("short_cast_gcd");
+        var longCastKey = new ActionCatalogKey("long_cast_gcd");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(instantKey, ContractActionKind.Gcd, instantGcdId, ActionTargetCompatibility.Hostile, true),
+            new ActionCatalogEntry(shortCastKey, ContractActionKind.Gcd, shortCastGcdId, ActionTargetCompatibility.Hostile, true),
+            new ActionCatalogEntry(longCastKey, ContractActionKind.Gcd, longCastGcdId, ActionTargetCompatibility.Hostile, true)
+        ]);
+
+        var suppressCombatCalls = new List<ulong>();
+        var suppressAutoCalls = new List<ulong>();
+        var usedActions = new List<uint>();
+        IMemApiAction api = world;
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.ReadCurrentCast) => api.ReadCurrentCast(),
+            nameof(IMemApiAction.CurrentCastingActionId) => api.CurrentCastingActionId(),
+            nameof(IMemApiAction.IsUnlocked) => api.IsUnlocked((uint)args![0]!),
+            nameof(IMemApiAction.IsLevelEnough) => api.IsLevelEnough((uint)args![0]!),
+            nameof(IMemApiAction.IsReady) => api.IsReady((uint)args![0]!),
+            nameof(IMemApiAction.IsReadyOnTarget) => api.IsReadyOnTarget((uint)args![0]!, (ulong)args[1]!),
+            nameof(IMemApiAction.CanQueueGcd) => api.CanQueueGcd((uint)args![0]!, (float)args[1]!, (ulong)args[2]!),
+            nameof(IMemApiAction.IsActionOffCooldown) => api.IsActionOffCooldown((uint)args![0]!),
+            nameof(IMemApiAction.IsResourceSufficient) => api.IsResourceSufficient((uint)args![0]!),
+            nameof(IMemApiAction.GetGCDDurationMs) => api.GetGCDDurationMs(),
+            nameof(IMemApiAction.GetRemainingGCDMs) => api.GetRemainingGCDMs(),
+            "get_AnimationLock" => api.AnimationLock,
+            nameof(IMemApiAction.GetCooldownMs) => api.GetCooldownMs((uint)args![0]!),
+            nameof(IMemApiAction.GetCastTimeMs) => api.GetCastTimeMs((uint)args![0]!),
+            nameof(IMemApiAction.GetActionRange) => api.GetActionRange((uint)args![0]!),
+            nameof(IMemApiAction.CheckActionChange) => api.CheckActionChange((uint)args![0]!),
+            nameof(IMemApiAction.CheckActionRange) => api.CheckActionRange((uint)args![0]!, (ResolvedActionTarget)args[1]!),
+            nameof(IMemApiAction.RecastGroup) => api.RecastGroup((uint)args![0]!),
+            nameof(IMemApiAction.TryUseAction) => RecordUse((uint)args![0]!, (NativeActionKind)args[1]!, (ResolvedActionTarget)args[2]!),
+            nameof(IMemApiAction.ReadActionSequence) => api.ReadActionSequence(),
+            nameof(IMemApiAction.ReadActionQueue) => api.ReadActionQueue(),
+            nameof(IMemApiAction.ReadCombo) => api.ReadCombo(),
+            nameof(IMemApiAction.ReadPhantomActions) => api.ReadPhantomActions(),
+            nameof(IMemApiAction.SuppressCombatActions) => Void(() =>
+            {
+                var id = (ulong)args![0]!;
+                suppressCombatCalls.Add(id);
+                api.SuppressCombatActions(id);
+            }),
+            nameof(IMemApiAction.SuppressAutoAttack) => Void(() =>
+            {
+                var id = (ulong)args![0]!;
+                suppressAutoCalls.Add(id);
+                api.SuppressAutoAttack(id);
+            }),
+            nameof(IMemApiAction.PulseHotbarAction) => Void(() => api.PulseHotbarAction((uint)args![0]!)),
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { AutoAutos = true }
+        };
+        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue);
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras))
+        {
+            NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)])
+        };
+        service.IsEnabled = true;
+
+        var chosenKey = longCastKey;
+        using var rotationHandle = InstallTestRotation(
+            service,
+            catalog,
+            (_, _) => ResolverResult.Execute(new ActionIntent(chosenKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test")),
+            (_, _) => ResolverResult.NoDecision);
+
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+        var playerId = world.Player.ObjectId;
+
+        // 1. 剩余 4000ms（距停手窗还有 2500ms）：
+        //    - 不触发全停手，不调用 SuppressCombatActions / SuppressAutoAttack
+        //    - 3000ms 长读条因超过 MaxCastTimeMs=2500 被 CastSubmissionGate 拦下
+        world.Advance(100);
+        world.SetStatuses([new StatusSnapshot(playerId, 3793, enemyId, 4_000, 1)]);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Null(service.NoCastingStatusId);
+        Assert.False(service.Snapshot.HostState.ActionsSuppressed);
+        Assert.Equal(2_500L, service.Snapshot.HostState.MaxCastTimeMs);
+        Assert.Empty(suppressCombatCalls);
+        Assert.Empty(suppressAutoCalls);
+        Assert.Empty(usedActions);
+
+        // 2. 仍为 4000ms 时，1500ms 短读条与（推进一个 GCD 后的）瞬发均可正常出手。
+        chosenKey = shortCastKey;
+        world.Advance(100);
+        world.SetStatuses([new StatusSnapshot(playerId, 3793, enemyId, 4_000, 1)]);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal([shortCastGcdId], usedActions);
+
+        chosenKey = instantKey;
+        world.Advance(2_600);
+        world.SetStatuses([new StatusSnapshot(playerId, 3793, enemyId, 4_000, 1)]);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal([shortCastGcdId, instantGcdId], usedActions);
+
+        // 3. 进入结束前 1500ms 停手窗：立即抑制全部动作和平 A，且不改动用户手动暂停状态。
+        world.Advance(2_600);
+        world.SetStatuses([new StatusSnapshot(playerId, 3793, enemyId, 1_500, 1)]);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(3793u, service.NoCastingStatusId);
+        Assert.True(service.Snapshot.HostState.ActionsSuppressed);
+        Assert.False(service.IsPaused);
+        Assert.Equal([playerId], suppressCombatCalls);
+        Assert.Equal([playerId], suppressAutoCalls);
+        Assert.Equal([shortCastGcdId, instantGcdId], usedActions);
+
+        // 4. Buff 消失后自动恢复出手。
+        world.Advance(100);
+        world.SetStatuses([]);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Null(service.NoCastingStatusId);
+        Assert.False(service.Snapshot.HostState.ActionsSuppressed);
+        Assert.Equal([shortCastGcdId, instantGcdId, instantGcdId], usedActions);
+
+        ActionUseResult RecordUse(uint actionId, NativeActionKind kind, ResolvedActionTarget target)
+        {
+            usedActions.Add(actionId);
+            return api.TryUseAction(actionId, kind, target);
+        }
+        static object? Void(Action action) { action(); return null; }
     }
 
     [Theory]

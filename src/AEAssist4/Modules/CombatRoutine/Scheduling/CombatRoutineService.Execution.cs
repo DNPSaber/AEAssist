@@ -545,7 +545,8 @@ public sealed partial class CombatRoutineService
             && HotbarPressSequence.InQueueWindow(state.GcdRemainingMs);
         var before = trackQueue ? _actions.ReadActionQueue() : null;
         var adjusted = isAction ? _actions.CheckActionChange(actualId) : 0u;
-        if (isAction)
+        var simulateHotbarPress = _configuration.CombatRoutine.SimulateHotbarPress;
+        if (isAction && simulateHotbarPress)
             _hotbarPresses.Pulse(_actions, adjusted, state.NowMs);
 
         var result = _actions.TryUseAction(actualId, intent.Kind is Contracts.ActionKind.Item or Contracts.ActionKind.Potion ? Framework.MemApi.NativeActionKind.Item : Framework.MemApi.NativeActionKind.Action, target);
@@ -554,7 +555,8 @@ public sealed partial class CombatRoutineService
         if (result.Succeeded && before is not null)
         {
             var after = _actions.ReadActionQueue();
-            _hotbarPresses.Track(before, after, adjusted, target.ObjectId, _execution.LastFrame, state);
+            if (simulateHotbarPress)
+                _hotbarPresses.Track(before, after, adjusted, target.ObjectId, _execution.LastFrame, state);
             TrackPendingQueuedGcd(before, after, adjusted, target.ObjectId, _execution.LastFrame, state);
         }
         if (result.Succeeded)

@@ -16,7 +16,8 @@ namespace AEAssist4.CombatRoutine;
 // 状态胶囊：常驻屏幕的一条小胶囊，一眼看出循环在不在跑（状态点 + 文字，不只靠颜色），
 // 可暂停/继续、停止、切换主动攻击，或打开快捷面板与全部设置。
 // 位置、显隐和精简模式由宿主统一保存，合入当前 OverlayLayout；没摆过时贴在屏幕顶部居中。它不受"鼠标穿透"影响，永远点得动。
-// 三种状态除了颜色还各有一种环绕光：运行是一颗长拖尾的光绕着胶囊匀速转，暂停是两段短光慢转，停止是一段暗光更慢地转。
+// 三种状态各有不同的环绕光形态：运行是一颗长拖尾的光匀速转，暂停是两段短光慢转，停止是一段暗光更慢地转；
+// 其中运行与暂停时外圈环绕光颜色随当前 ACR 主题色同步变化，停止时保持中性灰不变，状态圆点始终保留语义色。
 // "快捷"面板是一扇自己管开合的浮出面板（IslandFlyout）：在里面显示 / 隐藏浮层、解锁位置都不会把它关掉。
 // 精简模式：点最右边的尖角把胶囊收成"状态 + 暂停 / 继续 + 停止 + 主动攻击"，再点一次展开；收放时宽度平滑变化。
 internal sealed class StatusCapsule
@@ -86,6 +87,10 @@ internal sealed class StatusCapsule
             _ => (9f, 0.12f, 1, 0.55f),
         };
 
+    // 纯函数：外圈环绕光目标色——运行与暂停跟随当前 ACR 主题色，停止保持中性灰（停止状态颜色不变）。
+    internal static Vector4 OrbitColorFor(CombatControlState state, Vector4 accent)
+        => state == CombatControlState.Stopped ? UiColors.IslandStopped : accent;
+
     // 纯函数：快捷面板左上角的 X——默认与胶囊左对齐，放不下时往左挪到刚好留在视口里。
     internal static float QuickPanelX(float anchorX, float panelWidth, float viewportLeft, float viewportRight, float margin)
         => MathF.Max(viewportLeft + margin, MathF.Min(anchorX, viewportRight - margin - panelWidth));
@@ -118,6 +123,8 @@ internal sealed class StatusCapsule
     // 胶囊本体。返回 false 表示本帧没画出来；quickX 是快捷面板的左边缘。
     private Vector4 _shownStateColor;
     private bool _hasShownStateColor;
+    private Vector4 _shownOrbitColor;
+    private bool _hasShownOrbitColor;
 
     private bool DrawCapsule(OverlayLayout layout, string acrName, out float quickX)
     {
@@ -174,13 +181,20 @@ internal sealed class StatusCapsule
                 break;
         }
 
-        // 状态一变：状态点与环绕光的颜色从旧色渐变到新色，状态文字淡入，新的环绕光由暗到亮。
+        // 状态或主题色一变：状态点保持三态语义色渐变，外圈环绕光颜色平滑过渡到目标色（运行/暂停随 ACR 主题色，停止保持灰），状态文字淡入。
         var stateSwitch = UiAnim.Switch(ImGui.GetID("##capsule-state"), (int)state, UiAnim.BounceSeconds);
+        var colorLerp = Math.Clamp(ImGui.GetIO().DeltaTime / UiAnim.StateSeconds, 0f, 1f);
         _shownStateColor = _hasShownStateColor
-            ? Vector4.Lerp(_shownStateColor, stateColor, Math.Clamp(ImGui.GetIO().DeltaTime / UiAnim.StateSeconds, 0f, 1f))
+            ? Vector4.Lerp(_shownStateColor, stateColor, colorLerp)
             : stateColor;
         _hasShownStateColor = true;
         stateColor = _shownStateColor;
+
+        var targetOrbitColor = OrbitColorFor(state, _accent);
+        _shownOrbitColor = _hasShownOrbitColor
+            ? Vector4.Lerp(_shownOrbitColor, targetOrbitColor, colorLerp)
+            : targetOrbitColor;
+        _hasShownOrbitColor = true;
 
         var row = RowHeight * scale;
         var time = ImGui.GetTime();
@@ -299,11 +313,11 @@ internal sealed class StatusCapsule
         var backingMin = IslandPanel.LastBackingMin;
         var backingMax = IslandPanel.LastBackingMax;
 
-        // 环绕光：沿胶囊整圈描边匀速转。垫底矩形每帧取，所以胶囊拖到哪光跟到哪；描边在窗口内边距里，放开裁剪再画。
+        // 环绕光：沿胶囊整圈描边匀速转（运行与暂停同步当前 ACR 主题色，停止保持中性灰）。垫底矩形每帧取，所以胶囊拖到哪光跟到哪；描边在窗口内边距里，放开裁剪再画。
         var orbit = OrbitFor(state);
         using (ClipRectScope.FullScreen(drawList))
         {
-            UiFx.DrawOrbit(drawList, backingMin, backingMax, Radius * scale, stateColor, time, orbit.PeriodSeconds, orbit.TailFraction, orbit.Comets, orbit.Intensity * (0.2f + 0.8f * stateSwitch));
+            UiFx.DrawOrbit(drawList, backingMin, backingMax, Radius * scale, _shownOrbitColor, time, orbit.PeriodSeconds, orbit.TailFraction, orbit.Comets, orbit.Intensity * (0.2f + 0.8f * stateSwitch));
         }
 
         var mainViewport = ImGui.GetMainViewport();

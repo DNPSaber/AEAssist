@@ -249,6 +249,53 @@ public sealed class RuntimePerfGateTests
     }
 
     [Fact]
+    public void EvaluateNoCastingStatusAllocatesZeroBytes()
+    {
+        var rules = NoCastingStatusTable.Create(
+        [
+            new(639, NoCastingStopMode.FullDuration),
+            new(3793, NoCastingStopMode.OnExpire)
+        ]);
+        SchedulerScaffold.WithFrame(baseFrame =>
+        {
+            var playerId = baseFrame.Player.ObjectId;
+            StatusSnapshot[] fullHit = [new(playerId, 639, null, 5_000, null)];
+            StatusSnapshot[] countdown = [new(playerId, 3793, null, 4_000, null)];
+            StatusSnapshot[] expireHit = [new(playerId, 3793, null, 1_000, null)];
+            StatusSnapshot[] miss = [new(playerId, 99_999, null, 5_000, null)];
+
+            var fullFrame = baseFrame with { Statuses = fullHit };
+            var countdownFrame = baseFrame with { Statuses = countdown };
+            var expireFrame = baseFrame with { Statuses = expireHit };
+            var missFrame = baseFrame with { Statuses = miss };
+
+            for (var i = 0; i < WarmupIterations; i++)
+            {
+                _ = CombatRoutineService.EvaluateNoCastingStatus(in fullFrame, rules);
+                _ = CombatRoutineService.EvaluateNoCastingStatus(in countdownFrame, rules);
+                _ = CombatRoutineService.EvaluateNoCastingStatus(in expireFrame, rules);
+                _ = CombatRoutineService.EvaluateNoCastingStatus(in missFrame, rules);
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < MeasureIterations; i++)
+            {
+                if (CombatRoutineService.EvaluateNoCastingStatus(in fullFrame, rules).SuppressingStatusId != 639u)
+                    throw new InvalidOperationException("Expected 639.");
+                if (CombatRoutineService.EvaluateNoCastingStatus(in countdownFrame, rules).MaxCastTimeMs != 2_500L)
+                    throw new InvalidOperationException("Expected 2500.");
+                if (CombatRoutineService.EvaluateNoCastingStatus(in expireFrame, rules).SuppressingStatusId != 3793u)
+                    throw new InvalidOperationException("Expected 3793.");
+                if (CombatRoutineService.EvaluateNoCastingStatus(in missFrame, rules) != default)
+                    throw new InvalidOperationException("Expected miss.");
+            }
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(0, allocated);
+        });
+    }
+
+    [Fact]
     public void SchedulerDiagnosticsStructuredRecordingAllocatesZeroBytes()
     {
         var diagnostics = new SchedulerDiagnostics(enabled: true);

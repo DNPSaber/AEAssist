@@ -15,11 +15,12 @@ namespace AEAssist4.Framework.OnlineData;
     Justification = "Background refresh loop fetches and validates JSON; consumers read the last valid snapshot.")]
 [SuppressMessage("AEAssist4", "AEAS0008",
     Justification = "Background online cache records wall-clock UTC timestamps for cache metadata and UI status display.")]
-internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T, bool> isValid) : IAsyncDisposable where T : class
+internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T, bool> isValid, int cacheFormatVersion = 1)
+    : IAsyncDisposable where T : class
 {
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromHours(6);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(15);
-    private readonly AtomicJsonStore<OnlineResourceCache<T>> _cache = new(cachePath, 1, new(null, null));
+    private readonly AtomicJsonStore<OnlineResourceCache<T>> _cache = new(cachePath, cacheFormatVersion, new(null, null));
     private OnlineResourceSnapshot<T> _snapshot = new();
     private EntityTagHeaderValue? _etag;
     private CancellationTokenSource? _delayCts;

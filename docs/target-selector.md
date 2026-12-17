@@ -25,7 +25,7 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 
 通用规则与节流：
 
-- **距离与排除**：上限固定为 30 雅尔姆（水平命中圈间距）。已死亡、不可选中、超距、近期视线被阻挡、当前 HP 为 1，以及带有在线无敌名单（`OnlineDataCenter.InvincibleStatus`，来源 `aeassist-acr/Resource/InvincibleStatus.json`，断网沿用缓存；含剩余时间为 0 的常驻效果）状态的敌人均不参与选敌与 AoE 选优。
+- **距离与排除**：上限固定为 30 雅尔姆（水平命中圈间距）。已死亡、不可选中、超距、近期视线被阻挡、当前 HP 为 1，以及带有在线无敌名单（`OnlineDataCenter.InvincibleStatus`，来源 `AEAssistDev/Resources/InvincibleStatus.json`，断网沿用缓存；含剩余时间为 0 的常驻效果）状态的敌人均不参与选敌与 AoE 选优。
 - **目标失效释放**：自动选中的敌人变为无敌、HP 降为 1、被打上禁止标记或超出当前场景允许范围时，选择器切换至其他候选；无替代目标时释放该自动目标。
 - **节流与保留**：默认每 150 ms 评估一次（`TargetSelectorService.EvaluationIntervalMs`）；当前 FATE、排除集合、策略/AoE 提供者变化或深层迷宫自动目标脱战时立即重评。保留玩家手动选中的友方或交互对象；手动切换到有效敌对目标后保留 1.2 秒（`ManualSelectionHoldMs`）。倒计时、PvP、死亡、读图与玩家被占用时暂停切换；读条期间仍可自动获取和切换硬目标。同级优先保留当前目标，其余并列在智能场景按距离、在固定场景按最小实体 ID 决胜。
 
