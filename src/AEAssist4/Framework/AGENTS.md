@@ -21,7 +21,7 @@
 - `Modules/` — `IModule` / `IModuleStartup` / `ModuleManager` / `ModuleInfo`、`ICombatFrameTargetSelector`、`IAoeTargetingProvider`。
 - `OnlineData/` — `OnlineDataCenter`（AoE、死刑、无敌、停手 ID 名单）、`OnlineJsonResource<T>`（后台刷新并缓存最后有效快照）、`GitHubContributorsService`（后台拉取并缓存 GitHub 贡献者名单与头像）、`EnemyAoeRecorder`（本地全队 AoE 采集）；仅随真实插件入口启动、随 Core 卸载停止。
 - `Services/` — `Clock`（兼实现 `IClock` 与 `IComputeClock`）、`FrameworkDispatcher`、`HostCommandService`（`/ae` 斜杠命令）、`TimerManager`、`AtomicJsonStore`、`PotionItemResolver`。
-- `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`HotkeyIconSkin`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
+- `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`MeleePositionalSettingsWindow`（独立身位设置）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`HotkeyIconSkin`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
 
 ## Di
 
@@ -52,7 +52,7 @@
 
 - `LocalizationService`（避开 `Localization` 触发 CS0118）：`Configuration.UiLanguage` 为空跟随 Dalamud `UiLanguage`；`zh*` → `zh-cn.json`，其余 `{lang}.json`，缺省回退 `en.json` 再回 key；语言切换投递到框架线程重建，坏 JSON 记 Warning 跳过；显式覆盖时忽略游戏语言回调，设置页调 `Reload()` 立即重载。
 - `[Module]` 标 `IModule` 注册单例、`IModuleStartup` 由生成器调 `ConfigureServices`；`ModuleManager`（优先级 6）按 `Info.Order` 排序并选中首项，逐模块 `Update()` 与聊天回调均 try/catch。
-- `Window` 子类（`MainWindow` / `MainWindowDock`）受 `AEAS0005` 约束（位于 `Framework/Windows/`、`internal sealed`、`[Service]`），标题固定 `###` ID（`"AEAssist4##MainWindow"`、`"AEAssist4###MainWindowDock"`、`"AEAssist4 Settings###ConfigWindow"`）。`IWindowHost` 封装 `WindowSystem`（进程外 `WindowSystem.Draw()` 会阻塞，模拟环境替换之）。
+- `Window` 子类（`MainWindow` / `MainWindowDock` / `MeleePositionalSettingsWindow`）受 `AEAS0005` 约束（位于 `Framework/Windows/`、`internal sealed`、`[Service]`），标题固定 `###` ID（`"AEAssist4##MainWindow"`、`"AEAssist4###MainWindowDock"`、`"###MeleePositionalSettings"`）。`IWindowHost` 封装 `WindowSystem`（进程外 `WindowSystem.Draw()` 会阻塞，模拟环境替换之）。
 - 动态浮层经 `IUiOverlayRenderer` 解耦；`HotkeyIconSkin` 归本层供面板热键页与浮层共用，不反向依赖 `Modules`。
 
 ## 验证

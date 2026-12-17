@@ -1,5 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
 using AEAssist4.Jobs.Dragoon;
 using AEAssist4.Jobs.Monk;
@@ -79,7 +81,10 @@ public sealed class MeleePositionalAdvisorTests
             ? MeleePositionalAdvisor.Rear
             : MeleePositionalAdvisor.None;
 
-        Assert.Equal(expected, MeleePositionalAdvisor.Evaluate(in frame));
+        var desired = MeleePositionalAdvisor.Evaluate(in frame);
+        Assert.Equal(expected, desired);
+        Assert.Equal(expected != MeleePositionalAdvisor.None,
+            MeleePositionalHint.Capture(in frame, desired, default, new TestCamera()).HasValue);
     }
 
     [Fact]
@@ -299,6 +304,131 @@ public sealed class MeleePositionalAdvisorTests
         statuses.RemoveAt(statuses.Count - 1);
         var withoutTrueNorth = Frame(job: JobId.Reaper, statuses: [.. statuses]);
         Assert.Equal(MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Evaluate(in withoutTrueNorth));
+    }
+
+    [Theory]
+    [InlineData(0f, MeleePositionalAdvisor.Rear, true)]
+    [InlineData(0f, MeleePositionalAdvisor.Flank, false)]
+    [InlineData(MathF.PI / 2, MeleePositionalAdvisor.Flank, true)]
+    [InlineData(-MathF.PI / 2, MeleePositionalAdvisor.Flank, true)]
+    [InlineData(MathF.PI, MeleePositionalAdvisor.Rear, false)]
+    [InlineData(MathF.PI, MeleePositionalAdvisor.Flank, false)]
+    public void IndicatorFollowsTargetRotationAndBothFlanks(float facing, byte desired, bool aligned)
+    {
+        var frame = Frame(JobId.Reaper);
+        var target = frame.Entities.Span[0] with { FacingRadians = facing };
+        frame = frame with { Entities = new[] { target } };
+        var window = frame.ExecutionWindow with { GcdDurationMs = 2_500, GcdRemainingMs = 625 };
+        var hint = MeleePositionalHint.Capture(in frame, desired, window, new TestCamera());
+
+        Assert.True(hint.HasValue);
+        Assert.Equal(aligned, hint.Value.Aligned);
+        Assert.Equal(0.75f, hint.Value.Progress);
+        var forward = Geometry.Direction(facing);
+        var first = Geometry.Direction(hint.Value.SectorFacing(0));
+        if (desired == MeleePositionalAdvisor.Rear)
+        {
+            Assert.Equal(1, hint.Value.SectorCount);
+            Assert.Equal(-1f, Vector3.Dot(first, forward), 5);
+        }
+        else
+        {
+            Assert.Equal(2, hint.Value.SectorCount);
+            Assert.Equal(0f, Vector3.Dot(first, forward), 5);
+            Assert.Equal(-1f, Vector3.Dot(first, Geometry.Direction(hint.Value.SectorFacing(1))), 5);
+        }
+    }
+
+    [Theory]
+    [InlineData(1f, 1f, false, false)]
+    [InlineData(-1f, 1f, false, false)]
+    [InlineData(1f, -1f, true, false)]
+    [InlineData(-1f, -1f, true, false)]
+    [InlineData(1.01f, 1f, false, true)]
+    [InlineData(-1.01f, -1f, false, true)]
+    [InlineData(0f, 0f, false, false)]
+    public void IndicatorKeepsBothBoundariesAndTheCenterOutOfTheFlanks(
+        float x, float z, bool atRear, bool atFlank)
+    {
+        // 目标位于原点，面向 +Z。对角线分别是 ±45°、±135°，中心重合时仍需提示移动。
+        var frame = Frame(JobId.Reaper);
+        frame = frame with { Player = frame.Player with { PositionYalms = new Vector3(x, 0, z) } };
+        var camera = new TestCamera();
+        var rear = MeleePositionalHint.Capture(frame, MeleePositionalAdvisor.Rear, default, camera);
+        var flank = MeleePositionalHint.Capture(frame, MeleePositionalAdvisor.Flank, default, camera);
+
+        Assert.True(rear.HasValue);
+        Assert.True(flank.HasValue);
+        Assert.Equal(atRear, rear.Value.Aligned);
+        Assert.Equal(atFlank, flank.Value.Aligned);
+    }
+
+
+    [Fact]
+    public void IndicatorSkipsUnknownTargetInvalidGeometryAndUnavailableCamera()
+    {
+        var frame = Frame(JobId.Reaper);
+        var camera = new TestCamera();
+        var target = frame.Entities.Span[0];
+        const byte rear = MeleePositionalAdvisor.Rear;
+        var invalidCenter = target with { PositionYalms = new Vector3(0, float.NaN, 0) };
+        Assert.Null(MeleePositionalHint.Capture(frame with { Entities = new[] { invalidCenter } }, rear, default, camera));
+        var invalidPlayer = frame.Player with { PositionYalms = new Vector3(float.PositiveInfinity, 0, 0) };
+        Assert.Null(MeleePositionalHint.Capture(frame with { Player = invalidPlayer }, rear, default, camera));
+        Assert.Null(MeleePositionalHint.Capture(frame, rear, default, null));
+        Assert.Null(MeleePositionalHint.Capture(frame with { Entities = default }, rear, default, camera));
+        Assert.Null(MeleePositionalHint.Capture(frame with { Entities = new[] { target with { IsTargetable = false } } }, rear, default, camera));
+        Assert.Null(MeleePositionalHint.Capture(frame with { Entities = new[] { target with { FacingRadians = float.NaN } } }, rear, default, camera));
+    }
+
+    [Fact]
+    public void PlayerPointCanDrawWithoutTargetAndRespectCombatOnly()
+    {
+        var frame = Frame(JobId.Reaper, inCombat: false, targetId: null);
+        var camera = new TestCamera();
+        var style = new MeleePositionalStyle();
+        Assert.Null(MeleePositionalGuides.Capture(frame, style, camera, null));
+        style.PlayerPoint.Enabled = true;
+        var point = MeleePositionalGuides.Capture(frame, style, camera, null);
+        Assert.Equal(frame.Player.PositionYalms, point?.Player);
+        Assert.Null(point?.Target);
+        style.PlayerPointCombatOnly = true;
+        Assert.Null(MeleePositionalGuides.Capture(frame, style, camera, null));
+        Assert.NotNull(MeleePositionalGuides.Capture(Frame(JobId.Reaper, targetId: null), style, camera, null));
+        Assert.Null(MeleePositionalGuides.Capture(Frame(JobId.Reaper, isPvp: true), style, camera, null));
+        Assert.Null(MeleePositionalGuides.Capture(Frame(JobId.Reaper, isDead: true), style, camera, null));
+    }
+
+    [Fact]
+    public void AttackRingsDoNotDependOnAPositionalAndRejectInvalidTargets()
+    {
+        var camera = new TestCamera();
+        var style = new MeleePositionalStyle();
+        style.AutoAttackRange.Enabled = true;
+        var frame = Frame(JobId.Reaper, targetOmnidirectional: true);
+        var guides = MeleePositionalGuides.Capture(frame, style, camera, null);
+        Assert.Equal(Vector3.Zero, guides?.Target);
+        Assert.Null(guides?.Player);
+        Assert.Null(MeleePositionalGuides.Capture(frame, style, null, null));
+        Assert.Null(MeleePositionalGuides.Capture(Frame(JobId.Reaper, targetHostile: false), style, camera, null));
+        Assert.Null(MeleePositionalGuides.Capture(Frame(JobId.Reaper, targetDead: true), style, camera, null));
+        style.AutoAttackRange.Enabled = false;
+        style.AttackRange.Enabled = true;
+        var targetFrame = Frame(JobId.Reaper);
+        var hint = MeleePositionalHint.Capture(targetFrame, MeleePositionalAdvisor.Rear, default, camera);
+        var shared = MeleePositionalGuides.Capture(targetFrame, style, null, hint);
+        Assert.NotNull(shared);
+        Assert.Equal(hint?.Projection, shared?.Projection);
+        Assert.Equal(hint?.Radius, shared?.Radius);
+    }
+
+    private sealed class TestCamera : IMemApiWorldProjection
+    {
+        public bool TryGetProjection(out WorldProjection projection)
+        {
+            projection = new WorldProjection(Matrix4x4.Identity, new Vector2(800, 600));
+            return true;
+        }
     }
 
     private static CombatFrame Frame(

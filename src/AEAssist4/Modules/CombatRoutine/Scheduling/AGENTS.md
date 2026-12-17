@@ -16,6 +16,8 @@
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期追踪（`WrapThresholdMs = 250`；队列未命中宽限 `GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容（宠物指令本地分发直认，舞步/忍术兔子 `ActionEffect` 兼容）。
 - `BossModRebornIpc`（`BossModFrameHints`）— `DutyState.InProgress` 非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`BossMod.Hints`/`Timeline`。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.AutorotationActive`/`GetDesiredPositional`/`DesiredPositionalChanged`/`TriggerNoCasting`/`EndNoCasting`；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。
+- `MeleePositionalHint` 结合当帧建议身位、目标位置和朝向计算站位是否正确，并把相机投影等绘制所需的值交给浮层。
+- `MeleePositionalGuides` 提供范围圈和玩家判定点，共用当帧投影。没有待执行的身位技能时，辅助项仍按各自的开关显示。
 - `ICombatRoutineService`、`CombatRoutineOverviewState`、`ICombatRoutineHost`、`CombatRoutineSnapshot`、`SchedulerDiagnostics`、`BoundedHistory`、`FrameView`、`DebugVerdicts.cs`（`DebugVerdictRegisters`/`DebugVerdictSnapshot`/`*Verdict`/`CastCancelReason`）。
 
 ## 每帧顺序与优先级

@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -33,6 +34,11 @@ public sealed class CombatRoutineIpcProviderTests
             DataId = 200,
             Category = CombatEntityCategory.Hostile,
             IsHostile = true,
+            PositionYalms = Vector3.UnitZ,
+            FacingRadians = MathF.PI / 2,
+            HitboxRadiusYalms = 1f,
+            IsTargetable = true,
+            IsDead = false,
             InCombat = true
         };
         world.SetEntities([new(player, "Player"), new(target, "Boss")]);
@@ -48,12 +54,12 @@ public sealed class CombatRoutineIpcProviderTests
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, ShowMeleePositionalIndicator = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldProjection: new FixedWorldProjection());
         service.IsEnabled = true;
 
         var dispatcher = new RecordingDispatcher();
@@ -85,11 +91,55 @@ public sealed class CombatRoutineIpcProviderTests
         Assert.Equal(MeleePositionalAdvisor.Flank, ipc.InvokeGetDesiredPositional());
         Assert.Equal(new byte[] { MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Flank }, ipc.PositionalChanges);
 
+        Assert.Equal(MeleePositionalAdvisor.Flank, service.PositionalHint?.Desired);
+        config.CombatRoutine.MeleePositionalStyle.AttackRange.Enabled = true;
+        AdvanceFrame();
+        Assert.NotNull(service.PositionalGuides?.Target);
+        config.CombatRoutine.ShowMeleePositionalIndicator = false;
+        AdvanceFrame();
+        Assert.Null(service.PositionalHint);
+        Assert.Null(service.PositionalGuides);
+        config.CombatRoutine.ShowMeleePositionalIndicator = true;
+        AdvanceFrame();
+        Assert.NotNull(service.PositionalHint);
+
         // 暂停后 AutorotationActive 为 false，同时对外归零并推送 0。
         service.IsPaused = true;
         Assert.False(ipc.InvokeAutorotationActive());
+        Assert.Null(service.PositionalGuides);
         Assert.Equal(MeleePositionalAdvisor.None, ipc.InvokeGetDesiredPositional());
         Assert.Equal(new byte[] { MeleePositionalAdvisor.Rear, MeleePositionalAdvisor.Flank, MeleePositionalAdvisor.None }, ipc.PositionalChanges);
+        Assert.Null(service.PositionalHint);
+        AdvanceFrame();
+        Assert.Null(service.PositionalHint);
+        Assert.NotNull(service.PositionalGuides?.Target);
+
+        service.IsPaused = false;
+        AdvanceFrame();
+        Assert.NotNull(service.PositionalHint);
+        service.IsStopped = true;
+        Assert.Null(service.PositionalHint);
+        Assert.Null(service.PositionalGuides);
+
+        service.IsStopped = false;
+        AdvanceFrame();
+        Assert.NotNull(service.PositionalHint);
+        service.IsEnabled = false;
+        Assert.Null(service.PositionalHint);
+        Assert.Null(service.PositionalGuides);
+
+        service.IsEnabled = true;
+        AdvanceFrame();
+        Assert.NotNull(service.PositionalHint);
+        service.Dispose();
+        Assert.Null(service.PositionalHint);
+        Assert.Null(service.PositionalGuides);
+
+        void AdvanceFrame()
+        {
+            world.Advance(100);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+        }
     }
 
     [Fact]
@@ -186,6 +236,15 @@ public sealed class CombatRoutineIpcProviderTests
         world.Advance(100);
         service.ProcessFrame(hotkeys, timeline, dispatcher);
         Assert.False(service.Snapshot.HostState.ExternalNoCasting);
+    }
+
+    private sealed class FixedWorldProjection : IMemApiWorldProjection
+    {
+        public bool TryGetProjection(out WorldProjection projection)
+        {
+            projection = new WorldProjection(Matrix4x4.Identity, new Vector2(800, 600));
+            return true;
+        }
     }
 
     private static void InstallDummyRotation(CombatRoutineService service, JobId job)

@@ -35,6 +35,7 @@
 - `NativeTargetMarkers` 在框架线程借用 `MarkingController` 目标标记表（攻击 1–8 槽位 `[0,1,2,3,4,14,15,16]`，禁止 `[8,9]`）。
 - `MemApiTarget.TrySetHostileTarget` 复核实时 `DataId`、敌对/训练假人性质、存活、可选性与预期硬目标一致后再切换，并读回确认。
 - `MemApiTargetOutline` 每帧按实例 ID 与 `DataId` 重查原生模型并仅清除自身写入的颜色；浮层标记按当帧活动相机投影为可空视口坐标。
+- `MemApiWorldProjection` 在框架线程通过 `IMemApiWorldProjection` 采样活动相机的矩阵和视口尺寸。`WorldProjection` 仅保存值，区分有效投影和视口内坐标。原生地址或相机不可用时返回 false，身位浮层跳过当帧。
 
 ## 充能、复唱组、事件与 `ITargetFacts`
 

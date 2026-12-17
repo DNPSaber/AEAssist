@@ -44,6 +44,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly IMemApiTarget? _targets;
     private readonly IMemApiManualActions? _manualActions;
     private readonly IMemApiCombatEventCapture? _eventCapture;
+    private readonly IMemApiWorldProjection? _worldProjection;
     private readonly Func<ManualActionPress, bool> _captureManualAction;
     private readonly CombatFrameHandler<(TimelineInterpreter Timeline, IBindingDispatcher Dispatcher)> _runFrameHandler;
     private readonly CombatTimelineService? _timelineSnapshot;
@@ -122,7 +123,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         IDutyState? dutyState = null,
         IMemApiTarget? targets = null,
         IMemApiCombatEventCapture? eventCapture = null,
-        IRotationUiService? rotationUi = null)
+        IRotationUiService? rotationUi = null,
+        IMemApiWorldProjection? worldProjection = null)
     {
         _actions = actions;
         _data = data;
@@ -130,6 +132,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _manualActions = manualActions;
         _eventCapture = eventCapture;
         _rotationUi = rotationUi;
+        _worldProjection = worldProjection;
         _auras = auras;
         _client = client;
         _duty = duty;
@@ -284,7 +287,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             _hotbarPresses.Reset();
             ResetQueuedGcdTracking();
             _externalNoCastingUntilMs = long.MinValue;
-            _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+            ClearDesiredPositional();
             _execution.Stop(_rotation?.Rotation, _execution.LastFrame);
         }
         _configuration.CombatRoutine.IsEnabled = value;
@@ -306,7 +309,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             {
                 _hotbarPresses.Reset();
                 ResetQueuedGcdTracking();
-                _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+                ClearDesiredPositional();
             }
             // 使用帧时间而非 IClock，确保与 PlanStateMachine.Resume 处于同一时基；且每次调用均刷新以便暂停恢复对齐。
             _execution.SetPaused(value || _noCastingStatusId.HasValue || IsExternalNoCastingActive(_execution.LastFrame.Header.SampledAtMs), _execution.LastFrame.Header.SampledAtMs);
@@ -334,7 +337,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 _hotbarPresses.Reset();
                 ResetQueuedGcdTracking();
                 _externalNoCastingUntilMs = long.MinValue;
-                _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+                ClearDesiredPositional();
                 _execution.Stop(_rotation?.Rotation, _execution.LastFrame);
             }
             else
@@ -361,6 +364,16 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     internal bool IsAutorotationActive => IsEnabled && !IsPaused && !IsStopped && _rotation is not null;
 
     internal byte DesiredPositional => _ipcProvider?.DesiredPositional ?? MeleePositionalAdvisor.None;
+
+    internal MeleePositionalHint? PositionalHint { get; private set; }
+    internal MeleePositionalGuides? PositionalGuides { get; private set; }
+
+    private void ClearDesiredPositional()
+    {
+        PositionalHint = null;
+        PositionalGuides = null;
+        _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+    }
 
     public CombatRoutineSnapshot Snapshot => new(SnapshotSchemaVersion, IsEnabled, IsPaused, IsStopped, _execution.Epoch, _rotation?.Key, _execution.LastWindow, _execution.Attempts.ToArray(), _execution.PlanState, _execution.LastResult, _execution.Diagnostics.ToArray(), _frames.Diagnostics, _execution.ActivePlanSnapshot, _execution.LastFrame, _execution.LastHostState, _execution.Verdicts, _targetSelectionDiagnostics)
     {
@@ -399,6 +412,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 && !_auras.IsInCombat()
                 && _execution.LastFrame.Encounter.CountdownRemainingMs is null
                 && !_configuration.TargetSelector.Enabled
+                && !(_configuration.CombatRoutine.ShowMeleePositionalIndicator && _configuration.CombatRoutine.MeleePositionalStyle.HasRangeRing)
                 && !_probe.IsEnabled
                 && !_configuration.DebugRpc.Enabled;
             _nativeSource?.SetIdleSampling(idleStopped);
@@ -408,7 +422,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 _damageMarkers?.Reset();
                 _hotbarPresses.Reset();
                 ResetQueuedGcdTracking();
-                _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+                ClearDesiredPositional();
                 _execution.ResetManualActions();
                 _targetOutlineController?.Clear();
             }
@@ -420,7 +434,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         {
             _hotbarPresses.Reset();
             ResetQueuedGcdTracking();
-            _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+            ClearDesiredPositional();
             _execution.ResetManualActions();
             _targetOutlineController?.Clear();
             EmitPipelineFault(exception, monotonicMs);
@@ -591,6 +605,18 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             ? MeleePositionalAdvisor.Evaluate(in frame, _execution.LastGcdActionId, _rotation.Rotation.TryReadDesiredPositional())
             : MeleePositionalAdvisor.None;
         _ipcProvider?.PublishDesiredPositional(desiredPositional);
+        // 动作建议仍随循环暂停或停止而清空，辅助范围和判定点只依赖当前场景与各自的显示开关。
+        if (_configuration.CombatRoutine.ShowMeleePositionalIndicator && !isDead && !betweenAreas && !occupied && !playerUntargetable)
+        {
+            var style = _configuration.CombatRoutine.MeleePositionalStyle;
+            PositionalHint = MeleePositionalHint.Capture(in frame, desiredPositional, _execution.LastWindow, _worldProjection);
+            PositionalGuides = MeleePositionalGuides.Capture(in frame, style, _worldProjection, PositionalHint);
+        }
+        else
+        {
+            PositionalHint = null;
+            PositionalGuides = null;
+        }
         _targetOutlineController?.Refresh(frame, executionEnabled && !actionsSuppressed, IsPaused, IsStopped);
         if (executionEnabled && !effectivePaused && !IsStopped)
             _hotbarPresses.Advance(_actions, frame, state);
@@ -1036,6 +1062,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         if (_disposed)
             return;
         _disposed = true;
+        PositionalHint = null;
+        PositionalGuides = null;
         EndActiveFight(CombatEndReason.Shutdown);
         if (_dutyState is not null)
             _dutyState.DutyWiped -= OnDutyWiped;
@@ -1069,7 +1097,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _targetOutlineController?.Clear();
         _hotbarPresses.Reset();
         ResetQueuedGcdTracking();
-        _ipcProvider?.PublishDesiredPositional(MeleePositionalAdvisor.None);
+        ClearDesiredPositional();
         _execution.MarkEntered(false);
         _rotation = rotation;
         if (rotation?.Rotation is PackageRotationProxy proxy)

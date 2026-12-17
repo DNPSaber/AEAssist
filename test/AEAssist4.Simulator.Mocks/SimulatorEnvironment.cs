@@ -68,6 +68,9 @@ public static class SimulatorEnvironment
             "只有 3 处撞墙：CanUseActionOn/ShieldPercent 读内存、HasPositional 读 BNpcBase 表。"
             + "其余成员（含身位几何与硬目标切换）使用模拟侧的对象表与目标管理器",
             "不适用，三处读取由 ITargetFacts 回答"),
+        new(typeof(IMemApiWorldProjection), AdapterVerdict.RealImplementationStillLive,
+            "模拟角色的 Address 为 0，跳过原生相机投影",
+            "不适用"),
         new(typeof(IMemApiTargetOutline), AdapterVerdict.RealImplementationStillLive,
             "原生模型描边需要游戏对象地址；模拟对象的 Address 恒为 0，适配器直接跳过",
             "不适用"),

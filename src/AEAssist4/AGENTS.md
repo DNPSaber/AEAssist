@@ -37,7 +37,7 @@ Core 不实现 `IDalamudPlugin`。Loader 与 Core 的契约面只有 `IDalamudHo
 
 ## 窗口与浮层
 
-- 窗口注册集中在 `CoreEntry` 私有构造函数：`IWindowHost.Add(MainWindow)`、`Add(MainWindowDock)`（宿主设置 `ConfigWindow` 画在主窗口内，经 `MainWindow.ToggleSettings` 切换），并将 `IWindowHost.Draw` 与全部 `IEnumerable<IUiOverlayRenderer>` 统一订阅到 `IUiBuilder.Draw`；战斗浮层通过 `IUiOverlayRenderer` 解耦。约束规则见 `Framework/AGENTS.md`。
+- 窗口注册集中在 `CoreEntry` 私有构造函数：`IWindowHost.Add(MainWindow)`、`Add(MainWindowDock)`、`Add(MeleePositionalSettingsWindow)`（宿主设置 `ConfigWindow` 画在主窗口内，经 `MainWindow.ToggleSettings` 切换），并将 `IWindowHost.Draw` 与全部 `IEnumerable<IUiOverlayRenderer>` 统一订阅到 `IUiBuilder.Draw`；战斗浮层通过 `IUiOverlayRenderer` 解耦。约束规则见 `Framework/AGENTS.md`。
 
 ## 配置
 

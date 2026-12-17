@@ -70,6 +70,7 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 | `IMemApiDuty` | 整体替换 | 随战斗变化字段读世界遭遇快照，副本名与人数为固定夹具 |
 | `IMemApiCombat` | 整体替换 | `MockMemApiCombat`：从世界读取移动、可选中、GCD 剩余与 Boss/训练假人判定 |
 | `IMemApiTargetOutline` | 真实实现（空操作） | 模拟对象 `Address == 0`，适配器直接跳过 |
+| `IMemApiWorldProjection` | 真实实现（不可用时返回 false） | 模拟角色的 `Address == 0`，跳过原生相机读取 |
 | `IMemApiEnemyActionEffects` / `IMemApiDamageVfx` | 真实实现（未启动） | 离线入口不启动采集与监听 |
 | `IMemApiCountdown` | 真实实现（无替身） | 未被离线路径调用 |
 
