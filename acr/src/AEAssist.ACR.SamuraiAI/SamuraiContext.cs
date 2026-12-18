@@ -170,53 +170,34 @@ internal readonly ref struct SamuraiContext
     /// <summary>构造武士栈上紧凑微前瞻快照（零堆分配）。</summary>
     public SamuraiMiniState BuildMiniState() => SamuraiMicroRollout.FromContext(in this);
 
-    private BurstRelativeClock ReadAnchorOnlyBurstClock()
-    {
-        var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, HasTarget ? _target.ObjectId : null);
-        return Policy.TrackerSnapshot.ReadBurstClock(
-            Frame,
-            Timeline,
-            TimelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs: null,
-            ownAnchorActive: false,
-            ownCycleCooldownRemainingMs: null);
-    }
-
-    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, TimelineNowMs, InOwnBurst, ReadAnchorOnlyBurstClock());
-
-    public BurstRelativeClock BurstClock
+    public BurstWindowSnapshot BurstClock
     {
         get
         {
-            var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, HasTarget ? _target.ObjectId : null);
-            var ikiCd = FrameQuery.Action(Frame, Ikishoten.Key)?.CooldownRemainingMs;
-            long? ownCycleCd = ikiCd is > 0 and < long.MaxValue ? ikiCd : null;
-            var rawClock = Policy.TrackerSnapshot.ReadBurstClock(
+            var ikiState = Level >= IkishotenLevel ? FrameQuery.Action(Frame, Ikishoten.Key) : null;
+            long? ownCycleCd = ikiState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var cd }
+                ? cd
+                : null;
+            return Policy.ReadBurstWindow(
                 Frame,
-                Timeline,
+                Target,
                 TimelineNowMs,
-                activeRaidRemainingMs,
-                raidExpectedInMs: null,
-                InOwnBurst,
-                ownCycleCd);
-            if (rawClock.HasObservedBurst || Timeline.HasBurstWindows)
-                return rawClock;
-
-            var raid = Raid;
-            return Policy.TrackerSnapshot.ReadBurstClock(
-                Frame,
-                Timeline,
-                TimelineNowMs,
-                activeRaidRemainingMs,
-                raid.ExpectedInMs,
-                InOwnBurst,
+                HasZanshinReady || FrameQuery.RecentlyUsedAction(Frame, Ikishoten.Key, 20_000),
                 ownCycleCd);
         }
     }
-    public bool ExpectedSoon => !DumpBeforeFightEnd
-        && (Raid.ExpectedInMs is not { } exp || exp < FightRemainingMs)
-        && Raid.ExpectedSoon(GcdMs);
+    public bool ExpectedSoon
+    {
+        get
+        {
+            if (DumpBeforeFightEnd)
+                return false;
+
+            var burst = BurstClock;
+            return (burst.ExpectedInMs is not { } exp || exp < FightRemainingMs)
+                && burst.ExpectedSoon(GcdMs);
+        }
+    }
 
     public bool UseAoeRotation => !Frame.AoeDisabled
         && (CircleHits >= 3
@@ -241,7 +222,7 @@ internal readonly ref struct SamuraiContext
             FightRemainingMs,
             DowntimeInMs,
             GcdMs,
-            Raid.RemainingMs,
+            BurstClock.RemainingMs,
             !Frame.AoeDisabled && GokenHits >= 3);
 
     public bool AllowCountdownZeroPull =>

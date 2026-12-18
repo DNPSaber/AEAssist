@@ -33,7 +33,7 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator = EvaluateOgcdAdvice;
     private static readonly GcdForecastEvaluator<ForecastEvalState> ForecastEvaluator = EvaluateGcdForecast;
 
-    internal static readonly PartyBurstOptions BurstOptions = new(ExcludePlayerSource: true);
+    private static readonly BurstWindowOptions BurstOptions = new(ExcludePlayerSource: true);
 
     private readonly AcrTimelineView _timeline = new();
     private readonly RedMageTracker _tracker = new();
@@ -300,21 +300,23 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     internal long GetRaidBuffRemainingMs(ICombatFrame frame, ulong targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
 
-    internal PartyBurstWindow ReadPartyBurst(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
-        in EntitySnapshot target,
+        EntitySnapshot? target,
         long timelineNowMs,
+        in SelfBurstCadenceSnapshot cadence,
         bool inOwnBurst,
-        BurstRelativeClock? burstClock = null) =>
-        PartyBurstWindow.Read(
+        long? emboldenCdRemainingMs) =>
+        BurstWindowSnapshot.Read(
             frame,
             target,
             _timeline,
             timelineNowMs,
+            in cadence,
             inOwnBurst,
+            emboldenCdRemainingMs,
             in BurstOptions,
-            cachedRaidRemainingMs: GetRaidBuffRemainingMs(frame, target.ObjectId),
-            burstClock: burstClock);
+            cachedRaidRemainingMs: target is { } t ? GetRaidBuffRemainingMs(frame, t.ObjectId) : 0L);
 
     internal DungeonPackMetrics MeasurePack(ICombatFrame frame, in EntitySnapshot target)
     {

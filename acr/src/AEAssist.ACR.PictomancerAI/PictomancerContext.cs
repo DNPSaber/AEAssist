@@ -161,35 +161,25 @@ internal readonly ref struct PictomancerContext
 
     public long RaidBuffLeft => HasTarget ? Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId) : 0;
     public bool InHighBuff => RaidBuffLeft > 0;
-    public BurstRelativeClock BurstClock
+    public BurstWindowSnapshot BurstWindow
     {
         get
         {
-            var ownAnchor = StarryLeft > 0 || Remaining(Frame, BurstPotionGuard.MedicatedStatusId) > 0;
-            var starryCd = RawStarryCd;
-            long? ownCycleCd = starryCd is > 0 and < long.MaxValue ? starryCd : null;
-            return Policy.ReadBurstClock(
+            var ownBurst = StarryLeft > 0;
+            return Policy.ReadBurstWindow(
                 Frame,
+                HasTarget ? Target : null,
                 NowMs,
                 RaidBuffLeft,
-                raidExpectedInMs: null,
-                ownAnchor,
-                ownCycleCd);
+                ownBurst,
+                RawStarryCd);
         }
     }
 
-    public PartyBurstWindow RaidBurst => HasTarget
-        ? Policy.ReadPartyBurst(
-            Frame,
-            Target,
-            NowMs,
-            StarryLeft > 0 || Remaining(Frame, BurstPotionGuard.MedicatedStatusId) > 0,
-            BurstClock)
-        : default;
-
     public bool IsOpening =>
-        BurstClock.ObservedBurstCount == 0
-        || (BurstClock.ObservedBurstCount == 1 && BurstClock.SinceLastBurstStartMs is >= 0 and < OpeningWindowMs);
+        Policy.BurstCadence.OwnBurstCount == 0
+        || (Policy.BurstCadence.OwnBurstCount == 1
+            && Policy.BurstCadence.SinceLastOwnBurstMs(Frame) is >= 0 and < OpeningWindowMs);
     public bool IsAccelerated => StarryLeft > 0 && HasStatus(Frame, Inspiration) && HasStatus(Frame, Hyperphantasia);
     public bool IsFinishingSubtractive => Filler == Magenta || Filler == AreaMagenta;
     public bool ReservePalette => !Frame.BurstDisabled && !FightEnding

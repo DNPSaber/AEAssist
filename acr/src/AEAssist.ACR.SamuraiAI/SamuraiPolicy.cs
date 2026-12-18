@@ -34,11 +34,19 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
 
     private static readonly GcdForecastEvaluator<ForecastEvalState> ForecastEvaluator = EvaluateGcdForecast;
 
-    private static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 9_000,
-        AfterFirstMinuteExpectedStartMs: 5_000,
+    private static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 9_000,
         AllowNullBossInHighEndDuty: true,
-        CarryHorizonMs: 15_000);
+        CarryHorizonMs: 15_000,
+        TimelineSettleDelayMs: 4_000,
+        MinSettledWindowMs: 15_000);
+
+    private static readonly BurstWindowOptions ReburstOptions = new(
+        OpenerDelayMs: 9_000,
+        AllowNullBossInHighEndDuty: true,
+        CarryHorizonMs: 15_000,
+        TimelineSettleDelayMs: 2_000,
+        MinSettledWindowMs: 15_000);
 
     private readonly AcrTimelineView _timeline = new();
     private readonly SamuraiTracker _tracker = new();
@@ -58,14 +66,11 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴视图快照并推进读条完成防重入与相对爆发锚点追踪。</summary>
+    /// <summary>按帧刷新时间轴视图快照并推进读条完成防重入与自身爆发节拍追踪。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        var target = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _)
-            ? attackTarget
-            : (EntitySnapshot?)null;
-        _tracker.Observe(frame, _timeline, target);
+        _tracker.Observe(frame);
     }
 
     internal SamuraiTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
@@ -175,21 +180,25 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     internal DungeonPackMetrics MeasureTrash(ICombatFrame frame, in EntitySnapshot target) =>
         FrameMemo.GetDungeonPack(ref _trashMemo, frame, in target);
 
-    internal PartyBurstWindow ReadPartyBurst(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
         EntitySnapshot? target,
         long timelineNowMs,
         bool inOwnBurst,
-        BurstRelativeClock? burstClock = null) =>
-        PartyBurstWindow.Read(
+        long? ownMajorCdRemainingMs)
+    {
+        ref readonly var options = ref (timelineNowMs < 25_000 ? ref BurstOptions : ref ReburstOptions);
+        return BurstWindowSnapshot.Read(
             frame,
             target,
             _timeline,
             timelineNowMs,
+            _tracker.Snapshot.BurstCadence,
             inOwnBurst,
-            in BurstOptions,
-            cachedRaidRemainingMs: ReadRaidBuffRemaining(frame, target?.ObjectId),
-            burstClock: burstClock);
+            ownMajorCdRemainingMs,
+            in options,
+            cachedRaidRemainingMs: ReadRaidBuffRemaining(frame, target?.ObjectId));
+    }
 
     internal long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId);

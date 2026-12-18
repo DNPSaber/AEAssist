@@ -26,27 +26,9 @@ internal readonly record struct BlackMageTrackerSnapshot(
     long TransposePendingUntilMs,
     long TargetLostDurationMs,
     long StationaryDurationMs,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     internal const long TransposeEffectGraceMs = 1_200;
-
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
 
     /// <summary>计算当前时间轴推进毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -155,7 +137,7 @@ internal sealed class BlackMageTracker
 
     private long _transposePendingUntilMs = long.MinValue;
     private long _handledInstantSequence;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
 
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
@@ -180,10 +162,10 @@ internal sealed class BlackMageTracker
 
         _transposePendingUntilMs = long.MinValue;
         _handledInstantSequence = 0;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
     }
 
-    /// <summary>在每帧更新时观测战斗起止、相对爆发锚点、冰相回蓝/灵极心窗口、切冰切火宽限、星灵移位回落与移动/失目标状态。</summary>
+    /// <summary>在每帧更新时观测战斗起止、自身爆发节拍、冰相回蓝/灵极心窗口、切冰切火宽限、星灵移位回落与移动/失目标状态。</summary>
     public void Observe(ICombatFrame frame, bool hasAttackTarget)
     {
         var inCombat = frame.Encounter.InCombat == true;
@@ -194,21 +176,14 @@ internal sealed class BlackMageTracker
         _inCombat = inCombat;
 
         var leyLinesActive = HasOwnedStatus(frame, LeyLinesStatus);
-        var medicated = HasOwnedStatus(frame, BurstPotionGuard.MedicatedStatusId);
         if (inCombat)
         {
-            ulong? targetId = hasAttackTarget
-                ? (TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, AttackRange)
-                    ? attackTarget.ObjectId
-                    : frame.CurrentTarget.ObjectId)
-                : frame.CurrentTarget.ObjectId;
-            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
-            _burstAnchor.Observe(frame, raidBuffActive || (!hasPartyBuffer && (leyLinesActive || medicated)));
+            var ownBurstActive = leyLinesActive || FrameQuery.RecentlyUsedAction(frame, Amplifier.Key, 20_000);
+            _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
 
         var gauge = frame.JobGauge?.BlackMage;
@@ -397,7 +372,7 @@ internal sealed class BlackMageTracker
             _transposePendingUntilMs,
             _motion.TargetLostDurationMs(frame),
             _motion.StationaryDurationMs(frame),
-            _burstAnchor);
+            _burstCadence.Snapshot);
 
     private void ObserveCompletedEvents(
         ICombatFrame frame,
@@ -596,8 +571,27 @@ internal sealed class BlackMageTracker
         _elementTransitionActionKey = default;
     }
 
-    private static bool HasOwnedStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) is > 0;
+    private static bool HasOwnedStatus(ICombatFrame frame, uint statusId)
+    {
+        if (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) is > 0)
+            return true;
+
+        var playerId = frame.Player.ObjectId;
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var status = ref statuses[i];
+            if (status.TargetObjectId == playerId
+                && status.SourceObjectId == playerId
+                && status.StatusId == statusId
+                && status.RemainingMs is > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool HasCastCancelledEvent(ICombatFrame frame, uint actionId)
     {

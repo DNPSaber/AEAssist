@@ -73,16 +73,8 @@ internal readonly ref struct GunbreakerGcdContext(
 
     public bool BurstTransitionPending => NoMercyPending || BloodfestPending;
 
-    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
-    public BurstRelativeClock BurstClock
-    {
-        get
-        {
-            var raid = Raid;
-            return Policy.ReadBurstClock(Frame, Timeline, TimelineNowMs, raid.RemainingMs, raid.ExpectedInMs);
-        }
-    }
-    public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+    public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+    public bool ExpectedSoon => !DumpBeforeFightEnd && BurstClock.ExpectedSoon(GcdMs);
 
     public bool SonicBreakReady => ReadyToBreakMs > 0
         && Hits < (Level >= FatedCircleLevel ? 6 : 7)
@@ -222,29 +214,30 @@ internal readonly ref struct GunbreakerOgcdContext(
         && Frame.ExecutionWindow.RemainingWeaveCapacity <= 1
         && ContinuationPending;
 
-    public PartyBurstWindow Raid => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
-    public BurstRelativeClock BurstClock
-    {
-        get
-        {
-            var raid = Raid;
-            return Policy.ReadBurstClock(Frame, Timeline, TimelineNowMs, raid.RemainingMs, raid.ExpectedInMs);
-        }
-    }
+    public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
 
     // 若小队有团辅职业且起手尚未打完第一套基础连击攒晶壤，或团辅将在 ~1 个 GCD 内落地，短暂延后无情对齐团辅。
     public bool OpenerWaitingForRaidBuff =>
-        BurstClock.ObservedBurstCount == 0
+        !BurstClock.HasOpenedBurst
         && Policy.OpenerElapsedMs(Frame) is >= 0 and < 7_000
-        && Raid.RemainingMs == 0
+        && BurstClock.RemainingMs == 0
         && RaidBuffQuery.HasPartyBuffer(Frame)
         && Ammo == 0
         && Level >= SolidBarrelLevel;
 
-    public bool WaitingForImminentRaidBuff => !DumpBeforeFightEnd
-        && Raid.RemainingMs == 0
-        && Raid.ExpectedInMs is > 0 and <= 5_000
-        && Raid.ExpectedInMs > Math.Max(1_200L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
+    public bool WaitingForImminentRaidBuff
+    {
+        get
+        {
+            if (DumpBeforeFightEnd)
+                return false;
+
+            var burst = BurstClock;
+            return burst.RemainingMs == 0
+                && burst.ExpectedInMs is > 0 and <= 5_000
+                && burst.ExpectedInMs > Math.Max(1_200L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
+        }
+    }
 
     public bool TimelineBurstHold => Timeline is { HasBurstWindows: true }
         && !Timeline.IsBurstAllowed(TimelineNowMs)

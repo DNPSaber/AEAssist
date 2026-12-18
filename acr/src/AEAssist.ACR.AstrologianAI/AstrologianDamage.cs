@@ -27,12 +27,14 @@ internal static class AstrologianDamage
     private const int DyingTrashHpPercent = 5;
     private const int DungeonDyingDotHpPercent = 25;
     private const int GravityMinTargets = 3;
-    private static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: OpenerDivinationMs,
-        ReactiveBurstEndMs: 25_000,
+    private static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: OpenerDivinationMs,
+        SelfBurstDurationMs: 20_000,
         CarryHorizonMs: HoldCardMaxWindowMs,
+        ExcludePlayerSource: true,
         AllowNullBossInHighEndDuty: true,
-        RequireOwnBurstForPhaseFallback: false);
+        TimelineSettleDelayMs: OpenerDivinationMs,
+        MinSettledWindowMs: 15_000);
 
     private static readonly PriorityRule<GcdContext>[] DotGcdRules =
     [
@@ -285,34 +287,53 @@ internal static class AstrologianDamage
         return divinationActive || hasPartySupport || starRemaining <= 3_500 || nextBurstInMs > 12_000;
     }
 
+    private static BurstWindowSnapshot ReadBurstWindow(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        AcrTimelineView timeline,
+        in AstrologianTrackerSnapshot tracker,
+        long timelineNowMs,
+        bool divinationActive,
+        long divinationCd,
+        long cachedRaidRemainingMs) =>
+        BurstWindowSnapshot.Read(
+            frame,
+            target,
+            timeline,
+            timelineNowMs,
+            tracker.BurstCadence,
+            divinationActive,
+            divinationCd is >= 0 and < long.MaxValue ? divinationCd : null,
+            in BurstOptions,
+            cachedRaidRemainingMs: cachedRaidRemainingMs);
+
     private static long EstimateNextBurstInMs(
         AcrTimelineView timeline,
         long timelineNowMs,
         long divinationCd,
         bool inTimelineBurst,
-        long? partyBurstExpectedInMs,
-        in BurstRelativeClock burstClock)
+        in BurstWindowSnapshot burstWindow)
     {
         if (timeline.HasBurstWindows)
         {
             if (inTimelineBurst)
                 return divinationCd < 15_000 ? divinationCd : 0;
-            var nextAllowed = partyBurstExpectedInMs is > 0 and var settledIn
+            var nextAllowed = burstWindow.ExpectedInMs is > 0 and var settledIn
                 ? settledIn
                 : timeline.NextAllowedBurstInMs(timelineNowMs);
             return divinationCd < long.MaxValue ? Math.Max(divinationCd, nextAllowed) : nextAllowed;
         }
 
-        if (divinationCd == 0 && !burstClock.HasObservedBurst && timelineNowMs < OpenerDivinationMs)
+        if (divinationCd == 0 && !burstWindow.HasOpenedBurst && timelineNowMs < OpenerDivinationMs)
             return OpenerDivinationMs - timelineNowMs;
 
         if (divinationCd is >= 0 and < long.MaxValue)
             return divinationCd;
 
-        if (burstClock.HasObservedBurst)
-            return burstClock.UntilNextBurstStartMs;
+        if (burstWindow.UntilNextBurstMs > 0)
+            return burstWindow.UntilNextBurstMs;
 
-        if (timelineNowMs < OpenerDivinationMs)
+        if (!burstWindow.HasOpenedBurst && timelineNowMs < OpenerDivinationMs)
             return OpenerDivinationMs - timelineNowMs;
 
         return long.MaxValue;
@@ -570,21 +591,12 @@ internal static class AstrologianDamage
         private AstrologianGauge? Gauge => Frame.JobGauge?.Astrologian;
         private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
-        private PartyBurstWindow PartyBurst => HasTarget
-            ? PartyBurstWindow.Read(
-                Frame,
-                Target,
-                Timeline,
-                TimelineNowMs,
-                DivinationActive,
-                in BurstOptions,
-                cachedRaidRemainingMs: ActiveRaidRemainingMs,
-                burstClock: BaseBurstClock)
+        private BurstWindowSnapshot BurstWindow => HasTarget
+            ? ReadBurstWindow(Frame, Target, Timeline, in _tracker, TimelineNowMs, DivinationActive, DivinationCd, ActiveRaidRemainingMs)
             : default;
-        private bool InTimelineBurst =>
-            Timeline.HasBurstWindows
-            && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs) is not null
-            && !(PartyBurst.RemainingMs <= 0 && PartyBurst.ExpectedInMs is > 0);
+        private static bool IsInTimelineBurst(in BurstWindowSnapshot burstWindow) =>
+            burstWindow.IsTimelineAllowed
+            && !(burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0);
 
         public bool HoldDungeonBurst
         {
@@ -604,31 +616,21 @@ internal static class AstrologianDamage
             : (FrameQuery.Action(Frame, Divination.Key)?.CooldownRemainingMs ?? long.MaxValue);
         private bool DivinationActive => HasStatus(Frame, SelfId, DivinationStatus);
         private bool DivinationInFlight => IsDivinationInFlight(Frame);
-        private long ActiveRaidRemainingMs => HasTarget ? RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId) : 0;
-        private BurstRelativeClock BaseBurstClock => _tracker.ReadBurstClock(
-            Frame,
-            Timeline,
-            TimelineNowMs,
-            ActiveRaidRemainingMs,
-            raidExpectedInMs: null,
-            DivinationActive);
-        private BurstRelativeClock BurstClock => _tracker.ReadBurstClock(
-            Frame,
-            Timeline,
-            TimelineNowMs,
-            ActiveRaidRemainingMs,
-            raidExpectedInMs: null,
-            DivinationActive,
-            DivinationCd is > 0 and < long.MaxValue ? DivinationCd : null);
+        private long ActiveRaidRemainingMs => HasTarget
+            ? RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true)
+            : 0;
         private bool OpenerReady
         {
             get
             {
                 if (!TargetQuery.IsBossOrHighEndTarget(Frame, Target))
                     return true;
+                var burstWindow = BurstWindow;
                 if (Timeline.HasBurstWindows)
-                    return PartyBurst.RemainingMs > 0 || PartyBurst.ExpectedInMs is not > 0;
-                return BaseBurstClock.IsAnchored || TimelineNowMs >= OpenerDivinationMs;
+                    return burstWindow.RemainingMs > 0 || burstWindow.ExpectedInMs is not > 0;
+                return burstWindow.HasOpenedBurst
+                    || burstWindow.ActiveRaidBuffRemainingMs > 0
+                    || TimelineNowMs >= OpenerDivinationMs;
             }
         }
         private bool DivinationPending =>
@@ -638,8 +640,7 @@ internal static class AstrologianDamage
             && Timeline.IsBurstAllowed(TimelineNowMs)
             && FightRemainingMs > 5_000
             && NextDowntimeInMs > 5_000;
-        private bool HasPartySupport =>
-            RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true) > 0;
+        private bool HasPartySupport => ActiveRaidRemainingMs > 0;
         private long DrawCd => Ready(Frame, AstralDraw)
             ? 0L
             : (FrameQuery.Action(Frame, AstralDraw.Key)?.CooldownRemainingMs ?? long.MaxValue);
@@ -647,8 +648,8 @@ internal static class AstrologianDamage
         {
             get
             {
-                var burstClock = BurstClock;
-                return EstimateNextBurstInMs(Timeline, TimelineNowMs, DivinationCd, InTimelineBurst, PartyBurst.ExpectedInMs, in burstClock);
+                var burstWindow = BurstWindow;
+                return EstimateNextBurstInMs(Timeline, TimelineNowMs, DivinationCd, IsInTimelineBurst(in burstWindow), in burstWindow);
             }
         }
         private bool LordReady => IsLordOfCrownsReady(Frame, Gauge);
@@ -670,8 +671,9 @@ internal static class AstrologianDamage
         {
             get
             {
+                var burstWindow = BurstWindow;
                 var openerDelay = Timeline.HasBurstWindows
-                    ? (PartyBurst.RemainingMs <= 0 ? (PartyBurst.ExpectedInMs ?? 0L) : 0L)
+                    ? (burstWindow.RemainingMs <= 0 ? (burstWindow.ExpectedInMs ?? 0L) : 0L)
                     : (OpenerReady ? 0L : Math.Max(0L, OpenerDivinationMs - TimelineNowMs));
                 return AstrologianStar.Preplace(Frame, Timeline, TimelineNowMs, Math.Max(DivinationCd, openerDelay));
             }
@@ -690,9 +692,9 @@ internal static class AstrologianDamage
                 if (!divinationReadyOrSoon)
                     return false;
 
-                var burstClock = BurstClock;
-                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstClock.HasObservedBurst)
-                    || burstClock.IsWithinBurstWindow(22_000, preStartMs: 3_000);
+                var burstWindow = BurstWindow;
+                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstWindow.HasOpenedBurst)
+                    || burstWindow.IsWithinBurstWindow(22_000, preStartMs: 3_000);
                 if (!inTwoMinutePhase)
                     return false;
 
@@ -726,8 +728,9 @@ internal static class AstrologianDamage
                 }
 
                 var lightspeedState = FrameQuery.Action(Frame, Lightspeed.Key);
+                var burstWindow = BurstWindow;
                 return (!Frame.BurstDisabled
-                        && (DivinationActive || (DivinationReady && Timeline.IsBurstAllowed(TimelineNowMs) && OpenerReady && (BaseBurstClock.IsAnchored || TimelineNowMs >= 2_000))))
+                        && (DivinationActive || (DivinationReady && Timeline.IsBurstAllowed(TimelineNowMs) && OpenerReady && (burstWindow.HasOpenedBurst || burstWindow.ActiveRaidBuffRemainingMs > 0 || TimelineNowMs >= 2_000))))
                     || (Frame.Player.IsMoving == true && !HasStatus(Frame, SelfId, SwiftcastStatus))
                     || (lightspeedState is { CurrentCharges: >= 2 })
                     || (lightspeedState is { CurrentCharges: >= 1, NextChargeRemainingMs: <= 5_000 });

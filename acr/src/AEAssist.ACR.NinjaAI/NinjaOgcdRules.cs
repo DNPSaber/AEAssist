@@ -176,17 +176,18 @@ internal static class NinjaOgcdRules
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 2)) != 0)
             return ResolverResult.NoDecision;
 
+        var burst = ctx.BurstClock;
         if (SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
             && ctx.BurstAllowed
             && !ctx.HoldLongTrashBurst
             && ctx.MeleeReachable
-            && ctx.BurstClock.IsWithinBurstWindow(postStartMs: 22_000, preStartMs: 8_500)
-            && (ctx.BurstClock.HasObservedBurst
+            && burst.IsWithinBurstWindow(postStartMs: 22_000, preStartMs: 8_500)
+            && (burst.HasOpenedBurst
                 || ctx.Timeline?.HasBurstWindows == true
-                || ctx.RaidBurst.ExpectedInMs is <= 8_500
+                || burst.ExpectedInMs is <= 8_500
                 || ctx.InBurst
-                || (ctx.BurstClock.SinceLastBurstStartMs is null && ctx.BurstClock.UntilNextBurstStartMs == 0))
-            && (ctx.InBurst || ctx.DokumoriCd <= 5_000 || ctx.KunaiCd <= 5_000 || ctx.RaidBurst.ExpectedInMs is <= 8_500)
+                || (burst.SinceBurstStartMs is null && burst.UntilNextBurstMs == 0))
+            && (ctx.InBurst || ctx.DokumoriCd <= 5_000 || ctx.KunaiCd <= 5_000 || burst.ExpectedInMs is <= 8_500)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
@@ -435,14 +436,15 @@ internal static class NinjaOgcdRules
         var aboutToOvercapFinisher = ctx.EffectiveNinki >= NinkiCap - 20
             && ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var lastComboId }
             && lastComboId == GustSlash.CanonicalId;
-        var nearBurstNinkiCap = ctx.RaidBurst.ExpectedInMs is > 0 and <= 2_500 && !aboutToOvercapFinisher
+        var burstExpectedInMs = ctx.BurstClock.ExpectedInMs;
+        var nearBurstNinkiCap = burstExpectedInMs is > 0 and <= 2_500 && !aboutToOvercapFinisher
             ? 90
             : 85;
         var overcapGuard = NinjaMicroRollout.WillNinkiOvercapNextGcd(in mini, nearBurstNinkiCap) || aboutToOvercapFinisher;
         var needRoomForMeisui = NeedRoomForMeisui(in ctx);
         var poolForUpcomingBurst = !ctx.Pack.IsDungeonTrash
             && (ctx.Frame.AoeDisabled || ctx.FrogHits < 2)
-            && (ctx.RaidBurst.ExpectedInMs is > 0 and <= 18_000
+            && (burstExpectedInMs is > 0 and <= 18_000
                 || (!ctx.Frame.BurstDisabled && ctx.BurstAllowed && ctx.KunaiCd <= 14_000));
         var spendNow = ctx.InBurst
             || ctx.HasMeisui

@@ -162,9 +162,9 @@ internal static class ReaperMicroRollout
         var combo = ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var lastId }
             ? EncodeComboStep(lastId)
             : (byte)0;
-        var raidExpectedIn = ctx.BurstClock.UntilNextBurstStartMs >= 999_000L
+        var raidExpectedIn = ctx.BurstClock.UntilNextBurstMs >= 999_000L
             ? int.MaxValue
-            : ClampMs(ctx.BurstClock.UntilNextBurstStartMs);
+            : ClampMs(ctx.BurstClock.UntilNextBurstMs);
 
         return new ReaperMiniState(
             gcdMs: ClampPositiveMs(ctx.GcdMs, (int)BaseGcdMs),
@@ -208,9 +208,9 @@ internal static class ReaperMicroRollout
         var combo = ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var lastId }
             ? EncodeComboStep(lastId)
             : (byte)0;
-        var raidExpectedIn = ctx.BurstClock.UntilNextBurstStartMs >= 999_000L
+        var raidExpectedIn = ctx.BurstClock.UntilNextBurstMs >= 999_000L
             ? int.MaxValue
-            : ClampMs(ctx.BurstClock.UntilNextBurstStartMs);
+            : ClampMs(ctx.BurstClock.UntilNextBurstMs);
 
         return new ReaperMiniState(
             gcdMs: ClampPositiveMs(ctx.GcdMs, (int)BaseGcdMs),

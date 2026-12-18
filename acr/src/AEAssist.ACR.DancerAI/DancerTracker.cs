@@ -16,7 +16,7 @@ internal readonly record struct DancerTrackerSnapshot(
     ActionReadinessReservation? TechnicalStepWait,
     ActionReadinessReservation? SharedDanceWait,
     ActionReadinessReservation? FlourishWait,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     /// <summary>判断指定舞步当前是否处于本地已派发但量谱尚未推进的 1000ms 回滚保护窗内（零堆分配）。</summary>
     public bool IsStepDispatchPending(ICombatFrame frame, in DancerGauge gauge, uint stepActionId)
@@ -84,7 +84,7 @@ internal sealed class DancerTracker
     private byte _pendingStepBaseCompleted;
     private uint _pendingStepActionId;
     private long _pendingStepDispatchedAtMs;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
 
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
@@ -92,7 +92,7 @@ internal sealed class DancerTracker
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
         _lastWeaponskillGcdMs = null;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         ClearPendingStep();
         _technicalStepWait = null;
         _sharedDanceWait = null;
@@ -126,11 +126,10 @@ internal sealed class DancerTracker
         _sharedDanceWait = KeepCurrentWait(_sharedDanceWait, frame, inCombat);
         _flourishWait = KeepCurrentWait(_flourishWait, frame, inCombat);
 
-        var inOwnBurst = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, TechnicalFinishStatus) > 0
-            || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DevilmentStatus) > 0;
-        var inAllyBurst = inCombat
-            && RaidBuffQuery.ActiveRemainingMs(frame, frame.CurrentTarget.ObjectId, excludePlayerSource: true) > 0;
-        _burstAnchor.Observe(frame, inOwnBurst || inAllyBurst);
+        var inOwnBurst = inCombat
+            && (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, TechnicalFinishStatus) > 0
+                || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DevilmentStatus) > 0);
+        _burstCadence.ObserveOwnBurst(frame, inOwnBurst);
 
         if (!_hasPendingStep)
             return;
@@ -215,7 +214,7 @@ internal sealed class DancerTracker
         _technicalStepWait,
         _sharedDanceWait,
         _flourishWait,
-        _burstAnchor);
+        _burstCadence.Snapshot);
 
     private void ClearPendingStep()
     {

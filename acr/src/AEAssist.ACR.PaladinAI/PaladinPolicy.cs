@@ -11,8 +11,8 @@ internal sealed class PaladinPolicy
 {
     internal const long ProcMarginMs = 250;
 
-    internal static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 9_000,
+    internal static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 9_000,
         CarryHorizonMs: 15_000,
         AllowNullBossInHighEndDuty: true);
 
@@ -38,40 +38,34 @@ internal sealed class PaladinPolicy
     private FrameSliceMemo<EntitySnapshot, int> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
     private long _combatStartSampledAtMs = long.MinValue;
+
+    internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
 
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         _combatStartSampledAtMs = long.MinValue;
     }
 
-    /// <summary>在每帧更新时观测战斗起止、团队爆发与时间轴允许爆发窗。</summary>
+    /// <summary>在每帧更新时观测战斗起止与自身战逃反应节拍（60 秒奇偶轮）。</summary>
     public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
+        _ = timeline;
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && _combatStartSampledAtMs == long.MinValue)
             _combatStartSampledAtMs = frame.Header.SampledAtMs;
         else if (!inCombat)
             _combatStartSampledAtMs = long.MinValue;
 
-        if (!inCombat)
-        {
-            _burstAnchor.Observe(frame, false);
-            return;
-        }
-
-        var target = AttackTarget(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
-        var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-        var soloMedicated = !RaidBuffQuery.HasPartyBuffer(frame)
-            && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) is > 0;
-        _burstAnchor.Observe(frame, raidBuffActive || timelineInAllowedBurst || soloMedicated);
+        var ownBurstActive = inCombat
+            && (HasStatus(frame, FightOrFlightStatus)
+                || FrameQuery.RecentlyUsedAction(frame, FightOrFlight.Key, 15_000));
+        _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
     }
 
     internal long? OpenerElapsedMs(ICombatFrame frame)
@@ -231,7 +225,7 @@ internal sealed class PaladinPolicy
     internal DungeonPackMetrics GetPackMetrics(ICombatFrame frame, in EntitySnapshot target) =>
         FrameMemo.GetDungeonPack(ref _packMemo, frame, in target);
 
-    internal PartyBurstWindow ReadPartyBurst(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
         EntitySnapshot? target,
         AcrTimelineView? timeline,
@@ -239,37 +233,28 @@ internal sealed class PaladinPolicy
         bool inOwnBurst)
     {
         var cachedRaidRemainingMs = FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId);
-        var burstClock = _burstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            cachedRaidRemainingMs,
-            raidExpectedInMs: null,
-            ownAnchorActive: false);
-        return PartyBurstWindow.Read(
+        var cadence = _burstCadence.Snapshot;
+        var isCurrentMajor = cadence.IsCurrentBurstMajorFor60sJob;
+        var fofCd = FrameQuery.Action(frame, FightOrFlight.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var cd }
+            ? cd
+            : (long?)null;
+        var inMajorOwnBurst = inOwnBurst
+            && isCurrentMajor
+            && !PendingEffectQuery.IsTransitionPending(frame, FightOrFlight.Key, 1_500);
+        var untilNextMajor = cadence.UntilNextMajorBurstMsFor60sJob(fofCd, inMajorOwnBurst);
+        return BurstWindowSnapshot.Read(
             frame,
             target,
             timeline,
             timelineNowMs,
-            inOwnBurst,
+            in cadence,
+            inMajorOwnBurst,
+            untilNextMajor,
             in BurstOptions,
             cachedRaidRemainingMs: cachedRaidRemainingMs,
-            burstClock: burstClock);
+            ownCycleMs: RaidBuffQuery.CycleMs,
+            isCurrentOwnBurstMajor: isCurrentMajor);
     }
-
-    internal BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long nowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs) =>
-        _burstAnchor.Read(
-            frame,
-            timeline,
-            nowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive: false);
 
     internal static bool AssumesStandardRaidBuffs(ICombatFrame frame, EntitySnapshot? target) =>
         frame.Encounter.IsHighEndDuty == true

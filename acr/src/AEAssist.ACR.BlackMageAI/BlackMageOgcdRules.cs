@@ -153,7 +153,7 @@ internal static class BlackMageOgcdRules
                 && (noUpcomingBurst
                     || nextChargeMs <= nextBurstInMs + slackMs
                     || ctx.FightRemainingMs <= nextBurstInMs + 10_000);
-            llOpen = ctx.InBurstOpenPhase || BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs > 0 || !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+            llOpen = ctx.InBurstOpenPhase || ctx.InHighBuff || !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
                 || WillCap(ctx.Frame, LeyLines, capGuardMs) || ctx.FightRemainingMs <= (long)Math.Round(tune.LeyLinesEndFightDumpMs)
                 || spareChargeForNextBurst;
         }
@@ -165,10 +165,10 @@ internal static class BlackMageOgcdRules
     private static ResolverResult BurstPotion(in BlackMageContext ctx)
     {
         var potionExpMs = (long)Math.Round(BlackMageTuning.Active.PotionExpectedInMaxMs);
-        var effectiveRaid = BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx);
-        var inHighBuff = effectiveRaid.RemainingMs > 0;
+        var burst = ctx.BurstWindow;
+        var inHighBuff = burst.RemainingMs > 0;
         var buffAligned = RaidBuffQuery.HasPartyBuffer(ctx.Frame)
-            ? (inHighBuff || (effectiveRaid.ExpectedInMs is { } expMs && expMs <= potionExpMs))
+            ? (inHighBuff || (burst.ExpectedInMs is { } expMs && expMs <= potionExpMs))
             : (ctx.LeyLinesActive
                 || inHighBuff
                 || FrameQuery.RecentlyUsedAction(ctx.Frame, Manafont.Key, 15_000)
@@ -240,7 +240,7 @@ internal static class BlackMageOgcdRules
                 && (nextGcdNeedsCast || nextGcdBlockedByMaxCastTime)
                 && !ctx.OgcdDowntimeImminent
                 && ctx.FightRemainingMs > Math.Max(5_500L, ctx.GcdMs * 5L / 2)
-                && (BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs > 0 || ctx.LeyLinesActive || ctx.InBurstOpenPhase
+                && (ctx.InHighBuff || ctx.LeyLinesActive || ctx.InBurstOpenPhase
                     || WillCap(ctx.Frame, Triplecast, Math.Max(7_500L, (long)(ctx.GcdMs * BlackMageTuning.Active.TripleCapGuardGcds)))
                     || (ctx.IsDungeonTrash && ctx.Aoe && ctx.HasHealthyPack));
             if (shouldBurstTriple)
@@ -460,10 +460,11 @@ internal static class BlackMageOgcdRules
     {
         if (ctx.Timeline.HasBurstWindows)
             return ctx.Timeline.NextAllowedBurstInMs(ctx.NowMs);
-        if (ctx.Raid.ExpectedInMs is { } expectedIn)
+        var burst = ctx.BurstWindow;
+        if (burst.ExpectedInMs is { } expectedIn)
             return expectedIn;
-        if (ctx.BurstClock.HasObservedBurst)
-            return ctx.BurstClock.UntilNextBurstStartMs;
+        if (ctx.Level >= AmplifierLevel && burst.HasOpenedBurst)
+            return burst.UntilNextBurstMs;
         return long.MaxValue;
     }
 

@@ -18,14 +18,23 @@ public sealed class CombatTimelineService
     /// <summary>当前阶段状态机快照。</summary>
     public TimelinePhaseState PhaseState { get; private set; }
 
+    /// <summary>宿主按实时阶段与动态暂缓结算的爆发状态。</summary>
+    public TimelineBurstState BurstState { get; private set; } = TimelineBurstState.Empty;
+
     /// <summary>发布一份新快照（换轴、加载失败、换 rotation 时都可以写 null）。</summary>
     public void Set(TimelineSchedule? schedule)
     {
         Current = schedule;
         if (schedule is null)
+        {
             PhaseState = default;
+            BurstState = TimelineBurstState.Empty;
+        }
     }
 
     /// <summary>更新当前帧的阶段状态。</summary>
     public void SetPhaseState(TimelinePhaseState phaseState) => PhaseState = phaseState;
+
+    /// <summary>更新当前帧的实时爆发状态。</summary>
+    public void SetBurstState(TimelineBurstState burstState) => BurstState = burstState;
 }

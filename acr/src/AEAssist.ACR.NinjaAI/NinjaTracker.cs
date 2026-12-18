@@ -17,12 +17,12 @@ internal enum MudraGoal : byte
     Suiton = 7
 }
 
-/// <summary>忍者跨帧追踪器只读快照：携带当前结印意图、上次倒计时剩余毫秒数、进战基准与相对爆发时钟（零堆分配）。</summary>
+/// <summary>忍者跨帧追踪器只读快照：携带当前结印意图、上次倒计时剩余毫秒数、进战基准与自身爆发节拍（零堆分配）。</summary>
 internal readonly record struct NinjaTrackerSnapshot(
     MudraGoal MudraGoal,
     long? LastPrePullCountdownMs,
     long CombatStartSampledAtMs,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     /// <summary>计算当前时间轴参考时刻（毫秒）；无战斗经过时长时回退本地进战采样差。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -35,28 +35,10 @@ internal readonly record struct NinjaTrackerSnapshot(
             ? Math.Max(0, frame.Header.SampledAtMs - CombatStartSampledAtMs)
             : 0;
     }
-
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
 }
 
 /// <summary>
-/// 忍者跨帧运行态追踪器：维护倒计时水遁预备、倒计时取消清理、结印意图与相对爆发锚点，
+/// 忍者跨帧运行态追踪器：维护倒计时水遁预备、倒计时取消清理、结印意图与自身爆发节拍，
 /// 向纯求值阶段提供只读快照 <see cref="NinjaTrackerSnapshot"/>。
 /// </summary>
 internal sealed class NinjaTracker
@@ -69,7 +51,7 @@ internal sealed class NinjaTracker
     private long _lastSampledAtMs = long.MinValue;
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
     private MudraGoal _mudraGoal;
     private long? _lastPrePullCountdownMs;
 
@@ -82,13 +64,13 @@ internal sealed class NinjaTracker
         _lastSampledAtMs = long.MinValue;
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         _mudraGoal = MudraGoal.None;
         _lastPrePullCountdownMs = null;
     }
 
-    /// <summary>按帧观测战斗状态、相对爆发锚点、倒计时进度与倒计时取消事件，并清理过期结印意图。</summary>
-    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null, EntitySnapshot? target = null)
+    /// <summary>按帧观测战斗状态、自身爆发节拍、倒计时进度与倒计时取消事件，并清理过期结印意图。</summary>
+    public void Observe(ICombatFrame frame, EntitySnapshot? target = null)
     {
         if (_hasObservedSession
             && (frame.Header.TerritoryId != _territoryId
@@ -113,16 +95,14 @@ internal sealed class NinjaTracker
         if (inCombat)
         {
             _lastPrePullCountdownMs = null;
-            var timelineNowMs = CaptureSnapshot().TimelineNowMs(frame);
-            var targetId = target?.ObjectId ?? frame.CurrentTarget.ObjectId;
-            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-            var raidOrDokumoriActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: hasPartyBuffer) > 0;
-            var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            _burstAnchor.Observe(frame, raidOrDokumoriActive || timelineInAllowedBurst);
+            var resolvedTarget = target ?? (frame.CurrentTarget.ObjectId is { } tid && FrameQuery.TryFindEntity(frame, tid, out var ct)
+                ? ct
+                : (EntitySnapshot?)null);
+            _burstCadence.ObserveOwnBurst(frame, NinjaPolicy.HasOwn120Burst(frame, resolvedTarget));
             return;
         }
 
-        _burstAnchor.Observe(frame, false);
+        _burstCadence.ObserveOwnBurst(frame, false);
 
         if (frame.Encounter.CountdownRemainingMs is > 0 and var activeCountdown)
         {
@@ -156,7 +136,7 @@ internal sealed class NinjaTracker
 
     /// <summary>采集当前帧只读追踪器快照（纯函数，不修改内部状态）。</summary>
     public NinjaTrackerSnapshot CaptureSnapshot() =>
-        new(_mudraGoal, _lastPrePullCountdownMs, _combatStartSampledAtMs, _burstAnchor);
+        new(_mudraGoal, _lastPrePullCountdownMs, _combatStartSampledAtMs, _burstCadence.Snapshot);
 
     /// <summary>在 GCD 规则求值外部根据最终决策提交或清理结印意图。</summary>
     public void CommitGcdDecision(ICombatFrame frame, in ResolverResult result, MudraGoal startedGoal)

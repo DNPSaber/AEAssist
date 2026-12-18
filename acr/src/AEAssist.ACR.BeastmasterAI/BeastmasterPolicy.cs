@@ -13,7 +13,10 @@ internal static class BeastmasterPolicy
     internal const long TargetExitSafetyMs = 150;
     private const long KinshipSpendGuardMs = 1_500;
     internal const float PreQueueRangeBufferYalms = 0.75f;
-    internal static readonly PartyBurstOptions BurstOptions = new(ExpectedBuffStartMs: 9_000, CarryHorizonMs: 15_000);
+    internal static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 9_000,
+        SelfBurstDurationMs: 20_000,
+        CarryHorizonMs: 15_000);
 
     public static ResolverResult Always(ICombatFrame frame, IResolverContext? context)
     {

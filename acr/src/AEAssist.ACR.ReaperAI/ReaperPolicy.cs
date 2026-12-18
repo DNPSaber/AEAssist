@@ -16,8 +16,8 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     internal const long DowntimeBurstHoldMs = 12_000;
     internal const long TransitionEffectGraceMs = 1_500;
 
-    internal static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 5_000,
+    internal static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 5_000,
         ExcludePlayerSource: true,
         CarryHorizonMs: 15_000);
 
@@ -57,13 +57,37 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴并追踪入战时刻、移动状态与相对爆发锚点。</summary>
+    /// <summary>按帧刷新时间轴并追踪入战时刻、移动状态与自身核心爆发节拍。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
         var hasTarget = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedRange);
         _motion.Observe(frame, hasTarget);
-        _tracker.Observe(frame, _timeline, hasTarget ? attackTarget : null);
+        _tracker.Observe(frame, hasTarget ? attackTarget : null);
+    }
+
+    internal BurstWindowSnapshot ReadBurstWindow(
+        ICombatFrame frame,
+        in EntitySnapshot target,
+        long timelineNowMs,
+        bool arcaneCircleActive,
+        long cachedRaidRemainingMs)
+    {
+        var timeline = RefreshTimeline();
+        var acState = FrameQuery.Action(frame, ArcaneCircle.Key);
+        long? ownCycleCd = acState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var cd }
+            ? cd
+            : null;
+        return BurstWindowSnapshot.Read(
+            frame,
+            target,
+            timeline,
+            timelineNowMs,
+            _tracker.Snapshot.BurstCadence,
+            arcaneCircleActive,
+            ownCycleCd,
+            in BurstOptions,
+            cachedRaidRemainingMs: cachedRaidRemainingMs);
     }
 
     internal ReaperTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;

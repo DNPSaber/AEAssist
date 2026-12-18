@@ -13,7 +13,7 @@
    - `<Job>Tracker.cs`（有跨帧状态职业）：纯标量跨帧状态追踪器，仅在帧观测入口（`Observe` / `ObserveUpdate`）更新状态，决策与前瞻调用保持纯函数无副作用（读取只读快照或无写入查询）。
    - `<Job>PackageEntry.cs`：唯一包入口，装配动作目录、UI、命令与生命周期。
 2. **禁止重型搜参 / 状态树规划内核，采用离线预言机 + 栈上微前瞻体系**：参见 [negative-results.md](negative-results.md) 与 [oracle-driven-optimization.md](oracle-driven-optimization.md)，7KB 帧投影或在线搜参收益不如明确的高优先级机制护栏；长视界求解、反事实归因与网格证伪统一放在离线 `audit-acr`，在线仅允许 `<= 64 B`、`0.00 B/frame` 的 `K <= 5` 步栈上确定性微前瞻（`<Job>MicroRollout`）与 `GcdMs` 无量纲尺度判定。
-3. **单线程、时间隔离与相对爆发时钟**：受 `AEAS0010`/`AEAS0011` 约束，禁止文件与系统时钟读取；一切时间、冷却、位置、目标、团辅与时间轴均从宿主帧快照 / `ICombatTimeline` / 虚拟单调时间读出。爆发周期判定禁止对绝对战斗时间（`CombatElapsedMs`、`TimelineNowMs` 或 `PartyBurstWindow.Phase` 模周期切分）做硬截断，统一通过 `BurstAnchorTracker` / `BurstRelativeClock` 与 `AcrTimelineView.CurrentAllowedBurstStartMs`/`LastAllowedBurstStartMs` 追踪相对爆发起点（`SinceLastBurstStartMs`、`UntilNextBurstStartMs`）。
+3. **单线程、时间隔离与统一爆发窗快照**：受 `AEAS0010`/`AEAS0011` 约束，禁止文件与系统时钟读取；一切时间、冷却、位置、目标、团辅与时间轴均从宿主帧快照 / `ICombatTimeline` / 虚拟单调时间读出。爆发周期判定禁止对绝对战斗时间（`CombatElapsedMs`、`TimelineNowMs` 或 `% 120_000` 模周期切分）做硬截断（仅单人高难 / 木桩讨伐战 `1191` 虚拟练习模式除外），统一遵循「`TimelineBurstState` 时间轴权威 > 自身核心爆发节奏 + 当前帧瞬时团辅 + 环境守卫」，通过 `SelfBurstCadenceTracker`、`AcrTimelineView.ReadBurstState` 与 `BurstWindowSnapshot.Read` 读取 `RemainingMs`、`ExpectedInMs`、`SinceBurstStartMs` 与 `UntilNextBurstMs`。
 4. **设置与安全优先于输出贪婪**：
    - `IsBurstEnabled == false`、`IsAoeEnabled == false`、`AutoMitigationEnabled == false`、限时抑制与 `DotBlacklist` 一律硬拦截。
    - 治疗/减伤/驱散/坦克拉怪/防跌落保护/低等级同步（Lv1–100）及单人无团辅合约优先于攒资源；禁止修改 `AEAssist4.Jobs.*` 公开常数或破坏 `FactsHash`。
@@ -27,13 +27,13 @@
 | `RaidBuffQuery` | `AEAssist4.ACR.Common` | `ActiveRemainingMs(frame, targetId, excludePlayerSource)` 感知队友团辅与敌方易伤剩余毫秒；`HasPartyBuffer(frame)` 判断队内是否存在团辅队友（避免单人训练假人死等）。 |
 | `FrameQuery.Action` | `Contracts` | 读取 `CurrentCharges`、`MaximumCharges`、`NextChargeRemainingMs`、`CooldownRemainingMs`、`CastTimeMs`、`ResolvedId` 与 `NativeAcceptedTargetObjectId`，用于精确防溢出与充能对齐。 |
 | `AcrTimelineView` | `AEAssist4.ACR.Common` | 按 `ReferenceEquals` 零分配投影 `ICombatTimeline`：`FightRemainingMs`、`NextDowntimeInMs`、`IsBurstAllowed`、`CurrentAllowedBurstStartMs`、`LastAllowedBurstStartMs`、`NextAllowedBurstStartMs`、`CurrentAllowedBurstEndMs`、`IsDotBlacklisted`。 |
-| `BurstCycleAnchor` | `AEAssist4.ACR.Common` | 标量 `BurstAnchorTracker` 与只读快照 `BurstRelativeClock`（`SinceLastBurstStartMs`、`UntilNextBurstStartMs`、`IsWithinBurstWindow`），基于时间轴允许窗与上升沿重锚追踪 120s 爆发周期。 |
+| `SelfBurstCadenceTracker` | `AEAssist4.ACR.Common` | 标量追踪器与只读快照 `SelfBurstCadenceSnapshot`（`HasOwnBurst`、`OwnBurstCount`、`IsCurrentBurstMajorFor60sJob`、`IsNextBurstMajorFor60sJob`、`UntilNextMajorBurstMsFor60sJob`），仅观测自身核心爆发上升沿（带不应期）以校准无时间轴错峰周期。 |
 | `TargetQuery` | `AEAssist4.ACR.Common` | 统一目标准入、`CanReach` 原生可达性、圆/扇形/直线敌人数统计；**2 目标顺劈**与 **3+ 目标群攻**阈值按实际威力分别判定。 |
 | `ActionReadyQuery` / `PartyQuery` | `AEAssist4.ACR.Common` | 统一 `AoeDisabled`、升级替换 ID 解析、队员可达/黑名单隔离。 |
 | `DecisionTraceRing` / `AcrDebugMonitor<TMetrics>` | `AEAssist4.ACR.Common` | 按帧头去重采样指标并以 `"<job>.<lane>.<rule>"` 零分配记录命中规则，供单测与调试面板核对。 |
 | `PriorityPhase<TContext>` / `PriorityChain` | `AEAssist4.ACR.Common` | `PriorityPhase.Table`（守卫规则表）、`PriorityPhase.SubChain`（守卫子优先级链）与 `PriorityPhase.Rule`（守卫单规则）配合 `PriorityChain.EvaluatePhases` 顺序求值分层模态路由。 |
 | `GcdForecastMemo` / `GcdEvalMode` | `AEAssist4.ACR.Common` | 内联 4 槽位值类型单帧 GCD 前瞻缓存，按帧头、动作切片、目标键、`GcdEvalMode` 与附加标志隔离复用；以多模态前瞻替代手写镜像规则。 |
-| `PartyBurstWindow` / `FrameSliceMemo` | `AEAssist4.ACR.Common` | 零分配统一团辅剩余与开窗推算（`PartyBurstWindow.Read`）及单帧切片缓存槽（`FrameSliceMemo<TSlice, TValue>` / `FrameMemo`）。 |
+| `BurstWindowSnapshot` / `FrameSliceMemo` | `AEAssist4.ACR.Common` | 零分配统一爆发窗快照（`BurstWindowSnapshot.Read`，融合 `TimelineBurstState` 时间轴权威、自身核心爆发节奏与当前帧瞬时团辅，支持 `TimelineSettleDelayMs`/`OwnBurstLeadDelayMs`）及单帧切片缓存槽（`FrameSliceMemo<TSlice, TValue>` / `FrameMemo`）。 |
 | `MeleePositionalQuery` | `AEAssist4.ACR.Common` | `CanEvaluate` 与 `FromPredictedGcd` 基于前瞻 GCD 决策统一解析近战期望身位，内建真北状态豁免与全向目标排除。 |
 | `TankDungeonEnmity` / `HealerPartySnapshot` / `AoeTargetingHelper` | `AEAssist4.ACR.Common` | 迷宫拉怪补仇恨、13 字段帧身份缓存小队治疗快照、AoE 几何命中计数、威力评分与 `TryResolveAdvice`（消费 `ICombatFrame.AoeTargeting` 建议并复核锁定目标）。 |
 | `AcrResolverRouter` / `AcrCommonCommands` / `AcrStandardUiBuilder` | `AEAssist4.ACR.Common` | `FilterIdleOgcd` 过滤空闲窗口插入的 oGCD 决策（仅放行 `AllowIdleOgcd`）；标准化 `mit.*` / `util.*` 命令规格与流式 `RotationUi` 构建器。 |

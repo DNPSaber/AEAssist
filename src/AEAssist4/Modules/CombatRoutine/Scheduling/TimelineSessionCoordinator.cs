@@ -268,6 +268,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         var phaseState = timeline.PhaseState;
         _lastObservedPhaseState = phaseState;
         _timelineSnapshot?.SetPhaseState(phaseState);
+        _timelineSnapshot?.SetBurstState(ResolveEffectiveBurstState(timeline.BurstState));
 
         if (frame.Encounter.InCombat != true && frame.Encounter.CountdownRemainingMs is null)
             return;
@@ -342,7 +343,13 @@ public sealed class TimelineSessionCoordinator : IDisposable
         }
 
         encounterSensorHost?.EndFrame();
+        _timelineSnapshot?.SetBurstState(ResolveEffectiveBurstState(timeline.BurstState));
     }
+
+    private TimelineBurstState ResolveEffectiveBurstState(TimelineBurstState state) =>
+        _timelineHoldsBurst
+            ? state with { Policy = TimelineBurstPolicy.Forbidden, WindowRemainingMs = 0L, WindowElapsedMs = null }
+            : state;
 
     public void ResetSession()
     {

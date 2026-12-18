@@ -12,39 +12,21 @@ internal readonly record struct RedMageTrackerSnapshot(
     bool FirstBlade,
     long DualcastPendingUntilMs,
     long CombatStartSampledAtMs,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     /// <summary>判断当前帧是否仍处于硬读条结束后的连续咏唱等待窗口内。</summary>
     public bool IsDualcastPending(long sampledAtMs) => sampledAtMs < DualcastPendingUntilMs;
 
-    /// <summary>判断是否已进入持续战斗阶段（首轮爆发锚点开启后已持续足够时间或已进入第二轮爆发）。</summary>
-    public bool IsSustained(in BurstRelativeClock burstClock) =>
-        burstClock.ObservedBurstCount >= 2
-        || (burstClock.HasObservedBurst && burstClock.SinceLastBurstStartMs is >= 28_000);
+    /// <summary>判断是否已进入持续战斗阶段（首轮自身鼓励开启后已持续足够时间或已进入第二轮爆发）。</summary>
+    public bool IsSustained(ICombatFrame frame) =>
+        BurstCadence.OwnBurstCount >= 2
+        || (BurstCadence.HasOwnBurst && BurstCadence.SinceLastOwnBurstMs(frame) is >= 28_000);
 
-    /// <summary>判断是否已进入可对齐双决断的后续爆发循环窗口（满级且已渡过首轮爆发周期）。</summary>
-    public bool IsRepeatBurst(byte level, in BurstRelativeClock burstClock) =>
+    /// <summary>判断是否已进入可对齐双决断的后续爆发循环窗口（满级且已渡过首轮自身鼓励周期）。</summary>
+    public bool IsRepeatBurst(ICombatFrame frame, byte level) =>
         level >= ResolutionLevel
-        && (burstClock.ObservedBurstCount >= 2
-            || (burstClock.HasObservedBurst && burstClock.SinceLastBurstStartMs is >= 55_000));
-
-    /// <summary>读取以最近已观测爆发为锚点的相对爆发时钟（零堆分配）。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
+        && (BurstCadence.OwnBurstCount >= 2
+            || (BurstCadence.HasOwnBurst && BurstCadence.SinceLastOwnBurstMs(frame) is >= 55_000));
 
     /// <summary>计算当前时间轴参考时刻（毫秒）；无时间轴事实时回退本地进战经过时长。</summary>
     public long TimelineNowMs(ICombatFrame frame, bool hasTimelineFacts)
@@ -78,7 +60,7 @@ internal sealed class RedMageTracker
     private long _dualcastPendingActionId;
     private long _dualcastPendingUntilMs = long.MinValue;
     private long _combatStartSampledAtMs = long.MinValue;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
 
     /// <summary>获取当前帧只读追踪快照。</summary>
     public RedMageTrackerSnapshot Snapshot => new(
@@ -87,7 +69,7 @@ internal sealed class RedMageTracker
         _firstBlade,
         _dualcastPendingUntilMs,
         _combatStartSampledAtMs,
-        _burstAnchor);
+        _burstCadence.Snapshot);
 
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
@@ -102,10 +84,10 @@ internal sealed class RedMageTracker
         _dualcastPendingActionId = 0;
         _dualcastPendingUntilMs = long.MinValue;
         _combatStartSampledAtMs = long.MinValue;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
     }
 
-    /// <summary>在每帧更新时观测连续咏唱结算、近战首剑起手、进战时间、相对爆发锚点与倒计时开怪开关。</summary>
+    /// <summary>在每帧更新时观测连续咏唱结算、近战首剑起手、进战时间、自身爆发节拍与倒计时开怪开关。</summary>
     public void Observe(ICombatFrame frame, ICallbackContext? context = null, AcrTimelineView? timeline = null)
     {
         var inCombat = frame.Encounter.InCombat == true;
@@ -136,20 +118,11 @@ internal sealed class RedMageTracker
         if (inCombat)
         {
             var emboldenActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, EmboldenSelfStatus) ?? 0) > 0;
-            ulong? targetId = TargetQuery.TryAttackTarget(frame, out var obsTarget, out _, SpellRange)
-                ? obsTarget.ObjectId
-                : null;
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
-            var timelineNowMs = timeline is { HasFacts: true }
-                ? Snapshot.TimelineNowMs(frame, true)
-                : 0L;
-            var timelineInAllowedBurst = timeline is { HasBurstWindows: true }
-                && timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            _burstAnchor.Observe(frame, emboldenActive || raidBuffActive || timelineInAllowedBurst);
+            _burstCadence.ObserveOwnBurst(frame, emboldenActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
 
         var nowMs = frame.Header.SampledAtMs;

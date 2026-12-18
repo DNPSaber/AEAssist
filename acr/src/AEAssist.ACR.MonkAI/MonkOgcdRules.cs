@@ -178,19 +178,21 @@ internal static class MonkOgcdRules
         var preBurstLead = 3L * ctx.GcdMs / 2L;
         if (!SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.Potion, false)
             || ctx.HoldLongTrashBurst
-            || !ctx.HasUptime
-            || !ctx.BurstClock.IsWithinBurstWindow(postStartMs: 25_000, preStartMs: preBurstLead))
+            || !ctx.HasUptime)
         {
             return ResolverResult.NoDecision;
         }
 
-        var raid = ctx.ReadRaidWindow();
+        var burst = ctx.BurstClock;
+        if (!burst.IsWithinBurstWindow(postStartMs: 25_000, preStartMs: preBurstLead))
+            return ResolverResult.NoDecision;
+
         var twoMinuteAnchorOk = ctx.Level < BrotherhoodLevel
             || ctx.BrotherhoodActive
             || ctx.BrotherhoodCd <= preBurstLead
             || ctx.BrotherhoodCd >= 95_000
-            || raid.RemainingMs > 0
-            || raid.ExpectedInMs <= preBurstLead;
+            || burst.RemainingMs > 0
+            || burst.ExpectedInMs <= preBurstLead;
         if (!twoMinuteAnchorOk)
             return ResolverResult.NoDecision;
 
@@ -199,7 +201,7 @@ internal static class MonkOgcdRules
             && ctx.AllowBurstWindow
             && ctx.Level >= RiddleOfFireLevel
             && (ctx.RofCd <= preBurstLead || ctx.BrotherhoodCd <= preBurstLead)
-            && (raid.RemainingMs > 0 || raid.ExpectedInMs <= preBurstLead || ctx.BurstClock.UntilNextBurstStartMs <= preBurstLead);
+            && (burst.RemainingMs > 0 || burst.ExpectedInMs <= preBurstLead || burst.UntilNextBurstMs <= preBurstLead);
         if ((burstActive || preBurstReady)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
@@ -298,7 +300,7 @@ internal static class MonkOgcdRules
             || ctx.Gauge.OpoOpoFury > 0
             || ctx.Gauge.RaptorFury > 0
             || ctx.Gauge.CoeurlFury > 0
-            || ctx.BurstClock.HasObservedBurst
+            || ctx.BurstClock.HasOpenedBurst
             || ctx.Tracker.EngagementGcdCount >= 1
             || (ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0) > 0;
         var preBurstLeadMs = MonkMicroRollout.ComputeOptimalPbPreBurstLeadMs(in mini);

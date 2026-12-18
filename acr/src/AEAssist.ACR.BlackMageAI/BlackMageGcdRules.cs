@@ -157,14 +157,13 @@ internal static class BlackMageGcdRules
         var ampSoonWindowMs = Math.Max(4_500L, (long)(ctx.GcdMs * tune.AmpSoonWindowGcds));
         var polyOvercapping = maxPoly > 0 && gauge.PolyglotStacks >= maxPoly
             && gauge.EnochianRemainingMs > 0 && gauge.EnochianRemainingMs <= overcapWindowMs;
-        var ampSoon = ctx.Level >= AmplifierLevel
-            && (FrameQuery.Action(ctx.Frame, Amplifier.Key)?.CooldownRemainingMs ?? long.MaxValue) <= ampSoonWindowMs;
+        var ampSoon = ctx.AmplifierCd is { } ampCd && ampCd <= ampSoonWindowMs;
         var ampOvercap = maxPoly > 0 && ampSoon
             && (gauge.PolyglotStacks >= maxPoly
                 || (gauge.PolyglotStacks >= maxPoly - 1 && gauge.EnochianRemainingMs > 0 && gauge.EnochianRemainingMs <= overcapWindowMs))
             && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying);
-        var effectiveRaid = BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx);
-        var inHighBuff = effectiveRaid.RemainingMs > 0;
+        var burst = ctx.BurstWindow;
+        var inHighBuff = burst.RemainingMs > 0;
         var soloCasualBurst = !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
             && ctx.Frame.Encounter.IsHighEndDuty != true
             && (ctx.InBurstOpenPhase || ctx.LeyLinesActive || ctx.HasMedicated);
@@ -178,9 +177,9 @@ internal static class BlackMageGcdRules
             && !ctx.HasMedicated
             && !ctx.TimelineBurstHold
             && ctx.InPotionBurstWindow
-            && (inHighBuff || effectiveRaid.ExpectedInMs is <= 0 || (effectiveRaid.ExpectedInMs is { } expMs && expMs <= (long)Math.Round(tune.PotionExpectedInMaxMs)) || ctx.LeyLinesActive || ctx.InBurstOpenPhase)
+            && (inHighBuff || burst.ExpectedInMs is <= 0 || (burst.ExpectedInMs is { } expMs && expMs <= (long)Math.Round(tune.PotionExpectedInMaxMs)) || ctx.LeyLinesActive || ctx.InBurstOpenPhase)
             && potionReadyForNextWeave
-            && (effectiveRaid.RemainingMs > ctx.GcdMs * 2L || effectiveRaid.ExpectedInMs is > 0)
+            && (burst.RemainingMs > ctx.GcdMs * 2L || burst.ExpectedInMs is > 0)
             && ctx.Gauge.InAstralFire
             && (ctx.InstantReady || !ctx.CannotHardcast)
             && ctx.Mp >= ctx.NextFireIVCost;
@@ -213,8 +212,8 @@ internal static class BlackMageGcdRules
             && !dumpForDowntime
             && !inHighBuff
             && !soloCasualBurst
-            && ctx.BurstClock.UntilNextBurstStartMs > 0
-            && ctx.BurstClock.UntilNextBurstStartMs <= (long)(tune.HoldPolyForImminentBurstGcds * ctx.GcdMs);
+            && burst.UntilNextBurstMs > 0
+            && burst.UntilNextBurstMs <= (long)(tune.HoldPolyForImminentBurstGcds * ctx.GcdMs);
 
         return !holdForImminentBurst
             && (polyOvercapping || ampOvercap || dumpForBuff || dumpForEnd || dumpForDowntime || dumpForAoeTrash)
@@ -247,7 +246,7 @@ internal static class BlackMageGcdRules
             ? 14_000L
             : (ctx.Level >= HighThunderLevel ? (long)Math.Round(tune.ThunderMinSurviveSingleMs) : 9_000L);
         var thunderRefreshMs = Math.Max(2_500L, (long)(ctx.GcdMs * tune.ThunderRefreshGcdMult));
-        var raidBuffLeftMs = BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs;
+        var raidBuffLeftMs = ctx.RaidBuffLeftMs;
         var deferForBuffFlareStar = ctx.DotRemainingMs > 0
             && ctx.Gauge.InAstralFire
             && ctx.Level >= FlareStarLevel
@@ -357,7 +356,7 @@ internal static class BlackMageGcdRules
                     || mp < ctx.NextFireIVCost
                     || BlackMageMicroRollout.ShouldPreferParadoxForBuffExpiry(
                         in mini,
-                        BlackMageMicroRollout.ResolveEffectiveRaidBurst(in ctx).RemainingMs,
+                        ctx.RaidBuffLeftMs,
                         ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0))
                 && ctx.CanUse(Paradox))
                 return Hit(Paradox);

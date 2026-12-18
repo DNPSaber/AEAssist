@@ -44,11 +44,22 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
         public readonly ICallbackContext? Context = context;
     }
 
+    private static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 5_000,
+        SelfBurstDurationMs: 20_000,
+        CarryHorizonMs: 5_000,
+        ExcludePlayerSource: true,
+        AllowNullBossInHighEndDuty: true,
+        TimelineSettleDelayMs: 5_000,
+        MinSettledWindowMs: 15_000);
+
     private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator = EvaluateGcdAdvice;
     private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator = EvaluateOgcdAdvice;
     private static readonly GcdForecastEvaluator<GcdEvalState> GcdForecastEvaluator = EvaluateGcdForecast;
 
     internal AcrTimelineView Timeline => _timeline;
+
+    internal SelfBurstCadenceSnapshot BurstCadence => _tracker.BurstCadence;
 
     public void Reset()
     {
@@ -165,28 +176,26 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
 
     internal long TimelineNowMs(ICombatFrame frame) => _tracker.TimelineNowMs(frame);
 
-    internal BurstRelativeClock ReadBurstClock(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
+        EntitySnapshot? target,
         long timelineNowMs,
         long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        _tracker.ReadBurstClock(
+        bool inOwnBurst,
+        long? ownMajorCdRemainingMs) =>
+        BurstWindowSnapshot.Read(
             frame,
+            target,
             _timeline,
             timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
+            _tracker.BurstCadence,
+            inOwnBurst,
+            ownMajorCdRemainingMs,
+            in BurstOptions,
+            cachedRaidRemainingMs: activeRaidRemainingMs);
 
     internal bool IsAetherflowSpendPending(ICombatFrame frame, int currentStacks) =>
         _tracker.IsAetherflowSpendPending(frame, currentStacks);
-
-    internal bool HasObservedTeammateRaidBuff => _tracker.HasObservedTeammateRaidBuff;
-
-    internal long SinceLastTeammateRaidBuffMs(ICombatFrame frame) => _tracker.SinceLastTeammateRaidBuffMs(frame);
 
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
     {

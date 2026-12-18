@@ -539,6 +539,110 @@ public sealed class TimelineInterpreterTests
         }));
     }
 
+    [Fact]
+    public void LiveBurstStateFollowsEarlyPhaseTransitionOverlapOrderAndDynamicHold()
+    {
+        const string source = """
+            using AEAssist4.CombatRoutine.Contracts;
+
+            namespace BurstStateScripts;
+
+            public sealed class MultiPhaseBurstScript : ITimelineJobScript
+            {
+                public void Configure(ITimelineJobPlan plan)
+                {
+                    plan.Phases("p1", "p2");
+                    // p1 声明 [0, 20000) 允许；验证覆盖顺序与实时残余。
+                    plan.AllowBurstWindow("p1", 0, 20_000);
+                    plan.HoldBurstWindow("p1", 10_000, 12_000);
+                    // p2 先禁后开：后声明的 Allow [5000, 25000) 覆盖前面重叠区间 [0, 10000)。
+                    plan.HoldBurstWindow("p2", 0, 10_000);
+                    plan.AllowBurstWindow("p2", 5_000, 25_000);
+                    // 阶段进入 p1 时 4000..4500ms 动态压制爆发，验证动态租约压过静态允许窗。
+                    plan.AtPhaseTime("p1", 4_000, windowMs: 100).HoldBurst(maxDurationMs: 1_500, phaseBound: true);
+                }
+            }
+            """;
+
+        var bossId = 9001UL;
+        _harness.Entities.Clear();
+        _harness.Entities.Add(new EntitySnapshot(bossId, 100, CombatEntityCategory.Hostile, Vector3.Zero, 1f, 0f, false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null) { IsBoss = true });
+
+        var graph = new TimelinePhaseGraph(
+            "p1",
+            [
+                new TimelinePhase(
+                    "p1",
+                    "P1",
+                    null,
+                    [],
+                    [],
+                    [new("p2", TimelinePhaseTrigger.HpBelow(80f, 100u))],
+                    [])
+                {
+                    ExpectedDurationMs = 60_000,
+                },
+                new TimelinePhase("p2", "P2", null, [], [], [], []),
+            ]);
+        var schedule = new TimelineSchedule(180_000, [], [], [], [], [], graph);
+
+        using var compiled = CompileScript(source, out var plan, schedule);
+        using var host = CreateHost(compiled, plan, schedule);
+        var interpreter = Publish(compiled, plan, schedule);
+
+        // t=1000 (p1 elapsed=0): 在 p1 首个 Allowed [0, 10000) 内，残余 10000。
+        TickWithHost(interpreter, 1_000, host);
+        Assert.Equal("p1", interpreter.PhaseState.PhaseId);
+        Assert.True(interpreter.BurstState.HasBurstWindows);
+        Assert.Equal(TimelineBurstPolicy.Allowed, interpreter.BurstState.Policy);
+        Assert.Equal(10_000L, interpreter.BurstState.WindowRemainingMs);
+        Assert.Equal(0L, interpreter.BurstState.WindowElapsedMs);
+        Assert.Equal(0L, interpreter.BurstState.NextWindowInMs);
+
+        // t=5000 (p1 elapsed=4000): 触发 HoldBurst(maxDurationMs=1500) 动态压制静态允许窗。
+        TickWithHost(interpreter, 5_000, host);
+        Assert.Equal(TimelineBurstPolicy.Forbidden, interpreter.BurstState.Policy);
+        Assert.Equal(0L, interpreter.BurstState.WindowRemainingMs);
+        Assert.Null(interpreter.BurstState.WindowElapsedMs);
+
+        // t=12000 (p1 elapsed=11000): 命中 p1 显式 Hold [10000, 12000)，下一恢复允许段在 12000 (1000ms 后)。
+        TickWithHost(interpreter, 12_000, host);
+        Assert.True(interpreter.ScopeHoldsBurst);
+        Assert.Equal(TimelineBurstPolicy.Forbidden, interpreter.BurstState.Policy);
+        Assert.Equal(1_000L, interpreter.BurstState.NextWindowInMs);
+
+        // t=14000 (p1 elapsed=13000): 进入恢复段 [12000, 20000)，elapsed=1000，remaining=7000。
+        TickWithHost(interpreter, 14_000, host);
+        Assert.False(interpreter.ScopeHoldsBurst);
+        Assert.Equal(TimelineBurstPolicy.Allowed, interpreter.BurstState.Policy);
+        Assert.Equal(7_000L, interpreter.BurstState.WindowRemainingMs);
+        Assert.Equal(1_000L, interpreter.BurstState.WindowElapsedMs);
+
+        // t=31000 (p1 elapsed=30000): p1 本阶段无后续允许窗，跨阶段前瞻估算 (60000-30000) + 5000 = 35000。
+        TickWithHost(interpreter, 31_000, host);
+        Assert.False(interpreter.ScopeHoldsBurst);
+        Assert.Equal(TimelineBurstPolicy.Forbidden, interpreter.BurstState.Policy);
+        Assert.Equal(35_000L, interpreter.BurstState.NextWindowInMs);
+
+        // t=41000 (提前压阶段：Boss 血量降至 75%，立刻切入 p2 elapsed=0):
+        // p2 处于 [0, 5000) 禁止窗，NextWindowInMs 立即变为 5000（而非名义全局时刻 65000）。
+        _harness.Entities.Clear();
+        _harness.Entities.Add(new EntitySnapshot(bossId, 100, CombatEntityCategory.Hostile, Vector3.Zero, 1f, 0f, false, false, null, null, true, true, false, true, 75_000, 100_000, 0, 0, null) { IsBoss = true });
+        TickWithHost(interpreter, 41_000, host);
+        Assert.Equal("p2", interpreter.PhaseState.PhaseId);
+        Assert.Equal(0L, interpreter.PhaseState.PhaseElapsedMs);
+        Assert.True(interpreter.ScopeHoldsBurst);
+        Assert.Equal(TimelineBurstPolicy.Forbidden, interpreter.BurstState.Policy);
+        Assert.Equal(5_000L, interpreter.BurstState.NextWindowInMs);
+
+        // t=46000 (p2 elapsed=5000): 进入后声明的 Allow [5000, 25000)，覆盖原有 Hold。
+        TickWithHost(interpreter, 46_000, host);
+        Assert.False(interpreter.ScopeHoldsBurst);
+        Assert.Equal(TimelineBurstPolicy.Allowed, interpreter.BurstState.Policy);
+        Assert.Equal(20_000L, interpreter.BurstState.WindowRemainingMs);
+        Assert.Equal(0L, interpreter.BurstState.WindowElapsedMs);
+    }
+
     private static CompiledTimelineScript CompileScript(string source, out TimelineCompiledJobPlan plan, TimelineSchedule? schedule = null)
     {
         using var temp = new TemporaryDirectory();

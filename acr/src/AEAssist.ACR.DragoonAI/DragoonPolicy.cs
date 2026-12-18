@@ -21,8 +21,8 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     // 实机坠星冲长动画锁（ms）；仅供 ACR 严格单插模式与防抖使用，宿主动作表保持上游 800ms 模型。
     internal const long StardiverExpectedLockMs = 1_500;
 
-    internal static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 5_000,
+    internal static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 5_000,
         ExcludePlayerSource: true,
         CarryHorizonMs: 15_000);
 
@@ -65,14 +65,11 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴并追踪入战时刻与相对爆发锚点。</summary>
+    /// <summary>按帧刷新时间轴并追踪入战时刻与自身核心爆发节拍。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        var target = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedReach)
-            ? attackTarget
-            : (EntitySnapshot?)null;
-        _tracker.Observe(frame, _timeline, target);
+        _tracker.Observe(frame);
     }
 
     internal DragoonTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;

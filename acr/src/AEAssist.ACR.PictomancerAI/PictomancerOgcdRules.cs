@@ -57,11 +57,9 @@ internal static class PictomancerOgcdRules
         }
 
         var preStartMs = (long)Math.Round(PictomancerTuning.Active.PotionPreStartMs);
-        var clock = ctx.BurstClock;
-        var raid = ctx.RaidBurst;
-        var inBurstWindow = clock.ObservedBurstCount == 0
-            || clock.IsWithinBurstWindow(22_000, preStartMs: preStartMs)
-            || raid.RemainingMs > 0;
+        var burst = ctx.BurstWindow;
+        var inBurstWindow = burst.OwnBurstCount == 0
+            || burst.IsWithinBurstWindow(22_000, preStartMs: preStartMs);
         if (!inBurstWindow)
             return ResolverResult.NoDecision;
 

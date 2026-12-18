@@ -342,7 +342,15 @@ public sealed class PaladinCombatRunTests
             world.Declare(SimulatedActionSpec.Item(itemId, recastMs: 270_000, animationLockMs: 1100));
         }
 
-        var attempts = Run(world, 6500, ("potion", enabled));
+        TimelineSchedule? offWindowTimeline = enabled && configured && !expected
+            ? new TimelineSchedule(
+                lengthMs: 180_000,
+                segments: [],
+                dotBlacklist: [],
+                targets: [],
+                burstWindows: [new TimelineBurstWindow(120_000, 145_000, TimelineBurstMode.Allowed)])
+            : null;
+        var attempts = RunWithTimeline(world, offWindowTimeline, 6500, null, ("potion", enabled));
         if (expected)
         {
             var potion = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);

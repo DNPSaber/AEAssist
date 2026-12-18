@@ -151,8 +151,14 @@ public sealed class AcrStructureRefactorTests
         Assert.Equal(afterRaidMiss, nextFrame.StatusesReads);
     }
 
+    private sealed class LiveBurstTimeline(TimelineSchedule? schedule, TimelineBurstState burstState) : ICombatTimeline
+    {
+        public TimelineSchedule? Current => schedule;
+        public TimelineBurstState BurstState => burstState;
+    }
+
     [Fact]
-    public void PartyBurstWindowCoversWarriorTailSamuraiPhaseAndNullBossMonkExclusionAndViperLead()
+    public void BurstWindowSnapshotHandlesLiveTimelineSettleDelayNullBossMonkExclusionAndLeadOptions()
     {
         var boss = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = true, IsDummy = false };
         var partyWithBuffer = new[]
@@ -160,46 +166,93 @@ public sealed class AcrStructureRefactorTests
             new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100, 100, 10_000, 10_000, false),
         };
 
-        // 战士 OnTimeBurstTailLimitMs = 36_000 尾部截断。
-        var warriorOptions = new PartyBurstOptions(
-            ExpectedBuffStartMs: 9_000,
+        // 1. 实时阶段推送 BurstState（含 TimelineSettleDelayMs + MinSettledWindowMs，无硬性尾部取模截断）。
+        var settleOptions = new BurstWindowOptions(
             CarryHorizonMs: 24_000,
-            TimelineSettledStartMs: 5_000,
-            MinSettledWindowMs: 15_000,
-            OnTimeBurstTailLimitMs: 36_000);
-        var schedule = new TimelineSchedule(
-            180_000,
-            [],
-            [],
-            [],
-            [
-                new TimelineBurstWindow(0, 30_000, TimelineBurstMode.Allowed),
-                new TimelineBurstWindow(120_000, 145_000, TimelineBurstMode.Allowed),
-            ]);
-        var timeline = new AcrTimelineView();
-        timeline.SetSchedule(schedule);
+            TimelineSettleDelayMs: 3_500,
+            MinSettledWindowMs: 15_000);
+        var liveTimeline = new AcrTimelineView();
+        liveTimeline.Refresh(new LiveBurstTimeline(
+            schedule: null,
+            new TimelineBurstState(
+                HasBurstWindows: true,
+                Policy: TimelineBurstPolicy.Allowed,
+                WindowRemainingMs: 24_000,
+                NextWindowInMs: 0,
+                WindowElapsedMs: 1_500)));
 
-        var warBeforeCutoff = BaseFrame() with
+        var mchFrameBeforeSettle = BaseFrame() with
         {
-            Encounter = BaseEncounter() with { CombatElapsedMs = 10_000 },
+            Encounter = BaseEncounter() with { CombatElapsedMs = 130_000 },
             Party = partyWithBuffer,
         };
-        var warActive = PartyBurstWindow.Read(warBeforeCutoff, boss, timeline, 10_000, inOwnBurst: true, in warriorOptions);
-        Assert.Equal(15_000, warActive.RemainingMs);
-        Assert.Null(warActive.ExpectedInMs);
+        var beforeSettle = BurstWindowSnapshot.Read(
+            mchFrameBeforeSettle,
+            boss,
+            liveTimeline,
+            130_000,
+            default,
+            inOwnBurst: false,
+            ownMajorCdRemainingMs: 0,
+            in settleOptions);
+        Assert.Equal(BurstSource.Timeline, beforeSettle.Source);
+        Assert.False(beforeSettle.InActiveBurst);
+        Assert.Equal(0, beforeSettle.RemainingMs);
+        Assert.Equal(2_000, beforeSettle.ExpectedInMs);
+        Assert.Equal(2_000, beforeSettle.UntilNextBurstMs);
 
-        var warTailCutoff = warBeforeCutoff with
+        liveTimeline.Refresh(new LiveBurstTimeline(
+            schedule: null,
+            new TimelineBurstState(
+                HasBurstWindows: true,
+                Policy: TimelineBurstPolicy.Allowed,
+                WindowRemainingMs: 21_500,
+                NextWindowInMs: 0,
+                WindowElapsedMs: 4_000)));
+        var afterSettle = BurstWindowSnapshot.Read(
+            mchFrameBeforeSettle,
+            boss,
+            liveTimeline,
+            132_500,
+            default,
+            inOwnBurst: true,
+            ownMajorCdRemainingMs: 120_000,
+            in settleOptions);
+        Assert.True(afterSettle.InActiveBurst);
+        Assert.Equal(21_500, afterSettle.RemainingMs);
+        Assert.Null(afterSettle.ExpectedInMs);
+        Assert.Equal(4_000, afterSettle.SinceBurstStartMs);
+
+        // 时间轴显式 Hold（Forbidden）时无视野队队友误开的团辅 Buff。
+        liveTimeline.Refresh(new LiveBurstTimeline(
+            schedule: null,
+            new TimelineBurstState(
+                HasBurstWindows: true,
+                Policy: TimelineBurstPolicy.Forbidden,
+                WindowRemainingMs: 0,
+                NextWindowInMs: 32_000,
+                WindowElapsedMs: null)));
+        var forbiddenFrame = mchFrameBeforeSettle with
         {
-            Encounter = BaseEncounter() with { CombatElapsedMs = 26_000 },
+            Statuses = new[] { new StatusSnapshot(PlayerId, 786, 20, 15_000, 1) },
         };
-        var warAfterCutoff = PartyBurstWindow.Read(warTailCutoff, boss, timeline, 26_000, inOwnBurst: true, in warriorOptions);
-        Assert.Equal(0, warAfterCutoff.RemainingMs);
-        Assert.Null(warAfterCutoff.ExpectedInMs);
+        var forbiddenSnap = BurstWindowSnapshot.Read(
+            forbiddenFrame,
+            boss,
+            liveTimeline,
+            165_000,
+            default,
+            inOwnBurst: false,
+            ownMajorCdRemainingMs: 0,
+            in settleOptions);
+        Assert.True(forbiddenSnap.IsTimelineForbidden);
+        Assert.False(forbiddenSnap.InActiveBurst);
+        Assert.Equal(0, forbiddenSnap.RemainingMs);
+        Assert.Equal(32_000, forbiddenSnap.UntilNextBurstMs);
 
-        // 武士 AfterFirstMinuteExpectedStartMs = 5_000 与 AllowNullBossInHighEndDuty。
-        var samuraiOptions = new PartyBurstOptions(
-            ExpectedBuffStartMs: 9_000,
-            AfterFirstMinuteExpectedStartMs: 5_000,
+        // 2. AllowNullBossInHighEndDuty 边界。
+        var samuraiOptions = new BurstWindowOptions(
+            OpenerDelayMs: 9_000,
             AllowNullBossInHighEndDuty: true,
             CarryHorizonMs: 15_000);
         var samFirstMinute = BaseFrame() with
@@ -207,25 +260,30 @@ public sealed class AcrStructureRefactorTests
             Encounter = BaseEncounter() with { CombatElapsedMs = 7_000, IsHighEndDuty = true },
             Party = partyWithBuffer,
         };
-        var samFirst = PartyBurstWindow.Read(samFirstMinute, boss, null, 7_000, inOwnBurst: true, in samuraiOptions);
+        var samFirst = BurstWindowSnapshot.Read(samFirstMinute, boss, null, 7_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in samuraiOptions);
         Assert.Equal(0, samFirst.RemainingMs);
         Assert.Equal(2_000, samFirst.ExpectedInMs);
 
+        var cadenceAfterOpener = new SelfBurstCadenceSnapshot(HasOwnBurst: true, LastOwnBurstSampledAtMs: 129_000, OwnBurstCount: 2);
         var samTwoMinute = samFirstMinute with
         {
-            Encounter = BaseEncounter() with { CombatElapsedMs = 127_000, IsHighEndDuty = true },
+            Header = new CombatFrameHeader(129_000, 1, 1),
+            Encounter = BaseEncounter() with { CombatElapsedMs = 129_000, IsHighEndDuty = true },
         };
         var nullBoss = boss with { IsBoss = null };
-        var samSecond = PartyBurstWindow.Read(samTwoMinute, nullBoss, null, 127_000, inOwnBurst: true, in samuraiOptions);
-        Assert.Equal(18_000, samSecond.RemainingMs);
+        var samSecond = BurstWindowSnapshot.Read(samTwoMinute, nullBoss, null, 129_000, in cadenceAfterOpener, inOwnBurst: true, ownMajorCdRemainingMs: 120_000, in samuraiOptions);
+        Assert.Equal(20_000, samSecond.RemainingMs);
         Assert.Null(samSecond.ExpectedInMs);
 
         var disallowNullBoss = samuraiOptions with { AllowNullBossInHighEndDuty = false };
-        Assert.Equal(default, PartyBurstWindow.Read(samTwoMinute, nullBoss, null, 127_000, inOwnBurst: true, in disallowNullBoss));
+        var disallowedNullBoss = BurstWindowSnapshot.Read(samFirstMinute, nullBoss, null, 7_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 40_000, in disallowNullBoss);
+        Assert.False(disallowedNullBoss.InActiveBurst);
+        Assert.Equal(0, disallowedNullBoss.RemainingMs);
+        Assert.Null(disallowedNullBoss.ExpectedInMs);
 
-        // 武僧 ExcludePlayerSource = true 忽略自身施放的团辅状态。
-        var monkOptions = new PartyBurstOptions(
-            ExpectedBuffStartMs: 5_000,
+        // 3. ExcludePlayerSource = true 忽略自身施放的团辅状态，仅认队友团辅。
+        var monkOptions = new BurstWindowOptions(
+            OpenerDelayMs: 5_000,
             ExcludePlayerSource: true,
             CarryHorizonMs: 15_000);
         var ownBuffFrame = BaseFrame() with
@@ -234,7 +292,7 @@ public sealed class AcrStructureRefactorTests
             Party = partyWithBuffer,
             Statuses = new[] { new StatusSnapshot(PlayerId, 1185, PlayerId, 15_000, 1) },
         };
-        var monkWindow = PartyBurstWindow.Read(ownBuffFrame, boss, null, 3_000, inOwnBurst: false, in monkOptions);
+        var monkWindow = BurstWindowSnapshot.Read(ownBuffFrame, boss, null, 3_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in monkOptions);
         Assert.Equal(0, monkWindow.RemainingMs);
         Assert.Equal(2_000, monkWindow.ExpectedInMs);
 
@@ -242,63 +300,85 @@ public sealed class AcrStructureRefactorTests
         {
             Statuses = new[] { new StatusSnapshot(PlayerId, 786, 20, 12_000, 1) },
         };
-        var monkTeammate = PartyBurstWindow.Read(teammateBuffFrame, boss, null, 3_000, inOwnBurst: false, in monkOptions);
+        var monkTeammate = BurstWindowSnapshot.Read(teammateBuffFrame, boss, null, 3_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in monkOptions);
         Assert.Equal(12_000, monkTeammate.RemainingMs);
+        Assert.True(monkTeammate.InActiveBurst);
 
-        // 蝰蛇剑士 leadMs 推算与 ExpectedWithin。
-        var viperOptions = new PartyBurstOptions(
-            ExpectedBuffStartMs: 5_000,
-            CarryHorizonMs: 35_000,
-            MinSettledWindowMs: 15_000,
-            RequireOwnBurstForPhaseFallback: false);
-        var viperFrame = BaseFrame() with
+        // 4. OwnBurstLeadDelayMs（自身预铺延迟）与 leadMs 推算。
+        var mchLeadOptions = new BurstWindowOptions(
+            OpenerDelayMs: 0,
+            SelfBurstDurationMs: 20_000,
+            CarryHorizonMs: 15_000,
+            OwnBurstLeadDelayMs: 4_300);
+        var mchCadence = new SelfBurstCadenceSnapshot(HasOwnBurst: true, LastOwnBurstSampledAtMs: 1_000, OwnBurstCount: 1);
+        var mchPreLeadFrame = BaseFrame() with
         {
-            Encounter = BaseEncounter() with { CombatElapsedMs = 1_000 },
+            Header = new CombatFrameHeader(2_800, 1, 1),
+            Encounter = BaseEncounter() with { CombatElapsedMs = 2_800 },
             Party = partyWithBuffer,
         };
-        var viperLead = PartyBurstWindow.Read(viperFrame, boss, null, 1_000, inOwnBurst: false, in viperOptions, leadMs: 1_500);
-        Assert.Equal(0, viperLead.RemainingMs);
-        Assert.Equal(2_500, viperLead.ExpectedInMs);
-        Assert.True(viperLead.ExpectedWithin(2_500));
-        Assert.False(viperLead.ExpectedWithin(2_499));
+        var mchPreLead = BurstWindowSnapshot.Read(mchPreLeadFrame, boss, null, 2_800, in mchCadence, inOwnBurst: false, ownMajorCdRemainingMs: 118_200, in mchLeadOptions);
+        Assert.False(mchPreLead.InActiveBurst);
+        Assert.Equal(2_500, mchPreLead.ExpectedInMs);
+        Assert.True(mchPreLead.ExpectedWithin(2_500));
+        Assert.False(mchPreLead.ExpectedWithin(2_499));
+
+        var mchInOwnFrame = mchPreLeadFrame with
+        {
+            Header = new CombatFrameHeader(6_000, 1, 1),
+            Encounter = BaseEncounter() with { CombatElapsedMs = 6_000 },
+        };
+        var mchInOwn = BurstWindowSnapshot.Read(mchInOwnFrame, boss, null, 6_000, in mchCadence, inOwnBurst: true, ownMajorCdRemainingMs: 115_000, in mchLeadOptions);
+        Assert.True(mchInOwn.InActiveBurst);
+        Assert.Equal(19_300, mchInOwn.RemainingMs);
+        Assert.Equal(700, mchInOwn.SinceBurstStartMs);
     }
 
     [Fact]
-    public void PartyBurstWindowAssumesStandardRaidBuffsOnlyForSoloHighEndAndFallsBackToTimeline()
+    public void BurstWindowSnapshotAssumesStandardRaidBuffsOnlyForSoloHighEndAndFallsBackToTimeline()
     {
         var dummy = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = false, IsDummy = true };
         var soloParty = new[]
         {
             new PartyMemberSnapshot(1, PlayerId, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false),
         };
-        var strictOptions = new PartyBurstOptions(
-            ExpectedBuffStartMs: 5_000,
-            ReactiveBurstEndMs: 25_000,
+        var strictOptions = new BurstWindowOptions(
+            OpenerDelayMs: 5_000,
+            SelfBurstDurationMs: 20_000,
             CarryHorizonMs: 15_000,
-            RequireOwnBurstForPhaseFallback: true);
+            RequireOwnBurstForSoloDummy: false);
+        var requireOwnOptions = strictOptions with { RequireOwnBurstForSoloDummy = true };
 
-        // (a) 单人高难木桩：仅在显式 HighEnd 模式或 7.0 木桩讨伐战（1191）下按标准 120s 周期提供倒计时与爆发窗。
+        // (a) 单人高难木桩：仅在显式 HighEnd 模式或 7.0 木桩讨伐战（1191）且未开启 RequireOwnBurstForSoloDummy 时提供虚拟 120s 团辅。
         var soloAutoNonSss = BaseFrame() with
         {
             Player = BasePlayer(JobId.Warrior, 100),
             Encounter = BaseEncounter() with { CombatElapsedMs = 2_000, IsHighEndDuty = true },
             Party = soloParty,
         };
-        Assert.Equal(default, PartyBurstWindow.Read(soloAutoNonSss, dummy, null, 2_000, inOwnBurst: false, in strictOptions));
+        var nonSss = BurstWindowSnapshot.Read(soloAutoNonSss, dummy, null, 2_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 40_000, in strictOptions);
+        Assert.False(nonSss.InActiveBurst);
+        Assert.Null(nonSss.ExpectedInMs);
+        Assert.Equal(40_000, nonSss.UntilNextBurstMs);
 
         var soloHighEndPreBurst = soloAutoNonSss with
         {
             Encounter = soloAutoNonSss.Encounter with { DutyMode = CombatDutyMode.HighEnd },
         };
-        var preBurst = PartyBurstWindow.Read(soloHighEndPreBurst, dummy, null, 2_000, inOwnBurst: false, in strictOptions);
+        var preBurst = BurstWindowSnapshot.Read(soloHighEndPreBurst, dummy, null, 2_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in strictOptions);
         Assert.Equal(0, preBurst.RemainingMs);
         Assert.Equal(3_000, preBurst.ExpectedInMs);
+
+        // RequireOwnBurstForSoloDummy = true 时不模拟虚拟队友团辅，回退至自身循环（战吼就绪立即可开或等待起手）。
+        var ownOnlyPre = BurstWindowSnapshot.Read(soloHighEndPreBurst, dummy, null, 2_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in requireOwnOptions);
+        Assert.False(ownOnlyPre.InActiveBurst);
+        Assert.Equal(3_000, ownOnlyPre.ExpectedInMs);
 
         var soloHighEndInBurst = soloHighEndPreBurst with
         {
             Encounter = soloHighEndPreBurst.Encounter with { CombatElapsedMs = 10_000 },
         };
-        var inBurst = PartyBurstWindow.Read(soloHighEndInBurst, dummy, null, 10_000, inOwnBurst: false, in strictOptions);
+        var inBurst = BurstWindowSnapshot.Read(soloHighEndInBurst, dummy, null, 10_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in strictOptions);
         Assert.Equal(15_000, inBurst.RemainingMs);
         Assert.Null(inBurst.ExpectedInMs);
 
@@ -306,7 +386,7 @@ public sealed class AcrStructureRefactorTests
         {
             Header = soloAutoNonSss.Header with { TerritoryId = 1191 },
         };
-        var sssPreBurst = PartyBurstWindow.Read(stoneSkySeaPreBurst, dummy, null, 2_000, inOwnBurst: false, in strictOptions);
+        var sssPreBurst = BurstWindowSnapshot.Read(stoneSkySeaPreBurst, dummy, null, 2_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in strictOptions);
         Assert.Equal(0, sssPreBurst.RemainingMs);
         Assert.Equal(3_000, sssPreBurst.ExpectedInMs);
 
@@ -314,18 +394,21 @@ public sealed class AcrStructureRefactorTests
         {
             Encounter = stoneSkySeaPreBurst.Encounter with { CombatElapsedMs = 10_000 },
         };
-        var sssInBurst = PartyBurstWindow.Read(stoneSkySeaInBurst, dummy, null, 10_000, inOwnBurst: false, in strictOptions);
+        var sssInBurst = BurstWindowSnapshot.Read(stoneSkySeaInBurst, dummy, null, 10_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in strictOptions);
         Assert.Equal(15_000, sssInBurst.RemainingMs);
         Assert.Null(sssInBurst.ExpectedInMs);
 
-        // (b) 单人日常木桩无团辅队友时返回 default。
+        // (b) 单人日常木桩无团辅队友时：自身爆发已就绪可随时开，无虚拟团辅倒计时。
         var soloCasual = soloHighEndInBurst with
         {
             Encounter = soloHighEndInBurst.Encounter with { IsHighEndDuty = false },
         };
-        Assert.Equal(default, PartyBurstWindow.Read(soloCasual, dummy, null, 10_000, inOwnBurst: false, in strictOptions));
+        var casual = BurstWindowSnapshot.Read(soloCasual, dummy, null, 10_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in strictOptions);
+        Assert.False(casual.InActiveBurst);
+        Assert.Equal(0, casual.RemainingMs);
+        Assert.Equal(0, casual.UntilNextBurstMs);
 
-        // (c) 8 人高难小队若全队无团辅职业仍返回 default。
+        // (c) 8 人高难小队若全队无团辅职业且自身未开爆发、主爆发 CD 尚远，不会凭空假设 120s 团辅正在生效。
         var eightManNoBufferParty = new[]
         {
             new PartyMemberSnapshot(1, PlayerId, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false),
@@ -338,7 +421,10 @@ public sealed class AcrStructureRefactorTests
             new PartyMemberSnapshot(8, 26, JobId.BlackMage, 100, 100, 100, 10_000, 10_000, false),
         };
         var eightManNoBufferFrame = soloHighEndInBurst with { Party = eightManNoBufferParty };
-        Assert.Equal(default, PartyBurstWindow.Read(eightManNoBufferFrame, dummy, null, 10_000, inOwnBurst: true, in strictOptions));
+        var eightManOffBurst = BurstWindowSnapshot.Read(eightManNoBufferFrame, dummy, null, 10_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 45_000, in strictOptions);
+        Assert.False(eightManOffBurst.InActiveBurst);
+        Assert.Equal(45_000, eightManOffBurst.UntilNextBurstMs);
+        Assert.Null(eightManOffBurst.ExpectedInMs);
 
         // (d) 单人无团辅队友但存在时间轴爆发窗时，沿用时间轴爆发窗。
         var schedule = new TimelineSchedule(
@@ -356,7 +442,7 @@ public sealed class AcrStructureRefactorTests
         {
             Encounter = BaseEncounter() with { CombatElapsedMs = 50_000, IsHighEndDuty = false },
         };
-        var timelineExpected = PartyBurstWindow.Read(timelineBeforeBurst, dummy, timeline, 50_000, inOwnBurst: false, in strictOptions);
+        var timelineExpected = BurstWindowSnapshot.Read(timelineBeforeBurst, dummy, timeline, 50_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in strictOptions);
         Assert.Equal(0, timelineExpected.RemainingMs);
         Assert.Equal(10_000, timelineExpected.ExpectedInMs);
 
@@ -364,7 +450,7 @@ public sealed class AcrStructureRefactorTests
         {
             Encounter = BaseEncounter() with { CombatElapsedMs = 65_000, IsHighEndDuty = false },
         };
-        var timelineActive = PartyBurstWindow.Read(timelineInsideBurst, dummy, timeline, 65_000, inOwnBurst: false, in strictOptions);
+        var timelineActive = BurstWindowSnapshot.Read(timelineInsideBurst, dummy, timeline, 65_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in strictOptions);
         Assert.Equal(15_000, timelineActive.RemainingMs);
         Assert.Null(timelineActive.ExpectedInMs);
     }
@@ -1289,7 +1375,7 @@ public sealed class AcrStructureRefactorTests
     }
 
     [Fact]
-    public void BurstAnchorTrackerAndTimelineBurstStartQueriesWorkAcrossPriority123()
+    public void SelfBurstCadenceTrackerAndTimelineBurstStartQueriesWorkAcrossTimelineAndSelfCadence()
     {
         var schedule = new TimelineSchedule(
             lengthMs: 300_000,
@@ -1313,121 +1399,81 @@ public sealed class AcrStructureRefactorTests
         Assert.Equal(123_500L, timeline.CurrentAllowedBurstStartMs(130_000));
         Assert.Equal(123_500L, timeline.LastAllowedBurstStartMs(130_000));
 
-        // Priority 1: 时间轴爆发窗权威驱动。
-        var tracker = new BurstAnchorTracker();
+        // 1. 时间轴爆发窗权威驱动。
+        var boss = HostileEntity(PrimaryEnemyId, new(0, 0, 5)) with { IsBoss = true, IsDummy = false };
+        var options = new BurstWindowOptions(OpenerDelayMs: 5_000, SelfBurstDurationMs: 20_000, CarryHorizonMs: 15_000);
         var f0 = BaseFrame() with { Header = new CombatFrameHeader(0, 1, 1) };
-        var p1At0 = tracker.Read(f0, timeline, 0, 0, null, false);
-        Assert.Null(p1At0.SinceLastBurstStartMs);
-        Assert.Equal(1_400L, p1At0.UntilNextBurstStartMs);
-        Assert.False(p1At0.HasObservedBurst);
+        var p1At0 = BurstWindowSnapshot.Read(f0, boss, timeline, 0, default, false, null, in options);
+        Assert.Equal(BurstSource.Timeline, p1At0.Source);
+        Assert.Null(p1At0.SinceBurstStartMs);
+        Assert.Equal(1_400L, p1At0.UntilNextBurstMs);
         Assert.False(p1At0.InActiveBurst);
-        Assert.True(p1At0.IsAnchored);
 
-        var p1At10 = tracker.Read(f0, timeline, 10_000, 0, null, false);
-        Assert.Equal(8_600L, p1At10.SinceLastBurstStartMs);
-        Assert.Equal(0L, p1At10.UntilNextBurstStartMs);
-        Assert.Equal(1, p1At10.ObservedBurstCount);
+        var p1At10 = BurstWindowSnapshot.Read(f0, boss, timeline, 10_000, default, false, null, in options);
+        Assert.Equal(8_600L, p1At10.SinceBurstStartMs);
+        Assert.Equal(0L, p1At10.UntilNextBurstMs);
+        Assert.Equal(15_400L, p1At10.RemainingMs);
         Assert.True(p1At10.InActiveBurst);
-        Assert.True(p1At10.IsAnchored);
         Assert.True(p1At10.IsWithinBurstWindow(20_000));
 
-        var p1At60 = tracker.Read(f0, timeline, 60_000, 0, null, false);
-        Assert.Equal(58_600L, p1At60.SinceLastBurstStartMs);
-        Assert.Equal(63_500L, p1At60.UntilNextBurstStartMs);
+        var p1At60 = BurstWindowSnapshot.Read(f0, boss, timeline, 60_000, default, false, null, in options);
+        Assert.Null(p1At60.SinceBurstStartMs);
+        Assert.Equal(63_500L, p1At60.UntilNextBurstMs);
         Assert.False(p1At60.InActiveBurst);
-        Assert.True(p1At60.IsAnchored);
         Assert.False(p1At60.IsWithinBurstWindow(25_000, 2_500));
 
-        // Priority 2: 无时间轴时在上升沿重锚并跨不应期校准 35s 停手偏移后的 155s 二分爆发。
+        // 2. SelfBurstCadenceTracker 只追踪自身核心爆发上升沿（带 30s 不应期）与 60s 偶数/奇数窗交替。
         CombatFrame FrameAt(long ms, bool inCombat = true) =>
             BaseFrame() with
             {
                 Header = new CombatFrameHeader(ms, 1, 1),
-                Encounter = BaseEncounter() with { InCombat = inCombat, CombatElapsedMs = inCombat ? ms : null }
+                Encounter = BaseEncounter() with { InCombat = inCombat, CombatElapsedMs = inCombat ? ms : null },
+                Party = new[] { new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100, 100, 10_000, 10_000, false) },
             };
 
-        tracker.Observe(FrameAt(5_000), inBurstAnchorSignal: true);
-        tracker.Observe(FrameAt(10_000), inBurstAnchorSignal: true);
-        var p2At10 = tracker.Read(FrameAt(10_000), null, 10_000, 0, null, false);
-        Assert.Equal(5_000L, p2At10.SinceLastBurstStartMs);
-        Assert.Equal(1, p2At10.ObservedBurstCount);
-        Assert.True(p2At10.InActiveBurst);
-        Assert.True(p2At10.IsAnchored);
+        var tracker = new SelfBurstCadenceTracker();
+        tracker.ObserveOwnBurst(FrameAt(5_000), ownBurstActive: true);
+        tracker.ObserveOwnBurst(FrameAt(10_000), ownBurstActive: true);
+        var cadence1 = tracker.Snapshot;
+        Assert.True(cadence1.HasOwnBurst);
+        Assert.Equal(1, cadence1.OwnBurstCount);
+        Assert.True(cadence1.IsCurrentBurstMajorFor60sJob);
+        Assert.False(cadence1.IsNextBurstMajorFor60sJob);
+        Assert.Equal(5_000L, cadence1.SinceLastOwnBurstMs(FrameAt(10_000)));
+        Assert.Equal(80_000L, cadence1.UntilNextMajorBurstMsFor60sJob(own60sCdRemainingMs: 20_000, inOwn60sBurstNow: false));
 
-        tracker.Observe(FrameAt(25_000), inBurstAnchorSignal: false);
-        tracker.Observe(FrameAt(28_000), inBurstAnchorSignal: true); // 30s 不应期内不重锚
-        var p2At28 = tracker.Read(FrameAt(28_000), null, 28_000, 0, null, false);
-        Assert.Equal(23_000L, p2At28.SinceLastBurstStartMs);
-        Assert.Equal(1, p2At28.ObservedBurstCount);
-        Assert.False(p2At28.InActiveBurst);
-        Assert.True(p2At28.IsAnchored);
+        // 30s 不应期内再次出现自身爆发信号不会重复递增 OwnBurstCount。
+        tracker.ObserveOwnBurst(FrameAt(25_000), ownBurstActive: false);
+        tracker.ObserveOwnBurst(FrameAt(28_000), ownBurstActive: true);
+        Assert.Equal(1, tracker.Snapshot.OwnBurstCount);
 
-        tracker.Observe(FrameAt(65_000), inBurstAnchorSignal: false);
-        var p2At155Pre = tracker.Read(FrameAt(155_000), null, 155_000, 0, null, false);
-        Assert.Equal(150_000L, p2At155Pre.SinceLastBurstStartMs);
-        Assert.Equal(0L, p2At155Pre.UntilNextBurstStartMs);
-        Assert.True(p2At155Pre.IsAnchored);
-        Assert.True(p2At155Pre.IsWithinBurstWindow(25_000, preStartMs: 2_500));
+        // 35s 停手错峰后在 155s（无时间轴）再次开爆发，零 % 120_000 误判：主 CD 就绪即 Ready。
+        tracker.ObserveOwnBurst(FrameAt(65_000), ownBurstActive: false);
+        var p2At155Pre = BurstWindowSnapshot.Read(FrameAt(155_000), boss, null, 155_000, tracker.Snapshot, inOwnBurst: false, ownMajorCdRemainingMs: 0, in options);
+        Assert.Equal(BurstSource.SelfCadence, p2At155Pre.Source);
+        Assert.Equal(0L, p2At155Pre.UntilNextBurstMs);
+        Assert.Equal(0L, p2At155Pre.ExpectedInMs);
 
-        tracker.Observe(FrameAt(155_000), inBurstAnchorSignal: true);
-        var p2At155Active = tracker.Read(FrameAt(155_000), null, 155_000, 18_000, null, true);
-        Assert.Equal(0L, p2At155Active.SinceLastBurstStartMs);
-        Assert.Equal(2, p2At155Active.ObservedBurstCount);
-        Assert.True(p2At155Active.InActiveBurst);
-        Assert.True(p2At155Active.IsAnchored);
+        // 60s 职业第 2 次小爆发（OwnBurstCount=2）：Even=false（下次是大爆发），UntilNextMajorBurstMs = own60sCd。
+        tracker.ObserveOwnBurst(FrameAt(65_000), ownBurstActive: true);
+        var cadence2 = tracker.Snapshot;
+        Assert.Equal(2, cadence2.OwnBurstCount);
+        Assert.False(cadence2.IsCurrentBurstMajorFor60sJob);
+        Assert.True(cadence2.IsNextBurstMajorFor60sJob);
+        Assert.Equal(35_000L, cadence2.UntilNextMajorBurstMsFor60sJob(own60sCdRemainingMs: 35_000, inOwn60sBurstNow: false));
 
-        tracker.Observe(FrameAt(160_000, inCombat: false), inBurstAnchorSignal: false);
-        var afterReset = tracker.Read(FrameAt(160_000, inCombat: false), null, 0, 0, null, false);
-        Assert.False(afterReset.HasObservedBurst);
-        Assert.Null(afterReset.SinceLastBurstStartMs);
-        Assert.False(afterReset.IsAnchored);
+        tracker.ObserveOwnBurst(FrameAt(160_000, inCombat: false), ownBurstActive: false);
+        Assert.False(tracker.Snapshot.HasOwnBurst);
+        Assert.Null(tracker.Snapshot.SinceLastOwnBurstMs(FrameAt(160_000, inCombat: false)));
 
-        // Priority 3: 无状态单帧回退。
-        var stateless = default(BurstAnchorTracker);
-        var p3Raid = stateless.Read(FrameAt(12_000), null, 12_000, 15_000, null, false);
-        Assert.Equal(5_000L, p3Raid.SinceLastBurstStartMs);
-        Assert.True(p3Raid.InActiveBurst);
-        Assert.False(p3Raid.IsAnchored);
-
-        var p3Own = stateless.Read(FrameAt(5_000), null, 5_000, 0, null, ownAnchorActive: true);
-        Assert.Equal(0L, p3Own.SinceLastBurstStartMs);
-        Assert.True(p3Own.InActiveBurst);
-        Assert.False(p3Own.IsAnchored);
-
-        var p3Expected = stateless.Read(FrameAt(3_500), null, 3_500, 0, raidExpectedInMs: 1_500, ownAnchorActive: false);
-        Assert.Null(p3Expected.SinceLastBurstStartMs);
-        Assert.Equal(1_500L, p3Expected.UntilNextBurstStartMs);
-        Assert.False(p3Expected.HasObservedBurst);
-        Assert.False(p3Expected.IsAnchored);
-        Assert.True(p3Expected.IsNearOrInBurstWindow(20_000, 2_500));
-
-        var p3Cooldown = stateless.Read(FrameAt(60_000), null, 60_000, 0, null, false, ownCycleCooldownRemainingMs: 60_000);
-        Assert.Equal(60_000L, p3Cooldown.SinceLastBurstStartMs);
-        Assert.Equal(60_000L, p3Cooldown.UntilNextBurstStartMs);
-        Assert.False(p3Cooldown.InActiveBurst);
-        Assert.False(p3Cooldown.IsAnchored);
-
-        var p3OddMinute = stateless.Read(FrameAt(300_000), null, 300_000, 0, null, false);
-        Assert.Equal(60_000L, p3OddMinute.SinceLastBurstStartMs);
-        Assert.Equal(60_000L, p3OddMinute.UntilNextBurstStartMs);
-        Assert.Equal(1, p3OddMinute.ObservedBurstCount);
-        Assert.False(p3OddMinute.InActiveBurst);
-        Assert.False(p3OddMinute.IsAnchored);
-
-        var p3Opener = stateless.Read(FrameAt(10_000), null, 10_000, 0, null, false);
-        Assert.Null(p3Opener.SinceLastBurstStartMs);
-        Assert.Equal(0L, p3Opener.UntilNextBurstStartMs);
-        Assert.False(p3Opener.InActiveBurst);
-        Assert.False(p3Opener.IsAnchored);
-
-        // IsWithinPostBurstWindow 边界检查。
-        var nullClock = new BurstRelativeClock(null, 0, 0, false);
-        Assert.False(nullClock.IsWithinPostBurstWindow(0, 20_000));
-        var activeClock = new BurstRelativeClock(10_000, 0, 1, true);
-        Assert.True(activeClock.IsWithinPostBurstWindow(0, 10_000));
-        Assert.True(activeClock.IsWithinPostBurstWindow(10_000, 20_000));
-        Assert.False(activeClock.IsWithinPostBurstWindow(10_001, 20_000));
-        Assert.False(activeClock.IsWithinPostBurstWindow(0, 9_999));
+        // 3. IsWithinPostBurstWindow 边界检查。
+        var nullSnap = new BurstWindowSnapshot(BurstSource.SelfCadence, TimelineBurstPolicy.Unspecified, 0, long.MaxValue, 0, null, 0, null, null, 0, false, 0);
+        Assert.False(nullSnap.IsWithinPostBurstWindow(0, 20_000));
+        var activeSnap = nullSnap with { SinceBurstStartMs = 10_000, InActiveBurst = true, OwnBurstCount = 1 };
+        Assert.True(activeSnap.IsWithinPostBurstWindow(0, 10_000));
+        Assert.True(activeSnap.IsWithinPostBurstWindow(10_000, 20_000));
+        Assert.False(activeSnap.IsWithinPostBurstWindow(10_001, 20_000));
+        Assert.False(activeSnap.IsWithinPostBurstWindow(0, 9_999));
     }
 
     [Fact]
@@ -1478,11 +1524,11 @@ public sealed class AcrStructureRefactorTests
     }
 
     [Fact]
-    public void PartyBurstWindowDefaultsDisallowNullBossAndAnchoredClockReAnchorsPhase()
+    public void BurstWindowOptionsDisallowNullBossByDefaultAndZeroModuloAfterDowntime()
     {
-        var defaultOptions = new PartyBurstOptions(
-            ExpectedBuffStartMs: 5_000,
-            ReactiveBurstEndMs: 25_000,
+        var defaultOptions = new BurstWindowOptions(
+            OpenerDelayMs: 5_000,
+            SelfBurstDurationMs: 20_000,
             CarryHorizonMs: 15_000);
         Assert.False(defaultOptions.AllowNullBossInHighEndDuty);
 
@@ -1503,89 +1549,89 @@ public sealed class AcrStructureRefactorTests
             },
             Party = soloParty,
         };
-        Assert.Equal(default, PartyBurstWindow.Read(soloHighEndNullBoss, nullBoss, null, 10_000, inOwnBurst: false, in defaultOptions));
+        Assert.Equal(
+            default(BurstWindowSnapshot) with { NextTimelineBurstInMs = long.MaxValue },
+            BurstWindowSnapshot.Read(soloHighEndNullBoss, nullBoss, null, 10_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in defaultOptions));
 
-        var soloWindow = PartyBurstWindow.Read(soloHighEndNullBoss, nullBoss, null, 10_000, inOwnBurst: false, in optInNullBossOptions);
+        var soloWindow = BurstWindowSnapshot.Read(soloHighEndNullBoss, nullBoss, null, 10_000, default, inOwnBurst: false, ownMajorCdRemainingMs: 0, in optInNullBossOptions);
         Assert.Equal(15_000, soloWindow.RemainingMs);
         Assert.Null(soloWindow.ExpectedInMs);
 
-        // 停手漂移后（CombatElapsedMs = 165_000，绝对取模相位为 45_000），传入 IsAnchored == true 的 BurstRelativeClock 可恢复二分钟窗口判定。
+        // 停手漂移后（CombatElapsedMs = 155_000/165_000），无时间轴时彻底放弃取模，以自身核心爆发 CD/状态重锚。
         var driftedFrame = BaseFrame() with
         {
+            Header = new CombatFrameHeader(165_000, 1, 1),
             Encounter = BaseEncounter() with { CombatElapsedMs = 165_000, IsHighEndDuty = true },
             Party = new[]
             {
                 new PartyMemberSnapshot(2, 20, JobId.Bard, 100, 100, 100, 10_000, 10_000, false),
             },
         };
-        Assert.Equal(default, PartyBurstWindow.Read(driftedFrame, nullBoss, null, 165_000, inOwnBurst: true, in optInNullBossOptions));
-
-        var unanchoredClock = new BurstRelativeClock(
-            SinceLastBurstStartMs: 10_000,
-            UntilNextBurstStartMs: 0,
-            ObservedBurstCount: 1,
-            InActiveBurst: false,
-            IsAnchored: false);
-        Assert.Equal(default, PartyBurstWindow.Read(
+        var cadenceDrifted = new SelfBurstCadenceSnapshot(HasOwnBurst: true, LastOwnBurstSampledAtMs: 155_000, OwnBurstCount: 2);
+        var reanchored = BurstWindowSnapshot.Read(
             driftedFrame,
             nullBoss,
             null,
             165_000,
+            in cadenceDrifted,
             inOwnBurst: true,
-            in optInNullBossOptions,
-            burstClock: unanchoredClock));
-
-        var reanchoredClock = new BurstRelativeClock(
-            SinceLastBurstStartMs: 10_000,
-            UntilNextBurstStartMs: 0,
-            ObservedBurstCount: 2,
-            InActiveBurst: true,
-            IsAnchored: true);
-        var reanchored = PartyBurstWindow.Read(
-            driftedFrame,
-            nullBoss,
-            null,
-            165_000,
-            inOwnBurst: true,
-            in optInNullBossOptions,
-            burstClock: reanchoredClock);
-        Assert.Equal(15_000, reanchored.RemainingMs);
+            ownMajorCdRemainingMs: 110_000,
+            in optInNullBossOptions);
+        Assert.True(reanchored.InActiveBurst);
+        Assert.Equal(10_000, reanchored.RemainingMs);
+        Assert.Equal(10_000, reanchored.SinceBurstStartMs);
         Assert.Null(reanchored.ExpectedInMs);
 
-        // leadMs 叠加于相对爆发时钟相位，且未观测到爆发时回退绝对相位。
-        var preBurstClock = new BurstRelativeClock(
-            SinceLastBurstStartMs: 1_000,
-            UntilNextBurstStartMs: 119_000,
-            ObservedBurstCount: 1,
-            InActiveBurst: false,
-            IsAnchored: true);
-        var preBurstWithLead = PartyBurstWindow.Read(
+        // 未观测到自身爆发但自身主 CD 距下次还有 4_000ms，叠加上 leadMs = 1_500ms 推算出 2_500ms 预期倒计时。
+        var preBurstWithLead = BurstWindowSnapshot.Read(
             driftedFrame,
             nullBoss,
             null,
             165_000,
+            default,
             inOwnBurst: false,
+            ownMajorCdRemainingMs: 4_000,
             in optInNullBossOptions,
-            leadMs: 1_500,
-            burstClock: preBurstClock);
+            leadMs: 1_500);
+        Assert.False(preBurstWithLead.InActiveBurst);
         Assert.Equal(0, preBurstWithLead.RemainingMs);
         Assert.Equal(2_500, preBurstWithLead.ExpectedInMs);
 
-        var unobservedClock = new BurstRelativeClock(null, 3_000, 0, false, IsAnchored: false);
-        var earlyFrame = driftedFrame with
+        // 野队队友在 60s 乱开团辅也不会污染后续非爆发期的 SelfCadence 状态。
+        var chaoticFrame = driftedFrame with
         {
-            Encounter = BaseEncounter() with { CombatElapsedMs = 1_000, IsHighEndDuty = true },
+            Header = new CombatFrameHeader(62_000, 1, 1),
+            Encounter = BaseEncounter() with { CombatElapsedMs = 62_000, IsHighEndDuty = false },
+            Statuses = new[] { new StatusSnapshot(PlayerId, 786, 20, 12_000, 1) },
         };
-        var fallbackPhase = PartyBurstWindow.Read(
-            earlyFrame,
+        var tracker = new SelfBurstCadenceTracker();
+        tracker.ObserveOwnBurst(chaoticFrame, ownBurstActive: false);
+        Assert.False(tracker.Snapshot.HasOwnBurst);
+        Assert.Equal(0, tracker.Snapshot.OwnBurstCount);
+
+        var chaoticActive = BurstWindowSnapshot.Read(
+            chaoticFrame,
             nullBoss,
             null,
-            1_000,
+            62_000,
+            tracker.Snapshot,
             inOwnBurst: false,
-            in optInNullBossOptions,
-            leadMs: 1_500,
-            burstClock: unobservedClock);
-        Assert.Equal(0, fallbackPhase.RemainingMs);
-        Assert.Equal(2_500, fallbackPhase.ExpectedInMs);
+            ownMajorCdRemainingMs: 40_000,
+            in optInNullBossOptions);
+        Assert.True(chaoticActive.InActiveBurst);
+        Assert.Equal(12_000, chaoticActive.ActiveRaidBuffRemainingMs);
+
+        var afterChaotic = chaoticFrame with { Statuses = Array.Empty<StatusSnapshot>() };
+        var afterChaoticSnap = BurstWindowSnapshot.Read(
+            afterChaotic,
+            nullBoss,
+            null,
+            78_000,
+            tracker.Snapshot,
+            inOwnBurst: false,
+            ownMajorCdRemainingMs: 40_000,
+            in optInNullBossOptions);
+        Assert.False(afterChaoticSnap.InActiveBurst);
+        Assert.Equal(40_000, afterChaoticSnap.UntilNextBurstMs);
     }
 }

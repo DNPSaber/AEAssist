@@ -230,7 +230,7 @@ internal static class MachinistMicroRollout
         && state.TimeToNextSupportMs < state.EffectiveRemainingMs - state.GcdMs;
 
     /// <summary>推演自动模式下是否应立即召唤后式自走人偶／炮塔及防溢开关。</summary>
-    public static MachinistQueenDispatch EvaluateAutomaticQueen(in MachinistMiniState state, bool waitingForDriftedBuff = false)
+    public static MachinistQueenDispatch EvaluateAutomaticQueen(in MachinistMiniState state)
     {
         if (state.RobotActive || state.Battery < MachinistJobFacts.RobotMinimumBattery || state.SaveDyingTrash)
             return default;
@@ -271,11 +271,11 @@ internal static class MachinistMicroRollout
         }
 
         var canReachSupport = CanReachSupportWindow(in state);
-        var holdForImminentSupport = canReachSupport && (waitingForDriftedBuff || state.TimeToNextSupportMs <= holdMaxMs);
+        var holdForImminentSupport = canReachSupport && state.TimeToNextSupportMs <= holdMaxMs;
         if (holdForImminentSupport)
         {
-            // 若正在等待队友漂移团辅或距团辅极近且下发非满溢技能仍可控，则保留至团辅窗内；否则仅由过充规则在真会溢出时兜底。
-            var strictHold = (waitingForDriftedBuff || state.TimeToNextSupportMs <= leadDeferMs)
+            // 若距团辅或爆发窗极近且下发非满溢技能仍可控，则保留至窗内；否则仅由过充规则在真会溢出时兜底。
+            var strictHold = state.TimeToNextSupportMs <= leadDeferMs
                 && state.Battery + state.NextGcdBatteryGain <= MachinistJobFacts.GaugeMax;
             return new(!strictHold, false);
         }

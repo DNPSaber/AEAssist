@@ -155,18 +155,24 @@ internal static class ViperGcdRules
         if (!Ready(ctx.Frame, Reawaken, forecast: ctx.Forecast))
             return ResolverResult.NoDecision;
 
-        var raid = ctx.Raid;
-        var minReawakenBuffMs = raid.RemainingMs > 0 ? ReawakenBurstBuffMinMs : ReawakenBuffMinMs;
+        var burst = ctx.BurstClock;
+        var minReawakenBuffMs = burst.RemainingMs > 0 ? ReawakenBurstBuffMinMs : ReawakenBuffMinMs;
         var buffsReadyForReawaken = (!ctx.NeedHuntersInstinct && ctx.HuntersInstinctMs >= minReawakenBuffMs || ctx.Level < HuntersStingLevel)
             && (!ctx.NeedSwiftscaled && ctx.SwiftscaledMs >= minReawakenBuffMs || ctx.Level < SwiftskinsStingLevel);
         var readyToReawakenExpiring = ctx.ReadyToReawakenMs is > 0 and <= 2 * NormalRecastMs
             && !ctx.NeedHuntersInstinct && !ctx.NeedSwiftscaled;
         var ireCd = FrameQuery.Action(ctx.Frame, SerpentsIre.Key)?.CooldownRemainingMs ?? long.MaxValue;
+        var waitingForPartyOpenerOrPreBurstBuff = !ctx.Timeline.HasBurstWindows
+            && RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+            && burst.ActiveRaidBuffRemainingMs == 0
+            && ctx.NowMs < 5_000
+            && ctx.ReadyToReawakenMs > 24_000;
         var reawakenUrgent = ctx.ReadyToReawakenMs is > 0 and <= 10_000
-            || ctx.Gauge.SerpentOffering >= SerpentOfferingCap - 10;
-        var reawakenBurstWindow = raid.RemainingMs > 0;
-        var reawakenFiller = !ctx.TimelineBurstHold
-            && raid.ExpectedInMs is null
+            || ctx.Gauge.SerpentOffering >= (ctx.HasPartyOrTimelineBurst && ireCd <= 12_000 ? SerpentOfferingCap : SerpentOfferingCap - 10);
+        var reawakenBurstWindow = !waitingForPartyOpenerOrPreBurstBuff && burst.RemainingMs > 0;
+        var reawakenFiller = !waitingForPartyOpenerOrPreBurstBuff
+            && !ctx.TimelineBurstHold
+            && burst.ExpectedInMs is null
             && (!ctx.HasPartyOrTimelineBurst
                 || (ireCd > 60_000 && (ctx.ReadyToReawakenMs > 0 || ctx.Gauge.SerpentOffering >= 50))
                 || (ireCd > 50_000 && (ctx.ReadyToReawakenMs > 0 || ctx.Gauge.SerpentOffering >= 70)));
@@ -183,7 +189,7 @@ internal static class ViperGcdRules
         if (viceAvailable)
         {
             var viceState = FrameQuery.Action(ctx.Frame, ctx.Aoe ? Vicepit.Key : Vicewinder.Key);
-            var mini = ViperMicroRollout.FromContext(in ctx, viceState, ireCd, in raid, ctx.AoeHits, HasPendingPoised(ctx.Frame, ctx.Level));
+            var mini = ViperMicroRollout.FromContext(in ctx, viceState, ireCd, in burst, ctx.AoeHits, HasPendingPoised(ctx.Frame, ctx.Level));
             if (ViperMicroRollout.ShouldUseViceBeforeReawaken(in mini, viceAvailable: true, ctx.IsSerpentsIrePending, ctx.SaveTrashBurst))
                 return ResolverResult.NoDecision;
         }

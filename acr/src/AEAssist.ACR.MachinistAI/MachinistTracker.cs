@@ -35,11 +35,14 @@ internal sealed class MachinistTracker
     private long _combatStartSampledAtMs = long.MinValue;
     private byte _lastOverheatStacks;
     private long _confirmedOverheatSequence;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
     private bool _hasReassembleTrackAttempt;
     private AttemptId _reassembleTrackAttemptId;
     private long _reassembleTrackCycle;
     private bool _reassembleTrackSettled;
+
+    /// <summary>当前帧自身核心爆发节拍只读快照（零堆分配）。</summary>
+    public SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
 
     /// <summary>最近两帧采样间隔（毫秒）。</summary>
     public long SampleGapMs => _sampleGapMs;
@@ -196,37 +199,20 @@ internal sealed class MachinistTracker
             ulong? targetId = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, MachinistJobFacts.WeaponRangeYalms)
                 ? attackTarget.ObjectId
                 : frame.CurrentTarget.ObjectId;
-            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
-            var wildfireActive = targetId is { } wfTid && IsWildfireActiveOn(frame, wfTid);
-            var medicated = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
-            _burstAnchor.Observe(frame, raidBuffActive || (!hasPartyBuffer && (wildfireActive || medicated)));
+            var wildfireActive = (targetId is { } wfTid && IsWildfireActiveOn(frame, wfTid))
+                || (targetId is { } statusTid && FrameQuery.OwnedStatusRemaining(frame, statusTid, MachinistJobFacts.WildfireStatus) > 0);
+            var barrelActive = MachinistPolicy.TryReadLevel(frame, out var level)
+                && level >= MachinistJobFacts.BarrelStabilizerLevel
+                && FrameQuery.RecentlyUsedAction(frame, MachinistActions.Barrel.Key, 25_000);
+            _burstCadence.ObserveOwnBurst(frame, barrelActive || wildfireActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
 
         return epochChanged;
     }
-
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        _burstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
 
     /// <summary>判断仅剩 1 层过热时是否已有第 5 发烈焰弹/自动弩在途，防止过热结束前多排队一发。</summary>
     public bool IsLastOverheatStackSpent(ICombatFrame frame) =>
@@ -407,7 +393,7 @@ internal sealed class MachinistTracker
         _combatStartSampledAtMs = long.MinValue;
         _lastOverheatStacks = 0;
         _confirmedOverheatSequence = 0;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         ClearVolatileCombatMemory();
     }
 

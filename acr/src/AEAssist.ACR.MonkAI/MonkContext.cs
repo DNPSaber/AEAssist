@@ -143,51 +143,35 @@ internal readonly ref struct MonkGcdContext
     public bool UseAoeCombo => Hits >= 3 || AreaOnly;
     // 满级三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
     public bool UseAoeFinishers => AreaOnly || Hits >= (Level >= MeleeMasteryIILevel ? 4 : 3);
-    public bool PreferDoubleLunarOpener =>
-        IsLunarNadiOpen
-        && !IsSolarNadiOpen
-        && BurstClock.ObservedBurstCount <= 1
-        && (BurstClock.SinceLastBurstStartMs is null || BurstClock.SinceLastBurstStartMs <= 15L * GcdMs)
-        && Frame.Encounter.IsDungeon != true
-        && (RaidBuffQuery.HasPartyBuffer(Frame) || Timeline.HasBurstWindows)
-        && FightRemainingMs > 125_000;
-
-    public BurstRelativeClock BurstClock
+    public bool PreferDoubleLunarOpener
     {
         get
         {
-            ulong? targetObjectId = HasTarget ? _target.ObjectId : null;
-            var activeRaidRemainingMs = Policy.ReadRaidBuffRemainingCached(Frame, targetObjectId);
-            var brotherhoodActive = MonkPolicy.HasStatus(Frame, BrotherhoodStatus);
-            var brotherhoodCd = FrameQuery.Action(Frame, Brotherhood.Key)?.CooldownRemainingMs;
-            long? ownCycleCd = brotherhoodCd is > 0 and < long.MaxValue ? brotherhoodCd : null;
-            long? expectedInMs = null;
-            long effectiveRaidRemainingMs = activeRaidRemainingMs;
-            if (activeRaidRemainingMs <= 0 && HasTarget)
+            if (!IsLunarNadiOpen
+                || IsSolarNadiOpen
+                || Frame.Encounter.IsDungeon == true
+                || (!RaidBuffQuery.HasPartyBuffer(Frame) && !Timeline.HasBurstWindows)
+                || FightRemainingMs <= 125_000)
             {
-                var inOwnBurst = brotherhoodActive || MonkPolicy.HasStatus(Frame, RiddleOfFireStatus);
-                var raid = PartyBurstWindow.Read(
-                    Frame,
-                    Target,
-                    Timeline,
-                    TimelineNowMs,
-                    inOwnBurst,
-                    in MonkPolicy.BurstOptions,
-                    cachedRaidRemainingMs: activeRaidRemainingMs);
-                effectiveRaidRemainingMs = raid.RemainingMs;
-                expectedInMs = raid.ExpectedInMs;
+                return false;
             }
 
-            return _tracker.ReadBurstClock(
-                Frame,
-                Timeline,
-                TimelineNowMs,
-                effectiveRaidRemainingMs,
-                expectedInMs,
-                brotherhoodActive,
-                ownCycleCd);
+            var burst = BurstClock;
+            var ownSince = _tracker.BurstCadence.SinceLastOwnBurstMs(Frame);
+            return burst.OwnBurstCount <= 1
+                && (ownSince is null || ownSince <= 15L * GcdMs)
+                && (Timeline.LastAllowedBurstStartMs(TimelineNowMs) is not { } tlBurstStart
+                    || TimelineNowMs - tlBurstStart <= 15L * GcdMs);
         }
     }
+
+    public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(
+        Frame,
+        Target,
+        TimelineNowMs,
+        in _tracker,
+        Level,
+        Policy.ReadRaidBuffRemainingCached(Frame, HasTarget ? _target.ObjectId : null));
     public bool HoldWindsForRof
     {
         get
@@ -328,36 +312,13 @@ internal readonly ref struct MonkOgcdContext
     public long RofCd => FrameQuery.Action(Frame, RiddleOfFire.Key)?.CooldownRemainingMs ?? long.MaxValue;
     public long BrotherhoodCd => FrameQuery.Action(Frame, Brotherhood.Key)?.CooldownRemainingMs ?? long.MaxValue;
 
-    public PartyBurstWindow ReadRaidWindow()
-    {
-        var inOwnBurst = RofActive || BrotherhoodActive || FrameQuery.RecentlyUsedAction(Frame, RiddleOfFire.Key, 20_000);
-        ulong? targetObjectId = HasTarget ? _target.ObjectId : null;
-        return PartyBurstWindow.Read(
-            Frame,
-            Target,
-            Timeline,
-            TimelineNowMs,
-            inOwnBurst,
-            in MonkPolicy.BurstOptions,
-            cachedRaidRemainingMs: Policy.ReadRaidBuffRemainingCached(Frame, targetObjectId));
-    }
-
-    public BurstRelativeClock BurstClock
-    {
-        get
-        {
-            var raid = ReadRaidWindow();
-            long? ownCycleCd = BrotherhoodCd is > 0 and < long.MaxValue ? BrotherhoodCd : null;
-            return _tracker.ReadBurstClock(
-                Frame,
-                Timeline,
-                TimelineNowMs,
-                raid.RemainingMs,
-                raid.ExpectedInMs,
-                BrotherhoodActive,
-                ownCycleCd);
-        }
-    }
+    public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(
+        Frame,
+        Target,
+        TimelineNowMs,
+        in _tracker,
+        Level,
+        Policy.ReadRaidBuffRemainingCached(Frame, HasTarget ? _target.ObjectId : null));
 
     public bool TimelineAllowsBurst =>
         Timeline.IsBurstAllowed(TimelineNowMs)
@@ -370,16 +331,26 @@ internal readonly ref struct MonkOgcdContext
         || Timeline.NextAllowedBurstInMs(TimelineNowMs) <= 3 * GcdMs + MonkPolicy.ProcMarginMs;
 
     // 起手在双龙脚+双掌打(+破碎拳)之后对齐开场团辅窗（~2.4–3 GCD 或已步入后续 2 分钟循环）
-    public bool OpenerSettled =>
-        RofCd > 0
-        || BrotherhoodCd > 0
-        || Level < TwinSnakesLevel
-        || BrotherhoodActive
-        || ReadRaidWindow().RemainingMs > 0
-        || _tracker.EngagementGcdCount >= 3
-        || MonkPolicy.CountBeastChakras(in _gauge) >= 2
-        || BurstClock.ObservedBurstCount >= 2
-        || (BurstClock.HasObservedBurst && BurstClock.SinceLastBurstStartMs is >= 30_000);
+    public bool OpenerSettled
+    {
+        get
+        {
+            if (RofCd > 0
+                || BrotherhoodCd > 0
+                || Level < TwinSnakesLevel
+                || BrotherhoodActive
+                || _tracker.EngagementGcdCount >= 3
+                || MonkPolicy.CountBeastChakras(in _gauge) >= 2)
+            {
+                return true;
+            }
+
+            var burst = BurstClock;
+            return burst.RemainingMs > 0
+                || burst.OwnBurstCount >= 2
+                || (burst.HasOpenedBurst && burst.SinceBurstStartMs is >= 30_000);
+        }
+    }
 
     public bool AllowBurstWindow => !Frame.BurstDisabled && HasUptime && !DowntimeSoon && TimelineAllowsBurst;
 
@@ -392,10 +363,11 @@ internal readonly ref struct MonkOgcdContext
         {
             if (FightEnding)
                 return false;
-            var raid = ReadRaidWindow();
-            return raid.RemainingMs <= 0
-                && raid.ExpectedInMs is > 0 and var expectedIn
-                && expectedIn <= 5L * GcdMs / 4L
+            var burst = BurstClock;
+            var maxWaitMs = burst.IsTimelineAllowed ? long.MaxValue : 5L * GcdMs / 4L;
+            return burst.RemainingMs <= 0
+                && burst.ExpectedInMs is > 0 and var expectedIn
+                && expectedIn <= maxWaitMs
                 && FightRemainingMs > expectedIn + 8L * GcdMs
                 && DowntimeInMs > expectedIn + 8L * GcdMs;
         }
@@ -454,9 +426,9 @@ internal readonly ref struct MonkOgcdContext
             if (FightEnding)
                 return false;
 
-            var raid = ReadRaidWindow();
-            return raid.RemainingMs <= 0
-                && raid.ExpectedInMs is > 0 and var expectedIn
+            var burst = BurstClock;
+            return burst.RemainingMs <= 0
+                && burst.ExpectedInMs is > 0 and var expectedIn
                 && expectedIn <= yieldHorizonMs
                 && FightRemainingMs > expectedIn + 8L * GcdMs
                 && DowntimeInMs > expectedIn + 8L * GcdMs;

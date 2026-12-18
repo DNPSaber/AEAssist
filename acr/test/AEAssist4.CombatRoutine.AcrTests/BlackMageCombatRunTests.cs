@@ -939,7 +939,7 @@ public sealed class BlackMageCombatRunTests
     }
 
     [Fact]
-    public void SoloDummyPolyglotBurstHandlesHighEndPartyBurstWindowAndCasualOwnBurst()
+    public void SoloDummyPolyglotBurstHandlesHighEndBurstWindowAndCasualOwnBurst()
     {
         var frozen = LoadFrozenRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
@@ -959,7 +959,7 @@ public sealed class BlackMageCombatRunTests
                 ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 120_000, CooldownRemainingMs = 60_000 }
                 : state;
 
-        // 1. 高难单人木桩（HighEnd 模式与 7.0 木桩讨伐战 1191）：由 PartyBurstWindow 在双数分钟窗口放行通晓，非爆发窗口保持留层。
+        // 1. 高难单人木桩（HighEnd 模式与 7.0 木桩讨伐战 1191）：由 BurstWindowSnapshot 在双数分钟窗口放行通晓，非爆发窗口保持留层。
         var highEndBase = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 8_000, inCombat: true,
             combatElapsedMs: 12_000, entities: dummy, actionOverride: AmpOnCooldown) with
         {
@@ -1715,18 +1715,27 @@ public sealed class BlackMageCombatRunTests
                 ? state with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = nextChargeMs }
                 : state;
 
-        // 先观测起手 5s 团辅以建立相对爆发时钟锚点，再验证 45s 富裕黑魔纹充能决策。
+        static ActionStateSnapshot AmpOnCdAndLeyLinesOneCharge(ActionStateSnapshot state, long nextChargeMs) =>
+            state.ActionKey.Value == "amplifier"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 80_000 }
+                : LeyLinesOneCharge(state, nextChargeMs);
+
+        // 先观测起手 5s 自身黑魔纹以建立自主节拍，再验证 45s（详述剩余 80s）富裕黑魔纹充能决策。
         var openerAnchorFrame = BuildResolverFrame(frozen.ActionCatalog,
             new BlackMageGauge(0, 0, 3, 3, 0, 15_000, false, false, true, true),
             mp: 10_000, inCombat: true, nowMs: 5_000, combatElapsedMs: 5_000,
-            statuses: [new(1, 141, 1004, 18_000, 1)]) with { Party = partyWithBuffer };
+            statuses:
+            [
+                new(1, BlackMageJobFacts.LeyLinesStatus, 1, 30_000, 1),
+                new(1, 141, 1004, 18_000, 1)
+            ]) with { Party = partyWithBuffer };
         frozen.Update?.Invoke(openerAnchorFrame, lifecycleCtx);
 
         // 1. Fresh AF3 (10,000 MP / 3 UH) at 45s with next charge finishing at 115s (< 125s burst): spends spare charge.
         var freshAfGauge = new BlackMageGauge(0, 0, 3, 3, 0, 15_000, false, false, true, true);
         var spareReadyFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
             nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
-            actionOverride: s => LeyLinesOneCharge(s, 70_000)) with { Party = partyWithBuffer };
+            actionOverride: s => AmpOnCdAndLeyLinesOneCharge(s, 70_000)) with { Party = partyWithBuffer };
         frozen.Update?.Invoke(spareReadyFrame, lifecycleCtx);
         var spareDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](spareReadyFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, spareDecision.Outcome);
@@ -1736,14 +1745,14 @@ public sealed class BlackMageCombatRunTests
         var tailAfGauge = new BlackMageGauge(0, 0, 3, 0, 5, 15_000, false, false, true, true);
         var tailAfFrame = BuildResolverFrame(frozen.ActionCatalog, tailAfGauge, mp: 1_600, inCombat: true,
             nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
-            actionOverride: s => LeyLinesOneCharge(s, 70_000)) with { Party = partyWithBuffer };
+            actionOverride: s => AmpOnCdAndLeyLinesOneCharge(s, 70_000)) with { Party = partyWithBuffer };
         frozen.Update?.Invoke(tailAfFrame, lifecycleCtx);
         AssertNotAction(frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](tailAfFrame, resolverCtx), "ley-lines");
 
-        // 3. Next charge won't finish before next burst (95s > 84s + 5s): holds charge for 2m burst.
+        // 3. Next charge won't finish before next burst (95s > 80s + 5s): holds charge for 2m burst.
         var lateChargeFrame = BuildResolverFrame(frozen.ActionCatalog, freshAfGauge, mp: 10_000, inCombat: true,
             nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
-            actionOverride: s => LeyLinesOneCharge(s, 95_000)) with { Party = partyWithBuffer };
+            actionOverride: s => AmpOnCdAndLeyLinesOneCharge(s, 95_000)) with { Party = partyWithBuffer };
         frozen.Update?.Invoke(lateChargeFrame, lifecycleCtx);
         AssertNotAction(frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](lateChargeFrame, resolverCtx), "ley-lines");
     }

@@ -207,7 +207,7 @@ public sealed class WarriorCombatRunTests
         world.PutOnRecast(WarriorActions.InnerReleaseId, 0);
         var attempts = RunWithFrames(world, 8000, (scenario, elapsed) =>
         {
-            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 127_000 + elapsed });
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 7_000 + elapsed });
             if (receivesBuff && elapsed == arrival)
                 scenario.SetStatuses([new(player, 2677, player, 40_000, 1), new(player, 141, 23, 15_000, 1)]);
         });
@@ -236,7 +236,7 @@ public sealed class WarriorCombatRunTests
 
         var attempts = RunWithFrames(world, 9000, (scenario, elapsed) =>
         {
-            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 122_000 + elapsed });
+            scenario.SetEncounter(scenario.Encounter with { CombatElapsedMs = 2_000 + elapsed });
             if (hasPartyBuffer && elapsed == arrival)
                 scenario.SetStatuses([tempest, chaos with { RemainingMs = 20_000 - arrival }, new(player, 141, 23, 15_000, 1)]);
         });
@@ -678,7 +678,15 @@ public sealed class WarriorCombatRunTests
             world.Declare(SimulatedActionSpec.Item(itemId, recastMs: 270_000, animationLockMs: 1100));
         }
 
-        var attempts = Run(world, 6500, ("potion", enabled));
+        TimelineSchedule? offWindowTimeline = enabled && configured && !expected
+            ? new TimelineSchedule(
+                lengthMs: 180_000,
+                segments: [],
+                dotBlacklist: [],
+                targets: [],
+                burstWindows: [new TimelineBurstWindow(120_000, 145_000, TimelineBurstMode.Allowed)])
+            : null;
+        var attempts = RunWithTimeline(world, offWindowTimeline, 6500, null, ("potion", enabled));
         if (expected)
         {
             var potion = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
@@ -2274,7 +2282,7 @@ public sealed class WarriorCombatRunTests
                 },
                 ActionStates = BuildActionStates(catalog, entry =>
                     entry.CanonicalId is 38 or 52
-                        ? ((byte)0, (byte)1, 30_000L, false)
+                        ? ((byte)0, (byte)1, 14_000L, false)
                         : ((byte)1, (byte)1, 0L, true))
             };
 

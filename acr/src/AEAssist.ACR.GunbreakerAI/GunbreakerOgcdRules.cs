@@ -122,17 +122,35 @@ internal static class GunbreakerOgcdRules
 
     private static bool IsPotionBurstWindow(in GunbreakerOgcdContext ctx)
     {
-        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
-        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
-            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        var burst = ctx.BurstClock;
+        if (burst.IsTimelineForbidden)
+            return false;
+
+        if (burst.Source == BurstSource.Timeline)
+        {
+            var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+            return burst.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        }
+
+        if (burst.ActiveRaidBuffRemainingMs > 0)
+            return true;
 
         if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
         {
-            return ctx.Raid.RemainingMs > 0
-                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+            return burst.InActiveBurst
+                || (burst.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.OpenerDelayMs);
         }
 
-        return ctx.InOwnBurst || ctx.HasUptime;
+        var bfState = FrameQuery.Action(ctx.Frame, Bloodfest.Key);
+        if (ctx.Level >= BloodfestLevel && bfState is { IsUnlocked: true } bf && (bf.IsUsable == true || bf.CooldownRemainingMs is > 0))
+        {
+            return burst.InActiveBurst
+                || IsBloodfestActive(ctx.Frame)
+                || Ready(ctx.Frame, Bloodfest);
+        }
+
+        return ctx.Policy.BurstCadence.IsCurrentBurstMajorFor60sJob
+            && (burst.InActiveBurst || ctx.InOwnBurst || ctx.HasUptime);
     }
 
     // 4. 血壤：临时增加 2/3 档容量并补充相同数量，无需提前清空。

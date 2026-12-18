@@ -175,7 +175,7 @@ internal static class SamuraiMicroRollout
             : 0L;
         var comboStep = ReadComboStep(ctx.Frame);
         var nextKenki = EstimateNextGcdKenkiGain(in ctx, comboStep, ogiRem > 0);
-        var raid = ctx.Raid;
+        var raid = ctx.BurstClock;
 
         return new SamuraiMiniState(
             gcdMs: ClampPositiveMs(ctx.GcdMs, (int)DefaultGcdMs),

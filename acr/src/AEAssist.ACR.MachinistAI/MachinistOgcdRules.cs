@@ -111,6 +111,7 @@ internal static class MachinistOgcdRules
             ? IntentBuild.Potion(MachinistActions.Potion.Key)
             : ResolverResult.NoDecision;
 
+
     private static ResolverResult AutomatonQueenRule(in MachinistContext ctx) =>
         ctx.CanSummon && !ctx.SaveDyingTrash && ctx.QueenDispatch.SummonNow
             ? Self(MachinistActions.Robot)

@@ -102,41 +102,23 @@ internal readonly ref struct DragoonOgcdContext(
 
     public long PowerSurgeLeft => DragoonPolicy.Remaining(Frame, PowerSurgeStatus);
 
-    public BurstRelativeClock BurstClock
+    public BurstWindowSnapshot BurstClock
     {
         get
         {
-            var activeRaidRemainingMs = RaidBuffLeft;
-            long? ownCycleCd = BattleLitanyCd is > 0 and < long.MaxValue ? BattleLitanyCd : null;
-            var tracker = Policy.TrackerSnapshot;
-            var rawClock = tracker.ReadBurstClock(
-                Frame,
-                Timeline,
-                NowMs,
-                activeRaidRemainingMs,
-                raidExpectedInMs: null,
-                BattleLitanyLeft > 0,
-                ownCycleCd);
-            if (rawClock.HasObservedBurst || Timeline.HasBurstWindows)
-                return rawClock;
-
-            var raid = PartyBurstWindow.Read(
+            var hasLitany = Level >= BattleLitanyLevel;
+            var ownBurstActive = hasLitany ? BattleLitanyLeft > 0 : LanceChargeLeft > 0;
+            long? ownCycleCd = BattleLitanyCd is >= 0 and < long.MaxValue ? BattleLitanyCd : null;
+            return BurstWindowSnapshot.Read(
                 Frame,
                 Target,
                 Timeline,
                 NowMs,
-                InOwnBurst,
+                Policy.TrackerSnapshot.BurstCadence,
+                ownBurstActive,
+                ownCycleCd,
                 in DragoonPolicy.BurstOptions,
-                cachedRaidRemainingMs: activeRaidRemainingMs,
-                burstClock: rawClock);
-            return tracker.ReadBurstClock(
-                Frame,
-                Timeline,
-                NowMs,
-                activeRaidRemainingMs,
-                raid.ExpectedInMs,
-                BattleLitanyLeft > 0,
-                ownCycleCd);
+                cachedRaidRemainingMs: RaidBuffLeft);
         }
     }
 
@@ -144,15 +126,15 @@ internal readonly ref struct DragoonOgcdContext(
         Level >= DisembowelLevel
         && PowerSurgeLeft <= 0
         && Frame.Encounter.InCombat == true
-        && BurstClock.ObservedBurstCount <= 1
-        && (BurstClock.SinceLastBurstStartMs is null || BurstClock.SinceLastBurstStartMs < DragoonPolicy.OpenerWindowMs)
-        && NowMs < DragoonPolicy.OpenerWindowMs;
+        && NowMs < DragoonPolicy.OpenerWindowMs
+        && BurstClock.OwnBurstCount <= 1
+        && (BurstClock.SinceBurstStartMs is null || BurstClock.SinceBurstStartMs < DragoonPolicy.OpenerWindowMs);
 
     public bool OpenerEarlyForLitany =>
         Frame.Encounter.InCombat == true
-        && BurstClock.ObservedBurstCount <= 1
-        && (BurstClock.SinceLastBurstStartMs is null || BurstClock.SinceLastBurstStartMs < DragoonPolicy.OpenerLitanyMinElapsedMs)
-        && NowMs < DragoonPolicy.OpenerLitanyMinElapsedMs;
+        && NowMs < DragoonPolicy.OpenerLitanyMinElapsedMs
+        && BurstClock.OwnBurstCount <= 1
+        && (BurstClock.SinceBurstStartMs is null || BurstClock.SinceBurstStartMs < DragoonPolicy.OpenerLitanyMinElapsedMs);
 
     public long LanceChargeLeft => DragoonPolicy.Remaining(Frame, LanceChargeStatus);
     public long BattleLitanyLeft => DragoonPolicy.Remaining(Frame, BattleLitanyStatus);

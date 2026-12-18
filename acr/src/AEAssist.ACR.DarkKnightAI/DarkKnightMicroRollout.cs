@@ -158,7 +158,7 @@ internal static class DarkKnightMicroRollout
         var bwState = FrameQuery.Action(ctx.Frame, BloodWeapon.Key);
         var carveState = FrameQuery.Action(ctx.Frame, CarveAndSpit.Key);
         var sbState = FrameQuery.Action(ctx.Frame, Shadowbringer.Key);
-        var raid = ctx.Raid;
+        var burst = ctx.BurstClock;
         var gauge = ctx.Gauge;
         var deliriumStacks = Math.Max(ctx.DeliriumNewStacks, ctx.DeliriumOldStacks);
 
@@ -170,8 +170,8 @@ internal static class DarkKnightMicroRollout
             bloodWeaponCdMs: ClampMs(bwState?.CooldownRemainingMs ?? long.MaxValue),
             carveCdMs: ClampMs(carveState?.CooldownRemainingMs ?? long.MaxValue),
             shadowbringerNextChargeMs: ClampMs(sbState?.NextChargeRemainingMs ?? 0L),
-            raidBurstExpectedInMs: ClampMs(raid.ExpectedInMs ?? long.MaxValue),
-            raidBurstRemainingMs: ClampMs(raid.RemainingMs),
+            raidBurstExpectedInMs: ClampMs(burst.ExpectedInMs ?? long.MaxValue),
+            raidBurstRemainingMs: ClampMs(burst.RemainingMs),
             fightRemainingMs: ClampMs(ctx.FightRemainingMs),
             downtimeInMs: ClampMs(ctx.DowntimeInMs),
             scornRemainingMs: ClampMs(ctx.ScornRemainingMs),
@@ -206,7 +206,7 @@ internal static class DarkKnightMicroRollout
         var bwState = FrameQuery.Action(ctx.Frame, BloodWeapon.Key);
         var carveState = FrameQuery.Action(ctx.Frame, CarveAndSpit.Key);
         var sbState = FrameQuery.Action(ctx.Frame, Shadowbringer.Key);
-        var raid = ctx.Raid;
+        var burst = ctx.BurstClock;
         var gauge = ctx.Gauge;
         var deliriumNew = DarkKnightPolicy.HasStatus(ctx.Frame, Delirium3836Status)
             ? (FrameQuery.Status(ctx.Frame, ctx.Frame.Player.ObjectId, Delirium3836Status)?.Stacks ?? 1)
@@ -226,8 +226,8 @@ internal static class DarkKnightMicroRollout
             bloodWeaponCdMs: ClampMs(bwState?.CooldownRemainingMs ?? long.MaxValue),
             carveCdMs: ClampMs(carveState?.CooldownRemainingMs ?? long.MaxValue),
             shadowbringerNextChargeMs: ClampMs(sbState?.NextChargeRemainingMs ?? 0L),
-            raidBurstExpectedInMs: ClampMs(raid.ExpectedInMs ?? long.MaxValue),
-            raidBurstRemainingMs: ClampMs(raid.RemainingMs),
+            raidBurstExpectedInMs: ClampMs(burst.ExpectedInMs ?? long.MaxValue),
+            raidBurstRemainingMs: ClampMs(burst.RemainingMs),
             fightRemainingMs: ClampMs(ctx.FightRemainingMs),
             downtimeInMs: ClampMs(ctx.DowntimeInMs),
             scornRemainingMs: ClampMs(DarkKnightPolicy.Remaining(ctx.Frame, ScornStatus)),

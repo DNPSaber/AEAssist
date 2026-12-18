@@ -189,8 +189,9 @@ internal static class ViperOgcdRules
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 1)) != 0)
             return ResolverResult.NoDecision;
 
-        var inOpenerCycle = ctx.BurstClock.ObservedBurstCount <= 1
-            && (ctx.BurstClock.SinceLastBurstStartMs is null || ctx.BurstClock.SinceLastBurstStartMs < 60_000)
+        var burst = ctx.BurstClock;
+        var inOpenerCycle = burst.OwnBurstCount <= 1
+            && (burst.SinceBurstStartMs is null || burst.SinceBurstStartMs < 60_000)
             && ctx.NowMs < 60_000;
         var deferOpenerPotTo2m = inOpenerCycle
             && ctx.FightRemainingMs < long.MaxValue
@@ -201,8 +202,8 @@ internal static class ViperOgcdRules
             && ctx.HasTarget
             && ctx.MeleeReach
             && (ctx.ReadyToReawakenMs > 0 || (ctx.ReawakenedMs > 0 && ctx.Gauge.AnguineTribute == ctx.MaxTribute))
-            && ctx.BurstClock.IsWithinBurstWindow(postStartMs: 22_000)
-            && (ctx.BurstClock.HasObservedBurst || ctx.Timeline.HasBurstWindows || ctx.Raid.ExpectedInMs is <= 8_500 || ctx.InOwnBurst)
+            && burst.IsWithinBurstWindow(postStartMs: 22_000, preStartMs: 4_500)
+            && (burst.HasOpenedBurst || ctx.Timeline.HasBurstWindows || burst.ExpectedInMs is <= 8_500 || ctx.InOwnBurst)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);

@@ -104,7 +104,7 @@ internal static class ReaperBudget
         ICallbackContext? context,
         byte level,
         in ReaperGauge gauge,
-        in BurstRelativeClock burstClock,
+        in BurstWindowSnapshot burstClock,
         long combatElapsedMs,
         long arcaneCircleCd,
         long arcaneCircleLeft,
@@ -139,8 +139,8 @@ internal static class ReaperBudget
         var timeToNextBurst = arcaneCircleCd;
         if (timelineBurstHold && nextAllowedBurst < long.MaxValue)
             timeToNextBurst = Math.Max(timeToNextBurst, nextAllowedBurst);
-        else if (!inBurst && burstClock.HasObservedBurst && burstClock.UntilNextBurstStartMs > 0 && burstClock.UntilNextBurstStartMs < long.MaxValue)
-            timeToNextBurst = Math.Max(timeToNextBurst, Math.Min(burstClock.UntilNextBurstStartMs, ArcaneCircleRecastMs));
+        else if (!inBurst && burstClock.HasOpenedBurst && burstClock.UntilNextBurstMs > 0 && burstClock.UntilNextBurstMs < long.MaxValue)
+            timeToNextBurst = Math.Max(timeToNextBurst, Math.Min(burstClock.UntilNextBurstMs, ArcaneCircleRecastMs));
         var hasBoundedNextBurst = timeToNextBurst is >= 0 and < MaxBoundedBurstHorizonMs;
 
         // 检查爆发药实时冷却：开启爆发药且采用 2-8 药节奏时，药水在下波爆发前转好则自动升级为 100 魂衣三附体药窗

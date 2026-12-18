@@ -124,7 +124,7 @@ internal static class ViperMicroRollout
         in ViperContext ctx,
         ActionStateSnapshot? viceState,
         long ireCdMs,
-        in PartyBurstWindow raid,
+        in BurstWindowSnapshot burst,
         int aoeHits,
         bool hasPendingPoised)
     {
@@ -135,8 +135,8 @@ internal static class ViperMicroRollout
             huntersInstinctMs: ClampMs(ctx.HuntersInstinctMs),
             swiftscaledMs: ClampMs(ctx.SwiftscaledMs),
             medicatedMs: ClampMs(ctx.MedicatedMs),
-            raidRemainingMs: ClampMs(raid.RemainingMs),
-            raidExpectedInMs: ClampMs(raid.ExpectedInMs ?? long.MaxValue),
+            raidRemainingMs: ClampMs(burst.RemainingMs),
+            raidExpectedInMs: ClampMs(burst.ExpectedInMs ?? long.MaxValue),
             viceNextChargeMs: ClampMs(viceState?.NextChargeRemainingMs ?? 0L),
             serpentsIreCdMs: ClampMs(ireCdMs),
             readyToReawakenMs: ClampMs(ctx.ReadyToReawakenMs),

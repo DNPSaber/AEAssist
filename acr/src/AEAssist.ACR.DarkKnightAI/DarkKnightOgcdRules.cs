@@ -113,7 +113,7 @@ internal static class DarkKnightOgcdRules
 
         if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside
             && !ctx.HoldBurstForDyingTrash && Ready(ctx.Frame, LivingShadow)
-            && (!ctx.ExpectedSoon || ctx.Raid.RemainingMs > 0 || ctx.DumpBeforeFightEnd))
+            && (!ctx.ExpectedSoon || ctx.BurstClock.RemainingMs > 0 || ctx.DumpBeforeFightEnd))
         {
             return SelfOgcd(LivingShadow);
         }
@@ -130,7 +130,7 @@ internal static class DarkKnightOgcdRules
         ctx.HasUptime
         && !ctx.NeedInitialDarkside
         && (ctx.InOwnBurst
-            || ctx.Raid.RemainingMs > 0
+            || ctx.BurstClock.RemainingMs > 0
             || ctx.ExpectedSoon
             || (!ctx.HoldBurstForDyingTrash && !ctx.Frame.BurstDisabled
                 && (Ready(ctx.Frame, LivingShadow) || Ready(ctx.Frame, BloodWeapon))))
@@ -140,17 +140,35 @@ internal static class DarkKnightOgcdRules
 
     private static bool IsPotionBurstWindow(in DarkKnightOgcdContext ctx)
     {
-        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
-        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
-            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        var burst = ctx.BurstClock;
+        if (burst.IsTimelineForbidden)
+            return false;
+
+        if (burst.Source == BurstSource.Timeline)
+        {
+            var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+            return burst.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        }
+
+        if (burst.ActiveRaidBuffRemainingMs > 0)
+            return true;
 
         if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
         {
-            return ctx.Raid.RemainingMs > 0
-                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+            return burst.InActiveBurst
+                || (burst.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.OpenerDelayMs);
         }
 
-        return ctx.InOwnBurst || ctx.HasUptime;
+        var lsState = FrameQuery.Action(ctx.Frame, LivingShadow.Key);
+        if (ctx.Level >= LivingShadowLevel && lsState is { IsUnlocked: true } ls && (ls.IsUsable == true || ls.CooldownRemainingMs is > 0))
+        {
+            return burst.InActiveBurst
+                || IsLivingShadowActive(ctx.Frame)
+                || Ready(ctx.Frame, LivingShadow);
+        }
+
+        return ctx.Policy.BurstCadence.IsCurrentBurstMajorFor60sJob
+            && (burst.InActiveBurst || ctx.InOwnBurst || ctx.HasUptime);
     }
 
     private static ResolverResult OgcdBloodWeapon(in DarkKnightOgcdContext ctx)
@@ -206,7 +224,7 @@ internal static class DarkKnightOgcdRules
         state = FrameQuery.Action(ctx.Frame, Shadowbringer.Key);
         return ctx.HoldBurstForDyingTrash
             ? NearChargeCap(state, 2 * ctx.GcdMs)
-            : (ctx.Raid.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd
+            : (ctx.BurstClock.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd
                 || ctx.SoloCasualBurst
                 || ctx.DowntimeSoon && NearChargeCap(state, 15_000)
                 || !ctx.ExpectedSoon && NearChargeCap(state, 2 * ctx.GcdMs));
@@ -222,7 +240,7 @@ internal static class DarkKnightOgcdRules
     private static ResolverResult OgcdSaltAndDarkness(in DarkKnightOgcdContext ctx) =>
         (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 4)) == 0
         && CanCastSaltAndDarkness(in ctx)
-        && (ctx.Raid.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd
+        && (ctx.BurstClock.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd
             || Remaining(ctx.Frame, SaltedEarthStatus) <= 4_000 || !ctx.ExpectedSoon)
             ? SelfOgcd(SaltAndDarkness)
             : ResolverResult.NoDecision;
@@ -243,7 +261,7 @@ internal static class DarkKnightOgcdRules
             && !ctx.HoldBurstForDyingTrash
             && (!ctx.IsDungeonTrash || ctx.IsSettled)
             && Ready(ctx.Frame, SaltedEarth) && (ctx.Hits > 0 || ctx.Melee)
-            && (ctx.DumpBeforeFightEnd || ctx.Raid.RemainingMs > 0 || !ctx.ExpectedSoon))
+            && (ctx.DumpBeforeFightEnd || ctx.BurstClock.RemainingMs > 0 || !ctx.ExpectedSoon))
         {
             return SelfOgcd(SaltedEarth);
         }
@@ -257,7 +275,7 @@ internal static class DarkKnightOgcdRules
             return ResolverResult.NoDecision;
 
         if ((!ctx.HasUptime && !ctx.WithinRangedReach) || ctx.NeedInitialDarkside || ctx.HoldBurstForDyingTrash
-            || (!ctx.DumpBeforeFightEnd && ctx.Raid.RemainingMs <= 0 && ctx.ExpectedSoon))
+            || (!ctx.DumpBeforeFightEnd && ctx.BurstClock.RemainingMs <= 0 && ctx.ExpectedSoon))
         {
             return ResolverResult.NoDecision;
         }
@@ -285,7 +303,7 @@ internal static class DarkKnightOgcdRules
         if (ctx.DarksidePending
             || ctx.DarksideAction is not { } burstDsAction
             || ctx.HoldBurstForDyingTrash
-            || (ctx.Raid.RemainingMs <= ProcMarginMs && !ctx.DumpBeforeFightEnd && !ctx.SoloCasualBurst))
+            || (ctx.BurstClock.RemainingMs <= ProcMarginMs && !ctx.DumpBeforeFightEnd && !ctx.SoloCasualBurst))
         {
             return ResolverResult.NoDecision;
         }

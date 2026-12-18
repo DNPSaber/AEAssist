@@ -352,8 +352,8 @@ internal static class WarriorResidualOverride
                 return ClampGcds(WarriorMicroRollout.ComputeOnslaughtTimeToCapMs(in mini), gcdMs);
             }
             case 26: return ctx.InOwnBurst ? 1f : 0f;
-            case 27: return ClampGcds(ctx.Raid.RemainingMs, gcdMs);
-            case 28: return ClampGcds(ctx.Raid.ExpectedInMs ?? long.MaxValue, gcdMs);
+            case 27: return ClampGcds(ctx.BurstClock.RemainingMs, gcdMs);
+            case 28: return ClampGcds(ctx.BurstClock.ExpectedInMs ?? long.MaxValue, gcdMs);
             case 29: return ctx.ExpectedSoon ? 1f : 0f;
             case 30: return ClampGcds(ctx.FightRemainingMs, gcdMs);
             case 31: return ClampGcds(ctx.DowntimeInMs, gcdMs);
@@ -400,8 +400,8 @@ internal static class WarriorResidualOverride
             }
             case 21: return ClampGcds(FrameQuery.Action(ctx.Frame, Upheaval.Key)?.CooldownRemainingMs ?? long.MaxValue, gcdMs);
             case 22: return ctx.InOwnBurst ? 1f : 0f;
-            case 23: return ClampGcds(ctx.Raid.RemainingMs, gcdMs);
-            case 24: return ClampGcds(ctx.Raid.ExpectedInMs ?? long.MaxValue, gcdMs);
+            case 23: return ClampGcds(ctx.BurstClock.RemainingMs, gcdMs);
+            case 24: return ClampGcds(ctx.BurstClock.ExpectedInMs ?? long.MaxValue, gcdMs);
             case 25: return ctx.ExpectedSoon ? 1f : 0f;
             case 26: return RaidBuffQuery.HasPartyBuffer(ctx.Frame) ? 1f : 0f;
             case 27: return ClampGcds(ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L, gcdMs);

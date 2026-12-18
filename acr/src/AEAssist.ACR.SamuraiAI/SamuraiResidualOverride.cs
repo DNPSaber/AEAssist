@@ -361,7 +361,7 @@ internal static class SamuraiResidualOverride
             21 => mini.ComboStep,
             22 => ctx.InOwnBurst ? 1f : 0f,
             23 => mini.RaidBurstRemainingMs / (float)gcdMs,
-            24 => ctx.Raid.ExpectedInMs is { } exp ? exp / (float)gcdMs : 999f,
+            24 => ctx.BurstClock.ExpectedInMs is { } exp ? exp / (float)gcdMs : 999f,
             25 => ctx.ExpectedSoon ? 1f : 0f,
             26 => ClampGcds(ctx.FightRemainingMs, gcdMs),
             27 => ClampGcds(ctx.DowntimeInMs, gcdMs),
@@ -407,7 +407,7 @@ internal static class SamuraiResidualOverride
             22 => Math.Min(60f, mini.SeneiCdMs / (float)gcdMs),
             23 => ctx.InOwnBurst ? 1f : 0f,
             24 => mini.RaidBurstRemainingMs / (float)gcdMs,
-            25 => ctx.Raid.ExpectedInMs is { } exp ? exp / (float)gcdMs : 999f,
+            25 => ctx.BurstClock.ExpectedInMs is { } exp ? exp / (float)gcdMs : 999f,
             26 => ctx.ExpectedSoon ? 1f : 0f,
             27 => mini.HasPartyBuffer ? 1f : 0f,
             28 => mini.GcdRemainingMs / (float)gcdMs,
@@ -746,13 +746,16 @@ internal static class SamuraiResidualOverride
         }
     }
 
-    private static bool IsSamuraiPotionReady(in SamuraiContext ctx) =>
-        SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.Potion, false)
-        && ctx.MeleeReach
-        && ctx.HasFugetsu
-        && (ctx.InOwnBurst || ctx.Raid.RemainingMs > 250)
-        && ctx.BurstClock.IsWithinBurstWindow(postStartMs: 22_000)
-        && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
+    private static bool IsSamuraiPotionReady(in SamuraiContext ctx)
+    {
+        var burst = ctx.BurstClock;
+        return SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.Potion, false)
+            && ctx.MeleeReach
+            && ctx.HasFugetsu
+            && (ctx.InOwnBurst || burst.RemainingMs > 250)
+            && burst.IsWithinBurstWindow(postStartMs: 22_000)
+            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
+    }
 
     private static bool IsKaeshiSetsugekkaReady(in SamuraiContext ctx) =>
         ctx.HasKaeshiSetsugekkaReady;

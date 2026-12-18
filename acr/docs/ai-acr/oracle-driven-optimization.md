@@ -13,7 +13,7 @@
 | 层次 | 运行域 | 核心载体 | 职责与边界 | 落地状态 |
 |---|---|---|---|---|
 | 第 1 层 | 离线 | `AcrOracleSolver`、`FflogsJobAuditLoader`、`AuditAcrCommand`（`audit-acr`） | 模型驱动长视界上界求解（含中间剪枝残留资源启发式）、FFLogs 共识与结构不变量审计、真实 ACR 策略续演反事实归因、`--workers` 多进程并发 | 已落地 |
-| 第 2 层 | 在线热路径 | `<Job>MiniState`（`<= 64 B`）、`<Job>MicroRollout`、`BurstCycleAnchor`、`*Tuning` | `0.00 B/frame` 栈上 `K <= 6` 步直线/终战微搜索、实时 `GcdMs` 无量纲尺度、相对爆发时钟判定与栈上只读调参向量 | 已落地（`MonkAI`、`BlackMageAI`、`PictomancerAI`、`NinjaAI`） |
+| 第 2 层 | 在线热路径 | `<Job>MiniState`（`<= 64 B`）、`<Job>MicroRollout`、`BurstWindowSnapshot` / `SelfBurstCadence`、`*Tuning` | `0.00 B/frame` 栈上 `K <= 6` 步直线/终战微搜索、实时 `GcdMs` 无量纲尺度、统一爆发窗快照与栈上只读调参向量 | 已落地（`MonkAI`、`BlackMageAI`、`PictomancerAI`、`NinjaAI`） |
 | 第 3 层 | 离线 | `AuditAcrCommand.RunGridFalsifier`（`audit-acr --grid`）、`AcrStressFixtures` | 5 维 19 格扰动网格（`--grid-suite default`）+ 4 格高难压力扩展（长移动/±5s 漂移/Add 斩杀/近战拉远，`--grid-suite stress\|all`）与 `eval-acr` / `Benchmarks` 回归闭环 | 已落地 |
 | Route A/B 闭环优化 | 离线筛选 + 在线零分配规则 | `AcrOptimizationRegistry`、`EvalWorkerCommand`、`OptimizeAcrCommand`、`*ResidualRules.g.cs`、`<Job>Tuning` | 覆盖全 23 职业的免重编译单进程评估器（`eval-worker --suite fast\|full\|grid-full\|stress`）、约定式反射发现、Agent 诊断 + Route A/B 寻优闭环 | 已落地 |
 
@@ -95,15 +95,14 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll audit-ac
 
 策略中所有与技能周期耦合的时间窗口（起手爆发延迟、预开爆发提前量、充能防溢出裕度、团辅/DoT/ Trigger 抢救窗口、停手与终战倾泻预算），均以帧上实时 `GcdMs`（经 `ExecutionWindow.GcdDurationMs` 与 `黑魔纹` 等加速状态缩放后的当前有效 GCD）的无量纲倍数表达，消除裸毫秒常数在技速/咏速变化或加速 Buff 下的临界翻转。
 
-### 3. 爆发相对时钟准则（`BurstCycleAnchor` / `BurstRelativeClock`）
+### 3. 统一爆发窗快照与自身节奏追踪准则（`BurstWindowSnapshot` / `SelfBurstCadence`）
 
-策略决策规则禁止基于绝对战斗经过时间（`CombatElapsedMs`、`TimelineNowMs` 或 `CombatElapsedMs % 120_000`）以及硬编码起手切分（如 `IsOpening`、`OpenerBurstDelay` 或 `PartyBurstWindow.Phase` 模周期相位）来判定起手或 2 分钟爆发窗。所有爆发周期相对时间均由 [BurstCycleAnchor.cs](../../src/AEAssist4.ACR.Common/BurstCycleAnchor.cs) 提供的标量结构体 `BurstAnchorTracker` 与只读快照 `BurstRelativeClock`（零堆分配）统一追踪：
+策略决策规则禁止基于绝对战斗经过时间（`CombatElapsedMs`、`TimelineNowMs` 或 `CombatElapsedMs % 120_000`）以及硬编码起手切分（如 `IsOpening`、`OpenerBurstDelay`）来判定起手或 2 分钟爆发窗（仅单人高难 / 木桩讨伐战 `1191` 虚拟练习除外）。所有爆发窗判断统一由 [BurstWindowSnapshot.cs](../../src/AEAssist4.ACR.Common/BurstWindowSnapshot.cs) 与 [SelfBurstCadence.cs](../../src/AEAssist4.ACR.Common/SelfBurstCadence.cs) 提供零堆分配只读快照与标量追踪器：
 
-- **三层优先级读数（`BurstAnchorTracker.Read`）**：
-  1. **优先级 1（时间轴权威窗）**：当存在允许爆发窗（`AcrTimelineView.HasBurstWindows == true`）时，直接读取 `AcrTimelineView.CurrentAllowedBurstStartMs`、`LastAllowedBurstStartMs`、`NextAllowedBurstInMs` 与 `CountAllowedBurstsStartedBy`，计算 `SinceLastBurstStartMs` 与 `UntilNextBurstStartMs`；
-  2. **优先级 2（上升沿重锚追踪）**：无时间轴爆发窗时，由 `BurstAnchorTracker.Observe` 在团辅或自身爆发锚点上升沿按不应期（默认 `refractoryMs = 30_000`）重锚 `_lastBurstStartSampledAtMs` 并递增 `ObservedBurstCount`，在 Boss 停手错峰后自动以实际重启时刻重校准 120s 周期；
-  3. **优先级 3（无状态回退）**：尚未观测到首轮爆发或单帧无状态测试时，依次回退当前团辅剩余时长、自身锚点激活状态、预期团辅倒计时（`raidExpectedInMs`）与 120s 主冷却剩余时长（`ownCycleCooldownRemainingMs`）。
-- **语义化判定与试点接入**：规则层通过 `BurstRelativeClock.IsWithinBurstWindow(postStartMs, preStartMs)` / `IsNearOrInBurstWindow` 替代相位取模；`CombatElapsedMs` / `TimelineNowMs` 仅用于 `Timeline.*` 查询与 `PartyBurstWindow.Read` 时间轴输入。`MonkTracker` 嵌入 `BurstAnchor` 与 `EngagementGcdCount`（向 `MonkGcdContext.BurstClock` / `MonkOgcdContext.BurstClock` 暴露），`BlackMageTracker` 嵌入 `BurstAnchor` 并向 `BlackMageContext` 暴露 `BurstClock`、`InBurstOpenPhase`、`IsFreshBurstOpen` 与 `InPotionBurstWindow`。
+- **两源分层读数（`BurstWindowSnapshot.Read`）**：
+  1. **来源 1（时间轴权威窗：`BurstSource.Timeline`）**：当 `AcrTimelineView.ReadBurstState(timelineNowMs)` 存在爆发窗时（支持脚本实时阶段推送 `ICombatTimeline.BurstState` 与静态 `TimelineSchedule.BurstWindows`），直接返回 `TimelineBurstPolicy`（`Allowed`/`Forbidden`）、`TimelineWindowRemainingMs`、`NextTimelineBurstInMs`、`SinceBurstStartMs` 与 `UntilNextBurstMs`，`Forbidden` 时硬拦截爆发并无视队友误开团辅；`TimelineSettleDelayMs` / `MinSettledWindowMs` 支持延迟开窗（如机工提前野火）；
+  2. **来源 2（自身核心爆发节奏 + 当前帧瞬时团辅：`BurstSource.SelfCadence`）**：无时间轴爆发窗时，由 `SelfBurstCadenceTracker.ObserveOwnBurst` 在自身核心爆发（或预开动作）上升沿按不应期（默认 `refractoryMs = 30_000`）记录起手时刻与 `OwnBurstCount`（同步校验 60s 职业奇偶交替），结合当前帧瞬时团辅 `RaidBuffQuery.ActiveRemainingMs`、自身主爆发 CD 剩余时长与可选 `OwnBurstLeadDelayMs` 计算爆发窗，在 Boss 停手错峰或野队乱轴后零取模自适应。
+- **语义化判定**：规则层通过 `BurstWindowSnapshot.IsWithinBurstWindow(postStartMs, preStartMs)` / `IsWithinPostBurstWindow` / `ExpectedWithin` / `CanCarry` 替代相位取模；`CombatElapsedMs` / `TimelineNowMs` 仅用于 `Timeline.*` 查询与 `BurstWindowSnapshot.Read` 时间轴输入。`MonkTracker` / `BlackMageTracker` 等跨帧追踪器嵌入 `SelfBurstCadenceTracker` 并经各自 `*Context` 向规则层暴露统一 `BurstWindowSnapshot`。
 
 ### 4. 标准范式参考
 
@@ -208,14 +207,14 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll optimize
 
 详见 [monk-baseline.md](monk-baseline.md)、[MonkMicroRollout.cs](../../src/AEAssist.ACR.MonkAI/MonkMicroRollout.cs) 与 [MonkResidualRules.g.cs](../../src/AEAssist.ACR.MonkAI/MonkResidualRules.g.cs)。
 
-- **相对爆发时钟与网格反例消除**：`MonkTracker` 嵌入 `BurstAnchorTracker` 与 `EngagementGcdCount`，移除 `OpenerBurstDelay` 与 `PartyBurstWindow.Phase` 硬切分；`Level >= MasterfulBlitzLevel` 守卫消除 `free-lv50-default` 停转死锁；`MonkPackageEntry` 注册 `ResolverLane.Always` 经 `MonkPolicy.IdleOgcd` 放行 `OgcdHowlingFistRanged`（`RangedChakraStallDebounceMs = 3_000ms`）保持 `free-lv100-ranged6y` 零违例。
+- **统一爆发快照与网格反例消除**：`MonkTracker` 嵌入 `SelfBurstCadenceTracker` 与 `EngagementGcdCount`，移除 `OpenerBurstDelay` 与相位取模硬切分，统一由 `BurstWindowSnapshot` 驱动爆发期判定；`Level >= MasterfulBlitzLevel` 守卫消除 `free-lv50-default` 停转死锁；`MonkPackageEntry` 注册 `ResolverLane.Always` 经 `MonkPolicy.IdleOgcd` 放行 `OgcdHowlingFistRanged`（`RangedChakraStallDebounceMs = 3_000ms`）保持 `free-lv100-ranged6y` 零违例。
 - **Route A 残差增强与零分配门控**：`MonkResidualRules.g.cs` 在手工与微前瞻骨架上固化 2 条经全量门禁与契约单测验证的残差规则（`mnk.r2.ogcd.pb-preburst-1charge` 带 `rof_cd_gcds > 0.05 && !rof_ready && !bh_ready && !chakra_spend_now` 让位守卫，解决奇数分钟/停手后单层 `震脚` 预开对齐；`mnk.r2.sup.pb-hold-before-dt-4.0` 消除停手前 `4 GCD` 误开 `震脚`，严格遵守 5 斗气 `> 1s` 即泄契约），将 `m2s` 提升 `+8.53 rPPS`（`256.61 -> 265.14`）；`MonkResidualOverride` 提供离线免重编译注入接口，实测决策热路径 **`0.00 B/frame`**（100,000 帧 GC `0/0/0`）。
 
 ### 3. 黑魔法师（`AEAssist.ACR.BlackMageAI`）实现要点
 
 详见 [black-mage-baseline.md](black-mage-baseline.md)、[BlackMageMicroRollout.cs](../../src/AEAssist.ACR.BlackMageAI/BlackMageMicroRollout.cs) 与 [BlackMageTuning.cs](../../src/AEAssist.ACR.BlackMageAI/BlackMageTuning.cs)。
 
-- **相对爆发时钟、微前瞻与结构修复**：`BlackMageTracker` 嵌入 `BurstAnchorTracker` 并由 `BlackMageContext` 暴露 `BurstClock`、`InBurstOpenPhase`、`IsFreshBurstOpen` 与 `InPotionBurstWindow`；`BlackMageMicroRollout`（**40 B**）与 `BlackMageTuning`（18 维只读调参向量）结合 `ResolveEffectiveRaidBurst` / `IsBossOrHighEndTarget`、`ShouldPreferParadoxForBuffExpiry` 守卫、`LeyLinesRule` `long.MaxValue` 溢出守卫、`NeedsWindowEndInstant` 瞬发抢救与多枚 `通晓` 终战倾泻，消除 11 个单目标格 `PrematureSingleTargetFlare` 并打通 `m2s` null-`IsBoss` 目标爆发药与团辅对齐，FFLogs 审计 **`7/7 PASS`**（`OpenerEditDistance = 3`）。
+- **统一爆发快照、微前瞻与结构修复**：`BlackMageTracker` 嵌入 `SelfBurstCadenceTracker` 并由 `BlackMageContext` 暴露 `Burst`（`BurstWindowSnapshot`）、`InBurstOpenPhase`、`IsFreshBurstOpen` 与 `InPotionBurstWindow`；`BlackMageMicroRollout`（**40 B**）与 `BlackMageTuning`（18 维只读调参向量）结合 `ResolveEffectiveRaidBurst` / `IsBossOrHighEndTarget`、`ShouldPreferParadoxForBuffExpiry` 守卫、`LeyLinesRule` `long.MaxValue` 溢出守卫、`NeedsWindowEndInstant` 瞬发抢救与多枚 `通晓` 终战倾泻，消除 11 个单目标格 `PrematureSingleTargetFlare` 并打通 `m2s` null-`IsBoss` 目标爆发药与团辅对齐，FFLogs 审计 **`7/7 PASS`**（`OpenerEditDistance = 3`）。
 - **Route B 参数收敛与零分配门控**：`BlackMageTuning.Default` 固化 `CycleBaselinePotencyPerGcd=536.0`、`FirestarterTransitionBonus=260.0`、`PolyOvercapWindowGcds=2.8`、`AmpSoonWindowGcds=2.6`、`ThunderMinSurviveSingleMs=17400.0`、`DeferThunderForFlareStarGcds=2.45`、`LeyLinesCapGuardMs=12600.0`、`LeyLinesSpareChargeSlackMs=6800.0`、`LeyLinesEndFightDumpMs=19000.0` 等收敛值；实测 `black mage decisions` 为 **`0.00 B/frame`**（100,000 帧 GC `0/0/0`）。
 
 ### 4. 全量 CART 蒸馏退场说明

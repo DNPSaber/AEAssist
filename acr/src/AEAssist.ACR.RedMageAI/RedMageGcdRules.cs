@@ -259,7 +259,7 @@ internal static class RedMageGcdRules
     private static ResolverResult CountdownGrandImpact(in RedMageContext ctx) =>
         ctx.TrackerSnapshot.CountdownPull
         && !ctx.Sustained
-        && (ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.SinceLastBurstStartMs is <= 8_000)
+        && (ctx.BurstWindow.OwnBurstCount == 0 || ctx.BurstWindow.SinceBurstStartMs is <= 8_000)
         && !ctx.Dualcast
         && IsGrandImpactReady(in ctx)
             ? Hit(GrandImpact)

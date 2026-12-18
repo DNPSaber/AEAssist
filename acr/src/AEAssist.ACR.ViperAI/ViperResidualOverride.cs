@@ -382,10 +382,10 @@ internal static class ViperResidualOverride
             16 => ClampGcds(ctx.FightRemainingMs, gcdMs),
             17 => ClampGcds(ctx.DowntimeInMs, gcdMs),
             18 => IsViperPotionReady(in ctx) ? 1f : 0f,
-            19 => clock.HasObservedBurst ? 1f : 0f,
+            19 => clock.HasOpenedBurst ? 1f : 0f,
             20 => clock.InActiveBurst ? 1f : 0f,
-            21 => clock.SinceLastBurstStartMs is { } since ? since / (float)gcdMs : -1f,
-            22 => clock.UntilNextBurstStartMs >= 999_000L ? 999f : clock.UntilNextBurstStartMs / (float)gcdMs,
+            21 => clock.SinceBurstStartMs is { } since ? since / (float)gcdMs : -1f,
+            22 => clock.UntilNextBurstMs >= 999_000L ? 999f : clock.UntilNextBurstMs / (float)gcdMs,
             23 => mini.HasPendingPoised ? 1f : 0f,
             _ => 0f,
         };

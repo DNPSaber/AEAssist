@@ -195,7 +195,8 @@ internal static class PaladinGcdRules
 
     private static ResolverResult GcdBurstSpenders(in PaladinGcdContext ctx)
     {
-        if (ctx.FightOrFlightRemainingMs <= 0 && ctx.Raid.RemainingMs <= ProcMarginMs)
+        var burstRemaining = ctx.BurstClock.RemainingMs;
+        if (ctx.FightOrFlightRemainingMs <= 0 && burstRemaining <= ProcMarginMs)
             return ResolverResult.NoDecision;
 
         if (HasStatus(ctx.Frame, GoringBladeReadyStatus)
@@ -212,7 +213,7 @@ internal static class PaladinGcdRules
         var next = stepsToSepulchre switch { 0 => Sepulchre, 1 => Supplication, _ => Atonement };
         var chainReady = (stepsToSepulchre < 2 || HasStatus(ctx.Frame, AtonementReadyStatus))
             && ReadyOnTarget(ctx.Frame, next, ctx.Target, ctx.WithinMeleeRange);
-        var burstRemainingMs = ctx.FightOrFlightRemainingMs > 0 ? ctx.FightOrFlightRemainingMs : ctx.Raid.RemainingMs;
+        var burstRemainingMs = ctx.FightOrFlightRemainingMs > 0 ? ctx.FightOrFlightRemainingMs : burstRemaining;
         var prioritizeChain = chainReady && ctx.Hits < 3
             && PaladinActionTable.SepulchrePotency(ctx.Level) > PaladinActionTable.HolySpiritDivineMightPotency(ctx.Level)
             && burstRemainingMs > stepsToSepulchre * ctx.GcdMs + ProcMarginMs
@@ -238,7 +239,7 @@ internal static class PaladinGcdRules
 
         // 战逃反应即将就绪时，只要不覆盖王权剑/日珥斩赋予的新预备，就把高威力葬送剑与神圣魔法效果提高留进战逃。
         var fofSoon = !ctx.Frame.BurstDisabled && FrameQuery.ActionReadySoon(ctx.Frame, FightOrFlight.Key, 2 * ctx.GcdMs);
-        var raidSoon = ctx.Raid.ExpectedSoon(ctx.GcdMs);
+        var raidSoon = ctx.BurstClock.ExpectedSoon(ctx.GcdMs);
         var holdHighProcForBurst = !aboutToOverwrite && (fofSoon || raidSoon);
 
         if (HasStatus(ctx.Frame, GoringBladeReadyStatus)

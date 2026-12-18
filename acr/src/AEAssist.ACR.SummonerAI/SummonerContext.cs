@@ -91,8 +91,6 @@ internal readonly ref struct SummonerContext
     public bool FightEnding => FightRemainingMs <= (long)Math.Round(SummonerTuning.Active.FightEndDumpMs);
     public bool DowntimeImminent => NextDowntimeInMs is > 0 && NextDowntimeInMs <= (long)Math.Round(SummonerTuning.Active.DowntimeDumpMs);
     public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 10_000;
-    public bool HasObservedTeammateRaidBuff => Policy.HasObservedTeammateRaidBuff;
-    public long SinceLastTeammateRaidBuffMs => Policy.SinceLastTeammateRaidBuffMs(Frame);
     public long EffectiveNowMs => NowMs + Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool EffectiveTimelineBurstHold => Policy.IsTimelineBurstHeld(EffectiveNowMs, FightRemainingMs);
@@ -152,22 +150,19 @@ internal readonly ref struct SummonerContext
 
     public long RawSearingCd => SearingLightCooldown(Frame);
     public long SearingCd => Policy.EffectiveSearingLightCooldown(RawSearingCd, NowMs, FightRemainingMs);
-    public BurstRelativeClock BurstClock
+    public BurstWindowSnapshot BurstWindow
     {
         get
         {
             var searingActive = Remaining(Frame, SearingLightStatus) > 0;
-            var ownAnchor = searingActive || Remaining(Frame, BurstPotionGuard.MedicatedStatusId) > 0;
             var activeRaidRemainingMs = HasTarget ? Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId) : 0L;
-            var searingCd = RawSearingCd;
-            long? ownCycleCd = searingCd is > 0 and < long.MaxValue ? searingCd : null;
-            return Policy.ReadBurstClock(
+            return Policy.ReadBurstWindow(
                 Frame,
+                HasTarget ? Target : null,
                 NowMs,
                 activeRaidRemainingMs,
-                raidExpectedInMs: null,
-                ownAnchor,
-                ownCycleCd);
+                searingActive,
+                RawSearingCd);
         }
     }
     public bool SearingReady => !Frame.BurstDisabled && Level >= SearingLightLevel && Ready(Frame, SearingLight);

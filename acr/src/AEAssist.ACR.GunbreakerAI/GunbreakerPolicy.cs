@@ -12,8 +12,8 @@ internal sealed class GunbreakerPolicy
     internal const long ProcMarginMs = 250;
     internal const long TimelineBurstHoldLimitMs = 10_000;
 
-    internal static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 5_000,
+    internal static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 5_000,
         CarryHorizonMs: 15_000);
 
     internal static readonly TankEnmitySpec EnmitySpec = new(
@@ -36,55 +36,42 @@ internal sealed class GunbreakerPolicy
     private FrameSliceMemo<EntitySnapshot, int> _nearbyMemo;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
     private long _combatStartSampledAtMs = long.MinValue;
-    private bool _hasAnchoredBurst;
 
-    /// <summary>重置单帧切片缓存与跨帧爆发锚点。</summary>
+    internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
+
+    /// <summary>重置单帧切片缓存与跨帧自身爆发节拍状态。</summary>
     public void Reset()
     {
         _nearbyMemo.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         _combatStartSampledAtMs = long.MinValue;
-        _hasAnchoredBurst = false;
     }
 
-    /// <summary>在每帧更新时观测战斗起止、团队爆发与时间轴允许爆发窗。</summary>
+    /// <summary>在每帧更新时观测战斗起止与自身核心爆发节拍（76 级起锚定血壤，低等级锚定无情奇偶轮）。</summary>
     public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
+        _ = timeline;
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && _combatStartSampledAtMs == long.MinValue)
             _combatStartSampledAtMs = frame.Header.SampledAtMs;
         else if (!inCombat)
             _combatStartSampledAtMs = long.MinValue;
 
-        if (!inCombat)
-        {
-            _hasAnchoredBurst = false;
-            _burstAnchor.Observe(frame, false);
-            return;
-        }
-
-        var target = AttackTarget(frame);
-        var timelineNowMs = TimelineNowMs(frame);
-        var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
-        var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-        var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-        var soloMedicated = !hasPartyBuffer
-            && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) is > 0;
-        var bloodfestActive = HasStatus(frame, BloodfestCapStatus)
-            || HasStatus(frame, ReadyToReignStatus)
-            || FrameQuery.RecentlyUsedAction(frame, Bloodfest.Key, 20_000);
-        var soloTwoMinuteAnchor = !hasPartyBuffer
-            && bloodfestActive
-            && (_hasAnchoredBurst || frame.Encounter.CombatElapsedMs is null or < 30_000);
-        var anchorSignal = raidBuffActive || timelineInAllowedBurst || soloMedicated || soloTwoMinuteAnchor;
-        if (anchorSignal)
-            _hasAnchoredBurst = true;
-        _burstAnchor.Observe(frame, anchorSignal);
+        var ownBurstActive = inCombat && (TryLevel(frame, out var level) && level >= BloodfestLevel
+            ? IsBloodfestActive(frame)
+            : HasStatus(frame, NoMercyStatus)
+                || FrameQuery.RecentlyUsedAction(frame, NoMercy.Key, 20_000));
+        _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
     }
+
+    internal static bool IsBloodfestActive(ICombatFrame frame) =>
+        HasStatus(frame, BloodfestCapStatus)
+        || HasStatus(frame, ReadyToReignStatus)
+        || FrameQuery.RecentlyUsedAction(frame, Bloodfest.Key, 20_000);
 
     internal long? OpenerElapsedMs(ICombatFrame frame)
     {
@@ -300,7 +287,7 @@ internal sealed class GunbreakerPolicy
             ? FrameMemo.GetDungeonPack(ref _packMemo, frame, in targetEntity)
             : default;
 
-    internal PartyBurstWindow ReadPartyBurst(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
         EntitySnapshot? target,
         AcrTimelineView? timeline,
@@ -308,41 +295,45 @@ internal sealed class GunbreakerPolicy
         bool inOwnBurst)
     {
         var cachedRaidRemainingMs = FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId);
-        var burstClock = ReadBurstClock(frame, timeline, timelineNowMs, cachedRaidRemainingMs, raidExpectedInMs: null);
-        return PartyBurstWindow.Read(
+        var cadence = _burstCadence.Snapshot;
+        if (TryLevel(frame, out var level) && level >= BloodfestLevel)
+        {
+            var bloodfestActive = IsBloodfestActive(frame);
+            var bfCd = FrameQuery.Action(frame, Bloodfest.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var cd }
+                ? cd
+                : (long?)null;
+            return BurstWindowSnapshot.Read(
+                frame,
+                target,
+                timeline,
+                timelineNowMs,
+                in cadence,
+                bloodfestActive,
+                bfCd,
+                in BurstOptions,
+                cachedRaidRemainingMs: cachedRaidRemainingMs,
+                ownCycleMs: RaidBuffQuery.CycleMs,
+                isCurrentOwnBurstMajor: true);
+        }
+
+        var isCurrentMajor = cadence.IsCurrentBurstMajorFor60sJob;
+        var nmCd = FrameQuery.Action(frame, NoMercy.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var nmRem }
+            ? nmRem
+            : (long?)null;
+        var untilNextMajor = cadence.UntilNextMajorBurstMsFor60sJob(nmCd, inOwnBurst);
+        var inMajorOwnBurst = inOwnBurst && isCurrentMajor;
+        return BurstWindowSnapshot.Read(
             frame,
             target,
             timeline,
             timelineNowMs,
-            inOwnBurst,
+            in cadence,
+            inMajorOwnBurst,
+            untilNextMajor,
             in BurstOptions,
             cachedRaidRemainingMs: cachedRaidRemainingMs,
-            burstClock: burstClock);
-    }
-
-    internal BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long nowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs)
-    {
-        var allowOwnTwoMinuteFallback = !RaidBuffQuery.HasPartyBuffer(frame)
-            && (_hasAnchoredBurst || frame.Encounter.CombatElapsedMs is null or < 30_000);
-        var bloodfestActive = allowOwnTwoMinuteFallback
-            && (HasStatus(frame, BloodfestCapStatus)
-                || HasStatus(frame, ReadyToReignStatus)
-                || FrameQuery.RecentlyUsedAction(frame, Bloodfest.Key, 20_000));
-        var bfCd = FrameQuery.Action(frame, Bloodfest.Key)?.CooldownRemainingMs;
-        long? ownCycleCd = allowOwnTwoMinuteFallback && bfCd is > 0 and < long.MaxValue ? bfCd : null;
-        return _burstAnchor.Read(
-            frame,
-            timeline,
-            nowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            bloodfestActive,
-            ownCycleCd);
+            ownCycleMs: RaidBuffQuery.CycleMs,
+            isCurrentOwnBurstMajor: isCurrentMajor);
     }
 
     internal static bool AssumesStandardRaidBuffs(ICombatFrame frame, EntitySnapshot? target) =>

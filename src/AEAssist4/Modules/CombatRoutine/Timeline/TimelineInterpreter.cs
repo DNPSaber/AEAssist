@@ -30,8 +30,12 @@ public sealed class TimelineInterpreter(
     private Dictionary<string, int[]> _phaseWatchBuckets = new(StringComparer.Ordinal);
     private int[] _wildcardWatchIndices = [];
 
-    private Dictionary<string, TimelineDeclaredBurstWindow[]> _phaseBurstBuckets = new(StringComparer.Ordinal);
-    private TimelineDeclaredBurstWindow[] _wildcardBurstWindows = [];
+    private Dictionary<string, TimelineBurstWindow[]> _phaseBurstSpans = new(StringComparer.Ordinal);
+    private TimelineBurstWindow[] _wildcardBurstSpans = [];
+    private TimelineBurstWindow[] _scheduleBurstSpans = [];
+    private Dictionary<string, (long ExpectedDurationMs, long NextPhaseAllowedOffsetMs)> _phaseNextAllowedLookahead = new(StringComparer.Ordinal);
+    private bool _hasPhaseBurstWindows;
+    private bool _hasAnyAllowedBurstWindows;
 
     private TimelineDeclaredFlag[] _flags = [];
     private TimelineDeclaredInt[] _ints = [];
@@ -103,6 +107,9 @@ public sealed class TimelineInterpreter(
 
     /// <summary>本帧是否存在由脚本/时间轴持有的爆发暂缓（动态 <c>HoldBurst</c> 租约或静态阶段禁止爆发窗）。</summary>
     public bool ScopeHoldsBurst { get; private set; }
+
+    /// <summary>本帧按实时阶段状态机与动态暂缓结算的爆发窗口状态。</summary>
+    public TimelineBurstState BurstState { get; private set; } = TimelineBurstState.Empty;
 
     /// <summary>本场成功等到新动作确认的次数。</summary>
     public int Confirmations { get; private set; }
@@ -178,6 +185,7 @@ public sealed class TimelineInterpreter(
 
         if (jobPlan is null)
         {
+            var emptyScheduleBurstSpans = PaintScheduleBurstSpans(schedule?.BurstWindows);
             _hasPublication = true;
             _hasPhaseGraph = hasPhaseGraph;
             _watches = [];
@@ -185,8 +193,12 @@ public sealed class TimelineInterpreter(
             _prebuiltNodeIds = [];
             _phaseWatchBuckets = new Dictionary<string, int[]>(StringComparer.Ordinal);
             _wildcardWatchIndices = [];
-            _phaseBurstBuckets = new Dictionary<string, TimelineDeclaredBurstWindow[]>(StringComparer.Ordinal);
-            _wildcardBurstWindows = [];
+            _phaseBurstSpans = new Dictionary<string, TimelineBurstWindow[]>(StringComparer.Ordinal);
+            _wildcardBurstSpans = [];
+            _scheduleBurstSpans = emptyScheduleBurstSpans;
+            _hasPhaseBurstWindows = false;
+            _hasAnyAllowedBurstWindows = HasAllowedSpan(emptyScheduleBurstSpans);
+            _phaseNextAllowedLookahead = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
             _flags = [];
             _ints = [];
             _watchCompletedThisVisit = [];
@@ -250,7 +262,25 @@ public sealed class TimelineInterpreter(
         }
 
         var phaseWatchBuckets = BuildPhaseIndexBuckets(compiledWatches, static w => w.PhaseId, schedule?.PhaseGraph, out var wildcardWatches);
-        var phaseBurstBuckets = BuildPhaseBurstBuckets(jobPlan.PhaseBurstWindows, schedule?.PhaseGraph, out var wildcardBursts);
+        var hasPhaseBursts = jobPlan.PhaseBurstWindows.Count > 0;
+        TimelineBurstWindow[] wildcardBurstSpans;
+        Dictionary<string, TimelineBurstWindow[]> phaseBurstSpans;
+        if (hasPhaseBursts)
+        {
+            phaseBurstSpans = BuildPhaseBurstSpans(jobPlan.PhaseBurstWindows, schedule?.PhaseGraph, out wildcardBurstSpans);
+        }
+        else
+        {
+            phaseBurstSpans = new Dictionary<string, TimelineBurstWindow[]>(StringComparer.Ordinal);
+            wildcardBurstSpans = [];
+        }
+        var scheduleBurstSpans = hasPhaseBursts ? [] : PaintScheduleBurstSpans(schedule?.BurstWindows);
+        var hasAnyAllowed = hasPhaseBursts
+            ? (HasAllowedSpan(wildcardBurstSpans) || HasAnyAllowedPhaseSpan(phaseBurstSpans))
+            : HasAllowedSpan(scheduleBurstSpans);
+        var lookahead = hasPhaseBursts
+            ? BuildPhaseNextAllowedLookahead(schedule?.PhaseGraph, phaseBurstSpans, wildcardBurstSpans)
+            : new Dictionary<string, (long, long)>(StringComparer.Ordinal);
 
         // 所有校验与预编译均已通过：执行原子切换。
         _hasPublication = true;
@@ -260,8 +290,12 @@ public sealed class TimelineInterpreter(
         _prebuiltNodeIds = prebuiltNodeIds;
         _phaseWatchBuckets = phaseWatchBuckets;
         _wildcardWatchIndices = wildcardWatches;
-        _phaseBurstBuckets = phaseBurstBuckets;
-        _wildcardBurstWindows = wildcardBursts;
+        _phaseBurstSpans = phaseBurstSpans;
+        _wildcardBurstSpans = wildcardBurstSpans;
+        _scheduleBurstSpans = scheduleBurstSpans;
+        _hasPhaseBurstWindows = hasPhaseBursts;
+        _hasAnyAllowedBurstWindows = hasAnyAllowed;
+        _phaseNextAllowedLookahead = lookahead;
         _flags = jobPlan.Flags.ToArray();
         _ints = jobPlan.Ints.ToArray();
         _watchCompletedThisVisit = new bool[compiledWatches.Length];
@@ -295,8 +329,12 @@ public sealed class TimelineInterpreter(
         _prebuiltNodeIds = [];
         _phaseWatchBuckets = new Dictionary<string, int[]>(StringComparer.Ordinal);
         _wildcardWatchIndices = [];
-        _phaseBurstBuckets = new Dictionary<string, TimelineDeclaredBurstWindow[]>(StringComparer.Ordinal);
-        _wildcardBurstWindows = [];
+        _phaseBurstSpans = new Dictionary<string, TimelineBurstWindow[]>(StringComparer.Ordinal);
+        _wildcardBurstSpans = [];
+        _scheduleBurstSpans = [];
+        _hasPhaseBurstWindows = false;
+        _hasAnyAllowedBurstWindows = false;
+        _phaseNextAllowedLookahead = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
         _flags = [];
         _ints = [];
         _watchCompletedThisVisit = [];
@@ -424,7 +462,18 @@ public sealed class TimelineInterpreter(
         var staticPhaseHold = false;
         if (inCombat)
         {
-            staticPhaseHold = EvaluateStaticBurstHold(effectivePhaseId, phaseElapsedMs);
+            var combatElapsedMs = frame.Encounter.CombatElapsedMs is { } elapsed
+                ? Math.Max(0L, elapsed)
+                : Math.Max(0L, nowMs - _combatStartMs);
+            EvaluateStaticBurst(
+                effectivePhaseId,
+                phaseElapsedMs,
+                combatElapsedMs,
+                out staticPhaseHold,
+                out var staticPolicy,
+                out var windowRemainingMs,
+                out var nextWindowInMs,
+                out var windowElapsedMs);
 
             scriptHost?.BeginFrame(in frame, phaseState, facts, _variableValues);
 
@@ -446,6 +495,36 @@ public sealed class TimelineInterpreter(
             }
 
             scriptHost?.EndFrame();
+
+            if (_dynamicHoldActive)
+            {
+                var effectiveNextIn = staticPolicy == TimelineBurstPolicy.Allowed && _dynamicHoldDeadlineMs > nowMs
+                    ? Math.Min(nextWindowInMs, _dynamicHoldDeadlineMs - nowMs < windowRemainingMs ? _dynamicHoldDeadlineMs - nowMs : nextWindowInMs)
+                    : nextWindowInMs;
+                BurstState = new TimelineBurstState(
+                    _hasAnyAllowedBurstWindows,
+                    TimelineBurstPolicy.Forbidden,
+                    0L,
+                    effectiveNextIn,
+                    null);
+            }
+            else if (_hasAnyAllowedBurstWindows || staticPolicy != TimelineBurstPolicy.Unspecified)
+            {
+                BurstState = new TimelineBurstState(
+                    _hasAnyAllowedBurstWindows,
+                    staticPolicy,
+                    windowRemainingMs,
+                    staticPolicy == TimelineBurstPolicy.Allowed ? 0L : nextWindowInMs,
+                    windowElapsedMs);
+            }
+            else
+            {
+                BurstState = TimelineBurstState.Empty;
+            }
+        }
+        else
+        {
+            BurstState = TimelineBurstState.Empty;
         }
 
         ScopeHoldsBurst = _dynamicHoldActive || staticPhaseHold;
@@ -671,27 +750,69 @@ public sealed class TimelineInterpreter(
         }
     }
 
-    private bool EvaluateStaticBurstHold(string effectivePhaseId, long phaseElapsedMs)
+    private void EvaluateStaticBurst(
+        string effectivePhaseId,
+        long phaseElapsedMs,
+        long combatElapsedMs,
+        out bool staticHold,
+        out TimelineBurstPolicy policy,
+        out long windowRemainingMs,
+        out long nextWindowInMs,
+        out long? windowElapsedMs)
     {
-        TimelineDeclaredBurstWindow[] windows;
-        if (!string.IsNullOrEmpty(effectivePhaseId)
-            && _phaseBurstBuckets.TryGetValue(effectivePhaseId, out var bucket))
+        TimelineBurstWindow[] spans;
+        long evalTime;
+        if (_hasPhaseBurstWindows)
         {
-            windows = bucket;
+            spans = !string.IsNullOrEmpty(effectivePhaseId) && _phaseBurstSpans.TryGetValue(effectivePhaseId, out var bucket)
+                ? bucket
+                : _wildcardBurstSpans;
+            evalTime = phaseElapsedMs;
         }
         else
         {
-            windows = _wildcardBurstWindows;
+            spans = _scheduleBurstSpans;
+            evalTime = combatElapsedMs;
         }
 
-        var hold = false;
-        for (var i = 0; i < windows.Length; i++)
+        staticHold = false;
+        policy = _hasAnyAllowedBurstWindows ? TimelineBurstPolicy.Forbidden : TimelineBurstPolicy.Unspecified;
+        windowRemainingMs = 0L;
+        windowElapsedMs = null;
+        nextWindowInMs = long.MaxValue;
+
+        var foundFuture = false;
+        for (var i = 0; i < spans.Length; i++)
         {
-            var bw = windows[i];
-            if (phaseElapsedMs >= bw.StartMs && phaseElapsedMs < bw.EndMs)
-                hold = bw.Mode == TimelineBurstMode.Forbidden;
+            var span = spans[i];
+            if (evalTime >= span.StartMs && evalTime < span.EndMs)
+            {
+                if (span.Mode == TimelineBurstMode.Forbidden)
+                {
+                    staticHold = true;
+                    policy = TimelineBurstPolicy.Forbidden;
+                }
+                else
+                {
+                    policy = TimelineBurstPolicy.Allowed;
+                    windowRemainingMs = Math.Max(1L, span.EndMs - evalTime);
+                    windowElapsedMs = Math.Max(0L, evalTime - span.StartMs);
+                }
+            }
+            else if (!foundFuture && span.Mode == TimelineBurstMode.Allowed && span.StartMs > evalTime)
+            {
+                nextWindowInMs = span.StartMs - evalTime;
+                foundFuture = true;
+            }
         }
-        return hold;
+
+        if (!foundFuture
+            && _hasPhaseBurstWindows
+            && !string.IsNullOrEmpty(effectivePhaseId)
+            && _phaseNextAllowedLookahead.TryGetValue(effectivePhaseId, out var lookahead))
+        {
+            nextWindowInMs = Math.Max(0L, lookahead.ExpectedDurationMs - evalTime) + lookahead.NextPhaseAllowedOffsetMs;
+        }
     }
 
     private void EvaluateWatch(
@@ -1555,6 +1676,7 @@ public sealed class TimelineInterpreter(
         var prevTransitionCount = _lastObservedTransitionCount;
         _runGeneration++;
         ScopeHoldsBurst = false;
+        BurstState = TimelineBurstState.Empty;
         Confirmations = ScopeTimeouts = PhaseBoundScopeExits = UnconfirmedCommands = UndecidableConfirmations = 0;
         _running = false;
         _combatStarted = false;
@@ -1918,10 +2040,10 @@ public sealed class TimelineInterpreter(
         return buckets;
     }
 
-    private static Dictionary<string, TimelineDeclaredBurstWindow[]> BuildPhaseBurstBuckets(
+    private static Dictionary<string, TimelineBurstWindow[]> BuildPhaseBurstSpans(
         IReadOnlyList<TimelineDeclaredBurstWindow> burstWindows,
         TimelinePhaseGraph? phaseGraph,
-        out TimelineDeclaredBurstWindow[] wildcardBurstWindows)
+        out TimelineBurstWindow[] wildcardBurstSpans)
     {
         var allPhaseIds = new HashSet<string>(StringComparer.Ordinal);
         if (phaseGraph is not null)
@@ -1934,32 +2056,250 @@ public sealed class TimelineInterpreter(
             allPhaseIds.Add("global");
         }
 
-        var wildcardList = new List<TimelineDeclaredBurstWindow>();
+        var wildcardOrdered = new List<TimelineBurstWindow>();
         for (var i = 0; i < burstWindows.Count; i++)
         {
             var bw = burstWindows[i];
             if (bw.PhaseId == "*")
-                wildcardList.Add(bw);
+                wildcardOrdered.Add(new TimelineBurstWindow(bw.StartMs, bw.EndMs, bw.Mode));
             else
                 allPhaseIds.Add(bw.PhaseId);
         }
 
-        wildcardBurstWindows = wildcardList.ToArray();
+        wildcardBurstSpans = PaintOrderedBurstSpans(wildcardOrdered);
 
-        var buckets = new Dictionary<string, TimelineDeclaredBurstWindow[]>(allPhaseIds.Count, StringComparer.Ordinal);
+        var buckets = new Dictionary<string, TimelineBurstWindow[]>(allPhaseIds.Count, StringComparer.Ordinal);
+        var phaseOrdered = new List<TimelineBurstWindow>();
         foreach (var phaseId in allPhaseIds)
         {
-            var list = new List<TimelineDeclaredBurstWindow>();
+            phaseOrdered.Clear();
             for (var i = 0; i < burstWindows.Count; i++)
             {
                 var bw = burstWindows[i];
                 if (bw.PhaseId == "*" || string.Equals(bw.PhaseId, phaseId, StringComparison.Ordinal))
-                    list.Add(bw);
+                    phaseOrdered.Add(new TimelineBurstWindow(bw.StartMs, bw.EndMs, bw.Mode));
             }
-            buckets[phaseId] = list.ToArray();
+            buckets[phaseId] = PaintOrderedBurstSpans(phaseOrdered);
         }
 
         return buckets;
+    }
+
+    private static TimelineBurstWindow[] PaintScheduleBurstSpans(IReadOnlyList<TimelineBurstWindow>? burstWindows)
+    {
+        if (burstWindows is null || burstWindows.Count == 0)
+            return [];
+
+        var ordered = new List<TimelineBurstWindow>(burstWindows.Count);
+        for (var i = 0; i < burstWindows.Count; i++)
+        {
+            var bw = burstWindows[i];
+            if (bw.Mode == TimelineBurstMode.Allowed && bw.StartMs >= 0 && bw.EndMs > bw.StartMs)
+                ordered.Add(bw);
+        }
+
+        for (var i = 0; i < burstWindows.Count; i++)
+        {
+            var bw = burstWindows[i];
+            if (bw.Mode == TimelineBurstMode.Forbidden && bw.StartMs >= 0 && bw.EndMs > bw.StartMs)
+                ordered.Add(bw);
+        }
+
+        return PaintOrderedBurstSpans(ordered);
+    }
+
+    private static TimelineBurstWindow[] PaintOrderedBurstSpans(IReadOnlyList<TimelineBurstWindow> ordered)
+    {
+        if (ordered.Count == 0)
+            return [];
+
+        var cuts = new List<long>(ordered.Count * 2);
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var bw = ordered[i];
+            if (bw.StartMs < 0 || bw.EndMs <= bw.StartMs)
+                continue;
+            cuts.Add(bw.StartMs);
+            cuts.Add(bw.EndMs);
+        }
+
+        if (cuts.Count < 2)
+            return [];
+
+        cuts.Sort();
+        var uniqueCount = 1;
+        for (var i = 1; i < cuts.Count; i++)
+        {
+            if (cuts[i] != cuts[uniqueCount - 1])
+                cuts[uniqueCount++] = cuts[i];
+        }
+
+        if (uniqueCount < 2)
+            return [];
+
+        var merged = new List<TimelineBurstWindow>(uniqueCount);
+        for (var i = 0; i < uniqueCount - 1; i++)
+        {
+            var s = cuts[i];
+            var e = cuts[i + 1];
+            TimelineBurstMode? mode = null;
+            for (var j = ordered.Count - 1; j >= 0; j--)
+            {
+                var bw = ordered[j];
+                if (bw.StartMs <= s && bw.EndMs >= e)
+                {
+                    mode = bw.Mode;
+                    break;
+                }
+            }
+
+            if (mode is not { } resolvedMode)
+                continue;
+
+            if (merged.Count > 0 && merged[^1].Mode == resolvedMode && merged[^1].EndMs == s)
+                merged[^1] = new TimelineBurstWindow(merged[^1].StartMs, e, resolvedMode);
+            else
+                merged.Add(new TimelineBurstWindow(s, e, resolvedMode));
+        }
+
+        return merged.ToArray();
+    }
+
+    private static bool HasAllowedSpan(TimelineBurstWindow[] spans)
+    {
+        for (var i = 0; i < spans.Length; i++)
+        {
+            if (spans[i].Mode == TimelineBurstMode.Allowed)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool HasAnyAllowedPhaseSpan(Dictionary<string, TimelineBurstWindow[]> phaseSpans)
+    {
+        foreach (var kv in phaseSpans)
+        {
+            if (HasAllowedSpan(kv.Value))
+                return true;
+        }
+        return false;
+    }
+
+    private static Dictionary<string, (long ExpectedDurationMs, long NextPhaseAllowedOffsetMs)> BuildPhaseNextAllowedLookahead(
+        TimelinePhaseGraph? graph,
+        Dictionary<string, TimelineBurstWindow[]> phaseSpans,
+        TimelineBurstWindow[] wildcardSpans)
+    {
+        var result = new Dictionary<string, (long, long)>(StringComparer.Ordinal);
+        if (graph is null || graph.Phases.Count == 0)
+            return result;
+
+        var phasesById = new Dictionary<string, TimelinePhase>(graph.Phases.Count, StringComparer.Ordinal);
+        for (var i = 0; i < graph.Phases.Count; i++)
+            phasesById[graph.Phases[i].Id] = graph.Phases[i];
+
+        var dist = new Dictionary<string, long>(graph.Phases.Count, StringComparer.Ordinal);
+        var queue = new PriorityQueue<string, long>(graph.Phases.Count);
+
+        for (var i = 0; i < graph.Phases.Count; i++)
+        {
+            var startPhase = graph.Phases[i];
+            if (startPhase.Transitions.Count == 0)
+                continue;
+
+            var startDur = EstimatePhaseDurationForLookahead(startPhase);
+            dist.Clear();
+            queue.Clear();
+
+            for (var t = 0; t < startPhase.Transitions.Count; t++)
+            {
+                var targetId = startPhase.Transitions[t].TargetPhaseId;
+                if (!string.Equals(targetId, startPhase.Id, StringComparison.Ordinal)
+                    && (!dist.TryGetValue(targetId, out var existing) || 0L < existing))
+                {
+                    dist[targetId] = 0L;
+                    queue.Enqueue(targetId, 0L);
+                }
+            }
+
+            var bestAllowedOffset = long.MaxValue;
+            while (queue.TryDequeue(out var currentId, out var currentOffset))
+            {
+                if (currentOffset >= bestAllowedOffset)
+                    break;
+                if (dist.TryGetValue(currentId, out var recorded) && currentOffset > recorded)
+                    continue;
+
+                var spans = phaseSpans.TryGetValue(currentId, out var phaseBucket)
+                    ? phaseBucket
+                    : wildcardSpans;
+                for (var s = 0; s < spans.Length; s++)
+                {
+                    if (spans[s].Mode == TimelineBurstMode.Allowed)
+                    {
+                        var candidate = currentOffset + spans[s].StartMs;
+                        if (candidate < bestAllowedOffset)
+                            bestAllowedOffset = candidate;
+                        break;
+                    }
+                }
+
+                if (!phasesById.TryGetValue(currentId, out var currentPhase) || currentPhase.Transitions.Count == 0)
+                    continue;
+
+                var currentDur = EstimatePhaseDurationForLookahead(currentPhase);
+                for (var t = 0; t < currentPhase.Transitions.Count; t++)
+                {
+                    var nextId = currentPhase.Transitions[t].TargetPhaseId;
+                    var nextOffset = currentOffset + currentDur;
+                    if (nextOffset < bestAllowedOffset
+                        && (!dist.TryGetValue(nextId, out var existingNext) || nextOffset < existingNext))
+                    {
+                        dist[nextId] = nextOffset;
+                        queue.Enqueue(nextId, nextOffset);
+                    }
+                }
+            }
+
+            if (bestAllowedOffset < long.MaxValue)
+                result[startPhase.Id] = (startDur, bestAllowedOffset);
+        }
+
+        return result;
+    }
+
+    private static long EstimatePhaseDurationForLookahead(TimelinePhase phase)
+    {
+        if (phase.ExpectedDurationMs is { } expectedMs)
+            return expectedMs;
+
+        var maxEvent = 0L;
+        for (var i = 0; i < phase.Events.Count; i++)
+        {
+            var ev = phase.Events[i];
+            var end = ev.OffsetMs + Math.Max(1_000L, ev.CastMs);
+            if (end > maxEvent)
+                maxEvent = end;
+        }
+
+        var maxWin = 0L;
+        for (var i = 0; i < phase.Windows.Count; i++)
+        {
+            var win = phase.Windows[i];
+            var end = win.OffsetMs + win.DurationMs;
+            if (end > maxWin)
+                maxWin = end;
+        }
+
+        var maxTime = 0L;
+        for (var i = 0; i < phase.Transitions.Count; i++)
+        {
+            var tr = phase.Transitions[i];
+            if (tr.Trigger.Kind == TimelinePhaseTriggerKind.Time && tr.Trigger.AtMs > maxTime)
+                maxTime = tr.Trigger.AtMs;
+        }
+
+        return Math.Max(1_000L, Math.Max(maxEvent, Math.Max(maxWin, maxTime)));
     }
 
     private void EmitPhaseExitWatchExpirations(string exitedPhaseId)

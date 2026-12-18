@@ -96,7 +96,8 @@ internal static class BeastmasterOgcdRules
         if (!CanReach(ctx.Frame, Smash, target, withinMelee))
             return ResolverResult.NoDecision;
 
-        return (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.BurstClock.HasObservedBurst || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500))
+        var raid = ctx.Raid;
+        return (raid.RemainingMs > ProcMarginMs || (!raid.IsTimelineForbidden && !raid.HasOpenedBurst) || raid.IsWithinBurstWindow(22_000, preStartMs: 2_500))
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.DowntimeInMs)
             ? IntentBuild.Potion(Potion.Key)
             : ResolverResult.NoDecision;

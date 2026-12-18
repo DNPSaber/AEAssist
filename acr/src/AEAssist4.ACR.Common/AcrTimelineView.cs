@@ -17,6 +17,7 @@ public sealed class AcrTimelineView
     private TimelineSchedule? _source;
     private CombatTimeline _timeline = CombatTimeline.Empty;
     private TimelinePhaseState _phaseState;
+    private TimelineBurstState _liveBurstState;
     private (long StartMs, long EndMs)[] _effectiveAllowedBursts = [];
     private Dictionary<uint, TimelineEncounterEvent>? _globalCastEvents;
     private Dictionary<string, Dictionary<uint, TimelineEncounterEvent>?>? _phaseCastEvents;
@@ -25,10 +26,12 @@ public sealed class AcrTimelineView
     public bool HasFacts => _timeline.HasFacts;
 
     /// <summary>时间轴是否包含至少一个扣除禁止窗后仍有效的允许爆发窗口。</summary>
-    public bool HasBurstWindows => _effectiveAllowedBursts.Length > 0;
+    public bool HasBurstWindows => _liveBurstState.IsLive
+        ? _liveBurstState.HasBurstWindows
+        : _effectiveAllowedBursts.Length > 0;
 
     /// <summary>时间轴是否包含至少一个扣除禁止窗后仍有效的允许爆发窗口。</summary>
-    public bool HasAllowedBurstWindows => _effectiveAllowedBursts.Length > 0;
+    public bool HasAllowedBurstWindows => HasBurstWindows;
 
     /// <summary>时间轴预计战斗结束时刻（毫秒，未声明时为 null）。</summary>
     public long? FightEndMs => _timeline.FightEndMs;
@@ -38,6 +41,7 @@ public sealed class AcrTimelineView
     {
         SetSchedule(source?.Current);
         _phaseState = source?.PhaseState ?? default;
+        _liveBurstState = source?.BurstState ?? default;
     }
 
     /// <summary>显式替换底层时间轴快照（传入 null 回退为空时间轴）。</summary>
@@ -48,6 +52,7 @@ public sealed class AcrTimelineView
 
         _source = schedule;
         _phaseState = default;
+        _liveBurstState = default;
         _timeline = CombatTimeline.FromSchedule(schedule);
         _effectiveAllowedBursts = BuildEffectiveAllowedBursts(_timeline.BurstWindows);
         _globalCastEvents = BuildCastEventMap(_timeline.Events);
@@ -60,6 +65,7 @@ public sealed class AcrTimelineView
         _source = null;
         _timeline = CombatTimeline.Empty;
         _phaseState = default;
+        _liveBurstState = default;
         _effectiveAllowedBursts = [];
         _globalCastEvents = null;
         _phaseCastEvents = null;
@@ -72,11 +78,62 @@ public sealed class AcrTimelineView
     /// <summary>指定敌人 DataId 是否处于时间轴 DoT 黑名单中。</summary>
     public bool IsDotBlacklisted(uint dataId) => _timeline.IsDotBlacklisted(dataId);
 
+    /// <summary>读取当前帧爆发状态（优先采用宿主按实时阶段结算的 <see cref="TimelineBurstState"/>，无实时流时回退静态快照）。</summary>
+    public TimelineBurstState ReadBurstState(long timelineNowMs)
+    {
+        if (_liveBurstState.IsLive)
+            return _liveBurstState;
+
+        var staticAllow = _timeline.BurstAllowanceAt(timelineNowMs);
+        if (staticAllow is null && _effectiveAllowedBursts.Length == 0)
+            return TimelineBurstState.Empty;
+
+        var spans = _effectiveAllowedBursts;
+        if (staticAllow == true)
+        {
+            for (var i = 0; i < spans.Length; i++)
+            {
+                var span = spans[i];
+                if (timelineNowMs >= span.StartMs && timelineNowMs < span.EndMs)
+                {
+                    return new TimelineBurstState(
+                        true,
+                        TimelineBurstPolicy.Allowed,
+                        Math.Max(1L, span.EndMs - timelineNowMs),
+                        0L,
+                        Math.Max(0L, timelineNowMs - span.StartMs));
+                }
+            }
+
+            return new TimelineBurstState(true, TimelineBurstPolicy.Allowed, 1L, 0L, 0L);
+        }
+
+        var nextIn = NextAllowedBurstInMsFromStatic(timelineNowMs);
+        return new TimelineBurstState(
+            spans.Length > 0,
+            staticAllow == false ? TimelineBurstPolicy.Forbidden : TimelineBurstPolicy.Unspecified,
+            0L,
+            nextIn);
+    }
+
     /// <summary>查询给定时间轴时刻是否允许爆发：true=允许，false=禁止或窗外，null=未声明。</summary>
-    public bool? BurstAllowanceAt(long timelineNowMs) => _timeline.BurstAllowanceAt(timelineNowMs);
+    public bool? BurstAllowanceAt(long timelineNowMs)
+    {
+        if (_liveBurstState.IsLive)
+        {
+            return _liveBurstState.Policy switch
+            {
+                TimelineBurstPolicy.Allowed => true,
+                TimelineBurstPolicy.Forbidden => false,
+                _ => null,
+            };
+        }
+
+        return _timeline.BurstAllowanceAt(timelineNowMs);
+    }
 
     /// <summary>判断给定时刻是否允许开启爆发（未声明爆发窗时视为允许，含明确 <see cref="TimelineBurstMode.Allowed"/> 窗口）。</summary>
-    public bool IsBurstAllowed(long timelineNowMs) => _timeline.BurstAllowanceAt(timelineNowMs) != false;
+    public bool IsBurstAllowed(long timelineNowMs) => BurstAllowanceAt(timelineNowMs) != false;
 
     /// <summary>查询当前时刻是否处于不可选中、无敌或行动锁定窗口。</summary>
     public bool IsDowntimeAt(long timelineNowMs) =>
@@ -97,6 +154,15 @@ public sealed class AcrTimelineView
     /// <summary>返回当前正在生效（已扣除禁止窗并合并相邻区间）的 <see cref="TimelineBurstMode.Allowed"/> 窗口起点；不在允许窗内时返回 null。</summary>
     public long? CurrentAllowedBurstStartMs(long timelineNowMs)
     {
+        if (_liveBurstState.IsLive)
+        {
+            if (_liveBurstState.Policy != TimelineBurstPolicy.Allowed)
+                return null;
+            return _liveBurstState.WindowElapsedMs is { } el
+                ? Math.Max(0L, timelineNowMs - el)
+                : timelineNowMs;
+        }
+
         var spans = _effectiveAllowedBursts;
         for (var i = 0; i < spans.Length; i++)
         {
@@ -111,6 +177,13 @@ public sealed class AcrTimelineView
     /// <summary>返回当前正在生效（已扣除禁止窗并合并相邻区间）的 <see cref="TimelineBurstMode.Allowed"/> 窗口结束时刻；不在允许窗内时返回 null。</summary>
     public long? CurrentAllowedBurstEndMs(long timelineNowMs)
     {
+        if (_liveBurstState.IsLive)
+        {
+            return _liveBurstState.Policy == TimelineBurstPolicy.Allowed
+                ? timelineNowMs + Math.Max(1L, _liveBurstState.WindowRemainingMs)
+                : null;
+        }
+
         var spans = _effectiveAllowedBursts;
         for (var i = 0; i < spans.Length; i++)
         {
@@ -125,6 +198,9 @@ public sealed class AcrTimelineView
     /// <summary>返回最近一次已开始（起点不晚于 <paramref name="timelineNowMs"/>）的 <see cref="TimelineBurstMode.Allowed"/> 窗口起点；无则返回 null。</summary>
     public long? LastAllowedBurstStartMs(long timelineNowMs)
     {
+        if (CurrentAllowedBurstStartMs(timelineNowMs) is { } liveStart)
+            return liveStart;
+
         var spans = _effectiveAllowedBursts;
         for (var i = spans.Length - 1; i >= 0; i--)
         {
@@ -151,6 +227,13 @@ public sealed class AcrTimelineView
     /// <summary>返回下一个尚未开始（含被禁止窗切分后的恢复段）的 <see cref="TimelineBurstMode.Allowed"/> 窗口起点；无则返回 null。</summary>
     public long? NextAllowedBurstStartMs(long timelineNowMs)
     {
+        if (_liveBurstState.IsLive)
+        {
+            if (_liveBurstState.Policy == TimelineBurstPolicy.Allowed || _liveBurstState.NextWindowInMs == long.MaxValue)
+                return null;
+            return timelineNowMs + Math.Max(0L, _liveBurstState.NextWindowInMs);
+        }
+
         var spans = _effectiveAllowedBursts;
         for (var i = 0; i < spans.Length; i++)
         {
@@ -162,8 +245,25 @@ public sealed class AcrTimelineView
     }
 
     /// <summary>返回距离下一个尚未开始的允许爆发窗口的剩余毫秒数；无未来允许窗时返回 <see cref="long.MaxValue"/>。</summary>
-    public long NextAllowedBurstInMs(long timelineNowMs) =>
-        NextAllowedBurstStartMs(timelineNowMs) is { } start ? Math.Max(0, start - timelineNowMs) : long.MaxValue;
+    public long NextAllowedBurstInMs(long timelineNowMs)
+    {
+        if (_liveBurstState.IsLive)
+            return _liveBurstState.Policy == TimelineBurstPolicy.Allowed ? 0L : _liveBurstState.NextWindowInMs;
+
+        return NextAllowedBurstInMsFromStatic(timelineNowMs);
+    }
+
+    private long NextAllowedBurstInMsFromStatic(long timelineNowMs)
+    {
+        var spans = _effectiveAllowedBursts;
+        for (var i = 0; i < spans.Length; i++)
+        {
+            if (spans[i].StartMs > timelineNowMs)
+                return Math.Max(0L, spans[i].StartMs - timelineNowMs);
+        }
+
+        return long.MaxValue;
+    }
 
     /// <summary>返回下一个即将进入的不可选中或无敌窗口起点；无则返回 null。</summary>
     public long? NextUntargetableStartMs(long timelineNowMs) =>

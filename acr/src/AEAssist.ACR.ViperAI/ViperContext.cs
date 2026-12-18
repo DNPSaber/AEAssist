@@ -129,73 +129,39 @@ internal readonly ref struct ViperContext
         || ReadyToReawakenMs > 0
         || FrameQuery.RecentlyUsedAction(Frame, SerpentsIre.Key, 20_000);
 
-    private bool Own120BurstAnchorActive =>
+    private bool Own120BurstActive =>
         ReadyToReawakenMs > 0
         || FrameQuery.RecentlyUsedAction(Frame, SerpentsIre.Key, 20_000);
 
-    private BurstRelativeClock ReadAnchorOnlyBurstClock()
-    {
-        ulong? targetId = HasTarget ? Target.ObjectId : null;
-        var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, targetId);
-        return Policy.TrackerSnapshot.ReadBurstClock(
-            Frame,
-            Timeline,
-            EffectiveNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs: null,
-            ownAnchorActive: false,
-            ownCycleCooldownRemainingMs: null);
-    }
-
-    public PartyBurstWindow Raid
+    public BurstWindowSnapshot BurstClock
     {
         get
         {
             EntitySnapshot? targetOpt = HasTarget ? Target : null;
-            return Policy.ReadPartyBurst(Frame, targetOpt, EffectiveNowMs, InOwnBurst, GcdLeadMs, ReadAnchorOnlyBurstClock());
-        }
-    }
-
-    public BurstRelativeClock BurstClock
-    {
-        get
-        {
-            ulong? targetId = HasTarget ? Target.ObjectId : null;
-            var activeRaidRemainingMs = Policy.ReadRaidBuffRemaining(Frame, targetId);
-            var ireCd = FrameQuery.Action(Frame, SerpentsIre.Key)?.CooldownRemainingMs;
-            long? ownCycleCd = ireCd is > 0 and < long.MaxValue ? ireCd : null;
-            var rawClock = Policy.TrackerSnapshot.ReadBurstClock(
-                Frame,
-                Timeline,
-                EffectiveNowMs,
-                activeRaidRemainingMs,
-                raidExpectedInMs: null,
-                Own120BurstAnchorActive,
-                ownCycleCd);
-            if (rawClock.HasObservedBurst || Timeline.HasBurstWindows)
-                return rawClock;
-
-            var raid = Raid;
-            return Policy.TrackerSnapshot.ReadBurstClock(
-                Frame,
-                Timeline,
-                EffectiveNowMs,
-                activeRaidRemainingMs,
-                raid.ExpectedInMs,
-                Own120BurstAnchorActive,
-                ownCycleCd);
+            var ireState = Level >= SerpentsIreLevel ? FrameQuery.Action(Frame, SerpentsIre.Key) : null;
+            long? ownCycleCd = ireState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var cd }
+                ? cd
+                : null;
+            return Policy.ReadBurstWindow(Frame, targetOpt, NowMs, Own120BurstActive, GcdLeadMs, ownCycleCd);
         }
     }
 
     public bool HasPartyOrTimelineBurst => RaidBuffQuery.HasPartyBuffer(Frame) || Timeline.HasBurstWindows;
     public byte CoilCap => Level >= EnhancedRattleLevel ? RattlingCoilCap : BaseRattlingCoilCap;
 
-    public bool IreWindowReady => Raid.RemainingMs > 0
-        || Raid.ExpectedWithin(6_000)
-        || !RaidBuffQuery.HasPartyBuffer(Frame);
+    public bool IreWindowReady
+    {
+        get
+        {
+            var burst = BurstClock;
+            return burst.RemainingMs > 0
+                || burst.ExpectedWithin(6_000)
+                || !RaidBuffQuery.HasPartyBuffer(Frame);
+        }
+    }
 
     public bool CanGainCoilSafely => Gauge.RattlingCoilStacks < CoilCap
-        || Raid.RemainingMs > 0
+        || BurstClock.RemainingMs > 0
         || Frame.AoeDisabled
         || FightRemainingMs <= 15_000;
 
@@ -247,8 +213,8 @@ internal readonly ref struct ViperContext
         var aoe = aoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && aoeHits > 0);
         var viceState = FrameQuery.Action(Frame, aoe ? Vicepit.Key : Vicewinder.Key);
         var ireCd = FrameQuery.Action(Frame, SerpentsIre.Key)?.CooldownRemainingMs ?? long.MaxValue;
-        var raid = Raid;
+        var burst = BurstClock;
         var hasPendingPoised = HasPendingPoised(Frame, Level);
-        return ViperMicroRollout.FromContext(in this, viceState, ireCd, in raid, aoeHits, hasPendingPoised);
+        return ViperMicroRollout.FromContext(in this, viceState, ireCd, in burst, aoeHits, hasPendingPoised);
     }
 }

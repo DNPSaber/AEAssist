@@ -4,11 +4,11 @@ using static AEAssist4.Jobs.Reaper.ReaperJobFacts;
 
 namespace AEAssist.ACR.ReaperAI;
 
-/// <summary>钐镰客跨帧追踪器只读快照：提供进战时间轴参考、相对爆发时钟与脱离近战扇形时长读取（零堆分配）。</summary>
+/// <summary>钐镰客跨帧追踪器只读快照：提供进战时间轴参考、自身爆发节拍与脱离近战扇形时长读取（零堆分配）。</summary>
 internal readonly record struct ReaperTrackerSnapshot(
     long CombatStartSampledAtMs,
     long OutOfConeSinceMs,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     /// <summary>返回当前已连续脱离 8y 扇形范围的毫秒数。</summary>
     public long OutOfConeDurationMs(ICombatFrame frame) =>
@@ -27,27 +27,9 @@ internal readonly record struct ReaperTrackerSnapshot(
             ? Math.Max(0, frame.Header.SampledAtMs - CombatStartSampledAtMs)
             : 0;
     }
-
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
 }
 
-/// <summary>钐镰客跨帧战斗计时与相对爆发锚点追踪器：维护进战起算时刻及最近一次爆发锚点。</summary>
+/// <summary>钐镰客跨帧战斗计时与自身爆发节拍追踪器：维护进战起算时刻及自身核心爆发节拍。</summary>
 internal sealed class ReaperTracker
 {
     private bool _hasObservedSession;
@@ -57,12 +39,12 @@ internal sealed class ReaperTracker
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
     private long _outOfConeSinceMs = long.MaxValue;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
-    public ReaperTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _outOfConeSinceMs, _burstAnchor);
+    public ReaperTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _outOfConeSinceMs, _burstCadence.Snapshot);
 
-    /// <summary>重置跨帧战斗计时与相对爆发锚点状态。</summary>
+    /// <summary>重置跨帧战斗计时与自身爆发节拍状态。</summary>
     public void Reset()
     {
         _hasObservedSession = false;
@@ -72,11 +54,11 @@ internal sealed class ReaperTracker
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
         _outOfConeSinceMs = long.MaxValue;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
     }
 
-    /// <summary>观测当前帧的进战状态、本地战斗起算时刻与相对爆发锚点信号。</summary>
-    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null, EntitySnapshot? target = null)
+    /// <summary>观测当前帧的进战状态、本地战斗起算时刻与自身核心爆发节拍信号。</summary>
+    public void Observe(ICombatFrame frame, EntitySnapshot? target = null)
     {
         if (_hasObservedSession
             && (frame.Header.TerritoryId != _territoryId
@@ -112,17 +94,13 @@ internal sealed class ReaperTracker
                 _outOfConeSinceMs = long.MaxValue;
             }
 
-            var timelineNowMs = TimelineNowMs(frame);
-            var targetId = target?.ObjectId ?? frame.CurrentTarget.ObjectId;
             var arcaneCircleActive = ReaperPolicy.HasStatus(frame, ArcaneCircleStatus);
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
-            var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            _burstAnchor.Observe(frame, arcaneCircleActive || raidBuffActive || timelineInAllowedBurst);
+            _burstCadence.ObserveOwnBurst(frame, arcaneCircleActive);
         }
         else
         {
             _outOfConeSinceMs = long.MaxValue;
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
     }
 

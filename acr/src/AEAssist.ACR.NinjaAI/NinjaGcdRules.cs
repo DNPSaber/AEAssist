@@ -250,7 +250,7 @@ internal static class NinjaGcdRules
                 || ctx.DumpBeforeFightEnd
                 || (!ctx.WithinMeleeRange && !NinjaPolicy.CanReach(ctx.Frame, SpinningEdge, ctx.Target, ctx.WithinMeleeRange))
                 || (!ctx.ExpectedSoon
-                    && !ctx.RaidBurst.CanCarry(ctx.KamaitachiRemaining, ctx.GcdMs)
+                    && !ctx.BurstClock.CanCarry(ctx.KamaitachiRemaining, ctx.GcdMs)
                     && ctx.KamaitachiRemaining <= 12_000
                     && ctx.Ninki <= NinkiCap - 10))
             && NinjaPolicy.ReadyOnTarget(ctx.Frame, PhantomKamaitachi, ctx.Target, ctx.Distance is <= RangedReach, ctx.Forecast))
@@ -306,17 +306,18 @@ internal static class NinjaGcdRules
         var reserveSuiton = NinjaMicroRollout.ShouldReserveLastMudraForSuiton(in mini, nextAfterSpendMs, nearCap);
         var potionActiveOrReady = FrameQuery.ActionReady(ctx.Frame, Potion.Key)
             || NinjaPolicy.HasStatus(ctx.Frame, BurstPotionGuard.MedicatedStatusId);
+        var burst = ctx.BurstClock;
         var holdMudraForPotionOpener = !nearCap
             && !ctx.InBurst
             && !ctx.DumpBeforeFightEnd
             && !ctx.DowntimeSoon
-            && !ctx.BurstClock.HasObservedBurst
+            && !burst.HasOpenedBurst
             && ctx.ShadowWalker > 0
             && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
             && potionActiveOrReady
             && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
             && (ctx.Frame.AoeDisabled || ctx.TargetAoeHits < 3)
-            && (ctx.RaidBurst.ExpectedInMs is > 0 and <= 15_000 || ctx.DokumoriCd <= 2 * ctx.GcdMs || effectiveKunaiWait <= 2 * ctx.GcdMs);
+            && (burst.ExpectedInMs is > 0 and <= 15_000 || ctx.DokumoriCd <= 2 * ctx.GcdMs || effectiveKunaiWait <= 2 * ctx.GcdMs);
         var holdMudraForBurst = holdMudraForPotionOpener
             || NinjaMicroRollout.ShouldHoldMudraForBurst(
                 in mini,
@@ -324,9 +325,9 @@ internal static class NinjaGcdRules
                 ctx.TargetAoeHits,
                 ctx.Frame.AoeDisabled,
                 ctx.Timeline is { HasBurstWindows: true },
-                ctx.BurstClock.HasObservedBurst);
+                burst.HasOpenedBurst);
         var isAreaMudra = !ctx.Frame.AoeDisabled && ctx.TargetAoeHits >= 3;
-        var expectedHold = ctx.ExpectedSoon && !isAreaMudra && (ctx.BurstClock.HasObservedBurst || holdMudraForPotionOpener);
+        var expectedHold = ctx.ExpectedSoon && !isAreaMudra && (burst.HasOpenedBurst || holdMudraForPotionOpener);
         var shouldSpendMudra = !holdMudraForBurst
             && (ctx.InBurst
                 || nearCap

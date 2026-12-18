@@ -25,11 +25,54 @@ internal static class SageDamage
     private const long MinDotLifeDowntimeMs = 10_000;
     private const int DyingTrashHpPercent = 5;
     private const int DyingDungeonTargetHpPercent = 25;
-    private static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: OpenerBurstMs,
+    private static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: OpenerBurstMs,
+        SelfBurstDurationMs: 20_000,
         CarryHorizonMs: 45_000,
         AllowNullBossInHighEndDuty: true,
-        RequireOwnBurstForPhaseFallback: false);
+        TimelineSettleDelayMs: OpenerBurstMs,
+        MinSettledWindowMs: 15_000);
+
+    private static BurstWindowSnapshot ReadBurstWindow(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        AcrTimelineView timeline,
+        in SageTrackerSnapshot tracker,
+        long timelineNowMs,
+        byte level,
+        long leadMs = 0,
+        long? cachedRaidRemainingMs = null)
+    {
+        var psycheActive = level >= PsycheLevel
+            && FrameQuery.RecentlyUsedAction(frame, Psyche.Key, 15_000);
+        var medicated = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
+        var isCurrentMajor = level < PsycheLevel || tracker.BurstCadence.IsCurrentBurstMajorFor60sJob;
+        var inOwnBurst = (psycheActive && isCurrentMajor) || medicated;
+
+        long? ownMajorCd = null;
+        if (level >= PsycheLevel)
+        {
+            var psycheCd = Ready(frame, Psyche)
+                ? 0L
+                : (FrameQuery.Action(frame, Psyche.Key)?.CooldownRemainingMs ?? long.MaxValue);
+            ownMajorCd = tracker.BurstCadence.UntilNextMajorBurstMsFor60sJob(
+                psycheCd is >= 0 and < long.MaxValue ? psycheCd : null,
+                psycheActive);
+        }
+
+        return BurstWindowSnapshot.Read(
+            frame,
+            target,
+            timeline,
+            timelineNowMs,
+            tracker.BurstCadence,
+            inOwnBurst,
+            ownMajorCd,
+            in BurstOptions,
+            leadMs: leadMs,
+            cachedRaidRemainingMs: cachedRaidRemainingMs,
+            isCurrentOwnBurstMajor: isCurrentMajor);
+    }
 
     private static readonly PriorityRule<DamageContext>[] NoTargetGcdRules =
     [
@@ -253,12 +296,11 @@ internal static class SageDamage
         long timelineNowMs,
         bool inTimelineBurst,
         bool waitingForCycleSupport,
-        long? partyBurstExpectedInMs,
-        in BurstRelativeClock burstClock,
+        in BurstWindowSnapshot burstWindow,
         long queueLeadMs = 0)
     {
         if (waitingForCycleSupport)
-            return timeline.HasBurstWindows && partyBurstExpectedInMs is > 0 and var settledWait
+            return timeline.HasBurstWindows && burstWindow.ExpectedInMs is > 0 and var settledWait
                 ? settledWait
                 : Math.Max(0L, OpenerBurstMs - (timelineNowMs + queueLeadMs));
 
@@ -266,18 +308,18 @@ internal static class SageDamage
         {
             if (inTimelineBurst)
                 return 0;
-            if (partyBurstExpectedInMs is > 0 and var settledIn)
+            if (burstWindow.ExpectedInMs is > 0 and var settledIn)
                 return settledIn;
             return timeline.NextAllowedBurstInMs(timelineNowMs + queueLeadMs);
         }
 
-        if (partyBurstExpectedInMs is > 0 and var partyExpected)
+        if (burstWindow.ExpectedInMs is > 0 and var partyExpected)
             return partyExpected;
 
-        if (burstClock.HasObservedBurst && burstClock.UntilNextBurstStartMs > 0)
-            return Math.Max(0L, burstClock.UntilNextBurstStartMs - queueLeadMs);
+        if (burstWindow.UntilNextBurstMs > 0)
+            return burstWindow.UntilNextBurstMs;
 
-        if (!burstClock.HasObservedBurst && timelineNowMs + queueLeadMs < OpenerBurstMs)
+        if (!burstWindow.HasOpenedBurst && timelineNowMs + queueLeadMs < OpenerBurstMs)
             return OpenerBurstMs - (timelineNowMs + queueLeadMs);
 
         return long.MaxValue;
@@ -604,37 +646,28 @@ internal static class SageDamage
         private long ActiveRaidRemainingMs => RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId);
         private bool HasPartySupport => ActiveRaidRemainingMs > 0;
         private bool HasPartyBuffer => RaidBuffQuery.HasPartyBuffer(Frame);
-        private BurstRelativeClock BaseBurstClock => Tracker.ReadBurstClock(
-            Frame,
-            Timeline,
-            TimelineNowMs,
-            ActiveRaidRemainingMs,
-            raidExpectedInMs: null,
-            ownAnchorActive: false);
 
-        private PartyBurstWindow BurstWindow => PartyBurstWindow.Read(
+        private BurstWindowSnapshot BurstWindow => ReadBurstWindow(
             Frame,
             Target,
             Timeline,
+            in Tracker,
             TimelineNowMs,
-            inOwnBurst: false,
-            in BurstOptions,
+            Level,
             GcdLeadMs,
-            ActiveRaidRemainingMs,
-            BaseBurstClock);
+            ActiveRaidRemainingMs);
 
-        private bool IsWaitingForCycleSupport(in PartyBurstWindow burstWindow) =>
+        private bool IsWaitingForCycleSupport(in BurstWindowSnapshot burstWindow) =>
             HasPartyBuffer
             && !HasPartySupport
             && (Timeline.HasBurstWindows
                 ? (burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0 and <= OpenerBurstMs)
-                : (!BaseBurstClock.IsAnchored && TimelineNowMs + GcdLeadMs < OpenerBurstMs));
+                : (!burstWindow.HasOpenedBurst && TimelineNowMs + GcdLeadMs < OpenerBurstMs));
 
-        private bool IsInTimelineBurst(in PartyBurstWindow burstWindow, bool waitingForCycleSupport) =>
-            Timeline.HasBurstWindows
-            && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs + GcdLeadMs) is not null
+        private static bool IsInTimelineBurst(in BurstWindowSnapshot burstWindow, bool waitingForCycleSupport) =>
+            burstWindow.IsTimelineAllowed
             && !waitingForCycleSupport
-            && !(burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0);
+            && burstWindow.RemainingMs > 0;
 
         private bool InBurstNow
         {
@@ -644,7 +677,7 @@ internal static class SageDamage
                     return true;
                 var burstWindow = BurstWindow;
                 var waiting = IsWaitingForCycleSupport(in burstWindow);
-                return IsInTimelineBurst(in burstWindow, waiting);
+                return IsInTimelineBurst(in burstWindow, waiting) || burstWindow.InActiveBurst;
             }
         }
 
@@ -652,7 +685,6 @@ internal static class SageDamage
         {
             get
             {
-                var baseBurstClock = BaseBurstClock;
                 var burstWindow = BurstWindow;
                 var waiting = IsWaitingForCycleSupport(in burstWindow);
                 var inTimelineBurst = IsInTimelineBurst(in burstWindow, waiting);
@@ -661,8 +693,7 @@ internal static class SageDamage
                     TimelineNowMs,
                     inTimelineBurst,
                     waiting,
-                    burstWindow.ExpectedInMs,
-                    in baseBurstClock,
+                    in burstWindow,
                     GcdLeadMs);
             }
         }
@@ -814,22 +845,22 @@ internal static class SageDamage
                 if (DungeonSaveBurst && DungeonTrashQuery.Measure(Frame, in target).IsDyingPack())
                     return false;
 
-                var hasPartySupport = RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId) > 0;
-                var medicated = (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
-                var burstClock = Tracker.ReadBurstClock(
+                var activeRaidRem = RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId);
+                var burstWindow = ReadBurstWindow(
                     Frame,
+                    target,
                     Timeline,
+                    in Tracker,
                     TimelineNowMs,
-                    RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId),
-                    raidExpectedInMs: null,
-                    ownAnchorActive: !RaidBuffQuery.HasPartyBuffer(Frame) && medicated);
-                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstClock.HasObservedBurst)
-                    || burstClock.IsWithinBurstWindow(22_000, preStartMs: 3_000);
+                    Level,
+                    cachedRaidRemainingMs: activeRaidRem);
+                var hasPartySupport = burstWindow.ActiveRaidBuffRemainingMs > 0;
+                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstWindow.HasOpenedBurst)
+                    || burstWindow.IsWithinBurstWindow(22_000, preStartMs: 3_000);
                 if (!inTwoMinutePhase)
                     return false;
 
-                var inTimelineBurst = Timeline.HasBurstWindows
-                    && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs) is not null;
+                var inTimelineBurst = burstWindow.IsTimelineAllowed && burstWindow.RemainingMs > 0;
                 var psycheReadyOrSoon = Level >= PsycheLevel
                     && FrameQuery.Action(Frame, Psyche.Key) is { IsUnlocked: true } psyche
                     && (Ready(Frame, Psyche) || psyche.CooldownRemainingMs <= 5_000);
@@ -872,33 +903,23 @@ internal static class SageDamage
                 var activeRaidRem = RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId);
                 var hasPartySupport = activeRaidRem > 0;
                 var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(Frame);
-                var baseBurstClock = Tracker.ReadBurstClock(
-                    Frame,
-                    Timeline,
-                    TimelineNowMs,
-                    activeRaidRem,
-                    raidExpectedInMs: null,
-                    ownAnchorActive: false);
-                var burstWindow = PartyBurstWindow.Read(
+                var burstWindow = ReadBurstWindow(
                     Frame,
                     target,
                     Timeline,
+                    in Tracker,
                     TimelineNowMs,
-                    inOwnBurst: false,
-                    in BurstOptions,
-                    leadMs: 0,
-                    activeRaidRem,
-                    baseBurstClock);
+                    Level,
+                    cachedRaidRemainingMs: activeRaidRem);
                 var waitingForCycleSupport = hasPartyBuffer
                     && !hasPartySupport
                     && (Timeline.HasBurstWindows
                         ? (burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0 and <= OpenerBurstMs)
-                        : (!baseBurstClock.IsAnchored && TimelineNowMs < OpenerBurstMs));
-                var inTimelineBurst = Timeline.HasBurstWindows
-                    && Timeline.CurrentAllowedBurstEndMs(TimelineNowMs) is not null
+                        : (!burstWindow.HasOpenedBurst && TimelineNowMs < OpenerBurstMs));
+                var inTimelineBurst = burstWindow.IsTimelineAllowed
                     && !waitingForCycleSupport
-                    && !(burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0);
-                var inBurstNow = hasPartySupport || inTimelineBurst;
+                    && burstWindow.RemainingMs > 0;
+                var inBurstNow = hasPartySupport || inTimelineBurst || burstWindow.InActiveBurst;
                 if (!inBurstNow && (hasPartyBuffer || Timeline.HasBurstWindows))
                 {
                     var nextBurstInMs = EstimateNextBurstInMs(
@@ -906,8 +927,7 @@ internal static class SageDamage
                         TimelineNowMs,
                         inTimelineBurst,
                         waitingForCycleSupport,
-                        burstWindow.ExpectedInMs,
-                        in baseBurstClock);
+                        in burstWindow);
                     if (nextBurstInMs is > 0 and <= PsycheBurstPoolMs && fightRemainingMs > nextBurstInMs + 5000)
                         return false;
                 }

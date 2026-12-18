@@ -231,41 +231,34 @@ internal readonly ref struct BlackMageContext
     public bool AoeOrCleave => Aoe || (Cleave2 && Level >= FlareStarLevel);
 
     public bool HasMedicated => (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
-    public bool InOwnBurst => LeyLinesActive
-        || HasMedicated
-        || FrameQuery.RecentlyUsedAction(Frame, Manafont.Key, 15_000);
-    public PartyBurstWindow Raid => HasTarget
-        ? Policy.ReadPartyBurst(Frame, in _target, Timeline, NowMs, InOwnBurst)
+    public long? AmplifierCd =>
+        Level >= AmplifierLevel
+        && FrameQuery.Action(Frame, Amplifier.Key) is { IsUnlocked: true, CooldownRemainingMs: { } cd }
+            ? Math.Max(0L, cd)
+            : null;
+    public bool InOwnBurst => LeyLinesActive || FrameQuery.RecentlyUsedAction(Frame, Amplifier.Key, 20_000);
+    public BurstWindowSnapshot BurstWindow => HasTarget
+        ? Policy.ReadBurstWindow(Frame, in _target, NowMs, TrackerSnapshot.BurstCadence, InOwnBurst, AmplifierCd)
         : default;
-    public long RaidBuffLeftMs => Raid.RemainingMs;
-    public bool InHighBuff => RaidBuffLeftMs > 0;
-    public BurstRelativeClock BurstClock
-    {
-        get
-        {
-            var raid = Raid;
-            var ampCd = FrameQuery.Action(Frame, Amplifier.Key)?.CooldownRemainingMs;
-            long? ownCycleCd = ampCd is > 0 and < long.MaxValue ? ampCd : null;
-            return TrackerSnapshot.ReadBurstClock(
-                Frame,
-                Timeline,
-                NowMs,
-                raid.RemainingMs,
-                raid.ExpectedInMs,
-                InOwnBurst,
-                ownCycleCd);
-        }
-    }
+    public long RaidBuffLeftMs => BurstWindow.RemainingMs;
+    public bool InHighBuff => BurstWindow.InActiveBurst;
     public bool InBurstOpenPhase =>
-        BurstClock.ObservedBurstCount == 0
-        || BurstClock.IsWithinBurstWindow(12_000, preStartMs: 2_500);
+        !BurstWindow.IsTimelineForbidden
+        && (BurstWindow.InActiveBurst
+            || BurstWindow.SinceBurstStartMs is >= 0 and <= 12_000
+            || BurstWindow.ExpectedWithin(2_500)
+            || (!BurstWindow.HasOpenedBurst && BurstWindow.SinceBurstStartMs is null && NowMs < 15_000));
     public bool IsFreshBurstOpen =>
-        BurstClock.ObservedBurstCount == 0
-        || (BurstClock.SinceLastBurstStartMs is <= 12_000
-            && (BurstClock.InActiveBurst || !Timeline.HasBurstWindows));
+        !BurstWindow.IsTimelineForbidden
+        && ((BurstWindow.SinceBurstStartMs is >= 0 and <= 12_000
+                && (BurstWindow.InActiveBurst || !Timeline.HasBurstWindows))
+            || (!BurstWindow.HasOpenedBurst && BurstWindow.SinceBurstStartMs is null && NowMs < 15_000));
     public bool InPotionBurstWindow =>
-        BurstClock.ObservedBurstCount == 0
-        || BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500);
+        !BurstWindow.IsTimelineForbidden
+        && (BurstWindow.InActiveBurst
+            || BurstWindow.SinceBurstStartMs is >= 0 and <= 22_000
+            || BurstWindow.ExpectedWithin(2_500)
+            || (!BurstWindow.HasOpenedBurst && BurstWindow.SinceBurstStartMs is null && NowMs < 22_000));
     public bool DotBlacklisted => HasTarget && Timeline.IsDotBlacklisted(Target.DataId);
 
     public long TargetAliveMs

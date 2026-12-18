@@ -160,7 +160,7 @@ internal static class SamuraiGcdRules
 
         if (ogiRemaining <= ctx.GcdMs + 1_500 || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon
             || SamuraiMicroRollout.ShouldUseOgiDuringDisengage(in mini)
-            || (ctx.HasFugetsu && ctx.HasFuka && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ogiRemaining <= 10_000)))
+            || (ctx.HasFugetsu && ctx.HasFuka && (ctx.BurstClock.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ogiRemaining <= 10_000)))
         {
             return IntentBuild.Gcd(OgiNamikiri.Key, ctx.Hostile);
         }
@@ -174,9 +174,10 @@ internal static class SamuraiGcdRules
         if (ctx.Moving || ctx.SenCount != 3)
             return ResolverResult.NoDecision;
 
+        var burst = ctx.BurstClock;
         if (!ctx.HasMeikyo && !ctx.UseAoeRotation && !ctx.DumpBeforeFightEnd && !ctx.DowntimeSoon
-            && ctx.Raid.RemainingMs == 0
-            && ctx.Raid.ExpectedInMs is > 1_300 and var expectedIn
+            && burst.RemainingMs == 0
+            && burst.ExpectedInMs is > 1_300 and var expectedIn
             && expectedIn <= ctx.GcdMs + 1_300
             && ctx.MeleeReach)
         {

@@ -170,7 +170,7 @@ internal static class GunbreakerGcdRules
         var holdForDoubleDown = ctx.Level >= DoubleDownLevel && !ctx.Frame.AoeDisabled
             && !ctx.Frame.BurstDisabled && ctx.NoMercyCdMs <= 3 * ctx.GcdMs && ctx.Ammo <= 2;
         var expiringAmmo = ctx.Ammo > ctx.BaseCap && ctx.BloodfestLeftMs <= (ctx.Ammo - ctx.BaseCap) * ctx.GcdMs + ProcMarginMs;
-        var inExternalBuff = ctx.Raid.RemainingMs > ProcMarginMs && !ctx.NoMercySoon;
+        var inExternalBuff = ctx.BurstClock.RemainingMs > ProcMarginMs && !ctx.NoMercySoon;
 
         if (ctx.ComboWouldOvercap
             || expiringAmmo

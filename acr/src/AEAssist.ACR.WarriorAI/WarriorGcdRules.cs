@@ -141,6 +141,7 @@ internal static class WarriorGcdRules
             var mini = WarriorMicroRollout.FromGcdContext(in ctx);
             var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
             var spendForInfuriateCap = WarriorMicroRollout.ShouldSpendChaosForInfuriateCap(in mini);
+            var burst = ctx.BurstClock;
 
             var carryOverflow = ctx.ReleaseStacks == 0
                 && ctx.TempestRemainingMs > 0
@@ -150,21 +151,21 @@ internal static class WarriorGcdRules
                 && (ctx.Level >= InnerChaosLevel || ctx.Hits >= 3)
                 && !dumpBeforeEnd
                 && !(ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000)
-                && ctx.Raid.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs);
+                && burst.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs);
 
             var deferForEndingBurstProcs = ctx.ReleaseStacks == 0
                 && !ctx.Overflow
                 && !dumpBeforeEnd
                 && !(ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000)
-                && ctx.Raid.RemainingMs > ProcMarginMs
-                && ctx.Raid.RemainingMs <= 2 * ctx.GcdMs + ProcMarginMs
+                && burst.RemainingMs > ProcMarginMs
+                && burst.RemainingMs <= 2 * ctx.GcdMs + ProcMarginMs
                 && (ctx.RuinationReady || ctx.RendReady && !ctx.HoldNonExpiringRend)
                 && !NearChargeCap(FrameQuery.Action(ctx.Frame, Infuriate.Key), InfuriateCapHorizon(ctx.Level, ctx.GcdMs));
 
             if (!deferForEndingBurstProcs
                 && ((ctx.Overflow && !carryOverflow) || dumpBeforeEnd || spendForInfuriateCap
                     || ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000
-                    || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.Raid.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs))))
+                    || ctx.TempestRemainingMs > 0 && (burst.RemainingMs > ProcMarginMs || !burst.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs))))
             {
                 return WeaponSkill(chaosAction, ctx.Hostile);
             }
@@ -194,10 +195,11 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdBurstProcs(in WarriorGcdContext ctx)
     {
-        if (ctx.Raid.RemainingMs > ProcMarginMs && ctx.RuinationReady)
+        var burstRemainingMs = ctx.BurstClock.RemainingMs;
+        if (burstRemainingMs > ProcMarginMs && ctx.RuinationReady)
             return IntentBuild.Gcd(Ruination.Key, ctx.Hostile);
 
-        if (ctx.Raid.RemainingMs > ProcMarginMs && ctx.RendReady && !ctx.HoldNonExpiringRend)
+        if (burstRemainingMs > ProcMarginMs && ctx.RendReady && !ctx.HoldNonExpiringRend)
             return IntentBuild.Gcd(Rend.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;
@@ -214,7 +216,7 @@ internal static class WarriorGcdRules
         // 狂暴的每一层都会被普通战技消耗；解放解锁前优先把已有兽魂打进狂暴。
         if (ctx.Spender is { } spend && (HasStatus(ctx.Frame, BerserkStatus) || ctx.Overflow || ctx.RoomBeforeRelease
             || ctx.SpendBeforeReleaseCombo || dumpBeforeEnd
-            || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || ctx.InfuriateAtMax || ctx.InfuriateNeedsRoom && !ctx.ExpectedSoon)))
+            || ctx.TempestRemainingMs > 0 && (ctx.BurstClock.RemainingMs > ProcMarginMs || ctx.InfuriateAtMax || ctx.InfuriateNeedsRoom && !ctx.ExpectedSoon)))
         {
             return WeaponSkill(spend, ctx.Hostile);
         }
@@ -224,10 +226,11 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdNonBurstProcs(in WarriorGcdContext ctx)
     {
-        if (ctx.RuinationReady && !ctx.Raid.CanCarry(ctx.RuinationRemainingMs, ctx.GcdMs + ProcMarginMs))
+        var burst = ctx.BurstClock;
+        if (ctx.RuinationReady && !burst.CanCarry(ctx.RuinationRemainingMs, ctx.GcdMs + ProcMarginMs))
             return IntentBuild.Gcd(Ruination.Key, ctx.Hostile);
 
-        if (ctx.RendReady && !ctx.HoldNonExpiringRend && !ctx.Raid.CanCarry(ctx.RendRemainingMs, ctx.GcdMs + ProcMarginMs))
+        if (ctx.RendReady && !ctx.HoldNonExpiringRend && !burst.CanCarry(ctx.RendRemainingMs, ctx.GcdMs + ProcMarginMs))
             return IntentBuild.Gcd(Rend.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;

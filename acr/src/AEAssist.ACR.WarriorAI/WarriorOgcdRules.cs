@@ -149,17 +149,27 @@ internal static class WarriorOgcdRules
 
     private static bool IsPotionBurstWindow(in WarriorOgcdContext ctx)
     {
-        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
-        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
-            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        var burst = ctx.BurstClock;
+        if (burst.IsTimelineForbidden)
+            return false;
+
+        if (burst.Source == BurstSource.Timeline)
+        {
+            var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+            return burst.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        }
+
+        if (burst.ActiveRaidBuffRemainingMs > 0)
+            return true;
 
         if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
         {
-            return ctx.Raid.RemainingMs > 0
-                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+            return burst.InActiveBurst
+                || (burst.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.OpenerDelayMs);
         }
 
-        return ctx.InOwnBurst || ctx.HasUptime;
+        return ctx.Policy.BurstCadence.IsCurrentBurstMajorFor60sJob
+            && (burst.InActiveBurst || ctx.InOwnBurst || ctx.HasUptime);
     }
 
     private static ResolverResult OgcdInfuriate(in WarriorOgcdContext ctx)
@@ -181,7 +191,7 @@ internal static class WarriorOgcdRules
                 ctx.Level >= ChaosLevel ? ChaosFollowUpIds : SpenderFollowUpIds)
             && Ready(ctx.Frame, Infuriate)
             && (capSoon || (!ctx.HoldBurstForDyingTrash && ctx.HasUptime && ctx.HasTempest && (HasStatus(ctx.Frame, BerserkStatus)
-                || ctx.Raid.RemainingMs > ctx.GcdMs || dumpBeforeEnd))))
+                || ctx.BurstClock.RemainingMs > ctx.GcdMs || dumpBeforeEnd))))
         {
             return SelfOgcd(Infuriate);
         }
@@ -196,7 +206,7 @@ internal static class WarriorOgcdRules
 
         var mini = WarriorMicroRollout.FromOgcdContext(in ctx);
         var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
-        if (!ctx.HasUptime || (ctx.CanApplyTempest && !ctx.HasTempest) || (!dumpBeforeEnd && ctx.Raid.ExpectedInMs <= ctx.GcdMs))
+        if (!ctx.HasUptime || (ctx.CanApplyTempest && !ctx.HasTempest) || (!dumpBeforeEnd && ctx.BurstClock.ExpectedInMs <= ctx.GcdMs))
             return ResolverResult.NoDecision;
 
         if (ctx.Hits * WarriorActionTable.OrogenyPotency > WarriorActionTable.UpheavalPotency(ctx.Level)
@@ -230,7 +240,7 @@ internal static class WarriorOgcdRules
         if (ctx.WithinCombatReach && ctx.HasTempest && !holdOnslaughtMoving && ReadyOnTarget(ctx.Frame, Onslaught, ctx.Target, ctx.WithinCombatReach)
             && (ctx.HoldBurstForDyingTrash
                 ? NearChargeCap(onslaught, 2 * ctx.GcdMs)
-                : (ctx.Raid.RemainingMs > ProcMarginMs || dumpBeforeEnd
+                : (ctx.BurstClock.RemainingMs > ProcMarginMs || dumpBeforeEnd
                     || ctx.DowntimeSoon && NearChargeCap(onslaught, 15_000)
                     || !ctx.ExpectedSoon && NearChargeCap(onslaught, 2 * ctx.GcdMs))))
         {

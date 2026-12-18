@@ -5,10 +5,10 @@ using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
 
 namespace AEAssist.ACR.SamuraiAI;
 
-/// <summary>武士跨帧追踪器只读快照：提供进战时间轴参考与相对爆发时钟读取（零堆分配）。</summary>
+/// <summary>武士跨帧追踪器只读快照：提供进战时间轴参考与自身爆发节拍快照读取（零堆分配）。</summary>
 internal readonly record struct SamuraiTrackerSnapshot(
     long CombatStartSampledAtMs,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     /// <summary>计算当前时间轴参考时刻（毫秒）；无战斗经过时长时回退本地进战采样差。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -21,27 +21,9 @@ internal readonly record struct SamuraiTrackerSnapshot(
             ? Math.Max(0, frame.Header.SampledAtMs - CombatStartSampledAtMs)
             : 0;
     }
-
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
 }
 
-/// <summary>武士跨帧读条与相对爆发追踪器：维护 1.3s 居合术/奥义斩浪防重入护栏及相对爆发锚点（零堆分配）。</summary>
+/// <summary>武士跨帧读条与自身爆发追踪器：维护 1.3s 居合术/奥义斩浪防重入护栏及自身核心爆发节拍（零堆分配）。</summary>
 internal sealed class SamuraiTracker
 {
     internal const long PostCastGraceMs = 1_200;
@@ -55,7 +37,7 @@ internal sealed class SamuraiTracker
     private uint _lastCastActionId;
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
 
     private uint _castingActionId;
     private long _castingStartedAtMs;
@@ -72,9 +54,9 @@ internal sealed class SamuraiTracker
     private bool _postCastBaselineOgiReady;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
-    public SamuraiTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstAnchor);
+    public SamuraiTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstCadence.Snapshot);
 
-    /// <summary>重置跨帧读条追踪、防重入状态与相对爆发锚点。</summary>
+    /// <summary>重置跨帧读条追踪、防重入状态与自身爆发节拍。</summary>
     public void Reset()
     {
         _hasObservedFrame = false;
@@ -86,13 +68,13 @@ internal sealed class SamuraiTracker
         _lastCastActionId = 0;
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         ClearCasting();
         ClearPostCast();
     }
 
-    /// <summary>按帧观测咏唱起止、断条事件、状态回包与相对爆发锚点，维护 1.3s 居合术/斩浪读条后防重入窗口。</summary>
-    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null, EntitySnapshot? target = null)
+    /// <summary>按帧观测咏唱起止、断条事件、状态回包与自身爆发节拍，维护 1.3s 居合术/斩浪读条后防重入窗口。</summary>
+    public void Observe(ICombatFrame frame)
     {
         if (_hasObservedFrame
             && (frame.Header.TerritoryId != _lastTerritoryId
@@ -132,20 +114,13 @@ internal sealed class SamuraiTracker
 
         if (inCombat)
         {
-            var timelineNowMs = Snapshot.TimelineNowMs(frame);
-            var targetId = target?.ObjectId ?? frame.CurrentTarget.ObjectId;
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
-            var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-            var ownBurstActive = SamuraiPolicy.HasStatus(frame, TendoStatus)
-                || SamuraiPolicy.HasStatus(frame, OgiNamikiriReadyStatus)
-                || SamuraiPolicy.HasStatus(frame, ZanshinReadyStatus)
-                || FrameQuery.RecentlyUsedAction(frame, Ikishoten.Key, 20_000);
-            _burstAnchor.Observe(frame, raidBuffActive || timelineInAllowedBurst || (!hasPartyBuffer && ownBurstActive));
+            var ownBurstActive = FrameQuery.RecentlyUsedAction(frame, Ikishoten.Key, 20_000)
+                || SamuraiPolicy.HasStatus(frame, OgiNamikiriReadyStatus);
+            _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
 
         if (!inCombat || frame.Player.IsDead == true)

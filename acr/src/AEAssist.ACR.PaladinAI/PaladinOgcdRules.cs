@@ -96,14 +96,15 @@ internal static class PaladinOgcdRules
                 || HasStatus(ctx.Frame, AtonementReadyStatus)
                 || (combo == RiotBlade.CanonicalId && elapsed >= FightOrFlightRiotLateHoldMs)
             : combo == RiotBlade.CanonicalId;
+        var burst = ctx.BurstClock;
         var openerSettled = openerProcReady
-            || ctx.BurstClock.ObservedBurstCount >= 2
-            || (ctx.BurstClock.HasObservedBurst && ctx.BurstClock.SinceLastBurstStartMs is >= FightOrFlightHoldWindowMs)
+            || burst.OwnBurstCount >= 2
+            || (burst.HasOpenedBurst && burst.SinceBurstStartMs is >= FightOrFlightHoldWindowMs)
             || elapsed is null or >= FightOrFlightHoldWindowMs
             || ((ctx.Hits >= 2 || !ctx.Melee) && elapsed >= FightOrFlightAreaOrRangedHoldMs)
             || ctx.Level < RiotBladeLevel
             || ctx.Hits >= 3
-            || ctx.Raid.RemainingMs > 0;
+            || burst.RemainingMs > 0;
 
         return openerSettled ? SelfOgcd(FightOrFlight) : ResolverResult.NoDecision;
     }
@@ -135,17 +136,27 @@ internal static class PaladinOgcdRules
 
     private static bool IsPotionBurstWindow(in PaladinOgcdContext ctx)
     {
-        var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
-        if (ctx.BurstClock.HasObservedBurst || ctx.Timeline is { HasBurstWindows: true })
-            return ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        var burst = ctx.BurstClock;
+        if (burst.IsTimelineForbidden)
+            return false;
+
+        if (burst.Source == BurstSource.Timeline)
+        {
+            var preBurstLead = Math.Max(2_500L, 2L * ctx.GcdMs);
+            return burst.IsWithinBurstWindow(22_000, preStartMs: preBurstLead);
+        }
+
+        if (burst.ActiveRaidBuffRemainingMs > 0)
+            return true;
 
         if (RaidBuffQuery.HasPartyBuffer(ctx.Frame) || AssumesStandardRaidBuffs(ctx.Frame, ctx.Target))
         {
-            return ctx.Raid.RemainingMs > 0
-                || (ctx.Raid.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.ExpectedBuffStartMs);
+            return burst.InActiveBurst
+                || (burst.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.OpenerDelayMs);
         }
 
-        return ctx.InOwnBurst || ctx.HasUptime;
+        return ctx.Policy.BurstCadence.IsCurrentBurstMajorFor60sJob
+            && (burst.InActiveBurst || ctx.InOwnBurst || ctx.HasUptime);
     }
 
     private static ResolverResult OgcdExpiacion(in PaladinOgcdContext ctx)
@@ -191,9 +202,10 @@ internal static class PaladinOgcdRules
                 : ResolverResult.NoDecision;
         }
 
-        var expectedSoon = !ctx.DumpBeforeFightEnd && (ctx.Raid.ExpectedSoon(ctx.GcdMs) || ShouldHoldForFightOrFlight(in ctx));
+        var burst = ctx.BurstClock;
+        var expectedSoon = !ctx.DumpBeforeFightEnd && (burst.ExpectedSoon(ctx.GcdMs) || ShouldHoldForFightOrFlight(in ctx));
         if (ctx.FightOrFlightRemainingMs > 0
-            || ctx.Raid.RemainingMs > ProcMarginMs
+            || burst.RemainingMs > ProcMarginMs
             || ctx.DumpBeforeFightEnd
             || (ctx.DowntimeSoon && NearChargeCap(intervene, 15_000))
             || (!expectedSoon && NearChargeCap(intervene, 2 * ctx.GcdMs)))

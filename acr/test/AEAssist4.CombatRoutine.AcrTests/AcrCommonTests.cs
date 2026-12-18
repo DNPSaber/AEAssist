@@ -1837,7 +1837,7 @@ public sealed class AcrCommonTests
     }
 
     [Fact]
-    public void PartyBurstWindowReadConsumesWorldHintsVulnerabilityWindow()
+    public void BurstWindowSnapshotReadConsumesWorldHintsVulnerabilityWindow()
     {
         var target = HostileEntity(TargetId, new(0, 0, 5)) with { IsBoss = true };
         var soloPlayer = BasePlayer(JobId.Warrior, 100, isDead: false);
@@ -1854,14 +1854,15 @@ public sealed class AcrCommonTests
             Entities = new[] { target },
             CurrentTarget = new(TargetId)
         };
-        var opts = new PartyBurstOptions(CarryHorizonMs: 15_000);
+        var opts = new BurstWindowOptions(CarryHorizonMs: 15_000);
 
-        // 易伤激活中：即使没有团辅队友且未进常规两分钟窗口，也识别为正在易伤倾泻期。
+        // 易伤激活中：即使没有团辅队友且未进自身爆发，也识别为正在易伤倾泻期。
         var activeVulnFrame = baseFrame with
         {
             WorldHints = new WorldHints { IsAvailable = true, NextVulnerableInMs = 0, NextVulnerableEndInMs = 12_000 }
         };
-        var activeBurst = PartyBurstWindow.Read(activeVulnFrame, target, timeline: null, 30_000, inOwnBurst: false, in opts);
+        var activeBurst = BurstWindowSnapshot.Read(
+            activeVulnFrame, target, timeline: null, 30_000, default, inOwnBurst: false, ownMajorCdRemainingMs: null, in opts);
         Assert.Equal(12_000L, activeBurst.RemainingMs);
         Assert.Null(activeBurst.ExpectedInMs);
 
@@ -1870,7 +1871,8 @@ public sealed class AcrCommonTests
         {
             WorldHints = new WorldHints { IsAvailable = true, NextVulnerableInMs = 8_000, NextVulnerableEndInMs = 20_000 }
         };
-        var upcomingBurst = PartyBurstWindow.Read(upcomingVulnFrame, target, timeline: null, 30_000, inOwnBurst: false, in opts);
+        var upcomingBurst = BurstWindowSnapshot.Read(
+            upcomingVulnFrame, target, timeline: null, 30_000, default, inOwnBurst: false, ownMajorCdRemainingMs: null, in opts);
         Assert.Equal(0L, upcomingBurst.RemainingMs);
         Assert.Equal(8_000L, upcomingBurst.ExpectedInMs);
 
@@ -1879,7 +1881,8 @@ public sealed class AcrCommonTests
         {
             WorldHints = new WorldHints { IsAvailable = false, NextVulnerableInMs = 0, NextVulnerableEndInMs = 12_000 }
         };
-        var degraded = PartyBurstWindow.Read(unavailableFrame, target, timeline: null, 30_000, inOwnBurst: false, in opts);
+        var degraded = BurstWindowSnapshot.Read(
+            unavailableFrame, target, timeline: null, 30_000, default, inOwnBurst: false, ownMajorCdRemainingMs: null, in opts);
         Assert.Equal(0L, degraded.RemainingMs);
         Assert.Null(degraded.ExpectedInMs);
     }

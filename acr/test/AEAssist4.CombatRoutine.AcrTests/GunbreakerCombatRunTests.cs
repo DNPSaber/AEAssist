@@ -344,7 +344,16 @@ public sealed class GunbreakerCombatRunTests
             world.SetPotionItemId(potion.ActionId);
         }
 
-        var attempts = Run(world, 8_000, ("potion", enabled));
+        TimelineSchedule? offWindowTimeline = enabled && configured && !expected
+            ? new TimelineSchedule(
+                lengthMs: 180_000,
+                segments: [],
+                dotBlacklist: [],
+                targets: [],
+                burstWindows: [new TimelineBurstWindow(120_000, 145_000, TimelineBurstMode.Allowed)])
+            : null;
+
+        var attempts = RunWithTimeline(world, offWindowTimeline, 8_000, null, ("potion", enabled));
         if (expected)
         {
             var used = Assert.Single(attempts, a => a.ActionKind == ActionKind.Potion);
@@ -1779,9 +1788,13 @@ public sealed class GunbreakerCombatRunTests
             10_000, 10_000, null, IsDummy: id == Enemy), $"Actor {id}");
 
     private static ActionAttempt[] Run(SimulatedCombatWorld world, int duration, params (string Key, bool Enabled)[] toggles) =>
-        RunWithFrames(world, duration, null, toggles);
+        RunWithTimeline(world, null, duration, null, toggles);
 
     private static ActionAttempt[] RunWithFrames(SimulatedCombatWorld world, int duration,
+        Action<SimulatedCombatWorld, int>? beforeFrame, params (string Key, bool Enabled)[] toggles) =>
+        RunWithTimeline(world, null, duration, beforeFrame, toggles);
+
+    private static ActionAttempt[] RunWithTimeline(SimulatedCombatWorld world, TimelineSchedule? timeline, int duration,
         Action<SimulatedCombatWorld, int>? beforeFrame, params (string Key, bool Enabled)[] toggles) =>
         InRotation(world, (host, loaded) =>
         {
@@ -1804,9 +1817,10 @@ public sealed class GunbreakerCombatRunTests
             Assert.DoesNotContain(combat.Snapshot.Attempts,
                 attempt => attempt.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
             return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
-        });
+        }, timeline);
 
-    private static T InRotation<T>(SimulatedCombatWorld world, Func<MockDalamudHost, LoadedRotation, T> run)
+    private static T InRotation<T>(SimulatedCombatWorld world, Func<MockDalamudHost, LoadedRotation, T> run,
+        TimelineSchedule? timeline = null)
     {
         var pack = JobCatalog.For(JobId.Gunbreaker)!;
         using var directory = new TemporaryDirectory();
@@ -1817,6 +1831,15 @@ public sealed class GunbreakerCombatRunTests
         {
             SimulatorEnvironment.Apply(overrides, world);
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessHotkeyInput());
+            if (timeline is not null)
+            {
+                for (var i = overrides.Count - 1; i >= 0; i--)
+                {
+                    if (overrides[i].ServiceType == typeof(ICombatTimeline))
+                        overrides.RemoveAt(i);
+                }
+                overrides.AddSingleton<ICombatTimeline>(new StaticTimeline(timeline));
+            }
         });
 
         try
@@ -1849,6 +1872,12 @@ public sealed class GunbreakerCombatRunTests
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(source, target, true);
         }
+    }
+
+    private sealed class StaticTimeline(TimelineSchedule? current) : ICombatTimeline
+    {
+        public TimelineSchedule? Current => current;
+        public TimelinePhaseState PhaseState => default;
     }
 
     /// <summary>离线环境热键空输入。</summary>

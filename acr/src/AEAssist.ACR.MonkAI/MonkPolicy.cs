@@ -24,10 +24,12 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
     internal static long ChakraBurstYieldHorizon(long gcdMs) => gcdMs / 2L;
 
-    internal static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 5_000,
+    internal static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 5_000,
         ExcludePlayerSource: true,
-        CarryHorizonMs: 15_000);
+        CarryHorizonMs: 15_000,
+        TimelineSettleDelayMs: 4_000,
+        MinSettledWindowMs: 15_000);
 
     private readonly record struct GcdEvalState(
         MonkPolicy Policy,
@@ -233,6 +235,54 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
     internal long ReadRaidBuffRemainingCached(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
+
+    internal BurstWindowSnapshot ReadBurstWindow(
+        ICombatFrame frame,
+        EntitySnapshot? target,
+        long timelineNowMs,
+        in MonkTrackerSnapshot tracker,
+        byte level,
+        long cachedRaidRemainingMs)
+    {
+        if (level >= BrotherhoodLevel)
+        {
+            var brotherhoodActive = HasStatus(frame, BrotherhoodStatus);
+            var bhState = FrameQuery.Action(frame, Brotherhood.Key);
+            long? bhCd = bhState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var cd }
+                ? cd
+                : null;
+            return BurstWindowSnapshot.Read(
+                frame,
+                target,
+                _timeline,
+                timelineNowMs,
+                tracker.BurstCadence,
+                brotherhoodActive,
+                bhCd,
+                in BurstOptions,
+                cachedRaidRemainingMs: cachedRaidRemainingMs);
+        }
+
+        var rofActive = HasStatus(frame, RiddleOfFireStatus);
+        var rofState = FrameQuery.Action(frame, RiddleOfFire.Key);
+        long? rofCd = rofState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var rcd }
+            ? rcd
+            : null;
+        var cadence = tracker.BurstCadence;
+        var isMajor = cadence.IsCurrentBurstMajorFor60sJob;
+        var untilMajor = cadence.UntilNextMajorBurstMsFor60sJob(rofCd, rofActive);
+        return BurstWindowSnapshot.Read(
+            frame,
+            target,
+            _timeline,
+            timelineNowMs,
+            in cadence,
+            rofActive && isMajor,
+            untilMajor,
+            in BurstOptions,
+            cachedRaidRemainingMs: cachedRaidRemainingMs,
+            isCurrentOwnBurstMajor: isMajor);
+    }
 
     internal int ReadNearbyTargetsCached(ICombatFrame frame)
     {

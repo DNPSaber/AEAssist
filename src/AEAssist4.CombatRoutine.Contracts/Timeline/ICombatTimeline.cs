@@ -10,4 +10,7 @@ public interface ICombatTimeline
 
     /// <summary>当前阶段状态机快照；未启用阶段图或未进战斗时为默认值。</summary>
     TimelinePhaseState PhaseState => default;
+
+    /// <summary>宿主按实时阶段与动态暂缓结算的当前爆发状态；无实时解释器时为默认值。</summary>
+    TimelineBurstState BurstState => default;
 }

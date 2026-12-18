@@ -206,7 +206,7 @@ public sealed class DarkKnightCombatRunTests
     }
 
     [Fact]
-    public void SoloDummyBurstHandlesHighEndPartyBurstWindowAndCasualOwnBurst()
+    public void SoloDummyBurstHandlesHighEndBurstWindowAndCasualOwnBurst()
     {
         InRotation(World(), (_, loaded) =>
         {
@@ -229,7 +229,7 @@ public sealed class DarkKnightCombatRunTests
                     ? (charges, maxCharges, cd, true)
                     : ((byte)1, (byte)1, 30_000L, false));
 
-            // 1. 高难单人木桩（HighEnd 模式与 7.0 木桩讨伐战 1191）：PartyBurstWindow 在 2 分钟爆发窗内驱动暗影使者、暗黑锋与血溅倾泻。
+            // 1. 高难单人木桩（HighEnd 模式与 7.0 木桩讨伐战 1191）：BurstWindowSnapshot 在 2 分钟爆发窗内驱动暗影使者、暗黑锋与血溅倾泻。
             var highEndFrame = BuildFrame(catalog, hp: 100, mp: 6_000, inCombat: true, enemies: [dummy]) with
             {
                 CurrentTarget = new(Enemy),
@@ -283,8 +283,8 @@ public sealed class DarkKnightCombatRunTests
                 ActionStates = BuildActionStates(catalog, entry => entry.CanonicalId is 3617 or 7392 ? ((byte)1, (byte)1, 0L, true) : ((byte)1, (byte)1, 30_000L, false))
             }, gcdKey, 1).Intent.ActionKey.Value);
 
-            // 3. 8 人带团辅队友时即使开启自身爆发仍等待团辅窗口。
-            var partyWithBuffer = casualOwnBurst with
+            // 3. 8 人带团辅队友且未在自身爆发与团辅窗内时保留暗影使者（弗雷处于 75s 冷却）。
+            var partyWithBuffer = casualNoBurst with
             {
                 Party = new PartyMemberSnapshot[]
                 {
@@ -292,7 +292,15 @@ public sealed class DarkKnightCombatRunTests
                     new(2, 23, JobId.Bard, 100, 100, 100, 10_000, 10_000, false)
                 }
             };
-            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(partyWithBuffer with { ActionStates = OnlyActionReady(catalog, DrkActions.Shadowbringer.CanonicalId, 1, 2, 45_000) }, ogcdKey, 1).Outcome);
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(partyWithBuffer with
+            {
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == DrkActions.Shadowbringer.CanonicalId
+                        ? ((byte)1, (byte)2, 45_000L, true)
+                        : entry.CanonicalId == DrkActions.LivingShadow.CanonicalId
+                            ? ((byte)0, (byte)1, 75_000L, false)
+                            : ((byte)1, (byte)1, 30_000L, false))
+            }, ogcdKey, 1).Outcome);
             return true;
         });
     }
@@ -1530,6 +1538,9 @@ public sealed class DarkKnightCombatRunTests
             world.Declare(potion);
             world.SetPotionItemId(potion.ActionId);
         }
+
+        if (enabled && configured && !expected)
+            world.PutOnRecast(LivingShadowId, 60_000);
 
         var attempts = Run(world, 8_000, ("potion", enabled));
         if (expected)

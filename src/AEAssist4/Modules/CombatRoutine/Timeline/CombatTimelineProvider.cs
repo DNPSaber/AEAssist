@@ -15,4 +15,7 @@ public sealed class CombatTimelineProvider(CombatTimelineService source) : IComb
 
     /// <summary>当前阶段状态快照。</summary>
     public TimelinePhaseState PhaseState => source.PhaseState;
+
+    /// <summary>当前实时爆发状态。</summary>
+    public TimelineBurstState BurstState => source.BurstState;
 }

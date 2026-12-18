@@ -172,7 +172,7 @@ internal static class WarriorMicroRollout
         var infuriateState = FrameQuery.Action(frame, Infuriate.Key);
         var onslaughtState = FrameQuery.Action(frame, Onslaught.Key);
         var burstState = FrameQuery.Action(frame, Burst.Key);
-        var raid = ctx.Raid;
+        var burst = ctx.BurstClock;
         var nextCombo = ctx.Combo;
         var comboGain = nextCombo is { } c ? (byte)Math.Clamp(WarriorActionTable.ComboBeastGain(c, ctx.Level), 0, 255) : (byte)0;
 
@@ -184,8 +184,8 @@ internal static class WarriorMicroRollout
             burstCdMs: ClampMs(burstState?.CooldownRemainingMs ?? long.MaxValue),
             infuriateNextChargeMs: ClampMs(infuriateState?.NextChargeRemainingMs ?? 0L),
             onslaughtNextChargeMs: ClampMs(onslaughtState?.NextChargeRemainingMs ?? 0L),
-            raidBurstRemainingMs: ClampMs(raid.RemainingMs),
-            raidBurstExpectedInMs: ClampMs(raid.ExpectedInMs ?? long.MaxValue),
+            raidBurstRemainingMs: ClampMs(burst.RemainingMs),
+            raidBurstExpectedInMs: ClampMs(burst.ExpectedInMs ?? long.MaxValue),
             fightRemainingMs: ClampMs(ctx.FightRemainingMs),
             downtimeInMs: ClampMs(ctx.DowntimeInMs),
             chaosRemainingMs: ClampMs(ctx.ChaosRemainingMs),
@@ -226,7 +226,7 @@ internal static class WarriorMicroRollout
         var burstState = FrameQuery.Action(frame, Burst.Key);
         var release = FrameQuery.Status(frame, frame.Player.ObjectId, ReleaseStatus);
         var releaseStacks = release is { RemainingMs: null or > 0 } rel ? (byte)Math.Clamp((int)(rel.Stacks ?? 1), 0, 255) : (byte)0;
-        var raid = ctx.Raid;
+        var burst = ctx.BurstClock;
 
         return new WarriorMiniState(
             gcdMs: ClampPositiveMs(ctx.GcdMs, (int)DefaultGcdMs),
@@ -236,8 +236,8 @@ internal static class WarriorMicroRollout
             burstCdMs: ClampMs(burstState?.CooldownRemainingMs ?? long.MaxValue),
             infuriateNextChargeMs: ClampMs(infuriateState?.NextChargeRemainingMs ?? 0L),
             onslaughtNextChargeMs: ClampMs(onslaughtState?.NextChargeRemainingMs ?? 0L),
-            raidBurstRemainingMs: ClampMs(raid.RemainingMs),
-            raidBurstExpectedInMs: ClampMs(raid.ExpectedInMs ?? long.MaxValue),
+            raidBurstRemainingMs: ClampMs(burst.RemainingMs),
+            raidBurstExpectedInMs: ClampMs(burst.ExpectedInMs ?? long.MaxValue),
             fightRemainingMs: ClampMs(ctx.FightRemainingMs),
             downtimeInMs: ClampMs(ctx.DowntimeInMs),
             chaosRemainingMs: ClampMs(WarriorPolicy.Remaining(frame, NascentChaosStatus)),

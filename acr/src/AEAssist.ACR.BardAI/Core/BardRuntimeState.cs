@@ -42,7 +42,8 @@ public sealed class BardRuntimeState
     private long _lastPotionSubmittedAtMs = NeverMs;
     private bool _hasOpenedBurstOnce;
     private long _lastBurstAnchorMs = NeverMs;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
+    private static readonly BurstWindowOptions BurstOptions = new();
 
     private bool _wasDead;
     private long _lastLiveBurstRemainingMs;
@@ -147,7 +148,7 @@ public sealed class BardRuntimeState
         _lastPotionSubmittedAtMs = NeverMs;
         _hasOpenedBurstOnce = false;
         _lastBurstAnchorMs = NeverMs;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         _wasDead = false;
         _lastLiveBurstRemainingMs = 0;
         _diedTimelineMs = NeverMs;
@@ -214,16 +215,11 @@ public sealed class BardRuntimeState
         if (frame.Encounter.InCombat == true)
         {
             var ownBurstActive = _live.RagingRemainingMs > 0 || _live.BattleVoiceRemainingMs > 0 || _live.RadiantFinaleRemainingMs > 0;
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(
-                frame,
-                frame.CurrentTarget.ObjectId is > 0 and var tid ? tid : null,
-                excludePlayerSource: true) > 0;
-            var timelineInAllowedBurst = timeline.HasBurstWindows && timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            _burstAnchor.Observe(frame, ownBurstActive || raidBuffActive || timelineInAllowedBurst);
+            _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
         return resetOccurred;
     }
@@ -242,30 +238,32 @@ public sealed class BardRuntimeState
         };
     }
 
-    /// <summary>读取以最近已观测爆发为锚点的相对爆发时钟（零堆分配）。</summary>
-    public BurstRelativeClock ReadBurstClock(
+    /// <summary>读取当前帧统一爆发窗口快照（零堆分配）。</summary>
+    public BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
+        EntitySnapshot? target,
         AcrTimelineView? timeline,
         long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs)
+        long activeRaidRemainingMs)
     {
         var ownActive = _live.RagingRemainingMs > 0 || _live.BattleVoiceRemainingMs > 0 || _live.RadiantFinaleRemainingMs > 0;
-        long? ownCycleCd = _live.RagingCooldownMs is > 0 and < long.MaxValue ? _live.RagingCooldownMs : null;
-        return _burstAnchor.Read(
+        long? ownCycleCd = _live.RagingCooldownMs is >= 0 and < long.MaxValue ? _live.RagingCooldownMs : null;
+        return BurstWindowSnapshot.Read(
             frame,
+            target,
             timeline,
             timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
+            _burstCadence.Snapshot,
             ownActive,
-            ownCycleCd);
+            ownCycleCd,
+            in BurstOptions,
+            cachedRaidRemainingMs: activeRaidRemainingMs);
     }
 
-    /// <summary>基于进战相对时钟与爆发锚点判定起手猛者延迟是否已就绪（不依赖绝对周期取模）。</summary>
-    public bool IsOpenerDelayReady(ICombatFrame frame, long delayMs, in BurstRelativeClock burstClock)
+    /// <summary>基于进战相对时钟与自身爆发节拍判定起手猛者延迟是否已就绪（不依赖绝对周期取模）。</summary>
+    public bool IsOpenerDelayReady(ICombatFrame frame, long delayMs, in BurstWindowSnapshot burst)
     {
-        if (delayMs <= 0 || _hasOpenedBurstOnce || (burstClock.IsAnchored && burstClock.HasObservedBurst))
+        if (delayMs <= 0 || _hasOpenedBurstOnce || burst.HasOpenedBurst)
             return true;
 
         if (frame.Encounter.InCombat != true)
@@ -275,9 +273,9 @@ public sealed class BardRuntimeState
     }
 
     /// <summary>计算距起手猛者延迟就绪的剩余毫秒数。</summary>
-    public long RemainingOpenerDelayMs(ICombatFrame frame, long delayMs, in BurstRelativeClock burstClock)
+    public long RemainingOpenerDelayMs(ICombatFrame frame, long delayMs, in BurstWindowSnapshot burst)
     {
-        if (IsOpenerDelayReady(frame, delayMs, in burstClock))
+        if (IsOpenerDelayReady(frame, delayMs, in burst))
             return 0L;
 
         return Math.Max(0L, delayMs - OpenerElapsedMs(frame));
@@ -415,7 +413,7 @@ public sealed class BardRuntimeState
         _diedTimelineMs = NeverMs;
         _hasOpenedBurstOnce = false;
         _lastBurstAnchorMs = NeverMs;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         if (!isDead)
             _wasDead = false;
 

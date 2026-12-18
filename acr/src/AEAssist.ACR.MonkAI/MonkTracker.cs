@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using AEAssist4.Jobs.Monk;
 using static AEAssist4.Jobs.Monk.MonkActions;
 using static AEAssist4.Jobs.Monk.MonkJobFacts;
@@ -16,7 +17,7 @@ internal enum BlitzTargetKind : byte
     Celestial = 4
 }
 
-/// <summary>武僧跨帧追踪器只读快照：携带进战起点、相对爆发锚点、交战 GCD 计数与阴阳命轮补偿状态（零堆分配）。</summary>
+/// <summary>武僧跨帧追踪器只读快照：携带进战起点、自身爆发节拍、交战 GCD 计数与阴阳命轮补偿状态（零堆分配）。</summary>
 internal readonly record struct MonkTrackerSnapshot(
     bool InCombat,
     long CombatStartSampledAtMs,
@@ -25,26 +26,9 @@ internal readonly record struct MonkTrackerSnapshot(
     MonkNadi PrevNadi,
     BlitzTargetKind PendingBlitzKind,
     long RangedChakraStallStartMs,
-    BurstAnchorTracker BurstAnchor,
+    SelfBurstCadenceSnapshot BurstCadence,
     int EngagementGcdCount)
 {
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
     /// <summary>判断太阴命轮是否开启（优先读取量谱真实值，空缺时回退跨帧补偿）。</summary>
     public bool IsLunarNadiOpen(in MonkGauge gauge) =>
         gauge.Nadi != MonkNadi.None ? (gauge.Nadi & MonkNadi.Lunar) != 0 : LunarOpen;
@@ -88,7 +72,7 @@ internal sealed class MonkTracker
     private MonkNadi _prevNadi;
     private BlitzTargetKind _pendingBlitzKind;
     private long _rangedChakraStallStartMs = long.MinValue;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
     private int _engagementGcdCount;
     private long _lastEngagementActiveSampledAtMs = long.MinValue;
     private long _lastGcdCountedAtMs = long.MinValue;
@@ -102,7 +86,7 @@ internal sealed class MonkTracker
         _prevNadi,
         _pendingBlitzKind,
         _rangedChakraStallStartMs,
-        _burstAnchor,
+        _burstCadence.Snapshot,
         _engagementGcdCount);
 
     /// <summary>判断当前帧是否切换了地图或运行时会话。</summary>
@@ -123,7 +107,7 @@ internal sealed class MonkTracker
         _prevNadi = MonkNadi.None;
         _pendingBlitzKind = BlitzTargetKind.None;
         _rangedChakraStallStartMs = long.MinValue;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         _engagementGcdCount = 0;
         _lastEngagementActiveSampledAtMs = long.MinValue;
         _lastGcdCountedAtMs = long.MinValue;
@@ -173,14 +157,16 @@ internal sealed class MonkTracker
                 _lastEngagementActiveSampledAtMs = frame.Header.SampledAtMs;
             }
 
-            var brotherhoodActive = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BrotherhoodStatus) is > 0;
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
-            var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            _burstAnchor.Observe(frame, brotherhoodActive || raidBuffActive || timelineInAllowedBurst);
+            var hasBrotherhood = RoutineGuard.TryActiveLevel(frame, JobId.Monk, MinLevel, MaxLevel, out var level)
+                && level >= BrotherhoodLevel;
+            var ownBurstActive = hasBrotherhood
+                ? FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BrotherhoodStatus) is > 0
+                : FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, RiddleOfFireStatus) is > 0;
+            _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
 
         if (isRangedChakraStalled)

@@ -196,10 +196,6 @@ internal static class BlackMageMicroRollout
 
     private const uint FlareWithHeartsMpCost = 5_867;
 
-    private static readonly PartyBurstOptions HighEndNullBossBurstOptions = new(
-        ExpectedBuffStartMs: 9_000,
-        AllowNullBossInHighEndDuty: true);
-
     private readonly struct EndgameNode
     {
         public readonly long ElapsedMs;
@@ -264,29 +260,10 @@ internal static class BlackMageMicroRollout
         public bool ManafontReady => (Flags & NodeManafontReady) != 0;
     }
 
-    /// <summary>在规则层补齐高难副本中时间轴生成目标（<c>IsBoss == null</c>）的团辅窗口识别。</summary>
-    public static PartyBurstWindow ResolveEffectiveRaidBurst(in BlackMageContext ctx)
-    {
-        var raid = ctx.Raid;
-        if (raid.RemainingMs > 0 || raid.ExpectedInMs is not null)
-            return raid;
-        if (!ctx.HasTarget || ctx.Target.IsBoss is not null || ctx.Frame.Encounter.IsHighEndDuty != true)
-            return raid;
-        return PartyBurstWindow.Read(
-            ctx.Frame,
-            ctx.Target,
-            ctx.Timeline,
-            ctx.NowMs,
-            ctx.InOwnBurst,
-            in HighEndNullBossBurstOptions,
-            cachedRaidRemainingMs: 0);
-    }
-
     /// <summary>判断目标是否为首领、木桩，或高难副本中未显式标注 <c>IsBoss</c> 的时间轴首领实体。</summary>
     public static bool IsBossOrHighEndTarget(in BlackMageContext ctx) =>
         ctx.HasTarget
-        && (ctx.Target is ({ IsBoss: true } or { IsDummy: true })
-            || (ctx.Target.IsBoss is null && ctx.Frame.Encounter.IsHighEndDuty == true && !ctx.IsDungeonTrash));
+        && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target);
 
     /// <summary>从当前帧只读上下文采集栈上微前瞻状态（零堆分配）。</summary>
     public static BlackMageMiniState FromContext(in BlackMageContext ctx)
@@ -302,7 +279,7 @@ internal static class BlackMageMicroRollout
 
         var mp = gauge.InUmbralIce ? (ctx.EffectiveIceMp ?? 0) : (ctx.Mp ?? 0);
         var uh = gauge.InUmbralIce && ctx.IceHeartsPending ? UmbralHeartCap : gauge.UmbralHearts;
-        var effectiveRaid = ctx.HasTarget ? ResolveEffectiveRaidBurst(in ctx) : default;
+        var burst = ctx.BurstWindow;
         var maxPoly = ctx.MaxPolyglot;
         var overcapWindowMs = Math.Max(5_000L, (long)(ctx.GcdMs * BlackMageTuning.Active.PolyOvercapWindowGcds));
         var enochianOvercapSoon = maxPoly > 0
@@ -364,8 +341,8 @@ internal static class BlackMageMicroRollout
             blizzardIIICastMs: ResolveBaseCastMs(ctx.Frame, BlizzardIII, ctx.LeyLinesActive, 3_500),
             blizzardIVCastMs: ResolveBaseCastMs(ctx.Frame, BlizzardIV, ctx.LeyLinesActive),
             dotRemainingMs: ctx.DotRemainingMs,
-            raidBuffRemainingMs: effectiveRaid.RemainingMs,
-            raidBuffExpectedInMs: effectiveRaid.ExpectedInMs,
+            raidBuffRemainingMs: burst.RemainingMs,
+            raidBuffExpectedInMs: burst.ExpectedInMs,
             activeInstantStacks: ctx.ActiveInstantStacks,
             triplecastCharges: tripleCharges,
             swiftcastReady: swiftReady,

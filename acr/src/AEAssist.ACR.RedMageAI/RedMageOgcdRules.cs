@@ -45,7 +45,7 @@ internal static class RedMageOgcdRules
             && ctx.EmboldenReady
             && (ctx.Level < ManaficationLevel || ctx.ReadySelf(Manafication))
             && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
-            && (ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500)))
+            && (ctx.BurstWindow.OwnBurstCount == 0 || ctx.BurstWindow.IsWithinBurstWindow(22_000, preStartMs: 2_500)))
         {
             var target = ctx.Target;
             if (BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs))
@@ -62,7 +62,7 @@ internal static class RedMageOgcdRules
             && ctx.Level >= ManaficationLevel
             && !ctx.TrackerSnapshot.FirstBlade
             && !ctx.Sustained
-            && (ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.SinceLastBurstStartMs is <= 10_000);
+            && (ctx.BurstWindow.OwnBurstCount == 0 || ctx.BurstWindow.SinceBurstStartMs is <= 10_000);
         var bladeWindow = ctx.Frame.ExecutionWindow;
         var secondWeaveClose = Math.Max(600L, bladeWindow.WeaveLockBudgetMs ?? 600)
             + (bladeWindow.EstimatedLatencyMs ?? 0) + (bladeWindow.SafetyMarginMs ?? 0);
@@ -130,7 +130,7 @@ internal static class RedMageOgcdRules
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
             && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
-            && (ctx.Raid.RemainingMs > 0 || ctx.BurstClock.ObservedBurstCount == 0 || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500))
+            && (ctx.BurstWindow.OwnBurstCount == 0 || ctx.BurstWindow.IsWithinBurstWindow(22_000, preStartMs: 2_500))
             && (ctx.EmboldenLeftMs > 0
                 || ctx.ManaficationRange
                 || ctx.Swordplay > 0

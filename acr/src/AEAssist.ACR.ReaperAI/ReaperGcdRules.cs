@@ -422,8 +422,8 @@ internal static class ReaperGcdRules
         !ctx.WithinMelee
         && ctx.DdRemaining == 0
         && !ctx.RecentlyAppliedDd
-        && ctx.BurstClock.ObservedBurstCount <= 1
-        && (ctx.BurstClock.SinceLastBurstStartMs is null || ctx.BurstClock.SinceLastBurstStartMs < 3_000)
+        && ctx.BurstClock.OwnBurstCount <= 1
+        && (ctx.BurstClock.SinceBurstStartMs is null || ctx.BurstClock.SinceBurstStartMs < 3_000)
         && ctx.NowMs < 3_000
         && !ctx.FightEnding
         && !ctx.DowntimeSoon

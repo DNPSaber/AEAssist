@@ -1,13 +1,14 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using static AEAssist4.Jobs.Dragoon.DragoonJobFacts;
 
 namespace AEAssist.ACR.DragoonAI;
 
-/// <summary>龙骑士跨帧追踪器只读快照：提供进战时间轴参考与相对爆发时钟读取（零堆分配）。</summary>
+/// <summary>龙骑士跨帧追踪器只读快照：提供进战时间轴参考与自身爆发节拍快照读取（零堆分配）。</summary>
 internal readonly record struct DragoonTrackerSnapshot(
     long CombatStartSampledAtMs,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     /// <summary>计算用于时间轴查询的当前战斗经过毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -21,27 +22,9 @@ internal readonly record struct DragoonTrackerSnapshot(
             ? Math.Max(0, frame.Header.SampledAtMs - CombatStartSampledAtMs)
             : 0;
     }
-
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
 }
 
-/// <summary>龙骑士跨帧战斗计时与相对爆发锚点追踪器：维护进战起算时刻及最近一次爆发锚点。</summary>
+/// <summary>龙骑士跨帧战斗计时与自身爆发节拍追踪器：维护进战起算时刻及自身核心爆发节拍。</summary>
 internal sealed class DragoonTracker
 {
     private bool _hasObservedSession;
@@ -50,12 +33,12 @@ internal sealed class DragoonTracker
     private long _lastSampledAtMs = long.MinValue;
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
-    public DragoonTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstAnchor);
+    public DragoonTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstCadence.Snapshot);
 
-    /// <summary>重置跨帧战斗计时与相对爆发锚点状态。</summary>
+    /// <summary>重置跨帧战斗计时与自身爆发节拍状态。</summary>
     public void Reset()
     {
         _hasObservedSession = false;
@@ -64,11 +47,11 @@ internal sealed class DragoonTracker
         _lastSampledAtMs = long.MinValue;
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
     }
 
-    /// <summary>观测当前帧的进战状态、本地战斗起算时刻与相对爆发锚点信号。</summary>
-    public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null, EntitySnapshot? target = null)
+    /// <summary>观测当前帧的进战状态、本地战斗起算时刻与自身核心爆发节拍信号。</summary>
+    public void Observe(ICombatFrame frame)
     {
         if (_hasObservedSession
             && (frame.Header.TerritoryId != _territoryId
@@ -92,16 +75,16 @@ internal sealed class DragoonTracker
 
         if (inCombat)
         {
-            var timelineNowMs = TimelineNowMs(frame);
-            var targetId = target?.ObjectId ?? frame.CurrentTarget.ObjectId;
-            var litanyActive = DragoonPolicy.HasStatus(frame, BattleLitanyStatus);
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
-            var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            _burstAnchor.Observe(frame, litanyActive || raidBuffActive || timelineInAllowedBurst);
+            var hasLitany = RoutineGuard.TryActiveLevel(frame, JobId.Dragoon, MinLevel, MaxLevel, out var level)
+                && level >= BattleLitanyLevel;
+            var ownBurstActive = hasLitany
+                ? DragoonPolicy.HasStatus(frame, BattleLitanyStatus)
+                : DragoonPolicy.HasStatus(frame, LanceChargeStatus);
+            _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
     }
 

@@ -1772,7 +1772,7 @@ public sealed class WhiteMageCombatRunTests
     }
 
     [Fact]
-    public void PartyBurstWindowHoldsNonCappingLilyUnlessFinishingBloodLilyOrNearCap()
+    public void BurstWindowHoldsNonCappingLilyUnlessFinishingBloodLilyOrNearCap()
     {
         var bard = new PartyMemberSnapshot(2, FirstAlly, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
         {
@@ -1789,14 +1789,19 @@ public sealed class WhiteMageCombatRunTests
             rotation.SettingsValues = ui.ContractSettings;
             var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
             var epoch = combat.Snapshot.Epoch;
+            var selfId = Self().Snapshot.ObjectId;
 
-            // 处于 5..25s 团辅窗尾段（神速已过、存在诗人队友）：1 花 0 红花不浪费 GCD 打狂喜之心，改打闪灼。
+            // 处于队友真实团辅窗（战斗之声 141）尾段：1 花 0 红花不浪费 GCD 打狂喜之心，改打闪灼。
             var inBurstLowBlood = BuildWhiteMageResolveFrame(
                 rotation.ActionCatalog,
                 isMoving: false,
                 allies: [bard],
                 enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
-                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1)],
+                statuses:
+                [
+                    new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1),
+                    new StatusSnapshot(selfId, 141u, FirstAlly, 4_000, 1)
+                ],
                 gauge: new WhiteMageGauge(1, 0, 17_000),
                 canSubmitGcd: true,
                 canSubmitOgcd: false) with
@@ -1807,20 +1812,26 @@ public sealed class WhiteMageCombatRunTests
             Assert.Equal(ResolverOutcome.Execute, glareResult.Outcome);
             Assert.Equal(WhiteMageActions.Filler.Key, glareResult.Intent.ActionKey);
 
-            // 若已有 2 朵红花且团辅剩余时间足够（20s <= 25s 且 >= 1 GCD + 1.5s），补出第 3 朵红花把苦难塞进团辅。
+            // 若已有 2 朵红花且团辅剩余时间足够（6s >= 1 GCD + 1.5s），补出第 3 朵红花把苦难塞进团辅。
             var finishBlood = inBurstLowBlood with
             {
                 Encounter = inBurstLowBlood.Encounter with { CombatElapsedMs = 20_000 },
+                Statuses = new[]
+                {
+                    new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1),
+                    new StatusSnapshot(selfId, 141u, FirstAlly, 6_000, 1)
+                },
                 JobGauge = new JobGaugePayload(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = new(2, 2, 15_000) }
             };
             var finisherResult = rotation.Resolve(finishBlood, gcdKey, epoch);
             Assert.Equal(ResolverOutcome.Execute, finisherResult.Outcome);
             Assert.Equal(WhiteMageActions.Rapture.Key, finisherResult.Intent.ActionKey);
 
-            // 出团辅窗后（25.5s）恢复平滑倾泻百合喂养红花。
+            // 团辅消失后恢复平滑倾泻百合喂养红花。
             var outBurst = inBurstLowBlood with
             {
-                Encounter = inBurstLowBlood.Encounter with { CombatElapsedMs = 25_500 }
+                Encounter = inBurstLowBlood.Encounter with { CombatElapsedMs = 25_500 },
+                Statuses = new[] { new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1) }
             };
             var raptureResult = rotation.Resolve(outBurst, gcdKey, epoch);
             Assert.Equal(ResolverOutcome.Execute, raptureResult.Outcome);

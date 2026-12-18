@@ -8,7 +8,7 @@ namespace AEAssist.ACR.ScholarAI;
 internal readonly record struct ScholarTrackerSnapshot(
     long CombatStartSampledAtMs,
     bool IsSoilSettled,
-    BurstAnchorTracker BurstAnchor)
+    SelfBurstCadenceSnapshot BurstCadence)
 {
     /// <summary>计算用于时间轴查询的当前战斗经过毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -23,24 +23,6 @@ internal readonly record struct ScholarTrackerSnapshot(
             ? 0
             : Math.Max(0, frame.Header.SampledAtMs - CombatStartSampledAtMs);
     }
-
-    /// <summary>读取当前帧的相对爆发时钟。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        BurstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
 }
 
 /// <summary>学者跨帧运行态追踪器：维护帧时间戳去重、战斗起算时刻、相对爆发锚点与野战治疗阵停稳检测，提供只读值快照。</summary>
@@ -53,7 +35,7 @@ internal sealed class ScholarTracker
     private bool _motionObserved;
     private long _lastObservedSampledAtMs = NeverMs;
     private long _combatStartSampledAtMs = NeverMs;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
 
     /// <summary>构造指定帧的只读追踪器快照。</summary>
     public ScholarTrackerSnapshot Snapshot(ICombatFrame frame)
@@ -61,7 +43,7 @@ internal sealed class ScholarTracker
         var isSoilSettled = _motionObserved
             ? _motion.IsSettled(frame, SoilSettledMinMs)
             : frame.Player.IsMoving != true;
-        return new ScholarTrackerSnapshot(_combatStartSampledAtMs, isSoilSettled, _burstAnchor);
+        return new ScholarTrackerSnapshot(_combatStartSampledAtMs, isSoilSettled, _burstCadence.Snapshot);
     }
 
     /// <summary>重置所有跨帧追踪状态。</summary>
@@ -71,10 +53,10 @@ internal sealed class ScholarTracker
         _motionObserved = false;
         _lastObservedSampledAtMs = NeverMs;
         _combatStartSampledAtMs = NeverMs;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
     }
 
-    /// <summary>在帧更新周期观测进战状态、时间轴基准、相对爆发锚点与停稳状态；仅当采样时刻推进时返回 <c>true</c>。</summary>
+    /// <summary>在帧更新周期观测进战状态、时间轴基准、自身爆发节拍与停稳状态；仅当采样时刻推进时返回 <c>true</c>。</summary>
     public bool ObserveUpdate(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
         var advanced = ObserveFrame(frame, timeline);
@@ -83,9 +65,10 @@ internal sealed class ScholarTracker
         return advanced;
     }
 
-    /// <summary>按采样时间戳去重观测进战状态、战斗起算时刻与相对爆发锚点；仅当采样时刻推进时返回 <c>true</c>。</summary>
+    /// <summary>按采样时间戳去重观测进战状态、战斗起算时刻与自身爆发节拍；仅当采样时刻推进时返回 <c>true</c>。</summary>
     public bool ObserveFrame(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
+        _ = timeline;
         var sampledAtMs = frame.Header.SampledAtMs;
         if (_lastObservedSampledAtMs == sampledAtMs)
             return false;
@@ -101,13 +84,12 @@ internal sealed class ScholarTracker
                 : frame.CurrentTarget.ObjectId;
             var ownChainActive = targetId is { } id && id != 0
                 && FrameQuery.OwnedStatusRemaining(frame, id, ChainStratagemStatus) is > 0;
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
-            _burstAnchor.Observe(frame, ownChainActive || raidBuffActive);
+            _burstCadence.ObserveOwnBurst(frame, ownChainActive);
         }
         else
         {
             _combatStartSampledAtMs = NeverMs;
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
 
         return true;

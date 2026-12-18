@@ -211,7 +211,7 @@ internal static class MonkResidualOverride
             28 => ctx.HoldWindsForRof ? 1f : 0f,
             29 => ClampGcds(ctx.FightRemainingMs, ctx.GcdMs),
             30 => ClampGcds(ctx.DowntimeInMs, ctx.GcdMs),
-            31 => ctx.BurstClock.HasObservedBurst ? 1f : 0f,
+            31 => ctx.BurstClock.HasOpenedBurst ? 1f : 0f,
             32 => ctx.BurstClock.InActiveBurst ? 1f : 0f,
             33 => SinceLastBurstGcds(ctx.BurstClock, ctx.GcdMs),
             34 => UntilNextBurstGcds(ctx.BurstClock, ctx.GcdMs),
@@ -269,7 +269,7 @@ internal static class MonkResidualOverride
             25 => ctx.WaitRowForRof ? 1f : 0f,
             26 => ClampGcds(ctx.FightRemainingMs, ctx.GcdMs),
             27 => ClampGcds(ctx.DowntimeInMs, ctx.GcdMs),
-            28 => ctx.BurstClock.HasObservedBurst ? 1f : 0f,
+            28 => ctx.BurstClock.HasOpenedBurst ? 1f : 0f,
             29 => ctx.BurstClock.InActiveBurst ? 1f : 0f,
             30 => SinceLastBurstGcds(ctx.BurstClock, ctx.GcdMs),
             31 => UntilNextBurstGcds(ctx.BurstClock, ctx.GcdMs),
@@ -666,7 +666,7 @@ internal static class MonkResidualOverride
             || g.OpoOpoFury > 0
             || g.RaptorFury > 0
             || g.CoeurlFury > 0
-            || ctx.BurstClock.HasObservedBurst
+            || ctx.BurstClock.HasOpenedBurst
             || ctx.Tracker.EngagementGcdCount >= 1
             || (ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0) > 0;
         var preBurstLeadMs = MonkMicroRollout.ComputeOptimalPbPreBurstLeadMs(in mini);
@@ -740,9 +740,9 @@ internal static class MonkResidualOverride
     private static float ClampGcds(long ms, long gcdMs) =>
         ms == long.MaxValue ? 120f : Math.Min(120f, Math.Max(0L, ms) / (float)Math.Max(1L, gcdMs));
 
-    private static float SinceLastBurstGcds(BurstRelativeClock clock, long gcdMs) =>
-        clock.SinceLastBurstStartMs is { } ms ? ms / (float)Math.Max(1L, gcdMs) : -1f;
+    private static float SinceLastBurstGcds(in BurstWindowSnapshot clock, long gcdMs) =>
+        clock.SinceBurstStartMs is { } ms ? ms / (float)Math.Max(1L, gcdMs) : -1f;
 
-    private static float UntilNextBurstGcds(BurstRelativeClock clock, long gcdMs) =>
-        clock.UntilNextBurstStartMs >= 999_000L ? 999f : clock.UntilNextBurstStartMs / (float)Math.Max(1L, gcdMs);
+    private static float UntilNextBurstGcds(in BurstWindowSnapshot clock, long gcdMs) =>
+        clock.UntilNextBurstMs >= 999_000L ? 999f : clock.UntilNextBurstMs / (float)Math.Max(1L, gcdMs);
 }

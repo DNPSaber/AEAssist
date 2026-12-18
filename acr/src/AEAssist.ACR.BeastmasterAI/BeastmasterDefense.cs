@@ -30,7 +30,9 @@ internal sealed class BeastmasterDefense
     private BeastmasterAffinity _lastAffinity;
     private long _confirmedSignatureSequence;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
+
+    public SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
 
     public void Reset()
     {
@@ -40,7 +42,7 @@ internal sealed class BeastmasterDefense
         _lastAffinity = BeastmasterAffinity.None;
         _confirmedSignatureSequence = 0;
         _packMemo.Reset();
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
     }
 
     internal DungeonPackMetrics MeasurePack(ICombatFrame frame, in EntitySnapshot target)
@@ -51,24 +53,9 @@ internal sealed class BeastmasterDefense
         return FrameMemo.GetDungeonPack(ref _packMemo, frame, in target);
     }
 
-    /// <summary>读取以最近已观测爆发为锚点的相对爆发时钟（零堆分配）。</summary>
-    public BurstRelativeClock ReadBurstClock(
-        ICombatFrame frame,
-        AcrTimelineView? timeline,
-        long timelineNowMs,
-        long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive) =>
-        _burstAnchor.Read(
-            frame,
-            timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive);
-
     public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
+        _ = timeline;
         if (frame.Encounter.InCombat != true || frame.Player.IsDead == true
             || frame.Encounter.DutyState == DutyState.Complete || frame.Encounter.IsBetweenAreas == true)
         {
@@ -76,10 +63,7 @@ internal sealed class BeastmasterDefense
             return;
         }
 
-        var inBurstSignal = HasActiveAffinity(frame, frame.JobGauge?.Beastmaster)
-            || RaidBuffQuery.ActiveRemainingMs(frame, null, excludePlayerSource: false) > 0
-            || (timeline is { HasBurstWindows: true } && timeline.CurrentAllowedBurstEndMs(TimelineNowMs(frame)) is not null);
-        _burstAnchor.Observe(frame, inBurstSignal);
+        _burstCadence.ObserveOwnBurst(frame, HasActiveAffinity(frame, frame.JobGauge?.Beastmaster));
 
         if (_lastBeastTechAtMs != long.MinValue && frame.Header.SampledAtMs < _lastBeastTechAtMs)
             _lastBeastTechAtMs = long.MinValue;

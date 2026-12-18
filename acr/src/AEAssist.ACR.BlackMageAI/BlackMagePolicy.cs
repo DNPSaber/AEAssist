@@ -416,23 +416,28 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         return _circleHitsMemo.Store(frame.Header, frame.Entities, hits, targetId);
     }
 
-    private static readonly PartyBurstOptions BurstOptions = new(ExpectedBuffStartMs: 9_000);
+    private static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 9_000,
+        AllowNullBossInHighEndDuty: true);
 
     internal long GetRaidBuffRemainingMs(ICombatFrame frame, ulong targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
 
-    internal PartyBurstWindow ReadPartyBurst(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
         in EntitySnapshot target,
-        AcrTimelineView timeline,
         long timelineNowMs,
-        bool inOwnBurst) =>
-        PartyBurstWindow.Read(
+        in SelfBurstCadenceSnapshot cadence,
+        bool inOwnBurst,
+        long? amplifierCdRemainingMs) =>
+        BurstWindowSnapshot.Read(
             frame,
             target,
-            timeline,
+            _timeline,
             timelineNowMs,
+            in cadence,
             inOwnBurst,
+            amplifierCdRemainingMs,
             in BurstOptions,
             cachedRaidRemainingMs: GetRaidBuffRemainingMs(frame, target.ObjectId));
 

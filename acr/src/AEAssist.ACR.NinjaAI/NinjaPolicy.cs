@@ -46,11 +46,14 @@ internal sealed class NinjaPolicy
         public readonly MotionStateTracker? Motion = motion;
     }
 
-    private static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 8_500,
-        ReactiveBurstEndMs: 24_000,
+    private static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 8_500,
+        SelfBurstDurationMs: 20_000,
         CarryHorizonMs: 15_000,
-        AllowNullBossInHighEndDuty: true);
+        ExcludePlayerSource: true,
+        AllowNullBossInHighEndDuty: true,
+        TimelineSettleDelayMs: 3_500,
+        MinSettledWindowMs: 15_000);
 
     private static readonly GcdForecastEvaluator<GcdForecastState> GcdForecastEvaluator = EvaluateGcdForecast;
 
@@ -74,9 +77,9 @@ internal sealed class NinjaPolicy
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧观测战斗状态、相对爆发锚点与倒计时水遁追踪状态。</summary>
+    /// <summary>按帧观测战斗状态、自身爆发节拍与倒计时水遁追踪状态。</summary>
     public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null) =>
-        _tracker.Observe(frame, timeline, AttackTarget(frame));
+        _tracker.Observe(frame, AttackTarget(frame));
 
     /// <summary>求值脱战隐遁刷新忍术充能决策。</summary>
     public ResolverResult Pull(ICombatFrame frame, IResolverContext? context = null) =>
@@ -273,7 +276,7 @@ internal sealed class NinjaPolicy
         FrameMemo.GetDungeonPack(ref _trashMemo, frame, in target);
 
     internal long ReadRaidBuffRemainingCached(ICombatFrame frame, ulong? targetObjectId) =>
-        FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId);
+        FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
 
     internal int GetSelfHitsCached(ICombatFrame frame)
     {
@@ -322,7 +325,7 @@ internal sealed class NinjaPolicy
         || HasTargetDebuff(frame, target, TrickAttackDebuffStatus)
         || HasTargetDebuff(frame, target, DokumoriDebuffStatus);
 
-    internal bool HasOwn120Burst(ICombatFrame frame, EntitySnapshot? target) =>
+    internal static bool HasOwn120Burst(ICombatFrame frame, EntitySnapshot? target) =>
         HasTargetDebuff(frame, target, DokumoriDebuffStatus)
         || HasTargetDebuff(frame, target, MugDebuffStatus);
 
@@ -346,23 +349,27 @@ internal sealed class NinjaPolicy
             : long.MaxValue;
     }
 
-    internal PartyBurstWindow ReadPartyBurst(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
         EntitySnapshot? target,
         AcrTimelineView? timeline,
         long timelineNowMs,
-        BurstRelativeClock? burstClock = null)
+        in NinjaTrackerSnapshot tracker)
     {
-        var inOwnBurst = HasOwnBurst(frame, target);
-        return PartyBurstWindow.Read(
+        var mugState = FrameQuery.Action(frame, Mug.Key);
+        long? ownCycleCd = mugState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var cd }
+            ? cd
+            : null;
+        return BurstWindowSnapshot.Read(
             frame,
             target,
             timeline,
             timelineNowMs,
-            inOwnBurst,
+            tracker.BurstCadence,
+            HasOwn120Burst(frame, target),
+            ownCycleCd,
             in BurstOptions,
-            cachedRaidRemainingMs: ReadRaidBuffRemainingCached(frame, target?.ObjectId),
-            burstClock: burstClock);
+            cachedRaidRemainingMs: ReadRaidBuffRemainingCached(frame, target?.ObjectId));
     }
 
     internal static long TimelineNowMs(ICombatFrame frame) =>

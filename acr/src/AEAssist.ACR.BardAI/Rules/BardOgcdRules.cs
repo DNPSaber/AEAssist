@@ -222,8 +222,12 @@ public static class BardOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        var openerDelayReady = ctx.Timeline.HasBurstWindows
-            || ctx.Runtime.IsOpenerDelayReady(ctx.Frame, ctx.OpenerRagingDelayMs, ctx.BurstClock);
+        var openerDelayReady = ctx.Timeline.HasBurstWindows;
+        if (!openerDelayReady)
+        {
+            var burst = ctx.BurstClock;
+            openerDelayReady = ctx.Runtime.IsOpenerDelayReady(ctx.Frame, ctx.OpenerRagingDelayMs, in burst);
+        }
 
         if (openerDelayReady
             && ctx.IsReady(BardAction.RagingStrikes)

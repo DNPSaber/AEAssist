@@ -90,11 +90,15 @@ internal static class DarkKnightGcdRules
 
     private static ResolverResult GcdDisesteemDump(in DarkKnightGcdContext ctx)
     {
-        if (ctx.DisesteemReady && (ctx.DumpBeforeFightEnd
-            || ctx.DowntimeSoon && ctx.ScornRemainingMs <= 18_000
-            || ctx.Raid.RemainingMs > ProcMarginMs && ctx.Raid.RemainingMs <= 2 * ctx.GcdMs + ProcMarginMs))
+        if (ctx.DisesteemReady)
         {
-            return IntentBuild.Gcd(Disesteem.Key, ctx.Hostile);
+            var burstRemaining = ctx.BurstClock.RemainingMs;
+            if (ctx.DumpBeforeFightEnd
+                || ctx.DowntimeSoon && ctx.ScornRemainingMs <= 18_000
+                || burstRemaining > ProcMarginMs && burstRemaining <= 2 * ctx.GcdMs + ProcMarginMs)
+            {
+                return IntentBuild.Gcd(Disesteem.Key, ctx.Hostile);
+            }
         }
 
         return ResolverResult.NoDecision;
@@ -107,11 +111,15 @@ internal static class DarkKnightGcdRules
 
     private static ResolverResult GcdDisesteem(in DarkKnightGcdContext ctx)
     {
-        if (ctx.DisesteemReady && (ctx.Raid.RemainingMs > ProcMarginMs
-            || ctx.Raid.ExpectedInMs is null
-            || !ctx.Raid.CanCarry(ctx.ScornRemainingMs, ctx.GcdMs + ProcMarginMs)))
+        if (ctx.DisesteemReady)
         {
-            return IntentBuild.Gcd(Disesteem.Key, ctx.Hostile);
+            var burst = ctx.BurstClock;
+            if (burst.RemainingMs > ProcMarginMs
+                || burst.ExpectedInMs is null
+                || !burst.CanCarry(ctx.ScornRemainingMs, ctx.GcdMs + ProcMarginMs))
+            {
+                return IntentBuild.Gcd(Disesteem.Key, ctx.Hostile);
+            }
         }
 
         return ResolverResult.NoDecision;
@@ -140,7 +148,7 @@ internal static class DarkKnightGcdRules
                 || ctx.RoomBeforeBurst
                 || DarkKnightMicroRollout.ShouldUseBloodSpenderInEndWindow(in mini)
                 || (!ctx.HoldBurstForDyingTrash
-                    && ((ctx.Raid.RemainingMs > ProcMarginMs && (!ctx.ExpectedSoon || ctx.Raid.RemainingMs > 0))
+                    && ((mini.RaidBurstRemainingMs > ProcMarginMs && (!ctx.ExpectedSoon || mini.RaidBurstRemainingMs > 0))
                         || ctx.SoloCasualBurst)))
             {
                 return WeaponSkill(spender, ctx.Hostile);

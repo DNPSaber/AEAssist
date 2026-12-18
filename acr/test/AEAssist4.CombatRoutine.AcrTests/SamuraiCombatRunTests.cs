@@ -1670,8 +1670,8 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, shohaResult.Outcome);
         Assert.Equal("shoha", shohaResult.Intent.ActionKey.Value);
 
-        // 2. 存在团辅队友且距离 2 分钟团辅开窗 2 秒（123.0s -> 125.0s）时：
-        //    - 奥义斩浪（剩余 25s）不再被自身 InOwnBurst 短路抢放，而是等待团辅；
+        // 2. 附带 125s 时间轴爆发窗且当前处于 123s（距开窗仅 2s）时：
+        //    - 奥义斩浪（剩余 25s）等待即将开启的时间轴爆发窗；
         //    - 3 闪雪月花（未处于连击中段）让位 1 GCD 垫刃风/晓风以吃满团辅。
         var partyWithBuffer = new[]
         {
@@ -1696,10 +1696,6 @@ public sealed class SamuraiCombatRunTests
         {
             Party = partyWithBuffer
         };
-        var ogiHoldResult = gcd(ogiHoldFrame, ctx);
-        Assert.Equal(ResolverOutcome.Execute, ogiHoldResult.Outcome);
-        Assert.Equal("hakaze", ogiHoldResult.Intent.ActionKey.Value);
-
         var midareHoldFrame = BuildSamuraiFrame(
             frozen.ActionCatalog,
             new SamuraiGauge(0, 0, SamuraiSen.Setsu | SamuraiSen.Getsu | SamuraiSen.Ka, SamuraiKaeshi.None),
@@ -1718,9 +1714,28 @@ public sealed class SamuraiCombatRunTests
         {
             Party = partyWithBuffer
         };
-        var midareHoldResult = gcd(midareHoldFrame, ctx);
-        Assert.Equal(ResolverOutcome.Execute, midareHoldResult.Outcome);
-        Assert.Equal("hakaze", midareHoldResult.Intent.ActionKey.Value);
+        var burstAt125k = new TimelineSchedule(
+            lengthMs: 180_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows: [new TimelineBurstWindow(125_000, 145_000, TimelineBurstMode.Allowed)]);
+        InRotation(World(), (_, loaded) =>
+        {
+            loaded.Ui.PublishFrame();
+            loaded.Rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var gcdKey = loaded.Rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var epoch = App.Resolve<ICombatRoutineService>().Snapshot.Epoch;
+
+            var ogiHoldResult = loaded.Rotation.Resolve(ogiHoldFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, ogiHoldResult.Outcome);
+            Assert.Equal("hakaze", ogiHoldResult.Intent.ActionKey.Value);
+
+            var midareHoldResult = loaded.Rotation.Resolve(midareHoldFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, midareHoldResult.Outcome);
+            Assert.Equal("hakaze", midareHoldResult.Intent.ActionKey.Value);
+            return true;
+        }, burstAt125k);
 
         // 3. 单人无团辅木桩不等待团辅窗口，立即释放奥义斩浪与雪月花。
         var soloOgiFrame = ogiHoldFrame with

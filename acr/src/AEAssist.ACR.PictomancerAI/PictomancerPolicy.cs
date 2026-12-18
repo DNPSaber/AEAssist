@@ -23,13 +23,13 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
     private readonly AcrTimelineView _timeline = new();
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
-    private BurstAnchorTracker _burstAnchor;
+    private SelfBurstCadenceTracker _burstCadence;
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private GcdForecastMemo _gcdMemo;
 
-    private static readonly PartyBurstOptions BurstOptions = new(
-        ExpectedBuffStartMs: 5_000,
+    private static readonly BurstWindowOptions BurstOptions = new(
+        OpenerDelayMs: 5_000,
         ExcludePlayerSource: true);
 
     private readonly ref struct AdviceEvalState(
@@ -64,12 +64,14 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
 
     internal AcrTimelineView Timeline => _timeline;
 
+    internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
+
     public void Reset()
     {
         _timeline.Reset();
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
-        _burstAnchor.Reset();
+        _burstCadence.Reset();
         _packMemo.Reset();
         _raidMemo.Reset();
         _gcdMemo.Reset();
@@ -87,53 +89,32 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
 
         if (inCombat)
         {
-            var hasTarget = TryAttackTarget(frame, null, out var target, out _);
-            ulong? targetId = hasTarget ? target.ObjectId : frame.CurrentTarget.ObjectId;
-            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(frame);
-            var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, targetId, excludePlayerSource: true) > 0;
             var starryActive = Remaining(frame, Starry) > 0;
-            var medicated = Remaining(frame, BurstPotionGuard.MedicatedStatusId) > 0;
-            var timelineNowMs = TimelineNowMs(frame);
-            var timelineInAllowedBurst = _timeline.HasBurstWindows && _timeline.CurrentAllowedBurstEndMs(timelineNowMs) is not null;
-            _burstAnchor.Observe(frame, raidBuffActive || starryActive || timelineInAllowedBurst || (!hasPartyBuffer && medicated));
+            _burstCadence.ObserveOwnBurst(frame, starryActive);
         }
         else
         {
-            _burstAnchor.Observe(frame, false);
+            _burstCadence.ObserveOwnBurst(frame, false);
         }
     }
 
-    internal BurstRelativeClock ReadBurstClock(
+    internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
+        EntitySnapshot? target,
         long timelineNowMs,
         long activeRaidRemainingMs,
-        long? raidExpectedInMs,
-        bool ownAnchorActive,
-        long? ownCycleCooldownRemainingMs = null) =>
-        _burstAnchor.Read(
-            frame,
-            _timeline,
-            timelineNowMs,
-            activeRaidRemainingMs,
-            raidExpectedInMs,
-            ownAnchorActive,
-            ownCycleCooldownRemainingMs);
-
-    internal PartyBurstWindow ReadPartyBurst(
-        ICombatFrame frame,
-        in EntitySnapshot target,
-        long timelineNowMs,
         bool inOwnBurst,
-        in BurstRelativeClock burstClock) =>
-        PartyBurstWindow.Read(
+        long? starryCdRemainingMs) =>
+        BurstWindowSnapshot.Read(
             frame,
             target,
             _timeline,
             timelineNowMs,
+            _burstCadence.Snapshot,
             inOwnBurst,
+            starryCdRemainingMs,
             in BurstOptions,
-            cachedRaidRemainingMs: GetRaidBuffRemainingMs(frame, target.ObjectId),
-            burstClock: burstClock);
+            cachedRaidRemainingMs: activeRaidRemainingMs);
 
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
