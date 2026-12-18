@@ -246,19 +246,21 @@ public sealed class HighLatencyServerDelaySmokeTests
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessInput());
         });
 
-        var manager = App.Resolve<RotationManager>();
-        var packageDir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder);
-        manager.SetAcrRootDirectory(Path.GetDirectoryName(packageDir)!);
-        manager.ReloadAll([packageDir]);
-        Assert.True(manager.SelectRotationByKey(rotationKey), $"Failed to select rotation '{rotationKey}'.");
-
         var config = App.Resolve<AEAssist4.Config.Configuration>();
         config.Probe.Enabled = false;
         config.TargetSelector.Enabled = false;
 
         var combat = App.Resolve<ICombatRoutineService>();
         combat.IsEnabled = false;
+        // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，避免误扫全部 23 个包。
         host.MockFramework.TriggerFrame();
+
+        var manager = App.Resolve<RotationManager>();
+        var packageDir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder);
+        manager.ReloadAll([packageDir]);
+        Assert.True(manager.SelectRotationByKey(rotationKey), $"Failed to select rotation '{rotationKey}'.");
+        host.MockFramework.TriggerFrame();
+
         combat.IsBurstEnabled = true;
         combat.IsAoeEnabled = true;
         combat.IsEnabled = true;

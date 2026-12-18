@@ -194,7 +194,7 @@ public static class DancerActionTable
                 Potency = 1000,
                 AoeRadiusYalms = SaberSplashRadius,
                 AoeSecondaryPotencyMultiplier = FinishFalloffMultiplier,
-                ConsumedStatuses = [DanceOfTheDawnReadyStatus, DanceOfTheDawnAffinityStatus]
+                ConsumedStatuses = [DanceOfTheDawnReadyStatus]
             },
             Gcd(StarfallDanceId, rangeYalms: StarfallLineLength) with
             {

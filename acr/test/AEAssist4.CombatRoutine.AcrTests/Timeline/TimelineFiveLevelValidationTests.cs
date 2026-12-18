@@ -739,6 +739,7 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Theory]
+    [Trait("suite", "slow")]
     [InlineData(false, "mit.party.troubadour", null)]
     [InlineData(false, "bard.potion", "L5-UNCONFIRMED-COMMAND")]
     [InlineData(true, "mit.party.troubadour", "L5-MITIGATION-REJECTED")]
@@ -807,6 +808,7 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void L5TracksRejectedCommandAndUndecidableLongConfirmationsFromJobScript()
     {
         var dir = CreateTempDir();
@@ -894,6 +896,7 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void L5VerifiesPhaseTimeCommandAndConfirmationAcrossSimulation()
     {
         var dir = CreateTempDir();
@@ -983,6 +986,7 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void L5DetectsFastKillCooldownRejectionAcrossPhases()
     {
         var tempDir = CreateTempDir();
@@ -1065,6 +1069,7 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void L5DetectsBranchRegressionAndCooldownRejectionAcrossBranches()
     {
         var tempDir = CreateTempDir();
@@ -1153,6 +1158,7 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void ValidatorCliSupportsExportCapabilitiesAndValidateSubcommandExitCodes()
     {
         var tempDir = CreateTempDir();

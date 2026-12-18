@@ -136,8 +136,10 @@ $runHost = $Subset -in @('host', 'all')
 $runAcr = $Subset -in @('acr', 'all')
 
 # 第 2 条：ACR 半边。它对宿主工程全部 ProjectReference，所以必须排在宿主之后。
+# 上一步已对 AEAssist4.sln 执行全量 Rebuild，这里不再传 -t:Rebuild，避免经 ProjectReference 把宿主工程重复 Rebuild 一遍；
+# 刚刷新的宿主 DLL 时间戳最新，MSBuild 会跳过已最新的宿主工程并基于新宿主产物重编所有 ACR 工程。
 if ($runAcr) {
-    Step 'Build ACR' { dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -t:Rebuild }
+    Step 'Build ACR' { dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 }
 }
 
 if ($script:failed) {

@@ -25,13 +25,13 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
             36965 => world.PlayerLevel >= TendoLevel && senCount == 2 && hasTendo, // Tendo Goken
             36966 => world.PlayerLevel >= TendoLevel && senCount == 3 && hasTendo, // Tendo Setsugekka
             16485 => world.PlayerLevel >= TsubameGaeshiLevel
-                && kaeshi == SamuraiKaeshi.Goken && world.HasPlayerStatus(KaeshiGokenReadyStatus),
+                && world.HasPlayerStatus(KaeshiGokenReadyStatus),
             16486 => world.PlayerLevel >= TsubameGaeshiLevel
-                && kaeshi == SamuraiKaeshi.Setsugekka && world.HasPlayerStatus(TsubameGaeshiReadyStatus),
+                && world.HasPlayerStatus(TsubameGaeshiReadyStatus),
             36967 => world.PlayerLevel >= TendoLevel
-                && kaeshi == SamuraiKaeshi.Goken && world.HasPlayerStatus(TendoKaeshiGokenReadyStatus),
+                && world.HasPlayerStatus(TendoKaeshiGokenReadyStatus),
             36968 => world.PlayerLevel >= TendoLevel
-                && kaeshi == SamuraiKaeshi.Setsugekka && world.HasPlayerStatus(TendoKaeshiSetsugekkaReadyStatus),
+                && world.HasPlayerStatus(TendoKaeshiSetsugekkaReadyStatus),
             25781 => world.PlayerLevel >= OgiNamikiriLevel
                 && world.HasPlayerStatus(OgiNamikiriReadyStatus) && kaeshi != SamuraiKaeshi.Namikiri,
             25782 => world.PlayerLevel >= OgiNamikiriLevel && kaeshi == SamuraiKaeshi.Namikiri,
@@ -128,19 +128,19 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
                 break;
 
             case 7488: // Tenka Goken
-                ApplyIaijutsuWithKaeshi(world, mutator, SamuraiKaeshi.Goken, KaeshiGokenReadyStatus, consumesTendo: false);
+                ApplyIaijutsuWithKaeshi(world, mutator, KaeshiGokenReadyStatus, consumesTendo: false);
                 break;
 
             case 7487: // Midare Setsugekka
-                ApplyIaijutsuWithKaeshi(world, mutator, SamuraiKaeshi.Setsugekka, TsubameGaeshiReadyStatus, consumesTendo: false);
+                ApplyIaijutsuWithKaeshi(world, mutator, TsubameGaeshiReadyStatus, consumesTendo: false);
                 break;
 
             case 36965: // Tendo Goken
-                ApplyIaijutsuWithKaeshi(world, mutator, SamuraiKaeshi.Goken, TendoKaeshiGokenReadyStatus, consumesTendo: true);
+                ApplyIaijutsuWithKaeshi(world, mutator, TendoKaeshiGokenReadyStatus, consumesTendo: true);
                 break;
 
             case 36966: // Tendo Setsugekka
-                ApplyIaijutsuWithKaeshi(world, mutator, SamuraiKaeshi.Setsugekka, TendoKaeshiSetsugekkaReadyStatus, consumesTendo: true);
+                ApplyIaijutsuWithKaeshi(world, mutator, TendoKaeshiSetsugekkaReadyStatus, consumesTendo: true);
                 break;
 
             case 16485: // Kaeshi: Goken
@@ -259,7 +259,6 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
     private static void ApplyIaijutsuWithKaeshi(
         ISimulatedWorldView world,
         ISimulatedWorldMutator mutator,
-        SamuraiKaeshi kaeshi,
         uint kaeshiReadyStatus,
         bool consumesTendo)
     {
@@ -270,19 +269,16 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
         if (world.PlayerLevel < TsubameGaeshiLevel)
             return;
 
+        // 7.x 实机：常规/天道居合术不写 SAMGauge.Kaeshi（仅奥义斩浪写 Namikiri），燕回返仅由预备状态驱动。
         mutator.RemovePlayerStatus(KaeshiGokenReadyStatus);
         mutator.RemovePlayerStatus(TsubameGaeshiReadyStatus);
         mutator.RemovePlayerStatus(TendoKaeshiGokenReadyStatus);
         mutator.RemovePlayerStatus(TendoKaeshiSetsugekkaReadyStatus);
-        mutator.TryWriteCustomGaugeField(KaeshiSlot, (byte)kaeshi);
         mutator.ApplyPlayerStatus(kaeshiReadyStatus, ReadyStatusDurationMs);
     }
 
-    private static void ClearKaeshi(ISimulatedWorldMutator mutator, uint readyStatus)
-    {
-        mutator.TryWriteCustomGaugeField(KaeshiSlot, (byte)SamuraiKaeshi.None);
+    private static void ClearKaeshi(ISimulatedWorldMutator mutator, uint readyStatus) =>
         mutator.RemovePlayerStatus(readyStatus);
-    }
 
     private static void GrantMeditation(ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {

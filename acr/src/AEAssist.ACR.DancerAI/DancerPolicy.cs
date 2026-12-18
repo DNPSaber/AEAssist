@@ -752,7 +752,7 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
             : TechnicalStepRecastMs;
 
     internal static long DanceOfTheDawnRemaining(ICombatFrame frame) =>
-        MaxStatusRemaining(frame, DanceOfTheDawnAffinityStatus, DanceOfTheDawnReadyStatus);
+        Remaining(frame, DanceOfTheDawnReadyStatus);
 
     internal static long MaxStatusRemaining(ICombatFrame frame, uint first, uint second) =>
         Math.Max(Remaining(frame, first), Remaining(frame, second));

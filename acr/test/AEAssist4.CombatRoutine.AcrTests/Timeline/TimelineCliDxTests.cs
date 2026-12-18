@@ -468,6 +468,7 @@ public sealed class TimelineCliDxTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void ValidatorCliSupportsGenerateJobParseJobInspectAndValidate()
     {
         var tempDir = CreateTempDir();

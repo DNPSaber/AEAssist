@@ -20,7 +20,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 public sealed class BlackMageCombatRunTests
 {
     private const ulong Dummy = 10;
-    private const int FrameMs = 10;
+    private const int FrameMs = 50;
     private const string PackageFolder = "BlackMageAI";
     private const string PackageAssembly = "BlackMageAI.dll";
     private const string RotationKey = "AEAssist.ACR.BlackMageAI::ai.blm";

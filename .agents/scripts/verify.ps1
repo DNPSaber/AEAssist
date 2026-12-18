@@ -131,29 +131,61 @@ else {
     }
 }
 
-# 只改一个职业定义或一个职业策略包时把 ACR 套件收窄到 `*X*Tests`：内循环从 1277 例降到该职业的几十例。
-# 收窄条件：改动工程只有职业事实工程 `src/AEAssist4.Jobs` 与/或同一个职业的 ACR 入口包，且职业事实侧改动文件全部落在同一个
-# `src/AEAssist4.Jobs/<Job>/` 目录（职业事实是单体工程，按文件而非工程判断职业）。
+$knownJobs = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($p in $allProj) {
+    $rel = Rel $p
+    if ($rel -match '^acr/src/AEAssist\.ACR\.([A-Za-z]+)AI/') { [void]$knownJobs.Add($Matches[1]) }
+}
+
+# 只改一个职业定义、对应职业策略包或对应职业测试时收窄套件：ACR 内循环从 1277 例降到该职业的几十例；
+# 若宿主侧仅改动了 `src/AEAssist4.Jobs/<Job>/`，同步将宿主测试收窄到职业事实相关测试类。
 $jobHint = $null
+$hostOnlyJobs = $false
 if (-not $AllTests -and -not $Class -and -not $global -and $changedProj.Count -gt 0) {
     $jobs = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $scoped = $true
     $jobsProj = $false
+    $acrTestsProj = $false
+    $otherHostProj = $false
     foreach ($p in $changedProj) {
         $rel = Rel $p
         if ($rel -match '^acr/src/AEAssist\.ACR\.([A-Za-z]+)AI[/.]') { [void]$jobs.Add($Matches[1]) }
         elseif ($rel -match '^src/AEAssist4\.Jobs/AEAssist4\.Jobs\.csproj$') { $jobsProj = $true }
-        else { $scoped = $false; break }
+        elseif ($rel -match '^acr/test/AEAssist4\.CombatRoutine\.AcrTests/AEAssist4\.CombatRoutine\.AcrTests\.csproj$') { $acrTestsProj = $true }
+        else {
+            $scoped = $false
+            if ($closure['host'].Contains($p)) { $otherHostProj = $true }
+            break
+        }
     }
     if ($scoped -and $jobsProj) {
-        if ($changedFiles.Count -eq 0) { $scoped = $false }
-        foreach ($f in $changedFiles) {
-            if ($f -match '^src/AEAssist4\.Jobs/([A-Za-z]+)/') { [void]$jobs.Add($Matches[1]) }
+        $jobsFiles = @($changedFiles | Where-Object { $_ -like 'src/AEAssist4.Jobs/*' -and $_ -match '\.(cs|csproj|props|targets|json|resx|xaml)$' })
+        if ($jobsFiles.Count -eq 0) { $scoped = $false }
+        foreach ($f in $jobsFiles) {
+            if ($f -match '^src/AEAssist4\.Jobs/([A-Za-z]+)/' -and $knownJobs.Contains($Matches[1])) { [void]$jobs.Add($Matches[1]) }
             else { $scoped = $false; break }
         }
-        if ($jobs.Count -eq 0) { $scoped = $false }
     }
-    if ($scoped -and $jobs.Count -eq 1) { $jobHint = @($jobs)[0] }
+    if ($scoped -and $acrTestsProj) {
+        $acrTestFiles = @($changedFiles | Where-Object { $_ -like 'acr/test/AEAssist4.CombatRoutine.AcrTests/*' -and $_ -match '\.(cs|csproj|props|targets|json|resx|xaml)$' })
+        if ($acrTestFiles.Count -eq 0) { $scoped = $false }
+        foreach ($f in $acrTestFiles) {
+            if ($f -match '^acr/test/AEAssist4\.CombatRoutine\.AcrTests/(?:([A-Za-z]+)/)?([A-Za-z]+)(?:CombatRun|StrategyBenchmark|PriorityRule|ControlAndDefensive|TimelineIntegration)[^/]*Tests(?:\.[^/]+)?\.cs$' -and $knownJobs.Contains($Matches[2])) {
+                [void]$jobs.Add($Matches[2])
+            } elseif ($f -match '^acr/test/AEAssist4\.CombatRoutine\.AcrTests/(?:.+/)?([^/]*Tests(?:\.[^/]+)?\.cs)$') {
+                $fname = $Matches[1]
+                $matched = @($knownJobs | Where-Object { $fname -match "(?i)$_" })
+                if ($matched.Count -eq 1) { [void]$jobs.Add($matched[0]) }
+                else { $scoped = $false; break }
+            } else {
+                $scoped = $false; break
+            }
+        }
+    }
+    if ($scoped -and $jobs.Count -eq 1) {
+        $jobHint = @($jobs)[0]
+        $hostOnlyJobs = $jobsProj -and -not $otherHostProj
+    }
 }
 
 $buildList = New-Object System.Collections.Generic.List[string]
@@ -180,13 +212,31 @@ Write-Host ("verify: config={0} build=[{1}] test=[{2}]" -f $Configuration,
     $(if ($NoTest) { 'skipped' } else { $runTests -join ', ' }))
 
 # ── 构建 ───────────────────────────────────────────────────────────────────
+$needsRestore = $global
+if (-not $needsRestore) {
+    foreach ($f in $changedFiles) {
+        if ($f -match '(\.csproj|Directory\.Build\.(props|targets)|Directory\.Packages\.props|global\.json|NuGet\.config)$') {
+            $needsRestore = $true; break
+        }
+    }
+}
 $failed = $false
 foreach ($p in $buildList) {
     $name = [IO.Path]::GetFileNameWithoutExtension($p)
     $log = Join-Path $logDir "$stamp-build-$name.log"
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $out = & dotnet build $p -c $Configuration -p:Platform=x64 -nologo -v:q -clp:NoSummary "-flp:logfile=$log;verbosity=normal" 2>&1
+    $buildArgs = @('build', $p, '-c', $Configuration, '-p:Platform=x64', '-nologo', '-v:q', '-clp:NoSummary', "-flp:logfile=$log;verbosity=normal")
+    $assetsPath = Join-Path (Split-Path $p -Parent) 'obj\project.assets.json'
+    $useNoRestore = (-not $needsRestore) -and (Test-Path $assetsPath)
+    if ($useNoRestore) { $buildArgs += '--no-restore' }
+    $out = & dotnet @buildArgs 2>&1
     $code = $LASTEXITCODE
+    if ($code -ne 0 -and $useNoRestore -and (($out -join "`n") -match 'NETSDK1004')) {
+        Write-Host "note : $name assets missing/stale (NETSDK1004), retrying with restore"
+        $buildArgs = @($buildArgs | Where-Object { $_ -ne '--no-restore' })
+        $out = & dotnet @buildArgs 2>&1
+        $code = $LASTEXITCODE
+    }
     $errs = @($out | Where-Object { $_ -match ': error ' } | ForEach-Object { ($_ -replace '\s+\[[^\]]+\.csproj[^\]]*\]$', '').Trim() } | Sort-Object -Unique)
     Write-Host ("build {0,-48} {1} {2,4}s{3}" -f $name, $(if ($code -eq 0) { 'ok  ' } else { 'FAIL' }), [int]$sw.Elapsed.TotalSeconds,
         $(if ($errs.Count) { "  errors=$($errs.Count)" } else { '' }))
@@ -225,9 +275,14 @@ foreach ($k in $runTests) {
     $runnerArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $runner, '-Dll', $dll)
     if ($Class) { $runnerArgs += @('-Class', $Class) }
     if ($Method) { $runnerArgs += @('-Method', $Method) }
+    if ($k -eq 'host' -and $hostOnlyJobs -and $jobHint -and -not $Class) {
+        $hostJobClasses = '*JobCatalogTests,*JobFactsBoundaryTests,*JobGaugeMappingTests,*JobSimulationHooksTests,*GameFactsSnapshotTests'
+        $runnerArgs += @('-Class', $hostJobClasses)
+        Write-Host ("note : narrowed host suite to {0} (only src/AEAssist4.Jobs/{1}/ changed; -AllTests to override)" -f $hostJobClasses, $jobHint)
+    }
     if ($k -eq 'acr' -and $jobHint -and -not $Class) {
         $runnerArgs += @('-Class', "*$jobHint*Tests")
-        Write-Host ("note : narrowed ACR suite to *{0}*Tests (only that job pack changed; -AllTests to override)" -f $jobHint)
+        Write-Host ("note : narrowed ACR suite to *{0}*Tests (only that job changed; -AllTests to override)" -f $jobHint)
     }
     if ($Fast) { $runnerArgs += @('-TraitNot', 'suite=slow') }
     $ErrorActionPreference = 'Continue'

@@ -342,11 +342,6 @@ public sealed class BardCombatRunTests
             var config = App.Resolve<Configuration>();
             config.Probe.Enabled = false;
 
-            var manager = App.Resolve<RotationManager>();
-            PackageSessionTests.TestPackage.FromAi().InstallInto(manager.AcrRootDirectory, PackageFolder);
-            manager.ReloadAll();
-            Assert.True(manager.SelectRotationByKey(RotationKey));
-
             var targetSettings = config.TargetSelector;
             targetSettings.Enabled = false;
             targetSettings.PrioritizeAttackMarkers = false;
@@ -358,20 +353,37 @@ public sealed class BardCombatRunTests
             combat.IsEnabled = false;
             combat.IsBurstEnabled = enableBurst;
             combat.IsAoeEnabled = true;
+            // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，再直接加载构建产物单包。
+            host.MockFramework.TriggerFrame();
+
+            var manager = App.Resolve<RotationManager>();
+            var root = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder);
+            manager.ReloadAll([root]);
+            Assert.True(manager.SelectRotationByKey(RotationKey));
             host.MockFramework.TriggerFrame();
             combat.IsEnabled = true;
 
             var trace = new List<(long, uint, SimulatedActionKind)>();
             var recorded = 0;
+            var hasPending = false;
             for (var elapsed = 0; elapsed < durationMs; elapsed += stepMs)
             {
                 onFrame?.Invoke(world, elapsed);
                 RecordAction();
                 world.Advance(stepMs);
-                for (var eval = 0; eval < 2; eval++)
+                var hadPending = hasPending;
+                var beforeRequests = world.ActionRequests;
+                var beforeTarget = world.CurrentTargetObjectId;
+                host.MockFramework.TriggerFrame();
+                RecordAction();
+                if (hadPending
+                    || world.ActionRequests != beforeRequests
+                    || world.LastFailureActionId != 0
+                    || world.CurrentTargetObjectId != beforeTarget)
                 {
                     host.MockFramework.TriggerFrame();
                     RecordAction();
+                    hasPending = HasSubmittedAttempt(combat.Snapshot.Attempts);
                 }
             }
 
@@ -396,6 +408,16 @@ public sealed class BardCombatRunTests
         {
             core.Dispose();
         }
+    }
+
+    private static bool HasSubmittedAttempt(IReadOnlyList<ActionAttempt> attempts)
+    {
+        for (var i = attempts.Count - 1; i >= 0; i--)
+        {
+            if (attempts[i].State == ActionAttemptState.Submitted)
+                return true;
+        }
+        return false;
     }
 
     private static void Seed(SimulatedCombatWorld world)

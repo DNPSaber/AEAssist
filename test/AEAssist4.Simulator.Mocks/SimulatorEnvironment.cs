@@ -132,7 +132,7 @@ public static class SimulatorEnvironment
     ];
 
     /// <summary>把三张表里该注册的项注册进容器。这是模拟器唯一的替换入口。</summary>
-    public static void Apply(IServiceCollection services, SimulatedCombatWorld world)
+    public static void Apply(IServiceCollection services, SimulatedCombatWorld world, bool enableFileLogging = false)
     {
         foreach (var member in Face)
         {
@@ -150,6 +150,10 @@ public static class SimulatorEnvironment
             Register(services, port.Service, port.Binding(world));
 
         ApplySuppressions(services);
+        Register(
+            services,
+            typeof(CoreRuntimeOptions),
+            new CoreRuntimeOptions(EnableFileLogging: enableFileLogging, EnableCombatLog: enableFileLogging));
     }
 
     // 每帧服务的排除声明。它们是多条，而 `Register` 会先摘掉同 ServiceType 的全部描述符，
@@ -189,7 +193,8 @@ public static class SimulatorEnvironment
         ProvidedFaceServices
             .Concat(SubstitutedServices)
             .Concat(Ports.Select(port => port.Service))
-            .Concat(Ledger.Where(entry => entry.Suppress is not null).Select(_ => typeof(IFrameworkUpdateSuppression)));
+            .Concat(Ledger.Where(entry => entry.Suppress is not null).Select(_ => typeof(IFrameworkUpdateSuppression)))
+            .Append(typeof(CoreRuntimeOptions));
 
     private static void Register(IServiceCollection services, Type service, object instance)
     {

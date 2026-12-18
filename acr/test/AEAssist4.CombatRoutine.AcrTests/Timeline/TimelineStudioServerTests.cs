@@ -412,6 +412,7 @@ public sealed class TimelineStudioServerTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public async Task SaveEndpointSupportsInplaceDeployBackupAndRejectsPathTraversal()
     {
         var ct = TestContext.Current.CancellationToken;

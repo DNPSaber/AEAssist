@@ -60,6 +60,105 @@ const STANDARD_JOBS = [
   "BlackMage", "Summoner", "RedMage", "Pictomancer",
 ];
 
+const JOB_NAME_TO_CODE = {
+  paladin: "PLD", pld: "PLD",
+  warrior: "WAR", war: "WAR",
+  darkknight: "DRK", drk: "DRK",
+  gunbreaker: "GNB", gnb: "GNB",
+  whitemage: "WHM", whm: "WHM",
+  scholar: "SCH", sch: "SCH",
+  astrologian: "AST", ast: "AST",
+  sage: "SGE", sge: "SGE",
+  monk: "MNK", mnk: "MNK",
+  dragoon: "DRG", drg: "DRG",
+  ninja: "NIN", nin: "NIN",
+  samurai: "SAM", sam: "SAM",
+  reaper: "RPR", rpr: "RPR",
+  viper: "VPR", vpr: "VPR",
+  bard: "BRD", brd: "BRD",
+  machinist: "MCH", mch: "MCH",
+  dancer: "DNC", dnc: "DNC",
+  blackmage: "BLM", blm: "BLM",
+  summoner: "SMN", smn: "SMN",
+  redmage: "RDM", rdm: "RDM",
+  pictomancer: "PCT", pct: "PCT",
+  bluemage: "BLU", blu: "BLU",
+  beastmaster: "BST", bst: "BST",
+};
+
+const DEFAULT_GAME_SNAPSHOT_PATH = "config/game-facts-snapshot.json";
+
+function resolveJobCode(model) {
+  const candidates = [model?.job, model?.id];
+  for (const c of candidates) {
+    if (!c) continue;
+    const key = String(c).toLowerCase().replace(/[^a-z]/g, "");
+    if (JOB_NAME_TO_CODE[key]) return JOB_NAME_TO_CODE[key];
+  }
+  return null;
+}
+
+function loadGameFactsSnapshot(snapshotPath) {
+  const target = snapshotPath || DEFAULT_GAME_SNAPSHOT_PATH;
+  if (!fs.existsSync(target)) {
+    return {
+      loaded: false,
+      path: target,
+      schemaVersion: null,
+      data: null,
+      reason: "file_not_found",
+    };
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(target, "utf8"));
+    return {
+      loaded: true,
+      path: target,
+      schemaVersion: raw?.schemaVersion ?? null,
+      data: raw,
+    };
+  } catch (err) {
+    return {
+      loaded: false,
+      path: target,
+      schemaVersion: null,
+      data: null,
+      reason: `parse_error: ${err.message}`,
+    };
+  }
+}
+
+function matchesClassJob(classJobStr, jobCode) {
+  if (!jobCode || !classJobStr) return true;
+  const target = String(jobCode).toUpperCase();
+  const tokens = String(classJobStr).toUpperCase().split(/[\s,;/|]+/).filter(Boolean);
+  return tokens.includes(target);
+}
+
+function getProtectedProcActionsForStatus(statusId, jobCode, observedActionIds, snapshotData) {
+  if (!snapshotData?.procStatusToActions) return [];
+  const mappedIds = snapshotData.procStatusToActions[String(statusId)];
+  if (!Array.isArray(mappedIds) || mappedIds.length === 0) return [];
+  const actionsMap = snapshotData.actions || {};
+  const result = [];
+  for (const rawAid of mappedIds) {
+    const aid = Number(rawAid);
+    if (!Number.isFinite(aid)) continue;
+    const meta = actionsMap[String(aid)];
+    if (meta?.isPvP === true) continue;
+    if (meta?.classJob && jobCode && !matchesClassJob(meta.classJob, jobCode)) continue;
+    if (observedActionIds.has(aid)) continue;
+    result.push({
+      actionId: aid,
+      name: meta?.name ?? `Action#${aid}`,
+      classJob: meta?.classJob ?? jobCode ?? null,
+      level: meta?.level ?? null,
+      effectRange: meta?.effectRange ?? null,
+    });
+  }
+  return result;
+}
+
 function parseArgs(argv) {
   const opts = {
     job: null,
@@ -69,6 +168,7 @@ function parseArgs(argv) {
     top: 3,
     realm: "cn",
     credentials: "config/local/fflogs.json",
+    gameSnapshot: DEFAULT_GAME_SNAPSHOT_PATH,
     cacheDir: "artifacts/fflogs/job-audit",
     outDir: null,
     level: 100,
@@ -85,6 +185,7 @@ function parseArgs(argv) {
     else if (a === "--top") opts.top = Number(argv[++i]);
     else if (a === "--realm") opts.realm = (argv[++i] || "cn").toLowerCase();
     else if (a === "--credentials") opts.credentials = argv[++i];
+    else if (a === "--game-snapshot") opts.gameSnapshot = argv[++i];
     else if (a === "--cache-dir") opts.cacheDir = argv[++i];
     else if (a === "--out-dir") opts.outDir = argv[++i];
     else if (a === "--level") opts.level = Number(argv[++i]);
@@ -110,7 +211,7 @@ function parseArgs(argv) {
 
 function printUsage() {
   console.log(`Usage:
-  node tools/fflogs-job-audit.mjs (--job <JobName> | --batch <csv> | --all-standard) --encounter <id> [--top 3] [--realm cn|global] [--credentials <path>] [--cache-dir <dir>] [--out-dir <dir>] [--level 100] [--concurrency 4] [--force]`);
+  node tools/fflogs-job-audit.mjs (--job <JobName> | --batch <csv> | --all-standard) --encounter <id> [--top 3] [--realm cn|global] [--credentials <path>] [--game-snapshot <path>] [--cache-dir <dir>] [--out-dir <dir>] [--level 100] [--concurrency 4] [--force]`);
 }
 
 function resolveCredentials(credentialsPath) {
@@ -831,7 +932,7 @@ function analyzeBundles(bundles, model) {
   return { parseSummaries, perAction, targetHitboxes };
 }
 
-function compareWithModel(analysis, model) {
+function compareWithModel(analysis, model, gameSnapshot = null) {
   const { perAction, targetHitboxes } = analysis;
   const specById = new Map();
   for (const spec of model.actions || []) {
@@ -841,6 +942,41 @@ function compareWithModel(analysis, model) {
   const catalogById = new Map((model.catalog || []).map((c) => [c.canonicalId, c]));
   const statusSym = model.symbols?.statuses || {};
   const actionSym = model.symbols?.actions || {};
+  const jobCode = resolveJobCode(model);
+  const snapshotData = gameSnapshot?.loaded ? gameSnapshot.data : null;
+
+  // Precompute all observed action IDs and status IDs in the FFLogs sample so
+  // game-facts snapshot guardrails can identify uncast PvE AoE/low-level proc chains.
+  const observedActionIds = new Set();
+  const observedStatusIds = new Set();
+  for (const [aid, obs] of perAction.entries()) {
+    observedActionIds.add(Number(aid));
+    const aliased = RUNTIME_ACTION_ALIASES.get(aid);
+    if (aliased != null) observedActionIds.add(Number(aliased));
+    const spec = specById.get(aliased ?? aid) || specById.get(aid);
+    if (spec) {
+      observedActionIds.add(Number(spec.actionId));
+      if (spec.canonicalId) observedActionIds.add(Number(spec.canonicalId));
+    }
+    for (const s of obs.appliedStatuses.values()) observedStatusIds.add(Number(s.statusId));
+    for (const r of obs.removedStatuses.values()) observedStatusIds.add(Number(r.statusId));
+  }
+
+  const protectedProcStatusMap = new Map();
+  const recordProtectedStatus = (statusId, protectedActions) => {
+    const sid = Number(statusId);
+    if (!Number.isFinite(sid) || !protectedActions.length) return;
+    const statusMeta = snapshotData?.statuses?.[String(sid)];
+    if (!protectedProcStatusMap.has(sid)) {
+      protectedProcStatusMap.set(sid, {
+        statusId: sid,
+        statusName: statusMeta?.name ?? `Status#${sid}`,
+        modelSymbols: statusSym[String(sid)] || [],
+        tag: "PROTECTED_BY_GAME_SNAPSHOT",
+        uncastPvEActions: protectedActions,
+      });
+    }
+  };
 
   const statusLabel = (id) => {
     const syms = statusSym[String(id)];
@@ -1013,13 +1149,27 @@ function compareWithModel(analysis, model) {
 
     for (const m of modelApplied) {
       if (obs.castCount >= 3 && !appliedList.some((a) => a.statusId === m.statusId)) {
-        addFinding(
-          "P2",
-          "EXTRA_APPLIED_STATUS",
-          actionId,
-          obs.abilityName,
-          `模型声明施加状态 ${statusLabel(m.statusId)} (dur=${m.durationMs}ms)，但实战 ${obs.castCount} 次施法中未观测到`
-        );
+        const protectedActions = getProtectedProcActionsForStatus(m.statusId, jobCode, observedActionIds, snapshotData);
+        if (protectedActions.length > 0) {
+          recordProtectedStatus(m.statusId, protectedActions);
+          const actList = protectedActions.map((a) => `${a.name}(${a.actionId}${a.level ? `,Lv${a.level}` : ""})`).join(", ");
+          addFinding(
+            "INFO",
+            "PROTECTED_BY_GAME_SNAPSHOT",
+            actionId,
+            obs.abilityName,
+            `[PROTECTED_BY_GAME_SNAPSHOT] 模型声明施加状态 ${statusLabel(m.statusId)} 在本次 FFLogs 样本中未观测到，但它是未施放 PvE 技能 [${actList}] 的权威 ActionProcStatus，严禁删除或替换`,
+            { originalCategory: "EXTRA_APPLIED_STATUS", statusId: m.statusId, protectedByGameSnapshot: true, protectedActions }
+          );
+        } else {
+          addFinding(
+            "P2",
+            "EXTRA_APPLIED_STATUS",
+            actionId,
+            obs.abilityName,
+            `模型声明施加状态 ${statusLabel(m.statusId)} (dur=${m.durationMs}ms)，但实战 ${obs.castCount} 次施法中未观测到`
+          );
+        }
       }
     }
 
@@ -1053,13 +1203,27 @@ function compareWithModel(analysis, model) {
         // Distinguish: maybe the status was never active at cast time (like LifeSurge on an unused GCD or Swiftcast)
         const activeCnt = obs.activeAtCastStatuses.get(cid) || 0;
         if (activeCnt >= 2) {
-          addFinding(
-            "P2",
-            "UNOBSERVED_CONSUMED_STATUS",
-            actionId,
-            obs.abilityName,
-            `模型声明消耗状态 ${statusLabel(cid)}，实战中有 ${activeCnt} 次在持有该状态时施放了此技能但未观测到提前移除`
-          );
+          const protectedActions = getProtectedProcActionsForStatus(cid, jobCode, observedActionIds, snapshotData);
+          if (protectedActions.length > 0) {
+            recordProtectedStatus(cid, protectedActions);
+            const actList = protectedActions.map((a) => `${a.name}(${a.actionId}${a.level ? `,Lv${a.level}` : ""})`).join(", ");
+            addFinding(
+              "INFO",
+              "PROTECTED_BY_GAME_SNAPSHOT",
+              actionId,
+              obs.abilityName,
+              `[PROTECTED_BY_GAME_SNAPSHOT] 模型声明消耗状态 ${statusLabel(cid)} 在本次样本中未观测到提前移除，但它是未施放 PvE 技能 [${actList}] 的权威 ActionProcStatus，严禁删除或替换`,
+              { originalCategory: "UNOBSERVED_CONSUMED_STATUS", statusId: cid, protectedByGameSnapshot: true, protectedActions }
+            );
+          } else {
+            addFinding(
+              "P2",
+              "UNOBSERVED_CONSUMED_STATUS",
+              actionId,
+              obs.abilityName,
+              `模型声明消耗状态 ${statusLabel(cid)}，实战中有 ${activeCnt} 次在持有该状态时施放了此技能但未观测到提前移除`
+            );
+          }
         }
       }
     }
@@ -1189,29 +1353,80 @@ function compareWithModel(analysis, model) {
     }
   }
 
+  // Cross-check all job-defined status IDs (including unobserved AoE/low-level proc statuses)
+  // against config/game-facts-snapshot.json so single-target/max-level parses never trick authors
+  // into deleting or replacing valid PvE ActionProcStatus IDs.
+  if (snapshotData) {
+    const modelDeclaredStatusIds = new Set();
+    for (const sid of Object.keys(statusSym)) {
+      const n = Number(sid);
+      if (Number.isFinite(n) && n > 0) modelDeclaredStatusIds.add(n);
+    }
+    for (const act of model.actions || []) {
+      for (const app of act.appliedStatuses || []) modelDeclaredStatusIds.add(Number(app.statusId));
+      for (const cid of act.consumedStatuses || []) modelDeclaredStatusIds.add(Number(cid));
+      if (act.consumedStatusStack) modelDeclaredStatusIds.add(Number(act.consumedStatusStack));
+      if (act.instantCastStatus) modelDeclaredStatusIds.add(Number(act.instantCastStatus));
+      if (act.freeResourceStatus) modelDeclaredStatusIds.add(Number(act.freeResourceStatus));
+    }
+    for (const sid of Object.keys(snapshotData.procStatusToActions || {})) {
+      const n = Number(sid);
+      if (Number.isFinite(n) && n > 0) modelDeclaredStatusIds.add(n);
+    }
+
+    for (const sid of [...modelDeclaredStatusIds].sort((a, b) => a - b)) {
+      if (observedStatusIds.has(sid)) continue;
+      const protectedActions = getProtectedProcActionsForStatus(sid, jobCode, observedActionIds, snapshotData);
+      if (protectedActions.length > 0) {
+        recordProtectedStatus(sid, protectedActions);
+      }
+    }
+  }
+
+  const protectedProcStatuses = [...protectedProcStatusMap.values()].sort((a, b) => a.statusId - b.statusId);
+  const gameFactsSnapshotSummary = {
+    loaded: Boolean(gameSnapshot?.loaded),
+    path: gameSnapshot?.path ?? DEFAULT_GAME_SNAPSHOT_PATH,
+    schemaVersion: gameSnapshot?.schemaVersion ?? null,
+    reason: gameSnapshot?.reason ?? null,
+    protectedProcStatusCount: protectedProcStatuses.length,
+    protectedProcStatuses,
+    reminder: gameSnapshot?.loaded
+      ? `已加载 ${gameSnapshot.path}：共保护 ${protectedProcStatuses.length} 个未在本次 FFLogs 样本中出现的 PvE ActionProcStatus（如 AoE / 低级同步技能触发状态），切勿因样本未观测而误删或替换。`
+      : `未加载 ${gameSnapshot?.path ?? DEFAULT_GAME_SNAPSHOT_PATH}（${gameSnapshot?.reason ?? "not_loaded"}）：无法自动校验未观测状态是否属于 AoE/低级同步技能的 PvE ActionProcStatus，切勿仅凭 FFLogs 未观测就删除或替换状态 ID。`,
+  };
+
   const unexercisedModelActions = (model.actions || [])
     .filter((a) => !observedSpecIds.has(a.actionId))
-    .map((a) => ({
-      actionId: a.actionId,
-      canonicalId: a.canonicalId,
-      kind: a.kind,
-      rangeYalms: a.rangeYalms,
-      symbol: (actionSym[String(a.actionId)] || actionSym[String(a.canonicalId)] || [])[0] || `Action#${a.actionId}`,
-    }));
+    .map((a) => {
+      const snapAct = snapshotData?.actions?.[String(a.actionId)] || snapshotData?.actions?.[String(a.canonicalId)];
+      return {
+        actionId: a.actionId,
+        canonicalId: a.canonicalId,
+        kind: a.kind,
+        rangeYalms: a.rangeYalms,
+        symbol: (actionSym[String(a.actionId)] || actionSym[String(a.canonicalId)] || [])[0] || `Action#${a.actionId}`,
+        procStatusId: snapAct?.procStatusId ?? null,
+      };
+    });
 
   return {
     findings,
     observedActionReports,
     unexercisedModelActions,
+    gameFactsSnapshot: gameFactsSnapshotSummary,
   };
 }
 
 function renderMarkdown(opts, model, encounterName, analysis, diff) {
   const lines = [];
+  const snap = diff.gameFactsSnapshot;
   lines.push(`# ${model.job} (${model.id}) FFLogs 模拟一致性排查报告`);
   lines.push("");
   lines.push(`- **副本**: Encounter ${opts.encounter} (${encounterName}) | **区服**: \`${opts.realm}\` | **等级**: ${opts.level}`);
   lines.push(`- **模型信息**: \`${model.factsHash.slice(0, 12)}...\` | \`actions=${model.actions.length}\` | \`hasSimulationHooks=${model.hasSimulationHooks} (${model.simulationHooksType || "none"})\` | \`potion=${model.potion ? model.potion.actionId : "null"}\``);
+  lines.push(`- **游戏事实快照**: \`${snap.path}\` (${snap.loaded ? `已加载, schemaVersion=${snap.schemaVersion ?? "?"}` : `未加载: ${snap.reason ?? "missing"}`}) | **受保护未观测 ActionProcStatus**: ${snap.protectedProcStatusCount} 个`);
+  lines.push(`- **防误删提示**: ${snap.reminder}`);
   lines.push("");
   lines.push("## 1. 采样样本");
   lines.push("");
@@ -1261,13 +1476,31 @@ function renderMarkdown(opts, model, encounterName, analysis, diff) {
   lines.push(`## 5. 模型中本次未触发的技能 (${diff.unexercisedModelActions.length} 个)`);
   lines.push("");
   for (const u of diff.unexercisedModelActions) {
-    lines.push(`- \`${u.symbol}\` (id=${u.actionId}, kind=${u.kind}, range=${u.rangeYalms}y)`);
+    const procNote = u.procStatusId ? `, procStatusId=${u.procStatusId}` : "";
+    lines.push(`- \`${u.symbol}\` (id=${u.actionId}, kind=${u.kind}, range=${u.rangeYalms}y${procNote})`);
   }
   lines.push("");
+
+  lines.push(`## 6. 游戏事实快照保护清单 — PROTECTED_BY_GAME_SNAPSHOT (${snap.protectedProcStatusCount} 个)`);
+  lines.push("");
+  lines.push(`> ${snap.reminder}`);
+  lines.push("");
+  if (snap.protectedProcStatuses.length > 0) {
+    lines.push("| 标签 | 状态 ID | 状态名 | 模型符号 | 依赖此状态的未施放 PvE 技能 |");
+    lines.push("|---|---:|---|---|---|");
+    for (const p of snap.protectedProcStatuses) {
+      const syms = p.modelSymbols.length ? p.modelSymbols.join(", ") : "-";
+      const acts = p.uncastPvEActions
+        .map((a) => `${a.name} (${a.actionId}${a.level ? `, Lv${a.level}` : ""}${a.effectRange ? `, r=${a.effectRange}y` : ""})`)
+        .join("; ");
+      lines.push(`| \`${p.tag}\` | ${p.statusId} | ${p.statusName} | ${syms} | ${acts} |`);
+    }
+    lines.push("");
+  }
   return lines.join("\n");
 }
 
-async function auditSingleJob(jobName, opts) {
+async function auditSingleJob(jobName, opts, gameSnapshot) {
   const model = dumpJobModel(jobName, opts.level);
   const specName = model.job;
   const outDir = opts.outDir && !opts.batch && !opts.allStandard
@@ -1280,7 +1513,7 @@ async function auditSingleJob(jobName, opts) {
   console.error(`[audit] Loaded ${bundles.length} FFLogs parses for ${model.job} enc=${opts.encounter} (${encounterName})`);
 
   const analysis = analyzeBundles(bundles, model);
-  const diff = compareWithModel(analysis, model);
+  const diff = compareWithModel(analysis, model, gameSnapshot);
 
   const reportJson = {
     generatedAt: new Date().toISOString(),
@@ -1289,6 +1522,7 @@ async function auditSingleJob(jobName, opts) {
     encounterName,
     realm: opts.realm,
     level: opts.level,
+    gameFactsSnapshot: diff.gameFactsSnapshot,
     modelSummary: {
       id: model.id,
       factsHash: model.factsHash,
@@ -1312,12 +1546,19 @@ async function auditSingleJob(jobName, opts) {
   const p0 = diff.findings.filter((f) => f.severity === "P0").length;
   const p1 = diff.findings.filter((f) => f.severity === "P1").length;
   const p2 = diff.findings.filter((f) => f.severity === "P2").length;
-  console.log(`[${model.job}] findings=${diff.findings.length} (P0=${p0}, P1=${p1}, P2=${p2}) -> ${mdPath}`);
-  return { job: model.job, p0, p1, p2, total: diff.findings.length, mdPath, jsonPath };
+  const protectedCount = diff.gameFactsSnapshot.protectedProcStatusCount;
+  console.log(`[${model.job}] findings=${diff.findings.length} (P0=${p0}, P1=${p1}, P2=${p2}, protectedProcStatuses=${protectedCount}) -> ${mdPath}`);
+  return { job: model.job, p0, p1, p2, protectedProcStatuses: protectedCount, total: diff.findings.length, mdPath, jsonPath };
 }
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  const gameSnapshot = loadGameFactsSnapshot(opts.gameSnapshot);
+  if (gameSnapshot.loaded) {
+    console.error(`[audit] Loaded game facts snapshot: ${gameSnapshot.path} (schemaVersion=${gameSnapshot.schemaVersion})`);
+  } else {
+    console.error(`[audit] Game facts snapshot not loaded (${gameSnapshot.path}: ${gameSnapshot.reason}); proceeding without snapshot protection.`);
+  }
   const jobList = opts.allStandard
     ? STANDARD_JOBS
     : opts.batch
@@ -1325,7 +1566,7 @@ async function main() {
       : [opts.job];
 
   if (jobList.length === 1) {
-    await auditSingleJob(jobList[0], opts);
+    await auditSingleJob(jobList[0], opts, gameSnapshot);
     return;
   }
 
@@ -1339,7 +1580,7 @@ async function main() {
         const idx = nextIdx++;
         const j = jobList[idx];
         try {
-          const r = await auditSingleJob(j, opts);
+          const r = await auditSingleJob(j, opts, gameSnapshot);
           results.push(r);
         } catch (err) {
           console.error(`[${j}] ERROR: ${err.message || err}`);

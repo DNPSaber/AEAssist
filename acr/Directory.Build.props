@@ -45,12 +45,17 @@
 
   <!-- 编译期生成 timeline-api.md 与 timeline-api.json 到 ACR 输出目录（供时间轴 AI 扫描）。 -->
   <Target Name="GenerateAcrTimelineApiDocs" AfterTargets="Build"
+          Inputs="$(TargetPath)"
+          Outputs="$(TargetDir)timeline-api.json;$(TargetDir)timeline-api.md"
           Condition="'$(GenerateTimelineApiDocs)' == 'true' And '$(MSBuildProjectName)' != 'AEAssist4.Timeline.Validator'">
     <MSBuild Projects="$(MSBuildThisFileDirectory)tools/AEAssist4.Timeline.Validator/AEAssist4.Timeline.Validator.csproj"
              Targets="Build"
-             Condition="'$(UseHostProjectReferences)' == 'true' And Exists('$(MSBuildThisFileDirectory)tools/AEAssist4.Timeline.Validator/AEAssist4.Timeline.Validator.csproj')" />
+             Condition="'$(UseHostProjectReferences)' == 'true' And !Exists('$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll') And Exists('$(MSBuildThisFileDirectory)tools/AEAssist4.Timeline.Validator/AEAssist4.Timeline.Validator.csproj')" />
     <Exec Command="dotnet exec &quot;$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll&quot; export-api --acr-dir &quot;$(TargetDir.TrimEnd('\'))&quot; --acr &quot;$(AssemblyName)&quot;"
           Condition="Exists('$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll')" />
+    <!-- export-api 用 WriteIfChanged 写入，内容未变时不更新时间戳；同步触碰输出以便 MSBuild 增量跳过后续构建。 -->
+    <Touch Files="$(TargetDir)timeline-api.json;$(TargetDir)timeline-api.md"
+           Condition="Exists('$(TargetDir)timeline-api.json') And Exists('$(TargetDir)timeline-api.md')" />
   </Target>
 
 </Project>

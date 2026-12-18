@@ -164,20 +164,21 @@ public sealed class ProactiveAttackTests
             SimulatorEnvironment.Apply(overrides, world);
             overrides.AddSingleton<ICombatHotkeyInput>(new HeadlessInput());
         });
-        var manager = App.Resolve<RotationManager>();
-        var folder = job + "AI";
-        var root = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder);
-        // 直接加载本次构建的包，避免并行分片覆盖共享测试目录。
-        manager.SetAcrRootDirectory(Path.GetDirectoryName(root)!);
-        manager.ReloadAll([root]);
-        Assert.True(manager.SelectRotationByKey($"AEAssist.ACR.{folder}::ai.{key}"));
         App.Resolve<AEAssist4.Config.Configuration>().TargetSelector.Enabled = false;
         var combat = App.Resolve<ICombatRoutineService>();
         combat.IsEnabled = false;
+        // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，避免误扫全部 23 个包。
+        host.MockFramework.TriggerFrame();
+        var manager = App.Resolve<RotationManager>();
+        var folder = job + "AI";
+        var root = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder);
+        // 直接加载本次构建的单包，避免并行分片覆盖共享测试目录。
+        manager.ReloadAll([root]);
+        Assert.True(manager.SelectRotationByKey($"AEAssist.ACR.{folder}::ai.{key}"));
         host.MockFramework.TriggerFrame();
         combat.IsEnabled = true;
         Assert.False(combat.IsProactiveAttackEnabled);
-        for (var elapsed = 0; elapsed < 20_000; elapsed += 50)
+        for (var elapsed = 0; elapsed < 20_000; elapsed += 100)
         {
             if (elapsed == 10_000)
             {
@@ -186,7 +187,7 @@ public sealed class ProactiveAttackTests
                 else
                     combat.IsProactiveAttackEnabled = true;
             }
-            world.Advance(50);
+            world.Advance(100);
             host.MockFramework.TriggerFrame();
             Assert.Equal(0u, world.LastFailureActionId);
             foreach (var attempt in combat.Snapshot.Attempts)

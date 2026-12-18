@@ -19,7 +19,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 public sealed partial class PictomancerCombatRunTests
 {
     private const ulong Dummy = 10;
-    private const int FrameMs = 10;
+    private const int FrameMs = 50;
 
     [Fact]
     public void CountdownPaintsThreeCanvasesAndOpensWithRainbowThenSpendsTheBurstKit()
@@ -558,16 +558,18 @@ public sealed partial class PictomancerCombatRunTests
         });
         try
         {
-            var manager = App.Resolve<RotationManager>();
-            PackageSessionTests.TestPackage.FromPictomancer().InstallInto(manager.AcrRootDirectory, "PictomancerAI");
-            manager.ReloadAll();
-            Assert.True(manager.SelectRotationByKey("AEAssist.ACR.PictomancerAI::ai.pct"));
             var settings = App.Resolve<AEAssist4.Config.Configuration>().TargetSelector;
             settings.Enabled = dutyTargeting;
             settings.KeepCurrentTarget = true;
             settings.ExcludeIgnoreMarkedTargets = true;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
+            // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，再直接加载构建产物单包。
+            host.MockFramework.TriggerFrame();
+            var manager = App.Resolve<RotationManager>();
+            var root = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", "PictomancerAI");
+            manager.ReloadAll([root]);
+            Assert.True(manager.SelectRotationByKey("AEAssist.ACR.PictomancerAI::ai.pct"));
             host.MockFramework.TriggerFrame();
             if (configure is not null)
             {
@@ -581,6 +583,7 @@ public sealed partial class PictomancerCombatRunTests
             if (enableProactiveAttack)
                 combat.IsProactiveAttackEnabled = true;
             var confirmed = new Dictionary<AttemptId, ActionAttempt>();
+            var hasPending = false;
             for (var elapsed = 0; elapsed < duration; elapsed += FrameMs)
             {
                 world.Advance(FrameMs);
@@ -590,16 +593,33 @@ public sealed partial class PictomancerCombatRunTests
                     world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0, CountdownRemainingMs = null });
                 if (startsOutOfCombat && world.Encounter.InCombat == false && world.TotalDamageDealt > 0)
                     world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+                var hadPending = hasPending;
+                var beforeRequests = world.ActionRequests;
+                var beforeTarget = world.CurrentTargetObjectId;
                 host.MockFramework.TriggerFrame();
-                host.MockFramework.TriggerFrame();
-                foreach (var attempt in combat.Snapshot.Attempts)
+                if (hadPending
+                    || world.ActionRequests != beforeRequests
+                    || world.LastFailureActionId != 0
+                    || world.CurrentTargetObjectId != beforeTarget)
                 {
-                    if (attempt.State == ActionAttemptState.Confirmed)
-                        confirmed.TryAdd(attempt.Id, attempt);
+                    host.MockFramework.TriggerFrame();
+                    var attempts = combat.Snapshot.Attempts;
+                    hasPending = HasSubmittedAttempt(attempts);
+                    foreach (var attempt in attempts)
+                    {
+                        if (attempt.State == ActionAttemptState.Confirmed)
+                            confirmed.TryAdd(attempt.Id, attempt);
+                    }
                 }
             }
+            var finalAttempts = combat.Snapshot.Attempts;
+            foreach (var attempt in finalAttempts)
+            {
+                if (attempt.State == ActionAttemptState.Confirmed)
+                    confirmed.TryAdd(attempt.Id, attempt);
+            }
             Assert.Equal(0u, world.LastFailureActionId);
-            Assert.DoesNotContain(combat.Snapshot.Attempts,
+            Assert.DoesNotContain(finalAttempts,
                 action => action.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
             inspect?.Invoke(world);
             if (inspectRotation is not null)
@@ -610,6 +630,16 @@ public sealed partial class PictomancerCombatRunTests
         {
             core.Dispose();
         }
+    }
+
+    private static bool HasSubmittedAttempt(IReadOnlyList<ActionAttempt> attempts)
+    {
+        for (var i = attempts.Count - 1; i >= 0; i--)
+        {
+            if (attempts[i].State == ActionAttemptState.Submitted)
+                return true;
+        }
+        return false;
     }
 
     private static Vector3 PackPosition(int index) => index switch

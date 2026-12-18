@@ -86,6 +86,7 @@ public sealed class PhaseSpecDslAndSyncTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void PhaseSpecScriptCompilerProducesMatchingEncounterAndUnloadsAlc()
     {
         const string scriptSource = """
@@ -175,6 +176,7 @@ public sealed class PhaseSpecDslAndSyncTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void SensorEncounterWithVariableBranchesPassesAllValidationLevelsAndRejectsInvalidVariables()
     {
         const string sensorSource = """
@@ -337,6 +339,7 @@ public sealed class PhaseSpecDslAndSyncTests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void SyncEncounterRefreshesValidJobAndPreservesDiskOnBrokenJob()
     {
         var dir = CreateTempDir();

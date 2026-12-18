@@ -13,6 +13,295 @@ const LEVELS = ['dbg', 'inf', 'wrn', 'err']
 const LEVEL_RANK = { dbg: 0, inf: 1, wrn: 2, err: 3 }
 const CATEGORIES = ['combat', 'sched', 'plan', 'req', 'target', 'frame', 'enc', 'job', 'acr']
 
+const DEFAULT_GAME_SNAPSHOT_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'config', 'game-facts-snapshot.json')
+
+const JOB_NAME_TO_CODE = {
+  paladin: 'PLD', pld: 'PLD',
+  warrior: 'WAR', war: 'WAR',
+  darkknight: 'DRK', drk: 'DRK',
+  gunbreaker: 'GNB', gnb: 'GNB',
+  whitemage: 'WHM', whm: 'WHM',
+  scholar: 'SCH', sch: 'SCH',
+  astrologian: 'AST', ast: 'AST',
+  sage: 'SGE', sge: 'SGE',
+  monk: 'MNK', mnk: 'MNK',
+  dragoon: 'DRG', drg: 'DRG',
+  ninja: 'NIN', nin: 'NIN',
+  samurai: 'SAM', sam: 'SAM',
+  reaper: 'RPR', rpr: 'RPR',
+  viper: 'VPR', vpr: 'VPR',
+  bard: 'BRD', brd: 'BRD',
+  machinist: 'MCH', mch: 'MCH',
+  dancer: 'DNC', dnc: 'DNC',
+  blackmage: 'BLM', blm: 'BLM',
+  summoner: 'SMN', smn: 'SMN',
+  redmage: 'RDM', rdm: 'RDM',
+  pictomancer: 'PCT', pct: 'PCT',
+  bluemage: 'BLU', blu: 'BLU',
+  beastmaster: 'BST', bst: 'BST',
+}
+
+// Built-in fallback table for high-value PvE proc chains so diagnostics and unit tests
+// work reliably even when config/game-facts-snapshot.json is not present.
+const BUILTIN_PROC_SNAPSHOT = {
+  schemaVersion: 1,
+  actions: {
+    16485: { name: 'Kaeshi: Goken', classJob: 'SAM', level: 76, isPvP: false, procStatusId: 3852 },
+    16486: { name: 'Kaeshi: Setsugekka', classJob: 'SAM', level: 76, isPvP: false, procStatusId: 4216 },
+    36967: { name: 'Tendo Kaeshi Goken', classJob: 'SAM', level: 100, isPvP: false, procStatusId: 4217 },
+    36968: { name: 'Tendo Kaeshi Setsugekka', classJob: 'SAM', level: 100, isPvP: false, procStatusId: 4218 },
+  },
+  statuses: {
+    3852: { name: 'Tsubame-gaeshi Ready (Kaeshi: Goken)', classJobCategory: 'SAM', maxStacks: 0, isPvP: false },
+    4216: { name: 'Tsubame-gaeshi Ready (Kaeshi: Setsugekka)', classJobCategory: 'SAM', maxStacks: 0, isPvP: false },
+    4217: { name: 'Tsubame-gaeshi Ready (Tendo Kaeshi Goken)', classJobCategory: 'SAM', maxStacks: 0, isPvP: false },
+    4218: { name: 'Tsubame-gaeshi Ready (Tendo Kaeshi Setsugekka)', classJobCategory: 'SAM', maxStacks: 0, isPvP: false },
+  },
+  procStatusToActions: {
+    3852: [16485],
+    4216: [16486],
+    4217: [36967],
+    4218: [36968],
+  },
+}
+
+// Deterministic trigger action -> procStatusId chains (for combat logs where player's own
+// StatusApplied events are omitted and only sched.submit.ok / sched.attempt casts are logged).
+const KNOWN_TRIGGER_ACTION_TO_PROC_STATUS = [
+  { triggerActionId: 7488, triggerActionName: 'Tenka Goken', statusId: 3852, jobCode: 'SAM', minLevel: 76 },
+  { triggerActionId: 7487, triggerActionName: 'Midare Setsugekka', statusId: 4216, jobCode: 'SAM', minLevel: 76 },
+  { triggerActionId: 36965, triggerActionName: 'Tendo Goken', statusId: 4217, jobCode: 'SAM', minLevel: 100 },
+  { triggerActionId: 36966, triggerActionName: 'Tendo Setsugekka', statusId: 4218, jobCode: 'SAM', minLevel: 100 },
+]
+
+let cachedDefaultSnapshot = undefined
+
+export function loadGameFactsSnapshot(snapshotPath = null) {
+  if (!snapshotPath && cachedDefaultSnapshot !== undefined)
+    return cachedDefaultSnapshot
+
+  const target = snapshotPath ? resolve(snapshotPath) : DEFAULT_GAME_SNAPSHOT_PATH
+  let loaded = null
+  if (existsSync(target)) {
+    try {
+      loaded = JSON.parse(readFileSync(target, 'utf8'))
+    } catch {
+      loaded = null
+    }
+  }
+
+  // Merge loaded snapshot over built-in fallback so high-value chains are always covered.
+  const merged = {
+    loadedFromDisk: Boolean(loaded),
+    path: target,
+    actions: { ...BUILTIN_PROC_SNAPSHOT.actions, ...(loaded?.actions ?? {}) },
+    statuses: { ...BUILTIN_PROC_SNAPSHOT.statuses, ...(loaded?.statuses ?? {}) },
+    procStatusToActions: { ...BUILTIN_PROC_SNAPSHOT.procStatusToActions },
+  }
+  if (loaded?.procStatusToActions && typeof loaded.procStatusToActions === 'object') {
+    for (const [sid, aids] of Object.entries(loaded.procStatusToActions)) {
+      if (Array.isArray(aids) && aids.length > 0)
+        merged.procStatusToActions[sid] = [...new Set(aids.map(Number).filter(Number.isFinite))]
+    }
+  }
+
+  if (!snapshotPath)
+    cachedDefaultSnapshot = merged
+  return merged
+}
+
+function normalizeJobCode(jobCode, jobId) {
+  for (const cand of [jobCode, jobId]) {
+    if (!cand) continue
+    const key = String(cand).toLowerCase().replace(/[^a-z]/g, '')
+    if (JOB_NAME_TO_CODE[key]) return JOB_NAME_TO_CODE[key]
+  }
+  return null
+}
+
+function matchesJobToken(classJobField, jobCode) {
+  if (!jobCode || !classJobField) return true
+  const tokens = String(classJobField).toUpperCase().split(/[\s,;/|]+/).filter(Boolean)
+  return tokens.includes(jobCode)
+}
+
+function isStatusGainEvent(ev) {
+  const d = ev.d ?? {}
+  if (ev.ev === 'enc.event')
+    return d.kind === 'StatusApplied'
+  return (
+    ev.ev === 'status.gain' ||
+    ev.ev === 'status.applied' ||
+    ev.ev === 'combat.status.gain' ||
+    ev.ev === 'frame.status.gain'
+  )
+}
+
+/**
+ * Detects PvE proc chains where the player repeatedly acquires a proc status
+ * (or casts a deterministic trigger action) >= minTriggers times during active combat
+ * yet submits the corresponding proc action 0 times.
+ */
+export function detectDroppedProcChains(fight, options = {}) {
+  const { meta, events } = fight
+  if (!meta?.hadCombat)
+    return []
+
+  const minTriggers = Number.isInteger(options.minTriggers) && options.minTriggers > 0 ? options.minTriggers : 2
+  const snapshot = options.gameSnapshot ?? loadGameFactsSnapshot(options.gameSnapshotPath ?? null)
+  const fightJobCode = normalizeJobCode(meta.jobCode, meta.jobId)
+
+  const startEv = events.find(e => e.ev === 'combat.start')
+  const startD = startEv?.d ?? {}
+  const explicitPlayerId = startD.playerId ?? startD.selfId ?? startD.playerObjectId ?? null
+  const explicitLevel = typeof startD.syncedLevel === 'number'
+    ? startD.syncedLevel
+    : (typeof startD.playerLevel === 'number' ? startD.playerLevel : (typeof startD.level === 'number' ? startD.level : null))
+
+  // Build eligible PvE proc status -> expected actions map for this fight's job
+  const procChainsByStatus = new Map()
+  for (const [sidStr, rawActionIds] of Object.entries(snapshot.procStatusToActions || {})) {
+    const statusId = Number(sidStr)
+    if (!Number.isFinite(statusId) || statusId <= 0 || !Array.isArray(rawActionIds) || rawActionIds.length === 0)
+      continue
+    const statusMeta = snapshot.statuses?.[sidStr]
+    if (statusMeta?.isPvP === true)
+      continue
+
+    const eligibleActions = []
+    for (const rawAid of rawActionIds) {
+      const aid = Number(rawAid)
+      if (!Number.isFinite(aid) || aid <= 0) continue
+      const actMeta = snapshot.actions?.[String(aid)]
+      if (actMeta?.isPvP === true) continue
+      if (fightJobCode && actMeta?.classJob && !matchesJobToken(actMeta.classJob, fightJobCode)) continue
+      if (explicitLevel !== null && typeof actMeta?.level === 'number' && explicitLevel < actMeta.level) continue
+      eligibleActions.push({
+        actionId: aid,
+        name: actMeta?.name ?? `Action#${aid}`,
+        level: actMeta?.level ?? null,
+      })
+    }
+
+    if (eligibleActions.length === 0)
+      continue
+    if (fightJobCode && statusMeta?.classJobCategory && !matchesJobToken(statusMeta.classJobCategory, fightJobCode))
+      continue
+
+    procChainsByStatus.set(statusId, {
+      statusId,
+      statusName: statusMeta?.name ?? `Status#${statusId}`,
+      expectedActionIds: eligibleActions.map(a => a.actionId),
+      expectedActionNames: eligibleActions.map(a => a.name),
+      gainEvents: [],
+      triggerEvents: [],
+      submittedCount: 0,
+    })
+  }
+
+  if (procChainsByStatus.size === 0)
+    return []
+
+  const triggerByActionId = new Map()
+  for (const t of KNOWN_TRIGGER_ACTION_TO_PROC_STATUS) {
+    if (fightJobCode && t.jobCode !== fightJobCode) continue
+    if (explicitLevel !== null && explicitLevel < t.minLevel) continue
+    if (!procChainsByStatus.has(t.statusId)) continue
+    triggerByActionId.set(t.triggerActionId, t)
+  }
+
+  // Track submitted/confirmed actions (deduplicated by attemptSeq) and status gains
+  const countedAttemptSeqs = new Set()
+  const submittedCountByActionId = new Map()
+
+  const recordActionExecution = (ev, actionId) => {
+    submittedCountByActionId.set(actionId, (submittedCountByActionId.get(actionId) ?? 0) + 1)
+    const trig = triggerByActionId.get(actionId)
+    if (trig && (typeof ev.t !== 'number' || ev.t >= 0)) {
+      const chain = procChainsByStatus.get(trig.statusId)
+      if (chain) {
+        chain.triggerEvents.push({
+          seq: ev.seq,
+          t: ev.t,
+          ev: ev.ev,
+          triggerActionId: actionId,
+          triggerActionName: trig.triggerActionName,
+        })
+      }
+    }
+  }
+
+  for (const ev of events) {
+    const d = ev.d ?? {}
+
+    if (ev.ev === 'sched.submit.ok') {
+      const aid = Number(d.actionId ?? d.resolvedId ?? d.id)
+      if (Number.isFinite(aid) && aid > 0) {
+        if (d.attemptSeq !== undefined && d.attemptSeq !== null)
+          countedAttemptSeqs.add(String(d.attemptSeq))
+        recordActionExecution(ev, aid)
+      }
+    } else if (ev.ev === 'sched.attempt' && String(d.state ?? '').toLowerCase() === 'confirmed') {
+      const seqKey = d.attemptSeq !== undefined && d.attemptSeq !== null ? String(d.attemptSeq) : null
+      if (!seqKey || !countedAttemptSeqs.has(seqKey)) {
+        const aid = Number(d.actionId ?? d.resolvedId ?? d.id)
+        if (Number.isFinite(aid) && aid > 0) {
+          if (seqKey) countedAttemptSeqs.add(seqKey)
+          recordActionExecution(ev, aid)
+        }
+      }
+    }
+
+    if (isStatusGainEvent(ev) && (typeof ev.t !== 'number' || ev.t >= 0)) {
+      if (explicitPlayerId !== null && d.targetId !== undefined && d.targetId !== null && d.targetId !== explicitPlayerId)
+        continue
+      const sid = Number(d.statusId ?? d.actionId)
+      if (!Number.isFinite(sid) || sid <= 0)
+        continue
+      const chain = procChainsByStatus.get(sid)
+      if (chain) {
+        chain.gainEvents.push({
+          seq: ev.seq,
+          t: ev.t,
+          ev: ev.ev,
+          statusId: sid,
+          actorId: d.actorId ?? null,
+          targetId: d.targetId ?? null,
+        })
+      }
+    }
+  }
+
+  const dropped = []
+  for (const chain of procChainsByStatus.values()) {
+    let submitted = 0
+    for (const aid of chain.expectedActionIds)
+      submitted += submittedCountByActionId.get(aid) ?? 0
+    chain.submittedCount = submitted
+
+    const gainCount = chain.gainEvents.length
+    const triggerCount = chain.triggerEvents.length
+    const triggerOrGainCount = Math.max(gainCount, triggerCount)
+    if (triggerOrGainCount >= minTriggers && submitted === 0) {
+      const sampleEvents = gainCount >= triggerCount ? chain.gainEvents : chain.triggerEvents
+      dropped.push({
+        statusId: chain.statusId,
+        statusName: chain.statusName,
+        expectedActionIds: chain.expectedActionIds,
+        expectedActionNames: chain.expectedActionNames,
+        gainCount,
+        triggerCount,
+        triggerOrGainCount,
+        submittedCount: 0,
+        samples: sampleEvents.slice(0, 5),
+      })
+    }
+  }
+
+  dropped.sort((a, b) => (b.triggerOrGainCount - a.triggerOrGainCount) || (a.statusId - b.statusId))
+  return dropped
+}
+
 // ---------------------------------------------------------------------------
 // Pure-JS ZIP Reader (Central Directory + Local File Header, Stored & Deflate)
 // ---------------------------------------------------------------------------
@@ -571,7 +860,7 @@ export function buildPhaseProgression(fight) {
   return phases
 }
 
-export function buildFightSummary(fight) {
+export function buildFightSummary(fight, options = {}) {
   const { meta, events } = fight
   const phases = buildPhaseProgression(fight)
 
@@ -809,6 +1098,8 @@ export function buildFightSummary(fight) {
     .sort((a, b) => (LEVEL_RANK[b.lvl] - LEVEL_RANK[a.lvl]) || (b.count - a.count))
     .slice(0, 15)
 
+  const droppedProcChains = detectDroppedProcChains(fight, options)
+
   return {
     meta,
     toggles,
@@ -820,6 +1111,7 @@ export function buildFightSummary(fight) {
     target: targetStats,
     frame: frameStats,
     topAnomalies,
+    droppedProcChains,
   }
 }
 
@@ -971,7 +1263,7 @@ function isGcdSubmission(ev) {
   return true
 }
 
-export function diagnoseFight(fight, focus = 'all') {
+export function diagnoseFight(fight, focus = 'all', options = {}) {
   const validFocuses = new Set(['all', 'acr', 'encounter', 'job'])
   if (!validFocuses.has(focus))
     throw new Error(`Invalid --focus "${focus}": expected all|acr|encounter|job`)
@@ -1416,6 +1708,29 @@ export function diagnoseFight(fight, focus = 'all') {
       title: 'Burst toggle was disabled during fight (skips burst actions and potions)',
       count: burstDisabledSamples.length,
       samples: burstDisabledSamples.slice(0, 5),
+    })
+  }
+
+  const droppedProcChains = detectDroppedProcChains(fight, options)
+  for (const chain of droppedProcChains) {
+    const expectedLabel = chain.expectedActionIds
+      .map((id, i) => `${chain.expectedActionNames[i] ?? `Action#${id}`}(${id})`)
+      .join(', ')
+    addFinding({
+      id: 'PROC_CHAIN_DROPPED',
+      severity: 'warning',
+      scopes: ['acr'],
+      title: `Proc chain dropped: status ${chain.statusId} (${chain.statusName}) acquired/triggered ${chain.triggerOrGainCount}x with 0 submissions of [${expectedLabel}]`,
+      count: chain.triggerOrGainCount,
+      statusId: chain.statusId,
+      statusName: chain.statusName,
+      expectedActionIds: chain.expectedActionIds,
+      expectedActionNames: chain.expectedActionNames,
+      gainCount: chain.gainCount,
+      triggerCount: chain.triggerCount,
+      triggerOrGainCount: chain.triggerOrGainCount,
+      submittedCount: chain.submittedCount,
+      samples: chain.samples,
     })
   }
 
@@ -1866,7 +2181,8 @@ export function runCli(argv) {
   const { fight } = selectFight(fights, flags.fight ?? 1)
 
   if (cmd === 'summary') {
-    const s = buildFightSummary(fight)
+    const diagOpts = flags['game-snapshot'] ? { gameSnapshotPath: flags['game-snapshot'] } : {}
+    const s = buildFightSummary(fight, diagOpts)
     if (flags.json) {
       console.log(JSON.stringify(s, null, 2))
       return 0
@@ -1901,6 +2217,20 @@ export function runCli(argv) {
       console.log(renderTable(
         ['Lvl', 'Cat', 'Event', 'Count', 'First', 'Last', 'Detail'],
         s.topAnomalies.map(a => [a.lvl, a.cat, a.ev, a.count, formatTimeMs(a.firstT), formatTimeMs(a.lastT), a.detail || '-']),
+      ))
+    }
+
+    if (s.droppedProcChains?.length > 0) {
+      console.log('\n--- Dropped Proc Chains (PROC_CHAIN_DROPPED) ---')
+      console.log(renderTable(
+        ['StatusId', 'StatusName', 'ExpectedActions', 'Triggered/Gained', 'Submitted'],
+        s.droppedProcChains.map(c => [
+          c.statusId,
+          c.statusName,
+          c.expectedActionIds.map((id, i) => `${c.expectedActionNames[i]}(${id})`).join(', '),
+          c.triggerOrGainCount,
+          c.submittedCount,
+        ]),
       ))
     }
     return 0
@@ -1990,7 +2320,8 @@ export function runCli(argv) {
 
   if (cmd === 'diagnose') {
     const focus = (flags.focus ?? 'all').toLowerCase()
-    const report = diagnoseFight(fight, focus)
+    const diagOpts = flags['game-snapshot'] ? { gameSnapshotPath: flags['game-snapshot'] } : {}
+    const report = diagnoseFight(fight, focus, diagOpts)
     if (flags.json) {
       console.log(JSON.stringify(report, null, 2))
       return 0

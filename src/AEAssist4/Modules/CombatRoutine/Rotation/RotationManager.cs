@@ -71,6 +71,9 @@ public sealed class RotationManager : IDisposable
 
     public string AcrRootDirectory { get; private set; }
 
+    // 是否已执行过至少一次全量重载，供首帧自动加载跳过已由调用方显式完成的 ReloadAll。
+    internal bool HasLoadedOnce { get; private set; }
+
     /// <summary>覆写 ACR 根目录（供无头验收工具与模拟器 <c>--acr=&lt;dir&gt;</c> 指定包目录，保证首帧自动重载扫同一目录）。</summary>
     public void SetAcrRootDirectory(string directory)
     {
@@ -169,6 +172,7 @@ public sealed class RotationManager : IDisposable
     // 严格 break-before-make 全量重载：先原子清空并关闭旧会话，再按新代次加载目录里的入口包。
     public void ReloadAll(IEnumerable<string> scannedFolders)
     {
+        HasLoadedOnce = true;
         var preferred = _currentRotation?.Identity;
 
         // 第一段：先断。一次性把字典摘空再逐个关——不能原地清字典，Snapshot 属性里

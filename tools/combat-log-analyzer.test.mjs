@@ -513,3 +513,93 @@ test('summary, diagnose, and html track AoE/Burst toggles and distinguish host t
   assert.match(html, /AoE: <b>OFF<\/b>/)
   assert.match(html, /Burst: <b>OFF \(1x\)<\/b>/)
 })
+
+test('diagnose emits PROC_CHAIN_DROPPED when proc status is acquired >=2x with 0 submissions and stays clean when fired', (t) => {
+  const dir = makeTempDir(t)
+
+  // Case 1: Positive detection via repeated StatusApplied (3852 -> 16485 Kaeshi: Goken) with 0 submissions
+  const droppedPath = join(dir, '20261218_044235_T1193_SAM_0001.jsonl')
+  const droppedRows = [
+    { seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { schemaVersion: 1, fightId: 'sam_proc_dropped', startedAtUtc: '2026-12-18T04:42:35Z', territoryId: 1193, jobId: 'Samurai', jobCode: 'SAM' } },
+    { seq: 2, t: 2000, m: 3000, lvl: 'dbg', cat: 'enc', ev: 'enc.event', d: { kind: 'StatusApplied', actorId: 100, targetId: 100, actionId: 3852 } },
+    { seq: 3, t: 4000, m: 5000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 7482, action: 'kasha', kind: 'Gcd' } },
+    { seq: 4, t: 10000, m: 11000, lvl: 'dbg', cat: 'enc', ev: 'enc.event', d: { kind: 'StatusApplied', actorId: 100, targetId: 100, actionId: 3852 } },
+    { seq: 5, t: 12000, m: 13000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 7481, action: 'gekko', kind: 'Gcd' } },
+    { seq: 6, t: 15000, m: 16000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 15000 } },
+  ]
+  writeFileSync(droppedPath, droppedRows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const [droppedFight] = loadCombatLogs(droppedPath)
+  const diagDropped = diagnoseFight(droppedFight, 'acr')
+  const procFinding = diagDropped.findings.find(f => f.id === 'PROC_CHAIN_DROPPED')
+  assert.ok(procFinding, 'Expected PROC_CHAIN_DROPPED finding when proc status 3852 is gained 2x with 0 Kaeshi: Goken casts')
+  assert.equal(procFinding.statusId, 3852)
+  assert.deepEqual(procFinding.expectedActionIds, [16485])
+  assert.equal(procFinding.gainCount, 2)
+  assert.equal(procFinding.triggerOrGainCount, 2)
+  assert.equal(procFinding.submittedCount, 0)
+
+  const summaryDropped = buildFightSummary(droppedFight)
+  assert.equal(summaryDropped.droppedProcChains.length, 1)
+  assert.equal(summaryDropped.droppedProcChains[0].statusId, 3852)
+
+  // Case 2: Positive detection via deterministic trigger action (Tenka Goken 7488 -> 3852 -> 16485)
+  const triggerOnlyPath = join(dir, '20261218_044300_T1193_SAM_0002.jsonl')
+  const triggerOnlyRows = [
+    { seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { schemaVersion: 1, fightId: 'sam_trigger_dropped', startedAtUtc: '2026-12-18T04:43:00Z', territoryId: 1193, jobId: 'Samurai', jobCode: 'SAM' } },
+    { seq: 2, t: 2000, m: 3000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 7488, action: 'tenka-goken', kind: 'Gcd', attemptSeq: 1 } },
+    { seq: 3, t: 2500, m: 3500, lvl: 'dbg', cat: 'sched', ev: 'sched.attempt', d: { state: 'Confirmed', actionId: 7488, action: 'tenka-goken', attemptSeq: 1 } },
+    { seq: 4, t: 8000, m: 9000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 7488, action: 'tenka-goken', kind: 'Gcd', attemptSeq: 2 } },
+    { seq: 5, t: 8500, m: 9500, lvl: 'dbg', cat: 'sched', ev: 'sched.attempt', d: { state: 'Confirmed', actionId: 7488, action: 'tenka-goken', attemptSeq: 2 } },
+    { seq: 6, t: 12000, m: 13000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 12000 } },
+  ]
+  writeFileSync(triggerOnlyPath, triggerOnlyRows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const [triggerFight] = loadCombatLogs(triggerOnlyPath)
+  const diagTrigger = diagnoseFight(triggerFight, 'acr')
+  const trigFinding = diagTrigger.findings.find(f => f.id === 'PROC_CHAIN_DROPPED')
+  assert.ok(trigFinding, 'Expected PROC_CHAIN_DROPPED finding when Tenka Goken is cast 2x with 0 Kaeshi: Goken')
+  assert.equal(trigFinding.statusId, 3852)
+  assert.equal(trigFinding.triggerCount, 2)
+  assert.equal(trigFinding.submittedCount, 0)
+
+  // Case 3: Clean negative case — proc status acquired >=2x and corresponding proc action IS submitted
+  const cleanPath = join(dir, '20261218_044400_T1193_SAM_0003.jsonl')
+  const cleanRows = [
+    { seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { schemaVersion: 1, fightId: 'sam_proc_clean', startedAtUtc: '2026-12-18T04:44:00Z', territoryId: 1193, jobId: 'Samurai', jobCode: 'SAM' } },
+    { seq: 2, t: 2000, m: 3000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 7488, action: 'tenka-goken', kind: 'Gcd', attemptSeq: 10 } },
+    { seq: 3, t: 2100, m: 3100, lvl: 'dbg', cat: 'enc', ev: 'enc.event', d: { kind: 'StatusApplied', actorId: 100, targetId: 100, actionId: 3852 } },
+    { seq: 4, t: 4000, m: 5000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 16485, action: 'kaeshi-goken', kind: 'Gcd', attemptSeq: 11 } },
+    { seq: 5, t: 10000, m: 11000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 7488, action: 'tenka-goken', kind: 'Gcd', attemptSeq: 12 } },
+    { seq: 6, t: 10100, m: 11100, lvl: 'dbg', cat: 'enc', ev: 'enc.event', d: { kind: 'StatusApplied', actorId: 100, targetId: 100, actionId: 3852 } },
+    { seq: 7, t: 12000, m: 13000, lvl: 'inf', cat: 'sched', ev: 'sched.submit.ok', d: { actionId: 16485, action: 'kaeshi-goken', kind: 'Gcd', attemptSeq: 13 } },
+    { seq: 8, t: 15000, m: 16000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 15000 } },
+  ]
+  writeFileSync(cleanPath, cleanRows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const [cleanFight] = loadCombatLogs(cleanPath)
+  const diagClean = diagnoseFight(cleanFight, 'acr')
+  assert.equal(diagClean.findings.some(f => f.id === 'PROC_CHAIN_DROPPED'), false)
+
+  // Case 4: Custom --game-snapshot path detects non-builtin job proc chain
+  const customSnapPath = join(dir, 'custom-snapshot.json')
+  writeFileSync(customSnapPath, JSON.stringify({
+    schemaVersion: 1,
+    actions: { 99901: { name: 'Custom Proc Finisher', classJob: 'BRD', level: 80, isPvP: false, procStatusId: 9991 } },
+    statuses: { 9991: { name: 'Custom Ready', classJobCategory: 'BRD', maxStacks: 0, isPvP: false } },
+    procStatusToActions: { 9991: [99901] },
+  }), 'utf8')
+  const customLogPath = join(dir, '20261218_044500_T1193_BRD_0004.jsonl')
+  const customRows = [
+    { seq: 1, t: 0, m: 1000, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { schemaVersion: 1, fightId: 'brd_custom_proc', startedAtUtc: '2026-12-18T04:45:00Z', territoryId: 1193, jobId: 'Bard', jobCode: 'BRD' } },
+    { seq: 2, t: 1000, m: 2000, lvl: 'dbg', cat: 'enc', ev: 'enc.event', d: { kind: 'StatusApplied', actorId: 1, targetId: 1, actionId: 9991 } },
+    { seq: 3, t: 5000, m: 6000, lvl: 'dbg', cat: 'enc', ev: 'enc.event', d: { kind: 'StatusApplied', actorId: 1, targetId: 1, actionId: 9991 } },
+    { seq: 4, t: 9000, m: 10000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 9000 } },
+  ]
+  writeFileSync(customLogPath, customRows.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+  const cliOut = JSON.parse(runCliCmd(['diagnose', customLogPath, '--focus', 'acr', '--game-snapshot', customSnapPath, '--json']))
+  const customFinding = cliOut.findings.find(f => f.id === 'PROC_CHAIN_DROPPED')
+  assert.ok(customFinding)
+  assert.equal(customFinding.statusId, 9991)
+  assert.deepEqual(customFinding.expectedActionIds, [99901])
+})

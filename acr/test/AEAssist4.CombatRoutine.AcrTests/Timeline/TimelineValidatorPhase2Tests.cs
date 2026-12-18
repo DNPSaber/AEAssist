@@ -150,6 +150,7 @@ public sealed class TimelineValidatorPhase2Tests
     }
 
     [Fact]
+    [Trait("suite", "slow")]
     public void OracleSolver_MapsSummonerUpgradedIdsAndSolvesNonDegenerateRdmSmn()
     {
         var smnMap = AcrOracleSolver.BuildActionKeyMap(JobId.Summoner);

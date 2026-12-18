@@ -27,7 +27,8 @@ public sealed class CombatRoutineFrameCoordinator(
         if (!_autoLoaded)
         {
             _autoLoaded = true;
-            rotations.ReloadAll();
+            if (!rotations.HasLoadedOnce)
+                rotations.ReloadAll();
         }
 
         rotations.ProcessFrameRequests();

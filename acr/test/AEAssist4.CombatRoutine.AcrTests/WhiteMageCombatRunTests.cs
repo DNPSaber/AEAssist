@@ -1891,18 +1891,39 @@ public sealed class WhiteMageCombatRunTests
             combat.IsAoeEnabled = aoeEnabled;
             combat.IsEnabled = true;
             var trackElapsed = world.Encounter.CombatElapsedMs == 0;
+            var hasPending = false;
             for (var elapsed = 0; elapsed < duration; elapsed += 100)
             {
                 world.Advance(100);
                 if (trackElapsed)
                     world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
+                var hadPending = hasPending;
+                var beforeRequests = world.ActionRequests;
+                var beforeTarget = world.CurrentTargetObjectId;
                 host.MockFramework.TriggerFrame();
-                host.MockFramework.TriggerFrame();
+                if (hadPending
+                    || world.ActionRequests != beforeRequests
+                    || world.LastFailureActionId != 0
+                    || world.CurrentTargetObjectId != beforeTarget)
+                {
+                    host.MockFramework.TriggerFrame();
+                    hasPending = HasSubmittedAttempt(combat.Snapshot.Attempts);
+                }
             }
             Assert.Equal(0u, world.LastFailureActionId);
             Assert.DoesNotContain(combat.Snapshot.Attempts, attempt => attempt.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
             return combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
         }, timeline, movingLily);
+
+    private static bool HasSubmittedAttempt(IReadOnlyList<ActionAttempt> attempts)
+    {
+        for (var i = attempts.Count - 1; i >= 0; i--)
+        {
+            if (attempts[i].State == ActionAttemptState.Submitted)
+                return true;
+        }
+        return false;
+    }
 
     private static T InRotation<T>(SimulatedCombatWorld world, bool mitigate, bool heal,
         Func<MockDalamudHost, ICombatRoutineService, IRotationCallbackHost, T> run, ICombatTimeline? timeline = null,
@@ -1929,15 +1950,17 @@ public sealed class WhiteMageCombatRunTests
         });
         try
         {
-            var manager = App.Resolve<RotationManager>();
-            PackageSessionTests.TestPackage.FromWhiteMage().InstallInto(manager.AcrRootDirectory, "WhiteMageAI");
-            manager.ReloadAll();
-            Assert.True(manager.SelectRotationByKey("AEAssist.ACR.WhiteMageAI::ai.whm"));
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
+            // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，再直接加载构建产物单包。
+            host.MockFramework.TriggerFrame();
+            var manager = App.Resolve<RotationManager>();
+            var root = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", "WhiteMageAI");
+            manager.ReloadAll([root]);
+            Assert.True(manager.SelectRotationByKey("AEAssist.ACR.WhiteMageAI::ai.whm"));
             host.MockFramework.TriggerFrame();
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             if (!heal)

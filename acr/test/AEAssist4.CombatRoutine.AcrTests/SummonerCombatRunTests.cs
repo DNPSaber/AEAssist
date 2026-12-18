@@ -20,7 +20,7 @@ public sealed class SummonerCombatRunTests
 {
     private const ulong Dummy = 10;
     private const ulong Ally = 2;
-    private const int FrameMs = 10;
+    private const int FrameMs = 50;
     private const string PackageFolder = "SummonerAI";
     private const string RotationKey = "AEAssist.ACR.SummonerAI::ai.smn";
 

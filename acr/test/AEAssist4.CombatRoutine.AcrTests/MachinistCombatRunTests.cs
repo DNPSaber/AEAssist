@@ -2383,10 +2383,6 @@ public sealed class MachinistCombatRunTests
                 CoreLogger.SetDalamudLog(probeLog.Log);
             }
 
-            var manager = App.Resolve<RotationManager>();
-            PackageSessionTests.TestPackage.FromMachinist().InstallInto(manager.AcrRootDirectory, PackageFolder);
-            manager.ReloadAll();
-            Assert.True(manager.SelectRotationByKey(RotationKey));
             var targetSettings = App.Resolve<Configuration>().TargetSelector;
             // 模拟器会加载其他用例留下的设置；在第一帧前归零，避免它们改掉本用例的起始目标。
             targetSettings.Enabled = false;
@@ -2399,6 +2395,13 @@ public sealed class MachinistCombatRunTests
             combat.IsEnabled = false;
             combat.IsBurstEnabled = enableBurst;
             combat.IsAoeEnabled = enableAoe;
+            // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，再直接加载构建产物单包。
+            host.MockFramework.TriggerFrame();
+
+            var manager = App.Resolve<RotationManager>();
+            var root = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder);
+            manager.ReloadAll([root]);
+            Assert.True(manager.SelectRotationByKey(RotationKey));
             host.MockFramework.TriggerFrame();
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             Assert.True(ui.SetSetting("wildfire-boss-only", SettingValue.FromBool(wildfireBossOnly)));
@@ -2410,15 +2413,36 @@ public sealed class MachinistCombatRunTests
 
             var trace = new List<(long, uint, SimulatedActionKind)>();
             int recorded = 0;
-            for (var elapsed = 0; elapsed < durationMs; elapsed += stepMs)
+            var hasPending = false;
+            var canFastForward = onFrame is null && outline is null && probeLog is null && targeting is null
+                && timeline is null && schedulerEnabled;
+            for (var elapsed = 0; elapsed < durationMs;)
             {
                 onFrame?.Invoke(world, elapsed);
                 RecordAction();
-                world.Advance(stepMs);
-                for (var evaluation = 0; evaluation < 2; evaluation++)
+                var advance = stepMs;
+                if (canFastForward && !hasPending && world.Encounter.CountdownRemainingMs is null && world.AnimationLock > stepMs)
+                {
+                    var lockSteps = (int)MathF.Ceiling(world.AnimationLock / stepMs);
+                    advance = Math.Min(lockSteps * stepMs, durationMs - elapsed);
+                }
+                world.Advance(advance);
+                elapsed += advance;
+                var hadPending = hasPending;
+                var beforeRequests = world.ActionRequests;
+                var beforeTarget = world.CurrentTargetObjectId;
+                host.MockFramework.TriggerFrame();
+                RecordAction();
+                if (hadPending
+                    || world.ActionRequests != beforeRequests
+                    || world.LastFailureActionId != 0
+                    || world.CurrentTargetObjectId != beforeTarget
+                    || outline is not null
+                    || probeLog is not null)
                 {
                     host.MockFramework.TriggerFrame();
                     RecordAction();
+                    hasPending = HasSubmittedAttempt(combat.Snapshot.Attempts);
                 }
             }
 
@@ -2427,9 +2451,9 @@ public sealed class MachinistCombatRunTests
             inspect?.Invoke(world);
             world.SetCurrentTarget(null);
             world.SetEntities([PlayerEntity()]);
-            for (var i = 0; i < 40; i++)
+            for (var i = 0; i < 20; i++)
             {
-                world.Advance(100);
+                world.Advance(200);
                 host.MockFramework.TriggerFrame();
             }
             Assert.Equal(recorded, world.ActionRequests);
@@ -2457,6 +2481,16 @@ public sealed class MachinistCombatRunTests
         {
             core.Dispose();
         }
+    }
+
+    private static bool HasSubmittedAttempt(IReadOnlyList<ActionAttempt> attempts)
+    {
+        for (var i = attempts.Count - 1; i >= 0; i--)
+        {
+            if (attempts[i].State == ActionAttemptState.Submitted)
+                return true;
+        }
+        return false;
     }
 
     // 捕获宿主交给游戏适配器的目标，以验证描边跟随实际提交并按时撤下。

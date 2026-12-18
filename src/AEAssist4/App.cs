@@ -79,14 +79,25 @@ public static class App
 
         // 开发布局把日志集中到 `Output/<配置>/Log/<角色>/`（宿主与模拟器各一份，避免两个进程写同一份文件）；
         // 真机布局仍落在插件目录下的 `Log`。具体路径由启动链算好传进来，`App` 不猜自己跑在哪。
+        var runtimeOptions = services.GetService<CoreRuntimeOptions>();
+        var enableFileLogging = runtimeOptions?.EnableFileLogging ?? true;
+        var enableCombatLog = runtimeOptions?.EnableCombatLog ?? true;
+
         var logDir = logDirectory ?? Path.Combine(baseDirectory, "Log");
         LogDirectory = logDir;
-        CoreLogger.Initialize(logDir);
+        CoreLogger.Initialize(logDir, enableFileLogging);
         CoreLogger.SetDalamudLog(services.GetRequiredService<IPluginLog>());
-        var combatLogSession = services.GetService<CombatLogSession>();
-        if (combatLogSession is not null)
-            combatLogSession.SetDefaultCoreVersion(services.GetService<CoreVersionInfo>()?.DisplayText);
-        CombatLog.SetCurrent(combatLogSession);
+        if (enableCombatLog)
+        {
+            var combatLogSession = services.GetService<CombatLogSession>();
+            if (combatLogSession is not null)
+                combatLogSession.SetDefaultCoreVersion(services.GetService<CoreVersionInfo>()?.DisplayText);
+            CombatLog.SetCurrent(combatLogSession);
+        }
+        else
+        {
+            CombatLog.ClearCurrent();
+        }
         // 详细日志是持久化设置：上次开着，这次启动就得接着开——不然用户会遇到
         // "我明明勾了，重启之后日志里的 Debug 细节又没了"。
         if (services.GetRequiredService<Configuration>().CombatRoutine.VerboseLog)

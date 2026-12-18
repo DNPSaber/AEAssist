@@ -22,7 +22,7 @@ public sealed class RedMageCombatRunTests
 {
     private const ulong Dummy = 10;
     private const ulong worldSelfId = 1;
-    private const int FrameMs = 10;
+    private const int FrameMs = 50;
     private const string PackageFolder = "RedMageAI";
     private const string RotationKey = "AEAssist.ACR.RedMageAI::ai.rdm";
 
@@ -76,7 +76,7 @@ public sealed class RedMageCombatRunTests
 
         uint[] expected = [7518, VerthunderIIIId, VeraeroIIIId, FlecheId, GrandImpactId, ContreSixteId, 7561, VeraeroIIIId, EmboldenId, ManaficationId, 45960, 7506, 45961, 16527, 45962, VerflareId, 16527, 7506, ScorchId, PrefulgenceId, ViceOfThornsId, ResolutionId];
         Assert.True(attempts.Select(a => a.ActualId).Take(expected.Length).SequenceEqual(expected), string.Join(", ", attempts.Take(23).Select(a => $"{a.ActualId}@{a.SubmittedAtMs}")));
-        Assert.InRange(attempts[1].SubmittedAtMs, countdown - 4_500L, countdown - 4_500L + FrameMs);
+        Assert.InRange(attempts[1].SubmittedAtMs, countdown - 4_500L, countdown - 4_500L + 10);
 
         Assert.Contains(attempts, x => x.ActualId == EmboldenId);
         Assert.Contains(attempts, x => x.ActualId == ManaficationId);
@@ -333,7 +333,7 @@ public sealed class RedMageCombatRunTests
     [Fact]
     public void AreaFillerFindsClusterWhenCurrentTargetIsAlone()
     {
-        var attempts = Run(100, enemyCount: 7, duration: 2_000, dutyTargeting: true);
+        var attempts = Run(100, enemyCount: 7, duration: 2_000, dutyTargeting: true, frameMs: 10);
         var spell = Assert.Single(attempts, a => a.ActionKind == ActionKind.Gcd);
         Assert.Equal(VerthunderIIId, spell.ActualId);
         Assert.Equal(11ul, spell.TargetObjectId);
@@ -342,7 +342,7 @@ public sealed class RedMageCombatRunTests
     [Fact]
     public void MarkedEnemyExcludesCloserClusterFromAoeTargeting()
     {
-        var attempts = Run(100, enemyCount: 10, duration: 2_000, dutyTargeting: true);
+        var attempts = Run(100, enemyCount: 10, duration: 2_000, dutyTargeting: true, frameMs: 10);
         var spell = Assert.Single(attempts, a => a.ActionKind == ActionKind.Gcd);
         Assert.Equal(VerthunderIIId, spell.ActualId);
         Assert.Equal(17ul, spell.TargetObjectId);
@@ -1256,7 +1256,7 @@ public sealed class RedMageCombatRunTests
         bool dutyTargeting = false,
         Action<SimulatedCombatWorld>? prepare = null,
         Action<SimulatedCombatWorld>? inspect = null, float distance = 2.5f, bool expectCompletedOpener = false,
-        Action<IRotationUiSession>? configure = null)
+        Action<IRotationUiSession>? configure = null, int frameMs = FrameMs)
     {
         var redMagePack = JobCatalog.For(JobId.RedMage)!;
         var world = new SimulatedCombatWorld();
@@ -1340,10 +1340,10 @@ public sealed class RedMageCombatRunTests
             combat.IsBurstEnabled = !dutyTargeting;
 
             var confirmed = new Dictionary<AttemptId, ActionAttempt>();
-            for (var elapsed = 0; elapsed < duration; elapsed += FrameMs)
+            for (var elapsed = 0; elapsed < duration; elapsed += frameMs)
             {
-                world.Advance(FrameMs);
-                if (countdownMs is { } countdown && elapsed < countdown && elapsed + FrameMs >= countdown)
+                world.Advance(frameMs);
+                if (countdownMs is { } countdown && elapsed < countdown && elapsed + frameMs >= countdown)
                     world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0, CountdownRemainingMs = null });
 
                 host.MockFramework.TriggerFrame();

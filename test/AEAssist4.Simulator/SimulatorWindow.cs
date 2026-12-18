@@ -122,7 +122,7 @@ public class SimulatorWindow : GameWindow
             _coreEntry = CoreEntry.Initialize(services, s =>
             {
                 s.AddSingleton(_world);
-                SimulatorEnvironment.Apply(s, _world);
+                SimulatorEnvironment.Apply(s, _world, enableFileLogging: true);
                 ReplaceSingleton<IWindowHost>(s, new MockWindowHost());
                 ReplaceSingleton<IMemApiIcon>(s, _icons);
             });

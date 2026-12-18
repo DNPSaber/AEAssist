@@ -1167,7 +1167,7 @@ public sealed class DancerCombatRunTests
             AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId)).Succeeded);
 
         Assert.True(world.TryGetStatus(DancerJobFacts.DanceOfTheDawnReadyStatus, (uint)world.Player.ObjectId, out _));
-        Assert.False(world.TryGetStatus(DancerJobFacts.DanceOfTheDawnAffinityStatus, (uint)world.Player.ObjectId, out _));
+        Assert.Single(specs[DanceOfTheDawnId].ConsumedStatuses!);
     }
 
     [Fact]

@@ -127,7 +127,6 @@ internal sealed class DancerSimulationHooks : IJobSimulationHooks
         {
             AddGauge(world, mutator, EspritSlot, -EspritCost, EspritCap);
             mutator.RemovePlayerStatus(DanceOfTheDawnReadyStatus);
-            mutator.RemovePlayerStatus(DanceOfTheDawnAffinityStatus);
             return;
         }
 
@@ -196,7 +195,7 @@ internal sealed class DancerSimulationHooks : IJobSimulationHooks
     }
 
     private static bool HasDanceOfTheDawnReady(ISimulatedWorldView world) =>
-        world.HasPlayerStatus(DanceOfTheDawnReadyStatus) || world.HasPlayerStatus(DanceOfTheDawnAffinityStatus);
+        world.HasPlayerStatus(DanceOfTheDawnReadyStatus);
 
     private static bool IsDanceStep(uint id) => id is EmboiteId or EntrechatId or JeteId or PirouetteId;
 

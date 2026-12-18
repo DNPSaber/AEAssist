@@ -80,9 +80,19 @@ public static class CoreLogger
         return LogLevel.Error;
     }
 
-    public static void Initialize(string logDir)
+    public static void Initialize(string logDir) => Initialize(logDir, enableFileSinks: true);
+
+    public static void Initialize(string logDir, bool enableFileSinks)
     {
+        var previousLogger = _logger;
         _levelSwitch = new LoggingLevelSwitch { MinimumLevel = DefaultMinimumLevel };
+
+        if (!enableFileSinks)
+        {
+            _logger = null;
+            (previousLogger as IDisposable)?.Dispose();
+            return;
+        }
 
         _logger = new LoggerConfiguration()
             .MinimumLevel.ControlledBy(_levelSwitch)
@@ -102,6 +112,8 @@ public static class CoreLogger
                 outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u3} | {Message:lj}{NewLine}{Exception}"
             ))
             .CreateLogger();
+
+        (previousLogger as IDisposable)?.Dispose();
     }
 
     public static void Debug(string message)
