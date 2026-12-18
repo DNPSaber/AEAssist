@@ -1,4 +1,7 @@
+using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
@@ -29,6 +32,7 @@ internal sealed class ActionsModule : IModule
     private readonly IMemApiTextures _textures;
     private readonly IMemApiClient _client;
     private readonly IPotionItemResolver _potions;
+    private readonly ILocalization? _localization;
 
     private readonly Action _drawActionControl;
     private readonly Action _drawItemControl;
@@ -46,6 +50,10 @@ internal sealed class ActionsModule : IModule
 
     private uint _cachedSummaryPotionId;
     private string? _cachedSummaryPotionName;
+    private JobId? _cachedMovementJob;
+    private string? _cachedMovementLanguage;
+    private uint[] _cachedMovementActionIds = [];
+    private string[] _cachedMovementLabels = [];
 
     public ActionsModule(
         Configuration configuration,
@@ -54,7 +62,8 @@ internal sealed class ActionsModule : IModule
         IMemApiIcon icons,
         IMemApiTextures textures,
         IMemApiClient client,
-        IPotionItemResolver potions)
+        IPotionItemResolver potions,
+        ILocalization? localization = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -63,6 +72,7 @@ internal sealed class ActionsModule : IModule
         _textures = textures;
         _client = client;
         _potions = potions;
+        _localization = localization;
 
         _drawActionControl = DrawActionControlContent;
         _drawItemControl = DrawItemControlContent;
@@ -163,6 +173,28 @@ internal sealed class ActionsModule : IModule
             _changed = true;
         }
         UiTooltip.ForLast(App.Loc("actions.auto_anti_knockback_hint")); // 自动防击退说明
+
+        if (_client.CurrentJob is { } currentJob)
+        {
+            EnsureMovementLabels(currentJob);
+            if (_cachedMovementActionIds.Length > 0)
+            {
+                UiLayout.Spacer();
+                UiText.Label(App.Loc("actions.bmr_skip_dash_safety_section")); // 跳过 BossModReborn 位移安全检查（当前职业）
+                using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                    UiText.Wrapped(App.Loc("actions.bmr_skip_dash_safety_hint")); // 跳过 BossModReborn 位移安全检查说明
+                for (var i = 0; i < _cachedMovementActionIds.Length; i++)
+                {
+                    var actionId = _cachedMovementActionIds[i];
+                    var skipped = settings.IsDashSafetySkipped(actionId);
+                    if (ConfigCheckbox.Draw(_cachedMovementLabels[i], ref skipped)
+                        && settings.SetDashSafetySkipped(actionId, skipped))
+                    {
+                        _changed = true;
+                    }
+                }
+            }
+        }
     }
 
     private void DrawItemControlContent()
@@ -199,6 +231,14 @@ internal sealed class ActionsModule : IModule
             _changed = true;
         }
         UiTooltip.ForLast(App.Loc("actions.queue_manual_hint")); // 手动技能插队说明
+
+        var manualDashSafety = settings.BossModManualDashSafety;
+        if (ConfigCheckbox.Draw(App.Loc("actions.bmr_manual_dash_safety"), ref manualDashSafety)) // 手动位移安全拦截
+        {
+            settings.BossModManualDashSafety = manualDashSafety;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.bmr_manual_dash_safety_hint")); // 手动位移安全拦截说明
 
         var autoInterrupt = settings.AutoInterrupt;
         if (ConfigCheckbox.Draw(App.Loc("actions.auto_interrupt"), ref autoInterrupt)) // 自动打断读条
@@ -380,6 +420,37 @@ internal sealed class ActionsModule : IModule
         }
 
         return _cachedSummaryPotionName;
+    }
+
+    private void EnsureMovementLabels(JobId job)
+    {
+        var lang = _localization?.CurrentLanguage ?? string.Empty;
+        if (_cachedMovementJob == job && string.Equals(_cachedMovementLanguage, lang, StringComparison.Ordinal))
+            return;
+
+        _cachedMovementJob = job;
+        _cachedMovementLanguage = lang;
+        var specs = MovementActionCatalog.ForJob(job);
+        if (specs.IsEmpty)
+        {
+            _cachedMovementActionIds = [];
+            _cachedMovementLabels = [];
+            return;
+        }
+
+        var ids = new uint[specs.Length];
+        var labels = new string[specs.Length];
+        for (var i = 0; i < specs.Length; i++)
+        {
+            var id = specs[i].ActionId;
+            ids[i] = id;
+            var name = _data.GetActionName(id);
+            labels[i] = !string.IsNullOrWhiteSpace(name)
+                ? $"{name}##actions-bmr-skip-dash-{id}"
+                : $"#{id}##actions-bmr-skip-dash-{id}";
+        }
+        _cachedMovementActionIds = ids;
+        _cachedMovementLabels = labels;
     }
 
     private static string PreviewOf(IReadOnlyList<PotionItemInfo> items, uint chosen)

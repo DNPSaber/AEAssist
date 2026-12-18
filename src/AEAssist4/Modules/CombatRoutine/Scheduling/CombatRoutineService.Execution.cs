@@ -352,13 +352,44 @@ public sealed partial class CombatRoutineService
             return ContractErrorCode.WindowUnavailable;
         if (!IsActionPlayable(intent, actual, target, checkExplicitTarget: true))
             return ContractErrorCode.ActionUnavailable;
-        return _actions.CheckActionRange(actual, target) switch
+        var rangeCheck = _actions.CheckActionRange(actual, target);
+        if (rangeCheck != Framework.MemApi.ActionRangeCheck.Ok)
         {
-            Framework.MemApi.ActionRangeCheck.Ok => ContractErrorCode.None,
-            Framework.MemApi.ActionRangeCheck.OutOfRange => ContractErrorCode.OutOfRange,
-            Framework.MemApi.ActionRangeCheck.LineOfSightBlocked => ContractErrorCode.LineOfSightBlocked,
-            _ => ContractErrorCode.TargetUnavailable
-        };
+            return rangeCheck switch
+            {
+                Framework.MemApi.ActionRangeCheck.OutOfRange => ContractErrorCode.OutOfRange,
+                Framework.MemApi.ActionRangeCheck.LineOfSightBlocked => ContractErrorCode.LineOfSightBlocked,
+                _ => ContractErrorCode.TargetUnavailable
+            };
+        }
+
+        if (_configuration.CombatRoutine.BossModManualDashSafety)
+        {
+            var lastFrame = _execution.LastFrame;
+            if (!_bossModReborn.IsMovementActionSafe(
+                in lastFrame,
+                actual,
+                target,
+                live,
+                _source,
+                _configuration.CombatRoutine.BossModSkipDashSafetyActionIds))
+            {
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Sched,
+                        "sched.bmr.dash_blocked",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("source", "manual"),
+                        CombatLog.Field("actionId", actual),
+                        CombatLog.Field("targetId", target.ObjectId));
+                }
+                return ContractErrorCode.CapabilityDenied;
+            }
+        }
+
+        return ContractErrorCode.None;
     }
 
     ContractErrorCode IActionExecutionHost.ValidateCustomHotkeyCandidate(PendingPriorityRequest candidate)
@@ -452,6 +483,7 @@ public sealed partial class CombatRoutineService
             return ContractErrorCode.InvalidTarget;
         }
         // 拆成两条早返回以满足 live 变量的定值分析（CS0165）。
+        EntitySnapshot? liveTarget = null;
         if (target.Kind == ResolvedActionTargetKind.ObjectId)
         {
             if (!_source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
@@ -472,6 +504,7 @@ public sealed partial class CombatRoutineService
                     _probe.ObserveBlocked(ContractErrorCode.TargetUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.TargetUnresolved, ProbeRotationSettings);
                 return ContractErrorCode.TargetUnavailable;
             }
+            liveTarget = live;
         }
         // 射程与视线分开报：合成一个 OutOfRange 会让"隔着墙"在诊断里永远显示成"太远了"。
         if (intent.Kind is Contracts.ActionKind.Gcd or Contracts.ActionKind.Ogcd)
@@ -497,6 +530,32 @@ public sealed partial class CombatRoutineService
                 return recordDiagnostics
                     ? ReportUnavailableAction(intent, actual, target, checkExplicitTarget: true)
                     : ContractErrorCode.ActionUnavailable;
+            if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
+                && (!isCustomHotkey || _configuration.CombatRoutine.BossModManualDashSafety)
+                && !_bossModReborn.IsMovementActionSafe(
+                    in frame,
+                    actual,
+                    target,
+                    liveTarget,
+                    _source,
+                    _configuration.CombatRoutine.BossModSkipDashSafetyActionIds))
+            {
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Sched,
+                        "sched.bmr.dash_blocked",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("source", isCustomHotkey ? "hotkey" : "auto"),
+                        CombatLog.Field("actionId", actual),
+                        CombatLog.Field("targetId", target.ObjectId));
+                }
+                var blockedCode = isCustomHotkey ? ContractErrorCode.CapabilityDenied : ContractErrorCode.ActionUnavailable;
+                if (recordDiagnostics)
+                    _probe.ObserveBlocked(blockedCode, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                return blockedCode;
+            }
             return rangeCheck switch
             {
                 Framework.MemApi.ActionRangeCheck.Ok => ContractErrorCode.None,

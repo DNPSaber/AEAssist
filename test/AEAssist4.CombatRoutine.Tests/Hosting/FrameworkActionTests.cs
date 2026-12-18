@@ -16,6 +16,7 @@ using Dalamud.Plugin.Services;
 using Lumina.Excel;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -636,6 +637,178 @@ public sealed class FrameworkActionTests
         Assert.Equal(ActionAttemptState.Confirmed, attempt.State);
     }
 
+    [Fact]
+    public void AutoCleansePrioritizesBmrShouldCleanseMaskMemberOverSelfAndOtherPartyMembers()
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.WhiteMage, Role = JobRole.Healer, Level = 100, CurrentHp = 100, MaxHp = 100, CurrentMp = 10_000, MaxMp = 10_000 });
+        world.SetCurrentTarget(null);
+        var allySlot2 = new PartyMemberSnapshot(2, 20, JobId.Warrior, 100, 100, 100, 10_000, 10_000, false)
+        {
+            Role = JobRole.Tank, PositionYalms = new Vector3(5, 0, 0), HitboxRadiusYalms = 0.5f, IsTargetable = true
+        };
+        var allySlot3 = new PartyMemberSnapshot(3, 21, JobId.Samurai, 100, 100, 100, 10_000, 10_000, false)
+        {
+            Role = JobRole.MeleeDps, PositionYalms = new Vector3(6, 0, 0), HitboxRadiusYalms = 0.5f, IsTargetable = true
+        };
+        world.SetParty([allySlot2, allySlot3]);
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        Assert.True(world.TryReadLiveEntity(allySlot2.ObjectId, out var ally2Entity));
+        Assert.True(world.TryReadLiveEntity(allySlot3.ObjectId, out var ally3Entity));
+        world.SetEntities([new(player, "Player"), new(ally2Entity, "Ally2"), new(ally3Entity, "Ally3")]);
+        world.SetStatuses([
+            new(world.Player.ObjectId, 9990, 99, 10_000, 1) { CanDispel = true },
+            new(allySlot2.ObjectId, 9991, 99, 10_000, 1) { CanDispel = true },
+            new(allySlot3.ObjectId, 9992, 99, 10_000, 1) { CanDispel = true }
+        ]);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(Esuna, rangeYalms: 30, castMs: 0) with { Level = 10, ResourceCost = 400 }]);
+
+        // BMR 标记 3 号位（bit 2 = 0b100）：应优先驱散 3 号位而非自己或 2 号位。
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, shouldCleanseMask: 0b100UL);
+        var attempt = Assert.Single(RunWithPlugins(world, new() { IsEnabled = true, AutoCleanse = true }, bmrPlugins));
+        Assert.Equal(Esuna, attempt.ActualId);
+        Assert.Equal(allySlot3.ObjectId, attempt.TargetObjectId);
+    }
+
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    public void ManualDashSafetyBlocksUnsafeQueuedDashUnlessDisabledOrSkipped(
+        bool manualDashSafety, bool skipAction, bool expectedSubmitted)
+    {
+        const uint forkedRaiju = 25777u;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = Vector3.Zero
+        });
+        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 10), 1f, 0f,
+            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player"), enemy]);
+        world.SetCurrentTarget(50UL);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
+
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => false);
+        var settings = new CombatRoutineSettings
+        {
+            IsEnabled = true,
+            QueueManualActions = true,
+            BossModManualDashSafety = manualDashSafety
+        };
+        if (skipAction)
+            settings.SetDashSafetySkipped(forkedRaiju, true);
+
+        var manualCapture = new StubManualActionCapture();
+        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 4, beforeFrame: (service, frame) =>
+        {
+            if (frame == 0)
+            {
+                InstallTestDashRotation(service, JobId.Ninja, forkedRaiju, emitDash: false);
+            }
+            else if (frame == 1)
+            {
+                Assert.NotNull(manualCapture.Capture);
+                var lastFrame = service.Snapshot.LastFrame;
+                Assert.True(manualCapture.Capture!(new ManualActionPress(
+                    forkedRaiju, forkedRaiju, true,
+                    ResolvedActionTarget.ForObjectId(50UL) with { FrozenDataId = 500u },
+                    world.Player.ObjectId, lastFrame.Header.TerritoryId, JobId.Ninja, world.MonotonicTimeMs)));
+            }
+        }, manualActionsOverride: manualCapture);
+
+        Assert.Equal(expectedSubmitted ? 1 : 0, attempts.Length);
+        if (expectedSubmitted)
+            Assert.Equal(forkedRaiju, attempts[0].ActualId);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void AutoDashSafetyBlocksUnsafeRotationDashUnlessSkipped(bool skipAction, bool expectedSubmitted)
+    {
+        const uint forkedRaiju = 25777u;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = Vector3.Zero
+        });
+        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 10), 1f, 0f,
+            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player"), enemy]);
+        world.SetCurrentTarget(50UL);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
+
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => false);
+        var settings = new CombatRoutineSettings { IsEnabled = true };
+        if (skipAction)
+            settings.SetDashSafetySkipped(forkedRaiju, true);
+
+        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 3, beforeFrame: (service, frame) =>
+        {
+            if (frame == 0)
+                InstallTestDashRotation(service, JobId.Ninja, forkedRaiju, emitDash: true);
+        });
+
+        Assert.Equal(expectedSubmitted ? 1 : 0, attempts.Length);
+        if (expectedSubmitted)
+            Assert.Equal(forkedRaiju, attempts[0].ActualId);
+    }
+
+    private static void InstallTestDashRotation(CombatRoutineService service, JobId job, uint actionId, bool emitDash)
+    {
+        var key = new ActionCatalogKey("test.dash");
+        var sessionKey = PackageSessionKey.Create("bmr-dash-test");
+        var registry = new PackageInvocationRegistry();
+        registry.RegisterSession(sessionKey, () => { });
+        var catalog = new ActionCatalog([
+            new(key, ContractActionKind.Gcd, actionId, ActionTargetCompatibility.Hostile, false)
+        ]);
+        var intent = new ActionIntent(key, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test");
+        ResolverCallback resolve = (_, _) => emitDash ? ResolverResult.Execute(intent) : ResolverResult.NoDecision;
+        var frozen = AEAssist4.CombatRoutine.Contracts.Rotation.Create()
+            .ActionCatalog(catalog)
+            .Resolver(ResolverLane.Gcd, "dash", resolve)
+            .Freeze();
+        var metadata = new RotationMetadata(
+            new RotationIdentity(new PackageId("bmr.dash.test"), new RotationId("bmr.dash.test.rot")),
+            "bmr-dash-test",
+            "test",
+            [job],
+            1,
+            100,
+            "Combat",
+            ResolverRegistrations: frozen.Resolvers,
+            ActionCatalog: catalog);
+        var callbacks = new PackageCallbackMap
+        {
+            Resolvers = new Dictionary<string, CallbackId>(StringComparer.Ordinal) { ["Gcd:dash"] = registry.Register(sessionKey, PackageCallbackKind.Resolve, resolve) },
+            Commands = new Dictionary<string, CallbackId>(StringComparer.Ordinal),
+            Plans = new Dictionary<string, CallbackId>(StringComparer.Ordinal)
+        };
+        var proxy = new PackageRotationProxy(registry, sessionKey, metadata, callbacks, new RotationFactStore([], new TimelineInterpreter()));
+        var emptyUi = new RotationUi([], [], []);
+        IReadOnlyDictionary<string, SettingValue> emptySettings = new Dictionary<string, SettingValue>();
+        var ui = DispatchProxyStub.Create<IRotationUiSession>((method, _) => method.Name switch
+        {
+            $"get_{nameof(IRotationUiSession.Definition)}" => emptyUi,
+            $"get_{nameof(IRotationUiSession.ContractSettings)}" => emptySettings,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        ((ICombatRoutineHost)service).SetCurrentRotation(new LoadedRotation("bmr-dash-test", "bmr-dash-test.dll", proxy, ui, metadata.Identity, sessionKey));
+    }
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, false)]
@@ -780,7 +953,11 @@ public sealed class FrameworkActionTests
         static object? Void(Action action) { action(); return null; }
     }
 
-    private static IDalamudPluginInterface CreateSpecialModeBmrPlugins(int specialModeType, float specialModeIn)
+    private static IDalamudPluginInterface CreateSpecialModeBmrPlugins(
+        int specialModeType,
+        float specialModeIn,
+        ulong shouldCleanseMask = 0UL,
+        Func<Vector3, Vector3, bool>? isDashSafe = null)
     {
         var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
         {
@@ -792,6 +969,15 @@ public sealed class FrameworkActionTests
         var floatMax = Gate(() => float.MaxValue);
         var modeTypeGate = Gate(() => specialModeType);
         var modeInGate = Gate(() => specialModeIn);
+        var cleanseGate = Gate(() => shouldCleanseMask);
+        var dashGate = isDashSafe is null
+            ? null
+            : DispatchProxyStub.Create<ICallGateSubscriber<Vector3, Vector3, bool>>((method, args) => method.Name switch
+            {
+                "get_HasFunction" => true,
+                "InvokeFunc" => isDashSafe((Vector3)args![0]!, (Vector3)args[1]!),
+                _ => DispatchProxyStub.Default(method.ReturnType)
+            });
         return DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
         {
             "GetPluginConfigDirectory" => Path.GetTempPath(),
@@ -810,6 +996,8 @@ public sealed class FrameworkActionTests
                 "BossMod.Hints.SpecialModeIn" => modeInGate,
                 "BossMod.Timeline.NextKnockbackIn" => floatMax,
                 "BossMod.Hints.NextKnockbackIn" => floatMax,
+                "BossMod.Hints.ShouldCleansePlayers" => cleanseGate,
+                "BossMod.Hints.IsDashSafe" => dashGate ?? throw new InvalidOperationException("Unexpected IPC."),
                 _ => throw new InvalidOperationException("Unexpected IPC.")
             },
             _ => DispatchProxyStub.Default(method.ReturnType)
@@ -822,6 +1010,47 @@ public sealed class FrameworkActionTests
                 "InvokeFunc" => invoke(),
                 _ => DispatchProxyStub.Default(method.ReturnType)
             });
+    }
+
+    private static ActionAttempt[] RunWithPlugins(
+        SimulatedCombatWorld world,
+        CombatRoutineSettings settings,
+        IDalamudPluginInterface pluginsOverride,
+        int frameCount = 10,
+        Action<CombatRoutineService, int>? beforeFrame = null,
+        IMemApiManualActions? manualActionsOverride = null)
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(new MockDalamudHost(world));
+        ServiceRegistrar.Register(services);
+        SimulatorEnvironment.Apply(services, world);
+        services.AddSingleton(pluginsOverride);
+        if (manualActionsOverride is not null)
+            services.AddSingleton(manualActionsOverride);
+        services.AddSingleton(new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = settings,
+        });
+        using var provider = services.BuildServiceProvider();
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var hotkeys = provider.GetRequiredService<CombatRoutineHotkeys>();
+        var timeline = provider.GetRequiredService<TimelineInterpreter>();
+        var dispatcher = provider.GetRequiredService<IBindingDispatcher>();
+        for (var frame = 0; frame < frameCount; frame++)
+        {
+            world.Advance(100);
+            beforeFrame?.Invoke(routine, frame);
+            routine.ProcessFrame(hotkeys, timeline, dispatcher);
+        }
+
+        return routine.Snapshot.Attempts.ToArray();
+    }
+
+    private sealed class StubManualActionCapture : IMemApiManualActions
+    {
+        public Func<ManualActionPress, bool>? Capture { get; private set; }
+        public void SetCapture(Func<ManualActionPress, bool>? capture) => Capture = capture;
     }
 
     private static SimEntity CastingEnemy(ulong id, long remainingMs, float distance = 2) =>

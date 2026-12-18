@@ -23,6 +23,15 @@ public sealed class CombatRoutineSettings
     public bool AllowTripleWeave { get; set; }
     // 将 PvE 战斗中手动按下的热栏技能交给 ACR 调度。
     public bool QueueManualActions { get; set; }
+    // 在手动热栏插队与自定义热键提交前，按 BossModReborn 校验位移技能落点是否安全。
+    public bool BossModManualDashSafety { get; set; }
+    private HashSet<uint> _bossModSkipDashSafetyActionIds = [];
+    // 允许用户按技能 ID 跳过 BossModReborn 位移安全检查（显式置 null 按空集合处理）。
+    public HashSet<uint> BossModSkipDashSafetyActionIds
+    {
+        get => _bossModSkipDashSafetyActionIds;
+        set => _bossModSkipDashSafetyActionIds = value ?? [];
+    }
     // 自动释放或排入队列的技能是否在游戏原生热键栏上播放模拟按压动画（默认开启）。
     public bool SimulateHotbarPress { get; set; } = true;
     // 所有 ACR 共用的自动爆发开关。
@@ -93,4 +102,10 @@ public sealed class CombatRoutineSettings
     internal CombatDutyMode EffectiveDutyMode => Enum.IsDefined(DutyMode)
         ? DutyMode
         : CombatDutyMode.Auto;
+
+    internal bool IsDashSafetySkipped(uint actionId) => _bossModSkipDashSafetyActionIds.Contains(actionId);
+
+    internal bool SetDashSafetySkipped(uint actionId, bool skipped) => skipped
+        ? _bossModSkipDashSafetyActionIds.Add(actionId)
+        : _bossModSkipDashSafetyActionIds.Remove(actionId);
 }

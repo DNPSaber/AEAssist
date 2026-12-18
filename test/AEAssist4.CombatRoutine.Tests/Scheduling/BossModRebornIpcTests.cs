@@ -268,9 +268,15 @@ public sealed class BossModRebornIpcTests
         var downtimeEndIn = 14.25f;
         var vulnerableIn = 3.2f;
         var vulnerableEndIn = 11.0f;
-        var shouldCleanse = true;
+        var shouldCleanseMask = 0b101UL;
         var forbiddenDirections = 2;
         var queriedPos = Vector3.Zero;
+        var queriedDashFrom = Vector3.Zero;
+        var queriedDashTo = Vector3.Zero;
+        var queriedFixedRange = 0f;
+        var queriedFixedBackwards = false;
+        var queriedBackdashEnemy = Vector3.Zero;
+        var queriedBackdashRange = 0f;
         var positionSafe = true;
         var dashSafe = true;
         var fixedDashSafe = false;
@@ -282,19 +288,35 @@ public sealed class BossModRebornIpcTests
             downtimeEndIn: Gate(() => downtimeEndIn),
             vulnerableIn: Gate(() => vulnerableIn),
             vulnerableEndIn: Gate(() => vulnerableEndIn),
-            shouldCleansePlayers: Gate(() => shouldCleanse),
+            shouldCleansePlayers: Gate(() => shouldCleanseMask),
             forbiddenDirectionsCount: Gate(() => forbiddenDirections),
             isPositionSafe: Gate<Vector3, bool>(pos => { queriedPos = pos; return positionSafe; }),
-            isDashSafe: Gate(() => dashSafe),
-            isFixedDashSafe: Gate(() => fixedDashSafe),
-            isBackdashSafe: Gate(() => backdashSafe));
+            isDashSafe: Gate<Vector3, Vector3, bool>((from, to) => { queriedDashFrom = from; queriedDashTo = to; return dashSafe; }),
+            isFixedDashSafe: Gate<float, bool, bool>((range, backwards) => { queriedFixedRange = range; queriedFixedBackwards = backwards; return fixedDashSafe; }),
+            isBackdashSafe: Gate<Vector3, float, bool>((enemyPos, range) => { queriedBackdashEnemy = enemyPos; queriedBackdashRange = range; return backdashSafe; }));
         var ipc = harness.Ipc;
         var playerPos = new Vector3(12f, 0f, -4f);
-        var inCombat = DutyFrame() with { Player = default(PlayerSnapshot) with { PositionYalms = playerPos } };
+        var targetPos = new Vector3(22f, 0f, -4f);
+        var targetEntity = new EntitySnapshot(
+            99UL, 1000u, CombatEntityCategory.Hostile, targetPos, 2f, 0f,
+            false, false, null, null, true, true, false, true, 100, 100, null, null, null);
+        var inCombat = DutyFrame() with
+        {
+            Player = default(PlayerSnapshot) with { PositionYalms = playerPos },
+            CurrentTarget = new(99UL),
+            Entities = new ReadOnlyMemory<EntitySnapshot>([targetEntity])
+        };
         var outOfCombat = inCombat with { Encounter = inCombat.Encounter with { InCombat = false } };
 
         var hints = ipc.Read(inCombat);
         Assert.Equal(playerPos, queriedPos);
+        Assert.Equal(playerPos, queriedDashFrom);
+        Assert.Equal(new Vector3(20f, 0f, -4f), queriedDashTo);
+        Assert.Equal(15f, queriedFixedRange);
+        Assert.False(queriedFixedBackwards);
+        Assert.Equal(targetPos, queriedBackdashEnemy);
+        Assert.Equal(15f, queriedBackdashRange);
+        Assert.Equal(0b101UL, hints.ShouldCleanseMask);
         Assert.True(hints.WorldHints.IsAvailable);
         Assert.Equal(2_500L, hints.WorldHints.MaxCastTimeMs);
         Assert.Equal(8_500L, hints.WorldHints.NextDowntimeInMs);
@@ -324,7 +346,7 @@ public sealed class BossModRebornIpcTests
         downtimeEndIn = -1f;
         vulnerableIn = float.NaN;
         vulnerableEndIn = float.MaxValue;
-        shouldCleanse = false;
+        shouldCleanseMask = 0UL;
         forbiddenDirections = 0;
         positionSafe = false;
         var invalidHints = ipc.Read(inCombat);
@@ -333,6 +355,7 @@ public sealed class BossModRebornIpcTests
         Assert.Null(invalidHints.WorldHints.NextDowntimeEndInMs);
         Assert.Null(invalidHints.WorldHints.NextVulnerableInMs);
         Assert.Null(invalidHints.WorldHints.NextVulnerableEndInMs);
+        Assert.Equal(0UL, invalidHints.ShouldCleanseMask);
         Assert.False(invalidHints.WorldHints.ShouldCleansePlayers);
         Assert.False(invalidHints.WorldHints.ForbiddenDirectionsActive);
         Assert.False(invalidHints.WorldHints.IsPositionSafe);
@@ -356,11 +379,19 @@ public sealed class BossModRebornIpcTests
         using var harness = CreateIpc(plugin, Gate(() => false), Gate(() => float.MaxValue), Gate(() => float.MaxValue),
             specialModeType: Gate(() => modeType),
             specialModeIn: Gate(() => modeIn),
-            isDashSafe: Gate(() => true),
-            isFixedDashSafe: Gate(() => true),
-            isBackdashSafe: Gate(() => true));
+            isDashSafe: Gate<Vector3, Vector3, bool>((_, _) => true),
+            isFixedDashSafe: Gate<float, bool, bool>((_, _) => true),
+            isBackdashSafe: Gate<Vector3, float, bool>((_, _) => true));
         var ipc = harness.Ipc;
-        var frame = DutyFrame();
+        var targetEntity = new EntitySnapshot(
+            99UL, 1000u, CombatEntityCategory.Hostile, new Vector3(10f, 0f, 0f), 1f, 0f,
+            false, false, null, null, true, true, false, true, 100, 100, null, null, null);
+        var frame = DutyFrame() with
+        {
+            Player = default(PlayerSnapshot) with { PositionYalms = Vector3.Zero },
+            CurrentTarget = new(99UL),
+            Entities = new ReadOnlyMemory<EntitySnapshot>([targetEntity])
+        };
 
         var noMove = ipc.Read(frame);
         Assert.False(noMove.SuppressActions);
@@ -397,7 +428,7 @@ public sealed class BossModRebornIpcTests
         using var harness = CreateIpc(plugin, Gate(() => false), Gate(() => float.MaxValue), Gate(() => float.MaxValue),
             downtimeIn: Gate<float>(() => throw new InvalidOperationException("Missing timeline.")),
             vulnerableIn: Gate(() => 5.0f),
-            shouldCleansePlayers: Gate<bool>(() => throw new InvalidOperationException("Missing cleanse.")),
+            shouldCleansePlayers: Gate<ulong>(() => throw new InvalidOperationException("Missing cleanse.")),
             forbiddenDirectionsCount: Gate(() => 1));
         var ipc = harness.Ipc;
 
@@ -409,6 +440,106 @@ public sealed class BossModRebornIpcTests
         Assert.True(hints.WorldHints.ForbiddenDirectionsActive);
         Assert.Null(hints.WorldHints.IsPositionSafe);
         Assert.Null(hints.WorldHints.IsDashSafe);
+    }
+
+    [Fact]
+    public void IsMovementActionSafeCoversAllMovementKindsSkipListAndNoMovement()
+    {
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var dashSafeResult = true;
+        var fixedSafeResult = true;
+        var backdashSafeResult = true;
+        var positionSafeResult = true;
+        Vector3 lastDashFrom = default, lastDashTo = default;
+        float lastFixedRange = 0f;
+        bool lastFixedBackwards = false;
+        Vector3 lastBackdashEnemy = default;
+        float lastBackdashRange = 0f;
+        Vector3 lastPosCheck = default;
+
+        using var harness = CreateIpc(plugin, Gate(() => false), Gate(() => float.MaxValue), Gate(() => float.MaxValue),
+            isPositionSafe: Gate<Vector3, bool>(pos => { lastPosCheck = pos; return positionSafeResult; }),
+            isDashSafe: Gate<Vector3, Vector3, bool>((from, to) => { lastDashFrom = from; lastDashTo = to; return dashSafeResult; }),
+            isFixedDashSafe: Gate<float, bool, bool>((r, b) => { lastFixedRange = r; lastFixedBackwards = b; return fixedSafeResult; }),
+            isBackdashSafe: Gate<Vector3, float, bool>((e, r) => { lastBackdashEnemy = e; lastBackdashRange = r; return backdashSafeResult; }));
+        var ipc = harness.Ipc;
+
+        var playerPos = new Vector3(0f, 0f, 0f);
+        var enemyPos = new Vector3(0f, 0f, 12f);
+        var enemyEntity = new EntitySnapshot(
+            55UL, 200u, CombatEntityCategory.Hostile, enemyPos, 2f, 0f,
+            false, false, null, null, true, true, false, true, 100, 100, null, null, null);
+        var frame = DutyFrame() with
+        {
+            Player = default(PlayerSnapshot) with { PositionYalms = playerPos, JobId = JobId.RedMage },
+            CurrentTarget = new(55UL),
+            Entities = new ReadOnlyMemory<EntitySnapshot>([enemyEntity])
+        };
+        var enemyTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(55UL);
+
+        // 1. TargetDash（赤魔 Corps-a-corps = 7506）：校验扣除 hitbox 半径后的目标边缘坐标。
+        dashSafeResult = false;
+        Assert.False(ipc.IsMovementActionSafe(in frame, 7506u, enemyTarget, enemyEntity, null));
+        Assert.Equal(playerPos, lastDashFrom);
+        Assert.Equal(new Vector3(0f, 0f, 10f), lastDashTo);
+
+        // 加入跳过列表后放行，且 Read 的 IsDashSafe 因该职业 TargetDash 全被跳过而退回 null。
+        var skipped = new HashSet<uint> { 7506u };
+        Assert.True(ipc.IsMovementActionSafe(in frame, 7506u, enemyTarget, enemyEntity, null, skipped));
+        Assert.Null(ipc.Read(in frame, skipped).WorldHints.IsDashSafe);
+
+        // 2. BackdashFromTarget（赤魔 Displacement = 7515，15m / 武士 Yaten = 7493，10m）。
+        backdashSafeResult = false;
+        Assert.False(ipc.IsMovementActionSafe(in frame, 7515u, enemyTarget, enemyEntity, null));
+        Assert.Equal(enemyPos, lastBackdashEnemy);
+        Assert.Equal(15f, lastBackdashRange);
+
+        Assert.False(ipc.IsMovementActionSafe(in frame, 7493u, enemyTarget, enemyEntity, null));
+        Assert.Equal(10f, lastBackdashRange);
+
+        // 3. FixedDash（龙骑 Elusive Jump = 94，15m backwards=true；舞者 En Avant = 16010，10m backwards=false）。
+        fixedSafeResult = false;
+        Assert.False(ipc.IsMovementActionSafe(in frame, 94u, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(1UL), null, null));
+        Assert.Equal(15f, lastFixedRange);
+        Assert.True(lastFixedBackwards);
+
+        Assert.False(ipc.IsMovementActionSafe(in frame, 16010u, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(1UL), null, null));
+        Assert.Equal(10f, lastFixedRange);
+        Assert.False(lastFixedBackwards);
+
+        // 4. ObjectTeleport（黑魔 Between the Lines = 7419，OwnedObjectDataId = 0x179）。
+        dashSafeResult = true;
+        positionSafeResult = false;
+        var leyLinesPos = new Vector3(-5f, 0f, -5f);
+        var source = DispatchProxyStub.Create<ICombatFrameSnapshotSource>((method, args) =>
+        {
+            if (method.Name == nameof(ICombatFrameSnapshotSource.TryReadOwnedObjectPosition) && (uint)args![0]! == 0x179u)
+            {
+                args[1] = leyLinesPos;
+                return true;
+            }
+            return DispatchProxyStub.Default(method.ReturnType);
+        });
+        Assert.False(ipc.IsMovementActionSafe(in frame, 7419u, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(1UL), null, source));
+        Assert.Equal(leyLinesPos, lastPosCheck);
+
+        // 5. GroundTeleport（忍者 Shukuchi = 2262，Location）。
+        positionSafeResult = true;
+        dashSafeResult = false;
+        var groundLoc = new Vector3(8f, 0f, 8f);
+        Assert.False(ipc.IsMovementActionSafe(in frame, 2262u, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForLocation(groundLoc), null, null));
+        Assert.Equal(playerPos, lastDashFrom);
+        Assert.Equal(groundLoc, lastDashTo);
+
+        // 6. NoMovement 特殊模式下即使接口返回 true 也拒绝位移技能。
+        dashSafeResult = true;
+        var noMoveFrame = frame with { WorldHints = frame.WorldHints with { ImminentSpecialMode = WorldSpecialMode.NoMovement } };
+        Assert.False(ipc.IsMovementActionSafe(in noMoveFrame, 7506u, enemyTarget, enemyEntity, null));
     }
 
     private static void AssertScalarHints(BossModFrameHints actual, long? raidwideAtMs, bool holdCasts, long? tankBusterAtMs,
@@ -445,12 +576,12 @@ public sealed class BossModRebornIpcTests
         ICallGateSubscriber<float>? downtimeEndIn = null,
         ICallGateSubscriber<float>? vulnerableIn = null,
         ICallGateSubscriber<float>? vulnerableEndIn = null,
-        ICallGateSubscriber<bool>? shouldCleansePlayers = null,
+        ICallGateSubscriber<ulong>? shouldCleansePlayers = null,
         ICallGateSubscriber<int>? forbiddenDirectionsCount = null,
         ICallGateSubscriber<Vector3, bool>? isPositionSafe = null,
-        ICallGateSubscriber<bool>? isDashSafe = null,
-        ICallGateSubscriber<bool>? isFixedDashSafe = null,
-        ICallGateSubscriber<bool>? isBackdashSafe = null) =>
+        ICallGateSubscriber<Vector3, Vector3, bool>? isDashSafe = null,
+        ICallGateSubscriber<float, bool, bool>? isFixedDashSafe = null,
+        ICallGateSubscriber<Vector3, float, bool>? isBackdashSafe = null) =>
         new(plugin, movement, timeline, prediction, tankTimeline, tankPrediction, maxCastTime, forceCancelCast, forceCancelCastAi,
             specialModeType, specialModeIn, knockbackTimeline, knockbackPrediction, downtimeIn, downtimeEndIn, vulnerableIn, vulnerableEndIn,
             shouldCleansePlayers, forbiddenDirectionsCount, isPositionSafe, isDashSafe, isFixedDashSafe, isBackdashSafe);
@@ -473,12 +604,12 @@ public sealed class BossModRebornIpcTests
             ICallGateSubscriber<float>? downtimeEndIn,
             ICallGateSubscriber<float>? vulnerableIn,
             ICallGateSubscriber<float>? vulnerableEndIn,
-            ICallGateSubscriber<bool>? shouldCleansePlayers,
+            ICallGateSubscriber<ulong>? shouldCleansePlayers,
             ICallGateSubscriber<int>? forbiddenDirectionsCount,
             ICallGateSubscriber<Vector3, bool>? isPositionSafe,
-            ICallGateSubscriber<bool>? isDashSafe,
-            ICallGateSubscriber<bool>? isFixedDashSafe,
-            ICallGateSubscriber<bool>? isBackdashSafe)
+            ICallGateSubscriber<Vector3, Vector3, bool>? isDashSafe,
+            ICallGateSubscriber<float, bool, bool>? isFixedDashSafe,
+            ICallGateSubscriber<Vector3, float, bool>? isBackdashSafe)
         {
             var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) =>
             {
@@ -549,6 +680,14 @@ public sealed class BossModRebornIpcTests
         {
             "get_HasFunction" => true,
             "InvokeFunc" => invoke((TArg)args![0]!),
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+
+    private static ICallGateSubscriber<TArg1, TArg2, T> Gate<TArg1, TArg2, T>(Func<TArg1, TArg2, T> invoke) =>
+        DispatchProxyStub.Create<ICallGateSubscriber<TArg1, TArg2, T>>((method, args) => method.Name switch
+        {
+            "get_HasFunction" => true,
+            "InvokeFunc" => invoke((TArg1)args![0]!, (TArg2)args[1]!),
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
 }

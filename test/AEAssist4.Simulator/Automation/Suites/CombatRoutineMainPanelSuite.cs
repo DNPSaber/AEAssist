@@ -114,15 +114,33 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
                 "Mode, size, colors, opacities and thickness should persist separately");
 
             EditPen("border", s => s.Border); // 独立边框
-            EditPen("attack_range", s => s.AttackRange); // 目标可攻击范围
-            EditPen("auto_attack_range", s => s.AutoAttackRange); // 最大自动攻击范围
+            EditPen("attack_range", s => s.AttackRange); // 目标攻击范围
+            Field(UiWidgetRole.Checkbox, "gibbon_range").ExpectCount(0); // 长臂猿范围
+            Field(UiWidgetRole.Checkbox, "attack_range").Click();
+            EditPen("gibbon_range", s => s.GibbonRange); // 长臂猿范围
+            Field(UiWidgetRole.Checkbox, "gibbon_range").Click();
+            Field(UiWidgetRole.SliderFloat, "gibbon_range_extra_distance").SetSlider("4"); // 增加距离
+            Require(SavedStyle().GibbonRangeExtraDistance == 4f, "Extra distance should persist");
+            Field(UiWidgetRole.Checkbox, "gibbon_range").Click();
+            Require(SavedStyle() is { GibbonRange.Enabled: false, GibbonRangeExtraDistance: 4f },
+                "Disabling gibbon range should keep its extra distance");
+            var selfHeight = Field(UiWidgetRole.Checkbox, "range_ring_self_height"); // 以自身高度绘制范围圈
+            selfHeight.ExpectChecked(true);
+            selfHeight.Click();
+            selfHeight.ExpectChecked(false);
+            Require(!SavedStyle().RangeRingAtPlayerHeight, "Drawing range rings at player height should persist false");
             EditPen("player_point", s => s.PlayerPoint); // 玩家判定点
             var point = Field(UiWidgetRole.Checkbox, "player_point"); // 玩家判定点
             point.Click();
             var combatOnly = Field(UiWidgetRole.Checkbox, "player_point_combat_only"); // 仅在战斗中显示
             combatOnly.Click();
-            Require(SavedStyle() is { PlayerPoint.Enabled: true, PlayerPointCombatOnly: true },
-                "Player marker and combat-only settings should persist");
+            var autoColor = Field(UiWidgetRole.Checkbox, "player_point_auto_color"); // 自动改变颜色
+            autoColor.ExpectChecked(true);
+            autoColor.Click();
+            autoColor.ExpectChecked(false);
+            Require(SavedStyle() is { PlayerPoint.Enabled: true, PlayerPointCombatOnly: true,
+                    PlayerPointAutoColor: false, RangeRingAtPlayerHeight: false },
+                "Player marker, combat-only, auto-color and player-height settings should persist");
             session.Input.MoveMouse(new System.Numerics.Vector2(930f, 840f));
             session.StepFrame(8);
             session.CaptureWindow(PositionalWin, "06b_melee_positional_style.png");
@@ -142,8 +160,11 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             Field(UiWidgetRole.Button, "reset").Click(); // 恢复默认
             var restored = SavedStyle();
             Require(settings.ShowMeleePositionalIndicator && restored is
-                { Mode: MeleePositionalMode.Sector, SizeScale: 1f, AlignedOpacity: 0.24f, AdjustOpacity: 0.24f, LineThickness: 2f }
-                && !restored.PlayerPoint.Enabled && !restored.PlayerPointCombatOnly && !restored.HasRangeRing,
+                { Mode: MeleePositionalMode.Sector, SizeScale: 1f, AlignedOpacity: 0.24f, AdjustOpacity: 0.24f,
+                    LineThickness: 2f, GibbonRangeExtraDistance: 2f, PlayerPointAutoColor: true,
+                    RangeRingAtPlayerHeight: true }
+                && !restored.PlayerPoint.Enabled && !restored.PlayerPointCombatOnly && !restored.HasRangeRing
+                && !restored.HasGibbonRange,
                 "Reset should restore default appearance and keep the indicator enabled");
             App.Resolve<AEAssist4.Framework.Windows.MeleePositionalSettingsWindow>().IsOpen = false;
             session.StepFrame(2);

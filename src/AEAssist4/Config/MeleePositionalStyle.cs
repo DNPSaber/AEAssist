@@ -18,9 +18,12 @@ public sealed class MeleePositionalStyle
     internal const float MinSizeScale = 0.5f;
     internal const float MaxSizeScale = 2f;
     internal const float DefaultFillOpacity = 0.24f;
+    private const float DefaultGibbonRangeExtraDistance = 2f;
+    internal const float MaxGibbonRangeExtraDistance = 5f;
     private const MeleePositionalMode DefaultMode = MeleePositionalMode.Sector;
     private MeleePositionalMode _mode = DefaultMode;
     private float _sizeScale = 1f;
+    private float _gibbonRangeExtraDistance = DefaultGibbonRangeExtraDistance;
     private float? _alignedOpacity;
     private float? _adjustOpacity;
     private double[] _alignedColor = Rgb(UiColors.StateRunning);
@@ -62,12 +65,27 @@ public sealed class MeleePositionalStyle
     }
 
     public float LineThickness { get; set => field = MeleePositionalPen.ClampThickness(value); } = 2f;
-    internal bool HasRangeRing => AttackRange.Enabled || AutoAttackRange.Enabled;
+    internal bool HasRangeRing => AttackRange.Enabled;
+    // 长臂猿范围依附于目标攻击范围圈，未启用内圈时不绘制也不参与判定点变色。
+    internal bool HasGibbonRange => AttackRange.Enabled && GibbonRange.Enabled;
+
     public bool PlayerPointCombatOnly { get; set; }
+    /// <summary>进入范围圈时判定点颜色改为对应范围圈颜色（默认开启）。</summary>
+    public bool PlayerPointAutoColor { get; set; } = true;
+    /// <summary>范围圈以玩家自身高度绘制（默认开启；关闭时跟随目标高度）。</summary>
+    public bool RangeRingAtPlayerHeight { get; set; } = true;
     public MeleePositionalPen Border { get; set => field = value ?? new(UiColors.TextPrimary); } = new(UiColors.TextPrimary);
-    public MeleePositionalPen AttackRange { get; set => field = value ?? new(UiColors.Info); } = new(UiColors.Info);
-    public MeleePositionalPen AutoAttackRange { get; set => field = value ?? new(UiColors.Highlight); } = new(UiColors.Highlight);
+    public MeleePositionalPen AttackRange { get; set => field = value ?? new(UiColors.PositionalAttackRange); } = new(UiColors.PositionalAttackRange);
+    public MeleePositionalPen GibbonRange { get; set => field = value ?? new(UiColors.Info); } = new(UiColors.Info);
     public MeleePositionalPen PlayerPoint { get; set => field = value ?? new(UiColors.Warning); } = new(UiColors.Warning);
+
+    /// <summary>长臂猿范围在目标攻击范围圈基础上额外增加的距离（0–5 米，默认 2）。</summary>
+    public float GibbonRangeExtraDistance
+    {
+        get => _gibbonRangeExtraDistance;
+        set => _gibbonRangeExtraDistance = float.IsFinite(value)
+            ? Math.Clamp(value, 0f, MaxGibbonRangeExtraDistance) : DefaultGibbonRangeExtraDistance;
+    }
 
     public double[] AlignedColor
     {

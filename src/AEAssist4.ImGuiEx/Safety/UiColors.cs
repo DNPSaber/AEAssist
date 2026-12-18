@@ -54,6 +54,9 @@ public static class UiColors
     /// <summary>高亮指标值文本（浅青蓝）。</summary>
     public static readonly Vector4 Highlight = new(0xB4 / 255f, 0xBE / 255f, 0xFF / 255f, 1f);
 
+    /// <summary>近战身位目标攻击范围圈默认色（紫粉色）。</summary>
+    public static readonly Vector4 PositionalAttackRange = new(0xE7 / 255f, 0x8A / 255f, 0xFA / 255f, 1f);
+
     /// <summary>胶囊开关关闭态背景（深板岩灰）。</summary>
     public static readonly Vector4 MutedPillBg = new(0x1B / 255f, 0x1C / 255f, 0x21 / 255f, 1f);
 

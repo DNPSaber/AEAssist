@@ -87,7 +87,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     public FrameworkActionChoice? Select(in CombatFrame frame, bool canUseOgcd, out bool holdFrame,
         bool holdCasts = false, long? knockbackAtMs = null, Func<uint, bool>? hasSubmittedAction = null,
         bool suppressInterrupt = false, bool suppressCleanse = false, bool urgentOnly = false,
-        bool acrUsesSwiftcast = false)
+        bool acrUsesSwiftcast = false, ulong cleansePartyMask = 0)
     {
         holdFrame = false;
         if (canUseOgcd)
@@ -101,7 +101,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         var raise = _raise.Select(frame, canUseOgcd, out holdFrame, holdCasts, acrUsesSwiftcast);
         if (raise is not null || holdFrame)
             return raise;
-        if (!suppressCleanse && SelectCleanse(frame, holdCasts) is { } cleanse)
+        if (!suppressCleanse && SelectCleanse(frame, holdCasts, cleansePartyMask) is { } cleanse)
             return cleanse;
         return !canUseOgcd || urgentOnly
             ? null : SelectLucidDreaming(frame) ?? SelectPeloton(frame);
@@ -215,7 +215,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         return false;
     }
 
-    private FrameworkActionChoice? SelectCleanse(in CombatFrame frame, bool holdCasts)
+    private FrameworkActionChoice? SelectCleanse(in CombatFrame frame, bool holdCasts, ulong cleansePartyMask)
     {
         if (frame.HasAnyDispellableStatus == false)
             return null;
@@ -256,6 +256,24 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             return null;
 
         var range = actions.GetActionRange(EsunaId);
+        if (cleansePartyMask != 0UL)
+        {
+            if ((cleansePartyMask & 1UL) != 0
+                && FrameQuery.HasDispellableDebuff(in frame, playerId)
+                && ResolveCleanseTarget(in frame, playerId, range, cooldown) is { } preferredSelf)
+                return EsunaChoice(preferredSelf, castTimeMs);
+
+            foreach (ref readonly var member in frame.Party.Span)
+            {
+                if (member.ObjectId == 0 || member.ObjectId == playerId || member is not { IsDead: false, IsTargetable: true }
+                    || member.Slot is < 1 or > 64 || (cleansePartyMask & (1UL << (member.Slot - 1))) == 0)
+                    continue;
+                if (FrameQuery.HasDispellableDebuff(in frame, member.ObjectId)
+                    && ResolveCleanseTarget(in frame, member.ObjectId, range, cooldown) is { } preferredParty)
+                    return EsunaChoice(preferredParty, castTimeMs);
+            }
+        }
+
         if (FrameQuery.HasDispellableDebuff(in frame, playerId)
             && ResolveCleanseTarget(in frame, playerId, range, cooldown) is { } selfTarget)
             return EsunaChoice(selfTarget, castTimeMs);

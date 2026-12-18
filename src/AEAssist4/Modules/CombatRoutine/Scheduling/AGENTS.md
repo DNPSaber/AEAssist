@@ -14,10 +14,10 @@
 - `ManualActionQueue` / `HotbarPressSequence` — 热栏手动插队（容量 4，不阻断另 lane 与常规）；入 GCD 队列后每 `140ms`（`PulseIntervalMs`）续播热栏动画至出手/变更/关门（共用 `IMemApiAction.CanQueueGcd`，受 `CombatRoutineSettings.SimulateHotbarPress` 控制，默认开启）。
 - `DamageMarkerTracker` / `IncomingDamageMitigation`（`MitigationHintSource`/`IncomingMitigation`）— 识别伤害标记与读条/BossMod/时间轴减伤候选并去重退避；兼读顶层 `Events` 与当前活跃阶段 `PhaseGraph.Phases[*].Events`（`MatchesActionId` 含别名），并对阶段内高威胁或 `Medium` 团伤/多段无读条机制做时间轴预减伤；`CombatRoutineService` 同步以阶段 `Knockback` 事件回填 `KnockbackAtMs` 驱动防击退。
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期追踪（`WrapThresholdMs = 250`；队列未命中宽限 `GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容（宠物指令本地分发直认，舞步/忍术兔子 `ActionEffect` 兼容）。
-- `BossModRebornIpc`（`BossModFrameHints`）— `DutyState.InProgress` 非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`BossMod.Hints`/`Timeline`。
+- `BossModRebornIpc`（`BossModFrameHints`）/ `MovementActionCatalog` — `DutyState.InProgress` 非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`BossMod.Hints`（含 `ShouldCleansePlayers` `ulong` 位掩码与带参 `IsDashSafe`/`IsFixedDashSafe`/`IsBackdashSafe`/`IsPositionSafe` 按需校验）/`Timeline`。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.AutorotationActive`/`GetDesiredPositional`/`DesiredPositionalChanged`/`TriggerNoCasting`/`EndNoCasting`；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。
 - `MeleePositionalHint` 结合当帧建议身位、目标位置和朝向计算站位是否正确，并把相机投影等绘制所需的值交给浮层。
-- `MeleePositionalGuides` 提供范围圈和玩家判定点，共用当帧投影。没有待执行的身位技能时，辅助项仍按各自的开关显示。
+- `MeleePositionalGuides` 提供范围圈和玩家判定点，共用当帧投影；范围半径按目标与玩家判定半径叠加职能距离（坦克/近战 3 米、其余战斗职能 25 米，未知或非战斗职业不绘制），长臂猿范围圈需先启用目标攻击范围圈；没有待执行的身位技能时辅助项仍按各自的开关显示。
 - `ICombatRoutineService`、`CombatRoutineOverviewState`、`ICombatRoutineHost`、`CombatRoutineSnapshot`、`SchedulerDiagnostics`、`BoundedHistory`、`FrameView`、`DebugVerdicts.cs`（`DebugVerdictRegisters`/`DebugVerdictSnapshot`/`*Verdict`/`CastCancelReason`）。
 
 ## 每帧顺序与优先级

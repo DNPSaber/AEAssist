@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.MemApi;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 
@@ -15,7 +16,8 @@ internal readonly record struct BossModFrameHints(
     bool ForceCancelCast,
     bool SuppressActions,
     long? KnockbackAtMs,
-    WorldHints WorldHints = default);
+    WorldHints WorldHints = default,
+    ulong ShouldCleanseMask = 0);
 
 // 在当前副本帧读取 BMR 提示；高频提示每帧实时读取，低频 Timeline.* 通道在短窗内按经过时间线性递减节流。
 internal sealed class BossModRebornIpc : IDisposable
@@ -75,12 +77,12 @@ internal sealed class BossModRebornIpc : IDisposable
     private ICallGateSubscriber<float>? _timelineDowntimeEndIn;
     private ICallGateSubscriber<float>? _timelineVulnerableIn;
     private ICallGateSubscriber<float>? _timelineVulnerableEndIn;
-    private ICallGateSubscriber<bool>? _shouldCleansePlayers;
+    private ICallGateSubscriber<ulong>? _shouldCleansePlayers;
     private ICallGateSubscriber<int>? _forbiddenDirectionsCount;
     private ICallGateSubscriber<Vector3, bool>? _isPositionSafe;
-    private ICallGateSubscriber<bool>? _isDashSafe;
-    private ICallGateSubscriber<bool>? _isFixedDashSafe;
-    private ICallGateSubscriber<bool>? _isBackdashSafe;
+    private ICallGateSubscriber<Vector3, Vector3, bool>? _isDashSafe;
+    private ICallGateSubscriber<float, bool, bool>? _isFixedDashSafe;
+    private ICallGateSubscriber<Vector3, float, bool>? _isBackdashSafe;
     private long _lastWorldTimelineSampledAtMs = long.MinValue;
     private uint? _lastTimelineTerritoryId;
     private DutyState? _lastTimelineDutyState;
@@ -111,7 +113,7 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
-    public BossModFrameHints Read(in CombatFrame frame)
+    public BossModFrameHints Read(in CombatFrame frame, IReadOnlySet<uint>? skipDashSafetyActionIds = null)
     {
         if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false })
         {
@@ -192,25 +194,52 @@ internal sealed class BossModRebornIpc : IDisposable
         var nextDowntimeEndInMs = NormalizeSecondsToMs(rawDowntimeEndIn);
         var nextVulnerableInMs = NormalizeSecondsToMs(rawVulnerableIn);
         var nextVulnerableEndInMs = NormalizeSecondsToMs(rawVulnerableEndIn);
-        var shouldCleansePlayers = Read(ref _shouldCleansePlayers, "BossMod.Hints.ShouldCleansePlayers", ChannelShouldCleansePlayers) == true;
+        var shouldCleanseMask = Read(ref _shouldCleansePlayers, "BossMod.Hints.ShouldCleansePlayers", ChannelShouldCleansePlayers) ?? 0UL;
+        var shouldCleansePlayers = shouldCleanseMask != 0UL;
         var forbiddenDirectionsActive = Read(ref _forbiddenDirectionsCount, "BossMod.Hints.ForbiddenDirectionsCount", ChannelForbiddenDirectionsCount) > 0;
         var isPositionSafe = frame.Player.PositionYalms is { } playerPos
             ? Read(ref _isPositionSafe, "BossMod.Hints.IsPositionSafe", playerPos, ChannelIsPositionSafe)
             : null;
-        bool? isDashSafe;
-        bool? isFixedDashSafe;
-        bool? isBackdashSafe;
+        bool? isDashSafe = null;
+        bool? isFixedDashSafe = null;
+        bool? isBackdashSafe = null;
         if (imminentSpecialMode == WorldSpecialMode.NoMovement)
         {
             isDashSafe = false;
             isFixedDashSafe = false;
             isBackdashSafe = false;
         }
-        else
+        else if (frame.Player.PositionYalms is { } safePlayerPos)
         {
-            isDashSafe = Read(ref _isDashSafe, "BossMod.Hints.IsDashSafe", ChannelIsDashSafe);
-            isFixedDashSafe = Read(ref _isFixedDashSafe, "BossMod.Hints.IsFixedDashSafe", ChannelIsFixedDashSafe);
-            isBackdashSafe = Read(ref _isBackdashSafe, "BossMod.Hints.IsBackdashSafe", ChannelIsBackdashSafe);
+            var hasCurrentTarget = TryFindCurrentTarget(in frame, out var currentTarget)
+                && currentTarget.PositionYalms is not null;
+            var targetPos = hasCurrentTarget ? currentTarget.PositionYalms!.Value : default;
+            var jobId = frame.Player.JobId;
+
+            if (hasCurrentTarget && !MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.TargetDash, skipDashSafetyActionIds))
+            {
+                var dashDest = MovementActionCatalog.ComputeTargetDashDestination(
+                    safePlayerPos, targetPos, currentTarget.HitboxRadiusYalms ?? 0f);
+                isDashSafe = Read(ref _isDashSafe, "BossMod.Hints.IsDashSafe", safePlayerPos, dashDest, ChannelIsDashSafe);
+            }
+
+            if (!MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.FixedDash, skipDashSafetyActionIds)
+                && MovementActionCatalog.TryGetDefaultFixedDash(jobId, out var fixedRange, out var fixedBackwards))
+            {
+                isFixedDashSafe = Read(ref _isFixedDashSafe, "BossMod.Hints.IsFixedDashSafe", fixedRange, fixedBackwards, ChannelIsFixedDashSafe);
+            }
+
+            if (hasCurrentTarget
+                && jobId is null or JobId.RedMage or JobId.Samurai or JobId.Bard
+                && !MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.BackdashFromTarget, skipDashSafetyActionIds))
+            {
+                isBackdashSafe = Read(
+                    ref _isBackdashSafe,
+                    "BossMod.Hints.IsBackdashSafe",
+                    targetPos,
+                    MovementActionCatalog.DefaultBackdashRange(jobId),
+                    ChannelIsBackdashSafe);
+            }
         }
 
         var worldHints = new WorldHints
@@ -233,7 +262,7 @@ internal sealed class BossModRebornIpc : IDisposable
         if (frame.Encounter.InCombat != true)
         {
             _lastCombatTimelineSampledAtMs = long.MinValue;
-            var idleHints = new BossModFrameHints(null, holdCasts, null, maxCastTimeMs, forceCancelCast, suppressActions, null, worldHints);
+            var idleHints = new BossModFrameHints(null, holdCasts, null, maxCastTimeMs, forceCancelCast, suppressActions, null, worldHints, shouldCleanseMask);
             ObserveHintsForCombatLog(in idleHints);
             return idleHints;
         }
@@ -265,9 +294,109 @@ internal sealed class BossModRebornIpc : IDisposable
             Read(ref _predictedTankBuster, "BossMod.Hints.NextTankbusterDamageIn", ChannelPredictedTankBuster), IncomingDamageMitigation.TankBusterLeadMs);
         var knockback = ImpactAt(now, rawTimelineKnockback,
             Read(ref _predictedKnockback, "BossMod.Hints.NextKnockbackIn", ChannelPredictedKnockback), KnockbackLeadMs);
-        var activeHints = new BossModFrameHints(raidwide, holdCasts, tankBuster, maxCastTimeMs, forceCancelCast, suppressActions, knockback, worldHints);
+        var activeHints = new BossModFrameHints(raidwide, holdCasts, tankBuster, maxCastTimeMs, forceCancelCast, suppressActions, knockback, worldHints, shouldCleanseMask);
         ObserveHintsForCombatLog(in activeHints);
         return activeHints;
+    }
+
+    internal bool IsPositionSafe(in CombatFrame frame, Vector3 destination)
+    {
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+            return true;
+
+        return Read(ref _isPositionSafe, "BossMod.Hints.IsPositionSafe", destination, ChannelIsPositionSafe) ?? true;
+    }
+
+    internal bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to)
+    {
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+            return true;
+
+        if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
+            return false;
+
+        return Read(ref _isDashSafe, "BossMod.Hints.IsDashSafe", from, to, ChannelIsDashSafe) ?? true;
+    }
+
+    internal bool IsFixedDashSafe(in CombatFrame frame, float range, bool backwards)
+    {
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+            return true;
+
+        if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
+            return false;
+
+        return Read(ref _isFixedDashSafe, "BossMod.Hints.IsFixedDashSafe", range, backwards, ChannelIsFixedDashSafe) ?? true;
+    }
+
+    internal bool IsBackdashSafe(in CombatFrame frame, Vector3 enemyPos, float range)
+    {
+        if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false } || !IsLoaded())
+            return true;
+
+        if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
+            return false;
+
+        return Read(ref _isBackdashSafe, "BossMod.Hints.IsBackdashSafe", enemyPos, range, ChannelIsBackdashSafe) ?? true;
+    }
+
+    internal bool IsMovementActionSafe(
+        in CombatFrame frame,
+        uint actionId,
+        ResolvedActionTarget target,
+        EntitySnapshot? liveTarget,
+        ICombatFrameSnapshotSource? source,
+        IReadOnlySet<uint>? skipActionIds = null)
+    {
+        if (_disposed
+            || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false }
+            || !MovementActionCatalog.TryGet(actionId, out var spec)
+            || (skipActionIds is not null && skipActionIds.Contains(actionId))
+            || !IsLoaded())
+        {
+            return true;
+        }
+
+        if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
+            return false;
+
+        switch (spec.Kind)
+        {
+            case MovementActionKind.TargetDash:
+                if (frame.Player.PositionYalms is { } playerPos
+                    && TryResolveTargetPosition(in frame, target, liveTarget, out var dashTargetPos, out var hitbox))
+                {
+                    var dest = MovementActionCatalog.ComputeTargetDashDestination(playerPos, dashTargetPos, hitbox);
+                    return IsDashSafe(in frame, playerPos, dest);
+                }
+                return true;
+
+            case MovementActionKind.BackdashFromTarget:
+                return !TryResolveTargetPosition(in frame, target, liveTarget, out var enemyPos, out _)
+                    || IsBackdashSafe(in frame, enemyPos, spec.RangeYalms);
+
+            case MovementActionKind.FixedDash:
+                return IsFixedDashSafe(in frame, spec.RangeYalms, spec.Backwards);
+
+            case MovementActionKind.ObjectTeleport:
+                if (source is not null && source.TryReadOwnedObjectPosition(spec.OwnedObjectDataId, out var objPos))
+                {
+                    if (!IsPositionSafe(in frame, objPos))
+                        return false;
+
+                    return frame.Player.PositionYalms is not { } objPlayerPos
+                        || IsDashSafe(in frame, objPlayerPos, objPos);
+                }
+                return true;
+
+            case MovementActionKind.GroundTeleport:
+                return target.Kind != ResolvedActionTargetKind.Location
+                    || frame.Player.PositionYalms is not { } groundPlayerPos
+                    || IsDashSafe(in frame, groundPlayerPos, target.Location);
+
+            default:
+                return true;
+        }
     }
 
     internal void Reset() => ResetTimelineCache();
@@ -544,6 +673,70 @@ internal sealed class BossModRebornIpc : IDisposable
             // 插件重载、缺接口或外部回调失败时丢弃该提示。
             return null;
         }
+    }
+
+    private T? Read<TArg1, TArg2, T>(ref ICallGateSubscriber<TArg1, TArg2, T>? subscriber, string channel, TArg1 arg1, TArg2 arg2, int channelIndex) where T : struct
+    {
+        var mask = 1u << channelIndex;
+        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
+            return null;
+
+        if (subscriber is null)
+        {
+            try
+            {
+                subscriber = _plugins.GetIpcSubscriber<TArg1, TArg2, T>(channel);
+            }
+            catch (Exception)
+            {
+                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        try
+        {
+            return subscriber is { HasFunction: true } ? subscriber.InvokeFunc(arg1, arg2) : null;
+        }
+        catch (Exception)
+        {
+            // 插件重载、缺接口或外部回调失败时丢弃该提示。
+            return null;
+        }
+    }
+
+    private static bool TryFindCurrentTarget(in CombatFrame frame, out EntitySnapshot entity)
+    {
+        if (frame.CurrentTarget.ObjectId is { } targetId && targetId != 0
+            && FrameQuery.TryFindEntity(in frame, targetId, out entity))
+        {
+            return true;
+        }
+
+        entity = default;
+        return false;
+    }
+
+    private static bool TryResolveTargetPosition(in CombatFrame frame, ResolvedActionTarget target, EntitySnapshot? liveTarget, out Vector3 targetPos, out float hitboxRadius)
+    {
+        if (liveTarget is { PositionYalms: { } livePos })
+        {
+            targetPos = livePos;
+            hitboxRadius = liveTarget.Value.HitboxRadiusYalms ?? 0f;
+            return true;
+        }
+
+        var targetId = target.Kind == ResolvedActionTargetKind.ObjectId ? target.ObjectId : 0UL;
+        if (targetId != 0 && FrameQuery.TryFindEntity(in frame, targetId, out var entity) && entity.PositionYalms is { } framePos)
+        {
+            targetPos = framePos;
+            hitboxRadius = entity.HitboxRadiusYalms ?? 0f;
+            return true;
+        }
+
+        targetPos = default;
+        hitboxRadius = 0f;
+        return false;
     }
 
     private static long? NormalizeSecondsToMs(float? seconds)

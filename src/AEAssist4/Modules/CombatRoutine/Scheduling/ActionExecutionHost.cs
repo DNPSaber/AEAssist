@@ -55,6 +55,8 @@ public readonly record struct ExecutionHostState(
     internal bool ManualActionsEnabled { get; init; }
     // 时间轴本轮请求抑制自动打断。
     internal bool HoldInterrupt { get; init; }
+    // BMR ShouldCleansePlayers 提供的队员槽位位掩码（bit i 对应 1-based 小队槽位 i+1）。
+    internal ulong CleansePartyMask { get; init; }
 }
 
 // 目标锁定/验证后的提交单元（错误码 + 实际动作 id + 已解析目标）。

@@ -241,6 +241,25 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         return false;
     }
 
+    public bool TryReadOwnedObjectPosition(uint dataId, out System.Numerics.Vector3 position)
+    {
+        if (dataId != 0
+            && objectTable.LocalPlayer is { EntityId: > 0 and not 0xE0000000 and var localPlayerId })
+        {
+            foreach (var gameObject in objectTable)
+            {
+                if (gameObject != null && gameObject.BaseId == dataId && gameObject.OwnerId == localPlayerId)
+                {
+                    position = gameObject.Position;
+                    return true;
+                }
+            }
+        }
+
+        position = default;
+        return false;
+    }
+
     public bool TryCopyParty(Span<PartyMemberSnapshot> destination, out int count)
     {
         count = 0;

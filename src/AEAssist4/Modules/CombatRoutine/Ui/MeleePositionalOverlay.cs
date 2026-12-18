@@ -14,8 +14,7 @@ namespace AEAssist4.CombatRoutine;
 internal sealed class MeleePositionalOverlay(CombatRoutineService combat, Configuration configuration) : IUiOverlayRenderer
 {
     internal const int Segments = 24;
-    private const float AttackRange = 3.5f;
-    private const float AutoAttackRange = 2.5f;
+    private const float SectorExtension = 3.5f;
 
     public void Draw()
     {
@@ -34,15 +33,23 @@ internal sealed class MeleePositionalOverlay(CombatRoutineService combat, Config
         DrawIndicators(draw, viewport.Pos, scale, combat.PositionalGuides, combat.PositionalHint, style);
     }
 
-    // 先画距离圈，再画身位提示。最后标出玩家坐标，避免不透明的扇形遮住判定点。
+    // 先画距离圈，再画身位提示；最后标出玩家坐标，避免不透明的扇形遮住判定点。
+    /// <summary>绘制目标攻击范围圈、长臂猿范围圈、身位提示与玩家判定点。</summary>
+    /// <param name="draw">目标 ImGui 绘制列表。</param>
+    /// <param name="origin">视口原点偏移。</param>
+    /// <param name="scale">UI 缩放系数。</param>
+    /// <param name="guides">当帧范围圈与判定点快照。</param>
+    /// <param name="positional">当帧身位提示。</param>
+    /// <param name="style">当前身位提示样式。</param>
     internal static void DrawIndicators(ImDrawListPtr draw, Vector2 origin, float scale,
         MeleePositionalGuides? guides, MeleePositionalHint? positional, MeleePositionalStyle style)
     {
         if (guides is { Target: { } target } rings)
         {
-            var (attack, autoAttack) = GuideRadii(rings.Radius);
-            DrawGuideRing(draw, origin, scale, in rings, target, attack, style.AttackRange);
-            DrawGuideRing(draw, origin, scale, in rings, target, autoAttack, style.AutoAttackRange);
+            DrawGuideRing(draw, origin, scale, in rings, target, rings.AttackRadius, style.AttackRange);
+            if (style.HasGibbonRange)
+                DrawGuideRing(draw, origin, scale, in rings, target,
+                    GibbonRangeRadius(rings.AttackRadius, style.GibbonRangeExtraDistance), style.GibbonRange);
         }
 
         if (positional is { } hint)
@@ -53,7 +60,7 @@ internal sealed class MeleePositionalOverlay(CombatRoutineService combat, Config
             || !marker.Projection.TryProject(player, out var point))
             return;
 
-        var tint = style.PlayerPoint.Tint();
+        var tint = ResolvePlayerPointTint(style, in marker, player);
         if (tint.W <= 0f)
             return;
 
@@ -62,8 +69,31 @@ internal sealed class MeleePositionalOverlay(CombatRoutineService combat, Config
         draw.AddCircleFilled(point + origin, radius, ImGui.GetColorU32(tint), 16);
     }
 
-    internal static (float Attack, float AutoAttack) GuideRadii(float radius) =>
-        (radius + AttackRange, radius + AutoAttackRange);
+    /// <summary>计算长臂猿范围圈的绘制半径。</summary>
+    /// <param name="attackRadius">目标攻击范围圈半径。</param>
+    /// <param name="extraDistance">长臂猿额外增加的距离。</param>
+    internal static float GibbonRangeRadius(float attackRadius, float extraDistance) => attackRadius + extraDistance;
+
+    /// <summary>按玩家所在范围圈决定判定点颜色，保留判定点自身不透明度。</summary>
+    /// <param name="style">当前身位提示样式。</param>
+    /// <param name="guides">当帧范围圈与判定点快照。</param>
+    /// <param name="player">玩家世界坐标。</param>
+    internal static Vector4 ResolvePlayerPointTint(MeleePositionalStyle style, in MeleePositionalGuides guides, Vector3 player)
+    {
+        var point = style.PlayerPoint.Tint();
+        if (!style.PlayerPointAutoColor || guides.Target is not { } target)
+            return point;
+
+        var distance = Vector2.Distance(new Vector2(player.X, player.Z), new Vector2(target.X, target.Z));
+        var color = point;
+        if (style.HasGibbonRange
+            && distance <= GibbonRangeRadius(guides.AttackRadius, style.GibbonRangeExtraDistance))
+            color = style.GibbonRange.Tint();
+        if (style.AttackRange.Enabled && distance <= guides.AttackRadius)
+            color = style.AttackRange.Tint();
+
+        return color with { W = point.W };
+    }
 
     private static void DrawGuideRing(ImDrawListPtr draw, Vector2 origin, float scale, in MeleePositionalGuides guides,
         Vector3 target, float radius, MeleePositionalPen pen)
@@ -194,7 +224,7 @@ internal sealed class MeleePositionalOverlay(CombatRoutineService combat, Config
     {
         if (mode == MeleePositionalMode.Sector)
         {
-            var extension = AttackRange * sizeScale;
+            var extension = SectorExtension * sizeScale;
             var outer = radius + extension;
             return (0f, outer, outer * progress, radius + extension / 2f, false);
         }

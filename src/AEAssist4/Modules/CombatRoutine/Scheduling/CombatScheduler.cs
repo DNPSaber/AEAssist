@@ -854,7 +854,8 @@ public sealed class CombatScheduler
                 suppressInterrupt: hostState.HoldInterrupt || rotation?.HasDeclaredSetting("auto-interrupt") == true,
                 suppressCleanse: rotation?.HasDeclaredSetting("esuna") == true,
                 urgentOnly: _plan.State == PlanState.Active,
-                acrUsesSwiftcast: AcrDeclaresSwiftcast(rotation));
+                acrUsesSwiftcast: AcrDeclaresSwiftcast(rotation),
+                cleansePartyMask: hostState.CleansePartyMask);
             if (selection is { } action && !castGate.Blocks(action.Intent.Kind, action.CastTimeMs, action.Intent.ActionKey, action.ActionId)
                 && PrepareFrameworkAction(frame, action) is { Intent: not null } prepared)
             {

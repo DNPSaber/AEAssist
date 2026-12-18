@@ -24,6 +24,11 @@ public sealed class MeleePositionalStyleTests
         Assert.Equal(0.24f, settings.MeleePositionalStyle.Opacity(false));
         Assert.Equal(UiColors.StateRunning, settings.MeleePositionalStyle.Tint(true));
         Assert.Equal(UiColors.StatePaused, settings.MeleePositionalStyle.Tint(false));
+        Assert.Equal(2f, settings.MeleePositionalStyle.GibbonRangeExtraDistance);
+        Assert.True(settings.MeleePositionalStyle.PlayerPointAutoColor);
+        Assert.True(settings.MeleePositionalStyle.RangeRingAtPlayerHeight);
+        Assert.Equal(UiColors.PositionalAttackRange, settings.MeleePositionalStyle.AttackRange.Tint());
+        Assert.Equal(UiColors.Info, settings.MeleePositionalStyle.GibbonRange.Tint());
     }
 
     [Theory]
@@ -42,6 +47,7 @@ public sealed class MeleePositionalStyleTests
                 AlignedOpacity = 0.5f,
                 AdjustOpacity = 0.8f,
                 LineThickness = 3f,
+                RangeRingAtPlayerHeight = false,
                 AlignedColor = [0.25, 0.5, 0.75],
                 AdjustColor = [0.75, 0.5, 0.25],
             },
@@ -55,6 +61,7 @@ public sealed class MeleePositionalStyleTests
         Assert.Equal(0.5f, loaded.MeleePositionalStyle.Opacity(true));
         Assert.Equal(0.8f, loaded.MeleePositionalStyle.Opacity(false));
         Assert.Equal(3f, loaded.MeleePositionalStyle.LineThickness);
+        Assert.False(loaded.MeleePositionalStyle.RangeRingAtPlayerHeight);
         Assert.Equal(new Vector4(0.25f, 0.5f, 0.75f, 1f), loaded.MeleePositionalStyle.Tint(true));
         Assert.Equal(new Vector4(0.75f, 0.5f, 0.25f, 1f), loaded.MeleePositionalStyle.Tint(false));
     }
@@ -75,22 +82,38 @@ public sealed class MeleePositionalStyleTests
     [Fact]
     public void EachGuideRetainsItsOwnBrushWhileDisabled()
     {
-        var style = new MeleePositionalStyle { PlayerPointCombatOnly = true };
+        var style = new MeleePositionalStyle { PlayerPointCombatOnly = true, PlayerPointAutoColor = false };
         style.AttackRange.Color = [0.1, 0.2, 0.3];
         style.AttackRange.Opacity = 0.65f;
-        style.AutoAttackRange.Thickness = 4.5f;
+        style.GibbonRangeExtraDistance = 3.5f;
+        style.GibbonRange.Thickness = 4.5f;
         style.PlayerPoint.Enabled = true;
         style.Border.Enabled = true;
         style.Border.Color = [0.9, 0.8, 0.7];
         var saved = JsonSerializer.Deserialize<MeleePositionalStyle>(JsonSerializer.Serialize(style))!;
         Assert.True(saved.PlayerPoint.Enabled && saved.PlayerPointCombatOnly);
+        Assert.False(saved.PlayerPointAutoColor);
         Assert.False(saved.AttackRange.Enabled);
-        Assert.False(saved.AutoAttackRange.Enabled);
+        Assert.False(saved.GibbonRange.Enabled);
         Assert.True(saved.Border.Enabled);
         Assert.Equal(new Vector4(0.9f, 0.8f, 0.7f, 1f), saved.Border.Tint());
         Assert.Equal(new Vector4(0.1f, 0.2f, 0.3f, 0.65f), saved.AttackRange.Tint());
-        Assert.Equal(4.5f, saved.AutoAttackRange.Thickness);
+        Assert.Equal(3.5f, saved.GibbonRangeExtraDistance);
+        Assert.Equal(4.5f, saved.GibbonRange.Thickness);
         Assert.Equal(2f, saved.AttackRange.Thickness);
+    }
+
+    [Fact]
+    public void GibbonRangeRequiresAttackRangeToBeEnabled()
+    {
+        var style = new MeleePositionalStyle();
+        style.GibbonRange.Enabled = true;
+        Assert.False(style.HasRangeRing);
+        Assert.False(style.HasGibbonRange);
+
+        style.AttackRange.Enabled = true;
+        Assert.True(style.HasRangeRing);
+        Assert.True(style.HasGibbonRange);
     }
 
     [Fact]
@@ -117,9 +140,15 @@ public sealed class MeleePositionalStyleTests
         Assert.Equal(0.24f, style.AlignedOpacity);
         style.LineThickness = float.NaN;
         Assert.Equal(2f, style.LineThickness);
+        style.GibbonRangeExtraDistance = 9f;
+        Assert.Equal(5f, style.GibbonRangeExtraDistance);
+        style.GibbonRangeExtraDistance = -1f;
+        Assert.Equal(0f, style.GibbonRangeExtraDistance);
+        style.GibbonRangeExtraDistance = float.NaN;
+        Assert.Equal(2f, style.GibbonRangeExtraDistance);
         var invalid = JsonSerializer.Deserialize<MeleePositionalStyle>(
-            """{"Border":null,"PlayerPoint":null,"AttackRange":{"Thickness":999,"Opacity":-1},"AutoAttackRange":null}""")!;
-        Assert.False(invalid.Border.Enabled || invalid.PlayerPoint.Enabled || invalid.AutoAttackRange.Enabled);
+            """{"Border":null,"PlayerPoint":null,"AttackRange":{"Thickness":999,"Opacity":-1},"GibbonRange":null}""")!;
+        Assert.False(invalid.Border.Enabled || invalid.PlayerPoint.Enabled || invalid.GibbonRange.Enabled);
         Assert.Equal(6f, invalid.AttackRange.Thickness);
         Assert.Equal(0f, invalid.AttackRange.Tint().W);
     }

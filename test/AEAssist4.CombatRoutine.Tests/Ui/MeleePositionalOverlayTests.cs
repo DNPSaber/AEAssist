@@ -51,10 +51,53 @@ public sealed class MeleePositionalOverlayTests
     }
 
     [Fact]
-    public void BothRangeRingsExtendFromTheTargetHitbox()
+    public void GibbonRangeExtendsOnlyTheAttackRing()
     {
-        Assert.Equal((5.5f, 4.5f), MeleePositionalOverlay.GuideRadii(2f));
-        Assert.Equal((12.5f, 11.5f), MeleePositionalOverlay.GuideRadii(9f));
+        Assert.Equal(5.5f, MeleePositionalOverlay.GibbonRangeRadius(5.5f, 0f));
+        Assert.Equal(7.5f, MeleePositionalOverlay.GibbonRangeRadius(5.5f, 2f));
+    }
+
+    [Fact]
+    public void PlayerPointColorMatchesTheRangeCircleItStandsIn()
+    {
+        var style = new MeleePositionalStyle();
+        style.PlayerPoint.Enabled = true;
+        style.PlayerPoint.Opacity = 0.5f;
+        style.AttackRange.Enabled = true;
+        style.GibbonRange.Enabled = true;
+        style.GibbonRangeExtraDistance = 2f;
+        var guides = new MeleePositionalGuides(
+            new WorldProjection(Matrix4x4.Identity, new Vector2(100f, 100f)),
+            null, Vector3.Zero, 4.5f);
+
+        var inside = MeleePositionalOverlay.ResolvePlayerPointTint(style, in guides, new Vector3(4f, 0f, 0f));
+        Assert.Equal(style.AttackRange.Tint() with { W = 0.5f }, inside);
+
+        var outer = MeleePositionalOverlay.ResolvePlayerPointTint(style, in guides, new Vector3(5.5f, 0f, 0f));
+        Assert.Equal(style.GibbonRange.Tint() with { W = 0.5f }, outer);
+
+        var outside = MeleePositionalOverlay.ResolvePlayerPointTint(style, in guides, new Vector3(10f, 0f, 0f));
+        Assert.Equal(style.PlayerPoint.Tint() with { W = 0.5f }, outside);
+
+        style.PlayerPointAutoColor = false;
+        var fixedColor = MeleePositionalOverlay.ResolvePlayerPointTint(style, in guides, new Vector3(4f, 0f, 0f));
+        Assert.Equal(style.PlayerPoint.Tint() with { W = 0.5f }, fixedColor);
+    }
+
+    [Fact]
+    public void GibbonRangeTintRequiresTheAttackRangeRing()
+    {
+        var style = new MeleePositionalStyle();
+        style.PlayerPoint.Enabled = true;
+        style.PlayerPoint.Opacity = 0.5f;
+        style.GibbonRange.Enabled = true;
+        var guides = new MeleePositionalGuides(
+            new WorldProjection(Matrix4x4.Identity, new Vector2(100f, 100f)),
+            null, Vector3.Zero, 4.5f);
+
+        var tint = MeleePositionalOverlay.ResolvePlayerPointTint(style, in guides, new Vector3(5.5f, 0f, 0f));
+
+        Assert.Equal(style.PlayerPoint.Tint() with { W = 0.5f }, tint);
     }
 
     [Fact]

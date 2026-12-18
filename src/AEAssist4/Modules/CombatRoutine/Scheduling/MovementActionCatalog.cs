@@ -1,0 +1,310 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+
+namespace AEAssist4.CombatRoutine;
+
+/// <summary>位移技能在 BossModReborn 安全检查中的分类。</summary>
+internal enum MovementActionKind : byte
+{
+    TargetDash = 0,
+    BackdashFromTarget = 1,
+    FixedDash = 2,
+    ObjectTeleport = 3,
+    GroundTeleport = 4,
+}
+
+/// <summary>单个 PvE 位移技能的静态安全判定元数据。</summary>
+internal readonly record struct MovementActionSpec(
+    uint ActionId,
+    JobId Job,
+    MovementActionKind Kind,
+    float RangeYalms = 0f,
+    bool Backwards = false,
+    uint OwnedObjectDataId = 0);
+
+/// <summary>全职业 PvE 位移技能目录与落点计算辅助（零堆分配）。</summary>
+internal static class MovementActionCatalog
+{
+    private const uint LeyLinesDataId = 0x179;
+    private const uint HellsGateDataId = 0x4C3;
+
+    private static readonly MovementActionSpec[] PaladinSpecs =
+    [
+        new(16461, JobId.Paladin, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] WarriorSpecs =
+    [
+        new(7386, JobId.Warrior, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] DarkKnightSpecs =
+    [
+        new(36926, JobId.DarkKnight, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] GunbreakerSpecs =
+    [
+        new(36934, JobId.Gunbreaker, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] MonkSpecs =
+    [
+        new(25762, JobId.Monk, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] DragoonSpecs =
+    [
+        new(96, JobId.Dragoon, MovementActionKind.TargetDash),
+        new(16480, JobId.Dragoon, MovementActionKind.TargetDash),
+        new(36951, JobId.Dragoon, MovementActionKind.TargetDash),
+        new(94, JobId.Dragoon, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: true),
+    ];
+
+    private static readonly MovementActionSpec[] NinjaSpecs =
+    [
+        new(25777, JobId.Ninja, MovementActionKind.TargetDash),
+        new(2262, JobId.Ninja, MovementActionKind.GroundTeleport),
+    ];
+
+    private static readonly MovementActionSpec[] SamuraiSpecs =
+    [
+        new(7492, JobId.Samurai, MovementActionKind.TargetDash),
+        new(7493, JobId.Samurai, MovementActionKind.BackdashFromTarget, RangeYalms: 10f),
+    ];
+
+    private static readonly MovementActionSpec[] ReaperSpecs =
+    [
+        new(24401, JobId.Reaper, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false),
+        new(24402, JobId.Reaper, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: true),
+        new(24403, JobId.Reaper, MovementActionKind.ObjectTeleport, OwnedObjectDataId: HellsGateDataId),
+    ];
+
+    private static readonly MovementActionSpec[] ViperSpecs =
+    [
+        new(34646, JobId.Viper, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] BardSpecs =
+    [
+        new(112, JobId.Bard, MovementActionKind.BackdashFromTarget, RangeYalms: 10f),
+    ];
+
+    private static readonly MovementActionSpec[] DancerSpecs =
+    [
+        new(16010, JobId.Dancer, MovementActionKind.FixedDash, RangeYalms: 10f, Backwards: false),
+    ];
+
+    private static readonly MovementActionSpec[] BlackMageSpecs =
+    [
+        new(155, JobId.BlackMage, MovementActionKind.TargetDash),
+        new(7419, JobId.BlackMage, MovementActionKind.ObjectTeleport, OwnedObjectDataId: LeyLinesDataId),
+    ];
+
+    private static readonly MovementActionSpec[] SummonerSpecs =
+    [
+        new(25835, JobId.Summoner, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] RedMageSpecs =
+    [
+        new(7506, JobId.RedMage, MovementActionKind.TargetDash),
+        new(7515, JobId.RedMage, MovementActionKind.BackdashFromTarget, RangeYalms: 15f),
+    ];
+
+    private static readonly MovementActionSpec[] PictomancerSpecs =
+    [
+        new(34684, JobId.Pictomancer, MovementActionKind.FixedDash, RangeYalms: 15f, Backwards: false),
+    ];
+
+    private static readonly MovementActionSpec[] SageSpecs =
+    [
+        new(24295, JobId.Sage, MovementActionKind.TargetDash),
+    ];
+
+    private static readonly MovementActionSpec[] BlueMageSpecs =
+    [
+        new(18325, JobId.BlueMage, MovementActionKind.TargetDash),
+        new(11401, JobId.BlueMage, MovementActionKind.GroundTeleport),
+    ];
+
+    public static bool TryGet(uint actionId, out MovementActionSpec spec)
+    {
+        switch (actionId)
+        {
+            case 16461:
+                spec = PaladinSpecs[0];
+                return true;
+            case 7386:
+                spec = WarriorSpecs[0];
+                return true;
+            case 36926:
+                spec = DarkKnightSpecs[0];
+                return true;
+            case 36934:
+                spec = GunbreakerSpecs[0];
+                return true;
+            case 25762:
+                spec = MonkSpecs[0];
+                return true;
+            case 96:
+                spec = DragoonSpecs[0];
+                return true;
+            case 16480:
+                spec = DragoonSpecs[1];
+                return true;
+            case 36951:
+                spec = DragoonSpecs[2];
+                return true;
+            case 94:
+                spec = DragoonSpecs[3];
+                return true;
+            case 25777:
+                spec = NinjaSpecs[0];
+                return true;
+            case 2262:
+                spec = NinjaSpecs[1];
+                return true;
+            case 7492:
+                spec = SamuraiSpecs[0];
+                return true;
+            case 7493:
+                spec = SamuraiSpecs[1];
+                return true;
+            case 24401:
+                spec = ReaperSpecs[0];
+                return true;
+            case 24402:
+                spec = ReaperSpecs[1];
+                return true;
+            case 24403:
+                spec = ReaperSpecs[2];
+                return true;
+            case 34646:
+                spec = ViperSpecs[0];
+                return true;
+            case 112:
+                spec = BardSpecs[0];
+                return true;
+            case 16010:
+                spec = DancerSpecs[0];
+                return true;
+            case 155:
+                spec = BlackMageSpecs[0];
+                return true;
+            case 7419:
+                spec = BlackMageSpecs[1];
+                return true;
+            case 25835:
+                spec = SummonerSpecs[0];
+                return true;
+            case 7506:
+                spec = RedMageSpecs[0];
+                return true;
+            case 7515:
+                spec = RedMageSpecs[1];
+                return true;
+            case 34684:
+                spec = PictomancerSpecs[0];
+                return true;
+            case 24295:
+                spec = SageSpecs[0];
+                return true;
+            case 18325:
+                spec = BlueMageSpecs[0];
+                return true;
+            case 11401:
+                spec = BlueMageSpecs[1];
+                return true;
+            default:
+                spec = default;
+                return false;
+        }
+    }
+
+    public static ReadOnlySpan<MovementActionSpec> ForJob(JobId job) => job switch
+    {
+        JobId.Paladin => PaladinSpecs,
+        JobId.Warrior => WarriorSpecs,
+        JobId.DarkKnight => DarkKnightSpecs,
+        JobId.Gunbreaker => GunbreakerSpecs,
+        JobId.Monk => MonkSpecs,
+        JobId.Dragoon => DragoonSpecs,
+        JobId.Ninja => NinjaSpecs,
+        JobId.Samurai => SamuraiSpecs,
+        JobId.Reaper => ReaperSpecs,
+        JobId.Viper => ViperSpecs,
+        JobId.Bard => BardSpecs,
+        JobId.Dancer => DancerSpecs,
+        JobId.BlackMage => BlackMageSpecs,
+        JobId.Summoner => SummonerSpecs,
+        JobId.RedMage => RedMageSpecs,
+        JobId.Pictomancer => PictomancerSpecs,
+        JobId.Sage => SageSpecs,
+        JobId.BlueMage => BlueMageSpecs,
+        _ => ReadOnlySpan<MovementActionSpec>.Empty
+    };
+
+    public static float DefaultBackdashRange(JobId? job) => job switch
+    {
+        JobId.Samurai or JobId.Bard => 10f,
+        _ => 15f
+    };
+
+    public static bool TryGetDefaultFixedDash(JobId? job, out float range, out bool backwards)
+    {
+        switch (job)
+        {
+            case JobId.Dragoon:
+                range = 15f;
+                backwards = true;
+                return true;
+            case JobId.Dancer:
+                range = 10f;
+                backwards = false;
+                return true;
+            case JobId.Reaper:
+            case JobId.Pictomancer:
+            case null:
+                range = 15f;
+                backwards = false;
+                return true;
+            default:
+                range = 0f;
+                backwards = false;
+                return false;
+        }
+    }
+
+    public static bool AreAllJobActionsSkipped(JobId? job, MovementActionKind kind, IReadOnlySet<uint>? skipped)
+    {
+        if (skipped is null || skipped.Count == 0 || job is not { } jobId)
+            return false;
+
+        var specs = ForJob(jobId);
+        var matched = false;
+        for (var i = 0; i < specs.Length; i++)
+        {
+            ref readonly var spec = ref specs[i];
+            if (spec.Kind != kind)
+                continue;
+            matched = true;
+            if (!skipped.Contains(spec.ActionId))
+                return false;
+        }
+        return matched;
+    }
+
+    public static Vector3 ComputeTargetDashDestination(Vector3 playerPos, Vector3 targetPos, float targetHitboxRadius)
+    {
+        if (targetHitboxRadius <= 0f)
+            return targetPos;
+
+        var delta = targetPos - playerPos;
+        var distance = delta.Length();
+        if (distance > targetHitboxRadius && distance > 0.001f)
+            return targetPos - (delta / distance) * targetHitboxRadius;
+
+        return targetPos;
+    }
+}

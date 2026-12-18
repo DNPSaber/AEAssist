@@ -46,6 +46,13 @@ public interface ICombatFrameSnapshotSource
         entity = default;
         return false;
     }
+
+    // 实时查找本地玩家拥有的场地物体坐标（如魔纹、地狱之门），供瞬移落点安全检查使用。
+    bool TryReadOwnedObjectPosition(uint dataId, out System.Numerics.Vector3 position)
+    {
+        position = default;
+        return false;
+    }
 }
 
 // 战斗帧发布回调委托：按只读引用传入帧体，避免大结构体按值拷贝。

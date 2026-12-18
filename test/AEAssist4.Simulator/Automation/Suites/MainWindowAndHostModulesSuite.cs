@@ -115,6 +115,13 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             antiKnockbackCheckbox.Click();
             Require(cr.AutoAntiKnockback == initialAntiKnockback, "AutoAntiKnockback did not flip back after second click");
 
+            var initialSkipRepelling = cr.IsDashSafetySkipped(112);
+            var skipRepellingCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "##actions-bmr-skip-dash-112");
+            skipRepellingCheckbox.Click();
+            Require(cr.IsDashSafetySkipped(112) == !initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip after checkbox click");
+            skipRepellingCheckbox.Click();
+            Require(cr.IsDashSafetySkipped(112) == initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip back after second click");
+
             catAction.Click();
             catAction.ExpectChecked(false);
 
@@ -136,6 +143,13 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialManual = cr.QueueManualActions;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.queue_manual")).Click();
             Require(cr.QueueManualActions == !initialManual, "QueueManualActions did not flip after checkbox click");
+
+            var initialManualDashSafety = cr.BossModManualDashSafety;
+            var manualDashSafetyCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_manual_dash_safety"));
+            manualDashSafetyCheckbox.Click();
+            Require(cr.BossModManualDashSafety == !initialManualDashSafety, "BossModManualDashSafety did not flip after checkbox click");
+            manualDashSafetyCheckbox.Click();
+            Require(cr.BossModManualDashSafety == initialManualDashSafety, "BossModManualDashSafety did not flip back after second click");
 
             var initialInterrupt = cr.AutoInterrupt;
             var interruptCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_interrupt"));
