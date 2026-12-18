@@ -361,6 +361,8 @@ internal static class SamuraiOgcdRules
         var gyotenGapClose = !ctx.MeleeReach && !ctx.PackDying && ctx.HasFugetsu
             && (ctx.CircleHits <= 1 || ctx.Distance is > CircleRadius || ctx.Frame.AoeDisabled)
             && SamuraiMicroRollout.ShouldAllowGyotenOutOfMelee(in mini, ctx.Timeline.HasBurstWindows, mustDumpForCap, gyotenBurstTailDump);
+        // 目标读条中不主动从近战外突进（读不到 IsCasting 时按旧行为放行）；近战位内的爆发尾窗倾泻不受影响。
+        var targetCalm = ctx.Target is not { IsCasting: true };
 
         if (!holdGyotenMoving
             && !ctx.Frame.IsProactiveAttack
@@ -368,6 +370,7 @@ internal static class SamuraiOgcdRules
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
             && gyotenWeaveSafe
             && ctx.EffectiveKenki >= GyotenCost + reserve
+            && (ctx.MeleeReach || targetCalm)
             && (gyotenBurstTailDump || gyotenGapClose || (!ctx.MeleeReach && mustDumpForCap))
             && ReadyOnTarget(ctx.Frame, Gyoten, ctx.Target, ctx.Distance is <= GyotenRange))
         {
@@ -377,7 +380,7 @@ internal static class SamuraiOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static int ComputeKenkiReserve(in SamuraiContext ctx)
+    internal static int ComputeKenkiReserve(in SamuraiContext ctx)
     {
         var zanshinReserve = ctx.HasZanshinReady ? ZanshinCost : 0;
         var seneiSoon = !ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.Level >= GurenLevel

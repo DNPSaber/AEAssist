@@ -60,10 +60,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1  
 | `src/AEAssist4` | 宿主业务逻辑、UI 与配置，不实现 `IDalamudPlugin`；组合根 `Framework/Di/ServiceRegistrar`。 |
 | `src/AEAssist4.Loader` | Dalamud 入口，零 Core 编译依赖；反射调 `CoreEntry.Initialize` 并将 Core 装入可回收 ALC，含启动期 `Updater/`。 |
 | `src/AEAssist4.ImGuiEx` | 浮岛控件、布局、主题、动效与 UI 自动化探针，不引用 Core；详见其 `AGENTS.md`。 |
-| `src/AEAssist4.Analyzers` | 11 条诊断（`AEAS0001`–`AEAS0011`）+ 3 个 `IIncrementalGenerator`（DI 与每帧注册）。 |
+| `src/AEAssist4.Analyzers` | 11 条诊断（`AEAS0001`–`AEAS0004`、`AEAS0006`–`AEAS0012`，已移除 `AEAS0005`）+ 3 个 `IIncrementalGenerator`（DI 与每帧注册，`AEAS0007` 并入 `ModuleStartupGenerator`）。 |
 | `src/AEAssist4.CombatRoutine.Contracts` | 独立 ABI：包入口/版本握手、作者 UI、命令、宿主能力、帧快照、时间轴及 API schema。 |
 | `src/AEAssist4.Jobs` | 内置职业事实纯库：`IJobDefinition`、`JobCatalog`、23 职业目录与 `Simulation/`/`Client/`。 |
-| `src/AEAssist4.Timeline.Scripting` | 时间轴 `scripts[]` 的 Roslyn 动态编译、`TimelineScriptSecurityAnalyzer` 沙箱与可回收 ALC。 |
+| `src/AEAssist4.Timeline.Scripting` | 时间轴 `scripts[]` 的 Roslyn 动态编译、`TimelineScriptEntryAnalyzer` 入口校验与可回收 ALC。 |
 | `test/AEAssist4.Simulation` | 零 Dalamud/Lumina 依赖的模拟战斗世界，由虚拟时钟推进，回填帧并应答动作。 |
 | `test/AEAssist4.Simulator.Mocks` | Dalamud/MemApi 离线替身、`WorldGameObject` 与 `SimulatorEnvironment`。 |
 | `test/AEAssist4.Simulator` | 离线模拟器 WinExe 壳，支持 `--smoke` / `--combat-smoke` / `--headless-smoke` / `--ui-test`。 |

@@ -542,6 +542,297 @@ public sealed class BossModRebornIpcTests
         Assert.False(ipc.IsMovementActionSafe(in noMoveFrame, 7506u, enemyTarget, enemyEntity, null));
     }
 
+    [Fact]
+    public void GenericDamageFallbackAndTankbusterPlayerMasksFeedHints()
+    {
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var nextDamageIn = 2.0f;
+        var nextDamageType = 3; // Shared -> Raidwide
+        var predictedPlayers = 0b1010UL;
+        var tbPlayers = 0UL;
+        using var harness = CreateIpc(
+            plugin,
+            Gate(() => false),
+            Gate(() => float.MaxValue),
+            Gate(() => float.MaxValue),
+            nextDamageIn: Gate(() => nextDamageIn),
+            nextDamageType: Gate(() => nextDamageType),
+            predictedDamagePlayers: Gate(() => predictedPlayers),
+            nextTankbusterDamagePlayers: Gate(() => tbPlayers));
+        var ipc = harness.Ipc;
+
+        // Shared 通用预测兜底进入 RaidwideAtMs。
+        var frame1 = DutyFrame() with { Header = new(2_000, 1, 1) };
+        var hints1 = ipc.Read(frame1);
+        Assert.Equal(4_000L, hints1.RaidwideAtMs);
+        Assert.Null(hints1.TankBusterAtMs);
+        Assert.Equal(0UL, hints1.TankBusterPlayersMask);
+
+        // Tankbuster 通用预测兜底进入 TankBusterAtMs 并回退到 PredictedDamagePlayers。
+        nextDamageType = 1;
+        nextDamageIn = 3.5f;
+        var frame2 = DutyFrame() with { Header = new(3_000, 1, 1) };
+        var hints2 = ipc.Read(frame2);
+        Assert.Null(hints2.RaidwideAtMs);
+        Assert.Equal(6_500L, hints2.TankBusterAtMs);
+        Assert.Equal(0b1010UL, hints2.TankBusterPlayersMask);
+
+        // 有 NextTankbusterDamagePlayers 时优先使用该通道掩码。
+        tbPlayers = 0b0001UL;
+        var frame3 = DutyFrame() with { Header = new(3_200, 1, 1) };
+        Assert.Equal(0b0001UL, ipc.Read(frame3).TankBusterPlayersMask);
+    }
+
+    [Fact]
+    public void HasActiveModuleQueriesStatusSnapshotLazilyWithoutAllocatingInRead()
+    {
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var hasModule = true;
+        var moduleNameQueries = 0;
+        var moduleTypeQueries = 0;
+        using var harness = CreateIpc(
+            plugin,
+            Gate(() => false),
+            Gate(() => 2.5f),
+            Gate(() => float.MaxValue),
+            vulnerableIn: Gate(() => 0.0f),
+            vulnerableEndIn: Gate(() => 10.0f),
+            hasActiveModule: Gate(() => hasModule),
+            activeModuleName: Gate<string?>(() => { moduleNameQueries++; return "M8S Phase 1"; }),
+            activeModuleType: Gate<string?>(() => { moduleTypeQueries++; return "BossMod.Dawntrail.Savage.M8S"; }));
+        var ipc = harness.Ipc;
+
+        var hints = ipc.Read(DutyFrame() with { Header = new(5_000, 1, 1) });
+        Assert.True(hints.HasActiveModule);
+        Assert.Equal(0, moduleNameQueries);
+        Assert.Equal(0, moduleTypeQueries);
+
+        var status = ipc.ReadStatusSnapshot(integrationEnabled: true, nowMs: 5_200);
+        Assert.True(status.IntegrationEnabled);
+        Assert.True(status.PluginLoaded);
+        Assert.True(status.HasActiveModule);
+        Assert.Equal("M8S Phase 1", status.ActiveModuleName);
+        Assert.Equal("BossMod.Dawntrail.Savage.M8S", status.ActiveModuleType);
+        Assert.Equal(2_300L, status.RaidwideInMs);
+        Assert.Equal(10_000L, status.NextVulnerableEndInMs);
+        Assert.Equal(1, moduleNameQueries);
+        Assert.Equal(1, moduleTypeQueries);
+
+        // 同一关卡内再次读取状态直接命中缓存。
+        _ = ipc.ReadStatusSnapshot(integrationEnabled: true, nowMs: 5_300);
+        Assert.Equal(1, moduleNameQueries);
+
+        var disabledStatus = ipc.ReadStatusSnapshot(integrationEnabled: false, nowMs: 5_400);
+        Assert.False(disabledStatus.IntegrationEnabled);
+        Assert.False(disabledStatus.HasActiveModule);
+        Assert.Null(disabledStatus.ActiveModuleName);
+    }
+
+    [Fact]
+    public void UnsafePositionAndForbiddenDirectionsClampMaxCastAndBlockGazeDash()
+    {
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var posSafe = false;
+        var nextZoneIn = 1.25f;
+        var forbiddenDirs = 0;
+        var nextDirIn = float.MaxValue;
+        using var harness = CreateIpc(
+            plugin,
+            Gate(() => false),
+            Gate(() => float.MaxValue),
+            Gate(() => float.MaxValue),
+            forbiddenDirectionsCount: Gate(() => forbiddenDirs),
+            isPositionSafe: Gate<Vector3, bool>(_ => posSafe),
+            isDashSafe: Gate<Vector3, Vector3, bool>((_, _) => true),
+            isBackdashSafe: Gate<Vector3, float, bool>((_, _) => true),
+            forbiddenZonesNextActivation: Gate(() => nextZoneIn),
+            forbiddenDirectionsNextActivation: Gate(() => nextDirIn));
+        var ipc = harness.Ipc;
+
+        var enemyPos = new Vector3(0f, 0f, 10f);
+        var enemyEntity = new EntitySnapshot(
+            55UL, 200u, CombatEntityCategory.Hostile, enemyPos, 2f, 0f,
+            false, false, null, null, true, true, false, true, 100, 100, null, null, null);
+        var frame = DutyFrame() with
+        {
+            Header = new(2_000, 1, 1),
+            Player = default(PlayerSnapshot) with { PositionYalms = Vector3.Zero, JobId = JobId.RedMage },
+            CurrentTarget = new(55UL),
+            Entities = new ReadOnlyMemory<EntitySnapshot>([enemyEntity])
+        };
+
+        // 1. 脚下危险时，MaxCastTimeMs 按 ForbiddenZonesNextActivation - 0.5s 收紧为 750ms。
+        var unsafeHints = ipc.Read(in frame);
+        Assert.False(unsafeHints.WorldHints.IsPositionSafe);
+        Assert.Equal(750L, unsafeHints.MaxCastTimeMs);
+        Assert.False(unsafeHints.SuppressTargetFacingActions);
+
+        // 2. 凝视在 0.6s 内爆发时，MaxCastTimeMs 压为 0ms，开启防面向目标停手，且突进/后跳均拦截。
+        posSafe = true;
+        forbiddenDirs = 1;
+        nextDirIn = 0.6f;
+        var gazeHints = ipc.Read(frame with { Header = new(2_100, 1, 1) });
+        Assert.True(gazeHints.WorldHints.ForbiddenDirectionsActive);
+        Assert.Equal(600L, gazeHints.ForbiddenDirectionsNextInMs);
+        Assert.Equal(0L, gazeHints.MaxCastTimeMs);
+        Assert.True(gazeHints.SuppressTargetFacingActions);
+        Assert.False(gazeHints.WorldHints.IsDashSafe);
+        Assert.False(gazeHints.WorldHints.IsBackdashSafe);
+
+        var gazeFrame = frame with { WorldHints = gazeHints.WorldHints };
+        var enemyTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(55UL);
+        Assert.False(ipc.IsMovementActionSafe(in gazeFrame, 7506u, enemyTarget, enemyEntity, null));
+        Assert.False(ipc.IsMovementActionSafe(in gazeFrame, 7515u, enemyTarget, enemyEntity, null));
+    }
+
+    [Fact]
+    public void AllDeclaredIpcChannelsSubscribeWithExpectedSignatures()
+    {
+        var expectedChannels = new Dictionary<string, Type[]>(StringComparer.Ordinal)
+        {
+            ["BossMod.Movement.IsMoving"] = [typeof(bool)],
+            ["BossMod.Timeline.NextRaidwideIn"] = [typeof(float)],
+            ["BossMod.Hints.NextRaidwideDamageIn"] = [typeof(float)],
+            ["BossMod.Timeline.NextTankbusterIn"] = [typeof(float)],
+            ["BossMod.Hints.NextTankbusterDamageIn"] = [typeof(float)],
+            ["BossMod.Hints.MaxCastTime"] = [typeof(float)],
+            ["BossMod.Hints.ForceCancelCastMechanic"] = [typeof(bool)],
+            ["BossMod.Hints.ForceCancelCastMechanicAI"] = [typeof(bool)],
+            ["BossMod.Hints.SpecialModeType"] = [typeof(int)],
+            ["BossMod.Hints.SpecialModeIn"] = [typeof(float)],
+            ["BossMod.Timeline.NextKnockbackIn"] = [typeof(float)],
+            ["BossMod.Hints.NextKnockbackIn"] = [typeof(float)],
+            ["BossMod.Timeline.NextDowntimeIn"] = [typeof(float)],
+            ["BossMod.Timeline.NextDowntimeEndIn"] = [typeof(float)],
+            ["BossMod.Timeline.NextVulnerableIn"] = [typeof(float)],
+            ["BossMod.Timeline.NextVulnerableEndIn"] = [typeof(float)],
+            ["BossMod.Hints.ShouldCleansePlayers"] = [typeof(ulong)],
+            ["BossMod.Hints.ForbiddenDirectionsCount"] = [typeof(int)],
+            ["BossMod.Hints.IsPositionSafe"] = [typeof(Vector3), typeof(bool)],
+            ["BossMod.Hints.IsDashSafe"] = [typeof(Vector3), typeof(Vector3), typeof(bool)],
+            ["BossMod.Hints.IsFixedDashSafe"] = [typeof(float), typeof(bool), typeof(bool)],
+            ["BossMod.Hints.IsBackdashSafe"] = [typeof(Vector3), typeof(float), typeof(bool)],
+            ["BossMod.Hints.NextDamageIn"] = [typeof(float)],
+            ["BossMod.Hints.NextDamageType"] = [typeof(int)],
+            ["BossMod.Hints.PredictedDamagePlayers"] = [typeof(ulong)],
+            ["BossMod.Hints.NextTankbusterDamagePlayers"] = [typeof(ulong)],
+            ["BossMod.Hints.ForbiddenZonesNextActivation"] = [typeof(float)],
+            ["BossMod.Hints.ForbiddenDirectionsNextActivation"] = [typeof(float)],
+            ["BossMod.HasActiveModule"] = [typeof(bool)],
+            ["BossMod.ActiveModuleName"] = [typeof(string)],
+            ["BossMod.ActiveModuleType"] = [typeof(string)],
+        };
+
+        var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
+        {
+            "get_InternalName" => "BossModReborn",
+            "get_IsLoaded" => true,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var subscribed = new Dictionary<string, Type[]>(StringComparer.Ordinal);
+        var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) =>
+        {
+            switch (method.Name)
+            {
+                case "get_InstalledPlugins":
+                    return new[] { plugin };
+                case "GetIpcSubscriber":
+                    var channel = (string)args![0]!;
+                    var typeArgs = method.GetGenericArguments();
+                    subscribed[channel] = typeArgs;
+                    return CreateChannelSubscriberStub(channel, typeArgs);
+                default:
+                    return DispatchProxyStub.Default(method.ReturnType);
+            }
+        });
+
+        using var ipc = new BossModRebornIpc(plugins);
+        var enemyEntity = new EntitySnapshot(
+            55UL, 200u, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 10f), 2f, 0f,
+            false, false, null, null, true, true, false, true, 100, 100, null, null, null);
+        var frame = DutyFrame() with
+        {
+            Header = new(2_000, 1, 1),
+            Player = default(PlayerSnapshot) with { PositionYalms = Vector3.Zero },
+            CurrentTarget = new(55UL),
+            Entities = new ReadOnlyMemory<EntitySnapshot>([enemyEntity])
+        };
+
+        var hints = ipc.Read(in frame);
+        Assert.True(hints.HasActiveModule);
+        var status = ipc.ReadStatusSnapshot(integrationEnabled: true, nowMs: 2_100);
+        Assert.True(status.HasActiveModule);
+
+        Assert.Equal(expectedChannels.Count, subscribed.Count);
+        foreach (var (channel, expectedArgs) in expectedChannels)
+        {
+            Assert.True(subscribed.TryGetValue(channel, out var actualArgs), $"Missing IPC subscription for {channel}");
+            Assert.Equal(expectedArgs, actualArgs);
+        }
+    }
+
+    private static object CreateChannelSubscriberStub(string channel, Type[] typeArgs)
+    {
+        object ReturnForInvoke() => channel switch
+        {
+            "BossMod.Hints.ForceCancelCastMechanic" => false,
+            "BossMod.Hints.IsPositionSafe" => false,
+            "BossMod.Hints.ForbiddenDirectionsCount" => 1,
+            "BossMod.Hints.ForbiddenDirectionsNextActivation" => 5.0f,
+            "BossMod.Timeline.NextTankbusterIn" => 1.0f,
+            "BossMod.Hints.NextTankbusterDamagePlayers" => 0UL,
+            "BossMod.Hints.NextDamageType" => 1,
+            "BossMod.Hints.NextDamageIn" => 1.0f,
+            "BossMod.HasActiveModule" => true,
+            "BossMod.ActiveModuleName" => "TestModule",
+            "BossMod.ActiveModuleType" => "BossMod.TestModule",
+            _ => DispatchProxyStub.Default(typeArgs[^1])!
+        };
+
+        Func<object> getValue = ReturnForInvoke;
+
+        return typeArgs.Length switch
+        {
+            1 => typeof(BossModRebornIpcTests)
+                .GetMethod(nameof(CreateStub1), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .MakeGenericMethod(typeArgs)
+                .Invoke(null, [getValue])!,
+            2 => typeof(BossModRebornIpcTests)
+                .GetMethod(nameof(CreateStub2), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .MakeGenericMethod(typeArgs)
+                .Invoke(null, [getValue])!,
+            3 => typeof(BossModRebornIpcTests)
+                .GetMethod(nameof(CreateStub3), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .MakeGenericMethod(typeArgs)
+                .Invoke(null, [getValue])!,
+            _ => throw new InvalidOperationException($"Unexpected GetIpcSubscriber arity {typeArgs.Length} for {channel}")
+        };
+    }
+
+    private static ICallGateSubscriber<T> CreateStub1<T>(Func<object> getValue) =>
+        Gate(() => (T)getValue());
+
+    private static ICallGateSubscriber<TArg, T> CreateStub2<TArg, T>(Func<object> getValue) =>
+        Gate<TArg, T>(_ => (T)getValue());
+
+    private static ICallGateSubscriber<TArg1, TArg2, T> CreateStub3<TArg1, TArg2, T>(Func<object> getValue) =>
+        Gate<TArg1, TArg2, T>((_, _) => (T)getValue());
+
     private static void AssertScalarHints(BossModFrameHints actual, long? raidwideAtMs, bool holdCasts, long? tankBusterAtMs,
         long? maxCastTimeMs, bool forceCancelCast, bool suppressActions, long? knockbackAtMs)
     {
@@ -581,10 +872,21 @@ public sealed class BossModRebornIpcTests
         ICallGateSubscriber<Vector3, bool>? isPositionSafe = null,
         ICallGateSubscriber<Vector3, Vector3, bool>? isDashSafe = null,
         ICallGateSubscriber<float, bool, bool>? isFixedDashSafe = null,
-        ICallGateSubscriber<Vector3, float, bool>? isBackdashSafe = null) =>
+        ICallGateSubscriber<Vector3, float, bool>? isBackdashSafe = null,
+        ICallGateSubscriber<float>? nextDamageIn = null,
+        ICallGateSubscriber<int>? nextDamageType = null,
+        ICallGateSubscriber<ulong>? predictedDamagePlayers = null,
+        ICallGateSubscriber<ulong>? nextTankbusterDamagePlayers = null,
+        ICallGateSubscriber<float>? forbiddenZonesNextActivation = null,
+        ICallGateSubscriber<float>? forbiddenDirectionsNextActivation = null,
+        ICallGateSubscriber<bool>? hasActiveModule = null,
+        ICallGateSubscriber<string?>? activeModuleName = null,
+        ICallGateSubscriber<string?>? activeModuleType = null) =>
         new(plugin, movement, timeline, prediction, tankTimeline, tankPrediction, maxCastTime, forceCancelCast, forceCancelCastAi,
             specialModeType, specialModeIn, knockbackTimeline, knockbackPrediction, downtimeIn, downtimeEndIn, vulnerableIn, vulnerableEndIn,
-            shouldCleansePlayers, forbiddenDirectionsCount, isPositionSafe, isDashSafe, isFixedDashSafe, isBackdashSafe);
+            shouldCleansePlayers, forbiddenDirectionsCount, isPositionSafe, isDashSafe, isFixedDashSafe, isBackdashSafe,
+            nextDamageIn, nextDamageType, predictedDamagePlayers, nextTankbusterDamagePlayers, forbiddenZonesNextActivation,
+            forbiddenDirectionsNextActivation, hasActiveModule, activeModuleName, activeModuleType);
 
     private sealed class IpcHarness : IDisposable
     {
@@ -609,7 +911,16 @@ public sealed class BossModRebornIpcTests
             ICallGateSubscriber<Vector3, bool>? isPositionSafe,
             ICallGateSubscriber<Vector3, Vector3, bool>? isDashSafe,
             ICallGateSubscriber<float, bool, bool>? isFixedDashSafe,
-            ICallGateSubscriber<Vector3, float, bool>? isBackdashSafe)
+            ICallGateSubscriber<Vector3, float, bool>? isBackdashSafe,
+            ICallGateSubscriber<float>? nextDamageIn,
+            ICallGateSubscriber<int>? nextDamageType,
+            ICallGateSubscriber<ulong>? predictedDamagePlayers,
+            ICallGateSubscriber<ulong>? nextTankbusterDamagePlayers,
+            ICallGateSubscriber<float>? forbiddenZonesNextActivation,
+            ICallGateSubscriber<float>? forbiddenDirectionsNextActivation,
+            ICallGateSubscriber<bool>? hasActiveModule,
+            ICallGateSubscriber<string?>? activeModuleName,
+            ICallGateSubscriber<string?>? activeModuleType)
         {
             var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) =>
             {
@@ -649,6 +960,15 @@ public sealed class BossModRebornIpcTests
                             "BossMod.Hints.IsDashSafe" => isDashSafe,
                             "BossMod.Hints.IsFixedDashSafe" => isFixedDashSafe,
                             "BossMod.Hints.IsBackdashSafe" => isBackdashSafe,
+                            "BossMod.Hints.NextDamageIn" => nextDamageIn,
+                            "BossMod.Hints.NextDamageType" => nextDamageType,
+                            "BossMod.Hints.PredictedDamagePlayers" => predictedDamagePlayers,
+                            "BossMod.Hints.NextTankbusterDamagePlayers" => nextTankbusterDamagePlayers,
+                            "BossMod.Hints.ForbiddenZonesNextActivation" => forbiddenZonesNextActivation,
+                            "BossMod.Hints.ForbiddenDirectionsNextActivation" => forbiddenDirectionsNextActivation,
+                            "BossMod.HasActiveModule" => hasActiveModule,
+                            "BossMod.ActiveModuleName" => activeModuleName,
+                            "BossMod.ActiveModuleType" => activeModuleType,
                             _ => throw new InvalidOperationException("Unexpected IPC.")
                         };
                     default:

@@ -120,8 +120,52 @@ internal readonly ref struct SamuraiContext
 
     public bool SaveTrashBurst => HasTarget && TrashPack.IsDungeonTrash && SaveBurst;
     public bool PackDying => SaveTrashBurst && TrashPack.IsDyingPack();
-    public bool SkipTrashHiganbana => (SaveTrashBurst && TrashPack.IsDyingPack(maxSingleHp: 40f, maxPackAvgHp: 45f))
-        || (HasTarget && Frame.Encounter.IsHighEndDuty == true && _target.IsBoss != true && _target.IsDummy != true && FrameQuery.HpPercent(_target) is <= 35);
+
+    // 小怪（非 Boss/训练假人/玩家）默认不挂彼岸花，避免 60 秒 DoT 的持续伤害打不满；
+    // 只有最大生命足够高的厚血小怪（团本精英、高难 add、副本厚血小怪）才值得挂，
+    // 倍数由设置 trash-higanbana-hp-multiple 控制；时间轴明确给出目标离场且剩余 >= 24s 时优先信时间轴。
+    // 与上游统一高难目标识别（TargetQuery.IsBossOrHighEndTarget）对齐：Boss/假人/高难未知目标不按小怪处理；
+    // 玩家角色（PvP/特殊场景）也不按小怪处理。
+    public bool IsTrashTarget => HasTarget
+        && !TargetQuery.IsBossOrHighEndTarget(Frame, in _target)
+        && _target.IsPlayerCharacter != true;
+
+    private int TrashHiganbanaHpMultiple => Math.Clamp(
+        SettingQuery.ReadIntOrDefault(
+            CallbackContext,
+            SamuraiSettings.TrashHiganbanaHpMultiple,
+            SamuraiSettings.DefaultTrashHiganbanaHpMultiple),
+        SamuraiSettings.MinTrashHiganbanaHpMultiple,
+        SamuraiSettings.MaxTrashHiganbanaHpMultiple);
+
+    public bool IsThickTrash => IsTrashTarget
+        && _target.MaxHp is { } maxHp
+        && Frame.Player.MaxHp is > 0 and var playerMaxHp
+        && (ulong)maxHp >= (ulong)playerMaxHp * (ulong)TrashHiganbanaHpMultiple;
+
+    private bool TimelineConfirmsLongLivedTrash =>
+        _target.DataId != 0
+        && Timeline.TargetDespawnMs(_target.DataId) is { } despawn
+        && Math.Max(0, despawn - TimelineNowMs) >= HiganbanaMinHorizonMs;
+
+    public bool SkipTrashHiganbana
+    {
+        get
+        {
+            if (IsTrashTarget && !IsThickTrash && !TimelineConfirmsLongLivedTrash)
+                return true;
+            // 4 人本残血波次保留长冷却爆发时，厚血小怪也跳过残血 DoT。
+            if (SaveTrashBurst && TrashPack.IsDyingPack(maxSingleHp: 40f, maxPackAvgHp: 45f))
+                return true;
+            // 高难非 Boss 目标残血时不再续低收益 DoT。
+            return HasTarget
+                && Frame.Encounter.IsHighEndDuty == true
+                && _target.IsBoss != true
+                && _target.IsDummy != true
+                && _target.IsPlayerCharacter != true
+                && FrameQuery.HpPercent(_target) is <= 35;
+        }
+    }
 
     /// <summary>构造武士栈上紧凑微前瞻快照（零堆分配）。</summary>
     public SamuraiMiniState BuildMiniState() => SamuraiMicroRollout.FromContext(in this);

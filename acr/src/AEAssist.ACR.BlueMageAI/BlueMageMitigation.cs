@@ -64,7 +64,8 @@ internal sealed class BlueMageMitigation
             && level >= SwiftcastLevel && BlueMagePolicy.Ready(frame, Swiftcast)
             && !BlueMageHealing.NeedsSwiftcastForRaise(frame)
             && !BlueMagePolicy.HasStatus(frame, WaningNocturneStatus)
-            && !BlueMagePolicy.HasStatus(frame, PhantomFlurryStatus))
+            && (BlueMagePolicy.IsRecentlyFinishedPhantomFlurry(frame)
+                || !ChannelGuard.IsChannelingOrStarting(frame, PhantomFlurryStatus, PhantomFlurry.Key)))
             return new(Swiftcast.Key, ActionTarget.Self);
         return null;
     }

@@ -9,9 +9,9 @@ using AEAssist4.Timeline.Scripting;
 namespace AEAssist4.Timeline.Validator.Validation;
 
 /// <summary>
-/// L4 校验器（受控 C# 脚本加载期安全与性能门禁）：
+/// L4 校验器（受控 C# 脚本入口、编译与性能门禁）：
 /// 1. 校验 <c>.job.json</c> 的 <c>scripts[]</c> 相对路径边界与存在性（含内存覆盖脚本）；
-/// 2. 复用共享缓存或即时编译脚本并执行 <see cref="TimelineScriptSecurityAnalyzer"/>（<c>SEC001-010</c>）与形状分析（<c>TLSC001-004</c>）；
+/// 2. 复用共享缓存或即时编译脚本并执行 <see cref="TimelineScriptEntryAnalyzer"/>（<c>TLSC007-008</c>）与形状分析（<c>TLSC001-004</c>）；
 /// 3. 在隔离可回收 <see cref="TimelineScriptLoadContext"/> 中实例化 <see cref="TimelineScriptHost"/>，
 ///    跨越已声明阶段喂入 200 帧合成战斗帧并演练全部注册的 <c>Run</c>/<c>Poll</c> 回调，
 ///    断言零异常、单帧平均耗时 &lt; 0.2ms，并在 <c>Dispose()</c> 后通过 <see cref="WeakReference"/> 验证 ALC 可被完整回收。
@@ -24,7 +24,7 @@ public static class TimelineL4Validator
     private const int WarmupFrames = 5;
     private const int MeasuredFrames = 200;
 
-    /// <summary>执行 L4 受控 C# 脚本安全、性能与卸载校验。</summary>
+    /// <summary>执行 L4 受控 C# 脚本入口、性能与卸载校验。</summary>
     public static (List<ValidationFinding> Findings, Dictionary<string, double> Metrics) Validate(
         ParsedValidationContext context,
         TimelinePublication? publication,
@@ -164,8 +164,8 @@ public static class TimelineL4Validator
             }
             else if (d.Severity == TimelineScriptDiagnosticSeverity.Error)
             {
-                var code = d.Code.StartsWith("SEC", StringComparison.Ordinal)
-                    ? "L4-SCRIPT-SECURITY"
+                var code = d.Code is "TLSC007" or "TLSC008"
+                    ? "L4-SCRIPT-ENTRY"
                     : "L4-SCRIPT-COMPILE";
                 findings.Add(new ValidationFinding(
                     ValidationLevel.L4,
@@ -305,7 +305,7 @@ public static class TimelineL4Validator
                     ValidationLevel.L4,
                     ValidationSeverity.Error,
                     "L4-SCRIPT-MISSING-CLASS",
-                    "Compiled script assembly contains no public sealed ITimelineJobScript class.",
+                    "Compiled script assembly contains no public ITimelineJobScript class.",
                     origin));
                 return alcWeakRef;
             }
@@ -619,7 +619,7 @@ public static class TimelineL4Validator
                     ValidationLevel.L4,
                     ValidationSeverity.Error,
                     "L4-SCRIPT-MISSING-CLASS",
-                    "Compiled encounter script assembly contains no public sealed ITimelineEncounterScript class.",
+                    "Compiled encounter script assembly contains no public ITimelineEncounterScript class.",
                     origin));
                 return alcWeakRef;
             }

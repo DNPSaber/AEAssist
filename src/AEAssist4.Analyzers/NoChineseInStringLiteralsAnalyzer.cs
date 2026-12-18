@@ -71,5 +71,6 @@ public sealed class NoChineseInStringLiteralsAnalyzer : DiagnosticAnalyzer
         or >= '\u3400' and <= '\u4DBF'      // CJK Extension A
         or >= '\uF900' and <= '\uFAFF'      // CJK Compatibility Ideographs
         or >= '\u3000' and <= '\u303F'      // CJK 符号与标点（，。、等）
-        or >= '\uFF00' and <= '\uFFEF';     // 全角形式（！？，等）
+        or >= '\uFF00' and <= '\uFF60'      // 全角 ASCII 与全角标点（！？，等，排除半角片假名 U+FF61–FF9F）
+        or >= '\uFFE0' and <= '\uFFEF';     // 全角货币与符号
 }

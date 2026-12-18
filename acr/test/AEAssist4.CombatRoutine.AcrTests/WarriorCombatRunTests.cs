@@ -1268,6 +1268,7 @@ public sealed class WarriorCombatRunTests
             var baseFrame = default(CombatFrame) with
             {
                 Header = new(500, 1, 1),
+                Encounter = default(EncounterSnapshot) with { IsHighEndDuty = true },
                 Player = default(PlayerSnapshot) with { JobId = JobId.Warrior, IsDead = false, ObjectId = 1, Level = 100, HitboxRadiusYalms = 0.5f },
                 Entities = new[] { boss },
                 ActionStates = States(rampartReady: true)
@@ -1295,6 +1296,146 @@ public sealed class WarriorCombatRunTests
                 rotation.ResolveTankBusterMitigation(coveredFrame, new MitigationRequest(Enemy, 1000, 2_500), 1));
             Assert.Equal(WarriorActions.Intuition.Key, stackShort.ActionKey);
             Assert.Equal(ActionTarget.Self, stackShort.Target);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void CasualBossTankBusterPrefersSingleShortCooldownAndEscalatesWhenNeeded()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var entries = rotation.ActionCatalog.Entries.Where(a => a.CanonicalId is 3551 or 7531 or 44);
+            var boss = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(3, 0, 0), 100_000).Snapshot with
+            {
+                IsBoss = true,
+                IsDummy = false,
+                InCombat = true
+            };
+
+            ActionStateSnapshot[] States(bool intuitionReady, bool intuitionUnlocked = true, bool intuitionOffCooldown = true, long intuitionCdMs = 0) =>
+                entries.Select(entry =>
+                {
+                    if (entry.CanonicalId != 3551)
+                    {
+                        return default(ActionStateSnapshot) with
+                        {
+                            ActionKey = entry.Key,
+                            Availability = Availability.Available,
+                            CanonicalId = entry.CanonicalId,
+                            ResolvedId = entry.CanonicalId == 44 ? 36923u : entry.CanonicalId,
+                            IsUnlocked = true,
+                            IsUsable = true,
+                            IsOffCooldown = true
+                        };
+                    }
+
+                    return default(ActionStateSnapshot) with
+                    {
+                        ActionKey = entry.Key,
+                        Availability = Availability.Available,
+                        CanonicalId = entry.CanonicalId,
+                        ResolvedId = intuitionUnlocked ? 25751u : null,
+                        IsUnlocked = intuitionUnlocked,
+                        IsUsable = intuitionReady,
+                        IsOffCooldown = intuitionOffCooldown,
+                        IsResourceSufficient = true,
+                        CooldownRemainingMs = intuitionCdMs
+                    };
+                }).ToArray();
+
+            CombatFrame CasualFrame(long sampledAtMs, uint hp, ActionStateSnapshot[] states, params StatusSnapshot[] statuses) =>
+                default(CombatFrame) with
+                {
+                    Header = new(sampledAtMs, 1, 1),
+                    Encounter = default(EncounterSnapshot) with { IsHighEndDuty = false },
+                    Player = default(PlayerSnapshot) with
+                    {
+                        JobId = JobId.Warrior,
+                        IsDead = false,
+                        ObjectId = 1,
+                        Level = 100,
+                        CurrentHp = hp,
+                        MaxHp = 100,
+                        HitboxRadiusYalms = 0.5f
+                    },
+                    Entities = new[] { boss },
+                    Statuses = statuses,
+                    ActionStates = states
+                };
+
+            var busterRequest = new MitigationRequest(Enemy, 1000, 4_500)
+            {
+                MarkerKind = DamageMarkerKind.TankBuster,
+                MarkerTargetObjectId = 1
+            };
+
+            // 1. 普通本 4_000ms 且血气就绪：等待短减窗口，不提前交铁壁/戮罪。
+            Assert.Null(rotation.ResolveTankBusterMitigation(
+                CasualFrame(500, 100, States(intuitionReady: true)),
+                busterRequest,
+                1));
+
+            // 2. 普通本 4_000ms 且血气仅剩 1_000ms CD（将在进入 2_400ms 窗口前转好）：仍等待短减，不交铁壁。
+            Assert.Null(rotation.ResolveTankBusterMitigation(
+                CasualFrame(500, 100, States(intuitionReady: false, intuitionOffCooldown: false, intuitionCdMs: 1_000)),
+                busterRequest,
+                1));
+
+            // 3. 普通本进入 <= 2_400ms 窗口：仅开原初的血气，不附带 IsPreparation；已有血气覆盖时不再补长减。
+            var shortOnly = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(
+                CasualFrame(2_500, 100, States(intuitionReady: true)),
+                busterRequest,
+                1));
+            Assert.Equal(WarriorActions.Intuition.Key, shortOnly.ActionKey);
+            Assert.Equal(ActionTarget.Self, shortOnly.Target);
+            Assert.False(shortOnly.IsPreparation);
+
+            var shortCovered = CasualFrame(
+                2_500,
+                100,
+                States(intuitionReady: false, intuitionOffCooldown: false, intuitionCdMs: 24_000),
+                new StatusSnapshot(1, WarriorJobFacts.BloodwhettingStatus, 1, 8_000, 1));
+            Assert.Null(rotation.ResolveTankBusterMitigation(shortCovered, busterRequest, 1));
+
+            // 4. 短减长 CD 或未解锁时：兜底提前开铁壁，且不预备后续短减。
+            var fallbackFromLongCd = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(
+                CasualFrame(500, 100, States(intuitionReady: false, intuitionOffCooldown: false, intuitionCdMs: 15_000)),
+                busterRequest,
+                1));
+            Assert.Equal(WarriorActions.Rampart.Key, fallbackFromLongCd.ActionKey);
+            Assert.False(fallbackFromLongCd.IsPreparation);
+
+            var fallbackFromLocked = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(
+                CasualFrame(500, 100, States(intuitionReady: false, intuitionUnlocked: false)),
+                busterRequest,
+                1));
+            Assert.Equal(WarriorActions.Rampart.Key, fallbackFromLocked.ActionKey);
+            Assert.False(fallbackFromLocked.IsPreparation);
+
+            // 5. 升格条件（HP <= 75% / 多段死刑 / High 威胁）：普通本仍允许长减 + 短减叠交。
+            foreach (var (hp, req) in new[]
+                     {
+                         (75u, busterRequest),
+                         (100u, busterRequest with { IsMultiHit = true }),
+                         (100u, busterRequest with { Severity = TimelineEventSeverity.High })
+                     })
+            {
+                var escalatedLong = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(
+                    CasualFrame(500, hp, States(intuitionReady: true)),
+                    req,
+                    1));
+                Assert.Equal(WarriorActions.Rampart.Key, escalatedLong.ActionKey);
+                Assert.True(escalatedLong.IsPreparation);
+
+                var escalatedShort = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(
+                    CasualFrame(2_500, hp, States(intuitionReady: true), new StatusSnapshot(1, WarriorJobFacts.RampartStatus, 1, 15_000, 1)),
+                    req,
+                    1));
+                Assert.Equal(WarriorActions.Intuition.Key, escalatedShort.ActionKey);
+            }
+
             return true;
         });
     }

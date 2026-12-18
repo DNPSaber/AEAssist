@@ -56,10 +56,14 @@ public readonly ref struct BardContext
     public long RagingRemainingMs => OwnedStatusMs(BardJobStatusIds.RagingStrikes);
     public long BattleVoiceRemainingMs => OwnedStatusMs(BardJobStatusIds.BattleVoice);
     public long RadiantFinaleRemainingMs => OwnedStatusMs(BardJobStatusIds.RadiantFinale);
-    public long TeammateRaidBuffRemainingMs => Math.Max(0, RaidBuffQuery.ActiveRemainingMs(
-        Frame,
-        Targets.HasPrimary ? Targets.Primary.ObjectId : null,
-        excludePlayerSource: true));
+    public long TeammateRaidBuffRemainingMs => Math.Max(
+        Math.Max(0, RaidBuffQuery.ActiveRemainingMs(
+            Frame,
+            Targets.HasPrimary ? Targets.Primary.ObjectId : null,
+            excludePlayerSource: true)),
+        Frame.WorldHints is { IsAvailable: true, NextVulnerableInMs: 0, NextVulnerableEndInMs: > 0 and var vulnEnd }
+            ? vulnEnd
+            : 0L);
     public long AnyRaidBuffRemainingMs => Math.Max(Math.Max(BattleVoiceRemainingMs, RadiantFinaleRemainingMs), TeammateRaidBuffRemainingMs);
     public bool HasRaidBuffActive => AnyRaidBuffRemainingMs > 0;
     public bool HasPotionBuff => OwnedStatusMs(BardJobStatusIds.Potion) > 0;

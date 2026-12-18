@@ -13,7 +13,7 @@ namespace AEAssist4.Timeline.Scripting;
 
 /// <summary>
 /// 时间轴 C# 脚本编译器与内容哈希磁盘缓存管理器：
-/// 按 <c>SHA256(源码 + Contracts 版本 + Roslyn 版本 + 规则版本 + 形状规则版本)</c> 在
+/// 按 <c>SHA256(入口规则版本 + 形状规则版本 + Contracts/Jobs/Scripting/Roslyn 与宿主 Core/非 TPA 已加载程序集 MVID + 源码)</c> 在
 /// <c>Timelines/.cache/{hash}.dll</c>、<c>.pdb</c> 与 <c>.meta.json</c> 原子落盘缓存，命中时以流式读取加载进可回收
 /// <see cref="TimelineScriptLoadContext"/>，永不锁定磁盘 DLL。
 /// </summary>
@@ -38,18 +38,54 @@ public static class TimelineScriptCompiler
 
     /// <summary>计算给定源码集合的内容指纹哈希（64 位小写十六进制 SHA-256）。</summary>
     public static string ComputeSourceHash(IReadOnlyList<TimelineScriptSource> sources, TimelineScriptKind kind = TimelineScriptKind.Job)
+        => ComputeSourceHash(sources, kind, assemblyMvidSelector: null, loadedDomainAssemblies: null);
+
+    /// <summary>计算给定源码集合的内容指纹哈希（64 位小写十六进制 SHA-256），支持注入程序集 MVID 选择器。</summary>
+    public static string ComputeSourceHash(
+        IReadOnlyList<TimelineScriptSource> sources,
+        TimelineScriptKind kind,
+        Func<Assembly, Guid>? assemblyMvidSelector)
+        => ComputeSourceHash(sources, kind, assemblyMvidSelector, loadedDomainAssemblies: null);
+
+    /// <summary>计算给定源码集合的内容指纹哈希（64 位小写十六进制 SHA-256），支持注入程序集 MVID 选择器与显式域程序集集合。</summary>
+    public static string ComputeSourceHash(
+        IReadOnlyList<TimelineScriptSource> sources,
+        TimelineScriptKind kind,
+        Func<Assembly, Guid>? assemblyMvidSelector,
+        IReadOnlyList<Assembly>? loadedDomainAssemblies)
     {
         ArgumentNullException.ThrowIfNull(sources);
 
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        AppendLengthPrefixedUtf8(sha, TimelineScriptSecurityAnalyzer.SecurityRuleVersion);
+        AppendLengthPrefixedUtf8(sha, TimelineScriptEntryAnalyzer.EntryRuleVersion);
         AppendLengthPrefixedUtf8(sha, TimelineScriptShapeAnalyzer.ShapeRuleVersion);
         if (kind != TimelineScriptKind.Job)
             AppendLengthPrefixedUtf8(sha, "kind:encounter");
-        AppendLengthPrefixedUtf8(sha, typeof(ITimelineJobScript).Assembly.ManifestModule.ModuleVersionId.ToString("N"));
-        AppendLengthPrefixedUtf8(sha, typeof(IJobDefinition).Assembly.ManifestModule.ModuleVersionId.ToString("N"));
-        AppendLengthPrefixedUtf8(sha, typeof(TimelineScriptCompiler).Assembly.ManifestModule.ModuleVersionId.ToString("N"));
-        AppendLengthPrefixedUtf8(sha, typeof(CSharpCompilation).Assembly.ManifestModule.ModuleVersionId.ToString("N"));
+        AppendAssemblyMvid(sha, typeof(ITimelineJobScript).Assembly, assemblyMvidSelector);
+        AppendAssemblyMvid(sha, typeof(IJobDefinition).Assembly, assemblyMvidSelector);
+        AppendAssemblyMvid(sha, typeof(TimelineScriptCompiler).Assembly, assemblyMvidSelector);
+        AppendAssemblyMvid(sha, typeof(CSharpCompilation).Assembly, assemblyMvidSelector);
+
+        var domainEntries = loadedDomainAssemblies is not null
+            ? TimelineScriptMetadataReferences.NormalizeExplicitHashDomainAssemblies(loadedDomainAssemblies)
+            : TimelineScriptMetadataReferences.CollectHashDomainAssemblies();
+        for (var i = 0; i < domainEntries.Count; i++)
+        {
+            var entry = domainEntries[i];
+            if (entry.Assembly is not null)
+            {
+                if (TryGetModuleVersionId(entry.Assembly, assemblyMvidSelector, out var mvid))
+                {
+                    AppendLengthPrefixedUtf8(sha, entry.FullName);
+                    AppendLengthPrefixedUtf8(sha, mvid.ToString("N"));
+                }
+            }
+            else
+            {
+                AppendLengthPrefixedUtf8(sha, entry.FullName);
+                AppendLengthPrefixedUtf8(sha, entry.FallbackMvid.ToString("N"));
+            }
+        }
 
         for (var i = 0; i < sources.Count; i++)
         {
@@ -292,8 +328,8 @@ public static class TimelineScriptCompiler
                 diagnostics.Add(ToScriptDiagnostic(d));
         }
 
-        var (securityDiagnostics, classNames) = TimelineScriptSecurityAnalyzer.Analyze(compilation, kind, cancellationToken);
-        diagnostics.AddRange(securityDiagnostics);
+        var (entryDiagnostics, classNames) = TimelineScriptEntryAnalyzer.Analyze(compilation, kind, cancellationToken);
+        diagnostics.AddRange(entryDiagnostics);
 
         var pathMap = BuildPathMap(sources);
         var (shapeDiagnostics, staticMetadata) = TimelineScriptShapeAnalyzer.Analyze(
@@ -686,6 +722,32 @@ public static class TimelineScriptCompiler
         for (var i = 0; i < sources.Count; i++)
             paths[i] = sources[i].RelativePath;
         return paths;
+    }
+
+    private static void AppendAssemblyMvid(IncrementalHash sha, Assembly assembly, Func<Assembly, Guid>? assemblyMvidSelector)
+    {
+        if (TryGetModuleVersionId(assembly, assemblyMvidSelector, out var mvid))
+            AppendLengthPrefixedUtf8(sha, mvid.ToString("N"));
+    }
+
+    private static bool TryGetModuleVersionId(Assembly assembly, Func<Assembly, Guid>? assemblyMvidSelector, out Guid mvid)
+    {
+        if (assemblyMvidSelector is not null)
+        {
+            mvid = assemblyMvidSelector(assembly);
+            return true;
+        }
+
+        try
+        {
+            mvid = assembly.ManifestModule.ModuleVersionId;
+            return true;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+        {
+            mvid = Guid.Empty;
+            return false;
+        }
     }
 
     private static void AppendLengthPrefixedUtf8(IncrementalHash hash, string value)

@@ -82,7 +82,7 @@ public static class PhaseSpecScriptCompiler
         {
             diagnostics.Add(new TimelineScriptDiagnostic(
                 TimelineScriptDiagnosticSeverity.Error,
-                "SEC008",
+                "TLSC008",
                 $"Phase spec script must declare a single IEncounterPhaseSpecScript class (found {classNames.Count}: {string.Join(", ", classNames)}).",
                 scriptPath,
                 1,
@@ -268,7 +268,7 @@ public static class PhaseSpecScriptCompiler
             var firstFile = compilation.SyntaxTrees.FirstOrDefault()?.FilePath ?? "<phases.cs>";
             diagnostics.Add(new TimelineScriptDiagnostic(
                 TimelineScriptDiagnosticSeverity.Error,
-                "SEC008",
+                "TLSC008",
                 "Phase spec script must declare a public class implementing IEncounterPhaseSpecScript with a public parameterless constructor.",
                 firstFile,
                 1,
@@ -376,7 +376,7 @@ public static class PhaseSpecScriptCompiler
             {
                 if (cur.DeclaredAccessibility != Accessibility.Public)
                 {
-                    Report(node.Identifier.GetLocation(), "SEC007", $"Phase spec script '{symbol.Name}' must be public.");
+                    Report(node.Identifier.GetLocation(), "TLSC007", $"Phase spec script '{symbol.Name}' must be public.");
                     valid = false;
                     break;
                 }
@@ -384,13 +384,13 @@ public static class PhaseSpecScriptCompiler
 
             if (symbol.TypeKind != TypeKind.Class || symbol.IsAbstract || symbol.IsGenericType)
             {
-                Report(node.Identifier.GetLocation(), "SEC007", $"Phase spec script '{symbol.Name}' must be a non-abstract, non-generic class.");
+                Report(node.Identifier.GetLocation(), "TLSC007", $"Phase spec script '{symbol.Name}' must be a non-abstract, non-generic class.");
                 valid = false;
             }
 
             if (!symbol.InstanceConstructors.Any(static c => c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 0))
             {
-                Report(node.Identifier.GetLocation(), "SEC007", $"Phase spec script '{symbol.Name}' must expose a public parameterless constructor.");
+                Report(node.Identifier.GetLocation(), "TLSC007", $"Phase spec script '{symbol.Name}' must expose a public parameterless constructor.");
                 valid = false;
             }
 

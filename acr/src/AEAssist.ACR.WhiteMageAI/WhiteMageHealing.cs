@@ -328,6 +328,7 @@ internal sealed class WhiteMageHealing
         && PendingEffectQuery.IsActionOnDebounce(frame, Temperance.Key, CaressTimeoutMs)
         && FrameQuery.Action(frame, Caress.Key) is { IsUnlocked: true }
         && !HasStatus(frame, frame.Player.ObjectId, DivineCaressStatus)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, Caress.Key, CaressTimeoutMs)
         && RecentActionUse.Find(frame.ExecutionHistory, Caress.Key, frame.Header.SampledAtMs - CaressTimeoutMs).Confirmed is null;
 
     private static bool CanCastCaress(ICombatFrame frame) =>

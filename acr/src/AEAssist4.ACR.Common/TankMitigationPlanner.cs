@@ -97,6 +97,7 @@ public static class TankMitigationPlanner
     private const int TrashCountThreshold = 4;
     private const int TrashMinHpPercent = 40;
     private const long TrashStatusDelayMs = 1_500;
+    private const long StatusLandingDebounceMs = 1_500;
 
     private enum TrashMitigationState { NotApplicable, Hold, Ready }
     private const long PreparationMarginMs = 1_400;
@@ -240,8 +241,9 @@ public static class TankMitigationPlanner
     }
 
     /// <summary>
-    /// 为自身死刑选择减伤：在重死刑或 Boss 读条时支持先开长减（设 <c>IsPreparation</c>），
-    /// 临近命中再补短减；若已临近命中且尚无覆盖，先开短减并允许后续补长减；常规基准单发仍尊重已有覆盖。
+    /// 为自身死刑选择减伤：普通本默认在短减窗口优先单交短减（短减不可用时提前或兜底交长减）；
+    /// 高难本、高危/多段死刑或血量偏低时支持先开长减（设 <c>IsPreparation</c>），临近命中再补短减；
+    /// 已临近命中且尚无覆盖时先开短减，并对近期提交加落地防抖。
     /// </summary>
     public static MitigationAction? SelectSelfTankBuster(
         ICombatFrame frame,
@@ -254,17 +256,24 @@ public static class TankMitigationPlanner
 
         var player = frame.Player.ObjectId;
         if (TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.InvulnStatuses, remaining)
-            || (set.InvulnAction.Key.Value is { Length: > 0 } && FrameQuery.RecentlyUsedAction(frame, set.InvulnAction.Key, TrashStatusDelayMs)))
+            || (set.InvulnAction.Key.Value is { Length: > 0 } && FrameQuery.RecentlyUsedAction(frame, set.InvulnAction.Key, StatusLandingDebounceMs)))
             return null;
 
-        var hasShort = TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.ShortStatuses, remaining);
+        var hasShort = TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.ShortStatuses, remaining)
+            || (player != 0 && PendingEffectQuery.IsActionOnDebounce(frame, set.ShortAction.Key, StatusLandingDebounceMs, player));
         var hasLong = HasLongCoverage(frame, player, request.DamageType, in set, remaining);
         var stack = TankMitigationQuery.ShouldStackTankBuster(frame, request);
         var shortReady = FrameQuery.ActionReady(frame, set.ShortAction.Key);
 
         if (remaining > TankMitigationQuery.ShortMitigationWindowMs)
         {
-            if (!hasLong && PickLongCooldown(frame, player, request.DamageType, in set, remaining) is { } earlyLong)
+            if (hasLong)
+                return null;
+
+            if (!stack && (hasShort || WillShortBeReadyForWindow(frame, set.ShortAction.Key, shortReady, remaining)))
+                return null;
+
+            if (PickLongCooldown(frame, player, request.DamageType, in set, remaining) is { } earlyLong)
             {
                 var prepareShortFollowUp = stack && remaining >= PreparationMarginMs;
                 return new(earlyLong.Key, ActionTarget.Self) { IsPreparation = prepareShortFollowUp };
@@ -349,6 +358,27 @@ public static class TankMitigationPlanner
         return null;
     }
 
+    private static bool WillShortBeReadyForWindow(
+        ICombatFrame frame,
+        ActionCatalogKey shortKey,
+        bool shortReady,
+        long remaining)
+    {
+        if (shortReady)
+            return true;
+
+        return FrameQuery.Action(frame, shortKey) is
+            {
+                Availability: Availability.Available,
+                IsUnlocked: true,
+                ResolvedId: not null,
+                IsOffCooldown: false,
+                IsResourceSufficient: not false,
+                CooldownRemainingMs: > 0 and var cdMs
+            }
+            && remaining - cdMs >= TankMitigationQuery.ShortMitigationWindowMs;
+    }
+
     private static bool HasLongCoverage(
         ICombatFrame frame,
         ulong player,
@@ -357,20 +387,25 @@ public static class TankMitigationPlanner
         long remaining)
     {
         if (TankMitigationQuery.HasStatusCoveringImpact(frame, player, set.RampartStatus, remaining)
-            || TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.MajorStatuses, remaining))
+            || PendingEffectQuery.IsActionOnDebounce(frame, set.RampartAction.Key, StatusLandingDebounceMs)
+            || TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, set.MajorStatuses, remaining)
+            || PendingEffectQuery.IsActionOnDebounce(frame, set.MajorAction.Key, StatusLandingDebounceMs))
         {
             return true;
         }
 
-        if (set.SecondaryStatus != 0
-            && (!set.SecondaryPrefersMagic || damageType != TimelineDamageType.Physical)
-            && TankMitigationQuery.HasStatusCoveringImpact(frame, player, set.SecondaryStatus, remaining))
+        if ((!set.SecondaryPrefersMagic || damageType != TimelineDamageType.Physical)
+            && ((set.SecondaryStatus != 0 && TankMitigationQuery.HasStatusCoveringImpact(frame, player, set.SecondaryStatus, remaining))
+                || (set.SecondaryAction is { } secondary
+                    && PendingEffectQuery.IsActionOnDebounce(frame, secondary.Key, StatusLandingDebounceMs))))
         {
             return true;
         }
 
-        return set.TertiaryStatus != 0
-            && TankMitigationQuery.HasStatusCoveringImpact(frame, player, set.TertiaryStatus, remaining);
+        return (set.TertiaryStatus != 0 && TankMitigationQuery.HasStatusCoveringImpact(frame, player, set.TertiaryStatus, remaining))
+            || (set.TertiaryAction is { } tertiary
+                && player != 0
+                && PendingEffectQuery.IsActionOnDebounce(frame, tertiary.Key, StatusLandingDebounceMs, player));
     }
 
     private static ActionCatalogEntry? PickLongCooldown(

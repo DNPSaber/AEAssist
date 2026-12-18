@@ -87,22 +87,23 @@ internal readonly struct DancerTuning
     }
 
     /// <summary>默认基线参数向量。</summary>
+    // 小舞和结束动作默认只留实际占用时间。双色收尾需 3.5 秒，另留 3 秒停手余量。
     public static readonly DancerTuning Default = new(
         urgentProcMs: 4_500.0,
         comboUrgentMs: 4_500.0,
-        standardHoldBeforeTechBufferMs: 500.0,
+        standardHoldBeforeTechBufferMs: 0.0,
         techMinRemainingMs: 12_000.0,
         downtimeDanceHoldMs: 14_000.0,
         downtimeDumpMs: 5_000.0,
         fightEndDumpMs: 12_000.0,
         espritSpendOutsideBurst: 80.0,
-        flourishHoldBeforeTechMs: 10_000.0,
-        finishingMoveHoldTechMs: 6_500.0,
+        flourishHoldBeforeTechMs: 4_500.0,
+        finishingMoveHoldTechMs: 0.0,
         lastDanceTechHoldMs: 12_000.0,
         fanDanceFourHoldTechMs: 10_000.0,
         potionPreTechMs: 4_500.0,
         allyBuffWaitTechMaxMs: 4_500.0,
-        standardFinishSafetyMs: 250.0,
+        standardFinishSafetyMs: 3_000.0,
         preTechEspritHoldMs: 30_000.0);
 
     /// <summary>默认参数数值向量（供 <c>AcrOptimizationRegistry</c> 反射读取）。</summary>

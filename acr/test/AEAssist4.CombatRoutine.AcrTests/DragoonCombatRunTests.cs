@@ -62,6 +62,7 @@ public sealed class DragoonCombatRunTests
     private const uint FeintStatus = 1195;
     private const uint LanceChargeStatus = 1864;
     private const uint PowerSurgeStatus = 2720;
+    private const uint StarcrossReadyStatus = 3846;
 
     [Fact]
     public void JobDefinitionExposesMatchingFactsHashGaugeClientTimelineFieldsAndProbe()
@@ -1326,6 +1327,163 @@ public sealed class DragoonCombatRunTests
         Assert.Equal(SpiralBlowId, RunFirstGcdWithSecondaryTargetEnd(60_000));
     }
 
+    [Fact]
+    public void StardiverStrictOptionControlsNormalSingleWeaveWhilePreservingUrgentRescue()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var strictCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["stardiver-strict-single-weave"] = SettingValue.FromBool(true)
+        });
+        var ogcd = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"];
+        var dummyEntity = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 2f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null, IsDummy: true);
+
+        static ActionStateSnapshot StardiverOnly(ActionStateSnapshot s) =>
+            s.ActionKey.Value == "stardiver"
+                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 };
+
+        // 1. 上游意图：临期（<=4.5s）UrgentProcs 抢救允许跳过干净首插位，即便本 GCD 已有插入。
+        var dirtyUrgent = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 4_000),
+            inCombat: true, nowMs: 100_000, combatElapsedMs: 100_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity], confirmedWeaveCount: 1, gcdRemainingMs: 1_900,
+            actionOverride: StardiverOnly);
+        frozen.Update?.Invoke(dirtyUrgent, lifecycleCtx);
+        var urgentRescue = ogcd(dirtyUrgent, strictCtx);
+        Assert.Equal(ResolverOutcome.Execute, urgentRescue.Outcome);
+        Assert.Equal("stardiver", urgentRescue.Intent.ActionKey.Value);
+
+        // 1b. 上游意图：<=6s 的 StardiverBurst 紧急分支同样跳过 clean-weave（即便 UrgentProcs 阶段尚未触发）。
+        var dirtyUrgentWindow = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 5_500),
+            inCombat: true, nowMs: 100_500, combatElapsedMs: 100_500, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity], confirmedWeaveCount: 1, gcdRemainingMs: 1_900,
+            actionOverride: StardiverOnly);
+        frozen.Update?.Invoke(dirtyUrgentWindow, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcd(dirtyUrgentWindow, strictCtx).Outcome);
+
+        // 1c. 宿主“允许第三插”（AllowTripleWeave）给出 3 插容量时，龙骑 ACR 不额外封顶；紧急抢救仍由宿主容量裁决。
+        var tripleCapacityUrgent = dirtyUrgent with
+        {
+            ExecutionWindow = dirtyUrgent.ExecutionWindow with
+            {
+                GcdDurationMs = 3_000,
+                GcdRemainingMs = 2_400,
+                WeavesThatFit = 3,
+                AllowedWeaves = 3,
+                RemainingWeaveCapacity = 2
+            }
+        };
+        frozen.Update?.Invoke(tripleCapacityUrgent, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcd(tripleCapacityUrgent, strictCtx).Outcome);
+
+        // 2. 非紧急路径：干净首插但 GCD 剩余不足 1.7s，长动画锁会顶掉下一发战技，拒绝。
+        var tooLateClean = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 15_000),
+            inCombat: true, nowMs: 101_000, combatElapsedMs: 101_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity], gcdRemainingMs: 1_500,
+            actionOverride: StardiverOnly);
+        frozen.Update?.Invoke(tooLateClean, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(tooLateClean, strictCtx).Outcome);
+        // 严格单插默认关闭：保持上游 1200ms 门槛，1500ms 仍允许。
+        Assert.Equal(ResolverOutcome.Execute, ogcd(tooLateClean, resolverCtx).Outcome);
+
+        // 3. 非紧急路径：干净首插且 GCD 剩余足够，正常使用。
+        var cleanNormal = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 15_000),
+            inCombat: true, nowMs: 102_000, combatElapsedMs: 102_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity], gcdRemainingMs: 1_900,
+            actionOverride: StardiverOnly);
+        frozen.Update?.Invoke(cleanNormal, lifecycleCtx);
+        var normalDecision = ogcd(cleanNormal, strictCtx);
+        Assert.Equal(ResolverOutcome.Execute, normalDecision.Outcome);
+        Assert.Equal("stardiver", normalDecision.Intent.ActionKey.Value);
+
+        // 3b. 宿主延迟/安全余量抬高门槛：延迟 250ms + 安全 100ms 时需 1850ms，1800ms 不足、1900ms 足够。
+        var highLatency = cleanNormal with
+        {
+            ExecutionWindow = cleanNormal.ExecutionWindow with
+            {
+                GcdRemainingMs = 1_800,
+                EstimatedLatencyMs = 250,
+                SafetyMarginMs = 100
+            }
+        };
+        frozen.Update?.Invoke(highLatency, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(highLatency, strictCtx).Outcome);
+        var highLatencyEnough = highLatency with
+        {
+            ExecutionWindow = highLatency.ExecutionWindow with { GcdRemainingMs = 1_900 }
+        };
+        frozen.Update?.Invoke(highLatencyEnough, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcd(highLatencyEnough, strictCtx).Outcome);
+
+        // 4. 本 GCD 已用坠星冲时，连猛枪/连祷/武神枪也不得在严格模式补插；默认模式仍保持上游行为。
+        var buffsAfterStardiver = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, true, 15_000),
+            inCombat: true, nowMs: 103_000, combatElapsedMs: 103_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity], confirmedWeaveCount: 1, gcdRemainingMs: 1_200,
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1), new(1, LanceChargeStatus, 1, 15_000, 1), new(1, BattleLitanyStatus, 1, 15_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "stardiver" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 29_200 },
+                "lance-charge" or "battle-litany" or "geirskogul" => s with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                _ => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+            });
+        frozen.Update?.Invoke(buffsAfterStardiver, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(buffsAfterStardiver, strictCtx).Outcome);
+        // 严格单插默认关闭：保持上游行为，猛枪仍可在同 GCD 触发。
+        var upstreamBuff = ogcd(buffsAfterStardiver, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, upstreamBuff.Outcome);
+        Assert.Equal("lance-charge", upstreamBuff.Intent.ActionKey.Value);
+
+        // 5. 渡星冲预备仍在但苍天龙血已结束：不可用。
+        var starcrossAfterLife = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 104_000, combatElapsedMs: 104_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity], gcdRemainingMs: 1_900,
+            statuses: [new(1, StarcrossReadyStatus, 1, 15_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "starcross"
+                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 });
+        frozen.Update?.Invoke(starcrossAfterLife, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(starcrossAfterLife, resolverCtx).Outcome);
+
+        // 5b. 临期渡星冲（UrgentProcs）在无苍天龙血时同样不可用。
+        var urgentStarcrossNoLife = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 105_000, combatElapsedMs: 105_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: [dummyEntity], gcdRemainingMs: 1_900,
+            statuses: [new(1, StarcrossReadyStatus, 1, 4_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "starcross"
+                ? s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 });
+        frozen.Update?.Invoke(urgentStarcrossNoLife, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(urgentStarcrossNoLife, resolverCtx).Outcome);
+    }
+
+    [Fact]
+    public void SimulationRequiresLifeOfTheDragonForStarcrossReadyExecution()
+    {
+        var world = World();
+        var enemy = ResolvedActionTarget.ForObjectId(Enemy);
+        world.SetGauge(new(JobGaugeKind.Dragoon, 1, null)
+        {
+            Dragoon = new(0, 0, false, 0)
+        });
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, StarcrossReadyStatus, world.Player.ObjectId, 10_000, 1)]);
+
+        Assert.False(world.TryUseAction(StarcrossId, MemActionKind.Action, enemy).Succeeded);
+        Assert.True(world.TryGetStatus(StarcrossReadyStatus, (uint)world.Player.ObjectId, out _));
+
+        world.SetGauge(new(JobGaugeKind.Dragoon, 1, null)
+        {
+            Dragoon = new(0, 0, true, 5_000)
+        });
+        Assert.True(world.IsReady(StarcrossId));
+        Assert.True(world.TryUseAction(StarcrossId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        world.Advance(100);
+        Assert.False(world.TryGetStatus(StarcrossReadyStatus, (uint)world.Player.ObjectId, out _));
+    }
+
     private static FrozenRotation LoadFrozenRotation()
     {
         var assemblyPath = Path.Combine(PackageDirectory(), "DragoonAI.dll");
@@ -1359,7 +1517,8 @@ public sealed class DragoonCombatRunTests
         uint comboLastActionId = 0,
         bool isMoving = false,
         int confirmedWeaveCount = 0,
-        bool burstDisabled = false)
+        bool burstDisabled = false,
+        long? gcdRemainingMs = null)
     {
         var harness = new HeadlessCombatHarness { NowMs = nowMs };
         var resolvedEntities = entities ??
@@ -1409,7 +1568,7 @@ public sealed class DragoonCombatRunTests
             ExecutionWindow = new ExecutionWindow(
                 GcdCycle: 1,
                 GcdDurationMs: 2_500,
-                GcdRemainingMs: canSubmitGcd ? 0 : 1_200,
+                GcdRemainingMs: gcdRemainingMs ?? (canSubmitGcd ? 0 : 1_200),
                 GcdQueueOpenMs: 500,
                 AnimationLockRemainingMs: 0,
                 EstimatedLatencyMs: 50,

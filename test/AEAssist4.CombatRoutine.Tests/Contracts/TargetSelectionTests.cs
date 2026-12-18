@@ -166,6 +166,59 @@ public sealed class TargetSelectionTests
         Assert.Equal(new ulong[] { 3, 4, 5 }, collected[..count].ToArray());
     }
 
+    // PvP 没有仇恨列表（UIState.Hater 为空但分区可用）：非当前敌方玩家应放行且按 ObjectId 升序收集。
+    [Fact]
+    public void PvpAdmitsAndCollectsHostilePlayersEvenWhenAvailableEnemyListIsEmpty()
+    {
+        var frame = Frame(
+            Entities(
+                Entity(5, isPlayerCharacter: true),
+                Entity(Current, isPlayerCharacter: true),
+                Entity(3, isPlayerCharacter: true)),
+            current: Current,
+            enemyList: EnemyList(),
+            isPvp: true);
+
+        Assert.True(frame.EnemyList.IsAvailable);
+        Assert.Equal(TargetAdmission.Admitted, TargetSelection.Admit(frame, Current));
+        Assert.Equal(TargetAdmission.Admitted, TargetSelection.Admit(frame, 3));
+        Assert.Equal(TargetAdmission.Admitted, TargetSelection.Admit(frame, 5));
+
+        Span<ulong> collected = stackalloc ulong[8];
+        var count = TargetSelection.Collect(frame, collected);
+        Assert.Equal(new ulong[] { Current, 3, 5 }, collected[..count].ToArray());
+    }
+
+    // PvP 下友好玩家（如大战场同联盟友军或围观玩家），即使当前正选中也不允许作为敌对目标。
+    [Fact]
+    public void PvpRejectsFriendlyAndAlliancePlayersEvenAsCurrentTarget()
+    {
+        var frame = Frame(
+            Entities(
+                Entity(Current, CombatEntityCategory.Friendly, hostile: false, isPlayerCharacter: true),
+                Entity(Unlisted, CombatEntityCategory.Friendly, hostile: false, isPlayerCharacter: true)),
+            current: Current,
+            enemyList: EnemyList(),
+            isPvp: true);
+
+        Assert.Equal(TargetAdmission.NotHostile, TargetSelection.Admit(frame, Current));
+        Assert.Equal(TargetAdmission.NotHostile, TargetSelection.Admit(frame, Unlisted));
+    }
+
+    // PvE 回归守卫：PvE 中存在可用的空敌对列表时，非当前敌对目标仍应被 NotListed 拒绝。
+    [Fact]
+    public void PveEmptyAvailableEnemyListStillRejectsUnlistedHostiles()
+    {
+        var frame = Frame(
+            Entities(Entity(Current), Entity(Unlisted)),
+            current: Current,
+            enemyList: EnemyList(),
+            isPvp: false);
+
+        Assert.Equal(TargetAdmission.Admitted, TargetSelection.Admit(frame, Current));
+        Assert.Equal(TargetAdmission.NotListed, TargetSelection.Admit(frame, Unlisted));
+    }
+
     // ── 夹具 ────────────────────────────────────────────────────────
 
     private static CombatFrame Frame(
@@ -174,13 +227,14 @@ public sealed class TargetSelectionTests
         ulong? current = null,
         EnemyListSnapshot? enemyList = null,
         BlockedTarget[]? blocked = null,
-        long frameTimeMs = 1_000)
+        long frameTimeMs = 1_000,
+        bool? isPvp = null)
         => new()
         {
             Header = new(frameTimeMs, 1, 1),
             CurrentTarget = new(current),
             Entities = entities,
-            Encounter = default(EncounterSnapshot) with { CountdownRemainingMs = countdownMs },
+            Encounter = default(EncounterSnapshot) with { CountdownRemainingMs = countdownMs, IsPvp = isPvp },
             EnemyList = enemyList ?? new EnemyListSnapshot(Availability.Unavailable, default),
             BlockedTargets = blocked ?? []
         };
@@ -192,9 +246,13 @@ public sealed class TargetSelectionTests
         CombatEntityCategory category = CombatEntityCategory.Hostile,
         bool targetable = true,
         bool hostile = true,
-        bool dead = false)
+        bool dead = false,
+        bool? isPlayerCharacter = null)
         => new(objectId, 100, category, default, 1, 0, null, null, null, null,
-            targetable, hostile, dead, null, null, null, null, null, null);
+            targetable, hostile, dead, null, null, null, null, null, null)
+        {
+            IsPlayerCharacter = isPlayerCharacter
+        };
 
     private static EnemyListSnapshot EnemyList(params (ulong ObjectId, int Enmity)[] entries)
     {

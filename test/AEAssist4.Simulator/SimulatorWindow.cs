@@ -109,7 +109,8 @@ public class SimulatorWindow : GameWindow
             io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
 
             _imGuiRenderer = new ImGuiRenderer();
-            _imGuiRenderer.Initialize(Size, FramebufferSize);
+            // ImGui 的显示尺寸与鼠标坐标都以客户区为准；OpenTK 的 Size 还包含标题栏与边框，用它会整体错位。
+            _imGuiRenderer.Initialize(ClientSize, FramebufferSize);
             CoreLogger.Info("SimulatorWindow: ImGuiRenderer initialized");
 
             _world = new SimulatedCombatWorld();
@@ -237,7 +238,7 @@ public class SimulatorWindow : GameWindow
     protected override void OnResize(ResizeEventArgs e)
     {
         base.OnResize(e);
-        _imGuiRenderer?.UpdateDisplaySize(Size, FramebufferSize);
+        _imGuiRenderer?.UpdateDisplaySize(ClientSize, FramebufferSize);
     }
 
     protected override void OnRenderFrame(FrameEventArgs args)
@@ -259,7 +260,7 @@ public class SimulatorWindow : GameWindow
             var deltaSeconds = args.Time > 0d ? (float)args.Time : 1f / 60f;
 
             _imGuiRenderer.UpdateInput(
-                Size, FramebufferSize, mousePos, mouseDown, wheelY,
+                ClientSize, FramebufferSize, mousePos, mouseDown, wheelY,
                 _pressedKeys.Contains(Keys.LeftControl) || _pressedKeys.Contains(Keys.RightControl),
                 _pressedKeys.Contains(Keys.LeftShift) || _pressedKeys.Contains(Keys.RightShift),
                 _pressedKeys.Contains(Keys.LeftAlt) || _pressedKeys.Contains(Keys.RightAlt),

@@ -6,7 +6,7 @@ public static class DancerJobFacts
     /// <summary>
     /// 这份舞者事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "34dae447df8119ced48b809bd7cfb49a80012b999aafcc00796153cdfc94ee10";
+    public const string FactsHash = "fa5d62c21bd64d0bae998850d39d1a5c112398437c5039b91650b4b53adbf6a8";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -148,6 +148,7 @@ public static class DancerJobFacts
     public const float StarfallFalloffMultiplier = 0.25f;
 
     public const long BaseGcdMs = 2_500;
+    public const long DanceStartGcdMs = 1_500;
     public const long StepGcdMs = 1_000;
     public const long FinishGcdMs = 1_500;
     public const long ComboDurationMs = 30_000;

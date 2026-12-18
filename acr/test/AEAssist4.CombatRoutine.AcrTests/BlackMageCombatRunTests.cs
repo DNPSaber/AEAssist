@@ -1523,6 +1523,25 @@ public sealed class BlackMageCombatRunTests
     }
 
     [Fact]
+    public void UnsafePositionWorldHintsDefersLeyLines()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var afGauge = new BlackMageGauge(1, 0, 3, 0, 1, 20_000, false, false, true, true);
+        var baseOgcdFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 8_000, inCombat: true,
+            nowMs: 2_000, combatElapsedMs: 2_000, canSubmitGcd: false, canSubmitOgcd: true, moving: false);
+
+        var unsafeFrame = baseOgcdFrame with { WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = false } };
+        frozen.Update?.Invoke(unsafeFrame, lifecycleCtx);
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](unsafeFrame, resolverCtx), "ley-lines");
+
+        var safeFrame = baseOgcdFrame with { WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = true } };
+        frozen.Update?.Invoke(safeFrame, lifecycleCtx);
+        Assert.Equal("ley-lines", frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](safeFrame, resolverCtx).Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void MotionStateTrackerResetClearsStationaryAndTargetLostTimers()
     {
         var frozen = LoadFrozenRotation();

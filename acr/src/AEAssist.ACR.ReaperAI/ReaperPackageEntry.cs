@@ -39,6 +39,9 @@ public sealed class ReaperPackageEntry : IRoutinePackage, ICombatRoutinePackageH
             .Command(ReaperCommands.CommandMitSelfArcaneCrest, ReaperCommands.MitSelfArcaneCrest, ReaperCommands.SpecMitSelfArcaneCrest)
             .Command(ReaperCommands.CommandUtilTrueNorth, ReaperCommands.UtilTrueNorth, ReaperCommands.SpecUtilTrueNorth)
             .Command(ReaperCommands.CommandUtilAntiKb, ReaperCommands.UtilAntiKb, ReaperCommands.SpecUtilAntiKb)
+            .Command(ReaperCommands.CommandUtilHellsIngress, ReaperCommands.UtilHellsIngress, ReaperCommands.SpecUtilHellsIngress)
+            .Command(ReaperCommands.CommandUtilHellsEgress, ReaperCommands.UtilHellsEgress, ReaperCommands.SpecUtilHellsEgress)
+            .Command(ReaperCommands.CommandUtilRegress, ReaperCommands.UtilRegress, ReaperCommands.SpecUtilRegress)
             .AoeTargeting(targeting.Select)
             .Mitigation(ReaperMitigation.Select)
             .OnEnter(_ =>

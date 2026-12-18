@@ -8,10 +8,14 @@ namespace AEAssist.ACR.DancerAI;
 /// <summary>舞者跨帧追踪器的只读值快照，供纯求值阶段零可变写入地读取。</summary>
 internal readonly record struct DancerTrackerSnapshot(
     long CombatStartSampledAtMs,
+    long? LastWeaponskillGcdMs,
     bool HasPendingStep,
     byte PendingStepBaseCompleted,
     uint PendingStepActionId,
     long PendingStepDispatchedAtMs,
+    ActionReadinessReservation? TechnicalStepWait,
+    ActionReadinessReservation? SharedDanceWait,
+    ActionReadinessReservation? FlourishWait,
     BurstAnchorTracker BurstAnchor)
 {
     /// <summary>判断指定舞步当前是否处于本地已派发但量谱尚未推进的 1000ms 回滚保护窗内（零堆分配）。</summary>
@@ -51,13 +55,31 @@ internal readonly record struct DancerTrackerSnapshot(
     }
 }
 
+/// <summary>根据同一公共冷却周期内的正冷却采样，短暂保护归零过渡。</summary>
+internal readonly record struct ActionReadinessReservation(uint ActionId, long Cycle, long WaitLimitMs)
+{
+    public bool CanHoldAtZero(ICombatFrame frame) =>
+        Cycle == frame.ExecutionWindow.GcdCycle
+        && frame.Header.SampledAtMs < WaitLimitMs;
+
+    public bool Matches(ICombatFrame frame, uint actionId) =>
+        ActionId == actionId && Cycle == frame.ExecutionWindow.GcdCycle;
+}
+
 /// <summary>舞者跨帧运行态追踪器：由 <see cref="Observe"/> 维护入战采样基准与本地派发舞步进度，向求值阶段提供不可变值快照。</summary>
 internal sealed class DancerTracker
 {
+    private const long ReadyGraceMs = 100;
+    private ActionReadinessReservation? _technicalStepWait;
+    private ActionReadinessReservation? _sharedDanceWait;
+    private ActionReadinessReservation? _flourishWait;
+
     internal const long StepRollbackMs = 1_000;
 
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
+    private long? _lastWeaponskillGcdMs;
+    private (ulong Session, uint Territory, ulong Player, byte? Level, bool? Synced, byte? SyncedLevel) _gcdSource;
     private bool _hasPendingStep;
     private byte _pendingStepBaseCompleted;
     private uint _pendingStepActionId;
@@ -69,11 +91,19 @@ internal sealed class DancerTracker
     {
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
+        _lastWeaponskillGcdMs = null;
         _burstAnchor.Reset();
         ClearPendingStep();
+        _technicalStepWait = null;
+        _sharedDanceWait = null;
+        _flourishWait = null;
     }
 
-    /// <summary>在每帧更新时观测战斗起止、入战采样基准、爆发锚点及本地派发舞步的量谱对账。</summary>
+    // 起舞、舞步和收尾也会改写瀑泻所在的公共复唱组，只采信常规战技时长。
+    internal static long? SampleWeaponskillGcd(ICombatFrame frame) =>
+        frame.ExecutionWindow.GcdDurationMs is > FinishGcdMs and <= BaseGcdMs and { } duration ? duration : null;
+
+    /// <summary>在每帧更新时观测战斗起止、爆发锚点、常规战技时长及本地派发舞步的量谱对账。</summary>
     public void Observe(ICombatFrame frame)
     {
         var inCombat = frame.Encounter.InCombat == true;
@@ -82,6 +112,19 @@ internal sealed class DancerTracker
         else if (!inCombat)
             _combatStartSampledAtMs = long.MinValue;
         _inCombat = inCombat;
+        var source = (frame.Header.RuntimeSessionId, frame.Header.TerritoryId, frame.Player.ObjectId,
+            frame.Player.Level, frame.Encounter.IsLevelSynced, frame.Encounter.SyncedLevel);
+        if (!inCombat || _gcdSource != source)
+            _lastWeaponskillGcdMs = null;
+        if (inCombat && SampleWeaponskillGcd(frame) is { } duration)
+        {
+            _gcdSource = source;
+            _lastWeaponskillGcdMs = duration;
+        }
+
+        _technicalStepWait = KeepCurrentWait(_technicalStepWait, frame, inCombat);
+        _sharedDanceWait = KeepCurrentWait(_sharedDanceWait, frame, inCombat);
+        _flourishWait = KeepCurrentWait(_flourishWait, frame, inCombat);
 
         var inOwnBurst = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, TechnicalFinishStatus) > 0
             || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DevilmentStatus) > 0;
@@ -123,13 +166,55 @@ internal sealed class DancerTracker
         }
     }
 
+    /// <summary>只在执行求值确实让位时记录正冷却快照。归零样本不会续期。</summary>
+    public void CommitTechnicalStepWait(ICombatFrame frame, long? cooldownMs, long reserveWindowMs = 0) =>
+        _technicalStepWait = CommitWait(_technicalStepWait, frame, TechnicalStepId, cooldownMs, reserveWindowMs);
+
+    public void CommitSharedDanceWait(ICombatFrame frame, uint actionId = 0, long? cooldownMs = null, long reserveWindowMs = 0) =>
+        _sharedDanceWait = CommitWait(_sharedDanceWait, frame, actionId, cooldownMs, reserveWindowMs);
+
+    public void CommitFlourishWait(ICombatFrame frame, long? cooldownMs = null, long reserveWindowMs = 0) =>
+        _flourishWait = CommitWait(_flourishWait, frame, FlourishId, cooldownMs, reserveWindowMs);
+
+    private static ActionReadinessReservation? KeepCurrentWait(ActionReadinessReservation? existing,
+        ICombatFrame frame, bool inCombat) =>
+        inCombat && existing is { } wait && wait.CanHoldAtZero(frame) ? existing : null;
+
+    private static ActionReadinessReservation? CommitWait(ActionReadinessReservation? existing,
+        ICombatFrame frame, uint actionId, long? cooldownMs, long reserveWindowMs)
+    {
+        var now = frame.Header.SampledAtMs;
+        if (cooldownMs is > 0)
+        {
+            var cycle = frame.ExecutionWindow.GcdCycle;
+            var cooldownEndsAt = now + cooldownMs.Value;
+            var waitLimit = Math.Min(cooldownEndsAt + ReadyGraceMs, now + reserveWindowMs);
+            if (existing is { } current && current.Matches(frame, actionId))
+                waitLimit = Math.Min(waitLimit, current.WaitLimitMs);
+            return new(actionId, cycle, waitLimit);
+        }
+        if (cooldownMs == 0 && existing is { } previous && previous.Matches(frame, actionId)
+            && previous.CanHoldAtZero(frame))
+        {
+            return previous with
+            {
+                WaitLimitMs = Math.Min(previous.WaitLimitMs, now + ReadyGraceMs)
+            };
+        }
+        return null;
+    }
+
     /// <summary>采集当前帧只读追踪器快照（纯函数，不修改任何内部状态）。</summary>
     public DancerTrackerSnapshot CaptureSnapshot() => new(
         _combatStartSampledAtMs,
+        _lastWeaponskillGcdMs,
         _hasPendingStep,
         _pendingStepBaseCompleted,
         _pendingStepActionId,
         _pendingStepDispatchedAtMs,
+        _technicalStepWait,
+        _sharedDanceWait,
+        _flourishWait,
         _burstAnchor);
 
     private void ClearPendingStep()

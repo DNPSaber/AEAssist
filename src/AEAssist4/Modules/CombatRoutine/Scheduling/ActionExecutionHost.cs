@@ -57,6 +57,10 @@ public readonly record struct ExecutionHostState(
     internal bool HoldInterrupt { get; init; }
     // BMR ShouldCleansePlayers 提供的队员槽位位掩码（bit i 对应 1-based 小队槽位 i+1）。
     internal ulong CleansePartyMask { get; init; }
+    // BMR NextTankbusterDamagePlayers / PredictedDamagePlayers 提供的死刑目标槽位位掩码。
+    internal ulong TankBusterPlayersMask { get; init; }
+    // BMR ForbiddenDirectionsNextActivation 临近时阻止面向目标的敌对技能提交（规避凝视判定）。
+    internal bool SuppressTargetFacingActions { get; init; }
 }
 
 // 目标锁定/验证后的提交单元（错误码 + 实际动作 id + 已解析目标）。

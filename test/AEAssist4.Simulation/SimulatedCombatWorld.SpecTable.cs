@@ -22,6 +22,8 @@ public sealed partial class SimulatedCombatWorld
     {
         if (spec.ActionId == 0)
             throw new ArgumentOutOfRangeException(nameof(spec), "动作规格的 ActionId 不能是 0");
+        if (spec.FixedAdditionalGcdMs < 0 || (spec.FixedAdditionalGcdMs > 0 && !spec.UsesAdditionalGlobalCooldown))
+            throw new ArgumentException("固定附加 GCD 时长不能为负，且仅在启用附加 GCD 时允许非零值", nameof(spec));
         if (spec.UsesAdditionalGlobalCooldown && (spec.Kind != SimulatedActionKind.Gcd
             || spec.RecastGroup is null || spec.RecastGroup == _timing.GcdRecastGroup))
             throw new ArgumentException("附加 GCD 需要战技声明自己的独立复唱组", nameof(spec));

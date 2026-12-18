@@ -17,7 +17,11 @@ internal readonly record struct BossModFrameHints(
     bool SuppressActions,
     long? KnockbackAtMs,
     WorldHints WorldHints = default,
-    ulong ShouldCleanseMask = 0);
+    ulong ShouldCleanseMask = 0,
+    ulong TankBusterPlayersMask = 0,
+    bool SuppressTargetFacingActions = false,
+    long? ForbiddenDirectionsNextInMs = null,
+    bool HasActiveModule = false);
 
 // 在当前副本帧读取 BMR 提示；高频提示每帧实时读取，低频 Timeline.* 通道在短窗内按经过时间线性递减节流。
 internal sealed class BossModRebornIpc : IDisposable
@@ -52,13 +56,30 @@ internal sealed class BossModRebornIpc : IDisposable
     private const int ChannelIsDashSafe = 19;
     private const int ChannelIsFixedDashSafe = 20;
     private const int ChannelIsBackdashSafe = 21;
+    private const int ChannelNextDamageIn = 22;
+    private const int ChannelNextDamageType = 23;
+    private const int ChannelPredictedDamagePlayers = 24;
+    private const int ChannelNextTankbusterDamagePlayers = 25;
+    private const int ChannelForbiddenZonesNextActivation = 26;
+    private const int ChannelForbiddenDirectionsNextActivation = 27;
+    private const int ChannelHasActiveModule = 28;
+    private const int ChannelActiveModuleName = 29;
+    private const int ChannelActiveModuleType = 30;
+    // BMR AIHints.PredictedDamageType：1=Tankbuster, 2=Raidwide, 3=Shared。
+    private const int DamageTypeTankbuster = 1;
+    private const int DamageTypeRaidwide = 2;
+    private const int DamageTypeShared = 3;
     // 与 BMR 默认热病保护阈值（1.0s）对齐；<= 0 表示机制已生效，同样需持续停手。
     internal const float PyreticSuppressLeadSeconds = 1f;
     internal const long KnockbackLeadMs = 3_000;
+    internal const float UnsafePositionCastMarginSeconds = 0.5f;
+    internal const float GazeCastMarginSeconds = 0.75f;
+    internal const float GazeDashBlockLeadSeconds = 1.5f;
+    private const float MaxDerivedCastHorizonSeconds = 10f;
 
     private readonly IDalamudPluginInterface _plugins;
     private int _bmrLoadedState;
-    private uint _unavailableChannels;
+    private ulong _unavailableChannels;
     private bool _subscribed;
     private bool _disposed;
     private ICallGateSubscriber<bool>? _movement;
@@ -83,6 +104,15 @@ internal sealed class BossModRebornIpc : IDisposable
     private ICallGateSubscriber<Vector3, Vector3, bool>? _isDashSafe;
     private ICallGateSubscriber<float, bool, bool>? _isFixedDashSafe;
     private ICallGateSubscriber<Vector3, float, bool>? _isBackdashSafe;
+    private ICallGateSubscriber<float>? _nextDamageIn;
+    private ICallGateSubscriber<int>? _nextDamageType;
+    private ICallGateSubscriber<ulong>? _predictedDamagePlayers;
+    private ICallGateSubscriber<ulong>? _nextTankbusterDamagePlayers;
+    private ICallGateSubscriber<float>? _forbiddenZonesNextActivation;
+    private ICallGateSubscriber<float>? _forbiddenDirectionsNextActivation;
+    private ICallGateSubscriber<bool>? _hasActiveModule;
+    private ICallGateSubscriber<string?>? _activeModuleName;
+    private ICallGateSubscriber<string?>? _activeModuleType;
     private long _lastWorldTimelineSampledAtMs = long.MinValue;
     private uint? _lastTimelineTerritoryId;
     private DutyState? _lastTimelineDutyState;
@@ -90,6 +120,14 @@ internal sealed class BossModRebornIpc : IDisposable
     private float? _cachedTimelineDowntimeEndIn;
     private float? _cachedTimelineVulnerableIn;
     private float? _cachedTimelineVulnerableEndIn;
+    private bool _cachedHasActiveModule;
+    private string? _cachedActiveModuleName;
+    private string? _cachedActiveModuleType;
+    private uint? _cachedActiveModuleTerritoryId;
+    private float? _lastForbiddenDirInSeconds;
+    private BossModFrameHints _lastReadHints;
+    private long _lastReadSampledAtMs = long.MinValue;
+    private uint? _lastReadTerritoryId;
     private long _lastCombatTimelineSampledAtMs = long.MinValue;
     private float? _cachedTimelineRaidwide;
     private float? _cachedTimelineTankBuster;
@@ -113,7 +151,12 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
-    public BossModFrameHints Read(in CombatFrame frame, IReadOnlySet<uint>? skipDashSafetyActionIds = null)
+    public BossModFrameHints Read(
+        in CombatFrame frame,
+        IReadOnlySet<uint>? skipDashSafetyActionIds = null,
+        long raidwideLeadMs = IncomingDamageMitigation.LeadMs,
+        long tankBusterLeadMs = IncomingDamageMitigation.TankBusterLeadMs,
+        long knockbackLeadMs = KnockbackLeadMs)
     {
         if (_disposed || frame.Encounter is not { DutyState: DutyState.InProgress, IsPvp: false })
         {
@@ -140,6 +183,12 @@ internal sealed class BossModRebornIpc : IDisposable
         var territoryId = frame.Encounter.TerritoryId;
         var dutyState = frame.Encounter.DutyState;
         var sameScope = territoryId == _lastTimelineTerritoryId && dutyState == _lastTimelineDutyState;
+        if (!sameScope)
+        {
+            _cachedActiveModuleName = null;
+            _cachedActiveModuleType = null;
+            _cachedActiveModuleTerritoryId = null;
+        }
 
         var holdCasts = Read(ref _movement, "BossMod.Movement.IsMoving", ChannelMovement) == true;
         var forceCancelCast = Read(ref _forceCancelCast, "BossMod.Hints.ForceCancelCastMechanic", ChannelForceCancelCast) == true
@@ -167,6 +216,7 @@ internal sealed class BossModRebornIpc : IDisposable
         float? rawDowntimeEndIn;
         float? rawVulnerableIn;
         float? rawVulnerableEndIn;
+        bool hasActiveModule;
         if (sameScope && _lastWorldTimelineSampledAtMs != long.MinValue
             && now > _lastWorldTimelineSampledAtMs && now - _lastWorldTimelineSampledAtMs < TimelineThrottleMs)
         {
@@ -175,6 +225,7 @@ internal sealed class BossModRebornIpc : IDisposable
             rawDowntimeEndIn = DecaySeconds(_cachedTimelineDowntimeEndIn, elapsedMs);
             rawVulnerableIn = DecaySeconds(_cachedTimelineVulnerableIn, elapsedMs);
             rawVulnerableEndIn = DecaySeconds(_cachedTimelineVulnerableEndIn, elapsedMs);
+            hasActiveModule = _cachedHasActiveModule;
         }
         else
         {
@@ -182,10 +233,18 @@ internal sealed class BossModRebornIpc : IDisposable
             rawDowntimeEndIn = Read(ref _timelineDowntimeEndIn, "BossMod.Timeline.NextDowntimeEndIn", ChannelTimelineDowntimeEndIn);
             rawVulnerableIn = Read(ref _timelineVulnerableIn, "BossMod.Timeline.NextVulnerableIn", ChannelTimelineVulnerableIn);
             rawVulnerableEndIn = Read(ref _timelineVulnerableEndIn, "BossMod.Timeline.NextVulnerableEndIn", ChannelTimelineVulnerableEndIn);
+            hasActiveModule = Read(ref _hasActiveModule, "BossMod.HasActiveModule", ChannelHasActiveModule) == true;
             _cachedTimelineDowntimeIn = rawDowntimeIn;
             _cachedTimelineDowntimeEndIn = rawDowntimeEndIn;
             _cachedTimelineVulnerableIn = rawVulnerableIn;
             _cachedTimelineVulnerableEndIn = rawVulnerableEndIn;
+            _cachedHasActiveModule = hasActiveModule;
+            if (!hasActiveModule)
+            {
+                _cachedActiveModuleName = null;
+                _cachedActiveModuleType = null;
+                _cachedActiveModuleTerritoryId = null;
+            }
             _lastWorldTimelineSampledAtMs = now;
             _lastTimelineTerritoryId = territoryId;
             _lastTimelineDutyState = dutyState;
@@ -200,6 +259,40 @@ internal sealed class BossModRebornIpc : IDisposable
         var isPositionSafe = frame.Player.PositionYalms is { } playerPos
             ? Read(ref _isPositionSafe, "BossMod.Hints.IsPositionSafe", playerPos, ChannelIsPositionSafe)
             : null;
+        if (isPositionSafe == false)
+        {
+            var nextZoneIn = Read(ref _forbiddenZonesNextActivation, "BossMod.Hints.ForbiddenZonesNextActivation", ChannelForbiddenZonesNextActivation);
+            if (nextZoneIn is { } zoneSec && float.IsFinite(zoneSec) && zoneSec <= MaxDerivedCastHorizonSeconds)
+            {
+                var unsafeCastLimitMs = Math.Max(0L, (long)MathF.Floor((zoneSec - UnsafePositionCastMarginSeconds) * 1000f));
+                maxCastTimeMs = MinNullable(maxCastTimeMs, unsafeCastLimitMs);
+            }
+        }
+
+        long? forbiddenDirNextInMs = null;
+        var suppressTargetFacingActions = false;
+        var gazeBlocksDash = false;
+        if (forbiddenDirectionsActive)
+        {
+            var forbiddenDirIn = Read(ref _forbiddenDirectionsNextActivation, "BossMod.Hints.ForbiddenDirectionsNextActivation", ChannelForbiddenDirectionsNextActivation);
+            _lastForbiddenDirInSeconds = forbiddenDirIn;
+            if (forbiddenDirIn is { } dirSec && float.IsFinite(dirSec))
+            {
+                forbiddenDirNextInMs = dirSec <= 0f ? 0L : NormalizeSecondsToMs(dirSec);
+                if (dirSec <= MaxDerivedCastHorizonSeconds)
+                {
+                    var gazeCastLimitMs = Math.Max(0L, (long)MathF.Floor((dirSec - GazeCastMarginSeconds) * 1000f));
+                    maxCastTimeMs = MinNullable(maxCastTimeMs, gazeCastLimitMs);
+                }
+                suppressTargetFacingActions = dirSec <= GazeCastMarginSeconds;
+                gazeBlocksDash = dirSec <= GazeDashBlockLeadSeconds;
+            }
+        }
+        else
+        {
+            _lastForbiddenDirInSeconds = null;
+        }
+
         bool? isDashSafe = null;
         bool? isFixedDashSafe = null;
         bool? isBackdashSafe = null;
@@ -216,29 +309,37 @@ internal sealed class BossModRebornIpc : IDisposable
             var targetPos = hasCurrentTarget ? currentTarget.PositionYalms!.Value : default;
             var jobId = frame.Player.JobId;
 
-            if (hasCurrentTarget && !MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.TargetDash, skipDashSafetyActionIds))
+            if (gazeBlocksDash)
             {
-                var dashDest = MovementActionCatalog.ComputeTargetDashDestination(
-                    safePlayerPos, targetPos, currentTarget.HitboxRadiusYalms ?? 0f);
-                isDashSafe = Read(ref _isDashSafe, "BossMod.Hints.IsDashSafe", safePlayerPos, dashDest, ChannelIsDashSafe);
+                isDashSafe = false;
+                isBackdashSafe = false;
+            }
+            else
+            {
+                if (hasCurrentTarget && !MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.TargetDash, skipDashSafetyActionIds))
+                {
+                    var dashDest = MovementActionCatalog.ComputeTargetDashDestination(
+                        safePlayerPos, targetPos, currentTarget.HitboxRadiusYalms ?? 0f);
+                    isDashSafe = Read(ref _isDashSafe, "BossMod.Hints.IsDashSafe", safePlayerPos, dashDest, ChannelIsDashSafe);
+                }
+
+                if (hasCurrentTarget
+                    && jobId is null or JobId.RedMage or JobId.Samurai or JobId.Bard
+                    && !MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.BackdashFromTarget, skipDashSafetyActionIds))
+                {
+                    isBackdashSafe = Read(
+                        ref _isBackdashSafe,
+                        "BossMod.Hints.IsBackdashSafe",
+                        targetPos,
+                        MovementActionCatalog.DefaultBackdashRange(jobId),
+                        ChannelIsBackdashSafe);
+                }
             }
 
             if (!MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.FixedDash, skipDashSafetyActionIds)
                 && MovementActionCatalog.TryGetDefaultFixedDash(jobId, out var fixedRange, out var fixedBackwards))
             {
                 isFixedDashSafe = Read(ref _isFixedDashSafe, "BossMod.Hints.IsFixedDashSafe", fixedRange, fixedBackwards, ChannelIsFixedDashSafe);
-            }
-
-            if (hasCurrentTarget
-                && jobId is null or JobId.RedMage or JobId.Samurai or JobId.Bard
-                && !MovementActionCatalog.AreAllJobActionsSkipped(jobId, MovementActionKind.BackdashFromTarget, skipDashSafetyActionIds))
-            {
-                isBackdashSafe = Read(
-                    ref _isBackdashSafe,
-                    "BossMod.Hints.IsBackdashSafe",
-                    targetPos,
-                    MovementActionCatalog.DefaultBackdashRange(jobId),
-                    ChannelIsBackdashSafe);
             }
         }
 
@@ -262,7 +363,10 @@ internal sealed class BossModRebornIpc : IDisposable
         if (frame.Encounter.InCombat != true)
         {
             _lastCombatTimelineSampledAtMs = long.MinValue;
-            var idleHints = new BossModFrameHints(null, holdCasts, null, maxCastTimeMs, forceCancelCast, suppressActions, null, worldHints, shouldCleanseMask);
+            var idleHints = new BossModFrameHints(
+                null, holdCasts, null, maxCastTimeMs, forceCancelCast, suppressActions, null,
+                worldHints, shouldCleanseMask, 0UL, suppressTargetFacingActions, forbiddenDirNextInMs, hasActiveModule);
+            RecordLastRead(in idleHints, now, territoryId);
             ObserveHintsForCombatLog(in idleHints);
             return idleHints;
         }
@@ -288,13 +392,35 @@ internal sealed class BossModRebornIpc : IDisposable
             _cachedTimelineKnockback = rawTimelineKnockback;
             _lastCombatTimelineSampledAtMs = now;
         }
-        var raidwide = ImpactAt(now, rawTimelineRaidwide,
-            Read(ref _predictedRaidwide, "BossMod.Hints.NextRaidwideDamageIn", ChannelPredictedRaidwide), IncomingDamageMitigation.LeadMs);
-        var tankBuster = ImpactAt(now, rawTimelineTankBuster,
-            Read(ref _predictedTankBuster, "BossMod.Hints.NextTankbusterDamageIn", ChannelPredictedTankBuster), IncomingDamageMitigation.TankBusterLeadMs);
+
+        var nextDamageIn = Read(ref _nextDamageIn, "BossMod.Hints.NextDamageIn", ChannelNextDamageIn);
+        var nextDamageType = Read(ref _nextDamageType, "BossMod.Hints.NextDamageType", ChannelNextDamageType);
+        var predictedRaidwide = Read(ref _predictedRaidwide, "BossMod.Hints.NextRaidwideDamageIn", ChannelPredictedRaidwide);
+        if (nextDamageType is DamageTypeRaidwide or DamageTypeShared)
+            predictedRaidwide = MinPositiveFinite(predictedRaidwide, nextDamageIn);
+
+        var predictedTankBuster = Read(ref _predictedTankBuster, "BossMod.Hints.NextTankbusterDamageIn", ChannelPredictedTankBuster);
+        if (nextDamageType == DamageTypeTankbuster)
+            predictedTankBuster = MinPositiveFinite(predictedTankBuster, nextDamageIn);
+
+        var raidwide = ImpactAt(now, rawTimelineRaidwide, predictedRaidwide, raidwideLeadMs);
+        var tankBuster = ImpactAt(now, rawTimelineTankBuster, predictedTankBuster, tankBusterLeadMs);
         var knockback = ImpactAt(now, rawTimelineKnockback,
-            Read(ref _predictedKnockback, "BossMod.Hints.NextKnockbackIn", ChannelPredictedKnockback), KnockbackLeadMs);
-        var activeHints = new BossModFrameHints(raidwide, holdCasts, tankBuster, maxCastTimeMs, forceCancelCast, suppressActions, knockback, worldHints, shouldCleanseMask);
+            Read(ref _predictedKnockback, "BossMod.Hints.NextKnockbackIn", ChannelPredictedKnockback), knockbackLeadMs);
+        var tankBusterPlayersMask = 0UL;
+        if (tankBuster.HasValue)
+        {
+            tankBusterPlayersMask = Read(ref _nextTankbusterDamagePlayers, "BossMod.Hints.NextTankbusterDamagePlayers", ChannelNextTankbusterDamagePlayers) ?? 0UL;
+            if (tankBusterPlayersMask == 0UL && nextDamageType == DamageTypeTankbuster
+                && nextDamageIn is > 0f && nextDamageIn <= tankBusterLeadMs / 1000f)
+            {
+                tankBusterPlayersMask = Read(ref _predictedDamagePlayers, "BossMod.Hints.PredictedDamagePlayers", ChannelPredictedDamagePlayers) ?? 0UL;
+            }
+        }
+        var activeHints = new BossModFrameHints(
+            raidwide, holdCasts, tankBuster, maxCastTimeMs, forceCancelCast, suppressActions, knockback,
+            worldHints, shouldCleanseMask, tankBusterPlayersMask, suppressTargetFacingActions, forbiddenDirNextInMs, hasActiveModule);
+        RecordLastRead(in activeHints, now, territoryId);
         ObserveHintsForCombatLog(in activeHints);
         return activeHints;
     }
@@ -363,6 +489,8 @@ internal sealed class BossModRebornIpc : IDisposable
         switch (spec.Kind)
         {
             case MovementActionKind.TargetDash:
+                if (IsGazeBlockingDirectionalDash(in frame))
+                    return false;
                 if (frame.Player.PositionYalms is { } playerPos
                     && TryResolveTargetPosition(in frame, target, liveTarget, out var dashTargetPos, out var hitbox))
                 {
@@ -372,6 +500,8 @@ internal sealed class BossModRebornIpc : IDisposable
                 return true;
 
             case MovementActionKind.BackdashFromTarget:
+                if (IsGazeBlockingDirectionalDash(in frame))
+                    return false;
                 return !TryResolveTargetPosition(in frame, target, liveTarget, out var enemyPos, out _)
                     || IsBackdashSafe(in frame, enemyPos, spec.RangeYalms);
 
@@ -400,6 +530,63 @@ internal sealed class BossModRebornIpc : IDisposable
     }
 
     internal void Reset() => ResetTimelineCache();
+
+    // 非热路径 UI 状态查询：按需读取当前活跃 Boss 模块名称与类型，避免在每帧热路径分配字符串。
+    internal BossModStatusSnapshot ReadStatusSnapshot(bool integrationEnabled, long nowMs)
+    {
+        if (_disposed)
+            return default;
+
+        var loaded = IsLoaded();
+        if (!integrationEnabled || !loaded)
+            return new(integrationEnabled, loaded, false, null, null, false, false, false, false, null, WorldSpecialMode.None, false, null, false, null, null, null, null, null, null, null, null, null, null);
+
+        if (_cachedHasActiveModule
+            && (_cachedActiveModuleTerritoryId != _lastReadTerritoryId || _cachedActiveModuleName is null))
+        {
+            _cachedActiveModuleName = ReadRef(ref _activeModuleName, "BossMod.ActiveModuleName", ChannelActiveModuleName);
+            _cachedActiveModuleType = ReadRef(ref _activeModuleType, "BossMod.ActiveModuleType", ChannelActiveModuleType);
+            _cachedActiveModuleTerritoryId = _lastReadTerritoryId;
+        }
+        else if (!_cachedHasActiveModule)
+        {
+            _cachedActiveModuleName = null;
+            _cachedActiveModuleType = null;
+            _cachedActiveModuleTerritoryId = null;
+        }
+
+        var hints = _lastReadHints;
+        var world = hints.WorldHints;
+        var elapsedSinceRead = _lastReadSampledAtMs != long.MinValue && nowMs >= _lastReadSampledAtMs
+            ? nowMs - _lastReadSampledAtMs
+            : 0L;
+        var effectiveNowMs = _lastReadSampledAtMs != long.MinValue ? _lastReadSampledAtMs + elapsedSinceRead : nowMs;
+        return new(
+            IntegrationEnabled: true,
+            PluginLoaded: true,
+            HasActiveModule: _cachedHasActiveModule || hints.HasActiveModule,
+            ActiveModuleName: _cachedActiveModuleName,
+            ActiveModuleType: _cachedActiveModuleType,
+            HoldCasts: hints.HoldCasts,
+            ForceCancelCast: hints.ForceCancelCast,
+            SuppressActions: hints.SuppressActions,
+            SuppressTargetFacingActions: hints.SuppressTargetFacingActions,
+            MaxCastTimeMs: hints.MaxCastTimeMs,
+            SpecialMode: world.ImminentSpecialMode,
+            ForbiddenDirectionsActive: world.ForbiddenDirectionsActive,
+            ForbiddenDirectionsNextInMs: hints.ForbiddenDirectionsNextInMs,
+            ShouldCleansePlayers: world.ShouldCleansePlayers,
+            IsPositionSafe: world.IsPositionSafe,
+            IsDashSafe: world.IsDashSafe,
+            IsFixedDashSafe: world.IsFixedDashSafe,
+            IsBackdashSafe: world.IsBackdashSafe,
+            RaidwideInMs: RemainingFromImpact(hints.RaidwideAtMs, effectiveNowMs),
+            TankBusterInMs: RemainingFromImpact(hints.TankBusterAtMs, effectiveNowMs),
+            KnockbackInMs: RemainingFromImpact(hints.KnockbackAtMs, effectiveNowMs),
+            NextDowntimeInMs: world.NextDowntimeInMs,
+            NextVulnerableInMs: world.NextVulnerableInMs,
+            NextVulnerableEndInMs: world.NextVulnerableEndInMs);
+    }
 
     public void Dispose()
     {
@@ -440,11 +627,26 @@ internal sealed class BossModRebornIpc : IDisposable
         _cachedTimelineDowntimeEndIn = null;
         _cachedTimelineVulnerableIn = null;
         _cachedTimelineVulnerableEndIn = null;
+        _cachedHasActiveModule = false;
+        _cachedActiveModuleName = null;
+        _cachedActiveModuleType = null;
+        _cachedActiveModuleTerritoryId = null;
+        _lastForbiddenDirInSeconds = null;
+        _lastReadHints = default;
+        _lastReadSampledAtMs = long.MinValue;
+        _lastReadTerritoryId = null;
         _cachedTimelineRaidwide = null;
         _cachedTimelineTankBuster = null;
         _cachedTimelineKnockback = null;
         _hasLoggedHints = false;
         _lastLoggedHint = default;
+    }
+
+    private void RecordLastRead(in BossModFrameHints hints, long now, uint? territoryId)
+    {
+        _lastReadHints = hints;
+        _lastReadSampledAtMs = now;
+        _lastReadTerritoryId = territoryId;
     }
 
     private void ObserveHintsForCombatLog(in BossModFrameHints hints)
@@ -616,7 +818,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     private T? Read<T>(ref ICallGateSubscriber<T>? subscriber, string channel, int channelIndex) where T : struct
     {
-        var mask = 1u << channelIndex;
+        var mask = 1ul << channelIndex;
         if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
             return null;
 
@@ -645,9 +847,38 @@ internal sealed class BossModRebornIpc : IDisposable
         }
     }
 
+    private T? ReadRef<T>(ref ICallGateSubscriber<T?>? subscriber, string channel, int channelIndex) where T : class
+    {
+        var mask = 1ul << channelIndex;
+        if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
+            return null;
+
+        if (subscriber is null)
+        {
+            try
+            {
+                subscriber = _plugins.GetIpcSubscriber<T?>(channel);
+            }
+            catch (Exception)
+            {
+                Volatile.Write(ref _unavailableChannels, Volatile.Read(ref _unavailableChannels) | mask);
+                return null;
+            }
+        }
+
+        try
+        {
+            return subscriber is { HasFunction: true } ? subscriber.InvokeFunc() : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private T? Read<TArg, T>(ref ICallGateSubscriber<TArg, T>? subscriber, string channel, TArg arg, int channelIndex) where T : struct
     {
-        var mask = 1u << channelIndex;
+        var mask = 1ul << channelIndex;
         if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
             return null;
 
@@ -677,7 +908,7 @@ internal sealed class BossModRebornIpc : IDisposable
 
     private T? Read<TArg1, TArg2, T>(ref ICallGateSubscriber<TArg1, TArg2, T>? subscriber, string channel, TArg1 arg1, TArg2 arg2, int channelIndex) where T : struct
     {
-        var mask = 1u << channelIndex;
+        var mask = 1ul << channelIndex;
         if ((Volatile.Read(ref _unavailableChannels) & mask) != 0)
             return null;
 
@@ -738,6 +969,35 @@ internal sealed class BossModRebornIpc : IDisposable
         hitboxRadius = 0f;
         return false;
     }
+
+    private bool IsGazeBlockingDirectionalDash(in CombatFrame frame) =>
+        frame.WorldHints.ForbiddenDirectionsActive
+        && _lastForbiddenDirInSeconds is { } dirSec
+        && float.IsFinite(dirSec)
+        && dirSec <= GazeDashBlockLeadSeconds;
+
+    private static long? MinNullable(long? first, long? second) => (first, second) switch
+    {
+        (null, _) => second,
+        (_, null) => first,
+        ({ } a, { } b) => Math.Min(a, b)
+    };
+
+    private static float? MinPositiveFinite(float? first, float? second)
+    {
+        var validFirst = first is { } a && float.IsFinite(a) && a > 0f && a < long.MaxValue / 1000f;
+        var validSecond = second is { } b && float.IsFinite(b) && b > 0f && b < long.MaxValue / 1000f;
+        return (validFirst, validSecond) switch
+        {
+            (true, true) => Math.Min(first!.Value, second!.Value),
+            (true, false) => first,
+            (false, true) => second,
+            _ => first
+        };
+    }
+
+    private static long? RemainingFromImpact(long? impactAtMs, long nowMs) =>
+        impactAtMs is { } at && at >= nowMs ? at - nowMs : null;
 
     private static long? NormalizeSecondsToMs(float? seconds)
     {

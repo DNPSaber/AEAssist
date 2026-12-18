@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace AEAssist4.CombatRoutine;
 
 /// <summary>
@@ -18,6 +20,10 @@ namespace AEAssist4.CombatRoutine;
 /// </list>
 /// 顺序在两处都固定 Ctrl → Shift → Alt：顺序一变，同一次按键会显示成两种写法。
 /// </remarks>
+[SuppressMessage(
+    "AEAssist4",
+    "AEAS0011",
+    Justification = "Bounded framework-thread string formatting cache (max 256 entries per form) for hotkey display.")]
 internal static class HotkeyFormatter
 {
     // 没有主键时的形态。不返回空串：空串会让用户以为这个热键"没设键"，而它其实是设了但为空。

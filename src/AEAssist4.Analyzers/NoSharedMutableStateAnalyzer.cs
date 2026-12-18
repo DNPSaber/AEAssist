@@ -89,6 +89,12 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             ctx => AnalyzeFieldDeclaration(ctx, symbols),
             SyntaxKind.FieldDeclaration);
         context.RegisterSyntaxNodeAction(
+            ctx => AnalyzeEventFieldDeclaration(ctx, symbols),
+            SyntaxKind.EventFieldDeclaration);
+        context.RegisterSyntaxNodeAction(
+            ctx => AnalyzeEventDeclaration(ctx, symbols),
+            SyntaxKind.EventDeclaration);
+        context.RegisterSyntaxNodeAction(
             ctx => AnalyzePropertyDeclaration(ctx, symbols),
             SyntaxKind.PropertyDeclaration);
         context.RegisterSyntaxNodeAction(
@@ -138,7 +144,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (IsExemptFromStaticStateRule(context.ContainingSymbol, symbols))
+        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
             return;
 
         var isReadOnly = node.Modifiers.Any(SyntaxKind.ReadOnlyKeyword);
@@ -174,6 +180,47 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         }
     }
 
+    private static void AnalyzeEventFieldDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
+    {
+        var node = (EventFieldDeclarationSyntax)context.Node;
+        if (ReportIfForbiddenType(context, node.Declaration.Type, symbols))
+            return;
+
+        if (!node.Modifiers.Any(SyntaxKind.StaticKeyword))
+            return;
+
+        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
+            return;
+
+        foreach (var declarator in node.Declaration.Variables)
+        {
+            if (context.SemanticModel.GetDeclaredSymbol(declarator, context.CancellationToken) is not IEventSymbol eventSymbol)
+                continue;
+
+            context.ReportDiagnostic(
+                Diagnostic.Create(Rule, declarator.Identifier.GetLocation(), $"{eventSymbol.ContainingType.Name}.{eventSymbol.Name}"));
+        }
+    }
+
+    private static void AnalyzeEventDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
+    {
+        var node = (EventDeclarationSyntax)context.Node;
+        if (ReportIfForbiddenType(context, node.Type, symbols))
+            return;
+
+        if (!node.Modifiers.Any(SyntaxKind.StaticKeyword))
+            return;
+
+        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
+            return;
+
+        if (context.SemanticModel.GetDeclaredSymbol(node, context.CancellationToken) is IEventSymbol eventSymbol)
+        {
+            context.ReportDiagnostic(
+                Diagnostic.Create(Rule, node.Identifier.GetLocation(), $"{eventSymbol.ContainingType.Name}.{eventSymbol.Name}"));
+        }
+    }
+
     private static void AnalyzePropertyDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
         var node = (PropertyDeclarationSyntax)context.Node;
@@ -183,7 +230,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         if (!node.Modifiers.Any(SyntaxKind.StaticKeyword) || node.AccessorList is null)
             return;
 
-        if (IsExemptFromStaticStateRule(context.ContainingSymbol, symbols))
+        if (IsExemptFromStaticStateRule(context.ContainingSymbol))
             return;
 
         var hasAutoSetter = node.AccessorList.Accessors.Any(static a =>
@@ -345,12 +392,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static bool IsExemptFromStaticStateRule(ISymbol? symbol, WellKnownSymbols symbols)
+    private static bool IsExemptFromStaticStateRule(ISymbol? symbol)
     {
-        var type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
-        if (type is not null && symbols.IsStaticFacadeExemptType(type))
-            return true;
-
         for (var container = symbol; container is not null; container = container.ContainingSymbol)
         {
             if (container is INamespaceSymbol ns)
@@ -556,7 +599,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         private readonly ImmutableHashSet<INamedTypeSymbol> _alwaysMutableCollectionTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _lookupMutableCollectionTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _mutableCollectionInterfaceTypes;
-        private readonly ImmutableHashSet<INamedTypeSymbol> _staticFacadeExemptTypes;
 
         public WellKnownSymbols(Compilation compilation)
         {
@@ -595,12 +637,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             AddIfPresent(mutableInterfaceBuilder, compilation, "System.Collections.IDictionary");
             AddIfPresent(mutableInterfaceBuilder, compilation, "System.Collections.IList");
             _mutableCollectionInterfaceTypes = mutableInterfaceBuilder.ToImmutable();
-
-            var exemptBuilder = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-            AddIfPresent(exemptBuilder, compilation, "AEAssist4.App");
-            AddIfPresent(exemptBuilder, compilation, "AEAssist4.CombatRoutine.HotkeyFormatter");
-            AddIfPresent(exemptBuilder, compilation, "AEAssist4.CombatRoutine.Ui.HotkeyIconResolver");
-            _staticFacadeExemptTypes = exemptBuilder.ToImmutable();
         }
 
         public bool IsThreadStaticAttribute(INamedTypeSymbol type)
@@ -660,17 +696,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             => IsAlwaysMutableStaticCollection(type)
                 || IsLookupCapableMutableCollection(type)
                 || IsMutableCollectionInterface(type);
-
-        public bool IsStaticFacadeExemptType(INamedTypeSymbol type)
-        {
-            for (var current = type; current is not null; current = current.ContainingType)
-            {
-                if (_staticFacadeExemptTypes.Contains(current.OriginalDefinition))
-                    return true;
-            }
-
-            return false;
-        }
 
         private static bool IsConcurrentCollectionNamespace(INamespaceSymbol? ns)
             => ns is { Name: "Concurrent", ContainingNamespace: { Name: "Collections", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } };

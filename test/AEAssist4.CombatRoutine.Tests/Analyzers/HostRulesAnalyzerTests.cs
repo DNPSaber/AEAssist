@@ -1,13 +1,17 @@
 using AEAssist4.Analyzers;
+using AEAssist4.CombatRoutine.Contracts;
+using Microsoft.CodeAnalysis;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Analyzers;
 
 /// <summary>
-/// 验证 AEAS0001（中文与 UTF-8 字面量）、AEAS0006（抽象 IFrameworkUpdate 豁免）、AEAS0008（时钟 API）与 AEAS0009（ImGui 成对调用）。
+/// 验证 AEAS0001–AEAS0004、AEAS0006、AEAS0008、AEAS0009 与 AEAS0012 等宿主/包级诊断规则。
 /// </summary>
 public sealed class HostRulesAnalyzerTests
 {
+    private static readonly MetadataReference ContractsAssemblyRef =
+        MetadataReference.CreateFromFile(typeof(CallbackContextSettingsExtensions).Assembly.Location);
     [Fact]
     public async Task Aeas0001_ReportsNormalInterpolatedAndUtf8ChineseLiterals_AllowsAsciiAndComments()
     {
@@ -36,6 +40,161 @@ public sealed class HostRulesAnalyzerTests
 
         Assert.Equal(3, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoChineseInStringLiteralsAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task Aeas0001_AllowsHalfwidthKatakana_ReportsCjkAndFullwidthPunctuation()
+    {
+        const string source = """
+            public sealed class Sample
+            {
+                public void Run()
+                {
+                    var okHalfwidthKatakana = "\uFF61\uFF71\uFF72\uFF73\uFF9F";
+                    var badCjk = "\u4E2D";
+                    var badFullwidthBang = "\uFF01";
+                    var badFullwidthA = "\uFF21";
+                    var badFullwidthYen = "\uFFE5";
+                    _ = (okHalfwidthKatakana, badCjk, badFullwidthBang, badFullwidthA, badFullwidthYen);
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoChineseInStringLiteralsAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(4, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoChineseInStringLiteralsAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task Aeas0002_ReportsDalamudPluginServiceAttribute_AllowsCustomAttribute()
+    {
+        const string source = """
+            using System;
+
+            namespace Dalamud.IoC
+            {
+                [AttributeUsage(AttributeTargets.Property)]
+                public sealed class PluginServiceAttribute : Attribute { }
+            }
+
+            namespace Custom.Other
+            {
+                [AttributeUsage(AttributeTargets.Property)]
+                public sealed class PluginServiceAttribute : Attribute { }
+            }
+
+            namespace SampleApp
+            {
+                public sealed class Consumer
+                {
+                    [Dalamud.IoC.PluginService]
+                    public object? Bad { get; set; }
+
+                    [Custom.Other.PluginService]
+                    public object? Allowed { get; set; }
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoPluginServiceAttributeAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(NoPluginServiceAttributeAnalyzer.DiagnosticId, diag.Id);
+    }
+
+    [Fact]
+    public async Task Aeas0003_ReportsDirectFrameworkUpdateSubscription_AllowsAppOnly()
+    {
+        const string source = """
+            using System;
+
+            namespace Dalamud.Plugin.Services
+            {
+                public interface IFramework
+                {
+                    event Action<IFramework>? Update;
+                }
+            }
+
+            namespace AEAssist4
+            {
+                using Dalamud.Plugin.Services;
+
+                public static class App
+                {
+                    public static void Subscribe(IFramework framework)
+                    {
+                        framework.Update += OnUpdate;
+                    }
+
+                    private static void OnUpdate(IFramework f) { }
+                }
+            }
+
+            namespace SampleApp
+            {
+                using Dalamud.Plugin.Services;
+
+                public sealed class BadSubscriber
+                {
+                    public void Subscribe(IFramework framework)
+                    {
+                        framework.Update += OnUpdate;
+                    }
+
+                    private static void OnUpdate(IFramework f) { }
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoFrameworkUpdateSubscriptionAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(NoFrameworkUpdateSubscriptionAnalyzer.DiagnosticId, diag.Id);
+    }
+
+    [Fact]
+    public async Task Aeas0004_ReportsDalamudSegmentInAEAssist4Namespace_AllowsVendorAndOtherSegments()
+    {
+        const string source = """
+            namespace AEAssist4.Dalamud.Bridge
+            {
+                public sealed class Bad1 { }
+            }
+
+            namespace AEAssist4.Framework.Dalamud
+            {
+                public sealed class Bad2 { }
+            }
+
+            namespace AEAssist4.Framework.MemApi
+            {
+                public sealed class Good1 { }
+            }
+
+            namespace Dalamud.Plugin
+            {
+                public sealed class Good2 { }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoDalamudNamespaceSegmentAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoDalamudNamespaceSegmentAnalyzer.DiagnosticId, d.Id));
     }
 
     [Fact]
@@ -130,6 +289,36 @@ public sealed class HostRulesAnalyzerTests
     }
 
     [Fact]
+    public async Task Aeas0008_ExemptsAEAssist4LoaderAssembly()
+    {
+        const string source = """
+            using System;
+            using System.Diagnostics;
+
+            namespace AEAssist4.Loader.Updater
+            {
+                public static class LoaderClockProbe
+                {
+                    public static object Read() => (
+                        DateTime.UtcNow,
+                        DateTimeOffset.Now,
+                        Stopwatch.GetTimestamp(),
+                        Environment.TickCount64,
+                        TimeProvider.System);
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoDirectClockAnalyzer(),
+            source,
+            assemblyName: "AEAssist4.Loader",
+            TestContext.Current.CancellationToken);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
     public async Task Aeas0009_ReportsUsingStaticAndExpandedPairedCalls_ExemptsImGuiExOnly()
     {
         const string source = """
@@ -195,5 +384,41 @@ public sealed class HostRulesAnalyzerTests
 
         Assert.Equal(10, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoManualImGuiPairingAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task Aeas0012_ReportsLegacySettingsExtensions_AllowsTryGetSetting()
+    {
+        const string source = """
+            using AEAssist4.CombatRoutine.Contracts;
+
+            namespace SampleAcr
+            {
+                public sealed class Consumer
+                {
+                    public void Read(ICallbackContext context)
+                    {
+                        _ = context.ReadBool("b");
+                        _ = context.ReadInt("i");
+                        _ = context.ReadFloat("f");
+                        _ = context.ReadString("s");
+                        _ = context.ReadOption("o");
+                        _ = context.ReadStringList("l");
+                        _ = context.ReadSteps("st");
+                        _ = CallbackContextSettingsExtensions.ReadBool(context, "b2");
+                        _ = context.TryGetSetting("ok", out _);
+                    }
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoLegacySettingsReadAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken,
+            ContractsAssemblyRef);
+
+        Assert.Equal(8, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoLegacySettingsReadAnalyzer.DiagnosticId, d.Id));
     }
 }

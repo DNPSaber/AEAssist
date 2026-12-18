@@ -104,6 +104,7 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private SimulatedCombatStats _combatStats = SimulatedCombatStats.Level100Base;
     private SimulatedHitRates _hitRates = SimulatedCombatStats.Level100Base.ToHitRates();
     private double _determinationMultiplier = 1.0;
+    private double _guaranteedDirectHitDeterminationBonus;
     // DoT/HoT 的速度强度（只有 DoT 乘它；直伤的速度收益在 GCD 条数上）。
     private double _dotSpeedMultiplier = 1.0;
     // 确定性节拍的累加器：每次伤害事件加一份发动率，满 1 就触发并减 1。长期频率精确等于发动率。

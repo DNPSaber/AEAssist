@@ -46,22 +46,25 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
     }
 
     [Fact]
-    public async Task Aeas0010_ReportsExplicitAndImplicitObjectCreationIncludingThreadLocal()
+    public async Task Aeas0010_ReportsExplicitAndImplicitObjectCreationIncludingThreadLocalAndTimedCts()
     {
         const string source = """
+            using System;
             using System.Threading;
 
             public sealed class Sample
             {
                 private readonly ThreadLocal<int> _tl1 = new ThreadLocal<int>();
                 private readonly ThreadLocal<string> _tl2 = new();
-                private readonly CancellationTokenSource _cts = new();
+                private readonly CancellationTokenSource _plainCts = new();
+                private readonly CancellationTokenSource _timedCtsInt = new(100);
+                private readonly CancellationTokenSource _timedCtsSpan = new CancellationTokenSource(TimeSpan.FromSeconds(1));
 
-                public void Use()
+                public void Use(CancellationToken ct)
                 {
-                    _ = _tl1;
-                    _ = _tl2;
-                    _ = _cts;
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    linked.CancelAfter(50);
+                    _ = (_tl1, _tl2, _plainCts, _timedCtsInt, _timedCtsSpan);
                 }
             }
             """;
@@ -71,12 +74,14 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
             source,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(3, diagnostics.Length);
+        // _tl1 + _tl2 + _timedCtsInt + _timedCtsSpan + linked.CancelAfter(50) = 5 diagnostics;
+        // parameterless new CancellationTokenSource() and CreateLinkedTokenSource(ct) are allowed.
+        Assert.Equal(5, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoConcurrencyInProductionAnalyzer.DiagnosticId, d.Id));
     }
 
     [Fact]
-    public async Task Aeas0010_AllowsContextFreeTaskAndValueTaskClosedGenerics_ReportsBareTaskAndAsyncLambdas()
+    public async Task Aeas0010_AllowsContextFreeTaskOnly_ReportsBareTaskValueTaskAndAsyncLambdas()
     {
         const string source = """
             using System;
@@ -87,19 +92,17 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
             {
                 public async ContextFreeTask Allowed1() => await ValueTask.CompletedTask;
                 public async ContextFreeTask<int> Allowed2() => await new ValueTask<int>(1);
-                public async ValueTask Allowed3() => await ValueTask.CompletedTask;
-                public async ValueTask<string> Allowed4() => await new ValueTask<string>("ok");
 
                 public void AllowedLambdas()
                 {
-                    Func<ValueTask> f1 = async () => await ValueTask.CompletedTask;
-                    Func<ValueTask<int>> f2 = async () => await new ValueTask<int>(1);
                     Func<ContextFreeTask<int>> f3 = async () => await new ValueTask<int>(2);
-                    _ = (f1, f2, f3);
+                    _ = f3;
                 }
 
                 public async Task BadMethod() => await ValueTask.CompletedTask;
                 public async void BadVoidMethod() => await ValueTask.CompletedTask;
+                public async ValueTask BadValueTaskMethod() => await ValueTask.CompletedTask;
+                public async ValueTask<string> BadValueTaskOfTMethod() => await new ValueTask<string>("no");
 
                 public void BadCallables()
                 {
@@ -107,8 +110,10 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
                     Func<Task> badParenLambda = async () => await ValueTask.CompletedTask;
                     Func<int, Task<int>> badSimpleLambda = async x => { await ValueTask.CompletedTask; return x; };
                     Action badAnonMethod = async delegate { await ValueTask.CompletedTask; };
+                    Func<ValueTask> badValueTaskLambda = async () => await ValueTask.CompletedTask;
+                    Func<ValueTask<int>> badValueTaskOfTLambda = async () => await new ValueTask<int>(1);
                     Func<Task> badLocalRef = BadLocal;
-                    _ = (badLocalRef, badParenLambda, badSimpleLambda, badAnonMethod);
+                    _ = (badLocalRef, badParenLambda, badSimpleLambda, badAnonMethod, badValueTaskLambda, badValueTaskOfTLambda);
                 }
             }
             """;
@@ -119,7 +124,7 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
             TestContext.Current.CancellationToken,
             CoreAssemblyRef);
 
-        Assert.Equal(6, diagnostics.Length);
+        Assert.Equal(10, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoConcurrencyInProductionAnalyzer.DiagnosticId, d.Id));
     }
 
@@ -264,6 +269,93 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
 
         // AutoProp (static mutable property) + InterfaceField (IDictionary) + _counter (mutated in static ctor lambda)
         Assert.Equal(3, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoSharedMutableStateAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task Aeas0011_ReportsStaticEvents_AllowsInstanceEventsAndVolatileFields()
+    {
+        const string source = """
+            using System;
+            using System.Diagnostics.CodeAnalysis;
+
+            public sealed class Sample
+            {
+                private static volatile int _generation;
+                public event Action? InstanceEvent;
+                public static event Action? StaticFieldEvent;
+                public static event Action? StaticAccessorEvent
+                {
+                    add { }
+                    remove { }
+                }
+
+                [SuppressMessage("AEAssist4", "AEAS0011", Justification = "Explicitly suppressed static event for test.")]
+                public static event Action? SuppressedStaticEvent;
+
+                public void Touch()
+                {
+                    _generation = 1;
+                    InstanceEvent?.Invoke();
+                    StaticFieldEvent?.Invoke();
+                    StaticAccessorEvent += () => { };
+                    SuppressedStaticEvent?.Invoke();
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoSharedMutableStateAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoSharedMutableStateAnalyzer.DiagnosticId, d.Id));
+    }
+
+    [Fact]
+    public async Task Aeas0011_HasNoHardcodedTypeExemptions_RequiresExplicitSuppressMessage()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            using System.Diagnostics.CodeAnalysis;
+
+            namespace AEAssist4
+            {
+                public static class App
+                {
+                    private static object? _services;
+                    public static void Init(object? s) => _services = s;
+                }
+            }
+
+            namespace AEAssist4.CombatRoutine
+            {
+                public static class HotkeyFormatter
+                {
+                    private static readonly Dictionary<int, string> Cache = new();
+                    public static void Put(int k, string v) => Cache[k] = v;
+                }
+            }
+
+            namespace AEAssist4.CombatRoutine.Ui
+            {
+                [SuppressMessage("AEAssist4", "AEAS0011", Justification = "Explicit suppression replaces hardcoded exemption.")]
+                public static class HotkeyIconResolver
+                {
+                    private static string? _dir;
+                    public static void SetDir(string? d) => _dir = d;
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoSharedMutableStateAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        // AEAssist4.App._services and HotkeyFormatter.Cache are flagged; HotkeyIconResolver has explicit [SuppressMessage].
+        Assert.Equal(2, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoSharedMutableStateAnalyzer.DiagnosticId, d.Id));
     }
 }

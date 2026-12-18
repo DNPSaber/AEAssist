@@ -15,6 +15,8 @@
   "ai.drg.short.dungeon_save_burst": "Save Burst",
   "ai.drg.hold_jump_moving": "Hold jumps while moving",
   "ai.drg.hold_jump_moving_hint": "Suppress non-expiring High Jump, Dragonfire Dive, and Stardiver weaves while moving to prevent unintended dashes or animation-lock stalls during mechanics.",
+  "ai.drg.stardiver_strict_single_weave": "Strict Stardiver single-weave",
+  "ai.drg.stardiver_strict_single_weave_hint": "When enabled, treat Stardiver as a ~1.5s long animation lock: only use it in a clean first weave slot with enough remaining GCD for the lock plus host latency/safety margin, and block burst buffs from sharing the same GCD after Stardiver. Off keeps upstream behavior. Emergency rescue branches are unaffected.",
   "ai.drg.hotkey.feint": "Feint",
   "ai.drg.hotkey.true_north": "True North",
   "ai.drg.hotkey.arms_length": "Arm's Length",

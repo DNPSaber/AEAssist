@@ -12,9 +12,10 @@ namespace AEAssist4.Analyzers;
 /// <summary>
 /// AEAS0010：生产侧禁用线程、并行与阻塞等待。
 /// 宿主与生产级 ACR 仅在 Dalamud 框架线程由 <c>App</c> 同步驱动（见 AEAS0003），
-/// 禁止引入额外执行流（线程、线程池、<c>new Task</c>/<c>Start</c>/<c>RunSynchronously</c>、PLINQ <c>AsParallel</c>、定时器、Channel、返回裸 <c>Task</c>/<c>void</c> 的异步方法）
+/// 禁止引入额外执行流（线程、线程池、<c>new Task</c>/<c>Start</c>/<c>RunSynchronously</c>、PLINQ <c>AsParallel</c>、定时器、定时 <c>CancellationTokenSource</c>/<c>CancelAfter</c>、Channel、返回裸 <c>Task</c>/<c>ValueTask</c>/<c>void</c> 的异步方法）
 /// 或在框架线程同步阻塞等待（含 <c>Task&lt;T&gt;.Result</c>、<c>ValueTask&lt;T&gt;.Result</c>、条件访问与方法组委托转换）。
-/// 返回 <c>ContextFreeTask</c> / <c>ValueTask</c> 的异步方法不受限；确需后台线程的 IO 接缝须以 <c>[SuppressMessage("AEAssist4", "AEAS0010")]</c> 显式豁免。
+/// 返回 <c>ContextFreeTask</c> 的异步方法与无定时器的协同取消（无参 <c>new CancellationTokenSource()</c> / <c>CreateLinkedTokenSource</c>）不受限；
+/// 确需后台线程或定时取消的 IO 接缝须以 <c>[SuppressMessage("AEAssist4", "AEAS0010")]</c> 显式豁免。
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
@@ -44,7 +45,6 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         "System.Threading.CountdownEvent",
         "System.Threading.Barrier",
         "System.Threading.ReaderWriterLockSlim",
-        "System.Threading.CancellationTokenSource",
         "System.Threading.ThreadLocal`1",
         "System.Threading.Tasks.Task",
         "System.Threading.Tasks.Task`1",
@@ -69,8 +69,6 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
     {
         "AEAssist4.Framework.Async.ContextFreeTask",
         "AEAssist4.Framework.Async.ContextFreeTask`1",
-        "System.Threading.Tasks.ValueTask",
-        "System.Threading.Tasks.ValueTask`1",
     };
 
     private static readonly ImmutableHashSet<string> CandidateMethodNames = ImmutableHashSet.Create(
@@ -96,7 +94,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         "SpinUntil",
         "CreateBounded",
         "CreateUnbounded",
-        "CreateLinkedTokenSource",
+        "CancelAfter",
         "ContinueWith",
         "GetResult");
 
@@ -163,6 +161,15 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         {
             context.ReportDiagnostic(
                 Diagnostic.Create(Rule, node.GetLocation(), createdType.ToDisplayString()));
+            return;
+        }
+
+        if (symbols.IsCancellationTokenSource(createdType)
+            && context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol is IMethodSymbol ctor
+            && symbols.IsTimedCancellationTokenSourceConstructor(ctor))
+        {
+            context.ReportDiagnostic(
+                Diagnostic.Create(Rule, node.GetLocation(), $"{createdType.ToDisplayString()}({string.Join(", ", ctor.Parameters.Select(p => p.Type.Name))})"));
         }
     }
 
@@ -293,7 +300,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         if (symbol is null || symbols.IsContextFree(symbol.ReturnType))
             return;
 
-        context.ReportDiagnostic(Diagnostic.Create(Rule, context.Node.GetLocation(), "async 返回裸 Task/void"));
+        context.ReportDiagnostic(Diagnostic.Create(Rule, context.Node.GetLocation(), "async 返回裸 Task/ValueTask/void"));
     }
 
     private static string? ExtractInvokedName(ExpressionSyntax expression) => expression switch
@@ -336,6 +343,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         private readonly INamedTypeSymbol? _spinWait;
         private readonly INamedTypeSymbol? _channel;
         private readonly INamedTypeSymbol? _cts;
+        private readonly INamedTypeSymbol? _timeSpan;
         private readonly ImmutableHashSet<INamedTypeSymbol> _concurrentTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _awaiterTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _contextFreeTypes;
@@ -354,6 +362,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
             _spinWait = compilation.GetTypeByMetadataName("System.Threading.SpinWait");
             _channel = compilation.GetTypeByMetadataName("System.Threading.Channels.Channel");
             _cts = compilation.GetTypeByMetadataName("System.Threading.CancellationTokenSource");
+            _timeSpan = compilation.GetTypeByMetadataName("System.TimeSpan");
 
             _concurrentTypes = BuildTypeSet(compilation, ConcurrentTypeMetadataNames);
             _awaiterTypes = BuildTypeSet(compilation, AwaiterMetadataNames);
@@ -362,6 +371,26 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
 
         public bool IsConcurrentType(INamedTypeSymbol type)
             => _concurrentTypes.Contains(type.OriginalDefinition);
+
+        public bool IsCancellationTokenSource(INamedTypeSymbol type)
+            => _cts is not null && SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, _cts);
+
+        public bool IsTimedCancellationTokenSourceConstructor(IMethodSymbol ctor)
+        {
+            if (_cts is null || !SymbolEqualityComparer.Default.Equals(ctor.ContainingType, _cts))
+                return false;
+
+            foreach (var param in ctor.Parameters)
+            {
+                if (param.Type.SpecialType == SpecialType.System_Int32
+                    || (_timeSpan is not null && SymbolEqualityComparer.Default.Equals(param.Type, _timeSpan)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         public bool IsTaskResultOwner(INamedTypeSymbol type)
         {
@@ -413,7 +442,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
                 return member is "CreateBounded" or "CreateUnbounded";
 
             if (cmp.Equals(def, _cts))
-                return member == "CreateLinkedTokenSource";
+                return member == "CancelAfter";
 
             return false;
         }

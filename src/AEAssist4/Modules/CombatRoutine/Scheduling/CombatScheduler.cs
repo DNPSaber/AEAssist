@@ -475,7 +475,8 @@ public sealed class CombatScheduler
             closed,
             prePullOpenMs)
         {
-            PullWindowOpen = pullWindowOpen
+            PullWindowOpen = pullWindowOpen,
+            ServerAckPending = serverAckPending
         };
     }
 
@@ -908,7 +909,10 @@ public sealed class CombatScheduler
             allowDuty || rotation?.IncludePartyTankBusterTargets == true,
             allowDuty ? IncomingDamageMitigation.PhantomLeadMs : IncomingDamageMitigation.LeadMs,
             hostState.RaidwideAtMs, hostState.TankBusterAtMs,
-            allowTankBuster ? IncomingDamageMitigation.TankBusterLeadMs : (allowDuty ? IncomingDamageMitigation.PhantomLeadMs : IncomingDamageMitigation.LeadMs));
+            allowTankBuster ? IncomingDamageMitigation.TankBusterLeadMs : (allowDuty ? IncomingDamageMitigation.PhantomLeadMs : IncomingDamageMitigation.LeadMs),
+            hostState.TankBusterPlayersMask,
+            allowDuty ? null : _settings?.EffectiveBossModRaidwideLeadMs,
+            allowDuty && !allowTankBuster ? null : _settings?.EffectiveBossModTankbusterLeadMs);
         var aoeFirst = aoe is { } party && (tankBuster is not { } personal || party.Request.ImpactAtMs < personal.Request.ImpactAtMs);
         return ResolveIncomingDamage(frame, hostState, rotation, aoeFirst ? aoe : tankBuster, allowAoe, allowTankBuster, allowDuty, castGate)
             ?? ResolveIncomingDamage(frame, hostState, rotation, aoeFirst ? tankBuster : aoe, allowAoe, allowTankBuster, allowDuty, castGate)
@@ -926,7 +930,14 @@ public sealed class CombatScheduler
             ? allowTankBuster && (request.TargetObjectId == frame.Player.ObjectId || rotation?.IncludePartyTankBusterTargets == true)
             : allowAoe;
         var rotationLeadMs = tankBuster ? IncomingDamageMitigation.TankBusterLeadMs : IncomingDamageMitigation.LeadMs;
-        if (allowRotation && rotation is not null && request.ImpactAtMs - frame.Header.SampledAtMs <= rotationLeadMs
+        var configuredBmrLeadMs = tankBuster
+            ? _settings?.EffectiveBossModTankbusterLeadMs
+            : _settings?.EffectiveBossModRaidwideLeadMs;
+        var effectiveRotationLeadMs = incoming.Source == (tankBuster ? MitigationHintSource.BossModTankBuster : MitigationHintSource.BossModRaidwide)
+            && configuredBmrLeadMs is { } bmrLead
+            ? Math.Max(rotationLeadMs, bmrLead)
+            : rotationLeadMs;
+        if (allowRotation && rotation is not null && request.ImpactAtMs - frame.Header.SampledAtMs <= effectiveRotationLeadMs
             && ResolveMitigation(frame, rotation, incoming, tankBuster ? DecisionSource.TankBusterMitigation : DecisionSource.Mitigation,
                 castGate) is { } decision)
             return decision;

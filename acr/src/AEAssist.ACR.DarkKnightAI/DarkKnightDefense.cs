@@ -211,6 +211,7 @@ internal static class DarkKnightDefense
 
                 if (level >= OblationLevel
                     && FrameQuery.ActionReadyForExplicitTarget(frame, Oblation.Key)
+                    && !PendingEffectQuery.IsActionOnDebounce(frame, Oblation.Key, DefensiveDedupWindowMs, target)
                     && !TankMitigationQuery.HasStatusCoveringImpact(frame, target, OblationStatus, remaining))
                 {
                     return new(Oblation.Key, ActionTarget.ForObjectId(target));

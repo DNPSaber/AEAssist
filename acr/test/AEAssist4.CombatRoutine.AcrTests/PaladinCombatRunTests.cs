@@ -622,6 +622,7 @@ public sealed class PaladinCombatRunTests
 
             var baseFrame = default(CombatFrame) with
             {
+                Encounter = default(EncounterSnapshot) with { IsHighEndDuty = true },
                 Player = default(PlayerSnapshot) with { JobId = JobId.Paladin, IsDead = false, ObjectId = 1, Level = 100, HitboxRadiusYalms = 0.5f },
                 Entities = new[] { boss },
                 ActionStates = States(rampartReady: true)
@@ -971,6 +972,81 @@ public sealed class PaladinCombatRunTests
                 }
             };
             Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(idleChanneling, alwaysKey, 1).Outcome);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void PendingPassageOfArmsStopsEnmityAndCombatLanesAndZeroRemainingStatusWorks()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            Assert.True(loaded.Ui.SetControl("auto-pull", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+
+            var pullKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Pull).Key;
+            var alwaysKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Always).Key;
+            var enmityGcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, isDungeon: true,
+                enemies: [Trash(Enemy, 2.5f, victim: 1).Snapshot]) with
+            {
+                Header = new(1_000, 1, 1),
+                CurrentTarget = new(Enemy),
+                ExecutionWindow = default(ExecutionWindow) with
+                {
+                    GcdDurationMs = 2_500,
+                    CanSubmitGcd = true,
+                    OgcdQueueOpen = true,
+                    CanSubmitOgcd = true
+                }
+            };
+
+            // 武装戍卫刚提交尚未落地时，仇恨 Pull/Gcd/IdleOgcd 与常规战斗链路一并挂起。
+            var pendingPassage = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1,
+                ActorObjectId = 1,
+                TargetObjectId = 1,
+                ActionKey = PaladinActions.PassageOfArms.Key,
+                ActualId = PaladinActions.PassageOfArms.CanonicalId,
+                OccurredAtMs = 800,
+                State = ExecutionHistoryState.Submitted
+            };
+            var startingFrame = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { pendingPassage })
+            };
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(startingFrame, pullKey, 1).Outcome);
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(startingFrame, enmityGcdKey, 1).Outcome);
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(startingFrame, gcdKey, 1).Outcome);
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(startingFrame, ogcdKey, 1).Outcome);
+
+            var idleStartingFrame = startingFrame with
+            {
+                ExecutionWindow = default(ExecutionWindow) with
+                {
+                    GcdDurationMs = 2_500,
+                    GcdRemainingMs = 0,
+                    OgcdQueueOpen = true,
+                    CanSubmitOgcd = false
+                }
+            };
+            Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(idleStartingFrame, alwaysKey, 1).Outcome);
+
+            // RemainingMs == 0 的临期状态仍应被 HasStatus 识别（例如神圣魔法效果提高触发圣灵）。
+            var zeroRemainingDivineMight = baseFrame with
+            {
+                Statuses = new[] { new StatusSnapshot(1, PaladinJobFacts.DivineMightStatus, 1, 0, 1) }
+            };
+            var dmResult = rotation.Resolve(zeroRemainingDivineMight, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, dmResult.Outcome);
+            Assert.Equal(PaladinActions.HolySpirit.Key, dmResult.Intent.ActionKey);
             return true;
         });
     }

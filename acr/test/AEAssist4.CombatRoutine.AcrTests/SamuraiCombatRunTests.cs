@@ -82,6 +82,28 @@ public sealed class SamuraiCombatRunTests
     }
 
     [Fact]
+    public void StrongIaijutsuAndNamikiriGuaranteeCriticalHitsAtTheirSimulatedLevels()
+    {
+        var world = JobCatalog.For(JobId.Samurai)!.World;
+        (byte Level, uint Id)[] guaranteed =
+        [
+            (30, MidareSetsugekkaId),
+            (74, KaeshiSetsugekkaId),
+            (90, OgiNamikiriId),
+            (90, KaeshiNamikiriId),
+            (100, TendoSetsugekkaId),
+            (100, TendoKaeshiSetsugekkaId)
+        ];
+        foreach (var level in new byte[] { 29, 30, 49, 50, 73, 74, 89, 90, 99, 100 })
+        {
+            var actions = world.ActionsForLevel(level);
+            Assert.Equal(guaranteed.Where(action => action.Level <= level).Select(action => action.Id).Order(),
+                actions.Where(action => action.GuaranteedCriticalHit).Select(action => action.ActionId).Order());
+            Assert.DoesNotContain(actions, action => action.GuaranteedCriticalDirectHit);
+        }
+    }
+
+    [Fact]
     public void TsubameReadyStatusOgiCastTimeAndPotionAreModeled()
     {
         var pack = JobCatalog.For(JobId.Samurai)!;
@@ -92,6 +114,7 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(1300L, ogiSpec.CastMs);
 
         var world = World(level: 74);
+        world.SetHitRates(new(0, 1.4, 0, 1.25));
         var self = ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
         var enemy = ResolvedActionTarget.ForObjectId(Enemy);
         world.SetGauge(new(JobGaugeKind.Samurai, 1, null)
@@ -101,10 +124,14 @@ public sealed class SamuraiCombatRunTests
 
         Assert.True(world.TryUseAction(MidareSetsugekkaId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
         world.Advance(2_600);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.False(world.LastDamageWasDirectHit);
         Assert.True(world.TryGetStatus(4216u, (uint)world.Player.ObjectId, out var tsubameRemaining));
         Assert.InRange(tsubameRemaining, 27_000, 30_000);
 
         Assert.True(world.TryUseAction(KaeshiSetsugekkaId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.False(world.LastDamageWasDirectHit);
         Assert.False(world.TryGetStatus(4216u, (uint)world.Player.ObjectId, out _));
 
         world.Advance(2_600);
@@ -283,6 +310,41 @@ public sealed class SamuraiCombatRunTests
             Assert.DoesNotContain(attempts, a => a.ActualId == HiganbanaId);
         else
             Assert.Contains(attempts, a => a.ActualId == HiganbanaId);
+    }
+
+    [Theory]
+    [InlineData(20_000L, false)]
+    [InlineData(60_000L, true)]
+    public void TimelineLongLivedThinTrashGetsHiganbana(long despawnMs, bool expected)
+    {
+        var world = World();
+        world.SetPlayer(world.Player with { CurrentHp = 100_000, MaxHp = 100_000 });
+        var trash = Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000);
+        trash = new SimEntity(trash.Snapshot with { IsBoss = false }, trash.Name);
+        world.SetEntities([
+            Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100_000),
+            trash
+        ]);
+        world.SetCurrentTarget(Enemy + 1);
+        world.SetUserTargetObservation(TargetObservationOrigin.User, Enemy + 1, CombatEntityCategory.Hostile);
+        world.SetGauge(new(JobGaugeKind.Samurai, 1, null) { Samurai = new(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None) });
+        world.SetStatuses([
+            new(world.Player.ObjectId, FugetsuStatus, world.Player.ObjectId, 35_000, 1),
+            new(world.Player.ObjectId, FukaStatus, world.Player.ObjectId, 35_000, 1)
+        ]);
+        var schedule = new TimelineSchedule(
+            lengthMs: 120_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [new TimelineTarget("thin", (uint)(Enemy + 1), TimelineTargetRole.Focus, 0, despawnMs, [])],
+            burstWindows: []);
+
+        var attempts = RunWithTimeline(world, schedule, 4_000, null);
+
+        if (expected)
+            Assert.Contains(attempts, a => a.ActualId == HiganbanaId);
+        else
+            Assert.DoesNotContain(attempts, a => a.ActualId == HiganbanaId);
     }
 
     [Theory]
@@ -661,7 +723,7 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal("higanbana", gcd(bossFrame, emptyCtx).Intent.ActionKey.Value);
         Assert.Equal("ikishoten", ogcd(bossFrame, emptyCtx).Intent.ActionKey.Value);
 
-        // 4. 4 人本中等偏低血量小怪（35% HP）跳过 60s 彼岸花；关闭 dungeon-save-burst（高难预设口径）时放行。
+        // 4. 普通小怪即使还有 35% HP，也无论 dungeon-save-burst 开关都不挂 60s 彼岸花。
         var midLowTrashFrame = dyingTrashGcdFrame with
         {
             Entities = new[]
@@ -682,7 +744,7 @@ public sealed class SamuraiCombatRunTests
             {
                 ["dungeon-save-burst"] = SettingValue.FromBool(false)
             });
-        Assert.Equal("higanbana", gcd(midLowTrashFrame, highEndCtx).Intent.ActionKey.Value);
+        Assert.NotEqual("higanbana", gcd(midLowTrashFrame, highEndCtx).Intent.ActionKey.Value);
 
         // 5. 低等级单层充能明镜止水（MaximumCharges == 1）在残血小怪上同样保留。
         var lowChargeDyingTrash = BuildSamuraiFrame(
@@ -707,6 +769,199 @@ public sealed class SamuraiCombatRunTests
                 return updated.CanonicalId is SeneiId or GurenId ? updated with { IsUsable = false } : updated;
             });
         Assert.NotEqual("meikyo-shisui", ogcd(lowChargeDyingTrash, emptyCtx).Intent.ActionKey.Value);
+    }
+
+    [Theory]
+    [InlineData(true, 100_000u, 100_000u, false)]
+    [InlineData(true, 100_000u, 499_999u, false)]
+    [InlineData(true, 100_000u, 500_000u, true)]
+    [InlineData(true, 50_000u, 249_999u, false)]
+    [InlineData(true, 50_000u, 250_000u, true)]
+    [InlineData(false, 100_000u, 400_000u, false)]
+    [InlineData(false, 100_000u, 500_000u, true)]
+    [InlineData(false, 100_000u, 1_500_000u, true)]
+    [InlineData(true, 100_000u, 0u, false)]
+    public void TrashHiganbanaOnlyAllowsThickHpTargets(
+        bool isDungeon, uint playerMaxHp, uint targetMaxHp, bool expected)
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var defaultCtx = new ResolverContext(1, default);
+        var highEndCtx = new ResolverContext(
+            1,
+            default,
+            new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+            {
+                ["dungeon-save-burst"] = SettingValue.FromBool(false)
+            });
+
+        var frame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isDungeon: isDungeon,
+            inBossBattle: false,
+            isBoss: false,
+            isDummy: false,
+            targetHp: targetMaxHp,
+            targetMaxHp: targetMaxHp,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: HiganbanaOnlyStates);
+        frame = frame with
+        {
+            Player = frame.Player with
+            {
+                CurrentHp = playerMaxHp,
+                MaxHp = playerMaxHp
+            }
+        };
+
+        Assert.Equal(expected, IsHiganbana(gcd(frame, defaultCtx)));
+        Assert.Equal(expected, IsHiganbana(gcd(frame, highEndCtx)));
+    }
+
+    [Fact]
+    public void TrashHiganbanaHpMultipleSettingChangesThreshold()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var frame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isDungeon: true,
+            inBossBattle: false,
+            isBoss: false,
+            isDummy: false,
+            targetHp: 1_000_000,
+            targetMaxHp: 1_000_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: HiganbanaOnlyStates);
+        var strictCtx = new ResolverContext(
+            1,
+            default,
+            new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+            {
+                ["trash-higanbana-hp-multiple"] = SettingValue.FromInt64(15)
+            });
+
+        Assert.True(IsHiganbana(gcd(frame, new ResolverContext(1, default))));
+        Assert.False(IsHiganbana(gcd(frame, strictCtx)));
+    }
+
+    [Fact]
+    public void DungeonDyingThickTrashSkipsHiganbanaOnlyWhileSaveBurstIsEnabled()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var defaultCtx = new ResolverContext(1, default);
+        var highEndCtx = new ResolverContext(
+            1,
+            default,
+            new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+            {
+                ["dungeon-save-burst"] = SettingValue.FromBool(false)
+            });
+
+        var frame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isDungeon: true,
+            inBossBattle: false,
+            isBoss: false,
+            isDummy: false,
+            targetHp: 200_000,
+            targetMaxHp: 1_000_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: HiganbanaOnlyStates);
+
+        Assert.False(IsHiganbana(gcd(frame, defaultCtx)));
+        Assert.True(IsHiganbana(gcd(frame, highEndCtx)));
+    }
+
+    [Fact]
+    public void UnknownBossClassificationKeepsHiganbanaAvailable()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var frame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isDungeon: false,
+            inBossBattle: false,
+            isBoss: null,
+            isDummy: false,
+            targetHp: 100_000,
+            targetMaxHp: 100_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: HiganbanaOnlyStates);
+
+        Assert.True(IsHiganbana(gcd(frame, new ResolverContext(1, default))));
+    }
+
+    [Fact]
+    public void PlayerCharacterTargetIsNotTreatedAsTrash()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var frame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isDungeon: false,
+            inBossBattle: false,
+            isBoss: false,
+            isDummy: false,
+            isPlayerCharacter: true,
+            targetHp: 10_000,
+            targetMaxHp: 100_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: HiganbanaOnlyStates);
+
+        Assert.True(IsHiganbana(gcd(frame, new ResolverContext(1, default))));
+    }
+
+    [Theory]
+    [InlineData(350_000u, false)]
+    [InlineData(360_000u, true)]
+    public void HighEndNonBossLowHpStillSkipsHiganbana(uint targetHp, bool expected)
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var frame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isDungeon: false,
+            inBossBattle: false,
+            isBoss: false,
+            isDummy: false,
+            targetHp: targetHp,
+            targetMaxHp: 1_000_000,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: HiganbanaOnlyStates);
+
+        Assert.Equal(expected, IsHiganbana(gcd(frame, new ResolverContext(1, default))));
     }
 
     [Fact]
@@ -789,6 +1044,49 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, stationaryResult.Outcome);
         Assert.Equal("gyoten", stationaryResult.Intent.ActionKey.Value);
 
+        // 目标读条中不主动从近战外突进；IsCasting 读不到（null）时按旧行为放行。
+        var castingTarget = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(15, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            moving: false,
+            targetCasting: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: GyotenOnlyStates);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(castingTarget, emptyCtx).Outcome);
+
+        var unknownCastingTarget = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(15, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            moving: false,
+            targetCasting: null,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: GyotenOnlyStates);
+        var unknownCastingResult = ogcd(unknownCastingTarget, emptyCtx);
+        Assert.Equal(ResolverOutcome.Execute, unknownCastingResult.Outcome);
+        Assert.Equal("gyoten", unknownCastingResult.Intent.ActionKey.Value);
+
+        // 宿主接入 BMR 后：突进落点不安全或处于禁移动机制时不得自动晓天。
+        var unsafeDash = stationaryOutOfMelee with
+        {
+            WorldHints = new WorldHints { IsDashSafe = false }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(unsafeDash, emptyCtx).Outcome);
+        var noMovement = stationaryOutOfMelee with
+        {
+            WorldHints = new WorldHints { ImminentSpecialMode = WorldSpecialMode.NoMovement }
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(noMovement, emptyCtx).Outcome);
+
         var unreachableGyoten = ogcd(
             new ReachabilityFrame(stationaryOutOfMelee, (key, _) => key.Value == "gyoten" ? false : null),
             emptyCtx);
@@ -811,6 +1109,39 @@ public sealed class SamuraiCombatRunTests
         var tailResult = ogcd(burstTailFrame, emptyCtx);
         Assert.Equal(ResolverOutcome.Execute, tailResult.Outcome);
         Assert.Equal("gyoten", tailResult.Intent.ActionKey.Value);
+
+        // 4. 目标读条时：近战位内爆发尾窗仍可倾泻，近战外的爆发尾窗突进被拦截。
+        var castingBurstTailInMelee = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(15, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 2.5f,
+            moving: false,
+            isBoss: true,
+            targetCasting: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, 141 /* Battle Voice */, 2, 1_500, 1)
+            ],
+            actionOverride: GyotenOnlyStates);
+        Assert.Equal("gyoten", ogcd(castingBurstTailInMelee, emptyCtx).Intent.ActionKey.Value);
+
+        var castingBurstTailOutOfMelee = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(15, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            moving: false,
+            isBoss: true,
+            targetCasting: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, 141 /* Battle Voice */, 2, 1_500, 1)
+            ],
+            actionOverride: GyotenOnlyStates);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(castingBurstTailOutOfMelee, emptyCtx).Outcome);
 
         var movingTailFrame = burstTailFrame with
         {
@@ -1247,6 +1578,20 @@ public sealed class SamuraiCombatRunTests
         var rangedResult = ogcd(rangedCapFrame, ctx);
         Assert.Equal(ResolverOutcome.Execute, rangedResult.Outcome);
         Assert.Equal("gyoten", rangedResult.Intent.ActionKey.Value);
+
+        // 3. 同样脱离近战位、剑气 90，但目标读条中：剑气将溢出的晓天也被目标读条守卫拦截。
+        var rangedCastingCapFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(90, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            targetCasting: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: GyotenCapTestStates);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(rangedCastingCapFrame, ctx).Outcome);
     }
 
     [Fact]
@@ -1453,6 +1798,16 @@ public sealed class SamuraiCombatRunTests
         return package.CreateRotation(info.RotationId).Freeze();
     }
 
+    private static bool IsHiganbana(ResolverResult result) =>
+        result.Outcome == ResolverOutcome.Execute
+        && result.Intent.ActionKey.Value == "higanbana";
+
+    private static ActionStateSnapshot HiganbanaOnlyStates(ActionStateSnapshot state) =>
+        state.CanonicalId is KaeshiGokenId or KaeshiSetsugekkaId or TendoKaeshiGokenId or TendoKaeshiSetsugekkaId
+            or KaeshiNamikiriId or OgiNamikiriId or TendoSetsugekkaId or TendoGokenId or MidareSetsugekkaId or TenkaGokenId
+            ? state with { IsUsable = false }
+            : state;
+
     private static CombatFrame BuildSamuraiFrame(
         ActionCatalog catalog,
         SamuraiGauge gauge,
@@ -1461,8 +1816,10 @@ public sealed class SamuraiCombatRunTests
         bool inCombat = true,
         bool isDungeon = false,
         bool inBossBattle = false,
-        bool isBoss = false,
+        bool? isBoss = false,
         bool isDummy = false,
+        bool? targetCasting = false,
+        bool? isPlayerCharacter = false,
         uint targetHp = 100_000,
         uint targetMaxHp = 100_000,
         long? prePullOpenMs = null,
@@ -1489,9 +1846,10 @@ public sealed class SamuraiCombatRunTests
         harness.Entities.Clear();
         harness.Entities.Add(new EntitySnapshot(
             Enemy, (uint)Enemy, CombatEntityCategory.Hostile, new Vector3(distance, 0, 0), 0.5f, 0f,
-            false, false, null, null, true, true, false, inCombat, targetHp, targetMaxHp, 0, 0, null, IsDummy: isDummy)
+            false, targetCasting, null, null, true, true, false, inCombat, targetHp, targetMaxHp, 0, 0, null, IsDummy: isDummy)
         {
-            IsBoss = isBoss
+            IsBoss = isBoss,
+            IsPlayerCharacter = isPlayerCharacter
         });
         harness.Statuses.Clear();
         if (statuses is not null)

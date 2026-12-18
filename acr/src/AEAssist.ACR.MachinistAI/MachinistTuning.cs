@@ -86,20 +86,20 @@ internal readonly struct MachinistTuning
         ReassembleSupportDeferMs = reassembleSupportDeferMs;
     }
 
-    /// <summary>默认基线参数向量（Route B 参数寻优收敛值）。</summary>
+    /// <summary>默认策略参数，供实战与 Route B 离线评估共用。</summary>
     public static readonly MachinistTuning Default = new(
-        wildfireHeatReserveMs: 17_500.0,
+        wildfireHeatReserveMs: 20_000.0,
         drillPoolWindowMs: 28_000.0,
-        drillNearCapMs: 2_000.0,
+        drillNearCapMs: 4_000.0,
         chargeShotPoolWindowMs: 30_000.0,
         twoTargetChargeShotPoolWindowMs: 50_000.0,
         chargeShotNearCapMs: 3_500.0,
         supportLeadDeferMs: 5_000.0,
-        toolSupportDeferMaxMs: 3_500.0,
+        toolSupportDeferMaxMs: 2_500.0,
         queenHoldForSupportMaxMs: 16_000.0,
         queenMinBatteryInSupport: 80.0,
         queenMinSupportLeftMs: 6_000.0,
-        queenEndDumpMs: 16_000.0,
+        queenEndDumpMs: 14_000.0,
         abilityEndDumpMs: 10_000.0,
         buffDriftWaitMaxMs: 9_000.0,
         openerDcCmPriorityMode: 0.0,

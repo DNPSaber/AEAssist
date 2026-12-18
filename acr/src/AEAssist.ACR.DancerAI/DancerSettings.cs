@@ -12,6 +12,7 @@ internal static class DancerSettings
     public const string AutoPartner = "auto-partner";
     public const string AutoImprovisation = "auto-improvisation";
     public const string Potion = "potion";
+    public const string StrongAlign = "strong-align";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string AutoPreDance = "auto-pre-dance";
 
@@ -80,6 +81,14 @@ internal static class DancerSettings
                 defaultValue: false,
                 sectionKey: "ai.dnc.section.combat", // 战斗与舞伴
                 descriptionKey: "ai.dnc.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
+                StrongAlign,
+                "ai.dnc.strong_align", // 强对齐
+                "ai.dnc.short.strong_align", // 强对齐
+                defaultValue: false,
+                sectionKey: "ai.dnc.section.combat", // 战斗与舞伴
+                descriptionKey: "ai.dnc.strong_align_hint", // 技巧舞步即将就绪时，暂缓普通填充和常规剑舞。从下次可出手时算起，最多等 0.6 个 GCD（上限 1.5 秒）。
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,

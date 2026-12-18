@@ -3,8 +3,8 @@ namespace AEAssist4.Simulation;
 /// <summary>
 /// 一次伤害事件的基准暴击/直击率与倍率（由 <see cref="SimulatedCombatStats"/> 折算，或在测试里直接给）。
 ///
-/// 它是基准而不是最终值：战歌、战斗之声这类发动率增益在判定那一刻叠上去（`SimulatedRateModifier`），
-/// 所以同一份基准在不同 buff 下会判出不同结果——这正是真机行为（DoT 每跳也按当下的发动率判定）。
+/// 直伤在出手时叠加当时生效的发动率增益并保存快照。
+/// DoT 在施加或刷新时记录发动率，后续每跳沿用该快照。
 /// </summary>
 public readonly record struct SimulatedHitRates(
     // 暴击发动率（0..1）。

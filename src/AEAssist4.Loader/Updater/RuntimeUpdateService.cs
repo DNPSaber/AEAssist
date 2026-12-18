@@ -313,20 +313,21 @@ internal sealed class RuntimeUpdateService : IDisposable
     }
 
     // Core 加载失败（刚应用过更新）时由 Plugin 调用：恢复备份后重新加载。
-    public void RollbackAndRetry(Action<string?> onDone, Action<string>? onAborted = null)
+    public void RollbackAndRetry(Action<string?> onDone, Action<string>? onAborted = null, string? failureReason = null)
     {
         if (_disposed)
             return;
 
         var opId = BeginOperationScope();
         _coreAppliedInSession = false;
-        _ = RunRollbackSerializedAsync(opId, onDone, onAborted);
+        _ = RunRollbackSerializedAsync(opId, onDone, onAborted, failureReason);
     }
 
     private async Task RunRollbackSerializedAsync(
         long opId,
         Action<string?> onDone,
-        Action<string>? onAborted)
+        Action<string>? onAborted,
+        string? failureReason)
     {
         var dispatched = 0;
         string? abortReason = null;
@@ -366,6 +367,10 @@ internal sealed class RuntimeUpdateService : IDisposable
                         PublishStage(UpdateStage.Checking, Localization.Get("updater.rollback"), expectedOpId: opId);
                     }
 
+                    _updateLog.Warn(string.IsNullOrWhiteSpace(failureReason)
+                        ? "Core load failed; rolling back the pending Core update."
+                        : $"Core load failed ({failureReason}); rolling back the pending Core update.");
+
                     if (_installer.Rollback(state, layout))
                     {
                         restoredVersion = ResolveInstalledVersion(state, layout) ?? state.ReleaseVersion;
@@ -374,7 +379,18 @@ internal sealed class RuntimeUpdateService : IDisposable
                             if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
                                 _installedVersion = restoredVersion;
                         }
+
+                        _updateLog.Info(string.IsNullOrWhiteSpace(restoredVersion)
+                            ? "Rolled back pending Core update to clean state (no previous Core)."
+                            : $"Rolled back pending Core update to release {restoredVersion}.");
                     }
+                    else
+                    {
+                        _updateLog.Error("Core rollback did not restore all files cleanly.");
+                    }
+
+                    if (_catalog is not null && !_disposed)
+                        PublishReady(layout, expectedOpId: opId);
                 }
                 catch (Exception ex)
                 {
@@ -438,38 +454,23 @@ internal sealed class RuntimeUpdateService : IDisposable
 
     public void ReportCoreLoadFailure(string message)
     {
-        Interlocked.Increment(ref _activeOperationId);
+        var opId = Interlocked.Increment(ref _activeOperationId);
+        _updateLog.Error($"Core load failed: {message}");
 
-        bool handledInReady;
+        bool hasCatalog;
         lock (_snapshotSync)
         {
             _activeOperation = null;
             _coreAppliedInSession = false;
             _lastProgressPhase = null;
-
-            var current = Volatile.Read(ref _snapshot);
-            if (_catalog is not null && current.Stage == UpdateStage.Ready)
-            {
-                _errorMessage = message;
-                Volatile.Write(
-                    ref _snapshot,
-                    current with
-                    {
-                        ActiveOperation = null,
-                        Error = message,
-                        HasPendingCoreLaunch = false,
-                    });
-                handledInReady = true;
-            }
-            else
-            {
-                _errorMessage = null;
-                handledInReady = false;
-            }
+            hasCatalog = _catalog is not null;
+            _errorMessage = hasCatalog ? message : null;
         }
 
-        if (!handledInReady)
-            PublishFailed(message, canContinueWithLocal: false);
+        if (hasCatalog)
+            PublishReady(ResolveLayout(), expectedOpId: opId);
+        else
+            PublishFailed(message, canContinueWithLocal: false, expectedOpId: opId);
     }
 
     public void Dispose()

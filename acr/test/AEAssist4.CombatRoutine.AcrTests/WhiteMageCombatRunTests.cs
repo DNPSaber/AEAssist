@@ -278,6 +278,73 @@ public sealed class WhiteMageCombatRunTests
         });
     }
 
+    [Fact]
+    public void CaressInFlightPassesThroughAlwaysLaneAndRetriesIfRejected()
+    {
+        InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var epoch = combat.Snapshot.Epoch;
+            var always = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Always).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var temperanceKey = new ActionCatalogKey("temperance");
+            var caressKey = new ActionCatalogKey("divine-caress");
+
+            var temperanceEntry = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1,
+                ActorObjectId = 1,
+                ActionKey = temperanceKey,
+                ActualId = 16536,
+                OccurredAtMs = 500,
+                State = ExecutionHistoryState.Confirmed
+            };
+            var caressSubmitted = temperanceEntry with
+            {
+                Sequence = 2,
+                ActionKey = caressKey,
+                ActualId = 37011,
+                OccurredAtMs = 1_370,
+                State = ExecutionHistoryState.Submitted
+            };
+
+            // 神爱抚处于在途 Submitted 防抖期（即使当下无 oGCD 窗）也必须放行，不得返回 StopForFrame 锁死白魔全链路。
+            var stackBase = StackMitigationFrame(rotation, 100);
+            var inFlightFrame = stackBase with
+            {
+                Header = new(1_450, 1, 1),
+                Player = stackBase.Player with { CurrentMp = 10_000, MaxMp = 10_000, CurrentTargetObjectId = Enemy },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 3, dummy: true).Snapshot },
+                Statuses = new[] { new StatusSnapshot(1, WhiteMageJobFacts.DivineGraceStatus, 1, 29_000, 1) },
+                ExecutionWindow = default(ExecutionWindow) with { CanSubmitGcd = true, GcdRemainingMs = 0 },
+                ActionStates = BuildLevel100States(rotation.ActionCatalog),
+                ExecutionHistory = new(new[] { temperanceEntry, caressSubmitted })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(inFlightFrame, always, epoch).Outcome);
+            var gcdDecision = rotation.Resolve(inFlightFrame, gcd, epoch);
+            Assert.Equal(ResolverOutcome.Execute, gcdDecision.Outcome);
+            Assert.Equal("aero", gcdDecision.Intent.ActionKey.Value);
+
+            // 若神爱抚随后被拒绝且节制仍在窗口内，Always 链路恢复接管并重新提交神爱抚。
+            var caressRejected = caressSubmitted with
+            {
+                Sequence = 3,
+                OccurredAtMs = 1_500,
+                State = ExecutionHistoryState.Rejected
+            };
+            var retryFrame = inFlightFrame with
+            {
+                Header = new(1_520, 1, 1),
+                ExecutionWindow = default(ExecutionWindow) with { RemainingWeaveCapacity = 2, CanSubmitOgcd = true },
+                ExecutionHistory = new(new[] { temperanceEntry, caressSubmitted, caressRejected })
+            };
+            var retryDecision = rotation.Resolve(retryFrame, always, epoch);
+            Assert.Equal(ResolverOutcome.Execute, retryDecision.Outcome);
+            Assert.Equal(caressKey, retryDecision.Intent.ActionKey);
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

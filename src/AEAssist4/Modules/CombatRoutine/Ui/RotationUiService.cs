@@ -198,8 +198,6 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         // `RotationUiStore.cs` 的同名 partial 里。两边共用的 `private` 成员照旧互见。
         private long _publication;
         private bool _closed;
-        [SuppressMessage("AEAssist4", "AEAS0010",
-            Justification = "Cancels in-flight async JSON load tasks when the UI session closes or disposes during hot-reload.")]
         private readonly CancellationTokenSource _loadCts = new();
         private bool _loadCtsDisposed;
         private readonly Dictionary<string, HeldHotkey> _held = new(StringComparer.Ordinal);
@@ -526,8 +524,6 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             target.UnionWith(pressed);
         }
         // Close 拒绝后续变更；DisposeAsync 是排空已接受写入的显式边界。
-        [SuppressMessage("AEAssist4", "AEAS0010",
-            Justification = "Cancels in-flight async JSON load tasks on close so hot-reload does not wait on stale reads.")]
         public void Close()
         {
             _closed = true;
@@ -547,7 +543,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         }
 
         [SuppressMessage("AEAssist4", "AEAS0010",
-            Justification = "Disposes the load cancellation token source after draining canceled reads.")]
+            Justification = "Async disposal seam: awaits canceled load tasks and atomic JSON store flushes via ValueTask.")]
         public async ValueTask DisposeAsync()
         {
             Close();

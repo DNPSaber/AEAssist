@@ -51,10 +51,10 @@ public unsafe class ImGuiRenderer : IDisposable
         }
         """;
 
-    public void Initialize(Vector2i windowSize, Vector2i framebufferSize)
+    public void Initialize(Vector2i clientSize, Vector2i framebufferSize)
     {
         var io = ImGui.GetIO();
-        ApplyDisplaySize(io, windowSize, framebufferSize);
+        ApplyDisplaySize(io, clientSize, framebufferSize);
         ApplyIniFilename(io);
 
         // 强制使用较宽图集，使完整 CJK 字形范围落在单张纹理页内。
@@ -85,18 +85,18 @@ public unsafe class ImGuiRenderer : IDisposable
         GL.BindVertexArray(0);
     }
 
-    public void UpdateDisplaySize(Vector2i windowSize, Vector2i framebufferSize)
+    public void UpdateDisplaySize(Vector2i clientSize, Vector2i framebufferSize)
     {
-        ApplyDisplaySize(ImGui.GetIO(), windowSize, framebufferSize);
+        ApplyDisplaySize(ImGui.GetIO(), clientSize, framebufferSize);
     }
 
-    public void UpdateInput(Vector2i windowSize, Vector2i framebufferSize,
+    public void UpdateInput(Vector2i clientSize, Vector2i framebufferSize,
         OTKVector2 mousePos, bool[] mouseDown, float wheel,
         bool ctrl, bool shift, bool alt, bool super,
         float wheelH = 0f, float deltaSeconds = 1f / 60f)
     {
         var io = ImGui.GetIO();
-        ApplyDisplaySize(io, windowSize, framebufferSize);
+        ApplyDisplaySize(io, clientSize, framebufferSize);
         io.DeltaTime = deltaSeconds > 0f ? deltaSeconds : 1f / 60f;
         io.MousePos = new System.Numerics.Vector2(mousePos.X, mousePos.Y);
 
@@ -111,11 +111,12 @@ public unsafe class ImGuiRenderer : IDisposable
         io.KeySuper = super;
     }
 
-    private static void ApplyDisplaySize(ImGuiIOPtr io, Vector2i windowSize, Vector2i framebufferSize)
+    private static void ApplyDisplaySize(ImGuiIOPtr io, Vector2i clientSize, Vector2i framebufferSize)
     {
-        io.DisplaySize = new System.Numerics.Vector2(windowSize.X, windowSize.Y);
-        var sx = windowSize.X > 0 ? (float)framebufferSize.X / windowSize.X : 1f;
-        var sy = windowSize.Y > 0 ? (float)framebufferSize.Y / windowSize.Y : 1f;
+        // 必须传客户区尺寸（OpenTK 的 ClientSize），不能传 Size：后者含标题栏和边框，会和客户区坐标系的鼠标位置错位。
+        io.DisplaySize = new System.Numerics.Vector2(clientSize.X, clientSize.Y);
+        var sx = clientSize.X > 0 ? (float)framebufferSize.X / clientSize.X : 1f;
+        var sy = clientSize.Y > 0 ? (float)framebufferSize.Y / clientSize.Y : 1f;
         io.DisplayFramebufferScale = new System.Numerics.Vector2(sx, sy);
     }
 

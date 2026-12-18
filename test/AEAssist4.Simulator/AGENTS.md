@@ -40,7 +40,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 2. **装配与帧循环**（`SimulatorWindow.OnLoad` / `OnUpdateFrame`）：`OnLoad` 创建 `SimulatedCombatWorld` 与 `MockDalamudHost`，调 `CoreEntry.Initialize` 并在覆盖回调中执行 `SimulatorEnvironment.Apply` 与 `ReplaceSingleton<IWindowHost>(new MockWindowHost())`；`OnUpdateFrame`（60Hz）调用 `MockFramework.TriggerFrame()`。
 3. **单一渲染路径**（`SimulatorWindow.OnRenderFrame`）：`ImGui.NewFrame()` → `_host.MockUiBuilder.NotifyDraw()` → `DrawSimulatorTools()` → `ImGui.Render()` → OpenGL 渲染。窗口与浮层均经 `IUiBuilder.Draw` 渲染，避免同帧双绘冲突。
 4. **键盘单例**：`MockKeyboardPanel.Draw` 直接读写 `MockDalamudHost.MockKeyState`，不缓存第二份按键状态。
-5. **高 DPI 与图集**（`ImGuiRenderer.Initialize` / `AddFonts`）：`DisplaySize = windowSize`、`DisplayFramebufferScale = framebufferSize / windowSize`、`GL.Viewport` 使用 `FramebufferSize`；`TexDesiredWidth = 4096` 使完整中文范围保持在单张 4k 纹理页内；`io.IniFilename` 固定为 `AppContext.BaseDirectory/simulator_imgui.ini` 并在销毁前清零；中文字体按 XIVLauncherCN/XIVLauncher `NotoSansCJKsc` → `msyh.ttc`/`simhei.ttf` → 默认字体回退。
+5. **高 DPI 与图集**（`ImGuiRenderer.Initialize` / `AddFonts`）：`DisplaySize = ClientSize`（客户区，不传含标题栏和边框的 `Size`，否则渲染与鼠标命中错位）、`DisplayFramebufferScale = framebufferSize / clientSize`、`GL.Viewport` 使用 `FramebufferSize`；`TexDesiredWidth = 4096` 使完整中文范围保持在单张 4k 纹理页内；`io.IniFilename` 固定为 `AppContext.BaseDirectory/simulator_imgui.ini` 并在销毁前清零；中文字体按 XIVLauncherCN/XIVLauncher `NotoSansCJKsc` → `msyh.ttc`/`simhei.ttf` → 默认字体回退。
 
 ## 失败模式
 

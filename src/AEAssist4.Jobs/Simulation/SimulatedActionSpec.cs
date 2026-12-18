@@ -59,6 +59,8 @@ public readonly record struct SimulatedActionSpec(
     public float Potency { get; init; }
     /// <summary>此战技耗自己的复唱或充能，同时启动和受公共 GCD 限制。</summary>
     public bool UsesAdditionalGlobalCooldown { get; init; }
+    /// <summary>附加公共冷却的固定时长（毫秒）。0 表示沿用受速度影响的常规 GCD，不改变技能独立复唱。</summary>
+    public long FixedAdditionalGcdMs { get; init; }
     /// <summary>此魔法的 GCD 复唱按场景的咏唱速度缩放。</summary>
     public bool UsesSpellSpeed { get; init; }
     /// <summary>AoE 半径（雅尔姆，0 为单体）；非零时对主目标以外半径内的可选中敌对实体结算范围伤害。</summary>
@@ -106,6 +108,8 @@ public readonly record struct SimulatedActionSpec(
     public uint GuaranteedCriticalDirectHitStatus { get; init; }
     /// <summary>仅保证暴击的自身状态，0 表示无此效果。直击仍按原概率独立判定。</summary>
     public uint GuaranteedCriticalHitStatus { get; init; }
+    /// <summary>直伤必定暴击，直击仍按常规规则判定。</summary>
+    public bool GuaranteedCriticalHit { get; init; }
     /// <summary>构造 GCD 动作规格：默认 2.5 秒共享复唱组、瞬发、600ms 动画锁。</summary>
     public static SimulatedActionSpec Gcd(
         uint actionId,

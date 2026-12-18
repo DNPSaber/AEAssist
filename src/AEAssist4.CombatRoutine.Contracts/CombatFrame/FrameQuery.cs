@@ -41,6 +41,57 @@ public static class FrameQuery
         return null;
     }
 
+    /// <summary>状态快照是否仍有效（剩余时间未知或 &gt;= 0ms；实机常驻与临期状态会报告 0ms）。</summary>
+    public static bool IsStatusActive(in StatusSnapshot status) => status.RemainingMs is null or >= 0;
+
+    /// <summary>目标身上是否存在指定的有效状态；同键多条时沿索引链扫描以避免过期条目遮蔽。零分配。</summary>
+    public static bool HasStatus<TFrame>(in TFrame frame, ulong targetObjectId, uint statusId) where TFrame : ICombatFrame
+        => HasStatusCore(in frame, targetObjectId, statusId, ownedOrSentinelByPlayer: false);
+
+    /// <summary>玩家自身是否存在指定的有效状态；零分配。</summary>
+    public static bool HasPlayerStatus<TFrame>(in TFrame frame, uint statusId) where TFrame : ICombatFrame
+        => HasStatus(in frame, frame.Player.ObjectId, statusId);
+
+    /// <summary>
+    /// 玩家自身是否存在由自己（或未知/环境哨兵来源）施加的有效状态；
+    /// 沿索引链扫描以避免其他施法者的同 ID 状态排在前面造成遮蔽。零分配。
+    /// </summary>
+    public static bool HasOwnedPlayerStatus<TFrame>(in TFrame frame, uint statusId) where TFrame : ICombatFrame
+        => HasStatusCore(in frame, frame.Player.ObjectId, statusId, ownedOrSentinelByPlayer: true);
+
+    private static bool HasStatusCore<TFrame>(in TFrame frame, ulong targetObjectId, uint statusId, bool ownedOrSentinelByPlayer) where TFrame : ICombatFrame
+    {
+        if (targetObjectId == 0 || statusId == 0)
+            return false;
+        var player = ownedOrSentinelByPlayer ? frame.Player.ObjectId : 0UL;
+        var statuses = frame.Statuses.Span;
+        var slot = frame.StatusIndex.First(statuses, targetObjectId, statusId);
+        if (slot >= 0)
+        {
+            for (var current = slot; current >= 0; current = frame.StatusIndex.Next(current))
+            {
+                if ((uint)current >= (uint)statuses.Length)
+                    break;
+                ref readonly var s = ref statuses[current];
+                if (IsStatusActive(in s)
+                    && (!ownedOrSentinelByPlayer || s.SourceObjectId is null or 0 or 0xE0000000UL || s.SourceObjectId == player))
+                    return true;
+            }
+            return false;
+        }
+        if (!frame.StatusIndex.IsEmpty)
+            return false;
+        foreach (ref readonly var s in statuses)
+        {
+            if (s.TargetObjectId == targetObjectId
+                && s.StatusId == statusId
+                && IsStatusActive(in s)
+                && (!ownedOrSentinelByPlayer || s.SourceObjectId is null or 0 or 0xE0000000UL || s.SourceObjectId == player))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>动作是否就绪：条目可用 + 解锁 + 可用 + 有 resolved id。</summary>
     public static bool ActionReady<TFrame>(in TFrame frame, ActionCatalogKey key) where TFrame : ICombatFrame
     {
@@ -305,9 +356,14 @@ public static class FrameQuery
     /// 对敌对目标则读 <see cref="EntitySnapshot.CastRemainingMs"/>——那是打断窗口的依据。</summary>
     public static long? PlayerCastRemainingMs<TFrame>(in TFrame frame) where TFrame : ICombatFrame => frame.Player.CastRemainingMs;
 
-    /// <summary>当前帧是否禁止发起普通读条（正在移动、被宿主断条防抖/机制锁读条，或世界机制允许读条上限 &lt;= 0）。</summary>
+    /// <summary>外部世界提示当前脚下站位是否不安全；未提供判定或安全时返回 false。</summary>
+    public static bool IsPositionUnsafe<TFrame>(in TFrame frame) where TFrame : ICombatFrame
+        => frame.WorldHints.IsPositionSafe == false;
+
+    /// <summary>当前帧是否禁止发起普通读条（正在移动、被宿主断条防抖/机制锁读条、世界机制允许读条上限 &lt;= 0，或脚下危险且未提供读条时间上限）。</summary>
     public static bool CannotHardcast<TFrame>(in TFrame frame) where TFrame : ICombatFrame
-        => frame.Player.IsMoving == true || frame.HoldCasts || frame.WorldHints.MaxCastTimeMs is <= 0;
+        => frame.Player.IsMoving == true || frame.HoldCasts || frame.WorldHints.MaxCastTimeMs is <= 0
+            || frame.WorldHints is { IsPositionSafe: false, MaxCastTimeMs: null };
 
     /// <summary>指定实体当前读条剩余毫秒；没在读条或实体不存在返回 null。</summary>
     public static long? CastRemainingMs<TFrame>(in TFrame frame, ulong objectId) where TFrame : ICombatFrame

@@ -1697,6 +1697,72 @@ public sealed class RuntimeUpdateServiceTests
         Assert.Contains("out-of-scope", ready.Error, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task FreshInstallRollbackRefreshesReadyStateAndLogsFailureReason()
+    {
+        using var temp = new TemporaryDirectory();
+        var server = CreateReleaseServer("1.0.9");
+        var (plugin, framework, callbacks, log) = CreateHostStubs(temp.Path);
+        using var service = new RuntimeUpdateService(plugin, framework, log, server, overrideAutoUpdate: true);
+
+        service.Start();
+        await WaitForAsync(service, s => s.Stage == UpdateStage.Ready && !s.IsLoadingManifest);
+
+        service.UpdateCoreAndLaunch();
+        var launchCb = await callbacks.Reader.ReadAsync(TestContext.Current.CancellationToken);
+        launchCb();
+
+        string? restoredVersion = "sentinel";
+        service.RollbackAndRetry(
+            v =>
+            {
+                restoredVersion = v;
+                service.ReportCoreLoadFailure("Core assembly failed to load: FileLoadException: broken dep");
+            },
+            failureReason: "FileLoadException: broken dep");
+
+        var rollbackCb = await callbacks.Reader.ReadAsync(TestContext.Current.CancellationToken);
+        rollbackCb();
+
+        Assert.Null(restoredVersion);
+        Assert.False(File.Exists(Path.Combine(temp.Path, "Core", "AEAssist4.dll")));
+        Assert.Equal(UpdateStage.Ready, service.Snapshot.Stage);
+        Assert.NotNull(service.Snapshot.Core);
+        Assert.Equal(CoreModuleState.NotInstalled, service.Snapshot.Core.State);
+        Assert.False(service.Snapshot.CanContinueWithLocal);
+        Assert.False(service.Snapshot.HasPendingCoreLaunch);
+        Assert.Equal("Core assembly failed to load: FileLoadException: broken dep", service.Snapshot.Error);
+
+        var logText = File.ReadAllText(service.LogPath);
+        Assert.Contains("FileLoadException: broken dep", logText, StringComparison.Ordinal);
+        Assert.Contains("Rolled back pending Core update to clean state", logText, StringComparison.Ordinal);
+        Assert.Contains("Core load failed: Core assembly failed to load: FileLoadException: broken dep", logText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReportCoreLoadFailureAfterCompletedWithCatalogReturnsToReadyWithError()
+    {
+        using var temp = new TemporaryDirectory();
+        var server = CreateReleaseServer("1.0.9");
+        var (plugin, framework, callbacks, log) = CreateHostStubs(temp.Path);
+        using var service = new RuntimeUpdateService(plugin, framework, log, server, overrideAutoUpdate: true);
+
+        service.Start();
+        await WaitForAsync(service, s => s.Stage == UpdateStage.Ready && !s.IsLoadingManifest);
+
+        service.UpdateCoreAndLaunch();
+        var launchCb = await callbacks.Reader.ReadAsync(TestContext.Current.CancellationToken);
+        launchCb();
+
+        Assert.Equal(UpdateStage.Completed, service.Snapshot.Stage);
+
+        service.ReportCoreLoadFailure("load failed");
+        Assert.Equal(UpdateStage.Ready, service.Snapshot.Stage);
+        Assert.Equal("load failed", service.Snapshot.Error);
+        Assert.True(service.Snapshot.IsActive);
+        Assert.True(service.Snapshot.CanContinueWithLocal);
+    }
+
     private static (IDalamudPluginInterface Plugin, IFramework Framework, Channel<Action> Callbacks, IPluginLog Log) CreateHostStubs(string dir)
     {
         var plugin = DispatchProxyStub.Create<IDalamudPluginInterface>((method, _) => method.Name switch

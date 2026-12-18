@@ -1304,7 +1304,7 @@ public sealed class TimelineFiveLevelValidationTests
             Directory.CreateDirectory(scriptsDir);
             File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/Bad.cs"] }));
 
-            // 1. 原先受限的 IO/unsafe API 现在可以通过 L4；缺失入口类仍触发 L4-SCRIPT-SECURITY。
+            // 1. 原先受限的 IO/unsafe API 现在可以通过 L4；缺失入口类仍触发 L4-SCRIPT-ENTRY。
             File.WriteAllText(Path.Combine(scriptsDir, "Bad.cs"), """
                 using System.IO;
                 using AEAssist4.CombatRoutine.Contracts;
@@ -1346,7 +1346,7 @@ public sealed class TimelineFiveLevelValidationTests
                 Level = "L4",
             });
             Assert.False(secReport.Passed);
-            Assert.Contains(secReport.Findings, static f => f.Level == ValidationLevel.L4 && f.Code == "L4-SCRIPT-SECURITY");
+            Assert.Contains(secReport.Findings, static f => f.Level == ValidationLevel.L4 && f.Code == "L4-SCRIPT-ENTRY");
 
             // 2. 运行期异常触发 L4-RUNTIME-EXCEPTION。
             File.WriteAllText(Path.Combine(scriptsDir, "Bad.cs"), """

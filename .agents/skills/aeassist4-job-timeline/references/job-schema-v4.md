@@ -41,14 +41,14 @@ In schema v4, a `.job.json` document is a minimal manifest that binds an `acrId`
 
 ## C# Script Contract (`ITimelineJobScript`)
 
-Each file in `scripts[]` declares one or more `public sealed class <Name> : ITimelineJobScript` types with a public parameterless constructor:
+Each file in `scripts[]` declares one or more `public class <Name> : ITimelineJobScript` (non-abstract, non-generic) types with a public parameterless constructor:
 
 ```csharp
 using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts;
 
-public sealed class P01_P1Script : ITimelineJobScript
+public class P01_P1Script : ITimelineJobScript
 {
     public void Configure(ITimelineJobPlan plan)
     {

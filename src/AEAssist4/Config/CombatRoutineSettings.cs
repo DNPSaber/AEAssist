@@ -12,6 +12,11 @@ public sealed class CombatRoutineSettings
     internal const int MaximumLucidDreamingMpThresholdPercent = 100;
     internal const int DefaultCastSettleHoldMs = 500;
     internal const int MaximumCastSettleHoldMs = 2_000;
+    internal const float DefaultBossModRaidwideLeadSeconds = 3.0f;
+    internal const float DefaultBossModTankbusterLeadSeconds = 4.5f;
+    internal const float DefaultBossModKnockbackLeadSeconds = 3.0f;
+    internal const float MinimumBossModLeadSeconds = 0.8f;
+    internal const float MaximumBossModLeadSeconds = 10.0f;
     // 调度总开关。默认运行：加载即启用，需要停手时由用户显式停止。
     public bool IsEnabled { get; set; } = true;
     public string SelectedRotationKey { get; set; } = string.Empty;
@@ -23,6 +28,14 @@ public sealed class CombatRoutineSettings
     public bool AllowTripleWeave { get; set; }
     // 将 PvE 战斗中手动按下的热栏技能交给 ACR 调度。
     public bool QueueManualActions { get; set; }
+    // 是否启用 BossModReborn 实时联动（走位停手、减伤与防击退预测、位移安全与凝视保护）。
+    public bool BossModIntegrationEnabled { get; set; } = true;
+    // BMR 团伤预测提前触发减伤窗口（秒）；未设置时使用默认值 3.0。
+    public float? BossModRaidwideLeadSeconds { get; set; }
+    // BMR 死刑预测提前触发减伤窗口（秒）；未设置时使用默认值 4.5。
+    public float? BossModTankbusterLeadSeconds { get; set; }
+    // BMR 防击退预测提前触发窗口（秒）；未设置时使用默认值 3.0。
+    public float? BossModKnockbackLeadSeconds { get; set; }
     // 在手动热栏插队与自定义热键提交前，按 BossModReborn 校验位移技能落点是否安全。
     public bool BossModManualDashSafety { get; set; }
     private HashSet<uint> _bossModSkipDashSafetyActionIds = [];
@@ -95,6 +108,23 @@ public sealed class CombatRoutineSettings
         LucidDreamingMpThresholdPercent ?? DefaultLucidDreamingMpThresholdPercent, 0, MaximumLucidDreamingMpThresholdPercent);
     internal int EffectiveCastSettleHoldMs => Math.Clamp(
         CastSettleHoldMs ?? DefaultCastSettleHoldMs, 0, MaximumCastSettleHoldMs);
+    internal float EffectiveBossModRaidwideLeadSeconds => ClampBossModLead(
+        BossModRaidwideLeadSeconds, DefaultBossModRaidwideLeadSeconds);
+    internal float EffectiveBossModTankbusterLeadSeconds => ClampBossModLead(
+        BossModTankbusterLeadSeconds, DefaultBossModTankbusterLeadSeconds);
+    internal float EffectiveBossModKnockbackLeadSeconds => ClampBossModLead(
+        BossModKnockbackLeadSeconds, DefaultBossModKnockbackLeadSeconds);
+    internal long EffectiveBossModRaidwideLeadMs => (long)Math.Round(EffectiveBossModRaidwideLeadSeconds * 1000f);
+    internal long EffectiveBossModTankbusterLeadMs => (long)Math.Round(EffectiveBossModTankbusterLeadSeconds * 1000f);
+    internal long EffectiveBossModKnockbackLeadMs => (long)Math.Round(EffectiveBossModKnockbackLeadSeconds * 1000f);
+
+    private static float ClampBossModLead(float? configured, float fallback)
+    {
+        var value = configured ?? fallback;
+        return float.IsFinite(value)
+            ? Math.Clamp(value, MinimumBossModLeadSeconds, MaximumBossModLeadSeconds)
+            : fallback;
+    }
 
     internal RaiseTargetScope EffectiveRaiseScope => RaiseScope is RaiseTargetScope.PartyAndAlliance or RaiseTargetScope.AllPlayers
         ? RaiseScope : RaiseTargetScope.PartyOnly;

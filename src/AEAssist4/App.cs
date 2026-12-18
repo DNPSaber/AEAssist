@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using AEAssist4.Config;
 using AEAssist4.Framework;
@@ -11,6 +12,10 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AEAssist4;
 
 // 全局静态门面：持有 IServiceProvider，提供 Resolve/GetServices/Loc，并作为唯一的 IFramework.Update 入口。
+[SuppressMessage(
+    "AEAssist4",
+    "AEAS0011",
+    Justification = "Global plugin facade scoped to the collectible Core ALC; initialized and shut down on the framework thread.")]
 public static class App
 {
     private static IFrameworkUpdate[]? _updates;

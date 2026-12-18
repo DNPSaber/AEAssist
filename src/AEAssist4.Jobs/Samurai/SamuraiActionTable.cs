@@ -124,7 +124,7 @@ public static class SamuraiActionTable
             },
             Gcd(MidareSetsugekka.CanonicalId, MidareSetsugekkaLevel, midarePotency, IaijutsuRange, castMs: iaijutsuCastMs) with
             {
-                GuaranteedCriticalDirectHit = true
+                GuaranteedCriticalHit = true
             },
             Gcd(TendoGoken.CanonicalId, TendoLevel, 410, 0, castMs: iaijutsuCastMs) with
             {
@@ -133,7 +133,7 @@ public static class SamuraiActionTable
             },
             Gcd(TendoSetsugekka.CanonicalId, TendoLevel, 1100, IaijutsuRange, castMs: iaijutsuCastMs) with
             {
-                GuaranteedCriticalDirectHit = true
+                GuaranteedCriticalHit = true
             },
             Gcd(KaeshiGoken.CanonicalId, TsubameGaeshiLevel, 300, 0) with
             {
@@ -142,7 +142,7 @@ public static class SamuraiActionTable
             },
             Gcd(KaeshiSetsugekka.CanonicalId, TsubameGaeshiLevel, midarePotency, IaijutsuRange) with
             {
-                GuaranteedCriticalDirectHit = true
+                GuaranteedCriticalHit = true
             },
             Gcd(TendoKaeshiGoken.CanonicalId, TendoLevel, 410, 0) with
             {
@@ -151,21 +151,21 @@ public static class SamuraiActionTable
             },
             Gcd(TendoKaeshiSetsugekka.CanonicalId, TendoLevel, 1100, IaijutsuRange) with
             {
-                GuaranteedCriticalDirectHit = true
+                GuaranteedCriticalHit = true
             },
             Gcd(OgiNamikiri.CanonicalId, OgiNamikiriLevel, ogiPotency, ConeRadius, castMs: 1300) with
             {
                 AoeRadiusYalms = ConeRadius,
                 AoeConeHalfAngleRadians = ConeHalfAngleRadians,
                 AoeSecondaryPotencyMultiplier = SecondaryFalloff60,
-                GuaranteedCriticalDirectHit = true
+                GuaranteedCriticalHit = true
             },
             Gcd(KaeshiNamikiri.CanonicalId, OgiNamikiriLevel, ogiPotency, ConeRadius) with
             {
                 AoeRadiusYalms = ConeRadius,
                 AoeConeHalfAngleRadians = ConeHalfAngleRadians,
                 AoeSecondaryPotencyMultiplier = SecondaryFalloff60,
-                GuaranteedCriticalDirectHit = true
+                GuaranteedCriticalHit = true
             },
             Ogcd(Shinten.CanonicalId, ShintenLevel, 1000, 250, MeleeRange),
             Ogcd(Kyuten.CanonicalId, KyutenLevel, 1000, 100, 0) with

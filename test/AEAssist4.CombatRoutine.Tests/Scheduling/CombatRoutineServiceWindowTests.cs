@@ -523,7 +523,8 @@ public sealed class CombatRoutineServiceWindowTests
 
     private static IDalamudPluginInterface CreateBmrPlugins(Func<bool> forceCancelMechanic, Func<bool> forceCancelAi,
         Func<int> specialModeType, Func<float> specialModeIn,
-        Func<float>? timelineKnockback = null, Func<float>? predictedKnockback = null)
+        Func<float>? timelineKnockback = null, Func<float>? predictedKnockback = null,
+        Func<int>? forbiddenDirectionsCount = null, Func<float>? forbiddenDirectionsNextIn = null)
     {
         var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
         {
@@ -540,6 +541,8 @@ public sealed class CombatRoutineServiceWindowTests
         var specialModeInGate = Gate(specialModeIn);
         var timelineKnockbackGate = Gate(timelineKnockback ?? (() => float.MaxValue));
         var predictedKnockbackGate = Gate(predictedKnockback ?? (() => float.MaxValue));
+        var forbiddenCountGate = Gate(forbiddenDirectionsCount ?? (() => 0));
+        var forbiddenNextGate = Gate(forbiddenDirectionsNextIn ?? (() => float.MaxValue));
         return DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
         {
             "GetPluginConfigDirectory" => Path.GetTempPath(),
@@ -558,6 +561,8 @@ public sealed class CombatRoutineServiceWindowTests
                 "BossMod.Hints.SpecialModeIn" => specialModeInGate,
                 "BossMod.Timeline.NextKnockbackIn" => timelineKnockbackGate,
                 "BossMod.Hints.NextKnockbackIn" => predictedKnockbackGate,
+                "BossMod.Hints.ForbiddenDirectionsCount" => forbiddenCountGate,
+                "BossMod.Hints.ForbiddenDirectionsNextActivation" => forbiddenNextGate,
                 _ => throw new InvalidOperationException("Unexpected IPC.")
             },
             _ => DispatchProxyStub.Default(method.ReturnType)
@@ -1194,5 +1199,170 @@ public sealed class CombatRoutineServiceWindowTests
         Assert.Equal(0L, service.Snapshot.Window.SafetyMarginMs);
         Assert.Equal(1, service.Snapshot.Window.WeavesThatFit);
         Assert.True(service.Snapshot.Window.CanSubmitOgcd);
+    }
+
+    [Fact]
+    public void OnExpireMaxCastTimePropagatesToFrameWorldHintsWhenBossModIntegrationIsDisabled()
+    {
+        const uint longCastGcdId = 102u;
+        const ulong enemyId = 7UL;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.BlackMage, Role = JobRole.MagicDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(1, 0, 0) };
+        world.SetEntities([new(player, "Player"), new(enemy, "Boss")]);
+        world.SetCurrentTarget(enemyId);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(longCastGcdId, castMs: 3_000, recastMs: 2_500, rangeYalms: 25)]);
+
+        var longCastKey = new ActionCatalogKey("long_cast_gcd");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(longCastKey, ContractActionKind.Gcd, longCastGcdId, ActionTargetCompatibility.Hostile, true)
+        ]);
+
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = false }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras))
+        {
+            NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)])
+        };
+        service.IsEnabled = true;
+
+        WorldHints observedHints = default;
+        using var rotationHandle = InstallTestRotation(
+            service,
+            catalog,
+            (frame, _) =>
+            {
+                observedHints = frame.WorldHints;
+                return ResolverResult.Execute(new ActionIntent(longCastKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test"));
+            },
+            (_, _) => ResolverResult.NoDecision);
+
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // 关闭 BMR 联动时，OnExpire 规则产出的 MaxCastTimeMs=2500 仍须写入 frame.WorldHints。
+        world.Advance(100);
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, 3793, enemyId, 4_000, 1)]);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+
+        Assert.True(observedHints.IsAvailable);
+        Assert.Equal(2_500L, observedHints.MaxCastTimeMs);
+        Assert.Equal(2_500L, service.Snapshot.HostState.MaxCastTimeMs);
+        Assert.Equal(0, world.ActionRequests);
+
+        // 状态消失后恢复默认（IsAvailable = false, MaxCastTimeMs = null）。
+        world.Advance(100);
+        world.SetStatuses([]);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+
+        Assert.False(observedHints.IsAvailable);
+        Assert.Null(observedHints.MaxCastTimeMs);
+        Assert.Null(service.Snapshot.HostState.MaxCastTimeMs);
+    }
+
+    [Fact]
+    public void GazeSuppressTargetFacingActionsBlocksLocationTargetsInLiveValidationAndCustomHotkeys()
+    {
+        const uint groundActionId = 3569u; // 庇护所（地面目标非位移技能）
+        const uint selfActionId = 7557u;   // 自身目标非位移技能
+        const ulong enemyId = 7UL;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.WhiteMage, Role = JobRole.Healer, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(3, 0, 0) };
+        world.SetEntities([new(player, "Player"), new(enemy, "Boss")]);
+        world.SetCurrentTarget(enemyId);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([
+            SimulatedActionSpec.Ogcd(groundActionId, recastMs: 45_000, rangeYalms: 30) with { Level = 52 },
+            SimulatedActionSpec.Ogcd(selfActionId, recastMs: 20_000, rangeYalms: 0) with { Level = 20 }
+        ]);
+
+        var forbiddenCount = 1;
+        var forbiddenNextIn = 0.5f;
+        var plugins = CreateBmrPlugins(
+            () => false,
+            () => false,
+            () => 0,
+            () => float.MaxValue,
+            forbiddenDirectionsCount: () => forbiddenCount,
+            forbiddenDirectionsNextIn: () => forbiddenNextIn);
+        var data = DispatchProxyStub.Create<IMemApiData>((method, args) => method.Name switch
+        {
+            nameof(IMemApiData.GetActionTargetInfo) when (uint)args![0]! == groundActionId =>
+                new ActionTargetInfo(IsGcd: false, TargetArea: true, CanTargetSelf: true, CanTargetHostile: true, CanTargetParty: true, CanTargetAlly: true, CanTargetDead: false),
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), data: data);
+        service.IsEnabled = true;
+
+        var groundKey = new ActionCatalogKey("ground_heal");
+        var selfKey = new ActionCatalogKey("self_buff");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(groundKey, ContractActionKind.Ogcd, groundActionId, ActionTargetCompatibility.Ground, false),
+            new ActionCatalogEntry(selfKey, ContractActionKind.Ogcd, selfActionId, ActionTargetCompatibility.Self, false)
+        ]);
+        using var rotation = InstallTestRotation(
+            service,
+            catalog,
+            (_, _) => ResolverResult.NoDecision,
+            (_, _) => ResolverResult.NoDecision);
+
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // 1. 凝视生效期间（SuppressTargetFacingActions == true）：
+        //    - ValidateLive 拦截地面 Location 目标，但仍放行自身 Self 目标。
+        //    - 指向目标坐标的自定义地面热键在候选校验中被拦下，不发出动作。
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.True(service.Snapshot.HostState.SuppressTargetFacingActions);
+
+        IActionExecutionHost host = service;
+        var groundIntent = new ActionIntent(groundKey, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.ForLocation(new(3, 0, 0)), Source: "test");
+        var selfIntent = new ActionIntent(selfKey, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Source: "test");
+        Assert.Equal(ContractErrorCode.ActionUnavailable, host.ValidateLive(groundIntent, groundActionId, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForLocation(new(3, 0, 0))));
+        Assert.Equal(ContractErrorCode.None, host.ValidateLive(selfIntent, selfActionId, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId)));
+
+        var hotkeySubmit = service.SubmitCustomHotkeyAction(new CustomHotkeyDefinition("custom.hotkey.1", groundActionId, "Asylum", CustomHotkeyTargetKind.CurrentTarget));
+        Assert.Equal(PriorityRequestSubmitOutcome.Accepted, hotkeySubmit.Outcome);
+
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(0, world.ActionRequests);
+
+        // 2. 凝视解除后，地面 Location 目标的自定义热键恢复放行；待该技能 45s 复唱转好后，ValidateLive 亦返回 None。
+        forbiddenCount = 0;
+        forbiddenNextIn = float.MaxValue;
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.False(service.Snapshot.HostState.SuppressTargetFacingActions);
+        Assert.Equal(1, world.ActionRequests);
+        Assert.Equal(groundActionId, world.LastActionId);
+
+        world.Advance(45_000);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.False(service.Snapshot.HostState.SuppressTargetFacingActions);
+        Assert.Equal(ContractErrorCode.None, host.ValidateLive(groundIntent, groundActionId, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForLocation(new(3, 0, 0))));
     }
 }

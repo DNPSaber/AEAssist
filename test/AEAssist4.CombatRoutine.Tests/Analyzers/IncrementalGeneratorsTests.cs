@@ -134,4 +134,82 @@ public sealed class IncrementalGeneratorsTests
             source,
             "namespace Unrelated { public sealed class Dummy { } }");
     }
+
+    [Fact]
+    public void ModuleStartupGenerator_ReportsAeas0007OnAbstractAndNonModuleTypesAndSkipsGenerationForInvalid()
+    {
+        const string source = """
+            using System;
+
+            namespace AEAssist4.Framework.Modules
+            {
+                [AttributeUsage(AttributeTargets.Class)]
+                public sealed class ModuleAttribute : Attribute { }
+
+                public interface IModule { }
+
+                public interface IModuleStartup { }
+            }
+
+            namespace Sample.Modules
+            {
+                using AEAssist4.Framework.Modules;
+
+                [Module]
+                public sealed class NotAModule { }
+
+                [Module]
+                public abstract class AbstractModule : IModule { }
+
+                [Module]
+                public sealed class ValidModule : IModule { }
+            }
+            """;
+
+        var compilation = AnalyzerTestHarness.CreateCompilation(source);
+        var (_, _, result) = AnalyzerTestHarness.RunGenerator(new ModuleStartupGenerator(), compilation);
+
+        Assert.Equal(2, result.Diagnostics.Length);
+        Assert.All(result.Diagnostics, d =>
+        {
+            Assert.Equal(ModuleStartupGenerator.DiagnosticId, d.Id);
+            Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, d.Severity);
+        });
+
+        var generated = Assert.Single(result.GeneratedTrees).GetText(TestContext.Current.CancellationToken).ToString();
+        Assert.Contains("ValidModule", generated);
+        Assert.DoesNotContain("NotAModule", generated);
+        Assert.DoesNotContain("AbstractModule", generated);
+    }
+
+    [Fact]
+    public void ModuleStartupGenerator_SkipsEmittingSourceWhenAllModulesInvalid()
+    {
+        const string source = """
+            using System;
+
+            namespace AEAssist4.Framework.Modules
+            {
+                [AttributeUsage(AttributeTargets.Class)]
+                public sealed class ModuleAttribute : Attribute { }
+
+                public interface IModule { }
+            }
+
+            namespace Sample.Modules
+            {
+                using AEAssist4.Framework.Modules;
+
+                [Module]
+                public abstract class AbstractOnly : IModule { }
+            }
+            """;
+
+        var compilation = AnalyzerTestHarness.CreateCompilation(source);
+        var (_, _, result) = AnalyzerTestHarness.RunGenerator(new ModuleStartupGenerator(), compilation);
+
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(ModuleStartupGenerator.DiagnosticId, diag.Id);
+        Assert.Empty(result.GeneratedTrees);
+    }
 }

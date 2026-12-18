@@ -2,6 +2,7 @@ using System.Numerics;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.DarkKnight;
 using AEAssist4.Jobs.Paladin;
 using Xunit;
 
@@ -251,6 +252,141 @@ public sealed class PendingEffectQueryTests
             Entities = new[] { HostileEntity(99, new(0, 0, 3)) with { IsBoss = true } },
         };
         Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(invulnPendingSelfFrame, in busterRequest, in selfSet));
+    }
+
+    [Fact]
+    public void SelectSelfTankBusterRespectsLandingDebounceForLongAndSelfShortCooldowns()
+    {
+        var tbn = DarkKnightActions.TheBlackestNight;
+        var rampart = DarkKnightActions.Rampart;
+        var shadowWall = DarkKnightActions.ShadowWall;
+        var darkMind = DarkKnightActions.DarkMind;
+        var oblation = DarkKnightActions.Oblation;
+        var livingDead = DarkKnightActions.LivingDead;
+        uint[] shortStatuses = [DarkKnightJobFacts.TheBlackestNightStatus];
+        uint[] majorStatuses = [DarkKnightJobFacts.ShadowWallStatus, DarkKnightJobFacts.ShadowedVigilStatus];
+        uint[] invulnStatuses = [DarkKnightJobFacts.LivingDeadStatus, DarkKnightJobFacts.WalkingDeadStatus, DarkKnightJobFacts.UndeadRebirthStatus];
+
+        var selfSet = new TankSelfMitigationSet
+        {
+            ShortAction = tbn,
+            ShortStatuses = shortStatuses,
+            RampartAction = rampart,
+            RampartStatus = DarkKnightJobFacts.RampartStatus,
+            MajorAction = shadowWall,
+            MajorStatuses = majorStatuses,
+            SecondaryAction = darkMind,
+            SecondaryStatus = DarkKnightJobFacts.DarkMindStatus,
+            SecondaryPrefersMagic = true,
+            TertiaryAction = oblation,
+            TertiaryStatus = DarkKnightJobFacts.OblationStatus,
+            InvulnAction = livingDead,
+            InvulnStatuses = invulnStatuses,
+        };
+
+        var boss = HostileEntity(99, new(0, 0, 3)) with { IsBoss = true };
+
+        ActionStateSnapshot[] States(bool rampartReady, bool tbnReady, bool darkMindReady = true) =>
+        [
+            ReadyState(tbn, tbn.CanonicalId) with
+            {
+                IsUsable = tbnReady,
+                IsOffCooldown = tbnReady,
+                CooldownRemainingMs = tbnReady ? 0 : 12_000,
+            },
+            ReadyState(rampart, rampart.CanonicalId) with
+            {
+                IsUsable = rampartReady,
+                IsOffCooldown = rampartReady,
+                CooldownRemainingMs = rampartReady ? 0 : 89_000,
+            },
+            ReadyState(shadowWall, shadowWall.CanonicalId),
+            ReadyState(darkMind, darkMind.CanonicalId) with
+            {
+                IsUsable = darkMindReady,
+                IsOffCooldown = darkMindReady,
+                CooldownRemainingMs = darkMindReady ? 0 : 59_000,
+            },
+            ReadyState(oblation, oblation.CanonicalId),
+            ReadyState(livingDead, livingDead.CanonicalId),
+        ];
+
+        // 1. 高难本 3_700ms：铁壁刚提交但 Buff 尚未落地且已进 CD，不得紧接着顺延再开暗影墙。
+        var highEndBuster = new MitigationRequest(99, 100, 5_200)
+        {
+            MarkerKind = DamageMarkerKind.TankBuster,
+            MarkerTargetObjectId = PlayerId,
+        };
+        var rampartLandingFrame = BaseFrame(1_500) with
+        {
+            Player = BasePlayer(JobId.DarkKnight, 100),
+            Encounter = BaseEncounter(),
+            Entities = new[] { boss },
+            ActionStates = States(rampartReady: false, tbnReady: true),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                HistoryEntry(1, rampart.Key, rampart.CanonicalId, PlayerId, 1_100, ExecutionHistoryState.Confirmed),
+            }),
+        };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(rampartLandingFrame, in highEndBuster, in selfSet));
+
+        // 2. 弃明投暗刚提交未落地：面对魔法死刑视为已有长减覆盖（跳过），面对纯物理死刑仍正常开铁壁。
+        var darkMindLandingFrame = BaseFrame(1_500) with
+        {
+            Player = BasePlayer(JobId.DarkKnight, 100),
+            Encounter = BaseEncounter(),
+            Entities = new[] { boss },
+            ActionStates = States(rampartReady: true, tbnReady: true, darkMindReady: false),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                HistoryEntry(2, darkMind.Key, darkMind.CanonicalId, PlayerId, 1_100, ExecutionHistoryState.Submitted),
+            }),
+        };
+        var magicalBuster = highEndBuster with { DamageType = TimelineDamageType.Magical };
+        var physicalBuster = highEndBuster with { DamageType = TimelineDamageType.Physical };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(darkMindLandingFrame, in magicalBuster, in selfSet));
+        Assert.Equal(
+            rampart.Key,
+            TankMitigationPlanner.SelectSelfTankBuster(darkMindLandingFrame, in physicalBuster, in selfSet)?.ActionKey);
+
+        // 3. 至黑之夜刚对队友提交时不得误判自身已有短减；刚对自身提交未落地时普通本跳过、高难本顺延补铁壁。
+        var shortWindowBuster = new MitigationRequest(99, 100, 3_500)
+        {
+            MarkerKind = DamageMarkerKind.TankBuster,
+            MarkerTargetObjectId = PlayerId,
+        };
+        var allyTbnFrame = BaseFrame(1_500) with
+        {
+            Player = BasePlayer(JobId.DarkKnight, 100),
+            Encounter = BaseEncounter() with { IsHighEndDuty = false },
+            Entities = new[] { boss },
+            ActionStates = States(rampartReady: true, tbnReady: true),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                HistoryEntry(3, tbn.Key, tbn.CanonicalId, AllyA, 1_100, ExecutionHistoryState.Submitted),
+            }),
+        };
+        Assert.Equal(
+            tbn.Key,
+            TankMitigationPlanner.SelectSelfTankBuster(allyTbnFrame, in shortWindowBuster, in selfSet)?.ActionKey);
+
+        var selfTbnCasualLandingFrame = allyTbnFrame with
+        {
+            ActionStates = States(rampartReady: true, tbnReady: false),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                HistoryEntry(4, tbn.Key, tbn.CanonicalId, PlayerId, 1_100, ExecutionHistoryState.Submitted),
+            }),
+        };
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(selfTbnCasualLandingFrame, in shortWindowBuster, in selfSet));
+
+        var selfTbnHighEndLandingFrame = selfTbnCasualLandingFrame with
+        {
+            Encounter = BaseEncounter() with { IsHighEndDuty = true },
+        };
+        Assert.Equal(
+            rampart.Key,
+            TankMitigationPlanner.SelectSelfTankBuster(selfTbnHighEndLandingFrame, in shortWindowBuster, in selfSet)?.ActionKey);
     }
 
     private static ExecutionHistoryEntry HistoryEntry(

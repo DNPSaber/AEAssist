@@ -1,3 +1,4 @@
+using System.Globalization;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -33,12 +34,14 @@ internal sealed class ActionsModule : IModule
     private readonly IMemApiClient _client;
     private readonly IPotionItemResolver _potions;
     private readonly ILocalization? _localization;
+    private readonly ICombatRoutineService? _combatRoutine;
 
     private readonly Action _drawActionControl;
     private readonly Action _drawItemControl;
     private readonly Action _drawInterruptCasting;
     private readonly Action _drawRecoveryHealing;
     private readonly Action _drawRaiseControl;
+    private readonly Action _drawBossMod;
     private readonly Action _drawRaiseScopeOptions;
 
     private bool _actionControlExpanded;
@@ -46,6 +49,7 @@ internal sealed class ActionsModule : IModule
     private bool _interruptCastingExpanded;
     private bool _recoveryHealingExpanded;
     private bool _raiseControlExpanded;
+    private bool _bossModExpanded;
     private bool _changed;
 
     private uint _cachedSummaryPotionId;
@@ -63,7 +67,8 @@ internal sealed class ActionsModule : IModule
         IMemApiTextures textures,
         IMemApiClient client,
         IPotionItemResolver potions,
-        ILocalization? localization = null)
+        ILocalization? localization = null,
+        ICombatRoutineService? combatRoutine = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -73,12 +78,14 @@ internal sealed class ActionsModule : IModule
         _client = client;
         _potions = potions;
         _localization = localization;
+        _combatRoutine = combatRoutine;
 
         _drawActionControl = DrawActionControlContent;
         _drawItemControl = DrawItemControlContent;
         _drawInterruptCasting = DrawInterruptCastingContent;
         _drawRecoveryHealing = DrawRecoveryHealingContent;
         _drawRaiseControl = DrawRaiseControlContent;
+        _drawBossMod = DrawBossModContent;
         _drawRaiseScopeOptions = DrawRaiseScopeOptions;
     }
 
@@ -133,6 +140,14 @@ internal sealed class ActionsModule : IModule
             UiColors.Highlight,
             ref _raiseControlExpanded,
             _drawRaiseControl);
+
+        CollapsibleCard.Draw(
+            "##actions-cat-bmr",
+            App.Loc("actions.cat_bmr"), // BossModReborn 联动
+            IslandGlyph.ExternalLink,
+            UiColors.Info,
+            ref _bossModExpanded,
+            _drawBossMod);
 
         if (_changed)
             _configuration.Save(_pluginInterface);
@@ -331,6 +346,129 @@ internal sealed class ActionsModule : IModule
             UiTooltip.ForLast(App.Loc("actions.hardcast_raise_hint")); // 允许读条复活说明
         }
     }
+
+    private void DrawBossModContent()
+    {
+        var settings = _configuration.CombatRoutine;
+
+        var bmrEnabled = settings.BossModIntegrationEnabled;
+        if (ConfigCheckbox.Draw(App.Loc("actions.bmr_enabled"), ref bmrEnabled)) // 启用 BossModReborn 联动
+        {
+            settings.BossModIntegrationEnabled = bmrEnabled;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.bmr_enabled_hint")); // 启用 BossModReborn 联动说明
+
+        using (UiLayout.Indent())
+        using (UiLayout.Disabled(!settings.BossModIntegrationEnabled))
+        {
+            var raidwideLead = settings.EffectiveBossModRaidwideLeadSeconds;
+            using (UiLayout.WithItemWidth(ControlWidth))
+            {
+                if (UiInput.SliderFloat(App.Loc("actions.bmr_raidwide_lead"), ref raidwideLead,
+                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 团伤预测提前窗（秒）
+                {
+                    settings.BossModRaidwideLeadSeconds = Math.Clamp(
+                        raidwideLead, CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds);
+                    _changed = true;
+                }
+            }
+            UiTooltip.ForLast(App.Loc("actions.bmr_raidwide_lead_hint")); // 团伤预测提前窗说明
+
+            var tankbusterLead = settings.EffectiveBossModTankbusterLeadSeconds;
+            using (UiLayout.WithItemWidth(ControlWidth))
+            {
+                if (UiInput.SliderFloat(App.Loc("actions.bmr_tankbuster_lead"), ref tankbusterLead,
+                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 死刑预测提前窗（秒）
+                {
+                    settings.BossModTankbusterLeadSeconds = Math.Clamp(
+                        tankbusterLead, CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds);
+                    _changed = true;
+                }
+            }
+            UiTooltip.ForLast(App.Loc("actions.bmr_tankbuster_lead_hint")); // 死刑预测提前窗说明
+
+            var knockbackLead = settings.EffectiveBossModKnockbackLeadSeconds;
+            using (UiLayout.WithItemWidth(ControlWidth))
+            {
+                if (UiInput.SliderFloat(App.Loc("actions.bmr_knockback_lead"), ref knockbackLead,
+                    CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds, "%.1f s")) // 防击退提前窗（秒）
+                {
+                    settings.BossModKnockbackLeadSeconds = Math.Clamp(
+                        knockbackLead, CombatRoutineSettings.MinimumBossModLeadSeconds, CombatRoutineSettings.MaximumBossModLeadSeconds);
+                    _changed = true;
+                }
+            }
+            UiTooltip.ForLast(App.Loc("actions.bmr_knockback_lead_hint")); // 防击退提前窗说明
+        }
+
+        UiLayout.Spacer();
+        UiText.Label(App.Loc("actions.bmr_status_section")); // BossModReborn 实时状态
+        var status = _combatRoutine?.BossModStatus ?? default;
+        if (!settings.BossModIntegrationEnabled)
+        {
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Wrapped(App.Loc("actions.bmr_status_disabled")); // 联动已关闭
+            return;
+        }
+
+        if (!status.PluginLoaded)
+        {
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Wrapped(App.Loc("actions.bmr_status_not_loaded")); // 未检测到 BossModReborn
+            return;
+        }
+
+        var moduleLabel = status.HasActiveModule
+            ? (!string.IsNullOrWhiteSpace(status.ActiveModuleName)
+                ? status.ActiveModuleName!
+                : (status.ActiveModuleType ?? App.Loc("actions.bmr_status_module_none")))
+            : App.Loc("actions.bmr_status_module_none"); // 无活跃模块
+        UiText.Wrapped(App.Loc("actions.bmr_status_connected", moduleLabel)); // 联动状态与活跃模块
+
+        var yes = App.Loc("actions.bmr_val_yes"); // 是
+        var no = App.Loc("actions.bmr_val_no"); // 否
+        var unknown = App.Loc("actions.bmr_val_unknown"); // 未知
+        var none = App.Loc("actions.bmr_status_none"); // --
+        var castLimit = status.MaxCastTimeMs is { } maxCast
+            ? string.Create(CultureInfo.InvariantCulture, $"{maxCast}ms")
+            : none;
+        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+        {
+            UiText.Wrapped(App.Loc(
+                "actions.bmr_status_flags",
+                status.HoldCasts ? yes : no,
+                status.ForceCancelCast ? yes : no,
+                status.SuppressActions ? yes : no,
+                status.SuppressTargetFacingActions ? yes : no,
+                FormatOptionalBool(status.IsPositionSafe, yes, no, unknown),
+                FormatOptionalBool(status.IsDashSafe, yes, no, unknown),
+                status.ShouldCleansePlayers ? yes : no,
+                castLimit)); // 机制限制摘要
+
+            var vulnerableText = status.NextVulnerableInMs == 0 && status.NextVulnerableEndInMs is > 0 and var vulnEnd
+                ? string.Create(CultureInfo.InvariantCulture, $"0.0s ({vulnEnd / 1000.0:F1}s)")
+                : FormatOptionalSeconds(status.NextVulnerableInMs, none);
+            UiText.Wrapped(App.Loc(
+                "actions.bmr_status_timers",
+                FormatOptionalSeconds(status.RaidwideInMs, none),
+                FormatOptionalSeconds(status.TankBusterInMs, none),
+                FormatOptionalSeconds(status.KnockbackInMs, none),
+                FormatOptionalSeconds(status.NextDowntimeInMs, none),
+                vulnerableText)); // 机制预测倒计时
+        }
+    }
+
+    private static string FormatOptionalBool(bool? value, string yes, string no, string unknown) => value switch
+    {
+        true => yes,
+        false => no,
+        null => unknown
+    };
+
+    private static string FormatOptionalSeconds(long? ms, string none) => ms is { } value
+        ? string.Create(CultureInfo.InvariantCulture, $"{value / 1000.0:F1}s")
+        : none;
 
     private void DrawRaiseScopeOptions()
     {

@@ -84,8 +84,12 @@ public static class JobFactsHasher
         text.Append(CultureInfo.InvariantCulture,
             $"  act:{spec.ActionId}|{spec.CanonicalId}|{spec.Kind}|{spec.Level}|{spec.Potency}|{spec.RecastMs}|{spec.Charges}|{spec.RangeYalms}|{spec.ResourceCost}|{spec.ReplacementInto}|{spec.ReplacementMinLevel}|{spec.CastMs}|{spec.AnimationLockMs}|{spec.RecastGroup}|{spec.UsesAdditionalGlobalCooldown}|{spec.UsesSpellSpeed}|{spec.AoeRadiusYalms}|{spec.AoeSecondaryPotencyMultiplier}|{spec.AoeFromSelf}|{spec.AoeConeHalfAngleRadians}|{spec.AoeLineHalfWidthYalms}|{spec.AoeAppliesTargetStatuses}|{spec.ComboDurationMs}|{spec.BreaksCombo}|{spec.ComboFromActionId}|{spec.ComboPotency}|{spec.RequiresDeadPartyMember}|{spec.RequiresDeadPlayer}|{spec.DispelsTargetStatus}|{spec.RestoreMpPercent}|{spec.InstantCastStatus}|{spec.FreeResourceStatus}|{spec.ConsumedStatusStack}|{spec.ReducedRecastActionId}|{spec.RecastReductionMs}|{spec.GuaranteedCriticalDirectHit}|{spec.GuaranteedCriticalDirectHitStatus}|{spec.ConsumeOnlyFirstAvailableStatus}\n");
 
+        if (spec.FixedAdditionalGcdMs != 0)
+            text.Append(CultureInfo.InvariantCulture, $"    fixedAdditionalGcd:{spec.FixedAdditionalGcdMs}\n");
         if (spec.GuaranteedCriticalHitStatus != 0)
             text.Append(CultureInfo.InvariantCulture, $"    crit:{spec.GuaranteedCriticalHitStatus}\n");
+        if (spec.GuaranteedCriticalHit)
+            text.Append("    guaranteed-crit\n");
         if (spec.Preconditions is { Count: > 0 } preconditions)
         {
             for (var i = 0; i < preconditions.Count; i++)

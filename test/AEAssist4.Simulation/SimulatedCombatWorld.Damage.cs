@@ -37,7 +37,7 @@ public sealed partial class SimulatedCombatWorld
     public double TotalWeightedPotency { get; private set; }
 
     /// <summary>
-    /// 累计计权威力（训练判据分子）：`威力 × 增伤倍率 × 期望发动率系数 e`（直伤用当帧率，DoT 用施加快照；不含信念与 DoT 速度，见 `docs/contracts/objective-v4.md`）。
+    /// 累计计权威力（训练判据分子）：含增伤、期望发动率及必直的相对属性收益，排除基准信念和 DoT 速度。
     /// </summary>
     public double TotalRatedPotency { get; private set; }
 
@@ -53,7 +53,7 @@ public sealed partial class SimulatedCombatWorld
     public double PotencyInSupportWindow { get; private set; }
 
     /// <summary>
-    /// 累计暴击/直击调整后的威力（仅乘实际判出的暴击/直击倍率，不含增伤与信念）。
+    /// 累计暴击/直击调整后的威力：取实际命中倍率、必直的相对属性收益与 DoT 速度，排除增伤和基准信念。
     /// </summary>
     public double TotalAdjustedPotency { get; private set; }
 
@@ -164,13 +164,15 @@ public sealed partial class SimulatedCombatWorld
         return 1f;
     }
 
-    // 判定那一刻的发动率/倍率：面板折算出来的基准 + 所有成立的条件增益（战歌、战斗之声）。
-    // 直伤每次事件都重算；DoT 不走这里——它在施加那一刻就拍下同一组数（`RuntimeFor`），
-    // 之后每跳都用快照。两条路的差别正是"爆发里挂的 DoT 值钱"这件事的来源。
-    private (double CriticalHitRate, double CriticalHitMultiplier, double DirectHitRate, double DirectHitMultiplier) CurrentHitRates()
+    // 面板发动率与当前生效的条件增益分别保留，保证命中的伤害换算需要未封顶的增益量。
+    // 直伤在出手时调用一次，DoT 在施加或刷新时由 RuntimeFor 调用。
+    private (double CriticalHitRate, double CriticalHitMultiplier, double DirectHitRate, double DirectHitMultiplier,
+        double CriticalHitBonus, double DirectHitBonus) CurrentHitRates()
     {
         var criticalRate = _hitRates.CriticalHitRate;
         var directHitRate = _hitRates.DirectHitRate;
+        var criticalBonus = 0.0;
+        var directHitBonus = 0.0;
         if (_rateModifierCount > 0)
         {
             var gauge = CurrentGauge;
@@ -181,13 +183,19 @@ public sealed partial class SimulatedCombatWorld
                     continue;
                 criticalRate += modifier.CriticalHitRateBonus;
                 directHitRate += modifier.DirectHitRateBonus;
+                criticalBonus += modifier.CriticalHitRateBonus;
+                directHitBonus += modifier.DirectHitRateBonus;
             }
         }
 
         // 发动率是概率，钳到 [0, 1]：状态叠满时 20%+3% 之类不会"超过必然"。
         return (Math.Clamp(criticalRate, 0, 1), _hitRates.CriticalHitMultiplier,
-            Math.Clamp(directHitRate, 0, 1), _hitRates.DirectHitMultiplier);
+            Math.Clamp(directHitRate, 0, 1), _hitRates.DirectHitMultiplier, criticalBonus, directHitBonus);
     }
+
+    // 浮点展开可能让精确档位稍微低于对应整数，取整前补偿这类误差。
+    private static double GuaranteedRateMultiplier(double hitMultiplier, double bonusRate) =>
+        bonusRate <= 0 ? 1 : Math.Floor((1 + (hitMultiplier - 1) * bonusRate) * 1000 + 1e-10) / 1000;
 
     // 分段威力：档按声明顺序取第一个成立的；都不成立退回规格里的固定威力。
     // 判据用动作落下之前的量谱（`castGauge`）——Apex Arrow 会把灵魂之声打空，用它之后的读数会算成 140。
@@ -269,25 +277,42 @@ public sealed partial class SimulatedCombatWorld
         return 1;
     }
 
-    // 一个伤害事件（直伤）：发动率取当下的，目标取这一发实际解析出来的那个。
-    //
-    // 直伤也要记目标。不带 `targetObjectId` 时，`_damageLog` 里每一条直伤的
-    // `TargetObjectId` 都是 0：双目标场次里"这一发打的是主 boss 还是第二 boss"在账上读不出来，
-    // 逐目标对账只能把它当成无主伤害。所以 `DealDamage` 的这个参数没有默认值可省。
-    private void DealDamage(uint sourceId, float potency, float multiplier, bool isDot, ulong? targetObjectId = null,
-        bool guaranteedHit = false, bool guaranteedCrit = false)
+    // 一次出手的各段和各目标共用双率快照。落地时再逐段判定并记录各自的目标。
+    private readonly record struct DirectDamageSnapshot(
+        double CriticalRate, double CriticalMultiplier, double DirectHitRate, double DirectHitMultiplier,
+        double DeterminationMultiplier, double RelativeDetermination);
+
+    private DirectDamageSnapshot CaptureDirectDamageSnapshot(bool guaranteedHit, bool guaranteedCrit)
     {
-        var (criticalRate, criticalMultiplier, directHitRate, directHitMultiplier) = CurrentHitRates();
-        DealDamage(sourceId, potency, multiplier, isDot, guaranteedHit || guaranteedCrit ? 1 : criticalRate, criticalMultiplier,
-            guaranteedHit ? 1 : directHitRate, directHitMultiplier,
-            targetObjectId);
+        var (criticalRate, criticalMultiplier, directHitRate, directHitMultiplier, criticalBonus, directHitBonus) = CurrentHitRates();
+        if (guaranteedHit || guaranteedCrit)
+        {
+            criticalRate = 1;
+            criticalMultiplier *= GuaranteedRateMultiplier(criticalMultiplier, criticalBonus);
+        }
+        if (guaranteedHit)
+        {
+            directHitRate = 1;
+            directHitMultiplier *= GuaranteedRateMultiplier(directHitMultiplier, directHitBonus);
+        }
+
+        var bonus = guaranteedHit ? _guaranteedDirectHitDeterminationBonus : 0;
+        var determinationMultiplier = _determinationMultiplier + bonus;
+        return new(criticalRate, criticalMultiplier, directHitRate, directHitMultiplier, determinationMultiplier,
+            bonus == 0 ? 1 : determinationMultiplier / _determinationMultiplier);
     }
 
-    // 伤害事件的核心：发动率/倍率由调用方给——直伤传当下，DoT 传施加那一刻的快照（`StatusRuntime`）。
+    private void DealDirectDamage(uint actionId, float potency, float multiplier, ulong targetObjectId, in DirectDamageSnapshot snapshot) =>
+        DealDamage(actionId, potency, multiplier, isDot: false, snapshot.CriticalRate, snapshot.CriticalMultiplier,
+            snapshot.DirectHitRate, snapshot.DirectHitMultiplier, snapshot.DeterminationMultiplier, targetObjectId,
+            relativeDetermination: snapshot.RelativeDetermination);
+
+    // 直伤传动作结算时的快照。DoT 使用施加时的发动率快照（`StatusRuntime`）及每跳当下的信念倍率。
     // 分成两个入口而不是加个 bool：读错来源是这一块最容易犯的错，而它不会抛，只会让数字悄悄变小。
     private void DealDamage(uint sourceId, float potency, float multiplier, bool isDot,
-        double criticalRate, double criticalMultiplier, double directHitRate, double directHitMultiplier,
-        ulong? targetObjectId = null, long? atMs = null, long? statusRemainingMs = null)
+        double criticalRate, double criticalMultiplier, double directHitRate, double directHitMultiplier, double determinationMultiplier,
+        ulong? targetObjectId = null, long? atMs = null, long? statusRemainingMs = null,
+        double relativeDetermination = 1)
     {
         if (potency <= 0f)
             return;
@@ -307,8 +332,8 @@ public sealed partial class SimulatedCombatWorld
         if (!isDot && LastDamageWasCritical)
             _lastActionDealtCriticalHit = true;
 
-        var amount = potency * multiplier * (float)_determinationMultiplier;
-        var adjustedPotency = (double)potency;
+        var amount = potency * multiplier * (float)determinationMultiplier;
+        var adjustedPotency = potency * relativeDetermination;
         // 速度强度只乘 DoT/HoT：直伤的速度收益已经以"GCD 更短、打更多发"的形式存在，不能再乘一次。
         if (isDot)
         {
@@ -334,7 +359,7 @@ public sealed partial class SimulatedCombatWorld
 
         // 期望伤害：同一份威力，但暴击/直击按这组发动率取期望，而不是按这一下的判定结果。
         // 判定出来的那两位（`NextOutcome`）只影响 `TotalDamageDealt` 与 `TotalAdjustedPotency`。
-        var expected = (double)potency * multiplier * _determinationMultiplier
+        var expected = (double)potency * multiplier * determinationMultiplier
                        * (1 + criticalRate * (criticalMultiplier - 1))
                        * (1 + directHitRate * (directHitMultiplier - 1));
         if (isDot)
@@ -343,11 +368,12 @@ public sealed partial class SimulatedCombatWorld
 
         DamageEvents++;
         TotalPotency += potency;
-        // 加权威力与计权威力（后者再乘期望发动率系数；信念与 DoT 速度仅计入 TotalExpectedDamage）。
+        // 计权威力包含期望发动率及必直的相对属性收益；基准信念和 DoT 速度计入期望伤害。
         TotalWeightedPotency += potency * multiplier;
         TotalRatedPotency += potency * multiplier
                              * (1 + criticalRate * (criticalMultiplier - 1))
-                             * (1 + directHitRate * (directHitMultiplier - 1));
+                             * (1 + directHitRate * (directHitMultiplier - 1))
+                             * relativeDetermination;
         if (InRecoveryWindow(_clock.ElapsedMs))
             PostResurrectionPotency += potency;
         if (PartySupportActive)
@@ -383,7 +409,7 @@ public sealed partial class SimulatedCombatWorld
 
     // AoE 溅射段：按圈内各存活敌对目标依次走完整 `DealDamage`，与主目标共用独立暴击/直击节拍。
     private void DealAoeSplash(uint actionId, float potency, int hits, ulong mainTargetObjectId, in SimulatedActionSpec spec,
-        bool guaranteedHit, bool guaranteedCrit)
+        in DirectDamageSnapshot hitSnapshot)
     {
         var hasPrimary = !spec.AoeFromSelf;
         ulong? preferredPrimary = null;
@@ -402,8 +428,7 @@ public sealed partial class SimulatedCombatWorld
             var splashPotency = primary ? potency : potency * spec.AoeSecondaryPotencyMultiplier;
             var multiplier = DamageMultiplierFor(entity.ObjectId);
             for (var hit = 0; hit < hits; hit++)
-                DealDamage(actionId, splashPotency, multiplier, isDot: false,
-                    targetObjectId: entity.ObjectId, guaranteedHit: guaranteedHit, guaranteedCrit: guaranteedCrit);
+                DealDirectDamage(actionId, splashPotency, multiplier, entity.ObjectId, in hitSnapshot);
         }
     }
 
@@ -449,6 +474,7 @@ public sealed partial class SimulatedCombatWorld
         _combatStats = SimulatedCombatStats.Level100Base;
         _hitRates = SimulatedCombatStats.Level100Base.ToHitRates();
         _determinationMultiplier = 1.0;
+        _guaranteedDirectHitDeterminationBonus = 0;
         _criticalAccumulator = 0;
         _directHitAccumulator = 0;
         ResetPositionalStats();

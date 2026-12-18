@@ -1835,4 +1835,52 @@ public sealed class AcrCommonTests
             Assert.Equal(thirdEye.Key, rotation.Mitigation!(samFrame, ctx, stackOther)?.ActionKey);
         });
     }
+
+    [Fact]
+    public void PartyBurstWindowReadConsumesWorldHintsVulnerabilityWindow()
+    {
+        var target = HostileEntity(TargetId, new(0, 0, 5)) with { IsBoss = true };
+        var soloPlayer = BasePlayer(JobId.Warrior, 100, isDead: false);
+        var soloEncounter = BaseEncounter(isPvp: false, isSynced: false, syncedLevel: null) with
+        {
+            InCombat = true,
+            CombatElapsedMs = 30_000
+        };
+        var baseFrame = BaseFrame() with
+        {
+            Player = soloPlayer,
+            Encounter = soloEncounter,
+            Party = Array.Empty<PartyMemberSnapshot>(),
+            Entities = new[] { target },
+            CurrentTarget = new(TargetId)
+        };
+        var opts = new PartyBurstOptions(CarryHorizonMs: 15_000);
+
+        // 易伤激活中：即使没有团辅队友且未进常规两分钟窗口，也识别为正在易伤倾泻期。
+        var activeVulnFrame = baseFrame with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextVulnerableInMs = 0, NextVulnerableEndInMs = 12_000 }
+        };
+        var activeBurst = PartyBurstWindow.Read(activeVulnFrame, target, timeline: null, 30_000, inOwnBurst: false, in opts);
+        Assert.Equal(12_000L, activeBurst.RemainingMs);
+        Assert.Null(activeBurst.ExpectedInMs);
+
+        // 易伤 8 秒后开启：识别为即将开窗以攒资源。
+        var upcomingVulnFrame = baseFrame with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextVulnerableInMs = 8_000, NextVulnerableEndInMs = 20_000 }
+        };
+        var upcomingBurst = PartyBurstWindow.Read(upcomingVulnFrame, target, timeline: null, 30_000, inOwnBurst: false, in opts);
+        Assert.Equal(0L, upcomingBurst.RemainingMs);
+        Assert.Equal(8_000L, upcomingBurst.ExpectedInMs);
+
+        // WorldHints 不可用时保持原样降级。
+        var unavailableFrame = baseFrame with
+        {
+            WorldHints = new WorldHints { IsAvailable = false, NextVulnerableInMs = 0, NextVulnerableEndInMs = 12_000 }
+        };
+        var degraded = PartyBurstWindow.Read(unavailableFrame, target, timeline: null, 30_000, inOwnBurst: false, in opts);
+        Assert.Equal(0L, degraded.RemainingMs);
+        Assert.Null(degraded.ExpectedInMs);
+    }
 }

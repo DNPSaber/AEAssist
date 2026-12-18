@@ -1,7 +1,9 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Services;
 using Dalamud.Game.ClientState.Buddy;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
@@ -356,8 +358,157 @@ public sealed class MemApiEntityClassificationTests
         public CastInfo Cast;
     }
 
+    [Fact]
+    public void CanAttackPlayerChecksOnlyPlayerCharactersWithHostileProbe()
+    {
+        uint? lastActionId = null;
+        var targetFacts = DispatchProxyStub.Create<ITargetFacts>((method, args) =>
+        {
+            if (method.Name != nameof(ITargetFacts.TryCanUseActionOn))
+                return DispatchProxyStub.Default(method.ReturnType);
+            lastActionId = (uint)args![1]!;
+            return ((IGameObject)args[0]!).EntityId switch
+            {
+                2u => true,
+                3u => false,
+                4u => null,
+                _ => true,
+            };
+        });
+        var api = new MemApiTarget(null!, null!, targetFacts, null!);
+
+        var hostilePlayer = PlayerCharacter(2, gameObjectId: 0x100000002);
+        var alliancePlayer = PlayerCharacter(3, gameObjectId: 0x100000003);
+        var unreadablePlayer = PlayerCharacter(4, gameObjectId: 0x100000004);
+        var npc = BattleNpc(5, 1000, Vector3.Zero, StatusFlags.Hostile);
+
+        Assert.True(api.CanAttackPlayer(hostilePlayer));
+        Assert.Equal(MemApiTarget.HostileTargetProbeActionId, lastActionId);
+        Assert.False(api.CanAttackPlayer(alliancePlayer));
+        Assert.False(api.CanAttackPlayer(unreadablePlayer));
+        lastActionId = null;
+        Assert.False(api.CanAttackPlayer(npc));
+        Assert.Null(lastActionId);
+    }
+
+    [Fact]
+    public void PvpClassifiesEnemyPlayersAsHostileAndAlliancePlayersAsFriendly()
+    {
+        var localPlayer = PlayerCharacter(1, gameObjectId: 0x100000001);
+        var partyMate = PlayerCharacter(2, gameObjectId: 0x100000002);
+        var enemyPlayer = PlayerCharacter(3, gameObjectId: 0x100000003);
+        var alliancePlayer = PlayerCharacter(4, gameObjectId: 0x100000004);
+        var partyMemberStub = DispatchProxyStub.Create<IPartyMember>((method, _) =>
+            method.Name == "get_EntityId" ? 2u : DispatchProxyStub.Default(method.ReturnType));
+        var party = DispatchProxyStub.Create<IPartyList>((method, args) => method.Name switch
+        {
+            "get_Length" => 1,
+            "get_Item" => partyMemberStub,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        IGameObject? selectedTarget = localPlayer;
+        var targetManager = DispatchProxyStub.Create<ITargetManager>((method, _) =>
+            method.Name == "get_Target" ? selectedTarget : DispatchProxyStub.Default(method.ReturnType));
+        var client = DispatchProxyStub.Create<IClientState>((method, _) =>
+            method.Name == "get_IsLoggedIn" ? true : DispatchProxyStub.Default(method.ReturnType));
+
+        var config = new Configuration();
+        config.TargetSelector.PrioritizeAttackMarkers = true;
+        config.TargetSelector.ExcludeIgnoreMarkedTargets = true;
+
+        var objects = new IGameObject[] { localPlayer, partyMate, enemyPlayer, alliancePlayer };
+        var source = Source(
+            objects,
+            localPlayer: localPlayer,
+            party: party,
+            isPvp: true,
+            attackablePlayerId: enemyPlayer.EntityId,
+            targetManager: targetManager,
+            clientState: client,
+            configuration: config);
+
+        var entities = new EntitySnapshot[objects.Length];
+        Assert.True(source.TryCopyEntities(entities, out var count));
+        Assert.Equal(4, count);
+
+        Assert.Equal(CombatEntityCategory.PartyMember, entities[0].Category);
+        Assert.False(entities[0].IsHostile);
+        Assert.Equal(CombatEntityCategory.PartyMember, entities[1].Category);
+        Assert.False(entities[1].IsHostile);
+
+        Assert.Equal(CombatEntityCategory.Hostile, entities[2].Category);
+        Assert.True(entities[2].IsHostile);
+        Assert.True(entities[2].IsPlayerCharacter);
+        Assert.Null(entities[2].FateId);
+        Assert.Null(entities[2].IsHuntMark);
+        Assert.Null(entities[2].IsOmnidirectional);
+        Assert.Null(entities[2].IsTreasureHuntEnemy);
+        Assert.Null(entities[2].AttackMarkerNumber);
+        Assert.False(entities[2].HasIgnoreMarker);
+
+        Assert.Equal(CombatEntityCategory.Friendly, entities[3].Category);
+        Assert.False(entities[3].IsHostile);
+        Assert.True(entities[3].IsPlayerCharacter);
+
+        Assert.True(source.TryReadLiveEntity(enemyPlayer.EntityId, out var liveEnemy));
+        Assert.Equal(CombatEntityCategory.Hostile, liveEnemy.Category);
+        Assert.True(liveEnemy.IsHostile);
+
+        Assert.True(source.TryReadLiveEntity(alliancePlayer.EntityId, out var liveAlliance));
+        Assert.Equal(CombatEntityCategory.Friendly, liveAlliance.Category);
+        Assert.False(liveAlliance.IsHostile);
+
+        // 首次观测只播种，切换选中敌方玩家后应产出 Hostile 目标记忆观测。
+        Assert.False(source.TryReadUserTargetObservation(out _));
+        selectedTarget = enemyPlayer;
+        Assert.True(source.TryReadUserTargetObservation(out var observation));
+        Assert.Equal(enemyPlayer.EntityId, observation.ObjectId);
+        Assert.Equal(CombatEntityCategory.Hostile, observation.Category);
+    }
+
+    [Fact]
+    public void PveDoesNotProbePlayersAndKeepsNonPartyPlayersFriendly()
+    {
+        var localPlayer = PlayerCharacter(1);
+        var otherPlayer = PlayerCharacter(2);
+        var playerProbeCalls = 0;
+        var target = DispatchProxyStub.Create<IMemApiTarget>((method, _) =>
+        {
+            if (method.Name == nameof(IMemApiTarget.CanAttackPlayer))
+            {
+                playerProbeCalls++;
+                return true;
+            }
+            return DispatchProxyStub.Default(method.ReturnType);
+        });
+        var duty = DispatchProxyStub.Create<IMemApiDuty>((method, _) =>
+            method.Name == nameof(IMemApiDuty.IsPvP) ? false : DispatchProxyStub.Default(method.ReturnType));
+        var table = DispatchProxyStub.Create<IObjectTable>((method, args) => method.Name switch
+        {
+            "GetEnumerator" => ((IEnumerable<IGameObject>)[localPlayer, otherPlayer]).GetEnumerator(),
+            "get_LocalPlayer" => localPlayer,
+            "SearchByEntityId" => ((uint)args![0]!) == 2u ? otherPlayer : localPlayer,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var source = new MemApiCombatFrameSnapshotSource(
+            clientState: null!, playerState: null!, objectTable: table,
+            partyList: DispatchProxyStub.Create<IPartyList>((_, _) => DispatchProxyStub.Default(typeof(int))),
+            targetManager: null!, condition: null!, jobGauges: null!, countdown: null!, duty: duty,
+            actions: null!, combat: DispatchProxyStub.Create<IMemApiCombat>((_, _) => false),
+            target: target, potions: null!, clock: null!, data: DispatchProxyStub.Create<IMemApiData>((_, _) => false));
+
+        var entities = new EntitySnapshot[2];
+        Assert.True(source.TryCopyEntities(entities, out var count));
+        Assert.Equal(2, count);
+        Assert.Equal(CombatEntityCategory.Friendly, entities[1].Category);
+        Assert.False(entities[1].IsHostile);
+        Assert.Equal(0, playerProbeCalls);
+    }
+
     private static MemApiCombatFrameSnapshotSource Source(IGameObject[] objects, uint? dummyId = null, uint? attackableId = null,
-        IPlayerCharacter? localPlayer = null, IBuddyList? buddies = null, IPartyList? party = null)
+        IPlayerCharacter? localPlayer = null, IBuddyList? buddies = null, IPartyList? party = null,
+        bool isPvp = false, uint? attackablePlayerId = null, ITargetManager? targetManager = null,
+        IClientState? clientState = null, Configuration? configuration = null)
     {
         var table = DispatchProxyStub.Create<IObjectTable>((method, args) => method.Name switch
         {
@@ -370,15 +521,37 @@ public sealed class MemApiEntityClassificationTests
         party ??= DispatchProxyStub.Create<IPartyList>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var combat = DispatchProxyStub.Create<IMemApiCombat>((method, args) => method.Name == "IsDummy"
             ? args?[0] is IBattleChara actor && actor.EntityId == dummyId : DispatchProxyStub.Default(method.ReturnType));
-        var target = DispatchProxyStub.Create<IMemApiTarget>((method, args) => method.Name == nameof(IMemApiTarget.CanAttackBattleNpc)
-            ? args?[0] is IGameObject actor && actor.EntityId == attackableId : DispatchProxyStub.Default(method.ReturnType));
+        var target = DispatchProxyStub.Create<IMemApiTarget>((method, args) => method.Name switch
+        {
+            nameof(IMemApiTarget.CanAttackBattleNpc) => args?[0] is IGameObject actor && actor.EntityId == attackableId,
+            nameof(IMemApiTarget.CanAttackPlayer) => args?[0] is IGameObject player && player.EntityId == attackablePlayerId,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var duty = DispatchProxyStub.Create<IMemApiDuty>((method, _) => method.Name == nameof(IMemApiDuty.IsPvP)
+            ? isPvp : DispatchProxyStub.Default(method.ReturnType));
+        var clock = DispatchProxyStub.Create<IClock>((method, _) => method.Name == "get_ElapsedMs"
+            ? 100L : DispatchProxyStub.Default(method.ReturnType));
         var data = DispatchProxyStub.Create<IMemApiData>((method, args) => method.Name == "GetStatusCanDispel"
             ? (bool?)((uint)args![0]! == 1457) : DispatchProxyStub.Default(method.ReturnType));
         return new MemApiCombatFrameSnapshotSource(
-            clientState: null!, playerState: null!, objectTable: table, partyList: party, targetManager: null!, condition: null!,
-            jobGauges: null!, countdown: null!, duty: null!, actions: null!, combat: combat, target: target, potions: null!, clock: null!,
-            data: data, buddyList: buddies);
+            clientState: clientState!, playerState: null!, objectTable: table, partyList: party, targetManager: targetManager!, condition: null!,
+            jobGauges: null!, countdown: null!, duty: duty, actions: null!, combat: combat, target: target, potions: null!, clock: clock,
+            data: data, configuration: configuration, buddyList: buddies);
     }
+
+    private static IPlayerCharacter PlayerCharacter(uint id, ulong? gameObjectId = null, StatusFlags flags = StatusFlags.None) =>
+        DispatchProxyStub.Create<IPlayerCharacter>((method, _) => method.Name switch
+        {
+            "get_EntityId" => id,
+            "get_GameObjectId" => gameObjectId ?? id,
+            "get_BaseId" => 0u,
+            "get_ObjectKind" => ObjectKind.Pc,
+            "get_HitboxRadius" => 0.5f,
+            "get_IsTargetable" => true,
+            "get_CurrentHp" or "get_MaxHp" => 100u,
+            "get_StatusFlags" => flags,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
 
     private static IBattleNpc BattleNpc(uint id, uint dataId, Vector3 position, StatusFlags flags,
         ulong? gameObjectId = null, nint address = 0, IGameObject? selected = null) =>

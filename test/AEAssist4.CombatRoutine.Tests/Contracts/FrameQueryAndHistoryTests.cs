@@ -212,6 +212,140 @@ public sealed class FrameQueryAndHistoryTests
         Assert.Equal(0L, allocated);
     }
 
+    [Fact]
+    public void IsStatusActiveAndHasStatusHonorZeroRemainingAndChainScanning()
+    {
+        Assert.True(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, null, 1)));
+        Assert.True(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, 0, 1)));
+        Assert.True(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, 1_500, 1)));
+        Assert.False(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, -1, 1)));
+
+        // 同键前一条为过期占位（RemainingMs < 0），后一条为实机常见 0ms 有效状态：索引与线扫均须命中。
+        StatusSnapshot[] statuses =
+        [
+            new(7, 100, 99, -1, 1),
+            new(7, 100, 7, 0, 1),
+            new(8, 200, 8, -5, 1)
+        ];
+        var player = default(PlayerSnapshot) with { ObjectId = 7 };
+        var plain = default(CombatFrame) with { Player = player, Statuses = statuses };
+        var indexed = plain with
+        {
+            StatusIndex = StatusIndex.Build(new int[StatusIndex.TableSize(statuses.Length)], new int[statuses.Length], statuses)
+        };
+
+        Assert.True(FrameQuery.HasStatus(in indexed, 7, 100));
+        Assert.True(FrameQuery.HasStatus(in plain, 7, 100));
+        Assert.True(FrameQuery.HasPlayerStatus(in indexed, 100));
+        Assert.True(FrameQuery.HasPlayerStatus(in plain, 100));
+        Assert.False(FrameQuery.HasStatus(in indexed, 8, 200));
+        Assert.False(FrameQuery.HasStatus(in plain, 8, 200));
+        Assert.False(FrameQuery.HasPlayerStatus(in indexed, 200));
+        Assert.False(FrameQuery.HasStatus(in indexed, 0, 100));
+        Assert.False(FrameQuery.HasStatus(in indexed, 7, 0));
+    }
+
+    [Fact]
+    public void HasOwnedPlayerStatusMatchesPlayerAndSentinelsWithoutShadowingWhileOwnedStatusRemainingRemainsStrict()
+    {
+        const ulong playerId = 7UL;
+        const ulong otherSourceId = 99UL;
+        var player = default(PlayerSnapshot) with { ObjectId = playerId };
+
+        foreach (var ownedSource in new ulong?[] { playerId, null, 0UL, 0xE0000000UL })
+        {
+            // 他人施加与已过期条目排在链前时，不得遮蔽后续本人/哨兵有效条目。
+            StatusSnapshot[] statuses =
+            [
+                new(playerId, 300, otherSourceId, 5_000, 1),
+                new(playerId, 300, ownedSource, -1, 1),
+                new(playerId, 300, ownedSource, 0, 1)
+            ];
+            var plain = default(CombatFrame) with { Player = player, Statuses = statuses };
+            var indexed = plain with
+            {
+                StatusIndex = StatusIndex.Build(new int[StatusIndex.TableSize(statuses.Length)], new int[statuses.Length], statuses)
+            };
+
+            Assert.True(FrameQuery.HasOwnedPlayerStatus(in indexed, 300));
+            Assert.True(FrameQuery.HasOwnedPlayerStatus(in plain, 300));
+            if (ownedSource == playerId)
+            {
+                Assert.Equal(-1L, FrameQuery.OwnedStatusRemaining(in indexed, playerId, 300));
+                Assert.Equal(-1L, FrameQuery.OwnedStatusRemaining(in plain, playerId, 300));
+            }
+            else
+            {
+                // 敌人 DoT 所用的 OwnedStatusRemaining 仍保持严格匹配 SourceObjectId == player。
+                Assert.Null(FrameQuery.OwnedStatusRemaining(in indexed, playerId, 300));
+                Assert.Null(FrameQuery.OwnedStatusRemaining(in plain, playerId, 300));
+            }
+        }
+
+        // 仅有他人来源时，HasPlayerStatus 为真而 HasOwnedPlayerStatus 为假。
+        StatusSnapshot[] foreignOnly = [new(playerId, 301, otherSourceId, 5_000, 1)];
+        var foreignPlain = default(CombatFrame) with { Player = player, Statuses = foreignOnly };
+        var foreignIndexed = foreignPlain with
+        {
+            StatusIndex = StatusIndex.Build(new int[StatusIndex.TableSize(foreignOnly.Length)], new int[foreignOnly.Length], foreignOnly)
+        };
+        Assert.True(FrameQuery.HasPlayerStatus(in foreignIndexed, 301));
+        Assert.False(FrameQuery.HasOwnedPlayerStatus(in foreignIndexed, 301));
+        Assert.False(FrameQuery.HasOwnedPlayerStatus(in foreignPlain, 301));
+
+        // 哨兵来源单独存在时，OwnedStatusRemainingCore 仍严格返回 null。
+        StatusSnapshot[] sentinelOnly = [new(playerId, 302, 0xE0000000UL, 3_000, 1)];
+        var sentinelFrame = default(CombatFrame) with
+        {
+            Player = player,
+            Statuses = sentinelOnly,
+            StatusIndex = StatusIndex.Build(new int[StatusIndex.TableSize(sentinelOnly.Length)], new int[sentinelOnly.Length], sentinelOnly)
+        };
+        Assert.True(FrameQuery.HasOwnedPlayerStatus(in sentinelFrame, 302));
+        Assert.Null(FrameQuery.OwnedStatusRemaining(in sentinelFrame, playerId, 302));
+    }
+
+    [Fact]
+    public void FrameQueryStatusHelpersAreZeroAllocation()
+    {
+        StatusSnapshot[] statuses =
+        [
+            new(7, 400, 99, 5_000, 1),
+            new(7, 400, 0xE0000000UL, 0, 1),
+            new(8, 401, 7, 2_000, 1)
+        ];
+        var plain = default(CombatFrame) with
+        {
+            Player = default(PlayerSnapshot) with { ObjectId = 7 },
+            Statuses = statuses
+        };
+        var indexed = plain with
+        {
+            StatusIndex = StatusIndex.Build(new int[StatusIndex.TableSize(statuses.Length)], new int[statuses.Length], statuses)
+        };
+
+        _ = FrameQuery.IsStatusActive(in statuses[1]);
+        _ = FrameQuery.HasStatus(in indexed, 8, 401);
+        _ = FrameQuery.HasPlayerStatus(in indexed, 400);
+        _ = FrameQuery.HasOwnedPlayerStatus(in indexed, 400);
+        _ = FrameQuery.HasOwnedPlayerStatus(in plain, 400);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var a = FrameQuery.IsStatusActive(in statuses[1]);
+        var b = FrameQuery.HasStatus(in indexed, 8, 401);
+        var c = FrameQuery.HasPlayerStatus(in indexed, 400);
+        var d = FrameQuery.HasOwnedPlayerStatus(in indexed, 400);
+        var e = FrameQuery.HasOwnedPlayerStatus(in plain, 400);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(a);
+        Assert.True(b);
+        Assert.True(c);
+        Assert.True(d);
+        Assert.True(e);
+        Assert.Equal(0L, allocated);
+    }
+
     private static ExecutionHistoryEntry Entry(
         long sequence,
         ActionCatalogKey key,

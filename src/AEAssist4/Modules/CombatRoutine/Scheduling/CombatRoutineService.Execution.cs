@@ -363,7 +363,7 @@ public sealed partial class CombatRoutineService
             };
         }
 
-        if (_configuration.CombatRoutine.BossModManualDashSafety)
+        if (_configuration.CombatRoutine.BossModIntegrationEnabled && _configuration.CombatRoutine.BossModManualDashSafety)
         {
             var lastFrame = _execution.LastFrame;
             if (!_bossModReborn.IsMovementActionSafe(
@@ -531,6 +531,27 @@ public sealed partial class CombatRoutineService
                     ? ReportUnavailableAction(intent, actual, target, checkExplicitTarget: true)
                     : ContractErrorCode.ActionUnavailable;
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
+                && _configuration.CombatRoutine.BossModIntegrationEnabled
+                && _execution.LastHostState.SuppressTargetFacingActions
+                && (target.Kind == ResolvedActionTargetKind.Location
+                    || (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId != frame.Player.ObjectId)))
+            {
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Sched,
+                        "sched.bmr.gaze_blocked",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("actionId", actual),
+                        CombatLog.Field("targetId", target.ObjectId));
+                }
+                if (recordDiagnostics)
+                    _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                return ContractErrorCode.ActionUnavailable;
+            }
+            if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
+                && _configuration.CombatRoutine.BossModIntegrationEnabled
                 && (!isCustomHotkey || _configuration.CombatRoutine.BossModManualDashSafety)
                 && !_bossModReborn.IsMovementActionSafe(
                     in frame,

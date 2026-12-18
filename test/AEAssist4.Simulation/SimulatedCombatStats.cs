@@ -45,6 +45,10 @@ public readonly record struct SimulatedCombatStats(uint CriticalHit, uint Direct
     /// <summary>直击伤害倍率：固定 1.25，不随直击属性变化（直击属性只加发动率）。</summary>
     public double DirectHitMultiplier => 1.25;
 
+    /// <summary>必直动作由面板直击属性额外获得的信念倍率。</summary>
+    internal double GuaranteedDirectHitDeterminationBonus =>
+        (140L * (Math.Max(DirectHit, Level100BaseSubstat) - Level100BaseSubstat) / Level100SubstatDivisor) / 1000.0;
+
     /// <summary>信念伤害倍率（0..）：基准 1.0，每 2780 点 +14%。</summary>
     public double DeterminationMultiplier =>
         (1000 + (int)(140.0 *

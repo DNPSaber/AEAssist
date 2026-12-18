@@ -15,6 +15,8 @@
   "ai.drg.short.dungeon_save_burst": "道中留爆发",
   "ai.drg.hold_jump_moving": "移动时暂缓跳跃位移",
   "ai.drg.hold_jump_moving_hint": "角色处于移动状态时暂停自动施放非临期高跳、龙炎冲与坠星冲，避免机制跑位期间误位移或硬直。",
+  "ai.drg.stardiver_strict_single_weave": "坠星冲严格单插",
+  "ai.drg.stardiver_strict_single_weave_hint": "开启后按约 1.5 秒长动画锁要求坠星冲只在干净首插位释放（GCD 剩余需满足锁与宿主延迟/安全余量），并阻止猛枪/战斗连祷/武神枪等常规规则在同 GCD 补插；关闭则保持上游原行为。紧急抢救分支不受此开关影响。",
   "ai.drg.hotkey.feint": "牵制",
   "ai.drg.hotkey.true_north": "真北",
   "ai.drg.hotkey.arms_length": "亲疏自行",

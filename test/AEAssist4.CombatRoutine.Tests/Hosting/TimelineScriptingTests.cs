@@ -8,8 +8,8 @@ namespace AEAssist4.CombatRoutine.Tests;
 
 /// <summary>
 /// 时间轴 C# 脚本回归测试：覆盖字节镜像回退编译、内容哈希与 <c>.meta.json</c> 缓存一致性、
-/// 无沙箱限制编译（完整 BCL/宿主程序集、<c>unsafe</c>/<c>async</c>/反射/IO/大分配/深递归）与静态形状拦截（<c>TLSC001</c>–<c>TLSC004</c>）、
-/// 运行期异常/超时熔断及 <see cref="TimelineScriptLoadContext"/> 卸载回收。
+/// 开放能力编译（完整 BCL/宿主程序集、<c>unsafe</c>/<c>async</c>/反射/IO/大分配/深递归）与静态形状拦截（<c>TLSC001</c>–<c>TLSC004</c>）、
+/// 入口发现（<c>TLSC007</c>–<c>TLSC008</c>）、运行期异常/超时熔断及 <see cref="TimelineScriptLoadContext"/> 卸载回收。
 /// </summary>
 public sealed class TimelineScriptingTests
 {
@@ -287,7 +287,55 @@ public sealed class TimelineScriptingTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(result.Success);
-        Assert.Contains(result.Diagnostics, static d => d.Code is "SEC007" or "SEC008");
+        Assert.Contains(result.Diagnostics, static d => d.Code is "TLSC007" or "TLSC008");
+    }
+
+    [Fact]
+    public void ComputeSourceHashIsStableAndSensitiveToLoadedDomainAssemblyMvids()
+    {
+        var coreAssembly = typeof(AEAssist4.Framework.Log.CoreLogger).Assembly;
+        var testAssembly = typeof(TimelineScriptingTests).Assembly;
+        var source = new TimelineScriptSource("scripts/Sample.cs", "scripts/Sample.cs", ValidScriptSource);
+
+        var baseline = TimelineScriptCompiler.ComputeSourceHash([source]);
+        var repeated = TimelineScriptCompiler.ComputeSourceHash([source]);
+        Assert.Equal(64, baseline.Length);
+        Assert.Equal(baseline, repeated);
+        Assert.Equal("entry-v1", TimelineScriptEntryAnalyzer.EntryRuleVersion);
+
+        var explicitDefault = TimelineScriptCompiler.ComputeSourceHash(
+            [source],
+            TimelineScriptKind.Job,
+            static a => a.ManifestModule.ModuleVersionId);
+        Assert.Equal(baseline, explicitDefault);
+
+        var perturbedCoreMvid = Guid.NewGuid();
+        var withDifferentCoreMvid = TimelineScriptCompiler.ComputeSourceHash(
+            [source],
+            TimelineScriptKind.Job,
+            a => ReferenceEquals(a, coreAssembly) ? perturbedCoreMvid : a.ManifestModule.ModuleVersionId);
+        Assert.NotEqual(baseline, withDifferentCoreMvid);
+
+        var explicitAssembliesBaseline = TimelineScriptCompiler.ComputeSourceHash(
+            [source],
+            TimelineScriptKind.Job,
+            static a => a.ManifestModule.ModuleVersionId,
+            [coreAssembly, testAssembly]);
+        var perturbedExplicitCoreMvid = Guid.NewGuid();
+        var withDifferentExplicitCoreMvid = TimelineScriptCompiler.ComputeSourceHash(
+            [source],
+            TimelineScriptKind.Job,
+            a => ReferenceEquals(a, coreAssembly) ? perturbedExplicitCoreMvid : a.ManifestModule.ModuleVersionId,
+            [coreAssembly, testAssembly]);
+        Assert.NotEqual(explicitAssembliesBaseline, withDifferentExplicitCoreMvid);
+
+        var perturbedDomainMvid = Guid.NewGuid();
+        var withDifferentDomainMvid = TimelineScriptCompiler.ComputeSourceHash(
+            [source],
+            TimelineScriptKind.Job,
+            a => ReferenceEquals(a, testAssembly) ? perturbedDomainMvid : a.ManifestModule.ModuleVersionId,
+            [coreAssembly, testAssembly]);
+        Assert.NotEqual(explicitAssembliesBaseline, withDifferentDomainMvid);
     }
 
     [Fact]

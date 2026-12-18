@@ -281,8 +281,7 @@ public sealed partial class SimulatedCombatWorld
         float Potency,
         int Hits,
         float DamageMultiplier,
-        bool GuaranteedHit,
-        bool GuaranteedCrit,
+        DirectDamageSnapshot HitSnapshot,
         ulong GaugeEffectMask,
         bool Pending);
 
@@ -295,8 +294,7 @@ public sealed partial class SimulatedCombatWorld
         float potency,
         int hits,
         float damageMultiplier,
-        bool guaranteedHit,
-        bool guaranteedCrit,
+        in DirectDamageSnapshot hitSnapshot,
         ulong gaugeEffectMask)
     {
         if (_effectLandingCount >= _effectLandings.Length)
@@ -317,8 +315,7 @@ public sealed partial class SimulatedCombatWorld
             potency,
             hits,
             damageMultiplier,
-            guaranteedHit,
-            guaranteedCrit,
+            hitSnapshot,
             gaugeEffectMask,
             Pending: true);
         Enqueue(WorldEventKind.ActionEffectLand, _clock.ElapsedMs + EffectLandDelayMs, slot);
@@ -347,8 +344,7 @@ public sealed partial class SimulatedCombatWorld
             copy.Potency,
             copy.Hits,
             copy.DamageMultiplier,
-            copy.GuaranteedHit,
-            copy.GuaranteedCrit,
+            copy.HitSnapshot,
             copy.GaugeEffectMask);
     }
 
@@ -768,6 +764,7 @@ public sealed partial class SimulatedCombatWorld
             DealDamage(status.StatusId, runtime.Potency, runtime.SnapshotMultiplier, isDot: true,
                 runtime.CriticalHitRate, runtime.CriticalHitMultiplier,
                 runtime.DirectHitRate, runtime.DirectHitMultiplier,
+                _determinationMultiplier,
                 targetObjectId: status.TargetObjectId, atMs: now,
                 statusRemainingMs: status.RemainingMs);
         }

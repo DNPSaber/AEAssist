@@ -12,6 +12,11 @@ internal static class SamuraiSettings
     public const string CountdownPull = "countdown-pull";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string HoldGyotenWhileMoving = "hold-gyoten-moving";
+    public const string TrashHiganbanaHpMultiple = "trash-higanbana-hp-multiple";
+
+    public const int DefaultTrashHiganbanaHpMultiple = 5;
+    public const int MinTrashHiganbanaHpMultiple = 2;
+    public const int MaxTrashHiganbanaHpMultiple = 20;
 
     public const string HotkeyFeint = SamuraiCommands.CommandFeint;
     public const string HotkeyTengentsu = SamuraiCommands.CommandTengentsu;
@@ -69,6 +74,15 @@ internal static class SamuraiSettings
                 sectionKey: "ai.sam.section.dungeon", // 副本与日随
                 descriptionKey: "ai.sam.dungeon_save_burst_hint",
                 includeInOverlay: true)
+            .AddIntSetting(
+                TrashHiganbanaHpMultiple,
+                "ai.sam.trash_higanbana_hp_multiple", // 小怪彼岸花厚血阈值（×玩家生命）
+                defaultValue: DefaultTrashHiganbanaHpMultiple,
+                minimum: MinTrashHiganbanaHpMultiple,
+                maximum: MaxTrashHiganbanaHpMultiple,
+                step: 1,
+                sectionKey: "ai.sam.section.dungeon", // 副本与日随
+                descriptionKey: "ai.sam.trash_higanbana_hp_multiple_hint")
             .AddToggleSetting(
                 HoldGyotenWhileMoving,
                 "ai.sam.hold_gyoten_moving", // 移动时暂缓必杀剑·晓天突进
@@ -102,7 +116,7 @@ internal static class SamuraiSettings
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
                 DungeonSaveBurst,
-                "Save burst and Higanbana on dying dungeon packs",
+                "Save burst on dying dungeon packs",
                 "Spend burst normally without dungeon trash hold")
             .AddMutation(MutHoldGyotenMovingOn, HoldGyotenWhileMoving, SettingValue.FromBool(true), "Hold Gyoten while moving")
             .AddPreset(

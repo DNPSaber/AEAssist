@@ -249,7 +249,7 @@ internal static class BeastmasterPolicy
             : IntentBuild.Ogcd(action.Key, target: ActionTarget.Self);
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };
+        FrameQuery.HasPlayerStatus(in frame, statusId);
 
     internal static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
         TargetQuery.TryAttackTarget(frame, out var target, out _) ? target : null;

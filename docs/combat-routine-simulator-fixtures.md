@@ -30,8 +30,12 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 ### 副属性、DoT 快照与记账
 
 - `SimulatedCombatStats` 按 100 级公式换算暴击率/暴击倍率、直击率（倍率 1.25）、信念倍率与 DoT 速度倍率；暴击与直击采用确定性累加器节拍（不引入随机数）。
-- 发动率增益（`SimulatedRateModifier`）与增伤（`SimulatedDamageModifier`）对直伤在结算时刻生效，对 DoT 在施加/刷新时刻锁入 `StatusRuntime` 快照；伤害结算不扣减目标 HP。
-- 世界维护多口径账目：`TotalPotency`（原始威力）、`TotalWeightedPotency`（乘增伤倍率）、`TotalAdjustedPotency`（乘期望/判定暴直与 DoT 速度）、`TotalDamageDealt`（含信念）。
+- 直伤在动作出手时（咏唱技能在读条完成时）记录暴击率、直击率、对应倍率与信念倍率。`EffectLandDelayMs` 期间新增或消失的发动率增益不影响这次攻击。主目标、副目标和各段共用同一份快照，落地时逐段判定。范围目标和对应的目标增伤仍在落地时计算。
+- DoT 在施加或刷新时将增伤和双率保存到 `StatusRuntime`，每跳沿用快照。模拟伤害结算不扣减目标 HP。
+- `GuaranteedCriticalHit` 只保证暴击，直击仍按常规概率判定。`GuaranteedCriticalDirectHit` 同时保证暴击和直击。由状态触发的保证在消耗状态前判定，适用于该动作的各段直伤和范围内的副目标，不传给后续 DoT。
+- 对保证命中的一项，先合计出手时生效的对应发动率增益。合计值小于等于 0 时不调整倍率，正值时将该项倍率乘以 `floor(1000 × (1 + (倍率 − 1) × 增益)) / 1000`。例如暴击倍率为 1.593 时，探戈为流星舞带来的倍率为 `1.118 × 1.050 = 1.1739`。普通技能的发动率达到 100% 不会触发这项换算。
+- 100 级必直动作的有效信念倍率为 `基础信念倍率 + floor(140 × max(直击 − 420, 0) / 2780) / 1000`。直接调用 `SetHitRates` 时不使用面板直击的额外加成。公式参考 [XIVGear 的必暴直换算](https://github.com/xiv-gear-planner/gear-planner/blob/main/packages/xivmath/src/xivmath.ts#L278-L298) 和 [Allagan Studies 的直击说明](https://www.akhmorning.com/allagan-studies/stats/dh/)。
+- `TotalPotency` 累计原始威力，`TotalWeightedPotency` 只计入增伤倍率。`TotalDamageDealt` 和 `TotalExpectedDamage` 分别按实际判定和期望值计入有效信念倍率。`TotalAdjustedPotency` 和 `TotalRatedPotency` 分别计入实际和期望暴直收益，其中必直的面板收益按有效信念倍率与基础信念倍率之比计入。
 
 ### 近战身位与位移模拟（可选开启）
 

@@ -80,23 +80,24 @@ public static class BardOgcdRules
     // 1. 倒计时预拉期间禁止提交任何战歌、爆发或伤害能力技。
     private static ResolverResult PrePullGuard(in BardContext ctx) => ResolverResult.StopLane;
 
-    // 2. 爆发药：响应手动/时间轴爆发药触发，或在开启自动爆发药时对齐双团辅（或单开猛者）且受 2000ms 防重交与织入窗口保护。
+    // 2. 爆发药：响应手动/时间轴爆发药触发，或在开启自动爆发药时对齐双团辅（或单开猛者）并通过 BurstPotionGuard 校验目标与残余时间。
     private static ResolverResult BurstPotion(in BardContext ctx)
     {
-        if (ctx.HasPotionBuff
-            || !BurstPotionGuard.HasWeaveRoom(ctx.Frame.ExecutionWindow)
-            || ctx.Runtime.IsPotionOnHold(ctx.SampledAtMs)
-            || FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.PotionKey, BardRuntimeState.PotionHoldMs))
-        {
+        if (ctx.Runtime.IsPotionOnHold(ctx.SampledAtMs))
             return ResolverResult.NoDecision;
-        }
 
         var potion = FrameQuery.Action(ctx.Frame, BardActions.PotionKey);
         if (potion is not { Availability: Availability.Available, IsUnlocked: true, IsUsable: true, ResolvedId: not (null or 0u) })
             return ResolverResult.NoDecision;
 
         if (ctx.Control.HasRequestedPotion(ctx.SampledAtMs))
-            return IntentBuild.Potion(BardActions.PotionKey);
+        {
+            return !ctx.HasPotionBuff
+                && BurstPotionGuard.HasWeaveRoom(ctx.Frame.ExecutionWindow)
+                && !FrameQuery.RecentlyUsedAction(ctx.Frame, BardActions.PotionKey, BurstPotionGuard.HoldMs)
+                ? IntentBuild.Potion(BardActions.PotionKey)
+                : ResolverResult.NoDecision;
+        }
 
         if (!ctx.AutoPotionEnabled
             || ctx.BurstBlocked
@@ -117,7 +118,11 @@ public static class BardOgcdRules
         var fallbackAligned = (bvBlocked || ctx.IsBlocked(BardAction.RadiantFinale))
             && ragingMs >= PotionWindowTailMs;
 
-        return alignedWithRaidBuffs || alignedWithRagingOpener || fallbackAligned
+        if (!alignedWithRaidBuffs && !alignedWithRagingOpener && !fallbackAligned)
+            return ResolverResult.NoDecision;
+
+        var target = ctx.Targets.Primary;
+        return BurstPotionGuard.CanUse(ctx.Frame, BardActions.PotionKey, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs)
             ? IntentBuild.Potion(BardActions.PotionKey)
             : ResolverResult.NoDecision;
     }

@@ -79,12 +79,23 @@ internal static class MachinistGcdRules
             ? IntentBuild.Gcd(filler.Key)
             : ResolverResult.NoDecision;
 
+    private static ActionCatalogEntry? ResolveTool(in MachinistContext ctx)
+    {
+        var tool = PickTool(in ctx, ctx.ForecastMs, ctx.EffectiveReassembled);
+        // 飞锯后仍有连击第三段时，只允许挪动无独立复唱的掘地。预测与实际选招共用此判断。
+        if (tool == MachinistActions.Excavator && !ctx.Coverage.IsPack && !ctx.EffectiveReassembled && !ctx.FullMetal
+            && ctx.FillerReady && ctx.Filler == MachinistActions.Clean
+            && CanFinishComboBeforeExcavator(in ctx))
+            return null;
+        return tool;
+    }
+
     private static ResolverResult FullMetalBeforeDrillRule(in MachinistContext ctx)
     {
         if (!ctx.FullMetal || ctx.HoldFullMetalForSupport)
             return ResolverResult.NoDecision;
 
-        var tool = PickTool(in ctx, ctx.ForecastMs, ctx.EffectiveReassembled);
+        var tool = ResolveTool(in ctx);
         return tool is null || (tool == MachinistActions.Drill && !ctx.EffectiveReassembled
             && FrameQuery.Action(ctx.Frame, MachinistActions.Drill.Key)?.CurrentCharges is not >= 2)
             ? IntentBuild.Gcd(MachinistActions.FullMetal.Key)
@@ -92,7 +103,7 @@ internal static class MachinistGcdRules
     }
 
     private static ResolverResult ToolRule(in MachinistContext ctx) =>
-        PickTool(in ctx, ctx.ForecastMs, ctx.EffectiveReassembled) is { } tool
+        ResolveTool(in ctx) is { } tool
             ? IntentBuild.Gcd(tool.Key)
             : ResolverResult.NoDecision;
 
@@ -114,8 +125,7 @@ internal static class MachinistGcdRules
             return ResolverResult.NoDecision;
 
         // 群攻覆盖变化后，只有能在整备到期前打出工具技时才延后填充。
-        var toolDeadlineMs = ctx.ReassembleRemainingMs - (ctx.Frame.ExecutionWindow.EstimatedLatencyMs ?? 0)
-            - (ctx.Frame.ExecutionWindow.SafetyMarginMs ?? 0);
+        var toolDeadlineMs = ctx.ReassembleRemainingMs - ctx.TimingMarginMs;
         if (ctx.Frame.Encounter.InCombat == true && toolDeadlineMs > ctx.NextGcdMs
             && PickTool(in ctx, toolDeadlineMs, reassembled: true) is { } upcomingTool
             && FrameQuery.Action(ctx.Frame, upcomingTool.Key)?.CooldownRemainingMs is > 0)

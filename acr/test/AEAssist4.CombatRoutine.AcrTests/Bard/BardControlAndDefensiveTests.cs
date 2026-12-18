@@ -730,6 +730,142 @@ public sealed class BardControlAndDefensiveTests
         Assert.Equal(BardActions.PotionKey, openAuto.Intent.ActionKey);
     }
 
+    [Fact]
+    public void BurstPotionSkipsDungeonTrashAndShortRemainingOrDowntimeWindows()
+    {
+        var (world, publisher) = CreateCombatWorld();
+        world.Declare(BardActionTable.BardPotion);
+        world.SetPotionItemId(BardActionTable.BardPotionItemId);
+        world.SetStatuses([
+            new StatusSnapshot(TargetId, BardJobStatusIds.CausticBite, PlayerId, 30_000, 1),
+            new StatusSnapshot(TargetId, BardJobStatusIds.Stormbite, PlayerId, 30_000, 1),
+            new StatusSnapshot(PlayerId, BardJobStatusIds.BattleVoice, PlayerId, 18_000, 1),
+            new StatusSnapshot(PlayerId, BardJobStatusIds.RadiantFinale, PlayerId, 18_000, 1),
+        ]);
+
+        var enabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            [BardAiSettings.DotEnabled] = SettingValue.FromBool(true),
+            [BardAiSettings.AutoPotion] = SettingValue.FromBool(true),
+            [BardAiSettings.DungeonSaveBurst] = SettingValue.FromBool(false),
+        });
+
+        static SimEntity PlayerEntity() => new(new EntitySnapshot(
+            PlayerId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f, 0,
+            false, false, null, null, true, false, false, null, 100, 100, 10_000, 10_000, null), "SimPlayer");
+
+        static SimEntity EnemyEntity(bool? isBoss, bool isDummy) => new(new EntitySnapshot(
+            TargetId, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 3), 1f, 0,
+            false, false, null, null, true, true, false, true, 100, 100, 0, 0, null,
+            IsDummy: isDummy)
+        {
+            IsBoss = isBoss,
+        }, "Target");
+
+        // 1. 普通四人本小怪（即使关闭 DungeonSaveBurst 且满血健康）禁止自动喝爆发药；同一副本切换为 Boss 后允许。
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+        world.SetEncounter(world.Encounter with
+        {
+            InCombat = true,
+            CombatElapsedMs = 8_000,
+            IsDungeon = true,
+            InBossBattle = false,
+            IsHighEndDuty = false,
+        });
+        world.SetEntities([PlayerEntity(), EnemyEntity(isBoss: false, isDummy: false)]);
+        var trashResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+            trashResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control)));
+        Assert.NotEqual(BardActions.PotionKey, trashResult.Intent.ActionKey);
+
+        world.Advance(100);
+        world.SetEntities([PlayerEntity(), EnemyEntity(isBoss: null, isDummy: false)]);
+        var nullBossTrashResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+            nullBossTrashResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control)));
+        Assert.NotEqual(BardActions.PotionKey, nullBossTrashResult.Intent.ActionKey);
+
+        world.Advance(100);
+        world.SetEncounter(world.Encounter with { InBossBattle = true });
+        world.SetEntities([PlayerEntity(), EnemyEntity(isBoss: true, isDummy: false)]);
+        var bossResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+            bossResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control)));
+        Assert.Equal(ResolverOutcome.Execute, bossResult.Outcome);
+        Assert.Equal(BardActions.PotionKey, bossResult.Intent.ActionKey);
+
+        // 2. 战斗剩余时间 <= 15s 或距离停手 <= 15s（时间轴 / WorldHints）时禁止自动喝爆发药。
+        world.Advance(100);
+        world.SetEncounter(world.Encounter with
+        {
+            InCombat = true,
+            CombatElapsedMs = 8_000,
+            IsDungeon = false,
+            InBossBattle = false,
+            IsHighEndDuty = true,
+        });
+        world.SetEntities([PlayerEntity(), EnemyEntity(isBoss: false, isDummy: true)]);
+
+        var shortFightEntry = new BardAiRotationEntry();
+        shortFightEntry.Timeline.Refresh(new StaticTimeline(new TimelineSchedule(
+            lengthMs: 20_000,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows: [])));
+        var shortFightResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+            shortFightResult = shortFightEntry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, new BardControl())));
+        Assert.NotEqual(BardActions.PotionKey, shortFightResult.Intent.ActionKey);
+
+        world.Advance(100);
+        var shortDowntimeEntry = new BardAiRotationEntry();
+        shortDowntimeEntry.Timeline.Refresh(new StaticTimeline(new TimelineSchedule(
+            lengthMs: 120_000,
+            segments: [new TimelineSegment(20_000, 30_000, TimelineWindowFlags.Untargetable)],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows: [])));
+        var shortDowntimeResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+            shortDowntimeResult = shortDowntimeEntry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, new BardControl())));
+        Assert.NotEqual(BardActions.PotionKey, shortDowntimeResult.Intent.ActionKey);
+
+        world.Advance(100);
+        var hintEntry = new BardAiRotationEntry();
+        var hintShortResult = ResolverResult.NoDecision;
+        var hintOpenResult = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            hintShortResult = hintEntry.ResolveOgcd(
+                frame with
+                {
+                    ExecutionWindow = OpenWindow(),
+                    WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 12_000 },
+                },
+                enabledCtx,
+                new BardControl());
+            hintOpenResult = hintEntry.ResolveOgcd(
+                frame with
+                {
+                    ExecutionWindow = OpenWindow(),
+                    WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 30_000 },
+                },
+                enabledCtx,
+                new BardControl());
+        }));
+        Assert.NotEqual(BardActions.PotionKey, hintShortResult.Intent.ActionKey);
+        Assert.Equal(ResolverOutcome.Execute, hintOpenResult.Outcome);
+        Assert.Equal(BardActions.PotionKey, hintOpenResult.Intent.ActionKey);
+    }
+
+    private sealed class StaticTimeline(TimelineSchedule schedule) : ICombatTimeline
+    {
+        public TimelineSchedule? Current => schedule;
+        public TimelinePhaseState PhaseState => default;
+    }
+
     private static Dictionary<string, SettingValue> ApplyPresetMutations(RotationUi ui, NamedSettingPreset preset)
     {
         var result = new Dictionary<string, SettingValue>(StringComparer.Ordinal);

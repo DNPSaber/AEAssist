@@ -38,8 +38,11 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
         var effectiveLeadMs = Math.Max(0L, leadMs);
         var remaining = cachedRaidRemainingMs
             ?? RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, options.ExcludePlayerSource);
-        if (remaining > effectiveLeadMs)
-            return new(remaining - effectiveLeadMs, null);
+        var effectiveRemaining = remaining > effectiveLeadMs ? remaining - effectiveLeadMs : 0L;
+        var (vulnActiveMs, vulnExpectedMs) = ReadWorldVulnerability(frame.WorldHints, effectiveLeadMs, options.CarryHorizonMs);
+        var activeRemaining = Math.Max(effectiveRemaining, vulnActiveMs);
+        if (activeRemaining > 0)
+            return new(activeRemaining, null);
 
         var bossLike = target is { } t
             && (options.AllowNullBossInHighEndDuty
@@ -51,7 +54,7 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
             && (frame.Encounter.DutyMode == CombatDutyMode.HighEnd
                 || frame.Header.TerritoryId == DawntrailStoneSkySeaTerritoryId);
         if (!bossLike || (!RaidBuffQuery.HasPartyBuffer(frame) && !assumeStandardRaidBuffs && timeline is not { HasBurstWindows: true }))
-            return new(0, null);
+            return new(0, bossLike ? vulnExpectedMs : null);
 
         var phase = timeline is not { HasBurstWindows: true }
             && burstClock is { IsAnchored: true, SinceLastBurstStartMs: >= 0 and var since }
@@ -66,7 +69,7 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
                     && p < options.TimelineSettledStartMs
                     && windowRemaining > options.MinSettledWindowMs)
                 {
-                    return new(0, options.TimelineSettledStartMs - p);
+                    return new(0, MinNullable(options.TimelineSettledStartMs - p, vulnExpectedMs));
                 }
 
                 if (options.OnTimeBurstTailLimitMs is { } tailLimit)
@@ -79,7 +82,7 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
                         if (curPhase >= options.ReactiveBurstEndMs)
                         {
                             var nextAfterTail = timeline.NextAllowedBurstInMs(timelineNowMs);
-                            return new(0, nextAfterTail <= options.CarryHorizonMs ? nextAfterTail : null);
+                            return new(0, MinNullable(nextAfterTail <= options.CarryHorizonMs ? nextAfterTail : null, vulnExpectedMs));
                         }
 
                         windowRemaining = Math.Min(windowRemaining, options.ReactiveBurstEndMs - curPhase);
@@ -90,11 +93,11 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
             }
 
             var nextIn = timeline.NextAllowedBurstInMs(timelineNowMs);
-            return new(0, nextIn <= options.CarryHorizonMs ? nextIn : null);
+            return new(0, MinNullable(nextIn <= options.CarryHorizonMs ? nextIn : null, vulnExpectedMs));
         }
 
         if (phase is not { } currentPhase)
-            return new(0, null);
+            return new(0, vulnExpectedMs);
 
         var afterFirstMinuteWindow = frame.Encounter.CombatElapsedMs >= CycleMs / 2
             || burstClock is { IsAnchored: true, HasObservedBurst: true, ObservedBurstCount: >= 2 }
@@ -114,8 +117,50 @@ public readonly record struct PartyBurstWindow(long RemainingMs, long? ExpectedI
         var until = expectedStart - currentPhase;
         if (until <= 0)
             until += CycleMs;
-        return new(0, until <= options.CarryHorizonMs ? until : null);
+        return new(0, MinNullable(until <= options.CarryHorizonMs ? until : null, vulnExpectedMs));
     }
+
+    /// <summary>读取 BMR/世界易伤窗口提示：正在易伤期返回剩余时长，临近开启返回倒计时（零堆分配）。</summary>
+    internal static (long ActiveRemainingMs, long? ExpectedInMs) ReadWorldVulnerability(
+        in WorldHints hints,
+        long effectiveLeadMs,
+        long carryHorizonMs)
+    {
+        if (!hints.IsAvailable)
+            return (0L, null);
+
+        if (hints.NextVulnerableInMs == 0)
+        {
+            return hints.NextVulnerableEndInMs is > 0 and var endMs && endMs > effectiveLeadMs
+                ? (endMs - effectiveLeadMs, null)
+                : (0L, null);
+        }
+
+        if (hints.NextVulnerableInMs is > 0 and var startMs)
+        {
+            if (startMs <= effectiveLeadMs)
+            {
+                var remaining = hints.NextVulnerableEndInMs is > 0 and var endMs && endMs > effectiveLeadMs
+                    ? endMs - effectiveLeadMs
+                    : 1L;
+                return (remaining, null);
+            }
+
+            var until = startMs - effectiveLeadMs;
+            return until > 0 && until <= carryHorizonMs
+                ? (0L, until)
+                : (0L, null);
+        }
+
+        return (0L, null);
+    }
+
+    private static long? MinNullable(long? first, long? second) => (first, second) switch
+    {
+        (null, _) => second,
+        (_, null) => first,
+        ({ } a, { } b) => Math.Min(a, b)
+    };
 
     /// <summary>判断下次团辅是否将在 2 个 GCD 内到来。</summary>
     public bool ExpectedSoon(long gcdMs) => ExpectedInMs <= 2 * gcdMs;

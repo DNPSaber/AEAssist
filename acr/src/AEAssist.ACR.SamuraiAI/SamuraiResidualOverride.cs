@@ -707,11 +707,15 @@ internal static class SamuraiResidualOverride
                 }
                 return false;
             case 111:
-                if (ctx.EffectiveKenki >= GyotenCost
+                if (ctx.EffectiveKenki >= GyotenCost + SamuraiOgcdRules.ComputeKenkiReserve(in ctx)
                     && !ctx.Frame.IsProactiveAttack
                     && ctx.Frame.WorldHints.IsDashSafe != false
                     && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
                     && !(ctx.Frame.Player.IsMoving == true && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.HoldGyotenWhileMoving, true))
+                    && (ctx.MeleeReach || ctx.Target is not { IsCasting: true })
+                    && (ctx.DumpBeforeFightEnd || ctx.DowntimeSoon
+                        || ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 2
+                        || ctx.Frame.ExecutionWindow.GcdRemainingMs is null or 0 or >= 850)
                     && ReadyOnTarget(ctx.Frame, Gyoten, ctx.Target, ctx.Distance is <= GyotenRange))
                 {
                     result = IntentBuild.Ogcd(Gyoten.Key, target: ctx.Hostile);

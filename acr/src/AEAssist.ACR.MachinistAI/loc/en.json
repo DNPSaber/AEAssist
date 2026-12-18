@@ -7,7 +7,7 @@
   "ai.mch.wildfire_boss_only_hint": "Automatically use Wildfire only when the current target is classified as a boss. Striking dummies count as bosses.",
   "ai.mch.potion": "Use Dexterity Potion in burst windows",
   "ai.mch.short.potion": "Potion",
-  "ai.mch.potion_hint": "Automatically consume the configured Dexterity Potion during Wildfire, Barrel Stabilizer, or raid buff windows (bosses and dummies only, off by default).",
+  "ai.mch.potion_hint": "Automatically use a Dexterity Potion in the first weave slot of a normal GCD during burst. Pairing Wildfire with Hypercharge takes priority. Skips potions while you are Overheated or your Wildfire is active on any target. Bosses and striking dummies only. Off by default.",
   "ai.mch.dungeon_save_burst": "Save burst on dungeon trash",
   "ai.mch.short.dungeon_save_burst": "Save Burst",
   "ai.mch.dungeon_save_burst_hint": "Hold Barrel Stabilizer, Wildfire, Automaton Queen, Hypercharge, and Bioblaster on dying dungeon trash, and keep 1 Drill/Reassemble charge for bosses.",

@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.RegularExpressions;
 using AEAssist4.Framework.Di;
 using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 
@@ -53,6 +54,10 @@ public sealed class MemApiTarget : IMemApiTarget
 
     public bool CanAttackBattleNpc(IGameObject target) =>
         target is IBattleChara { ObjectKind: ObjectKind.BattleNpc }
+        && _facts.TryCanUseActionOn(target, HostileTargetProbeActionId) == true;
+
+    public bool CanAttackPlayer(IGameObject target) =>
+        target is IPlayerCharacter { ObjectKind: ObjectKind.Pc }
         && _facts.TryCanUseActionOn(target, HostileTargetProbeActionId) == true;
 
     public bool CanAttackUnflaggedBattleNpc(ulong objectId, uint dataId) =>

@@ -188,7 +188,9 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         if (HasStatus(frame, WaningNocturneStatus) || HasStatus(frame, DiamondbackStatus))
             return ResolverResult.NoDecision;
 
-        if (!forecast && ChannelGuard.HoldIfChannelingOrStarting(frame, PhantomFlurryStatus, PhantomFlurry.Key) is { } channelHold)
+        if (!forecast
+            && !IsRecentlyFinishedPhantomFlurry(frame)
+            && ChannelGuard.HoldIfChannelingOrStarting(frame, PhantomFlurryStatus, PhantomFlurry.Key) is { } channelHold)
         {
             matchedRuleId = "blu.gcd.channel-guard";
             return channelHold;
@@ -257,6 +259,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         {
             var remaining = Remaining(frame, PhantomFlurryStatus);
             if (remaining is > 0 and <= 700
+                && !PendingEffectQuery.IsActionOnDebounce(frame, PhantomFlurry.Key, 1_500)
                 && FrameQuery.Action(frame, PhantomFlurry.Key) is
                 {
                     Availability: Availability.Available,
@@ -275,7 +278,8 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.StopLane;
         }
 
-        if (ChannelGuard.HoldIfChannelingOrStarting(frame, PhantomFlurryStatus, PhantomFlurry.Key) is { } ogcdChannelHold)
+        if (!IsRecentlyFinishedPhantomFlurry(frame)
+            && ChannelGuard.HoldIfChannelingOrStarting(frame, PhantomFlurryStatus, PhantomFlurry.Key) is { } ogcdChannelHold)
         {
             matchedRuleId = "blu.ogcd.channel-guard";
             return ogcdChannelHold;
@@ -652,6 +656,37 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     internal static bool WillCap(ICombatFrame frame, in ActionCatalogEntry action, long withinMs) =>
         FrameQuery.Action(frame, action.Key) is { CurrentCharges: { } current, MaximumCharges: { } maximum, NextChargeRemainingMs: var nextMs }
         && (current >= maximum || (current == maximum - 1 && nextMs <= withinMs));
+
+    /// <summary>判断鬼宿脚是否刚打出终结技并已清除引导状态，避免误触发 1200ms 起手防抖。</summary>
+    internal static bool IsRecentlyFinishedPhantomFlurry(ICombatFrame frame)
+    {
+        if (HasStatus(frame, PhantomFlurryStatus))
+            return false;
+
+        var entries = frame.ExecutionHistory.Entries.Span;
+        if (entries.IsEmpty)
+            return false;
+
+        var sinceMs = frame.Header.SampledAtMs - 1_200;
+        ExecutionHistoryEntry latest = default;
+        var found = false;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var candidate = ref entries[i];
+            if (candidate.ActionKey != PhantomFlurry.Key || candidate.OccurredAtMs < sinceMs)
+                continue;
+            if (!found || candidate.Sequence > latest.Sequence)
+            {
+                latest = candidate;
+                found = true;
+            }
+        }
+
+        return found
+            && latest.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed
+            && latest.ActualId != 0
+            && latest.ActualId != PhantomFlurry.CanonicalId;
+    }
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { SourceObjectId: var source }

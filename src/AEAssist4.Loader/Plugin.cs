@@ -105,20 +105,28 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
+        var initialError = _coreBridge.LastError ?? "Core assembly failed to load.";
         if (!outcome.Applied)
         {
             Interlocked.Exchange(ref _coreLoadStarted, 0);
-            _updater.ReportCoreLoadFailure("Core assembly failed to load.");
+            _updater.ReportCoreLoadFailure(initialError);
             return;
         }
 
-        // 刚应用的更新导致 Core 无法加载：回滚已安装内容后重试一次。
+        // 刚应用的更新导致 Core 无法加载：回滚已安装内容；若回滚后存在先前版本再重试加载一次。
         _updater.RollbackAndRetry(
             restoredVersion =>
             {
                 if (_disposed)
                 {
                     Interlocked.Exchange(ref _coreLoadStarted, 0);
+                    return;
+                }
+
+                if (!RuntimeLayout.HasInstalledCore(outcome.RuntimeRoot))
+                {
+                    Interlocked.Exchange(ref _coreLoadStarted, 0);
+                    _updater.ReportCoreLoadFailure($"Core assembly failed to load: {initialError}");
                     return;
                 }
 
@@ -129,13 +137,16 @@ public sealed class Plugin : IDalamudPlugin
                 }
 
                 Interlocked.Exchange(ref _coreLoadStarted, 0);
-                _updater.ReportCoreLoadFailure("Core assembly failed to load after rollback.");
+                var rollbackError = _coreBridge.LastError ?? "unknown error";
+                _updater.ReportCoreLoadFailure(
+                    $"Core assembly failed to load after rollback. Initial error: {initialError}; Rollback load error: {rollbackError}");
             },
             onAborted: err =>
             {
                 Interlocked.Exchange(ref _coreLoadStarted, 0);
                 _updater.ReportCoreLoadFailure(err);
-            });
+            },
+            failureReason: initialError);
     }
 
     public void Dispose()

@@ -533,6 +533,7 @@ public sealed partial class SimulatedCombatWorld
         _combatStats = stats;
         _hitRates = stats.ToHitRates();
         _determinationMultiplier = stats.DeterminationMultiplier;
+        _guaranteedDirectHitDeterminationBonus = stats.GuaranteedDirectHitDeterminationBonus;
     }
 
     /// <summary>
@@ -543,6 +544,7 @@ public sealed partial class SimulatedCombatWorld
     {
         _hitRates = rates;
         _determinationMultiplier = 1.0;
+        _guaranteedDirectHitDeterminationBonus = 0;
     }
 
     /// <summary>当前面板属性（驱动器与面板读它）。</summary>

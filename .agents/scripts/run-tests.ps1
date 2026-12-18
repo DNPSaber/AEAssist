@@ -331,15 +331,15 @@ foreach ($r in $results) {
             foreach ($t in $nodes) {
                 $cases++
                 $name = [string]$t.GetAttribute('name')
-                $method = [string]$t.GetAttribute('method')
+                $testMethod = [string]$t.GetAttribute('method')
                 $type = [string]$t.GetAttribute('type')
                 $time = 0.0
                 [void][double]::TryParse($t.GetAttribute('time'), [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$time)
-                $full = if ($type -and $method) { "$type.$method" } else { "$type" }
-                $key = if ($type -and $method) { "$type|$method|$name" } else { "$type|$name" }
+                $full = if ($type -and $testMethod) { "$type.$testMethod" } else { "$type" }
+                $key = if ($type -and $testMethod) { "$type|$testMethod|$name" } else { "$type|$name" }
                 $newTimings[$key] = [ordered]@{
                     class = $type
-                    method = $(if ($method) { "$type.$method" } else { '' })
+                    method = $(if ($testMethod) { "$type.$testMethod" } else { '' })
                     name = $full
                     time = $time
                 }

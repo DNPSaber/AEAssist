@@ -55,6 +55,8 @@ public interface ICombatRoutineService
     TimelineRuntimeStatus TimelineStatus => new(null, null, EncounterTimelineLoadOutcome.None, null, null, 0, TimelineScriptRuntimeState.None, null, string.Empty, 0);
     /// <summary>构建当前场次时间轴执行复盘的 Markdown 摘要（供复制到 AI 迭代）。</summary>
     string BuildTimelineRecapMarkdown() => string.Empty;
+    /// <summary>读取 BossModReborn 实时联动状态快照（供宿主界面展示）。</summary>
+    BossModStatusSnapshot BossModStatus => default;
 }
 
 // 调度服务反向调用的宿主接口（设置当前 rotation）。

@@ -111,14 +111,18 @@ public sealed partial class SimulatedCombatWorld
     }
 
     // 用掉一层：把已过去量扣掉单次复唱，不是清零。
-    private void UseRecastCharge(in SimulatedActionSpec spec)
+    // 返回实际消耗的附加 GCD 时长，供取消咏唱时按原值回滚。
+    private long UseRecastCharge(in SimulatedActionSpec spec)
     {
         UseRecastCharge(RecastGroupOf(spec), PerChargeOf(spec), spec.Charges);
-        if (spec.UsesAdditionalGlobalCooldown)
-        {
-            var speed = ActionSpeedMultiplier;
-            UseRecastCharge(_timing.GcdRecastGroup, Math.Max(1, (long)(_gcdDurationMs * speed)), 1);
-        }
+        if (!spec.UsesAdditionalGlobalCooldown)
+            return 0;
+
+        var duration = spec.FixedAdditionalGcdMs > 0
+            ? spec.FixedAdditionalGcdMs
+            : Math.Max(1, (long)(_gcdDurationMs * ActionSpeedMultiplier));
+        UseRecastCharge(_timing.GcdRecastGroup, duration, 1);
+        return duration;
     }
 
     private void UseRecastCharge(ushort group, long perCharge, byte charges)

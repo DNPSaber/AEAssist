@@ -641,6 +641,7 @@ public sealed class GunbreakerCombatRunTests
                 default(CombatFrame) with
                 {
                     Header = new(sampledAtMs, 1, 1),
+                    Encounter = default(EncounterSnapshot) with { IsHighEndDuty = true },
                     Player = default(PlayerSnapshot) with
                     {
                         JobId = JobId.Gunbreaker, IsDead = false, ObjectId = 1, Level = 100, CurrentHp = 100_000, MaxHp = 100_000, HitboxRadiusYalms = 0.5f
@@ -1183,6 +1184,65 @@ public sealed class GunbreakerCombatRunTests
                 new MitigationRequest(Enemy, 7_500, 10_000) { TargetObjectId = ally.ObjectId },
                 1);
             Assert.Equal(new MitigationAction(new("heart-of-stone"), ActionTarget.ForObjectId(ally.ObjectId)), busterWithAurora);
+            return true;
+        });
+    }
+
+    [Theory]
+    [InlineData(ExecutionHistoryState.Cancelled)]
+    [InlineData(ExecutionHistoryState.Rejected)]
+    [InlineData(ExecutionHistoryState.TimedOut)]
+    public void AllyEmergencyAllowsImmediateAuroraRetryAfterTerminalHistoryState(ExecutionHistoryState terminalState)
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var ally = PartyAlly(2, 20, 35, 5f);
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var auroraOnlyStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == AuroraId ? ((byte)1, (byte)2, 0L, true) : ((byte)1, (byte)1, 20_000L, false));
+
+            var baseFrame = BuildFrame(catalog, hp: 90, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                Header = new(5_000, 1, 1),
+                AutoMitigationEnabled = true,
+                CurrentTarget = new(Enemy),
+                Party = new[] { ally },
+                ActionStates = auroraOnlyStates
+            };
+
+            var submittedAurora = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1,
+                ActorObjectId = 1,
+                TargetObjectId = ally.ObjectId,
+                ActionKey = new("aurora"),
+                ActualId = AuroraId,
+                OccurredAtMs = 4_200,
+                State = ExecutionHistoryState.Submitted
+            };
+            var pendingFrame = baseFrame with
+            {
+                ExecutionHistory = new(new[] { submittedAurora })
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingFrame, ogcdKey, 1).Outcome);
+
+            var terminatedAurora = submittedAurora with
+            {
+                Sequence = 2,
+                OccurredAtMs = 4_300,
+                State = terminalState
+            };
+            var retryFrame = baseFrame with
+            {
+                ExecutionHistory = new(new[] { submittedAurora, terminatedAurora })
+            };
+            var retry = rotation.Resolve(retryFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, retry.Outcome);
+            Assert.Equal("aurora", retry.Intent.ActionKey.Value);
+            Assert.Equal(ActionTarget.ForObjectId(ally.ObjectId), retry.Intent.Target);
             return true;
         });
     }

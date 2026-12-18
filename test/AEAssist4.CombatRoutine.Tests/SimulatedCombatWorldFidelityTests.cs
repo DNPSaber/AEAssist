@@ -6,6 +6,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
+using AEAssist4.Jobs.Dancer;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,195 @@ public sealed class SimulatedCombatWorldFidelityTests
 {
     private const ulong PlayerId = 1;
     private const ulong TargetId = 7;
+
+    [Theory]
+    [InlineData(false, 1.0)]
+    [InlineData(true, 1.118 * 1.05)]
+    public void StarfallDanceConvertsDevilmentAndPanelDirectHitOnBothTargets(bool devilment, double rateMultiplier)
+    {
+        var world = new SimulatedCombatWorld();
+        var job = JobCatalog.For(JobId.Dancer)!;
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Dancer, Level = 100 });
+        world.DeclareRange(job.World.ActionsForLevel(100));
+        world.DeclareRateModifiers([.. job.World.RateModifiers]);
+        world.SetCombatStats(new(3112, 2234, 2559));
+        world.SetEntities([
+            HostileEntity(TargetId, new Vector3(0, 0, 4)),
+            HostileEntity(8, new Vector3(0, 0, 6)),
+        ]);
+        world.SetCurrentTarget(TargetId);
+        world.SetStatuses(devilment
+            ? [new(PlayerId, DancerJobFacts.FlourishingStarfallStatus, PlayerId, 1000, 1),
+               new(PlayerId, DancerJobFacts.DevilmentStatus, PlayerId, 1000, 1)]
+            : [new(PlayerId, DancerJobFacts.FlourishingStarfallStatus, PlayerId, 1000, 1)]);
+
+        Assert.True(world.TryUseAction(DancerJobFacts.StarfallDanceId, NativeActionKind.Action,
+            ResolvedActionTarget.ForObjectId(TargetId)).Succeeded);
+
+        var damagePerPotency = 1.197 * 1.593 * 1.25 * rateMultiplier;
+        Assert.Equal(2, world.DamageEvents);
+        Assert.Equal(750d, world.TotalPotency);
+        Assert.Equal(750d, world.TotalWeightedPotency);
+        Assert.Equal((long)Math.Round(600 * damagePerPotency) + (long)Math.Round(150 * damagePerPotency),
+            world.TotalDamageDealt);
+        Assert.Equal(750 * damagePerPotency, world.TotalExpectedDamage, 8);
+        Assert.Equal(750 * damagePerPotency / 1.106, world.TotalRatedPotency, 8);
+        Assert.Equal(750 * damagePerPotency / 1.106, world.TotalAdjustedPotency, 8);
+    }
+
+    [Fact]
+    public void GuaranteedHitSumsBuffRatesBeforeRoundingDespiteCappedOrdinaryRates()
+    {
+        const uint buff = 9001;
+        var world = new SimulatedCombatWorld();
+        world.SetHitRates(new(0.95, 1.593, 0.95, 1.25));
+        world.SetEntities([HostileEntity(TargetId, Vector3.Zero)]);
+        world.Declare(SimulatedActionSpec.Gcd(101) with { Potency = 100, GuaranteedCriticalDirectHit = true });
+        world.DeclareRateModifiers(
+            new(SimulatedActionCondition.OwnsStatus(buff), 0.034, 0.034),
+            new(SimulatedActionCondition.OwnsStatus(buff), 0.034, 0.034));
+        world.SetStatuses([new(PlayerId, buff, PlayerId, 1000, 1)]);
+
+        Assert.True(world.TryUseAction(101, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(TargetId)).Succeeded);
+
+        Assert.Equal(100 * 1.593 * 1.040 * 1.25 * 1.017, world.TotalExpectedDamage, 8);
+    }
+
+    [Fact]
+    public void GuaranteedCriticalHitConvertsOnlyTheCriticalRateBonus()
+    {
+        const uint buff = 9001;
+        var world = new SimulatedCombatWorld();
+        world.SetCombatStats(new(3112, 2234, 2559));
+        world.SetEntities([HostileEntity(TargetId, Vector3.Zero)]);
+        world.Declare(SimulatedActionSpec.Gcd(101, animationLockMs: 0) with { Potency = 100, GuaranteedCriticalHit = true });
+        world.DeclareRateModifiers(new SimulatedRateModifier(SimulatedActionCondition.OwnsStatus(buff), 0.20, 0.20));
+        world.SetStatuses([new(PlayerId, buff, PlayerId, 10_000, 1)]);
+        var target = ResolvedActionTarget.ForObjectId(TargetId);
+        var criticalMultiplier = 1.593 * 1.118;
+        var expectedPotency = 100 * criticalMultiplier * (1 + (0.358 + 0.20) * 0.25);
+
+        Assert.True(world.TryUseAction(101, NativeActionKind.Action, target).Succeeded);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.False(world.LastDamageWasDirectHit);
+        Assert.Equal((long)Math.Round(100 * criticalMultiplier * 1.106), world.LastDamageAmount);
+
+        world.Advance(2500);
+        Assert.True(world.TryUseAction(101, NativeActionKind.Action, target).Succeeded);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.True(world.LastDamageWasDirectHit);
+        Assert.Equal((long)Math.Round(100 * criticalMultiplier * 1.106 * 1.25), world.LastDamageAmount);
+        Assert.Equal(2 * expectedPotency, world.TotalRatedPotency, 8);
+        Assert.Equal(2 * expectedPotency * 1.106, world.TotalExpectedDamage, 8);
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-0.20, -0.20)]
+    public void NonpositiveRateBonusesDoNotReduceGuaranteedHitDamage(double criticalBonus, double directBonus)
+    {
+        const uint buff = 9001;
+        var world = new SimulatedCombatWorld();
+        world.SetHitRates(new(0.5, 1.5, 0.5, 1.25));
+        world.SetEntities([HostileEntity(TargetId, Vector3.Zero)]);
+        world.Declare(SimulatedActionSpec.Gcd(101) with { Potency = 100, GuaranteedCriticalDirectHit = true });
+        world.DeclareRateModifiers(new SimulatedRateModifier(SimulatedActionCondition.OwnsStatus(buff), criticalBonus, directBonus));
+        world.SetStatuses([new(PlayerId, buff, PlayerId, 1000, 1)]);
+
+        Assert.True(world.TryUseAction(101, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(TargetId)).Succeeded);
+
+        Assert.Equal(188L, world.LastDamageAmount);
+        Assert.Equal(187.5, world.TotalExpectedDamage, 8);
+    }
+
+    [Theory]
+    [InlineData(true, true, 1.5 * 1.10 * 1.25 * 1.05)]
+    [InlineData(true, false, 1.5 * 1.25)]
+    [InlineData(false, true, 1.10 * 1.05)]
+    [InlineData(false, false, 1.0)]
+    public void DelayedAreaDamageUsesRateBonusesAtSubmission(bool guaranteed, bool buffAtSubmission, double expectedMultiplier)
+    {
+        const uint buff = 9001;
+        var world = new SimulatedCombatWorld { EffectLandDelayMs = 500 };
+        world.SetHitRates(new(0, 1.5, 0, 1.25));
+        world.SetEntities([
+            HostileEntity(TargetId, new Vector3(0, 0, 4)),
+            HostileEntity(8, new Vector3(0, 0, 6)),
+        ]);
+        world.Declare(SimulatedActionSpec.Gcd(101, rangeYalms: 25) with
+        {
+            Potency = 100,
+            AoeRadiusYalms = 5,
+            AoeSecondaryPotencyMultiplier = 0.5f,
+            GuaranteedCriticalDirectHit = guaranteed,
+        });
+        // 同一增益也决定出手时的段数，以便验证主、副目标的每一段沿用相同的双率。
+        world.DeclareHitScalings(new SimulatedHitScaling(101, [new(SimulatedActionCondition.OwnsStatus(buff), 2)]));
+        world.DeclareRateModifiers(new SimulatedRateModifier(SimulatedActionCondition.OwnsStatus(buff), 0.20, 0.20));
+        if (buffAtSubmission)
+            world.SetStatuses([new(PlayerId, buff, PlayerId, 250, 1)]);
+
+        Assert.True(world.TryUseAction(101, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(TargetId)).Succeeded);
+        world.Advance(300);
+        Assert.Equal(0, world.DamageEvents);
+        if (!buffAtSubmission)
+            world.SetStatuses([new(PlayerId, buff, PlayerId, 1000, 1)]);
+        world.Advance(200);
+
+        var hitsPerTarget = buffAtSubmission ? 2 : 1;
+        Assert.Equal(2 * hitsPerTarget, world.DamageEvents);
+        Assert.Equal(150d * hitsPerTarget, world.TotalPotency);
+        Assert.Equal(150 * expectedMultiplier * hitsPerTarget, world.TotalExpectedDamage, 8);
+        Assert.Equal(150 * expectedMultiplier * hitsPerTarget, world.TotalRatedPotency, 8);
+        var actualMultiplier = guaranteed ? expectedMultiplier : 1;
+        Assert.Equal(hitsPerTarget * ((long)Math.Round(100 * actualMultiplier) + (long)Math.Round(50 * actualMultiplier)),
+            world.TotalDamageDealt);
+    }
+
+    [Fact]
+    public void DelayedGuaranteedHitPreservesOrdinaryCadenceAndCritOnlyStillRollsDirectHit()
+    {
+        const uint proc = 9001;
+        var world = new SimulatedCombatWorld { EffectLandDelayMs = 500 };
+        world.SetCombatStats(new(3112, 2234, 2559));
+        world.SetHitRates(new(0.5, 1.5, 0.5, 1.25));
+        world.SetEntities([HostileEntity(TargetId, Vector3.Zero)]);
+        world.DeclareRange([
+            SimulatedActionSpec.Gcd(101) with { Potency = 100 },
+            SimulatedActionSpec.Gcd(102) with
+            {
+                Potency = 100,
+                GuaranteedCriticalDirectHit = true,
+                GuaranteedCriticalDirectHitStatus = proc,
+                ConsumedStatuses = [proc],
+            },
+            SimulatedActionSpec.Gcd(103) with { Potency = 100, GuaranteedCriticalHit = true },
+        ]);
+        world.SetStatuses([new(PlayerId, proc, PlayerId, 3000, 1)]);
+        var target = ResolvedActionTarget.ForObjectId(TargetId);
+
+        Assert.True(world.TryUseAction(101, NativeActionKind.Action, target).Succeeded);
+        world.Advance(2500);
+        Assert.False(world.LastDamageWasCritical);
+        Assert.False(world.LastDamageWasDirectHit);
+
+        Assert.True(world.TryUseAction(102, NativeActionKind.Action, target).Succeeded);
+        world.Advance(2500);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.True(world.LastDamageWasDirectHit);
+        Assert.Equal(188L, world.LastDamageAmount);
+
+        Assert.True(world.TryUseAction(102, NativeActionKind.Action, target).Succeeded);
+        world.Advance(2500);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.True(world.LastDamageWasDirectHit);
+        Assert.Equal(100 * 1.25 * 1.125 * 2 + 100 * 1.5 * 1.25, world.TotalExpectedDamage, 8);
+
+        Assert.True(world.TryUseAction(103, NativeActionKind.Action, target).Succeeded);
+        world.Advance(2500);
+        Assert.True(world.LastDamageWasCritical);
+        Assert.False(world.LastDamageWasDirectHit);
+    }
 
     [Fact]
     public void GcdQueueWindowExposesCanQueueGcdReadActionQueueSuppressCombatActionsAndSingleQueueSlot()

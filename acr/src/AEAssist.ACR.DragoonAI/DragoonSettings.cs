@@ -11,6 +11,7 @@ internal static class DragoonSettings
     public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string HoldJumpWhileMoving = "hold-jump-moving";
+    public const string StardiverStrictSingleWeave = "stardiver-strict-single-weave";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -59,6 +60,12 @@ internal static class DragoonSettings
                 defaultValue: true,
                 sectionKey: "ai.drg.section.combat", // 战斗与爆发
                 descriptionKey: "ai.drg.hold_jump_moving_hint")
+            .AddToggleSetting(
+                StardiverStrictSingleWeave,
+                "ai.drg.stardiver_strict_single_weave", // 坠星冲严格单插
+                defaultValue: false,
+                sectionKey: "ai.drg.section.combat", // 战斗与爆发
+                descriptionKey: "ai.drg.stardiver_strict_single_weave_hint")
             .AddOverlayHotkey(
                 DragoonCommands.CommandMitPartyFeint,
                 "ai.drg.hotkey.feint", // 牵制

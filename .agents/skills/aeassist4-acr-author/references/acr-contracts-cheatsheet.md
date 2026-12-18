@@ -71,18 +71,18 @@ Concise ABI reference for external ACR authors (`AEAssist4.CombatRoutine.Contrac
 - **`ActionCatalogKey` vs raw `uint`**: Use `ActionCatalogKey` everywhere in catalog declarations, `IntentBuild`, `ActionReadyQuery`, timelines, and `ExecutionHistory`. Reserve raw `uint` IDs for `CanonicalId` declaration, status IDs, and `CastActionId`.
 - **Setting access errors**: `ReadBool`/`ReadInt`/`ReadFloat`/`ReadString`/`ReadOption`/`ReadStringList`/`ReadSteps` throw `SettingAccessException` on undeclared keys or mismatched kinds -> `PackageResultReason.SettingFault` disables the rotation until reload.
 
-## 6. `AEAS0001`–`AEAS0011` Analyzer Rules
+## 6. `AEAS0001`–`AEAS0012` Analyzer Rules
 
 | ID | Rule |
 |---|---|
-| `AEAS0001` | No Chinese characters in string literals; use embedded `loc/zh-CN.json` & `loc/en.json` keys |
+| `AEAS0001` | No Chinese characters in string literals (halfwidth katakana `\uFF61`–`\uFF9F` allowed); use embedded `loc/zh-CN.json` & `loc/en.json` keys |
 | `AEAS0002` | No `[PluginService]`; use `ICombatRoutineHostAbilities` if host services are required |
 | `AEAS0003` | No direct `IFramework.Update` subscription |
 | `AEAS0004` | No `Dalamud` segment in `AEAssist4.*` namespaces |
-| `AEAS0005` | `Window` subclasses restricted to host `AEAssist4.Framework.Windows` |
 | `AEAS0006` | `IFrameworkUpdate` restricted to `[Service]` classes |
-| `AEAS0007` | `[Module]` restricted to `IModule` / `IModuleStartup` |
+| `AEAS0007` | `[Module]` restricted to non-abstract `IModule` / `IModuleStartup` classes (enforced in `ModuleStartupGenerator`) |
 | `AEAS0008` | No wall-clock / monotonic clock APIs (`DateTime.Now`, `Stopwatch`, `Environment.TickCount64`); use `frame.Header.SampledAtMs` |
 | `AEAS0009` | No raw paired ImGui Begin/End/Push/Pop calls; use `ImRaii` |
-| `AEAS0010` | No threads, `Task.Run`, `Timer`, `Channel`, `async void`, or blocking `.Wait()` / `.Result` |
-| `AEAS0011` | No `lock`, `Monitor`, `Concurrent*`, `[ThreadStatic]`, `AsyncLocal`, or `ThreadLocal` |
+| `AEAS0010` | No threads, `Task.Run`, `Timer`, timed `CancellationTokenSource` / `CancelAfter`, `Channel`, `async Task`/`ValueTask`/`void`, or blocking `.Wait()` / `.Result` |
+| `AEAS0011` | No `lock`, `Monitor`, `Concurrent*`, `[ThreadStatic]`, `AsyncLocal`, `ThreadLocal`, mutable `static` fields/events |
+| `AEAS0012` | No `CallbackContextSettingsExtensions.Read*` calls; use `SettingQuery.Read*OrDefault` or `context.TryGetSetting` |

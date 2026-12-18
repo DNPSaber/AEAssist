@@ -31,6 +31,9 @@ public interface IMemApiTarget
     /// <summary>查询客户端是否允许对该战斗 NPC 使用敌对判定技能。</summary>
     bool CanAttackBattleNpc(IGameObject target);
 
+    /// <summary>查询客户端是否允许对该玩家角色使用敌对判定技能（用于 PvP 敌我区分）。</summary>
+    bool CanAttackPlayer(IGameObject target);
+
     /// <summary>核对身份、存活和可选性后，确认缺少原始敌对标志的战斗 NPC 允许被攻击。</summary>
     bool CanAttackUnflaggedBattleNpc(ulong objectId, uint dataId);
 

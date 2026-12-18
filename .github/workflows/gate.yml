@@ -102,6 +102,11 @@ jobs:
           }
           Write-Host "Dalamud dev directory OK: $dir ($((Get-ChildItem -File $dir | Measure-Object).Count) files)"
 
+      # 第 0 条：PowerShell AST 静态门禁（毫秒级，早于构建捕获脚本语法与变量遮蔽问题）。
+      - name: PowerShell AST gate
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/gate/check-powershell.ps1
+
       # 第 1 条：宿主整体构建。Loader 不在测试工程的引用闭包里，只有整体构建才编译它。
       - name: Build host
         shell: powershell
@@ -111,9 +116,10 @@ jobs:
 
       # 第 3 条：宿主测试。**-p:Platform=x64 不能省**：bin/ 下同时有 bin/Release 与
       # bin/x64/Release 两份产物，不加这个参数（尤其配 --no-build 时）会静默读到旧 DLL。
+      # 下一步 Perf & GC gate 会单独跑 RuntimePerfGateTests，此处排除 gate=perf 避免重复执行。
       - name: Test host
         shell: powershell
-        run: dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build
+        run: dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64 --no-build --filter "gate!=perf"
 
       # 宿主性能、零分配与 GC/ALC 回归门禁。
       - name: Perf & GC gate

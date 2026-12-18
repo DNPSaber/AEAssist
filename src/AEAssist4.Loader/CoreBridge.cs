@@ -52,10 +52,10 @@ public class CoreBridge
     private readonly IDalamudPluginInterface _pluginInterface;
     private readonly object[] _services;
     private readonly IPluginLog _log;
-    private AssemblyLoadContext? _loadContext;
+    private CoreAssemblyLoadContext? _loadContext;
     private IDisposable? _coreEntry;
-    private string? _resolvedRuntimeRoot;
-    private string? _resolvedCoreDir;
+
+    public string? LastError { get; private set; }
 
     public CoreBridge(
         IDalamudPluginInterface pluginInterface,
@@ -89,25 +89,25 @@ public class CoreBridge
     public bool Load(string? runtimeRoot = null, string? releaseVersion = null)
     {
         var loaded = false;
+        LastError = null;
         try
         {
             if (!TryResolveCorePaths(runtimeRoot, out var resolvedRuntimeRoot, out var coreDir, out var corePath))
             {
-                _log.Error($"Core assembly not found: {corePath}");
+                LastError = $"Core assembly not found: {corePath}";
+                _log.Error(LastError);
                 return false;
             }
 
-            _resolvedRuntimeRoot = resolvedRuntimeRoot;
-            _resolvedCoreDir = coreDir;
-
-            _loadContext = new AssemblyLoadContext("AEAssist4Core", true);
-            _loadContext.Resolving += OnResolving;
+            var loaderDir = _pluginInterface.AssemblyLocation.Directory?.FullName;
+            _loadContext = new CoreAssemblyLoadContext(coreDir, resolvedRuntimeRoot, loaderDir);
 
             var assembly = LoadAssemblyFromFile(_loadContext, corePath);
 
             var entryType = assembly.GetType(CoreEntryTypeName);
             if (entryType == null)
             {
+                LastError = "CoreEntry type not found in Core assembly.";
                 _log.Error("CoreEntry type not found in Core assembly");
                 return false;
             }
@@ -125,6 +125,7 @@ public class CoreBridge
             }
             if (init == null)
             {
+                LastError = "Initialize(Dalamud services...) method not found on CoreEntry.";
                 _log.Error("Initialize(Dalamud services...) method not found on CoreEntry");
                 return false;
             }
@@ -139,6 +140,7 @@ public class CoreBridge
 
             if (_coreEntry == null)
             {
+                LastError = "CoreEntry.Initialize did not return an IDisposable.";
                 _log.Error("CoreEntry.Initialize did not return an IDisposable");
                 return false;
             }
@@ -148,11 +150,13 @@ public class CoreBridge
         }
         catch (Exception ex)
         {
+            var root = ex is TargetInvocationException { InnerException: { } inner } ? inner : ex;
+            LastError = $"{root.GetType().Name}: {root.Message}";
             _log.Error($"Failed to load AEAssist4: {ex}");
         }
         finally
         {
-            // 任何失败路径都必须解绑 Resolving 并卸载 ALC，避免半成品上下文常驻泄漏。
+            // 任何失败路径都必须卸载 ALC，避免半成品上下文常驻泄漏。
             if (!loaded)
                 ReleaseLoadContext();
         }
@@ -179,13 +183,9 @@ public class CoreBridge
 
     private void ReleaseLoadContext()
     {
-        _resolvedRuntimeRoot = null;
-        _resolvedCoreDir = null;
-
         if (_loadContext == null)
             return;
 
-        _loadContext.Resolving -= OnResolving;
         _loadContext.Unload();
         _loadContext = null;
     }
@@ -213,64 +213,73 @@ public class CoreBridge
         return false;
     }
 
-    private Assembly? OnResolving(AssemblyLoadContext context, AssemblyName name)
+    // 必须重写 AssemblyLoadContext.Load 而不是只挂 Resolving：
+    // 若不重写 Load，CLR 会先在非可回收的 AssemblyLoadContext.Default 查找；
+    // 一旦 Default 命中了进程里已卸载或他处的可回收程序集（如 ME.DI），就会抛 NotSupportedException。
+    private sealed class CoreAssemblyLoadContext(string? coreDir, string? runtimeRoot, string? loaderDir)
+        : AssemblyLoadContext("AEAssist4Core", isCollectible: true)
     {
-        // 只有宿主运行时自己的程序集才跨 ALC 复用（Dalamud/Lumina/ImGui/Serilog 等）；
-        // Core 自有依赖（Contracts / ImGuiEx / ME.DI）必须从 Core 所在目录重新读入，
-        // 否则会绑到旧 ALC 里的 Contracts，新 ACR 在类型加载时失败（只记 PrepareFailed）。
-        if (IsSharedAssemblyName(name.Name))
+        protected override Assembly? Load(AssemblyName name)
         {
-            // 不能只扫 AssemblyLoadContext.Default.Assemblies：插件宿主可能把共享程序集
-            // 加载在别的自定义 ALC 中，只扫 Default 会漏掉；但须排除可回收 ALC，找不到则回落到 Core 目录探测。
-            var shared = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => !a.IsDynamic && !a.IsCollectible && a.GetName().Name == name.Name);
-            if (shared != null)
-                return shared;
-        }
-
-        if (string.IsNullOrEmpty(name.Name))
-            return null;
-
-        // 优先从已解析的 Core 目录与运行时根目录读取，并支持附属文化程序集子目录。
-        if (!string.IsNullOrEmpty(_resolvedCoreDir))
-        {
-            if (!string.IsNullOrEmpty(name.CultureName))
+            // 只有宿主运行时自己的程序集才跨 ALC 复用（Dalamud/Lumina/ImGui/Serilog 等）；
+            // Core 自有依赖（Contracts / ImGuiEx / ME.DI）必须从 Core 所在目录重新读入，
+            // 否则会绑到旧 ALC 里的 Contracts，或先落入 Default 引发可回收引用冲突。
+            if (IsSharedAssemblyName(name.Name))
             {
-                var satellitePath = Path.Combine(_resolvedCoreDir, name.CultureName, name.Name + ".dll");
-                if (File.Exists(satellitePath))
-                    return LoadAssemblyFromFile(context, satellitePath);
+                // 不能只扫 AssemblyLoadContext.Default.Assemblies：插件宿主可能把共享程序集
+                // 加载在别的自定义 ALC 中，只扫 Default 会漏掉；但须排除可回收 ALC，找不到则回落到 Core 目录探测。
+                var shared = AppDomain.CurrentDomain.GetAssemblies()
+                    .FirstOrDefault(a => !a.IsDynamic
+                        && !a.IsCollectible
+                        && string.Equals(a.GetName().Name, name.Name, StringComparison.Ordinal));
+                if (shared != null)
+                    return shared;
             }
 
-            var coreDllPath = Path.Combine(_resolvedCoreDir, name.Name + ".dll");
-            if (File.Exists(coreDllPath))
-                return LoadAssemblyFromFile(context, coreDllPath);
+            if (string.IsNullOrEmpty(name.Name))
+                return null;
+
+            // 优先从已解析的 Core 目录与运行时根目录读取，并支持附属文化程序集子目录。
+            if (!string.IsNullOrEmpty(coreDir))
+            {
+                if (!string.IsNullOrEmpty(name.CultureName))
+                {
+                    var satellitePath = Path.Combine(coreDir, name.CultureName, name.Name + ".dll");
+                    if (File.Exists(satellitePath))
+                        return LoadAssemblyFromFile(this, satellitePath);
+                }
+
+                var coreDllPath = Path.Combine(coreDir, name.Name + ".dll");
+                if (File.Exists(coreDllPath))
+                    return LoadAssemblyFromFile(this, coreDllPath);
+            }
+
+            if (!string.IsNullOrEmpty(runtimeRoot))
+            {
+                var rootDllPath = Path.Combine(runtimeRoot, name.Name + ".dll");
+                if (File.Exists(rootDllPath))
+                    return LoadAssemblyFromFile(this, rootDllPath);
+            }
+
+            // 兜底：Loader 同级目录、Core/ 与 AEAssist4/ 子目录。
+            if (loaderDir != null)
+            {
+                var dllPath = Path.Combine(loaderDir, name.Name + ".dll");
+                if (File.Exists(dllPath))
+                    return LoadAssemblyFromFile(this, dllPath);
+
+                dllPath = Path.Combine(loaderDir, "Core", name.Name + ".dll");
+                if (File.Exists(dllPath))
+                    return LoadAssemblyFromFile(this, dllPath);
+
+                dllPath = Path.Combine(loaderDir, "AEAssist4", name.Name + ".dll");
+                if (File.Exists(dllPath))
+                    return LoadAssemblyFromFile(this, dllPath);
+            }
+
+            // 未命中本地文件（BCL/系统运行时程序集）时返回 null，交由 Default 上下文处理。
+            return null;
         }
-
-        if (!string.IsNullOrEmpty(_resolvedRuntimeRoot))
-        {
-            var rootDllPath = Path.Combine(_resolvedRuntimeRoot, name.Name + ".dll");
-            if (File.Exists(rootDllPath))
-                return LoadAssemblyFromFile(context, rootDllPath);
-        }
-
-        // 兜底：Loader 同级目录、Core/ 与 AEAssist4/ 子目录。
-        var loaderDir = _pluginInterface.AssemblyLocation.Directory?.FullName;
-        if (loaderDir != null)
-        {
-            var dllPath = Path.Combine(loaderDir, name.Name + ".dll");
-            if (File.Exists(dllPath))
-                return LoadAssemblyFromFile(context, dllPath);
-
-            dllPath = Path.Combine(loaderDir, "Core", name.Name + ".dll");
-            if (File.Exists(dllPath))
-                return LoadAssemblyFromFile(context, dllPath);
-
-            dllPath = Path.Combine(loaderDir, "AEAssist4", name.Name + ".dll");
-            if (File.Exists(dllPath))
-                return LoadAssemblyFromFile(context, dllPath);
-        }
-
-        return null;
     }
 
     // 由宿主运行时提供、可跨 ALC 共享的程序集前缀；其余程序集都属于 Core 自身。

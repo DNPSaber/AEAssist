@@ -15,7 +15,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     internal const long KenkiGuardMs = 1_500;
     private const long HiganbanaRefreshMs = 5_000;
     private const long HiganbanaBurstRefreshMs = 8_000;
-    private const long HiganbanaMinHorizonMs = 24_000;
+    internal const long HiganbanaMinHorizonMs = 24_000;
 
     internal static readonly uint[] MeikyoFinisherIds =
     [
@@ -318,7 +318,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     }
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };
+        FrameQuery.HasPlayerStatus(in frame, statusId);
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>
         FrameQuery.Status(frame, frame.Player.ObjectId, statusId)?.RemainingMs ?? 0;

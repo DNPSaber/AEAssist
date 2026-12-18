@@ -1,4 +1,7 @@
+using System.Collections.Frozen;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs;
@@ -14,6 +17,17 @@ namespace AEAssist4.Timeline.Scripting;
 /// </summary>
 public static class TimelineScriptMetadataReferences
 {
+    private const string CoreAssemblySimpleName = "AEAssist4";
+
+    private static readonly FrozenDictionary<string, string> TrustedPlatformAssemblyPaths = BuildTrustedPlatformAssemblyPaths();
+    private static readonly HashDomainAssemblyEntry? CoreTpaFallbackEntry = TryBuildCoreTpaFallbackEntry();
+
+    internal readonly record struct HashDomainAssemblyEntry(
+        Assembly? Assembly,
+        string FullName,
+        string Location,
+        Guid FallbackMvid);
+
     /// <summary>解析脚本编译可用的完整元数据引用集合。</summary>
     public static IReadOnlyList<MetadataReference> Resolve(
         string? coreAssemblyDirectory = null,
@@ -40,6 +54,154 @@ public static class TimelineScriptMetadataReferences
         ResolveLoadedDomainAssemblies(references, seenAssemblyNames, coreAssemblyDirectory, assemblyLocationSelector);
 
         return references;
+    }
+
+    /// <summary>收集并确定性排序当前应用域中已加载的非 TPA 程序集（含宿主 Core 与插件程序集，不含额外磁盘 IO）。</summary>
+    internal static IReadOnlyList<Assembly> CollectNonTpaLoadedDomainAssemblies()
+    {
+        var loaded = AppDomain.CurrentDomain.GetAssemblies();
+        var candidates = new List<(Assembly Item, string SimpleName, string FullName, string Location)>(loaded.Length);
+
+        for (var i = 0; i < loaded.Length; i++)
+        {
+            var assembly = loaded[i];
+            if (!IsEligibleLoadedDomainAssembly(assembly, out var simpleName))
+                continue;
+
+            if (IsExplicitlyHashedContractAssembly(simpleName) || TrustedPlatformAssemblyPaths.ContainsKey(simpleName))
+                continue;
+
+            var fullName = GetSafeFullName(assembly, simpleName);
+            var location = GetSafeLocation(assembly);
+            candidates.Add((assembly, simpleName, fullName, location));
+        }
+
+        return SortAndDeduplicateBySimpleName(candidates);
+    }
+
+    /// <summary>收集用于源码缓存指纹的非 TPA 域程序集与宿主 Core 程序集（Core 位于 TPA 时亦纳入且对延迟加载确定性一致）。</summary>
+    internal static IReadOnlyList<HashDomainAssemblyEntry> CollectHashDomainAssemblies()
+    {
+        var loaded = AppDomain.CurrentDomain.GetAssemblies();
+        var candidates = new List<(HashDomainAssemblyEntry Item, string SimpleName, string FullName, string Location)>(loaded.Length + 1);
+        var sawCoreAssembly = false;
+
+        for (var i = 0; i < loaded.Length; i++)
+        {
+            var assembly = loaded[i];
+            if (!IsEligibleLoadedDomainAssembly(assembly, out var simpleName))
+                continue;
+
+            if (IsExplicitlyHashedContractAssembly(simpleName))
+                continue;
+
+            var isCoreAssembly = string.Equals(simpleName, CoreAssemblySimpleName, StringComparison.OrdinalIgnoreCase);
+            if (!isCoreAssembly && TrustedPlatformAssemblyPaths.ContainsKey(simpleName))
+                continue;
+
+            if (isCoreAssembly)
+                sawCoreAssembly = true;
+
+            var fullName = GetSafeFullName(assembly, simpleName);
+            var location = GetSafeLocation(assembly);
+            candidates.Add((new HashDomainAssemblyEntry(assembly, fullName, location, Guid.Empty), simpleName, fullName, location));
+        }
+
+        if (!sawCoreAssembly && CoreTpaFallbackEntry is { } coreFallback)
+            candidates.Add((coreFallback, CoreAssemblySimpleName, coreFallback.FullName, coreFallback.Location));
+
+        return SortAndDeduplicateBySimpleName(candidates);
+    }
+
+    /// <summary>对显式传入的域程序集列表做合规过滤、确定性排序与简单名去重。</summary>
+    internal static IReadOnlyList<HashDomainAssemblyEntry> NormalizeExplicitHashDomainAssemblies(IReadOnlyList<Assembly> assemblies)
+    {
+        ArgumentNullException.ThrowIfNull(assemblies);
+
+        var candidates = new List<(HashDomainAssemblyEntry Item, string SimpleName, string FullName, string Location)>(assemblies.Count);
+        for (var i = 0; i < assemblies.Count; i++)
+        {
+            var assembly = assemblies[i];
+            if (assembly is null || !IsEligibleLoadedDomainAssembly(assembly, out var simpleName))
+                continue;
+
+            var fullName = GetSafeFullName(assembly, simpleName);
+            var location = GetSafeLocation(assembly);
+            candidates.Add((new HashDomainAssemblyEntry(assembly, fullName, location, Guid.Empty), simpleName, fullName, location));
+        }
+
+        return SortAndDeduplicateBySimpleName(candidates);
+    }
+
+    private static bool IsExplicitlyHashedContractAssembly(string simpleName)
+        => string.Equals(simpleName, "AEAssist4.CombatRoutine.Contracts", StringComparison.OrdinalIgnoreCase)
+           || string.Equals(simpleName, "AEAssist4.Jobs", StringComparison.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<T> SortAndDeduplicateBySimpleName<T>(
+        List<(T Item, string SimpleName, string FullName, string Location)> candidates)
+    {
+        candidates.Sort(static (a, b) =>
+        {
+            var fullNameCmp = StringComparer.Ordinal.Compare(a.FullName, b.FullName);
+            if (fullNameCmp != 0)
+                return fullNameCmp;
+            return StringComparer.Ordinal.Compare(a.Location, b.Location);
+        });
+
+        var seenSimpleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<T>(candidates.Count);
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            if (seenSimpleNames.Add(candidates[i].SimpleName))
+                result.Add(candidates[i].Item);
+        }
+
+        return result;
+    }
+
+    private static FrozenDictionary<string, string> BuildTrustedPlatformAssemblyPaths()
+    {
+        var tpa = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
+        if (string.IsNullOrWhiteSpace(tpa))
+            return FrozenDictionary<string, string>.Empty;
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var paths = tpa.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i < paths.Length; i++)
+        {
+            var path = paths[i];
+            if (!path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var simpleName = Path.GetFileNameWithoutExtension(path);
+            if (!string.IsNullOrWhiteSpace(simpleName))
+                map.TryAdd(simpleName, path);
+        }
+
+        return map.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static HashDomainAssemblyEntry? TryBuildCoreTpaFallbackEntry()
+    {
+        if (!TrustedPlatformAssemblyPaths.TryGetValue(CoreAssemblySimpleName, out var path) || !File.Exists(path))
+            return null;
+
+        try
+        {
+            var fullName = AssemblyName.GetAssemblyName(path).FullName;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var peReader = new PEReader(stream);
+            if (!peReader.HasMetadata)
+                return null;
+
+            var metadataReader = peReader.GetMetadataReader();
+            var mvid = metadataReader.GetGuid(metadataReader.GetModuleDefinition().Mvid);
+            return new HashDomainAssemblyEntry(null, fullName, path, mvid);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException or System.Security.SecurityException)
+        {
+            return null;
+        }
     }
 
     private static void ResolveTrustedPlatformAssemblies(
@@ -81,29 +243,61 @@ public static class TimelineScriptMetadataReferences
         string? coreAssemblyDirectory,
         Func<Assembly, string>? assemblyLocationSelector)
     {
-        var loaded = AppDomain.CurrentDomain.GetAssemblies();
-        for (var i = 0; i < loaded.Length; i++)
+        var candidates = CollectNonTpaLoadedDomainAssemblies();
+        for (var i = 0; i < candidates.Count; i++)
         {
-            var assembly = loaded[i];
-            if (assembly.IsDynamic)
-                continue;
-
-            var simpleName = assembly.GetName().Name;
-            if (string.IsNullOrWhiteSpace(simpleName)
-                || simpleName.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)
-                || simpleName.StartsWith("TimelineScript_", StringComparison.Ordinal)
-                || simpleName.StartsWith("PhaseSpecScript_", StringComparison.Ordinal)
-                || IsIsolatedScriptOrPackageContext(AssemblyLoadContext.GetLoadContext(assembly)))
-            {
-                continue;
-            }
-
+            var assembly = candidates[i];
+            var simpleName = assembly.GetName().Name!;
             if (!seenAssemblyNames.Add(simpleName))
                 continue;
 
             var metadataRef = TryResolveOptionalAssembly(assembly, simpleName, coreAssemblyDirectory, assemblyLocationSelector);
             if (metadataRef is not null)
                 references.Add(metadataRef);
+        }
+    }
+
+    private static bool IsEligibleLoadedDomainAssembly(Assembly assembly, out string simpleName)
+    {
+        simpleName = string.Empty;
+        if (assembly.IsDynamic)
+            return false;
+
+        var name = assembly.GetName().Name;
+        if (string.IsNullOrWhiteSpace(name)
+            || name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("TimelineScript_", StringComparison.Ordinal)
+            || name.StartsWith("PhaseSpecScript_", StringComparison.Ordinal)
+            || IsIsolatedScriptOrPackageContext(AssemblyLoadContext.GetLoadContext(assembly)))
+        {
+            return false;
+        }
+
+        simpleName = name;
+        return true;
+    }
+
+    private static string GetSafeFullName(Assembly assembly, string fallbackSimpleName)
+    {
+        try
+        {
+            return assembly.FullName ?? fallbackSimpleName;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+        {
+            return fallbackSimpleName;
+        }
+    }
+
+    private static string GetSafeLocation(Assembly assembly)
+    {
+        try
+        {
+            return assembly.IsDynamic ? string.Empty : assembly.Location;
+        }
+        catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+        {
+            return string.Empty;
         }
     }
 
@@ -115,8 +309,19 @@ public static class TimelineScriptMetadataReferences
             return true;
 
         var typeName = context.GetType().Name;
-        return string.Equals(typeName, "PackageAssemblyLoadContext", StringComparison.Ordinal)
-            || string.Equals(typeName, "PhaseSpecLoadContext", StringComparison.Ordinal);
+        if (string.Equals(typeName, "PackageAssemblyLoadContext", StringComparison.Ordinal)
+            || string.Equals(typeName, "PhaseSpecLoadContext", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (string.Equals(typeName, "CoreLoadContext", StringComparison.Ordinal)
+            || string.Equals(typeName, "PluginLoadContext", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return context.IsCollectible;
     }
 
     private static PortableExecutableReference ResolveRequiredAssembly(

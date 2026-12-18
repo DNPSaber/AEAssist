@@ -19,7 +19,7 @@
 | `Ui/` | `RotationUi`、`ActionSettings`、`CustomUiTab`、热键捕获/冲突/纹理生命周期、浮层契约与 `ImGuiEx` 纯逻辑 |
 
 直属 `.cs` 顶层类型：
-- 模拟世界与实体：`SimulatedCombatWorldCoreTests`、`SimulatedCombatWorldEventTests`、`SimulatedCombatWorldFidelityTests`、`SimulatedCombatWorldTimelineTests`、`SimulatedActionLedgerTests`、`SimulatedAoeSplashAndLayoutTests`、`SimulatedCountdownTests`、`SimulatedPartyModelTests`、`SimulatorCliAndVerifierTests`、`MemApiActionStateTests`、`MemApiEntityClassificationTests`、`CombatFrameAuraTests`
+- 模拟世界与实体：`SimulatedCombatWorldCoreTests`、`SimulatedCombatWorldEventTests`、`SimulatedCombatWorldFidelityTests`、`SimulatedCombatWorldTimelineTests`、`SimulatedActionLedgerTests`、`SimulatedAoeSplashAndLayoutTests`、`SimulatedCountdownTests`、`SimulatedDancerTimingTests`、`SimulatedPartyModelTests`、`SimulatorCliAndVerifierTests`、`MemApiActionStateTests`、`MemApiEntityClassificationTests`、`CombatFrameAuraTests`
 - Debug RPC：`DebugRpcAuthTests`、`DebugRpcCombatSectionsTests`、`DebugRpcEndToEndTests`、`DebugRpcHttpTests`、`DebugRpcProjectionTests`、`DebugRpcRuntimeSectionTests`、`DebugRpcSchedulerSurfaceTests`、`DebugRpcSettingsTests`、`DebugRpcStatsSectionTests`、`DebugRpcThreadAffinityTests`
 - 时钟、边界与设置：`ClockPrecisionTests`、`ConfigurationMigrationTests`、`HostAbilitiesClockTests`、`HostAbilityRegistrationTests`、`JobFactsBoundaryTests`、`LogKeyPeriodicGateTests`、`MemApiClientTests`、`OverlayLayoutReconcileTests`、`OverlayLayoutSessionTests`、`PlanProgressSequenceTests`、`RecycledTargetIdentityTests`、`SettingPresetTests`、`TargetLifecycleCounterexampleTests`
 

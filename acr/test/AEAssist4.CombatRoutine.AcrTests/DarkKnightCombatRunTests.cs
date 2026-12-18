@@ -695,6 +695,7 @@ public sealed class DarkKnightCombatRunTests
             var earlyFrame = default(CombatFrame) with
             {
                 Header = new(500, 1, 1),
+                Encounter = default(EncounterSnapshot) with { IsHighEndDuty = true },
                 Player = player,
                 Entities = new[] { boss },
                 ActionStates = actionStates
@@ -1777,6 +1778,73 @@ public sealed class DarkKnightCombatRunTests
             var livingShadow = rotation.Resolve(landedDarksideOgcd, ogcdKey, 1);
             Assert.Equal(ResolverOutcome.Execute, livingShadow.Outcome);
             Assert.Equal(DrkActions.LivingShadow.Key, livingShadow.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void AllyTankBusterMitigationDebouncesPendingOblationOnSameTarget()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var lowAlly = PartyAlly(2, 20, 40, 5f);
+            var secondAlly = PartyAlly(3, 21, 45, 5f);
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+
+            var oblationOnlyStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == OblationId
+                    ? ((byte)1, (byte)2, 0L, true)
+                    : ((byte)1, (byte)1, 15_000L, false));
+            var baseFrame = BuildFrame(catalog, hp: 90, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AutoMitigationEnabled = true,
+                Party = new[] { lowAlly, secondAlly },
+                ActionStates = oblationOnlyStates
+            };
+
+            var busterOnLowAlly = new MitigationRequest(Enemy, 1_000, 4_000) { TargetObjectId = lowAlly.ObjectId };
+            var first = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(baseFrame, busterOnLowAlly, 1));
+            Assert.Equal(DrkActions.Oblation.Key, first.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(lowAlly.ObjectId), first.Target);
+
+            // 献奉处于在途 Submitted 防抖期内时，不得对同一队友连交第二层；但对另一名队友仍可正常施放。
+            var pendingOblation = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1,
+                ActorObjectId = 1,
+                TargetObjectId = lowAlly.ObjectId,
+                ActionKey = DrkActions.Oblation.Key,
+                ActualId = OblationId,
+                OccurredAtMs = 800,
+                State = ExecutionHistoryState.Submitted
+            };
+            var pendingFrame = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { pendingOblation })
+            };
+            Assert.Null(rotation.ResolveTankBusterMitigation(pendingFrame, busterOnLowAlly, 1));
+
+            var busterOnSecondAlly = new MitigationRequest(Enemy, 1_000, 4_000) { TargetObjectId = secondAlly.ObjectId };
+            var second = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(pendingFrame, busterOnSecondAlly, 1));
+            Assert.Equal(DrkActions.Oblation.Key, second.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(secondAlly.ObjectId), second.Target);
+
+            // 若上次献奉已被拒绝，则允许立即对同一队友重试。
+            var rejectedOblation = pendingOblation with
+            {
+                Sequence = 2,
+                OccurredAtMs = 900,
+                State = ExecutionHistoryState.Rejected
+            };
+            var retryFrame = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { pendingOblation, rejectedOblation })
+            };
+            var retry = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(retryFrame, busterOnLowAlly, 1));
+            Assert.Equal(DrkActions.Oblation.Key, retry.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(lowAlly.ObjectId), retry.Target);
             return true;
         });
     }

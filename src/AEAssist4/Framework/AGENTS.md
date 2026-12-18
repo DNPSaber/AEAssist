@@ -52,7 +52,7 @@
 
 - `LocalizationService`（避开 `Localization` 触发 CS0118）：`Configuration.UiLanguage` 为空跟随 Dalamud `UiLanguage`；`zh*` → `zh-cn.json`，其余 `{lang}.json`，缺省回退 `en.json` 再回 key；语言切换投递到框架线程重建，坏 JSON 记 Warning 跳过；显式覆盖时忽略游戏语言回调，设置页调 `Reload()` 立即重载。
 - `[Module]` 标 `IModule` 注册单例、`IModuleStartup` 由生成器调 `ConfigureServices`；`ModuleManager`（优先级 6）按 `Info.Order` 排序并选中首项，逐模块 `Update()` 与聊天回调均 try/catch。
-- `Window` 子类（`MainWindow` / `MainWindowDock` / `MeleePositionalSettingsWindow`）受 `AEAS0005` 约束（位于 `Framework/Windows/`、`internal sealed`、`[Service]`），标题固定 `###` ID（`"AEAssist4##MainWindow"`、`"AEAssist4###MainWindowDock"`、`"###MeleePositionalSettings"`）。`IWindowHost` 封装 `WindowSystem`（进程外 `WindowSystem.Draw()` 会阻塞，模拟环境替换之）。
+- `Window` 子类（`MainWindow` / `MainWindowDock` / `MeleePositionalSettingsWindow`，位于 `Framework/Windows/`、`internal sealed`、`[Service]`），标题固定 `###` ID（`"AEAssist4##MainWindow"`、`"AEAssist4###MainWindowDock"`、`"###MeleePositionalSettings"`）。`IWindowHost` 封装 `WindowSystem`（进程外 `WindowSystem.Draw()` 会阻塞，模拟环境替换之）。
 - 动态浮层经 `IUiOverlayRenderer` 解耦；`HotkeyIconSkin` 归本层供面板热键页与浮层共用，不反向依赖 `Modules`。
 
 ## 验证

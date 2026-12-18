@@ -72,6 +72,7 @@ public static class MachinistActionSpecs
                 AoeRadiusYalms = AbilityAoeRadiusYalms,
                 AoeSecondaryPotencyMultiplier = ToolSplashMultiplier,
                 GuaranteedCriticalDirectHit = true,
+                GuaranteedCriticalDirectHitStatus = 0,
                 Preconditions = [SimulatedActionCondition.OwnsStatus(FullMetalMachinist)],
                 ConsumedStatuses = [FullMetalMachinist]
             },
@@ -214,6 +215,8 @@ public static class MachinistActionSpecs
         {
             Level = level,
             Potency = potency,
+            GuaranteedCriticalDirectHit = true,
+            GuaranteedCriticalDirectHitStatus = Reassembled,
             ConsumedStatuses = ConsumeReassemble
         };
 

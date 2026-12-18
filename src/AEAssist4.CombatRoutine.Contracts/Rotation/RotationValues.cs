@@ -322,11 +322,13 @@ public readonly record struct ExecutionWindow(
     // 预拉窗口剩余毫秒（倒计时进入 PrePullLeadMs 之内时非空），供显式声明 PrePull 的意图使用。
     long? PrePullOpenMs = null)
 {
-    /// <summary>GCD 空闲、无在途动作且没有倒计时限制时，可提交显式声明的能力技。</summary>
-    public bool CanSubmitIdleOgcd => OgcdQueueOpen && !ClosedForCycle && GcdRemainingMs == 0
+    /// <summary>GCD 空闲、无在途动作、没有服务器回包栅栏且没有倒计时限制时，可提交显式声明的能力技。</summary>
+    public bool CanSubmitIdleOgcd => OgcdQueueOpen && !ClosedForCycle && !ServerAckPending && GcdRemainingMs == 0
         && SubmittedReservations == 0 && PrePullOpenMs is not > 0;
     /// <summary>当前是否处于开怪准备窗口。</summary>
     public bool PullWindowOpen { get; init; }
+    /// <summary>是否有尚未收到服务器 ActionEffect 确认的在途动作栅栏阻塞新提交。</summary>
+    public bool ServerAckPending { get; init; }
 }
 
 // ─────────────────────────── 动作执行与结果 ───────────────────────────

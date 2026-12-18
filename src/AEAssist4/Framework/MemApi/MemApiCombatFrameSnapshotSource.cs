@@ -190,11 +190,12 @@ internal sealed class MemApiCombatFrameSnapshotSource(
 
             count = _frameObjects.Count;
             var copyCount = Math.Min(count, destination.Length);
+            var isPvp = duty?.IsPvP() == true;
             _currentCasts.Clear();
             for (var index = 0; index < copyCount; index++)
             {
                 var obj = _frameObjects[index];
-                var snapshot = ToSnapshot(obj, localPlayerId, localPlayerMaxHp, targetMarkers, activePartyIds, useFrameMap: true);
+                var snapshot = ToSnapshot(obj, localPlayerId, localPlayerMaxHp, targetMarkers, activePartyIds, useFrameMap: true, isPvp);
                 destination[index] = snapshot;
                 // 暂不可选时攻击探针可能失败，此时也接受战斗 NPC 的原生敌对标志。
                 if (snapshot is { IsBoss: true, IsDummy: false, InCombat: true, IsDead: false }
@@ -233,7 +234,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             var localPlayerMaxHp = localPlayer?.MaxHp ?? 0;
             Span<ulong> partyIds = stackalloc ulong[16];
             var partyCount = CollectPartyIds(localPlayerId, partyIds);
-            entity = ToSnapshot(gameObject, localPlayerId, localPlayerMaxHp, ReadTargetMarkers(), partyIds[..partyCount], useFrameMap: false);
+            entity = ToSnapshot(gameObject, localPlayerId, localPlayerMaxHp, ReadTargetMarkers(), partyIds[..partyCount], useFrameMap: false, isPvp: duty?.IsPvP() == true);
             return true;
         }
 
@@ -803,7 +804,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         {
             Span<ulong> partyIds = stackalloc ulong[16];
             var partyCount = CollectPartyIds(localPlayer.EntityId, partyIds);
-            if (GetCategory(currentTarget, IsDummy(currentTarget) == true, partyIds[..partyCount]) == CombatEntityCategory.Friendly)
+            if (GetCategory(currentTarget, IsDummy(currentTarget) == true, partyIds[..partyCount], isPvp: false) == CombatEntityCategory.Friendly)
                 fallbackTarget = currentTarget;
         }
         var playerJob = ToJobId(localPlayer.ClassJob.RowId);
@@ -934,7 +935,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         observation = new UserTargetObservation(
             TargetObservationOrigin.User,
             objectId,
-            GetCategory(target, IsDummy(target as IBattleChara) == true, partyIds[..partyCount]),
+            GetCategory(target, IsDummy(target as IBattleChara) == true, partyIds[..partyCount], duty?.IsPvP() == true),
             MonotonicTimeMs,
             target.BaseId);
         return true;
@@ -978,16 +979,18 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     }
 
     private EntitySnapshot ToSnapshot(IGameObject gameObject, uint? localPlayerId, uint localPlayerMaxHp,
-        ReadOnlySpan<GameObjectId> targetMarkers, ReadOnlySpan<ulong> partyIds, bool useFrameMap)
+        ReadOnlySpan<GameObjectId> targetMarkers, ReadOnlySpan<ulong> partyIds, bool useFrameMap, bool isPvp)
     {
         var battleChara = gameObject as IBattleChara;
         var player = gameObject as IPlayerCharacter;
         var cast = battleChara is not null ? NativeBattleCast.Read(gameObject.Address) : null;
         var flags = battleChara?.StatusFlags ?? StatusFlags.None;
         var isDummy = IsDummy(battleChara);
-        var category = GetCategory(gameObject, isDummy == true, partyIds);
-        var sampleTargetActivity = category == CombatEntityCategory.Hostile;
-        var markerTargetId = !targetMarkers.IsEmpty && gameObject.ObjectKind == ObjectKind.BattleNpc ? gameObject.GameObjectId : 0;
+        var category = GetCategory(gameObject, isDummy == true, partyIds, isPvp);
+        var sampleTargetActivity = category == CombatEntityCategory.Hostile && gameObject.ObjectKind == ObjectKind.BattleNpc;
+        var markerTargetId = !targetMarkers.IsEmpty
+            && (gameObject.ObjectKind == ObjectKind.BattleNpc || (isPvp && category == CombatEntityCategory.Hostile))
+            ? gameObject.GameObjectId : 0;
         return new EntitySnapshot(gameObject.EntityId, gameObject.BaseId, category,
             gameObject.Position, gameObject.HitboxRadius, gameObject.Rotation,
             IsMoving: null, IsCasting: cast?.IsCasting, CastActionId: CastingActionId(cast),
@@ -1098,15 +1101,24 @@ internal sealed class MemApiCombatFrameSnapshotSource(
 
     private static JobRole? ToJobRole(byte? role) => role is { } value ? ToJobRole(value) : null;
 
-    private CombatEntityCategory GetCategory(IGameObject gameObject, bool isDummy, ReadOnlySpan<ulong> partyIds)
+    private CombatEntityCategory GetCategory(IGameObject gameObject, bool isDummy, ReadOnlySpan<ulong> partyIds, bool isPvp)
     {
         if (ContainsPartyMember(partyIds, gameObject.EntityId))
             return CombatEntityCategory.PartyMember;
 
         // 战斗 NPC 由客户端的技能目标兼容性分类，训练假人单独保留。
-        return gameObject.ObjectKind == ObjectKind.BattleNpc && (isDummy || target.CanAttackBattleNpc(gameObject))
-            ? CombatEntityCategory.Hostile
-            : CombatEntityCategory.Friendly;
+        if (gameObject.ObjectKind == ObjectKind.BattleNpc)
+            return isDummy || target.CanAttackBattleNpc(gameObject)
+                ? CombatEntityCategory.Hostile
+                : CombatEntityCategory.Friendly;
+
+        // PvP 场景由客户端原生技能目标兼容性区分敌方玩家与同联盟友军；PvE 不对玩家做探针。
+        if (isPvp && gameObject.ObjectKind == ObjectKind.Pc)
+            return target.CanAttackPlayer(gameObject)
+                ? CombatEntityCategory.Hostile
+                : CombatEntityCategory.Friendly;
+
+        return CombatEntityCategory.Friendly;
     }
 
     private int CollectPartyIds(uint? localPlayerId, Span<ulong> destination)

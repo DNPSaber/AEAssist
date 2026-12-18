@@ -4,11 +4,11 @@ In schema v4, `.job.json` attaches C# scripts via `"scripts": [ "scripts/P01_P1.
 
 ## 1. Contract & Shape Rules
 
-- **Entry class (`SEC007` / `SEC008`)**: at least one `public`, non-abstract, non-generic class implementing `ITimelineJobScript` with a `public` parameterless constructor.
+- **Entry class (`TLSC007` / `TLSC008`)**: at least one `public`, non-abstract, non-generic class implementing `ITimelineJobScript` with a `public` parameterless constructor.
 - **Static analyzability (`TLSC*` shape gate)**:
   - `Configure(ITimelineJobPlan plan)` must be flat registration statements (`plan.Phases(...)`, `plan.DeclareFlag(...)`, `plan.DeclareInt(...)`, `plan.AllowBurstWindow(...)`, `plan.HoldBurstWindow(...)`, `plan.OnMechanic(...)...`, `plan.OnPhaseEnter(...)...`, etc.).
   - **Zero lambdas / anonymous methods / local closures**: pass named `private static` method groups to `.Run(Handler)` and `.Poll(Handler)` so the extractor and L3 validator can resolve `HandlerMethodSpan` and statically extract `HandlerEffects`.
-- **Available references & capabilities (unrestricted)**: full .NET BCL (`TRUSTED_PLATFORM_ASSEMBLIES`), `AEAssist4.CombatRoutine.Contracts`, `AEAssist4.Jobs`, and all loaded host/plugin/game assemblies; `unsafe`, pointers, `async`, reflection, IO, networking, threads, and interop are all allowed without compile-time sandbox restrictions.
+- **Available references & capabilities (unrestricted)**: full .NET BCL (`TRUSTED_PLATFORM_ASSEMBLIES`), `AEAssist4.CombatRoutine.Contracts`, `AEAssist4.Jobs`, and all loaded host/plugin/game assemblies; `unsafe`, pointers, `async`, reflection, IO, networking, threads, and interop are all allowed without compile-time API or language feature restrictions.
 - **Runtime circuit breaker & L4 gate**: zero exceptions, `< 0.2ms` average frame time across 200 synthetic frames (`5` consecutive frames `> 1.0ms` or `3` consecutive callback exceptions trip the script), and clean collectible `AssemblyLoadContext` unloadability.
 
 ---
@@ -116,7 +116,7 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts;
 
-public sealed class P01_P1Script : ITimelineJobScript
+public class P01_P1Script : ITimelineJobScript
 {
     public void Configure(ITimelineJobPlan plan)
     {
@@ -139,7 +139,7 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts;
 
-public sealed class P03_GaolsScript : ITimelineJobScript
+public class P03_GaolsScript : ITimelineJobScript
 {
     private const uint GaolActorDataId = 19292;
     private const uint TargetDebuffId = 1001;

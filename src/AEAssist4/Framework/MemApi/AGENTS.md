@@ -30,7 +30,7 @@
 
 ## 敌对列表、标记与描边
 
-- 非小队 `BattleNpc` 通过 `CanUseActionOnTarget(7411, target)` 判定敌对，训练假人（`MemApiCombat.TrainingDummyNameId = 541`）单独标为可攻击目标；原始敌对标志仅用于区分副本敌对列表外的机制目标。
+- 非小队 `BattleNpc` 通过 `CanUseActionOnTarget(7411, target)` 判定敌对，训练假人（`MemApiCombat.TrainingDummyNameId = 541`）单独标为可攻击目标；PvP 场景（`duty.IsPvP()`）下非小队 `ObjectKind.Pc` 经 `CanAttackPlayer` 复用同探针区分敌方玩家与同联盟友军（PvE 不探针玩家）；原始敌对标志仅用于区分副本敌对列表外的机制目标。
 - 敌对列表只读 `UIState.Instance()->Hater`（32 槽，仅 `EntityId` 与 `Enmity`，须结合实体分区与 `CheckActionRange` 判定）；不用 `AgentHUD` 仇恨条。它归属 `ICombatFrameSnapshotSource`（`SupportsEnemyList` + `TryCopyEnemyList`），采样失败整帧跳过，不发“0 敌人”可信帧。
 - `NativeTargetMarkers` 在框架线程借用 `MarkingController` 目标标记表（攻击 1–8 槽位 `[0,1,2,3,4,14,15,16]`，禁止 `[8,9]`）。
 - `MemApiTarget.TrySetHostileTarget` 复核实时 `DataId`、敌对/训练假人性质、存活、可选性与预期硬目标一致后再切换，并读回确认。

@@ -318,7 +318,7 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
             && TargetQuery.CanReach(frame, action.Key, target.ObjectId, withinGeometryRange));
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };
+        FrameQuery.HasPlayerStatus(in frame, statusId);
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>
         FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) ?? 0;

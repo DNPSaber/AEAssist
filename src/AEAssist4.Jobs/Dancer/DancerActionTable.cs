@@ -108,12 +108,14 @@ public static class DancerActionTable
             {
                 Level = StandardStepLevel,
                 UsesAdditionalGlobalCooldown = true,
+                FixedAdditionalGcdMs = DanceStartGcdMs,
                 AppliedStatuses = [new(StandardStepStatus, DanceStepWindowMs, Side: SimulatedStatusSide.Self)]
             },
             Gcd(TechnicalStepId, recastMs: TechnicalStepRecastMs, rangeYalms: 0, recastGroup: TechnicalStepCooldownGroup) with
             {
                 Level = TechnicalStepLevel,
                 UsesAdditionalGlobalCooldown = true,
+                FixedAdditionalGcdMs = DanceStartGcdMs,
                 AppliedStatuses = [new(TechnicalStepStatus, DanceStepWindowMs, Side: SimulatedStatusSide.Self)]
             },
             Step(EmboiteId),

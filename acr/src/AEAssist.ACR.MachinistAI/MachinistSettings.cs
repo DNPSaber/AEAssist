@@ -67,6 +67,7 @@ internal static class MachinistSettings
                 "ai.mch.short.potion", // 爆发药
                 defaultValue: false,
                 sectionKey: "ai.mch.section.burst", // 爆发对齐
+                // 爆发时在第一插自动使用巧力之宝药，优先让野火与超荷配对。过热或任意目标上有你的野火时不喝药。仅对首领和训练假人生效，默认关闭。
                 descriptionKey: "ai.mch.potion_hint",
                 includeInOverlay: true)
             .AddToggle(

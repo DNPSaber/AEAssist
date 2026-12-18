@@ -10,6 +10,7 @@ namespace AEAssist.ACR.ReaperAI;
 internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
 {
     internal const long HarpePullLeadMs = 1_400;
+    internal const long EnhancedHarpePullLeadMs = 300;
     internal const long FightEndDumpMs = 12_000;
     internal const long DowntimeDumpMs = 5_000;
     internal const long DowntimeBurstHoldMs = 12_000;
@@ -45,7 +46,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private GcdForecastMemo _gcdForecastMemo;
 
-    /// <summary>重置跨帧时间轴、战斗计时器与单帧缓存。</summary>
+    /// <summary>重置跨帧时间轴、战斗计时器、相对爆发锚点与单帧缓存。</summary>
     public void Reset()
     {
         _timeline.Reset();
@@ -56,7 +57,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         _gcdForecastMemo.Reset();
     }
 
-    /// <summary>按帧刷新时间轴并追踪入战时刻与相对爆发锚点。</summary>
+    /// <summary>按帧刷新时间轴并追踪入战时刻、移动状态与相对爆发锚点。</summary>
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
@@ -160,8 +161,11 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         var countdown = frame.ExecutionWindow.PrePullOpenMs;
         if (countdown is > 0 and <= HarpePullLeadMs)
         {
-            if (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true)
-                && !FrameQuery.CannotHardcast(frame)
+            var hasEnhancedHarpe = HasStatus(frame, EnhancedHarpeStatus);
+            var pullLeadMs = hasEnhancedHarpe ? EnhancedHarpePullLeadMs : HarpePullLeadMs;
+            if (countdown <= pullLeadMs
+                && SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true)
+                && (hasEnhancedHarpe || !FrameQuery.CannotHardcast(frame))
                 && TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedRange)
                 && TargetQuery.IsBossOrHighEndTarget(frame, in target)
                 && ReadyOnTarget(frame, Harpe, target, FrameQuery.HitboxDistanceYalms(frame.Player, target) is <= RangedRange, native))
@@ -267,19 +271,10 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         {
             if (mode == GcdEvalMode.Execute
                 && frame.Encounter.InCombat == true
-                && level >= SoulsowLevel
-                && !HasStatus(frame, SoulsowStatus)
-                && !FrameQuery.CannotHardcast(frame)
-                && SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true)
-                && !FrameQuery.RecentlyUsedAction(frame, Soulsow.Key, 1_500)
-                && frame.WorldHints.IsAvailable
-                && frame.WorldHints.NextDowntimeInMs == 0
-                && frame.WorldHints.NextDowntimeEndInMs is >= 5_500
-                && ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Soulsow.Key), Soulsow, frame.AoeDisabled, out var soulsowId)
-                && soulsowId == SoulsowId)
+                && TryCastDowntimeSoulsow(frame, context, level, out var downtimeSoulsow))
             {
                 matchedRuleId = "rpr.gcd.downtime-soulsow";
-                return IntentBuild.Gcd(Soulsow.Key, ActionTarget.Self);
+                return downtimeSoulsow;
             }
 
             matchedRuleId = null;
@@ -451,6 +446,68 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         return count;
     }
 
+    // 战斗中全图无可攻击敌对目标（典型上天/转场停手）时，静止读条播魂种白嫖下一轮 800 威力收获月。
+    private bool TryCastDowntimeSoulsow(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        byte level,
+        out ResolverResult result)
+    {
+        if (level < SoulsowLevel
+            || frame.AoeDisabled
+            || frame.Player.IsDead == true
+            || !SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true)
+            || HasStatus(frame, SoulsowStatus)
+            || HasStatus(frame, EnshroudedStatus)
+            || HasStatus(frame, ExecutionerStatus)
+            || HasStatus(frame, SoulReaverStatus)
+            || (HasStatus(frame, PerfectioParataStatus) && Remaining(frame, PerfectioParataStatus) <= 10_000)
+            || FrameQuery.CannotHardcast(frame)
+            || FrameQuery.RecentlyUsedAction(frame, Soulsow.Key, 6_000)
+            || HasAnyTargetableHostile(frame))
+        {
+            result = ResolverResult.NoDecision;
+            return false;
+        }
+
+        if (frame.WorldHints.IsAvailable
+            && frame.WorldHints.NextDowntimeInMs == 0
+            && frame.WorldHints.NextDowntimeEndInMs is < 5_500)
+        {
+            result = ResolverResult.NoDecision;
+            return false;
+        }
+
+        var nowMs = TimelineNowMs(frame);
+        var fightRemainingMs = RefreshTimeline().FightRemainingMs(nowMs);
+        if (fightRemainingMs <= 6_000)
+        {
+            result = ResolverResult.NoDecision;
+            return false;
+        }
+
+        if (ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Soulsow.Key), Soulsow, frame.AoeDisabled, out var resolved)
+            && resolved == SoulsowId)
+        {
+            result = SelfGcd(Soulsow);
+            return true;
+        }
+
+        result = ResolverResult.NoDecision;
+        return false;
+    }
+
+    private static bool HasAnyTargetableHostile(ICombatFrame frame)
+    {
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (entity.IsHostile == true && entity.IsDead != true && entity.IsTargetable != false)
+                return true;
+        }
+
+        return false;
+    }
+
     private static bool HasNearbyHostile(ICombatFrame frame)
     {
         if (frame.Player.PositionYalms is not { } origin)
@@ -607,6 +664,16 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
 
     private static ulong PackGcdMemoFlags(ICombatFrame frame, bool hasAimedAt, ICallbackContext? context)
     {
+        var burstMode = (ulong)ReaperBudget.ParseBurstMode(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.BurstMode, ReaperSettings.BurstModeAuto));
+        var openerTiming = (ulong)ReaperBudget.ParseOpenerTiming(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.OpenerArcaneGcd, ReaperSettings.OpenerGcd1));
+        var firstPos = (ulong)ReaperBudget.ParseFirstPositional(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.FirstPositional, ReaperSettings.FirstPosAuto));
+        var harvestMode = (ulong)ReaperBudget.ParseHarvestMoonMode(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.HarvestMoonMode, ReaperSettings.HarvestMoonSmart));
+        var potionCadence = (ulong)ReaperBudget.ParsePotionCadence(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.PotionCadence, ReaperSettings.PotionCadence06));
+        var ddRefreshBucket = (ulong)Math.Clamp((SettingQuery.ReadIntOrDefault(context, ReaperSettings.DeathsDesignRefreshMs, 4_500) - 2_000) / 500, 0, 15);
+        byte playerSector = 0;
+        if (TargetQuery.TryAttackTarget(frame, out var target, out _))
+            playerSector = ReaperPositional.EvaluatePlayerSector(frame.Player, in target);
+
         var flags = (hasAimedAt ? 1UL : 0UL)
             | (frame.AoeDisabled ? 1UL << 1 : 0UL)
             | (frame.BurstDisabled ? 1UL << 2 : 0UL)
@@ -617,8 +684,17 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.DungeonSaveBurst, true) ? 1UL << 7 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true) ? 1UL << 8 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true) ? 1UL << 9 : 0UL)
-            | (frame.ExecutionWindow.PullWindowOpen ? 1UL << 10 : 0UL);
+            | (frame.ExecutionWindow.PullWindowOpen ? 1UL << 10 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.Potion, false) ? 1UL << 11 : 0UL)
+            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoEnshroud, true) ? 1UL << 12 : 0UL)
+            | ((burstMode & 3UL) << 13)
+            | ((openerTiming & 3UL) << 15)
+            | ((firstPos & 3UL) << 17)
+            | ((harvestMode & 3UL) << 19)
+            | ((potionCadence & 1UL) << 21)
+            | ((ddRefreshBucket & 15UL) << 22)
+            | (((ulong)playerSector & 3UL) << 26);
         var gcdRem = (ulong)(uint)Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0) & 0xFFFFFUL;
-        return flags | (gcdRem << 11);
+        return flags | (gcdRem << 28);
     }
 }

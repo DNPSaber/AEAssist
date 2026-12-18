@@ -860,6 +860,44 @@ public sealed class NinjaCombatRunTests
     }
 
     [Fact]
+    public void PermanentZeroRemainingHideStatusSuppressesPullHideAndAllowsTrickAttack()
+    {
+        const uint hideStatusId = AEAssist4.Jobs.Ninja.NinjaJobFacts.HideStatus;
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new NinjaGauge(0, 0);
+
+        static ActionStateSnapshot TenSingleCharge(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "ten"
+                ? state with { CurrentCharges = 1, MaximumCharges = 2 }
+                : state;
+
+        // 脱战且隐遁 RemainingMs == 0 时，Pull 阶段必须识别已隐遁，不再重复释放隐遁。
+        var hiddenPullFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: false,
+            canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: [],
+            statuses: [new StatusSnapshot(1, hideStatusId, 1, 0, 1)],
+            actionOverride: TenSingleCharge);
+        frozen.Update?.Invoke(hiddenPullFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Pull:ninja-pull"](hiddenPullFrame, resolverCtx).Outcome);
+
+        // 战斗中仅靠 RemainingMs == 0 的隐遁状态（无水遁预备）也应允许直接打出攻其不备/百雷铳。
+        static ActionStateSnapshot TrickReadyOnly(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "trick-attack"
+                ? state with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 };
+
+        var trickFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 1_000, combatElapsedMs: 1_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(1, hideStatusId, 1, 0, 1)],
+            actionOverride: TrickReadyOnly);
+        frozen.Update?.Invoke(trickFrame, lifecycleCtx);
+        var trickDecision = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](trickFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, trickDecision.Outcome);
+        Assert.Equal("trick-attack", trickDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void RangedClusterAtFifteenYalmsUsesKatonGokaAndFrogInsteadOfSingleTarget()
     {
         var frozen = LoadFrozenRotation();

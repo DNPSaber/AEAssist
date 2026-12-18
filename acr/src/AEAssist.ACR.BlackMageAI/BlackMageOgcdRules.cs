@@ -102,6 +102,7 @@ internal static class BlackMageOgcdRules
             || ctx.LeyLinesActive
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, LeyLines.Key, 1_500)
             || ctx.Moving
+            || FrameQuery.IsPositionUnsafe(ctx.Frame)
             || ctx.TimelineBurstHold
             || ctx.NextDowntimeInMs <= minLeyLinesWindowMs
             || ctx.FightRemainingMs <= minLeyLinesWindowMs

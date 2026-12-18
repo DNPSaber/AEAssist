@@ -220,8 +220,8 @@ public sealed class TimelineEncounterScriptingTests
     }
 
     [Theory]
-    [InlineData("internal sealed class NotPublic : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); } }", "SEC007")]
-    [InlineData("public sealed class WrongKind : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "SEC008")]
+    [InlineData("internal sealed class NotPublic : ITimelineEncounterScript { public void Configure(ITimelineEncounterPlan p) { p.Phases(\"*\"); } }", "TLSC007")]
+    [InlineData("public sealed class WrongKind : ITimelineJobScript { public void Configure(ITimelineJobPlan p) { p.Phases(\"*\"); } }", "TLSC008")]
     public void EntryDiscoveryEnforcesPublicClassAndEncounterInterface(string body, string expectedCode)
     {
         using var temp = new TemporaryDirectory();

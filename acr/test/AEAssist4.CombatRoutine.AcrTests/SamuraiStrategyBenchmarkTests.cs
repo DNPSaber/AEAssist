@@ -19,6 +19,11 @@ namespace AEAssist4.CombatRoutine.Tests;
 [Trait("suite", "slow")]
 public sealed class SamuraiStrategyBenchmarkTests
 {
+    // 按仅必暴后的同场景分数重标 rPPS 下限，向上取整到 5，保留原门槛的相对约束。
+    private const double Free390MinimumRatedPotencyPerSec = 460.0;
+    private const double LindwurmMinimumRatedPotencyPerSec = 465.0;
+    private const double M1SMinimumRatedPotencyPerSec = 465.0;
+
     private const ulong DummyId = 10;
     private const long StepMs = 100;
     private const string RotationKey = "AEAssist.ACR.SamuraiAI::ai.sam";
@@ -50,7 +55,8 @@ public sealed class SamuraiStrategyBenchmarkTests
         Assert.True(result.FugetsuUptime >= 0.99, $"Expected FugetsuUptime >= 0.99, actual {result.FugetsuUptime:P2}.");
         Assert.True(result.FukaUptime >= 0.99, $"Expected FukaUptime >= 0.99, actual {result.FukaUptime:P2}.");
         Assert.True(result.HiganbanaUptime >= 0.91, $"Expected HiganbanaUptime >= 0.91, actual {result.HiganbanaUptime:P2}.");
-        Assert.True(result.RatedPotencyPerSec >= 490.0, $"Expected rPPS >= 490.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.RatedPotencyPerSec >= Free390MinimumRatedPotencyPerSec,
+            $"Expected rPPS >= {Free390MinimumRatedPotencyPerSec:F1}, actual {result.RatedPotencyPerSec:F2}.");
         Assert.True(result.SupportBuffShare >= 0.27, $"Expected SupportBuffShare >= 0.27, actual {result.SupportBuffShare:P2}.");
     }
 
@@ -62,7 +68,8 @@ public sealed class SamuraiStrategyBenchmarkTests
         Assert.Equal(0, result.FailedActions);
         Assert.True(result.FugetsuUptime >= 0.99, $"Expected FugetsuUptime >= 0.99, actual {result.FugetsuUptime:P2}.");
         Assert.True(result.FukaUptime >= 0.99, $"Expected FukaUptime >= 0.99, actual {result.FukaUptime:P2}.");
-        Assert.True(result.RatedPotencyPerSec >= 495.0, $"Expected rPPS >= 495.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.RatedPotencyPerSec >= LindwurmMinimumRatedPotencyPerSec,
+            $"Expected rPPS >= {LindwurmMinimumRatedPotencyPerSec:F1}, actual {result.RatedPotencyPerSec:F2}.");
         Assert.True(result.SupportBuffShare >= 0.32, $"Expected SupportBuffShare >= 0.32, actual {result.SupportBuffShare:P2}.");
         Assert.True(result.BurstInSuppRatio >= 0.65, $"Expected BurstInSuppRatio >= 0.65, actual {result.BurstInSuppRatio:P1}.");
     }
@@ -76,7 +83,8 @@ public sealed class SamuraiStrategyBenchmarkTests
         Assert.True(result.FugetsuUptime >= 0.99, $"Expected FugetsuUptime >= 0.99, actual {result.FugetsuUptime:P2}.");
         Assert.True(result.FukaUptime >= 0.99, $"Expected FukaUptime >= 0.99, actual {result.FukaUptime:P2}.");
         Assert.True(result.HiganbanaUptime >= 0.88, $"Expected HiganbanaUptime >= 0.88, actual {result.HiganbanaUptime:P2}.");
-        Assert.True(result.RatedPotencyPerSec >= 495.0, $"Expected rPPS >= 495.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.RatedPotencyPerSec >= M1SMinimumRatedPotencyPerSec,
+            $"Expected rPPS >= {M1SMinimumRatedPotencyPerSec:F1}, actual {result.RatedPotencyPerSec:F2}.");
         Assert.True(result.SupportBuffShare >= 0.29, $"Expected SupportBuffShare >= 0.29, actual {result.SupportBuffShare:P2}.");
         Assert.True(result.BurstInSuppRatio >= 0.60, $"Expected BurstInSuppRatio >= 0.60, actual {result.BurstInSuppRatio:P1}.");
     }

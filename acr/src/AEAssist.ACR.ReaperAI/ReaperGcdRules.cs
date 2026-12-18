@@ -10,7 +10,6 @@ namespace AEAssist.ACR.ReaperAI;
 internal static class ReaperGcdRules
 {
     private const long UrgentProcMs = 4_500;
-    private const long DeathsDesignRefreshMs = 5_500;
 
     /// <summary>夜游魂附体阶段 GCD 优先级规则表。</summary>
     internal static readonly PriorityRule<ReaperGcdContext>[] EnshroudRules =
@@ -84,10 +83,24 @@ internal static class ReaperGcdRules
         }
 
         var mini = ctx.BuildMiniState();
-        var communioUrgent = ctx.Gauge.EnshroudedRemainingMs <= 2_500
-            || ctx.FightRemainingMs <= 3_000
-            || ctx.DowntimeInMs is > 0 and <= 3_000;
+        var canFinishCommunioCast = ctx.FightRemainingMs >= 1_400
+            && (ctx.DowntimeInMs <= 0 || ctx.DowntimeInMs >= 1_400)
+            && !(ctx.Moving && ctx.Gauge.EnshroudedRemainingMs <= 1_800);
+        var hasPerfectioOcculta = ctx.Level >= PerfectioLevel && ctx.HasPerfectioOcculta;
+        var delayUrgentForOblatio = ctx.Gauge.LemureShroud >= 2
+            && !ctx.Frame.AoeDisabled
+            && ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
+            && !hasPerfectioOcculta;
+        var urgentThresholdMs = hasPerfectioOcculta
+            ? 3_900
+            : delayUrgentForOblatio
+                ? 1_800
+                : 2_850;
+        var communioUrgent = ctx.Gauge.EnshroudedRemainingMs <= (delayUrgentForOblatio ? 1_800 : 2_500)
+            || ctx.FightRemainingMs <= urgentThresholdMs
+            || (ctx.DowntimeInMs > 0 && ctx.DowntimeInMs <= urgentThresholdMs);
         if (ctx.Level >= CommunioLevel && !ctx.Frame.AoeDisabled
+            && canFinishCommunioCast
             && (ctx.Gauge.LemureShroud == 1 || communioUrgent)
             && !ctx.Moving
             && ReaperPolicy.PickReplacement(ctx.Frame, Communio, Communio, ctx.Native, ctx.Forecast) is { } communio
@@ -98,6 +111,7 @@ internal static class ReaperGcdRules
 
         var reserveLastStackForCommunio = ctx.Level >= CommunioLevel
             && !ctx.Frame.AoeDisabled
+            && canFinishCommunioCast
             && ctx.Gauge.LemureShroud <= 1
             && !ReaperMicroRollout.ShouldBreakCommunioHoldWhileMoving(in mini, communioUrgent);
         if (!reserveLastStackForCommunio)
@@ -180,6 +194,13 @@ internal static class ReaperGcdRules
             return ReaperPolicy.GcdIntent(execGibbet, ctx.Hostile);
         }
 
+        if (PreferRearWhenUnbuffed(in ctx)
+            && ReaperPolicy.PickReplacement(ctx.Frame, ExecutionersGallows, Gallows, ctx.Native, ctx.Forecast) is { } smartExecGallows
+            && ReaperPolicy.CanReach(ctx.Frame, smartExecGallows, ctx.Target, ctx.WithinMelee))
+        {
+            return ReaperPolicy.GcdIntent(smartExecGallows, ctx.Hostile);
+        }
+
         if (ReaperPolicy.PickReplacement(ctx.Frame, ExecutionersGibbet, Gibbet, ctx.Native, ctx.Forecast) is { } defaultExecGibbet
             && ReaperPolicy.CanReach(ctx.Frame, defaultExecGibbet, ctx.Target, ctx.WithinMelee))
         {
@@ -222,6 +243,13 @@ internal static class ReaperGcdRules
             return ReaperPolicy.GcdIntent(gibbet, ctx.Hostile);
         }
 
+        if (PreferRearWhenUnbuffed(in ctx)
+            && ReaperPolicy.PickReplacement(ctx.Frame, Gallows, Gallows, ctx.Native, ctx.Forecast) is { } smartGallows
+            && ReaperPolicy.CanReach(ctx.Frame, smartGallows, ctx.Target, ctx.WithinMelee))
+        {
+            return ReaperPolicy.GcdIntent(smartGallows, ctx.Hostile);
+        }
+
         if (ReaperPolicy.PickReplacement(ctx.Frame, Gibbet, Gibbet, ctx.Native, ctx.Forecast) is { } defaultGibbet
             && ReaperPolicy.CanReach(ctx.Frame, defaultGibbet, ctx.Target, ctx.WithinMelee))
         {
@@ -256,20 +284,43 @@ internal static class ReaperGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 5. 死亡烙印缺失或临期续期（停手/终战前若现有时长足以覆盖余量则跳过，4 人本残血小怪跳过）
+    // 5. 死亡烙印缺失或低于自定义续期阈值时补齐（停手/终战前若现有时长足以覆盖余量则跳过，4 人本残血小怪跳过）
     private static ResolverResult GcdDeathsDesign(in ReaperGcdContext ctx)
     {
         if (ctx.IsPostComboLocked)
             return ResolverResult.NoDecision;
 
         var mini = ctx.BuildMiniState();
-        if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining <= DeathsDesignRefreshMs
-            && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > 3_500
+        var refreshMs = Math.Clamp(SettingQuery.ReadIntOrDefault(ctx.CallbackContext, ReaperSettings.DeathsDesignRefreshMs, 4_500), 2_000, 8_000);
+        if (ctx.InBurst)
+            refreshMs = Math.Min(refreshMs, (int)Math.Min(8_000L, 2_600L + ctx.NextGcdMs));
+        var hasHighValueFollowup = ctx.PerfectioLeft > 0
+            || ctx.Gauge.Shroud >= ShroudCost
+            || ctx.Gauge.Soul >= SoulCost
+            || ctx.HasImmortalSacrifice
+            || ctx.HasIdealHost
+            || ctx.HasSoulsow;
+        var minFightRemainingForDd = hasHighValueFollowup ? 3_500 : 6_000;
+        if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining <= refreshMs
+            && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > minFightRemainingForDd
             && ctx.DowntimeInMs > ctx.DdRemaining
-            && !ReaperMicroRollout.ShouldSkipDeathsDesignForEndWindow(in mini)
+            && (hasHighValueFollowup || !ReaperMicroRollout.ShouldSkipDeathsDesignForEndWindow(in mini))
             && PickDeathsDesign(in ctx) is { } urgentDd)
         {
             return ReaperPolicy.GcdIntent(urgentDd, ctx.Hostile);
+        }
+
+        // 双目标及以上爆发/高威力顺劈前，若 5 码内存在缺少死亡烙印的副首领目标（如双 Boss 战），用死亡之涡一次性补齐以覆盖大丰收/团契/完人顺劈；
+        // 常规非首领小怪不额外消耗爆发期 GCD 补副目标烙印，避免把核心大技能挤出团辅与 Add 存活窗。
+        if (!ctx.PackDying && !ctx.RecentlyAppliedDd && !ctx.Frame.AoeDisabled
+            && ctx.CircleHits >= 2
+            && ctx.FightRemainingMs > 8_000
+            && ctx.DowntimeInMs > 8_000
+            && (ctx.InBurst || ctx.PerfectioLeft > 0 || ctx.HasImmortalSacrifice || ctx.HasIdealHost)
+            && HasNearbyHostileMissingDeathsDesign(ctx.Frame, ctx.Target.ObjectId, refreshMs, bossOnly: true)
+            && ReaperPolicy.Ready(ctx.Frame, WhorlOfDeath, forecast: ctx.Forecast))
+        {
+            return ReaperPolicy.SelfGcd(WhorlOfDeath);
         }
 
         return ResolverResult.NoDecision;
@@ -292,19 +343,22 @@ internal static class ReaperGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. 爆发、魂衣或暴食前提前垫满死亡烙印（最大可延长至 60s，避免长连段中途断档；4 人本残血小怪跳过）
+    // 7. 爆发、双/三附体或暴食前提前垫满死亡烙印（三附体窗垫至 >= 30s，双附体窗垫至 >= 24s，杜绝长连段中途断档；4 人本残血小怪跳过）
     private static ResolverResult GcdPreBurstDeathsDesign(in ReaperGcdContext ctx)
     {
         if (ctx.IsPostComboLocked)
             return ResolverResult.NoDecision;
 
+        var plan = ctx.EvaluatePlan();
+        var preBurstDdThreshold = plan.TargetShroudForBurst >= 100 ? 30_000 : 24_000;
         var burstApproach = !ctx.Frame.BurstDisabled
-            && (ctx.ArcaneCircleCd <= 4_500 || ctx.NextAllowedBurst <= 5_000);
+            && !ctx.DowntimeBurstHold
+            && plan.TimeToNextBurstMs <= 6_500;
         if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > 8_000
             && ctx.DowntimeInMs > 12_000
-            && ((burstApproach && ctx.DdRemaining <= 20_000)
+            && ((burstApproach && ctx.DdRemaining <= preBurstDdThreshold)
                 || (ctx.Level >= EnshroudLevel && (ctx.Gauge.Shroud >= ShroudCost || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)) && ctx.DdRemaining <= 12_000)
-                || (ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled && ReaperPolicy.GluttonyCooldown(ctx.Frame) <= 2_500 && ctx.Gauge.Soul >= SoulCost && ctx.DdRemaining <= 8_000))
+                || (ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled && ctx.GluttonyCd <= 2_500 && ctx.Gauge.Soul >= SoulCost && ctx.DdRemaining <= 8_000))
             && PickDeathsDesign(in ctx) is { } preBurstDd)
         {
             return ReaperPolicy.GcdIntent(preBurstDd, ctx.Hostile);
@@ -313,15 +367,48 @@ internal static class ReaperGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 8. 收获月（800 威力瞬发）：爆发窗、双目标顺劈、终战/停手前或脱离近战时施放；起手 0..3s 未挂死亡烙印前走近战位优先补烙印，始终以 Hostile 的 HarvestMoon 键校验与提交。
+    // 8. 收获月（800 威力瞬发）：按策略克制使用，智能模式下绝不挤占大丰收与双/三附体核心窗口；起手走近战位优先补烙印。
     private static ResolverResult GcdHarvestMoon(in ReaperGcdContext ctx)
     {
-        if (ctx.IsPostComboLocked)
+        var expiringEnhancedHarpeAtRange = !ctx.WithinMelee
+            && !ctx.FightEnding
+            && !ctx.DowntimeSoon
+            && !ctx.InBurst
+            && ReaperPolicy.Remaining(ctx.Frame, EnhancedHarpeStatus) is > 0 and <= 3_000;
+        if (ctx.IsPostComboLocked || ctx.PackDying || ctx.Frame.AoeDisabled
+            || !ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus)
+            || ShouldHoldOpeningHarvestMoon(in ctx)
+            || expiringEnhancedHarpeAtRange)
+        {
             return ResolverResult.NoDecision;
+        }
 
-        if (!ctx.PackDying && ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus) && !ctx.Frame.AoeDisabled
-            && !ShouldHoldOpeningHarvestMoon(in ctx)
-            && (ctx.InBurst || ctx.FightEnding || ctx.DowntimeSoon || !ctx.WithinMelee || ctx.CircleHits >= 2)
+        var plan = ctx.EvaluatePlan();
+        var waitingForBurstEnshroud = ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
+            || ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+            || plan.PreBurstEnshroudReady
+            || (plan.TripleBurstActive && ctx.Gauge.Shroud >= ShroudCost);
+
+        var postBurstDump = !waitingForBurstEnshroud
+            && !ctx.InBurst
+            && plan.TimeToNextBurstMs > 90_000
+            && ctx.Gauge.Soul <= SoulCap - ComboSoulGain;
+
+        var allowNow = plan.HarvestMoonMode switch
+        {
+            ReaperHarvestMoonMode.RangedOnly => !ctx.WithinMelee || ctx.FightEnding || ctx.DowntimeSoon,
+            ReaperHarvestMoonMode.RangedAndCleave => !ctx.WithinMelee
+                || ctx.FightEnding
+                || ctx.DowntimeSoon
+                || (!waitingForBurstEnshroud && ctx.CircleHits >= 2),
+            _ => !ctx.WithinMelee
+                || ctx.FightEnding
+                || ctx.DowntimeSoon
+                || postBurstDump
+                || (!waitingForBurstEnshroud && (ctx.InBurst || ctx.CircleHits >= 2)),
+        };
+
+        if (allowNow
             && ReaperPolicy.IsHarvestMoonReady(ctx.Frame, ctx.Native, ctx.Forecast)
             && ReaperPolicy.CanReach(ctx.Frame, HarvestMoon, ctx.Target, ctx.WithinRanged))
         {
@@ -342,23 +429,44 @@ internal static class ReaperGcdRules
         && !ctx.DowntimeSoon
         && ctx.CircleHits < 2;
 
-    // 9. 灵魂切割 / 灵魂钐割（+50 灵魂）：防溢出同时在 2 分钟爆发前短暂留 1 层；4 人本小怪双充能满层/临溢出交 1 留 1。
+    // 9. 灵魂切割 / 灵魂钐割（+50 灵魂）：防溢出同时在 2 分钟爆发前短暂留 1 层；支持 3G 起手顺延 1 GCD 让 2G 先打切割；4 人本小怪双充能留 1 层。
     private static ResolverResult GcdSoulGenerator(in ReaperGcdContext ctx)
     {
-        if (ctx.IsPostComboLocked || ctx.Gauge.Soul > SoulCap - SoulActionGain)
+        var lastGcdSoulSliceDump = ctx.FightRemainingMs <= 2_600
+            && ctx.Frame.Player.Combo is not { RemainingMs: > 0, LastActionId: WaxingSliceId };
+        if (ctx.IsPostComboLocked || (ctx.Gauge.Soul > SoulCap - SoulActionGain && !lastGcdSoulSliceDump))
             return ResolverResult.NoDecision;
 
-        var useSoulScythe = ctx.Level >= SoulScytheLevel && ctx.CircleHits >= 3;
+        var openerTiming = ReaperBudget.ParseOpenerTiming(SettingQuery.ReadOptionOrDefault(ctx.CallbackContext, ReaperSettings.OpenerArcaneGcd, ReaperSettings.OpenerGcd1));
+        if (openerTiming == ReaperOpenerArcaneTiming.Gcd3
+            && !ctx.Frame.BurstDisabled
+            && ctx.Level >= ArcaneCircleLevel
+            && ctx.CombatElapsedMs < 7_000
+            && ctx.ArcaneCircleCd <= 0
+            && ctx.DdRemaining > 0
+            && ctx.Gauge.Soul < SoulCost
+            && ctx.Frame.Player.Combo is not { RemainingMs: > 0, LastActionId: SliceId })
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var geometricMidRange = !ctx.WithinMelee && ctx.Distance is > MeleeRange;
+        var useSoulScythe = ctx.Level >= SoulScytheLevel
+            && !ctx.Frame.AoeDisabled
+            && (ctx.CircleHits >= 3
+                || (geometricMidRange && (ctx.CircleHits >= 2 || (ctx.CircleHits >= 1 && (ReaperPolicy.NearChargeCap(FrameQuery.Action(ctx.Frame, SoulScythe.Key), 6_000) || (ctx.Level >= GluttonyLevel && FrameQuery.ActionReadySoon(ctx.Frame, Gluttony.Key, 2_500) && ctx.Gauge.Soul < SoulCost))))));
         var soulAction = FrameQuery.Action(ctx.Frame, useSoulScythe ? SoulScythe.Key : SoulSlice.Key);
         var mini = ctx.BuildMiniState(soulAction);
         var nearCap = ReaperPolicy.NearChargeCap(soulAction, 6_000);
         var gluttonyNeedsSoul = ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled
             && FrameQuery.ActionReadySoon(ctx.Frame, Gluttony.Key, 2_500)
             && ctx.Gauge.Soul < SoulCost;
+        var plan = ctx.EvaluatePlan();
         var dumpWindow = ReaperMicroRollout.IsEndOrDowntimeDumpWindow(in mini);
-        var hasUpcomingBurst = ReaperMicroRollout.HasUpcomingBurstWindow(in mini, ctx.ArcaneCircleCd);
+        var hasUpcomingBurst = ReaperMicroRollout.HasUpcomingBurstWindow(in mini, plan.TimeToNextBurstMs);
+        var needSoulForPreBurstShroud = plan.TargetShroudForBurst > ctx.Gauge.Shroud && ctx.Gauge.Soul < SoulCost;
         var poolSoulCharge = !ctx.Frame.BurstDisabled && !dumpWindow && hasUpcomingBurst
-            && !ctx.InBurst && ctx.ArcaneCircleCd <= 15_000 && !nearCap && !gluttonyNeedsSoul;
+            && !ctx.InBurst && !needSoulForPreBurstShroud && plan.TimeToNextBurstMs <= 15_000 && !nearCap && !gluttonyNeedsSoul;
         var saveTrashSoulCharge = ctx.SaveTrashBurst && soulAction is { MaximumCharges: > 1 } && !nearCap;
 
         if (!poolSoulCharge && !saveTrashSoulCharge)
@@ -392,6 +500,17 @@ internal static class ReaperGcdRules
         return PickRangedFallback(in ctx, allowHardcastHarpe: true, allowHarvestMoon: !ctx.PackDying && !ShouldHoldOpeningHarvestMoon(in ctx));
     }
 
+    private static bool PreferRearWhenUnbuffed(in ReaperGcdContext ctx)
+    {
+        var pref = ReaperBudget.ParseFirstPositional(SettingQuery.ReadOptionOrDefault(ctx.CallbackContext, ReaperSettings.FirstPositional, ReaperSettings.FirstPosAuto));
+        return pref switch
+        {
+            ReaperFirstPositional.Rear => true,
+            ReaperFirstPositional.Flank => false,
+            _ => ctx.PlayerSector == JobActionPositional.Rear,
+        };
+    }
+
     private static bool PreferGuillotine(ICombatFrame frame, byte level, bool withinMelee, int coneHits)
     {
         // 被迫离开近战时仍可用 8y 扇形消耗已有层数，避免被勾刃等普通战技取消。
@@ -404,6 +523,29 @@ internal static class ReaperGcdRules
         return coneHits >= (enhanced ? 4 : 3);
     }
 
+    private static bool HasNearbyHostileMissingDeathsDesign(
+        ICombatFrame frame,
+        ulong primaryTargetId,
+        long minRemainingMs,
+        bool bossOnly = false)
+    {
+        if (frame.Player.PositionYalms is not { } origin)
+            return false;
+
+        var circle = new AoeCircle(origin, CircleRadius);
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (entity.ObjectId == primaryTargetId || !TargetQuery.CanBeHitByAoe(entity) || !circle.Contains(entity))
+                continue;
+            if (bossOnly && !TargetQuery.IsBossOrHighEndTarget(frame, in entity))
+                continue;
+            if (ReaperPolicy.RemainingOnTarget(frame, entity.ObjectId, DeathsDesignStatus) <= minRemainingMs)
+                return true;
+        }
+
+        return false;
+    }
+
     private static ActionCatalogEntry? PickDeathsDesign(in ReaperGcdContext ctx)
     {
         var twoTargetBurst = ctx.CircleHits == 2
@@ -414,7 +556,7 @@ internal static class ReaperGcdRules
                 || ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
                 || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
                 || ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus));
-        if ((ctx.CircleHits >= 3 || twoTargetBurst)
+        if ((ctx.CircleHits >= 3 || twoTargetBurst || (!ctx.WithinMelee && ctx.Distance is > MeleeRange && ctx.CircleHits >= 1))
             && ReaperPolicy.Ready(ctx.Frame, WhorlOfDeath, forecast: ctx.Forecast))
         {
             return WhorlOfDeath;
@@ -428,7 +570,8 @@ internal static class ReaperGcdRules
     private static ActionCatalogEntry? PickCombo(in ReaperGcdContext ctx)
     {
         var combo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
-        var nightmareThreshold = ctx.Level >= PotencyMastery3Level ? 3 : 2;
+        var geometricMidRange = !ctx.WithinMelee && ctx.Distance is > MeleeRange;
+        var nightmareThreshold = geometricMidRange ? 2 : ctx.Level >= PotencyMastery3Level ? 3 : 2;
         if (!ctx.Frame.AoeDisabled && ctx.CircleHits >= nightmareThreshold
             && combo == SpinningScytheId
             && ReaperPolicy.Ready(ctx.Frame, NightmareScythe, forecast: ctx.Forecast))
@@ -436,7 +579,7 @@ internal static class ReaperGcdRules
             return NightmareScythe;
         }
 
-        var aoeComboThreshold = ctx.Level >= PotencyMastery3Level ? 4 : ctx.Level >= InfernalSliceLevel ? 3 : 2;
+        var aoeComboThreshold = geometricMidRange ? 2 : ctx.Level >= PotencyMastery3Level ? 4 : ctx.Level >= InfernalSliceLevel ? 3 : 2;
         if (!ctx.Frame.AoeDisabled && ctx.CircleHits >= aoeComboThreshold && ReaperPolicy.Ready(ctx.Frame, SpinningScythe, forecast: ctx.Forecast))
             return SpinningScythe;
 
@@ -503,6 +646,15 @@ internal static class ReaperGcdRules
         bool allowHardcastHarpe,
         bool allowHarvestMoon)
     {
+        var enhancedHarpeLeft = ReaperPolicy.Remaining(ctx.Frame, EnhancedHarpeStatus);
+        var hasEnhancedHarpe = enhancedHarpeLeft > 0 || ReaperPolicy.HasStatus(ctx.Frame, EnhancedHarpeStatus);
+        var expiringEnhancedHarpe = enhancedHarpeLeft is > 0 and <= 3_000 && !ctx.FightEnding && !ctx.DowntimeSoon;
+        if (expiringEnhancedHarpe
+            && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
+        {
+            return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);
+        }
+
         if (allowHarvestMoon && ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus) && !ctx.Frame.AoeDisabled
             && ReaperPolicy.IsHarvestMoonReady(ctx.Frame, ctx.Native, ctx.Forecast)
             && ReaperPolicy.CanReach(ctx.Frame, HarvestMoon, ctx.Target, ctx.WithinRanged))
@@ -510,7 +662,7 @@ internal static class ReaperGcdRules
             return IntentBuild.Gcd(HarvestMoon.Key, ctx.Hostile);
         }
 
-        if ((!ctx.Moving && allowHardcastHarpe || ReaperPolicy.HasStatus(ctx.Frame, EnhancedHarpeStatus))
+        if ((!ctx.Moving && allowHardcastHarpe || hasEnhancedHarpe)
             && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
         {
             return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);

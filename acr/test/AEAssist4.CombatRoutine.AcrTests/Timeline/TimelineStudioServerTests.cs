@@ -15,7 +15,7 @@ namespace AEAssist4.CombatRoutine.AcrTests.Timeline;
 /// <summary>
 /// 本地网页可视化编辑器（<see cref="TimelineStudioServer"/>）端到端 HTTP 回归测试：
 /// 覆盖首页 HTML 投递、<c>/api/state</c> 文件发现与只读脚本投影、<c>/api/load</c> 伴随配对与脚本读取、
-/// <c>/api/parse-job</c> 内存草稿覆写重解析与磁盘重载、<c>/api/validate</c>（正常通关、畸形 JSON、L3 未知命令、L4 禁用 API）
+/// <c>/api/parse-job</c> 内存草稿覆写重解析与磁盘重载、<c>/api/validate</c>（正常通关、畸形 JSON、L3 未知命令、L4 入口校验）
 /// 以及 <c>/api/save</c>（原地覆写 + 备份、一键部署 + 备份、路径越界与非法扩展名拦截）。
 /// </summary>
 [Collection("CoreLogger Dalamud sink")]
@@ -375,7 +375,7 @@ public sealed class TimelineStudioServerTests
                     f => string.Equals(f.GetProperty("code").GetString(), "L3-UNKNOWN-COMMAND", StringComparison.Ordinal));
             }
 
-            // 4. System.IO.File 在 L4 通过；缺少契约入口类触发 L4-SCRIPT-SECURITY。
+            // 4. System.IO.File 在 L4 通过；缺少契约入口类触发 L4-SCRIPT-ENTRY。
             var l4OkResp = await http.PostAsJsonAsync("/api/validate", new
             {
                 encounterJson = encJson,
@@ -402,7 +402,7 @@ public sealed class TimelineStudioServerTests
                 Assert.False(doc.RootElement.GetProperty("passed").GetBoolean());
                 Assert.Contains(
                     doc.RootElement.GetProperty("findings").EnumerateArray(),
-                    f => string.Equals(f.GetProperty("code").GetString(), "L4-SCRIPT-SECURITY", StringComparison.Ordinal));
+                    f => string.Equals(f.GetProperty("code").GetString(), "L4-SCRIPT-ENTRY", StringComparison.Ordinal));
             }
         }
         finally

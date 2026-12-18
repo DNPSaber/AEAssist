@@ -5,9 +5,10 @@ namespace AEAssist4.CombatRoutine;
 // 提交门：一个 intent 此刻能不能交出去。调度器提交与优先级请求选择共用同一判定。
 internal static class ExecutionWindowGates
 {
-    // 共通能力技可以在 GCD 空闲时使用；GCD 转动时仍受常规织入容量和动画锁约束。
+    // 共通能力技可以在 GCD 空闲时使用；GCD 转动时仍受常规织入容量和动画锁约束，且均受服务器回包栅栏约束。
     public static bool AllowsFrameworkOgcd(in ExecutionWindow window, in ExecutionHostState state, bool allowPrePull = false)
-        => window.OgcdQueueOpen && !window.ClosedForCycle && (allowPrePull || window.PrePullOpenMs is not > 0)
+        => window.OgcdQueueOpen && !window.ClosedForCycle && !window.ServerAckPending
+            && (allowPrePull || window.PrePullOpenMs is not > 0)
             && (window.CanSubmitOgcd || state.GcdRemainingMs == 0 && window.SubmittedReservations == 0);
 
     public static bool AllowsFrameworkAction(ActionIntent intent, in ExecutionWindow window, in ExecutionHostState state)

@@ -766,6 +766,70 @@ public sealed class FrameworkActionTests
             Assert.Equal(forkedRaiju, attempts[0].ActualId);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void BossModIntegrationDisabledAndSuppressTargetFacingActionsWork(bool bmrEnabled, bool expectedSubmitted)
+    {
+        const uint spinningEdge = 2240u;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = Vector3.Zero
+        });
+        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 2), 1f, 0f,
+            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player"), enemy]);
+        world.SetCurrentTarget(50UL);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(spinningEdge, rangeYalms: 3) with { Level = 1 }]);
+
+        // 非位移面向目标技能：凝视将于 0.5s 后判定时开启联动应拦截，关闭联动总开关时正常释放。
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true, forbiddenDirectionsCount: 1, forbiddenDirectionsNextIn: 0.5f);
+        var settings = new CombatRoutineSettings
+        {
+            IsEnabled = true,
+            BossModIntegrationEnabled = bmrEnabled
+        };
+
+        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 3, beforeFrame: (service, frame) =>
+        {
+            if (frame == 0)
+                InstallTestDashRotation(service, JobId.Ninja, spinningEdge, emitDash: true);
+        });
+
+        Assert.Equal(expectedSubmitted ? 1 : 0, attempts.Length);
+        if (expectedSubmitted)
+            Assert.Equal(spinningEdge, attempts[0].ActualId);
+    }
+
+    [Fact]
+    public void CannotHardcastHonorsUnsafePositionWhenMaxCastTimeUnset()
+    {
+        var unsafeNoLimit = default(CombatFrame) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = null }
+        };
+        var unsafeWithLeeway = default(CombatFrame) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = false, MaxCastTimeMs = 2_000 }
+        };
+        var safeNoLimit = default(CombatFrame) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, IsPositionSafe = true, MaxCastTimeMs = null }
+        };
+
+        Assert.True(FrameQuery.IsPositionUnsafe(in unsafeNoLimit));
+        Assert.True(FrameQuery.CannotHardcast(in unsafeNoLimit));
+        Assert.False(FrameQuery.CannotHardcast(in unsafeWithLeeway));
+        Assert.False(FrameQuery.IsPositionUnsafe(in safeNoLimit));
+        Assert.False(FrameQuery.CannotHardcast(in safeNoLimit));
+    }
+
     private static void InstallTestDashRotation(CombatRoutineService service, JobId job, uint actionId, bool emitDash)
     {
         var key = new ActionCatalogKey("test.dash");
@@ -957,7 +1021,9 @@ public sealed class FrameworkActionTests
         int specialModeType,
         float specialModeIn,
         ulong shouldCleanseMask = 0UL,
-        Func<Vector3, Vector3, bool>? isDashSafe = null)
+        Func<Vector3, Vector3, bool>? isDashSafe = null,
+        int forbiddenDirectionsCount = 0,
+        float forbiddenDirectionsNextIn = float.MaxValue)
     {
         var plugin = DispatchProxyStub.Create<IExposedPlugin>((method, _) => method.Name switch
         {
@@ -970,6 +1036,8 @@ public sealed class FrameworkActionTests
         var modeTypeGate = Gate(() => specialModeType);
         var modeInGate = Gate(() => specialModeIn);
         var cleanseGate = Gate(() => shouldCleanseMask);
+        var forbiddenCountGate = Gate(() => forbiddenDirectionsCount);
+        var forbiddenNextGate = Gate(() => forbiddenDirectionsNextIn);
         var dashGate = isDashSafe is null
             ? null
             : DispatchProxyStub.Create<ICallGateSubscriber<Vector3, Vector3, bool>>((method, args) => method.Name switch
@@ -997,6 +1065,8 @@ public sealed class FrameworkActionTests
                 "BossMod.Timeline.NextKnockbackIn" => floatMax,
                 "BossMod.Hints.NextKnockbackIn" => floatMax,
                 "BossMod.Hints.ShouldCleansePlayers" => cleanseGate,
+                "BossMod.Hints.ForbiddenDirectionsCount" => forbiddenCountGate,
+                "BossMod.Hints.ForbiddenDirectionsNextActivation" => forbiddenNextGate,
                 "BossMod.Hints.IsDashSafe" => dashGate ?? throw new InvalidOperationException("Unexpected IPC."),
                 _ => throw new InvalidOperationException("Unexpected IPC.")
             },

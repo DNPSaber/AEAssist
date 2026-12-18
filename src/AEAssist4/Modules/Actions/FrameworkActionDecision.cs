@@ -181,7 +181,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
 
         var now = frame.Header.SampledAtMs;
         var remainingMs = impactAtMs - now;
-        if (now < _antiKnockbackRetryAtMs || remainingMs <= AntiKnockbackApplicationMarginMs || remainingMs > BossModRebornIpc.KnockbackLeadMs)
+        if (now < _antiKnockbackRetryAtMs || remainingMs <= AntiKnockbackApplicationMarginMs || remainingMs > settings.EffectiveBossModKnockbackLeadMs)
             return null;
 
         if (frame.Encounter is not { DutyState: DutyState.InProgress, InCombat: true, IsPvp: false }

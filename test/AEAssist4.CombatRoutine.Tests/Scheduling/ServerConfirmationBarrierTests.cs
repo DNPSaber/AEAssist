@@ -359,6 +359,63 @@ public sealed class ServerConfirmationBarrierTests
         Assert.Equal(ActionAttemptState.Cancelled, cancelScheduler.Attempts[0].State);
     }
 
+    [Fact]
+    public void ServerAckBarrierBlocksAllowsFrameworkOgcdAndIdleOgcdAtZeroGcdUntilActionEffectOrMaxWindow()
+    {
+        var scheduler = new CombatScheduler();
+        var host = new Host();
+        var idleFollowup = Intent(20) with { AllowIdleOgcd = true };
+        using var rotation = new ScriptedRotation(
+            [new("always", ResolverLane.Always)],
+            [
+                ResolverResult.Execute(Intent(10)),
+                ResolverResult.Execute(idleFollowup),
+                ResolverResult.Execute(idleFollowup)
+            ]);
+
+        // t=100 提交 AwaitServer 动作 10（cycle 1）。
+        WithFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 2_000, cycle: 1), host, rotation, true, false), nowMs: 100);
+        Assert.Single(scheduler.Attempts);
+
+        // t=200 进入 cycle 2 且 GCD 空闲（GcdRemainingMs == 0, SubmittedReservations == 0）：
+        // 仍有在途未确认动作，ServerAckPending 必须阻塞 CanSubmitIdleOgcd、AllowsFrameworkOgcd 与 AllowIdleOgcd 提交。
+        var zeroGcdState = State(200, gcd: 0, cycle: 2);
+        var pendingWindow = scheduler.CalculateWindow(zeroGcdState);
+        Assert.True(pendingWindow.ServerAckPending);
+        Assert.True(pendingWindow.OgcdQueueOpen);
+        Assert.Equal(0, pendingWindow.SubmittedReservations);
+        Assert.False(pendingWindow.CanSubmitIdleOgcd);
+        Assert.False(ExecutionWindowGates.AllowsFrameworkOgcd(in pendingWindow, in zeroGcdState));
+        Assert.False(ExecutionWindowGates.Allows(idleFollowup, pendingWindow));
+
+        WithFrame(frame => scheduler.ExecuteFrame(frame, zeroGcdState, host, rotation, true, false), nowMs: 200);
+        Assert.Single(scheduler.Attempts);
+
+        // t=1099（未满 ServerAckBarrierMaxMs = 1000ms）仍阻塞；t=1100 满栅栏上限兜底放行。
+        var almostExpired = State(1_099, gcd: 0, cycle: 2);
+        var almostWindow = scheduler.CalculateWindow(almostExpired);
+        Assert.True(almostWindow.ServerAckPending);
+        Assert.False(almostWindow.CanSubmitIdleOgcd);
+        Assert.False(ExecutionWindowGates.AllowsFrameworkOgcd(in almostWindow, in almostExpired));
+
+        var expired = State(1_100, gcd: 0, cycle: 2);
+        var expiredWindow = scheduler.CalculateWindow(expired);
+        Assert.False(expiredWindow.ServerAckPending);
+        Assert.True(expiredWindow.CanSubmitIdleOgcd);
+        Assert.True(ExecutionWindowGates.AllowsFrameworkOgcd(in expiredWindow, in expired));
+
+        // t=250 收到 ActionEffect：立即清除栅栏并放行空闲 oGCD 与共通能力技。
+        WithFrame(
+            frame => scheduler.ExecuteFrame(frame, State(250, gcd: 0, cycle: 2), host, rotation, true, false),
+            [new CombatEvent(CombatEventKind.ActionEffect, 7, 10, 250, SourceOrdinal: 2, SourceSequence: 1)],
+            nowMs: 250);
+        Assert.False(scheduler.LastWindow.ServerAckPending);
+        Assert.True(scheduler.LastWindow.CanSubmitIdleOgcd);
+        Assert.True(ExecutionWindowGates.AllowsFrameworkOgcd(scheduler.LastWindow, State(250, gcd: 0, cycle: 2)));
+        Assert.Equal(2, scheduler.Attempts.Count);
+        Assert.Equal(20u, scheduler.Attempts[1].ActualId);
+    }
+
     private sealed class CastTimeHost(long castTimeMs) : IActionExecutionHost
     {
         public FrozenSubmission Freeze(ActionIntent intent, CombatFrame frame) => new(

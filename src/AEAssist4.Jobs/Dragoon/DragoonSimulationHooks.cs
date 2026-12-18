@@ -13,6 +13,8 @@ internal sealed class DragoonSimulationHooks : IJobSimulationHooks
         DoomSpikeId => world.PlayerLevel < DraconianFuryLevel || !world.HasPlayerStatus(DraconianFireStatus),
         DrakesbaneId => world.LastComboActionId is FangAndClawId or WheelingThrustId,
         StardiverId => Read(world, LifeActiveSlot) != 0 && Read(world, LifeRemainingMsSlot) > 0,
+        StarcrossId => Read(world, LifeActiveSlot) != 0 && Read(world, LifeRemainingMsSlot) > 0
+            && world.HasPlayerStatus(StarcrossReadyStatus),
         WyrmwindThrustId => Read(world, FirstmindsFocusSlot) >= WyrmwindFocusCost,
         _ => null
     };

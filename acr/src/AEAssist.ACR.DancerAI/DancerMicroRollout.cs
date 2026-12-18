@@ -132,9 +132,10 @@ internal readonly struct DancerMiniState
 internal static class DancerMicroRollout
 {
     /// <summary>从 GCD 上下文采集栈上微前瞻状态（零堆分配）。</summary>
-    public static DancerMiniState FromContext(in DancerGcdContext ctx)
+    public static DancerMiniState FromContext(in DancerGcdContext ctx, long? startMs = null)
     {
-        var gcdDuration = (short)Math.Clamp(ctx.Frame.ExecutionWindow.GcdDurationMs ?? BaseGcdMs, 1500L, 2500L);
+        var gcdDuration = (short)ctx.WeaponskillGcdMs;
+        var start = startMs ?? ctx.GcdRemainingMs;
         var techBuffLeft = DancerPolicy.Remaining(ctx.Frame, TechnicalFinishStatus);
         var devilmentLeft = DancerPolicy.Remaining(ctx.Frame, DevilmentStatus);
         var raidBuffLeft = ctx.HasTarget ? ctx.Policy.GetAllyRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) : 0L;
@@ -155,7 +156,7 @@ internal static class DancerMicroRollout
             standardCdMs: ClampMs(stdCd),
             lastDanceLeftMs: ClampMs(ctx.LastDanceLeft),
             finishingMoveLeftMs: ClampMs(ctx.FinishingMoveLeft),
-            gcdRemainingMs: ClampMs(ctx.NextGcdMs),
+            gcdRemainingMs: ClampMs(start),
             burstDisabled: ctx.Frame.BurstDisabled,
             aoeDisabled: ctx.Frame.AoeDisabled,
             timelineDanceHold: ctx.TimelineDanceHold,
@@ -165,10 +166,10 @@ internal static class DancerMicroRollout
             hasTarget: ctx.HasTarget,
             targetInFinishRange: ctx.TargetInFinishRange,
             inBurst: ctx.InBurst,
-            hasTillana: ctx.TillanaLeft > ctx.NextGcdMs,
-            hasStarfall: ctx.StarfallLeft > ctx.NextGcdMs || ctx.IsDevilmentStarfallPending,
-            hasDawn: ctx.DawnLeft > ctx.NextGcdMs,
-            hasFourfold: DancerPolicy.Remaining(ctx.Frame, FourfoldFanDanceStatus) > ctx.NextGcdMs,
+            hasTillana: ctx.TillanaLeft > start,
+            hasStarfall: ctx.StarfallLeft > start || ctx.IsDevilmentStarfallPending,
+            hasDawn: ctx.DawnLeft > start,
+            hasFourfold: DancerPolicy.Remaining(ctx.Frame, FourfoldFanDanceStatus) > start,
             downtimeImminent: ctx.DowntimeImminent,
             fightEnding: ctx.FightEnding);
     }
@@ -176,7 +177,7 @@ internal static class DancerMicroRollout
     /// <summary>从 oGCD 上下文采集栈上微前瞻状态（零堆分配）。</summary>
     public static DancerMiniState FromContext(in DancerOgcdContext ctx)
     {
-        var gcdDuration = (short)Math.Clamp(ctx.Frame.ExecutionWindow.GcdDurationMs ?? BaseGcdMs, 1500L, 2500L);
+        var gcdDuration = (short)(DancerTracker.SampleWeaponskillGcd(ctx.Frame) ?? ctx.Tracker.LastWeaponskillGcdMs ?? BaseGcdMs);
         var devilmentLeft = DancerPolicy.Remaining(ctx.Frame, DevilmentStatus);
         var raidBuffLeft = ctx.HasTarget ? ctx.Policy.GetAllyRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) : 0L;
         var stdCd = FrameQuery.Action(ctx.Frame, StandardStep.Key) is { IsUnlocked: true, CooldownRemainingMs: { } ms } ? ms : StandardStepRecastMs;
@@ -225,17 +226,10 @@ internal static class DancerMicroRollout
         return active == int.MaxValue ? int.MaxValue : Math.Max(0, active - state.GcdRemainingMs);
     }
 
-    /// <summary>计算技巧舞步从起跳到四色结束命中目标所需的最小毫秒数（GCD + 4×1000ms）。</summary>
-    public static int TechTimeToFinishMs(in DancerMiniState state) =>
-        state.GcdDurationMs + (int)(TechnicalStepsRequired * StepGcdMs);
-
-    /// <summary>计算标准舞步从起跳到双色结束命中目标所需的最小毫秒数（GCD + 2×1000ms）。</summary>
-    public static int StandardTimeToFinishMs(in DancerMiniState state) =>
-        state.GcdDurationMs + (int)(StandardStepsRequired * StepGcdMs);
-
-    /// <summary>计算完整跳完标准舞步直至下一发常规战技就绪的总锁死时间（GCD + 2×1000ms + 1500ms）。</summary>
-    public static int StandardTotalLockMs(in DancerMiniState state) =>
-        StandardTimeToFinishMs(in state) + (int)FinishGcdMs;
+    // 起舞使用固定 1.5 秒公共冷却，常规战技时长只用于推演后续战技。
+    public const int TechTimeToFinishMs = (int)(DanceStartGcdMs + TechnicalStepsRequired * StepGcdMs);
+    public const int StandardTimeToFinishMs = (int)(DanceStartGcdMs + StandardStepsRequired * StepGcdMs);
+    public const int StandardTotalLockMs = StandardTimeToFinishMs + (int)FinishGcdMs;
 
     /// <summary>判断在终战/停手与时间轴约束下是否允许开启技巧舞步。</summary>
     public static bool CanStartTechnicalStep(in DancerMiniState state)
@@ -249,18 +243,18 @@ internal static class DancerMicroRollout
         if (state.NextDowntimeInMs != int.MaxValue && state.NextDowntimeInMs <= (int)Math.Round(tune.DowntimeDanceHoldMs))
             return false;
 
-        return WindowAfterNextGcdMs(in state) > TechTimeToFinishMs(in state) + (int)FinishGcdMs;
+        return WindowAfterNextGcdMs(in state) > TechTimeToFinishMs + (int)FinishGcdMs;
     }
 
-    /// <summary>判断在终战/停手（≤ 6×GCD）、技巧对齐与爆发尾窗约束下是否允许开启标准舞步。</summary>
+    /// <summary>根据双色收尾的安全余量和技巧舞步复唱判断能否起舞。</summary>
     public static bool CanStartStandardStep(in DancerMiniState state, long comboRemainingMs)
     {
         if (state.AoeDisabled || !state.TargetInFinishRange || state.SaveDying || state.FinishingMoveLeftMs > state.GcdRemainingMs)
             return false;
 
         var windowAfter = WindowAfterNextGcdMs(in state);
-        var stdLandMs = StandardTimeToFinishMs(in state);
-        var stdTotalMs = StandardTotalLockMs(in state);
+        var stdLandMs = StandardTimeToFinishMs;
+        var stdTotalMs = StandardTotalLockMs;
         ref readonly var tune = ref DancerTuning.Active;
 
         // 终战或停手前若双色结束来不及命中则直接止损放弃标准舞步。
@@ -273,7 +267,7 @@ internal static class DancerMicroRollout
         if (!state.BurstDisabled
             && !state.TimelineDanceHold
             && state.FightRemainingMs > (int)Math.Round(tune.TechMinRemainingMs)
-            && state.TechCdMs <= state.GcdRemainingMs + stdTotalMs + holdBufferMs)
+            && state.TechCdMs < state.GcdRemainingMs + stdTotalMs + holdBufferMs)
         {
             return false;
         }
@@ -301,7 +295,7 @@ internal static class DancerMicroRollout
         if (!ShouldHoldForImminentTech(in state, maxWaitMs))
             return false;
 
-        return state.RaidBuffLeftMs > state.GcdRemainingMs + state.TechCdMs + TechTimeToFinishMs(in state) + state.GcdDurationMs;
+        return state.RaidBuffLeftMs > state.GcdRemainingMs + state.TechCdMs + TechTimeToFinishMs + state.GcdDurationMs;
     }
 
     /// <summary>判断当前是否应释放落幕舞（融入团辅对齐与防过期保护）。</summary>
@@ -318,7 +312,7 @@ internal static class DancerMicroRollout
             return true;
         }
 
-        if (state.LastDanceLeftMs <= state.GcdRemainingMs + state.TechCdMs + TechTimeToFinishMs(in state) + state.GcdDurationMs)
+        if (state.LastDanceLeftMs <= state.GcdRemainingMs + state.TechCdMs + TechTimeToFinishMs + state.GcdDurationMs)
             return true;
 
         var holdMs = (int)Math.Round(DancerTuning.Active.LastDanceTechHoldMs);
@@ -343,7 +337,7 @@ internal static class DancerMicroRollout
         if (!ShouldHoldForImminentTech(in state, holdMs))
             return true;
 
-        return state.FinishingMoveLeftMs <= state.GcdRemainingMs + state.TechCdMs + TechTimeToFinishMs(in state) + state.GcdDurationMs;
+        return state.FinishingMoveLeftMs <= state.GcdRemainingMs + state.TechCdMs + TechTimeToFinishMs + state.GcdDurationMs;
     }
 
     /// <summary>判断当前是否允许在提拉纳前先打一发剑舞泄放灵光（终战最后 1–2 个 GCD 优先直出高威收尾技）。</summary>
@@ -370,7 +364,7 @@ internal static class DancerMicroRollout
         var effectiveInBurst = state.InBurst && !ShouldWaitForTechInEarlyAllyBuff(in state);
         var noMoreTechBeforeEnd = state.FightRemainingMs < int.MaxValue
             && state.FightRemainingMs <= 6 * state.GcdDurationMs
-            && state.TechCdMs + TechTimeToFinishMs(in state) >= state.FightRemainingMs;
+            && state.TechCdMs + TechTimeToFinishMs >= state.FightRemainingMs;
 
         return state.Esprit >= 90
             || effectiveInBurst
@@ -407,7 +401,7 @@ internal static class DancerMicroRollout
         var effectiveInBurst = state.InBurst && !ShouldWaitForTechInEarlyAllyBuff(in state);
         var noMoreTechBeforeEnd = state.FightRemainingMs < int.MaxValue
             && state.FightRemainingMs <= 6 * state.GcdDurationMs
-            && state.TechCdMs + TechTimeToFinishMs(in state) >= state.FightRemainingMs;
+            && state.TechCdMs + TechTimeToFinishMs >= state.FightRemainingMs;
 
         return effectiveInBurst
             || state.FightEnding

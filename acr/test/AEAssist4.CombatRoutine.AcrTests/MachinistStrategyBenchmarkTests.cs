@@ -88,7 +88,19 @@ public sealed class MachinistStrategyBenchmarkTests
         Assert.True(result.DcCmOvercapMs <= 2_500, $"Expected DcCmOvercapMs <= 2500, actual {result.DcCmOvercapMs}.");
     }
 
-    private static ScenarioBenchmarkMetrics RunScenario(string scheduleName, bool useTimeline, long durationMs, ulong seed)
+    [Theory]
+    [InlineData("m3s", 628_300, 1)]
+    [InlineData("free", 120_000, 3)]
+    public void ExtendedScenariosPreserveWildfireAndWeaves(string schedule, long durationMs, int targets)
+    {
+        var result = RunScenario(schedule, schedule != "free", durationMs, 1, targets);
+        Assert.Equal(0, result.FailedActions);
+        Assert.Equal(6.0, result.WildfireAvgHits);
+        Assert.True(result.DcCmInSuppRatio > 0);
+    }
+
+    private static ScenarioBenchmarkMetrics RunScenario(string scheduleName, bool useTimeline, long durationMs, ulong seed,
+        int targetCount = 1)
     {
         var schedule = FightSchedules.Resolve(scheduleName);
         var timelineForAcr = useTimeline ? schedule.Timeline : null;
@@ -123,7 +135,8 @@ public sealed class MachinistStrategyBenchmarkTests
         }
         else
         {
-            world.SetEntities([new SimEntity(BuildPlayerSnapshot(world.Player), "SimPlayer"), BuildDummyHostile(), .. BuildPartyEntities(party)]);
+            world.SetEntities([new SimEntity(BuildPlayerSnapshot(world.Player), "SimPlayer"),
+                .. Enumerable.Range(0, targetCount).Select(BuildDummyHostile), .. BuildPartyEntities(party)]);
             world.SetCurrentTarget(DummyId);
             world.SetUserTargetObservation(TargetObservationOrigin.User, DummyId, CombatEntityCategory.Hostile);
             world.SetSchedule(schedule);
@@ -171,6 +184,7 @@ public sealed class MachinistStrategyBenchmarkTests
             combat.IsEnabled = true;
 
             long dcCmOvercapMs = 0;
+            long checkmateOvercapMs = 0;
             for (long elapsed = 0; elapsed < durationMs; elapsed += StepMs)
             {
                 if (world.CurrentTargetObjectId is { } tid)
@@ -183,8 +197,10 @@ public sealed class MachinistStrategyBenchmarkTests
                     host.MockFramework.TriggerFrame();
 
                 var isIdle = world.IsPlayerActionLocked || world.CurrentWindow.HasFlag(FightWindow.Untargetable);
-                if (!isIdle && IsDoubleCheckAtMaxCharges(combat.Snapshot.LastFrame))
+                if (!isIdle && IsAtMaxCharges(combat.Snapshot.LastFrame, DoubleCheck, GaussRound))
                     dcCmOvercapMs += StepMs;
+                if (!isIdle && IsAtMaxCharges(combat.Snapshot.LastFrame, Checkmate, Ricochet))
+                    checkmateOvercapMs += StepMs;
             }
 
             var failedActions = world.LastFailureActionId != 0 ? 1 : 0;
@@ -203,9 +219,22 @@ public sealed class MachinistStrategyBenchmarkTests
 
             int toolsSupp = 0, toolsTot = 0, dccmSupp = 0, dccmTot = 0, qSupp = 0, qTot = 0;
             var wfStarts = new List<long>();
+            var casts = new Dictionary<uint, int>();
+            var battery = 0;
+            var wasted = 0;
+            var queens = new List<string>();
             foreach (var (atMs, actionId) in world.UseLog)
             {
+                casts[actionId] = casts.GetValueOrDefault(actionId) + 1;
                 var inSupp = InSupport(atMs);
+                var gain = actionId switch
+                {
+                    AirAnchor or ChainSaw or Excavator or HotShot => ToolBattery,
+                    CleanShot or HeatedCleanShot => ComboBattery,
+                    _ => 0
+                };
+                wasted += Math.Max(0, battery + gain - GaugeMax);
+                battery = Math.Min(GaugeMax, battery + gain);
                 if (actionId is Drill or AirAnchor or ChainSaw or Excavator or FullMetalField or HotShot)
                 {
                     toolsTot++;
@@ -222,6 +251,8 @@ public sealed class MachinistStrategyBenchmarkTests
 
                 if (actionId is AutomatonQueen or RookAutoturret)
                 {
+                    queens.Add($"{atMs}={battery}");
+                    battery = 0;
                     qTot++;
                     if (inSupp)
                         qSupp++;
@@ -231,6 +262,13 @@ public sealed class MachinistStrategyBenchmarkTests
                     wfStarts.Add(atMs);
             }
 
+            // 按实际动作 ID 记整场次数，等级替换后的动作也能独立对账。
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"schedule={scheduleName} wasted={wasted} remaining={battery} queens={string.Join(",", queens)}");
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"schedule={scheduleName} targets={targetCount} doubleCapMs={dcCmOvercapMs} mateCapMs={checkmateOvercapMs} " +
+                string.Join(" ", casts.OrderBy(x => x.Key).Select(x => $"{x.Key}={x.Value}")));
+            Assert.Equal(0, wasted);
             double wfAvgHits = 0;
             if (wfStarts.Count > 0)
             {
@@ -267,11 +305,11 @@ public sealed class MachinistStrategyBenchmarkTests
         }
     }
 
-    private static bool IsDoubleCheckAtMaxCharges(ICombatFrame frame)
+    private static bool IsAtMaxCharges(ICombatFrame frame, uint upgraded, uint original)
     {
         foreach (ref readonly var a in frame.ActionStates.Span)
         {
-            if (a.CanonicalId is not (DoubleCheck or GaussRound))
+            if (a.CanonicalId != upgraded && a.CanonicalId != original)
                 continue;
             if (a.CurrentCharges is { } ch && a.MaximumCharges is { } max && ch >= max)
                 return true;
@@ -295,9 +333,10 @@ public sealed class MachinistStrategyBenchmarkTests
             IsPlayerCharacter = true,
         };
 
-    private static SimEntity BuildDummyHostile() =>
+    private static SimEntity BuildDummyHostile(int index) =>
         new(new EntitySnapshot(
-            DummyId, (uint)DummyId, CombatEntityCategory.Hostile, new Vector3(0, 0, 3f), 0.5f, 0f,
+            DummyId + (ulong)index, (uint)DummyId + (uint)index, CombatEntityCategory.Hostile,
+            new Vector3(index % 2, 0, 3f + index * 0.2f), 0.5f, 0f,
             false, false, null, null, true, true, false, true,
             10_000_000, 10_000_000, 0, 0, PlayerObjectId, IsDummy: true), "Training Dummy");
 

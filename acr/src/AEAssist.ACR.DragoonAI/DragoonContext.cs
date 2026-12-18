@@ -190,9 +190,17 @@ internal readonly ref struct DragoonOgcdContext(
             var elapsedInCurrentGcdMs = Math.Max(0, DragoonPolicy.GcdDuration(Frame) - (Frame.ExecutionWindow.GcdRemainingMs ?? 0));
             return (stardiverCd < long.MaxValue && (StardiverRecastMs - stardiverCd) <= elapsedInCurrentGcdMs)
                 || (Frame.ExecutionWindow.SubmittedWeaveReservations > 0
-                    && PendingEffectQuery.IsActionOnDebounce(Frame, Stardiver.Key, Math.Max(1_500, elapsedInCurrentGcdMs)));
+                    && PendingEffectQuery.IsActionOnDebounce(Frame, Stardiver.Key,
+                        Math.Max(DragoonPolicy.StardiverExpectedLockMs, elapsedInCurrentGcdMs)));
         }
     }
+
+    /// <summary>是否启用坠星冲严格单插选项；默认关闭以保持上游行为。</summary>
+    public bool StrictStardiverSingleWeave =>
+        SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.StardiverStrictSingleWeave, false);
+
+    /// <summary>仅严格单插模式下，本 GCD 已用坠星冲时阻断常规规则补插。</summary>
+    public bool StardiverWeaveBlocked => StrictStardiverSingleWeave && StardiverSingleWeaveBusy;
 
     public bool DashSafe =>
         Frame.WorldHints.IsDashSafe != false

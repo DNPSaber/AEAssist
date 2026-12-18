@@ -284,9 +284,7 @@ public sealed partial class SimulatedCombatWorld
         {
             var mainGroup = RecastGroupOf(spec);
             var mainPerCharge = PerChargeOf(spec);
-            var usedAdditionalGcd = spec.UsesAdditionalGlobalCooldown;
-            var additionalGcdPerCharge = usedAdditionalGcd ? Math.Max(1, (long)(_gcdDurationMs * ActionSpeedMultiplier)) : 0L;
-            UseRecastCharge(spec);
+            var additionalGcdPerCharge = UseRecastCharge(spec);
             _castingActionId = actionId;
             _castRemainingMs = castMs;
             _castGeneration++;
@@ -298,7 +296,7 @@ public sealed partial class SimulatedCombatWorld
                 castMs,
                 mainGroup,
                 mainPerCharge,
-                usedAdditionalGcd,
+                spec.UsesAdditionalGlobalCooldown,
                 additionalGcdPerCharge);
             ScheduleCastEvent(_castGeneration);
             LastActionId = actionId;
@@ -410,8 +408,9 @@ public sealed partial class SimulatedCombatWorld
         var damageMultiplier = DamageMultiplierFor(statusTarget);
         var guaranteedHit = spec.GuaranteedCriticalDirectHit
             && (spec.GuaranteedCriticalDirectHitStatus == 0 || OwnsStatus(spec.GuaranteedCriticalDirectHitStatus));
-        var guaranteedCrit = spec.GuaranteedCriticalHitStatus != 0 && OwnsStatus(spec.GuaranteedCriticalHitStatus);
-        if (!guaranteedCrit && _simulationHooks is { } critHooks)
+        var guaranteedCrit = spec.GuaranteedCriticalHit
+            || (spec.GuaranteedCriticalHitStatus != 0 && OwnsStatus(spec.GuaranteedCriticalHitStatus));
+        if (!guaranteedHit && !guaranteedCrit && _simulationHooks is { } critHooks)
         {
             _hookActionTargetObjectId = statusTarget;
             try
@@ -423,6 +422,8 @@ public sealed partial class SimulatedCombatWorld
                 _hookActionTargetObjectId = 0;
             }
         }
+
+        var hitSnapshot = potency > 0 && hits > 0 ? CaptureDirectDamageSnapshot(guaranteedHit, guaranteedCrit) : default;
 
         // 先对"消耗状态前"的量谱效果条件做零分配位图快照，防止 ConsumedStatuses / ConsumedStatusStack
         // 提前移除了 LacksStatus(...) 检查的状态（如战士第 3 发裂石、机工免费超荷）。
@@ -454,8 +455,7 @@ public sealed partial class SimulatedCombatWorld
                 potency,
                 hits,
                 damageMultiplier,
-                guaranteedHit,
-                guaranteedCrit,
+                in hitSnapshot,
                 gaugeEffectMask);
         }
         else
@@ -469,8 +469,7 @@ public sealed partial class SimulatedCombatWorld
                 potency,
                 hits,
                 damageMultiplier,
-                guaranteedHit,
-                guaranteedCrit,
+                in hitSnapshot,
                 gaugeEffectMask);
         }
 
@@ -495,8 +494,7 @@ public sealed partial class SimulatedCombatWorld
         float potency,
         int hits,
         float damageMultiplier,
-        bool guaranteedHit,
-        bool guaranteedCrit,
+        in DirectDamageSnapshot hitSnapshot,
         ulong gaugeEffectMask)
     {
         if (mpCost > 0)
@@ -529,10 +527,9 @@ public sealed partial class SimulatedCombatWorld
         _lastActionDealtCriticalHit = false;
         if (!spec.AoeFromSelf)
             for (var hit = 0; hit < hits; hit++)
-                DealDamage(actionId, potency, damageMultiplier, isDot: false, targetObjectId: statusTarget,
-                    guaranteedHit: guaranteedHit, guaranteedCrit: guaranteedCrit);
+                DealDirectDamage(actionId, potency, damageMultiplier, statusTarget, in hitSnapshot);
         if (spec.AoeRadiusYalms > 0f)
-            DealAoeSplash(actionId, potency, hits, statusTarget, spec, guaranteedHit, guaranteedCrit);
+            DealAoeSplash(actionId, potency, hits, statusTarget, spec, in hitSnapshot);
 
         if (spec.BreaksCombo
             || (spec.ComboFromActionId != 0 && (spec.ComboDurationMs <= 0 || !IsComboAfter(spec.ComboFromActionId))))

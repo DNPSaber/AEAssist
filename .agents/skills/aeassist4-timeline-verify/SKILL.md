@@ -1,6 +1,6 @@
 ---
 name: aeassist4-timeline-verify
-description: Run AEAssist4's five-level timeline verification suite (L1 schema/fingerprints, L2 phase graph/script plan extraction, L3 ACR capability binding/CD deduction, L4 C# script sandbox/performance gate, L5 multi-path offline simulation) and inspect JSON reports.
+description: Run AEAssist4's five-level timeline verification suite (L1 schema/fingerprints, L2 phase graph/script plan extraction, L3 ACR capability binding/CD deduction, L4 C# script entry/performance gate, L5 multi-path offline simulation) and inspect JSON reports.
 ---
 
 # AEAssist4 Timeline Verify
@@ -31,9 +31,9 @@ $CapabilitiesDir = @(& $GetCfg "capabilitiesDir") + @(if ($CliDir) { Join-Path $
 | Level | Scope | What It Catches |
 |---|---|---|
 | **L1** | Structure, Fingerprints & Script Manifest | Invalid schema v4 fields, forbidden legacy top-level keys, out-of-order intervals, `encounterHash` / `encounterId` mismatch, invalid/missing `.job.json` or `.encounter.json` `scripts[]` paths (`L1-INVALID-SCRIPT-PATH`, `L1-SCRIPT-NOT-FOUND`). |
-| **L2** | Phase Graph, Script Plan Extraction & Interpreter Publish | Unreachable dead phases, inescapable phase cycles, duplicate sibling transitions, overlapping `syncPoints`, Roslyn compile/shape/extraction diagnostics (`CS*`, `SEC*`, `TLSC*`, `TLPL*`, `TLEN*`, `TLPLW01` with `scripts/Foo.cs:Line`), `Variable` trigger checks (`L2-UNDECLARED-ENCOUNTER-VARIABLE`, `L2-INVALID-ENCOUNTER-VARIABLE-VALUE`), and `TimelineInterpreter.Publish` limits (`WatchCapacity`, `ActionCapacity`, `StateCapacity`). |
+| **L2** | Phase Graph, Script Plan Extraction & Interpreter Publish | Unreachable dead phases, inescapable phase cycles, duplicate sibling transitions, overlapping `syncPoints`, Roslyn compile/shape/extraction diagnostics (`CS*`, `TLSC*`, `TLPL*`, `TLEN*`, `TLPLW01` with `scripts/Foo.cs:Line`), `Variable` trigger checks (`L2-UNDECLARED-ENCOUNTER-VARIABLE`, `L2-INVALID-ENCOUNTER-VARIABLE-VALUE`), and `TimelineInterpreter.Publish` limits (`WatchCapacity`, `ActionCapacity`, `StateCapacity`). |
 | **L3** | Capability Binding & Static CD Deduction | Misspelled/undeclared direct or `HandlerEffects`-extracted `command` (+ `CommandSpec` args), `mutationKey`, `hotkeyKey`, `actionKey`, `fact`; shortest-path phase-graph cooldown & `RecastGroup` conflicts across branches and reentrant pools; exclusivity groups; potion CD; `damageType` / `effectiveAgainst` mismatch; `PhaseBurstWindows` vs downtime overlap (Error for unconditional, Warning for conditional `Run`/`Poll` branches). |
-| **L4** | Script Security, Frame Budget & ALC Unload | Runs `TimelineScriptSecurityAnalyzer` (`SEC*` / `L4-SCRIPT-SECURITY`), loads compiled `ITimelineJobScript` and/or standalone `--encounter` `ITimelineEncounterScript` assemblies in collectible `AssemblyLoadContext`s, feeds 5 warmup + 200 synthetic frames across declared phases via `TimelineScriptHost` / `EncounterSensorHost` (`< 0.2ms` avg, zero exceptions), and asserts `WeakReference` ALC unload (`l4AlcUnloaded == 1.0`). |
+| **L4** | Script Entry, Frame Budget & ALC Unload | Runs `TimelineScriptEntryAnalyzer` (`TLSC007`–`TLSC008` / `L4-SCRIPT-ENTRY`), loads compiled `ITimelineJobScript` and/or standalone `--encounter` `ITimelineEncounterScript` assemblies in collectible `AssemblyLoadContext`s, feeds 5 warmup + 200 synthetic frames across declared phases via `TimelineScriptHost` / `EncounterSensorHost` (`< 0.2ms` avg, zero exceptions), and asserts `WeakReference` ALC unload (`l4AlcUnloaded == 1.0`). |
 | **L5** | Multi-path Offline Simulation | Derives `ExpectedBurstWindow` & `ExpectedMitigation` directly from `TimelineCompiledJobPlan`; runs `SimulatedCombatWorld` + `EncounterPhaseTracker` (with `EncounterSensorHost` `Variable` branch trajectory synthesis) + `TimelineInterpreter` + `TimelineScriptHost` + real ACR across fast-kill, slow-kill, branch/pool permutations, and `±300ms` perturbations. |
 
 ## Commands
@@ -76,7 +76,7 @@ dotnet $CliDll validate --level=L2 --encounter <fight.encounter.json> --job <fig
 # Comma-separated levels with explicit job profile for L3 burst/mitigation checks
 dotnet $CliDll validate --level=L1,L2,L3 --encounter <fight.encounter.json> --job <fight.job.json> --profile <name|path> --capabilities (Join-Path $CapabilitiesDir "acr-capabilities.ai.bard.json")
 
-# Sandboxed C# script security, frame budget (<0.2ms), and ALC unload verification
+# C# script entry, frame budget (<0.2ms), and ALC unload verification
 dotnet $CliDll validate --level=L4 --encounter <fight.encounter.json> --job <fight.job.json> --capabilities (Join-Path $CapabilitiesDir "acr-capabilities.ai.bard.json")
 # Standalone encounter sensor script L4 verification (when .encounter.json declares scripts[])
 dotnet $CliDll validate --level=L4 --encounter <fight.encounter.json>

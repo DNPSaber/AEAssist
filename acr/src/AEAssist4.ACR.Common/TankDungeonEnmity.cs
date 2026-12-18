@@ -22,7 +22,8 @@ public readonly record struct TankEnmitySpec(
     float ProvokeRange,
     float CircleRadius,
     TankActionAcceptPredicate Accepts,
-    uint ChannelGuardStatusId = 0);
+    uint ChannelGuardStatusId = 0,
+    ActionCatalogKey? ChannelActionKey = null);
 
 /// <summary>迷宫道中全坦克共用的开怪拉怪与一仇补仇恨查询（零堆分配）。</summary>
 public static class TankDungeonEnmity
@@ -32,11 +33,8 @@ public static class TankDungeonEnmity
     /// <summary>在拉怪阶段优先使用近身范围 GCD 或远程投掷开怪，其次在可用能力技窗口补挑衅。</summary>
     public static ResolverResult Pull(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec)
     {
-        if (spec.ChannelGuardStatusId != 0
-            && ChannelGuard.HoldIfChanneling(frame, spec.ChannelGuardStatusId) is { } channelHold)
-        {
+        if (HoldIfChanneling(frame, in spec) is { } channelHold)
             return channelHold;
-        }
 
         if (!Enabled(frame, context, in spec)
             || !RoutineGuard.TryActiveLevel(frame, spec.JobId, spec.MinLevel, spec.MaxLevel, out var level))
@@ -54,8 +52,7 @@ public static class TankDungeonEnmity
 
     /// <summary>在道中 GCD 阶段挑选近身范围技、远程开怪技或近战单体技维持一仇。</summary>
     public static ResolverResult Gcd(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec) =>
-        spec.ChannelGuardStatusId != 0
-        && ChannelGuard.HoldIfChanneling(frame, spec.ChannelGuardStatusId) is { } channelHold
+        HoldIfChanneling(frame, in spec) is { } channelHold
             ? channelHold
             : Enabled(frame, context, in spec)
               && RoutineGuard.TryActiveLevel(frame, spec.JobId, spec.MinLevel, spec.MaxLevel, out var level)
@@ -64,8 +61,7 @@ public static class TankDungeonEnmity
 
     /// <summary>在脱离 GCD 的空闲能力技窗口对超出远程射程的失仇敌人施放挑衅。</summary>
     public static ResolverResult IdleOgcd(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec) =>
-        spec.ChannelGuardStatusId != 0
-        && ChannelGuard.HoldIfChanneling(frame, spec.ChannelGuardStatusId) is { } channelHold
+        HoldIfChanneling(frame, in spec) is { } channelHold
             ? channelHold
             : frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false }
                 ? PickOgcd(frame, context, in spec, beyondRanged: true)
@@ -73,10 +69,19 @@ public static class TankDungeonEnmity
 
     /// <summary>在常规能力技窗口对未持有一仇的迷宫小怪补挑衅。</summary>
     public static ResolverResult Ogcd(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec) =>
-        spec.ChannelGuardStatusId != 0
-        && ChannelGuard.HoldIfChanneling(frame, spec.ChannelGuardStatusId) is { } channelHold
+        HoldIfChanneling(frame, in spec) is { } channelHold
             ? channelHold
             : PickOgcd(frame, context, in spec, beyondRanged: false);
+
+    private static ResolverResult? HoldIfChanneling(ICombatFrame frame, in TankEnmitySpec spec)
+    {
+        if (spec.ChannelGuardStatusId == 0)
+            return null;
+
+        return spec.ChannelActionKey is { } channelActionKey
+            ? ChannelGuard.HoldIfChannelingOrStarting(frame, spec.ChannelGuardStatusId, channelActionKey)
+            : ChannelGuard.HoldIfChanneling(frame, spec.ChannelGuardStatusId);
+    }
 
     /// <summary>当自动拉怪开启时，返回已持有一仇的最近合法迷宫小怪，作为无显式目标时的攻击回退。</summary>
     public static EntitySnapshot? OwnedTarget(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec)

@@ -158,18 +158,21 @@ public static class TankMitigationQuery
         TryFindIncomingBossTankBuster(frame, holdWindowMaxMs, out _, out var remainingMs)
         && remainingMs > shortWindowMs;
 
-    /// <summary>判断本次死刑请求是否应启用“长减 + 短减”分层叠加。</summary>
+    /// <summary>判断本次死刑请求是否应启用“长减 + 短减”分层叠加：高难本 Boss/死刑标记、高危/多段死刑或血量 ≤ 75% 时叠交，普通本默认单短减优先。</summary>
     public static bool ShouldStackTankBuster(ICombatFrame frame, in MitigationRequest request)
     {
         if (request.Severity is TimelineEventSeverity.High or TimelineEventSeverity.Lethal
-            || request.MarkerKind == DamageMarkerKind.TankBuster
             || request.IsMultiHit)
         {
             return true;
         }
 
-        if (TargetSelection.TryFindEntity(frame, request.CasterObjectId, out var caster) && caster.IsBoss == true)
+        if (frame.Encounter.IsHighEndDuty == true
+            && (request.MarkerKind == DamageMarkerKind.TankBuster
+                || (TargetSelection.TryFindEntity(frame, request.CasterObjectId, out var caster) && caster.IsBoss == true)))
+        {
             return true;
+        }
 
         return FrameQuery.HpPercent(frame.Player) is <= 75;
     }

@@ -48,7 +48,7 @@ public static class TargetSelection
 
     /// <summary>
     /// 判定 ObjectId 能否作为敌对意图目标（顺序：实体缺失 → 已死 → 不可选中 → 视线冷却 → 阶段规则）。
-    /// 倒计时阶段仅允许玩家当前选中目标（不要求敌对分类）；默认阶段要求在敌对列表内或为当前选中目标（列表不可用时降级为可选中+存活+敌对）。
+    /// 倒计时阶段仅允许玩家当前选中目标（不要求敌对分类）；默认阶段要求在敌对列表内或为当前选中目标（PvP 无仇恨列表或列表不可用时降级为可选中+存活+敌对）。
     /// </summary>
     public static TargetAdmission Admit<TFrame>(in TFrame frame, ulong objectId) where TFrame : ICombatFrame
     {
@@ -91,15 +91,16 @@ public static class TargetSelection
             return TargetAdmission.Blocked;
 
         var isCurrent = frame.CurrentTarget.ObjectId == objectId;
+        var isPvp = frame.Encounter.IsPvp == true;
         if (PhaseOf(frame) == TargetSelectionPhase.Countdown)
-            return !isCurrent ? TargetAdmission.NotCurrentTarget : CurrentTargetAdmission(entity);
+            return !isCurrent ? TargetAdmission.NotCurrentTarget : CurrentTargetAdmission(entity, isPvp);
 
-        // 默认阶段：当前目标即使未入表也放行；其余须为敌对且在列表可用时位于表内（列表不可用时降级为可选中+存活+敌对）。
+        // 默认阶段：当前目标即使未入表也放行；其余须为敌对且在列表可用时位于表内（PvP 无仇恨列表或列表不可用时降级为可选中+存活+敌对）。
         if (isCurrent)
-            return CurrentTargetAdmission(entity);
+            return CurrentTargetAdmission(entity, isPvp);
         if (entity.IsHostile != true)
             return TargetAdmission.NotHostile;
-        if (listed)
+        if (listed || isPvp)
             return TargetAdmission.Admitted;
         var enemyList = frame.EnemyList;
         if (!enemyList.IsAvailable)
@@ -127,7 +128,7 @@ public static class TargetSelection
             return count;
 
         var enemyList = frame.EnemyList;
-        count = enemyList.IsAvailable
+        count = enemyList.IsAvailable && frame.Encounter.IsPvp != true
             ? AppendByEnmity(frame, enemyList, destination, count)
             : AppendByObjectId(frame, destination, count);
         return count;
@@ -199,9 +200,12 @@ public static class TargetSelection
         return false;
     }
 
-    // 当前选中目标的路径：同样不要求敌对分类，但队友永远不是合法攻击目标。
-    private static TargetAdmission CurrentTargetAdmission(in EntitySnapshot entity)
-        => entity.Category == CombatEntityCategory.PartyMember ? TargetAdmission.NotHostile : TargetAdmission.Admitted;
+    // 当前选中目标的路径：同样不要求敌对分类，但队友（以及 PvP 中非敌对的玩家/同联盟友军）永远不是合法攻击目标。
+    private static TargetAdmission CurrentTargetAdmission(in EntitySnapshot entity, bool isPvp)
+        => entity.Category == CombatEntityCategory.PartyMember
+            || (isPvp && entity.IsPlayerCharacter == true && entity.IsHostile != true)
+            ? TargetAdmission.NotHostile
+            : TargetAdmission.Admitted;
 
     /// <summary>在当前帧里按 ObjectId 找实体；找不到就返回 false，不猜、不按 DataId 兜底。</summary>
     public static bool TryFindEntity<TFrame>(in TFrame frame, ulong objectId, out EntitySnapshot entity)

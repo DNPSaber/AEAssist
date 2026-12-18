@@ -869,6 +869,184 @@ public sealed class BlueMageCombatRunTests
         Assert.NotEqual("goblin-punch", movingGcdUnderSwift.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void PhantomFlurryFinisherDebouncesWhileChannelingAndClearsStallAfterStatusEnds()
+    {
+        const uint phantomFlurryId = 23288u;
+        const uint phantomFlurryFinishId = 23289u;
+        const uint phantomFlurryStatus = 2502u;
+
+        var builtDir = BuiltPackageDirectory();
+        var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(builtDir, PackageAssembly));
+        var packageType = asm.GetTypes().Single(static t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
+        var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        var info = Assert.Single(package.GetRotations());
+        var frozen = package.CreateRotation(info.RotationId).Freeze();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
+        var emptyCtx = new ResolverContext(1, default);
+
+        var sim = CreateBlueMageWorld(80);
+        sim.SetEncounter(sim.Encounter with { InCombat = true, CombatElapsedMs = 8_000 });
+        var publisher = new CombatFramePublisher(sim, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var openWindow = new ExecutionWindow(
+            GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 0, GcdQueueOpenMs: 500,
+            AnimationLockRemainingMs: 0, EstimatedLatencyMs: 0, SafetyMarginMs: 0,
+            WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+            ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+            RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true,
+            CanSubmitOgcd: true, SecondHalfOpen: false, ClosedForCycle: false);
+
+        ResolverResult firstFinisher = ResolverResult.NoDecision;
+        ResolverResult debouncedFinisher = ResolverResult.NoDecision;
+        ResolverResult gcdAfterFinish = ResolverResult.NoDecision;
+        ResolverResult ogcdAfterFinish = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            var states = frame.ActionStates.ToArray();
+            for (var i = 0; i < states.Length; i++)
+            {
+                if (states[i].ActionKey.Value == "phantom-flurry")
+                    states[i] = states[i] with { ResolvedId = phantomFlurryFinishId, IsUnlocked = true, IsUsable = true };
+            }
+
+            // 1. 鬼宿脚剩余 ≤ 700ms 且尚未提交终结技时，应提交终结技。
+            var readyToFinishFrame = frame with
+            {
+                ExecutionWindow = openWindow,
+                ActionStates = states,
+                Statuses = new[] { new StatusSnapshot(sim.Player.ObjectId, phantomFlurryStatus, sim.Player.ObjectId, 500, 1) },
+                StatusIndex = default,
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(1, new(1, 1), null, new("phantom-flurry"), phantomFlurryId,
+                        sim.Player.ObjectId, sim.Player.ObjectId, null, frame.Header.SampledAtMs - 4_500,
+                        ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect)
+                })
+            };
+            firstFinisher = ogcdHandler(readyToFinishFrame, emptyCtx);
+
+            // 2. 终结技已提交但状态尚未清除前，防抖禁止同一窗重复提交终结技。
+            var debouncedFinishFrame = readyToFinishFrame with
+            {
+                Statuses = new[] { new StatusSnapshot(sim.Player.ObjectId, phantomFlurryStatus, sim.Player.ObjectId, 400, 1) },
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(2, new(1, 2), null, new("phantom-flurry"), phantomFlurryFinishId,
+                        sim.Player.ObjectId, sim.Player.ObjectId, null, frame.Header.SampledAtMs - 100,
+                        ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            debouncedFinisher = ogcdHandler(debouncedFinishFrame, emptyCtx);
+
+            // 3. 终结技落地并清除引导状态后，GCD 与 oGCD 立即恢复出招，不再白白等待 1200ms 通道防抖。
+            var postFinishStates = frame.ActionStates.ToArray();
+            for (var i = 0; i < postFinishStates.Length; i++)
+            {
+                if (postFinishStates[i].ActionKey.Value == "phantom-flurry")
+                {
+                    postFinishStates[i] = postFinishStates[i] with
+                    {
+                        ResolvedId = phantomFlurryId, IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 115_000
+                    };
+                }
+            }
+            var clearedAfterFinishFrame = frame with
+            {
+                ExecutionWindow = openWindow,
+                ActionStates = postFinishStates,
+                Statuses = Array.Empty<StatusSnapshot>(),
+                StatusIndex = default,
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(3, new(1, 3), null, new("phantom-flurry"), phantomFlurryFinishId,
+                        sim.Player.ObjectId, sim.Player.ObjectId, null, frame.Header.SampledAtMs - 200,
+                        ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect)
+                })
+            };
+            gcdAfterFinish = gcdHandler(clearedAfterFinishFrame, emptyCtx);
+            ogcdAfterFinish = ogcdHandler(clearedAfterFinishFrame, emptyCtx);
+        }));
+
+        Assert.Equal(ResolverOutcome.Execute, firstFinisher.Outcome);
+        Assert.Equal("phantom-flurry", firstFinisher.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.StopLane, debouncedFinisher.Outcome);
+        Assert.Equal(ResolverOutcome.Execute, gcdAfterFinish.Outcome);
+        Assert.NotEqual(ResolverOutcome.StopLane, ogcdAfterFinish.Outcome);
+
+        // 4. 减伤侧在鬼宿脚起手待落地期间不得插即刻，终结技结束后立即放行。
+        InRotation(CreateBlueMageWorld(80), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var epoch = combat.Snapshot.Epoch;
+            var entries = rotation.ActionCatalog.Entries.Where(e => e.CanonicalId is AddleId or 7561u or 18304u or 23288u);
+            var enemy = Hostile(Enemy, 5).Snapshot;
+            var baseMitFrame = default(CombatFrame) with
+            {
+                Header = new(5_000, 1, 1),
+                AutoMitigationEnabled = true,
+                Encounter = default(EncounterSnapshot) with { InCombat = true, DutyState = DutyState.InProgress },
+                Player = default(PlayerSnapshot) with
+                {
+                    JobId = JobId.BlueMage,
+                    IsDead = false,
+                    ObjectId = SimulatedPlayer.Default.ObjectId,
+                    Level = 80,
+                    PositionYalms = Vector3.Zero,
+                    HitboxRadiusYalms = 0.5f,
+                    InCombat = true,
+                    CurrentTargetObjectId = Enemy,
+                    CurrentMp = 10_000,
+                    MaxMp = 10_000
+                },
+                CurrentTarget = new CurrentTargetSnapshot(Enemy),
+                Entities = new[] { Self().Snapshot, enemy },
+                ExecutionWindow = default(ExecutionWindow) with { CanSubmitOgcd = true, GcdRemainingMs = 1_000 },
+                ActionStates = entries.Select(entry => default(ActionStateSnapshot) with
+                {
+                    ActionKey = entry.Key,
+                    Availability = Availability.Available,
+                    CanonicalId = entry.CanonicalId,
+                    ResolvedId = entry.CanonicalId,
+                    IsUnlocked = true,
+                    IsUsable = entry.CanonicalId != AddleId,
+                    IsOffCooldown = entry.CanonicalId != AddleId,
+                    CooldownRemainingMs = entry.CanonicalId == AddleId ? 30_000 : 0,
+                    IsResourceSufficient = true,
+                    TargetCompatibility = entry.TargetCompatibility,
+                    RangeYalms = 25f
+                }).ToArray()
+            };
+            var stack = new MitigationRequest(0, 0, 8_000) { MarkerKind = DamageMarkerKind.Stack };
+
+            var startingFlurryFrame = baseMitFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(1, new(1, 1), null, new("phantom-flurry"), phantomFlurryId,
+                        baseMitFrame.Player.ObjectId, baseMitFrame.Player.ObjectId, null, 4_800,
+                        ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+            };
+            Assert.Null(rotation.ResolveMitigation(startingFlurryFrame, stack, epoch));
+
+            var finishedFlurryFrame = baseMitFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(2, new(1, 2), null, new("phantom-flurry"), phantomFlurryFinishId,
+                        baseMitFrame.Player.ObjectId, baseMitFrame.Player.ObjectId, null, 4_800,
+                        ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect)
+                })
+            };
+            var swift = Assert.IsType<MitigationAction>(rotation.ResolveMitigation(finishedFlurryFrame, stack, epoch));
+            Assert.Equal("swiftcast", swift.ActionKey.Value);
+            return true;
+        });
+    }
+
     private sealed class ReachabilitySpyFrame(CombatFrame inner, Func<ActionCatalogKey, ulong, bool?> reachability) : ICombatFrame
     {
         public CombatFrameHeader Header => inner.Header;

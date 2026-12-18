@@ -10,7 +10,9 @@ namespace AEAssist.ACR.DragoonAI;
 internal static class DragoonOgcdRules
 {
     private const long UrgentProcMs = 4_500;
+    // 上游原门槛；严格单插模式在此基础上叠加 1.5s 长动画锁与宿主延迟/安全余量。
     private const long StardiverMinGcdRemainingMs = 1_200;
+    private const long StardiverStrictMinGcdRemainingMs = 1_700;
 
     /// <summary>团辅开启与爆发药阶段 oGCD 优先级规则表。</summary>
     internal static readonly PriorityRule<DragoonOgcdContext>[] BurstBuffRules =
@@ -46,6 +48,27 @@ internal static class DragoonOgcdRules
     public static ResolverResult Evaluate(in DragoonOgcdContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
 
+    /// <summary>坠星冲只能占本 GCD 的干净首插位；严格单插模式下剩余 GCD 还需容纳 1.5s 长动画锁与宿主延迟/安全余量。</summary>
+    private static bool IsStardiverCleanWeave(in DragoonOgcdContext ctx)
+    {
+        var window = ctx.Frame.ExecutionWindow;
+        if (window.ConfirmedWeaveCount != 0 || window.SubmittedWeaveReservations != 0)
+            return false;
+
+        var remaining = window.GcdRemainingMs;
+        if (remaining is null or 0)
+            return true;
+
+        if (!ctx.StrictStardiverSingleWeave)
+            return remaining.Value >= StardiverMinGcdRemainingMs;
+
+        var requiredMs = Math.Max(StardiverStrictMinGcdRemainingMs,
+            StardiverExpectedLockMs
+            + Math.Max(0, window.EstimatedLatencyMs ?? 0)
+            + Math.Max(0, window.SafetyMarginMs ?? 0));
+        return remaining.Value >= requiredMs;
+    }
+
     private static bool HasUrgentProc(in DragoonOgcdContext ctx) =>
         ctx.StarcrossLeft is > 0 and <= UrgentProcMs
         || ctx.NastrondLeft is > 0 and <= UrgentProcMs
@@ -59,7 +82,8 @@ internal static class DragoonOgcdRules
     // 1. 临期预备与即将过期的苍天龙血坠星冲抢救（防止过期）。
     private static ResolverResult UrgentProcs(in DragoonOgcdContext ctx)
     {
-        if (ctx.StarcrossLeft is > 0 and <= UrgentProcMs && ReadyOnTarget(ctx.Frame, Starcross, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
+        if (ctx.StarcrossLeft is > 0 and <= UrgentProcMs && ctx.LifeLeft > 0
+            && ReadyOnTarget(ctx.Frame, Starcross, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Starcross, in ctx.Target);
         if (ctx.NastrondLeft is > 0 and <= UrgentProcMs && ReadyOnTarget(ctx.Frame, Nastrond, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
             return HostileOgcd(Nastrond, in ctx.Target);
@@ -95,6 +119,7 @@ internal static class DragoonOgcdRules
     {
         if (ctx.Level >= LanceChargeLevel && !ctx.Frame.BurstDisabled && !ctx.HoldShortTrashBurst
             && !ctx.OpenerWaitingPowerSurge && !ctx.ShortBurstHold && !ctx.DowntimeBurstHold && !ctx.WaitForLitany
+            && !ctx.StardiverWeaveBlocked
             && ctx.FightRemainingMs > 6_000
             && Ready(ctx.Frame, LanceCharge))
             return SelfOgcd(LanceCharge);
@@ -108,6 +133,7 @@ internal static class DragoonOgcdRules
         if (ctx.Level >= BattleLitanyLevel && !ctx.Frame.BurstDisabled && !ctx.HoldLongTrashBurst
             && !ctx.OpenerWaitingPowerSurge && !ctx.OpenerEarlyForLitany
             && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold && !ctx.HasPartyLitany
+            && !ctx.StardiverWeaveBlocked
             && ctx.FightRemainingMs > 8_000
             && Ready(ctx.Frame, BattleLitany))
             return SelfOgcd(BattleLitany);
@@ -121,6 +147,7 @@ internal static class DragoonOgcdRules
         if (ctx.Level >= GeirskogulLevel && !ctx.Frame.BurstDisabled && !ctx.HoldShortTrashBurst
             && !ctx.OpenerWaitingPowerSurge && !ctx.WaitForLanceCharge && !ctx.WaitForLitany
             && !ctx.BattleLitanyImminent && !ctx.DowntimeBurstHold
+            && !ctx.StardiverWeaveBlocked
             && ctx.FightRemainingMs > 6_000
             && ReadyOnTarget(ctx.Frame, Geirskogul, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
             return HostileOgcd(Geirskogul, in ctx.Target);
@@ -172,6 +199,7 @@ internal static class DragoonOgcdRules
     private static ResolverResult StarcrossBurst(in DragoonOgcdContext ctx)
     {
         if (ctx.Level >= StarcrossLevel && ctx.StarcrossLeft > 0
+            && ctx.LifeLeft > 0
             && !ctx.StardiverSingleWeaveBusy
             && (!ctx.WaitForCoreBuffs || ctx.StarcrossLeft <= 6_000 || ctx.FightEnding || ctx.DowntimeImminent)
             && ReadyOnTarget(ctx.Frame, Starcross, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
@@ -195,11 +223,9 @@ internal static class DragoonOgcdRules
     // 10. 坠星冲（高动画锁单插）。
     private static ResolverResult StardiverBurst(in DragoonOgcdContext ctx)
     {
-        var stardiverCleanWeave = ctx.Frame.ExecutionWindow is { ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0 }
-            && ctx.Frame.ExecutionWindow.GcdRemainingMs is null or 0 or >= StardiverMinGcdRemainingMs;
         var stardiverUrgent = ctx.LifeLeft <= 6_000 || ctx.FightEnding || ctx.DowntimeImminent;
         if (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0
-            && (stardiverUrgent || (!ctx.WaitForCoreBuffs && !ctx.HoldJumpMoving && stardiverCleanWeave))
+            && (stardiverUrgent || (!ctx.WaitForCoreBuffs && !ctx.HoldJumpMoving && IsStardiverCleanWeave(in ctx)))
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Stardiver, in ctx.Target);
 

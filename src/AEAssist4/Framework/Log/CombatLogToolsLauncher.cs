@@ -114,11 +114,21 @@ public sealed class CombatLogToolsLauncher
             return null;
         }
 
+        var sawBuildOutputDir = false;
         while (current is not null)
         {
-            var candidate = Path.Combine(current.FullName, "tools", PackScriptFileName);
-            if (File.Exists(candidate))
-                return Path.GetFullPath(candidate);
+            if (sawBuildOutputDir)
+            {
+                var candidate = Path.Combine(current.FullName, "tools", PackScriptFileName);
+                if (File.Exists(candidate))
+                    return Path.GetFullPath(candidate);
+            }
+
+            if (string.Equals(current.Name, "Output", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(current.Name, "bin", StringComparison.OrdinalIgnoreCase))
+            {
+                sawBuildOutputDir = true;
+            }
 
             current = current.Parent;
         }

@@ -27,8 +27,11 @@ using NativeCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character
 
 namespace AEAssist4.CombatRoutine.Tests;
 
-// 运行时性能、零分配热路径、GC 代次、调用复杂度与可回收 ALC 卸载门禁测试。
+/// <summary>
+/// 运行时性能、零分配热路径、GC 代次、调用复杂度与可回收 ALC 卸载门禁测试。
+/// </summary>
 [Collection(RuntimePerfCollection.Name)]
+[Trait("gate", "perf")]
 public sealed class RuntimePerfGateTests
 {
     private const int WarmupIterations = 256;
@@ -917,6 +920,7 @@ public sealed class RuntimePerfGateTests
         public bool TrySetMechanicTarget(ulong objectId, uint dataId, ulong? expectedCurrentTargetId) => false;
         public bool TryClearTarget(ulong objectId, uint dataId) => false;
         public bool CanAttackBattleNpc(IGameObject target) => false;
+        public bool CanAttackPlayer(IGameObject target) => false;
         public bool CanAttackUnflaggedBattleNpc(ulong objectId, uint dataId) => false;
         public Vector3 FrontPosition(IBattleChara? target) => Vector3.Zero;
         public Vector3 BehindPosition(IBattleChara? target) => Vector3.Zero;

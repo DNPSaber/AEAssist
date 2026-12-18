@@ -219,28 +219,6 @@ internal static class GunbreakerDefense
         TankMitigationQuery.HasAnyTankInvulnCovering(frame, allyObjectId, 0)
         || TankMitigationQuery.HasAnyStatusCoveringImpact(frame, allyObjectId, ShortStatuses, 0)
         || TankMitigationQuery.HasStatusCoveringImpact(frame, allyObjectId, AuroraStatus, 0)
-        || RecentlyProtectedAlly(frame, HeartOfStone.Key, allyObjectId, AllyProtectLockMs)
-        || RecentlyProtectedAlly(frame, Aurora.Key, allyObjectId, AllyProtectLockMs);
-
-    private static bool RecentlyProtectedAlly(ICombatFrame frame, ActionCatalogKey actionKey, ulong allyObjectId, long windowMs)
-    {
-        var since = frame.Header.SampledAtMs - windowMs;
-        ExecutionHistoryEntry? submitted = null;
-        ExecutionHistoryEntry? confirmed = null;
-        foreach (ref readonly var entry in frame.ExecutionHistory.Entries.Span)
-        {
-            if (entry.ActionKey != actionKey || entry.OccurredAtMs < since)
-                continue;
-            if (entry.TargetObjectId is > 0 and var targetId && targetId != allyObjectId)
-                continue;
-
-            if (entry.State == ExecutionHistoryState.Submitted && (submitted is null || entry.Sequence > submitted.Value.Sequence))
-                submitted = entry;
-            if (entry.State == ExecutionHistoryState.Confirmed && (confirmed is null || entry.Sequence > confirmed.Value.Sequence))
-                confirmed = entry;
-        }
-
-        return (submitted is not null && (confirmed is null || confirmed.Value.Sequence < submitted.Value.Sequence))
-            || confirmed is not null;
-    }
+        || PendingEffectQuery.IsActionOnDebounce(frame, HeartOfStone.Key, AllyProtectLockMs, allyObjectId)
+        || PendingEffectQuery.IsActionOnDebounce(frame, Aurora.Key, AllyProtectLockMs, allyObjectId);
 }

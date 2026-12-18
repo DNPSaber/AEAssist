@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.MemApi;
 using Dalamud.Bindings.ImGui;
@@ -7,6 +8,10 @@ namespace AEAssist4.CombatRoutine.Ui;
 // 热键图标的唯一解析路径（面板热键页与战斗浮层共用）：
 // 解析顺序为 IconFile → IconId → IconActionId / PriorityRequest 绑定反查的动作图标。
 // 取不到时返回 null 由调用方退回文本，不影响派发行为。
+[SuppressMessage(
+    "AEAssist4",
+    "AEAS0011",
+    Justification = "Bounded framework-thread icon path cache (max 128 entries) keyed off active App directories.")]
 internal static class HotkeyIconResolver
 {
     // 旧 ACR 的内置文件名映射到国服 GeneralAction 图标和巧力之幻药 HQ，避免再查找已移除的文件。

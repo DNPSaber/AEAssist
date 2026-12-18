@@ -18,6 +18,12 @@ internal static class AnalyzerTestHarness
     public static CSharpCompilation CreateCompilation(
         string source,
         params MetadataReference[] extraReferences)
+        => CreateCompilation(source, "AnalyzerTestAssembly", extraReferences);
+
+    public static CSharpCompilation CreateCompilation(
+        string source,
+        string assemblyName,
+        params MetadataReference[] extraReferences)
     {
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
         var syntaxTree = CSharpSyntaxTree.ParseText(source, parseOptions);
@@ -26,19 +32,27 @@ internal static class AnalyzerTestHarness
             : BaseReferences.AddRange(extraReferences);
 
         return CSharpCompilation.Create(
-            assemblyName: "AnalyzerTestAssembly",
+            assemblyName: assemblyName,
             syntaxTrees: new[] { syntaxTree },
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
     }
 
-    public static async Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(
+    public static Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(
         DiagnosticAnalyzer analyzer,
         string source,
         CancellationToken cancellationToken,
         params MetadataReference[] extraReferences)
+        => RunAnalyzerAsync(analyzer, source, "AnalyzerTestAssembly", cancellationToken, extraReferences);
+
+    public static async Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(
+        DiagnosticAnalyzer analyzer,
+        string source,
+        string assemblyName,
+        CancellationToken cancellationToken,
+        params MetadataReference[] extraReferences)
     {
-        var compilation = CreateCompilation(source, extraReferences);
+        var compilation = CreateCompilation(source, assemblyName, extraReferences);
         var compilerErrors = compilation.GetDiagnostics(cancellationToken)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToArray();

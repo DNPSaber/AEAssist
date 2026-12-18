@@ -188,7 +188,7 @@ internal static class MachinistMicroRollout
             gcdRemainingMs: gcdRemMs,
             fightRemainingMs: ClampMs(ctx.FightRemainingMs),
             nextDowntimeInMs: ClampMs(ctx.NextDowntimeInMs),
-            effectiveRemainingMs: ClampMs(ctx.EffectiveRemainingMs),
+            effectiveRemainingMs: ClampMs(ctx.UptimeRemainingMs),
             supportRemainingMs: ClampMs(support.SupportRemainingMs),
             timeToNextSupportMs: ClampMs(support.TimeToNextSupportMs),
             wildfireCdMs: ClampMs(wfState?.CooldownRemainingMs ?? int.MaxValue),
@@ -236,7 +236,12 @@ internal static class MachinistMicroRollout
             return default;
 
         ref readonly var tune = ref MachinistTuning.Active;
-        var endDumpMs = (int)Math.Round(tune.QueenEndDumpMs);
+        var endDumpMs = MachinistPolicy.DowntimeQueenDumpMs;
+        // 已知终战直接结清电量；短时间内全场停手则保留至恢复输出。
+        if (state.FightRemainingMs <= endDumpMs)
+            return new(true, true);
+        if (state.EffectiveRemainingMs <= MachinistPolicy.DowntimeQueenHoldMs)
+            return default;
         if (state.EffectiveRemainingMs <= endDumpMs)
             return new(true, true);
 

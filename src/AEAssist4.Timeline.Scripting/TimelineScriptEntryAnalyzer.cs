@@ -8,12 +8,12 @@ namespace AEAssist4.Timeline.Scripting;
 /// <summary>
 /// 时间轴 C# 脚本入口类型发现与校验器：
 /// 定位并校验编译单元中实现目标脚本契约接口（<see cref="ITimelineJobScript"/> 或 <see cref="ITimelineEncounterScript"/>）
-/// 的可实例化公共类（带公共无参构造函数），不限制语言特性或 API 访问权限。
+/// 的可实例化公共类（带公共无参构造函数）。
 /// </summary>
-public static class TimelineScriptSecurityAnalyzer
+public static class TimelineScriptEntryAnalyzer
 {
-    /// <summary>脚本编译规则版本（参与编译缓存哈希键计算）。</summary>
-    public const string SecurityRuleVersion = "unrestricted-v1";
+    /// <summary>脚本入口发现规则版本（参与编译缓存哈希键计算）。</summary>
+    public const string EntryRuleVersion = "entry-v1";
 
     /// <summary>分析编译单元并产出入口类型校验诊断与按序号排序的 <see cref="ITimelineJobScript"/> 实现类名列表。</summary>
     public static (IReadOnlyList<TimelineScriptDiagnostic> Diagnostics, IReadOnlyList<string> ScriptClassNames) Analyze(
@@ -59,7 +59,7 @@ public static class TimelineScriptSecurityAnalyzer
             var firstFile = compilation.SyntaxTrees.FirstOrDefault()?.FilePath ?? "<script>";
             diagnostics.Add(new TimelineScriptDiagnostic(
                 TimelineScriptDiagnosticSeverity.Error,
-                "SEC008",
+                "TLSC008",
                 $"Timeline script must declare at least one public class implementing {targetInterfaceType.Name} with a public parameterless constructor.",
                 firstFile,
                 1,
@@ -104,14 +104,14 @@ public static class TimelineScriptSecurityAnalyzer
             var valid = true;
             if (!IsEffectivelyPublic(symbol))
             {
-                Report(node.Identifier.GetLocation(), "SEC007",
+                Report(node.Identifier.GetLocation(), "TLSC007",
                     $"Timeline script type '{symbol.Name}' implementing {targetInterfaceType.Name} must be public.");
                 valid = false;
             }
 
             if (symbol.TypeKind != TypeKind.Class || symbol.IsAbstract || symbol.IsGenericType)
             {
-                Report(node.Identifier.GetLocation(), "SEC007",
+                Report(node.Identifier.GetLocation(), "TLSC007",
                     $"Timeline script type '{symbol.Name}' implementing {targetInterfaceType.Name} must be a non-abstract, non-generic class.");
                 valid = false;
             }
@@ -120,7 +120,7 @@ public static class TimelineScriptSecurityAnalyzer
                 c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 0);
             if (!hasPublicParameterlessCtor)
             {
-                Report(node.Identifier.GetLocation(), "SEC007",
+                Report(node.Identifier.GetLocation(), "TLSC007",
                     $"Timeline script class '{symbol.Name}' must expose a public parameterless constructor.");
                 valid = false;
             }

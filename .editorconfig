@@ -25,10 +25,9 @@ tab_width = 4
 
 # CA2007「不要直接 await Task」提为编译错误。
 #
-# 框架线程上曾经装过一个只在每帧排空的 SynchronizationContext，任何一处漏写
-# ConfigureAwait(false) 都会让续体回到那个队列；而 ACR 热重载会在框架线程上同步等待
-# 这条链，于是死锁（而且只有游戏内/模拟器能复现，单元测试永远测不出来）。
-# 与其靠人记得，不如让构建挡住。
+# 框架线程已移除每帧排空的 SynchronizationContext（见 App.Initialize），但 CA2007 = error
+# 仍保留以保护 ContextFreeTask 内部实现，并防止外部宿主环境（如测试或第三方 SynchronizationContext）
+# 发生隐式上下文捕获导致热重载或同步等待路径死锁。
 #
 # 只覆盖 Core 与模拟器。其余工程是测试/工具或纯库：
 #   - test/ 下 xunit 自带的上下文是良性的，强制它只是噪音；

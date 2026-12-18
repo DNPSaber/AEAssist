@@ -47,6 +47,7 @@ internal readonly ref struct ReaperGcdContext(
         : ReaperPolicy.CountHostileInCone(Frame, Target, ConeRange, ConeHalfAngleRadians);
 
     public long NowMs => Policy.TimelineNowMs(Frame);
+    public long CombatElapsedMs => Frame.Encounter.CombatElapsedMs is { } ms ? Math.Max(0, ms) : NowMs;
     public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
     public long DowntimeInMs
     {
@@ -72,6 +73,8 @@ internal readonly ref struct ReaperGcdContext(
 
     public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
     public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;
+    public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeBurstHoldMs;
+    public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
 
     public long GcdMs => ReaperPolicy.GcdDuration(Frame);
     public long GcdLeadMs => Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
@@ -145,10 +148,43 @@ internal readonly ref struct ReaperGcdContext(
     public bool PendingEnshroud => !Enshrouded && ReaperPolicy.IsEnshroudPending(Frame);
     public bool PendingReaverOrExecutioner => !HasExecutioner && !HasSoulReaver && ReaperPolicy.IsReaverOrExecutionerPending(Frame);
     public long PerfectioLeft => ReaperPolicy.Remaining(Frame, PerfectioParataStatus);
+    public byte PlayerSector => ReaperPositional.EvaluatePlayerSector(Frame.Player, in Target);
 
     /// <summary>构造零分配栈上微前瞻快照。</summary>
     public ReaperMiniState BuildMiniState(ActionStateSnapshot? soulSliceState = null) =>
         ReaperMicroRollout.FromGcdContext(in this, soulSliceState ?? FrameQuery.Action(Frame, SoulSlice.Key));
+
+    /// <summary>按需计算当前帧的策略配置与魂衣预算计划（栈上值类型，零堆分配）。</summary>
+    public ReaperBudgetPlan EvaluatePlan()
+    {
+        var acCd = ArcaneCircleCd;
+        var acLeft = ArcaneCircleLeft;
+        var burstClock = BurstClock;
+        return ReaperBudget.Evaluate(
+            Frame,
+            CallbackContext,
+            Level,
+            in Gauge,
+            in burstClock,
+            CombatElapsedMs,
+            acCd,
+            acLeft,
+            GluttonyCd,
+            DdRemaining,
+            NextAllowedBurst,
+            FightRemainingMs,
+            DowntimeInMs,
+            InBurst,
+            FightEnding,
+            DowntimeSoon,
+            TimelineBurstHold,
+            DowntimeBurstHold,
+            Enshrouded,
+            BloodsownRemaining > 0,
+            HasImmortalSacrifice,
+            HasIdealHost,
+            PerfectioLeft > 0);
+    }
 }
 
 /// <summary>钐镰客单帧 oGCD 栈上求值上下文（轻量帧核与按需只读属性，零堆分配）。</summary>
@@ -187,6 +223,7 @@ internal readonly ref struct ReaperOgcdContext(
         : ReaperPolicy.CountHostileInCone(Frame, Target, ConeRange, ConeHalfAngleRadians);
 
     public long NowMs => Policy.TimelineNowMs(Frame);
+    public long CombatElapsedMs => Frame.Encounter.CombatElapsedMs is { } ms ? Math.Max(0, ms) : NowMs;
     public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
     public long DowntimeInMs
     {
@@ -285,4 +322,36 @@ internal readonly ref struct ReaperOgcdContext(
     /// <summary>构造零分配栈上微前瞻快照。</summary>
     public ReaperMiniState BuildMiniState(ActionStateSnapshot? soulSliceState = null) =>
         ReaperMicroRollout.FromOgcdContext(in this, soulSliceState ?? FrameQuery.Action(Frame, SoulSlice.Key));
+
+    /// <summary>按需计算当前帧的策略配置与魂衣预算计划（栈上值类型，零堆分配）。</summary>
+    public ReaperBudgetPlan EvaluatePlan()
+    {
+        var acCd = ArcaneCircleCd;
+        var acLeft = ArcaneCircleLeft;
+        var burstClock = BurstClock;
+        return ReaperBudget.Evaluate(
+            Frame,
+            Context,
+            Level,
+            in Gauge,
+            in burstClock,
+            CombatElapsedMs,
+            acCd,
+            acLeft,
+            GluttonyCd,
+            DdRemaining,
+            NextAllowedBurst,
+            FightRemainingMs,
+            DowntimeInMs,
+            InBurst,
+            FightEnding,
+            DowntimeSoon,
+            TimelineBurstHold,
+            DowntimeBurstHold,
+            Enshrouded,
+            BloodsownRemaining > 0,
+            ReaperPolicy.HasStatus(Frame, ImmortalSacrificeStatus),
+            ReaperPolicy.HasStatus(Frame, IdealHostStatus),
+            HasPerfectio);
+    }
 }

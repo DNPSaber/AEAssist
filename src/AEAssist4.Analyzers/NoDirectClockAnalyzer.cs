@@ -10,9 +10,9 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace AEAssist4.Analyzers;
 
 /// <summary>
-/// AEAS0008：禁止在 Core 中直接获取系统或高精度时间，帧内用 <c>frame.Header.SampledAtMs</c>，帧外用 <c>IClock</c>。
+/// AEAS0008：禁止在 Core 与生产 ACR 中直接获取系统或高精度时间，帧内用 <c>frame.Header.SampledAtMs</c>，帧外用 <c>IClock</c>。
 /// 禁用 <c>Environment.TickCount*</c>、<c>DateTime*</c>（含 <c>Today</c>）、<c>Stopwatch</c>（含 <c>GetElapsedTime</c>）与 <c>TimeProvider.System</c>；
-/// 仅放行 <c>Clock</c> 实现本身，墙上 UTC 等明确接缝须以 <c>[SuppressMessage("AEAssist4", "AEAS0008")]</c> 豁免。
+/// 放行 <c>AEAssist4.Loader</c> 程序集与 <c>Clock</c> 实现本身，墙上 UTC 等明确接缝须以 <c>[SuppressMessage("AEAssist4", "AEAS0008")]</c> 豁免。
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
@@ -52,6 +52,9 @@ public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
 
     private static void OnCompilationStart(CompilationStartAnalysisContext context)
     {
+        if (string.Equals(context.Compilation.AssemblyName, "AEAssist4.Loader", StringComparison.Ordinal))
+            return;
+
         var symbols = new WellKnownSymbols(context.Compilation);
 
         context.RegisterSyntaxNodeAction(
