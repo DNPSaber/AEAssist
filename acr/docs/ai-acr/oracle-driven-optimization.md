@@ -14,8 +14,8 @@
 |---|---|---|---|---|
 | 第 1 层 | 离线 | `AcrOracleSolver`、`FflogsJobAuditLoader`、`AuditAcrCommand`（`audit-acr`） | 模型驱动长视界上界求解（含中间剪枝残留资源启发式）、FFLogs 共识与结构不变量审计、真实 ACR 策略续演反事实归因、`--workers` 多进程并发 | 已落地 |
 | 第 2 层 | 在线热路径 | `<Job>MiniState`（`<= 64 B`）、`<Job>MicroRollout`、`BurstCycleAnchor`、`BlackMageTuning` | `0.00 B/frame` 栈上 `K <= 5` 步直线因果推演、实时 `GcdMs` 无量纲尺度、相对爆发时钟判定与 18 维栈上只读调参向量 | 已落地（`MonkAI`、`BlackMageAI`） |
-| 第 3 层 | 离线 | `AuditAcrCommand.RunGridFalsifier`（`audit-acr --grid`） | 5 维 19 格扰动网格（速度 × 起手/时间轴 × 停手/远程/移动/错峰爆发 × 药水/目标数 × 等级）自动证伪与 `eval-acr` / `Benchmarks` 回归闭环 | 已落地 |
-| Route A/B 闭环优化 | 离线筛选 + 在线零分配规则 | `EvalWorkerCommand`、`OptimizeAcrCommand`、`MonkResidualRules.g.cs`、`BlackMageTuning` | 免重编译单进程评估器（`eval-worker`）、Agent 诊断候选 + Route A 单调残差规则提升（`--mode residual --candidates <path.json>`，`MonkAI`）与 Route B 微前瞻直接寻优（`--mode param`，`BlackMageAI`） | 已落地 |
+| 第 3 层 | 离线 | `AuditAcrCommand.RunGridFalsifier`（`audit-acr --grid`）、`AcrStressFixtures` | 5 维 19 格扰动网格（`--grid-suite default`）+ 4 格高难压力扩展（长移动/±5s 漂移/Add 斩杀/近战拉远，`--grid-suite stress\|all`）与 `eval-acr` / `Benchmarks` 回归闭环 | 已落地 |
+| Route A/B 闭环优化 | 离线筛选 + 在线零分配规则 | `AcrOptimizationRegistry`、`EvalWorkerCommand`、`OptimizeAcrCommand`、`*ResidualRules.g.cs`、`<Job>Tuning` | 覆盖全 23 职业的免重编译单进程评估器（`eval-worker --suite fast\|full\|grid-full\|stress`）、约定式反射发现、Agent 诊断 + Route A/B 寻优闭环 | 已落地 |
 
 ---
 
@@ -61,6 +61,7 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll audit-ac
   [--beam-width 96] `
   [--potion true|false] `
   [--grid] `
+  [--grid-suite default|stress|all] `
   [--workers <N>] `
   [--setting <key>=<value>] `
   [--json artifacts/acr-eval/<job>-audit.json] `
@@ -74,7 +75,7 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll audit-ac
 | `--horizon-sec` | `150` | Layer 1 模拟与束搜索审计时域（秒） |
 | `--beam-width` | `96` | `AcrOracleSolver` 分层束搜索宽度 |
 | `--potion` | `true` | 是否启用爆发药（`true`/`false`） |
-| `--grid` | 关闭 | 启用第 3 层 5 维 19 格多维网格证伪扫描 |
+| `--grid` | 关闭 | 启用第 3 层多维网格证伪扫描（配合 `--grid-suite default\|stress\|all`） |
 | `--workers` | `1` | 多进程并发度（`--grid` 下子进程按网格块分片执行并聚合，`eval-acr` 同样支持 `--workers <N>` 按场景分片） |
 | `--setting` | 可选 | 覆写 ACR 设置项（`<key>=<value>`，可重复传入） |
 | `--json` / `--markdown` | 可选 | 输出完整 `AcrAuditReport` JSON 与可读 Markdown 报告 |
@@ -152,24 +153,33 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll audit-ac
 
 | 工具 / 机制 | 关键参数 / 实现 | 实测耗时与加速效果 |
 |---|---|---|
-| 多进程分片（`--workers N`） | `EvalAcrCommand` 按场景分片、`AuditAcrCommand --grid` 按 19 格分片启动子进程合并报告 | `eval-acr --workers 4` 约 **`4.5s`**、`audit-acr --grid --workers 4` 约 **`23.1s`** |
-| 免重编译评估器（`eval-worker`） | 加载冻结 ACR 后在 `combat.IsEnabled = true` 前注入 `BlackMageTuning.SetValues` / `MonkResidualOverride.SetCandidateRules`，支持 `--suite fast\|full\|grid-full` | `fast`（4 场景 + 2 格网格守卫）仅 **`2.9s`** |
-| 统一闭环优化（`optimize-acr`） | `--mode residual`（Route A 残差提升，**需显式指定 `--candidates <path.json>`**）与 `--mode param`（Route B 坐标模式 + `(1+λ)` 演化搜参，配合 `--param-spec <path.json>`） | 并行 `eval-worker --suite fast` 快筛，严选后以 `full` + `grid-full` 单调门禁接收 |
+| 多进程分片（`--workers N`） | `EvalAcrCommand` 按场景分片、`AuditAcrCommand --grid` 按网格块分片启动子进程合并报告（支持 `--suite`/`--grid-suite`） | `eval-acr --workers 4` 约 **`4.5s`**、`audit-acr --grid --workers 4` 约 **`23.1s`** |
+| 免重编译评估器（`eval-worker`） | 经 `AcrOptimizationRegistry` 反射发现 `<Job>Tuning.SetValues` / `<Job>ResidualOverride.SetCandidateRules`，支持全 23 职业与 `--suite fast\|full\|grid-full\|stress` | `fast`（4 场景 + 2 格网格守卫）仅 **`2.9s`** |
+| 统一闭环优化（`optimize-acr`） | `--mode residual`（Route A 残差提升，**需显式指定 `--candidates <path.json>`**，支持全职业 `<Job>ResidualRules.g.cs` 生成）与 `--mode param`（Route B 坐标模式 + `(1+λ)` 演化搜参，配合 `--param-spec <path.json>`） | 并行 `eval-worker --suite fast` 快筛，严选后以 `full` + `grid-full` 单调门禁接收 |
 
 ### 2. `eval-worker` 与 `optimize-acr` CLI 用法
 
 ```powershell
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-worker `
-  --job <mnk|blm> --acr-dir Output/Release/ACR --suite <fast|full|grid-full> `
+  --job <job> --acr-dir Output/Release/ACR --suite <fast|full|grid-full|stress> `
   [--tuning-json <path.json>] [--residual-json <path.json>] [--setting <key>=<value>] [--out <path.json>]
 
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll optimize-acr `
-  --job <mnk|blm> --mode <residual|param> --acr-dir Output/Release/ACR [--workers <N>] `
+  --job <job> --mode <residual|param> --acr-dir Output/Release/ACR [--workers <N>] `
   [--rounds <N>] [--population <N>] [--candidates <path.json>] [--param-spec <path.json>] `
   [--emit-cs <path>] [--json <out.json>] [--markdown <out.md>]
 ```
 
-> 使用 `--mode residual` 时必须通过 `--candidates <path.json>` 提供由 Agent 基于 `audit-acr` 分歧与网格反例诊断产出的结构化候选规则集；早先的自动 CART 残差挖掘因对 `fast` 筛选集过拟合已移除。
+> 使用 `--mode residual` 时必须通过 `--candidates <path.json>` 提供由 Agent 基于 `audit-acr` 分歧与网格反例诊断产出的结构化候选规则集；任意新职业只要按 `AcrOptimizationRegistry` 约定暴露 `internal <Job>Tuning`（静态 `SetValues(double[])` + 可选 `ParameterNames`/`DefaultValues`）或 `internal <Job>ResidualOverride`（静态 `SetCandidateRules`、`GcdFeatureNames`/`OgcdFeatureNames`、`ResolveLaneAndActionCode`）即可零硬编码接入离线寻优工具链。早先的自动 CART 残差挖掘因对 `fast` 筛选集过拟合已移除。
+
+### 3. 高难压力扩展套件（`--suite stress` / `--grid-suite stress`）
+
+在不改变默认 6 场景与 19 格基线的前提下，`AcrStressFixtures` 提供 4 类专项高难压力靶子以暴露长移动断档、团辅漂移脱节、低血量 Add 切目标与近战拉远空转：
+
+- `stress-long-move`（240s，4 段 10s 连续移动窗 `[22s..32s)` / `[78s..88s)` / `[134s..144s)` / `[190s..200s)`，`stress-lv100-long-move` 下限 `0.68`）；
+- `stress-buff-drift`（390s / 270s，队友团辅相对 120s 周期在 `120s`(-5s) / `250s`(+5s) / `365s`(-5s) 漂移并通过真实队友团辅状态可观测，`stress-lv100-buff-drift` 下限 `0.85`）；
+- `stress-add-execute`（240s，Boss + 周期性低血量 Add 30s/105s/180s 刷新，HP 线性 35%→3%，死后自动切回 Boss，`stress-lv100-add-execute` 下限 `0.82`）；
+- `stress-melee-disengage`（240s，周期性被迫远离 Boss 8y–15y，`stress-lv100-melee-disengage` 下限 `0.65`）。
 
 ---
 

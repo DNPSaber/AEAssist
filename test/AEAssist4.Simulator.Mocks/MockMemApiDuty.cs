@@ -28,4 +28,5 @@ public sealed class MockMemApiDuty(SimulatedCombatWorld world) : IMemApiDuty
     public bool IsHighEndDuty() => world.Encounter.IsHighEndDuty == true;
     public bool IsPvP() => world.Encounter.IsPvp == true;
     public bool InDeepDungeon() => world.Encounter.InDeepDungeon == true;
+    public bool InVariantCriterionDungeon() => false;
 }

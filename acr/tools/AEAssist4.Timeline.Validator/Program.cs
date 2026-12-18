@@ -38,10 +38,10 @@ internal static class Program
           AEAssist4.Timeline.Validator export-api [--acr-dir <dir>] [--acr <id|folder>] [--out-dir <dir>]
           AEAssist4.Timeline.Validator verify-acr --acr-dir <dir> [--acr <folder|id>] [--duration-sec <30>] [--export-capabilities <out-dir-or-file>] [--json <report.json>]
           AEAssist4.Timeline.Validator eval-bard [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--seeds 1,2,3,4,5] [--scenarios <csv>] [--tag <label>] [--json <out.json>] [--markdown <out.md>] [--compare <baseline.json>] [--fail-below-baseline]
-          AEAssist4.Timeline.Validator eval-acr --job <mch|pct|war|whm|bard> [--acr-dir <dir>] [--schedules-dir <dir>] [--seeds 1,2,3] [--scenarios <csv>] [--tag <label>] [--setting <key>=<value>] [--workers <N>] [--json <out.json>] [--markdown <out.md>] [--compare <baseline.json>] [--fail-below-baseline]
-          AEAssist4.Timeline.Validator audit-acr --job <job> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--scenario free-390|m1s] [--horizon-sec 150] [--beam-width 96] [--potion true|false] [--grid] [--workers <N>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
-          AEAssist4.Timeline.Validator eval-worker --job <mnk|blm> --acr-dir <dir> --suite <fast|full|grid-full> [--schedules-dir <dir>] [--fflogs-dir <dir>] [--tuning-json <path>] [--residual-json <path>] [--setting <key>=<value>] [--out <path.json>]
-          AEAssist4.Timeline.Validator optimize-acr --job <mnk|blm> --mode <residual|param> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--workers <N>] [--rounds <N>] [--population <N>] [--seed <N>] [--candidates <path.json>] [--param-spec <path.json>] [--emit-cs <path>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
+          AEAssist4.Timeline.Validator eval-acr --job <mch|pct|war|whm|bard> [--acr-dir <dir>] [--schedules-dir <dir>] [--seeds 1,2,3] [--scenarios <csv>] [--suite <default|stress|all>] [--tag <label>] [--setting <key>=<value>] [--workers <N>] [--json <out.json>] [--markdown <out.md>] [--compare <baseline.json>] [--fail-below-baseline]
+          AEAssist4.Timeline.Validator audit-acr --job <job> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--scenario free-390|m1s] [--horizon-sec 150] [--beam-width 96] [--potion true|false] [--grid] [--grid-suite <default|stress|all>] [--workers <N>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
+          AEAssist4.Timeline.Validator eval-worker --job <job> --acr-dir <dir> --suite <fast|full|grid-full|stress> [--schedules-dir <dir>] [--fflogs-dir <dir>] [--tuning-json <path>] [--residual-json <path>] [--setting <key>=<value>] [--out <path.json>]
+          AEAssist4.Timeline.Validator optimize-acr --job <job> --mode <residual|param> [--acr-dir <dir>] [--schedules-dir <dir>] [--fflogs-dir <dir>] [--workers <N>] [--rounds <N>] [--population <N>] [--seed <N>] [--candidates <path.json>] [--param-spec <path.json>] [--emit-cs <path>] [--setting <key>=<value>] [--json <out.json>] [--markdown <out.md>]
           AEAssist4.Timeline.Validator validate [--level=L1|L2|L3|L4|L5|all] [--encounter <path>] [--job <path>] [--file <path>] [--capabilities <path>] [--acr-dir <dir>] [--profile <name|path>] [--json <report.json>]
           AEAssist4.Timeline.Validator replay-encounter --encounter <path> --oracle <path> --cache-dir <dir> [--set training|holdout|confirmation] [--json <report.json>] [--drop-first-cast <actionId>]
           AEAssist4.Timeline.Validator generate-encounter [--encounter <id>] [--reports <url|code:fight,...>] [--cache-dir <dir>] [--resample] --out <out.encounter.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
@@ -1221,6 +1221,10 @@ internal static class Program
                 StringComparer.OrdinalIgnoreCase);
         }
 
+        var suite = opts.TryGetValue("suite", out var suiteStr) && !string.IsNullOrWhiteSpace(suiteStr)
+            ? suiteStr
+            : "default";
+
         var workers = 1;
         if (opts.TryGetValue("workers", out var workersStr) && !string.IsNullOrWhiteSpace(workersStr)
             && (!int.TryParse(workersStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out workers) || workers <= 0))
@@ -1243,7 +1247,8 @@ internal static class Program
                 comparePath,
                 failBelowBaseline,
                 settingOverrides,
-                workers);
+                workers,
+                suite: suite);
             return exitCode;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException)
@@ -1310,6 +1315,9 @@ internal static class Program
 
         var runGrid = opts.ContainsKey("grid");
         var skipOracle = opts.ContainsKey("skip-oracle");
+        var gridSuite = opts.TryGetValue("grid-suite", out var gridSuiteStr) && !string.IsNullOrWhiteSpace(gridSuiteStr)
+            ? gridSuiteStr
+            : "default";
 
         var workers = 1;
         if (opts.TryGetValue("workers", out var workersStr) && !string.IsNullOrWhiteSpace(workersStr)
@@ -1344,7 +1352,8 @@ internal static class Program
                 settingOverrides,
                 workers,
                 gridCellFilter,
-                skipOracle);
+                skipOracle,
+                gridSuite: gridSuite);
             return exitCode;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException)
@@ -1371,7 +1380,7 @@ internal static class Program
 
         if (!opts.TryGetValue("job", out var jobKey) || string.IsNullOrWhiteSpace(jobKey))
         {
-            Console.Error.WriteLine("error: eval-worker requires --job <mnk|blm>.");
+            Console.Error.WriteLine("error: eval-worker requires --job <job>.");
             return 2;
         }
 
@@ -1428,7 +1437,7 @@ internal static class Program
 
         if (!opts.TryGetValue("job", out var jobKey) || string.IsNullOrWhiteSpace(jobKey))
         {
-            Console.Error.WriteLine("error: optimize-acr requires --job <mnk|blm>.");
+            Console.Error.WriteLine("error: optimize-acr requires --job <job>.");
             return 2;
         }
 

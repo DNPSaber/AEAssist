@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
 using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
@@ -8,12 +9,15 @@ using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
 namespace AEAssist4.Actions;
 
 // 所有常规复活法术共享目标筛选、瞬发准备和读条条件。
-internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMemApiAction actions)
+internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMemApiAction actions,
+    DutyActionSettings? dutyActions = null, IMemApiDuty? duty = null)
 {
     private const uint Swiftcast = 7561;
     private const uint ThinAir = 7430;
+    private const uint VariantRaiseII = 29734;
     private const uint RaisePendingStatus = 148;
     private const uint SwiftcastStatus = 167;
+    private const uint ResurrectionRestrictedStatus = 3380;
     private const uint ThinAirStatus = 1217;
     private const uint DualcastStatus = 1249;
     private const int EmergencyHp = 35;
@@ -28,7 +32,8 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
     public static bool IsRaise(ActionCatalogKey key) => key == RaiseKey;
     public void DelayRetryUntil(long atMs) => _retryAtMs = atMs;
 
-    public FrameworkActionChoice? Select(in CombatFrame frame, bool canUseOgcd, out bool holdFrame, bool holdCasts = false)
+    public FrameworkActionChoice? Select(in CombatFrame frame, bool canUseOgcd, out bool holdFrame, bool holdCasts = false,
+        bool acrUsesSwiftcast = false)
     {
         holdFrame = false;
         var window = frame.ExecutionWindow;
@@ -38,8 +43,21 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
             || FrameQuery.RecentlyUsedAction(frame, RaiseKey, StatusLandingMs))
             return null;
 
-        var raiseId = ActionFor(job);
-        if (raiseId == 0 || !Learned(raiseId))
+        var normalRaiseId = ActionFor(job);
+        var resurrectionRestricted = HasStatus(frame, frame.Player.ObjectId, ResurrectionRestrictedStatus);
+        var normalRaiseAllowed = normalRaiseId != 0 && Learned(normalRaiseId)
+            && !resurrectionRestricted;
+        var hasVariantRaise = TrySelectVariantRaise(resurrectionRestricted, out var variantRaiseId);
+        var variantRaise = false;
+        uint raiseId;
+        if (hasVariantRaise && (variantRaiseId == VariantRaiseII || !normalRaiseAllowed))
+        {
+            raiseId = variantRaiseId;
+            variantRaise = true;
+        }
+        else if (normalRaiseAllowed)
+            raiseId = normalRaiseId;
+        else
             return null;
 
         var gcdRemaining = window.GcdRemainingMs ?? 0;
@@ -52,20 +70,28 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
             return null;
 
         var self = frame.Player.ObjectId;
-        var instant = HasStatus(frame, self, SwiftcastStatus) || (job == JobId.RedMage && HasStatus(frame, self, DualcastStatus));
-        var thinAir = job == JobId.WhiteMage && HasStatus(frame, self, ThinAirStatus);
-        var swiftReady = !instant && Ready(Swiftcast);
-        var hardcast = settings.AllowHardcastRaise && !holdCasts && frame.Player.IsMoving == false && PartyHealthy(frame, range, StableHp);
+        var variantSwiftcastAllowed = variantRaise && dutyActions is { VariantRaiseUseSwiftcast: true }
+            && !acrUsesSwiftcast;
+        // 不再替 ACR 或玩家消耗已经挂上的即刻咏唱；等它被正常消耗后再继续硬读条。
+        if (variantRaise && !variantSwiftcastAllowed && HasStatus(frame, self, SwiftcastStatus))
+            return null;
+        var instant = variantRaise
+            ? variantSwiftcastAllowed && HasStatus(frame, self, SwiftcastStatus)
+            : HasStatus(frame, self, SwiftcastStatus) || (job == JobId.RedMage && HasStatus(frame, self, DualcastStatus));
+        var thinAir = !variantRaise && job == JobId.WhiteMage && HasStatus(frame, self, ThinAirStatus);
+        var swiftReady = !instant && Ready(Swiftcast) && (!variantRaise || variantSwiftcastAllowed);
+        var allowHardcast = variantRaise ? dutyActions?.VariantRaiseAllowHardcast == true : settings.AllowHardcastRaise;
+        var hardcast = allowHardcast && !holdCasts && frame.Player.IsMoving == false && PartyHealthy(frame, range, StableHp);
         var enoughMp = actions.IsResourceSufficient(raiseId);
 
         var waitingForPreparation = (!instant && FrameQuery.RecentlyUsedAction(frame, SwiftcastKey, StatusLandingMs))
-            || (job == JobId.WhiteMage && !thinAir && FrameQuery.RecentlyUsedAction(frame, ThinAirKey, StatusLandingMs));
+            || (!variantRaise && job == JobId.WhiteMage && !thinAir && FrameQuery.RecentlyUsedAction(frame, ThinAirKey, StatusLandingMs));
         var preparation = waitingForPreparation || !canUseOgcd
-            ? null : ChoosePreparation(job, thinAir, instant, swiftReady, hardcast, enoughMp);
+            ? null : ChoosePreparation(job, thinAir, instant, swiftReady, hardcast, enoughMp, variantRaise);
         var castNow = !waitingForPreparation && preparation is null && window.CanSubmitGcd
             && enoughMp && (instant || (hardcast && !swiftReady));
         // 准备状态还在落地，或无中生有要留给即刻咏唱后的复活时，暂缓输出 GCD。
-        var preserveGcd = window.CanSubmitGcd && (waitingForPreparation || (thinAir && swiftReady));
+        var preserveGcd = window.CanSubmitGcd && (waitingForPreparation || (!variantRaise && thinAir && swiftReady));
         if ((!castNow && preparation is null && !preserveGcd)
             || ChooseTarget(frame, raiseId, range, castNow ? cooldown : null) is not { } target)
             return null;
@@ -78,11 +104,55 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
         return preparation;
     }
 
-    private FrameworkActionChoice? ChoosePreparation(JobId job, bool thinAir, bool instant, bool swiftReady, bool hardcast, bool enoughMp)
+    private FrameworkActionChoice? ChoosePreparation(JobId job, bool thinAir, bool instant, bool swiftReady, bool hardcast,
+        bool enoughMp, bool variantRaise)
     {
-        if (job == JobId.WhiteMage && !thinAir && (instant || swiftReady || hardcast) && Ready(ThinAir))
+        if (!variantRaise && job == JobId.WhiteMage && !thinAir && (instant || swiftReady || hardcast) && Ready(ThinAir))
             return Preparation(ThinAirKey, ThinAir);
         return swiftReady && enoughMp ? Preparation(SwiftcastKey, Swiftcast) : null;
+    }
+
+    // 特殊迷宫探索的多变复活：只读取当前槽位里实际存在的复活动作。
+    // 目标选择、读条/即刻与射程继续复用常规复活流程。
+    private bool TrySelectVariantRaise(bool resurrectionRestricted, out uint raiseId)
+    {
+        raiseId = 0;
+        if (duty?.InVariantCriterionDungeon() != true
+            || dutyActions is not { AutoUseVariantActions: true } variantSettings)
+            return false;
+
+        var active = actions.ReadPhantomActions();
+        var fallbackId = 0u;
+        for (var index = 0; index < PhantomActionSlots.Count; index++)
+        {
+            var rawId = active[index];
+            if (rawId == 0)
+                continue;
+            var actionId = actions.CheckActionChange(rawId);
+            if (!VariantActionCatalog.TryGet(actionId, out var rule))
+            {
+                actionId = rawId;
+                if (!VariantActionCatalog.TryGet(actionId, out rule))
+                    continue;
+            }
+            if (!rule.TargetsDead || !variantSettings.IsVariantActionEnabled(rule.SettingsId))
+                continue;
+            if (rule.Kind == VariantActionKind.RaiseIi)
+            {
+                // 异闻的复活 II 每场限一次，默认不自动消耗。
+                if (!variantSettings.VariantRaiseUseLimitedRaiseII)
+                    continue;
+                raiseId = actionId;
+                return true;
+            }
+            // 无法复活（3380）时只有复活 II 可用。
+            if (resurrectionRestricted)
+                continue;
+            if (fallbackId == 0)
+                fallbackId = actionId;
+        }
+        raiseId = fallbackId;
+        return raiseId != 0;
     }
 
     private static uint ActionFor(JobId job) =>

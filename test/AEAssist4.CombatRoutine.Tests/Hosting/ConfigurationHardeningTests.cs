@@ -111,6 +111,7 @@ public sealed class ConfigurationHardeningTests
         Assert.NotNull(loaded.TargetSelector);
         Assert.NotNull(loaded.DutyActions);
         Assert.NotNull(loaded.DutyActions.DisabledOccultCrescentActions);
+        Assert.NotNull(loaded.DutyActions.DisabledVariantActions);
         Assert.NotNull(loaded.DutyActions.OccultCrescentConditions);
         Assert.NotNull(loaded.DebugRpc);
         Assert.NotNull(loaded.Probe);

@@ -750,7 +750,10 @@ public sealed class CombatScheduler
         var playable = frame.Encounter.InCombat != false || FrameQuery.IsCurrentTargetInCombat(frame) || pullWindowOpen;
         var countdownRunning = frame.Encounter.CountdownRemainingMs is >= 0;
         var outOfCombat = !playable && !countdownRunning;
-        if (rotation is null || outOfCombat && _plan.State == PlanState.Active)
+        if (rotation is null)
+            return TryAfterRotationDuty(in packageFrame, in hostState, castGate, out var afterRotationWithoutAcr)
+                ? afterRotationWithoutAcr : default;
+        if (outOfCombat && _plan.State == PlanState.Active)
             return default;
         var (intent, stopFrame) = _resolvers.Resolve(
             rotation,
@@ -770,7 +773,40 @@ public sealed class CombatScheduler
             return new(intent, outOfCombat ? DecisionSource.Pull : DecisionSource.Resolver, null, false);
         }
         // resolver 链没给出动作：把刚才给 GCD 让位的那一步交出去。这一帧它只是排在 GCD 后面，没有被丢掉。
-        return deferredPlanIntent is { } deferred ? new(deferred, DecisionSource.Plan, null, false) : default;
+        if (deferredPlanIntent is { } deferred)
+            return new(deferred, DecisionSource.Plan, null, false);
+
+        // 特殊迷宫探索的锐眼追击只在这里补一个能力技：ACR 本帧没有可用动作时才轮到它，
+        // 不抢占 ACR 的循环或能力技插槽，也不在激活中的 plan 里占用下一拍插槽。
+        if (TryAfterRotationDuty(in packageFrame, in hostState, castGate, out var afterRotation))
+            return afterRotation;
+
+        return default;
+    }
+
+    private bool TryAfterRotationDuty(in CombatFrame packageFrame, in ExecutionHostState hostState,
+        CastSubmissionGate castGate, out FrameDecision decision)
+    {
+        decision = default;
+        if (_plan.State == PlanState.Active || _dutyActions is not { } dutyAfterRotation
+            || LastWindow.ClosedForCycle || LastWindow.PrePullOpenMs is > 0
+            || dutyAfterRotation.SelectAfterRotation(packageFrame,
+                ExecutionWindowGates.AllowsFrameworkOgcd(LastWindow, hostState),
+                _hasSubmittedAction, castGate) is not { } afterRotation)
+            return false;
+        decision = DutyDecision(afterRotation);
+        return true;
+    }
+
+    private static bool AcrDeclaresSwiftcast(IRotationCallbackHost? rotation)
+    {
+        var entries = rotation?.ActionCatalog.Entries;
+        if (entries is null)
+            return false;
+        for (var index = 0; index < entries.Count; index++)
+            if (entries[index].CanonicalId == 7561)
+                return true;
+        return false;
     }
 
     private bool TrySelectUpperLayerIntent(in CombatFrame frame, in CombatFrame packageFrame, ExecutionHostState hostState,
@@ -817,7 +853,8 @@ public sealed class CombatScheduler
                 hostState.HoldCasts || hostState.ForceCancelCast, hostState.KnockbackAtMs, _hasSubmittedAction,
                 suppressInterrupt: hostState.HoldInterrupt || rotation?.HasDeclaredSetting("auto-interrupt") == true,
                 suppressCleanse: rotation?.HasDeclaredSetting("esuna") == true,
-                urgentOnly: _plan.State == PlanState.Active);
+                urgentOnly: _plan.State == PlanState.Active,
+                acrUsesSwiftcast: AcrDeclaresSwiftcast(rotation));
             if (selection is { } action && !castGate.Blocks(action.Intent.Kind, action.CastTimeMs, action.Intent.ActionKey, action.ActionId)
                 && PrepareFrameworkAction(frame, action) is { Intent: not null } prepared)
             {

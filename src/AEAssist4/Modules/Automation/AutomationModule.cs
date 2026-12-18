@@ -22,7 +22,18 @@ internal sealed class AutomationModule(Configuration configuration, IDalamudPlug
     public void DrawContent()
     {
         var settings = configuration.DutyActions;
-        UiText.Label(App.Loc("automation.occult_crescent")); // 蜃景幻界新月岛
+        var changed = false;
+        UiLayout.TreeNode(App.Loc("automation.occult_crescent"), () => changed |= DrawOccultSection(settings),
+            ImGuiTreeNodeFlags.DefaultOpen); // 蜃景幻界新月岛
+        UiLayout.Divider();
+        UiLayout.TreeNode(App.Loc("automation.variant_dungeon"), () => changed |= DrawVariantSection(settings),
+            ImGuiTreeNodeFlags.DefaultOpen); // 特殊迷宫探索
+        if (changed)
+            configuration.Save(pluginInterface);
+    }
+
+    private bool DrawOccultSection(DutyActionSettings settings)
+    {
         var changed = ConfigCheckbox.Draw(App.Loc("automation.occult_crescent.enabled"), settings.AutoUseOccultCrescentActions,
             enabled => settings.AutoUseOccultCrescentActions = enabled); // 自动使用辅助技能
         UiText.Wrapped(App.Loc("automation.occult_crescent.help")); // 战斗循环启用时自动使用当前辅助职业的技能。新配置默认勾选所有技能和变招。
@@ -61,8 +72,108 @@ internal sealed class AutomationModule(Configuration configuration, IDalamudPlug
         if (shownCount == 0)
             UiText.Disabled(App.Loc("automation.no_matches")); // 没有匹配的辅助职业
 
-        if (changed)
-            configuration.Save(pluginInterface);
+        return changed;
+    }
+
+    private bool DrawVariantSection(DutyActionSettings settings)
+    {
+        var changed = ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.enabled"), settings.AutoUseVariantActions,
+            enabled => settings.AutoUseVariantActions = enabled); // 自动使用多变技能
+        UiText.Wrapped(App.Loc("automation.variant_dungeon.help")); // 在特殊迷宫探索中自动使用已勾选的多变技能
+        UiLayout.Spacer();
+        using (UiLayout.Disabled(!settings.AutoUseVariantActions))
+            changed |= DrawVariantActions(settings);
+        return changed;
+    }
+
+    private bool DrawVariantActions(DutyActionSettings settings)
+    {
+        var changed = false;
+        foreach (var action in VariantActionCatalog.UiActions)
+        {
+            using var actionId = ImRaii.PushId((int)action.ActionId);
+            var name = data.GetActionName(action.ActionId);
+            var label = $"{(string.IsNullOrWhiteSpace(name) ? $"#{action.ActionId}" : name)}##variant-{action.ActionId}";
+            UiLayout.TreeNode(label, () =>
+            {
+                changed |= ConfigCheckbox.Draw(
+                    $"{App.Loc("automation.variant_dungeon.enable_action")}##variant-enable-{action.ActionId}", // 启用
+                    settings.IsVariantActionEnabled(action.SettingsId), enabled =>
+                    {
+                        if (enabled)
+                            settings.DisabledVariantActions.Remove(action.SettingsId);
+                        else
+                            settings.DisabledVariantActions.Add(action.SettingsId);
+                    });
+
+                using (UiLayout.Disabled(!settings.IsVariantActionEnabled(action.SettingsId)))
+                {
+                    using (UiLayout.Indent())
+                    {
+                        changed |= DrawVariantOptions(action, settings);
+                    }
+                }
+                UiLayout.Spacer();
+            });
+        }
+        return changed;
+    }
+
+    private static bool DrawVariantOptions(VariantActionInfo action, DutyActionSettings settings)
+    {
+        var changed = false;
+        switch (action.Kind)
+        {
+            case VariantActionKind.Cure:
+                changed |= ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.cure_party"), // 可治疗队友
+                    settings.VariantCureAllowParty, enabled => settings.VariantCureAllowParty = enabled);
+                changed |= DrawVariantSlider("automation.variant_dungeon.cure_threshold", settings.EffectiveVariantCureHpPercent,
+                    1, 100, value => settings.VariantCureHpPercent = value); // 目标生命不高于（%）时使用
+                UiText.Wrapped(App.Loc("automation.variant_dungeon.cure_help")); // 多变治疗说明
+                break;
+            case VariantActionKind.Raise:
+                changed |= ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.raise_hardcast"), // 允许硬读条复活
+                    settings.VariantRaiseAllowHardcast, enabled => settings.VariantRaiseAllowHardcast = enabled);
+                changed |= ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.raise_swiftcast"), // 使用即刻复活
+                    settings.VariantRaiseUseSwiftcast, enabled => settings.VariantRaiseUseSwiftcast = enabled);
+                changed |= ConfigCheckbox.Draw(
+                    $"{App.Loc("automation.variant_dungeon.raise_limited")}##variant-raise-limited", // 允许使用限量复活 II（每场 1 次）
+                    settings.VariantRaiseUseLimitedRaiseII,
+                    enabled => settings.VariantRaiseUseLimitedRaiseII = enabled);
+                UiText.Wrapped(App.Loc("automation.variant_dungeon.raise_help")); // 多变复活说明
+                break;
+            case VariantActionKind.Rampart:
+                changed |= ConfigCheckbox.Draw(App.Loc("automation.variant_dungeon.rampart_aoe"), // 收到来袭 AOE / 死刑提示时使用
+                    settings.VariantRampartUseOnAoe, enabled => settings.VariantRampartUseOnAoe = enabled);
+                changed |= DrawVariantSlider("automation.variant_dungeon.rampart_hp", settings.EffectiveVariantRampartHpPercent,
+                    0, 100, value => settings.VariantRampartHpPercent = value); // 额外按自身生命使用（%）
+                UiText.Wrapped(App.Loc("automation.variant_dungeon.rampart_help")); // 多变铁壁说明
+                break;
+            case VariantActionKind.SpiritDart:
+                changed |= DrawVariantSlider("automation.variant_dungeon.spirit_dart_remaining",
+                    settings.EffectiveVariantSpiritDartRemainingMs, 0, 10_000,
+                    value => settings.VariantSpiritDartRemainingMs = value); // 目标精神镖剩余低于（毫秒）
+                UiText.Wrapped(App.Loc("automation.variant_dungeon.spirit_dart_help")); // 精神镖说明
+                break;
+            case VariantActionKind.EagleEyeShot:
+                UiText.Wrapped(App.Loc("automation.variant_dungeon.eagle_eye_help")); // 锐眼追击说明
+                break;
+        }
+        return changed;
+    }
+
+    private static bool DrawVariantSlider(string labelKey, int value, int min, int max, Action<int> set)
+    {
+        var updated = false;
+        var current = value;
+        UiLayout.Width(200f, () =>
+        {
+            updated = UiInput.SliderInt(App.Loc(labelKey), ref current, min, max);
+        });
+        if (!updated)
+            return false;
+        set(current);
+        return true;
     }
 
     private bool DrawPhantomJob(PhantomJob job, DutyActionSettings settings, bool isCurrentEquipped)

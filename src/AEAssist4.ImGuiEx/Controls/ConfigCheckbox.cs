@@ -56,6 +56,7 @@ public static class ConfigCheckbox
         var hover = UiAnim.Peek(id);
         var on = UiAnim.Peek(id ^ OnSalt, value ? 1f : 0f);
         var bounce = UiAnim.Bounce(id);
+        var disabled = ImGui.GetCurrentContext().DisabledStackSize > 0;
 
         // 方框比 ImGui 的框略小一圈，四周留 2 像素，看着不那么笨重；点一下整个方框弹一下。
         var inset = MathF.Round(2f * scale - bounce * 2f * scale);
@@ -63,10 +64,14 @@ public static class ConfigCheckbox
         var boxMax = min + new Vector2(side - inset, side - inset);
         var radius = BoxRadius * scale;
         var accent = UiColors.ReadableFill(UiColors.Accent() with { W = 1f }, out var ink);
+        if (disabled)
+            accent = UiColors.Mix(accent, UiColors.IslandLine, 0.55f);
         var off = UiColors.Mix(UiColors.IslandTile, UiColors.IslandTileHovered, hover);
         var drawList = ImGui.GetWindowDrawList();
-        drawList.AddRectFilled(boxMin, boxMax, ImGui.GetColorU32(UiColors.Mix(off, UiColors.Mix(accent, UiColors.IslandText, 0.1f * hover), on)), radius);
-        drawList.AddRect(boxMin, boxMax, ImGui.GetColorU32(UiColors.Mix(UiColors.IslandLine, accent, MathF.Max(on, hover * 0.5f))), radius, ImDrawFlags.None, MathF.Max(1f, scale));
+        var fill = UiColors.Mix(off, UiColors.Mix(accent, UiColors.IslandText, 0.1f * hover), on);
+        var line = UiColors.Mix(UiColors.IslandLine, accent, MathF.Max(on, hover * 0.5f));
+        drawList.AddRectFilled(boxMin, boxMax, ImGui.GetColorU32(fill), radius);
+        drawList.AddRect(boxMin, boxMax, ImGui.GetColorU32(line), radius, ImDrawFlags.None, MathF.Max(1f, scale));
 
         if (on > 0f)
         {

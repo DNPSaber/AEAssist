@@ -220,4 +220,11 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
         _condition[ConditionFlag.InDeepDungeon]
         || GetCurrentTerritoryId() is 1099 or 1100 or 1101 or 1102 or 1103
             or 1104 or 1105 or 1106 or 1107 or 1108;
+
+    public bool InVariantCriterionDungeon() =>
+        DutyInfo() is { ContentType.IsValid: true } info
+        && info.ContentType.RowId == VariantCriterionContentType;
+
+    // 国服 ContentType 表的特殊迷宫探索（V&C Dungeon Finder）行。
+    private const uint VariantCriterionContentType = 30;
 }

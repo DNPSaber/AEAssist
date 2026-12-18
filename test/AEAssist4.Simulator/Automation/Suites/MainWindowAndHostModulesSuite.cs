@@ -219,7 +219,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.CaptureWindow(MainWin, "03_target_selector.png");
         });
 
-        session.RecordStep("AutomationModule master toggle, tree expansion, and phantom action switch", () =>
+        session.RecordStep("AutomationModule master toggles, tree expansion, and action switches", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.automation")).Click();
             var duty = session.Configuration.DutyActions;
@@ -243,6 +243,45 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(duty.IsActionEnabled(firstAction.Id) == !wasEnabled, "Phantom action enabled flag did not toggle");
 
             session.CaptureWindow(MainWin, "04_automation_module.png");
+
+            // 多变技能按动作分组为折叠树，展开首项并切换其启用开关。
+            var initialVariantMaster = duty.AutoUseVariantActions;
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("automation.variant_dungeon.enabled")).Click();
+            Require(duty.AutoUseVariantActions == !initialVariantMaster, "AutoUseVariantActions did not flip");
+            if (!duty.AutoUseVariantActions)
+            {
+                session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("automation.variant_dungeon.enabled")).Click();
+                Require(duty.AutoUseVariantActions, "AutoUseVariantActions did not re-enable");
+            }
+
+            var firstVariant = VariantActionCatalog.UiActions[0];
+            session.CaptureWindow(MainWin, "04a_automation_variant_collapsed.png");
+            session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: $"variant-{firstVariant.ActionId}").Click();
+            var wasVariantEnabled = duty.IsVariantActionEnabled(firstVariant.SettingsId);
+            session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: $"variant-enable-{firstVariant.ActionId}").Click();
+            Require(duty.IsVariantActionEnabled(firstVariant.SettingsId) == !wasVariantEnabled,
+                "Variant action enabled flag did not toggle");
+            if (!duty.IsVariantActionEnabled(firstVariant.SettingsId))
+            {
+                session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: $"variant-enable-{firstVariant.ActionId}").Click();
+                Require(duty.IsVariantActionEnabled(firstVariant.SettingsId), "Variant action did not re-enable");
+            }
+
+            session.CaptureWindow(MainWin, "04b_automation_variant_expanded.png");
+
+            // 异闻的限量复活 II 默认不自动消耗，展开复活分组并切换对应的显式开关。
+            var raiseVariant = System.Array.Find(VariantActionCatalog.UiActions, action => action.ActionId == 29731);
+            session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: $"variant-{raiseVariant.ActionId}").Click();
+            var wasLimitedRaiseII = duty.VariantRaiseUseLimitedRaiseII;
+            session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "variant-raise-limited").Click();
+            Require(duty.VariantRaiseUseLimitedRaiseII == !wasLimitedRaiseII,
+                "VariantRaiseUseLimitedRaiseII did not toggle");
+            if (duty.VariantRaiseUseLimitedRaiseII != wasLimitedRaiseII)
+            {
+                session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "variant-raise-limited").Click();
+                Require(duty.VariantRaiseUseLimitedRaiseII == wasLimitedRaiseII,
+                    "VariantRaiseUseLimitedRaiseII did not restore");
+            }
         });
 
         session.RecordStep("OnlineDataModule tabs and source switcher", () =>

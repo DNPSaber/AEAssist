@@ -102,7 +102,8 @@ public static class AuditAcrCommand
         int TargetCount = 1,
         bool Ranged6y = false,
         bool MovingWindows = false,
-        bool AllowLongRangeGap = false);
+        bool AllowLongRangeGap = false,
+        StressProfileKind StressProfile = StressProfileKind.None);
 
     /// <summary>执行 <c>audit-acr</c> 审计流水线并输出 JSON/Markdown 与控制台摘要。</summary>
     public static (int ExitCode, AcrAuditReport? Report) Run(
@@ -122,8 +123,18 @@ public static class AuditAcrCommand
         IReadOnlySet<string>? gridCellFilter = null,
         bool skipOracle = false,
         Action<LoadedRotation>? preEnableHook = null,
-        bool quiet = false)
+        bool quiet = false,
+        string gridSuite = "default")
     {
+        var normalizedGridSuite = string.IsNullOrWhiteSpace(gridSuite)
+            ? "default"
+            : gridSuite.Trim().ToLowerInvariant();
+        if (normalizedGridSuite is not ("default" or "stress" or "all"))
+        {
+            Console.Error.WriteLine($"error: invalid --grid-suite '{gridSuite}'; expected 'default', 'stress', or 'all'.");
+            return (2, null);
+        }
+
         if (workers <= 0)
         {
             Console.Error.WriteLine($"error: invalid --workers '{workers}'; expected a positive integer.");
@@ -183,7 +194,7 @@ public static class AuditAcrCommand
         if (skipOracle)
         {
             var onlyGridCells = runGrid
-                ? RunGridFalsifier(profile, jobFolder, potionEnabled, settingOverrides, gridCellFilter, preEnableHook)
+                ? RunGridFalsifier(profile, jobFolder, potionEnabled, settingOverrides, gridCellFilter, preEnableHook, normalizedGridSuite)
                 : Array.Empty<GridFalsifierCellResult>();
             var onlyGridSummary = runGrid ? SummarizeGrid(onlyGridCells) : null;
             var skipReport = new AcrAuditReport(
@@ -210,7 +221,7 @@ public static class AuditAcrCommand
         string? gridTempDir = null;
         if (runGrid && workers > 1 && preEnableHook is null)
         {
-            var targetCells = BuildFilteredGridCells(profile, gridCellFilter);
+            var targetCells = BuildFilteredGridCells(profile, gridCellFilter, normalizedGridSuite);
             if (targetCells.Length > 1)
             {
                 gridTempDir = Path.Combine(Path.GetTempPath(), $"ae-audit-grid-{Guid.NewGuid():N}");
@@ -223,7 +234,8 @@ public static class AuditAcrCommand
                     targetCells,
                     settingOverrides,
                     workers,
-                    gridTempDir));
+                    gridTempDir,
+                    normalizedGridSuite));
             }
         }
 
@@ -290,7 +302,7 @@ public static class AuditAcrCommand
             else if (parallelGridTask is not null)
                 gridCells = parallelGridTask.GetAwaiter().GetResult();
             else
-                gridCells = RunGridFalsifier(profile, jobFolder, potionEnabled, settingOverrides, gridCellFilter, preEnableHook);
+                gridCells = RunGridFalsifier(profile, jobFolder, potionEnabled, settingOverrides, gridCellFilter, preEnableHook, normalizedGridSuite);
             var gridSummary = runGrid ? SummarizeGrid(gridCells) : null;
 
             var report = new AcrAuditReport(
@@ -341,16 +353,19 @@ public static class AuditAcrCommand
         bool movingWindows = false,
         IReadOnlyDictionary<string, string>? settingOverrides = null,
         bool useTracingProxy = true,
-        Action<LoadedRotation>? preEnableHook = null)
+        Action<LoadedRotation>? preEnableHook = null,
+        StressProfileKind stressProfile = StressProfileKind.None)
     {
         var tempConfigDir = Path.Combine(Path.GetTempPath(), $"ae-audit-{profile.Key}-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempConfigDir);
 
         try
         {
+            var stressDriver = AcrStressFixtures.CreateDriver(stressProfile);
             var setup = AcrOracleSolver.CreateSetup(config);
             var world = new SimulatedCombatWorld();
             AcrOracleSolver.ConfigureWorld(world, setup, recordDiagnostics: true);
+            stressDriver?.ApplySetup(world);
 
             if (countdownMs > 0)
             {
@@ -464,6 +479,8 @@ public static class AuditAcrCommand
                     if (world.Player.IsMoving != shouldMove)
                         world.SetPlayer(world.Player with { IsMoving = shouldMove });
                 }
+
+                stressDriver?.BeforeTick(world);
 
                 if (world.CurrentTargetObjectId is { } tid)
                     world.SetUserTargetObservation(TargetObservationOrigin.User, tid, CombatEntityCategory.Hostile);
@@ -623,30 +640,8 @@ public static class AuditAcrCommand
             or (>= 108_000 and < 110_500)
             or (>= 130_000 and < 132_500);
 
-    private static void UpdateDummyDistance(SimulatedCombatWorld world, float desiredHitboxDistance)
-    {
-        var span = world.Entities;
-        var updated = new SimEntity[span.Length];
-        var changed = false;
-        for (var i = 0; i < span.Length; i++)
-        {
-            var ent = span[i];
-            if (ent.Snapshot.ObjectId == DummyObjectId)
-            {
-                var targetZ = desiredHitboxDistance + world.Player.HitboxRadiusYalms + (ent.Snapshot.HitboxRadiusYalms ?? 0f);
-                var targetPos = new Vector3(0f, 0f, targetZ);
-                if (ent.Snapshot.PositionYalms != targetPos)
-                {
-                    ent = ent with { Snapshot = ent.Snapshot with { PositionYalms = targetPos } };
-                    changed = true;
-                }
-            }
-            updated[i] = ent;
-        }
-
-        if (changed)
-            world.SetEntities(updated);
-    }
+    private static void UpdateDummyDistance(SimulatedCombatWorld world, float desiredHitboxDistance) =>
+        AcrStressFixtures.UpdateTargetDistance(world, DummyObjectId, desiredHitboxDistance);
 
     private static bool IsMonkRangedChakraStallTick(SimulatedCombatWorld world, int tickStartUseCount)
     {
@@ -939,9 +934,14 @@ public static class AuditAcrCommand
         return ExecuteGridCells(profile, jobFolder, potionEnabled, specs, settingOverrides, preEnableHook);
     }
 
-    private static GridCellSpec[] BuildFilteredGridCells(JobProfile profile, IReadOnlySet<string>? gridCellFilter)
+    private static GridCellSpec[] BuildFilteredGridCells(JobProfile profile, IReadOnlySet<string>? gridCellFilter, string gridSuite = "default")
     {
-        var all = BuildGridCells(profile.MinLevel, profile.MaxLevel);
+        GridCellSpec[] all = gridSuite switch
+        {
+            "default" => BuildGridCells(profile.MinLevel, profile.MaxLevel),
+            "stress" => BuildStressGridCells(profile.MinLevel, profile.MaxLevel),
+            _ => [.. BuildGridCells(profile.MinLevel, profile.MaxLevel), .. BuildStressGridCells(profile.MinLevel, profile.MaxLevel)],
+        };
         if (gridCellFilter is not { Count: > 0 })
             return all;
         return all.Where(c => gridCellFilter.Contains(c.CellId)).ToArray();
@@ -955,7 +955,8 @@ public static class AuditAcrCommand
         GridCellSpec[] cells,
         IReadOnlyDictionary<string, string>? settingOverrides,
         int workers,
-        string tempDir)
+        string tempDir,
+        string gridSuite)
     {
         var effectiveWorkers = Math.Min(workers, cells.Length);
         var chunks = Enumerable.Range(0, effectiveWorkers)
@@ -980,6 +981,7 @@ public static class AuditAcrCommand
                 "--schedules-dir", resolvedSchedulesDir,
                 "--potion", potionEnabled ? "true" : "false",
                 "--grid",
+                "--grid-suite", gridSuite,
                 "--skip-oracle",
                 "--grid-cells", cellsCsv,
                 "--workers", "1",
@@ -1032,9 +1034,10 @@ public static class AuditAcrCommand
         bool potionEnabled,
         IReadOnlyDictionary<string, string>? settingOverrides,
         IReadOnlySet<string>? gridCellFilter = null,
-        Action<LoadedRotation>? preEnableHook = null)
+        Action<LoadedRotation>? preEnableHook = null,
+        string gridSuite = "default")
     {
-        var cells = BuildFilteredGridCells(profile, gridCellFilter);
+        var cells = BuildFilteredGridCells(profile, gridCellFilter, gridSuite);
         return ExecuteGridCells(profile, jobFolder, potionEnabled, cells, settingOverrides, preEnableHook);
     }
 
@@ -1081,7 +1084,8 @@ public static class AuditAcrCommand
                 ranged6y: cell.Ranged6y,
                 movingWindows: cell.MovingWindows,
                 settingOverrides: settingOverrides,
-                preEnableHook: preEnableHook);
+                preEnableHook: preEnableHook,
+                stressProfile: cell.StressProfile);
 
             var violations = EvaluateGridCellInvariants(profile.JobId, cell, run);
             results.Add(new GridFalsifierCellResult(
@@ -1128,6 +1132,18 @@ public static class AuditAcrCommand
             new("aoe-3target-lv100", "free", "default", null, null, "in-combat", 0, "aoe-3target", null, capLevel, 120_000, 0.85, TargetCount: 3),
             new("free-lv60-default", "free", "default", null, null, "in-combat", 0, "none", null, ClampLevel(60), 90_000, 0.82),
             new("free-lv100-shifted-burst", "free", "default", null, null, "in-combat", 0, "untargetable-95s-130s", new FightSegment(95_000, 130_000, FightWindow.Untargetable), capLevel, 190_000, 0.72, AllowLongRangeGap: false),
+        ];
+    }
+
+    private static GridCellSpec[] BuildStressGridCells(int minLevel, byte maxLevel)
+    {
+        var capLevel = (byte)Math.Clamp(maxLevel, minLevel, maxLevel);
+        return
+        [
+            new("stress-lv100-long-move", "free", "default", null, null, "in-combat", 0, "stress-long-move", null, capLevel, 240_000, 0.68, AllowLongRangeGap: true, StressProfile: StressProfileKind.LongMove),
+            new("stress-lv100-buff-drift", "free", "default", null, null, "in-combat", 0, "stress-buff-drift", null, capLevel, 270_000, 0.85, AllowLongRangeGap: false, StressProfile: StressProfileKind.BuffDrift),
+            new("stress-lv100-add-execute", "free", "default", null, null, "in-combat", 0, "stress-add-execute", null, capLevel, 240_000, 0.82, TargetCount: 2, AllowLongRangeGap: false, StressProfile: StressProfileKind.AddExecute),
+            new("stress-lv100-melee-disengage", "free", "default", null, null, "in-combat", 0, "stress-melee-disengage", null, capLevel, 240_000, 0.65, AllowLongRangeGap: true, StressProfile: StressProfileKind.MeleeDisengage),
         ];
     }
 

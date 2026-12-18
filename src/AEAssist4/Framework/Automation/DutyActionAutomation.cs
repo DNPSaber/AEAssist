@@ -8,39 +8,54 @@ using static AEAssist4.Config.PhantomActionOption;
 namespace AEAssist4.Framework.Automation;
 
 // 副本技能的候选选择与提交复核。由战斗调度器调用，沿用同一条游戏动作提交链。
-internal sealed class DutyActionAutomation(Configuration configuration, IMemApiAction actions, IMemApiData? data)
+internal sealed class DutyActionAutomation(Configuration configuration, IMemApiAction actions, IMemApiData? data,
+    IMemApiDuty? duty = null)
 {
     public const string KeyPrefix = "host.duty-action.";
     private const string Source = "host.duty-action";
     private const long RetryDelayMs = 1500;
 
     private readonly OccultCrescentActionRules _occultCrescent = new(actions, data);
+    private readonly VariantDungeonActionAutomation _variantDungeon = new(configuration, actions, duty);
     private readonly Dictionary<uint, long> _retryAt = new();
 
     public static bool OwnsKey(ActionCatalogKey key) => key.Value?.StartsWith(KeyPrefix, StringComparison.Ordinal) == true;
 
-    public void Reset() => _retryAt.Clear();
+    public void Reset()
+    {
+        _retryAt.Clear();
+        _variantDungeon.Reset();
+    }
 
-    public void NoteFailure(uint actionId, long nowMs) => _retryAt[actionId] = nowMs + RetryDelayMs;
+    public void NoteFailure(uint actionId, long nowMs)
+    {
+        _retryAt[actionId] = nowMs + RetryDelayMs;
+        _variantDungeon.NoteFailure(actionId, nowMs);
+    }
 
     public bool IsMitigationEnabled(in CombatFrame frame)
     {
-        if (!OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId)
-            || configuration.DutyActions is not { AutoUseOccultCrescentActions: true } settings)
-            return false;
-        foreach (var action in OccultCrescentCatalog.Actions.Values)
-            if (action.Mitigation != PhantomMitigation.None && settings.IsActionEnabled(action.Id))
-                return true;
-        return false;
+        if (OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId)
+            && configuration.DutyActions is { AutoUseOccultCrescentActions: true } settings)
+            foreach (var action in OccultCrescentCatalog.Actions.Values)
+                if (action.Mitigation != PhantomMitigation.None && settings.IsActionEnabled(action.Id))
+                    return true;
+        return _variantDungeon.IsMitigationEnabled();
     }
 
     public DutyActionChoice? Select(in CombatFrame frame, bool gcdOpen, bool ogcdOpen, float gcdRemainingMs, Func<uint, bool> pending,
         MitigationRequest? damage = null, CastSubmissionGate castGate = default)
     {
         if ((!gcdOpen && !ogcdOpen) || frame.Player.IsDead != false || frame.Encounter.CountdownRemainingMs is >= 0
-            || configuration.DutyActions is not { AutoUseOccultCrescentActions: true } settings
-            || !OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId)
             || actions.ReadActionQueue() is { ActionId: > 0 })
+            return null;
+
+        if (_variantDungeon.InDungeon
+            && configuration.DutyActions is { AutoUseVariantActions: true })
+            return _variantDungeon.Select(frame, gcdOpen, ogcdOpen, pending, damage, castGate);
+
+        if (configuration.DutyActions is not { AutoUseOccultCrescentActions: true } settings
+            || !OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId))
             return null;
 
         var active = _occultCrescent.ReadActions(frame);
@@ -98,7 +113,21 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         return best;
     }
 
+    public DutyActionChoice? SelectAfterRotation(in CombatFrame frame, bool ogcdOpen, Func<uint, bool> pending,
+        CastSubmissionGate castGate)
+        => _variantDungeon.SelectAfterRotation(frame, ogcdOpen, pending, castGate);
+
     public ErrorCode Validate(in CombatFrame frame, ActionCatalogKey key, uint id, ResolvedActionTarget target,
+        ICombatFrameSnapshotSource source)
+    {
+        if (OccultCrescentCatalog.Actions.ContainsKey(id))
+            return ValidateOccult(frame, key, id, target, source);
+        if (VariantActionCatalog.TryGet(id, out _))
+            return _variantDungeon.Validate(frame, key, id, target, source);
+        return ErrorCode.ActionUnavailable;
+    }
+
+    private ErrorCode ValidateOccult(in CombatFrame frame, ActionCatalogKey key, uint id, ResolvedActionTarget target,
         ICombatFrameSnapshotSource source)
     {
         if (!OccultCrescentCatalog.Actions.TryGetValue(id, out var rule) || key != rule.Key

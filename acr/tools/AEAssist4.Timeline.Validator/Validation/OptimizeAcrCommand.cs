@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Text;
 using System.Text.Json;
 
@@ -51,7 +53,7 @@ public sealed record AcrOptimizeReport(
 
 /// <summary>
 /// <c>optimize-acr</c> 统一离线闭环优化命令：
-/// 1) Route A（<c>--mode residual</c>）：加载 <c>--candidates</c> 外部残差候选集 + 并行 <c>eval-worker --suite fast</c> 贪心单调提升 + <c>full</c>/<c>grid-full</c> 严格门禁 + 零分配 <c>MonkResidualRules.g.cs</c> 发射；
+/// 1) Route A（<c>--mode residual</c>）：加载 <c>--candidates</c> 外部残差候选集 + 并行 <c>eval-worker --suite fast</c> 贪心单调提升 + <c>full</c>/<c>grid-full</c> 严格门禁 + 零分配 <c>&lt;Job&gt;ResidualRules.g.cs</c> 发射；
 /// 2) Route B（<c>--mode param</c>）：加载 <c>--param-spec</c>，交替执行坐标模式搜索（带步长衰减 <c>*= 0.6</c>）与 <c>(1+λ)</c> 演化搜索，并经严格门禁单调接收。
 /// </summary>
 public static class OptimizeAcrCommand
@@ -88,6 +90,12 @@ public static class OptimizeAcrCommand
         if (normMode is not ("residual" or "param"))
         {
             Console.Error.WriteLine($"error: invalid --mode '{mode}'; expected 'residual' or 'param'.");
+            return (2, null);
+        }
+
+        if (AcrOptimizationRegistry.TryResolveDescriptor(jobKey) is null)
+        {
+            Console.Error.WriteLine($"error: unsupported --job '{jobKey}'.");
             return (2, null);
         }
 
@@ -303,7 +311,7 @@ public static class OptimizeAcrCommand
             if (!string.IsNullOrWhiteSpace(emitCsPath))
             {
                 resolvedEmitPath = Path.GetFullPath(emitCsPath);
-                WriteTextFile(resolvedEmitPath, EmitMonkResidualCs(accepted));
+                WriteTextFile(resolvedEmitPath, EmitResidualCs(jobKey, acrDir, accepted));
             }
 
             sw.Stop();
@@ -350,7 +358,32 @@ public static class OptimizeAcrCommand
 
         try
         {
-            var currentVector = (double[])EvalWorkerCommand.BlmTuningDefaults.Clone();
+            var desc = AcrOptimizationRegistry.ResolveDescriptor(jobKey);
+            string[] metaNames;
+            double[] metaDefaults;
+            var metaAsm = AcrOptimizationRegistry.TryLoadJobPackageAssembly(acrDir, desc);
+            try
+            {
+                AcrOptimizationRegistry.TryReadTuningMetadata(metaAsm, desc, out metaNames, out metaDefaults);
+            }
+            finally
+            {
+                if (metaAsm is not null)
+                    AssemblyLoadContext.GetLoadContext(metaAsm)?.Unload();
+            }
+
+            var maxSpecIndex = -1;
+            foreach (var spec in paramSpecs)
+            {
+                if (spec.Index > maxSpecIndex)
+                    maxSpecIndex = spec.Index;
+            }
+
+            var vectorLength = Math.Max(metaDefaults.Length, maxSpecIndex + 1);
+            var currentVector = new double[vectorLength];
+            if (metaDefaults.Length > 0)
+                Array.Copy(metaDefaults, currentVector, metaDefaults.Length);
+
             foreach (var spec in paramSpecs)
             {
                 if (spec.Index >= 0 && spec.Index < currentVector.Length)
@@ -524,8 +557,13 @@ public static class OptimizeAcrCommand
             }
 
             var winningDict = new Dictionary<string, double>(StringComparer.Ordinal);
-            for (var i = 0; i < EvalWorkerCommand.BlmTuningParameterNames.Length && i < currentVector.Length; i++)
-                winningDict[EvalWorkerCommand.BlmTuningParameterNames[i]] = currentVector[i];
+            for (var i = 0; i < metaNames.Length && i < currentVector.Length; i++)
+                winningDict[metaNames[i]] = currentVector[i];
+            foreach (var spec in paramSpecs)
+            {
+                if (spec.Index >= 0 && spec.Index < currentVector.Length && !string.IsNullOrWhiteSpace(spec.Name))
+                    winningDict.TryAdd(spec.Name, currentVector[spec.Index]);
+            }
 
             sw.Stop();
             return new AcrOptimizeReport(
@@ -696,15 +734,47 @@ public static class OptimizeAcrCommand
         var result = new List<ResidualRuleCandidate>(list.Count);
         foreach (var item in list)
         {
-            var sig = $"{item.Lane}|{item.ActionKey}|" + string.Join("&", item.Predicates.Select(static p => $"{p.FeatureIndex}:{p.Op}:{p.Threshold:G}"));
+            var sig = $"{item.Lane}|{item.ActionKey}|" + string.Join("&", item.Predicates.Select(static p => $"{p.FeatureIndex}:{p.FeatureName}:{p.Op}:{p.Threshold:G}"));
             if (seen.Add(sig))
                 result.Add(item);
         }
         return result;
     }
 
-    private static string EmitMonkResidualCs(IReadOnlyList<ResidualRuleCandidate> accepted)
+    /// <summary>按职业描述符与已采纳残差规则集合生成零分配 C# <c>&lt;Job&gt;ResidualRules</c> 源码。</summary>
+    public static string EmitResidualCs(
+        string jobKey,
+        string? explicitAcrDir,
+        IReadOnlyList<ResidualRuleCandidate> accepted)
     {
+        var desc = AcrOptimizationRegistry.ResolveDescriptor(jobKey);
+        string[] gcdFeatures;
+        string[] ogcdFeatures;
+        Func<string, string, int> resolveCode;
+
+        var asm = AcrOptimizationRegistry.TryLoadJobPackageAssembly(explicitAcrDir, desc);
+        try
+        {
+            (gcdFeatures, ogcdFeatures, resolveCode) = AcrOptimizationRegistry.ResolveResidualMetadata(asm, desc);
+        }
+        finally
+        {
+            if (asm is not null)
+                AssemblyLoadContext.GetLoadContext(asm)?.Unload();
+        }
+
+        return EmitResidualCsWithMetadata(desc, gcdFeatures, ogcdFeatures, resolveCode, accepted);
+    }
+
+    /// <summary>使用显式传入的特征名表与动作编码器生成零分配 <c>&lt;Job&gt;ResidualRules</c> 源码。</summary>
+    public static string EmitResidualCsWithMetadata(
+        OptimizationJobDescriptor desc,
+        string[] gcdFeatures,
+        string[] ogcdFeatures,
+        Func<string, string, int> resolveCode,
+        IReadOnlyList<ResidualRuleCandidate> accepted)
+    {
+
         var gcdRules = new List<ResidualRuleCandidate>();
         var ogcdRules = new List<ResidualRuleCandidate>();
         var suppressRules = new List<ResidualRuleCandidate>();
@@ -720,6 +790,7 @@ public static class OptimizeAcrCommand
                 gcdRules.Add(r);
         }
 
+        var overrideClass = $"{desc.ClassPrefix}ResidualOverride";
         var sb = new StringBuilder(8 * 1024);
         sb.AppendLine("// <auto-generated />");
         sb.AppendLine("#nullable enable");
@@ -727,20 +798,20 @@ public static class OptimizeAcrCommand
         sb.AppendLine("using AEAssist4.ACR.Common;");
         sb.AppendLine("using AEAssist4.CombatRoutine.Contracts;");
         sb.AppendLine();
-        sb.AppendLine("namespace AEAssist.ACR.MonkAI;");
+        sb.AppendLine($"namespace {desc.Namespace};");
         sb.AppendLine();
-        sb.AppendLine("/// <summary>第 4 层残差递增蒸馏生成的武僧零分配残差优先级规则表。</summary>");
-        sb.AppendLine("internal static class MonkResidualRules");
+        sb.AppendLine($"/// <summary>Layer 4 residual-boosted zero-allocation priority rule table for {desc.ClassPrefix}.</summary>");
+        sb.AppendLine($"internal static class {desc.ClassPrefix}ResidualRules");
         sb.AppendLine("{");
 
-        sb.AppendLine("    public static readonly PriorityRule<MonkGcdContext>[] GcdRules =");
+        sb.AppendLine($"    public static readonly PriorityRule<{desc.GcdContextType}>[] GcdRules =");
         sb.AppendLine("    [");
         for (var i = 0; i < gcdRules.Count; i++)
             sb.AppendLine(CultureInfo.InvariantCulture, $"        new(\"{gcdRules[i].RuleId}\", RuleGcd{i + 1:D2}),");
         sb.AppendLine("    ];");
         sb.AppendLine();
 
-        sb.AppendLine("    public static readonly PriorityRule<MonkOgcdContext>[] OgcdRules =");
+        sb.AppendLine($"    public static readonly PriorityRule<{desc.OgcdContextType}>[] OgcdRules =");
         sb.AppendLine("    [");
         for (var i = 0; i < ogcdRules.Count; i++)
             sb.AppendLine(CultureInfo.InvariantCulture, $"        new(\"{ogcdRules[i].RuleId}\", RuleOgcd{i + 1:D2}),");
@@ -749,7 +820,7 @@ public static class OptimizeAcrCommand
 
         sb.AppendLine($"    public static bool HasSuppressedOgcdRules => {(suppressRules.Count > 0 ? "true" : "false")};");
         sb.AppendLine();
-        sb.AppendLine("    public static ulong GetSuppressedOgcdMask(in MonkOgcdContext ctx)");
+        sb.AppendLine($"    public static ulong GetSuppressedOgcdMask(in {desc.OgcdContextType} ctx)");
         sb.AppendLine("    {");
         if (suppressRules.Count == 0)
         {
@@ -760,10 +831,12 @@ public static class OptimizeAcrCommand
             sb.AppendLine("        ulong mask = 0UL;");
             foreach (var sr in suppressRules)
             {
-                var code = EvalWorkerCommand.ResolveLaneAndActionCode(sr.Lane, sr.ActionKey);
+                var code = resolveCode(sr.Lane, sr.ActionKey);
                 var bit = -code - 1;
+                if (bit is < 0 or >= 64)
+                    throw new ArgumentOutOfRangeException(nameof(accepted), $"Suppressed oGCD action code {code} ('{sr.ActionKey}') produced out-of-range bit {bit}.");
                 sb.Append("        if (");
-                AppendPredicatesExpr(sb, sr.Predicates, isOgcd: true);
+                AppendPredicatesExpr(sb, desc, sr.Predicates, isOgcd: true, ogcdFeatures);
                 sb.AppendLine(")");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"            mask |= 1UL << {bit};");
             }
@@ -774,36 +847,36 @@ public static class OptimizeAcrCommand
         for (var i = 0; i < gcdRules.Count; i++)
         {
             var r = gcdRules[i];
-            var code = EvalWorkerCommand.ResolveLaneAndActionCode(r.Lane, r.ActionKey);
+            var code = resolveCode(r.Lane, r.ActionKey);
             sb.AppendLine();
-            sb.AppendLine(CultureInfo.InvariantCulture, $"    private static ResolverResult RuleGcd{i + 1:D2}(in MonkGcdContext ctx)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    private static ResolverResult RuleGcd{i + 1:D2}(in {desc.GcdContextType} ctx)");
             sb.AppendLine("    {");
             if (r.Predicates.Count > 0)
             {
                 sb.Append("        if (!(");
-                AppendPredicatesExpr(sb, r.Predicates, isOgcd: false);
+                AppendPredicatesExpr(sb, desc, r.Predicates, isOgcd: false, gcdFeatures);
                 sb.AppendLine("))");
                 sb.AppendLine("            return ResolverResult.NoDecision;");
             }
-            sb.AppendLine(CultureInfo.InvariantCulture, $"        return MonkResidualOverride.TryDispatchGcdByCode(in ctx, {code}, out var res) ? res : ResolverResult.NoDecision;");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        return {overrideClass}.TryDispatchGcdByCode(in ctx, {code}, out var res) ? res : ResolverResult.NoDecision;");
             sb.AppendLine("    }");
         }
 
         for (var i = 0; i < ogcdRules.Count; i++)
         {
             var r = ogcdRules[i];
-            var code = EvalWorkerCommand.ResolveLaneAndActionCode(r.Lane, r.ActionKey);
+            var code = resolveCode(r.Lane, r.ActionKey);
             sb.AppendLine();
-            sb.AppendLine(CultureInfo.InvariantCulture, $"    private static ResolverResult RuleOgcd{i + 1:D2}(in MonkOgcdContext ctx)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"    private static ResolverResult RuleOgcd{i + 1:D2}(in {desc.OgcdContextType} ctx)");
             sb.AppendLine("    {");
             if (r.Predicates.Count > 0)
             {
                 sb.Append("        if (!(");
-                AppendPredicatesExpr(sb, r.Predicates, isOgcd: true);
+                AppendPredicatesExpr(sb, desc, r.Predicates, isOgcd: true, ogcdFeatures);
                 sb.AppendLine("))");
                 sb.AppendLine("            return ResolverResult.NoDecision;");
             }
-            sb.AppendLine(CultureInfo.InvariantCulture, $"        return MonkResidualOverride.TryDispatchOgcdByCode(in ctx, {code}, out var res) ? res : ResolverResult.NoDecision;");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"        return {overrideClass}.TryDispatchOgcdByCode(in ctx, {code}, out var res) ? res : ResolverResult.NoDecision;");
             sb.AppendLine("    }");
         }
 
@@ -811,10 +884,16 @@ public static class OptimizeAcrCommand
         return sb.ToString();
     }
 
-    private static void AppendPredicatesExpr(StringBuilder sb, List<ResidualPredicateSpec> preds, bool isOgcd)
+    private static void AppendPredicatesExpr(
+        StringBuilder sb,
+        OptimizationJobDescriptor desc,
+        List<ResidualPredicateSpec> preds,
+        bool isOgcd,
+        string[] featureTable)
     {
-        var method = isOgcd ? "MonkResidualOverride.EvaluateOgcdFeature" : "MonkResidualOverride.EvaluateGcdFeature";
-        var table = isOgcd ? EvalWorkerCommand.MonkOgcdFeatureNames : EvalWorkerCommand.MonkGcdFeatureNames;
+        var method = isOgcd
+            ? $"{desc.ClassPrefix}ResidualOverride.EvaluateOgcdFeature"
+            : $"{desc.ClassPrefix}ResidualOverride.EvaluateGcdFeature";
         for (var i = 0; i < preds.Count; i++)
         {
             if (i > 0)
@@ -822,9 +901,9 @@ public static class OptimizeAcrCommand
             var p = preds[i];
             var featIdx = p.FeatureIndex >= 0
                 ? p.FeatureIndex
-                : Array.FindIndex(table, f => string.Equals(f, p.FeatureName, StringComparison.OrdinalIgnoreCase));
+                : Array.FindIndex(featureTable, f => string.Equals(f, p.FeatureName, StringComparison.OrdinalIgnoreCase));
             if (featIdx < 0)
-                throw new ArgumentException($"Unknown MNK {(isOgcd ? "oGCD" : "GCD")} feature '{p.FeatureName}'.");
+                throw new ArgumentException($"Unknown {desc.Key.ToUpperInvariant()} {(isOgcd ? "oGCD" : "GCD")} feature '{p.FeatureName}'.");
             var op = string.Equals(p.Op.Trim(), ">", StringComparison.Ordinal) || string.Equals(p.Op.Trim(), "1", StringComparison.Ordinal) ? ">" : "<=";
             sb.Append(CultureInfo.InvariantCulture, $"{method}(in ctx, {featIdx}) {op} {p.Threshold:0.####}f");
         }

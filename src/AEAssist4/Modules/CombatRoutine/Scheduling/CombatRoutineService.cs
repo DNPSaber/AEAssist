@@ -151,7 +151,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _ipcProvider = new(pluginInterface, () => IsAutorotationActive, TriggerExternalNoCasting, EndExternalNoCasting);
         _source = source;
         _nativeSource = source as MemApiCombatFrameSnapshotSource;
-        _dutyActions = new(configuration, actions, data);
+        _dutyActions = new(configuration, actions, data, _duty);
         if (onlineData is not null && damageVfx is not null)
             _damageMarkers = new(damageVfx, onlineData.ClassifyDamageVfx);
         _observeLineOfSightBlocked = _rejections.Observe;
@@ -164,7 +164,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             clock,
             pathLayout);
         _execution = new(configuration.CombatRoutine, onlineData is null ? null : () => onlineData.AoeActions,
-            frameworkActionDecision: new(configuration.CombatRoutine, actions, data),
+            frameworkActionDecision: new(configuration.CombatRoutine, actions, data, configuration.DutyActions, _duty),
             tankBusterActions: onlineData is null ? null : () => onlineData.TankDeathSentence, damageMarkers: _damageMarkers,
             actions: actions, dutyActions: _dutyActions,
             timelineEvents: timelineSnapshot is null ? null : () => timelineSnapshot.Current?.Events,
@@ -978,6 +978,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                     ids.Add(spec.ReplacementInto);
             }
         }
+        ids.UnionWith(VariantActionCatalog.RaiseActionIds);
         return ids.ToFrozenSet();
     }
 

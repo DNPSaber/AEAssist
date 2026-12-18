@@ -11,7 +11,7 @@
 ## 直属子目录
 
 - `Async/` — `ContextFreeTask` 与 awaiter。
-- `Automation/` — 副本动作选择、提交复核及新月岛技能目录与触发条件。
+- `Automation/` — 副本动作选择、提交复核，新月岛辅助技能与特殊迷宫探索多变技能目录、触发条件和 ACR 后补位。
 - `Di/` — 组合根 `ServiceRegistrar` 与 `[Service]`。
 - `Diagnostics/` — `IDebugStateProvider`、回环 HTTP `DebugRpcServer` 与 `runtime` section。
 - `Lifecycle/` — `IFrameworkUpdate`、`IFrameworkUpdateSuppression`。

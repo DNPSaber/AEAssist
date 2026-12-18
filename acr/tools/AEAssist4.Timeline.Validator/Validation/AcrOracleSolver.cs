@@ -110,6 +110,16 @@ public static class AcrOracleSolver
         "radiant-aegis", "lux-solaris", "curing-waltz", "improvisation", "shield-samba", "en-avant"
     ], StringComparer.OrdinalIgnoreCase);
 
+    private static readonly FrozenSet<string> ExcludedNonOffensiveGcdKeys = FrozenSet.ToFrozenSet(
+    [
+        "vercure", "verraise", "physick", "resurrection",
+        "cure", "cure-ii", "cure-iii", "medica", "medica-ii", "medica-iii", "raise",
+        "benefic", "benefic-ii", "helios", "aspected-benefic", "aspected-helios", "ascend",
+        "diagnosis", "prognosis", "eukrasian-diagnosis", "eukrasian-prognosis", "egeiro",
+        "adloquium", "succor", "concitation",
+        "angel-whisper", "pom-cure", "white-wind", "gobskin", "exuviation"
+    ], StringComparer.OrdinalIgnoreCase);
+
     private static readonly FrozenSet<string> CombatZeroPotencyDowntimeOnlyGcds = FrozenSet.ToFrozenSet(
     [
         "form-shift", "steeled-meditation", "inspirited-meditation", "umbral-soul",
@@ -225,15 +235,53 @@ public static class AcrOracleSolver
                 map.TryAdd(entry.CanonicalId, entry.Key.Value);
         }
 
+        if (jobId == JobId.Summoner)
+        {
+            map.TryAdd(SummonerJobFacts.RuinIIId, "ruin-ii");
+            map.TryAdd(SummonerJobFacts.RuinIIIId, "ruin-iii");
+            map.TryAdd(SummonerJobFacts.TriDisasterId, "tri-disaster");
+            map.TryAdd(SummonerJobFacts.NecrotizeId, "necrotize");
+            map.TryAdd(SummonerJobFacts.SummonIfritId, "summon-ifrit");
+            map.TryAdd(SummonerJobFacts.SummonIfritIIId, "summon-ifrit-ii");
+            map.TryAdd(SummonerJobFacts.SummonTitanId, "summon-titan");
+            map.TryAdd(SummonerJobFacts.SummonTitanIIId, "summon-titan-ii");
+            map.TryAdd(SummonerJobFacts.SummonGarudaId, "summon-garuda");
+            map.TryAdd(SummonerJobFacts.SummonGarudaIIId, "summon-garuda-ii");
+        }
+
         if (JobCatalog.For(jobId) is { } jobDef)
         {
-            foreach (var spec in jobDef.World.ActionsForLevel(100))
+            var actions = jobDef.World.ActionsForLevel(100);
+            foreach (var spec in actions)
             {
-                if (map.ContainsKey(spec.ActionId))
-                    continue;
-                if (spec.CanonicalId != 0 && map.TryGetValue(spec.CanonicalId, out var canonicalKey))
+                if (!map.ContainsKey(spec.ActionId)
+                    && spec.CanonicalId != 0
+                    && map.TryGetValue(spec.CanonicalId, out var canonicalKey))
+                {
                     map[spec.ActionId] = canonicalKey;
-                else
+                }
+            }
+
+            // 沿 ReplacementInto 链传递可读动作键（不覆盖目录或显式映射）
+            for (var pass = 0; pass < 8; pass++)
+            {
+                var changed = false;
+                foreach (var spec in actions)
+                {
+                    if (spec.ReplacementInto != 0
+                        && map.TryGetValue(spec.ActionId, out var sourceKey)
+                        && map.TryAdd(spec.ReplacementInto, sourceKey))
+                    {
+                        changed = true;
+                    }
+                }
+                if (!changed)
+                    break;
+            }
+
+            foreach (var spec in actions)
+            {
+                if (!map.ContainsKey(spec.ActionId))
                     map[spec.ActionId] = $"id:{spec.ActionId}";
             }
 
@@ -290,8 +338,14 @@ public static class AcrOracleSolver
 
             if (spec.Kind == SimulatedActionKind.Gcd)
             {
+                if (spec.RequiresDeadPlayer || spec.RequiresDeadPartyMember || ExcludedNonOffensiveGcdKeys.Contains(key))
+                    continue;
                 if (seenGcd.Add(spec.ActionId))
+                {
                     gcdSpecs.Add(spec);
+                    if (config.JobId == JobId.Summoner && spec.RecastMs >= 30_000f && spec.UsesAdditionalGlobalCooldown)
+                        longCds.Add(spec.ActionId);
+                }
             }
             else if (spec.Kind == SimulatedActionKind.Ogcd)
             {
@@ -434,7 +488,7 @@ public static class AcrOracleSolver
                     }
 
                     var ops = node.MaterializeOps();
-                    world = ReplayToDecisionPoint(setup, ops, horizonMs);
+                    world = ReplayToDecisionPoint(setup, ops, horizonMs, out _);
                     if (world.MonotonicTimeMs >= horizonMs)
                     {
                         completedSlice.Add(FinishNode(world, node));
@@ -455,7 +509,9 @@ public static class AcrOracleSolver
                         childOps.AddRange(ops);
                         childOps.Add(cand);
 
-                        world = ReplayToDecisionPoint(setup, childOps, horizonMs);
+                        world = ReplayToDecisionPoint(setup, childOps, horizonMs, out var lastOpSucceeded);
+                        if (cand.Kind == SolverOp.OpAction && !lastOpSucceeded)
+                            continue;
                         var childTime = world.MonotonicTimeMs;
                         var contrib = ComputeContribution(world);
                         var denomSec = Math.Max(1.0, (childTime + world.GetRemainingGCDMs()) / 1000.0);
@@ -643,33 +699,40 @@ public static class AcrOracleSolver
     private static SimulatedCombatWorld ReplayToDecisionPoint(
         CachedSetup setup,
         List<SolverOp> ops,
-        long horizonMs)
+        long horizonMs,
+        out bool lastOpSucceeded)
     {
         var world = ConfigureNewWorld(setup);
-        ApplyOps(world, setup, ops, horizonMs);
+        lastOpSucceeded = ApplyOps(world, setup, ops, horizonMs);
         AdvanceToNextDecision(world, setup, horizonMs, CountTrailingWeaves(setup, ops));
         return world;
     }
 
-    private static void ApplyOps(SimulatedCombatWorld world, CachedSetup setup, List<SolverOp> ops, long horizonMs)
+    private static bool ApplyOps(SimulatedCombatWorld world, CachedSetup setup, List<SolverOp> ops, long horizonMs)
     {
+        var lastSucceeded = true;
         var weavesThisGcd = 0;
         for (var i = 0; i < ops.Count; i++)
         {
             var op = ops[i];
             AdvanceToNextDecision(world, setup, horizonMs, weavesThisGcd);
             if (world.MonotonicTimeMs >= horizonMs)
+            {
+                lastSucceeded = op.Kind != SolverOp.OpAction;
                 break;
+            }
             if (op.Kind == SolverOp.OpAction)
                 weavesThisGcd = IsGcdAction(setup, op.ActionId) ? 0 : weavesThisGcd + 1;
             else if (op.Kind == SolverOp.OpPassWeave)
                 weavesThisGcd = 0;
 
-            ApplySingleOp(world, setup, op, horizonMs);
+            lastSucceeded = ApplySingleOp(world, setup, op, horizonMs);
         }
+
+        return lastSucceeded;
     }
 
-    private static void ApplySingleOp(SimulatedCombatWorld world, CachedSetup setup, SolverOp op, long horizonMs)
+    private static bool ApplySingleOp(SimulatedCombatWorld world, CachedSetup setup, SolverOp op, long horizonMs)
     {
         EnsureValidTarget(world);
         if (op.Kind == SolverOp.OpAction)
@@ -680,8 +743,11 @@ public static class AcrOracleSolver
                     ? NativeActionKind.Potion
                     : NativeActionKind.Action;
                 var target = ResolveTargetForSpec(world, spec);
-                world.TryUseAction(op.ActionId, kind, target);
+                var res = world.TryUseAction(op.ActionId, kind, target);
+                return res.Succeeded;
             }
+
+            return false;
         }
         else if (op.Kind == SolverOp.OpWait && op.WaitMs > 0)
         {
@@ -697,6 +763,8 @@ public static class AcrOracleSolver
         {
             AdvanceUntilGcdReady(world, setup, horizonMs);
         }
+
+        return true;
     }
 
     private static void AdvanceUntilGcdReady(SimulatedCombatWorld world, CachedSetup setup, long horizonMs)
@@ -1370,6 +1438,32 @@ public static class AcrOracleSolver
             hc.Add(pdx > 0 ? 1 : 0);
             hc.Add(world.Player.CurrentMp >= 4_000 ? 2 : (world.Player.CurrentMp >= 800 ? 1 : 0));
         }
+        else if (setup.Config.JobId == JobId.Summoner)
+        {
+            var hasCarbuncle = world.TryReadGaugeField((SimulatedGaugeFieldId)200, out var pet) && pet != 0;
+            world.TryReadCustomGaugeField(0, out var attunement);
+            world.TryReadCustomGaugeField(1, out var attunementType);
+            world.TryReadCustomGaugeField(2, out var aetherflow);
+            world.TryReadCustomGaugeField(3, out var summonRemainingMs);
+            world.TryReadCustomGaugeField(4, out var readyMask);
+
+            hc.Add(hasCarbuncle ? 1 : 0);
+            hc.Add(summonRemainingMs > 0 ? 1 : 0);
+            hc.Add(attunementType);
+            hc.Add(attunement > 0 ? 1 : 0);
+            hc.Add(aetherflow > 0 ? 1 : 0);
+            hc.Add(readyMask);
+        }
+        else if (setup.Config.JobId == JobId.RedMage)
+        {
+            world.TryReadCustomGaugeField(0, out var whiteMana);
+            world.TryReadCustomGaugeField(1, out var blackMana);
+            world.TryReadCustomGaugeField(2, out var manaStacks);
+
+            hc.Add(whiteMana / 25);
+            hc.Add(blackMana / 25);
+            hc.Add(manaStacks);
+        }
         else
         {
             var gaugeSlots = setup.JobDefinition.World.CustomGaugeFields;
@@ -1428,7 +1522,24 @@ public static class AcrOracleSolver
         or BlackMageJobFacts.TriplecastStatus
         or BlackMageJobFacts.SwiftcastStatus
         or BlackMageJobFacts.FirestarterStatus
-        or BlackMageJobFacts.ThunderheadStatus;
+        or BlackMageJobFacts.ThunderheadStatus
+        or SummonerJobFacts.SearingLightStatus
+        or SummonerJobFacts.FurtherRuinStatus
+        or SummonerJobFacts.IfritsFavorStatus
+        or SummonerJobFacts.TitansFavorStatus
+        or SummonerJobFacts.GarudasFavorStatus
+        or SummonerJobFacts.SearingFlashReadyStatus
+        or SummonerJobFacts.CrimsonStrikeReadyStatus
+        or RedMageJobFacts.DualcastStatus
+        or RedMageJobFacts.MagickedSwordplayStatus
+        or RedMageJobFacts.AccelerationStatus
+        or RedMageJobFacts.EmboldenSelfStatus
+        or RedMageJobFacts.ManaficationStatus
+        or RedMageJobFacts.VerfireReadyStatus
+        or RedMageJobFacts.VerstoneReadyStatus
+        or RedMageJobFacts.GrandImpactReadyStatus
+        or RedMageJobFacts.PrefulgenceReadyStatus
+        or RedMageJobFacts.ThornedFlourishStatus;
 
     private static ulong MixStatusBit(uint statusId)
     {

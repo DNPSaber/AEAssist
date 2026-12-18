@@ -14,10 +14,10 @@
   - `TimelineValidatorRunner` / `ValidationRequest` / `ValidationReport` / `ValidationReportSerializer` / `ValidationFinding` / `ValidationLevelResult` / `ValidationLevel` / `ValidationSeverity` 与 `TimelineL1Validator`–`TimelineL5Simulator`（`validate`）：L1–L5 五级校验（L1 清单与双端 `scripts[]`、L2 阶段图/`TLSC*`/`TLPL*`/`TLEN*`/`SEC*`/`CS*`/封包回退告警与 `Variable` 校验、L3 绑定与 CD 推演、L4 沙箱与 `<0.2ms` 预算/ALC 卸载、L5 多路径与 `Variable` 分支仿真，支持 `FastSimulation` 与 `ScriptOverrides`）。
   - `SyncEncounterCommand`（`sync-encounter`）：副本轴改动后同步 `.job.json` `encounterHash` 并校验 L1–L3。
   - `EvalBardCommand` / `BardEvalModels` / `FflogsBardReferenceLoader`（`eval-bard`）：诗人多场景多种子仿真、FFLogs Top-20 对照与防退化门禁。
-  - `EvalAcrCommand` / `AcrEvalModels`（`eval-acr`）：跨职业多场景多种子纯优先级策略评测与 `--compare` 基线对比，支持 `--workers <N>` 按场景多进程分片与 `--setting <key>=<value>` 覆写。
-  - `AuditAcrCommand` / `AcrAuditModels` / `AcrOracleSolver`（含 `ComputeResidualResourceHeuristic`）/ `FflogsJobAuditLoader`（`audit-acr`）：Layer 1 模型驱动束搜索上界 + 真实 ACR 策略续演反事实归因 + FFLogs 共识与结构不变量 + Layer 3（`--grid`）19 格五维网格证伪，支持 `--workers <N>`（网格多进程分片）与 `--setting <key>=<value>`。
-  - `EvalWorkerCommand` / `EvalWorkerReport`（`eval-worker`）：免重编译单进程隔离评估器（`--suite fast|full|grid-full`），支持 `--tuning-json` / `--residual-json` 注入与 `--setting <key>=<value>`。
-  - `OptimizeAcrCommand` / `AcrOptimizeReport`（`optimize-acr`）：统一闭环优化命令——`--mode residual`（Route A 残差提升，需显式传入 `--candidates <path.json>`，支持 `MonkResidualRules.g.cs` 发射）与 `--mode param`（Route B 坐标模式 + `(1+λ)` 演化搜参，配合 `--param-spec <path.json>`），以并行 `eval-worker --suite fast`（`--workers <N>`）快筛并经 `full`/`grid-full` 严格门禁接收。
+  - `EvalAcrCommand` / `AcrEvalModels`（`eval-acr`）：跨职业多场景多种子纯优先级策略评测与 `--compare` 基线对比，支持 `--suite <default|stress|all>` 切换默认 6 场景与 4 项高难压力场景（`stress-long-move` / `stress-buff-drift` / `stress-add-execute` / `stress-melee-disengage`）、`--workers <N>` 按场景多进程分片与 `--setting <key>=<value>` 覆写。
+  - `AuditAcrCommand` / `AcrAuditModels` / `AcrOracleSolver`（含 `ComputeResidualResourceHeuristic`）/ `AcrStressFixtures` / `FflogsJobAuditLoader`（`audit-acr`）：Layer 1 模型驱动束搜索上界 + 真实 ACR 策略续演反事实归因 + FFLogs 共识与结构不变量 + Layer 3（`--grid`）五维 19 格（`--grid-suite default`）及 4 格高难压力扩展（`stress|all`）网格证伪，支持 `--workers <N>`（网格多进程分片）与 `--setting <key>=<value>`。
+  - `EvalWorkerCommand` / `EvalWorkerReport` / `AcrOptimizationRegistry`（`eval-worker`）：覆盖全 23 职业的免重编译单进程隔离评估器（`--suite fast|full|grid-full|stress`），约定式反射发现 `<Job>Tuning` / `<Job>ResidualOverride` 并注入 `--tuning-json` / `--residual-json` 与 `--setting <key>=<value>`。
+  - `OptimizeAcrCommand` / `AcrOptimizeReport`（`optimize-acr`）：统一跨职业闭环优化命令——`--mode residual`（Route A 残差提升，需显式传入 `--candidates <path.json>`，按 `AcrOptimizationRegistry` 生成 `<Job>ResidualRules.g.cs`）与 `--mode param`（Route B 坐标模式 + `(1+λ)` 演化搜参，配合 `--param-spec <path.json>`），以并行 `eval-worker --suite fast`（`--workers <N>`）快筛并经 `full`/`grid-full` 严格门禁接收。
   - `EncounterReplay` / `ReplayOracle` / `ReplayBoundary` / `ReplayVisit` / `ReplayResult`（`replay-encounter`）：投影 FFLogs 读条、`ActionEffect`、状态、HP 与可选中边沿到阶段追踪器，校验入段顺序与 ≤500ms 误差。
 - `Generation/`：`generate-encounter`、`analyze-encounter`、`compose-encounter`、`generate-job`、`parse-job`、`audit-mechanics`、`inspect`。`FflogsEncounterSampler` 要求 `cacheSchemaVersion >= 2`（支持 `--resample`）；`DefensiveActionCatalog` 与 `PlayerResponseEventFilter` 执行 4 信号玩家响应蒸馏；`MultiLogPhaseAnalyzer` 合成阶段规格 DSL（`IEncounterPhaseSpecScript`/`EncounterPhaseSpecBuilder`/`TriggerSpec`/`PhaseSpecScriptCompiler`，支持 `pool`/`keepActions`/`eventKind`/`expectedDurationMs`）；`JobTimelineGenerator` 生成 `.job.json` + `scripts/P*.cs`；`JobPlanProjector`（`parse-job`）输出 `JobPlanProjection`；`MechanicBinding` 审计机制语义。
 - `Studio/`：`init`、`deploy`、`studio` 本地 Gantt Web 服务（`TimelineStudioServer`、`StudioStaticAssets`、`StudioWorkspaceDiscovery`、`StudioPathGuard`、`StudioApiContracts`）。
@@ -25,8 +25,8 @@
 ## 子命令与退出码
 
 - `init` / `deploy` / `studio` / `export-capabilities` / `export-api` / `verify-acr`：凭据配置、时间轴部署、Gantt 服务、能力与文档导出及包自检。
-- `eval-bard` / `eval-acr` / `eval-worker` / `optimize-acr`：策略评测、防退化门禁、免重编译单进程快筛与 Route A/B 闭环优化（支持 `--workers`、`--setting`；`optimize-acr --mode residual` 需显式传 `--candidates`）。
-- `audit-acr`：离线双源预言机、真实 ACR 反事实归因与 `--grid` 19 格证伪（支持 `--workers`、`--setting`）。
+- `eval-bard` / `eval-acr` / `eval-worker` / `optimize-acr`：策略评测、防退化门禁、免重编译单进程快筛与跨职业 Route A/B 闭环优化（支持 `--suite`、`--workers`、`--setting`；`optimize-acr --mode residual` 需显式传 `--candidates`）。
+- `audit-acr`：离线双源预言机、真实 ACR 反事实归因与 `--grid` / `--grid-suite <default|stress|all>` 网格证伪（支持 `--workers`、`--setting`）。
 - `validate` / `sync-encounter` / `replay-encounter` / `generate-encounter` / `analyze-encounter` / `compose-encounter` / `generate-job` / `parse-job` / `audit-mechanics` / `inspect` / `--file` / `--dir`：时间轴 L1–L5 校验、同步、回放、生成与审阅。
 - 退出码：`0` 全部通过；`1` 校验/自检/评测退化失败、未匹配 ACR 或文件不可读；`2` 参数错误或未匹配 JSON。
 

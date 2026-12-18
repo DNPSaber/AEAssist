@@ -95,6 +95,7 @@ public class Configuration : IPluginConfiguration
         TargetSelector ??= new();
         DutyActions ??= new();
         DutyActions.DisabledOccultCrescentActions ??= [];
+        DutyActions.DisabledVariantActions ??= [];
         DutyActions.OccultCrescentConditions ??= [];
         DebugRpc ??= new();
         Probe ??= new();

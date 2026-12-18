@@ -45,4 +45,6 @@ public interface IMemApiDuty
     bool IsPvP();
     /// <summary>是否在深层迷宫中</summary>
     bool InDeepDungeon();
+    /// <summary>是否在特殊迷宫探索（V&amp;C Dungeon）中</summary>
+    bool InVariantCriterionDungeon();
 }

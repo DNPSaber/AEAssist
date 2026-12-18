@@ -25,6 +25,7 @@
 - `ProcessFrame`：重入保护 → 热键采样 → 设置快照（跳帧也发布）→ 战斗帧 → `RunFrame`（目标/时间轴）→ `ExecuteFrame`。
 - `ExecuteFrame`：`ObserveScope` → `ObservePullWindow` → `TryActivateOpener` → `Settle` → 请求过期 → `CalculateWindow` → 包侧帧 → `RunLifecycle` → plan 探测 → 执行门（`IsEnabled`/`IsDead`/`IsBetweenAreas`/`IsPlayerOccupied` 不满足即写 `LastFrame` 后返回、不调 `OnUpdate`）→ `SelectIntent` → `Commit`。结算先于决策。
 - 优先级：`Forced` → 手动热栏 → 宿主 utility → 自动减伤 → 框架共通 → 自动盾姿 → 副本技能 → 激活 Plan → `High` → Resolver（`Always → Gcd → Ogcd`）。
+- 特殊迷宫探索的锐眼追击在 Resolver 本帧没有动作后补位；多变复活走框架复活流程，ACR 的 `ActionCatalog` 声明了即刻咏唱时不主动使用 Swiftcast，改走硬读条或等待。
 - `Forced` 可按 `InterruptPlan` 打断激活 plan；上层抢占经 `ActivePlan.CheckStepTimeout(..., preempted: true)` 暂停扣步预算；减伤/共通/盾姿/副本技能不推进也不打断 plan（框架技能对声明 `"auto-interrupt"`/`"esuna"` 的 ACR 让权，共通与盾姿可无 ACR 运行，盾姿允许倒计时提交）。
 - `WeaveTiming.Asap` oGCD 在 `CanSubmitGcd` 为真时顺延一帧让位 GCD；plan 的 oGCD 被挡且 GCD 进排队窗时走 `High`/Resolver。
 

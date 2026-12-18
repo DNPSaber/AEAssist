@@ -47,7 +47,8 @@ public static class EvalAcrCommand
         string Mode,
         string ScheduleName,
         long DurationMs,
-        int TargetCount);
+        int TargetCount,
+        StressProfileKind StressProfile = StressProfileKind.None);
 
     private static readonly ScenarioSpec[] DefaultScenarios =
     [
@@ -57,6 +58,14 @@ public static class EvalAcrCommand
         new("m2s", "timeline", "m2s", 573_300, 2),
         new("m3s", "timeline", "m3s", 628_300, 1),
         new("aoe-3target", "reactive", "free", 120_000, 3),
+    ];
+
+    private static readonly ScenarioSpec[] StressScenarios =
+    [
+        new("stress-long-move", "reactive", "free", 240_000, 1, StressProfileKind.LongMove),
+        new("stress-buff-drift", "reactive", "free", 390_000, 1, StressProfileKind.BuffDrift),
+        new("stress-add-execute", "reactive", "free", 240_000, 2, StressProfileKind.AddExecute),
+        new("stress-melee-disengage", "reactive", "free", 240_000, 1, StressProfileKind.MeleeDisengage),
     ];
 
     /// <summary>执行 <c>eval-acr</c> 多场景多种子评估并输出对比报告与退出码。</summary>
@@ -74,8 +83,18 @@ public static class EvalAcrCommand
         IReadOnlyDictionary<string, string>? settingOverrides = null,
         int workers = 1,
         Action<LoadedRotation>? preEnableHook = null,
-        bool quiet = false)
+        bool quiet = false,
+        string suite = "default")
     {
+        var normalizedSuite = string.IsNullOrWhiteSpace(suite)
+            ? "default"
+            : suite.Trim().ToLowerInvariant();
+        if (normalizedSuite is not ("default" or "stress" or "all"))
+        {
+            Console.Error.WriteLine($"error: invalid --suite '{suite}'; expected 'default', 'stress', or 'all'.");
+            return (2, null);
+        }
+
         if (workers <= 0)
         {
             Console.Error.WriteLine($"error: invalid --workers '{workers}'; expected a positive integer.");
@@ -118,12 +137,24 @@ public static class EvalAcrCommand
 
         FightSchedules.LoadDirectory(resolvedSchedulesDir);
 
+        ScenarioSpec[] candidateScenarios = normalizedSuite switch
+        {
+            "default" => DefaultScenarios,
+            "stress" => StressScenarios,
+            _ => [.. DefaultScenarios, .. StressScenarios],
+        };
+
         var selectedScenarios = scenarioFilter is { Count: > 0 }
-            ? DefaultScenarios.Where(s => scenarioFilter.Contains(s.Id) || scenarioFilter.Contains($"{s.Id}:{s.Mode}")).ToArray()
-            : DefaultScenarios;
+            ? candidateScenarios.Where(s => scenarioFilter.Contains(s.Id) || scenarioFilter.Contains($"{s.Id}:{s.Mode}")).ToArray()
+            : candidateScenarios;
         if (selectedScenarios.Length == 0)
         {
-            Console.Error.WriteLine("error: no scenarios matched --scenarios filter.");
+            var matchedStress = normalizedSuite == "default"
+                && scenarioFilter is { Count: > 0 }
+                && StressScenarios.Any(s => scenarioFilter.Contains(s.Id) || scenarioFilter.Contains($"{s.Id}:{s.Mode}"));
+            Console.Error.WriteLine(matchedStress
+                ? "error: no scenarios matched --scenarios filter (stress-* scenarios require --suite stress or --suite all)."
+                : "error: no scenarios matched --scenarios filter.");
             return (2, null);
         }
 
@@ -150,7 +181,8 @@ public static class EvalAcrCommand
                 selectedScenarios,
                 tag,
                 settingOverrides,
-                workers);
+                workers,
+                normalizedSuite);
         }
         else
         {
@@ -268,7 +300,8 @@ public static class EvalAcrCommand
         ScenarioSpec[] selectedScenarios,
         string tag,
         IReadOnlyDictionary<string, string>? settingOverrides,
-        int workers)
+        int workers,
+        string suite)
     {
         var effectiveWorkers = Math.Min(workers, selectedScenarios.Length);
         var chunks = Enumerable.Range(0, effectiveWorkers)
@@ -299,6 +332,7 @@ public static class EvalAcrCommand
                     "--schedules-dir", resolvedSchedulesDir,
                     "--seeds", seedsCsv,
                     "--scenarios", scenariosCsv,
+                    "--suite", suite,
                     "--tag", tag,
                     "--workers", "1",
                     "--json", chunkJson,
@@ -386,11 +420,12 @@ public static class EvalAcrCommand
             var jobDefinition = JobCatalog.For(profile.JobId)
                 ?? throw new InvalidOperationException($"{profile.FolderName} job definition is missing.");
 
+            var stressDriver = AcrStressFixtures.CreateDriver(scenario.StressProfile);
             var world = new SimulatedCombatWorld();
             world.DeclareProcSeed(seed);
             world.SetPlayer(SimulatedPlayer.Default with { Job = profile.JobId, Level = profile.MaxLevel, Role = profile.Role });
             world.SetCombatStats(RealisticLevel100Stats);
-            world.DeclareParty(SimulatedPartySpec.Default);
+            world.DeclareParty(AcrStressFixtures.CreatePartySpec(scenario.StressProfile));
             world.DeclareRange(jobDefinition.World.ActionsForLevel(profile.MaxLevel));
             world.DeclareGaugeRules([.. jobDefinition.World.GaugeRules]);
             world.DeclareDamageModifiers([.. jobDefinition.World.DamageModifiers]);
@@ -442,6 +477,8 @@ public static class EvalAcrCommand
                 world.SetUserTargetObservation(TargetObservationOrigin.User, DummyObjectId, CombatEntityCategory.Hostile);
                 world.SetSchedule(schedule);
             }
+
+            stressDriver?.ApplySetup(world);
 
             var hasScheduleTimeline = schedule.LengthMs > 0
                 || schedule.Segments.Count > 0
@@ -507,6 +544,8 @@ public static class EvalAcrCommand
 
             for (long elapsed = 0; elapsed < durationMs; elapsed += StepMs)
             {
+                stressDriver?.BeforeTick(world);
+
                 if (world.CurrentTargetObjectId is { } tid)
                     world.SetUserTargetObservation(TargetObservationOrigin.User, tid, CombatEntityCategory.Hostile);
 

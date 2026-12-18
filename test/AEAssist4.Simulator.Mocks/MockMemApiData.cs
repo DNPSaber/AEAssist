@@ -26,6 +26,11 @@ public sealed class MockMemApiData : IMemApiData
         { 1, "攻击" },
         { 3617, "直线射击" },
         { 7528, "完美咏唱" },
+        { 29729, "多变治疗" },
+        { 29731, "多变复活" },
+        { 29732, "多变精神镖" },
+        { 29733, "多变铁壁" },
+        { 46942, "多变锐眼追击" },
     };
 
     private static readonly Dictionary<uint, string> Items = new()

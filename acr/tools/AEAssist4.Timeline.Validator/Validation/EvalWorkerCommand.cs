@@ -48,156 +48,19 @@ public sealed record EvalWorkerReport(
 /// <summary>
 /// <c>eval-worker</c> 独立进程评估命令：
 /// 在加载目标 ACR 后于 <c>combat.IsEnabled = true</c> 前通过反射注入 Route A 残差候选或 Route B 参数向量，
-/// 按 <c>fast</c> / <c>full</c> / <c>grid-full</c> 套件复用 <see cref="EvalAcrCommand"/> 与 <see cref="AuditAcrCommand"/> 输出统一 JSON 指标。
+/// 按 <c>fast</c> / <c>full</c> / <c>grid-full</c> / <c>stress</c> 套件复用 <see cref="EvalAcrCommand"/> 与 <see cref="AuditAcrCommand"/> 输出统一 JSON 指标。
 /// </summary>
 public static class EvalWorkerCommand
 {
-    internal static readonly string[] BlmTuningParameterNames =
-    [
-        "CycleBaselinePotencyPerGcd",
-        "FirestarterTransitionBonus",
-        "WindowSafetyMarginMs",
-        "InstantFinisherWindowSlackMs",
-        "HoldPolyForImminentBurstGcds",
-        "PolyOvercapWindowGcds",
-        "AmpSoonWindowGcds",
-        "PolyDowntimeDumpMaxMs",
-        "ThunderRefreshGcdMult",
-        "ThunderMinSurviveSingleMs",
-        "DeferThunderForFlareStarGcds",
-        "MoveThunderMaxRemainingMs",
-        "LeyLinesCapGuardMs",
-        "LeyLinesMinUsefulFireGcds",
-        "LeyLinesSpareChargeSlackMs",
-        "LeyLinesEndFightDumpMs",
-        "TripleCapGuardGcds",
-        "PotionExpectedInMaxMs",
-    ];
+    internal static readonly string[] BlmTuningParameterNames = AcrOptimizationRegistry.BlmTuningParameterNames;
 
     /// <summary>武僧 GCD 残差特征名表（51 项，与 <c>MonkResidualOverride.EvaluateGcdFeature</c> 索引 0..50 一一对应）。</summary>
-    internal static readonly string[] MonkGcdFeatureNames =
-    [
-        "level",                      // 0
-        "hits",                       // 1
-        "within_melee",               // 2
-        "melee_reachable",            // 3
-        "pb_stacks",                  // 4
-        "beast_chakra_count",         // 5
-        "beast_all_same",             // 6
-        "beast_all_distinct",         // 7
-        "beast_has_opo",              // 8
-        "beast_has_raptor",           // 9
-        "beast_has_coeurl",           // 10
-        "lunar_nadi",                 // 11
-        "solar_nadi",                 // 12
-        "blitz_rem_gcds",             // 13
-        "has_formless",               // 14
-        "in_opo_form",                // 15
-        "in_raptor_form",             // 16
-        "in_coeurl_form",             // 17
-        "opo_fury",                   // 18
-        "raptor_fury",                // 19
-        "coeurl_fury",                // 20
-        "chakra",                     // 21
-        "fires_reply_gcds",           // 22
-        "winds_reply_gcds",           // 23
-        "rof_active",                 // 24
-        "rof_rem_gcds",               // 25
-        "rof_cd_gcds",                // 26
-        "bh_active",                  // 27
-        "hold_winds_for_rof",         // 28
-        "fight_rem_gcds",             // 29
-        "downtime_in_gcds",           // 30
-        "burst_observed",             // 31
-        "burst_active",               // 32
-        "since_last_burst_gcds",      // 33
-        "until_next_burst_gcds",      // 34
-        "fires_reply_ready",          // 35
-        "winds_reply_ready",          // 36
-        "sss_ready",                  // 37
-        "prefer_double_lunar",        // 38
-        "need_solar_nadi",            // 39
-        "pb_target_solar",            // 40
-        "pb_missing_opo",             // 41
-        "pb_missing_raptor",          // 42
-        "pb_missing_coeurl",          // 43
-        "need_opo_fury",              // 44
-        "need_raptor_fury",           // 45
-        "need_coeurl_fury",           // 46
-        "reply_urgent",               // 47
-        "in_burst_window",            // 48
-        "near_fight_end_or_dt",       // 49
-        "micro_rollout_pb_next_form", // 50
-    ];
+    internal static readonly string[] MonkGcdFeatureNames = AcrOptimizationRegistry.MonkGcdFeatureNames;
 
     /// <summary>武僧 oGCD 残差特征名表（42 项，与 <c>MonkResidualOverride.EvaluateOgcdFeature</c> 索引 0..41 一一对应）。</summary>
-    internal static readonly string[] MonkOgcdFeatureNames =
-    [
-        "level",                      // 0
-        "has_uptime",                 // 1
-        "within_melee",               // 2
-        "chakra",                     // 3
-        "chakra_line_hits",           // 4
-        "beast_chakra_count",         // 5
-        "pb_stacks",                  // 6
-        "pb_charges",                 // 7
-        "pb_next_charge_gcds",        // 8
-        "pb_ready",                   // 9
-        "has_formless",               // 10
-        "rof_active",                 // 11
-        "rof_rem_gcds",               // 12
-        "rof_cd_gcds",                // 13
-        "rof_ready",                  // 14
-        "bh_active",                  // 15
-        "bh_cd_gcds",                 // 16
-        "bh_ready",                   // 17
-        "potion_ready",               // 18
-        "gcd_rem_gcds",               // 19
-        "can_complete_blitz_in_rof",  // 20
-        "can_hold_pb_for_rof",        // 21
-        "pb_pre_burst_window",        // 22
-        "opo_fury",                   // 23
-        "yield_chakra_for_burst",     // 24
-        "wait_row_for_rof",           // 25
-        "fight_rem_gcds",             // 26
-        "downtime_in_gcds",           // 27
-        "burst_observed",             // 28
-        "burst_active",               // 29
-        "since_last_burst_gcds",      // 30
-        "until_next_burst_gcds",      // 31
-        "allow_burst_window",         // 32
-        "opener_settled",             // 33
-        "wait_for_brotherhood",       // 34
-        "wait_for_expected_support",  // 35
-        "in_burst_window",            // 36
-        "pb_charge_capping_soon",     // 37
-        "pb_optimal_window",          // 38
-        "chakra_spend_now",           // 39
-        "row_good_window",            // 40
-        "near_fight_end_or_dt",       // 41
-    ];
+    internal static readonly string[] MonkOgcdFeatureNames = AcrOptimizationRegistry.MonkOgcdFeatureNames;
 
-    internal static readonly double[] BlmTuningDefaults =
-    [
-        515.0,
-        200.0,
-        150.0,
-        250.0,
-        0.0,
-        2.5,
-        2.0,
-        15_000.0,
-        1.15,
-        21_000.0,
-        2.0,
-        12_000.0,
-        15_000.0,
-        4.0,
-        5_000.0,
-        25_000.0,
-        3.0,
-        2_500.0,
-    ];
+    internal static readonly double[] BlmTuningDefaults = AcrOptimizationRegistry.BlmTuningDefaults;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -236,21 +99,19 @@ public static class EvalWorkerCommand
     {
         var sw = Stopwatch.StartNew();
         var normalizedSuite = suite.Trim().ToLowerInvariant();
-        if (normalizedSuite is not ("fast" or "full" or "grid-full"))
+        if (normalizedSuite is not ("fast" or "full" or "grid-full" or "stress"))
         {
-            Console.Error.WriteLine($"error: invalid --suite '{suite}'; expected 'fast', 'full', or 'grid-full'.");
+            Console.Error.WriteLine($"error: invalid --suite '{suite}'; expected 'fast', 'full', 'grid-full', or 'stress'.");
             return (2, null);
         }
 
-        double[]? blmValues = null;
-        if (!string.IsNullOrWhiteSpace(tuningJsonPath))
-            blmValues = LoadTuningValues(tuningJsonPath);
+        if (AcrOptimizationRegistry.TryResolveDescriptor(jobKey) is null)
+        {
+            Console.Error.WriteLine($"error: unsupported --job '{jobKey}'.");
+            return (2, null);
+        }
 
-        ResidualCandidateSet? mnkResidual = null;
-        if (!string.IsNullOrWhiteSpace(residualJsonPath))
-            mnkResidual = LoadResidualSet(residualJsonPath);
-
-        var preEnableHook = BuildPreEnableHook(jobKey, blmValues, mnkResidual);
+        var preEnableHook = BuildPreEnableHook(jobKey, tuningJsonPath, residualJsonPath);
 
         EvalWorkerReport report;
         if (normalizedSuite == "fast")
@@ -333,6 +194,76 @@ public static class EvalWorkerCommand
                 FailedGridCells: [],
                 ElapsedMs: sw.ElapsedMilliseconds);
         }
+        else if (normalizedSuite == "stress")
+        {
+            var (evalExitCode, evalReport) = EvalAcrCommand.Run(
+                jobKey,
+                explicitAcrDir,
+                schedulesDir,
+                [1UL],
+                scenarioFilter: null,
+                tag: "worker-stress",
+                jsonPath: null,
+                markdownPath: null,
+                comparePath: null,
+                failBelowBaseline: false,
+                settingOverrides: settingOverrides,
+                workers: 1,
+                preEnableHook: preEnableHook,
+                quiet: true,
+                suite: "stress");
+
+            if (evalReport is null)
+                return (evalExitCode, null);
+
+            var (gridExitCode, auditReport) = AuditAcrCommand.Run(
+                jobKey,
+                explicitAcrDir,
+                schedulesDir,
+                fflogsDir,
+                scenarioName: "free-390",
+                horizonSec: 150,
+                beamWidth: 96,
+                potionEnabled: true,
+                runGrid: true,
+                jsonPath: null,
+                markdownPath: null,
+                settingOverrides: settingOverrides,
+                workers: 1,
+                gridCellFilter: null,
+                skipOracle: true,
+                preEnableHook: preEnableHook,
+                quiet: true,
+                gridSuite: "stress");
+
+            if (auditReport is null)
+                return (gridExitCode, null);
+
+            var gs = auditReport.GridSummary;
+            var failedGrid = gs?.FailureCellIds ?? [];
+            var totalFailed = evalReport.Aggregate.TotalFailedActions + (gs?.TotalFailedActions ?? 0);
+            var perScen = new Dictionary<string, double>(evalReport.Scenarios.Count + auditReport.GridCells.Count, StringComparer.Ordinal);
+            foreach (var s in evalReport.Scenarios)
+                perScen[s.ScenarioId] = s.RatedPotencyPerSec;
+            foreach (var c in auditReport.GridCells)
+                perScen[c.CellId] = c.Rpps;
+            sw.Stop();
+
+            report = new EvalWorkerReport(
+                Job: evalReport.Job,
+                Suite: "stress",
+                MeanRpps: evalReport.Aggregate.MeanRatedPotencyPerSec,
+                MeanContribution: evalReport.Aggregate.MeanContribution,
+                MeanSupportShare: evalReport.Aggregate.MeanSupportWindowShare,
+                FailedActions: totalFailed,
+                GridPassed: gs?.PassedCells ?? 0,
+                GridTotal: gs?.TotalCells ?? 0,
+                FflogsPassed: 0,
+                FflogsTotal: 0,
+                PerScenarioRpps: perScen,
+                FailedGridCells: failedGrid,
+                ElapsedMs: sw.ElapsedMilliseconds);
+        }
         else
         {
             var (exitCode, auditReport) = AuditAcrCommand.Run(
@@ -410,25 +341,94 @@ public static class EvalWorkerCommand
         if (blmTuningValues is null && mnkResidualSet is null)
             return null;
 
-        var normalizedJob = jobKey.Trim().ToLowerInvariant();
-        return loaded =>
+        var desc = AcrOptimizationRegistry.ResolveDescriptor(jobKey);
+        return BuildPreEnableHookCore(desc, blmTuningValues, tuningJsonPath: null, mnkResidualSet);
+    }
+
+    internal static Action<LoadedRotation>? BuildPreEnableHook(
+        string jobKey,
+        string? tuningJsonPath,
+        string? residualJsonPath)
+    {
+        var hasTuning = !string.IsNullOrWhiteSpace(tuningJsonPath);
+        var hasResidual = !string.IsNullOrWhiteSpace(residualJsonPath);
+        if (!hasTuning && !hasResidual)
+            return null;
+
+        var desc = AcrOptimizationRegistry.ResolveDescriptor(jobKey);
+
+        if (hasTuning)
+        {
+            if (!File.Exists(tuningJsonPath))
+                throw new FileNotFoundException($"Tuning JSON file not found: '{tuningJsonPath}'.", tuningJsonPath);
+
+            var rawTuning = File.ReadAllText(tuningJsonPath!);
+            using var _ = JsonDocument.Parse(rawTuning, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        }
+
+        ResidualCandidateSet? residualSet = null;
+        if (hasResidual)
+        {
+            if (!File.Exists(residualJsonPath))
+                throw new FileNotFoundException($"Residual JSON file not found: '{residualJsonPath}'.", residualJsonPath);
+
+            residualSet = LoadResidualSet(residualJsonPath!);
+        }
+
+        return BuildPreEnableHookCore(desc, tuningValues: null, tuningJsonPath, residualSet);
+    }
+
+    private static Action<LoadedRotation> BuildPreEnableHookCore(
+        OptimizationJobDescriptor desc,
+        double[]? tuningValues,
+        string? tuningJsonPath,
+        ResidualCandidateSet? residualSet) =>
+        loaded =>
         {
             var asm = ResolveAcrPackageAssembly(loaded);
-            if (blmTuningValues is not null && normalizedJob is "blm" or "blackmage" or "black-mage")
+            if (tuningValues is not null || !string.IsNullOrWhiteSpace(tuningJsonPath))
             {
-                var tuningType = asm.GetType("AEAssist.ACR.BlackMageAI.BlackMageTuning", throwOnError: true)!;
-                var setMethod = tuningType.GetMethod("SetValues", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
-                setMethod.Invoke(null, [blmTuningValues]);
+                var values = tuningValues ?? AcrOptimizationRegistry.LoadTuningValues(tuningJsonPath!, desc.Key, asm);
+                var tuningType = AcrOptimizationRegistry.ResolveTuningType(asm, desc)
+                    ?? throw new InvalidOperationException(
+                        $"Failed to locate tuning type '{desc.Namespace}.{desc.ClassPrefix}Tuning' in assembly '{asm.GetName().Name}'.");
+                var setMethod = tuningType.GetMethod(
+                    "SetValues",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+                    binder: null,
+                    types: [typeof(double[])],
+                    modifiers: null)
+                    ?? throw new InvalidOperationException($"Tuning type '{tuningType.FullName}' does not expose static SetValues(double[]).");
+                InvokeStatic(setMethod, [values]);
             }
 
-            if (mnkResidualSet is not null && normalizedJob is "mnk" or "monk")
+            if (residualSet is not null)
             {
-                var (codes, predCounts, featIdx, ops, thresholds) = PackResidualRules(mnkResidualSet.Rules);
-                var overrideType = asm.GetType("AEAssist.ACR.MonkAI.MonkResidualOverride", throwOnError: true)!;
-                var setMethod = overrideType.GetMethod("SetCandidateRules", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
-                setMethod.Invoke(null, [codes, predCounts, featIdx, ops, thresholds]);
+                var (codes, predCounts, featIdx, ops, thresholds) = PackResidualRules(desc.Key, asm, residualSet.Rules);
+                var overrideType = AcrOptimizationRegistry.ResolveResidualOverrideType(asm, desc)
+                    ?? throw new InvalidOperationException(
+                        $"Failed to locate residual override type '{desc.Namespace}.{desc.ClassPrefix}ResidualOverride' in assembly '{asm.GetName().Name}'.");
+                var setMethod = overrideType.GetMethod(
+                    "SetCandidateRules",
+                    BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static,
+                    binder: null,
+                    types: [typeof(int[]), typeof(int[]), typeof(int[]), typeof(int[]), typeof(float[])],
+                    modifiers: null)
+                    ?? throw new InvalidOperationException($"Residual override type '{overrideType.FullName}' does not expose static SetCandidateRules(...).");
+                InvokeStatic(setMethod, [codes, predCounts, featIdx, ops, thresholds]);
             }
         };
+
+    private static void InvokeStatic(MethodInfo method, object?[] args)
+    {
+        try
+        {
+            method.Invoke(null, args);
+        }
+        catch (TargetInvocationException tie) when (tie.InnerException is not null)
+        {
+            throw tie.InnerException;
+        }
     }
 
     private static Assembly ResolveAcrPackageAssembly(LoadedRotation loaded)
@@ -463,8 +463,17 @@ public static class EvalWorkerCommand
     }
 
     internal static (int[] Codes, int[] PredCounts, int[] FeatIdx, int[] Ops, float[] Thresholds) PackResidualRules(
+        IReadOnlyList<ResidualRuleCandidate> rules) =>
+        PackResidualRules("mnk", asm: null, rules);
+
+    internal static (int[] Codes, int[] PredCounts, int[] FeatIdx, int[] Ops, float[] Thresholds) PackResidualRules(
+        string jobKey,
+        Assembly? asm,
         IReadOnlyList<ResidualRuleCandidate> rules)
     {
+        var desc = AcrOptimizationRegistry.ResolveDescriptor(jobKey);
+        var (gcdFeatures, ogcdFeatures, resolveCode) = AcrOptimizationRegistry.ResolveResidualMetadata(asm, desc);
+
         var totalPreds = 0;
         for (var i = 0; i < rules.Count; i++)
             totalPreds += rules[i].Predicates.Count;
@@ -479,14 +488,15 @@ public static class EvalWorkerCommand
         for (var i = 0; i < rules.Count; i++)
         {
             var rule = rules[i];
-            codes[i] = ResolveLaneAndActionCode(rule.Lane, rule.ActionKey);
+            codes[i] = resolveCode(rule.Lane, rule.ActionKey);
             predCounts[i] = rule.Predicates.Count;
             var isOgcdLane = !string.Equals(rule.Lane, "gcd", StringComparison.OrdinalIgnoreCase);
+            var featureTable = isOgcdLane ? ogcdFeatures : gcdFeatures;
 
             for (var p = 0; p < rule.Predicates.Count; p++)
             {
                 var pred = rule.Predicates[p];
-                featIdx[pOffset] = ResolveFeatureIndex(isOgcdLane, pred.FeatureIndex, pred.FeatureName);
+                featIdx[pOffset] = ResolveFeatureIndex(desc.Key, isOgcdLane, featureTable, pred.FeatureIndex, pred.FeatureName);
                 ops[pOffset] = string.Equals(pred.Op.Trim(), ">", StringComparison.Ordinal) || string.Equals(pred.Op.Trim(), "1", StringComparison.Ordinal) ? 1 : 0;
                 thresholds[pOffset] = pred.Threshold;
                 pOffset++;
@@ -496,128 +506,33 @@ public static class EvalWorkerCommand
         return (codes, predCounts, featIdx, ops, thresholds);
     }
 
-    internal static int ResolveLaneAndActionCode(string lane, string actionKey)
-    {
-        var normLane = lane.Trim().ToLowerInvariant();
-        var normKey = actionKey.Trim().ToLowerInvariant();
+    internal static int ResolveLaneAndActionCode(string lane, string actionKey) =>
+        AcrOptimizationRegistry.ResolveMonkLaneAndActionCode(lane, actionKey);
 
-        if (normLane is "suppress-ogcd" or "suppress")
-        {
-            return normKey switch
-            {
-                "brotherhood" => -1,
-                "riddle-of-fire" => -2,
-                "potion" => -3,
-                "steel-peak" or "chakra-spender" => -4,
-                "riddle-of-wind" => -5,
-                "perfect-balance" => -6,
-                _ => throw new ArgumentException($"Unsupported suppress-ogcd action key '{actionKey}'."),
-            };
-        }
-
-        if (normLane == "ogcd")
-        {
-            return normKey switch
-            {
-                "brotherhood" => 101,
-                "riddle-of-fire" => 102,
-                "potion" => 103,
-                "steel-peak" => 104,
-                "howling-fist" => 105,
-                "riddle-of-wind" => 106,
-                "perfect-balance" => 107,
-                _ => throw new ArgumentException($"Unsupported MNK oGCD residual action key '{actionKey}'."),
-            };
-        }
-
-        return normKey switch
-        {
-            "bootshine" => 1,
-            "dragon-kick" => 2,
-            "true-strike" => 3,
-            "twin-snakes" => 4,
-            "snap-punch" => 5,
-            "demolish" => 6,
-            "arm-of-the-destroyer" => 7,
-            "four-point-fury" => 8,
-            "rockbreaker" => 9,
-            "fires-reply" => 10,
-            "winds-reply" => 11,
-            "six-sided-star" => 12,
-            "phantom-rush" or "tornado-kick" => 13,
-            "elixir-burst" or "elixir-field" => 14,
-            "rising-phoenix" or "flint-strike" => 15,
-            "celestial-revolution" => 16,
-            "form-shift" => 17,
-            "steeled-meditation" => 18,
-            _ => throw new ArgumentException($"Unsupported MNK GCD residual action key '{actionKey}'."),
-        };
-    }
-
-    private static int ResolveFeatureIndex(bool isOgcd, int explicitIndex, string featureName)
+    private static int ResolveFeatureIndex(
+        string jobKey,
+        bool isOgcd,
+        string[] featureTable,
+        int explicitIndex,
+        string featureName)
     {
         if (explicitIndex >= 0)
             return explicitIndex;
 
-        var table = isOgcd ? MonkOgcdFeatureNames : MonkGcdFeatureNames;
-        for (var i = 0; i < table.Length; i++)
+        for (var i = 0; i < featureTable.Length; i++)
         {
-            if (string.Equals(table[i], featureName, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(featureTable[i], featureName, StringComparison.OrdinalIgnoreCase))
                 return i;
         }
 
-        throw new ArgumentException($"Unknown MNK {(isOgcd ? "oGCD" : "GCD")} feature '{featureName}'.");
+        throw new ArgumentException($"Unknown {jobKey.ToUpperInvariant()} {(isOgcd ? "oGCD" : "GCD")} feature '{featureName}'.");
     }
 
-    internal static double[] LoadTuningValues(string path)
-    {
-        var json = File.ReadAllText(path);
-        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-        var root = doc.RootElement;
-        var result = (double[])BlmTuningDefaults.Clone();
+    internal static double[] LoadTuningValues(string path) =>
+        AcrOptimizationRegistry.LoadTuningValues(path, "blm");
 
-        if (root.ValueKind == JsonValueKind.Array)
-        {
-            var idx = 0;
-            foreach (var item in root.EnumerateArray())
-            {
-                if (idx >= result.Length)
-                    break;
-                result[idx++] = item.GetDouble();
-            }
-            return result;
-        }
-
-        if (root.ValueKind == JsonValueKind.Object)
-        {
-            if (root.TryGetProperty("values", out var valsEl) && valsEl.ValueKind == JsonValueKind.Array)
-            {
-                var idx = 0;
-                foreach (var item in valsEl.EnumerateArray())
-                {
-                    if (idx >= result.Length)
-                        break;
-                    result[idx++] = item.GetDouble();
-                }
-                return result;
-            }
-
-            foreach (var prop in root.EnumerateObject())
-            {
-                for (var i = 0; i < BlmTuningParameterNames.Length; i++)
-                {
-                    if (string.Equals(BlmTuningParameterNames[i], prop.Name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        result[i] = prop.Value.GetDouble();
-                        break;
-                    }
-                }
-            }
-            return result;
-        }
-
-        throw new FormatException($"Invalid tuning JSON format in '{path}'.");
-    }
+    internal static double[] LoadTuningValues(string path, string jobKey, Assembly? asm = null) =>
+        AcrOptimizationRegistry.LoadTuningValues(path, jobKey, asm);
 
     internal static ResidualCandidateSet LoadResidualSet(string path)
     {
