@@ -12,8 +12,8 @@ Debug 构建始终直接加载本地 Core。Release 构建启用自动更新时�
 - Release 升级后首次打开主窗口，右侧按版本从新到旧显示「上次已读版本 < 版本 ≤ 实际运行版本」的条目。只打开设置、只显示悬浮图标或未打开窗口就退出不会标为已读；从左侧「更新日志」可以回看全部历史。它与职业面板里各 ACR 自己的日志独立。
 - 配置字段 `LastSeenReleaseVersion` 只在首次建立基线和实际绘制日志后保存。没有记录时，Core 在 Loader 确认前读取匹配本次版本的 `runtime-state.json → pendingApply.previousReleaseVersion`；新装或无法确定旧版本时从当前版本开始，不主动显示历史。回退不降低已读版本，Debug 仅允许手动查看。
 - 构建 Core 时，`tools/generate-release-notes.mjs`（Node.js 20+）从 `tools/release-notes.seed.json` 的历史基线继续，按主线 `version.json` 的变更划分发布区间（`schemaVersion: 1` 记录下一版，递增前版本号标记刚发布的内容；`schemaVersion: 2` 记录已发布版本，提交本身即边界；`v1 → v2` 迁移提交不生成发布区间）。本地/发布构建分别包含上次发布后至 HEAD 的非合并提交，包括合入分支的改动。发布前先提交功能代码，发布成功后单独提交版本号更新，使用一键发布脚本时后者自动完成。未提交的工作区改动不进入日志。
-- [提交规范](../CONTRIBUTING.md)由本地 Hook、PR 检查和发布预检共用。公开条目按「新增功能」「功能优化」「职业调整」「问题修复」分组，同版中文文案去重。职业范围优先归入职业调整，内部类型或范围默认不展示。可在正文用多条 `Release-Note: 中文说明` 覆盖标题，`Release-Note-en: English text` 按顺序全部配对或全部省略；缺少英文时保留中文。`Release-Note: skip` 单独使用。无公开条目的版本显示维护提示。
-- 运行 `node tools/generate-release-notes.mjs version.json --check` 严格预览常规版本（`y+1, z=0`），加 `--bump patch` 预览小版本（`z+1`），省略 `--check` 输出完整 JSON。开发构建缺少 Git 历史时回退到已有基线。一键发布要求完整历史，构建前检查本次未发布的非合并提交；旧版本宽松解析，不改写历史。结果嵌入 Core，用户无需 Git、Node 或联网读取日志。
+- [提交规范](../CONTRIBUTING.md)由本地 Hook、PR 检查和发布日志提取共用。公开条目按「新增功能」「功能优化」「职业调整」「问题修复」分组，同版中文文案去重。职业范围优先归入职业调整，内部类型或范围默认不展示；Git 生成的 `Revert "..."` 提交默认不展示（可在正文写 `Release-Note:` 显式说明）。可在正文用多条 `Release-Note: 中文说明` 覆盖标题，`Release-Note-en: English text` 按顺序全部配对或全部省略；缺少英文时保留中文。`Release-Note: skip` 单独使用。无公开条目的版本显示维护提示。
+- 运行 `node tools/generate-release-notes.mjs version.json --check` 预览常规版本（`y+1, z=0`），加 `--bump patch` 预览小版本（`z+1`），省略 `--check` 输出完整 JSON。开发构建缺少 Git 历史时回退到已有基线。一键发布要求完整历史（浅克隆仍报错），若未发布区间存在已合入的不规范提交仅输出警告、不阻断发版；旧版本宽松解析，不改写历史。结果嵌入 Core，用户无需 Git、Node 或联网读取日志。
 
 ## 触发与加载顺序
 

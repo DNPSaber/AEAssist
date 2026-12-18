@@ -20,19 +20,23 @@ const types = [...Object.keys(groups), 'refactor', 'docs', 'test', 'build', 'ci'
 const containsChinese = text => /\p{Script=Han}/u.test(text)
 const vague = /^(?:修复|优化|调整|修改|新增|更新)(?:了)?(?:一些|若干|部分|相关)?(?:问题|功能|参数|代码|内容|细节|错误|bug)?[。.!！]?$/i
 
-// 单次解析提供校验结果和可展示内容。宽松解析只服务历史/本地预览，门禁要求 errors 为空。
+// 单次解析提供校验结果和可展示内容。宽松解析只服务历史/本地预览，提交/PR 门禁要求 errors 为空。
 export function parseCommit(message) {
   const [subject, ...body] = message.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').trim().split('\n')
   const errors = []
-  const title = /^([a-z]+)\(([a-z][a-z0-9-]*)\)!?: (\S.*)$/.exec(subject)
-  if (!title) errors.push('标题格式应为 type(scope): 中文描述，例如 fix(ui): 修复窗口重开后位置偏移的问题')
-  else {
-    if (!types.includes(title[1])) errors.push(`无效类型，可选：${types.join(', ')}`)
-    if (Object.hasOwn(legacy, title[2])) errors.push(`旧范围 ${title[2]} 已停用，请改用 ${legacy[title[2]]}`)
-    if (title[1] === 'balance' && !Object.hasOwn(jobs, title[2]) && !['acr', 'jobs'].includes(title[2]))
-      errors.push('balance 仅用于职业缩写、acr 或 jobs 范围')
-    if (!containsChinese(title[3])) errors.push('标题描述须包含中文')
-    if (vague.test(title[3])) errors.push('请明确说明改动对象和效果，避免“修复一些问题”等空泛标题')
+  const revert = /^Revert "(.+)"$/.exec(subject)
+  const titleSubject = revert ? revert[1] : subject
+  const title = /^([a-z]+)\(([a-z][a-z0-9-]*)\)!?: (\S.*)$/.exec(titleSubject)
+  if (!revert) {
+    if (!title) errors.push('标题格式应为 type(scope): 中文描述，例如 fix(ui): 修复窗口重开后位置偏移的问题')
+    else {
+      if (!types.includes(title[1])) errors.push(`无效类型，可选：${types.join(', ')}`)
+      if (Object.hasOwn(legacy, title[2])) errors.push(`旧范围 ${title[2]} 已停用，请改用 ${legacy[title[2]]}`)
+      if (title[1] === 'balance' && !Object.hasOwn(jobs, title[2]) && !['acr', 'jobs'].includes(title[2]))
+        errors.push('balance 仅用于职业缩写、acr 或 jobs 范围')
+      if (!containsChinese(title[3])) errors.push('标题描述须包含中文')
+      if (vague.test(title[3])) errors.push('请明确说明改动对象和效果，避免“修复一些问题”等空泛标题')
+    }
   }
   const zh = [], en = []
   for (const line of body) {
@@ -48,14 +52,14 @@ export function parseCommit(message) {
   if (en.length && zh.length !== en.length) errors.push('英文说明须与中文说明逐条对应，或全部省略英文')
   if (zh.some(text => !containsChinese(text) || vague.test(text))) errors.push('Release-Note 须为具体的中文用户说明')
 
-  const [, rawType, rawScope, text] = title ?? /^([a-z]+|改善|修复|新增)(?:\(([^)]+)\))?!?[:：]\s*(.+)$/i.exec(subject) ?? []
+  const [, rawType, rawScope, text] = title ?? /^([a-z]+|改善|修复|新增)(?:\(([^)]+)\))?!?[:：]\s*(.+)$/i.exec(titleSubject) ?? []
   const type = ({ 改善: 'improve', 修复: 'fix', 新增: 'feat' })[rawType] ?? rawType?.toLowerCase()
   const key = rawScope?.toLowerCase()
   const scope = Object.hasOwn(legacy, key) ? legacy[key] : key
   const job = Object.hasOwn(jobs, scope)
   const category = job || type === 'balance' ? 'job' : Object.hasOwn(groups, type) ? groups[type] : 'improvement'
   if (!zh.length && !en.length) {
-    if (!Object.hasOwn(groups, type) || internal.includes(scope)) return { errors, notes: [] }
+    if (revert || !Object.hasOwn(groups, type) || internal.includes(scope)) return { errors, notes: [] }
     zh.push(text.replace(/[。.]$/, '') + '。')
   }
   const area = job ? jobs[scope] : Object.hasOwn(modules, scope) ? modules[scope] : null
@@ -72,13 +76,17 @@ export function parseCommit(message) {
 }
 
 // Git 用 NUL 分隔哈希和完整提交信息，正文中的换行和标点不会被误当作提交分隔符。
-export function collectNotes(repo, base, head, strict) {
+export function collectNotes(repo, base, head, strict, onWarning) {
   const fields = execFileSync('git', ['log', '--no-merges', '-z', '--format=%H%x00%B', `${base}..${head}`, '--'],
     { cwd: repo, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 }).split('\0')
   const notes = [], errors = []
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const parsed = parseCommit(fields[i + 1])
-    if (strict && parsed.errors.length) errors.push(`${fields[i].slice(0, 10)}: ${parsed.errors.join('；')}`)
+    if (parsed.errors.length) {
+      const detail = `${fields[i].slice(0, 10)}: ${parsed.errors.join('；')}`
+      if (strict) errors.push(detail)
+      else if (typeof onWarning === 'function') onWarning(detail)
+    }
     notes.push(...parsed.notes)
   }
   if (errors.length) throw new Error(errors.join('\n') + '\n参见 CONTRIBUTING.md。')

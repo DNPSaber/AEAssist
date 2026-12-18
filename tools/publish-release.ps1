@@ -91,10 +91,10 @@ function Resolve-TargetVersion {
     $major = [int]$Matches[1]
     $minor = [int]$Matches[2]
     $patch = [int]$Matches[3]
-    return switch ($BumpMode.ToLowerInvariant()) {
-        'major' { "{0}.0.0" -f ($major + 1) }
-        'minor' { "{0}.{1}.0" -f $major, ($minor + 1) }
-        'patch' { "{0}.{1}.{2}" -f $major, $minor, ($patch + 1) }
+    switch ($BumpMode.ToLowerInvariant()) {
+        'major' { return "{0}.0.0" -f ($major + 1) }
+        'minor' { return "{0}.{1}.0" -f $major, ($minor + 1) }
+        'patch' { return "{0}.{1}.{2}" -f $major, $minor, ($patch + 1) }
         default { throw "无效的 Bump 模式：$BumpMode" }
     }
 }

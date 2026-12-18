@@ -56,6 +56,6 @@ node tools/generate-release-notes.mjs version.json --check --bump patch
 node --test tools/generate-release-notes.test.mjs
 ```
 
-`--range` 检查起点之后到终点的每个非合并提交，两个 SHA 均为 40 位。PR 工作流检查同一区间，合并提交本身跳过，分支内的提交仍检查；压缩合并时最终标题和说明也应遵守规范。不要使用 `--no-verify` 绕过检查。
+`--range` 检查起点之后到终点的每个非合并提交，两个 SHA 均为 40 位。PR 工作流检查同一区间，合并提交本身跳过，分支内的提交仍检查；Git 自动生成的 `Revert "..."` 标题放行且默认不展示（如需展示可补 `Release-Note:`）；压缩合并时最终标题和说明也应遵守规范。不要使用 `--no-verify` 绕过检查。
 
-`--check` 预览当前待发布版本；只能看到已提交的改动。先提交功能，再运行发布脚本。发布预检要求完整 Git 历史，检查历史基线或上次版本递增之后的提交，不要求重写过去版本。规则来源为 [commit-policy.mjs](tools/commit-policy.mjs)，版本边界和首次展示行为见[主窗口更新日志](docs/runtime-auto-update.md#主窗口更新日志)。
+`--check` 预览当前待发布版本；只能看到已提交的改动。先提交功能，再运行发布脚本。发布预检要求完整 Git 历史，若待发布区间存在已合入的不规范提交会打印警告但不阻断发布，不要求重写过去版本。规则来源为 [commit-policy.mjs](tools/commit-policy.mjs)，版本边界和首次展示行为见[主窗口更新日志](docs/runtime-auto-update.md#主窗口更新日志)。

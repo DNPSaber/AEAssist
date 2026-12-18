@@ -43,6 +43,10 @@ test('public titles are labelled and categorized; internal changes and bodies st
   ])
   assert.deepEqual(parse('fix(build): 修复打包路径'), [])
   assert.deepEqual(parse('fix(ui): 调整内部结构\n\nRelease-Note: skip'), [])
+  assert.deepEqual(parse('Revert "fix(target): PvP 中敌方玩家被误判为友方，敌对目标请求被拒"'), [])
+  assert.deepEqual(parse('Revert "fix(target): PvP 中敌方玩家被误判为友方，敌对目标请求被拒"\n\nRelease-Note: 暂时回退选敌调整'), [
+    { category: 'fix', zh: '自动选敌：暂时回退选敌调整', en: '自动选敌：暂时回退选敌调整' },
+  ])
 })
 
 test('multi-line bilingual notes override the title and preserve pairing', () => {
@@ -124,7 +128,11 @@ test('merges, release boundaries, sorting, deduplication and strict checks only 
   assert.deepEqual(result['1.0.10'].map(x => x.category), ['feature', 'improvement', 'job', 'fix'])
   assert.deepEqual(generate(repo, path, seed, true), result)
   commit('bad commit')
-  assert.throws(() => generate(repo, path, seed, true), /标题格式/)
+  const warnings = []
+  const withBadCommit = generate(repo, path, seed, true, { onWarning: message => warnings.push(message) })
+  assert.deepEqual(withBadCommit, result)
+  assert.equal(warnings.length, 1)
+  assert.match(warnings[0], /标题格式/)
   assert.throws(() => generate(repo, path, { ...seed, through: 'missing' }, true))
 })
 

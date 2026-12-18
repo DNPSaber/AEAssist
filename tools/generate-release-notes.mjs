@@ -54,8 +54,10 @@ export function generate(repo, versionPath, seed, strict = false, options = {}) 
     releases[version] = ordered(entries)
   }
   let start = seed.through
+  const warn = options.onWarning ?? (detail => console.warn(`警告（已跳过不规范提交校验，不阻断发布）：${detail}`))
   const append = (version, end) => {
-    const notes = collectNotes(repo, start, end, strict && end === 'HEAD')
+    // 发布期仅校验 Git 历史完整性；已合入主线的提交格式异常降级为警告，交由提交 Hook 与 PR 门禁把关。
+    const notes = collectNotes(repo, start, end, false, strict && end === 'HEAD' ? warn : undefined)
     releases[version] = ordered([...(seed.releases[version] ?? []), ...notes])
     start = end
   }
