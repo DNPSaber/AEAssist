@@ -28,6 +28,7 @@
 
 ## 六场景与基准快照（`eval-acr v3`，Seeds 1,2,3）
 
+- **Phase 3 栈上微前瞻与 Route A 接缝（`ReaperMicroRollout` / `ReaperMiniState` ≤ 64 B + `ReaperResidualOverride`）**：新增 `ReaperMiniState`（56 B）与 `ReaperMicroRollout`，修复 `LemureShroud == 1` 在 10s 长移动窗内死等 `Communio` 造成卡 GCD 问题，并接入 `ReaperResidualOverride`（34 GCD / 34 oGCD 特征、`Batch2OptimizationRegressionTests` 与 `0.00 B/frame`）。`eval-acr` 6 场景均值 **`465.93 rPPS`**（Phase 2 `465.49`）、`--suite stress` **`457.41 rPPS`**（Phase 2 `452.43`；`stress-long-move 428.87 -> 448.80`，CPM `24.5 -> 26.25`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
 - 6 场景均值：`rPPS 465.49`（基线 `458.16`，`+7.33` / `+1.60%`）| 总贡献 `208819.9`（基线 `204297.2`，`+4522.7` / `+2.21%`）| 团辅占比 `29.50%`（`+1.14pp`）| 失败动作 `0`。
 - M9S/M1S 含药对照（`JobSimDump`）：`rPPS 486.88`（基线 `485.01`，`+1.87`）| 总贡献 `274466.3`（基线 `273406.4`，`+1059.9`）| 团辅占比 `30.63%`（`+1.72pp`）| `完人` 爆发窗命中 `20% -> 100%` | `神秘环` 对齐 `40% -> 80%`。
 

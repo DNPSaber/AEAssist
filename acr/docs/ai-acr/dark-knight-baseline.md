@@ -39,6 +39,8 @@
 | `m1s`（515.9s timeline） | `98.5%` | `335.0` | `25.0%` | `0` |
 | `m2s`（573.3s 双目标） | `80.0%` | `180.0` | `12.0%` | `0` |
 
+- **Phase 4 栈上微前瞻与 Route A 接缝（`DarkKnightMiniState` 60 B + `DarkKnightMicroRollout` + `DarkKnightResidualOverride` 30/35 特征）**：开启高难 `AllowNullBossInHighEndDuty` 并追踪近战离身时长（`>= 5s` 启用 20y 吸血深渊补刀与拉远防断档），优先暗影锋蓄蓝防暗影波动空耗、收紧双目标噬魂波防误用，并补齐 `<= 6*GcdMs` 终战倾泻（完整保留黑盾/行尸走肉与坦克减伤规则，`0.00 B/frame`）。`eval-acr` 6 场景均值 **`355.01 -> 356.22 rPPS`**（`m2s` `226.26 -> 233.51`）、`--suite stress` **`341.60 -> 342.12 rPPS`**（`stress-melee-disengage` `310.95 -> 313.05`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+
 ## 验证
 
 ```powershell

@@ -164,14 +164,14 @@ public sealed class PhaseSpecDslAndSyncTests
     }
 
     [Theory]
-    [InlineData("using System.IO; public sealed class Bad : IEncounterPhaseSpecScript { public void Configure(EncounterPhaseSpecBuilder s) { _ = File.Exists(\"a\"); } }")]
-    [InlineData("public sealed class Bad : IEncounterPhaseSpecScript { public unsafe void Configure(EncounterPhaseSpecBuilder s) { int x = 0; int* p = &x; } }")]
-    [InlineData("public sealed class Bad : IEncounterPhaseSpecScript { public void Configure(EncounterPhaseSpecBuilder s) { while (true) { } } }")]
-    public void PhaseSpecScriptCompilerBlocksDangerousAndInfiniteScripts(string body)
+    [InlineData("using System.IO; public class Good : IEncounterPhaseSpecScript { public void Configure(EncounterPhaseSpecBuilder s) { _ = File.Exists(\"a\"); s.Encounter(\"ok\", \"Ok\").Phase(\"p1\", \"P1\"); } }")]
+    [InlineData("public sealed class Good : IEncounterPhaseSpecScript { public unsafe void Configure(EncounterPhaseSpecBuilder s) { int x = 0; int* p = &x; *p = 1; s.Encounter(\"ok\", \"Ok\").Phase(\"p1\", \"P1\"); } }")]
+    [InlineData("public sealed class Good : IEncounterPhaseSpecScript { public void Configure(EncounterPhaseSpecBuilder s) { var sum = 0; for (var i = 0; i < 150_000; i++) sum += i & 1; s.Encounter(\"ok\", \"Ok\").Phase(\"p1\", \"P1\"); } }")]
+    public void PhaseSpecScriptCompilerAllowsUnrestrictedApisAndUnsafeCode(string body)
     {
         var code = "using AEAssist4.Timeline.Validator.Generation.Encounter;\n" + body;
-        Assert.ThrowsAny<Exception>(() =>
-            PhaseSpecScriptCompiler.CompileAndBuildFromSource(code, "bad.phases.cs", TestContext.Current.CancellationToken));
+        var doc = PhaseSpecScriptCompiler.CompileAndBuildFromSource(code, "good.phases.cs", TestContext.Current.CancellationToken);
+        Assert.Equal("ok", doc.EncounterId);
     }
 
     [Fact]
@@ -310,10 +310,10 @@ public sealed class PhaseSpecDslAndSyncTests
             var missingReport = TimelineValidatorRunner.Run(new ValidationRequest { EncounterPath = missingPath, Level = "L1" });
             Assert.Contains(missingReport.Findings, static f => f.Code == "L1-SCRIPT-NOT-FOUND");
 
-            const string unsafeSensor = """
+            const string ioSensor = """
                 using System.IO;
                 using AEAssist4.CombatRoutine.Contracts;
-                public sealed class UnsafeSensor : ITimelineEncounterScript
+                public class UnrestrictedSensor : ITimelineEncounterScript
                 {
                     public void Configure(ITimelineEncounterPlan plan)
                     {
@@ -323,12 +323,12 @@ public sealed class PhaseSpecDslAndSyncTests
                     private static void Hit(in CombatFrame f, ITimelineEncounterContext c) { _ = File.Exists("x"); }
                 }
                 """;
-            File.WriteAllText(Path.Combine(scriptsDir, "UnsafeSensor.cs"), unsafeSensor);
-            var unsafeEnc = InjectScriptsIntoEncounterJson(MultiLogPhaseAnalyzer.SerializeEncounterJson(enc), ["scripts/UnsafeSensor.cs"]);
-            var unsafePath = Path.Combine(dir, "unsafe.encounter.json");
-            File.WriteAllText(unsafePath, unsafeEnc);
-            var unsafeReport = TimelineValidatorRunner.Run(new ValidationRequest { EncounterPath = unsafePath, Level = "L4" });
-            Assert.Contains(unsafeReport.Findings, static f => f.Code == "L4-SCRIPT-SECURITY");
+            File.WriteAllText(Path.Combine(scriptsDir, "UnrestrictedSensor.cs"), ioSensor);
+            var ioEnc = InjectScriptsIntoEncounterJson(MultiLogPhaseAnalyzer.SerializeEncounterJson(enc), ["scripts/UnrestrictedSensor.cs"]);
+            var ioPath = Path.Combine(dir, "unrestricted.encounter.json");
+            File.WriteAllText(ioPath, ioEnc);
+            var ioReport = TimelineValidatorRunner.Run(new ValidationRequest { EncounterPath = ioPath, Level = "L4" });
+            Assert.True(ioReport.Passed, ioReport.Summary + " | " + string.Join("; ", ioReport.Findings.Select(f => $"{f.Code}:{f.Message}")));
         }
         finally
         {

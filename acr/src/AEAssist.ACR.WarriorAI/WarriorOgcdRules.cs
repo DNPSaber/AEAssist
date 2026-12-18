@@ -24,6 +24,7 @@ internal static class WarriorOgcdRules
         new("war.ogcd.inner-release", OgcdInnerRelease),
         new("war.ogcd.potion", OgcdPotion),
         new("war.ogcd.infuriate", OgcdInfuriate),
+        new("war.ogcd.onslaught-cap", OgcdOnslaughtCap),
         new("war.ogcd.upheaval-orogeny", OgcdUpheavalOrogeny),
         new("war.ogcd.onslaught", OgcdOnslaught),
     ];
@@ -31,8 +32,29 @@ internal static class WarriorOgcdRules
     internal static readonly PriorityPhase<WarriorOgcdContext>[] Phases =
     [
         PriorityPhase<WarriorOgcdContext>.Table(null, DefenseAndEnmityRules),
+        PriorityPhase<WarriorOgcdContext>.Rule(
+            "war.ogcd.residual-override",
+            WarriorResidualOverride.EvaluateOgcd,
+            guard: static (in WarriorOgcdContext ctx) =>
+                CanEvaluateOffensiveOgcd(in ctx)
+                && WarriorResidualOverride.IsActive
+                && IsResidualOgcdEnabled(in ctx)),
         PriorityPhase<WarriorOgcdContext>.Table(CanEvaluateOffensiveOgcd, OffensiveOgcdRules),
     ];
+
+    private static bool IsResidualOgcdEnabled(in WarriorOgcdContext ctx) =>
+        ctx.Level >= RuinationLevel
+        && ctx.Hits <= 2
+        && !ctx.Frame.BurstDisabled
+        && !ctx.HoldBurstForDyingTrash;
+
+    private static ulong GetEffectiveSuppressedOgcdMask(in WarriorOgcdContext ctx)
+    {
+        if (!WarriorResidualOverride.HasSuppressRules || !IsResidualOgcdEnabled(in ctx))
+            return 0UL;
+
+        return WarriorResidualOverride.GetSuppressedOgcdMask(in ctx);
+    }
 
     /// <summary>按分层优先级阶段评估战士 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in WarriorOgcdContext ctx, out string? matchedRuleId) =>
@@ -57,6 +79,9 @@ internal static class WarriorOgcdRules
 
     private static ResolverResult OgcdPrimalWrath(in WarriorOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 0)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.Hits > 0 && HasStatus(ctx.Frame, WrathReadyStatus) && Ready(ctx.Frame, Wrath)
             && (!ctx.ExpectedSoon || Remaining(ctx.Frame, WrathReadyStatus) <= ctx.GcdMs || Ready(ctx.Frame, Burst)
                 || ctx.DowntimeSoon && Remaining(ctx.Frame, WrathReadyStatus) <= 18_000))
@@ -69,6 +94,9 @@ internal static class WarriorOgcdRules
 
     private static ResolverResult OgcdInnerRelease(in WarriorOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 1)) != 0)
+            return ResolverResult.NoDecision;
+
         if (!ctx.Frame.BurstDisabled && !ctx.HoldBurstForDyingTrash && ctx.HasUptime && (!ctx.CanApplyTempest || ctx.HasTempest)
             && !ctx.Releasing && !HasStatus(ctx.Frame, BerserkStatus) && !HasStatus(ctx.Frame, WrathReadyStatus)
             && Ready(ctx.Frame, Burst) && !ctx.RoomBeforeRelease)
@@ -81,12 +109,39 @@ internal static class WarriorOgcdRules
 
     private static ResolverResult OgcdPotion(in WarriorOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 2)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.Melee && ctx.Releasing
             && IsPotionBurstWindow(in ctx)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.Potion, false)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
+    private static ResolverResult OgcdOnslaughtCap(in WarriorOgcdContext ctx)
+    {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 5)) != 0)
+            return ResolverResult.NoDecision;
+
+        if (ctx.Frame.WorldHints.IsDashSafe == false
+            || ctx.Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
+            return ResolverResult.NoDecision;
+
+        var holdOnslaughtMoving = ctx.Frame.Player.IsMoving == true
+            && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.HoldOnslaughtWhileMoving, true);
+        if (holdOnslaughtMoving)
+            return ResolverResult.NoDecision;
+
+        var mini = WarriorMicroRollout.FromOgcdContext(in ctx);
+        if (WarriorMicroRollout.ShouldWeaveOnslaughtCapGuardEarly(in mini, ctx.HoldBurstForDyingTrash)
+            && ReadyOnTarget(ctx.Frame, Onslaught, ctx.Target, ctx.WithinCombatReach))
+        {
+            return IntentBuild.Ogcd(Onslaught.Key, target: ctx.Hostile);
         }
 
         return ResolverResult.NoDecision;
@@ -109,9 +164,14 @@ internal static class WarriorOgcdRules
 
     private static ResolverResult OgcdInfuriate(in WarriorOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 3)) != 0)
+            return ResolverResult.NoDecision;
+
         // 第一层战嚎可于飞斧之后开始回转，原初混沌留到战场风暴建立。
         var infuriate = FrameQuery.Action(ctx.Frame, Infuriate.Key);
         var capSoon = NearChargeCap(infuriate, InfuriateCapHorizon(ctx.Level, ctx.GcdMs));
+        var mini = WarriorMicroRollout.FromOgcdContext(in ctx);
+        var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
         if ((ctx.HasUptime || ctx.WithinRangedReach) && ctx.Beast is <= BeastCap - BeastCost
             && !HasStatus(ctx.Frame, NascentChaosStatus)
             && !PendingEffectQuery.IsTransitionPending(
@@ -121,7 +181,7 @@ internal static class WarriorOgcdRules
                 ctx.Level >= ChaosLevel ? ChaosFollowUpIds : SpenderFollowUpIds)
             && Ready(ctx.Frame, Infuriate)
             && (capSoon || (!ctx.HoldBurstForDyingTrash && ctx.HasUptime && ctx.HasTempest && (HasStatus(ctx.Frame, BerserkStatus)
-                || ctx.Raid.RemainingMs > ctx.GcdMs || ctx.DumpBeforeFightEnd))))
+                || ctx.Raid.RemainingMs > ctx.GcdMs || dumpBeforeEnd))))
         {
             return SelfOgcd(Infuriate);
         }
@@ -131,7 +191,12 @@ internal static class WarriorOgcdRules
 
     private static ResolverResult OgcdUpheavalOrogeny(in WarriorOgcdContext ctx)
     {
-        if (!ctx.HasUptime || (ctx.CanApplyTempest && !ctx.HasTempest) || (!ctx.DumpBeforeFightEnd && ctx.Raid.ExpectedInMs <= ctx.GcdMs))
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 4)) != 0)
+            return ResolverResult.NoDecision;
+
+        var mini = WarriorMicroRollout.FromOgcdContext(in ctx);
+        var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
+        if (!ctx.HasUptime || (ctx.CanApplyTempest && !ctx.HasTempest) || (!dumpBeforeEnd && ctx.Raid.ExpectedInMs <= ctx.GcdMs))
             return ResolverResult.NoDecision;
 
         if (ctx.Hits * WarriorActionTable.OrogenyPotency > WarriorActionTable.UpheavalPotency(ctx.Level)
@@ -149,6 +214,9 @@ internal static class WarriorOgcdRules
 
     private static ResolverResult OgcdOnslaught(in WarriorOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 5)) != 0)
+            return ResolverResult.NoDecision;
+
         // 团辅中或终战前倾泻猛攻，停手前防充能停转，平时给下一轮团辅蓄层。
         if (ctx.Frame.WorldHints.IsDashSafe == false
             || ctx.Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
@@ -157,10 +225,12 @@ internal static class WarriorOgcdRules
         var holdOnslaughtMoving = ctx.Frame.Player.IsMoving == true
             && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.HoldOnslaughtWhileMoving, true);
         var onslaught = FrameQuery.Action(ctx.Frame, Onslaught.Key);
-        if (ctx.Melee && ctx.HasTempest && !holdOnslaughtMoving && ReadyOnTarget(ctx.Frame, Onslaught, ctx.Target, ctx.WithinMeleeRange)
+        var mini = WarriorMicroRollout.FromOgcdContext(in ctx);
+        var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
+        if (ctx.WithinCombatReach && ctx.HasTempest && !holdOnslaughtMoving && ReadyOnTarget(ctx.Frame, Onslaught, ctx.Target, ctx.WithinCombatReach)
             && (ctx.HoldBurstForDyingTrash
                 ? NearChargeCap(onslaught, 2 * ctx.GcdMs)
-                : (ctx.Raid.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd
+                : (ctx.Raid.RemainingMs > ProcMarginMs || dumpBeforeEnd
                     || ctx.DowntimeSoon && NearChargeCap(onslaught, 15_000)
                     || !ctx.ExpectedSoon && NearChargeCap(onslaught, 2 * ctx.GcdMs))))
         {

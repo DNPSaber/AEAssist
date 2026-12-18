@@ -8,7 +8,7 @@ public static class SamuraiJobFacts
     /// <summary>
     /// 稳定事实指纹：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "f7eb7c16e4e8dd0eaf160a06e4cabdf7a2f564b7feb900fe88a0feb545753ff8";
+    public const string FactsHash = "d4b046ab96eefd35ffb833e759a18c8863018d606b5c2a8eb0f8caa7a5cc4da5";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;
@@ -83,6 +83,8 @@ public static class SamuraiJobFacts
     public const uint TengentsuStatus = 3853;
     public const uint TengentsusForesightStatus = 3854;
     public const uint OgiNamikiriReadyStatus = 2959;
+    // 7.x 燕回返按四招拆分独立预备状态：回返五剑 3852 / 回返雪月花 4216 / 天道回返五剑 4217 / 天道回返雪月花 4218。
+    public const uint KaeshiGokenReadyStatus = 3852;
     public const uint TsubameGaeshiReadyStatus = 4216;
     public const uint TendoKaeshiGokenReadyStatus = 4217;
     public const uint TendoKaeshiSetsugekkaReadyStatus = 4218;

@@ -117,6 +117,14 @@ internal readonly ref struct MonkGcdContext
     public bool IsCombatActive => !IsPullOnlyPhase && !IsDowntimePhase;
 
     public bool FightEnding => FightRemainingMs <= MonkPolicy.FightEndDumpGcds * GcdMs;
+    public bool IsEndWindowActive
+    {
+        get
+        {
+            var windowMs = Math.Min(FightRemainingMs, DowntimeInMs);
+            return windowMs is > 0 && windowMs <= 6L * GcdMs;
+        }
+    }
     public bool FinalGcdBeforeEndOrDowntime =>
         FightRemainingMs <= GcdMs + MonkPolicy.ProcMarginMs
         || (DowntimeInMs is > 0 && DowntimeInMs <= GcdMs + MonkPolicy.ProcMarginMs);

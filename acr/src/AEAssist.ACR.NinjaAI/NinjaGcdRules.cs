@@ -58,6 +58,10 @@ internal static class NinjaGcdRules
             guard: static (in NinjaGcdContext ctx) =>
                 ctx.IsCombatPhase && !ctx.HasTenChiJin && !ctx.IsTenChiJinPending && (ctx.HasMudraOrPending || ctx.Kassatsu > 0),
             ActiveMudraRules),
+        PriorityPhase<NinjaGcdContext>.Rule(
+            "nin.gcd.residual-override",
+            NinjaResidualOverride.EvaluateGcd,
+            guard: static (in NinjaGcdContext ctx) => NinjaResidualOverride.IsActive && IsResidualGcdEnabled(in ctx)),
         PriorityPhase<NinjaGcdContext>.Table(
             guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.IsNinjutsuLocked,
             BurstFinisherRules),
@@ -68,6 +72,18 @@ internal static class NinjaGcdRules
             guard: static (in NinjaGcdContext ctx) => ctx.IsCombatPhase && !ctx.IsNinjutsuLocked,
             ComboAndRangedRules),
     ];
+
+    private static bool IsResidualGcdEnabled(in NinjaGcdContext ctx) =>
+        !ctx.Forecast
+        && ctx.IsCombatPhase
+        && !ctx.IsNinjutsuLocked
+        && ctx.Level >= MaxLevel
+        && ctx.SelfHits <= 1
+        && ctx.TargetAoeHits <= 1
+        && !ctx.Frame.BurstDisabled
+        && !ctx.DumpBeforeFightEnd
+        && ctx.Target is { } resTarget
+        && (resTarget.IsDummy == true || !ctx.Pack.IsDungeonTrash);
 
     /// <summary>按分层优先级阶段求值忍者 GCD 动作并输出命中规则标识（纯函数，不改写追踪器状态）。</summary>
     public static ResolverResult Evaluate(in NinjaGcdContext ctx, out string? matchedRuleId) =>
@@ -87,6 +103,7 @@ internal static class NinjaGcdRules
             "nin.gcd.prepull-suiton" when !ctx.HasMudraOrPending => MudraGoal.Suiton,
             "nin.gcd.kassatsu-mudra" => ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits),
             "nin.gcd.mudra-start" when TryResolveMudraStartGoal(in ctx, out var goal) => goal,
+            "nin.gcd.residual-override" => NinjaResidualOverride.ResolveMatchedMudraGoal(in ctx, matchedRuleId, in result),
             _ => MudraGoal.None,
         };
     }
@@ -277,6 +294,7 @@ internal static class NinjaGcdRules
             return true;
         }
 
+        var mini = ctx.BuildMiniState(mudraState);
         var nextAfterSpendMs = mudraState switch
         {
             { CurrentCharges: 0, CooldownRemainingMs: { } readyIn } => Math.Max(0, readyIn) + MudraRecastMs,
@@ -285,27 +303,42 @@ internal static class NinjaGcdRules
             _ => 0,
         };
         // 只剩可用一层（含预输入队列中即将就绪的第一层）且下一层赶不上百雷铳时，留给水遁，不提前打空。
-        var reserveSuiton = !ctx.Frame.BurstDisabled && ctx.Level >= JinLevel && ctx.ShadowWalker == 0
-            && effectiveKunaiWait > SuitonPrepLeadMs
-            && effectiveKunaiWait < nextAfterSpendMs + 4_000
-            && !nearCap;
-        var holdMudraForBurst = !nearCap
+        var reserveSuiton = NinjaMicroRollout.ShouldReserveLastMudraForSuiton(in mini, nextAfterSpendMs, nearCap);
+        var potionActiveOrReady = FrameQuery.ActionReady(ctx.Frame, Potion.Key)
+            || NinjaPolicy.HasStatus(ctx.Frame, BurstPotionGuard.MedicatedStatusId);
+        var holdMudraForPotionOpener = !nearCap
             && !ctx.InBurst
             && !ctx.DumpBeforeFightEnd
             && !ctx.DowntimeSoon
-            && ctx.Timeline is { HasBurstWindows: true }
+            && !ctx.BurstClock.HasObservedBurst
+            && ctx.ShadowWalker > 0
+            && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
+            && potionActiveOrReady
+            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
             && (ctx.Frame.AoeDisabled || ctx.TargetAoeHits < 3)
-            && ctx.RaidBurst.ExpectedInMs is > 0 and <= 15_000;
+            && (ctx.RaidBurst.ExpectedInMs is > 0 and <= 15_000 || ctx.DokumoriCd <= 2 * ctx.GcdMs || effectiveKunaiWait <= 2 * ctx.GcdMs);
+        var holdMudraForBurst = holdMudraForPotionOpener
+            || NinjaMicroRollout.ShouldHoldMudraForBurst(
+                in mini,
+                nearCap,
+                ctx.TargetAoeHits,
+                ctx.Frame.AoeDisabled,
+                ctx.Timeline is { HasBurstWindows: true },
+                ctx.BurstClock.HasObservedBurst);
+        var isAreaMudra = !ctx.Frame.AoeDisabled && ctx.TargetAoeHits >= 3;
+        var expectedHold = ctx.ExpectedSoon && !isAreaMudra && (ctx.BurstClock.HasObservedBurst || holdMudraForPotionOpener);
         var shouldSpendMudra = !holdMudraForBurst
             && (ctx.InBurst
                 || nearCap
+                || isAreaMudra
                 || ctx.DumpBeforeFightEnd
                 || ctx.DowntimeSoon
-                || (!ctx.ExpectedSoon
+                || (!ctx.WithinMeleeRange && !mini.MeleeReachable && ctx.RaijuStacks < 3)
+                || (!expectedHold
                     && (ctx.ShadowWalker > 0 || effectiveKunaiWait > SuitonPrepLeadMs || ctx.Frame.BurstDisabled)
                     && ctx.RaijuStacks < 3));
 
-        if (shouldSpendMudra && (!reserveSuiton || ctx.DumpBeforeFightEnd))
+        if (shouldSpendMudra && (!reserveSuiton || isAreaMudra || ctx.DumpBeforeFightEnd))
         {
             var standardGoal = ChooseStandardMudraGoal(
                 ctx.Frame,
@@ -375,7 +408,7 @@ internal static class NinjaGcdRules
         return ResolveMudra(frame, MudraGoal.Suiton, target, distance, hostile, countdown);
     }
 
-    private static ResolverResult TryStartMudra(ICombatFrame frame, MudraGoal goal, bool forecast)
+    internal static ResolverResult TryStartMudra(ICombatFrame frame, MudraGoal goal, bool forecast)
     {
         var firstMudra = goal is MudraGoal.Katon or MudraGoal.Goka ? Chi : Ten;
         if (!NinjaPolicy.Ready(frame, firstMudra, forecast)
@@ -548,7 +581,7 @@ internal static class NinjaGcdRules
         return MudraGoal.Raiton;
     }
 
-    private static bool CanStartGoal(
+    internal static bool CanStartGoal(
         ICombatFrame frame,
         MudraGoal goal,
         EntitySnapshot? target,

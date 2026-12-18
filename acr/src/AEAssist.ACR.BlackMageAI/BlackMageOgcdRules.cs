@@ -15,6 +15,7 @@ internal static class BlackMageOgcdRules
     [
         new("blm.ogcd.transpose-target-lost", TransposeTargetLost),
         new("blm.ogcd.manafont", ManafontRule),
+        new("blm.ogcd.transpose-endgame", TransposeEndgame),
         new("blm.ogcd.transpose-aoe", TransposeAoe),
         new("blm.ogcd.ley-lines", LeyLinesRule),
         new("blm.ogcd.amplifier", AmplifierRule),
@@ -62,6 +63,25 @@ internal static class BlackMageOgcdRules
         ctx.HasTarget && ctx.InCombat && ctx.CanUseManafontNow
             ? SelfOgcd(Manafont, allowIdle: true)
             : ResolverResult.NoDecision;
+
+    // 1.2. 终战/停手最后 5–6 GCD 微搜索要求星灵移位抢出瞬发悖论或火苗爆炎。
+    private static ResolverResult TransposeEndgame(in BlackMageContext ctx)
+    {
+        if (!ctx.HasTarget
+            || !ctx.InCombat
+            || ctx.PrecombatEngaging
+            || ctx.AoeOrCleave
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
+            || !ctx.Ready(Transpose))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var mini = ctx.MiniState;
+        return BlackMageMicroRollout.ShouldWeaveEndgameTranspose(in mini)
+            ? SelfOgcd(Transpose, allowIdle: true)
+            : ResolverResult.NoDecision;
+    }
 
     // 1.5. 群体/2 目标灵极冰 III 就绪时，用星灵移位切入星极火 I 直打核爆 + 耀星（优于火二/炎）。
     private static ResolverResult TransposeAoe(in BlackMageContext ctx) =>
@@ -264,7 +284,7 @@ internal static class BlackMageOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 5.5. 灵极冰 III 补齐灵极心、魔力并打完冰悖论后，持有火苗时用星灵移位切入星极火 I 打火苗爆炎（1.4x 增伤）。
+    // 5.5. 灵极冰补齐资源并打完冰悖论后（含非标跳过冰四或未满冰层直接星灵移位分支），持有火苗时用星灵移位切入星极火 I 打火苗爆炎（1.4x 增伤）。
     private static ResolverResult TransposeFirestarter(in BlackMageContext ctx)
     {
         if (!ctx.HasTarget
@@ -273,10 +293,8 @@ internal static class BlackMageOgcdRules
             || ctx.Level < FireIIILevel
             || ctx.Level < TransposeLevel
             || !ctx.Gauge.InUmbralIce
-            || ctx.Gauge.UmbralIceStacks < ElementStackCap
             || !(ctx.EffectiveIceMp >= 9_000 || ctx.IceMpPending)
             || !ctx.Firestarter
-            || (ctx.Level >= BlizzardIVLevel && ctx.Gauge.UmbralHearts < UmbralHeartCap && !ctx.IceHeartsPending)
             || (ctx.Level >= ParadoxLevel && ctx.Gauge.IsParadoxActive)
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
             || !ctx.Ready(Transpose))
@@ -284,7 +302,18 @@ internal static class BlackMageOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        return SelfOgcd(Transpose);
+        var mini = ctx.MiniState;
+        var fullIceReady = ctx.Gauge.UmbralIceStacks >= ElementStackCap
+            && (ctx.Level < BlizzardIVLevel
+                || ctx.Gauge.UmbralHearts >= UmbralHeartCap
+                || ctx.IceHeartsPending
+                || BlackMageMicroRollout.ShouldLeaveIceEarlyWithoutBlizzardIV(in mini));
+        var incompleteIceReady = ctx.Gauge.UmbralIceStacks < ElementStackCap
+            && BlackMageMicroRollout.ShouldTransposeIncompleteIceWithFirestarter(in mini);
+
+        return fullIceReady || incompleteIceReady
+            ? SelfOgcd(Transpose, allowIdle: true)
+            : ResolverResult.NoDecision;
     }
 
     // 6. 低等级（Lv4–34 习得冰封/爆炎前）使用星灵移位切换火/冰并触发云砧。
@@ -445,6 +474,9 @@ internal static class BlackMageOgcdRules
         var mini = ctx.MiniState;
         if (mini.WindowRemainingMs == long.MaxValue || mini.WindowRemainingMs <= 200)
             return false;
+
+        if (BlackMageMicroRollout.IsEndgameSearchActive(in mini))
+            return BlackMageMicroRollout.ShouldWeaveEndgameInstant(in mini);
 
         // 耀星 (900p) 严格高于瞬发绝望 (630p)：临停手读条无法落定时优先用即刻/三连抢出耀星。
         if (ctx.Level >= FlareStarLevel && ctx.Gauge.AstralSoulStacks >= AstralSoulCap)

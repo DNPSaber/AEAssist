@@ -19,6 +19,28 @@ internal static class MachinistOgcdRules
     private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateWildfireAndHypercharge =
         static (in MachinistContext ctx) => ctx.CanEvaluateCombatOgcd && ctx.CanStartHeat;
 
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateMaxChargePreBarrel =
+        static (in MachinistContext ctx) =>
+            ctx.CanEvaluateCombatOgcd
+            && MachinistTuning.Active.OpenerDcCmPriorityMode >= 1.5
+            && !ctx.IsOverheated
+            && ctx.FirstReady
+            && IsAtMaxCharges(ctx.FirstCharge)
+            && ctx.Burst
+            && !ctx.SaveDyingTrash
+            && ctx.TimelineBurstAllowed
+            && ctx.EffectiveRemainingMs >= DowntimeBarrelMinMs
+            && !ctx.FreeHeat
+            && !ctx.OgcdFullMetal
+            && Ready(ctx.Frame, MachinistActions.Barrel);
+
+    private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateMaxChargePreReassemble =
+        static (in MachinistContext ctx) =>
+            ctx.CanEvaluateCombatOgcd
+            && MachinistTuning.Active.OpenerDcCmPriorityMode >= 0.5
+            && !ctx.Coverage.IsPack
+            && HasCappedChargeShot(in ctx);
+
     private static readonly PriorityPhaseGuard<MachinistContext> CanEvaluateReassemble =
         static (in MachinistContext ctx) => ctx.CanEvaluateCombatOgcd && ctx.CanReassemble;
 
@@ -57,10 +79,13 @@ internal static class MachinistOgcdRules
     internal static readonly PriorityPhase<MachinistContext>[] Phases =
     [
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.channel-guard", ChannelGuardRule),
-        PriorityPhase<MachinistContext>.Table(CanEvaluateCombat, WildfireFollowupAndBarrelRules),
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.wildfire-hypercharge", WildfireHyperchargeRule, CanEvaluateCombat),
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.potion", BurstPotionRule, CanEvaluateCombat),
         PriorityPhase<MachinistContext>.Table(CanEvaluateQueen, QueenAndReassembleRules),
         PriorityPhase<MachinistContext>.Table(CanEvaluateWildfireAndHypercharge, WildfireAndHyperchargeRules),
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.charge-cap-pre-barrel", CappedChargeShotPreBarrelRule, CanEvaluateMaxChargePreBarrel),
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.barrel-stabilizer", BarrelStabilizerRule, CanEvaluateCombat),
+        PriorityPhase<MachinistContext>.Rule("mch.ogcd.charge-cap-pre-reassemble", CappedChargeShotRule, CanEvaluateMaxChargePreReassemble),
         PriorityPhase<MachinistContext>.Rule("mch.ogcd.reassemble", ReassembleRule, CanEvaluateReassemble),
         PriorityPhase<MachinistContext>.Table(CanEvaluateChargeShots, CheckmateDoubleCheckRules),
     ];
@@ -87,15 +112,23 @@ internal static class MachinistOgcdRules
             ? Self(MachinistActions.Barrel)
             : ResolverResult.NoDecision;
 
-    private static ResolverResult BurstPotionRule(in MachinistContext ctx)
+    private static ResolverResult BurstPotionRule(in MachinistContext ctx) =>
+        ShouldUseBurstPotion(in ctx)
+            ? IntentBuild.Potion(MachinistActions.Potion.Key)
+            : ResolverResult.NoDecision;
+
+    private static bool ShouldUseBurstPotion(in MachinistContext ctx)
     {
         if (!ctx.Burst || ctx.SaveDyingTrash || !ctx.TimelineBurstAllowed
             || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, MachinistSettings.Potion, false))
         {
-            return ResolverResult.NoDecision;
+            return false;
         }
 
         var support = ctx.SupportWindow;
+        if (support.WaitingForDriftedBuff)
+            return false;
+
         var inBurstWindow = ctx.WildfireReady
             || ctx.WildfireUp
             || ctx.OgcdFullMetal
@@ -105,12 +138,10 @@ internal static class MachinistOgcdRules
                 && (ctx.BurstClock.ObservedBurstCount == 0
                     || ctx.BurstClock.IsWithinBurstWindow(22_000, preStartMs: 2_500)));
         if (!inBurstWindow)
-            return ResolverResult.NoDecision;
+            return false;
 
         var target = ctx.Attack.Target;
-        return BurstPotionGuard.CanUse(ctx.Frame, MachinistActions.Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs)
-            ? IntentBuild.Potion(MachinistActions.Potion.Key)
-            : ResolverResult.NoDecision;
+        return BurstPotionGuard.CanUse(ctx.Frame, MachinistActions.Potion.Key, in target, ctx.FightRemainingMs, ctx.NextDowntimeInMs);
     }
 
     private static ResolverResult AutomatonQueenRule(in MachinistContext ctx) =>
@@ -144,11 +175,45 @@ internal static class MachinistOgcdRules
         return Self(MachinistActions.Hypercharge);
     }
 
-    private static ResolverResult ReassembleRule(in MachinistContext ctx) =>
-        (!ctx.Coverage.IsPack || !ctx.OgcdFullMetal)
-        && ReassembleTargetReady(in ctx, ctx.NextGcd)
-            ? Self(MachinistActions.Reassemble)
-            : ResolverResult.NoDecision;
+    private static ResolverResult ReassembleRule(in MachinistContext ctx)
+    {
+        if ((ctx.Coverage.IsPack && ctx.OgcdFullMetal) || !ReassembleTargetReady(in ctx, ctx.NextGcd))
+            return ResolverResult.NoDecision;
+
+        var nextGcd = ctx.NextGcd;
+        var support = ctx.SupportWindow;
+        if (IsTool(nextGcd) && !support.InSupportWindow && support.HasPartyCoordination)
+        {
+            var mini = MachinistMicroRollout.FromContext(in ctx, nextGcd, support);
+            if (MachinistMicroRollout.ShouldDeferReassembleForSupport(in mini, nextGcdIsPreSupportTool: true))
+                return ResolverResult.NoDecision;
+        }
+
+        return Self(MachinistActions.Reassemble);
+    }
+
+    private static ResolverResult CappedChargeShotPreBarrelRule(in MachinistContext ctx) =>
+        IntentBuild.Ogcd(MachinistActions.Gauss.Key);
+
+    private static ResolverResult CappedChargeShotRule(in MachinistContext ctx)
+    {
+        var firstCapped = ctx.FirstReady && IsAtMaxCharges(ctx.FirstCharge);
+        var secondCapped = ctx.SecondReady && IsAtMaxCharges(ctx.SecondCharge);
+        if (!firstCapped && !secondCapped)
+            return ResolverResult.NoDecision;
+
+        if (firstCapped && (!secondCapped || CompareCharge(ctx.FirstCharge!.Value, ctx.SecondCharge!.Value) >= 0))
+            return IntentBuild.Ogcd(MachinistActions.Gauss.Key);
+
+        return IntentBuild.Ogcd(MachinistActions.Ricochet.Key);
+    }
+
+    private static bool HasCappedChargeShot(in MachinistContext ctx) =>
+        (ctx.FirstReady && IsAtMaxCharges(ctx.FirstCharge))
+        || (ctx.SecondReady && IsAtMaxCharges(ctx.SecondCharge));
+
+    private static bool IsAtMaxCharges(ActionStateSnapshot? state) =>
+        state is { CurrentCharges: { } ch, MaximumCharges: { } max } && ch >= max;
 
     private static ResolverResult GaussRoundRule(in MachinistContext ctx)
     {

@@ -324,10 +324,61 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
                 Require(session.TryFindWindow(QuickWin) is not { Visible: true }, $"Quick panel should close after a click elsewhere at {elsewhere}");
             }
 
+            // 精简模式联动隐藏其他浮层：开关双向翻转且快捷面板不关闭；
+            // 构造混合可见态（热键关、开关开、独立面板弹出），收成精简模式只留状态胶囊，展开后按原样恢复。
+            session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-quick").Click();
+            session.StepFrame(20);
+            foreach (var expectLinked in new[] { true, false, true })
+            {
+                session.Locate(null, UiWidgetRole.Button, idContains: "##quick-compact-hide").Click();
+                session.StepFrame(14);
+                Require(CurrentBardSession(session).OverlayLayout.CapsuleCompactHidesOverlays == expectLinked,
+                    $"Compact-hides-overlays should be {expectLinked} after clicking quick panel toggle");
+                Require(session.TryFindWindow(QuickWin) is { Visible: true },
+                    "Quick panel closed itself after toggling compact-hides-overlays");
+            }
+
+            var mixedUi = CurrentBardSession(session);
+            SetPaneVisible(mixedUi, "hotkeys", false);
+            SetPaneVisible(mixedUi, "controls", true);
+            var withDebug = OverlayLayoutEdit.SetStandalonePanelVisible(mixedUi.OverlayLayout, "bard.debug", true);
+            withDebug = OverlayLayoutEdit.UpdateStandalonePanel(withDebug, "bard.debug", static p => p with { PoppedOut = true, Visible = true });
+            mixedUi.ApplyOverlayLayout(withDebug);
+            session.StepFrame(20);
+            Require(session.TryFindWindow(Popup1Win) is not { Visible: true }, "Hotkeys pane should stay hidden before compact link check");
+            Require(session.TryFindWindow(Popup2Win) is { Visible: true }, "Controls pane should be visible before compact link check");
+            Require(session.TryFindWindow(DebugPopoutWin) is { Visible: true }, "Standalone panel should be visible before compact link check");
+
+            session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-fold").Click();
+            session.StepFrame(24);
+            Require(session.TryFindWindow(CapsuleWin) is { Visible: true }, "Status capsule must stay visible in compact mode");
+            Require(CurrentBardSession(session).OverlayLayout.CapsuleCompact, "CapsuleCompact should be true after folding");
+            Require(session.TryFindWindow(Popup2Win) is not { Visible: true }, "Controls pane should hide when collapsing with link enabled");
+            Require(session.TryFindWindow(DebugPopoutWin) is not { Visible: true }, "Standalone panel should hide when collapsing with link enabled");
+            var duringCompact = CurrentBardSession(session).OverlayLayout;
+            Require(!FindPane(duringCompact, "hotkeys").Visible && FindPane(duringCompact, "controls").Visible,
+                "Compact link must not mutate stored pane Visible flags");
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(4);
+            session.CaptureFullViewport("19e_capsule_compact_hide_overlays.png", auditLayout: false);
+
+            session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-fold").Click();
+            session.StepFrame(24);
+            Require(!CurrentBardSession(session).OverlayLayout.CapsuleCompact, "CapsuleCompact should be false after expanding");
+            Require(session.TryFindWindow(Popup1Win) is not { Visible: true }, "Hotkeys pane hidden beforehand must stay hidden after expanding");
+            Require(session.TryFindWindow(Popup2Win) is { Visible: true }, "Controls pane should restore after expanding");
+            Require(session.TryFindWindow(DebugPopoutWin) is { Visible: true }, "Standalone panel should restore after expanding");
+
+            var cleanupUi = CurrentBardSession(session);
+            var cleaned = OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(cleanupUi.OverlayLayout, false);
+            cleaned = OverlayLayoutEdit.UpdateStandalonePanel(cleaned, "bard.debug", static p => p with { PoppedOut = false, Visible = false });
+            cleanupUi.ApplyOverlayLayout(cleaned);
+            session.StepFrame(2);
+
             // 把两块面板放回原处，后面的步骤照旧。
             var restored = CurrentBardSession(session).OverlayLayout;
             foreach (var pane in before.Panes)
-                restored = OverlayLayoutEdit.Update(restored, pane.PaneKey, p => p with { X = pane.X, Y = pane.Y, Locked = pane.Locked });
+                restored = OverlayLayoutEdit.Update(restored, pane.PaneKey, p => p with { Visible = pane.Visible, X = pane.X, Y = pane.Y, Locked = pane.Locked });
             CurrentBardSession(session).ApplyOverlayLayout(restored);
             session.StepFrame(2);
         });

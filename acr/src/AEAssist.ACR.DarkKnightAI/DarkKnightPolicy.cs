@@ -15,7 +15,8 @@ internal sealed class DarkKnightPolicy
 
     internal static readonly PartyBurstOptions BurstOptions = new(
         ExpectedBuffStartMs: 5_000,
-        CarryHorizonMs: 15_000);
+        CarryHorizonMs: 15_000,
+        AllowNullBossInHighEndDuty: true);
 
     internal static readonly TankEnmitySpec EnmitySpec = new(
         JobId.DarkKnight,
@@ -39,6 +40,10 @@ internal sealed class DarkKnightPolicy
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private BurstAnchorTracker _burstAnchor;
     private bool _hasAnchoredBurst;
+    private long _lastOutOfMeleeObservedAtMs = -1;
+    private long _outOfMeleeDurationMs;
+
+    internal long OutOfMeleeDurationMs => _outOfMeleeDurationMs;
 
     /// <summary>重置单帧切片缓存与跨帧爆发锚点。</summary>
     public void Reset()
@@ -48,6 +53,8 @@ internal sealed class DarkKnightPolicy
         _raidMemo.Reset();
         _burstAnchor.Reset();
         _hasAnchoredBurst = false;
+        _lastOutOfMeleeObservedAtMs = -1;
+        _outOfMeleeDurationMs = 0;
     }
 
     /// <summary>在每帧更新时观测战斗起止、团队爆发与时间轴允许爆发窗。</summary>
@@ -56,11 +63,25 @@ internal sealed class DarkKnightPolicy
         if (frame.Encounter.InCombat != true)
         {
             _hasAnchoredBurst = false;
+            _lastOutOfMeleeObservedAtMs = -1;
+            _outOfMeleeDurationMs = 0;
             _burstAnchor.Observe(frame, false);
             return;
         }
 
         var target = AttackTarget(frame);
+        var nowMs = frame.Header.SampledAtMs;
+        if (target is { } enemy && FrameQuery.HitboxDistanceYalms(frame.Player, enemy) is > MeleeRange)
+        {
+            if (_lastOutOfMeleeObservedAtMs >= 0 && nowMs > _lastOutOfMeleeObservedAtMs)
+                _outOfMeleeDurationMs += nowMs - _lastOutOfMeleeObservedAtMs;
+            _lastOutOfMeleeObservedAtMs = nowMs;
+        }
+        else
+        {
+            _lastOutOfMeleeObservedAtMs = -1;
+            _outOfMeleeDurationMs = 0;
+        }
         var timelineNowMs = TimelineNowMs(frame);
         var raidBuffActive = RaidBuffQuery.ActiveRemainingMs(frame, target?.ObjectId, excludePlayerSource: true) > 0;
         var timelineInAllowedBurst = timeline?.CurrentAllowedBurstEndMs(timelineNowMs) is not null;

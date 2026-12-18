@@ -13,7 +13,12 @@ internal readonly record struct MachinistAttackContext(EntitySnapshot Target, by
 internal readonly record struct MachinistQueenDispatch(bool PreventBatteryOvercap, bool SummonNow);
 
 /// <summary>团队辅窗与时间轴爆发窗聚合状态。</summary>
-internal readonly record struct MachinistSupportWindow(bool HasPartyCoordination, bool InSupportWindow, long TimeToNextSupportMs);
+internal readonly record struct MachinistSupportWindow(
+    bool HasPartyCoordination,
+    bool InSupportWindow,
+    long TimeToNextSupportMs,
+    long SupportRemainingMs = 0,
+    bool WaitingForDriftedBuff = false);
 
 /// <summary>
 /// 机工士单帧零分配策略上下文（<c>readonly ref struct</c>）：仅承载轻量帧核、目标与量谱，
@@ -241,6 +246,8 @@ internal readonly ref struct MachinistContext
 
             var cycleInSupport = false;
             var cycleTimeToNextSupport = long.MaxValue;
+            var supportRemainingMs = raidBuffRemainingMs;
+            var waitingForDriftedBuff = false;
             if (hasPartyBuffer && HasAttack)
             {
                 ref readonly var options = ref (partyClock.IsAnchored
@@ -261,10 +268,29 @@ internal readonly ref struct MachinistContext
                 {
                     cycleInSupport = true;
                     cycleTimeToNextSupport = 0L;
+                    supportRemainingMs = Math.Max(supportRemainingMs, raid.RemainingMs);
                 }
                 else if (raid.ExpectedInMs is { } exp)
                 {
                     cycleTimeToNextSupport = exp;
+                }
+
+                var driftWaitMs = (long)Math.Round(MachinistTuning.Active.BuffDriftWaitMaxMs);
+                if (!hasTimelineBurstWindows
+                    && driftWaitMs > 0
+                    && raidBuffRemainingMs <= 0
+                    && partyClock.IsAnchored
+                    && partyClock.HasObservedBurst
+                    && partyClock.SinceLastBurstStartMs is >= 0 and var since)
+                {
+                    var driftPhase = (since + leadMs) % RaidBuffQuery.CycleMs;
+                    if (driftPhase <= driftWaitMs && EffectiveRemainingMs > DowntimeWildfireMinMs + driftWaitMs)
+                    {
+                        waitingForDriftedBuff = true;
+                        cycleInSupport = false;
+                        supportRemainingMs = 0L;
+                        cycleTimeToNextSupport = Math.Max(1L, driftWaitMs - driftPhase);
+                    }
                 }
             }
 
@@ -282,6 +308,12 @@ internal readonly ref struct MachinistContext
             var timelineTimeToNextBurst = !hasPartyBuffer && hasTimelineBurstWindows
                 ? (timelineInBurst ? 0L : timelineClock.UntilNextBurstStartMs)
                 : long.MaxValue;
+            if (!hasPartyBuffer && timelineInBurst)
+            {
+                var burstEnd = Timeline.CurrentAllowedBurstEndMs(effectiveNowMs);
+                var tlRem = burstEnd is { } end ? Math.Max(1L, end - effectiveNowMs) : PartySupportDurationMs;
+                supportRemainingMs = Math.Max(supportRemainingMs, tlRem);
+            }
 
             var inSupportWindow = raidBuffRemainingMs > 0 || cycleInSupport || (!hasPartyBuffer && timelineInBurst);
             var timeToNextSupportMs = raidBuffRemainingMs > 0
@@ -289,7 +321,12 @@ internal readonly ref struct MachinistContext
                 : hasPartyBuffer
                     ? cycleTimeToNextSupport
                     : timelineTimeToNextBurst;
-            return new(hasPartyCoordination, inSupportWindow, timeToNextSupportMs);
+            return new(
+                hasPartyCoordination,
+                inSupportWindow,
+                timeToNextSupportMs,
+                inSupportWindow ? supportRemainingMs : 0L,
+                waitingForDriftedBuff);
         }
     }
 
@@ -356,10 +393,15 @@ internal readonly ref struct MachinistContext
                 return false;
 
             var support = SupportWindow;
+            var deferMs = (long)Math.Round(MachinistTuning.Active.SupportLeadDeferMs);
+            var waitMs = support.WaitingForDriftedBuff
+                ? support.TimeToNextSupportMs
+                : (support.TimeToNextSupportMs is > 0 && support.TimeToNextSupportMs <= deferMs ? support.TimeToNextSupportMs : 0L);
             return support.HasPartyCoordination
                 && !support.InSupportWindow
-                && support.TimeToNextSupportMs is > 0 and <= SupportLeadDeferMs
-                && FullMetalRemainingMs > support.TimeToNextSupportMs + NormalGcdMs;
+                && waitMs > 0
+                && waitMs < EffectiveRemainingMs - NormalGcdMs
+                && FullMetalRemainingMs > waitMs + NormalGcdMs;
         }
     }
 
@@ -399,6 +441,7 @@ internal readonly ref struct MachinistContext
         && Burst
         && !SaveDyingTrash
         && TimelineBurstAllowed
+        && !SupportWindow.WaitingForDriftedBuff
         && EffectiveRemainingMs >= DowntimeWildfireMinMs
         && (Attack.Target.IsBoss == true || !WildfireBossOnly);
 
@@ -411,7 +454,9 @@ internal readonly ref struct MachinistContext
         get
         {
             var effectiveRemainingMs = EffectiveRemainingMs;
-            if (!AllowWildfire || effectiveRemainingMs is >= DowntimeHeatMinMs and <= DowntimeAbilityDumpMs)
+            var abilityEndDumpMs = (long)Math.Round(MachinistTuning.Active.AbilityEndDumpMs);
+            var reserveWindowMs = (long)Math.Round(MachinistTuning.Active.WildfireHeatReserveMs);
+            if (!AllowWildfire || effectiveRemainingMs is >= DowntimeHeatMinMs && effectiveRemainingMs <= abilityEndDumpMs)
                 return false;
 
             return WildfireState is
@@ -419,8 +464,9 @@ internal readonly ref struct MachinistContext
                     Availability: Availability.Available,
                     IsUnlocked: true,
                     ResolvedId: MachinistJobFacts.Wildfire,
-                    CooldownRemainingMs: > 0 and <= WildfireHeatReserveMs and var cd
+                    CooldownRemainingMs: > 0 and var cd
                 } wf
+                && cd <= reserveWindowMs
                 && cd + DowntimeWildfireMinMs <= effectiveRemainingMs
                 && AcceptsTarget(wf, Attack.NativeTarget);
         }
@@ -448,7 +494,7 @@ internal readonly ref struct MachinistContext
 
     public bool PoolForWildfire =>
         WildfireSoon && !IsOverheated && !WildfireUp && !FreeHeat && !OgcdFullMetal
-        && EffectiveRemainingMs > DowntimeAbilityDumpMs;
+        && EffectiveRemainingMs > (long)Math.Round(MachinistTuning.Active.AbilityEndDumpMs);
 
     public bool CanStartHeat => CanHeat && !OgcdFullMetal && !Reassembled && !SaveDyingTrash;
 
@@ -489,19 +535,8 @@ internal readonly ref struct MachinistContext
                 return new(false, Gauge.Battery >= threshold);
 
             var support = SupportWindow;
-            var wildfireReady = WildfireReady;
-            var wildfireUp = WildfireUp;
-            var burst = Burst;
-            // 自动模式（含非法配置安全回退）：有团辅／时间轴爆发窗时对齐团辅窗召唤，仅在即将满溢或停手／终战前提前释放；固定档位只看设定电能。
-            var burstWindowReady = support.HasPartyCoordination
-                ? (support.InSupportWindow || wildfireUp) && (FreeHeat || OgcdFullMetal || wildfireReady || wildfireUp)
-                : burst && (FreeHeat || OgcdFullMetal || wildfireReady || wildfireUp);
-            var holdCapForImminentSupport = support.HasPartyCoordination
-                && !support.InSupportWindow
-                && support.TimeToNextSupportMs is > 0 and <= 5_000;
-            var summonNow = EffectiveRemainingMs <= DowntimeQueenDumpMs
-                || (!holdCapForImminentSupport && (Gauge.Battery == MachinistJobFacts.GaugeMax || (burst && burstWindowReady)));
-            return new(true, summonNow);
+            var mini = MachinistMicroRollout.FromContext(in this, NextGcd, support);
+            return MachinistMicroRollout.EvaluateAutomaticQueen(in mini, support.WaitingForDriftedBuff);
         }
     }
 

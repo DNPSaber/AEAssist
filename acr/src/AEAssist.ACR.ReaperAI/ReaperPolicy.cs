@@ -40,6 +40,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
 
     private readonly AcrTimelineView _timeline = new();
     private readonly ReaperTracker _tracker = new();
+    private readonly MotionStateTracker _motion = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _trashMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private GcdForecastMemo _gcdForecastMemo;
@@ -49,6 +50,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     {
         _timeline.Reset();
         _tracker.Reset();
+        _motion.Reset();
         _trashMemo.Reset();
         _raidMemo.Reset();
         _gcdForecastMemo.Reset();
@@ -58,13 +60,13 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     public void Observe(ICombatFrame frame)
     {
         _timeline.Refresh(timelineSource);
-        var target = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedRange)
-            ? attackTarget
-            : (EntitySnapshot?)null;
-        _tracker.Observe(frame, _timeline, target);
+        var hasTarget = TargetQuery.TryAttackTarget(frame, out var attackTarget, out _, RangedRange);
+        _motion.Observe(frame, hasTarget);
+        _tracker.Observe(frame, _timeline, hasTarget ? attackTarget : null);
     }
 
     internal ReaperTrackerSnapshot TrackerSnapshot => _tracker.Snapshot;
+    internal MotionStateTracker Motion => _motion;
 
     /// <summary>评估脱战拉怪前的播魂种与倒计时勾刃。</summary>
     public ResolverResult Pull(ICombatFrame frame, IResolverContext? context = null) =>
@@ -255,9 +257,31 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return pullResult;
         }
 
-        if (!TryState(frame, out var level, out var gauge)
-            || !TryAttackTarget(frame, aimedAt, out var target, out var native))
+        if (!TryState(frame, out var level, out var gauge))
         {
+            matchedRuleId = null;
+            return ResolverResult.NoDecision;
+        }
+
+        if (!TryAttackTarget(frame, aimedAt, out var target, out var native))
+        {
+            if (mode == GcdEvalMode.Execute
+                && frame.Encounter.InCombat == true
+                && level >= SoulsowLevel
+                && !HasStatus(frame, SoulsowStatus)
+                && !FrameQuery.CannotHardcast(frame)
+                && SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true)
+                && !FrameQuery.RecentlyUsedAction(frame, Soulsow.Key, 1_500)
+                && frame.WorldHints.IsAvailable
+                && frame.WorldHints.NextDowntimeInMs == 0
+                && frame.WorldHints.NextDowntimeEndInMs is >= 5_500
+                && ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Soulsow.Key), Soulsow, frame.AoeDisabled, out var soulsowId)
+                && soulsowId == SoulsowId)
+            {
+                matchedRuleId = "rpr.gcd.downtime-soulsow";
+                return IntentBuild.Gcd(Soulsow.Key, ActionTarget.Self);
+            }
+
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
@@ -434,6 +458,9 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
 
         return TargetQuery.CountHostileInCircle(frame.Entities.Span, origin, CircleRadius) > 0;
     }
+
+    internal static long GcdDuration(ICombatFrame frame) =>
+        frame.ExecutionWindow.GcdDurationMs is > 0 and var gcd ? gcd : BaseGcdMs;
 
     internal static long ArcaneCircleCooldown(ICombatFrame frame) =>
         FrameQuery.Action(frame, ArcaneCircle.Key) is { IsUnlocked: true, CooldownRemainingMs: { } ms }

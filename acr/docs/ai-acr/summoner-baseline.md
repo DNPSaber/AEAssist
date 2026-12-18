@@ -26,6 +26,8 @@
 
 ## 无头基准快照（`eval-acr --job smn --seeds 1,2,3`，`v3`）
 
+- **Phase 3 栈上微前瞻与 14 维 Route B（`SummonerMicroRollout` / `SummonerMiniState` ≤ 64 B + `SummonerTuning`）**：新增 `SummonerMiniState`（52 B）与 `SummonerMicroRollout`（融合团辅漂移等待、终战 6×GCD 搜索、毁绝团辅尾优先及高难 `null-IsBoss` 兼容 `AllowNullBossInHighEndDuty`）及 14 维调参结构体 `SummonerTuning`（标注 `[SuppressMessage("AEAssist4", "AEAS0011", ...)]`，`Batch2OptimizationRegressionTests` 与 `0.00 B/frame`）。`eval-acr --suite default --seeds 1` **`400.06 rPPS`**、`--suite stress --seeds 1` **`368.68 rPPS`**（Phase 2 `368.28`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+
 | Scenario | Mode | rPPS | Contrib | Support Window Share | GcdCpm | Failed |
 |---|---|---:|---:|---:|---:|---:|
 | free-390 | reactive | `374.46` | `162471` | `37.0%` | `24.8` | `0` |

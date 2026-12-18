@@ -170,8 +170,12 @@ public class HomeModule : IModule
                 if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + peerBtnWidth <= ImGui.GetWindowPos().X + ImGui.GetContentRegionMax().X)
                     ImGui.SameLine();
 
-                if (ScaledButton.Draw($"{peerLabel}##home-query-waymark-peers"))
-                    App.Resolve<WaymarkPeerDiscoveryService>().StartQuery();
+                var peersEnabled = App.Resolve<Configuration>().WaymarkPeerDiscovery?.Enabled ?? false;
+                using (UiLayout.Disabled(!peersEnabled))
+                {
+                    if (ScaledButton.Draw($"{peerLabel}##home-query-waymark-peers") && peersEnabled)
+                        App.Resolve<WaymarkPeerDiscoveryService>().StartQuery();
+                }
             },
         }.Draw();
     }

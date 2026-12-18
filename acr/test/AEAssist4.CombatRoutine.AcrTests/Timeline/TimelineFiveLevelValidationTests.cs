@@ -1298,12 +1298,12 @@ public sealed class TimelineFiveLevelValidationTests
             Directory.CreateDirectory(scriptsDir);
             File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/Bad.cs"] }));
 
-            // 1. 禁止 API 触发 L4-SCRIPT-SECURITY。
+            // 1. 原先受限的 IO/unsafe API 现在可以通过 L4；缺失入口类仍触发 L4-SCRIPT-SECURITY。
             File.WriteAllText(Path.Combine(scriptsDir, "Bad.cs"), """
                 using System.IO;
                 using AEAssist4.CombatRoutine.Contracts;
 
-                public sealed class Bad : ITimelineJobScript
+                public class UnrestrictedOk : ITimelineJobScript
                 {
                     public void Configure(ITimelineJobPlan plan)
                     {
@@ -1311,11 +1311,26 @@ public sealed class TimelineFiveLevelValidationTests
                         plan.OnPhaseEnter("p1").Run(OnEnter);
                     }
 
-                    private static void OnEnter(in CombatFrame f, ITimelineJobContext c)
+                    private static unsafe void OnEnter(in CombatFrame f, ITimelineJobContext c)
                     {
                         _ = File.Exists("x");
+                        int v = 1;
+                        int* p = &v;
+                        *p = 2;
                     }
                 }
+                """);
+
+            var okReport = TimelineValidatorRunner.Run(new ValidationRequest
+            {
+                EncounterPath = encPath,
+                JobPath = jobPath,
+                Level = "L4",
+            });
+            Assert.True(okReport.Passed, okReport.Summary + " | " + string.Join("; ", okReport.Findings.Select(f => $"{f.Code}:{f.Message}")));
+
+            File.WriteAllText(Path.Combine(scriptsDir, "Bad.cs"), """
+                public sealed class MissingInterface { }
                 """);
 
             var secReport = TimelineValidatorRunner.Run(new ValidationRequest

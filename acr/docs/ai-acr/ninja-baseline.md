@@ -4,8 +4,10 @@
 
 ## 输出与爆发逻辑
 
-- **纯优先级调度与基础连击（`NinjaPolicy` + `NinjaContext` + `NinjaGcdRules` / `NinjaOgcdRules`）**：
-  - 采用基于 `PriorityChain` 与栈上只读求值上下文（`NinjaGcdContext` / `NinjaOgcdContext`）的零分配纯优先级链；`NinjaPolicy` 追踪结印意图与倒计时状态并驱动 `NinjaGcdRules` / `NinjaOgcdRules` 求值。
+- **纯优先级调度、栈上微前瞻与 Route A 接缝（`NinjaPolicy` + `NinjaContext` + `NinjaGcdRules` / `NinjaOgcdRules` + `NinjaMicroRollout` + `NinjaResidualOverride`）**：
+  - 采用基于 `PriorityChain`、栈上只读求值上下文（`NinjaGcdContext` / `NinjaOgcdContext`）与紧凑值类型微前瞻（`NinjaMiniState` / `NinjaMicroRollout`）的零分配纯优先级链；`NinjaPolicy` 追踪结印意图与倒计时状态并驱动 `NinjaGcdRules` / `NinjaOgcdRules` 求值。
+  - `BurstHoldArriveThresholdMs` 收敛至 `600ms` 消除团辅抢跑，开战持水遁且爆发药就绪前优先抢插 `Potion -> Dokumori -> Bunshin`；近战拉远（8y–15y）时优先消耗 `Raiton`/`Raiju`/`Phantom Kamaitachi` 并收紧单目标远距蛙（仅 `EffectiveNinki >= 90`/防溢出/终战停手倾泻）；`NinjaResidualOverride` 暴露 `GcdFeatureNames`(33)/`OgcdFeatureNames`(40) 与 `ResolveLaneAndActionCode` 接缝供离线 Route A 验证。
+  - Phase 3 实测：`eval-acr` 6 场景均值 **`427.94 rPPS`**（`contrib=190471.0`, `supp=34.80%`, `failed=0`）、`--suite stress` **`439.69 rPPS`**（`melee-disengage 413.06 -> 414.54`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
   - 单体遵循「双刃旋 → 绝风 → 旋风刃 / 强甲破点突」，风缠在 ≤ 2 层（且非爆发窗口内）或 0 层时通过强甲破点突补 2 层（上限 5 层），其余时间打旋风刃消耗 1 层风缠获得 +100 威力。自身周围 5 码内可攻击目标 ≥ 3（或非首领/训练假人小怪 ≥ 2）时切「血雨飞花 → 八卦无刃杀」。
 - **结印与忍术（`Ten` / `Chi` / `Jin` → `Ninjutsu`）**：
   - 60 秒百雷铳/攻其不备就绪前 14 秒内提前结成「水遁之术」（天→地→人）挂上忍隐，供百雷铳立即触发；4 人本小怪残血收尾（开启 `dungeon-save-burst`）时跳过水遁改打火遁/雷遁收尾。

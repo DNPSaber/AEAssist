@@ -35,10 +35,20 @@ internal static class DarkKnightGcdRules
     internal static readonly PriorityPhase<DarkKnightGcdContext>[] Phases =
     [
         PriorityPhase<DarkKnightGcdContext>.Rule("drk.gcd.countdown-pull", GcdCountdownPull, CanEvaluateCountdownPull),
+        PriorityPhase<DarkKnightGcdContext>.Rule(
+            "drk.gcd.residual-override",
+            DarkKnightResidualOverride.EvaluateGcd,
+            guard: static (in DarkKnightGcdContext ctx) => DarkKnightResidualOverride.IsActive && IsResidualGcdEnabled(in ctx)),
         PriorityPhase<DarkKnightGcdContext>.Table(CanEvaluateDeliriumOrDisesteem, DeliriumAndDisesteemRules),
         PriorityPhase<DarkKnightGcdContext>.Table(CanEvaluateBloodSpender, BloodSpenderRules),
         PriorityPhase<DarkKnightGcdContext>.Table(null, ComboAndUnmendRules),
     ];
+
+    private static bool IsResidualGcdEnabled(in DarkKnightGcdContext ctx) =>
+        ctx.Level >= MaxLevel
+        && !ctx.Frame.BurstDisabled
+        && ctx.Target is { } resTarget
+        && (resTarget.IsDummy == true || !ctx.Pack.IsDungeonTrash);
 
     /// <summary>按分层优先级阶段评估暗黑骑士 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in DarkKnightGcdContext ctx, out string? matchedRuleId) =>
@@ -118,13 +128,23 @@ internal static class DarkKnightGcdRules
             return ResolverResult.NoDecision;
 
         if (ctx.Blood >= BloodCost && ctx.DeliriumNewStacks == 0
-            && ctx.BloodSpender is { } spender
-            && (ctx.ComboBloodOverflow || ctx.BloodWeaponOverflow || ctx.RoomBeforeBurst || ctx.DumpBeforeFightEnd
+            && ctx.BloodSpender is { } spender)
+        {
+            var isSingleTargetQuietus = spender == Quietus && ctx.Hits < 2;
+            var mustAvoidOverflow = ctx.ComboBloodOverflow || ctx.BloodWeaponOverflow || ctx.DumpBeforeFightEnd;
+            if (isSingleTargetQuietus && !mustAvoidOverflow)
+                return ResolverResult.NoDecision;
+
+            var mini = ctx.BuildMiniState();
+            if (mustAvoidOverflow
+                || ctx.RoomBeforeBurst
+                || DarkKnightMicroRollout.ShouldUseBloodSpenderInEndWindow(in mini)
                 || (!ctx.HoldBurstForDyingTrash
                     && ((ctx.Raid.RemainingMs > ProcMarginMs && (!ctx.ExpectedSoon || ctx.Raid.RemainingMs > 0))
-                        || ctx.SoloCasualBurst))))
-        {
-            return WeaponSkill(spender, ctx.Hostile);
+                        || ctx.SoloCasualBurst)))
+            {
+                return WeaponSkill(spender, ctx.Hostile);
+            }
         }
 
         return ResolverResult.NoDecision;

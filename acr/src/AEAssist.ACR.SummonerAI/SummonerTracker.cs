@@ -16,6 +16,9 @@ internal sealed class SummonerTracker
     private int _lastAetherflowStacks;
     private long _confirmedAetherflowSequence;
     private BurstAnchorTracker _burstAnchor;
+    private bool _hasTeammateRaidBuff;
+    private bool _wasTeammateRaidBuffActive;
+    private long _lastTeammateRaidBuffStartMs = long.MinValue;
 
     /// <summary>重置跨帧战斗计时状态。</summary>
     public void Reset()
@@ -25,6 +28,9 @@ internal sealed class SummonerTracker
         _lastAetherflowStacks = 0;
         _confirmedAetherflowSequence = 0;
         _burstAnchor.Reset();
+        _hasTeammateRaidBuff = false;
+        _wasTeammateRaidBuffActive = false;
+        _lastTeammateRaidBuffStartMs = long.MinValue;
     }
 
     /// <summary>观测当前帧的进战状态、相对爆发锚点、以太超流层数变化并更新本地战斗起算时刻。</summary>
@@ -55,10 +61,27 @@ internal sealed class SummonerTracker
             var searingActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, SearingLightStatus) ?? 0) > 0;
             var medicated = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
             _burstAnchor.Observe(frame, raidBuffActive || searingActive || (!hasPartyBuffer && medicated));
+            if (raidBuffActive)
+            {
+                if (!_wasTeammateRaidBuffActive
+                    && (!_hasTeammateRaidBuff || frame.Header.SampledAtMs - _lastTeammateRaidBuffStartMs >= 30_000))
+                {
+                    _hasTeammateRaidBuff = true;
+                    _lastTeammateRaidBuffStartMs = frame.Header.SampledAtMs;
+                }
+                _wasTeammateRaidBuffActive = true;
+            }
+            else
+            {
+                _wasTeammateRaidBuffActive = false;
+            }
         }
         else
         {
             _burstAnchor.Observe(frame, false);
+            _hasTeammateRaidBuff = false;
+            _wasTeammateRaidBuffActive = false;
+            _lastTeammateRaidBuffStartMs = long.MinValue;
         }
     }
 
@@ -85,6 +108,15 @@ internal sealed class SummonerTracker
         currentStacks == 1
         && FrameQuery.TryFindLatestActiveAction(in frame, AetherflowKeys, AetherflowPendingGraceMs, out var latest)
         && latest.Sequence > _confirmedAetherflowSequence;
+
+    /// <summary>当前战斗中是否曾观测到队友实际施加的团辅状态。</summary>
+    public bool HasObservedTeammateRaidBuff => _hasTeammateRaidBuff;
+
+    /// <summary>距离上次观测到队友团辅起点经过的毫秒数（未观测到时返回 -1）。</summary>
+    public long SinceLastTeammateRaidBuffMs(ICombatFrame frame) =>
+        _hasTeammateRaidBuff && _lastTeammateRaidBuffStartMs != long.MinValue
+            ? Math.Max(0L, frame.Header.SampledAtMs - _lastTeammateRaidBuffStartMs)
+            : -1L;
 
     /// <summary>计算用于时间轴查询的当前战斗经过毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)

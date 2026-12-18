@@ -100,15 +100,17 @@ internal readonly ref struct ViperContext
     public bool PackDying => TrashPack.IsDungeonTrash && SaveBurst && TrashPack.IsDyingPack();
 
     public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : NormalRecastMs;
+    public long BaseGcdMs => ViperMicroRollout.ComputeBaseGcdMs(GcdMs, SwiftscaledMs);
     public long GcdLeadMs => !IsOgcd && InCombat && Frame.ExecutionWindow.GcdRemainingMs is > 0 and { } rem ? rem : 0L;
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long EffectiveNowMs => NowMs + GcdLeadMs;
     public long FightRemainingMs => Timeline.FightRemainingMs(EffectiveNowMs);
     public long DowntimeInMs => Timeline.NextDowntimeInMs(EffectiveNowMs);
-    public bool DumpBeforeFightEnd => FightRemainingMs <= FightEndDumpMs;
+    public bool DumpBeforeFightEnd => FightRemainingMs <= 6L * BaseGcdMs;
     public bool DowntimeSoon => DowntimeInMs <= DowntimeDumpMs;
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(EffectiveNowMs, FightRemainingMs);
     public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= 10_000;
+    public long MedicatedMs => Remaining(Frame, BurstPotionGuard.MedicatedStatusId);
 
     public long HuntersInstinctMs => Remaining(Frame, HuntersInstinctStatus);
     public long SwiftscaledMs => Remaining(Frame, SwiftscaledStatus);
@@ -237,4 +239,16 @@ internal readonly ref struct ViperContext
     public bool IsPrePullBlocked => EvalMode == GcdEvalMode.Execute
         && (Frame.ExecutionWindow.PrePullOpenMs is > 0
             || (BypassedOutOfCombatForPull && !AllowCountdownZeroPull && !AllowPullWindowFallback));
+
+    /// <summary>构建用于第 2 层微前瞻及残差特征求值的栈上紧凑快照（零堆分配）。</summary>
+    public ViperMiniState BuildMiniState()
+    {
+        var aoeHits = AoeHits;
+        var aoe = aoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && aoeHits > 0);
+        var viceState = FrameQuery.Action(Frame, aoe ? Vicepit.Key : Vicewinder.Key);
+        var ireCd = FrameQuery.Action(Frame, SerpentsIre.Key)?.CooldownRemainingMs ?? long.MaxValue;
+        var raid = Raid;
+        var hasPendingPoised = HasPendingPoised(Frame, Level);
+        return ViperMicroRollout.FromContext(in this, viceState, ireCd, in raid, aoeHits, hasPendingPoised);
+    }
 }

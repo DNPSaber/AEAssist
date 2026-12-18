@@ -85,6 +85,7 @@ public sealed class SamuraiCombatRunTests
     public void TsubameReadyStatusOgiCastTimeAndPotionAreModeled()
     {
         var pack = JobCatalog.For(JobId.Samurai)!;
+        Assert.Equal(3852u, AEAssist4.Jobs.Samurai.SamuraiJobFacts.KaeshiGokenReadyStatus);
         Assert.Equal(4216u, AEAssist4.Jobs.Samurai.SamuraiJobFacts.TsubameGaeshiReadyStatus);
 
         var ogiSpec = Assert.Single(pack.World.ActionsForLevel(100), a => a.ActionId == OgiNamikiriId);
@@ -105,6 +106,20 @@ public sealed class SamuraiCombatRunTests
 
         Assert.True(world.TryUseAction(KaeshiSetsugekkaId, MemActionKind.Action, enemy).Succeeded, world.LastFailureReason);
         Assert.False(world.TryGetStatus(4216u, (uint)world.Player.ObjectId, out _));
+
+        world.Advance(2_600);
+        world.SetGauge(new(JobGaugeKind.Samurai, 1, null)
+        {
+            Samurai = new(0, 0, SamuraiSen.Getsu | SamuraiSen.Ka, SamuraiKaeshi.None)
+        });
+        Assert.True(world.TryUseAction(TenkaGokenId, MemActionKind.Action, self).Succeeded, world.LastFailureReason);
+        world.Advance(2_600);
+        Assert.True(world.TryGetStatus(3852u, (uint)world.Player.ObjectId, out var gokenReadyRemaining));
+        Assert.InRange(gokenReadyRemaining, 27_000, 30_000);
+        Assert.False(world.TryGetStatus(4216u, (uint)world.Player.ObjectId, out _));
+
+        Assert.True(world.TryUseAction(KaeshiGokenId, MemActionKind.Action, self).Succeeded, world.LastFailureReason);
+        Assert.False(world.TryGetStatus(3852u, (uint)world.Player.ObjectId, out _));
 
         var potion = Assert.IsType<SimulatedActionSpec>(pack.World.Potion);
         Assert.Equal(SimulatedPotions.Strength.ActionId, potion.ActionId);
@@ -1376,6 +1391,54 @@ public sealed class SamuraiCombatRunTests
             Encounter = midareHoldFrame.Encounter with { IsHighEndDuty = false }
         };
         Assert.Equal("midare-setsugekka", gcd(soloMidareFrame, ctx).Intent.ActionKey.Value);
+    }
+
+    [Theory]
+    [InlineData(3852u, KaeshiGokenId, "kaeshi-goken", 3)]
+    [InlineData(3852u, KaeshiGokenId, "kaeshi-goken", 1)]
+    [InlineData(4216u, KaeshiSetsugekkaId, "kaeshi-setsugekka", 3)]
+    [InlineData(4217u, TendoKaeshiGokenId, "tendo-kaeshi-goken", 3)]
+    [InlineData(4218u, TendoKaeshiSetsugekkaId, "tendo-kaeshi-setsugekka", 1)]
+    public void TsubameStatusDrivesMatchingKaeshiWhenGaugeKaeshiIsNone(
+        uint readyStatusId,
+        uint usableKaeshiActionId,
+        string expectedActionKey,
+        int enemyCount)
+    {
+        var frozen = FreezeSamuraiRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        var frame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, readyStatusId, 1, 20_000, 1)
+            ],
+            actionOverride: state =>
+                state.CanonicalId == usableKaeshiActionId
+                    ? state with { IsUsable = true }
+                    : state.CanonicalId is KaeshiNamikiriId or KaeshiGokenId or TendoKaeshiGokenId
+                        or KaeshiSetsugekkaId or TendoKaeshiSetsugekkaId
+                        ? state with { IsUsable = false }
+                        : state);
+
+        if (enemyCount > 1)
+        {
+            var enemies = Enumerable.Range(0, enemyCount).Select(index =>
+                new EntitySnapshot(
+                    Enemy + (ulong)index, (uint)(Enemy + (ulong)index), CombatEntityCategory.Hostile,
+                    new Vector3(2.5f, 0f, index - 1f), 0.5f, 0f,
+                    false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null)).ToArray();
+            frame = frame with { Entities = enemies };
+        }
+
+        var result = gcd(frame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+        Assert.Equal(expectedActionKey, result.Intent.ActionKey.Value);
     }
 
     private static FrozenRotation FreezeSamuraiRotation()

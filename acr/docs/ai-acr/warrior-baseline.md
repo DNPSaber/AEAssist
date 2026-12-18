@@ -35,6 +35,8 @@
 | `SurgeUptimePct` | `99.61%` |
 | Failed Actions | `0` |
 
+- **Phase 4 栈上微前瞻与 Route A 接缝（`WarriorMiniState` 60 B + `WarriorMicroRollout` + `WarriorResidualOverride` 34/34 特征）**：新增战姿/远距命中边界区分以改善双目标近战范围覆写与猛攻防溢出，优先在团辅内对齐蛮荒崩裂与尽毁并打断战嚎满层死锁，新增 `<= 6*GcdMs` 终战倾泻与飞斧拉远兜底（完整保留坦克减伤/死斗/仇恨防线，`0.00 B/frame`）。`eval-acr` 6 场景均值 **`372.74 -> 373.23 rPPS`**（`OnslaughtOvercapMs` `53,883.33ms -> 24,383.33ms`）、`--suite stress` **`369.07 -> 369.46 rPPS`**（`RendWrathInSuppPct` `46.43% -> 51.78%`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+
 ## 验证
 
 ```powershell

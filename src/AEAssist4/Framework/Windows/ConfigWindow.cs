@@ -325,7 +325,7 @@ internal sealed class ConfigWindow
         });
     }
 
-    // 标点侧信道查同款：默认开启自动应答与标点自动还原，仅保留进本开圈自动查询开关与手动触发按钮。
+    // 标点侧信道查同款：默认关闭，开启后支持查询与自动应答、标点自动还原及进本开圈自动查询。
     private void DrawWaymarkPeersSection()
     {
         _configuration.WaymarkPeerDiscovery ??= new WaymarkPeerDiscoverySettings();
@@ -334,11 +334,20 @@ internal sealed class ConfigWindow
         UiText.Label(_localization.Translate("config.waymark_peers_section")); // 标点侧信道查同款（实验性）
         UiText.Wrapped(_localization.Translate("config.waymark_peers_hint")); // 仅在脱战副本内使用公开场地标点千分位坐标查询队内同款插件用户
 
-        ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_auto_query_on_duty_start"), settings.AutoQueryOnDutyStart, enabled => // 进本限制圈解除时自动查询
+        ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_enabled"), settings.Enabled, enabled => // 启用查询与自动应答
         {
-            settings.AutoQueryOnDutyStart = enabled;
+            settings.Enabled = enabled;
             _configuration.Save(_pluginInterface);
         });
+
+        using (UiLayout.Disabled(!settings.Enabled))
+        {
+            ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_auto_query_on_duty_start"), settings.AutoQueryOnDutyStart, enabled => // 进本限制圈解除时自动查询
+            {
+                settings.AutoQueryOnDutyStart = enabled;
+                _configuration.Save(_pluginInterface);
+            });
+        }
 
         if (_waymarkPeers.LastResult is { } last)
         {

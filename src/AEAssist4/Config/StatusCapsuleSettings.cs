@@ -8,6 +8,7 @@ public sealed record StatusCapsuleSettings
     public float? Y { get; init; }
     public bool Visible { get; init; } = true;
     public bool Compact { get; init; }
+    public bool CompactHidesOverlays { get; init; }
 
     internal StatusCapsuleSettings Normalize() =>
         (X is null && Y is null) || (X is { } x && Y is { } y && float.IsFinite(x) && float.IsFinite(y))

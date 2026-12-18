@@ -80,6 +80,15 @@ internal readonly ref struct SamuraiContext
     public SamuraiSen Sen => Gauge.Sen;
     public int SenCount => BitOperations.PopCount((uint)Gauge.Sen);
     public SamuraiKaeshi Kaeshi => Gauge.Kaeshi;
+    public bool HasKaeshiGokenReady => Kaeshi == SamuraiKaeshi.Goken
+        || HasStatus(Frame, KaeshiGokenReadyStatus)
+        || HasStatus(Frame, TendoKaeshiGokenReadyStatus);
+    public bool HasKaeshiSetsugekkaReady => Kaeshi == SamuraiKaeshi.Setsugekka
+        || HasStatus(Frame, TsubameGaeshiReadyStatus)
+        || HasStatus(Frame, TendoKaeshiSetsugekkaReadyStatus);
+    public bool HasAnyKaeshiReady => Kaeshi != SamuraiKaeshi.None
+        || HasKaeshiGokenReady
+        || HasKaeshiSetsugekkaReady;
 
     public bool HasMeikyo => HasStatus(Frame, MeikyoShisuiStatus);
     public bool IsMeikyoPending =>
@@ -111,7 +120,11 @@ internal readonly ref struct SamuraiContext
 
     public bool SaveTrashBurst => HasTarget && TrashPack.IsDungeonTrash && SaveBurst;
     public bool PackDying => SaveTrashBurst && TrashPack.IsDyingPack();
-    public bool SkipTrashHiganbana => SaveTrashBurst && TrashPack.IsDyingPack(maxSingleHp: 40f, maxPackAvgHp: 45f);
+    public bool SkipTrashHiganbana => (SaveTrashBurst && TrashPack.IsDyingPack(maxSingleHp: 40f, maxPackAvgHp: 45f))
+        || (HasTarget && Frame.Encounter.IsHighEndDuty == true && _target.IsBoss != true && _target.IsDummy != true && FrameQuery.HpPercent(_target) is <= 35);
+
+    /// <summary>构造武士栈上紧凑微前瞻快照（零堆分配）。</summary>
+    public SamuraiMiniState BuildMiniState() => SamuraiMicroRollout.FromContext(in this);
 
     private BurstRelativeClock ReadAnchorOnlyBurstClock()
     {
@@ -157,10 +170,15 @@ internal readonly ref struct SamuraiContext
                 ownCycleCd);
         }
     }
-    public bool ExpectedSoon => !DumpBeforeFightEnd && Raid.ExpectedSoon(GcdMs);
+    public bool ExpectedSoon => !DumpBeforeFightEnd
+        && (Raid.ExpectedInMs is not { } exp || exp < FightRemainingMs)
+        && Raid.ExpectedSoon(GcdMs);
 
     public bool UseAoeRotation => !Frame.AoeDisabled
-        && (CircleHits >= 3 || (!NativeMeleeBlocked && !MeleeReach && CircleHits > 0 && (Level >= FukoLevel || (HasMeikyo && Level >= MangetsuLevel))));
+        && (CircleHits >= 3
+            || (!NativeMeleeBlocked && !MeleeReach && CircleHits > 0
+                && !HasStatus(Frame, EnhancedEnpiStatus)
+                && (Level >= FukoLevel || (HasMeikyo && Level >= MangetsuLevel))));
 
     // 40–49 级还没有雪风，月花两闪已是上限。保留两闪会卡住下次彼岸花。
     public bool UseAoeIaijutsu => !Frame.AoeDisabled

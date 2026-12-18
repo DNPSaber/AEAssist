@@ -325,21 +325,31 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         if (coverage.IsPack)
             return PickAoeTool(in ctx, in attack, in coverage, in pack, saveBurst, forecastMs, reassembled);
 
+        ref readonly var tune = ref MachinistTuning.Active;
         var support = ctx.SupportWindow;
         var effectiveRemainingMs = ctx.EffectiveRemainingMs;
+        var abilityEndDumpMs = (long)Math.Round(tune.AbilityEndDumpMs);
+        var supportLeadDeferMs = (long)Math.Round(tune.SupportLeadDeferMs);
+        var toolDeferMaxMs = (long)Math.Round(tune.ToolSupportDeferMaxMs);
+        var drillNearCapMs = (long)Math.Round(tune.DrillNearCapMs);
+        var drillPoolWindowMs = (long)Math.Round(tune.DrillPoolWindowMs);
+
         var anchorReady = ReadyForGcd(frame, MachinistActions.Anchor, attack.NativeTarget, forecastMs);
         var drillState = FrameQuery.Action(frame, MachinistActions.Drill.Key);
         var drillReady = ReadyForGcd(frame, MachinistActions.Drill, attack.NativeTarget, forecastMs);
         var holdDrillForDungeon = IsDrillHeldForDungeon(in pack, saveBurst, attack.Level, reassembled, drillState, forecastMs);
-        var deferForImminentSupport = support.HasPartyCoordination
-            && !reassembled
+        var canReachSupport = support.HasPartyCoordination
             && !support.InSupportWindow
-            && effectiveRemainingMs > DowntimeAbilityDumpMs
-            && support.TimeToNextSupportMs is > 0 and <= SupportLeadDeferMs;
+            && support.TimeToNextSupportMs > 0
+            && support.TimeToNextSupportMs < effectiveRemainingMs - ctx.NormalGcdMs;
+        var deferForImminentSupport = canReachSupport
+            && !reassembled
+            && effectiveRemainingMs > abilityEndDumpMs
+            && support.TimeToNextSupportMs <= supportLeadDeferMs;
 
         // 空气锚先开启 40 秒复唱并获取电能；未升级的热弹仍排在钻头之后。
         if (anchorReady && attack.Level >= MachinistJobFacts.AirAnchorLevel
-            && !(deferForImminentSupport && support.TimeToNextSupportMs <= 3_500))
+            && !(deferForImminentSupport && support.TimeToNextSupportMs <= toolDeferMaxMs))
         {
             return MachinistActions.Anchor;
         }
@@ -352,7 +362,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
             return MachinistActions.Drill;
         }
 
-        if (anchorReady && !(deferForImminentSupport && support.TimeToNextSupportMs <= 3_500))
+        if (anchorReady && !(deferForImminentSupport && support.TimeToNextSupportMs <= toolDeferMaxMs))
             return MachinistActions.Anchor;
 
         if (ReadyForGcd(frame, MachinistActions.Excavator, attack.NativeTarget, forecastMs)
@@ -365,7 +375,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         }
 
         if (ReadyForGcd(frame, MachinistActions.ChainSaw, attack.NativeTarget, forecastMs)
-            && !(deferForImminentSupport && support.TimeToNextSupportMs <= 3_500))
+            && !(deferForImminentSupport && support.TimeToNextSupportMs <= toolDeferMaxMs))
         {
             return MachinistActions.ChainSaw;
         }
@@ -378,15 +388,14 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
             return null;
 
         // 2 层钻头在不触及满层溢出的前提下，将第 1 层顺延进即将到来的 2m 团辅窗（仅当第 2 层不会在团辅前提前满溢时保留）。
-        if (support.HasPartyCoordination
+        if (canReachSupport
             && attack.Level >= MachinistJobFacts.EnhancedDrillLevel
             && !reassembled
-            && !support.InSupportWindow
-            && effectiveRemainingMs > DowntimeAbilityDumpMs
-            && support.TimeToNextSupportMs is > 0 and <= DrillPoolWindowMs
+            && effectiveRemainingMs > abilityEndDumpMs
+            && support.TimeToNextSupportMs <= drillPoolWindowMs
             && drillState is { CurrentCharges: 1, NextChargeRemainingMs: { } nextDrillMs }
-            && nextDrillMs > (forecastMs ?? 0) + DrillNearCapMs
-            && nextDrillMs > (forecastMs ?? 0) + support.TimeToNextSupportMs - DrillNearCapMs)
+            && nextDrillMs > (forecastMs ?? 0) + drillNearCapMs
+            && nextDrillMs > (forecastMs ?? 0) + support.TimeToNextSupportMs - drillNearCapMs)
         {
             return null;
         }
@@ -525,21 +534,25 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         if (!support.HasPartyCoordination)
             return !ctx.PoolForWildfire || charges is not 1;
 
-        var poolWindowMs = ChargeShotPoolWindowMs;
+        ref readonly var tune = ref MachinistTuning.Active;
+        var poolWindowMs = (long)Math.Round(tune.ChargeShotPoolWindowMs);
         if (ctx.Frame.Player.PositionYalms is { } playerPos
             && TargetQuery.CountHostileInCircle(ctx.Frame.Entities.Span, playerPos, MachinistJobFacts.WeaponRangeYalms) == 2)
         {
-            poolWindowMs = TwoTargetChargeShotPoolWindowMs;
+            poolWindowMs = (long)Math.Round(tune.TwoTargetChargeShotPoolWindowMs);
         }
 
+        var abilityEndDumpMs = (long)Math.Round(tune.AbilityEndDumpMs);
+        var chargeShotNearCapMs = (long)Math.Round(tune.ChargeShotNearCapMs);
         if (ctx.WildfireUp || ctx.IsOverheated || support.InSupportWindow
             || support.TimeToNextSupportMs > poolWindowMs
-            || ctx.EffectiveRemainingMs <= DowntimeAbilityDumpMs)
+            || support.TimeToNextSupportMs >= ctx.EffectiveRemainingMs - ctx.NormalGcdMs
+            || ctx.EffectiveRemainingMs <= abilityEndDumpMs)
         {
             return true;
         }
 
-        if (charges >= maxCharges || (charges >= maxCharges - 1 && (snapshot.NextChargeRemainingMs ?? long.MaxValue) <= ChargeShotNearCapMs))
+        if (charges >= maxCharges || (charges >= maxCharges - 1 && (snapshot.NextChargeRemainingMs ?? long.MaxValue) <= chargeShotNearCapMs))
             return true;
 
         return willStandaloneHeat && ShouldDrainBeforeOverheat(state);

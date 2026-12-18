@@ -102,6 +102,12 @@ internal sealed class WaymarkPeerDiscoveryService : IFrameworkUpdate
     public bool StartQuery()
     {
         _autoQueryPending = false;
+        if (!GetSettings().Enabled)
+        {
+            HostChatFormatter.PrintError(_chatGui, _localization.Translate("waymark_peers.err_disabled")); // 已关闭同队 AE 用户查询与应答
+            return false;
+        }
+
         if (_duty.IsBoundByDuty())
             _autoQueriedForCurrentDuty = true;
 
@@ -156,6 +162,13 @@ internal sealed class WaymarkPeerDiscoveryService : IFrameworkUpdate
 
     private bool TryStartQueryCore(bool isManual)
     {
+        if (!GetSettings().Enabled)
+        {
+            if (isManual)
+                HostChatFormatter.PrintError(_chatGui, _localization.Translate("waymark_peers.err_disabled")); // 已关闭同队 AE 用户查询与应答
+            return false;
+        }
+
         if (!TryValidateEnvironment(out var errorKey))
         {
             if (isManual)
@@ -247,6 +260,7 @@ internal sealed class WaymarkPeerDiscoveryService : IFrameworkUpdate
         if (_lastDutyStarted == false
             && dutyStarted == true
             && !_autoQueriedForCurrentDuty
+            && settings.Enabled
             && settings.AutoQueryOnDutyStart
             && _client.IsLoggedIn
             && !_aura.IsBetweenAreas()
@@ -272,7 +286,8 @@ internal sealed class WaymarkPeerDiscoveryService : IFrameworkUpdate
         if (!_autoQueryPending)
             return;
 
-        if (!settings.AutoQueryOnDutyStart
+        if (!settings.Enabled
+            || !settings.AutoQueryOnDutyStart
             || !_client.IsLoggedIn
             || _aura.IsBetweenAreas()
             || _aura.IsInCombat()
@@ -295,6 +310,9 @@ internal sealed class WaymarkPeerDiscoveryService : IFrameworkUpdate
 
     private void HandleIncomingPacket(WaymarkPeerPacket packet, ReadOnlySpan<FieldMarkerState> currentMarkers, long nowMs)
     {
+        if (!GetSettings().Enabled)
+            return;
+
         var isSelfEcho = _lastSentAtMs != long.MinValue
             && packet.SlotIndex == _lastSentSlot
             && packet == _lastSentPacket
@@ -342,6 +360,9 @@ internal sealed class WaymarkPeerDiscoveryService : IFrameworkUpdate
         ReadOnlySpan<uint> shiftedSlots,
         long nowMs)
     {
+        if (!GetSettings().Enabled)
+            return;
+
         if (_lastRespondAtMs != long.MinValue && nowMs - _lastRespondAtMs < RespondCooldownMs)
             return;
 

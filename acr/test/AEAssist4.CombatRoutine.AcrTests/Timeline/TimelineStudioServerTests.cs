@@ -70,13 +70,13 @@ public sealed class TimelineStudioServerTests
         }
         """;
 
-    private const string ForbiddenApiScriptSource = """
+    private const string IoApiScriptSource = """
         using System.IO;
         using AEAssist4.CombatRoutine.Contracts;
 
         namespace TimelineScripts;
 
-        public sealed class ForbiddenStudioHook : ITimelineJobScript
+        public sealed class IoStudioHook : ITimelineJobScript
         {
             public void Configure(ITimelineJobPlan plan)
             {
@@ -89,6 +89,12 @@ public sealed class TimelineStudioServerTests
                 _ = File.Exists("secret.txt");
             }
         }
+        """;
+
+    private const string BrokenCompileScriptSource = """
+        namespace TimelineScripts;
+
+        public sealed class MissingContractHook { }
         """;
 
     [Fact]
@@ -369,12 +375,25 @@ public sealed class TimelineStudioServerTests
                     f => string.Equals(f.GetProperty("code").GetString(), "L3-UNKNOWN-COMMAND", StringComparison.Ordinal));
             }
 
-            // 4. L4 禁用 API（System.IO.File）报错。
+            // 4. System.IO.File 在 L4 通过；缺少契约入口类触发 L4-SCRIPT-SECURITY。
+            var l4OkResp = await http.PostAsJsonAsync("/api/validate", new
+            {
+                encounterJson = encJson,
+                jobJson = validJobJson,
+                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = IoApiScriptSource } },
+                levels = "L4",
+            }, ct);
+            Assert.Equal(HttpStatusCode.OK, l4OkResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await l4OkResp.Content.ReadAsStringAsync(ct)))
+            {
+                Assert.True(doc.RootElement.GetProperty("passed").GetBoolean());
+            }
+
             var l4Resp = await http.PostAsJsonAsync("/api/validate", new
             {
                 encounterJson = encJson,
                 jobJson = validJobJson,
-                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = ForbiddenApiScriptSource } },
+                scripts = new[] { new { relativePath = "scripts/StudioRichHook.cs", content = BrokenCompileScriptSource } },
                 levels = "L4",
             }, ct);
             Assert.Equal(HttpStatusCode.OK, l4Resp.StatusCode);

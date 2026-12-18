@@ -41,6 +41,7 @@
 
 ## 离线基准快照（`eval-acr` 6 场景 3 种子 + `JobSimDump` M1S）
 
+- **Phase 3 栈上微前瞻与 Route A 接缝（`ViperMicroRollout` / `ViperMiniState` ≤ 64 B + `ViperResidualOverride`）**：新增 `ViperMiniState`（60 B）与 `ViperMicroRollout` 推演双持连击与停手/终战蛇灵资源倾泻，并在 `ViperGcdRules` / `ViperOgcdRules` / `ViperContext` 接入 `ViperResidualOverride`（30 GCD / 24 oGCD 特征与动作映射，满足 `Batch2OptimizationRegressionTests` 与 `0.00 B/frame`）。`eval-acr` 6 场景均值 **`485.16 rPPS`**（Phase 2 `483.92`）、`--suite stress` **`475.91 rPPS`**（Phase 2 `474.22`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**（`free-390` `502.62`）。
 - **`eval-acr`（`seeds=1,2,3`, `preset.high_end`）**：Mean rPPS `479.97`（基线 `478.73`，`+1.24` / `+0.26%`）| Mean Contribution `209878.5`（基线 `209290.6`，`+587.9` / `+0.28%`）| Support Share `24.19%` | Failed `0`。
   - `free-390`：`488.24` rPPS（+4.72 vs 基线 `483.52`），`lindwurm`：`503.60`，`m1s`：`487.55`（+2.49 vs 基线 `485.06`），`m2s`：`288.36`，`m3s`：`481.58`（+0.23 vs 基线 `481.35`），`aoe-3target`：`630.49`。
 - **`JobSimDump`（`m1s`, 515.9s, `potion=true`）**：rPPS `495.14`（基线 `491.39`，`+3.75`）| TotalContrib `275364.6`（基线 `273280.3`，`+2084.3`）| SuppShare `26.63%` | `serpents-ire` `5/5`（对齐 FFLogs Top-10 `5` 次）| `reawaken` `14/14`（对齐 FFLogs `14` 次）| Pot1 `GCD 57`（对齐 FFLogs `GCD 57`）。

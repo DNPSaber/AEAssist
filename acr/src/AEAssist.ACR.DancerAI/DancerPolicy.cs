@@ -597,7 +597,7 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
 
         foreach (ref readonly var member in frame.Party.Span)
         {
-            if (!PartyQuery.IsAllyReachable(frame, member, ClosedPositionRange))
+            if (!IsAllyReachableForPartner(frame, in member, ClosedPositionRange))
                 continue;
 
             var role = EffectiveRole(in member);
@@ -620,6 +620,29 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
         }
 
         return bestId;
+    }
+
+    private static bool IsAllyReachableForPartner(ICombatFrame frame, in PartyMemberSnapshot member, float maxRangeYalms)
+    {
+        if (PartyQuery.IsAllyReachable(frame, member, maxRangeYalms))
+            return true;
+
+        if (member.ObjectId == 0
+            || member.ObjectId == frame.Player.ObjectId
+            || member.IsDead != false
+            || PartyQuery.IsBlocked(frame, member.ObjectId))
+        {
+            return false;
+        }
+
+        if (!FrameQuery.TryPartyEntity(frame, in member, out var entity))
+            return false;
+
+        var targetable = entity.IsTargetable ?? member.IsTargetable;
+        return entity.IsDead != true
+            && targetable == true
+            && FrameQuery.HitboxDistanceYalms(frame.Player, entity) is { } distance
+            && distance <= maxRangeYalms;
     }
 
     private static JobRole EffectiveRole(in PartyMemberSnapshot member)

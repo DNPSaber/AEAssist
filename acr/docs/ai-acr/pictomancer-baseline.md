@@ -14,7 +14,7 @@
 
 ## 策略机制与时间轴感知
 
-- **纯优先级规则链与调试面板**：`PictomancerPackageEntry` 注册 `ResolverLane.Pull`、`ResolverLane.Always`、`ResolverLane.Gcd` 与 `ResolverLane.Ogcd`；`PictomancerPolicy` 通过只读栈上下文 `PictomancerContext` 驱动 `PictomancerGcdRules`（`PrecombatRules`、`DowntimeRules`、`UrgentProcRules`、`StarryRules`、`Rules`）与 `PictomancerOgcdRules`（`Rules`）经 `PriorityChain` 零堆分配求值。独立调试面板 `PictomancerDebugPanel`（`pct.debug`）基于 `AcrDebugMonitor<PictomancerDebugMetrics>` 展示调色板、白画颜料、星空冷却/剩余时间、三幅画布状态、减色混合及最近 24 条决策轨迹。
+- **纯优先级规则链、22 维 `PictomancerTuning`、栈上微前瞻与调试面板**：`PictomancerPackageEntry` 注册 `ResolverLane.Pull`、`ResolverLane.Always`、`ResolverLane.Gcd` 与 `ResolverLane.Ogcd`；`PictomancerPolicy` 通过只读栈上下文 `PictomancerContext` 驱动 `PictomancerGcdRules`（`PrecombatRules`、`DowntimeRules`、`UrgentProcRules`、`StarryRules`、`Rules`）与 `PictomancerOgcdRules`（`Rules`）经 `PriorityChain` 零堆分配求值。新增 `PictomancerMiniState`（≤ 64 B）与 `PictomancerMicroRollout`（生物构想充能溢出余量推演、星空爆发药前置 `PotionPreStartMs` 与加速期重锤保护）及 22 维栈上只读调参结构体 `PictomancerTuning`（暴露 `ParameterNames`/`DefaultValues`/`SetValues` 接入 `optimize-acr --mode param` Route B 寻优，收敛 `WeaponReserveMs = 13000`）。独立调试面板 `PictomancerDebugPanel`（`pct.debug`）基于 `AcrDebugMonitor<PictomancerDebugMetrics>` 展示调色板、白画颜料、星空冷却/剩余时间、三幅画布状态、减色混合及最近 24 条决策轨迹。
 - **时间轴前瞻与团辅感知**：通过 `ICombatRoutinePackageHost` 接入 `ICombatTimeline`，使用 `AcrTimelineView` 按引用对比零分配刷新。遵守副本 `BurstWindows`（临近允许爆发窗时顺延 `StarryMuse` 并对齐蓄能阈值）；临近停手（`NextDowntimeInMs <= 10s`）不开启整轮星空；临近终战（`FightRemainingMs <= 12s`）跳过无法兑现的彩绘并倾泻瞬发高威（`Comet`、`Hammer`、`Holy`、肖像与构想）。同步接入 `RaidBuffQuery.ActiveRemainingMs(..., excludePlayerSource: true)`，在队友高增伤团辅期间优先兑现 `Comet`、肖像与 `Living Muse`。
 - **临期预备抢救与充能防溢出**：将 `Star Prism`（`PrismReady <= 4.5s`）与 `Rainbow Drip`（`RainbowReady <= 4.5s`）设为高优先级抢救规则（`UrgentProcRules`）以维持 `ExpiredProcs == 0`；扩大 `Living Muse` 防溢出彩绘窗口与即将满层能力技优先级，在不浪费星空覆盖的前提下消解充能溢出；在 Lv86+ 消耗不挤占下轮星空的第二层 `Hammer Muse` 充能（`starryCd > 30s && WillCap`），使星空内平均 GCD 稳定在 8.5–9.0。
 - **2+ / 3+ 目标顺劈收益边界与单目标黑/白画经济**：在 `AoeDisabled == false` 下，对 2 目标顺劈在颜料富余时启用 `Holy in White`（570p + 35% 溅射 = 769.5p），在 3+ 目标下于幻景加速期间也让 `Holy in White` 优于普通范围减色；单目标满 uptime 下取消仅因 `Paint == 5` 或在星空幻景加速期误打低威力的 `Holy in White`（将 `Holy` 保留给 2+ 目标顺劈、无即刻走位与终战抢拍），同时在单目标存在团辅对齐时分别以 `PaletteReserveMs = 22s`、`CometReserveMs = 28s` 与星空内 `SubtractivePalette > Potion` 织入顺位对齐 `Comet in Black` 与减色爆发，提前 `StarrySkyMotif` 绘制窗口避免被压入团辅期。
@@ -24,10 +24,10 @@
 
 | 指标 | 当前基线 |
 |---|---:|
-| Mean rPPS | `382.69` |
-| Mean Contribution | `173048.6` |
-| Support Window Share | `32.31%` |
-| `StarryAvgGcds` | `8.83` |
+| Mean rPPS | `383.16`（Route B 较 Phase 2 `382.69` `+0.47`；`--suite stress` `351.76 -> 353.64`，`long-move` `341.46 -> 343.99`；`free-390` Oracle gap `+0.77% -> -0.01%`；23/23 网格全通） |
+| Mean Contribution | `173259.3` |
+| Support Window Share | `32.4%` |
+| `StarryAvgGcds` | `8.88` |
 | `ExpiredProcs` | `0.00` |
 | `LivingMuseOvercapMs` | `1816.67` |
 | `FailedActions` | `0` |

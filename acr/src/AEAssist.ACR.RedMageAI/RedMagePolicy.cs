@@ -8,8 +8,6 @@ namespace AEAssist.ACR.RedMageAI;
 /// <summary>国服 7.58 赤魔法师跨帧运行态、共享魔元/目标辅助与 GCD/oGCD 入口调度。</summary>
 internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
 {
-    private const long UrgentProcMs = 4_500;
-    private const long EmboldenHoldWindowMs = 15_000;
 
     private readonly struct AdviceEvalState(RedMagePolicy policy, ICallbackContext? context)
     {
@@ -454,6 +452,7 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
 
     internal static bool ShouldEnterMelee(in RedMageContext ctx)
     {
+        ref readonly var tune = ref RedMageTuning.Active;
         var entryManaReq = MeleeEntryManaCost(ctx.Level);
         var swordplay = ctx.Swordplay;
         var swordplayLeft = ctx.SwordplayLeftMs;
@@ -466,20 +465,46 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         var downtimeImminent = ctx.DowntimeImminent;
 
         var canAffordMelee = swordplay > 0 || swordplayLeft > 0 || (white >= entryManaReq && black >= entryManaReq);
-        var holdForEmbolden = doubleWindow
-            ? swordplay == 0 && emboldenCd <= 40_000
+        var holdWindowMs = (long)Math.Round(tune.MeleeHoldWindowMs);
+        var repeatHoldMaxCdMs = (long)Math.Round(tune.RepeatMeleeHoldMaxCdMs);
+
+        var holdForEmbolden = false;
+        if (doubleWindow)
+        {
+            if (swordplay == 0 && emboldenCd <= repeatHoldMaxCdMs
                 && emboldenCd > ThirdBladeWeaveLeadMs(ctx.Frame)
-                && Math.Min(white, black) < 100
-            : !ctx.ManaficationRange && !ctx.Frame.BurstDisabled && !fightEnding && !downtimeImminent
+                && Math.Min(white, black) < ManaCap)
+            {
+                var mini = RedMageMicroRollout.FromContext(in ctx);
+                holdForEmbolden = !RedMageMicroRollout.CanSpendExtraMeleeBeforeBurst(in mini);
+            }
+        }
+        else
+        {
+            holdForEmbolden = !ctx.ManaficationRange && !ctx.Frame.BurstDisabled && !fightEnding && !downtimeImminent
                 && swordplay == 0 && emboldenLeft == 0 && ctx.RaidBuffLeftMs == 0
-                && emboldenCd <= EmboldenHoldWindowMs
+                && emboldenCd <= holdWindowMs
                 && Math.Min(white, black) < 82
                 && Math.Max(white, black) < 92;
+        }
+
         var urgentSwordplay = swordplay > 0 && swordplayLeft <= 8_000;
+        var moveBreakHold = holdForEmbolden
+            && tune.MoveInstantMode >= 0.5
+            && ctx.CannotHardcast
+            && !ctx.Dualcast
+            && !ctx.Swift
+            && !ctx.Accel
+            && ctx.GrandImpactLeftMs == 0
+            && swordplay == 0
+            && emboldenCd > ThirdBladeWeaveLeadMs(ctx.Frame)
+            && white >= entryManaReq
+            && black >= entryManaReq
+            && CanReach(ctx.Frame, ctx.ManaficationRange ? RangedRiposte : EnchantedRiposte, ctx.Target, ctx.ManaficationRange ? SpellRange : MeleeRange);
         return canAffordMelee
             && !(ctx.HoldDungeonBurst && swordplay == 0)
             && (!ctx.Dualcast || urgentSwordplay || fightEnding)
-            && (!holdForEmbolden || (!doubleWindow && ctx.InBurst) || swordplay > 0 || fightEnding || downtimeImminent);
+            && (!holdForEmbolden || moveBreakHold || (!doubleWindow && ctx.InBurst) || swordplay > 0 || fightEnding || downtimeImminent);
     }
 
     internal static int CircleHits(ICombatFrame frame, in EntitySnapshot target, int? circleHits) =>
@@ -594,18 +619,19 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
 
         var white = ctx.WhiteMana;
         var black = ctx.BlackMana;
+        var urgentProcMs = (long)Math.Round(RedMageTuning.Active.UrgentProcMs);
         if (canFire && canStone)
         {
-            if (verfireLeft <= UrgentProcMs && verstoneLeft > UrgentProcMs)
+            if (verfireLeft <= urgentProcMs && verstoneLeft > urgentProcMs)
                 return Verfire;
-            if (verstoneLeft <= UrgentProcMs && verfireLeft > UrgentProcMs)
+            if (verstoneLeft <= urgentProcMs && verfireLeft > urgentProcMs)
                 return Verstone;
             return black <= white ? Verfire : Verstone;
         }
 
-        if (canFire && (black - white < ManaImbalanceThreshold || verfireLeft <= UrgentProcMs))
+        if (canFire && (black - white < ManaImbalanceThreshold || verfireLeft <= urgentProcMs))
             return Verfire;
-        if (canStone && (white - black < ManaImbalanceThreshold || verstoneLeft <= UrgentProcMs))
+        if (canStone && (white - black < ManaImbalanceThreshold || verstoneLeft <= urgentProcMs))
             return Verstone;
         return null;
     }

@@ -377,7 +377,7 @@ public sealed class OverlayLayoutSessionTests
         Assert.Equal(1020f, second.OverlayLayout.Panes[0].X);
 
         var moved = OverlayLayoutEdit.SetCapsulePosition(second.OverlayLayout, 310, 85);
-        Assert.True(second.ApplyOverlayLayout(moved with { CapsuleVisible = false, CapsuleCompact = true }));
+        Assert.True(second.ApplyOverlayLayout(moved with { CapsuleVisible = false, CapsuleCompact = true, CapsuleCompactHidesOverlays = true }));
         service.SetCurrent(null);
         service.SetCurrent(first);
         Assert.Equal(1004f, first.OverlayLayout.Panes[0].X);
@@ -385,11 +385,13 @@ public sealed class OverlayLayoutSessionTests
         Assert.Equal(85f, first.OverlayLayout.CapsuleY);
         Assert.False(first.OverlayLayout.CapsuleVisible);
         Assert.True(first.OverlayLayout.CapsuleCompact);
+        Assert.True(first.OverlayLayout.CapsuleCompactHidesOverlays);
 
         // 启动时先使用全局设置，随后读回旧职业布局也不能覆盖它。
         Assert.Null(plugin.GetPluginConfig());
         service.FlushCapsuleSettings();
         var saved = Assert.IsType<Configuration>(new MockPluginInterface(null!, configDir.Path).GetPluginConfig());
+        Assert.True(saved.StatusCapsule?.CompactHidesOverlays);
         using var restarted = new RotationUiService(saved.Normalize());
         await using var reopened = restarted.CreateSession(Identity, PackageSessionKey.Create("reopen"), firstDir.Path, Definition(), new HashSet<string>());
         restarted.SetCurrent(reopened);
@@ -400,6 +402,7 @@ public sealed class OverlayLayoutSessionTests
         Assert.Equal(85f, restored.CapsuleY);
         Assert.False(restored.CapsuleVisible);
         Assert.True(restored.CapsuleCompact);
+        Assert.True(restored.CapsuleCompactHidesOverlays);
     }
 
     // 强制回填：用户已存档的外观被宿主默认覆盖，但窗格位置、显隐与 HubOpen 等布局状态保留。

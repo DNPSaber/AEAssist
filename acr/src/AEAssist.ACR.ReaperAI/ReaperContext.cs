@@ -73,10 +73,20 @@ internal readonly ref struct ReaperGcdContext(
     public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
     public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;
 
+    public long GcdMs => ReaperPolicy.GcdDuration(Frame);
     public long GcdLeadMs => Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
     public long NextGcdMs => Forecast ? GcdLeadMs : 0;
+    public long MovingDurationMs => Policy.Motion.MovingDurationMs(Frame);
+    public long OutOfConeDurationMs => Policy.TrackerSnapshot.OutOfConeDurationMs(Frame);
     public long ArcaneCircleLeft => ReaperPolicy.Remaining(Frame, ArcaneCircleStatus);
     public long AllyRaidBuffLeft => Policy.ReadRaidBuffRemainingCached(Frame, Target.ObjectId);
+    public long GluttonyCd => ReaperPolicy.GluttonyCooldown(Frame);
+    public bool HasIdealHost => ReaperPolicy.HasStatus(Frame, IdealHostStatus);
+    public bool HasPerfectioOcculta => ReaperPolicy.HasStatus(Frame, PerfectioOccultaStatus);
+    public bool HasSoulsow => ReaperPolicy.HasStatus(Frame, SoulsowStatus);
+    public bool HasEnhancedHarpe => ReaperPolicy.HasStatus(Frame, EnhancedHarpeStatus);
+    public bool HasImmortalSacrifice => ReaperPolicy.HasStatus(Frame, ImmortalSacrificeStatus);
+    public long BloodsownRemaining => ReaperPolicy.Remaining(Frame, BloodsownCircleStatus);
 
     public bool InBurst =>
         ArcaneCircleLeft > NextGcdMs
@@ -135,6 +145,10 @@ internal readonly ref struct ReaperGcdContext(
     public bool PendingEnshroud => !Enshrouded && ReaperPolicy.IsEnshroudPending(Frame);
     public bool PendingReaverOrExecutioner => !HasExecutioner && !HasSoulReaver && ReaperPolicy.IsReaverOrExecutionerPending(Frame);
     public long PerfectioLeft => ReaperPolicy.Remaining(Frame, PerfectioParataStatus);
+
+    /// <summary>构造零分配栈上微前瞻快照。</summary>
+    public ReaperMiniState BuildMiniState(ActionStateSnapshot? soulSliceState = null) =>
+        ReaperMicroRollout.FromGcdContext(in this, soulSliceState ?? FrameQuery.Action(Frame, SoulSlice.Key));
 }
 
 /// <summary>钐镰客单帧 oGCD 栈上求值上下文（轻量帧核与按需只读属性，零堆分配）。</summary>
@@ -190,6 +204,11 @@ internal readonly ref struct ReaperOgcdContext(
     public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeBurstHoldMs;
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
 
+    public long GcdMs => ReaperPolicy.GcdDuration(Frame);
+    public long MovingDurationMs => Policy.Motion.MovingDurationMs(Frame);
+    public long OutOfConeDurationMs => Policy.TrackerSnapshot.OutOfConeDurationMs(Frame);
+    public long GluttonyCd => ReaperPolicy.GluttonyCooldown(Frame);
+    public long BloodsownRemaining => ReaperPolicy.Remaining(Frame, BloodsownCircleStatus);
     public long ArcaneCircleLeft => ReaperPolicy.Remaining(Frame, ArcaneCircleStatus);
     public long AllyRaidBuffLeft => Policy.ReadRaidBuffRemainingCached(Frame, Target.ObjectId);
 
@@ -262,4 +281,8 @@ internal readonly ref struct ReaperOgcdContext(
         && (ReaperPolicy.IsEnshroudPending(Frame) || ReaperPolicy.IsReaverOrExecutionerPending(Frame));
 
     public bool HasPerfectio => ReaperPolicy.HasStatus(Frame, PerfectioParataStatus);
+
+    /// <summary>构造零分配栈上微前瞻快照。</summary>
+    public ReaperMiniState BuildMiniState(ActionStateSnapshot? soulSliceState = null) =>
+        ReaperMicroRollout.FromOgcdContext(in this, soulSliceState ?? FrameQuery.Action(Frame, SoulSlice.Key));
 }

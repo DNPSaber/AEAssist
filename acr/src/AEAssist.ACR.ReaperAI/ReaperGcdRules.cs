@@ -40,6 +40,10 @@ internal static class ReaperGcdRules
 
     private static readonly PriorityPhase<ReaperGcdContext>[] Phases =
     [
+        PriorityPhase<ReaperGcdContext>.Rule(
+            "rpr.gcd.residual-override",
+            ReaperResidualOverride.EvaluateGcd,
+            guard: static (in ReaperGcdContext ctx) => ReaperResidualOverride.IsActive && IsResidualGcdEnabled(in ctx)),
         PriorityPhase<ReaperGcdContext>.Table(
             static (in ReaperGcdContext ctx) => ctx.Enshrouded,
             EnshroudRules),
@@ -50,6 +54,16 @@ internal static class ReaperGcdRules
             static (in ReaperGcdContext ctx) => !ctx.IsPostComboLocked && !ctx.PendingEnshroud && !ctx.PendingReaverOrExecutioner,
             ComboAndHarpeRules),
     ];
+
+    private static bool IsResidualGcdEnabled(in ReaperGcdContext ctx) =>
+        !ctx.Forecast
+        && !ctx.PendingEnshroud
+        && !ctx.PendingReaverOrExecutioner
+        && ctx.Level >= MaxLevel
+        && ctx.CircleHits <= 1
+        && ctx.ConeHits <= 1
+        && !ctx.Frame.BurstDisabled
+        && !ctx.PackDying;
 
     /// <summary>按分层优先级阶段求值钐镰客 GCD 动作并输出命中规则标识。</summary>
     public static ResolverResult Evaluate(in ReaperGcdContext ctx, out string? matchedRuleId) =>
@@ -69,19 +83,23 @@ internal static class ReaperGcdRules
             return ReaperPolicy.GcdIntent(enshroudDd, ctx.Hostile);
         }
 
+        var mini = ctx.BuildMiniState();
         var communioUrgent = ctx.Gauge.EnshroudedRemainingMs <= 2_500
             || ctx.FightRemainingMs <= 3_000
             || ctx.DowntimeInMs is > 0 and <= 3_000;
         if (ctx.Level >= CommunioLevel && !ctx.Frame.AoeDisabled
             && (ctx.Gauge.LemureShroud == 1 || communioUrgent)
-            && (!ctx.Moving || communioUrgent)
+            && !ctx.Moving
             && ReaperPolicy.PickReplacement(ctx.Frame, Communio, Communio, ctx.Native, ctx.Forecast) is { } communio
             && ReaperPolicy.CanReach(ctx.Frame, communio, ctx.Target, ctx.WithinRanged))
         {
             return ReaperPolicy.GcdIntent(communio, ctx.Hostile);
         }
 
-        var reserveLastStackForCommunio = ctx.Level >= CommunioLevel && !ctx.Frame.AoeDisabled && ctx.Gauge.LemureShroud <= 1;
+        var reserveLastStackForCommunio = ctx.Level >= CommunioLevel
+            && !ctx.Frame.AoeDisabled
+            && ctx.Gauge.LemureShroud <= 1
+            && !ReaperMicroRollout.ShouldBreakCommunioHoldWhileMoving(in mini, communioUrgent);
         if (!reserveLastStackForCommunio)
         {
             if (ctx.ConeHits >= 3
@@ -118,6 +136,7 @@ internal static class ReaperGcdRules
             }
 
             if (!ctx.Frame.AoeDisabled
+                && ReaperMicroRollout.ShouldAllowGrimReapingOutOfMelee(in mini, Math.Max(ctx.ConeHits, ctx.CircleHits))
                 && ReaperPolicy.PickReplacement(ctx.Frame, GrimReaping, Guillotine, ctx.Native, ctx.Forecast) is { } fallbackGrim
                 && ReaperPolicy.CanReach(ctx.Frame, fallbackGrim, ctx.Target, ctx.Distance is <= ConeRange))
             {
@@ -125,7 +144,13 @@ internal static class ReaperGcdRules
             }
         }
 
-        return PickEnshroudFallback(in ctx, !reserveLastStackForCommunio && (ctx.HasSoulReaver || ctx.HasExecutioner), VoidReaping.Key);
+        var allowEnshroudHarpe = !reserveLastStackForCommunio
+            && ReaperMicroRollout.ShouldUseHarpeInEnshroudAtRange(in mini, ctx.Distance, Math.Max(ctx.ConeHits, ctx.CircleHits), ctx.Frame.AoeDisabled);
+        return PickEnshroudFallback(
+            in ctx,
+            !reserveLastStackForCommunio && (ctx.HasSoulReaver || ctx.HasExecutioner),
+            allowEnshroudHarpe,
+            VoidReaping.Key);
     }
 
     // 2. 处刑人连段（暴食 96+）：不可被其他战技打断，超距时仅允许远程魔法或等待，禁止穿透普通战技。
@@ -237,9 +262,11 @@ internal static class ReaperGcdRules
         if (ctx.IsPostComboLocked)
             return ResolverResult.NoDecision;
 
+        var mini = ctx.BuildMiniState();
         if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining <= DeathsDesignRefreshMs
             && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > 3_500
             && ctx.DowntimeInMs > ctx.DdRemaining
+            && !ReaperMicroRollout.ShouldSkipDeathsDesignForEndWindow(in mini)
             && PickDeathsDesign(in ctx) is { } urgentDd)
         {
             return ReaperPolicy.GcdIntent(urgentDd, ctx.Hostile);
@@ -323,11 +350,14 @@ internal static class ReaperGcdRules
 
         var useSoulScythe = ctx.Level >= SoulScytheLevel && ctx.CircleHits >= 3;
         var soulAction = FrameQuery.Action(ctx.Frame, useSoulScythe ? SoulScythe.Key : SoulSlice.Key);
+        var mini = ctx.BuildMiniState(soulAction);
         var nearCap = ReaperPolicy.NearChargeCap(soulAction, 6_000);
         var gluttonyNeedsSoul = ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled
             && FrameQuery.ActionReadySoon(ctx.Frame, Gluttony.Key, 2_500)
             && ctx.Gauge.Soul < SoulCost;
-        var poolSoulCharge = !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeSoon
+        var dumpWindow = ReaperMicroRollout.IsEndOrDowntimeDumpWindow(in mini);
+        var hasUpcomingBurst = ReaperMicroRollout.HasUpcomingBurstWindow(in mini, ctx.ArcaneCircleCd);
+        var poolSoulCharge = !ctx.Frame.BurstDisabled && !dumpWindow && hasUpcomingBurst
             && !ctx.InBurst && ctx.ArcaneCircleCd <= 15_000 && !nearCap && !gluttonyNeedsSoul;
         var saveTrashSoulCharge = ctx.SaveTrashBurst && soulAction is { MaximumCharges: > 1 } && !nearCap;
 
@@ -439,16 +469,22 @@ internal static class ReaperGcdRules
             return ReaperPolicy.GcdIntent(PlentifulHarvest, ctx.Hostile);
         }
 
-        return PickEnshroudFallback(in ctx, ReaperPolicy.HasStatus(ctx.Frame, EnshroudedStatus), Gibbet.Key);
+        var allowHarpeSustainedDisengage = !ctx.Moving
+            && !ctx.HasExecutioner
+            && ctx.HasSoulReaver
+            && ctx.Distance is > ConeRange and <= RangedRange
+            && ctx.OutOfConeDurationMs >= 2_500L;
+        return PickEnshroudFallback(in ctx, ReaperPolicy.HasStatus(ctx.Frame, EnshroudedStatus), allowHardcastHarpe: allowHarpeSustainedDisengage, Gibbet.Key);
     }
 
     // 兜底防死锁：若因异常状态叠加（如魂衣与妖异之镰共存）导致近战可达时消耗技仍全部不可用，回退常规战技打破死锁。
     private static ResolverResult PickEnshroudFallback(
         in ReaperGcdContext ctx,
         bool canBreakDeadlock,
+        bool allowHardcastHarpe,
         ActionCatalogKey reachabilityKey)
     {
-        if (PickRangedFallback(in ctx, allowHardcastHarpe: false, allowHarvestMoon: !ctx.PackDying) is { Outcome: ResolverOutcome.Execute } ranged)
+        if (PickRangedFallback(in ctx, allowHardcastHarpe: allowHardcastHarpe, allowHarvestMoon: !ctx.PackDying) is { Outcome: ResolverOutcome.Execute } ranged)
             return ranged;
 
         if (canBreakDeadlock

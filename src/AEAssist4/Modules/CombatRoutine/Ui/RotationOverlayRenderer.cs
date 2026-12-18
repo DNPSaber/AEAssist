@@ -141,7 +141,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             return;
 
         SyncGateFeedback();
-        var hasVisibleHotkeysPane = HasVisibleHotkeysPane();
+        var suppressOverlays = ShouldSuppressOverlays(layout);
+        var hasVisibleHotkeysPane = !suppressOverlays && HasVisibleHotkeysPane();
         // 全局强调色跟着当前 ACR 布局里选的主色走：主窗口、设置窗口等其余界面读的是同一个。
         UiColors.SetAccent(OverlayItemHelper.ToVector4(layout.AccentColor));
         if (hideInPvp)
@@ -153,10 +154,11 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             var pane = _panes[index];
             if (pane.Layout is not { } windowLayout)
                 continue;
-            var shown = UiAnim.Towards(PaneFadeIdBase + (uint)index, windowLayout.Visible ? 1f : 0f, UiAnim.StateSeconds, 0f);
+            var paneVisible = windowLayout.Visible && !suppressOverlays;
+            var shown = UiAnim.Towards(PaneFadeIdBase + (uint)index, paneVisible ? 1f : 0f, UiAnim.StateSeconds, 0f);
             if (shown <= 0f)
                 continue;
-            DrawPane(session, layout, pane, windowLayout, hasVisibleHotkeysPane, shown);
+            DrawPane(session, layout, pane, windowLayout, hasVisibleHotkeysPane, shown, paneVisible);
         }
 
         // 状态胶囊：常驻的状态与暂停/停止入口
@@ -168,7 +170,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _hubWindow.Draw(session, currentRotation, mutated => ApplyImmediateLayout(session, mutated));
 
         // 已弹出的 ACR 独立工具面板
-        if (currentRotation is not null)
+        if (currentRotation is not null && !suppressOverlays)
             DrawPoppedOutStandalonePanels(session, currentRotation, session.OverlayLayout);
     }
 
@@ -356,7 +358,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
 
     private const uint PaneFadeIdBase = 0xAE550000u;
 
-    private void DrawPane(IRotationUiSession session, OverlayLayout layout, PaneState pane, OverlayPaneLayout windowLayout, bool hasVisibleHotkeysPane, float shown)
+    private void DrawPane(IRotationUiSession session, OverlayLayout layout, PaneState pane, OverlayPaneLayout windowLayout, bool hasVisibleHotkeysPane, float shown, bool effectiveVisible)
     {
         // 浮岛面板：窗口本身不画标题、背景和描边，内容后面的半透明垫底由 IslandPanel 画。
         // 浮层出现时不抢焦点：它只是屏幕上的一块显示，不该打断正在操作的窗口。
@@ -364,7 +366,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         if (windowLayout.Locked)
             flags |= ImGuiWindowFlags.NoMove;
         // 淡出期间（已经隐藏、还在放动画）不再接收点击。
-        if (layout.Clickthrough || !windowLayout.Visible)
+        if (layout.Clickthrough || !effectiveVisible)
             flags |= ImGuiWindowFlags.NoInputs;
 
         if (pane.PushGeometry)
@@ -421,16 +423,21 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             }
         }
 
-        if (editing && windowLayout.Visible)
+        if (editing && effectiveVisible)
             IslandPanel.DragSurfaceAt("##pane-drag", IslandPanel.LastBackingMin, IslandPanel.LastBackingMax - IslandPanel.LastBackingMin, out _);
 
         pane.ContentOffset = IslandPanel.LastContentMin - ImGui.GetWindowPos();
         pane.ContentSize = IslandPanel.LastContentMax - IslandPanel.LastContentMin;
         pane.HasContentRect = true;
 
-        if (!layout.Clickthrough && windowLayout.Visible)
+        if (!layout.Clickthrough && effectiveVisible)
             DrawPaneContextMenu(session, pane, currentLayout);
     }
+
+    // 精简模式联动：状态胶囊可见、处于精简模式且启用联动时，仅在渲染层暂隐战斗浮层与弹出独立面板，
+    // 不改写各窗格自身的 Visible 存档，展开后精确还原原有偏好。
+    internal static bool ShouldSuppressOverlays(OverlayLayout layout)
+        => layout.CapsuleVisible && layout.CapsuleCompact && layout.CapsuleCompactHidesOverlays;
 
     private bool HasVisibleHotkeysPane()
     {

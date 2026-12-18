@@ -4,11 +4,17 @@ using static AEAssist4.Jobs.Reaper.ReaperJobFacts;
 
 namespace AEAssist.ACR.ReaperAI;
 
-/// <summary>钐镰客跨帧追踪器只读快照：提供进战时间轴参考与相对爆发时钟读取（零堆分配）。</summary>
+/// <summary>钐镰客跨帧追踪器只读快照：提供进战时间轴参考、相对爆发时钟与脱离近战扇形时长读取（零堆分配）。</summary>
 internal readonly record struct ReaperTrackerSnapshot(
     long CombatStartSampledAtMs,
+    long OutOfConeSinceMs,
     BurstAnchorTracker BurstAnchor)
 {
+    /// <summary>返回当前已连续脱离 8y 扇形范围的毫秒数。</summary>
+    public long OutOfConeDurationMs(ICombatFrame frame) =>
+        frame.Encounter.InCombat == true && OutOfConeSinceMs != long.MaxValue
+            ? Math.Max(0, frame.Header.SampledAtMs - OutOfConeSinceMs)
+            : 0;
     /// <summary>计算用于时间轴查询的当前战斗经过毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
     {
@@ -50,10 +56,11 @@ internal sealed class ReaperTracker
     private long _lastSampledAtMs = long.MinValue;
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
+    private long _outOfConeSinceMs = long.MaxValue;
     private BurstAnchorTracker _burstAnchor;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
-    public ReaperTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstAnchor);
+    public ReaperTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _outOfConeSinceMs, _burstAnchor);
 
     /// <summary>重置跨帧战斗计时与相对爆发锚点状态。</summary>
     public void Reset()
@@ -64,6 +71,7 @@ internal sealed class ReaperTracker
         _lastSampledAtMs = long.MinValue;
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
+        _outOfConeSinceMs = long.MaxValue;
         _burstAnchor.Reset();
     }
 
@@ -92,6 +100,18 @@ internal sealed class ReaperTracker
 
         if (inCombat)
         {
+            var outOfCone = target is { } enemy
+                && FrameQuery.HitboxDistanceYalms(frame.Player, enemy) is > ConeRange;
+            if (outOfCone)
+            {
+                if (_outOfConeSinceMs == long.MaxValue)
+                    _outOfConeSinceMs = frame.Header.SampledAtMs;
+            }
+            else
+            {
+                _outOfConeSinceMs = long.MaxValue;
+            }
+
             var timelineNowMs = TimelineNowMs(frame);
             var targetId = target?.ObjectId ?? frame.CurrentTarget.ObjectId;
             var arcaneCircleActive = ReaperPolicy.HasStatus(frame, ArcaneCircleStatus);
@@ -101,6 +121,7 @@ internal sealed class ReaperTracker
         }
         else
         {
+            _outOfConeSinceMs = long.MaxValue;
             _burstAnchor.Observe(frame, false);
         }
     }

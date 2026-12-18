@@ -42,7 +42,7 @@
 
 ## 受控阶段脚本契约（`ITimelineJobScript`）
 
-每个 `.job.json` 的 `scripts[]` 须声明至少一个带公共无参构造函数的 `public sealed class` 实现 `ITimelineJobScript`：
+每个 `.job.json` 的 `scripts[]` 须声明至少一个带公共无参构造函数的公共非抽象非泛型类实现 `ITimelineJobScript`：
 
 ```csharp
 public interface ITimelineJobScript
@@ -82,7 +82,7 @@ public interface ITimelineJobScript
 
 ## 可选副本感知脚本契约（`ITimelineEncounterScript`）
 
-`.encounter.json` 可选通过 `scripts[]` 声明至少一个带公共无参构造函数的 `public sealed class` 实现 `ITimelineEncounterScript`（仅编译于 `TimelineScriptKind.Encounter` 模式，严格职业无关，不暴露命令、设置变更、热键、命名事实或爆发控制）：
+`.encounter.json` 可选通过 `scripts[]` 声明至少一个带公共无参构造函数的公共非抽象非泛型类实现 `ITimelineEncounterScript`（仅编译于 `TimelineScriptKind.Encounter` 模式，仅暴露副本感知契约）：
 
 ```csharp
 public interface ITimelineEncounterScript
@@ -99,14 +99,14 @@ public interface ITimelineEncounterScript
 
 ### 编译、静态提取（`TLEN001`–`TLEN008`）与独立熔断器
 
-- `TimelineScriptCompiler` 在 `TimelineScriptKind.Encounter` 模式下对源码哈希追加 `"kind:encounter"`（不影响 `Job` 缓存哈希），经 `TimelineScriptSecurityAnalyzer`（`sec-v5`）与 `TimelineScriptShapeAnalyzer`（`shape-v2`，`TLSC001`–`TLSC004`）校验，并由 `TimelineEncounterPlanExtractor` 干跑 `Configure` 校验 `TLEN001`–`TLEN008`：
+- `TimelineScriptCompiler` 在 `TimelineScriptKind.Encounter` 模式下对源码哈希追加 `"kind:encounter"`（不影响 `Job` 缓存哈希），经 `TimelineScriptSecurityAnalyzer`（`unrestricted-v1` 入口发现）与 `TimelineScriptShapeAnalyzer`（`shape-v2`，`TLSC001`–`TLSC004`）校验，并由 `TimelineEncounterPlanExtractor` 干跑 `Configure` 校验 `TLEN001`–`TLEN008`：
   - `TLEN001`–`TLEN005`：脚本种类/实例/`Configure` 异常、`Phases` 非空唯一且与 `schedule.phaseGraph` 兼容、监听阶段与触发参数合法（`StatusId > 0`、`MinStacks >= 1`、`MinRemainingMs >= 0`、`CastActionId > 0`、`Occurrence >= 0`）。
   - `TLEN006`–`TLEN008`：状态名非空/不重名/禁用 `done_` 前缀/总数 `<= 256`、直连 `.SetVariable` 与传递 `HandlerEffects` 均仅读写已声明状态、且写入变量值必须属于声明时的 `AllowedValues`。
 - **帧内顺序与熔断隔离**：每帧由 `EncounterSensorHost` 先于 `EncounterPhaseTracker.Tick` 求值并产出离散变量，使 `TimelinePhaseTriggerKind.Variable` 在当帧生效；`EncounterSensorHost` 独立持有异常（1 次初始化 / 连续 3 次回调）与耗时（连续 5 帧 `> 1.0ms`）熔断器，跳闸后仅停用副本感知脚本，副本 `TimelineSchedule`、`EncounterPhaseTracker` 与 `TimelineScriptHost` 职业对策脚本照常运行。
 
-## 编译沙箱、静态形状规则与熔断器
+## 编译权限、静态形状规则与熔断器
 
-- **安全分析（`TimelineScriptSecurityAnalyzer`，`sec-v5`）**：仅暴露白名单 BCL 与 `Contracts` 引用，禁用 `unsafe`、指针、`DllImport`/`LibraryImport`/`UnmanagedCallersOnly`、`System.IO.*`、`System.Net.*`、`System.Reflection.*`、`System.Threading.*`、`System.Diagnostics.Process`、`System.Runtime.InteropServices.*`、`System.Environment`、`System.AppDomain`、`System.GC` 及 `System.Delegate` 成员。
+- **编译权限与入口发现（`TimelineScriptSecurityAnalyzer`，`unrestricted-v1`）**：开放完整 BCL（`TRUSTED_PLATFORM_ASSEMBLIES`）、契约程序集及当前进程已加载的宿主/插件/游戏程序集，允许 `unsafe`/指针/`async`/反射/IO/网络/线程/互操作等任意 C# 能力，无编译期沙箱改写或 API 拦截；仅要求至少存在一个带公共无参构造函数的公共非抽象非泛型入口类实现目标脚本接口（`SEC007`–`SEC008`）。
 - **形状分析（`TimelineScriptShapeAnalyzer`，`shape-v2`）**：
   - `TLSC001`：`Configure(ITimelineJobPlan)` 仅允许 `const` 局部变量与以 `plan` 为根的平坦链式配置语句，禁止分支、循环、`try`、Lambda 等控制流。
   - `TLSC002`：所有监听链必须以合法终端动作收尾。

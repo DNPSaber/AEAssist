@@ -110,6 +110,8 @@ internal readonly ref struct DarkKnightGcdContext(
     public bool HoldBurstForDyingTrash => SettingQuery.ReadBoolOrDefault(Context, DarkKnightSettings.DungeonSaveBurst, true)
         && Pack.IsDyingPack();
     public bool RoomBeforeBurst => !HoldBurstForDyingTrash && NeedsBloodRoomBeforeDelirium(Frame, Level, Blood, GcdMs);
+
+    public DarkKnightMiniState BuildMiniState() => DarkKnightMicroRollout.FromGcdContext(in this);
 }
 
 /// <summary>单帧只读暗黑骑士 oGCD 决策上下文（轻量帧核 + 按需只读属性，零堆分配栈结构体）。</summary>
@@ -198,6 +200,8 @@ internal readonly ref struct DarkKnightOgcdContext(
     public bool NeedInitialDarkside => DarksideMs == 0 && (DarksideAction is not null || DarksidePending);
     public bool UrgentDarkside => (DarksideMs <= DarksideRefreshThresholdMs || (DowntimeSoon && DarksideMs <= 35_000))
         && DarksideAction is not null;
-    public bool NearMpCap => Mp >= MpCapReserveThreshold
+    public bool NearMpCap => Mp >= (Level >= MaxLevel && Hits < 3 ? 9_400u : MpCapReserveThreshold)
         || (Mp >= 7_800 && (HasStatus(Frame, BloodWeaponStatus) || HasStatus(Frame, Delirium3836Status)));
+
+    public DarkKnightMiniState BuildMiniState() => DarkKnightMicroRollout.FromOgcdContext(in this);
 }

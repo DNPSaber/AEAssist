@@ -66,9 +66,9 @@ internal readonly ref struct DancerGcdContext
     public long NowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
     public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs);
-    public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
-    public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
-    public bool DowntimeDanceHold => NextDowntimeInMs is > 0 and <= DowntimeDanceHoldMs;
+    public bool FightEnding => FightRemainingMs <= (long)Math.Round(DancerTuning.Active.FightEndDumpMs);
+    public bool DowntimeImminent => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.DowntimeDumpMs);
+    public bool DowntimeDanceHold => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.DowntimeDanceHoldMs);
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool TimelineDanceHold => Policy.IsTimelineDanceHeld(NowMs, FightRemainingMs);
 
@@ -159,9 +159,9 @@ internal readonly ref struct DancerOgcdContext
     public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
     public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs);
     public bool SaveDying => HasTarget && Policy.IsDyingDungeonPackOrBoss(Frame, in Target, SaveBurst, FightRemainingMs);
-    public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
-    public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
-    public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 12_000;
+    public bool FightEnding => FightRemainingMs <= (long)Math.Round(DancerTuning.Active.FightEndDumpMs);
+    public bool DowntimeImminent => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.DowntimeDumpMs);
+    public bool DowntimeBurstHold => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.TechMinRemainingMs);
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool TimelineDanceHold => Policy.IsTimelineDanceHeld(NowMs, FightRemainingMs);
 
@@ -175,8 +175,8 @@ internal readonly ref struct DancerOgcdContext
         && !TimelineDanceHold
         && !DowntimeBurstHold
         && !SaveDying
-        && RawTechCd <= 4_500
-        && FightRemainingMs > 12_000;
+        && RawTechCd <= (long)Math.Round(DancerTuning.Active.PotionPreTechMs)
+        && FightRemainingMs > (long)Math.Round(DancerTuning.Active.TechMinRemainingMs);
 
     public bool InBurst =>
         TechBuffLeft > 0
@@ -191,12 +191,26 @@ internal readonly ref struct DancerOgcdContext
 
     public long FourfoldLeft => Remaining(Frame, FourfoldFanDanceStatus);
 
-    public bool FanDanceFourReady =>
-        CanRunCombatTargetOgcd
-        && FourfoldLeft > 0
-        && !Frame.AoeDisabled
-        && (InBurst || FightEnding || DowntimeImminent || FourfoldLeft <= 4_500
-            || Frame.BurstDisabled || TechCd > 10_000 || FourfoldLeft <= TechCd + 7_000)
-        && TargetQuery.CanReach(Frame, DancerActions.FanDanceIV.Key, in Target, FanDanceIVRange)
-        && Ready(Frame, DancerActions.FanDanceIV, Native);
+    public bool FanDanceFourReady
+    {
+        get
+        {
+            if (!CanRunCombatTargetOgcd || FourfoldLeft <= 0 || Frame.AoeDisabled)
+                return false;
+
+            ref readonly var tune = ref DancerTuning.Active;
+            var holdTechMs = (long)Math.Round(tune.FanDanceFourHoldTechMs);
+            var urgentMs = (long)Math.Round(tune.UrgentProcMs);
+            var canSpend = InBurst
+                || FightEnding
+                || DowntimeImminent
+                || FourfoldLeft <= urgentMs
+                || Frame.BurstDisabled
+                || TechCd > holdTechMs
+                || FourfoldLeft <= TechCd + 7_000;
+            return canSpend
+                && TargetQuery.CanReach(Frame, DancerActions.FanDanceIV.Key, in Target, FanDanceIVRange)
+                && Ready(Frame, DancerActions.FanDanceIV, Native);
+        }
+    }
 }

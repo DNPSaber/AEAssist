@@ -13,7 +13,7 @@
 | 层次 | 运行域 | 核心载体 | 职责与边界 | 落地状态 |
 |---|---|---|---|---|
 | 第 1 层 | 离线 | `AcrOracleSolver`、`FflogsJobAuditLoader`、`AuditAcrCommand`（`audit-acr`） | 模型驱动长视界上界求解（含中间剪枝残留资源启发式）、FFLogs 共识与结构不变量审计、真实 ACR 策略续演反事实归因、`--workers` 多进程并发 | 已落地 |
-| 第 2 层 | 在线热路径 | `<Job>MiniState`（`<= 64 B`）、`<Job>MicroRollout`、`BurstCycleAnchor`、`BlackMageTuning` | `0.00 B/frame` 栈上 `K <= 5` 步直线因果推演、实时 `GcdMs` 无量纲尺度、相对爆发时钟判定与 18 维栈上只读调参向量 | 已落地（`MonkAI`、`BlackMageAI`） |
+| 第 2 层 | 在线热路径 | `<Job>MiniState`（`<= 64 B`）、`<Job>MicroRollout`、`BurstCycleAnchor`、`*Tuning` | `0.00 B/frame` 栈上 `K <= 6` 步直线/终战微搜索、实时 `GcdMs` 无量纲尺度、相对爆发时钟判定与栈上只读调参向量 | 已落地（`MonkAI`、`BlackMageAI`、`PictomancerAI`、`NinjaAI`） |
 | 第 3 层 | 离线 | `AuditAcrCommand.RunGridFalsifier`（`audit-acr --grid`）、`AcrStressFixtures` | 5 维 19 格扰动网格（`--grid-suite default`）+ 4 格高难压力扩展（长移动/±5s 漂移/Add 斩杀/近战拉远，`--grid-suite stress\|all`）与 `eval-acr` / `Benchmarks` 回归闭环 | 已落地 |
 | Route A/B 闭环优化 | 离线筛选 + 在线零分配规则 | `AcrOptimizationRegistry`、`EvalWorkerCommand`、`OptimizeAcrCommand`、`*ResidualRules.g.cs`、`<Job>Tuning` | 覆盖全 23 职业的免重编译单进程评估器（`eval-worker --suite fast\|full\|grid-full\|stress`）、约定式反射发现、Agent 诊断 + Route A/B 寻优闭环 | 已落地 |
 
@@ -189,6 +189,7 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll optimize
 
 1. **Route A（单调残差规则提升，武僧 `MonkAI` 试点）**：完整保留 L1–L3 确定性与微前瞻骨架，由 Agent 诊断反事实分歧与网格反例并构造候选 JSON，通过 `OptimizeAcrCommand`（`--mode residual --candidates <path.json>`）与 `MonkResidualOverride` 注入，在全量 `eval-acr`（6 场景 × 3 种子）、`19/19 GRID` 与全量 `AcrTests` 严格门禁下筛选 `override` 与 `suppress-ogcd` 规则，最终固化为零分配 [MonkResidualRules.g.cs](../../src/AEAssist.ACR.MonkAI/MonkResidualRules.g.cs)（2 条震脚残差规则）。武僧 `eval-acr` 6 场景均值由 `427.57` 提升至 **`429.98 rPPS`**（较原始基线 `385.57` **`+44.41 rPPS / +11.52%`**，`contrib=192736.6`，`supp=27.26%`），`free-390` 审计达 **`467.36 rPPS`**（vs Oracle `462.39`，`gap=-1.38%`），`19/19 GRID` 全通，热路径维持 **`0.00 B/frame`**。
 2. **Route B（参数化微前瞻直接寻优 + 结构精炼，黑魔法师 `BlackMageAI` 试点）**：将微前瞻与阈值抽离为 18 维栈上只读结构体 `BlackMageTuning`（零堆分配），先完成 5 项结构精炼（高难 null-`IsBoss` 目标团辅/爆发药识别 `ResolveEffectiveRaidBurst` / `IsBossOrHighEndTarget`、移除 AF3 `悖论` 抢打导致的低蓝退化 `核爆` 分支、修复 `LeyLinesRule` 末轮爆发后 `NextBurstStartInMs == long.MaxValue` 加法溢出、停手/终战短窗 `NeedsWindowEndInstant` 瞬发抢救与多枚 `通晓` 终战倾泻），再以 `optimize-acr --mode param` 交替执行坐标模式搜索（步长衰减 `*= 0.6`）与 `(1+λ)` 演化搜索。黑魔 `eval-acr` 6 场景均值由 `414.88` 提升至 **`415.56 rPPS`**（较原始基线 `408.44` **`+7.12 rPPS / +1.74%`**，`contrib=181436.1`，`supp=23.09%`），`19/19 GRID` 全通、`FFLogs 7/7`、`m2s` 180s 审计由 `384.53` 大幅提升至 **`399.47 rPPS`**（`+14.94 rPPS`、`FFLogs 6/7 -> 7/7`），热路径维持 **`0.00 B/frame`**。
+3. **跨职业推广（Phase 3 Batch 1–2 + Phase 4 全收口）**：沿同一套零分配 `MiniState`（≤ 64 B）与 `Tuning` / `ResidualOverride` 契约完成 Phase 3（`PCT` 22 维 `383.16 rPPS`、`NIN` `427.94 rPPS`、`MNK` `429.98 rPPS`、`BLM` `415.56 rPPS`；`VPR` `485.16`、`RPR` `465.93`、`SAM` `500.17`、`RDM` `384.74`、`SMN` `400.06`）与 Phase 4 定点补强（Route B：`DNC` 16 维 `308.40 -> 309.84 rPPS` / `stress 272.12`、`MCH` 16 维 `317.40` / `stress 290.77`、`DcCmOvercapMs` `-1900ms`；Route A：`WAR` 34/34 特征 `372.74 -> 373.23`、`OnslaughtOvercapMs` `-29,500ms`、`DRK` 30/35 特征 `355.01 -> 356.22`、`m2s +7.25`），`DRG`/`PLD`/`GNB`/`BARD` 与 6 个 P3 职业经 `23/23 GRID` 安全复核保持轻量或纯安全门禁，全仓 23 职业达成 **`23/23 GRID PASS`** 与 **`0.00 B/frame`**。
 
 ### 1. 横向实证读数（武僧 & 黑魔）
 

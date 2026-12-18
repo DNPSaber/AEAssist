@@ -25,7 +25,7 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
             36965 => world.PlayerLevel >= TendoLevel && senCount == 2 && hasTendo, // Tendo Goken
             36966 => world.PlayerLevel >= TendoLevel && senCount == 3 && hasTendo, // Tendo Setsugekka
             16485 => world.PlayerLevel >= TsubameGaeshiLevel
-                && kaeshi == SamuraiKaeshi.Goken && world.HasPlayerStatus(TsubameGaeshiReadyStatus),
+                && kaeshi == SamuraiKaeshi.Goken && world.HasPlayerStatus(KaeshiGokenReadyStatus),
             16486 => world.PlayerLevel >= TsubameGaeshiLevel
                 && kaeshi == SamuraiKaeshi.Setsugekka && world.HasPlayerStatus(TsubameGaeshiReadyStatus),
             36967 => world.PlayerLevel >= TendoLevel
@@ -128,7 +128,7 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
                 break;
 
             case 7488: // Tenka Goken
-                ApplyIaijutsuWithKaeshi(world, mutator, SamuraiKaeshi.Goken, TsubameGaeshiReadyStatus, consumesTendo: false);
+                ApplyIaijutsuWithKaeshi(world, mutator, SamuraiKaeshi.Goken, KaeshiGokenReadyStatus, consumesTendo: false);
                 break;
 
             case 7487: // Midare Setsugekka
@@ -144,7 +144,7 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
                 break;
 
             case 16485: // Kaeshi: Goken
-                ClearKaeshi(mutator, TsubameGaeshiReadyStatus);
+                ClearKaeshi(mutator, KaeshiGokenReadyStatus);
                 break;
 
             case 16486: // Kaeshi: Setsugekka
@@ -270,6 +270,7 @@ internal sealed class SamuraiSimulationHooks : IJobSimulationHooks
         if (world.PlayerLevel < TsubameGaeshiLevel)
             return;
 
+        mutator.RemovePlayerStatus(KaeshiGokenReadyStatus);
         mutator.RemovePlayerStatus(TsubameGaeshiReadyStatus);
         mutator.RemovePlayerStatus(TendoKaeshiGokenReadyStatus);
         mutator.RemovePlayerStatus(TendoKaeshiSetsugekkaReadyStatus);

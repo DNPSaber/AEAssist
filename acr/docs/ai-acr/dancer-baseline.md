@@ -48,6 +48,11 @@
 - **自动减伤（`DancerMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.DancerImprovisationStatus)` 守卫即兴表演引导状态（引导期间且非起舞时仅允许收尾 `即兴表演结束`，阻止其他减伤打断引导）；识别团伤时优先检查远敏互斥减伤（策动/行吟/防守之桑巴）避免顶掉，可用时施放防守之桑巴；若桑巴冷却且无远敏团减覆盖则补即兴表演并在下一窗口转即兴表演结束，或在临近命中且小队掉血时补治疗之华尔兹。
 - **时间轴与团辅感知**：通过 `AcrTimelineView` 消费 `BurstWindows`、停手窗口（`NextDowntimeInMs`，无轴时回退消费 `WorldHints.NextDowntimeInMs`）与终战倾泻（`FightRemainingMs <= 12s`），并结合 `RaidBuffQuery` 感知队友高增伤团辅。内置 `DancerJobDefinition` 对外提供 `esprit`、`feathers`、`completedSteps`、`isDancing`、`nextStepActionId` 五项时间轴与调试字段。
 
+## Phase 4 微前瞻与 16 维 Route B 快照
+
+- **架构改进（`DancerMiniState` 48 B + `DancerMicroRollout` + `DancerTuning` 16 维）**：修复 `BestPartner` 在模拟器缺省队员字段时未回退 `FrameQuery.TryPartyEntity` 导致未挂舞伴的问题；按无卡 GCD 顺序对齐大舞/探戈/闭式舞姿，收紧 `PreTechEspritHoldMs = 30000ms` 伶俐蓄能与 `FinishingMove`/`Flourish`/`LastDance` 爆发对齐，并补齐终战 `<= 6*GcdMs` 微前瞻收尾（`Phase4OptimizationRegressionTests` 与 `0.00 B/frame`）。
+- **基准读数**：`eval-acr` 6 场景均值 **`308.40 -> 309.84 rPPS`**（`m2s` `277.10 -> 278.84`，`failed=0`）、`--suite stress` **`270.86 -> 272.12 rPPS`**（`add-execute` `281.22 -> 286.52`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+
 ## 验证
 
 ```powershell

@@ -15,7 +15,7 @@ internal sealed class NinjaPolicy
 {
     internal const long ProcMarginMs = 250;
     internal const long BurstHoldWindowMs = 8_500;
-    internal const long BurstHoldArriveThresholdMs = 1_500;
+    internal const long BurstHoldArriveThresholdMs = 600;
     internal const long MudraRollbackWindowMs = 900;
     internal const long TransitionGraceMs = 1_200;
     private const long StationaryDotonThresholdMs = 1_500;

@@ -47,6 +47,7 @@ internal readonly ref struct WarriorGcdContext
     public ActionTarget Hostile => HasTarget ? ActionTarget.ForObjectId(_target.ObjectId) : default;
     public float? Distance => HasTarget ? FrameQuery.HitboxDistanceYalms(Frame.Player, _target) : null;
     public bool WithinMeleeRange => Distance is <= MeleeRange;
+    public bool WithinCombatReach => WithinMeleeRange || (Hits > 0 && Distance is <= CircleRadius);
     public bool WithinRangedReach => Distance is <= RangedReach;
 
     public (int Hits, bool PreferAreaSpenders) NearbyTargets => Policy.GetNearbyTargets(Frame);
@@ -166,8 +167,9 @@ internal readonly ref struct WarriorGcdContext
 
     public bool RendReady =>
         !Frame.IsProactiveAttack && HasStatus(Frame, RendReadyStatus)
-        && CanReach(Frame, HeavySwing, Target, WithinMeleeRange)
-        && ReadyOnTarget(Frame, Rend, Target, WithinMeleeRange);
+        && WithinCombatReach
+        && CanReach(Frame, Rend, Target, WithinCombatReach)
+        && ReadyOnTarget(Frame, Rend, Target, WithinCombatReach);
 
     public ActionCatalogEntry? Chaos =>
         Beast is >= BeastCost && HasStatus(Frame, NascentChaosStatus)
@@ -232,6 +234,7 @@ internal readonly ref struct WarriorOgcdContext
     public ActionTarget Hostile => HasTarget ? ActionTarget.ForObjectId(_target.ObjectId) : default;
     public float? Distance => HasTarget ? FrameQuery.HitboxDistanceYalms(Frame.Player, _target) : null;
     public bool WithinMeleeRange => Distance is <= MeleeRange;
+    public bool WithinCombatReach => WithinMeleeRange || (Hits > 0 && Distance is <= CircleRadius);
     public bool WithinRangedReach => Distance is <= RangedReach;
     public bool Melee => CanReach(Frame, HeavySwing, Target, WithinMeleeRange);
     public int Hits => Policy.GetNearbyTargets(Frame).Hits;

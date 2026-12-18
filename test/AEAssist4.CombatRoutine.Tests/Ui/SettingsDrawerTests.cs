@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
 using Xunit;
@@ -200,5 +201,23 @@ public sealed class SettingsDrawerTests
         Assert.Equal(1352f, StatusCapsule.QuickPanelX(1700f, 560f, 0f, 1920f, 8f));
         // 视口比面板还窄：贴左边缘。
         Assert.Equal(8f, StatusCapsule.QuickPanelX(100f, 560f, 0f, 500f, 8f));
+    }
+
+    [Fact]
+    public void CompactHidesOverlaysOnlySuppressesWhenCapsuleIsVisibleCompactAndLinked()
+    {
+        var baseLayout = new OverlayLayout(
+            OverlayLayoutLimits.SchemaVersion,
+            new SettingsOwner(new RotationIdentity(new PackageId("pkg"), new RotationId("rot"))),
+            1,
+            [],
+            OverlayLayoutLimits.DefaultAccentColor(),
+            Clickthrough: false);
+
+        Assert.False(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout));
+        Assert.False(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout with { CapsuleVisible = true, CapsuleCompact = true, CapsuleCompactHidesOverlays = false }));
+        Assert.False(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout with { CapsuleVisible = true, CapsuleCompact = false, CapsuleCompactHidesOverlays = true }));
+        Assert.False(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout with { CapsuleVisible = false, CapsuleCompact = true, CapsuleCompactHidesOverlays = true }));
+        Assert.True(RotationOverlayRenderer.ShouldSuppressOverlays(baseLayout with { CapsuleVisible = true, CapsuleCompact = true, CapsuleCompactHidesOverlays = true }));
     }
 }

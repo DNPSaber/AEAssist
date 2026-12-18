@@ -73,7 +73,7 @@ public class Configuration : IPluginConfiguration
     // 与 DebugRpc 同级、同在插件级：它记录的是宿主看到的世界，不属于任何一个 ACR。
     public ProbeSettings Probe { get; set; } = new();
 
-    // 标点侧信道队友发现设置（纯游戏内零外服，默认关闭自动应答）。
+    // 标点侧信道队友发现设置（纯游戏内零外服，默认关闭查询与自动应答）。
     public WaymarkPeerDiscoverySettings WaymarkPeerDiscovery { get; set; } = new();
 
     // 当前是否处于「禁用 PVP」生效范围：选项开启且处于 PVP 区域。

@@ -160,6 +160,8 @@ internal readonly ref struct BlackMageContext
     private byte PlayerBuffs => Policy.GetPlayerBuffMask(Frame);
     public bool SwiftcastActive => (PlayerBuffs & BlackMagePolicy.BuffSwiftcast) != 0;
     public bool TriplecastActive => (PlayerBuffs & BlackMagePolicy.BuffTriplecast) != 0;
+    public byte TriplecastStacks => (byte)((PlayerBuffs & BlackMagePolicy.TriplecastStacksMask) >> BlackMagePolicy.TriplecastStacksShift);
+    public byte ActiveInstantStacks => (byte)((SwiftcastActive ? 1 : 0) + TriplecastStacks);
     public bool InstantReady => TriplecastActive || SwiftcastActive;
     public bool LeyLinesActive => (PlayerBuffs & BlackMagePolicy.BuffLeyLines) != 0;
     public bool Thunderhead => (PlayerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
@@ -319,8 +321,11 @@ internal readonly ref struct BlackMageContext
 
     public bool IceReadyToLeave =>
         Gauge.UmbralIceStacks >= ElementStackCap
-        && (Level < BlizzardIVLevel || Gauge.UmbralHearts >= UmbralHeartCap || IceHeartsPending)
-        && (EffectiveIceMp >= 9_000 || IceMpPending);
+        && (EffectiveIceMp >= 9_000 || IceMpPending)
+        && (Level < BlizzardIVLevel
+            || Gauge.UmbralHearts >= UmbralHeartCap
+            || IceHeartsPending
+            || (!AoeOrCleave && BlackMageMicroRollout.ShouldLeaveIceEarlyWithoutBlizzardIV(MiniState)));
 
     public bool ShouldAoETranspose =>
         HasTarget
@@ -419,9 +424,10 @@ internal readonly ref struct BlackMageContext
             if (!Aoe || Level < FireIILevel)
             {
                 if (Gauge.InAstralFire
-                    && ShouldWaitForManafont
-                    && ((Level >= BlizzardIIILevel && CanCast(BlizzardIII))
-                        || (Level < BlizzardIIILevel && CanCast(Blizzard))))
+                    && ((ShouldWaitForManafont
+                            && ((Level >= BlizzardIIILevel && CanCast(BlizzardIII))
+                                || (Level < BlizzardIIILevel && CanCast(Blizzard))))
+                        || (!PrecombatEngaging && BlackMageMicroRollout.ShouldWeaveEndgameTranspose(MiniState))))
                     return true;
 
                 if (Gauge.InUmbralIce

@@ -12,6 +12,7 @@ internal static class BlackMageGcdRules
 
     private static readonly PriorityRule<BlackMageContext>[] UrgentPolyglotAndThunderRules =
     [
+        new("blm.gcd.endgame-rollout", EndgameRollout),
         new("blm.gcd.polyglot", Polyglot),
         new("blm.gcd.thunder", Thunder),
     ];
@@ -43,6 +44,7 @@ internal static class BlackMageGcdRules
         new("blm.gcd.movement-firestarter", MovementFirestarter),
         new("blm.gcd.movement-thunder", MovementThunder),
         new("blm.gcd.movement-umbral-soul", MovementUmbralSoul),
+        new("blm.gcd.movement-thunder-fallback", MovementThunderFallback),
         new("blm.gcd.movement-scathe", MovementScathe),
     ];
 
@@ -106,6 +108,40 @@ internal static class BlackMageGcdRules
         }
 
         return ResolverResult.NoDecision;
+    }
+
+    // 0.5. 终战/停手最后 5–6 GCD 精确微搜索：联合建模咏唱时长、瞬发来源、魔泉、核爆->耀星与绝望收尾。
+    private static ResolverResult EndgameRollout(in BlackMageContext ctx)
+    {
+        if (ctx.PrecombatEngaging
+            || ctx.IsHoldingForOgcdTransition
+            || ctx.ElementTransitionPending
+            || ctx.TransposePending
+            || ctx.ShouldWaitForManafont)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var mini = ctx.MiniState;
+        if (!BlackMageMicroRollout.TryPickEndgameGcd(in mini, out var action, out _))
+            return ResolverResult.NoDecision;
+
+        return action switch
+        {
+            BlackMageEndgameAction.FlareStar when ctx.CanCast(FlareStar) => Hit(FlareStar),
+            BlackMageEndgameAction.FireIV when ctx.CanCast(FireIV) => Hit(FireIV),
+            BlackMageEndgameAction.Flare when ctx.CanCast(Flare) => Hit(Flare),
+            BlackMageEndgameAction.Despair when ctx.CanCast(Despair) => Hit(Despair),
+            BlackMageEndgameAction.FireIII when ctx.CanCast(FireIII) => Hit(FireIII),
+            BlackMageEndgameAction.Fire when ctx.CanCast(Fire) => Hit(Fire),
+            BlackMageEndgameAction.Paradox when ctx.CanUse(Paradox) => Hit(Paradox),
+            BlackMageEndgameAction.Xenoglossy when ctx.CanCast(Xenoglossy) => Hit(Xenoglossy),
+            BlackMageEndgameAction.Foul when ctx.CanCast(Foul) => Hit(Foul),
+            BlackMageEndgameAction.HighThunder when ctx.ThunderAction is { } th && ctx.CanUse(th) => Hit(th),
+            BlackMageEndgameAction.BlizzardIII when ctx.CanCast(BlizzardIII) => Hit(BlizzardIII),
+            BlackMageEndgameAction.BlizzardIV when ctx.CanCast(BlizzardIV) => Hit(BlizzardIV),
+            _ => ResolverResult.NoDecision,
+        };
     }
 
     // 1. 通晓防溢出、爆发倾泻与高血量小怪泄栈（Lv80+ 异言与秽浊均为瞬发；接战预拉态延后至星极火/AoE 子表）。
@@ -233,10 +269,17 @@ internal static class BlackMageGcdRules
         var level = ctx.Level;
         var gauge = ctx.Gauge;
         var mp = ctx.Mp;
+        var mini = ctx.MiniState;
 
-        if (level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap && ctx.CanCast(FlareStar))
+        if (level >= FlareStarLevel
+            && gauge.AstralSoulStacks >= AstralSoulCap
+            && (ctx.InstantReady || BlackMageMicroRollout.CanFitCastBeforeWindowEnd(mini.FlareStarCastMs, mini.WindowRemainingMs))
+            && ctx.CanCast(FlareStar))
             return Hit(FlareStar);
-        if (level >= FlareLevel && mp >= FlareMinMp && ctx.CanCast(Flare))
+        if (level >= FlareLevel
+            && mp >= FlareMinMp
+            && (ctx.InstantReady || BlackMageMicroRollout.CanFitCastBeforeWindowEnd(mini.FlareCastMs, mini.WindowRemainingMs))
+            && ctx.CanCast(Flare))
             return Hit(Flare);
         if (ctx.PrecombatEngaging && gauge.PolyglotStacks > 0 && ctx.PolyglotAction is { } prePoly && ctx.CanCast(prePoly))
             return Hit(prePoly);
@@ -255,9 +298,15 @@ internal static class BlackMageGcdRules
         if (!ctx.Cleave2 || ctx.Aoe || ctx.Level < FlareStarLevel)
             return ResolverResult.NoDecision;
 
-        if (ctx.Gauge.AstralSoulStacks >= AstralSoulCap && ctx.CanCast(FlareStar))
+        var mini = ctx.MiniState;
+        if (ctx.Gauge.AstralSoulStacks >= AstralSoulCap
+            && (ctx.InstantReady || BlackMageMicroRollout.CanFitCastBeforeWindowEnd(mini.FlareStarCastMs, mini.WindowRemainingMs))
+            && ctx.CanCast(FlareStar))
             return Hit(FlareStar);
-        if (ctx.Mp >= FlareMinMp && ctx.Gauge.AstralSoulStacks < AstralSoulCap && ctx.CanCast(Flare))
+        if (ctx.Mp >= FlareMinMp
+            && ctx.Gauge.AstralSoulStacks < AstralSoulCap
+            && (ctx.InstantReady || BlackMageMicroRollout.CanFitCastBeforeWindowEnd(mini.FlareCastMs, mini.WindowRemainingMs))
+            && ctx.CanCast(Flare))
             return Hit(Flare);
         if (ctx.PrecombatEngaging && ctx.Gauge.PolyglotStacks > 0 && ctx.PolyglotAction is { } prePoly && ctx.CanCast(prePoly))
             return Hit(prePoly);
@@ -426,8 +475,10 @@ internal static class BlackMageGcdRules
         {
             if (level >= BlizzardIVLevel)
             {
+                var mini = ctx.MiniState;
                 if (((!ctx.IceHeartsPending && gauge.UmbralHearts < UmbralHeartCap)
                         || (!ctx.IceMpPending && effectiveMp < 9_000))
+                    && !BlackMageMicroRollout.ShouldPreferIceParadoxForWindowEnd(in mini, mini.BlizzardIVCastMs)
                     && ctx.CanCast(BlizzardIV))
                     return Hit(BlizzardIV);
                 if (gauge.UmbralIceStacks < ElementStackCap && ctx.CanCast(BlizzardIII))
@@ -570,6 +621,16 @@ internal static class BlackMageGcdRules
         && (!ctx.IsForecastLosslessInstant || ctx.IsDungeonTrash || ctx.PrecombatEngaging)
         && ctx.CanUseSelf(UmbralSoul)
             ? SelfGcd(UmbralSoul)
+            : ResolverResult.NoDecision;
+
+    private static ResolverResult MovementThunderFallback(in BlackMageContext ctx) =>
+        !ctx.IsForecastLosslessInstant
+        && ctx.Thunderhead
+        && !ctx.DotBlacklisted
+        && !ctx.SkipDotForDyingTrash
+        && ctx.ThunderAction is { } fallbackThunder
+        && ctx.CanUse(fallbackThunder)
+            ? Hit(fallbackThunder)
             : ResolverResult.NoDecision;
 
     private static ResolverResult MovementScathe(in BlackMageContext ctx)

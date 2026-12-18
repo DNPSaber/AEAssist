@@ -102,6 +102,8 @@ internal static class MonkOgcdRules
     private static ResolverResult OgcdHowlingFistRanged(in MonkOgcdContext ctx)
     {
         var autoMeditation = SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.AutoMeditation, true);
+        var rofUrgentRanged = ctx.RofActive && MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus) <= 2_000;
+        var bhUrgentRanged = ctx.BrotherhoodActive && MonkPolicy.Remaining(ctx.Frame, BrotherhoodStatus) <= 2_000;
         if (!ctx.Frame.AoeDisabled
             && ctx.Level >= HowlingFistLevel
             && ctx.Gauge.Chakra >= ChakraCost
@@ -109,6 +111,8 @@ internal static class MonkOgcdRules
             && !ctx.YieldChakraForBurst
             && (ctx.ChakraLineHits * ctx.AoePotency > ctx.SinglePotency
                 || (autoMeditation && ctx.RangedChakraStallMs >= MonkPolicy.RangedChakraStallDebounceMs)
+                || rofUrgentRanged
+                || bhUrgentRanged
                 || ctx.Gauge.Chakra >= MonkPolicy.ChakraHardOvercapThreshold
                 || ctx.FightEnding
                 || ctx.DowntimeSoon)

@@ -51,6 +51,10 @@ internal static class NinjaOgcdRules
         PriorityPhase<NinjaOgcdContext>.Table(
             guard: static (in NinjaOgcdContext ctx) => !ctx.IsPull && ctx.InCombat && !ctx.IsMudraOrTcjLocked,
             SurvivalRules),
+        PriorityPhase<NinjaOgcdContext>.Rule(
+            "nin.ogcd.residual-override",
+            NinjaResidualOverride.EvaluateOgcd,
+            guard: static (in NinjaOgcdContext ctx) => NinjaResidualOverride.IsActive && IsResidualOgcdEnabled(in ctx)),
         PriorityPhase<NinjaOgcdContext>.Table(
             guard: static (in NinjaOgcdContext ctx) => !ctx.IsPull && ctx.InCombat && !ctx.IsMudraOrTcjLocked,
             BurstRules),
@@ -58,6 +62,25 @@ internal static class NinjaOgcdRules
             guard: static (in NinjaOgcdContext ctx) => !ctx.IsPull && ctx.InCombat && !ctx.IsMudraOrTcjLocked,
             UtilityAndNinkiRules),
     ];
+
+    private static bool IsResidualOgcdEnabled(in NinjaOgcdContext ctx) =>
+        !ctx.IsPull
+        && ctx.InCombat
+        && !ctx.IsMudraOrTcjLocked
+        && ctx.Level >= MaxLevel
+        && ctx.SelfHits <= 1
+        && ctx.TargetAoeHits <= 1
+        && !ctx.Frame.BurstDisabled
+        && !ctx.HoldLongTrashBurst
+        && !ctx.HoldShortTrashBurst;
+
+    private static ulong GetEffectiveSuppressedOgcdMask(in NinjaOgcdContext ctx)
+    {
+        if (!NinjaResidualOverride.HasSuppressRules || !IsResidualOgcdEnabled(in ctx))
+            return 0UL;
+
+        return NinjaResidualOverride.GetSuppressedOgcdMask(in ctx);
+    }
 
     /// <summary>按分层优先级阶段求值忍者 oGCD 动作并输出命中规则标识。</summary>
     public static ResolverResult Evaluate(in NinjaOgcdContext ctx, out string? matchedRuleId) =>
@@ -99,6 +122,9 @@ internal static class NinjaOgcdRules
     // 0. 身位真北补偿：目标非全向且下一发真实 GCD 需要背/侧身位（旋风刃/强甲破点突，排除 AoE/雷兽/忍术）时自动开启。
     private static ResolverResult OgcdTrueNorth(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 9)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.Level >= TrueNorthLevel
             && ctx.Target is not { IsOmnidirectional: true }
             && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.AutoTrueNorth, true)
@@ -115,12 +141,15 @@ internal static class NinjaOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 1. 预防夺取/介毒之术 +40 忍气溢出：若忍气 > 60 且即将施放夺取/介毒之术，先泄一次忍气。
+    // 1. 预防夺取/介毒之术 +40 忍气溢出：若忍气 + 下发战技增量将突破 60 且即将施放夺取/介毒之术，先泄一次忍气。
     private static ResolverResult OgcdPreDokumoriNinki(in NinjaOgcdContext ctx)
     {
-        if (ctx.EffectiveNinki > NinkiCap - 40
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 8)) != 0)
+            return ResolverResult.NoDecision;
+
+        var mini = ctx.BuildMiniState();
+        if (NinjaMicroRollout.WillDokumoriOvercapNinki(in mini)
             && ctx.Level >= NinkiMasteryLevel
-            && ctx.DokumoriCd <= ctx.GcdMs
             && ctx.BurstAllowed
             && !ctx.HoldBurstForRaid
             && !ctx.HoldLongTrashBurst
@@ -144,6 +173,9 @@ internal static class NinjaOgcdRules
     // 3. 双数分钟爆发药（可选开关）：提前到介毒之术/百雷铳前织入首段能力技槽，避免长动画锁被挤到爆发末段。
     private static ResolverResult OgcdPotion(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 2)) != 0)
+            return ResolverResult.NoDecision;
+
         if (SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
             && ctx.BurstAllowed
             && !ctx.HoldLongTrashBurst
@@ -166,6 +198,9 @@ internal static class NinjaOgcdRules
     // 4. 介毒之术 / 夺取（120s 团辅 5% 易伤 + 40 忍气 + 秘技预备）。
     private static ResolverResult OgcdMug(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 0)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldLongTrashBurst)
         {
             var mugReach = ctx.Level >= DokumoriLevel ? DokumoriRange : MeleeRange;
@@ -179,6 +214,9 @@ internal static class NinjaOgcdRules
     // 5a. 起手先开分身之术（90s 冷却），确保分身追击与镰鼬进入爆发且不延迟后续 90s 冷却转好。
     private static ResolverResult OgcdBunshinBeforeKunai(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 5)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.BurstAllowed
             && !ctx.HoldBurstForRaid
             && !ctx.HoldLongTrashBurst
@@ -187,6 +225,7 @@ internal static class NinjaOgcdRules
             && ctx.KunaiOrTrickRemainingMs == 0
             && ctx.KunaiCd <= 0
             && ctx.ShadowWalker > 2 * ctx.GcdMs
+            && ctx.FightRemainingMs > 2 * ctx.GcdMs
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Bunshin.Key, NinjaPolicy.TransitionGraceMs)
             && (ctx.MeleeReachable || ctx.SelfHits > 0)
             && NinjaPolicy.Ready(ctx.Frame, Bunshin))
@@ -200,6 +239,9 @@ internal static class NinjaOgcdRules
     // 5b. 百雷铳 / 攻其不备（60s 核心个人 +10% 增伤，需忍隐或隐遁）。
     private static ResolverResult OgcdTrickAttack(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 1)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldShortTrashBurst
             && !ctx.IsMeisuiPending
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TrickAttack.Key, NinjaPolicy.TransitionGraceMs)
@@ -215,6 +257,9 @@ internal static class NinjaOgcdRules
     // 6. 生杀予夺（60s 冷却）：与百雷铳对齐或在百雷铳窗口中开启。
     private static ResolverResult OgcdKassatsu(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 3)) != 0)
+            return ResolverResult.NoDecision;
+
         var kassatsuGoal = NinjaGcdRules.ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits);
         var kassatsuRange = kassatsuGoal is MudraGoal.Hyosho or MudraGoal.Fuma ? NinjutsuLongReach : RangedReach;
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldShortTrashBurst
@@ -235,6 +280,9 @@ internal static class NinjaOgcdRules
     // 7a. 百雷铳窗口初段（余量 >= 6s，且生杀刚交/已处于百雷铳窗）先穿插梦幻三段，对齐 60s CD 不被天地人拖尾。
     private static ResolverResult OgcdAssassinateEarlyInKunai(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 6)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.Level >= AssassinateLevel
             && ctx.BurstAllowed
             && !ctx.HoldShortTrashBurst
@@ -252,8 +300,13 @@ internal static class NinjaOgcdRules
     // 7b. 天地人（120s 冷却）：在生杀予夺未激活时对齐爆发窗释放三连忍术；必须静止（四人本小怪需站定 >=1.5s）。
     private static ResolverResult OgcdTenChiJin(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 4)) != 0)
+            return ResolverResult.NoDecision;
+
+        var mini = ctx.BuildMiniState();
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldLongTrashBurst
             && ctx.Level >= TenChiJinLevel
+            && NinjaMicroRollout.CanFitTenChiJin(in mini)
             && ctx.Frame.Player.IsMoving != true
             && (!ctx.Pack.IsDungeonTrash || NinjaPolicy.IsSettledForDoton(ctx.Frame, ctx.Motion))
             && !NinjaPolicy.HasStatus(ctx.Frame, KassatsuStatus)
@@ -276,9 +329,14 @@ internal static class NinjaOgcdRules
         if (!ctx.InBurst)
             return ResolverResult.NoDecision;
 
-        if (CanUseMeisui(in ctx))
+        var suppressMask = GetEffectiveSuppressedOgcdMask(in ctx);
+        var suppressMeisui = (suppressMask & (1UL << 7)) != 0;
+        var suppressSpender = (suppressMask & (1UL << 8)) != 0;
+
+        if (!suppressMeisui && CanUseMeisui(in ctx))
         {
-            if (ctx.HasHigi
+            if (!suppressSpender
+                && ctx.HasHigi
                 && ctx.EffectiveNinki >= NinkiCost
                 && TryPickNinkiSpender(in ctx, out var higiSpender))
             {
@@ -288,7 +346,8 @@ internal static class NinjaOgcdRules
             return NinjaPolicy.SelfOgcd(Meisui);
         }
 
-        if ((ctx.HasHigi || NeedRoomForMeisui(in ctx))
+        if (!suppressSpender
+            && (ctx.HasHigi || NeedRoomForMeisui(in ctx))
             && ctx.EffectiveNinki >= NinkiCost
             && TryPickNinkiSpender(in ctx, out var spender))
         {
@@ -301,6 +360,9 @@ internal static class NinjaOgcdRules
     // 9. 分身之术（90s 冷却，消耗 50 忍气）。
     private static ResolverResult OgcdBunshin(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 5)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldLongTrashBurst
             && ctx.Level >= BunshinLevel
             && ctx.EffectiveNinki >= NinkiCost
@@ -318,6 +380,9 @@ internal static class NinjaOgcdRules
     // 10. 梦幻三段 / 断绝（60s 冷却）：优先落进百雷铳或团辅窗口。
     private static ResolverResult OgcdAssassinate(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 6)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.Level >= AssassinateLevel
             && ctx.BurstAllowed
             && !ctx.HoldShortTrashBurst
@@ -332,7 +397,9 @@ internal static class NinjaOgcdRules
 
     // 10. 命水（120s 冷却）：将富余忍隐转化为 +50 忍气与命水增益（不抢百雷铳所需的忍隐，且防忍气溢出）。
     private static ResolverResult OgcdMeisui(in NinjaOgcdContext ctx) =>
-        CanUseMeisui(in ctx) ? NinjaPolicy.SelfOgcd(Meisui) : ResolverResult.NoDecision;
+        (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 7)) == 0 && CanUseMeisui(in ctx)
+            ? NinjaPolicy.SelfOgcd(Meisui)
+            : ResolverResult.NoDecision;
 
     private static bool CanUseMeisui(in NinjaOgcdContext ctx) =>
         ctx.Level >= MeisuiLevel
@@ -358,16 +425,20 @@ internal static class NinjaOgcdRules
     //     距团辅（<= 18s）或百雷铳（<= 14s）临近时保留非溢出忍气，同时为待交命水腾出忍气空间。
     private static ResolverResult OgcdNinkiSpender(in NinjaOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 8)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.EffectiveNinki < NinkiCost)
             return ResolverResult.NoDecision;
 
+        var mini = ctx.BuildMiniState();
         var aboutToOvercapFinisher = ctx.EffectiveNinki >= NinkiCap - 20
             && ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var lastComboId }
             && lastComboId == GustSlash.CanonicalId;
         var nearBurstNinkiCap = ctx.RaidBurst.ExpectedInMs is > 0 and <= 2_500 && !aboutToOvercapFinisher
             ? 90
             : 85;
-        var overcapGuard = ctx.EffectiveNinki >= nearBurstNinkiCap || aboutToOvercapFinisher;
+        var overcapGuard = NinjaMicroRollout.WillNinkiOvercapNextGcd(in mini, nearBurstNinkiCap) || aboutToOvercapFinisher;
         var needRoomForMeisui = NeedRoomForMeisui(in ctx);
         var poolForUpcomingBurst = !ctx.Pack.IsDungeonTrash
             && (ctx.Frame.AoeDisabled || ctx.FrogHits < 2)
@@ -406,7 +477,12 @@ internal static class NinjaOgcdRules
                 return true;
             }
 
+            var mini = ctx.BuildMiniState();
+            var allowRangedSingleFrog = ctx.FrogHits >= 2
+                || ctx.Level < BhavacakraLevel
+                || NinjaMicroRollout.ShouldAllowSingleTargetRangedFrog(in mini);
             if (!ctx.Frame.AoeDisabled && ctx.FrogHits > 0
+                && allowRangedSingleFrog
                 && NinjaPolicy.ReadyOnTarget(ctx.Frame, DeathfrogMedium, ctx.Target, ctx.Distance is <= NinjutsuLongReach))
             {
                 result = IntentBuild.Ogcd(DeathfrogMedium.Key, target: ctx.Hostile);
@@ -429,7 +505,12 @@ internal static class NinjaOgcdRules
             return true;
         }
 
+        var miniFallback = ctx.BuildMiniState();
+        var allowFallbackFrog = ctx.FrogHits >= 2
+            || ctx.Level < BhavacakraLevel
+            || NinjaMicroRollout.ShouldAllowSingleTargetRangedFrog(in miniFallback);
         if (!ctx.Frame.AoeDisabled && ctx.FrogHits > 0
+            && allowFallbackFrog
             && NinjaPolicy.ReadyOnTarget(ctx.Frame, HellfrogMedium, ctx.Target, ctx.Distance is <= NinjutsuLongReach))
         {
             result = IntentBuild.Ogcd(HellfrogMedium.Key, target: ctx.Hostile);

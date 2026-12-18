@@ -88,9 +88,11 @@ internal readonly ref struct SummonerContext
     public bool Swift => Remaining(Frame, SwiftcastStatus) > 0;
     public bool CanCast => !CannotHardcast || Swift;
 
-    public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
-    public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
+    public bool FightEnding => FightRemainingMs <= (long)Math.Round(SummonerTuning.Active.FightEndDumpMs);
+    public bool DowntimeImminent => NextDowntimeInMs is > 0 && NextDowntimeInMs <= (long)Math.Round(SummonerTuning.Active.DowntimeDumpMs);
     public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 10_000;
+    public bool HasObservedTeammateRaidBuff => Policy.HasObservedTeammateRaidBuff;
+    public long SinceLastTeammateRaidBuffMs => Policy.SinceLastTeammateRaidBuffMs(Frame);
     public long EffectiveNowMs => NowMs + Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool EffectiveTimelineBurstHold => Policy.IsTimelineBurstHeld(EffectiveNowMs, FightRemainingMs);
@@ -103,10 +105,16 @@ internal readonly ref struct SummonerContext
     public bool HoldDyingBossBurst => HasTarget && IsDyingDungeonBoss(Frame, Target, Pack, FightRemainingMs, SaveBurst);
     public bool HoldLongBurst => HoldDungeonBurst || HoldDyingBossBurst;
 
-    public bool SlipstreamWindowValid =>
-        !HoldDungeonBurst
-        && (FightRemainingMs >= 6_000 || FightRemainingMs == long.MaxValue)
-        && (NextDowntimeInMs == long.MaxValue || NextDowntimeInMs >= 6_000);
+    public bool SlipstreamWindowValid
+    {
+        get
+        {
+            var minWin = (long)Math.Round(SummonerTuning.Active.SlipstreamMinWindowMs);
+            return !HoldDungeonBurst
+                && (FightRemainingMs >= minWin || FightRemainingMs == long.MaxValue)
+                && (NextDowntimeInMs == long.MaxValue || NextDowntimeInMs >= minWin);
+        }
+    }
 
     public bool SlipstreamSafe => Swift || (!CannotHardcast && SlipstreamWindowValid);
 

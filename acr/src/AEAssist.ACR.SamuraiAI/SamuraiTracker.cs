@@ -370,7 +370,8 @@ internal sealed class SamuraiTracker
     }
 
     private static bool HasAnyTsubameStatus(ICombatFrame frame) =>
-        SamuraiPolicy.HasStatus(frame, TsubameGaeshiReadyStatus)
+        SamuraiPolicy.HasStatus(frame, KaeshiGokenReadyStatus)
+        || SamuraiPolicy.HasStatus(frame, TsubameGaeshiReadyStatus)
         || SamuraiPolicy.HasStatus(frame, TendoKaeshiSetsugekkaReadyStatus)
         || SamuraiPolicy.HasStatus(frame, TendoKaeshiGokenReadyStatus);
 

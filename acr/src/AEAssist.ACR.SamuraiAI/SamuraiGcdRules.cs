@@ -35,10 +35,24 @@ internal static class SamuraiGcdRules
     [
         PriorityPhase<SamuraiContext>.Rule("sam.gcd.channel-guard", ChannelGuardRule, CanEvaluateChannelGuard),
         PriorityPhase<SamuraiContext>.Rule("sam.gcd.countdown-pull", CountdownPullRule, CanEvaluateCountdownPull),
+        PriorityPhase<SamuraiContext>.Rule(
+            "sam.gcd.residual-override",
+            SamuraiResidualOverride.EvaluateGcd,
+            guard: static (in SamuraiContext ctx) => SamuraiResidualOverride.IsActive && IsResidualGcdEnabled(in ctx)),
         PriorityPhase<SamuraiContext>.Table(CanEvaluateCombatGcd, IaijutsuAndKaeshiRules),
         PriorityPhase<SamuraiContext>.Table(CanEvaluateMeikyo, MeikyoRules),
         PriorityPhase<SamuraiContext>.Table(CanEvaluateSenCombo, SenComboAndRangedRules),
     ];
+
+    private static bool IsResidualGcdEnabled(in SamuraiContext ctx) =>
+        !ctx.Forecast
+        && CanEvaluateCombatGcd(in ctx)
+        && ctx.Level >= MaxLevel
+        && !ctx.UseAoeRotation
+        && !ctx.UseAoeIaijutsu
+        && !ctx.Frame.BurstDisabled
+        && ctx.Target is { } resTarget
+        && (resTarget.IsDummy == true || !ctx.TrashPack.IsDungeonTrash);
 
     /// <summary>按分层优先级阶段求值武士 GCD 决策，并输出命中的稳定规则标识。</summary>
     public static ResolverResult Evaluate(in SamuraiContext ctx, out string? matchedRuleId)
@@ -95,12 +109,8 @@ internal static class SamuraiGcdRules
     private static ResolverResult Kaeshi(in SamuraiContext ctx)
     {
         var kaeshiNamikiriReady = ctx.Kaeshi == SamuraiKaeshi.Namikiri;
-        var kaeshiSetsugekkaReady = ctx.Kaeshi == SamuraiKaeshi.Setsugekka
-            || HasStatus(ctx.Frame, TsubameGaeshiReadyStatus)
-            || HasStatus(ctx.Frame, TendoKaeshiSetsugekkaReadyStatus);
-        var kaeshiGokenReady = ctx.Kaeshi == SamuraiKaeshi.Goken
-            || HasStatus(ctx.Frame, TsubameGaeshiReadyStatus)
-            || HasStatus(ctx.Frame, TendoKaeshiGokenReadyStatus);
+        var kaeshiSetsugekkaReady = ctx.HasKaeshiSetsugekkaReady;
+        var kaeshiGokenReady = ctx.HasKaeshiGokenReady;
 
         if (kaeshiNamikiriReady && ReadyOnTarget(ctx.Frame, KaeshiNamikiri, ctx.Target, ctx.Distance is <= ConeRadius, ctx.Forecast))
             return IntentBuild.Gcd(KaeshiNamikiri.Key, ctx.Hostile);
@@ -129,7 +139,7 @@ internal static class SamuraiGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 2. 奥义斩浪：优先落在风月+风花与团辅窗内，临期/停手/终战前抢救（移动中暂缓读条）。
+    // 2. 奥义斩浪：优先落在风月+风花与团辅窗内，临期/停手/终战前抢救，8y 内脱战远离亦可替代低威燕飞（移动中暂缓读条）。
     private static ResolverResult OgiNamikiriBurst(in SamuraiContext ctx)
     {
         if (ctx.Moving)
@@ -138,8 +148,19 @@ internal static class SamuraiGcdRules
         var ogiRemaining = Remaining(ctx.Frame, OgiNamikiriReadyStatus);
         var ogiReady = ogiRemaining > 0
             && ReadyOnTarget(ctx.Frame, OgiNamikiri, ctx.Target, ctx.Distance is <= ConeRadius, ctx.Forecast);
-        if (ogiReady && (ogiRemaining <= ctx.GcdMs + 1_500 || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon
-            || (ctx.HasFugetsu && ctx.HasFuka && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ogiRemaining <= 10_000))))
+        if (!ogiReady)
+            return ResolverResult.NoDecision;
+
+        var mini = ctx.BuildMiniState();
+        if (SamuraiMicroRollout.ShouldPreferTendoOverOgiAtFightEnd(in mini)
+            && ReadyOnTarget(ctx.Frame, TendoSetsugekka, ctx.Target, ctx.Distance is <= IaijutsuRange, ctx.Forecast))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (ogiRemaining <= ctx.GcdMs + 1_500 || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon
+            || SamuraiMicroRollout.ShouldUseOgiDuringDisengage(in mini)
+            || (ctx.HasFugetsu && ctx.HasFuka && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ogiRemaining <= 10_000)))
         {
             return IntentBuild.Gcd(OgiNamikiri.Key, ctx.Hostile);
         }
@@ -172,11 +193,18 @@ internal static class SamuraiGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 4. 2 闪天下五剑（3+ 目标或 40-49 级无雪风两闪上限，移动中暂缓读条）。
+    // 4. 2 闪天下五剑（3+ 目标、40-49 级无雪风两闪上限，或终战来不及凑 3 闪时以五剑收尾；移动中暂缓读条）。
     private static ResolverResult TenkaGokenFinisher(in SamuraiContext ctx)
     {
-        if (ctx.Moving || ctx.SenCount != 2 || !ctx.UseAoeIaijutsu)
+        if (ctx.Moving || ctx.SenCount != 2)
             return ResolverResult.NoDecision;
+
+        if (!ctx.UseAoeIaijutsu)
+        {
+            var mini = ctx.BuildMiniState();
+            if (!SamuraiMicroRollout.ShouldUseEndgameTenkaGoken(in mini, ctx.Level, ctx.Frame.AoeDisabled, ctx.GokenHits))
+                return ResolverResult.NoDecision;
+        }
 
         if (ctx.HasTendo && Ready(ctx.Frame, TendoGoken, ctx.Forecast))
             return SelfGcd(TendoGoken);
@@ -214,9 +242,15 @@ internal static class SamuraiGcdRules
             : ResolverResult.NoDecision;
     }
 
-    // 7. 常规连击：维持风月/风花与三闪循环。
+    // 7. 常规连击：维持风月/风花与三闪循环；离开近战且持强化燕飞时优先 270 威力远程战技。
     private static ResolverResult NormalCombo(in SamuraiContext ctx)
     {
+        if (!ctx.MeleeReach && HasStatus(ctx.Frame, EnhancedEnpiStatus) && ctx.CircleHits < 3
+            && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
+        {
+            return IntentBuild.Gcd(Enpi.Key, ctx.Hostile);
+        }
+
         var comboSkill = PickNormalCombo(ctx.Frame, ctx.Target, ctx.Level, ctx.Distance, ctx.WithinMelee,
             ctx.Sen, ctx.SenCount, ctx.NeedsHiganbana, ctx.UseAoeRotation, ctx.CircleHits, ctx.Forecast);
         return comboSkill is { } selectedCombo

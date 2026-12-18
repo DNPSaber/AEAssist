@@ -38,6 +38,15 @@ internal static class MonkGcdRules
             GcdDowntimePrep,
             guard: static (in MonkGcdContext ctx) => ctx.IsDowntimePhase),
         PriorityPhase<MonkGcdContext>.Rule(
+            "mnk.gcd.end-window-rollout",
+            GcdEndWindowRollout,
+            guard: static (in MonkGcdContext ctx) =>
+                ctx.IsCombatActive
+                && ctx.WithinMeleeRange
+                && ctx.MeleeReachable
+                && !ctx.UseAoeCombo
+                && ctx.IsEndWindowActive),
+        PriorityPhase<MonkGcdContext>.Rule(
             "mnk.gcd.blitz",
             GcdBlitz,
             guard: static (in MonkGcdContext ctx) => ctx.IsCombatActive),
@@ -191,6 +200,48 @@ internal static class MonkGcdRules
         return PickDowntimeGcd(ctx.Frame, ctx.Context, ctx.Level, in gauge);
     }
 
+    // 0c. 终战/停手最后 1–6 GCD 栈上精确微搜索（常规战斗帧由 Phase Guard O(1) 跳过）
+    private static ResolverResult GcdEndWindowRollout(in MonkGcdContext ctx)
+    {
+        var choice = MonkMicroRollout.TryPickEndWindowAction(in ctx);
+        return choice switch
+        {
+            MonkEndAction.BlitzPhantomRush or MonkEndAction.BlitzElixirBurst or MonkEndAction.BlitzRisingPhoenix or MonkEndAction.BlitzCelestial =>
+                TryPickBlitz(in ctx, out var blitzAction, out var blitzTarget)
+                    ? IntentBuild.Gcd(blitzAction.Key, blitzTarget)
+                    : ResolverResult.NoDecision,
+            MonkEndAction.FiresReply when ctx.Level >= FiresReplyLevel
+                && ctx.FiresReplyLeft > 0
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, FiresReply, ctx.Target, ctx.Distance is <= FiresReplyRange, ctx.Forecast) =>
+                IntentBuild.Gcd(FiresReply.Key, ctx.Hostile),
+            MonkEndAction.WindsReply when ctx.Level >= WindsReplyLevel
+                && ctx.WindsReplyLeft > 0
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, WindsReply, ctx.Target, ctx.Distance is <= EnlightenmentLineLength, ctx.Forecast) =>
+                IntentBuild.Gcd(WindsReply.Key, ctx.Hostile),
+            MonkEndAction.SixSidedStar when ctx.Level >= SixSidedStarLevel
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, SixSidedStar, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) =>
+                IntentBuild.Gcd(SixSidedStar.Key, ctx.Hostile),
+            MonkEndAction.DragonKick when ctx.Level >= DragonKickLevel
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, DragonKick, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) =>
+                MonkPolicy.WeaponSkill(DragonKick, ctx.Hostile),
+            MonkEndAction.Bootshine when MonkPolicy.ReadyOnTarget(ctx.Frame, Bootshine, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) =>
+                MonkPolicy.WeaponSkill(Bootshine, ctx.Hostile),
+            MonkEndAction.TwinSnakes when ctx.Level >= TwinSnakesLevel
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, TwinSnakes, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) =>
+                MonkPolicy.WeaponSkill(TwinSnakes, ctx.Hostile),
+            MonkEndAction.TrueStrike when ctx.Level >= TrueStrikeLevel
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, TrueStrike, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) =>
+                MonkPolicy.WeaponSkill(TrueStrike, ctx.Hostile),
+            MonkEndAction.Demolish when ctx.Level >= DemolishLevel
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, Demolish, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) =>
+                MonkPolicy.WeaponSkill(Demolish, ctx.Hostile),
+            MonkEndAction.SnapPunch when ctx.Level >= SnapPunchLevel
+                && MonkPolicy.ReadyOnTarget(ctx.Frame, SnapPunch, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) =>
+                MonkPolicy.WeaponSkill(SnapPunch, ctx.Hostile),
+            _ => ResolverResult.NoDecision,
+        };
+    }
+
     // 1. 必杀技（三枚兽形查克拉已集齐，纯无副作用求值）
     private static ResolverResult GcdBlitz(in MonkGcdContext ctx) =>
         TryPickBlitz(in ctx, out var blitzAction, out var blitzTarget)
@@ -225,9 +276,19 @@ internal static class MonkGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 3. 临期 100 级爆发回应战技（震脚期间、释放后 1s 内及未打必杀技前防覆盖保护）
+    // 3. 临期 100 级爆发回应战技（震脚期间、释放后 1s 内及未打必杀技前防覆盖保护；远离近战且在 10 码内优先绝空拳以保留 20 码乾坤斗气弹）
     private static ResolverResult GcdUrgentReply(in MonkGcdContext ctx)
     {
+        var preferWindsAtRange = !ctx.MeleeReachable
+            && ctx.WindsReplyLeft > 0
+            && !ctx.ProtectPerfectBalance
+            && !(ctx.FiresReplyLeft > 0
+                && ctx.FiresReplyLeft <= 2 * ctx.GcdMs + ProcMarginMs
+                && ctx.FiresReplyLeft < ctx.WindsReplyLeft)
+            && MonkPolicy.ReadyOnTarget(ctx.Frame, WindsReply, ctx.Target, ctx.Distance is <= EnlightenmentLineLength, ctx.Forecast);
+        if (preferWindsAtRange)
+            return IntentBuild.Gcd(WindsReply.Key, ctx.Hostile);
+
         if (ctx.FiresReplyLeft > 0
             && !ctx.ProtectPerfectBalance
             && (ctx.FiresReplyLeft <= 2 * ctx.GcdMs + ProcMarginMs || ctx.DumpSoon || !ctx.MeleeReachable)

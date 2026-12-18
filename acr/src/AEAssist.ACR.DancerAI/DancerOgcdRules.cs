@@ -9,13 +9,18 @@ namespace AEAssist.ACR.DancerAI;
 /// <summary>舞者 oGCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class DancerOgcdRules
 {
-    private const long UrgentProcMs = 4_500;
     private const long ImprovisationDoubleWeaveGcdMs = 1_300;
+    private static long UrgentProcMs => (long)Math.Round(DancerTuning.Active.UrgentProcMs);
 
     private static readonly PriorityRule<DancerOgcdContext>[] ChannelGuardRules =
     [
         new("dnc.ogcd.improvised-finish", ImprovisedFinishRule),
         new("dnc.ogcd.channel-guard", ChannelGuardRule),
+    ];
+
+    private static readonly PriorityRule<DancerOgcdContext>[] BurstDevilmentRules =
+    [
+        new("dnc.ogcd.devilment-burst", DevilmentRule),
     ];
 
     private static readonly PriorityRule<DancerOgcdContext>[] TechnicalAndDevilmentRules =
@@ -34,8 +39,14 @@ internal static class DancerOgcdRules
         new("dnc.ogcd.feather-spender", FeatherSpenderRule),
     ];
 
+    private static readonly PriorityRule<DancerOgcdContext>[] PartnerRules =
+    [
+        new("dnc.ogcd.closed-position", ClosedPositionRule),
+    ];
+
     private static readonly PriorityRule<DancerOgcdContext>[] PartnerAndShieldRules =
     [
+        new("dnc.ogcd.closed-position", ClosedPositionRule),
         new("dnc.ogcd.improvisation-downtime", ImprovisationDowntimeRule),
         new("dnc.ogcd.improvisation-weave", ImprovisationWeaveRule),
     ];
@@ -44,7 +55,8 @@ internal static class DancerOgcdRules
     internal static readonly PriorityPhase<DancerOgcdContext>[] Phases =
     [
         PriorityPhase<DancerOgcdContext>.Table(CanEvaluateChannelGuard, ChannelGuardRules),
-        PriorityPhase<DancerOgcdContext>.Rule("dnc.ogcd.closed-position", ClosedPositionRule),
+        PriorityPhase<DancerOgcdContext>.Table(CanEvaluateBurstDevilment, BurstDevilmentRules),
+        PriorityPhase<DancerOgcdContext>.Table(null, PartnerRules),
         PriorityPhase<DancerOgcdContext>.Table(CanEvaluateCombatTargetOgcd, TechnicalAndDevilmentRules),
         PriorityPhase<DancerOgcdContext>.Table(CanEvaluateCombatTargetOgcd, FanAndFlourishRules),
         PriorityPhase<DancerOgcdContext>.Table(null, PartnerAndShieldRules),
@@ -53,6 +65,9 @@ internal static class DancerOgcdRules
     /// <summary>按分层优先级阶段评估舞者 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in DancerOgcdContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<DancerOgcdContext>(Phases, in ctx, out matchedRuleId);
+
+    private static bool CanEvaluateBurstDevilment(in DancerOgcdContext ctx) =>
+        ctx.CanRunCombatTargetOgcd && ctx.TechBuffLeft > 0;
 
     private static bool CanEvaluateChannelGuard(in DancerOgcdContext ctx) =>
         ctx.ImprovisationLeft > 0
@@ -77,9 +92,10 @@ internal static class DancerOgcdRules
             ? ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.DancerImprovisationStatus, Improvisation.Key)
             : null) ?? ResolverResult.NoDecision;
 
-    // 1. 战斗中未指定舞伴时优先补上闭式舞姿
+    // 1. 战斗中未指定舞伴时优先补上闭式舞姿（若当前战技窗正就绪且有可攻击目标，让位先起 GCD 并在其后无损穿插）
     private static ResolverResult ClosedPositionRule(in DancerOgcdContext ctx) =>
         ctx.AutoPartner && ctx.Level >= ClosedPositionLevel && !HasStatus(ctx.Frame, ClosedPositionStatus)
+        && !(ctx.AllowIdle && ctx.HasTarget && ctx.Frame.ExecutionWindow.CanSubmitGcd)
         && FrameQuery.ActionReadyForExplicitTarget(ctx.Frame, ClosedPosition.Key)
         && BestPartner(ctx.Frame) is { } partnerId
             ? ResolverResult.Execute(
@@ -97,7 +113,11 @@ internal static class DancerOgcdRules
             return ResolverResult.NoDecision;
         }
 
-        var canDevilment = ctx.Level < TechnicalStepLevel || ctx.Frame.AoeDisabled || ctx.TechBuffLeft > 0 || ctx.RawTechCd > 95_000;
+        var canDevilment = ctx.Level < TechnicalStepLevel
+            || ctx.Frame.AoeDisabled
+            || ctx.TechBuffLeft > 0
+            || HasActivePartyTechnicalFinish(ctx.Frame, 5_000)
+            || ctx.RawTechCd > 95_000;
         return canDevilment ? SelfOgcd(Devilment) : ResolverResult.NoDecision;
     }
 
@@ -123,19 +143,27 @@ internal static class DancerOgcdRules
             : ResolverResult.NoDecision;
     }
 
-    // 3. 百花争艳会覆盖已有的扇舞·急预备，先消耗可用的触发。
-    private static ResolverResult FlourishRule(in DancerOgcdContext ctx) =>
-        !ctx.Frame.BurstDisabled && !ctx.DowntimeImminent && !ctx.TimelineBurstHold && !ctx.SaveDying
-        && ctx.FightRemainingMs > 8_000
-        && !ctx.TechReadySoon
-        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Flourish.Key, TransitionGraceMs)
-        && Ready(ctx.Frame, Flourish)
-            ? ctx.FanDanceReady ? StrikeOgcd(FanDanceIII) : SelfOgcd(Flourish)
-            : ResolverResult.NoDecision;
+    // 3. 百花争艳会覆盖已有的扇舞·急预备，先消耗可用的触发；技巧舞步即将就绪时留至爆发内对齐。
+    private static ResolverResult FlourishRule(in DancerOgcdContext ctx)
+    {
+        if (ctx.Frame.BurstDisabled || ctx.DowntimeImminent || ctx.TimelineBurstHold || ctx.SaveDying
+            || ctx.FightRemainingMs <= 8_000
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Flourish.Key, TransitionGraceMs)
+            || !Ready(ctx.Frame, Flourish))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var mini = DancerMicroRollout.FromContext(in ctx);
+        if (DancerMicroRollout.ShouldHoldForImminentTech(in mini, (int)Math.Round(DancerTuning.Active.FlourishHoldBeforeTechMs)))
+            return ResolverResult.NoDecision;
+
+        return ctx.FanDanceReady ? StrikeOgcd(FanDanceIII) : SelfOgcd(Flourish);
+    }
 
     // 4. 扇舞·终临期抢救优先
     private static ResolverResult UrgentFanDanceIvRule(in DancerOgcdContext ctx) =>
-        ctx.FourfoldLeft is > 0 and <= UrgentProcMs && ctx.FanDanceFourReady
+        ctx.FourfoldLeft > 0 && ctx.FourfoldLeft <= UrgentProcMs && ctx.FanDanceFourReady
             ? StrikeOgcd(FanDanceIV)
             : ResolverResult.NoDecision;
 
@@ -153,19 +181,31 @@ internal static class DancerOgcdRules
             : ResolverResult.NoDecision;
 
     // 7. 常规扇舞·终
-    private static ResolverResult FanDanceIvRule(in DancerOgcdContext ctx) =>
-        ctx.FanDanceFourReady
-            ? StrikeOgcd(FanDanceIV)
-            : ResolverResult.NoDecision;
+    private static ResolverResult FanDanceIvRule(in DancerOgcdContext ctx)
+    {
+        if (!ctx.FanDanceFourReady)
+            return ResolverResult.NoDecision;
+
+        var mini = DancerMicroRollout.FromContext(in ctx);
+        if (!ctx.FightEnding && !ctx.DowntimeImminent
+            && DancerMicroRollout.ShouldWaitForTechInEarlyAllyBuff(in mini)
+            && ctx.FourfoldLeft > ctx.TechCd + 7_000)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return StrikeOgcd(FanDanceIV);
+    }
 
     // 8. 扇舞·序 / 扇舞·破：爆发期或低等级消耗（技巧舞步解锁后平稳期留三扇）
-    private static ResolverResult FeatherSpenderRule(in DancerOgcdContext ctx) =>
-        ctx.EffectiveFeathers > 0
-        && (ctx.InBurst || ctx.FightEnding || ctx.DowntimeImminent
-            || ctx.Frame.BurstDisabled || ctx.Frame.AoeDisabled || ctx.Level < TechnicalStepLevel)
-        && ctx.Policy.PickFeatherSpender(ctx.Frame, ctx.Level, in ctx.Target, ctx.Native) is { } fanSpender
-            ? fanSpender
-            : ResolverResult.NoDecision;
+    private static ResolverResult FeatherSpenderRule(in DancerOgcdContext ctx)
+    {
+        var mini = DancerMicroRollout.FromContext(in ctx);
+        return DancerMicroRollout.CanSpendFeathers(in mini)
+            && ctx.Policy.PickFeatherSpender(ctx.Frame, ctx.Level, in ctx.Target, ctx.Native) is { } fanSpender
+                ? fanSpender
+                : ResolverResult.NoDecision;
+    }
 
     // 9. 无可攻击目标时的战斗中停手空窗：自动开启即兴表演
     private static ResolverResult ImprovisationDowntimeRule(in DancerOgcdContext ctx) =>

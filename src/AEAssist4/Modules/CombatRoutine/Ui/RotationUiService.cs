@@ -153,6 +153,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         {
             X = layout.CapsuleX, Y = layout.CapsuleY,
             Visible = layout.CapsuleVisible, Compact = layout.CapsuleCompact,
+            CompactHidesOverlays = layout.CapsuleCompactHidesOverlays,
         }.Normalize();
         if (_configuration.StatusCapsule == settings)
             return;

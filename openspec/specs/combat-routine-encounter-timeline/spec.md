@@ -17,7 +17,7 @@
 
 每份文档 SHALL 在顶层声明 `schemaVersion: 4`（拒绝 v3 及更早版本）；职业对策轴 `.job.json` SHALL 仅声明轻量元数据清单（`schemaVersion`、`kind`、`id`、`title`、`territoryId`、`acrId`、`encounterId`、`encounterHash` 与非空相对 `.cs` 路径列表 `scripts[]` 等受控顶层字段，并拒绝遗留节点树字段或未知顶层字段）；`schedule` 按 `docs/contracts/fight-schedule.md` 的 schema 4 校验。宿主 SHALL 按 **场景 → `acrId` → 用户选择** 的顺序挑一份：扫场景与分类目录、只读每份 JSON 的顶层身份字段、留下 `acrId` 匹配的作为候选并按显示名排序；候选为空则本场景没有职业对策轴，候选一份则用它，候选多份则用用户在本会话里的临时选择、没有临时选择就取排在最前的那份。**文件名 SHALL NOT 参与识别**（显示名只是给用户看的标签与临时选择的键）。
 
-若文档声明了 `scripts[]` 相对 `.cs` 路径，宿主 SHALL 在加载期校验路径位于当前时间轴目录内（拒绝 `..` 路径穿越与绝对路径），经 `TimelineScriptCompiler`、`TimelineScriptSecurityAnalyzer` 与 `TimelineScriptShapeAnalyzer` 编译并校验安全性与静态注册形状（禁用 `unsafe`、指针、`DllImport`、`System.IO` / `System.Net` / `System.Reflection` / `System.Threading` / `System.Diagnostics.Process` 等黑名单 API，禁用内联 Lambda 与 `Configure` 内条件/循环分支），按源码/契约/Roslyn/安全与形状规则 SHA-256 哈希在 `Timelines/.cache/{hash}.dll` 与 `{hash}.meta.json`（附 `.meta.json.sha256`）缓存，并通过 `LoadFromStream` 装入可回收 `TimelineScriptLoadContext`。
+若文档声明了 `scripts[]` 相对 `.cs` 路径，宿主 SHALL 在加载期校验路径位于当前时间轴目录内（拒绝 `..` 路径穿越与绝对路径），经 `TimelineScriptCompiler`、`TimelineScriptSecurityAnalyzer` 与 `TimelineScriptShapeAnalyzer` 编译（开放完整 BCL 与宿主/插件已加载程序集，允许 `unsafe`、`async`、反射、IO 等任意 C# 能力，无安全沙箱限制）并校验入口类与静态注册形状（禁用内联 Lambda 与 `Configure` 内条件/循环分支以支持静态提取），按源码/契约/Roslyn/规则与形状规则 SHA-256 哈希在 `Timelines/.cache/{hash}.dll` 与 `{hash}.meta.json`（附 `.meta.json.sha256`）缓存，并通过 `LoadFromStream` 装入可回收 `TimelineScriptLoadContext`。
 
 宿主 SHALL 通过 `TimelineScriptPlanExtractor` 确定性提取受控计划并校验全部静态与传递（`HandlerEffects`）引用均命中当前 Rotation 声明的名单：mutation 的 key 命中 `RotationUi` 的 `Mutations`（含框架内建 `burst.*`/`interrupt.*`）、command 名（及常量参数名）命中已声明的 `Command`、热键 key 命中 `RotationUi` 的 `Hotkeys`、动作键（如确认目标）命中该 Rotation 的 `ActionCatalog`、命名事实命中 `Rotation.Facts`；标志与整数读写 SHALL 命中本脚本 `DeclareFlag`/`DeclareInt` 声明的名字。**外部数据 SHALL NOT 命名 plan**——没有 plan 名的声明名单，也不存在按名字请求 plan 的动作。未命中 SHALL 在加载期拒绝该时间轴并回退。场景变化、rotation 变化、用户临时选择变化或卸载时 SHALL 重新加载并 `Dispose()` 旧脚本上下文。
 
@@ -212,6 +212,6 @@ Contracts SHALL 提供 `HotkeyInvocationAction(string HotkeyKey)` 这一触发�
 - **WHEN** 已加载的副本感知脚本因回调连续异常或连续超帧预算导致 `EncounterSensorHost` 熔断跳闸
 - **THEN** 宿主记录告警并仅停用副本感知脚本回调，`TimelineSchedule`、`EncounterPhaseTracker` 与 `TimelineScriptHost` 中的职业对策脚本继续正常运行
 
-#### Scenario: 副本感知脚本尝试访问职业控制或黑名单 API
-- **WHEN** 副本感知脚本在源码中引用命令/设置变更/热键/爆发控制接口或 `System.IO`、`unsafe`、`Task.Run` 等黑名单 API
+#### Scenario: 副本感知脚本缺少合法入口类或存在编译错误
+- **WHEN** 副本感知脚本未声明合法的公共 `ITimelineEncounterScript` 入口类或存在编译错误
 - **THEN** 契约编译期或 `TimelineScriptSecurityAnalyzer` 拒绝加载该脚本，副本机制轴其余部分与职业循环不受影响

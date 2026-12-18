@@ -25,6 +25,8 @@
 
 ## 模拟器无头基准快照（`seed=1`）
 
+- **Phase 3 栈上微前瞻与 16 维 Route B（`RedMageMicroRollout` / `RedMageMiniState` ≤ 64 B + `RedMageTuning`）**：新增 `RedMageMiniState`（48 B）与 `RedMageMicroRollout`（双决断前多余魔元连击泄放 `CanSpendExtraMeleeBeforeBurst` 与停手/终战魔续斩裁决）及 16 维只读调参结构体 `RedMageTuning`；同时将 `MeleeEntry` 进近战前对 `GrandImpactReady` 的安全保护统一收紧为 `GrandImpactLeftMs <= 13_500`，消除长魔剑+终结连击期间显贵冲击过期（`Free390` `ExpiredProcs = 0`）。`eval-acr` 6 场景均值 **`384.74 rPPS`**（Phase 2 `384.56`，`contrib=172927.3`，`supp=28.71%`，`failed=0`）、`--suite stress` **`359.40 rPPS`**（Phase 2 `359.36`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**（`free-390` `390.46` vs Oracle `382.51`，`gap=-2.07%`）。
+
 | Scenario | Mode | rPPS | SupportBuffShare | EmboldenCount | ExpiredProcs | Failed |
 |---|---|---:|---:|---:|---:|---:|
 | free-390 | reactive | `334.06` | `26.76%` | `4` | `0` | `0` |

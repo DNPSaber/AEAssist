@@ -38,6 +38,7 @@
 
 ## 基准回归快照（`eval-acr`，Seeds=`1,2,3`）
 
+- **Phase 3 栈上微前瞻与 Route A 接缝（`SamuraiMicroRollout` / `SamuraiMiniState` ≤ 64 B + `SamuraiResidualOverride`）**：新增 `SamuraiMiniState`（60 B）与 `SamuraiMicroRollout`，覆盖小怪跳过彼岸花、`<= 6*GcdMs` 终战天下五剑/天道五剑/叶隐收敛与 8y 拉远奥义波切处理，并接入 `SamuraiResidualOverride`（34 GCD / 35 oGCD 特征、`Batch2OptimizationRegressionTests` 与 `0.00 B/frame`）。`eval-acr` 6 场景均值 **`500.17 rPPS`**、`--suite stress` **`492.83 rPPS`**（Phase 2 `492.47`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
 - 6 场景均值：rPPS `500.17`（vs 基线 `498.37`，`+1.80` / `+0.36%`）| 贡献 `222254.0`（vs 基线 `221421.7`，`+832.3` / `+0.38%`）| 团辅窗占比 `29.66%` | 失败动作 `0`
 
 | 场景 | 模式 | rPPS | 贡献 | 团辅窗占比 | GCD CPM | 失败动作 |

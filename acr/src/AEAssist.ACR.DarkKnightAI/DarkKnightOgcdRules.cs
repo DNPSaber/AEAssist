@@ -41,11 +41,32 @@ internal static class DarkKnightOgcdRules
     [
         PriorityPhase<DarkKnightOgcdContext>.Table(null, DefenseAndEnmityRules),
         PriorityPhase<DarkKnightOgcdContext>.Rule("drk.ogcd.darkside-urgent", OgcdDarksideUrgent, CanEvaluateUrgentDarkside),
+        PriorityPhase<DarkKnightOgcdContext>.Rule(
+            "drk.ogcd.residual-override",
+            DarkKnightResidualOverride.EvaluateOgcd,
+            guard: static (in DarkKnightOgcdContext ctx) => DarkKnightResidualOverride.IsActive && IsResidualOgcdEnabled(in ctx)),
         PriorityPhase<DarkKnightOgcdContext>.Table(CanEvaluateBurstOgcd, BurstWindowRules),
         PriorityPhase<DarkKnightOgcdContext>.Rule("drk.ogcd.darkside-mp-cap", OgcdDarksideMpCap, CanEvaluateDarksideMpCap),
         PriorityPhase<DarkKnightOgcdContext>.Table(CanEvaluateOffensiveOgcd, OffensiveOgcdRules),
         PriorityPhase<DarkKnightOgcdContext>.Rule("drk.ogcd.darkside-burst", OgcdDarksideBurst, CanEvaluateDarksideBurst),
     ];
+
+    private static bool IsResidualOgcdEnabled(in DarkKnightOgcdContext ctx) =>
+        ctx.HasUptime
+        && !ctx.NeedInitialDarkside
+        && ctx.Level >= MaxLevel
+        && !ctx.Frame.BurstDisabled
+        && !ctx.HoldBurstForDyingTrash
+        && ctx.Target is { } resTarget
+        && (resTarget.IsDummy == true || !ctx.IsDungeonTrash);
+
+    private static ulong GetEffectiveSuppressedOgcdMask(in DarkKnightOgcdContext ctx)
+    {
+        if (!DarkKnightResidualOverride.HasSuppressRules || !IsResidualOgcdEnabled(in ctx))
+            return 0UL;
+
+        return DarkKnightResidualOverride.GetSuppressedOgcdMask(in ctx);
+    }
 
     /// <summary>按分层优先级阶段评估暗黑骑士 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in DarkKnightOgcdContext ctx, out string? matchedRuleId) =>
@@ -61,7 +82,7 @@ internal static class DarkKnightOgcdRules
         !ctx.DarksidePending && (ctx.HasDarkArts || ctx.NearMpCap);
 
     private static bool CanEvaluateOffensiveOgcd(in DarkKnightOgcdContext ctx) =>
-        ctx.HasUptime && !ctx.NeedInitialDarkside;
+        (ctx.HasUptime || ctx.WithinRangedReach) && !ctx.NeedInitialDarkside;
 
     private static bool CanEvaluateDarksideBurst(in DarkKnightOgcdContext ctx) =>
         !ctx.DarksidePending && (ctx.HasDarkArts || ctx.Mp >= DarkArtsMpCost);
@@ -87,6 +108,9 @@ internal static class DarkKnightOgcdRules
 
     private static ResolverResult OgcdLivingShadow(in DarkKnightOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 0)) != 0)
+            return ResolverResult.NoDecision;
+
         if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside
             && !ctx.HoldBurstForDyingTrash && Ready(ctx.Frame, LivingShadow)
             && (!ctx.ExpectedSoon || ctx.Raid.RemainingMs > 0 || ctx.DumpBeforeFightEnd))
@@ -97,24 +121,22 @@ internal static class DarkKnightOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static ResolverResult OgcdPotion(in DarkKnightOgcdContext ctx)
-    {
-        if (ctx.HasUptime && !ctx.NeedInitialDarkside
-            && ctx.Melee
-            && (ctx.InOwnBurst
-                || ctx.Raid.RemainingMs > 0
-                || ctx.ExpectedSoon
-                || (!ctx.HoldBurstForDyingTrash && !ctx.Frame.BurstDisabled
-                    && (Ready(ctx.Frame, LivingShadow) || Ready(ctx.Frame, BloodWeapon))))
-            && IsPotionBurstWindow(in ctx)
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, DarkKnightSettings.Potion, false)
-            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
-        {
-            return IntentBuild.Potion(Potion.Key);
-        }
+    private static ResolverResult OgcdPotion(in DarkKnightOgcdContext ctx) =>
+        (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 1)) == 0 && IsPotionReady(in ctx)
+            ? IntentBuild.Potion(Potion.Key)
+            : ResolverResult.NoDecision;
 
-        return ResolverResult.NoDecision;
-    }
+    internal static bool IsPotionReady(in DarkKnightOgcdContext ctx) =>
+        ctx.HasUptime
+        && !ctx.NeedInitialDarkside
+        && (ctx.InOwnBurst
+            || ctx.Raid.RemainingMs > 0
+            || ctx.ExpectedSoon
+            || (!ctx.HoldBurstForDyingTrash && !ctx.Frame.BurstDisabled
+                && (Ready(ctx.Frame, LivingShadow) || Ready(ctx.Frame, BloodWeapon))))
+        && IsPotionBurstWindow(in ctx)
+        && SettingQuery.ReadBoolOrDefault(ctx.Context, DarkKnightSettings.Potion, false)
+        && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
 
     private static bool IsPotionBurstWindow(in DarkKnightOgcdContext ctx)
     {
@@ -133,13 +155,16 @@ internal static class DarkKnightOgcdRules
 
     private static ResolverResult OgcdBloodWeapon(in DarkKnightOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 2)) != 0)
+            return ResolverResult.NoDecision;
+
         var mustWaitForBloodRoom = !ctx.DumpBeforeFightEnd
             && ctx.Blood > BloodCap - 2 * BloodWeaponBloodGain
             && NeedsBloodRoomBeforeDelirium(ctx.Frame, ctx.Level, ctx.Blood, ctx.GcdMs);
         if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside
             && !ctx.HoldBurstForDyingTrash && Ready(ctx.Frame, BloodWeapon)
             && !mustWaitForBloodRoom
-            && (ctx.DumpBeforeFightEnd || ctx.Raid.RemainingMs > 0 || !ctx.ExpectedSoon))
+            && DarkKnightMicroRollout.ShouldOpenDeliriumWindow(ctx.BuildMiniState()))
         {
             return SelfOgcd(BloodWeapon);
         }
@@ -148,19 +173,24 @@ internal static class DarkKnightOgcdRules
     }
 
     private static ResolverResult OgcdDarksideMpCap(in DarkKnightOgcdContext ctx) =>
-        !ctx.DarksidePending && ctx.DarksideAction is { } dsAction && (ctx.HasDarkArts || ctx.NearMpCap)
+        (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 8)) == 0
+        && !ctx.DarksidePending
+        && ctx.DarksideAction is { } dsAction
+        && (ctx.HasDarkArts || ctx.NearMpCap)
             ? DarksideIntent(dsAction, ctx.Hostile)
             : ResolverResult.NoDecision;
 
     private static ResolverResult OgcdShadowbringerCap(in DarkKnightOgcdContext ctx) =>
-        ShouldUseShadowbringer(in ctx, out var state)
+        (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 7)) == 0
+        && ShouldUseShadowbringer(in ctx, out var state)
         && state is { CurrentCharges: { } charges, MaximumCharges: > 1 and { } max }
         && charges >= max
             ? IntentBuild.Ogcd(Shadowbringer.Key, target: ctx.Hostile)
             : ResolverResult.NoDecision;
 
     private static ResolverResult OgcdShadowbringer(in DarkKnightOgcdContext ctx) =>
-        ShouldUseShadowbringer(in ctx, out _)
+        (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 6)) == 0
+        && ShouldUseShadowbringer(in ctx, out _)
             ? IntentBuild.Ogcd(Shadowbringer.Key, target: ctx.Hostile)
             : ResolverResult.NoDecision;
 
@@ -183,13 +213,15 @@ internal static class DarkKnightOgcdRules
     }
 
     private static ResolverResult OgcdSaltAndDarknessUrgent(in DarkKnightOgcdContext ctx) =>
-        CanCastSaltAndDarkness(in ctx)
+        (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 4)) == 0
+        && CanCastSaltAndDarkness(in ctx)
         && (ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || Remaining(ctx.Frame, SaltedEarthStatus) <= 4_000)
             ? SelfOgcd(SaltAndDarkness)
             : ResolverResult.NoDecision;
 
     private static ResolverResult OgcdSaltAndDarkness(in DarkKnightOgcdContext ctx) =>
-        CanCastSaltAndDarkness(in ctx)
+        (GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 4)) == 0
+        && CanCastSaltAndDarkness(in ctx)
         && (ctx.Raid.RemainingMs > ProcMarginMs || ctx.DumpBeforeFightEnd
             || Remaining(ctx.Frame, SaltedEarthStatus) <= 4_000 || !ctx.ExpectedSoon)
             ? SelfOgcd(SaltAndDarkness)
@@ -204,6 +236,9 @@ internal static class DarkKnightOgcdRules
 
     private static ResolverResult OgcdSaltedEarth(in DarkKnightOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 3)) != 0)
+            return ResolverResult.NoDecision;
+
         if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.NeedInitialDarkside
             && !ctx.HoldBurstForDyingTrash
             && (!ctx.IsDungeonTrash || ctx.IsSettled)
@@ -218,7 +253,10 @@ internal static class DarkKnightOgcdRules
 
     private static ResolverResult OgcdCarveAbyssal(in DarkKnightOgcdContext ctx)
     {
-        if (!ctx.HasUptime || ctx.NeedInitialDarkside || ctx.HoldBurstForDyingTrash
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 5)) != 0)
+            return ResolverResult.NoDecision;
+
+        if ((!ctx.HasUptime && !ctx.WithinRangedReach) || ctx.NeedInitialDarkside || ctx.HoldBurstForDyingTrash
             || (!ctx.DumpBeforeFightEnd && ctx.Raid.RemainingMs <= 0 && ctx.ExpectedSoon))
         {
             return ResolverResult.NoDecision;
@@ -232,7 +270,8 @@ internal static class DarkKnightOgcdRules
         if (ReadyOnTarget(ctx.Frame, CarveAndSpit, ctx.Target, ctx.WithinMeleeRange))
             return IntentBuild.Ogcd(CarveAndSpit.Key, target: ctx.Hostile);
 
-        if (!ctx.Melee && ctx.Hits > 0 && ReadyOnTarget(ctx.Frame, AbyssalDrain, ctx.Target, ctx.WithinRangedReach))
+        if (DarkKnightMicroRollout.ShouldUseAbyssalDrainOutOfMelee(ctx.BuildMiniState())
+            && ReadyOnTarget(ctx.Frame, AbyssalDrain, ctx.Target, ctx.WithinRangedReach))
             return IntentBuild.Ogcd(AbyssalDrain.Key, target: ctx.Hostile);
 
         return ResolverResult.NoDecision;
@@ -240,6 +279,9 @@ internal static class DarkKnightOgcdRules
 
     private static ResolverResult OgcdDarksideBurst(in DarkKnightOgcdContext ctx)
     {
+        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 9)) != 0)
+            return ResolverResult.NoDecision;
+
         if (ctx.DarksidePending
             || ctx.DarksideAction is not { } burstDsAction
             || ctx.HoldBurstForDyingTrash
@@ -247,6 +289,9 @@ internal static class DarkKnightOgcdRules
         {
             return ResolverResult.NoDecision;
         }
+
+        if (burstDsAction == FloodOfDarkness && DarkKnightMicroRollout.ShouldHoldFloodForEdge(ctx.BuildMiniState()))
+            return ResolverResult.NoDecision;
 
         var burstMpFloor = ShouldReserveMpForBlackestNight(ctx.Frame, ctx.Level, ctx.Timeline, ctx.TimelineNowMs, ctx.DumpBeforeFightEnd)
             ? DarkArtsMpCost + MpPoolReserve

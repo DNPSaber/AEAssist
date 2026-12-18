@@ -26,7 +26,7 @@
 - **战前准备、副本留爆发与停手/终战（`AcrTimelineView` + `DungeonTrashQuery`）**：
   - 脱战时即使没有目标或倒计时，也可按 `auto-meditation` 开关用 `铁山斗气`/`万象斗气` 补满 5 斗气。战前 `演武` 限倒计时剩余时间大于 0.5 秒且不超过 15 秒，或选中训练假人/迷宫副本，且需缺少 `无相身形`、无剩余震脚层数、无三枚兽形查克拉且 `BlitzRemainingMs <= 0`。倒计时自动突进受私有开关 `hold-thunderclap-moving`（默认 `true`）及宿主 `frame.WorldHints` 安全门控（`IsDashSafe != false` 且 `ImminentSpecialMode != WorldSpecialMode.NoMovement`）保护，移动中或危险机制窗口暂缓 `轻身步法`。
   - 开启 `dungeon-save-burst`（默认 `true`）时，四人本小怪残血波次与无时间轴四人本 Boss 极残血（`<= 5%`）保留 `义结金兰`、`红莲极意`、`疾风极意` 与双充能 `震脚`；高难、团本、带时间轴战斗与训练假人自动放行。
-  - 停手前或终战前最后一拍（`<= 1 GCD + 250ms`）且目标在近战范围内时，若无更高威力的 `乾坤斗气弹`（1400）或 `绝空拳`（1040，非 4 斗气），自动施放 `六合星导脚`（消耗剩余斗气每档 +80 威力）收尾。
+  - 停手前或终战前 `<= 6 * GcdMs` 窗口内激活零分配栈上精确微搜索（`MonkMicroRollout.TryPickEndWindowAction`，深度 ≤ 6、节点上限 128、`0.00 B/frame`），统筹 `Masterful Blitz`、`Fire's Reply` / `Wind's Reply`、残余 `Perfect Balance` 与 `Six-Sided Star` 收尾；近战远离 8y–15y 时按 10y/20y 射程优先级优先使用 `Wind's Reply` / `Fire's Reply`，红莲/金兰尾 `<= 2s` 提前放行 10y `Enlightenment`。
 
 ## 减伤、控制面与面板
 
@@ -36,7 +36,7 @@
 
 ## 模拟基准快照（`eval-acr` 三种子均值）
 
-以下为当前默认配置（含 Route A 2 条残差规则）在离线模拟六类标准场景（`eval-acr --job mnk --seeds 1,2,3`，含 `free-390` / `lindwurm` / `m1s` / `m2s` / `m3s` / `aoe-3target`）中的实测读数（均分 **`429.98 rPPS` / `192736.6` 贡献 / `27.26%` 团辅占比**，相对原始基线 `385.57 rPPS` / `22.60%` 提升 **`+44.41 rPPS (+11.52%)` / `+4.66pp`**，相对 Route A 前基准 `427.57 rPPS` 提升 **`+2.41 rPPS (+0.56%)`**）；`audit-acr` 在 `free-390`（150s，`potion=true`，`beam=96`）实测 **`467.36 rPPS`**（Oracle `462.39 rPPS`，Gap `-1.38%`，`78091.9` vs `77030.3` 贡献），`audit-acr --grid` 跨技速（`default` / `speed-1200` / `speed-2000`）、倒计时、停手/无药/远程 6y/移动窗/`m2s` 双目标位移轴、3 目标 AoE、错峰停手爆发与等级切片（Lv50–Lv100）**`19/19` 全通**（`minRpps = 234.01`，`minUptime = 99.9%`，`failedActions = 0`）；`Benchmarks` 实测 `monk decisions` 为 **`0.00 B/frame`**（0/0/0 GC）。
+以下为当前默认配置（含 Route A 2 条残差规则与 Layer 2++ 终战栈上微搜索）在离线模拟六类标准场景（`eval-acr --job mnk --seeds 1,2,3`，含 `free-390` / `lindwurm` / `m1s` / `m2s` / `m3s` / `aoe-3target`）中的实测读数（均分 **`430.20 rPPS`**, `m2s 266.43`, 压力 `--suite stress` **`412.51 rPPS`**, `--grid-suite all` **`23/23 PASS`**, `failedActions=0`；`Benchmarks` 实测 `monk decisions` 为 **`0.00 B/frame`**（0/0/0 GC）。
 
 | Scenario | Mode | rPPS | Contrib | Supp% | Failed |
 |---|---|---:|---:|---:|---:|

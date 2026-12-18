@@ -11,8 +11,6 @@ namespace AEAssist.ACR.RedMageAI;
 /// </summary>
 internal readonly ref struct RedMageContext
 {
-    private const long FightEndDumpMs = 12_000;
-    private const long DowntimeDumpMs = 5_000;
     private const long PendingGraceMs = 1_500;
 
     private static readonly ActionCatalogKey[] InstantTriggerKeys =
@@ -178,8 +176,8 @@ internal readonly ref struct RedMageContext
     }
     public long FightRemainingMs => IsPrecombatGcd ? long.MaxValue : Policy.RefreshTimeline().FightRemainingMs(NowMs);
     public long NextDowntimeInMs => IsPrecombatGcd ? long.MaxValue : Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
-    public bool FightEnding => !IsPrecombatGcd && FightRemainingMs <= FightEndDumpMs;
-    public bool DowntimeImminent => !IsPrecombatGcd && NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
+    public bool FightEnding => !IsPrecombatGcd && FightRemainingMs <= (long)Math.Round(RedMageTuning.Active.FightEndDumpMs);
+    public bool DowntimeImminent => !IsPrecombatGcd && NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(RedMageTuning.Active.DowntimeDumpMs);
     public bool TimelineBurstHold => !IsPrecombatGcd && Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool DowntimeBurstHold => !IsPrecombatGcd && NextDowntimeInMs is > 0 and <= 10_000;
 
@@ -346,7 +344,8 @@ internal readonly ref struct RedMageContext
                 return false;
             }
 
-            var manaHigh = Math.Min(WhiteMana, BlackMana) >= 50 && Math.Max(WhiteMana, BlackMana) >= 82;
+            var manaHigh = Math.Min(WhiteMana, BlackMana) >= 50
+                && Math.Max(WhiteMana, BlackMana) >= (int)Math.Round(RedMageTuning.Active.ManaficationHighManaMax);
             var recoverAfterFinisher = IsRepeatBurstWindow && !InCombo && EmboldenLeftMs > 0;
             var paired = PairedWindow;
             return ((!IsRepeatBurstWindow && !InCombo && !manaHigh) || paired || recoverAfterFinisher)
@@ -364,7 +363,7 @@ internal readonly ref struct RedMageContext
     {
         get
         {
-            if (!IsOgcd || !Sustained)
+            if (!IsOgcd || !Sustained || Moving)
                 return false;
 
             var bladeWindow = Frame.ExecutionWindow;

@@ -16,7 +16,8 @@ internal static class SummonerOgcdRules
         CarryHorizonMs: 5_000,
         TimelineSettledStartMs: 5_000,
         MinSettledWindowMs: 15_000,
-        ExcludePlayerSource: true);
+        ExcludePlayerSource: true,
+        AllowNullBossInHighEndDuty: true);
 
     private static readonly PartyBurstOptions OpenerSupportBurstOptions = BurstWindowOptions with
     {
@@ -29,7 +30,8 @@ internal static class SummonerOgcdRules
         CarryHorizonMs: 5_000,
         TimelineSettledStartMs: 0,
         MinSettledWindowMs: 15_000,
-        ExcludePlayerSource: true);
+        ExcludePlayerSource: true,
+        AllowNullBossInHighEndDuty: true);
 
     /// <summary>战斗阶段 oGCD 优先级规则表。</summary>
     public static readonly PriorityRule<SummonerContext>[] Rules =
@@ -127,6 +129,9 @@ internal static class SummonerOgcdRules
         if (ctx.Gauge.SummonRemainingMs <= 0 || ctx.SearingPending)
             return ResolverResult.NoDecision;
 
+        ref readonly var tune = ref SummonerTuning.Active;
+        var searingHoldMaxMs = (long)Math.Round(tune.DemiWaitForSearingMaxMs);
+        var partyHoldMaxMs = (long)Math.Round(tune.PartyBurstHoldMaxMs);
         var waitForSearing = !ctx.Pack.IsDungeonTrash
             && !ctx.Frame.BurstDisabled
             && !ctx.HoldLongBurst
@@ -138,9 +143,11 @@ internal static class SummonerOgcdRules
             && ctx.FightRemainingMs > 8_000
             && ctx.Level >= SearingLightLevel
             && Remaining(ctx.Frame, SearingLightStatus) == 0
-            && ctx.SearingCd <= 2_500;
-        var waitForBurst = ctx.Gauge.SummonRemainingMs > 5_000
-            && (waitForSearing || ShouldHoldForPartySupport(in ctx, maxHoldMs: 4_500));
+            && ctx.SearingCd <= searingHoldMaxMs;
+        var waitForDrift = ctx.Gauge.SummonRemainingMs > 4_000 && ShouldWaitForDriftedTeammateBuff(in ctx);
+        var waitForBurst = waitForDrift
+            || (ctx.Gauge.SummonRemainingMs > 5_000
+                && (waitForSearing || ShouldHoldForPartySupport(in ctx, maxHoldMs: partyHoldMaxMs)));
         if (!waitForBurst)
         {
             if (Ready(ctx.Frame, EnkindleSolarBahamut, ctx.NativeTarget))
@@ -166,7 +173,9 @@ internal static class SummonerOgcdRules
         if (ctx.SearingPending || !Ready(ctx.Frame, SearingFlash, ctx.NativeTarget))
             return ResolverResult.NoDecision;
 
-        if (Remaining(ctx.Frame, SearingFlashReadyStatus) > 6_000 && ShouldHoldForPartySupport(in ctx, maxHoldMs: 4_500))
+        var partyHoldMaxMs = (long)Math.Round(SummonerTuning.Active.PartyBurstHoldMaxMs);
+        if (Remaining(ctx.Frame, SearingFlashReadyStatus) > 6_000
+            && (ShouldWaitForDriftedTeammateBuff(in ctx) || ShouldHoldForPartySupport(in ctx, maxHoldMs: partyHoldMaxMs)))
             return ResolverResult.NoDecision;
 
         return Strike(SearingFlash);
@@ -182,10 +191,12 @@ internal static class SummonerOgcdRules
         if (ctx.Gauge.AetherflowStacks > 0 || ctx.HoldLongBurst || ctx.SearingPending)
             return ResolverResult.NoDecision;
 
+        var partyHoldMaxMs = (long)Math.Round(SummonerTuning.Active.PartyBurstHoldMaxMs);
         if (!ctx.Pack.IsDungeonTrash && !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeImminent
             && ctx.FightRemainingMs > 15_000
-            && (ShouldHoldForPartySupport(in ctx, maxHoldMs: 4_500)
-                || (ctx.Level >= SearingLightLevel && ctx.SearingCd is > 0 and <= 4_500 && !ctx.WaitForAllySearing)))
+            && (ShouldWaitForDriftedTeammateBuff(in ctx)
+                || ShouldHoldForPartySupport(in ctx, maxHoldMs: partyHoldMaxMs)
+                || (ctx.Level >= SearingLightLevel && ctx.SearingCd > 0 && ctx.SearingCd <= partyHoldMaxMs && !ctx.WaitForAllySearing)))
             return ResolverResult.NoDecision;
 
         if (ctx.Hits5 >= 3 && Ready(ctx.Frame, EnergySiphon, ctx.NativeTarget))
@@ -202,10 +213,37 @@ internal static class SummonerOgcdRules
         if (ctx.Gauge.AetherflowStacks <= 0 || ctx.AetherflowSpendPending || ctx.SearingPending)
             return ResolverResult.NoDecision;
 
+        ref readonly var tune = ref SummonerTuning.Active;
         var searingLeft = Remaining(ctx.Frame, SearingLightStatus);
         var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
-        var inBuff = searingLeft > 0 || raidBuffLeft > 0;
+        var poolMaxCdMs = (long)Math.Round(tune.AetherflowPoolMaxCdMs);
+        var edCapGuardMs = (long)Math.Round(tune.AetherflowEdCapGuardMs);
+        var demiWaitSearingMs = (long)Math.Round(tune.DemiWaitForSearingMaxMs);
         var edCd = FrameQuery.Action(ctx.Frame, EnergyDrain.Key)?.CooldownRemainingMs ?? 0;
+
+        var waitForSearingInRaidBuff = raidBuffLeft > 0
+            && searingLeft == 0
+            && !ctx.Frame.BurstDisabled
+            && !ctx.HoldLongBurst
+            && !ctx.Pack.IsDungeonTrash
+            && !ctx.FightEnding
+            && !ctx.DowntimeImminent
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && ctx.Level >= SearingLightLevel
+            && !ctx.WaitForAllySearing
+            && ctx.SearingCd > 0
+            && ctx.SearingCd <= demiWaitSearingMs
+            && raidBuffLeft > ctx.SearingCd + 2_500
+            && edCd > edCapGuardMs
+            && ctx.FightRemainingMs > ctx.SearingCd + 5_000;
+        if (waitForSearingInRaidBuff)
+            return ResolverResult.NoDecision;
+
+        if (edCd > edCapGuardMs && ShouldWaitForDriftedTeammateBuff(in ctx))
+            return ResolverResult.NoDecision;
+
+        var inBuff = searingLeft > 0 || raidBuffLeft > 0;
         var canReachNextBurst = ctx.FightRemainingMs != long.MaxValue
             ? ctx.FightRemainingMs > ctx.SearingCd + 5_000
             : ctx.Hits5 < 3;
@@ -216,7 +254,7 @@ internal static class SummonerOgcdRules
             && ctx.Level >= SearingLightLevel
             && canReachNextBurst
             && ((ctx.SearingReady && !ctx.WaitForAllySearing && !ctx.TimelineBurstHold)
-                || (ctx.SearingCd is > 0 and <= 65_000 && (edCd > 2_500 || ctx.SearingCd <= 5_000)));
+                || (ctx.SearingCd > 0 && ctx.SearingCd <= poolMaxCdMs && (edCd > edCapGuardMs || ctx.SearingCd <= 5_000)));
         var shouldPool = !ctx.Frame.BurstDisabled
             && !ctx.FightEnding
             && (!ctx.DowntimeImminent || edCd > 12_000)
@@ -233,6 +271,37 @@ internal static class SummonerOgcdRules
             return Strike(Fester);
 
         return ResolverResult.NoDecision;
+    }
+
+    private static bool ShouldWaitForDriftedTeammateBuff(in SummonerContext ctx)
+    {
+        var driftWaitMs = (long)Math.Round(SummonerTuning.Active.BuffDriftWaitMaxMs);
+        if (driftWaitMs <= 0
+            || !ctx.HasObservedTeammateRaidBuff
+            || ctx.Pack.IsDungeonTrash
+            || ctx.Frame.BurstDisabled
+            || ctx.FightEnding
+            || ctx.DowntimeImminent
+            || ctx.TimelineBurstHold
+            || ctx.DowntimeBurstHold
+            || !RaidBuffQuery.HasPartyBuffer(ctx.Frame))
+        {
+            return false;
+        }
+
+        var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
+        if (raidBuffLeft > 0)
+            return false;
+
+        var sinceLastTeammate = ctx.SinceLastTeammateRaidBuffMs;
+        if (sinceLastTeammate < 110_000)
+            return false;
+
+        var searingLeft = Remaining(ctx.Frame, SearingLightStatus);
+        if (searingLeft > 0)
+            return SearingLightDurationMs - searingLeft < driftWaitMs;
+
+        return ctx.SearingCd <= driftWaitMs;
     }
 
     private static bool ShouldHoldForPartySupport(

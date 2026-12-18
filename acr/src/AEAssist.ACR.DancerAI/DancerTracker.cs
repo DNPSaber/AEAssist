@@ -1,3 +1,4 @@
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Dancer.DancerActions;
 using static AEAssist4.Jobs.Dancer.DancerJobFacts;
@@ -10,7 +11,8 @@ internal readonly record struct DancerTrackerSnapshot(
     bool HasPendingStep,
     byte PendingStepBaseCompleted,
     uint PendingStepActionId,
-    long PendingStepDispatchedAtMs)
+    long PendingStepDispatchedAtMs,
+    BurstAnchorTracker BurstAnchor)
 {
     /// <summary>判断指定舞步当前是否处于本地已派发但量谱尚未推进的 1000ms 回滚保护窗内（零堆分配）。</summary>
     public bool IsStepDispatchPending(ICombatFrame frame, in DancerGauge gauge, uint stepActionId)
@@ -60,16 +62,18 @@ internal sealed class DancerTracker
     private byte _pendingStepBaseCompleted;
     private uint _pendingStepActionId;
     private long _pendingStepDispatchedAtMs;
+    private BurstAnchorTracker _burstAnchor;
 
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
     {
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
+        _burstAnchor.Reset();
         ClearPendingStep();
     }
 
-    /// <summary>在每帧更新时观测战斗起止、入战采样基准及本地派发舞步的量谱对账。</summary>
+    /// <summary>在每帧更新时观测战斗起止、入战采样基准、爆发锚点及本地派发舞步的量谱对账。</summary>
     public void Observe(ICombatFrame frame)
     {
         var inCombat = frame.Encounter.InCombat == true;
@@ -78,6 +82,12 @@ internal sealed class DancerTracker
         else if (!inCombat)
             _combatStartSampledAtMs = long.MinValue;
         _inCombat = inCombat;
+
+        var inOwnBurst = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, TechnicalFinishStatus) > 0
+            || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DevilmentStatus) > 0;
+        var inAllyBurst = inCombat
+            && RaidBuffQuery.ActiveRemainingMs(frame, frame.CurrentTarget.ObjectId, excludePlayerSource: true) > 0;
+        _burstAnchor.Observe(frame, inOwnBurst || inAllyBurst);
 
         if (!_hasPendingStep)
             return;
@@ -119,7 +129,8 @@ internal sealed class DancerTracker
         _hasPendingStep,
         _pendingStepBaseCompleted,
         _pendingStepActionId,
-        _pendingStepDispatchedAtMs);
+        _pendingStepDispatchedAtMs,
+        _burstAnchor);
 
     private void ClearPendingStep()
     {

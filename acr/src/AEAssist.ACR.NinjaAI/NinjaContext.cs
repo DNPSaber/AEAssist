@@ -89,6 +89,7 @@ internal readonly ref struct NinjaGcdContext(
     public long RaijuRemaining => NinjaPolicy.ReadRaiju(Frame).RemainingMs;
     public long KamaitachiRemaining => NinjaPolicy.Remaining(Frame, PhantomKamaitachiReadyStatus);
     public long KunaiCd => NinjaPolicy.CooldownRemaining(Frame, TrickAttack);
+    public long DokumoriCd => NinjaPolicy.CooldownRemaining(Frame, Mug);
     public long EffectiveKunaiWaitMs => NinjaPolicy.EffectiveBurstWaitMs(Timeline, TimelineNowMs, KunaiCd);
 
     private BurstRelativeClock ReadAnchorOnlyBurstClock()
@@ -105,9 +106,39 @@ internal readonly ref struct NinjaGcdContext(
     }
 
     public PartyBurstWindow RaidBurst => Policy.ReadPartyBurst(Frame, Target, Timeline, TimelineNowMs, ReadAnchorOnlyBurstClock());
+    public BurstRelativeClock BurstClock
+    {
+        get
+        {
+            var activeRaidRemainingMs = Policy.ReadRaidBuffRemainingCached(Frame, Target?.ObjectId);
+            long? ownCycleCd = DokumoriCd is > 0 and < long.MaxValue ? DokumoriCd : null;
+            var rawClock = Tracker.ReadBurstClock(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                activeRaidRemainingMs,
+                raidExpectedInMs: null,
+                Policy.HasOwn120Burst(Frame, Target),
+                ownCycleCd);
+            if (rawClock.HasObservedBurst || Timeline is { HasBurstWindows: true })
+                return rawClock;
+
+            var raid = RaidBurst;
+            return Tracker.ReadBurstClock(
+                Frame,
+                Timeline,
+                TimelineNowMs,
+                activeRaidRemainingMs,
+                raid.ExpectedInMs,
+                Policy.HasOwn120Burst(Frame, Target),
+                ownCycleCd);
+        }
+    }
     public bool ExpectedSoon => !DumpBeforeFightEnd && RaidBurst.ExpectedSoon(GcdMs);
     public bool InBurst => Policy.HasOwnBurst(Frame, Target) || RaidBurst.RemainingMs > NinjaPolicy.ProcMarginMs;
     public uint Combo => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+    public NinjaMiniState BuildMiniState(ActionStateSnapshot? mudraState) =>
+        NinjaMicroRollout.FromGcdContext(in this, mudraState);
 }
 
 /// <summary>
@@ -225,4 +256,7 @@ internal readonly ref struct NinjaOgcdContext(
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
     public bool HoldLongTrashBurst => TrashSave && !Pack.HasHealthyPack();
     public bool HoldShortTrashBurst => TrashSave && Pack.IsDyingPack();
+
+    public NinjaMiniState BuildMiniState() =>
+        NinjaMicroRollout.FromOgcdContext(in this, FrameQuery.Action(Frame, Ten.Key));
 }

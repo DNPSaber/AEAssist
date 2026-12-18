@@ -16,6 +16,7 @@ internal static class WarriorGcdRules
         new("war.gcd.expiring-release", GcdExpiringRelease),
         new("war.gcd.expiring-procs", GcdExpiringProcs),
         new("war.gcd.tempest-setup", GcdTempestSetup),
+        new("war.gcd.burst-primal-early", GcdBurstPrimalEarly),
         new("war.gcd.inner-chaos", GcdInnerChaos),
         new("war.gcd.dump-procs", GcdDumpProcs),
         new("war.gcd.release-spender", GcdReleaseSpender),
@@ -36,11 +37,22 @@ internal static class WarriorGcdRules
     internal static readonly PriorityPhase<WarriorGcdContext>[] Phases =
     [
         PriorityPhase<WarriorGcdContext>.Rule("war.gcd.countdown-pull", GcdCountdownPull, CanEvaluateCountdownPull),
+        PriorityPhase<WarriorGcdContext>.Rule(
+            "war.gcd.residual-override",
+            WarriorResidualOverride.EvaluateGcd,
+            guard: static (in WarriorGcdContext ctx) => WarriorResidualOverride.IsActive && IsResidualGcdEnabled(in ctx)),
         PriorityPhase<WarriorGcdContext>.Table(null, ReleaseAndPrimalRules),
         PriorityPhase<WarriorGcdContext>.Table(CanEvaluateBeastSpender, BeastSpenderRules),
         PriorityPhase<WarriorGcdContext>.Rule("war.gcd.non-burst-procs", GcdNonBurstProcs, CanEvaluateNonBurstProcs),
         PriorityPhase<WarriorGcdContext>.Table(null, ComboAndTomahawkRules),
     ];
+
+    private static bool IsResidualGcdEnabled(in WarriorGcdContext ctx) =>
+        !ctx.BurstTransitionPending
+        && ctx.Level >= RuinationLevel
+        && ctx.Hits <= 2
+        && !ctx.Frame.BurstDisabled
+        && !ctx.HoldBurstForDyingTrash;
 
     /// <summary>按分层优先级阶段评估战士 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in WarriorGcdContext ctx, out string? matchedRuleId) =>
@@ -107,22 +119,42 @@ internal static class WarriorGcdRules
         return ResolverResult.NoDecision;
     }
 
+    private static ResolverResult GcdBurstPrimalEarly(in WarriorGcdContext ctx)
+    {
+        var mini = WarriorMicroRollout.FromGcdContext(in ctx);
+        if (!WarriorMicroRollout.ShouldPrioritizeBurstPrimalOverSpenders(in mini))
+            return ResolverResult.NoDecision;
+
+        if (ctx.RuinationReady)
+            return IntentBuild.Gcd(Ruination.Key, ctx.Hostile);
+
+        if (ctx.RendReady && !ctx.HoldNonExpiringRend)
+            return IntentBuild.Gcd(Rend.Key, ctx.Hostile);
+
+        return ResolverResult.NoDecision;
+    }
+
     private static ResolverResult GcdInnerChaos(in WarriorGcdContext ctx)
     {
         if (ctx.Chaos is { } chaosAction)
         {
+            var mini = WarriorMicroRollout.FromGcdContext(in ctx);
+            var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
+            var spendForInfuriateCap = WarriorMicroRollout.ShouldSpendChaosForInfuriateCap(in mini);
+
             var carryOverflow = ctx.ReleaseStacks == 0
                 && ctx.TempestRemainingMs > 0
                 && !ctx.BurstTransitionPending
+                && !spendForInfuriateCap
                 && ctx.Spender is not null
                 && (ctx.Level >= InnerChaosLevel || ctx.Hits >= 3)
-                && !ctx.DumpBeforeFightEnd
+                && !dumpBeforeEnd
                 && !(ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000)
                 && ctx.Raid.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs);
 
             var deferForEndingBurstProcs = ctx.ReleaseStacks == 0
                 && !ctx.Overflow
-                && !ctx.DumpBeforeFightEnd
+                && !dumpBeforeEnd
                 && !(ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000)
                 && ctx.Raid.RemainingMs > ProcMarginMs
                 && ctx.Raid.RemainingMs <= 2 * ctx.GcdMs + ProcMarginMs
@@ -130,7 +162,7 @@ internal static class WarriorGcdRules
                 && !NearChargeCap(FrameQuery.Action(ctx.Frame, Infuriate.Key), InfuriateCapHorizon(ctx.Level, ctx.GcdMs));
 
             if (!deferForEndingBurstProcs
-                && ((ctx.Overflow && !carryOverflow) || ctx.DumpBeforeFightEnd
+                && ((ctx.Overflow && !carryOverflow) || dumpBeforeEnd || spendForInfuriateCap
                     || ctx.DowntimeSoon && ctx.ChaosRemainingMs <= 18_000
                     || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || !ctx.Raid.CanCarry(ctx.ChaosRemainingMs, ctx.GcdMs + ProcMarginMs))))
             {
@@ -143,10 +175,12 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdDumpProcs(in WarriorGcdContext ctx)
     {
-        if ((ctx.DumpBeforeFightEnd || ctx.DowntimeSoon && ctx.RuinationRemainingMs <= 18_000) && ctx.RuinationReady)
+        var mini = WarriorMicroRollout.FromGcdContext(in ctx);
+        var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
+        if ((dumpBeforeEnd || ctx.DowntimeSoon && ctx.RuinationRemainingMs <= 18_000) && ctx.RuinationReady)
             return IntentBuild.Gcd(Ruination.Key, ctx.Hostile);
 
-        if ((ctx.DumpBeforeFightEnd || ctx.DowntimeSoon && ctx.RendRemainingMs <= 18_000) && ctx.RendReady)
+        if ((dumpBeforeEnd || ctx.DowntimeSoon && ctx.RendRemainingMs <= 18_000) && ctx.RendReady)
             return IntentBuild.Gcd(Rend.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;
@@ -174,9 +208,12 @@ internal static class WarriorGcdRules
         if (ctx.BurstTransitionPending)
             return ResolverResult.NoDecision;
 
+        var mini = WarriorMicroRollout.FromGcdContext(in ctx);
+        var dumpBeforeEnd = WarriorMicroRollout.ShouldDumpBeforeFightEnd(in mini);
+
         // 狂暴的每一层都会被普通战技消耗；解放解锁前优先把已有兽魂打进狂暴。
         if (ctx.Spender is { } spend && (HasStatus(ctx.Frame, BerserkStatus) || ctx.Overflow || ctx.RoomBeforeRelease
-            || ctx.SpendBeforeReleaseCombo || ctx.DumpBeforeFightEnd
+            || ctx.SpendBeforeReleaseCombo || dumpBeforeEnd
             || ctx.TempestRemainingMs > 0 && (ctx.Raid.RemainingMs > ProcMarginMs || ctx.InfuriateAtMax || ctx.InfuriateNeedsRoom && !ctx.ExpectedSoon)))
         {
             return WeaponSkill(spend, ctx.Hostile);
@@ -200,7 +237,8 @@ internal static class WarriorGcdRules
         !ctx.HoldComboForBurstTransition && ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
 
     private static ResolverResult GcdRangedFallback(in WarriorGcdContext ctx) =>
-        !ctx.HoldComboForBurstTransition && ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach)
+        (!ctx.HoldComboForBurstTransition || !ctx.WithinCombatReach)
+        && ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(Tomahawk.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 }

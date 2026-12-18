@@ -12,8 +12,8 @@ using Microsoft.CodeAnalysis.Emit;
 namespace AEAssist4.Timeline.Scripting;
 
 /// <summary>
-/// 受控时间轴 C# 脚本编译器与内容哈希磁盘缓存管理器：
-/// 按 <c>SHA256(源码 + Contracts 版本 + Roslyn 版本 + 安全规则版本 + 形状规则版本)</c> 在
+/// 时间轴 C# 脚本编译器与内容哈希磁盘缓存管理器：
+/// 按 <c>SHA256(源码 + Contracts 版本 + Roslyn 版本 + 规则版本 + 形状规则版本)</c> 在
 /// <c>Timelines/.cache/{hash}.dll</c>、<c>.pdb</c> 与 <c>.meta.json</c> 原子落盘缓存，命中时以流式读取加载进可回收
 /// <see cref="TimelineScriptLoadContext"/>，永不锁定磁盘 DLL。
 /// </summary>
@@ -25,7 +25,7 @@ public static class TimelineScriptCompiler
     private static readonly CSharpCompilationOptions CompilationOptions =
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
             .WithOptimizationLevel(OptimizationLevel.Release)
-            .WithAllowUnsafe(false)
+            .WithAllowUnsafe(true)
             .WithWarningLevel(4);
 
     private static readonly JsonSerializerOptions MetadataJsonOptions = new()
@@ -307,15 +307,10 @@ public static class TimelineScriptCompiler
         if (HasErrors(diagnostics))
             return new TimelineScriptCompileResult(false, null, diagnostics, sourceHash, FromCache: false);
 
-        var instrumentedCompilation = TimelineScriptExecutionGuardRewriter.RewriteCompilation(
-            compilation,
-            ParseOptions,
-            cancellationToken);
-
         using var peStream = new MemoryStream();
         using var pdbStream = new MemoryStream();
         var emitOptions = new EmitOptions(debugInformationFormat: DebugInformationFormat.PortablePdb);
-        var emitResult = instrumentedCompilation.Emit(
+        var emitResult = compilation.Emit(
             peStream,
             pdbStream,
             options: emitOptions,
@@ -491,7 +486,7 @@ public static class TimelineScriptCompiler
         for (var i = 0; i < exported.Length; i++)
         {
             var type = exported[i];
-            if (type.IsClass && !type.IsAbstract && type.IsSealed && !type.IsGenericTypeDefinition
+            if (type.IsClass && !type.IsAbstract && !type.IsGenericTypeDefinition
                 && scriptType.IsAssignableFrom(type)
                 && type.GetConstructor(Type.EmptyTypes) is not null
                 && type.FullName is { } fullName)

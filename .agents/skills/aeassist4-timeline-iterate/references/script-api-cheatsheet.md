@@ -1,15 +1,14 @@
 # AEAssist4 `ITimelineJobScript` C# API Cheatsheet
 
-In schema v4, `.job.json` attaches sandboxed C# scripts via `"scripts": [ "scripts/P01_P1.cs", ... ]` (relative `.cs` paths inside the job timeline directory; `..` traversal is rejected). Each script implements `AEAssist4.CombatRoutine.Contracts.ITimelineJobScript`.
+In schema v4, `.job.json` attaches C# scripts via `"scripts": [ "scripts/P01_P1.cs", ... ]` (relative `.cs` paths inside the job timeline directory; `..` traversal is rejected). Each script implements `AEAssist4.CombatRoutine.Contracts.ITimelineJobScript`.
 
-## 1. Contract, Shape & Sandbox Rules
+## 1. Contract & Shape Rules
 
-- **Entry class (`SEC007` / `SEC008`)**: at least one `public`, non-abstract, non-generic `sealed class` implementing `ITimelineJobScript` with a `public` parameterless constructor.
+- **Entry class (`SEC007` / `SEC008`)**: at least one `public`, non-abstract, non-generic class implementing `ITimelineJobScript` with a `public` parameterless constructor.
 - **Static analyzability (`TLSC*` shape gate)**:
   - `Configure(ITimelineJobPlan plan)` must be flat registration statements (`plan.Phases(...)`, `plan.DeclareFlag(...)`, `plan.DeclareInt(...)`, `plan.AllowBurstWindow(...)`, `plan.HoldBurstWindow(...)`, `plan.OnMechanic(...)...`, `plan.OnPhaseEnter(...)...`, etc.).
   - **Zero lambdas / anonymous methods / local closures**: pass named `private static` method groups to `.Run(Handler)` and `.Poll(Handler)` so the extractor and L3 validator can resolve `HandlerMethodSpan` and statically extract `HandlerEffects`.
-- **Allowed references**: BCL whitelist (`System.Private.CoreLib`, `System.Runtime`, `System.Collections`, `System.Linq`, `System.Numerics`, `System.Numerics.Vectors`, `System.Memory`, `netstandard`) + `AEAssist4.CombatRoutine.Contracts` + `AEAssist4.Jobs`.
-- **Forbidden at compile time (`TimelineScriptSecurityAnalyzer`, `SEC001`–`SEC006`, `SEC009`–`SEC010`)**: `unsafe`, pointers, `fixed`, `DllImport`/`LibraryImport`/`UnmanagedCallersOnly`, `System.IO.*`, `System.Net.*`, `System.Reflection.*`, `System.Threading.*`, `System.Runtime.InteropServices.*`, `System.Runtime.Loader.*`, `Process`, `Environment`, `AppDomain`, `GC`, `Activator`, `Delegate`/`MulticastDelegate`, runtime handles, `TimelineRepositoryLayout`, and `System.Type` reflection members.
+- **Available references & capabilities (unrestricted)**: full .NET BCL (`TRUSTED_PLATFORM_ASSEMBLIES`), `AEAssist4.CombatRoutine.Contracts`, `AEAssist4.Jobs`, and all loaded host/plugin/game assemblies; `unsafe`, pointers, `async`, reflection, IO, networking, threads, and interop are all allowed without compile-time sandbox restrictions.
 - **Runtime circuit breaker & L4 gate**: zero exceptions, `< 0.2ms` average frame time across 200 synthetic frames (`5` consecutive frames `> 1.0ms` or `3` consecutive callback exceptions trip the script), and clean collectible `AssemblyLoadContext` unloadability.
 
 ---

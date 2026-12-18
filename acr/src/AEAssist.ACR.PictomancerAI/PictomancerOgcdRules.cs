@@ -56,16 +56,19 @@ internal static class PictomancerOgcdRules
             return ResolverResult.NoDecision;
         }
 
+        var preStartMs = (long)Math.Round(PictomancerTuning.Active.PotionPreStartMs);
         var clock = ctx.BurstClock;
         var raid = ctx.RaidBurst;
         var inBurstWindow = clock.ObservedBurstCount == 0
-            || clock.IsWithinBurstWindow(22_000, preStartMs: 2_500)
+            || clock.IsWithinBurstWindow(22_000, preStartMs: preStartMs)
             || raid.RemainingMs > 0;
         if (!inBurstWindow)
             return ResolverResult.NoDecision;
 
+        var canPreStarryPotion = !ctx.OpeningNeedsWing && !ctx.Frame.BurstDisabled && ctx.StarryCd <= preStartMs;
         return (ctx.StarryLeft > 0
                 || ctx.InHighBuff
+                || canPreStarryPotion
                 || (ctx.Level < 70 && ctx.HasSubtracting))
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs)
             ? IntentBuild.Potion(Potion.Key)
@@ -75,17 +78,22 @@ internal static class PictomancerOgcdRules
     // 满层或即将溢出生物构想时优先消耗，避免停机恢复期后持续卡层数。
     private static ResolverResult CappingCreatureMuse(in PictomancerContext ctx) =>
         ctx.CanMuse && !ctx.HoldDungeonBurst && !ctx.OverwritesPortrait
-        && ctx.CreatureMuse is { } cappingCreature && WillCap(ctx.Frame, cappingCreature, 4_500)
+        && ctx.CreatureMuse is { } cappingCreature
+        && WillCap(ctx.Frame, cappingCreature, (long)Math.Round(PictomancerTuning.Active.CreatureOgcdCapGuardMs))
             ? Strike(cappingCreature)
             : ResolverResult.NoDecision;
 
     private static ResolverResult SubtractivePalette(in PictomancerContext ctx)
     {
+        ref readonly var tune = ref PictomancerTuning.Active;
+        var preStarryLeadMs = (long)Math.Round(tune.PreStarryPaletteLeadMs);
+        var paletteReserveMs = (long)Math.Round(tune.PaletteReserveMs);
         var freePalette = HasStatus(ctx.Frame, FreePalette);
-        var spendBeforeStarry = ctx.StarryCd is > 0 and <= 3500
+        var spendBeforeStarry = preStarryLeadMs > 0
+            && ctx.StarryCd is > 0 && ctx.StarryCd <= preStarryLeadMs
             && !ctx.TimelineBurstHold && !ctx.DowntimeBurstHold
             && (ctx.Level < CometLevel || ctx.Gauge.Paint > 0);
-        var imminent = !ctx.Frame.BurstDisabled && ctx.StarryCd <= (ctx.Cleave2 ? 12_000 : PaletteReserveMs);
+        var imminent = !ctx.Frame.BurstDisabled && ctx.StarryCd <= (ctx.Cleave2 ? 12_000 : paletteReserveMs);
 
         return !ctx.StarryPending && !ctx.PalettePending
             && !ctx.HasSubtracting && (!ctx.HasInverted || ctx.Frame.AoeDisabled) && (freePalette || ctx.Gauge.Palette >= PaletteCost)
@@ -98,10 +106,11 @@ internal static class PictomancerOgcdRules
 
     private static ResolverResult PortraitRule(in PictomancerContext ctx)
     {
-        var portraitReserve = ctx.Portrait == Madeen ? MadeenReserveMs : PortraitReserveMs;
-        return !ctx.StarryPending && ctx.CanPortrait && !ctx.HoldDungeonBurst
-            && (ctx.OverwritesPortrait && ctx.SpendMuse || ctx.SpendBurst || ctx.Frame.BurstDisabled
-                || ctx.StarryCd > portraitReserve || (ctx.InHighBuff && ctx.StarryCd > 8_000))
+        if (ctx.StarryPending || !ctx.CanPortrait || ctx.HoldDungeonBurst)
+            return ResolverResult.NoDecision;
+
+        var state = PictomancerMicroRollout.FromContext(in ctx);
+        return PictomancerMicroRollout.ShouldReleasePortrait(in state, ctx.CanMuse, ctx.SpendMuse)
             ? Strike(ctx.Portrait)
             : ResolverResult.NoDecision;
     }
@@ -115,8 +124,8 @@ internal static class PictomancerOgcdRules
         !ctx.Frame.AoeDisabled && !ctx.HoldDungeonBurst
         && (ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) != 0 && ctx.HammerLeft == 0 && !ctx.HammerPending
         && (!ctx.DowntimeImminent || ctx.Moving || ctx.FightEnding)
-        && (ctx.SpendBurst || !ctx.Frame.BurstDisabled && ctx.StarryCd <= 3500 || ctx.Aoe
-            || (ctx.Level >= HammerComboLevel && ctx.StarryCd > 30_000 && WillCap(ctx.Frame, HammerMuse, ctx.StarryCd))
+        && (ctx.SpendBurst || !ctx.Frame.BurstDisabled && ctx.StarryCd <= (long)Math.Round(PictomancerTuning.Active.HammerHoldBeforeStarryMs) || ctx.Aoe
+            || ctx.FillerHammer
             || ctx.Moving || ctx.Frame.BurstDisabled || ctx.Level < HammerComboLevel)
         && Ready(ctx.Frame, HammerMuse)
             ? Ability(HammerMuse, allowIdle: ctx.Moving)
@@ -124,7 +133,11 @@ internal static class PictomancerOgcdRules
 
     private static ResolverResult SwiftcastRule(in PictomancerContext ctx)
     {
-        var movingWithoutInstant = ctx.Moving && (ctx.Frame.AoeDisabled || ctx.Gauge.Paint == 0
+        var paintLimit = ctx.HasSubtracting && !ctx.HasInverted
+            ? (int)Math.Round(PictomancerTuning.Active.SwiftMoveMaxPaintWithSubtractive)
+            : 0;
+        var movingWithoutInstant = ctx.Moving && (ctx.Frame.AoeDisabled
+            || ctx.Gauge.Paint <= paintLimit && !ctx.IsCometReady
             && ctx.HammerLeft == 0 && !ctx.HammerPending && Remaining(ctx.Frame, RainbowReady) == 0 && Remaining(ctx.Frame, PrismReady) == 0);
         return !ctx.HoldDungeonBurst
             && movingWithoutInstant

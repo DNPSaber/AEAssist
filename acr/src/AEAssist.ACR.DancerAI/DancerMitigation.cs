@@ -84,10 +84,14 @@ internal static class DancerMitigation
         {
             if (member.ObjectId == 0 || member.IsDead == true)
                 continue;
-            if (FrameQuery.HpPercent(member) is < 90
-                && FrameQuery.HitboxDistanceYalms(frame.Player, member) is <= CuringWaltzRadius)
+            if (FrameQuery.HpPercent(member) is < 90)
             {
-                return true;
+                var distance = FrameQuery.HitboxDistanceYalms(frame.Player, member)
+                    ?? (FrameQuery.TryPartyEntity(frame, in member, out var entity)
+                        ? FrameQuery.HitboxDistanceYalms(frame.Player, entity)
+                        : null);
+                if (distance is <= CuringWaltzRadius)
+                    return true;
             }
         }
 

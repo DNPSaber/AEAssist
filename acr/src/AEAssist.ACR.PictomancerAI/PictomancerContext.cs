@@ -98,8 +98,8 @@ internal readonly ref struct PictomancerContext
     public bool Forecast => EvalMode != GcdEvalMode.Execute;
     public bool PrecombatTargetInCombat => PrecombatHasTarget && Target.InCombat == true;
 
-    public bool FightEnding => FightRemainingMs <= FightEndDumpMs;
-    public bool DowntimeImminent => NextDowntimeInMs is > 0 and <= DowntimeDumpMs;
+    public bool FightEnding => FightRemainingMs <= (long)Math.Round(PictomancerTuning.Active.FightEndPaintCutoffMs);
+    public bool DowntimeImminent => NextDowntimeInMs is > 0 && NextDowntimeInMs <= (long)Math.Round(PictomancerTuning.Active.DowntimeDumpMs);
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 10_000;
 
@@ -133,7 +133,7 @@ internal readonly ref struct PictomancerContext
         && !FightEnding
         && FightRemainingMs >= 14_000
         && RawStarryCd + MotifRecastMs <= FightRemainingMs
-        && StarryCd <= WeaponReserveMs
+        && StarryCd <= (long)Math.Round(PictomancerTuning.Active.WeaponReserveMs)
         && Ready(Frame, StarrySkyMotif, forecast: Forecast);
 
     public int Hits => HasTarget ? CircleHits(Frame, Target, PresetHits) : 0;
@@ -193,14 +193,24 @@ internal readonly ref struct PictomancerContext
     public bool IsAccelerated => StarryLeft > 0 && HasStatus(Frame, Inspiration) && HasStatus(Frame, Hyperphantasia);
     public bool IsFinishingSubtractive => Filler == Magenta || Filler == AreaMagenta;
     public bool ReservePalette => !Frame.BurstDisabled && !FightEnding
-        && StarryCd <= (Cleave2 ? 12_000 : PaletteReserveMs);
+        && StarryCd <= (Cleave2 ? 12_000 : (long)Math.Round(PictomancerTuning.Active.PaletteReserveMs));
     public bool ReserveComet => !Frame.BurstDisabled && !FightEnding
-        && StarryCd <= (Cleave2 ? 12_000 : Policy.HasBurstAlignment(Frame) ? CometReserveMs : PaletteReserveMs);
-    public bool ReserveWeapon => !Frame.BurstDisabled && !FightEnding && StarryCd <= WeaponReserveMs;
+        && StarryCd <= (Cleave2 ? 12_000 : Policy.HasBurstAlignment(Frame) ? (long)Math.Round(PictomancerTuning.Active.CometReserveMs) : (long)Math.Round(PictomancerTuning.Active.PaletteReserveMs));
+    public bool ReserveWeapon => !Frame.BurstDisabled && !FightEnding && StarryCd <= (long)Math.Round(PictomancerTuning.Active.WeaponReserveMs);
     public bool HammerUrgent => HammerLeft <= (Level >= HammerComboLevel ? 3 : 1) * NormalRecastMs + 600;
     public bool RaidBuffEnding => RaidBuffLeft is > 0 and <= 2_800;
     public bool PaletteCapping => !HasSubtracting && HasInverted && Gauge.Palette >= PaletteCap - PaletteGain;
-    public bool FillerHammer => Level >= HammerComboLevel && StarryCd > 30_000 && WillCap(Frame, HammerMuse, StarryCd);
+    public bool FillerHammer
+    {
+        get
+        {
+            ref readonly var tune = ref PictomancerTuning.Active;
+            if (Level < HammerComboLevel || StarryCd <= (long)Math.Round(tune.HammerFillMinStarryCdMs))
+                return false;
+            var guard = Math.Min(StarryCd, (long)Math.Round(tune.HammerCapGuardMs));
+            return WillCap(Frame, HammerMuse, guard);
+        }
+    }
 
     // 避让期间照常打能独立使用的爆发动作，自身星空状态仍单独判定。
     public bool SpendBurst => StarryLeft > 0 || WaitForAllyStarry || FightEnding;
@@ -230,14 +240,8 @@ internal readonly ref struct PictomancerContext
             if (!dungeonCreatureReady)
                 return false;
 
-            var opening = IsOpening;
-            return SpendBurst
-                || opening && prepared == PomMuse
-                || Frame.BurstDisabled
-                || StarryCd > CreatureReserveMs
-                || WillCap(Frame, prepared, StarryCd + MotifRecastMs)
-                || (DowntimeImminent && WillCap(Frame, prepared, 18_000))
-                || (InHighBuff && StarryCd > 8_000);
+            var state = PictomancerMicroRollout.FromContext(in this, creatureCharges);
+            return PictomancerMicroRollout.ShouldSpendCreatureMuse(in state, prepared == PomMuse);
         }
     }
 

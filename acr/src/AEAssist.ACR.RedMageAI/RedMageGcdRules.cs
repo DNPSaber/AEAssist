@@ -8,7 +8,6 @@ namespace AEAssist.ACR.RedMageAI;
 /// <summary>赤魔法师 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class RedMageGcdRules
 {
-    private const long UrgentProcMs = 4_500;
 
     private static readonly PriorityPhase<RedMageContext> PrecombatPhase =
         PriorityPhase<RedMageContext>.Rule("rdm.gcd.precombat", Precombat, CanEvaluatePrecombat);
@@ -99,8 +98,8 @@ internal static class RedMageGcdRules
         && !ctx.ManaficationPending;
 
     private static bool CanUseFightEndingReprise(in RedMageContext ctx) =>
-        ctx.FightEnding
-        && ctx.FightRemainingMs <= 2_600
+        ((ctx.FightEnding && ctx.FightRemainingMs <= 2_600)
+            || RedMageMicroRollout.ShouldCutHardcastForReprise(in ctx))
         && ctx.WhiteMana >= RepriseManaCost
         && ctx.BlackMana >= RepriseManaCost
         && ctx.CanUse(EnchantedReprise);
@@ -272,9 +271,16 @@ internal static class RedMageGcdRules
         if (!IsGrandImpactReady(in ctx))
             return ResolverResult.NoDecision;
 
+        var urgentProcMs = (long)Math.Round(RedMageTuning.Active.UrgentProcMs);
+        var gcdDuration = Math.Clamp(ctx.Frame.ExecutionWindow.GcdDurationMs ?? StandardRecastMs, 1500L, 2500L);
+        var weaveClose = Math.Max(600L, ctx.Frame.ExecutionWindow.WeaveLockBudgetMs ?? 600L)
+            + (ctx.Frame.ExecutionWindow.EstimatedLatencyMs ?? 0L)
+            + (ctx.Frame.ExecutionWindow.SafetyMarginMs ?? 0L);
+        var maxHorizon = Math.Max(0L, (ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L) + gcdDuration - weaveClose);
         var shortCdWaiting = !ctx.Dualcast && !ctx.Swift && !ctx.Accel
-            && RedMagePolicy.ShortCooldownSoonOrReady(ctx.Frame, 2_200);
-        return ctx.GrandImpactLeftMs <= UrgentProcMs || shortCdWaiting
+            && maxHorizon > 0
+            && RedMagePolicy.ShortCooldownSoonOrReady(ctx.Frame, maxHorizon);
+        return ctx.GrandImpactLeftMs <= urgentProcMs || shortCdWaiting
             ? Hit(GrandImpact)
             : ResolverResult.NoDecision;
     }
@@ -306,8 +312,7 @@ internal static class RedMageGcdRules
             return ResolverResult.NoDecision;
 
         if (IsGrandImpactReady(in ctx)
-            && ((ctx.CircleHits >= 2 && ctx.GrandImpactLeftMs <= 13_500)
-                || (ctx.EmboldenLeftMs == 0 && ctx.Swordplay == 0 && ctx.GrandImpactLeftMs <= 10_000)
+            && (ctx.GrandImpactLeftMs <= 13_500
                 || ctx.Policy.NoTargetBeforeProcExpires(ctx.NowMs, ctx.GrandImpactLeftMs, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0)))
         {
             return Hit(GrandImpact);
@@ -334,7 +339,9 @@ internal static class RedMageGcdRules
         ctx.CanUse(EnchantedReprise)
         && ctx.WhiteMana >= RepriseManaCost
         && ctx.BlackMana >= RepriseManaCost
-        && (ctx.CannotHardcast || (ctx.FightEnding && ctx.FightRemainingMs <= 2_600))
+        && (ctx.CannotHardcast
+            || (ctx.FightEnding && ctx.FightRemainingMs <= 2_600)
+            || RedMageMicroRollout.ShouldCutHardcastForReprise(in ctx))
             ? Hit(EnchantedReprise)
             : ResolverResult.NoDecision;
 

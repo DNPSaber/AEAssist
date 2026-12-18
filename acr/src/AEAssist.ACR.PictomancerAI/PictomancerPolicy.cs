@@ -363,8 +363,9 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
             return true;
         var moon = NextCreatureMuse(gauge, level);
         var charges = FrameQuery.Action(frame, moon.Key);
+        var creatureReserveMs = (long)Math.Round(PictomancerTuning.Active.CreatureReserveMs);
         return WillCap(frame, moon, MotifRecastMs + SubtractiveRecastMs + NormalRecastMs)
-            || !frame.BurstDisabled && starryCd <= CreatureReserveMs && charges?.CurrentCharges > 0
+            || !frame.BurstDisabled && starryCd <= creatureReserveMs && charges?.CurrentCharges > 0
             || !subtracting && charges?.CurrentCharges >= (aoe ? 1 : 2);
     }
 

@@ -16,8 +16,8 @@
 
 | 界面 | 职责 | 入口代码（`src/AEAssist4/`） |
 |---|---|---|
-| 状态胶囊 | 状态点 + 状态文字 + ACR 名 + 暂停/继续 + 停止 + 主动攻击 + 快捷 + 设置；精简模式保留状态、暂停/继续、停止与主动攻击 | `Modules/CombatRoutine/Ui/StatusCapsule.cs` |
-| 快捷面板 | 起手选择、当前时间轴、浮层显隐开关与「调整位置」开关 | `StatusCapsule.cs`（经 `IslandFlyout`） |
+| 状态胶囊 | 状态点 + 状态文字 + ACR 名 + 暂停/继续 + 停止 + 主动攻击 + 快捷 + 设置；精简模式保留状态、暂停/继续、停止与主动攻击，可选联动暂隐其他战斗浮层 | `Modules/CombatRoutine/Ui/StatusCapsule.cs` |
+| 快捷面板 | 起手选择、当前时间轴、副本模式、浮层显隐开关、「调整位置」开关与精简模式联动隐藏浮层开关 | `StatusCapsule.cs`（经 `IslandFlyout`） |
 | 设置面板 | 循环 / 热键 / 外观 / 日志四页；支持搜索、已修改标记与单项恢复；左下角提供主窗口与宿主设置开关 | `Modules/CombatRoutine/Ui/SettingsDrawer.cs`、`SettingRows.cs` |
 | 热键面板、开关面板 | 战斗浮层：44 像素热键格与 4×2 紧凑胶囊开关 | `Modules/CombatRoutine/Ui/RotationOverlayRenderer.cs` |
 | 主窗口 | 首页与战斗循环页共用「运行 / 暂停 / 停止 / 主动攻击」胶囊栏（与状态胶囊同步）；左导航 + 右内容；宿主设置、[更新日志](runtime-auto-update.md#主窗口更新日志)与关于页均为内嵌页 | `Framework/Windows/MainWindow.cs`、`ConfigWindow.cs`、`ReleaseNotesPage.cs`、`AboutPage.cs` |
@@ -72,7 +72,7 @@
 ## 5. 存档与默认值
 
 - **悬浮图标与图集回退**：主窗口收起后的悬浮图标默认 48×48，在「设置 → 界面效果」可调 24–96 逻辑像素。主窗口恢复按钮与模拟器共用内嵌的 `Branding/AE2Logo.png`。热键边框与充能数字分别取自游戏 `IconA_Frame`、`IconA_ChargeIcon` 图集，不可用时由 ImGui 绘制兜底，无需随插件分发图片目录。
-- **布局归属**：状态胶囊的位置、显隐与精简模式由宿主 `Configuration.StatusCapsule` 统一保存；切换或重载 ACR 不改变胶囊位置。热键、开关与独立面板布局按 ACR 分别保存。
+- **布局归属**：状态胶囊的位置、显隐、精简模式与「精简模式隐藏其他浮层」联动开关由宿主 `Configuration.StatusCapsule` 统一保存；切换或重载 ACR 不改变胶囊位置，精简联动仅在渲染层暂隐而不改写各 ACR 的浮层显隐存档。热键、开关与独立面板布局按 ACR 分别保存。
 - **Schema 与迁移**：浮层布局定义在 `Framework/Windows/OverlayLayout.cs`，当前 `SchemaVersion = 6`（暗底 0.72、图标 44、胶囊高 26、间距 4、热键每行 8、默认锁定）。修改默认值时必须同步递增版本号并在 `OverlayLayoutReconcile.cs` 编写仅覆盖旧默认值的兼容迁移，且补充旧存档测试夹具。
 - **界面效果配置**：`Config/Configuration.cs` 的 `GlassEffect`、`GlassOpacity`、`GlassPanelOpacity`、`GlassCardOpacity`、`GlassBlur` 在 `CoreEntry` 启动时写入 `UiGlass`。
 

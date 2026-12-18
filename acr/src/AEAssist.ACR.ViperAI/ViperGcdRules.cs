@@ -20,6 +20,7 @@ internal static class ViperGcdRules
 
     internal static readonly PriorityRule<ViperContext>[] VicewinderAndTwinfangRules =
     [
+        new("vpr.gcd.vice-priority", VicePriorityBeforeUncoiled),
         new("vpr.gcd.uncoiled-fury", UncoiledFuryPriority),
         new("vpr.gcd.vice-combo", ViceCombo),
         new("vpr.gcd.uncoiled-fury-dump", UncoiledFuryDump),
@@ -37,10 +38,23 @@ internal static class ViperGcdRules
         PriorityPhase<ViperContext>.Rule("vpr.gcd.reawakened", Reawakened, CanEvaluateReawakened),
         PriorityPhase<ViperContext>.Rule("vpr.gcd.dread-combo", DreadCombo, CanEvaluateDreadCombo),
         PriorityPhase<ViperContext>.Rule("vpr.gcd.ranged-fallback", RangedFallback, CanEvaluateRangedFallback),
+        PriorityPhase<ViperContext>.Rule(
+            "vpr.gcd.residual-override",
+            ViperResidualOverride.EvaluateGcd,
+            static (in ViperContext ctx) => ViperResidualOverride.IsActive && IsResidualGcdEnabled(in ctx)),
         PriorityPhase<ViperContext>.Table(CanEvaluateReawakenWindow, ReawakenRules),
         PriorityPhase<ViperContext>.Table(CanEvaluateMeleeOrAoe, VicewinderAndTwinfangRules),
         PriorityPhase<ViperContext>.Table(CanEvaluateMeleeOrAoe, DualWieldComboAndRangedRules),
     ];
+
+    private static bool IsResidualGcdEnabled(in ViperContext ctx) =>
+        !ctx.Forecast
+        && CanEvaluateMeleeOrAoe(in ctx)
+        && ctx.Level >= MaxLevel
+        && ctx.AoeHits < AoeThreshold
+        && !ctx.Frame.BurstDisabled
+        && !ctx.PackDying
+        && !ctx.DumpBeforeFightEnd;
 
     /// <summary>按分层优先级阶段求值蝰蛇剑士 GCD 决策，并输出命中的稳定规则标识。</summary>
     public static ResolverResult Evaluate(in ViperContext ctx, out string? matchedRuleId)
@@ -134,13 +148,15 @@ internal static class ViperGcdRules
         PickRangedFallback(ctx.Frame, ctx.Level, in ctx.Target, ctx.WithinRanged, in ctx.Gauge, ctx.Native,
             allowUncoiled: !ctx.PackDying, ctx.Forecast);
 
-    // 4. 祖灵降临入窗：确保猛袭与疾速均已覆盖祖灵窗口，在预备临期、灵力将溢、团辅窗或奇数分钟稳态打出。
+    // 4. 祖灵降临入窗：确保猛袭与疾速均已覆盖祖灵窗口，在预备临期、灵力将溢、团辅窗或奇数分钟稳态打出，
+    //    并在强碎灵蛇即将在祖灵期间溢层时先放行双刃连段。
     private static ResolverResult ReawakenWindow(in ViperContext ctx)
     {
         if (!Ready(ctx.Frame, Reawaken, forecast: ctx.Forecast))
             return ResolverResult.NoDecision;
 
-        var minReawakenBuffMs = ctx.Raid.RemainingMs > 0 ? ReawakenBurstBuffMinMs : ReawakenBuffMinMs;
+        var raid = ctx.Raid;
+        var minReawakenBuffMs = raid.RemainingMs > 0 ? ReawakenBurstBuffMinMs : ReawakenBuffMinMs;
         var buffsReadyForReawaken = (!ctx.NeedHuntersInstinct && ctx.HuntersInstinctMs >= minReawakenBuffMs || ctx.Level < HuntersStingLevel)
             && (!ctx.NeedSwiftscaled && ctx.SwiftscaledMs >= minReawakenBuffMs || ctx.Level < SwiftskinsStingLevel);
         var readyToReawakenExpiring = ctx.ReadyToReawakenMs is > 0 and <= 2 * NormalRecastMs
@@ -148,24 +164,52 @@ internal static class ViperGcdRules
         var ireCd = FrameQuery.Action(ctx.Frame, SerpentsIre.Key)?.CooldownRemainingMs ?? long.MaxValue;
         var reawakenUrgent = ctx.ReadyToReawakenMs is > 0 and <= 10_000
             || ctx.Gauge.SerpentOffering >= SerpentOfferingCap - 10;
-        var reawakenBurstWindow = ctx.Raid.RemainingMs > 0;
+        var reawakenBurstWindow = raid.RemainingMs > 0;
         var reawakenFiller = !ctx.TimelineBurstHold
-            && ctx.Raid.ExpectedInMs is null
+            && raid.ExpectedInMs is null
             && (!ctx.HasPartyOrTimelineBurst
                 || (ireCd > 60_000 && (ctx.ReadyToReawakenMs > 0 || ctx.Gauge.SerpentOffering >= 50))
                 || (ireCd > 50_000 && (ctx.ReadyToReawakenMs > 0 || ctx.Gauge.SerpentOffering >= 70)));
 
-        if (ctx.DumpBeforeFightEnd
+        if (!(ctx.DumpBeforeFightEnd
             || readyToReawakenExpiring
-            || (buffsReadyForReawaken && (reawakenUrgent || reawakenBurstWindow || reawakenFiller)))
+            || (buffsReadyForReawaken && (reawakenUrgent || reawakenBurstWindow || reawakenFiller))))
         {
-            return IntentBuild.Gcd(Reawaken.Key, ActionTarget.Self);
+            return ResolverResult.NoDecision;
         }
+
+        var viceAvailable = (ctx.Aoe && ctx.Level >= VicepitLevel && Ready(ctx.Frame, Vicepit, forecast: ctx.Forecast))
+            || (!ctx.Aoe && ctx.Level >= VicewinderLevel && ReadyOnTarget(ctx.Frame, Vicewinder, in ctx.Target, ctx.WithinMelee, ctx.Native, ctx.Forecast));
+        if (viceAvailable)
+        {
+            var viceState = FrameQuery.Action(ctx.Frame, ctx.Aoe ? Vicepit.Key : Vicewinder.Key);
+            var mini = ViperMicroRollout.FromContext(in ctx, viceState, ireCd, in raid, ctx.AoeHits, HasPendingPoised(ctx.Frame, ctx.Level));
+            if (ViperMicroRollout.ShouldUseViceBeforeReawaken(in mini, viceAvailable: true, ctx.IsSerpentsIrePending, ctx.SaveTrashBurst))
+                return ResolverResult.NoDecision;
+        }
+
+        return IntentBuild.Gcd(Reawaken.Key, ActionTarget.Self);
+    }
+
+    // 4.5. 飞蛇之尾与强碎灵蛇同就绪时的先后排布：非溢层且整段盘蛇可落入团辅/爆发药或即将溢层时先打强碎灵蛇。
+    private static ResolverResult VicePriorityBeforeUncoiled(in ViperContext ctx)
+    {
+        var viceAvailable = (ctx.Aoe && ctx.Level >= VicepitLevel && Ready(ctx.Frame, Vicepit, forecast: ctx.Forecast))
+            || (!ctx.Aoe && ctx.Level >= VicewinderLevel && ReadyOnTarget(ctx.Frame, Vicewinder, in ctx.Target, ctx.WithinMelee, ctx.Native, ctx.Forecast));
+        if (!viceAvailable || ctx.IsSerpentsIrePending)
+            return ResolverResult.NoDecision;
+
+        var comboLast = ctx.Frame.Player.Combo is { RemainingMs: > 0 } c ? c.LastActionId : 0u;
+        var comboNearFinish = comboLast == HuntersSting.CanonicalId || comboLast == SwiftskinsSting.CanonicalId
+            || comboLast == HuntersBite.CanonicalId || comboLast == SwiftskinsBite.CanonicalId;
+        var mini = ctx.BuildMiniState();
+        if (ViperMicroRollout.ShouldPreferViceOverUncoiled(in mini, viceAvailable: true, ctx.IsSerpentsIrePending, ctx.SaveTrashBurst, comboNearFinish))
+            return WeaponSkill(ctx.Aoe ? Vicepit : Vicewinder, ctx.Hostile);
 
         return ResolverResult.NoDecision;
     }
 
-    // 5. 飞蛇之魂满层或团辅/无团辅高威倾泻飞蛇之尾（4 人本残血小怪及已持有飞蛇续剑预备时保留以防覆写）。
+    // 5. 飞蛇之魂满层或团辅/爆发药/无团辅高威倾泻飞蛇之尾；非溢层且无增伤时保留 1+ 飞蛇之魂应对拉远。
     private static ResolverResult UncoiledFuryPriority(in ViperContext ctx)
     {
         if (!ctx.HasTarget
@@ -183,53 +227,34 @@ internal static class ViperGcdRules
         var comboLast = ctx.Frame.Player.Combo is { RemainingMs: > 0 } c ? c.LastActionId : 0u;
         var comboNearFinish = comboLast == HuntersSting.CanonicalId || comboLast == SwiftskinsSting.CanonicalId
             || comboLast == HuntersBite.CanonicalId || comboLast == SwiftskinsBite.CanonicalId;
-        var buffsHealthyForCoil = (!ctx.NeedHuntersInstinct && ctx.HuntersInstinctMs >= 10_000 || ctx.Level < HuntersStingLevel)
-            && (!ctx.NeedSwiftscaled && ctx.SwiftscaledMs >= 10_000 || ctx.Level < SwiftskinsStingLevel);
         var ireReadyWithoutOvercap = ctx.Level >= SerpentsIreLevel
             && Ready(ctx.Frame, SerpentsIre)
             && !HasStatus(ctx.Frame, ReadyToReawakenStatus)
             && !coilAtCap;
+        var mini = ctx.BuildMiniState();
+        var ireReadySoon = FrameQuery.ActionReadySoon(ctx.Frame, SerpentsIre.Key, 4 * mini.BaseGcdMs);
 
-        if ((coilAtCap && (viceAvailable || FrameQuery.ActionReadySoon(ctx.Frame, SerpentsIre.Key, 4 * ctx.GcdMs)))
-            || ctx.DumpBeforeFightEnd
-            || ctx.DowntimeSoon
-            || (!ctx.NeedHuntersInstinct && !ctx.NeedSwiftscaled && ctx.Raid.RemainingMs > ctx.GcdMs)
-            || (!ctx.HasPartyOrTimelineBurst && buffsHealthyForCoil && !comboNearFinish && !ireReadyWithoutOvercap))
-        {
+        if (ViperMicroRollout.ShouldSpendUncoiledFury(in mini, viceAvailable, ireReadySoon, comboNearFinish, ireReadyWithoutOvercap))
             return IntentBuild.Gcd(UncoiledFury.Key, ctx.Hostile);
-        }
 
         return ResolverResult.NoDecision;
     }
 
-    // 6. 强碎灵蛇 / 强碎灵蝰：建立双 buff、防充能溢出或在团辅/终战倾泻（禁用群攻时允许满资源继续单体双刃连段）。
+    // 6. 强碎灵蛇 / 强碎灵蝰：建立双 buff、防充能溢出或在团辅/爆发药/终战倾泻（禁用群攻时允许满资源继续单体双刃连段）。
     private static ResolverResult ViceCombo(in ViperContext ctx)
     {
-        var viceState = FrameQuery.Action(ctx.Frame, ctx.Aoe ? Vicepit.Key : Vicewinder.Key);
-        var viceNearCap = NearChargeCap(viceState, 3 * ctx.GcdMs);
-        var coilAtCap = ctx.Gauge.RattlingCoilStacks >= ctx.CoilCap;
         var viceAvailable = (ctx.Aoe && ctx.Level >= VicepitLevel && Ready(ctx.Frame, Vicepit, forecast: ctx.Forecast))
             || (!ctx.Aoe && ctx.Level >= VicewinderLevel && ReadyOnTarget(ctx.Frame, Vicewinder, in ctx.Target, ctx.WithinMelee, ctx.Native, ctx.Forecast));
-        var viceAllowedOnTrash = !ctx.SaveTrashBurst || viceState is not { MaximumCharges: > 1 } || viceNearCap;
+        if (!viceAvailable || ctx.IsSerpentsIrePending)
+            return ResolverResult.NoDecision;
+
         var comboLast = ctx.Frame.Player.Combo is { RemainingMs: > 0 } c ? c.LastActionId : 0u;
         var comboNearFinish = comboLast == HuntersSting.CanonicalId || comboLast == SwiftskinsSting.CanonicalId
             || comboLast == HuntersBite.CanonicalId || comboLast == SwiftskinsBite.CanonicalId;
-        var offeringRoom = ctx.Frame.AoeDisabled || ctx.Gauge.SerpentOffering <= SerpentOfferingCap - 10;
+        var mini = ctx.BuildMiniState();
 
-        if (viceAvailable
-            && !ctx.IsSerpentsIrePending
-            && viceAllowedOnTrash
-            && (!coilAtCap || ctx.Frame.AoeDisabled)
-            && offeringRoom
-            && (!comboNearFinish || ctx.NeedHuntersInstinct || ctx.NeedSwiftscaled)
-            && (ctx.NeedHuntersInstinct || ctx.NeedSwiftscaled
-                || viceNearCap
-                || ctx.DumpBeforeFightEnd
-                || !ctx.HasPartyOrTimelineBurst
-                || ctx.Raid.RemainingMs > 2 * ctx.GcdMs))
-        {
+        if (ViperMicroRollout.ShouldUseViceCombo(in mini, ctx.SaveTrashBurst, comboNearFinish))
             return WeaponSkill(ctx.Aoe ? Vicepit : Vicewinder, ctx.Hostile);
-        }
 
         return ResolverResult.NoDecision;
     }

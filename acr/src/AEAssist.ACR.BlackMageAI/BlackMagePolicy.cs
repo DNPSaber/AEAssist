@@ -21,6 +21,8 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     internal const byte BuffLeyLines = 1 << 2;
     internal const byte BuffThunderhead = 1 << 3;
     internal const byte BuffFirestarter = 1 << 4;
+    internal const int TriplecastStacksShift = 5;
+    internal const byte TriplecastStacksMask = 0b0110_0000;
 
     private readonly record struct AdviceEvalState(
         BlackMagePolicy Policy,
@@ -353,8 +355,11 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
                     mask |= BuffSwiftcast;
                     break;
                 case TriplecastStatus:
-                    mask |= BuffTriplecast;
+                {
+                    var stacks = Math.Clamp((int)(status.Stacks ?? 1), 1, 3);
+                    mask = (byte)((mask & ~TriplecastStacksMask) | BuffTriplecast | (stacks << TriplecastStacksShift));
                     break;
+                }
                 case LeyLinesStatus:
                     mask |= BuffLeyLines;
                     break;

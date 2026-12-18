@@ -40,6 +40,11 @@
 - **时间轴与团辅联动**：`MachinistPackageEntry` 经 `ICombatRoutinePackageHost` 获取 `ICombatTimeline`，由 `AcrTimelineView` 零分配刷新副本时间轴并结合 `RaidBuffQuery` 读取队友团辅与易伤。服从 `BurstWindows`（`Allowed`/`Forbidden`）控制野火／枪管加热；停手或终战前倾泻人偶（`<= 14s`）、双将／将死／超荷（`<= 10s`）与全金属爆发（`<= 6s`），并跳过黑名单目标及临近停手／终战（`<= 9s`）的毒菌冲击。
 - **当前边界**：不主动释放火焰喷射器（但对玩家手动引导的火焰喷射器提供 `ChannelGuard` 防打断保护），不接入训练模型；模拟世界已通过 `MachinistActionTable.Potion` 建模 4 级巧力之宝药 HQ 与 `Medicated` 1.10x 增伤，暂未做野火/机械召唤的事件级伤害结算。
 
+## Phase 4 微前瞻与 16 维 Route B 快照
+
+- **架构改进（`MachinistMiniState` 60 B + `MachinistMicroRollout` + `MachinistTuning` 16 维）**：基于栈上微前瞻推进人偶电量/工具冷却/过热期间防钻头与双将将死溢出对齐及 `<= 6*GcdMs` 终战资源倾泻，并收敛 `TwoTargetChargeShotPoolWindowMs = 50000ms` 与 `SupportLeadDeferMs = 5000ms`（`Phase4OptimizationRegressionTests` 与 `0.00 B/frame`）。
+- **基准读数**：`eval-acr` 6 场景均值 **`317.40 rPPS`**（`DcCmOvercapMs` `1833.33ms -> 1516.67ms`，`failed=0`）、`--suite stress` **`290.57 -> 290.77 rPPS`**（`Supp` `25.89% -> 26.21%`，`DcCmOvercapMs` `3100.00ms -> 1200.00ms`）、FFLogs **`2/2 PASS`** 与 `audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+
 ## 验证
 
 ```powershell

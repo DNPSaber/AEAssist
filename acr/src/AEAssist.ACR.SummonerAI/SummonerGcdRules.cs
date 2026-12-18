@@ -35,6 +35,7 @@ internal static class SummonerGcdRules
         new("smn.gcd.crimson-strike", CrimsonStrikeRule),
         new("smn.gcd.crimson-cyclone", CrimsonCycloneRule),
         new("smn.gcd.slipstream", SlipstreamRule),
+        new("smn.gcd.ruin4-in-buff", RuinIVInBuffRule),
         new("smn.gcd.attuned-gem", AttunedGem),
         new("smn.gcd.primal-summon", PrimalSummon),
     ];
@@ -66,6 +67,10 @@ internal static class SummonerGcdRules
             "smn.gcd.demi-summon",
             DemiSummon,
             static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget),
+        PriorityPhase<SummonerContext>.Rule(
+            "smn.gcd.endgame-rollout",
+            EndgameRollout,
+            static (in SummonerContext ctx) => !ctx.IsPrecombat && ctx.HasTarget && ctx.Gauge.SummonRemainingMs <= 0),
         PriorityPhase<SummonerContext>.Rule(
             "smn.gcd.urgent-attunement",
             UrgentAttunement,
@@ -168,11 +173,18 @@ internal static class SummonerGcdRules
     // 2. 临期毁绝（含即将在停机期间过期），避免超时浪费。
     private static ResolverResult UrgentRuinIV(in SummonerContext ctx)
     {
+        var urgentProcMs = (long)Math.Round(SummonerTuning.Active.UrgentProcMs);
+        var downtimeDumpMs = (long)Math.Round(SummonerTuning.Active.DowntimeDumpMs);
         var furtherRuinLeft = Remaining(ctx.Frame, FurtherRuinStatus);
+        var demiCd = DemiCooldown(ctx.Frame);
         var procUrgentBeforeDowntime = furtherRuinLeft > 0
             && (ctx.Policy.NoTargetBeforeProcExpires(ctx.NowMs, furtherRuinLeft, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0)
-                || (ctx.NextDowntimeInMs is > 0 and <= DowntimeDumpMs && furtherRuinLeft <= 25_000));
-        return (furtherRuinLeft is > 0 and <= UrgentProcMs || procUrgentBeforeDowntime)
+                || (ctx.NextDowntimeInMs is > 0 && ctx.NextDowntimeInMs <= downtimeDumpMs && furtherRuinLeft <= 25_000));
+        var expiresBeforeFightEnd = furtherRuinLeft > 0 && furtherRuinLeft <= urgentProcMs
+            && (ctx.FightRemainingMs == long.MaxValue || furtherRuinLeft <= ctx.FightRemainingMs);
+        var dumpBeforeNextDemi = furtherRuinLeft > 0 && demiCd <= 2_500
+            && furtherRuinLeft <= demiCd + DemiDurationMs + 1_500;
+        return (expiresBeforeFightEnd || procUrgentBeforeDowntime || dumpBeforeNextDemi)
             && Ready(ctx.Frame, RuinIV, ctx.NativeTarget, ctx.Forecast)
             ? Hit(RuinIV)
             : ResolverResult.NoDecision;
@@ -181,7 +193,8 @@ internal static class SummonerGcdRules
     // 3. 60 秒亚灵神就绪：不因未打完的三神奥义或属性以太延后，仅在停手/时间轴爆发窗/副本残血时让位。
     private static ResolverResult DemiSummon(in SummonerContext ctx)
     {
-        var holdDemiForDowntime = ctx.NextDowntimeInMs is > 0 and <= DemiDowntimeHoldMs;
+        var demiDowntimeHoldMs = (long)Math.Round(SummonerTuning.Active.DemiDowntimeHoldMs);
+        var holdDemiForDowntime = ctx.NextDowntimeInMs is > 0 && ctx.NextDowntimeInMs <= demiDowntimeHoldMs;
         var timelineHold = ctx.EffectiveTimelineBurstHold
             && !ctx.Frame.BurstDisabled
             && ctx.EffectiveNextAllowedBurstInMs <= 6_000
@@ -200,12 +213,52 @@ internal static class SummonerGcdRules
         return ResolverResult.NoDecision;
     }
 
+    // 3a. 终战或停手前 <= EndgameSearchMaxGcds 个 GCD 窗：栈上确定性微前瞻择优，避免长咏唱打不完或误开低收益蛮神。
+    private static ResolverResult EndgameRollout(in SummonerContext ctx)
+    {
+        if (ctx.Gauge.SummonRemainingMs > 0)
+            return ResolverResult.NoDecision;
+
+        var rawWindow = Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
+        if (rawWindow >= long.MaxValue / 2)
+            return ResolverResult.NoDecision;
+
+        var mini = SummonerMicroRollout.FromContext(in ctx);
+        if (!SummonerMicroRollout.TryPickEndgameAction(in mini, out var action))
+            return ResolverResult.NoDecision;
+
+        return action switch
+        {
+            SummonerMicroAction.SummonTitan => Hit(SummonTopaz),
+            SummonerMicroAction.SummonGaruda => Hit(SummonEmerald),
+            SummonerMicroAction.SummonIfrit => Hit(SummonRuby),
+            SummonerMicroAction.TopazGem => PickAttunedGemGcd(ctx.Frame, ctx.Level, SummonerAttunement.Titan, ctx.Hits5, ctx.CannotHardcast, ctx.Swift, ctx.NativeTarget, ctx.Forecast) ?? ResolverResult.NoDecision,
+            SummonerMicroAction.EmeraldGem => PickAttunedGemGcd(ctx.Frame, ctx.Level, SummonerAttunement.Garuda, ctx.Hits5, ctx.CannotHardcast, ctx.Swift, ctx.NativeTarget, ctx.Forecast) ?? ResolverResult.NoDecision,
+            SummonerMicroAction.RubyGem => PickAttunedGemGcd(ctx.Frame, ctx.Level, SummonerAttunement.Ifrit, ctx.Hits5, ctx.CannotHardcast, ctx.Swift, ctx.NativeTarget, ctx.Forecast) ?? ResolverResult.NoDecision,
+            SummonerMicroAction.Slipstream => Hit(Slipstream),
+            SummonerMicroAction.CrimsonCyclone => Hit(CrimsonCyclone),
+            SummonerMicroAction.CrimsonStrike => Hit(CrimsonStrike),
+            SummonerMicroAction.RuinIV => Hit(RuinIV),
+            SummonerMicroAction.OutburstFiller => TryReadyResolvedAny(ctx.Frame, Outburst, ctx.NativeTarget, ctx.Forecast, out _) ? Hit(Outburst) : ResolverResult.NoDecision,
+            SummonerMicroAction.RuinFiller => TryReadyResolvedAny(ctx.Frame, Ruin, ctx.NativeTarget, ctx.Forecast, out _) ? Hit(Ruin) : ResolverResult.NoDecision,
+            _ => ResolverResult.NoDecision,
+        };
+    }
+
     // 3b. 亚灵神未就绪时抢救临期属性以太，避免超时浪费。
-    private static ResolverResult UrgentAttunement(in SummonerContext ctx) =>
-        ctx.Gauge.Attunement > 0 && ctx.Gauge.AttunementRemainingMs is > 0 and <= UrgentAttunementMs
-        && PickAttunedGemGcd(ctx.Frame, ctx.Level, ctx.Gauge.AttunementType, ctx.Hits5, ctx.CannotHardcast, ctx.Swift, ctx.NativeTarget, ctx.Forecast) is { Outcome: ResolverOutcome.Execute } urgentGem
+    private static ResolverResult UrgentAttunement(in SummonerContext ctx)
+    {
+        var urgentAttunementMs = (long)Math.Round(SummonerTuning.Active.UrgentAttunementMs);
+        if (ctx.Gauge.Attunement <= 0 || ctx.Gauge.AttunementRemainingMs <= 0 || ctx.Gauge.AttunementRemainingMs > urgentAttunementMs)
+            return ResolverResult.NoDecision;
+
+        if (ctx.Gauge.AttunementType == SummonerAttunement.Ifrit && !CanCompleteTimedCast(in ctx, RubyRite.Key, RubyCastMs))
+            return ResolverResult.NoDecision;
+
+        return PickAttunedGemGcd(ctx.Frame, ctx.Level, ctx.Gauge.AttunementType, ctx.Hits5, ctx.CannotHardcast, ctx.Swift, ctx.NativeTarget, ctx.Forecast) is { Outcome: ResolverOutcome.Execute } urgentGem
             ? urgentGem
             : ResolverResult.NoDecision;
+    }
 
     // 4a. 蛮神奥义：深红强袭（近战追击二段）。
     private static ResolverResult CrimsonStrikeRule(in SummonerContext ctx) =>
@@ -228,12 +281,23 @@ internal static class SummonerGcdRules
             : ResolverResult.NoDecision;
     }
 
+    // 4c-2. 团辅尾窗高威瞬发毁绝抢先于较低威力宝石耀打出。
+    private static ResolverResult RuinIVInBuffRule(in SummonerContext ctx) =>
+        SummonerMicroRollout.ShouldPrioritizeRuinIVInBuff(in ctx) ? Hit(RuinIV) : ResolverResult.NoDecision;
+
     // 4d. 属性以太消耗（在召唤下一位蛮神前兑现，避免覆写）。
-    private static ResolverResult AttunedGem(in SummonerContext ctx) =>
-        ctx.Gauge.Attunement > 0
-        && PickAttunedGemGcd(ctx.Frame, ctx.Level, ctx.Gauge.AttunementType, ctx.Hits5, ctx.CannotHardcast, ctx.Swift, ctx.NativeTarget, ctx.Forecast) is { Outcome: ResolverOutcome.Execute } gemGcd
+    private static ResolverResult AttunedGem(in SummonerContext ctx)
+    {
+        if (ctx.Gauge.Attunement <= 0)
+            return ResolverResult.NoDecision;
+
+        if (ctx.Gauge.AttunementType == SummonerAttunement.Ifrit && !CanCompleteTimedCast(in ctx, RubyRite.Key, RubyCastMs))
+            return ResolverResult.NoDecision;
+
+        return PickAttunedGemGcd(ctx.Frame, ctx.Level, ctx.Gauge.AttunementType, ctx.Hits5, ctx.CannotHardcast, ctx.Swift, ctx.NativeTarget, ctx.Forecast) is { Outcome: ResolverOutcome.Execute } gemGcd
             ? gemGcd
             : ResolverResult.NoDecision;
+    }
 
     // 5. 召唤下一位蛮神（常规顺序：泰坦 -> 迦楼罗 -> 伊弗利特；仍持有未消费螺旋气流或深红强袭预备时暂缓召唤）。
     private static ResolverResult PrimalSummon(in SummonerContext ctx) =>
@@ -252,13 +316,30 @@ internal static class SummonerGcdRules
         if (ctx.SearingPending)
             return ResolverResult.NoDecision;
 
+        ref readonly var tune = ref SummonerTuning.Active;
         var searingLeft = Remaining(ctx.Frame, SearingLightStatus);
         var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
+        var demiWaitSearingMs = (long)Math.Round(tune.DemiWaitForSearingMaxMs);
+        var waitForSearing = searingLeft == 0
+            && !ctx.Pack.IsDungeonTrash
+            && !ctx.Frame.BurstDisabled
+            && !ctx.FightEnding
+            && !ctx.DowntimeImminent
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && ctx.Level >= SearingLightLevel
+            && !ctx.WaitForAllySearing
+            && ctx.SearingCd is > 0 && ctx.SearingCd <= demiWaitSearingMs
+            && raidBuffLeft > ctx.SearingCd + 2_500;
+        if (waitForSearing && !ctx.CannotHardcast)
+            return ResolverResult.NoDecision;
+
         var inBuff = searingLeft > 0 || raidBuffLeft > 0;
         var edCooldown = FrameQuery.Action(ctx.Frame, EnergyDrain.Key)?.CooldownRemainingMs ?? 0;
+        var edDumpMs = (long)Math.Round(tune.Ruin4EdDumpMs);
         var demiCd = DemiCooldown(ctx.Frame);
         return ctx.CannotHardcast || inBuff || ctx.FightEnding || ctx.DowntimeImminent
-            || demiCd <= 3_000 || edCooldown <= 6_000
+            || demiCd <= 3_000 || edCooldown <= edDumpMs
             || ctx.Gauge is { IsTitanReady: false, IsGarudaReady: false, IsIfritReady: false, Attunement: 0 }
             ? Hit(RuinIV)
             : ResolverResult.NoDecision;
@@ -268,6 +349,9 @@ internal static class SummonerGcdRules
     private static ResolverResult AoeFiller(in SummonerContext ctx)
     {
         if (ctx.IsForecastLosslessInstant || !ctx.CanCast)
+            return ResolverResult.NoDecision;
+
+        if (!CanCompleteTimedCast(in ctx, Outburst.Key, NormalCastMs))
             return ResolverResult.NoDecision;
 
         var aoeFiller = ctx.Hits5 >= (ctx.Level is >= RuinIIILevel and < TriDisasterLevel or >= EnhancedPotencyLevel ? 4 : 3);
@@ -281,10 +365,27 @@ internal static class SummonerGcdRules
     {
         var canRuin = ctx.IsForecastLosslessInstant
             ? FrameQuery.Action(ctx.Frame, Ruin.Key)?.CastTimeMs is 0
-            : ctx.CanCast;
+            : ctx.CanCast && CanCompleteTimedCast(in ctx, Ruin.Key, NormalCastMs);
         return canRuin && TryReadyResolvedAny(ctx.Frame, Ruin, ctx.NativeTarget, ctx.Forecast, out _)
             ? Hit(Ruin)
             : ResolverResult.NoDecision;
+    }
+
+    private static bool CanCompleteTimedCast(in SummonerContext ctx, ActionCatalogKey key, int fallbackCastMs)
+    {
+        if (ctx.Swift)
+            return true;
+
+        var castMs = FrameQuery.Action(ctx.Frame, key)?.CastTimeMs ?? fallbackCastMs;
+        if (castMs <= 0)
+            return true;
+
+        var rawWindow = Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
+        if (rawWindow >= long.MaxValue / 2)
+            return true;
+
+        var gcdRem = ctx.Forecast ? Math.Max(0, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0) : 0;
+        return rawWindow - gcdRem > castMs + 150;
     }
 
     internal static ResolverResult? PickDemiGcd(ICombatFrame frame, int hits5, int hits8, ulong? native, bool forecast)
@@ -403,10 +504,12 @@ internal static class SummonerGcdRules
 
         if (moving && SettingQuery.ReadBoolOrDefault(context, SummonerSettings.HoldCrimsonCycloneWhileMoving, true))
         {
+            var urgentProcMs = (long)Math.Round(SummonerTuning.Active.UrgentProcMs);
+            var urgentAttunementMs = (long)Math.Round(SummonerTuning.Active.UrgentAttunementMs);
             var ifritFavorLeft = Remaining(frame, IfritsFavorStatus);
-            var urgent = (ifritFavorLeft is > 0 and <= UrgentProcMs)
+            var urgent = (ifritFavorLeft > 0 && ifritFavorLeft <= urgentProcMs)
                 || (gauge.Attunement > 0 && gauge.AttunementType == SummonerAttunement.Ifrit
-                    && gauge.AttunementRemainingMs is > 0 and <= UrgentAttunementMs);
+                    && gauge.AttunementRemainingMs > 0 && gauge.AttunementRemainingMs <= urgentAttunementMs);
             if (!urgent)
                 return false;
         }
