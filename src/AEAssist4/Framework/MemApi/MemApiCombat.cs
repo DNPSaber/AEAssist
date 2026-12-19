@@ -35,7 +35,8 @@ public sealed class MemApiCombat : IMemApiCombat
         if (am == null) return 0f;
         var detail = am->GetRecastGroupDetail(0);
         if (detail == null) return 0f;
-        return (detail->Total - detail->Elapsed) * 1000f;
+        if (!detail->IsActive) return 0f;
+        return MathF.Max(0f, (detail->Total - detail->Elapsed) * 1000f);
     }
 
     // ── 身位 ───────────────────────────────────────────────────

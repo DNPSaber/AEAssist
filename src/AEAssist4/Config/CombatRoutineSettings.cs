@@ -85,6 +85,9 @@ public sealed class CombatRoutineSettings
     public bool AutoInterrupt { get; set; } = true;
     // 在 PvE 战斗内外，治疗职业自动对持有可驱散负面状态的小队成员使用康复（Esuna）。
     public bool AutoCleanse { get; set; }
+    // 行尸走肉保护（总控，默认关闭的 opt-in）：暗骑处于待触发「行尸走肉」（810）时，
+    // 宿主拦截自动直接单奶/治疗触发型动作，并在队伍血量估算中为其预留 20% 空档；「死而不僵」（811）不受影响。
+    public bool LivingDeadGuard { get; set; }
     // 开启后在开怪倒计时与机制停手抑制期自动关闭自动攻击（不取消读条）。
     public bool AutoAutos { get; set; }
     // 读条因移动被打断后的防抖窗口时长（ms）；未设置时使用默认值 500，设为 0 关闭。

@@ -13,6 +13,9 @@ internal sealed class ScholarPolicy
     private readonly AcrTimelineView _timeline = new();
     private readonly HealerPartySnapshot _party = new(HealRange);
     private readonly ScholarTracker _tracker = new();
+    private readonly ScholarRuntimeCounters _counters = new();
+    private ScholarAetherflowReserveDecision _debugReserve;
+    private ScholarAetherflowReserveMode _debugReserveMode = ScholarAetherflowReserveMode.Auto;
 
     public ScholarPolicy(ICombatTimeline? timelineSource = null)
     {
@@ -26,13 +29,43 @@ internal sealed class ScholarPolicy
         _timeline.Reset();
         _timeline.Refresh(_timelineSource);
         _tracker.Reset();
+        _counters.Reset();
+        _debugReserve = default;
+        _debugReserveMode = ScholarAetherflowReserveMode.Auto;
     }
 
-    public void ObserveUpdate(ICombatFrame frame)
+    public void ObserveUpdate(ICombatFrame frame, ICallbackContext? context = null)
     {
         _timeline.Refresh(_timelineSource);
         _tracker.ObserveUpdate(frame, _timeline);
+        if (context is null)
+            return;
+
+        _party.Refresh(frame);
+        var mode = ScholarSettings.ReadAetherflowReserveMode(context);
+        _debugReserveMode = mode;
+        var now = _tracker.Snapshot(frame).TimelineNowMs(frame);
+        _debugReserve = ScholarAetherflowReserve.Evaluate(
+            frame,
+            _party,
+            mode,
+            _timeline,
+            now,
+            ScholarAetherflowReserve.CooldownMs(frame),
+            _timeline.FightRemainingMs(now),
+            _timeline.NextDowntimeInMs(now));
     }
+
+    public ScholarDebugMetrics SampleDebugMetrics(ICombatFrame frame) =>
+        ScholarDebugPanel.Sample(frame) with
+        {
+            ReserveStacks = _debugReserve.Stacks,
+            ReserveReason = _debugReserve.Reason,
+            ReserveMode = _debugReserveMode,
+            ReserveBlockedEpisodes = _counters.ReserveBlockedEpisodes,
+            EnergyDrainDecisions = _counters.EnergyDrainDecisions,
+            AetherflowHealDecisions = _counters.AetherflowHealDecisions,
+        };
 
     public void ObserveFrame(ICombatFrame frame)
     {
@@ -54,6 +87,7 @@ internal sealed class ScholarPolicy
         var esuna = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.Esuna, true);
         var autoFairy = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.AutoFairy, true);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.DungeonSaveBurst, true);
+        var reserveMode = ScholarSettings.ReadAetherflowReserveMode(context);
         var potion = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.Potion, false);
         var gauge = frame.JobGauge?.Scholar;
 
@@ -68,6 +102,8 @@ internal sealed class ScholarPolicy
             esuna,
             autoFairy,
             dungeonSaveBurst,
+            reserveMode,
+            _counters,
             potion);
 
         return ScholarGcdRules.Evaluate(in ctx, out ruleId);
@@ -85,6 +121,7 @@ internal sealed class ScholarPolicy
         _party.Refresh(frame);
         var heal = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.Heal, true);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.DungeonSaveBurst, true);
+        var reserveMode = ScholarSettings.ReadAetherflowReserveMode(context);
         var potion = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.Potion, false);
         var gauge = frame.JobGauge?.Scholar;
 
@@ -99,9 +136,22 @@ internal sealed class ScholarPolicy
             esuna: false,
             autoFairy: false,
             dungeonSaveBurst,
+            reserveMode,
+            _counters,
             potion);
 
-        return ScholarOgcdRules.Evaluate(in ctx, out ruleId);
+        var result = ScholarOgcdRules.Evaluate(in ctx, out ruleId);
+        if (result.Outcome == ResolverOutcome.Execute)
+        {
+            var actionKey = result.Intent.ActionKey;
+            if (actionKey == EnergyDrain.Key)
+                _counters.CountEnergyDrain();
+            else if (actionKey == Lustrate.Key || actionKey == SacredSoil.Key
+                || actionKey == Indomitability.Key || actionKey == Excogitation.Key)
+                _counters.CountAetherflowHeal();
+        }
+
+        return result;
     }
 
     private static readonly uint[] RecitationFollowUpIds =
@@ -230,7 +280,9 @@ internal sealed class ScholarPolicy
     }
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
-        FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);
+        afterMs <= 0
+            ? FrameQuery.HasStatus(frame, target, id)
+            : FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);
 
     internal static bool Ready(ICombatFrame frame, ActionCatalogEntry entry) =>
         ActionReadyQuery.IsReady(frame, entry);

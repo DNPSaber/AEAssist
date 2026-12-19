@@ -48,6 +48,7 @@ public static class CollapsibleCard
 
     /// <summary>
     /// 绘制一张可折叠分类卡片，返回本帧是否被点击切换展开态。
+    /// 当提供 <paramref name="iconTexture"/> 时在圆角徽章内绘制该纹理（可选 UV 切片 <paramref name="iconUv0"/>/<paramref name="iconUv1"/>，默认整图），否则回退到矢量 <paramref name="icon"/>。
     /// </summary>
     public static bool Draw(
         string id,
@@ -56,7 +57,10 @@ public static class CollapsibleCard
         Vector4 iconColor,
         ref bool expanded,
         Action contentsAction,
-        string? summary = null)
+        string? summary = null,
+        ImTextureID? iconTexture = null,
+        Vector2? iconUv0 = null,
+        Vector2? iconUv1 = null)
     {
         ValidateId(id);
 
@@ -116,13 +120,28 @@ public static class CollapsibleCard
             var badgeFill = UiColors.Mix(UiColors.IslandTile, tint, 0.22f + 0.10f * hover);
             var badgeBorder = UiColors.Mix(UiColors.IslandLine, tint, 0.45f + 0.25f * hover);
             drawList.AddRectFilled(badgeMin, badgeMax, ImGui.GetColorU32(badgeFill), badgeRounding);
-            drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(badgeBorder), badgeRounding, ImDrawFlags.None, MathF.Max(1f, scale));
-            IslandButton.DrawGlyph(
-                drawList,
-                icon,
-                (badgeMin + badgeMax) * 0.5f,
-                scale * (0.90f + 0.08f * bounce),
-                ImGui.GetColorU32(tint));
+            if (iconTexture is { } tex)
+            {
+                drawList.AddImageRounded(
+                    tex,
+                    badgeMin,
+                    badgeMax,
+                    iconUv0 ?? Vector2.Zero,
+                    iconUv1 ?? Vector2.One,
+                    ImGui.GetColorU32(Vector4.One),
+                    badgeRounding);
+                drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(badgeBorder), badgeRounding, ImDrawFlags.None, MathF.Max(1f, scale));
+            }
+            else
+            {
+                drawList.AddRect(badgeMin, badgeMax, ImGui.GetColorU32(badgeBorder), badgeRounding, ImDrawFlags.None, MathF.Max(1f, scale));
+                IslandButton.DrawGlyph(
+                    drawList,
+                    icon,
+                    (badgeMin + badgeMax) * 0.5f,
+                    scale * (0.90f + 0.08f * bounce),
+                    ImGui.GetColorU32(tint));
+            }
 
             var chevronCenter = new Vector2(headerMax.X - padX - ChevronHalfLogical * scale, centerY);
             var chevronClearance = padX + ChevronHalfLogical * 2f * scale + 10f * scale;

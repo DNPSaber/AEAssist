@@ -513,6 +513,476 @@ public sealed class ScholarCombatRunTests
     }
 
     [Fact]
+    public void AutoHealKeepsAetherflowReserveAndStopsDrainingLastStack()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        InRotation(World(100, healthyTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var cooldowns = new Dictionary<string, long>
+            {
+                ["aetherflow"] = 40_000,
+                ["chain-stratagem"] = 110_000,
+                ["excogitation"] = 30_000,
+                ["recitation"] = 60_000,
+                ["protraction"] = 60_000,
+                ["lustrate"] = 30_000,
+                ["dissipation"] = 30_000
+            };
+
+            CombatFrame Frame(ScholarGauge gauge) => BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: gauge,
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: cooldowns);
+
+            // 默认自动储备：连环计爆发内健康队伍仍至少留 1 颗以太超流，最后一颗不再被能量吸收打光。
+            var lastStack = rotation.Resolve(Frame(new ScholarGauge(1, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, lastStack.Intent.ActionKey);
+
+            // 2 颗时只允许泄 1 颗，保留应急豆子。
+            var twoStacks = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, twoStacks.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, twoStacks.Intent.ActionKey);
+
+            // 把「能量吸收保留以太」切到关闭后恢复纯输出倾泻（自动治疗仍开着）。
+            Assert.True(ui.SetControl("aetherflow-reserve", SettingValue.FromOptionKey("off")));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var dpsMode = rotation.Resolve(Frame(new ScholarGauge(1, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, dpsMode.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, dpsMode.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void AutoHealRaisesAetherflowReserveUnderTankPressureAndEmergency()
+    {
+        var pressuredTank = Ally(FirstAlly, 2, 60, 5);
+        var emergencyTank = Ally(FirstAlly, 2, 40, 5);
+        InRotation(World(100, pressuredTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var cooldowns = new Dictionary<string, long>
+            {
+                ["aetherflow"] = 40_000,
+                ["chain-stratagem"] = 110_000,
+                ["excogitation"] = 30_000,
+                ["recitation"] = 60_000,
+                ["protraction"] = 60_000,
+                ["lustrate"] = 30_000,
+                ["dissipation"] = 30_000
+            };
+
+            CombatFrame Frame(PartyMemberSnapshot ally, ScholarGauge gauge) => BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [ally],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: gauge,
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: cooldowns);
+
+            // 坦克 60%：保留 2 颗，2 颗时不再倾泻。
+            var lowTank = rotation.Resolve(Frame(pressuredTank, new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, lowTank.Intent.ActionKey);
+
+            // 坦克 60% 且有 3 颗时，只允许把多余 1 颗打出去。
+            var overflowTank = rotation.Resolve(Frame(pressuredTank, new ScholarGauge(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, overflowTank.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, overflowTank.Intent.ActionKey);
+
+            // 坦克 40% 且治疗技能都在冷却：3 颗全部留给急救，不抢打能量吸收。
+            var emergency = rotation.Resolve(Frame(emergencyTank, new ScholarGauge(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, emergency.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void AutoHealStillDumpsLastStackJustBeforeAetherflowRefresh()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        InRotation(World(100, healthyTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var frame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new ScholarGauge(1, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new() { ["aetherflow"] = 3_000, ["chain-stratagem"] = 110_000, ["dissipation"] = 30_000 });
+
+            // 以太超流 5 秒内转好且队伍健康：允许泄掉最后一颗，随后立刻续以太超流，避免顶掉刷新。
+            var refreshDump = rotation.Resolve(frame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, refreshDump.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, refreshDump.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ReserveSettingIsIndependentFromAutoHealAndSupportsOneStackMode()
+    {
+        var pressuredTank = Ally(FirstAlly, 2, 60, 5);
+        var emergencyTank = Ally(FirstAlly, 2, 40, 5);
+        InRotation(World(100, pressuredTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var cooldowns = new Dictionary<string, long>
+            {
+                ["aetherflow"] = 40_000,
+                ["chain-stratagem"] = 110_000,
+                ["excogitation"] = 30_000,
+                ["recitation"] = 60_000,
+                ["protraction"] = 60_000,
+                ["lustrate"] = 30_000,
+                ["dissipation"] = 30_000
+            };
+
+            CombatFrame Frame(PartyMemberSnapshot ally, ScholarGauge gauge) => BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [ally],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: gauge,
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: cooldowns);
+
+            // 关闭自动治疗后，默认「自动」储备仍独立生效：坦克 60% 时 2 颗全部留给治疗。
+            Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var autoWhileHealOff = rotation.Resolve(Frame(pressuredTank, new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, autoWhileHealOff.Intent.ActionKey);
+
+            // 切到「保留 1 颗」：不随濒危加码，2 颗时允许泄 1 颗、1 颗时不再泄。
+            Assert.True(ui.SetControl("aetherflow-reserve", SettingValue.FromOptionKey("one")));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var oneModeEmergency = rotation.Resolve(Frame(emergencyTank, new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, oneModeEmergency.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, oneModeEmergency.Intent.ActionKey);
+            var oneModeLastStack = rotation.Resolve(Frame(emergencyTank, new ScholarGauge(1, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, oneModeLastStack.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void PressureRefreshesAetherflowOverReserveInsteadOfIdling()
+    {
+        var pressuredTank = Ally(FirstAlly, 2, 60, 5);
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        var emergencyTank = Ally(FirstAlly, 2, 40, 5);
+        InRotation(World(100, pressuredTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var cooldowns = new Dictionary<string, long>
+            {
+                ["chain-stratagem"] = 110_000,
+                ["excogitation"] = 30_000,
+                ["recitation"] = 60_000,
+                ["protraction"] = 60_000,
+                ["lustrate"] = 30_000,
+                ["dissipation"] = 30_000
+            };
+
+            CombatFrame Frame(PartyMemberSnapshot ally, ScholarGauge gauge) => BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [ally],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: gauge,
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: cooldowns);
+
+            // 坦克 60% 且以太超流已转好、当前 2 颗（等于储备）：提前续到 3 层，而不是让冷却空转。
+            var pressureRefresh = rotation.Resolve(Frame(pressuredTank, new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, pressureRefresh.Outcome);
+            Assert.Equal(ScholarActions.Aetherflow.Key, pressureRefresh.Intent.ActionKey);
+
+            // 坦克 40% 且当前 2 颗（低于 3 颗急救储备）：同样先续满 3 层。
+            var emergencyRefresh = rotation.Resolve(Frame(emergencyTank, new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, emergencyRefresh.Outcome);
+            Assert.Equal(ScholarActions.Aetherflow.Key, emergencyRefresh.Intent.ActionKey);
+
+            // 健康且以太超流已转好：仍先把最后一颗交给能量吸收再续，避免浪费输出层数。
+            var healthyRefresh = rotation.Resolve(Frame(healthyTank, new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, healthyRefresh.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, healthyRefresh.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ReserveConsidersAetherflowCooldownAgainstIncomingHighDamage()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        var timeline = new TimelineSchedule(
+            60_000,
+            [],
+            [],
+            [],
+            [],
+            [
+                new TimelineEncounterEvent("rw-1", 5_000, 9002, "Raidwide", 1_000, 8_000,
+                    TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High)
+            ]);
+        InRotation(World(100, healthyTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            CombatFrame Frame(ScholarGauge gauge, long aetherflowCooldownMs) => BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: gauge,
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["aetherflow"] = aetherflowCooldownMs,
+                    ["chain-stratagem"] = 110_000,
+                    ["excogitation"] = 30_000,
+                    ["recitation"] = 60_000,
+                    ["protraction"] = 60_000,
+                    ["lustrate"] = 30_000,
+                    ["dissipation"] = 30_000
+                });
+
+            // 8 秒后 High 团伤（超过 5 秒，不会触发野战治疗阵抢插槽）；以太超流 2 秒后就转好：不需要提前多留，2 颗时可直接泄 1 颗。
+            var soonRefresh = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, 2_000), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, soonRefresh.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, soonRefresh.Intent.ActionKey);
+
+            // 以太超流还要 40 秒：预警团伤前赶不上刷新，2 颗必须全留，3 颗时也只允许泄 1 颗。
+            var farRefreshBlocked = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, 40_000), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, farRefreshBlocked.Intent.ActionKey);
+            var farRefreshSurplus = rotation.Resolve(Frame(new ScholarGauge(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, 40_000), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, farRefreshSurplus.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, farRefreshSurplus.Intent.ActionKey);
+            return true;
+        }, new StaticCombatTimeline(timeline));
+    }
+
+    [Fact]
+    public void ReserveEscalatesWhenFairyIsMissingOrManaIsLow()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        InRotation(World(100, healthyTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var cooldowns = new Dictionary<string, long>
+            {
+                ["aetherflow"] = 40_000,
+                ["chain-stratagem"] = 110_000,
+                ["excogitation"] = 30_000,
+                ["recitation"] = 60_000,
+                ["protraction"] = 60_000,
+                ["lustrate"] = 30_000,
+                ["dissipation"] = 30_000
+            };
+
+            CombatFrame Frame(ScholarGauge gauge, uint mp = 10_000, params StatusSnapshot[] extraStatuses)
+            {
+                var statuses = new List<StatusSnapshot>
+                {
+                    new(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)
+                };
+                statuses.AddRange(extraStatuses);
+                var frame = BuildScholarResolveFrame(
+                    rotation.ActionCatalog,
+                    allies: [healthyTank],
+                    enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                    statuses: statuses.ToArray(),
+                    gauge: gauge,
+                    canSubmitGcd: false,
+                    canSubmitOgcd: true,
+                    cooldownsMs: cooldowns);
+                return frame with { Player = frame.Player with { CurrentMp = mp } };
+            }
+
+            // 健康 + 有妖精 + 蓝量充足：2 颗时允许泄 1 颗。
+            var normal = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, normal.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, normal.Intent.ActionKey);
+
+            // 小仙女缺席（非炽天/非炽天附体）：保留 2 颗，不再倾泻。
+            var noFairy = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = false }), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, noFairy.Intent.ActionKey);
+
+            // 炽天在场（量谱无普通妖精但仍有炽天治疗）：不按「小仙女缺席」处理。
+            var seraph = rotation.Resolve(Frame(new ScholarGauge(2, 0, 15_000, ScholarDismissedFairy.None) { HasPet = false }), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, seraph.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, seraph.Intent.ActionKey);
+
+            // 转化期间妖精不在场：保留 2 颗。
+            var dissipation = rotation.Resolve(Frame(
+                new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = false },
+                extraStatuses: new StatusSnapshot(1, ScholarJobFacts.DissipationStatus, 1, 20_000, 1)), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, dissipation.Intent.ActionKey);
+
+            // 蓝量 ≤40%（3500/10000）：保留 2 颗；41% 仍可正常泄 1 颗。
+            var lowMana = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, mp: 3_500), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, lowMana.Intent.ActionKey);
+            var enoughMana = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, mp: 4_100), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, enoughMana.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, enoughMana.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void ReserveConsidersCooldownForIncomingTankBusterAndLiveCast()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 5);
+        var timeline = new TimelineSchedule(
+            60_000,
+            [],
+            [],
+            [],
+            [],
+            [
+                new TimelineEncounterEvent("tb-1", 6_000, 9001, "Tank Buster", 1_000, 2_000,
+                    TimelineEncounterEventKind.TankBuster, TimelineDamageType.Physical, TimelineEventSeverity.High)
+            ]);
+        var bossSnapshot = HostileWithHp(Enemy, 10, 100_000, 100_000, isBoss: true).Snapshot with
+        {
+            CurrentTargetObjectId = tank.ObjectId
+        };
+        var liveBoss = bossSnapshot with
+        {
+            IsCasting = true,
+            CastActionId = 9001,
+            CastRemainingMs = 3_000,
+            CastTargetObjectId = tank.ObjectId,
+            IsCastInterruptible = false
+        };
+
+        InRotation(World(100, tank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            CombatFrame Frame(ScholarGauge gauge, long aetherflowCooldownMs, EntitySnapshot enemy) => BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [tank],
+                enemies: [enemy],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 12_000, 1)],
+                gauge: gauge,
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["aetherflow"] = aetherflowCooldownMs,
+                    ["chain-stratagem"] = 110_000,
+                    ["excogitation"] = 30_000,
+                    ["recitation"] = 60_000,
+                    ["protraction"] = 60_000,
+                    ["lustrate"] = 30_000,
+                    ["dissipation"] = 30_000
+                });
+
+            // 时间轴死刑 3 秒后落地；以太超流 1.5 秒后就转好 → 不需要多留，2 颗时可泄 1 颗。
+            var soonRefresh = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, 1_500, bossSnapshot), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, soonRefresh.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, soonRefresh.Intent.ActionKey);
+
+            // 以太超流还要 40 秒：死刑前赶不上刷新，2 颗全留；3 颗时只泄 1 颗。
+            var farRefreshBlocked = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, 40_000, bossSnapshot), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, farRefreshBlocked.Intent.ActionKey);
+            var farRefreshSurplus = rotation.Resolve(Frame(new ScholarGauge(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, 40_000, bossSnapshot), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, farRefreshSurplus.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, farRefreshSurplus.Intent.ActionKey);
+
+            // 无时间轴也能从敌方活体死刑读条识别压力：3 秒读条 + 40 秒冷却，2 颗全留。
+            var liveCastBlocked = rotation.Resolve(Frame(new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = true }, 40_000, liveBoss), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.EnergyDrain.Key, liveCastBlocked.Intent.ActionKey);
+            return true;
+        }, new StaticCombatTimeline(timeline));
+    }
+
+    [Fact]
+    public void RealDamagePressureUsesAutoHealAndRestrictsEnergyDrain()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 5);
+        var ally2 = Ally(FirstAlly + 1, 3, 100, 6);
+        var ally3 = Ally(FirstAlly + 2, 4, 100, 7);
+        var world = World(100, tank, ally2, ally3);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 0 });
+        world.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        Assert.True(world.ApplyDamage(tank.ObjectId, 40));
+        Assert.True(world.ApplyDamage(ally2.ObjectId, 40));
+        Assert.True(world.ApplyDamage(ally3.ObjectId, 40));
+
+        InRotation(world, mitigate: false, heal: true, (host, combat, _) =>
+        {
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 6_000; elapsed += 100)
+            {
+                world.Advance(100);
+                world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+            }
+
+            Assert.Equal(0u, world.LastFailureActionId);
+            Assert.DoesNotContain(combat.Snapshot.Attempts, attempt => attempt.State is ActionAttemptState.Rejected or ActionAttemptState.TimedOut);
+            var attempts = combat.Snapshot.Attempts.Where(a => a.State is ActionAttemptState.Confirmed or ActionAttemptState.Submitted).ToArray();
+            Assert.Contains(attempts, a => a.ActualId is 185u or 186u or 188u or 189u or 3583u or 7434u or 16537u or 16538u or 16539u or 16541u or 16542u or 16543u);
+            // 3 名队员 60% 的持续压力下，能量吸收最多只允许在压力储备之上泄掉多余层（≤2 次），
+            // 不会像旧逻辑那样在爆发/刷新窗里把治疗豆清空。
+            Assert.True(attempts.Count(a => a.ActualId == 167u) <= 2,
+                string.Join(", ", attempts.Select(a => $"{a.ActualId}@{a.SubmittedAtMs}:{a.TargetObjectId}")));
+            return true;
+        });
+    }
+
+    [Fact]
     public void SageShieldPreventsOverwritingWithAdloquiumAndSuccor()
     {
         var singleTank = Ally(FirstAlly, 2, 50, 4);
@@ -725,6 +1195,7 @@ public sealed class ScholarCombatRunTests
             Assert.True(ui.ContractSettings["esuna"].Bool);
             Assert.True(ui.ContractSettings["auto_fairy"].Bool);
             Assert.False(ui.ContractSettings["dungeon-save-burst"].Bool);
+            Assert.Equal("off", ui.ContractSettings["aetherflow-reserve"].Text);
 
             Assert.True(ui.ApplyPreset("preset.dungeon"));
             ui.PublishFrame();
@@ -733,6 +1204,7 @@ public sealed class ScholarCombatRunTests
             Assert.True(ui.ContractSettings["auto_fairy"].Bool);
             Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.False(ui.ContractSettings["potion"].Bool);
+            Assert.Equal("auto", ui.ContractSettings["aetherflow-reserve"].Text);
             return true;
         });
 
@@ -1249,6 +1721,214 @@ public sealed class ScholarCombatRunTests
             var alreadyMedicatedGcd = rotation.Resolve(medicatedFrame, gcdKey, epoch);
             Assert.Equal(ResolverOutcome.Execute, alreadyMedicatedGcd.Outcome);
             Assert.Equal(ScholarActions.Filler.Key, alreadyMedicatedGcd.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void DissolveUnionAutoCancelsWhenTetheredAllyRecoversAndRespectsSafetyGuards()
+    {
+        const ulong petSourceId = 9999;
+        var tankFull = Ally(FirstAlly, 2, 100, 4);
+        var tankThreshold = Ally(FirstAlly, 2, 95, 4);
+        var tankHurt = Ally(FirstAlly, 2, 80, 4);
+        var timeline = new StaticCombatTimeline(new TimelineSchedule(
+            60_000,
+            [],
+            [],
+            [],
+            [],
+            [
+                new TimelineEncounterEvent("tb-1", 2_500, 9001, "Tank Buster", 1_000, 2_000,
+                    TimelineEncounterEventKind.TankBuster, TimelineDamageType.Physical, TimelineEventSeverity.High)
+            ]));
+        var idleBoss = HostileWithHp(Enemy, 10, 100_000, 100_000, isBoss: true).Snapshot with
+        {
+            CurrentTargetObjectId = FirstAlly
+        };
+        var castingTbBoss = idleBoss with
+        {
+            IsCasting = true,
+            CastActionId = 9001,
+            CastRemainingMs = 2_500,
+            CastTargetObjectId = FirstAlly,
+            IsCastInterruptible = false
+        };
+
+        StatusSnapshot[] LiveUnionStatuses(params StatusSnapshot[] extra) =>
+        [
+            // 真机常驻/引导状态剩余时间可能报 0ms，且目标状态来源为小仙女 ObjectId。
+            new StatusSnapshot(1, ScholarJobFacts.FeyUnionCasterStatus, 1, 0, 1),
+            new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, petSourceId, 0, 1),
+            .. extra
+        ];
+
+        InRotation(World(100, tankFull), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            CombatFrame Frame(
+                PartyMemberSnapshot tank,
+                EntitySnapshot enemy,
+                StatusSnapshot[] statuses,
+                bool canSubmitGcd = false,
+                bool canSubmitOgcd = true,
+                bool? canSubmitIdleOgcd = null,
+                ExecutionHistoryEntry[]? history = null)
+            {
+                var built = BuildScholarResolveFrame(
+                    rotation.ActionCatalog,
+                    allies: [tank],
+                    enemies: [enemy],
+                    statuses: statuses,
+                    gauge: new ScholarGauge(0, 40, 0, ScholarDismissedFairy.None) { HasPet = true },
+                    canSubmitGcd: canSubmitGcd,
+                    canSubmitOgcd: canSubmitOgcd,
+                    cooldownsMs: new()
+                    {
+                        ["aetherflow"] = 30_000,
+                        ["chain-stratagem"] = 60_000,
+                        ["dissipation"] = 30_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }) with
+                {
+                    Header = new(2_000, 1, 1),
+                    ExecutionHistory = history is null ? default : new(history)
+                };
+                if (canSubmitIdleOgcd == true)
+                {
+                    built = built with
+                    {
+                        ExecutionWindow = built.ExecutionWindow with
+                        {
+                            GcdRemainingMs = 0,
+                            OgcdQueueOpen = true,
+                            CanSubmitOgcd = false,
+                            CanSubmitGcd = false
+                        }
+                    };
+                }
+
+                return built;
+            }
+
+            // 100% 与 95% 血线均自动解除连线，目标为自身。
+            var dissolveAt100 = rotation.Resolve(Frame(tankFull, idleBoss, LiveUnionStatuses()), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, dissolveAt100.Outcome);
+            Assert.Equal(ScholarActions.DissolveUnion.Key, dissolveAt100.Intent.ActionKey);
+            Assert.Equal(ActionTarget.Self, dissolveAt100.Intent.Target);
+
+            var dissolveAt95 = rotation.Resolve(Frame(tankThreshold, idleBoss, LiveUnionStatuses()), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, dissolveAt95.Outcome);
+            Assert.Equal(ScholarActions.DissolveUnion.Key, dissolveAt95.Intent.ActionKey);
+
+            // 80% 血量仍需继续治疗，不解除。
+            var keepAt80 = rotation.Resolve(Frame(tankHurt, idleBoss, LiveUnionStatuses()), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, keepAt80.Intent.ActionKey);
+
+            // 死而不僵期间不解除。
+            var keepOnWalkingDead = rotation.Resolve(
+                Frame(tankFull, idleBoss, LiveUnionStatuses(new StatusSnapshot(FirstAlly, 811, FirstAlly, 8_000, 1))),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, keepOnWalkingDead.Intent.ActionKey);
+
+            // 5s 内即将命中该目标的死刑读条期间不解除。
+            var keepForTb = rotation.Resolve(Frame(tankFull, castingTbBoss, LiveUnionStatuses()), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, keepForTb.Intent.ActionKey);
+
+            // 刚施放以太契约 1.5s 防抖期内不立即解除。
+            var recentAetherpact = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.Aetherpact.Key, ScholarActions.Aetherpact.CanonicalId,
+                1, FirstAlly, null, 1_000, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.RequestAccepted);
+            var keepDuringDebounce = rotation.Resolve(
+                Frame(tankFull, idleBoss, LiveUnionStatuses(), history: [recentAetherpact]),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, keepDuringDebounce.Intent.ActionKey);
+
+            // GCD 就绪时不抢占攻击 GCD（避免卡 GCD）。
+            var readyGcd = rotation.Resolve(
+                Frame(tankFull, idleBoss, LiveUnionStatuses(new StatusSnapshot(Enemy, ScholarJobFacts.BiolysisStatus, 1, 20_000, 1)),
+                    canSubmitGcd: true, canSubmitOgcd: true),
+                gcdKey,
+                epoch);
+            Assert.Equal(ResolverOutcome.Execute, readyGcd.Outcome);
+            Assert.Equal(ScholarActions.Filler.Key, readyGcd.Intent.ActionKey);
+
+            // 无敌对目标/空闲窗口时通过 AllowIdleOgcd 解除连线。
+            var idleFrame = Frame(tankFull, idleBoss, LiveUnionStatuses(), canSubmitGcd: false, canSubmitOgcd: false, canSubmitIdleOgcd: true) with
+            {
+                Entities = new[] { Self().Snapshot, PartyEntity(tankFull).Snapshot },
+                CurrentTarget = default
+            };
+            var idleDissolve = rotation.Resolve(idleFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, idleDissolve.Outcome);
+            Assert.Equal(ScholarActions.DissolveUnion.Key, idleDissolve.Intent.ActionKey);
+            Assert.True(idleDissolve.Intent.AllowIdleOgcd);
+
+            // 关闭自动治疗开关时不自动解除。
+            Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var healOff = rotation.Resolve(Frame(tankFull, idleBoss, LiveUnionStatuses()), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, healOff.Intent.ActionKey);
+            return true;
+        }, timeline);
+    }
+
+    [Fact]
+    public void SimulationAutoCastsAetherpactOnLowTankAndDissolvesUnionOnceToppedOff()
+    {
+        var lowTank = Ally(FirstAlly, 2, 60, 4);
+        var fullTank = Ally(FirstAlly, 2, 100, 4);
+        var world = World(100, lowTank);
+        world.SetEncounter(world.Encounter with { InCombat = true });
+        world.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(0, 50, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        world.PutOnRecast(ScholarActions.Aetherflow.CanonicalId, 30_000);
+        world.PutOnRecast(ScholarActions.Excogitation.CanonicalId, 30_000);
+        world.PutOnRecast(ScholarActions.Recitation.CanonicalId, 60_000);
+        world.PutOnRecast(ScholarActions.Protraction.CanonicalId, 60_000);
+        world.PutOnRecast(ScholarActions.ChainStratagem.CanonicalId, 60_000);
+        world.PutOnRecast(ScholarActions.Dissipation.CanonicalId, 60_000);
+        world.SetStatuses([new StatusSnapshot(Enemy, ScholarJobFacts.BiolysisStatus, world.Player.ObjectId, 28_000, 1)]);
+
+        InRotation(world, mitigate: false, heal: true, (host, combat, _rotation) =>
+        {
+            combat.IsEnabled = true;
+            for (var elapsed = 0; elapsed < 5_000; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+                if (world.TryGetStatus(ScholarJobFacts.FeyUnionCasterStatus, (uint)world.Player.ObjectId, out _))
+                    break;
+            }
+
+            Assert.Contains(combat.Snapshot.Attempts, a => a.ActualId == ScholarActions.Aetherpact.CanonicalId && a.State == ActionAttemptState.Confirmed);
+            Assert.True(world.TryGetStatus(ScholarJobFacts.FeyUnionCasterStatus, (uint)world.Player.ObjectId, out _));
+
+            world.SetParty([fullTank]);
+            world.SetEntities([Self(), Hostile(Enemy, 3, dummy: true), PartyEntity(fullTank)]);
+            for (var elapsed = 0; elapsed < 4_000; elapsed += 100)
+            {
+                world.Advance(100);
+                host.MockFramework.TriggerFrame();
+                host.MockFramework.TriggerFrame();
+                if (!world.TryGetStatus(ScholarJobFacts.FeyUnionCasterStatus, (uint)world.Player.ObjectId, out _))
+                    break;
+            }
+
+            Assert.Single(combat.Snapshot.Attempts, a => a.ActualId == ScholarJobFacts.DissolveUnionId && a.State == ActionAttemptState.Confirmed);
+            Assert.False(world.TryGetStatus(ScholarJobFacts.FeyUnionCasterStatus, (uint)world.Player.ObjectId, out _));
+            Assert.Equal(0u, world.LastFailureActionId);
             return true;
         });
     }

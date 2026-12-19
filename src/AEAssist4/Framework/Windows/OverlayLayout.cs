@@ -40,7 +40,7 @@ public sealed record StandalonePanelLayout(
     // 是否锁定不可拖动。
     bool Locked);
 
-// 浮层布局文件的载荷（Schema v5）：per-ACR 的全局外观（主色、鼠标穿透、尺寸与标题栏策略、总览窗开关）
+// 浮层布局文件的载荷（Schema 版本见 `OverlayLayoutLimits.SchemaVersion`）：per-ACR 的全局外观（主色、鼠标穿透、尺寸与标题栏策略、总览窗开关）
 // + 每窗格布局 + 独立面板布局。
 public sealed record OverlayLayout(
     // 载荷格式版本（由 `AtomicJsonStore` 的信封另有一份格式版本，这里是载荷自己的）。
@@ -62,7 +62,7 @@ public sealed record OverlayLayout(
     /// <summary>胶囊开关高度（逻辑像素，22..44，默认 26）。</summary>
     public float PillHeight { get; init; } = OverlayLayoutLimits.DefaultPillHeight;
 
-    /// <summary>浮层项间距（逻辑像素，2..16，默认 4）。</summary>
+    /// <summary>浮层项间距（逻辑像素，2..16，默认 10）。</summary>
     public float ItemSpacing { get; init; } = OverlayLayoutLimits.DefaultItemSpacing;
 
     /// <summary>锁定时是否隐藏浮层标题栏（默认 true）。</summary>
@@ -97,11 +97,12 @@ public sealed record OverlayLayout(
 // 渲染器与设置页只读这里的常量——同一个区间写第二遍就必然写歪一次。
 internal static class OverlayLayoutLimits
 {
-    // 载荷格式版本（v6）；读取更早的存档时在 reconcile 阶段自动升级。
-    // v5 = 浮岛改版换外观默认值；v6 = 解锁变成"调整位置"模式（解锁期间面板里的开关和热键不响应点击），窗格默认锁定。
+    // 载荷格式版本（v7）；读取更早的存档时在 reconcile 阶段自动升级。
+    // v5 = 浮岛改版换外观默认值；v6 = 解锁变成"调整位置"模式（解锁期间面板里的开关和热键不响应点击），窗格默认锁定；
+    // v7 = 默认浮层项间距由 4 调到 10。
     // 规矩：只要改了下面任何一个"默认值"，就必须把版本号加一，并在 OverlayLayoutReconcile 里把"还停在旧默认值上"的存档迁过来，
     // 同时在 OverlayLayoutReconcileTests 里加一条用旧存档做输入的用例。只改默认值不迁存档，老用户看到的仍是旧样子。
-    internal const int SchemaVersion = 6;
+    internal const int SchemaVersion = 7;
 
     // 外观默认值是在这一版换的：更早的存档才需要迁外观。
     internal const int IslandRestyleVersion = 5;
@@ -109,10 +110,14 @@ internal static class OverlayLayoutLimits
     // 从这一版起"解锁"会让面板内容不响应点击：更早的存档里没锁的窗格一律先锁上，否则升级后开关突然点不动。
     internal const int EditModeVersion = 6;
 
+    // 从这一版起默认浮层项间距改为 10：v5～v6 存档里还停在旧默认 4 的项要迁过来。
+    internal const int ItemSpacingDefaultVersion = 7;
+
     // v5（浮岛改版）之前的默认值：存档里还等于这些值的参数视为"用户没调过"，升级时迁到新默认值。
     internal const float LegacyIconSize = 40f;
     internal const float LegacyPillHeight = 28f;
     internal const float LegacyItemSpacing = 6f;
+    internal const float LegacyItemSpacingV6 = 4f;
     internal const double LegacyPaneAlpha = 0.0;
     internal static bool IsLegacyAccent(double[]? accent)
         => accent is { Length: 3 } && accent[0].Equals(0.35) && accent[1].Equals(0.65) && accent[2].Equals(0.95);
@@ -138,10 +143,13 @@ internal static class OverlayLayoutLimits
     // 浮层项间距区间与默认值（逻辑像素）。
     internal const float MinItemSpacing = 2f;
     internal const float MaxItemSpacing = 16f;
-    internal const float DefaultItemSpacing = 4f;
+    internal const float DefaultItemSpacing = 10f;
 
     // 热键格子在项间距之外再多留的距离（逻辑像素）：键位角标伸出格子，需要更宽的缝。
     internal const float HotkeyExtraSpacing = 4f;
+
+    // 浮层标题相对内容左边缘的额外缩进（逻辑像素），避免贴着圆角显挤。
+    internal const float PaneTitleInsetX = 4f;
 
     // 状态胶囊默认显示。
     internal const bool DefaultCapsuleVisible = true;
@@ -173,4 +181,36 @@ internal static class OverlayLayoutLimits
 
     // 没存过主色时的默认值。返回新数组而不是共享一个静态数组。
     internal static double[] DefaultAccentColor() => [0.545, 0.608, 1.0];
+}
+
+// 浮层窗格按「浮层项间距」推导出的实际间距与内边距（逻辑像素）；渲染器与设置页预览共用。
+internal readonly record struct OverlayPaneMetrics(
+    // 窗格内项与项之间的实际间距。
+    float ItemSpacing,
+    // 内容到垫底左右边缘的距离。
+    float PaddingX,
+    // 内容到垫底上下边缘的距离。
+    float PaddingY,
+    // 垫底下边缘额外留出的距离（键位角标会伸出格子）。
+    float ExtraBottom)
+{
+    /// <summary>由浮层项间距推导窗格的项间距与内边距（逻辑像素）。</summary>
+    /// <param name="kind">窗格类型；热键窗格需要为伸出格子的键位角标额外留位。</param>
+    /// <param name="itemSpacing">用户设置的浮层项间距（逻辑像素）。</param>
+    internal static OverlayPaneMetrics ForPane(OverlayPaneKind kind, float itemSpacing)
+    {
+        var spacing = float.IsFinite(itemSpacing)
+            ? Math.Clamp(itemSpacing, OverlayLayoutLimits.MinItemSpacing, OverlayLayoutLimits.MaxItemSpacing)
+            : OverlayLayoutLimits.DefaultItemSpacing;
+        if (kind == OverlayPaneKind.Hotkeys)
+        {
+            return new(
+                spacing + OverlayLayoutLimits.HotkeyExtraSpacing,
+                spacing + HotkeyIconSkin.BadgeOverhangX,
+                spacing,
+                HotkeyIconSkin.BadgeOverhangY);
+        }
+
+        return new(spacing, spacing, spacing, 0f);
+    }
 }

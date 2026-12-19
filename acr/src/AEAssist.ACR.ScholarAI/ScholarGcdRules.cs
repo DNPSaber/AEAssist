@@ -17,6 +17,7 @@ internal static class ScholarGcdRules
         PriorityPhase<ScholarContext>.Rule("sch.gcd.heal", HealNormal, CanHeal),
         PriorityPhase<ScholarContext>.SubChain(null, DamageGcd, "sch.gcd.damage"),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-heal", IdleHealOgcd, CanEvaluateIdleOgcdFallback),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-dissolve-union", IdleDissolveUnionOgcd, CanEvaluateIdleOgcdFallback),
         PriorityPhase<ScholarContext>.SubChain(CanEvaluateIdleOgcdFallback, IdleDamageOgcd, "sch.gcd.idle-damage"),
     ];
 
@@ -84,6 +85,11 @@ internal static class ScholarGcdRules
             ? ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true })
             : ResolverResult.NoDecision;
 
+    private static ResolverResult IdleDissolveUnionOgcd(in ScholarContext ctx) =>
+        ScholarHealing.TryDissolveFeyUnion(ctx.Frame, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs) is { Outcome: ResolverOutcome.Execute } dissolve
+            ? ResolverResult.Execute(dissolve.Intent with { AllowIdleOgcd = true })
+            : ResolverResult.NoDecision;
+
     private static ResolverResult IdleDamageOgcd(in ScholarContext ctx, out string? subRuleId)
     {
         var rawResult = ScholarDamage.Ogcd(
@@ -92,6 +98,8 @@ internal static class ScholarGcdRules
             ctx.Gauge,
             ctx.Allies,
             ctx.Heal,
+            ctx.AetherflowReserveMode,
+            ctx.Counters,
             ctx.Timeline,
             ctx.Tracker,
             ctx.DungeonSaveBurst,

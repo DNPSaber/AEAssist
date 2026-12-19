@@ -97,7 +97,7 @@ public static class AcrOracleSolver
         "celestial-intersection", "exaltation", "macrocosmos", "microcosmos", "horoscope",
         "neutral-sect", "collective-unconscious", "excogitation", "lustrate", "indomitability",
         "sacred-soil", "seraph", "whispering-dawn", "fey-illumination", "fey-blessing",
-        "aetherpact", "consolation", "expedient", "protraction",
+        "aetherpact", "dissolve-union", "consolation", "expedient", "protraction",
         "sentinel", "guardian", "holy-sheltron", "sheltron", "cover", "hallowed-ground",
         "intervention", "passage-of-arms", "divine-veil", "bulwark",
         "thrill-of-battle", "vengeance", "damnation", "holmgang", "bloodwhetting", "raw-intuition",

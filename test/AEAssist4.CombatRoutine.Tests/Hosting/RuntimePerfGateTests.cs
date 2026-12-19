@@ -289,7 +289,9 @@ public sealed class RuntimePerfGateTests
                     throw new InvalidOperationException("Expected 2500.");
                 if (CombatRoutineService.EvaluateNoCastingStatus(in expireFrame, rules).SuppressingStatusId != 3793u)
                     throw new InvalidOperationException("Expected 3793.");
-                if (CombatRoutineService.EvaluateNoCastingStatus(in missFrame, rules) != default)
+                // 逐字段检查空结果，避免记录相等比较首次初始化两个可空值比较器干扰分配计量。
+                var missResult = CombatRoutineService.EvaluateNoCastingStatus(in missFrame, rules);
+                if (missResult.SuppressingStatusId.HasValue || missResult.MaxCastTimeMs.HasValue)
                     throw new InvalidOperationException("Expected miss.");
             }
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;

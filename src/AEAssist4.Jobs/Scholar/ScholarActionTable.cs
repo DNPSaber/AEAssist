@@ -124,9 +124,8 @@ public static class ScholarActionTable
         {
             AppliedStatuses = [new(FeyUnionTargetStatus, 12_000), SelfStatus(FeyUnionCasterStatus, 12_000)]
         },
-        Ogcd(DissolveUnionId, recastMs: 1_000, rangeYalms: 0) with
+        Ability(DissolveUnion, FairyGaugeLevel, 1_000) with
         {
-            Level = FairyGaugeLevel,
             Preconditions = [OwnsStatus(FeyUnionCasterStatus)],
             ConsumedStatuses = [FeyUnionCasterStatus]
         },

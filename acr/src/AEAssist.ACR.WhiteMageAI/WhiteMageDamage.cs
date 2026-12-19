@@ -12,6 +12,10 @@ namespace AEAssist.ACR.WhiteMageAI;
 /// <summary>以纯优先级规则链、时间轴前瞻与团辅对齐裁决白魔法师伤害 GCD 与 oGCD（零堆分配）。</summary>
 internal static class WhiteMageDamage
 {
+    internal static bool NeedsLilyCapProtection(WhiteMageGauge? gauge, long queueMs) =>
+        gauge is { Lily: >= LilyCap }
+        || gauge is { Lily: LilyCap - 1 } lilies && lilies.LilyRemainingMs <= 2_500 + Math.Max(0, queueMs);
+
     private const long DotRefreshMs = 2400;
     private const long DotMovementRefreshMs = 7500;
     private const long OpenerPresenceMs = 5000;
@@ -236,7 +240,8 @@ internal static class WhiteMageDamage
         bool hasInstantGlare,
         bool hasAlternativeGcd)
     {
-        if (frame.BurstDisabled)
+        // 满红花时防溢出需要先打苦难，再用下一轮 GCD 消耗蓝花。
+        if (frame.BurstDisabled || NeedsLilyCapProtection(gauge, gcdLeadMs + gcdMs))
             return false;
 
         var self = frame.Player.ObjectId;
@@ -736,7 +741,7 @@ internal static class WhiteMageDamage
         public bool ShouldRescueLilyCap =>
             ShouldSpendLilyForBloodState
             && DotRemainingMs > 0
-            && Gauge is { Lily: >= LilyCap } or { Lily: LilyCap - 1, LilyRemainingMs: <= 2_500 };
+            && NeedsLilyCapProtection(Gauge, GcdLeadMs);
 
         public bool ShouldSpendLilyForBloodState
         {

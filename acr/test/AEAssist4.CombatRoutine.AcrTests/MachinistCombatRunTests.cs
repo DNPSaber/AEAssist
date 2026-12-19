@@ -1602,6 +1602,70 @@ public sealed class MachinistCombatRunTests
         world.PutOnRecast(SplitShot, BaseGcdMs - 1_800);
     }
 
+    // 首插后宿主仍可能放行下一次请求。最后一发退热也必须守住 1.5 秒短窗，普通战技仍可双插。
+    [Theory]
+    [InlineData(BlazingShot, true, false, 4_000, 16_000, DoubleCheck)]
+    [InlineData(BlazingShot, true, true, 16_000, 4_000, Checkmate)]
+    [InlineData(BlazingShot, false, false, 8_000, 8_000, DoubleCheck)]
+    [InlineData(HeatedSplitShot, false, false, 16_000, 4_000, Checkmate)]
+    public void HeatShotWeavesOnlyTheChargeNearestToCap(
+        uint gcd, bool overheated, bool pending, int doubleMs, int mateMs, uint expected)
+    {
+        InMachinistRotation((rotation, _, ogcdKey) =>
+        {
+            var states = BuildAvailableStates(rotation.ActionCatalog.Entries, id => id is GaussRound or Ricochet,
+                state => state with
+                {
+                    CurrentCharges = 2, MaximumCharges = 3,
+                    NextChargeRemainingMs = state.CanonicalId == GaussRound ? doubleMs : mateMs
+                });
+            var shortGcd = gcd == BlazingShot;
+            var duration = shortGcd ? BlazingGcdMs : BaseGcdMs;
+            var shot = Confirmed(1, shortGcd ? MachinistActions.HeatShot : MachinistActions.Split, DummyId, 10_000)
+                with { ActualId = gcd };
+            var frame = SingleTargetFrame(10_600, (int)duration - 600, states, 0, gcdDurationMs: duration) with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { shot }),
+                JobGauge = new JobGaugePayload(JobGaugeKind.Machinist, 1, null)
+                {
+                    Machinist = new MachinistGauge { IsOverheated = overheated, OverheatRemainingMs = overheated ? 6_000 : 0 }
+                }
+            };
+            rotation.OnUpdate(frame, 1);
+            var first = rotation.Resolve(frame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, first.Outcome);
+            Assert.Equal(expected, states.Single(s => s.ActionKey == first.Intent.ActionKey).ResolvedId);
+
+            var weave = Confirmed(2, expected == DoubleCheck ? MachinistActions.Gauss : MachinistActions.Ricochet,
+                DummyId, 10_600) with { ActualId = expected };
+            if (pending)
+                weave = weave with { State = ExecutionHistoryState.Submitted, Evidence = ExecutionEvidenceKind.RequestAccepted };
+            // 模拟动画锁采样已清零，但同一 GCD 周期的插槽已被占用。
+            var second = frame with
+            {
+                Header = frame.Header with { SampledAtMs = 10_650 },
+                ExecutionHistory = new ExecutionHistory(new[] { shot, weave }),
+                ActionStates = states.Select(s => s.ResolvedId == expected ? s with { CurrentCharges = 1 } : s).ToArray(),
+                ExecutionWindow = frame.ExecutionWindow with
+                {
+                    GcdRemainingMs = duration - 650, AllowedWeaves = 2, RemainingWeaveCapacity = 1,
+                    ConfirmedWeaveCount = pending ? 0 : 1, SubmittedWeaveReservations = pending ? 1 : 0,
+                    SubmittedReservations = pending ? 1 : 0
+                }
+            };
+            Assert.True(second.ExecutionWindow.CanSubmitOgcd);
+            rotation.OnUpdate(second, 1);
+            var next = rotation.Resolve(second, ogcdKey, 1);
+            if (shortGcd)
+                Assert.Equal(ResolverOutcome.NoDecision, next.Outcome);
+            else
+            {
+                Assert.Equal(ResolverOutcome.Execute, next.Outcome);
+                Assert.Equal(MachinistActions.Gauss.Key, next.Intent.ActionKey);
+            }
+        });
+    }
+
     // 两侧相继接近满层，首个短复唱只能插一个能力。单侧压力可控时不推迟野火。
     [Theory]
     [InlineData(27_000, 28_000, true)]

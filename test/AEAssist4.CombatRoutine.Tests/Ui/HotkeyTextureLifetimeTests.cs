@@ -76,11 +76,11 @@ public sealed class HotkeyTextureLifetimeTests
     }
 
     [Theory]
-    [InlineData(true, false, 4, 4, 88)]
-    [InlineData(false, false, 100, 4, 88)]
-    [InlineData(true, true, 488, 8, 128)]
-    [InlineData(false, true, 488, 8, 128)]
-    public void FramesRecoverAfterLoadingOrEviction(bool enabled, bool active, int x, int y, int side)
+    [InlineData(true, false, 4, 4, 88, 88)]
+    [InlineData(false, false, 100, 4, 88, 88)]
+    [InlineData(true, true, 488, 8, 128, 128)]
+    [InlineData(false, true, 488, 8, 128, 128)]
+    public void FramesRecoverAfterLoadingOrEviction(bool enabled, bool active, int x, int y, int width, int height)
     {
         var icons = new FrameIcons();
         var skin = new HotkeyIconSkin(icons);
@@ -88,7 +88,45 @@ public sealed class HotkeyTextureLifetimeTests
         Assert.Equal("ui/uld/IconA_Frame_hr1.tex", icons.LastRequest);
         var frame = Assert.IsType<HotkeyIconSkin.Sprite>(skin.Frame(enabled, active));
         Assert.Equal(new Vector2(x / 852f, y / 288f), frame.Uv0);
-        Assert.Equal(new Vector2((x + side) / 852f, (y + side) / 288f), frame.Uv1);
+        Assert.Equal(new Vector2((x + width) / 852f, (y + height) / 288f), frame.Uv1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FrameRectMapsTheOpaqueAtlasBodyOntoTheCell(bool active)
+    {
+        var drawMin = new Vector2(100f, 200f);
+        var drawMax = new Vector2(164f, 264f);
+        var rect = HotkeyIconSkin.FrameRectFor(drawMin, drawMax, active);
+
+        var imageSide = active ? 128f : 88f;
+        var bodyMin = active ? new Vector2(18f, 18f) : new Vector2(2f, 0f);
+        var bodyMax = active ? new Vector2(110f, 106f) : new Vector2(86f, 84f);
+        Vector2 MapToScreen(Vector2 pixel) => rect.Min + (rect.Max - rect.Min) * (pixel / imageSide);
+
+        var mappedMin = MapToScreen(bodyMin);
+        var mappedMax = MapToScreen(bodyMax);
+        Assert.Equal(drawMin.X, mappedMin.X, 4);
+        Assert.Equal(drawMin.Y, mappedMin.Y, 4);
+        Assert.Equal(drawMax.X, mappedMax.X, 4);
+        Assert.Equal(drawMax.Y, mappedMax.Y, 4);
+        // 整张子图含外发光/投影，绘制矩形必须向格子外溢出。
+        Assert.True(rect.Min.X < drawMin.X);
+        Assert.True(rect.Max.X > drawMax.X);
+        Assert.True(rect.Max.Y > drawMax.Y);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public void DisabledOrClickBlockedTilesDoNotAcceptClicks(bool enabled, bool clickBlocked, bool interactive)
+    {
+        Assert.Equal(interactive, HotkeyIconSkin.IsInteractive(enabled, clickBlocked));
+        Assert.False(HotkeyIconSkin.IsClickAccepted(pressed: false, enabled, clickBlocked));
+        Assert.Equal(interactive, HotkeyIconSkin.IsClickAccepted(pressed: true, enabled, clickBlocked));
     }
 
     [Theory]

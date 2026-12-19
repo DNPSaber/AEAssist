@@ -112,7 +112,7 @@ internal static class ScholarDamage
         PriorityPhase<OgcdContext>.Rule(
             "sch.ogcd.aetherflow",
             AetherflowRule,
-            static (in OgcdContext ctx) => ctx.Frame.Encounter.InCombat == true && ctx.RawAetherflow == 0 && !ctx.HoldOpenerAetherflowForDissipation),
+            CanEvaluateAetherflow),
         PriorityPhase<OgcdContext>.Table(static (in OgcdContext ctx) => ctx.HasTarget, TargetOgcdRules),
     ];
 
@@ -148,6 +148,8 @@ internal static class ScholarDamage
         ScholarGauge? gauge,
         HealerPartySnapshot allies,
         bool heal,
+        ScholarAetherflowReserveMode aetherflowReserveMode,
+        ScholarRuntimeCounters counters,
         AcrTimelineView timeline,
         in ScholarTrackerSnapshot tracker,
         bool dungeonSaveBurst,
@@ -161,6 +163,8 @@ internal static class ScholarDamage
             gauge,
             allies,
             heal,
+            aetherflowReserveMode,
+            counters,
             timeline,
             tracker,
             dungeonSaveBurst,
@@ -177,7 +181,19 @@ internal static class ScholarDamage
             ? IntentBuild.Gcd(ArtOfWar.Key, ActionTarget.Self)
             : ResolverResult.NoDecision;
 
-    // 1. 以太超流：在战斗中且叠层为 0 时立即施放（回 20% MP 并补充 3 层）。
+    // 压力/濒危储备顶到上限且以太超流已转好时，允许先续到 3 层而不是让冷却空转；健康时仍留给能量吸收泄到 0 再续。
+    private static bool CanEvaluateAetherflow(in OgcdContext ctx)
+    {
+        if (ctx.Frame.Encounter.InCombat != true || ctx.HoldOpenerAetherflowForDissipation)
+            return false;
+        if (ctx.RawAetherflow == 0)
+            return true;
+        return ctx.RawAetherflow < AetherflowCap
+            && Ready(ctx.Frame, Aetherflow)
+            && ctx.RawAetherflow <= ctx.ReserveStackForHeal(0);
+    }
+
+    // 1. 以太超流：在战斗中且叠层为 0 时立即施放（回 20% MP 并补充 3 层）；压力下储备已满时可提前续层。
     private static ResolverResult AetherflowRule(in OgcdContext ctx) =>
         !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Aetherflow.Key, 1_500)
         && Ready(ctx.Frame, Aetherflow)
@@ -217,27 +233,32 @@ internal static class ScholarDamage
             ? IntentBuild.Ogcd(BanefulImpaction.Key, target: ctx.PrimaryTarget)
             : ResolverResult.NoDecision;
 
-    // 4. 能量吸收倾泻：即将刷新以太超流前、终战/停手前、或处于连环计/团辅爆发内倾泻剩余以太超流；高压团伤前保留 1 颗豆子给罩子/不屈。
+    // 4. 能量吸收倾泻：即将刷新以太超流前、终战/停手前、或处于连环计/团辅爆发内倾泻剩余以太超流；按「能量吸收保留以太」设置守住治疗储备。
     private static ResolverResult EnergyDrainRule(in OgcdContext ctx)
     {
         if (ctx.Aetherflow == 0
             || !Ready(ctx.Frame, EnergyDrain)
             || !ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(ctx.Frame, EnergyDrain.Key), ctx.NativeTarget))
         {
+            ctx.Counters.ObserveReserveBlock(false);
             return ResolverResult.NoDecision;
         }
 
         var aetherflowCd = ctx.AetherflowCooldownMs;
+        var reserve = ctx.ReserveStackForHeal(aetherflowCd);
+        var dumpBeforeEnd = ScholarAetherflowReserve.ShouldDumpBeforeEnd(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
         var dumpBeforeRefresh = !ctx.HoldOpenerAetherflowForDissipation && aetherflowCd <= Math.Max(5_000L, ctx.Aetherflow * 3_000L);
-        var dumpBeforeEnd = ctx.FightRemainingMs <= 8_000 || ctx.NextDowntimeInMs <= 4_000;
         var waitForOpenerChain = !ctx.Frame.BurstDisabled
             && !ctx.HoldBurstForDyingTrash
             && ctx.Timeline.IsBurstAllowed(ctx.TimelineNowMs)
             && (ctx.DelayOpenerChain || Ready(ctx.Frame, ChainStratagem));
-        var dumpInBurst = !ctx.Frame.BurstDisabled && ctx.InBurstNow && ctx.Aetherflow > ctx.ReserveStackForHeal(aetherflowCd);
+        var dumpInBurst = !ctx.Frame.BurstDisabled && ctx.InBurstNow;
         var dumpForNextAetherflow = !ctx.Heal && ctx.Aetherflow > 0 && aetherflowCd <= 20_000 && !ctx.BurstExpectedSoon;
+        var wantsDump = dumpBeforeEnd || (!waitForOpenerChain && (dumpBeforeRefresh || dumpInBurst || dumpForNextAetherflow));
+        var blockedByReserve = wantsDump && !dumpBeforeEnd && ctx.Aetherflow <= reserve;
+        ctx.Counters.ObserveReserveBlock(blockedByReserve);
 
-        return dumpBeforeEnd || (!waitForOpenerChain && (dumpBeforeRefresh || dumpInBurst || dumpForNextAetherflow))
+        return wantsDump && !blockedByReserve
             ? IntentBuild.Ogcd(EnergyDrain.Key, target: ctx.PrimaryTarget)
             : ResolverResult.NoDecision;
     }
@@ -599,6 +620,8 @@ internal static class ScholarDamage
         public readonly ScholarGauge? Gauge;
         public readonly HealerPartySnapshot Allies;
         public readonly bool Heal;
+        public readonly ScholarAetherflowReserveMode ReserveMode;
+        public readonly ScholarRuntimeCounters Counters;
         public readonly AcrTimelineView Timeline;
         public readonly ScholarTrackerSnapshot Tracker;
         public readonly long TimelineNowMs;
@@ -614,6 +637,8 @@ internal static class ScholarDamage
             ScholarGauge? gauge,
             HealerPartySnapshot allies,
             bool heal,
+            ScholarAetherflowReserveMode reserveMode,
+            ScholarRuntimeCounters counters,
             AcrTimelineView timeline,
             in ScholarTrackerSnapshot tracker,
             bool dungeonSaveBurst,
@@ -627,6 +652,8 @@ internal static class ScholarDamage
             Gauge = gauge;
             Allies = allies;
             Heal = heal;
+            ReserveMode = reserveMode;
+            Counters = counters;
             Timeline = timeline;
             Tracker = tracker;
             TimelineNowMs = tracker.TimelineNowMs(frame);
@@ -792,22 +819,19 @@ internal static class ScholarDamage
             HasStatus(Frame, Target.ObjectId, ChainStratagemStatus)
             || RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true) > 0;
 
-        public long AetherflowCooldownMs => Ready(Frame, ScholarActions.Aetherflow)
-            ? 0L
-            : FrameQuery.Action(Frame, ScholarActions.Aetherflow.Key)?.CooldownRemainingMs ?? long.MaxValue;
+        public long AetherflowCooldownMs => ScholarAetherflowReserve.CooldownMs(Frame);
 
         public int ReserveStackForHeal(long aetherflowCd)
         {
-            var incomingHighParty = HealerThreatQuery.HasIncomingPartyDamage(
+            return ScholarAetherflowReserve.Evaluate(
                 Frame,
+                Allies,
+                ReserveMode,
                 Timeline,
                 TimelineNowMs,
-                10_000,
-                out var partyImpactMs,
-                out _,
-                out _,
-                TimelineEventSeverity.High);
-            return Heal && incomingHighParty && aetherflowCd > Math.Min(partyImpactMs + 1_500, 12_000) ? 1 : 0;
+                aetherflowCd,
+                FightRemainingMs,
+                NextDowntimeInMs).Stacks;
         }
 
         public bool AvoidDissipationForThreat =>

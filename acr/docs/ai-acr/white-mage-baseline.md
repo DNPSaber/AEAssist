@@ -17,10 +17,14 @@
 - **标准控制面命令（均附 `CommandSpec`）**：`mit.party.temperance`、`mit.party.liturgy`、`mit.party.plenary`、`mit.ally.benison`、`mit.ally.aquaveil`、`util.anti_kb`。
 - **决策优先级（`WhiteMagePolicy` / `WhiteMageGcdRules` / `WhiteMageOgcdRules`）**：全大赦滞后群疗（避让 `WalkingDead` 与濒死队友）→ 死而不僵（`WalkingDead`）最高优单奶急救 → 常规紧急治疗 GCD → 康复驱散 → 常规治疗 GCD → 输出 GCD（`glare4-rescue` → `misery` → `lily-cap-rescue` → `dot-primary` → `glare4` → `dot-secondary` → `lily-blood-feed` → `holy` → `filler` → `dot-movement`）→ 空闲 oGCD（`AllowIdleOgcd` 防止低蓝空闲期卡住法令/神速咏唱）；oGCD lane 优先治疗能力技（同样优先 `WalkingDead`、在死刑前瞻与最低血坦克处跳过未触发 `LivingDead`），空余插槽交输出能力技（`potion` 经 `BurstPotionGuard` 对齐神速咏唱 2 分钟爆发窗 → `presence` → `assize`）。
 - **4 人本道中留爆发（`dungeon-save-burst`）**：开启后在 4 人本非 Boss 小怪波次（`DungeonTrashQuery.IsDungeonTrash`）进入残血收尾（`IsDyingPack()`）时保留 `PresenceOfMind`、非应急团血 `Assize`（`hurt >= 3` 应急团血仍放行）、`AfflatusMisery` 与低血量（`<= 25%`）目标的 `Dia`/DoT；Boss 战、训练假人与高难副本自动放行。
-- **双预设隔离**：`preset.high_end`（`heal=false, esuna=true, moving_lily=false, dungeon-save-burst=false, delay_caress=false`）与 `preset.dungeon`（`heal=true, esuna=true, moving_lily=true, dungeon-save-burst=true, delay_caress=false, potion=false`）。
+- **双预设隔离**：`preset.high_end`（`heal=false, esuna=true, moving_lily=false, build_blood_lily=true, dungeon-save-burst=false, delay_caress=false`）与 `preset.dungeon`（`heal=true, esuna=true, moving_lily=false, build_blood_lily=false, dungeon-save-burst=true, delay_caress=false, potion=false`）。
 - **分摊预放**：开启「自动减伤」和「自动治疗」时，普通分摊标记优先放庇护所，连续分摊标记优先放礼仪之铃，无需先掉血。优先放在可达的被点名队友脚下，否则放在自己脚下。明确的分摊标记优先于时间轴多段提示。
 - **避免重复预放**：普通分摊与时间轴或读条指向同一波伤害时，若状态或冷却显示已放出庇护所或礼仪之铃，后续穿插窗口不会为这波伤害再预放另一项。预计命中时间相差不超过 400 毫秒且已知的敌方动作 ID 不冲突时，视为同一波。按血量触发的紧急治疗不受影响。
 - **连续分摊**时，若礼仪之铃处于冷却且未在场，优先使用节制。节制也不可用时沿用常规团减判断。
+- **战斗中优先群疗**。先处理暗骑「死而不僵」和血量 ≤25% 的濒死急救。天赐祝福可用时优先于群疗和预放。其余情况下群疗优先于常规单疗，康复优先于常规群疗。常规群体 GCD 要求至少 3 人血量 ≤65%，法令的治疗判断要求至少 3 人血量 ≤80%。普通群体能力技不会为抢先治疗而推迟已就绪的 GCD。
+- **单体治疗**在目标血量 ≤35% 时优先用安慰之心。有蓝花时救疗阈值为 25%，未学会安慰之心或无蓝花时为 50%。治疗和再生的单体兜底同样不超过 50%。神名和单体减伤保留 55% 判断。
+- **预设切换**时，高难开启「主动攒红花」，日常关闭。两个预设都关闭「移动蓝花」。日常副本中连续走位可能耗尽蓝花，导致队友突然掉血时没有蓝花可用。玩家可手动调整，再次应用预设会重置该选择。未应用预设时两个开关初始均开启。
+- **主动攒红花**（`build_blood_lily`）控制可读条时的输出用花。移动、暂停读条或允许读条时长不大于零时由「移动蓝花」控制。关闭相应开关后不为填补空转用花，但不限制治疗用花。红花未满时，蓝花满 3 朵或预计出手时有 2 朵且距满花 ≤2.5 秒，允许防溢出。红花已满且临近蓝花溢出时优先释放苦难之心。
 - **神爱延迟**默认关闭。100 级自动减伤开启时，所有自动节制后均暂停常规 GCD，获得前置状态后优先使用神爱抚。穿插空间不足时让 GCD 转好后先放神爱抚，最多等待 2.5 秒。开启延迟后不暂停 GCD，等自身周围 20 米内至少 3 人血量不高于 80% 时再使用神爱抚。
 - **连续分摊的全大赦**：礼仪之铃在冷却中且不在场、节制也在冷却时，距伤害落点不足 10 秒优先使用可用的全大赦。开启自动治疗后，等本人全大赦生效且周围 20 米内至少 3 人（含自己）发生掉血，优先使用狂喜之心，其次为能覆盖至少 3 名伤员的愈疗、医济或其升级技能、医治。保留濒死单体急救，排队时按 GCD 和动画锁中较长的等待时间，加上读条和安全余量判断能否赶在告解结束前完成；瞬发也要预留等待时间。群疗确认后重新记录血量，等待下一段伤害。普通治疗与其他来源的全大赦不受此联动影响。
 - **时间轴字段**：百合在 `jobGauge` 中使用 `lily`、`bloodLily`、`lilyRemainingMs`（满百合时剩余时间为 0）。

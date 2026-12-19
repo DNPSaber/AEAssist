@@ -200,6 +200,79 @@ public sealed class MemApiActionStateTests
         });
     }
 
+    [Fact]
+    public void InactiveGcdDetailReturnsZeroRemainingAndDurationAndZeroAdditionalGroupCooldown()
+    {
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            RecastGroupByAction = { [200] = 9 },
+            AdditionalGroupByAction = { [200] = 57 },
+            GroupDurationSeconds = { [9] = 20f, [57] = 1.5f },
+            SingleChargeMsByAction = { [200] = 20_000 },
+            GroupDetails =
+            {
+                [9] = new RecastDetail { IsActive = false, ActionId = 200, Elapsed = 0f, Total = 20f },
+                [57] = new RecastDetail { IsActive = false, ActionId = 0, Elapsed = 0f, Total = 1.5f },
+            },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            Assert.Equal(0f, api.GetRemainingGCDMs());
+            Assert.Equal(0f, api.GetGCDDurationMs());
+            Assert.Equal(0f, api.GetCooldownMs(200));
+
+            var entry = new ActionSamplerEntry(
+                new("gcd.tool"),
+                CanonicalId: 200,
+                Kind: (byte)ContractActionKind.Gcd,
+                TargetCompatibility: (byte)ActionTargetCompatibility.Hostile,
+                RequiresReplacementResolution: false);
+
+            var sampled = api.SampleActionState(entry, effectiveLevel: 100, animationLockMs: 0, out _, out _);
+            Assert.Equal(0L, sampled.CooldownRemainingMs);
+        });
+    }
+
+    [Fact]
+    public void ActiveGcdDetailComputesRemainingAndDurationFromGroupRecastTime()
+    {
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            GroupDurationSeconds = { [57] = 1.5f },
+            GroupDetails =
+            {
+                [57] = new RecastDetail { IsActive = true, ActionId = 100, Elapsed = 0.6f, Total = 1.5f },
+            },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            Assert.Equal(900f, api.GetRemainingGCDMs(), precision: 2);
+            Assert.Equal(1500f, api.GetGCDDurationMs(), precision: 2);
+        });
+    }
+
+    [Fact]
+    public void UnreadableActionManagerOrMissingGcdDetailKeepsConservativeRemainingAndZeroDuration()
+    {
+        var api = CreateMemApiAction();
+
+        WithNativeStub(null, () =>
+        {
+            Assert.Equal(600f, api.GetRemainingGCDMs());
+            Assert.Equal(0f, api.GetGCDDurationMs());
+        });
+
+        WithNativeStub(new NativeActionStubState(), () =>
+        {
+            Assert.Equal(600f, api.GetRemainingGCDMs());
+            Assert.Equal(0f, api.GetGCDDurationMs());
+        });
+    }
+
     private static MemApiAction CreateMemApiAction()
     {
         var objects = DispatchProxyStub.Create<IObjectTable>((method, _) => DispatchProxyStub.Default(method.ReturnType));

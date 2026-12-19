@@ -318,7 +318,7 @@ public sealed class OverlayLayoutSessionTests
         {
             var edited = OverlayLayoutEdit.SetIconSize(session.OverlayLayout, 52f);
             edited = OverlayLayoutEdit.SetPillHeight(edited, 34f);
-            edited = OverlayLayoutEdit.SetItemSpacing(edited, 10f);
+            edited = OverlayLayoutEdit.SetItemSpacing(edited, 12f);
             edited = OverlayLayoutEdit.SetHideTitleWhenLocked(edited, false);
             edited = OverlayLayoutEdit.SetHubOpen(edited, true);
             edited = OverlayLayoutEdit.ToggleStandalonePanelPopout(edited, "debug");
@@ -335,7 +335,7 @@ public sealed class OverlayLayoutSessionTests
 
         Assert.Equal(52f, layout.IconSize);
         Assert.Equal(34f, layout.PillHeight);
-        Assert.Equal(10f, layout.ItemSpacing);
+        Assert.Equal(12f, layout.ItemSpacing);
         Assert.False(layout.HideTitleWhenLocked);
         Assert.True(layout.HubOpen);
 

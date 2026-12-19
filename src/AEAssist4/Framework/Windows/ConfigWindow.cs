@@ -7,11 +7,9 @@ using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
 using AEAssist4.ImGuiEx.Controls;
-using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin;
 
 namespace AEAssist4.Framework.Windows;
@@ -21,9 +19,8 @@ namespace AEAssist4.Framework.Windows;
 [Service]
 internal sealed class ConfigWindow
 {
-    // 下拉与同队图标排版尺寸（乘 GlobalScale 适应缩放）。
+    // 同队图标排版尺寸（乘 GlobalScale 适应缩放）。
     private const float IconSize = 24f;
-    private const float ComboWidth = 320f;
 
     private readonly Configuration _configuration;
     private readonly IMemApiIcon _icons;
@@ -35,7 +32,6 @@ internal sealed class ConfigWindow
     private readonly WaymarkPeerDiscoveryService _waymarkPeers;
     private readonly CombatLogToolsLauncher _logTools;
     private readonly RuntimePathLayout? _pathLayout;
-    private readonly IOverlayStyleForceApplier _overlayStyleForceApplier;
 
     public ConfigWindow(
         Configuration configuration,
@@ -46,7 +42,6 @@ internal sealed class ConfigWindow
         DebugRpcState debugRpcState,
         ILocalization localization,
         WaymarkPeerDiscoveryService waymarkPeers,
-        IOverlayStyleForceApplier overlayStyleForceApplier,
         CombatLogToolsLauncher? logTools = null,
         RuntimePathLayout? pathLayout = null)
     {
@@ -60,7 +55,6 @@ internal sealed class ConfigWindow
         _waymarkPeers = waymarkPeers;
         _logTools = logTools ?? new CombatLogToolsLauncher();
         _pathLayout = pathLayout;
-        _overlayStyleForceApplier = overlayStyleForceApplier;
     }
 
     /// <summary>画在主窗口右侧内容区里；滚动、毛玻璃由外层容器负责。</summary>
@@ -69,18 +63,12 @@ internal sealed class ConfigWindow
         UiText.Label(_localization.Translate("config.window_title")); // AEAssist4 设置
         UiLayout.Placeholder(new Vector2(1f, 4f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale));
         // 一节一张卡片，和其余页面同一套排版。
-        Section("##cfg-language", _drawLanguage ??= DrawLanguageSection);
-        Section("##cfg-appearance", _drawAppearance ??= DrawAppearanceSection);
-        Section("##cfg-overlay-style", _drawOverlayStyle ??= DrawOverlayStyleSection);
         Section("##cfg-debug-rpc", _drawDebugRpc ??= DrawDebugRpcSection);
         Section("##cfg-probe", _drawProbe ??= DrawProbeSection);
         Section("##cfg-waymark-peers", _drawWaymarkPeers ??= DrawWaymarkPeersSection);
         Section("##cfg-combat-log", _drawCombatLog ??= DrawCombatLogSection);
     }
 
-    private Action? _drawLanguage;
-    private Action? _drawAppearance;
-    private Action? _drawOverlayStyle;
     private Action? _drawDebugRpc;
     private Action? _drawProbe;
     private Action? _drawWaymarkPeers;
@@ -90,222 +78,6 @@ internal sealed class ConfigWindow
 
     private static void Section(string id, Action content)
         => new Card { Id = id, ContentsAction = content }.Draw();
-    // 界面语言：只改插件自己的文案，不动游戏语言。默认跟随游戏客户端（Dalamud `UiLanguage`）；
-    // 显式选过之后写进配置，此后游戏语言变化不再覆盖它。
-    private void DrawLanguageSection()
-    {
-        UiText.Label(App.Loc("config.language_section")); // 界面语言
-        UiText.Wrapped(App.Loc("config.language_hint")); // 只影响插件界面文案，不改变游戏语言；默认跟随游戏客户端语言。
-
-        var chosen = _configuration.UiLanguage;
-        var changed = false;
-        UiLayout.Width(ComboWidth, () =>
-        {
-            UiSelect.Combo(App.Loc("config.language_section"), LanguageLabel(chosen), () => // 界面语言
-            {
-                changed |= DrawLanguageOption(string.Empty, chosen); // 跟随系统
-                changed |= DrawLanguageOption("zh-CN", chosen); // 中文（简体）
-                changed |= DrawLanguageOption("en", chosen); // English
-            });
-        });
-
-        if (!changed)
-            return;
-
-        // 语言是"看得见"的设置：改完立刻重载，等重启才生效会让人以为没生效。
-        _configuration.Save(_pluginInterface);
-        _localization.Reload();
-    }
-
-    // 界面效果：毛玻璃（窗口后面的游戏画面被模糊后透上来）与鼠标背景光。显卡吃紧或不喜欢时可以关掉，改完当帧生效。
-    private void DrawAppearanceSection()
-    {
-        UiText.Label(App.Loc("config.appearance_section")); // 界面效果
-        DrawDockIconSize();
-        ConfigCheckbox.Draw(App.Loc("config.glass_effect"), _configuration.GlassEffect, enabled => // 毛玻璃背景与鼠标光
-        {
-            _configuration.GlassEffect = enabled;
-            UiGlass.Enabled = enabled;
-            _configuration.Save(_pluginInterface);
-        });
-        UiTooltip.ForLast(App.Loc("config.glass_effect_hint")); // 窗口和浮层后面的游戏画面会被模糊，鼠标停在窗口上时有一团淡光。关掉后恢复不透明底色。
-
-        if (!_configuration.GlassEffect)
-            return;
-
-        // 两条滑杆拖动时当帧生效，松手才落盘（免得拖一下写几十次配置文件）。
-        var window = _configuration.GlassOpacity;
-        if (OpacitySlider(App.Loc("config.glass_opacity"), ref window)) // 窗口不透明度
-        {
-            _configuration.GlassOpacity = window;
-            UiGlass.Opacity = window;
-        }
-
-        var panel = _configuration.GlassPanelOpacity;
-        if (OpacitySlider(App.Loc("config.glass_panel_opacity"), ref panel)) // 浮层不透明度
-        {
-            _configuration.GlassPanelOpacity = panel;
-            UiGlass.PanelOpacity = panel;
-        }
-
-        var card = _configuration.GlassCardOpacity;
-        if (OpacitySlider(App.Loc("config.glass_card_opacity"), ref card)) // 卡片不透明度
-        {
-            _configuration.GlassCardOpacity = card;
-            UiGlass.CardOpacity = card;
-        }
-        var blur = Math.Clamp(_configuration.GlassBlur, 0f, UiGlass.MaxBlur);
-        if (UiInput.SliderFloat(App.Loc("config.glass_blur"), ref blur, 0f, UiGlass.MaxBlur, "%.1f")) // 模糊程度
-        {
-            _configuration.GlassBlur = blur;
-            UiGlass.Blur = blur;
-        }
-
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
-        UiTooltip.ForLast(App.Loc("config.glass_blur_hint")); // 0 是不模糊（只是半透明），越大后面的画面越糊。
-
-        if (ScaledButton.Draw($"{App.Loc("config.glass_reset")}##cfg-glass-reset")) // 恢复默认
-        {
-            _configuration.GlassOpacity = UiGlass.WindowSurfaceAlpha;
-            _configuration.GlassPanelOpacity = UiGlass.PanelSurfaceAlpha;
-            _configuration.GlassCardOpacity = UiGlass.CardSurfaceAlpha;
-            _configuration.GlassBlur = UiGlass.DefaultBlur;
-            UiGlass.Opacity = _configuration.GlassOpacity;
-            UiGlass.PanelOpacity = _configuration.GlassPanelOpacity;
-            UiGlass.CardOpacity = _configuration.GlassCardOpacity;
-            UiGlass.Blur = _configuration.GlassBlur;
-            _configuration.Save(_pluginInterface);
-        }
-    }
-
-    private void DrawDockIconSize()
-    {
-        var label = App.Loc("config.dock_icon_size"); // 悬浮图标大小
-        var reset = App.Loc("config.dock_icon_reset"); // 重置大小
-        var style = ImGui.GetStyle();
-        var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-        var reserved = ImGui.CalcTextSize(label).X + ImGui.CalcTextSize(reset).X
-            + style.ItemInnerSpacing.X + style.ItemSpacing.X + 2f * style.FramePadding.X;
-        var width = (ImGui.GetContentRegionAvail().X - reserved) / scale;
-        var size = _configuration.DockIconSize;
-        using (UiLayout.WithItemWidth(Math.Clamp(width, 100f, ComboWidth)))
-        {
-            if (UiInput.SliderInt(label, ref size, Configuration.MinDockIconSize, Configuration.MaxDockIconSize))
-                _configuration.DockIconSize = size;
-            if (ImGui.IsItemDeactivatedAfterEdit())
-                _configuration.Save(_pluginInterface);
-            UiTooltip.ForLast(App.Loc("config.dock_icon_size_hint")); // 调整主窗口收起后的图标大小；按住 Ctrl 点击可输入数值。
-        }
-
-        if (width >= 100f)
-            ImGui.SameLine();
-        if (ScaledButton.Draw(reset))
-        {
-            _configuration.DockIconSize = Configuration.DefaultDockIconSize;
-            _configuration.Save(_pluginInterface);
-        }
-    }
-
-    // ACR 外观样式：外观页「恢复默认样式」与新建 ACR 从这里取值；刷新按钮会覆盖当前已加载的 ACR。
-    // 已有 ACR 单独配置的外观属于它自己，改这里不会回头覆盖。滑杆松手才落盘。
-
-    private void DrawOverlayStyleSection()
-    {
-        var defaults = _configuration.OverlayStyle ??= new OverlayStyleDefaults();
-        defaults.Normalize(); // 钳回合法区间，坏值不进入绘制与比较。
-        UiText.Label(App.Loc("config.overlay_style_section")); // ACR外观样式
-        UiText.Wrapped(App.Loc("config.overlay_style_hint")); // 外观页「恢复默认样式」时使用设置值；各 ACR 已单独配置的外观不受影响。
-
-        // 默认主色：RGB 取色器，与浮层外观页的主色是同一个字段。
-        var accent = defaults.AccentColor;
-        var color = new Vector3((float)accent[0], (float)accent[1], (float)accent[2]);
-        if (UiInput.Color(App.Loc("combat.overlay_accent"), ref color)) // 主色
-            defaults.AccentColor = [color.X, color.Y, color.Z];
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
-
-        // 尺寸与背景：区间与浮层外观页共用 OverlayLayoutLimits，不会写歪。
-        var iconSize = defaults.IconSize;
-        if (UiInput.SliderFloat(App.Loc("combat.hub_icon_size"), ref iconSize,
-                OverlayLayoutLimits.MinIconSize, OverlayLayoutLimits.MaxIconSize, "%.0f")) // 热键图标尺寸
-            defaults.IconSize = iconSize;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
-
-        var pillHeight = defaults.PillHeight;
-        if (UiInput.SliderFloat(App.Loc("combat.hub_pill_height"), ref pillHeight,
-                OverlayLayoutLimits.MinPillHeight, OverlayLayoutLimits.MaxPillHeight, "%.0f")) // 开关胶囊高度
-            defaults.PillHeight = pillHeight;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
-
-        var itemSpacing = defaults.ItemSpacing;
-        if (UiInput.SliderFloat(App.Loc("combat.hub_item_spacing"), ref itemSpacing,
-                OverlayLayoutLimits.MinItemSpacing, OverlayLayoutLimits.MaxItemSpacing, "%.0f")) // 浮层项间距
-            defaults.ItemSpacing = itemSpacing;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
-
-        var paneAlpha = (float)defaults.PaneAlpha;
-        if (UiInput.SliderFloat(App.Loc("combat.overlay_alpha"), ref paneAlpha,
-                (float)OverlayLayoutLimits.MinAlpha, (float)OverlayLayoutLimits.MaxAlpha, "%.2f")) // 背景不透明度
-            defaults.PaneAlpha = paneAlpha;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
-
-        // 三个行为开关的默认值；与浮层外观页同名，首次加载的新 ACR 直接套用。
-        if (ConfigCheckbox.Draw(App.Loc("combat.hub_hide_title_when_locked"), defaults.HideTitleWhenLocked, enabled => // 锁定时隐藏标题栏
-                defaults.HideTitleWhenLocked = enabled))
-            _configuration.Save(_pluginInterface);
-        if (ConfigCheckbox.Draw(App.Loc("combat.hub_pane_titles"), defaults.PaneTitles, enabled => // 显示浮层标题
-                defaults.PaneTitles = enabled))
-            _configuration.Save(_pluginInterface);
-        ImGui.SameLine(); // 显示浮层标题与鼠标穿透同一行
-        if (ConfigCheckbox.Draw(App.Loc("combat.overlay_clickthrough"), defaults.Clickthrough, enabled => // 鼠标穿透
-                defaults.Clickthrough = enabled))
-            _configuration.Save(_pluginInterface);
-        UiTooltip.ForLast(App.Loc("combat.overlay_clickthrough_hint")); // 穿透开着时浮层按钮点不动…
-
-        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_reset")}##cfg-style-reset")) // 恢复内置默认
-        {
-            defaults.AccentColor = OverlayLayoutLimits.DefaultAccentColor();
-            defaults.IconSize = OverlayLayoutLimits.DefaultIconSize;
-            defaults.PillHeight = OverlayLayoutLimits.DefaultPillHeight;
-            defaults.ItemSpacing = OverlayLayoutLimits.DefaultItemSpacing;
-            defaults.PaneAlpha = OverlayLayoutLimits.DefaultPaneAlpha;
-            defaults.HideTitleWhenLocked = OverlayLayoutLimits.DefaultHideTitleWhenLocked;
-            defaults.PaneTitles = OverlayLayoutLimits.DefaultPaneTitles;
-            defaults.Clickthrough = false;
-            _configuration.Save(_pluginInterface);
-        }
-
-        // 显式覆盖：把上面这套默认值回填到当前已加载的每个 ACR，走会话自己的落盘路径。
-        ImGui.SameLine(); // 与「恢复内置默认」同一行
-        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_force_all")}##cfg-style-force-all")) // 刷新全部 ACR 外观配置
-            _overlayStyleForceApplier.ForceApplyAll(defaults);
-    }
-
-    // 一条不透明度滑杆（按百分比显示）：拖动时当帧生效，松手才落盘。返回这一帧值是否变了。
-    private bool OpacitySlider(string label, ref float value)
-    {
-        var percent = Math.Clamp(value, UiGlass.MinOpacity, 1f) * 100f;
-        var changed = UiInput.SliderFloat(label, ref percent, UiGlass.MinOpacity * 100f, 100f, "%.0f%%");
-        if (changed)
-            value = percent / 100f;
-        if (ImGui.IsItemDeactivatedAfterEdit())
-            _configuration.Save(_pluginInterface);
-        UiTooltip.ForLast(App.Loc("config.glass_opacity_hint")); // 越低越透，后面的画面越明显；字看不清时往高调。
-        return changed;
-    }
-
-    private bool DrawLanguageOption(string code, string chosen)
-    {
-        if (!UiSelect.Selectable(LanguageLabel(code), string.Equals(chosen, code, StringComparison.Ordinal)))
-            return false;
-        _configuration.UiLanguage = code;
-        return true;
-    }
 
     // 世界探针：把 ACR 每帧看到的世界写进日志，用来对照/修正离线模拟环境。
     //
@@ -468,14 +240,4 @@ internal sealed class ConfigWindow
             return null;
         return new ImTextureID(icon.ImGuiHandle);
     }
-
-    // 语言名用各自语言显示：中文界面看到「中文（简体）」，英文界面看到「Chinese (Simplified)」。
-    // 手工改配置写进来的未知语言码原样显示，不假装它等于「跟随系统」。
-    private static string LanguageLabel(string code) => code switch
-    {
-        "" => App.Loc("config.language_follow_system"), // 跟随系统
-        "zh-CN" => App.Loc("config.language_zh"), // 中文（简体）
-        "en" => App.Loc("config.language_en"), // English
-        _ => code
-    };
 }

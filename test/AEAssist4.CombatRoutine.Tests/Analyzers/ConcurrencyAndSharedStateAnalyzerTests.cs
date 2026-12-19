@@ -2,6 +2,7 @@ using System.Linq;
 using AEAssist4.Analyzers;
 using AEAssist4.Framework.Async;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Analyzers;
@@ -234,6 +235,68 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
             TestContext.Current.CancellationToken);
 
         Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public async Task Aeas0011_TracksPrivateStaticUsesAcrossPartialTypesAndNestedClasses()
+    {
+        const string declarations = """
+            using System.Collections.Generic;
+
+            partial class Store
+            {
+                private static int _snapshot, _direct;
+                private static readonly Dictionary<int, int> Lookup = new();
+                private static Dictionary<int, int> Modified { get; } = new() { [1] = 2 };
+                private static readonly HashSet<int> GeneratedWrite = new() { 1 };
+                [System.Diagnostics.CodeAnalysis.SuppressMessage("AEAssist4", "AEAS0011", Justification = "Explicit")]
+                private static int _suppressed;
+            }
+            """;
+        const string uses = """
+            using S = Store;
+            using Atomic = System.Threading.Interlocked;
+
+            partial class Store
+            {
+                static Store() => Lookup[1] = 2;
+                public static int Read(int _snapshot) => Lookup[1] + _snapshot++;
+                public static void SetLocal(int[] Lookup) => Lookup[0]++;
+                public static int Swap() => Atomic.Exchange(ref _direct, 3);
+
+                class Nested
+                {
+                    public void Update()
+                    {
+                        Atomic.Exchange(ref S._snapshot, 3);
+                        S._direct++;
+                        S._suppressed++;
+                        S.Modified[1]++;
+                    }
+                }
+            }
+            """;
+        const string generated = """
+            partial class Store
+            {
+                private static int _generatedOnly;
+                static void UpdateGenerated() => GeneratedWrite.Clear();
+            }
+            """;
+        var compilation = AnalyzerTestHarness.CreateCompilation(declarations);
+        var options = (CSharpParseOptions)compilation.SyntaxTrees.Single().Options;
+        var ct = TestContext.Current.CancellationToken;
+        compilation = compilation.AddSyntaxTrees(
+            CSharpSyntaxTree.ParseText(uses, options, "Uses.cs", cancellationToken: ct),
+            CSharpSyntaxTree.ParseText(generated, options, "Generated.g.cs", cancellationToken: ct));
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoSharedMutableStateAnalyzer(), compilation, ct);
+
+        Assert.All(diagnostics, d => Assert.Equal(NoSharedMutableStateAnalyzer.DiagnosticId, d.Id));
+        Assert.Equal(["_direct", "Modified", "GeneratedWrite"], diagnostics
+            .OrderBy(d => d.Location.SourceSpan.Start)
+            .Select(d => d.Location.SourceTree!.GetText(ct).ToString(d.Location.SourceSpan)));
     }
 
     [Fact]

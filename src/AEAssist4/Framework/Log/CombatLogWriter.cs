@@ -55,8 +55,8 @@ public sealed class CombatLogWriter : IDisposable
 
     private CombatLogWriteItem? _fallbackEndItem;
     private long _droppedCount;
-    private long _pendingDropped;
-    private int _fallbackSeq;
+    private long _reportedDropped;
+    private int _lastSeq;
     private volatile bool _closed;
     private int _disposed;
 
@@ -82,7 +82,8 @@ public sealed class CombatLogWriter : IDisposable
         {
             SingleReader = true,
             SingleWriter = false,
-            FullMode = BoundedChannelFullMode.DropWrite,
+            // 满时 TryWrite 必须返回 false；只有显式刷盘请求通过 WriteAsync 等候空位。
+            FullMode = BoundedChannelFullMode.Wait,
         });
 
         _consumerTask = Task.Run(ConsumeLoopAsync);
@@ -276,15 +277,15 @@ public sealed class CombatLogWriter : IDisposable
             return true;
 
         Interlocked.Increment(ref _droppedCount);
-        Interlocked.Increment(ref _pendingDropped);
         return false;
     }
 
     private async Task ConsumeLoopAsync()
     {
-        var lastFlushMs = _clock?.ElapsedMs ?? 0;
+        TaskCompletionSource? activeFlush = null;
         try
         {
+            var lastFlushMs = _clock?.ElapsedMs ?? 0;
             while (await _channel.Reader.WaitToReadAsync(_abortCts.Token).ConfigureAwait(false))
             {
                 var batchCount = 0;
@@ -292,14 +293,15 @@ public sealed class CombatLogWriter : IDisposable
                 {
                     if (item.Kind == WriteItemKind.Flush)
                     {
+                        activeFlush = item.FlushTcs;
                         _stream.Flush();
                         lastFlushMs = _clock?.ElapsedMs ?? lastFlushMs;
-                        item.FlushTcs?.TrySetResult();
+                        activeFlush?.TrySetResult();
+                        activeFlush = null;
                         batchCount = 0;
                         continue;
                     }
 
-                    FlushPendingDroppedIfAny(item.Seq, item.T, item.M, item.F, item.Phase, item.Pt);
                     WriteItemLine(item);
                     batchCount++;
 
@@ -324,16 +326,7 @@ public sealed class CombatLogWriter : IDisposable
 
             var fallbackEnd = Interlocked.Exchange(ref _fallbackEndItem, null);
             if (fallbackEnd is not null)
-            {
-                FlushPendingDroppedIfAny(
-                    fallbackEnd.Seq,
-                    fallbackEnd.T,
-                    fallbackEnd.M,
-                    fallbackEnd.F,
-                    fallbackEnd.Phase,
-                    fallbackEnd.Pt);
                 WriteItemLine(fallbackEnd);
-            }
 
             _stream.Flush();
         }
@@ -346,11 +339,12 @@ public sealed class CombatLogWriter : IDisposable
         }
         finally
         {
+            // 消费者异常退出时先关闭入口，释放等待空位、正在刷盘和队列中的等待者。
+            _closed = true;
+            _channel.Writer.TryComplete();
+            activeFlush?.TrySetCanceled();
             while (_channel.Reader.TryRead(out var leftover))
-            {
-                if (leftover.Kind == WriteItemKind.Flush)
-                    leftover.FlushTcs?.TrySetResult();
-            }
+                leftover.FlushTcs?.TrySetCanceled();
 
             try
             {
@@ -364,24 +358,28 @@ public sealed class CombatLogWriter : IDisposable
         }
     }
 
-    private void FlushPendingDroppedIfAny(int nextSeq, long t, long m, long f, string? phase, long pt)
+    private void FlushPendingDroppedIfAny(CombatLogWriteItem item)
     {
-        var dropped = Interlocked.Exchange(ref _pendingDropped, 0);
+        // 队列积压时旧事件尚未写完，只在实际序号缺口或收尾处补记，避免抢在 combat.start 前写入。
+        var dropped = DroppedCount - _reportedDropped;
+        if (item.Kind != WriteItemKind.End)
+            dropped = Math.Min(dropped, item.Seq - _lastSeq - 1L);
         if (dropped <= 0)
             return;
 
-        var dropSeq = nextSeq > 1 ? nextSeq - 1 : NextSeq();
+        _reportedDropped += dropped;
+        _lastSeq = Math.Max(_lastSeq + 1, item.Seq - 1);
         var fields = new[] { CombatLogField.Int("dropped", dropped) };
         WriteEnvelope(
-            dropSeq,
-            t,
-            m,
-            f,
+            _lastSeq,
+            item.T,
+            item.M,
+            item.F,
             CombatLogLevel.Warning,
             CombatLogCategory.Combat,
             "log.dropped",
-            phase,
-            pt,
+            item.Phase,
+            item.Pt,
             nameof(CombatLogWriter),
             msg: null,
             fields);
@@ -389,9 +387,11 @@ public sealed class CombatLogWriter : IDisposable
 
     private void WriteItemLine(CombatLogWriteItem item)
     {
-        var seq = item.Seq > 0 ? item.Seq : NextSeq();
+        if (item.Seq > _lastSeq + 1 || item.Kind == WriteItemKind.End)
+            FlushPendingDroppedIfAny(item);
+        _lastSeq = Math.Max(_lastSeq + 1, item.Seq);
         WriteEnvelope(
-            seq,
+            _lastSeq,
             item.T,
             item.M,
             item.F,
@@ -403,12 +403,6 @@ public sealed class CombatLogWriter : IDisposable
             item.Src,
             item.Msg,
             item.Fields);
-    }
-
-    private int NextSeq()
-    {
-        _fallbackSeq++;
-        return _fallbackSeq;
     }
 
     private void WriteEnvelope(

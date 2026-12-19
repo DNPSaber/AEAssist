@@ -35,4 +35,24 @@ public sealed class HotkeyCooldownGrayTests
     [InlineData(3_600_001f, true)]              // 超长冷却仍算"正在冷却"（不设上限，正常置灰）
     public void CoolingDownRequiresFinitePositiveRemaining(float remainingMs, bool expected)
         => Assert.Equal(expected, RotationOverlayRenderer.IsCoolingDown(remainingMs));
+
+    // 冷却中点击：短冷却留在 3 秒预输入窗口内允许点击，长冷却才阻断；读不到(+∞)/NaN 不阻断。
+    [Theory]
+    [InlineData(0f, false)]
+    [InlineData(1_000f, false)]
+    [InlineData(3_000f, false)]
+    [InlineData(3_001f, true)]
+    [InlineData(12_000f, true)]
+    [InlineData(float.PositiveInfinity, false)]
+    [InlineData(float.NaN, false)]
+    public void LongCooldownsBlockClicksWhilePreInputWindowStaysClickable(float remainingMs, bool expected)
+        => Assert.Equal(expected, RotationOverlayRenderer.IsClickBlockedByCooldown(remainingMs));
+
+    [Fact]
+    public void ClickBlockingBoundaryMatchesThePreInputWindow()
+    {
+        var window = RotationOverlayRenderer.CooldownClickQueueMs;
+        Assert.False(RotationOverlayRenderer.IsClickBlockedByCooldown(window));
+        Assert.True(RotationOverlayRenderer.IsClickBlockedByCooldown(window + 1f));
+    }
 }

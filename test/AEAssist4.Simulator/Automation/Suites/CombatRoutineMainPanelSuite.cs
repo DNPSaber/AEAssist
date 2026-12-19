@@ -1,8 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
-using AEAssist4.Config;
 using AEAssist4.ImGuiEx.Automation;
-using Dalamud.Plugin;
-using Newtonsoft.Json;
 
 namespace AEAssist4.Simulator.Automation.Suites;
 
@@ -10,8 +7,6 @@ namespace AEAssist4.Simulator.Automation.Suites;
 internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
 {
     private const string MainWin = "AEAssist4##MainWindow";
-
-    private const string PositionalWin = "###MeleePositionalSettings";
 
     public string Key => "combat";
     public string Title => "CombatRoutine Main Panel & State Bar";
@@ -73,145 +68,15 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
                 "Changing attack permission must not interrupt the running rotation");
         });
 
-        session.RecordStep("Edit and reopen the independent positional settings window", () =>
-        {
-            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##combat-module-tabs-0").Click();
-            var settings = session.Configuration.CombatRoutine;
-            var indicator = session.Locate(MainWin, UiWidgetRole.Checkbox,
-                label: App.Loc("combat.show_melee_positional_indicator")); // 近战身位提示器
-            var open = session.Locate(MainWin, UiWidgetRole.Button,
-                label: App.Loc("combat.melee_positional_appearance")); // 身位设置
-            indicator.ExpectChecked(false);
-            var toggle = indicator.ExpectVisible();
-            var button = open.ExpectVisible();
-            Require(button.Min.X >= toggle.Max.X && button.Min.Y < toggle.Max.Y && button.Max.Y > toggle.Min.Y,
-                "The indicator switch and settings button should share one row");
-            Require(session.TryFindWindow(PositionalWin) is not { Visible: true }, "Settings should start closed");
-            session.CaptureWindow(MainWin, "06c_melee_positional_entry.png");
-
-            open.Click();
-            Require(session.RequireWindow(PositionalWin).Visible && !settings.ShowMeleePositionalIndicator,
-                "Opening settings should work independently of the indicator");
-            session.ArrangeWindow(PositionalWin, 940f, 70f, 470f, 755f);
-            session.StepFrame(2);
-            var mode = Field(UiWidgetRole.Combo, "style"); // 身位提示样式
-            Require(settings.MeleePositionalStyle.Mode == MeleePositionalMode.Sector, "Expected sector fill by default");
-            session.Input.MoveMouse(new System.Numerics.Vector2(930f, 840f));
-            session.StepFrame(12);
-            session.CaptureWindow(PositionalWin, "06d_melee_positional_defaults.png");
-            mode.SelectCombo(App.Loc("combat.melee_positional_style_arc")); // 环形进度
-            Require(SavedStyle().Mode == MeleePositionalMode.Arc, "Arc selection was not saved");
-            mode.SelectCombo(App.Loc("combat.melee_positional_style_static")); // 无进度
-            Field(UiWidgetRole.SliderFloat, "size").SetSlider("150"); // 身位提示大小
-            Field(UiWidgetRole.SliderFloat, "aligned_opacity").SetSlider("50"); // 已到位透明度
-            Field(UiWidgetRole.SliderFloat, "adjust_opacity").SetSlider("75"); // 需调整透明度
-            Field(UiWidgetRole.SliderFloat, "thickness").SetSlider("4"); // 线条粗细
-            Field(UiWidgetRole.ColorEdit, "aligned_color").SetSlider("0"); // 已到位颜色
-            Field(UiWidgetRole.ColorEdit, "adjust_color").SetSlider("255"); // 需调整颜色
-            var style = SavedStyle();
-            Require(style is { Mode: MeleePositionalMode.Static, SizeScale: 1.5f, AlignedOpacity: 0.5f,
-                AdjustOpacity: 0.75f, LineThickness: 4f } && style.Tint(true).X == 0f && style.Tint(false).X == 1f,
-                "Mode, size, colors, opacities and thickness should persist separately");
-
-            EditPen("border", s => s.Border); // 独立边框
-            EditPen("attack_range", s => s.AttackRange); // 目标攻击范围
-            Field(UiWidgetRole.Checkbox, "gibbon_range").ExpectCount(0); // 长臂猿范围
-            Field(UiWidgetRole.Checkbox, "attack_range").Click();
-            EditPen("gibbon_range", s => s.GibbonRange); // 长臂猿范围
-            Field(UiWidgetRole.Checkbox, "gibbon_range").Click();
-            Field(UiWidgetRole.SliderFloat, "gibbon_range_extra_distance").SetSlider("4"); // 增加距离
-            Require(SavedStyle().GibbonRangeExtraDistance == 4f, "Extra distance should persist");
-            Field(UiWidgetRole.Checkbox, "gibbon_range").Click();
-            Require(SavedStyle() is { GibbonRange.Enabled: false, GibbonRangeExtraDistance: 4f },
-                "Disabling gibbon range should keep its extra distance");
-            var selfHeight = Field(UiWidgetRole.Checkbox, "range_ring_self_height"); // 以自身高度绘制范围圈
-            selfHeight.ExpectChecked(true);
-            selfHeight.Click();
-            selfHeight.ExpectChecked(false);
-            Require(!SavedStyle().RangeRingAtPlayerHeight, "Drawing range rings at player height should persist false");
-            EditPen("player_point", s => s.PlayerPoint); // 玩家判定点
-            var point = Field(UiWidgetRole.Checkbox, "player_point"); // 玩家判定点
-            point.Click();
-            var combatOnly = Field(UiWidgetRole.Checkbox, "player_point_combat_only"); // 仅在战斗中显示
-            combatOnly.Click();
-            var autoColor = Field(UiWidgetRole.Checkbox, "player_point_auto_color"); // 自动改变颜色
-            autoColor.ExpectChecked(true);
-            autoColor.Click();
-            autoColor.ExpectChecked(false);
-            Require(SavedStyle() is { PlayerPoint.Enabled: true, PlayerPointCombatOnly: true,
-                    PlayerPointAutoColor: false, RangeRingAtPlayerHeight: false },
-                "Player marker, combat-only, auto-color and player-height settings should persist");
-            session.Input.MoveMouse(new System.Numerics.Vector2(930f, 840f));
-            session.StepFrame(8);
-            session.CaptureWindow(PositionalWin, "06b_melee_positional_style.png");
-
-            var win = session.RequireWindow(PositionalWin);
-            session.Input.MoveMouse(win.Pos + new System.Numerics.Vector2(win.Size.X - 14f, 14f));
-            session.StepFrame(1);
-            session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, true);
-            session.StepFrame(1);
-            session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, false);
-            session.StepFrame(2);
-            Require(session.TryFindWindow(PositionalWin) is not { Visible: true }, "Title bar should close the settings");
-            indicator.Click();
-            open.Click();
-            Require(indicator.ExpectVisible().Checked == true && SavedStyle().Mode == MeleePositionalMode.Static,
-                "Reopening should preserve the selected mode and indicator switch");
-            Field(UiWidgetRole.Button, "reset").Click(); // 恢复默认
-            var restored = SavedStyle();
-            Require(settings.ShowMeleePositionalIndicator && restored is
-                { Mode: MeleePositionalMode.Sector, SizeScale: 1f, AlignedOpacity: 0.24f, AdjustOpacity: 0.24f,
-                    LineThickness: 2f, GibbonRangeExtraDistance: 2f, PlayerPointAutoColor: true,
-                    RangeRingAtPlayerHeight: true }
-                && !restored.PlayerPoint.Enabled && !restored.PlayerPointCombatOnly && !restored.HasRangeRing
-                && !restored.HasGibbonRange,
-                "Reset should restore default appearance and keep the indicator enabled");
-            App.Resolve<AEAssist4.Framework.Windows.MeleePositionalSettingsWindow>().IsOpen = false;
-            session.StepFrame(2);
-            indicator.Click();
-            indicator.ExpectChecked(false);
-
-            UiLocator Field(UiWidgetRole role, string key) =>
-                session.Locate(PositionalWin, role, label: App.Loc("combat.melee_positional_" + key));
-
-            void EditPen(string key, Func<MeleePositionalStyle, MeleePositionalPen> savedPen)
-            {
-                var check = Field(UiWidgetRole.Checkbox, key);
-                var color = Field(UiWidgetRole.ColorEdit, key + "_color");
-                check.ExpectChecked(false);
-                color.ExpectCount(0);
-                check.Click();
-                color.SetSlider("0");
-                Field(UiWidgetRole.SliderFloat, key + "_opacity").SetSlider("60");
-                Field(UiWidgetRole.SliderFloat, key + "_thickness").SetSlider("3");
-                Require(savedPen(SavedStyle()) is { Enabled: true, Opacity: 0.6f, Thickness: 3f }
-                    && savedPen(SavedStyle()).Tint().X == 0f, $"Custom pen was not saved for {key}");
-                check.Click();
-                color.ExpectCount(0);
-                Require(savedPen(SavedStyle()) is { Enabled: false, Opacity: 0.6f, Thickness: 3f },
-                    $"Disabling {key} should keep its appearance");
-            }
-        });
-
         session.RecordStep("Interact with Overview policy controls and capture overview", () =>
         {
             var cr = session.Configuration.CombatRoutine;
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##combat-module-tabs-0").Click();
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.proactive_attack")).ExpectCount(0); // 主动攻击
-
-            var simulateHotbarCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox,
-                label: App.Loc("combat.simulate_hotbar_press")); // 热键栏模拟按键效果
-            simulateHotbarCheckbox.ExpectChecked(true);
-            Require(cr.SimulateHotbarPress, "SimulateHotbarPress should default to true");
-
-            simulateHotbarCheckbox.Click();
-            simulateHotbarCheckbox.ExpectChecked(false);
-            Require(!cr.SimulateHotbarPress && !SavedCombatRoutineSettings().SimulateHotbarPress,
-                "SimulateHotbarPress should persist false after clicking checkbox");
-
-            simulateHotbarCheckbox.Click();
-            simulateHotbarCheckbox.ExpectChecked(true);
-            Require(cr.SimulateHotbarPress && SavedCombatRoutineSettings().SimulateHotbarPress,
-                "SimulateHotbarPress should persist true after clicking checkbox again");
+            // 界面相关设置已迁至主窗口左侧「界面」菜单
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.simulate_hotbar_press")).ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.show_melee_positional_indicator")).ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("combat.melee_positional_appearance")).ExpectCount(0);
 
             var tripleBefore = cr.AllowTripleWeave;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.allow_triple_weave")).Click();
@@ -242,6 +107,7 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
         session.RecordStep("Inspect Repositories tab", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##combat-module-tabs-1").Click();
+            session.StepFrame(24); // 等页签高亮弹簧回弹完再截图
             session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("combat.repo_refresh_all")).ExpectVisible();
             session.CaptureWindow(MainWin, "08_combat_repositories.png");
         });
@@ -249,6 +115,7 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
         session.RecordStep("Expand Developer tree nodes and capture developer tab", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Tab, label: App.Loc("combat.tab_dev")).Click();
+            session.StepFrame(24); // 等页签高亮弹簧回弹完再截图
 
             session.Locate(MainWin, UiWidgetRole.TreeNode, label: App.Loc("combat.dev_acr_info")).Click();
             session.Locate(MainWin, UiWidgetRole.TreeNode, label: App.Loc("combat.dev_runtime_state")).Click();
@@ -260,16 +127,6 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##combat-module-tabs-0").Click();
         });
     }
-
-    // 模拟插件接口会缓存原对象，从隔离的配置文件重新读取才能验证交互是否真正落盘。
-    private static CombatRoutineSettings SavedCombatRoutineSettings()
-    {
-        var path = App.Resolve<IDalamudPluginInterface>().ConfigFile.FullName;
-        return JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(path))?.CombatRoutine
-            ?? throw new InvalidOperationException("Missing saved combat routine settings");
-    }
-
-    private static MeleePositionalStyle SavedStyle() => SavedCombatRoutineSettings().MeleePositionalStyle;
 
     private static void Require(bool condition, string message)
     {

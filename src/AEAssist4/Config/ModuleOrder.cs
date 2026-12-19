@@ -10,4 +10,6 @@ public static class ModuleOrder
     public const int Automation = 175;
     public const int TargetSelector = 200;
     public const int OnlineData = 300;
+    public const int Integrations = 325;
+    public const int Interface = 350;
 }

@@ -178,7 +178,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         _targetSelector = targetSelector;
         _targetOutlineController = targetOutlineController ?? new TargetOutlineController(targetOutline);
         _probe = probe;
-        _frames = new CombatFramePublisher(source, new TargetMemory(), rejections: _rejections);
+        _frames = new CombatFramePublisher(source, new TargetMemory(), rejections: _rejections, settings: configuration.CombatRoutine);
         _enabled = configuration.CombatRoutine.IsEnabled;
     }
 

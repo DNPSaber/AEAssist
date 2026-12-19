@@ -663,6 +663,12 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.Locate(Popup3Win, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_pill_height")).SetSlider("30");
             Require(Math.Abs(ui.OverlayLayout.PillHeight - 30f) < 0.5f, $"Expected PillHeight=30, got {ui.OverlayLayout.PillHeight}");
 
+            // 项间距也驱动预览内边距：拉大截图后恢复默认。
+            session.Locate(Popup3Win, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_item_spacing")).SetSlider("14");
+            Require(Math.Abs(ui.OverlayLayout.ItemSpacing - 14f) < 0.5f, $"Expected ItemSpacing=14, got {ui.OverlayLayout.ItemSpacing}");
+            session.CaptureWindow(Popup3Win, "15b_bard_hub_style_spacing.png");
+            session.Locate(Popup3Win, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_item_spacing")).SetSlider("10");
+
             // 点击实时预览胶囊
             session.Locate(Popup3Win, UiWidgetRole.PillToggle, idContains: "##hub-preview-pill").Click();
 

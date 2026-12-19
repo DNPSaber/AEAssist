@@ -57,4 +57,71 @@ public sealed class ReleaseNotesTests
         Assert.Equal("1.0.1", saved.LastSeenReleaseVersion);
         Assert.True(new ReleaseNotesPage(saved, plugin, new StubLocalization(), version).Pending);
     }
+
+    [Theory]
+    [InlineData("黑魔法师：优化冰火循环。", "黑魔法师", "优化冰火循环。")]
+    [InlineData("战斗系统：新增「禁用 PVP」选项：默认开启。", "战斗系统", "新增「禁用 PVP」选项：默认开启。")]
+    [InlineData("BLM: Fix Transpose transition race.", "BLM", "Fix Transpose transition race.")]
+    [InlineData("White Mage: Plan healing by stack type.", "White Mage", "Plan healing by stack type.")]
+    public void TrySplitPrefixExtractsValidPrefixes(string input, string expectedPrefix, string expectedBody)
+    {
+        Assert.True(ReleaseNotes.TrySplitPrefix(input, out var prefix, out var body));
+        Assert.Equal(expectedPrefix, prefix);
+        Assert.Equal(expectedBody, body);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("无前缀的一整句说明。")]
+    [InlineData("https://github.com/AEAssistDev/AEAssist")]
+    [InlineData("12:30 修复了时间显示")]
+    [InlineData("新增「禁用 PVP」：默认开启")]
+    [InlineData("这是一个超过二十四个字符上限的超长标题前缀不应该被拆分成徽章：内容")]
+    [InlineData("黑魔法师：")]
+    public void TrySplitPrefixRejectsInvalidInputs(string input)
+    {
+        Assert.False(ReleaseNotes.TrySplitPrefix(input, out var prefix, out var body));
+        Assert.Empty(prefix);
+        Assert.Empty(body);
+    }
+
+    [Fact]
+    public void GroupByCategoryAndPrefixMergesWithinCategoryAndPreservesOrder()
+    {
+        ReleaseNote[] items =
+        [
+            new("黑魔法师：条目一。", "BLM: First.", "job"),
+            new("赤魔法师：赤魔独立项。", "RDM: Single item.", "job"),
+            new("黑魔法师：条目二。", "blm: Second.", "job"),
+            new("无前缀条目。", "Unprefixed entry.", "job"),
+            new("黑魔法师：修复了一个问题。", "BLM: Fixed a bug.", "fix"),
+            new("旧版无分类项。", "Legacy item."),
+        ];
+
+        var zhSections = ReleaseNotes.GroupByCategoryAndPrefix(items, chinese: true);
+        Assert.Equal(3, zhSections.Length);
+        Assert.Equal(["job", "fix", null], zhSections.Select(s => s.Category));
+
+        var jobGroups = zhSections[0].Groups;
+        Assert.Equal(3, jobGroups.Length);
+        Assert.Equal("黑魔法师", jobGroups[0].Prefix);
+        Assert.Equal(["条目一。", "条目二。"], jobGroups[0].Entries);
+        Assert.Equal("赤魔法师", jobGroups[1].Prefix);
+        Assert.Equal(["赤魔独立项。"], jobGroups[1].Entries);
+        Assert.Equal("赤魔法师：赤魔独立项。", jobGroups[1].SingleFullText);
+        Assert.Null(jobGroups[2].Prefix);
+        Assert.Equal("无前缀条目。", jobGroups[2].SingleFullText);
+
+        Assert.Single(zhSections[1].Groups);
+        Assert.Equal("黑魔法师", zhSections[1].Groups[0].Prefix);
+        Assert.Equal("黑魔法师：修复了一个问题。", zhSections[1].Groups[0].SingleFullText);
+
+        Assert.Single(zhSections[2].Groups);
+        Assert.Null(zhSections[2].Groups[0].Prefix);
+        Assert.Equal("旧版无分类项。", zhSections[2].Groups[0].SingleFullText);
+
+        var enSections = ReleaseNotes.GroupByCategoryAndPrefix(items, chinese: false);
+        Assert.Equal("BLM", enSections[0].Groups[0].Prefix);
+        Assert.Equal(["First.", "Second."], enSections[0].Groups[0].Entries);
+    }
 }

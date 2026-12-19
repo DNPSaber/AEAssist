@@ -916,6 +916,53 @@ internal sealed class AcrHubWindow
         return false;
     }
 
+    /// <summary>实时样式预览：按热键窗格的规格画出真实内边距和项间距。</summary>
+    /// <param name="session">当前 ACR 的 UI 会话。</param>
+    private void DrawStylePreview(IRotationUiSession session)
+    {
+        var current = session.OverlayLayout;
+        var scale = ImGuiHelpers.GlobalScale;
+        var accent = OverlayItemHelper.ToVector4(current.AccentColor);
+        var metrics = OverlayPaneMetrics.ForPane(OverlayPaneKind.Hotkeys, current.ItemSpacing);
+
+        var pillLabel = App.Loc("combat.hub_preview_pill"); // 爆发
+        var pillSize = ChipToggle.MeasureScreen(pillLabel, current.PillHeight);
+        var tileSize = HotkeyIconSkin.CellSize(current.IconSize);
+        var gapPx = metrics.ItemSpacing * scale;
+        var padding = new Vector2(metrics.PaddingX, metrics.PaddingY) * scale;
+        var contentSize = new Vector2(pillSize.X + gapPx + tileSize.X, MathF.Max(pillSize.Y, tileSize.Y));
+        var totalSize = contentSize + new Vector2(padding.X * 2f, padding.Y * 2f + metrics.ExtraBottom * scale);
+
+        // 先占满整块再在内部画浮层，卡片高度才会跟着内边距一起变化。
+        var origin = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(totalSize);
+        ImGui.SetCursorScreenPos(origin + padding);
+
+        var panes = current.Panes;
+        var alpha = Math.Clamp(panes.Count > 0 ? (float)panes[0].Alpha : (float)OverlayLayoutLimits.DefaultPaneAlpha, 0f, 1f);
+        // 预览位于卡片子窗内：直接按垫底矩形铺圆角底色，随子窗滚动/展开渐隐正常裁剪；
+        // 不调用面向顶层无框浮层的 IslandPanel.Begin（它会放开裁剪并叠加毛玻璃与悬停光晕）。
+        if (alpha > 0f)
+            ImGui.GetWindowDrawList().AddRectFilled(origin, origin + totalSize, ImGui.GetColorU32(UiColors.IslandSurface with { W = alpha }), 14f * scale);
+
+        if (ChipToggle.Draw("##hub-preview-pill", pillLabel, _previewPillOn, accent, pillSize))
+            _previewPillOn = !_previewPillOn;
+
+        ImGui.SameLine(0f, gapPx);
+
+        _skin.Draw(
+            "hub-preview-tile",
+            tileSize,
+            null,
+            App.Loc("combat.hub_preview_hotkey"), // 热键
+            "CB",
+            enabled: true,
+            active: false,
+            troubled: false);
+
+        ImGui.SetCursorScreenPos(origin + new Vector2(0f, totalSize.Y));
+    }
+
     private void DrawStylePage(IRotationUiSession session, Func<OverlayLayout, bool> applyLayout)
     {
         var layout = session.OverlayLayout;
@@ -925,31 +972,7 @@ internal sealed class AcrHubWindow
         {
             Id = $"hub-style-preview-{session.Owner.Rotation.RotationId.Value}",
             Label = App.Loc("combat.hub_style_preview"), // 实时样式预览
-            ContentsAction = () =>
-            {
-                var current = session.OverlayLayout;
-                var accent = OverlayItemHelper.ToVector4(current.AccentColor);
-                var pillLabel = App.Loc("combat.hub_preview_pill"); // 爆发
-                var pillSize = ChipToggle.MeasureScreen(pillLabel, current.PillHeight);
-                if (ChipToggle.Draw("##hub-preview-pill", pillLabel, _previewPillOn, accent, pillSize))
-                    _previewPillOn = !_previewPillOn;
-
-                var spacingPx = current.ItemSpacing * ImGuiHelpers.GlobalScale;
-                ImGui.SameLine(0f, spacingPx);
-
-                var tileSize = HotkeyIconSkin.CellSize(current.IconSize);
-                _skin.Draw(
-                    "hub-preview-tile",
-                    tileSize,
-                    null,
-                    App.Loc("combat.hub_preview_hotkey"), // 热键
-                    "CB",
-                    enabled: true,
-                    active: false,
-                    troubled: false);
-                // 键位角标伸出格子下沿：多留一小段，免得被卡片裁掉。
-                UiLayout.Placeholder(new Vector2(1f, HotkeyIconSkin.BadgeOverhangY * ImGuiHelpers.GlobalScale));
-            },
+            ContentsAction = () => DrawStylePreview(session),
         }.Draw();
 
         new Card

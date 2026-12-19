@@ -27,6 +27,7 @@ public static class ScholarActions
     public static readonly ActionCatalogEntry Excogitation = Ogcd("excogitation", 7434, Friendly);
     public static readonly ActionCatalogEntry ChainStratagem = Ogcd("chain-stratagem", 7436, Hostile) with { StartsBurst = true };
     public static readonly ActionCatalogEntry Aetherpact = Ogcd("aetherpact", 7437, Friendly);
+    public static readonly ActionCatalogEntry DissolveUnion = Ogcd("dissolve-union", ScholarJobFacts.DissolveUnionId, Self);
     public static readonly ActionCatalogEntry WhisperingDawn = Ogcd("whispering-dawn", 16537, Self, replace: true);
     public static readonly ActionCatalogEntry FeyIllumination = Ogcd("fey-illumination", 16538, Self, replace: true);
     public static readonly ActionCatalogEntry Recitation = Ogcd("recitation", 16542, Self);
@@ -44,7 +45,7 @@ public static class ScholarActions
     public static readonly ActionCatalog Catalog = new([
         Filler, Dot, RuinII, ArtOfWar, Physick, Adloquium, Succor, SummonEos, Esuna,
         Aetherflow, EnergyDrain, Lustrate, SacredSoil, Indomitability, DeploymentTactics, EmergencyTactics,
-        Dissipation, Excogitation, ChainStratagem, Aetherpact, WhisperingDawn, FeyIllumination, Recitation,
+        Dissipation, Excogitation, ChainStratagem, Aetherpact, DissolveUnion, WhisperingDawn, FeyIllumination, Recitation,
         FeyBlessing, SummonSeraph, Consolation, Protraction, Expedient, BanefulImpaction, Seraphism,
         Surecast, Rescue, Potion
     ]);

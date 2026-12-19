@@ -32,6 +32,18 @@ internal sealed class HotkeyIconSkin
     private const float LabelInset = 3f;
     private const float LabelLineHeight = 1.2f;
     private const float LabelMinRatio = 0.8f;
+    // 普通/禁用框 88×88 子图：框体（含描边）占 (2,0)-(86,84)，其余是底部投影与边缘留白。
+    // 绘制时把框体区域对齐格子，框体正好与图标同高；图标铺满格子完整显示，半透明投影落到格子下沿之外，不会压在图标上。
+    private const float FrameImageSize = 88f;
+    private const float FrameBodyLeft = 2f;
+    private const float FrameBodySize = 84f;
+    // 高亮框 128×128 子图：亮线框本体位于 (18,18)-(110,106)（宽 92、高 88），其余为外发光。
+    // 绘制时把亮线框本体对齐格子（与普通框同尺寸，不再上下偏短或左右偏宽），外发光自然向四周溢出。
+    private const float ActiveFrameImageSize = 128f;
+    private const float ActiveFrameBodyLeft = 18f;
+    private const float ActiveFrameBodyTop = 18f;
+    private const float ActiveFrameBodyWidth = 92f;
+    private const float ActiveFrameBodyHeight = 88f;
     // 标签字号：13 号，用单独烘焙的小字号字体原尺寸绘制（UiFont），不靠缩小正文字体。
     private const float LabelLogicalSize = UiFont.SmallLogicalSize;
     private const int MaxSplitCacheEntries = 256;
@@ -43,6 +55,34 @@ internal sealed class HotkeyIconSkin
 
     // 格子绘制返回结果：供调用方在不分配闭包的情况下直接叠加冷却与充能。
     internal readonly record struct TileDrawResult(bool Pressed, Vector2 IconMin, Vector2 IconMax);
+
+    // 框体贴图的对齐矩形（屏幕坐标）：由框体在子图内的区域映射到格子，整张子图含外发光与投影。
+    internal readonly record struct FrameRect(Vector2 Min, Vector2 Max);
+
+    // 禁用态永远不可交互；冷却中是否阻断点击由调用方按剩余冷却时长决定（短冷却保留误触保护与预输入的平衡）。
+    internal static bool IsInteractive(bool enabled, bool clickBlocked) => enabled && !clickBlocked;
+
+    // 只有可交互状态下的点击才算生效，禁用或点击被阻断时不触发回调、手型与按下动画。
+    internal static bool IsClickAccepted(bool pressed, bool enabled, bool clickBlocked)
+        => pressed && IsInteractive(enabled, clickBlocked);
+
+    // 把框体贴图的不透明框体区域对齐到格子：普通/禁用框取 88×88 子图的 (2,0)-(86,84)，
+    // 高亮框取 128×128 子图的 (18,18)-(110,106)；返回值是整张子图的绘制矩形，外发光与投影自然溢出格子。
+    internal static FrameRect FrameRectFor(Vector2 drawMin, Vector2 drawMax, bool active)
+    {
+        var side = drawMax.X - drawMin.X;
+        if (active)
+        {
+            var sx = side / ActiveFrameBodyWidth;
+            var sy = side / ActiveFrameBodyHeight;
+            var min = new Vector2(drawMin.X - ActiveFrameBodyLeft * sx, drawMin.Y - ActiveFrameBodyTop * sy);
+            return new(min, min + new Vector2(ActiveFrameImageSize * sx, ActiveFrameImageSize * sy));
+        }
+
+        var frameMin = new Vector2(drawMin.X - side * FrameBodyLeft / FrameBodySize, drawMin.Y);
+        var extent = side * FrameImageSize / FrameBodySize;
+        return new(frameMin, frameMin + new Vector2(extent, extent));
+    }
 
     // 默认图标本体的边长（屏幕像素）。
     internal static float TileSide => TileSideFor(OverlayLayoutLimits.DefaultIconSize);
@@ -59,8 +99,11 @@ internal sealed class HotkeyIconSkin
     }
 
     // 画一个格子并返回是否被点及图标区域（便于调用方零分配叠加状态）。
+    // coolingDown 只影响不可用样式；clickBlocked 决定点击、手型与按下动画是否响应（禁用态始终不响应）。
+    // allowFrameOverflow 仅在顶层浮层传 true 以放开窗口裁剪，嵌入卡片/滚动容器时保持默认裁剪。
     internal TileDrawResult Draw(string id, Vector2 cell, ImTextureID? icon, string? label, string badge, bool enabled,
-        bool active, bool troubled, Vector4? face = null, bool coolingDown = false)
+        bool active, bool troubled, Vector4? face = null, bool coolingDown = false, bool clickBlocked = false,
+        bool allowFrameOverflow = false)
     {
         var buttonId = id.StartsWith("##", StringComparison.Ordinal) ? id : "##" + id;
         var pressed = ImGui.InvisibleButton(buttonId, cell);
@@ -68,15 +111,19 @@ internal sealed class HotkeyIconSkin
         var max = ImGui.GetItemRectMax();
         var hovered = ImGui.IsItemHovered();
         var held = ImGui.IsItemActive();
+        // 禁用（黑色禁用框）永远不可交互；冷却中是否阻断点击由上层按冷却阈值传入 clickBlocked。
+        var interactive = IsInteractive(enabled, clickBlocked);
+        if (hovered && interactive)
+            UiMouse.Hand();
         var scale = ImGuiHelpers.GlobalScale;
         var rounding = TileRadius * scale;
         var drawList = ImGui.GetWindowDrawList();
 
         // 悬停、按下都是渐变；点一下整个格子先缩一点再弹回来。
         var itemId = ImGuiP.GetItemID();
-        var hoverT = UiAnim.Toggle(itemId, hovered && enabled);
-        var pressT = UiAnim.Toggle(itemId ^ 0x2545F491u, held && enabled, 0.06f);
-        if (pressed && enabled)
+        var hoverT = UiAnim.Toggle(itemId, hovered && interactive);
+        var pressT = UiAnim.Toggle(itemId ^ 0x2545F491u, held && interactive, 0.06f);
+        if (pressed && interactive)
             UiAnim.Kick(itemId);
         var grow = MathF.Round((UiAnim.Bounce(itemId) * 3f - pressT * 1.5f) * scale);
         var drawMin = min - new Vector2(grow, grow);
@@ -90,6 +137,7 @@ internal sealed class HotkeyIconSkin
             var tint = coolingDown || (!enabled && frame is null)
                 ? MutedTint
                 : 0xFF000000u | (shade << 16) | (shade << 8) | shade;
+            // 图标铺满格子完整显示；框体贴图随后绘制在其上，底部投影已移到格子外，不会压在图标上透色。
             drawList.AddImageRounded(handle, drawMin, drawMax, Vector2.Zero, Vector2.One, ImGui.GetColorU32(tint), rounding); // 经 GetColorU32 才会跟着面板淡入淡出
         }
         else
@@ -103,7 +151,19 @@ internal sealed class HotkeyIconSkin
         }
 
         if (frame is { } border)
-            drawList.AddImage(border.Handle, drawMin, drawMax, border.Uv0, border.Uv1, ImGui.GetColorU32(0xFFFFFFFFu));
+        {
+            var rect = FrameRectFor(drawMin, drawMax, active);
+            // 高亮框保持完全不透明，亮度压到 95%，避免亮边过曝；普通/禁用框纯白。
+            var frameColor = ImGui.GetColorU32(active ? 0xFFF2F2F2u : 0xFFFFFFFFu);
+            // 顶层浮层需要让外发光与投影越过面板内边距，放开窗口裁剪；嵌入卡片/滚动容器保持窗口裁剪。
+            if (allowFrameOverflow)
+            {
+                using var clip = ClipRectScope.FullScreen(drawList);
+                drawList.AddImage(border.Handle, rect.Min, rect.Max, border.Uv0, border.Uv1, frameColor);
+            }
+            else
+                drawList.AddImage(border.Handle, rect.Min, rect.Max, border.Uv0, border.Uv1, frameColor);
+        }
         else if (icon.HasValue && !active)
             drawList.AddRect(drawMin, drawMax, ImGui.GetColorU32(UiColors.IslandBorder), rounding);
 
@@ -111,8 +171,6 @@ internal sealed class HotkeyIconSkin
             drawList.AddRect(min, max, ImGui.GetColorU32(UiColors.Warning), rounding, ImDrawFlags.None, 1.5f * scale);
         else if (active && frame is null)
             drawList.AddRect(min, max, ImGui.GetColorU32(ImGuiCol.ButtonActive), rounding, ImDrawFlags.None, 2f * scale);
-        else if (hoverT > 0f)
-            drawList.AddRect(drawMin, drawMax, ImGui.GetColorU32(UiColors.IslandGrip with { W = hoverT }), rounding, ImDrawFlags.None, MathF.Max(1f, scale));
 
         if (badge.Length > 0)
             DrawBadge(drawList, max, badge, enabled, scale);
@@ -134,7 +192,8 @@ internal sealed class HotkeyIconSkin
                 valueText: badge);
         }
 
-        return new(pressed, min, max);
+        // 禁用或点击被阻断时点击不生效，也不触发按下动画与回调。
+        return new(IsClickAccepted(pressed, enabled, clickBlocked), min, max);
     }
 
     // 没有图标的格子：把标签拆成上下两行小字居中；一行放不下就等比缩小，仍放不下则按格子裁掉。
@@ -187,7 +246,8 @@ internal sealed class HotkeyIconSkin
         UiFont.Draw(drawList, new Vector2(badgeMin.X + BadgePadX * scale, badgeMin.Y + BadgePadY * scale), ImGui.GetColorU32(ink), badge, size);
     }
 
-    // 国服 IconA_Frame 高清图集为 852×288。左上两格分别是普通和禁用框，右侧是高亮框。
+    // 国服 IconA_Frame 高清图集为 852×288。左上两格分别是普通和禁用框（88×88），
+    // 右侧是高亮框（128×128，含 20px 外发光边距，中心框体与普通框同比例）。
     internal Sprite? Frame(bool enabled, bool active)
     {
         if (!_icons.TryGetGameTexture(FrameAtlas, out var atlas) || atlas is null)

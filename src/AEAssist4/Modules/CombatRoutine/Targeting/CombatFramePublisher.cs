@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
 
@@ -70,6 +71,7 @@ public sealed class CombatFramePublisher
     private readonly TargetMemory _memory;
     // 视线拒绝记忆：宿主在提交失败时写，每帧随帧发布；null 表示宿主没有这一路（帧上 BlockedTargets 恒空）。
     private readonly TargetRejectionMemory? _rejections;
+    private readonly CombatRoutineSettings? _settings;
     private readonly Buffer[] _buffers;
     private int _next;
     private long _windowEndMs;
@@ -82,11 +84,12 @@ public sealed class CombatFramePublisher
     // 量谱钳位诊断用的职业定义查找。默认走 `JobCatalog`；测试可以注入。
     private readonly Func<JobGaugeKind, IJobDefinition?> _gaugeDefinitionResolver;
 
-    public CombatFramePublisher(ICombatFrameSnapshotSource source, TargetMemory memory, int entityCapacity = 256, int partyCapacity = 8, int statusCapacity = 512, int eventCapacity = 256, IReadOnlyList<ActionSamplerEntry>? declaredActions = null, int actionStateCapacity = 256, int enemyListCapacity = 64, int blockedTargetCapacity = 16, TargetRejectionMemory? rejections = null, Func<JobGaugeKind, IJobDefinition?>? gaugeDefinitionResolver = null)
+    public CombatFramePublisher(ICombatFrameSnapshotSource source, TargetMemory memory, int entityCapacity = 256, int partyCapacity = 8, int statusCapacity = 512, int eventCapacity = 256, IReadOnlyList<ActionSamplerEntry>? declaredActions = null, int actionStateCapacity = 256, int enemyListCapacity = 64, int blockedTargetCapacity = 16, TargetRejectionMemory? rejections = null, Func<JobGaugeKind, IJobDefinition?>? gaugeDefinitionResolver = null, CombatRoutineSettings? settings = null)
     {
         _source = source;
         _memory = memory;
         _rejections = rejections;
+        _settings = settings;
         _gaugeDefinitionResolver = gaugeDefinitionResolver ?? JobCatalog.ForGauge;
         _buffers =
         [
@@ -265,6 +268,19 @@ public sealed class CombatFramePublisher
         // 无当前目标/遭遇状态时用默认值发布：CurrentTarget.ObjectId 为 null、Encounter 事实全为 null，都是合法的"未知"。
         if (!_source.TryReadCurrentTarget(out var currentTarget)) currentTarget = default;
         if (!_source.TryReadEncounter(out var encounter)) encounter = default;
+        if (_settings?.LivingDeadGuard == true
+            && encounter.InCombat == true
+            && encounter.IsPvp != true
+            && LivingDeadGuard.IsHealerPlayer(playerValue)
+            && partyCount > 0
+            && statusCount > 0)
+        {
+            LivingDeadGuard.ApplyHealHeadroom(
+                buffer.Party.AsSpan(0, partyCount),
+                sampledEntities,
+                sampledStatuses,
+                playerValue.ObjectId);
+        }
 
         // generation 变了：采样期间来源或 sampler 配置发生变化，本帧整体作废。
         if (_source.SnapshotGeneration != sourceGeneration || Volatile.Read(ref _samplerGeneration) != samplerGeneration)

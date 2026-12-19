@@ -350,6 +350,8 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     {
         var am = ReadableInstance();
         if (am == null) return 0f;
+        var detail = GcdDetail(am);
+        if (detail == null || !detail->IsActive) return 0f;
         // 走 GetRecastTimeForGroup 以获取等级同步后的实际层数复唱（直读 RecastDetail.Total 会得到未同步值）；
         // 读不到时报 0 仅用于 SecondHalfOpen 相位提示，不直接开关任何 lane。
         return am->GetRecastTimeForGroup(GcdRecastGroup) * 1000f;
@@ -367,6 +369,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (am == null) return GcdUnreadableRemainingMs;
         var detail = GcdDetail(am);
         if (detail == null) return GcdUnreadableRemainingMs;
+        if (!detail->IsActive) return 0f;
         return MathF.Max(0f, am->GetRecastTimeForGroup(GcdRecastGroup) - detail->Elapsed) * 1000f;
     }
 
@@ -495,6 +498,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     {
         var detail = Detail(am, group);
         if (detail == null) return CooldownUnknownMs;
+        if (!detail->IsActive) return 0f;
         return MathF.Max(0f, am->GetRecastTimeForGroup(group) - detail->Elapsed);
     }
 

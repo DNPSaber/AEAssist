@@ -8,7 +8,7 @@ namespace AEAssist4.Framework.Windows;
 
 // 布局 reconcile 纯函数（无 I/O、无 ImGui）：对齐磁盘存档与当前声明的窗格/独立面板：
 // ① 旧存档自动升级至当前版本（保留已有窗格/主色/穿透/样式，补齐独立面板默认值）；
-//    v5 是浮岛改版：还停在旧默认值上的外观参数（窗格底透明度、图标边长、胶囊高度、间距、主色、热键每行个数）迁到新默认值，用户调过的不动；
+//    v5 是浮岛改版：还停在旧默认值上的外观参数迁到新默认值，用户调过的不动；v7 把默认项间距从 4 迁到 10；
 // ② 保留用户已调整的顺序、显隐、位置、锁定、透明度、样式参数与独立面板弹出状态；
 // ③ 移除不再声明的项与面板；④ 新增项追加至末尾，新窗格/面板使用互不重叠的默认坐标。
 internal static class OverlayLayoutReconcile
@@ -102,9 +102,9 @@ internal static class OverlayLayoutReconcile
         };
     }
 
-    // 将更早版本的载荷升级为当前版本：保留用户状态；v3 的样式与独立面板原样保留，v2 补 v3 样式默认值。
-    // 外观默认值换过两次，每次都只迁"恰好等于旧默认值"的参数，用户调过的值不动：
-    // v4 之前窗格底默认不透明（1.0）；v5（浮岛改版）之前窗格底默认全透明（0.0）、图标 40、胶囊高 28、间距 6、主色天蓝。
+    // 将更早版本的载荷升级为当前版本：保留用户状态；只迁"恰好等于旧默认值"的参数。
+    // 外观默认值换过多次：v4 之前窗格底默认不透明（1.0）；v5 之前窗格底全透明（0.0）、图标 40、胶囊高 28、间距 6、主色天蓝；
+    // v7 之前默认项间距 4，迁到新默认 10。
     internal static OverlayLayout? UpgradeIfNeeded(OverlayLayout? stored)
     {
         if (stored is null || stored.SchemaVersion >= OverlayLayoutLimits.SchemaVersion)
@@ -142,11 +142,19 @@ internal static class OverlayLayoutReconcile
             };
         }
 
+        var itemSpacing = stored.ItemSpacing;
+        if (legacyLook && itemSpacing.Equals(OverlayLayoutLimits.LegacyItemSpacing))
+            itemSpacing = OverlayLayoutLimits.DefaultItemSpacing;
+        else if (!legacyLook
+                 && stored.SchemaVersion < OverlayLayoutLimits.ItemSpacingDefaultVersion
+                 && itemSpacing.Equals(OverlayLayoutLimits.LegacyItemSpacingV6))
+            itemSpacing = OverlayLayoutLimits.DefaultItemSpacing;
+
         return upgraded with
         {
             IconSize = legacyLook && stored.IconSize.Equals(OverlayLayoutLimits.LegacyIconSize) ? OverlayLayoutLimits.DefaultIconSize : stored.IconSize,
             PillHeight = legacyLook && stored.PillHeight.Equals(OverlayLayoutLimits.LegacyPillHeight) ? OverlayLayoutLimits.DefaultPillHeight : stored.PillHeight,
-            ItemSpacing = legacyLook && stored.ItemSpacing.Equals(OverlayLayoutLimits.LegacyItemSpacing) ? OverlayLayoutLimits.DefaultItemSpacing : stored.ItemSpacing,
+            ItemSpacing = itemSpacing,
             HideTitleWhenLocked = stored.HideTitleWhenLocked,
             HubOpen = stored.HubOpen,
             CapsuleVisible = stored.CapsuleVisible,

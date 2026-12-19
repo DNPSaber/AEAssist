@@ -128,6 +128,10 @@ public static class NavRailLayout
         target.State = state;
     }
 
+    /// <summary>返回单条导航项的屏幕高度，供固定底部排版计算留白。</summary>
+    public static float ItemHeight(string label)
+        => ImGui.CalcTextSize(UiText.VisibleSpan(label)).Y + ItemPadY * 2f * ImGuiHelpers.GlobalScale;
+
     /// <summary>
     /// 画一个导航条目并返回是否被点击。悬停与选中都匀速过渡；<paramref name="badge"/> 是可选的尾部弱化角标。
     /// <paramref name="role"/> 是登记给界面自动化的角色（主窗口的模块列表沿用 <see cref="UiWidgetRole.Selectable"/>）。

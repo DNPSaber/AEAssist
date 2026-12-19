@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -72,7 +73,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     public override void Initialize(AnalysisContext context)
     {
-        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        // 生成的 partial 可能改写用户声明的私有字段，只分析引用，不向生成文件报错。
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.Analyze);
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(OnCompilationStart);
     }
@@ -81,6 +83,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
     {
         var symbols = new WellKnownSymbols(context.Compilation);
 
+        context.RegisterSymbolStartAction(ctx => AnalyzeStaticMemberUses(ctx, symbols), SymbolKind.NamedType);
         context.RegisterSyntaxNodeAction(AnalyzeLock, SyntaxKind.LockStatement);
         context.RegisterSyntaxNodeAction(
             ctx => AnalyzeAttribute(ctx, symbols),
@@ -157,22 +160,13 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
             if (!isReadOnly)
             {
-                if (isVolatile)
-                    continue;
-
-                if (IsPrivateAtomicOnlyField(fieldSymbol, declarator.SyntaxTree, context.SemanticModel, context.Compilation, symbols, context.CancellationToken))
+                if (isVolatile || fieldSymbol.DeclaredAccessibility == Accessibility.Private)
                     continue;
 
                 context.ReportDiagnostic(
                     Diagnostic.Create(Rule, declarator.Identifier.GetLocation(), $"{fieldSymbol.ContainingType.Name}.{fieldSymbol.Name}"));
             }
-            else if (symbols.IsAlwaysMutableStaticCollection(fieldSymbol.Type) || symbols.IsMutableCollectionInterface(fieldSymbol.Type))
-            {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(Rule, declarator.Identifier.GetLocation(), fieldSymbol.Type.ToDisplayString()));
-            }
-            else if (symbols.IsLookupCapableMutableCollection(fieldSymbol.Type)
-                && !IsImmutableLookupTableMember(fieldSymbol, declarator.Initializer, declarator.SyntaxTree, context.SemanticModel, context.Compilation, symbols, context.CancellationToken))
+            else if (symbols.IsDisallowedStaticCollection(fieldSymbol.Type, fieldSymbol.DeclaredAccessibility))
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(Rule, declarator.Identifier.GetLocation(), fieldSymbol.Type.ToDisplayString()));
@@ -246,24 +240,17 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (node.ExpressionBody is null
-            && node.AccessorList.Accessors.Count == 1
-            && node.AccessorList.Accessors[0] is { RawKind: (int)SyntaxKind.GetAccessorDeclaration, Body: null, ExpressionBody: null }
-            && context.ContainingSymbol is IPropertySymbol propSymbol)
+        if (IsAutoGetter(node) && context.ContainingSymbol is IPropertySymbol propSymbol
+            && symbols.IsDisallowedStaticCollection(propSymbol.Type, propSymbol.DeclaredAccessibility))
         {
-            if (symbols.IsAlwaysMutableStaticCollection(propSymbol.Type) || symbols.IsMutableCollectionInterface(propSymbol.Type))
-            {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(Rule, node.Identifier.GetLocation(), propSymbol.Type.ToDisplayString()));
-            }
-            else if (symbols.IsLookupCapableMutableCollection(propSymbol.Type)
-                && !IsImmutableLookupTableMember(propSymbol, node.Initializer, node.SyntaxTree, context.SemanticModel, context.Compilation, symbols, context.CancellationToken))
-            {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(Rule, node.Identifier.GetLocation(), propSymbol.Type.ToDisplayString()));
-            }
+            context.ReportDiagnostic(
+                Diagnostic.Create(Rule, node.Identifier.GetLocation(), propSymbol.Type.ToDisplayString()));
         }
     }
+
+    private static bool IsAutoGetter(PropertyDeclarationSyntax node) =>
+        node.AccessorList is { Accessors.Count: 1 } list
+        && list.Accessors[0] is { RawKind: (int)SyntaxKind.GetAccessorDeclaration, Body: null, ExpressionBody: null };
 
     private static void AnalyzeLocalDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
@@ -412,119 +399,135 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static bool IsPrivateAtomicOnlyField(
-        IFieldSymbol fieldSymbol,
-        SyntaxTree currentTree,
-        SemanticModel currentModel,
-        Compilation compilation,
-        WellKnownSymbols symbols,
-        CancellationToken ct)
+    // 每个类型只观察其私有静态候选项，先筛名称再用当前语法树的语义模型排除同名遮蔽。
+    private static void AnalyzeStaticMemberUses(SymbolStartAnalysisContext context, WellKnownSymbols symbols)
     {
-        if (fieldSymbol.DeclaredAccessibility != Accessibility.Private)
-            return false;
-
-        var anyUse = false;
-        foreach (var syntaxRef in fieldSymbol.ContainingType.DeclaringSyntaxReferences)
+        var type = (INamedTypeSymbol)context.Symbol;
+        Dictionary<string, StaticMemberUse>? tracked = null;
+        foreach (var member in type.GetMembers())
         {
-            var root = syntaxRef.GetSyntax(ct);
-            var model = root.SyntaxTree == currentTree ? currentModel : compilation.GetSemanticModel(root.SyntaxTree);
-            foreach (var id in root.DescendantNodes().OfType<IdentifierNameSyntax>())
+            if (member.Kind is not (SymbolKind.Field or SymbolKind.Property) || !member.IsStatic
+                || member.DeclaredAccessibility != Accessibility.Private || member.IsImplicitlyDeclared
+                || member.DeclaringSyntaxReferences.IsEmpty)
+                continue;
+
+            bool atomic;
+            EqualsValueClauseSyntax? initializer;
+            switch (member)
             {
-                if (id.Identifier.ValueText != fieldSymbol.Name)
+                case IFieldSymbol { IsConst: false, IsVolatile: false } field
+                    when (!field.IsReadOnly || symbols.IsLookupCapableMutableCollection(field.Type))
+                         && !symbols.ContainsForbiddenStateType(field.Type)
+                         && !field.GetAttributes().Any(a => a.AttributeClass is { } attr && symbols.IsThreadStaticAttribute(attr)):
+                    atomic = !field.IsReadOnly;
+                    initializer = atomic ? null
+                        : (field.DeclaringSyntaxReferences[0].GetSyntax(context.CancellationToken) as VariableDeclaratorSyntax)?.Initializer;
+                    break;
+                case IPropertySymbol { SetMethod: null } property
+                    when symbols.IsLookupCapableMutableCollection(property.Type)
+                         && !symbols.ContainsForbiddenStateType(property.Type)
+                         && property.DeclaringSyntaxReferences[0].GetSyntax(context.CancellationToken) is PropertyDeclarationSyntax node
+                         && IsAutoGetter(node):
+                    atomic = false;
+                    initializer = node.Initializer;
+                    break;
+                default:
                     continue;
-                if (!SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id, ct).Symbol, fieldSymbol))
-                    continue;
-
-                anyUse = true;
-                var expr = UnwrapFieldReferenceExpression(id);
-                if (expr.Parent is not ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax inv } })
-                    return false;
-
-                if (model.GetSymbolInfo(inv, ct).Symbol is not IMethodSymbol method
-                    || method.ContainingType is not { } owner
-                    || !symbols.IsAtomicHelperOwner(owner))
-                {
-                    return false;
-                }
             }
+
+            if (tracked is null && IsExemptFromStaticStateRule(type))
+                return;
+            tracked ??= new Dictionary<string, StaticMemberUse>(StringComparer.Ordinal);
+            tracked[member.Name] = new StaticMemberUse(member, atomic, HasNonEmptyInitializer(initializer));
         }
 
-        return anyUse;
+        if (tracked is null)
+            return;
+
+        // 按声明扫描一次，包含可访问外层私有成员的嵌套类型。
+        context.RegisterSyntaxNodeAction(ctx =>
+        {
+            if (!SymbolEqualityComparer.Default.Equals(ctx.ContainingSymbol, type))
+                return;
+            foreach (var id in ctx.Node.DescendantNodes().OfType<IdentifierNameSyntax>())
+                Observe(id, ctx.SemanticModel, ctx.CancellationToken);
+        }, SyntaxKind.ClassDeclaration, SyntaxKind.StructDeclaration, SyntaxKind.InterfaceDeclaration,
+            SyntaxKind.RecordDeclaration, SyntaxKind.RecordStructDeclaration);
+
+        void Observe(IdentifierNameSyntax id, SemanticModel model, CancellationToken ct)
+        {
+            if (!tracked.TryGetValue(id.Identifier.ValueText, out var use) || use.Invalid)
+                return;
+
+            if (!SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id, ct).Symbol?.OriginalDefinition, use.Member))
+                return;
+
+            var expr = UnwrapFieldReferenceExpression(id);
+            if (use.Atomic)
+            {
+                if (expr.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: InvocationExpressionSyntax inv } }
+                    && model.GetSymbolInfo(inv, ct).Symbol is IMethodSymbol { ContainingType: { } owner }
+                    && symbols.IsAtomicHelperOwner(owner))
+                {
+                    use.HasEvidence = true;
+                }
+                else
+                    use.Invalid = true;
+            }
+            else if (IsInsideStaticConstructorOrStaticFieldInitializer(id))
+                use.HasEvidence = true;
+            else if (!IsLookupRead(expr, model, symbols, ct))
+                use.Invalid = true;
+        }
+
+        context.RegisterSymbolEndAction(ctx =>
+        {
+            foreach (var use in tracked.Values)
+            {
+                if (!use.Invalid && use.HasEvidence)
+                    continue;
+
+                var member = use.Member;
+                var label = use.Atomic ? $"{type.Name}.{member.Name}"
+                    : member is IFieldSymbol field ? field.Type.ToDisplayString()
+                    : ((IPropertySymbol)member).Type.ToDisplayString();
+                ctx.ReportDiagnostic(Diagnostic.Create(Rule, member.Locations[0], label));
+            }
+        });
     }
 
-    private static bool IsImmutableLookupTableMember(
-        ISymbol memberSymbol,
-        EqualsValueClauseSyntax? initializer,
-        SyntaxTree declarationTree,
-        SemanticModel currentModel,
-        Compilation compilation,
-        WellKnownSymbols symbols,
-        CancellationToken ct)
+    // 不同 partial 的回调可能并发，两项标志仅由 false 变为 true，类型结束时以违规为准。
+    private sealed class StaticMemberUse(ISymbol member, bool atomic, bool hasEvidence)
     {
-        if (memberSymbol.DeclaredAccessibility != Accessibility.Private)
-            return false;
+        public ISymbol Member { get; } = member;
+        public bool Atomic { get; } = atomic;
+        public volatile bool HasEvidence = hasEvidence;
+        public volatile bool Invalid;
+    }
 
-        var initializedWithContent = HasNonEmptyInitializer(initializer);
+    private static bool IsLookupRead(ExpressionSyntax expr, SemanticModel model, WellKnownSymbols symbols, CancellationToken ct)
+    {
+        if (expr.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Expression == expr)
+            return PureCollectionReadMembers.Contains(memberAccess.Name.Identifier.ValueText);
 
-        foreach (var syntaxRef in memberSymbol.ContainingType.DeclaringSyntaxReferences)
+        if (expr.Parent is ConditionalAccessExpressionSyntax condAccess && condAccess.Expression == expr)
         {
-            var root = syntaxRef.GetSyntax(ct);
-            var model = root.SyntaxTree == declarationTree ? currentModel : compilation.GetSemanticModel(root.SyntaxTree);
-            foreach (var id in root.DescendantNodes().OfType<IdentifierNameSyntax>())
+            return condAccess.WhenNotNull switch
             {
-                if (id.Identifier.ValueText != memberSymbol.Name)
-                    continue;
-                if (!SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id, ct).Symbol, memberSymbol))
-                    continue;
-
-                if (IsInsideStaticConstructorOrStaticFieldInitializer(id))
-                {
-                    initializedWithContent = true;
-                    continue;
-                }
-
-                var expr = UnwrapFieldReferenceExpression(id);
-                if (expr.Parent is MemberAccessExpressionSyntax memberAccess && memberAccess.Expression == expr)
-                {
-                    if (!PureCollectionReadMembers.Contains(memberAccess.Name.Identifier.ValueText))
-                        return false;
-                    continue;
-                }
-
-                if (expr.Parent is ConditionalAccessExpressionSyntax condAccess && condAccess.Expression == expr)
-                {
-                    if (condAccess.WhenNotNull is InvocationExpressionSyntax { Expression: MemberBindingExpressionSyntax mb }
-                        && PureCollectionReadMembers.Contains(mb.Name.Identifier.ValueText))
-                    {
-                        continue;
-                    }
-
-                    if (condAccess.WhenNotNull is MemberBindingExpressionSyntax propMb
-                        && PureCollectionReadMembers.Contains(propMb.Name.Identifier.ValueText))
-                    {
-                        continue;
-                    }
-
-                    return false;
-                }
-
-                if (expr.Parent is ElementAccessExpressionSyntax elemAccess && elemAccess.Expression == expr)
-                {
-                    if (IsMutatingElementAccess(elemAccess))
-                        return false;
-                    continue;
-                }
-
-                if (expr.Parent is ForEachStatementSyntax foreachStmt && foreachStmt.Expression == expr)
-                    continue;
-
-                var converted = model.GetTypeInfo(expr, ct).ConvertedType;
-                if (converted is null || symbols.IsMutableCollectionOrInterfaceType(converted) || converted.SpecialType == SpecialType.System_Object)
-                    return false;
-            }
+                InvocationExpressionSyntax { Expression: MemberBindingExpressionSyntax mb } => PureCollectionReadMembers.Contains(mb.Name.Identifier.ValueText),
+                MemberBindingExpressionSyntax prop => PureCollectionReadMembers.Contains(prop.Name.Identifier.ValueText),
+                _ => false,
+            };
         }
 
-        return initializedWithContent;
+        if (expr.Parent is ElementAccessExpressionSyntax elemAccess && elemAccess.Expression == expr)
+            return !IsMutatingElementAccess(elemAccess);
+
+        if (expr.Parent is ForEachStatementSyntax foreachStmt && foreachStmt.Expression == expr)
+            return true;
+
+        var converted = model.GetTypeInfo(expr, ct).ConvertedType;
+        return converted is not null && !symbols.IsMutableCollectionOrInterfaceType(converted) && converted.SpecialType != SpecialType.System_Object;
     }
 
     private static bool HasNonEmptyInitializer(EqualsValueClauseSyntax? initializer)
@@ -691,6 +694,11 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
         public bool IsMutableCollectionInterface(ITypeSymbol? type)
             => type is INamedTypeSymbol named && _mutableCollectionInterfaceTypes.Contains(named.OriginalDefinition);
+
+        // 私有查找表由 AnalyzeStaticMemberUses 结合所有声明中的实际读写再判定。
+        public bool IsDisallowedStaticCollection(ITypeSymbol type, Accessibility accessibility)
+            => IsAlwaysMutableStaticCollection(type) || IsMutableCollectionInterface(type)
+                || (accessibility != Accessibility.Private && IsLookupCapableMutableCollection(type));
 
         public bool IsMutableCollectionOrInterfaceType(ITypeSymbol? type)
             => IsAlwaysMutableStaticCollection(type)

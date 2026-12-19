@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Windows;
 using Dalamud.Configuration;
 using Dalamud.Plugin;
 
@@ -9,7 +10,7 @@ namespace AEAssist4.Config;
 public class Configuration : IPluginConfiguration
 {
     // 当前配置版本。反序列化得到的旧文件（缺字段或写着旧版本号）会在启动时按 `Migrate` 一次性改写。
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public int Version { get; set; } = CurrentVersion;
 
@@ -116,6 +117,13 @@ public class Configuration : IPluginConfiguration
             // v1：调度默认运行（原默认 false），世界探针默认关闭（原默认开启，逐帧读数会把日志写满）。
             CombatRoutine.IsEnabled = true;
             Probe.Enabled = false;
+        }
+
+        if (Version < 2)
+        {
+            // v2：浮层默认项间距由 4 调到 10；只迁仍停在旧默认值的宿主样式，用户改过的不动。
+            if (OverlayStyle.ItemSpacing.Equals(OverlayLayoutLimits.LegacyItemSpacingV6))
+                OverlayStyle.ItemSpacing = OverlayLayoutLimits.DefaultItemSpacing;
         }
 
         Version = CurrentVersion;

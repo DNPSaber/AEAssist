@@ -21,7 +21,7 @@
 - `Modules/` — `IModule` / `IModuleStartup` / `ModuleManager` / `ModuleInfo`、`ICombatFrameTargetSelector`、`IAoeTargetingProvider`。
 - `OnlineData/` — `OnlineDataCenter`（AoE、死刑、无敌 ID 名单与支持 `FullDuration`/`OnExpire` 分类的 `NoCastingStatusTable` 停手规则表）、`OnlineJsonResource<T>`（后台刷新并缓存最后有效快照）、`GitHubContributorsService`（后台拉取并缓存 GitHub 贡献者名单与头像）、`EnemyAoeRecorder`（本地全队 AoE 采集）；仅随真实插件入口启动、随 Core 卸载停止。
 - `Services/` — `Clock`（兼实现 `IClock` 与 `IComputeClock`）、`FrameworkDispatcher`、`HostCommandService`（`/ae` 斜杠命令）、`TimerManager`、`AtomicJsonStore`、`PotionItemResolver`。
-- `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`MeleePositionalSettingsWindow`（独立身位设置）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`HotkeyIconSkin`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
+- `Windows/` — `MainWindow`、`MainWindowDock`（恢复图标）、`ConfigWindow`（宿主设置页，画在主窗口内）、`HostWindowSwitchboard`（跨窗口/浮层开关总机）、`ReleaseNotesPage`（更新日志页）、`AboutPage` / `AboutLayout`（关于页与贡献者网格布局）、`UiFontHandles`（13/11 号小字烘焙句柄）、`IWindowHost`、`DalamudWindowHost`、`IUiOverlayRenderer`、`HotkeyIconSkin`、`OverlayGrid`、`OverlayLayout*`、`OverlayItemKind`。
 
 ## Di
 
@@ -40,7 +40,7 @@
 
 - 公共异步出口返回 `ContextFreeTask`（例外：`SwitchToFrameworkThread()` → `FrameworkThreadHandoff`、`TimerManager.Wait()` → `TimerDelay`），禁止通过 `AsTask()` 泄露裸 `Task`。
 - `CoreLogger` 主日志 async sink 满时静默丢行，热路径先判断 `CoreLogger.IsDebugEnabled && gate.ShouldLog(...)` 再格式化；限流门控仅限框架线程使用、状态归实例字段，换 rotation / resume / restart 时 `Reset`。`Initialize(logDir)` 后 `SetMinimumLevel` 生效，退出须调 `Shutdown()` 刷盘。
-- `CombatLog` 静态门面先以 `volatile` 会话与 `IsFightActive` 拦截热路径零分配；`CombatLogSession` 在 `{LogDirectory}/combats/` 按 `combat-log-v1`（见 `docs/combat-log-schema-v1.md`）写单场 `.jsonl` 并滚动保留 `50` 份；`CombatLogWriter`（豁免 `AEAS0010`）以 `Channel(16384, DropWrite)` 后台流式落盘（`FileShare.ReadWrite | FileShare.Delete`），满时丢写累计并在下条前补写 `log.dropped`、结束保底写出 `combat.end`；`CombatLogToolsLauncher` 定位并调用 `pack-combat-logs.bat`。
+- `CombatLog` 静态门面以 `volatile` 会话与 `IsFightActive` 拦截热路径零分配。`CombatLogSession` 在 `{LogDirectory}/combats/` 按 `combat-log-v1`（见 `docs/combat-log-schema-v1.md`）写单场 `.jsonl` 并滚动保留 `50` 份，创建失败后间隔 `5s` 重试。`CombatLogWriter`（豁免 `AEAS0010`）以 `Channel(16384, Wait)` 后台流式落盘（`FileShare.ReadWrite | FileShare.Delete`），事件用非阻塞 `TryWrite`，满时丢写累计，在序号缺口或收尾时补写 `log.dropped`，保底写出 `combat.end`。`CombatLogToolsLauncher` 定位并调用 `pack-combat-logs.bat`。
 
 ## Diagnostics
 
@@ -52,7 +52,7 @@
 
 - `LocalizationService`（避开 `Localization` 触发 CS0118）：`Configuration.UiLanguage` 为空跟随 Dalamud `UiLanguage`；`zh*` → `zh-cn.json`，其余 `{lang}.json`，缺省回退 `en.json` 再回 key；语言切换投递到框架线程重建，坏 JSON 记 Warning 跳过；显式覆盖时忽略游戏语言回调，设置页调 `Reload()` 立即重载。
 - `[Module]` 标 `IModule` 注册单例、`IModuleStartup` 由生成器调 `ConfigureServices`；`ModuleManager`（优先级 6）按 `Info.Order` 排序并选中首项，逐模块 `Update()` 与聊天回调均 try/catch。
-- `Window` 子类（`MainWindow` / `MainWindowDock` / `MeleePositionalSettingsWindow`，位于 `Framework/Windows/`、`internal sealed`、`[Service]`），标题固定 `###` ID（`"AEAssist4##MainWindow"`、`"AEAssist4###MainWindowDock"`、`"###MeleePositionalSettings"`）。`IWindowHost` 封装 `WindowSystem`（进程外 `WindowSystem.Draw()` 会阻塞，模拟环境替换之）。
+- `Window` 子类（`MainWindow` / `MainWindowDock`，位于 `Framework/Windows/`、`internal sealed`、`[Service]`），标题固定 `###` ID（`"AEAssist4##MainWindow"`、`"AEAssist4###MainWindowDock"`）。`IWindowHost` 封装 `WindowSystem`（进程外 `WindowSystem.Draw()` 会阻塞，模拟环境替换之）。
 - 动态浮层经 `IUiOverlayRenderer` 解耦；`HotkeyIconSkin` 归本层供面板热键页与浮层共用，不反向依赖 `Modules`。
 
 ## 验证

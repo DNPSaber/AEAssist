@@ -194,6 +194,7 @@ public sealed class ServerConfirmationBarrierTests
     [InlineData(16543u, true)]  // 学者：祥光
     [InlineData(16546u, true)]  // 学者：慰藉
     [InlineData(7437u, true)]   // 学者：以太契约
+    [InlineData(7869u, true)]   // 学者：融光解除
     [InlineData(7429u, true)]   // 召唤：真源迸发（巴哈）
     [InlineData(16516u, true)]  // 召唤：真源迸发（不死鸟）
     [InlineData(36998u, true)]  // 召唤：真源迸发（烈日巴哈）

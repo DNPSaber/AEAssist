@@ -1,9 +1,14 @@
+using System.Numerics;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Localization;
+using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin;
 
 namespace AEAssist4.Framework.Windows;
@@ -49,40 +54,78 @@ internal sealed class ReleaseNotesPage
         Pending = _unreadCount > 0;
     }
 
-    private Card CreateCard(ReleaseNotes release) => new()
+    private Card CreateCard(ReleaseNotes release)
     {
-        Id = $"release-notes-{release.Version}",
-        Label = $"v{release.Version}",
-        ContentsAction = () =>
+        // 在构建卡片时一次性完成按分类和前缀的合并分组，避免绘制热路径每帧分配。
+        var zhSections = ReleaseNotes.GroupByCategoryAndPrefix(release.Items, chinese: true);
+        var enSections = ReleaseNotes.GroupByCategoryAndPrefix(release.Items, chinese: false);
+        return new Card
         {
-            if (release.Items.Length == 0)
-                UiText.Wrapped(App.Loc("main.release_notes_maintenance")); // 此版本没有单独列出的功能变更。
-            var chinese = _localization.CurrentLanguage.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-            // 生成器已按分类排序，不在每帧重新分组；旧日志没有分类时仍可直接展示。
-            string? lastCategory = null;
-            foreach (var item in release.Items)
+            Id = $"release-notes-{release.Version}",
+            Label = $"v{release.Version}",
+            ContentsAction = () =>
             {
-                if (item.Category != lastCategory)
+                if (release.Items.Length == 0)
                 {
-                    lastCategory = item.Category;
-                    var heading = item.Category switch
+                    UiText.Wrapped(App.Loc("main.release_notes_maintenance")); // 此版本没有单独列出的功能变更。
+                    return;
+                }
+
+                var scale = ImGuiHelpers.GlobalScale;
+                var chinese = _localization.CurrentLanguage.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+                var sections = chinese ? zhSections : enSections;
+
+                for (var s = 0; s < sections.Length; s++)
+                {
+                    var section = sections[s];
+                    using var sectionId = ImRaii.PushId(s);
+
+                    if (s > 0)
                     {
-                        "feature" => App.Loc("main.release_notes_feature"), // 新增功能
-                        "improvement" => App.Loc("main.release_notes_improvement"), // 功能优化
-                        "job" => App.Loc("main.release_notes_job"), // 职业调整
-                        "fix" => App.Loc("main.release_notes_fix"), // 问题修复
-                        _ => null,
+                        UiLayout.Placeholder(new Vector2(1f, 6f * scale));
+                        UiLayout.Divider();
+                        UiLayout.Placeholder(new Vector2(1f, 2f * scale));
+                    }
+
+                    var (heading, categoryColor) = section.Category switch
+                    {
+                        "feature" => (App.Loc("main.release_notes_feature"), UiColors.Accent()),         // 新增功能
+                        "improvement" => (App.Loc("main.release_notes_improvement"), UiColors.Info),      // 功能优化
+                        "job" => (App.Loc("main.release_notes_job"), UiColors.Warning),                   // 职业调整
+                        "fix" => (App.Loc("main.release_notes_fix"), UiColors.Success),                   // 问题修复
+                        _ => (null, UiColors.Accent()),
                     };
-                    if (heading != null)
+
+                    if (heading is not null)
                     {
-                        using var color = UiColors.Push(Dalamud.Bindings.ImGui.ImGuiCol.Text, UiColors.Accent());
-                        UiText.Label(heading);
+                        using (UiColors.Push(ImGuiCol.Text, categoryColor))
+                            UiText.Label(heading);
+                        UiLayout.Placeholder(new Vector2(1f, 2f * scale));
+                    }
+
+                    for (var g = 0; g < section.Groups.Length; g++)
+                    {
+                        var group = section.Groups[g];
+                        using var groupId = ImRaii.PushId(g);
+
+                        if (group.Prefix is not null && group.Entries.Length >= 2)
+                        {
+                            if (g > 0)
+                                UiLayout.Placeholder(new Vector2(1f, 3f * scale));
+                            StatusBadge.Draw(group.Prefix, categoryColor);
+                            using var indent = UiLayout.Indent(12f * scale);
+                            for (var e = 0; e < group.Entries.Length; e++)
+                                UiText.Bullet(group.Entries[e]);
+                        }
+                        else
+                        {
+                            UiText.Bullet(group.SingleFullText ?? group.Entries[0]);
+                        }
                     }
                 }
-                UiText.Bullet(chinese ? item.Zh : item.En);
-            }
-        },
-    };
+            },
+        };
+    }
 
     internal void Draw(bool recentOnly)
     {
@@ -91,7 +134,7 @@ internal sealed class ReleaseNotesPage
             _headingLanguage = _localization.CurrentLanguage;
             _heading = App.Loc("main.release_notes_since", _previous, _current); // 从旧版升级到新版
         }
-        UiText.Wrapped(recentOnly ? _heading! : App.Loc("main.release_notes")); // 更新日志
+        UiSectionHeader.Draw(recentOnly ? _heading! : App.Loc("main.release_notes")); // 更新日志
         if (_cards.Length == 0)
             UiText.Disabled(App.Loc("main.release_notes_empty")); // 暂无可显示的更新日志。
         var count = recentOnly ? _unreadCount : _cards.Length;

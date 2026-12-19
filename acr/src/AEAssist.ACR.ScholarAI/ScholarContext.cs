@@ -18,6 +18,8 @@ internal readonly ref struct ScholarContext
         bool esuna,
         bool autoFairy,
         bool dungeonSaveBurst,
+        ScholarAetherflowReserveMode aetherflowReserveMode,
+        ScholarRuntimeCounters counters,
         bool potion = false)
     {
         Frame = frame;
@@ -30,6 +32,8 @@ internal readonly ref struct ScholarContext
         Esuna = esuna;
         AutoFairy = autoFairy;
         DungeonSaveBurst = dungeonSaveBurst;
+        AetherflowReserveMode = aetherflowReserveMode;
+        Counters = counters;
         Potion = potion;
     }
 
@@ -45,5 +49,7 @@ internal readonly ref struct ScholarContext
     public bool Esuna { get; }
     public bool AutoFairy { get; }
     public bool DungeonSaveBurst { get; }
+    public ScholarAetherflowReserveMode AetherflowReserveMode { get; }
+    public ScholarRuntimeCounters Counters { get; }
     public bool Potion { get; }
 }

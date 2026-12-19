@@ -123,7 +123,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         return (null, false);
     }
 
-    private static bool CanEngage(ICombatFrame frame) =>
+    private static bool CanEngage(FrameView frame) =>
         frame.Encounter.IsPvp != true && frame.Player.IsDead != true
         && FrameQuery.TryCurrentEntity(frame, out var target)
         && target is { IsHostile: true, HasIgnoreMarker: false }
@@ -132,7 +132,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
             || target.IsBoss == true || target.IsDummy == true);
 
     // 脱战不借自动选敌换目标，也不启动爆发或使用药品。保留自身连段、舞步和印等准备动作。
-    private static bool AllowsProactiveIntent(ICombatFrame frame, in ActionIntent intent, ActionCatalog? catalog)
+    private static bool AllowsProactiveIntent(FrameView frame, in ActionIntent intent, ActionCatalog? catalog)
     {
         if (catalog is null || intent.Kind is not (ActionKind.Gcd or ActionKind.Ogcd))
             return false;

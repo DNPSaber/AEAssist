@@ -445,7 +445,9 @@ public enum ErrorCode : byte
     /// <summary>框架当前禁止爆发。</summary>
     BurstDisabled,
     /// <summary>框架当前禁止AoE。</summary>
-    AoeDisabled
+    AoeDisabled,
+    /// <summary>目标受宿主行尸走肉保护，自动直接单奶/治疗触发型动作被拦截。</summary>
+    LivingDeadProtected
 }
 
 /// <summary>动作执行提交结果。</summary>

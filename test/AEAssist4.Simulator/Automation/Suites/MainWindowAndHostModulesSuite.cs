@@ -2,7 +2,10 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
+using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.Simulator.Mocks;
+using Dalamud.Plugin;
+using Newtonsoft.Json;
 
 namespace AEAssist4.Simulator.Automation.Suites;
 
@@ -30,6 +33,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_feature")).ExpectVisible(); // 新增功能
             session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_job")).At(0).ExpectVisible(); // 职业调整
             session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("main.release_notes_fix")).At(0).ExpectVisible(); // 问题修复
+            session.Locate(MainWin, UiWidgetRole.Badge).At(0).ExpectVisible(); // 合并后的前缀分组徽章
             session.CaptureWindow(MainWin, "00_release_notes.png");
 
             session.MainWindow.IsOpen = false;
@@ -87,14 +91,14 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var catInterrupt = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-interrupt");
             var catRecovery = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-recovery");
             var catRaise = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-raise");
-            var catBmr = session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-bmr");
 
             catAction.ExpectChecked(false);
             catItems.ExpectChecked(false);
             catInterrupt.ExpectChecked(false);
             catRecovery.ExpectChecked(false);
             catRaise.ExpectChecked(false);
-            catBmr.ExpectChecked(false);
+            // BossModReborn 联动已迁至「插件联动」菜单
+            session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##actions-cat-bmr").ExpectCount(0);
             session.CaptureWindow(MainWin, "02a_actions_overview.png");
 
             // 1. 动作使用与控制
@@ -116,13 +120,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(cr.AutoAntiKnockback == !initialAntiKnockback, "AutoAntiKnockback did not flip after checkbox click");
             antiKnockbackCheckbox.Click();
             Require(cr.AutoAntiKnockback == initialAntiKnockback, "AutoAntiKnockback did not flip back after second click");
-
-            var initialSkipRepelling = cr.IsDashSafetySkipped(112);
-            var skipRepellingCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "##actions-bmr-skip-dash-112");
-            skipRepellingCheckbox.Click();
-            Require(cr.IsDashSafetySkipped(112) == !initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip after checkbox click");
-            skipRepellingCheckbox.Click();
-            Require(cr.IsDashSafetySkipped(112) == initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip back after second click");
+            session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "##actions-bmr-skip-dash-112").ExpectCount(0);
 
             catAction.Click();
             catAction.ExpectChecked(false);
@@ -145,13 +143,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialManual = cr.QueueManualActions;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.queue_manual")).Click();
             Require(cr.QueueManualActions == !initialManual, "QueueManualActions did not flip after checkbox click");
-
-            var initialManualDashSafety = cr.BossModManualDashSafety;
-            var manualDashSafetyCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_manual_dash_safety"));
-            manualDashSafetyCheckbox.Click();
-            Require(cr.BossModManualDashSafety == !initialManualDashSafety, "BossModManualDashSafety did not flip after checkbox click");
-            manualDashSafetyCheckbox.Click();
-            Require(cr.BossModManualDashSafety == initialManualDashSafety, "BossModManualDashSafety did not flip back after second click");
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_manual_dash_safety")).ExpectCount(0);
 
             var initialInterrupt = cr.AutoInterrupt;
             var interruptCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_interrupt"));
@@ -171,6 +163,17 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             // 4. 治疗与恢复控制
             catRecovery.Click();
             catRecovery.ExpectChecked(true);
+            var initialLivingDead = cr.LivingDeadGuard;
+            var livingDeadCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.living_dead_guard"));
+            livingDeadCheckbox.ExpectVisible();
+            session.StepFrame(4);
+            session.CaptureWindow(MainWin, "02b_actions_recovery.png");
+            livingDeadCheckbox.Click();
+            Require(cr.LivingDeadGuard == !initialLivingDead, "LivingDeadGuard did not flip after checkbox click");
+            session.StepFrame(4);
+            session.CaptureWindow(MainWin, "02c_actions_recovery_enabled.png");
+            livingDeadCheckbox.Click();
+            Require(cr.LivingDeadGuard == initialLivingDead, "LivingDeadGuard did not flip back after second click");
             session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("actions.second_wind_hp")).SetSlider("55");
             Require(cr.EffectiveSecondWindHpThresholdPercent == 55, $"Expected SecondWindHp=55, got {cr.EffectiveSecondWindHpThresholdPercent}");
 
@@ -195,29 +198,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(cr.AllowHardcastRaise == !initialHardcast, "AllowHardcastRaise did not flip after click");
             catRaise.Click();
             catRaise.ExpectChecked(false);
-
-            // 6. BossModReborn 联动开关与提前窗滑条
-            catBmr.Click();
-            catBmr.ExpectChecked(true);
-            var initialBmrEnabled = cr.BossModIntegrationEnabled;
-            var bmrEnabledCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_enabled"));
-            bmrEnabledCheckbox.Click();
-            Require(cr.BossModIntegrationEnabled == !initialBmrEnabled, "BossModIntegrationEnabled did not flip after click");
-            bmrEnabledCheckbox.Click();
-            Require(cr.BossModIntegrationEnabled == initialBmrEnabled, "BossModIntegrationEnabled did not flip back after second click");
-
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_raidwide_lead")).SetSlider("5.0");
-            Require(cr.EffectiveBossModRaidwideLeadMs == 5_000L, $"Expected BmrRaidwideLeadMs=5000, got {cr.EffectiveBossModRaidwideLeadMs}");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_tankbuster_lead")).SetSlider("6.0");
-            Require(cr.EffectiveBossModTankbusterLeadMs == 6_000L, $"Expected BmrTankbusterLeadMs=6000, got {cr.EffectiveBossModTankbusterLeadMs}");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_knockback_lead")).SetSlider("4.0");
-            Require(cr.EffectiveBossModKnockbackLeadMs == 4_000L, $"Expected BmrKnockbackLeadMs=4000, got {cr.EffectiveBossModKnockbackLeadMs}");
-
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_raidwide_lead")).SetSlider("3.0");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_tankbuster_lead")).SetSlider("4.5");
-            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_knockback_lead")).SetSlider("3.0");
-            catBmr.Click();
-            catBmr.ExpectChecked(false);
 
             // 展开动作与道具卡片以截取展开态效果
             catAction.Click();
@@ -261,7 +241,12 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
         session.RecordStep("AutomationModule master toggles, tree expansion, and action switches", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.automation")).Click();
+            session.StepFrame(16);
             var duty = session.Configuration.DutyActions;
+
+            // Tab 0：蜃景幻界新月岛
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##automation-tabs-0").Click();
+            session.StepFrame(12);
 
             var initialAuto = duty.AutoUseOccultCrescentActions;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("automation.occult_crescent.enabled")).Click();
@@ -273,17 +258,34 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(duty.AutoUseOccultCrescentActions, "AutoUseOccultCrescentActions did not re-enable");
             }
 
-            // 展开第一个辅助职业树节点并切换首个辅助动作开关
+            // 展开首个辅助职业卡片，验证动作开关及其使用条件直接可见（无需再展开第三层树节点）
             var firstJob = OccultCrescentCatalog.Jobs[0];
             session.Locate(MainWin, UiWidgetRole.TreeNode, label: App.Loc($"automation.phantom_job.{firstJob.RowId}")).Click();
+            session.StepFrame(8);
             var firstAction = firstJob.Actions[0];
             var wasEnabled = duty.IsActionEnabled(firstAction.Id);
-            session.Locate(MainWin, UiWidgetRole.Checkbox).At(1).Click();
+            var firstActionCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: "魔急救");
+            firstActionCheckbox.ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("automation.phantom_options.hp_at_most")).ExpectVisible();
+            firstActionCheckbox.Click();
             Require(duty.IsActionEnabled(firstAction.Id) == !wasEnabled, "Phantom action enabled flag did not toggle");
+            if (duty.IsActionEnabled(firstAction.Id) != wasEnabled)
+            {
+                firstActionCheckbox.Click();
+                Require(duty.IsActionEnabled(firstAction.Id) == wasEnabled, "Phantom action enabled flag did not restore");
+            }
 
+            session.StepFrame(12);
             session.CaptureWindow(MainWin, "04_automation_module.png");
 
-            // 多变技能按动作分组为折叠树，展开首项并切换其启用开关。
+            session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("automation.collapse_all")).Click();
+            session.StepFrame(6);
+            firstActionCheckbox.ExpectCount(0);
+
+            // Tab 1：特殊迷宫探索
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##automation-tabs-1").Click();
+            session.StepFrame(16);
+
             var initialVariantMaster = duty.AutoUseVariantActions;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("automation.variant_dungeon.enabled")).Click();
             Require(duty.AutoUseVariantActions == !initialVariantMaster, "AutoUseVariantActions did not flip");
@@ -294,8 +296,10 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             }
 
             var firstVariant = VariantActionCatalog.UiActions[0];
+            session.StepFrame(12);
             session.CaptureWindow(MainWin, "04a_automation_variant_collapsed.png");
             session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: $"variant-{firstVariant.ActionId}").Click();
+            session.StepFrame(8);
             var wasVariantEnabled = duty.IsVariantActionEnabled(firstVariant.SettingsId);
             session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: $"variant-enable-{firstVariant.ActionId}").Click();
             Require(duty.IsVariantActionEnabled(firstVariant.SettingsId) == !wasVariantEnabled,
@@ -306,11 +310,13 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(duty.IsVariantActionEnabled(firstVariant.SettingsId), "Variant action did not re-enable");
             }
 
+            session.StepFrame(12);
             session.CaptureWindow(MainWin, "04b_automation_variant_expanded.png");
 
-            // 异闻的限量复活 II 默认不自动消耗，展开复活分组并切换对应的显式开关。
+            // 异闻的限量复活 II 默认不自动消耗，展开复活卡片并切换对应的显式开关。
             var raiseVariant = System.Array.Find(VariantActionCatalog.UiActions, action => action.ActionId == 29731);
             session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: $"variant-{raiseVariant.ActionId}").Click();
+            session.StepFrame(6);
             var wasLimitedRaiseII = duty.VariantRaiseUseLimitedRaiseII;
             session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "variant-raise-limited").Click();
             Require(duty.VariantRaiseUseLimitedRaiseII == !wasLimitedRaiseII,
@@ -321,6 +327,9 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(duty.VariantRaiseUseLimitedRaiseII == wasLimitedRaiseII,
                     "VariantRaiseUseLimitedRaiseII did not restore");
             }
+
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##automation-tabs-0").Click();
+            session.StepFrame(4);
         });
 
         session.RecordStep("OnlineDataModule tabs and source switcher", () =>
@@ -338,32 +347,321 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.CaptureWindow(MainWin, "05_online_data.png");
         });
 
-        session.RecordStep("ConfigWindow probe and debug RPC toggles", () =>
+        session.RecordStep("IntegrationsModule BossModReborn settings, live status, and IPC overview", () =>
         {
-            if (!session.MainWindow.SettingsShowing)
-                session.MainWindow.ToggleSettings();
-            // 设置页分成了多张卡片，比默认窗口高：把主窗口拉高到一屏放得下，最后一张卡片里的开关才在可见范围内。
+            session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.integrations")).Click();
             session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
-            session.StepFrame(12);
+            session.StepFrame(18);
 
-            // 爆发药配置已迁至共通技能页，宿主设置中不再出现
-            session.Locate(MainWin, UiWidgetRole.Combo, labelContains: App.Loc("config.potion_dex")).ExpectCount(0);
+            var cr = session.Configuration.CombatRoutine;
+
+            // Tab 0：BossModReborn
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##integrations-tabs-0").Click();
+            session.StepFrame(16);
+
+            var initialBmrEnabled = cr.BossModIntegrationEnabled;
+            var bmrEnabledCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_enabled"));
+            bmrEnabledCheckbox.Click();
+            Require(cr.BossModIntegrationEnabled == !initialBmrEnabled, "BossModIntegrationEnabled did not flip after click");
+            bmrEnabledCheckbox.Click();
+            Require(cr.BossModIntegrationEnabled == initialBmrEnabled, "BossModIntegrationEnabled did not flip back after second click");
+
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_raidwide_lead")).SetSlider("5.0");
+            Require(cr.EffectiveBossModRaidwideLeadMs == 5_000L, $"Expected BmrRaidwideLeadMs=5000, got {cr.EffectiveBossModRaidwideLeadMs}");
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_tankbuster_lead")).SetSlider("6.0");
+            Require(cr.EffectiveBossModTankbusterLeadMs == 6_000L, $"Expected BmrTankbusterLeadMs=6000, got {cr.EffectiveBossModTankbusterLeadMs}");
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_knockback_lead")).SetSlider("4.0");
+            Require(cr.EffectiveBossModKnockbackLeadMs == 4_000L, $"Expected BmrKnockbackLeadMs=4000, got {cr.EffectiveBossModKnockbackLeadMs}");
+
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_raidwide_lead")).SetSlider("3.0");
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_tankbuster_lead")).SetSlider("4.5");
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("actions.bmr_knockback_lead")).SetSlider("3.0");
+
+            var initialManualDashSafety = cr.BossModManualDashSafety;
+            var manualDashSafetyCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.bmr_manual_dash_safety"));
+            manualDashSafetyCheckbox.Click();
+            Require(cr.BossModManualDashSafety == !initialManualDashSafety, "BossModManualDashSafety did not flip after checkbox click");
+            manualDashSafetyCheckbox.Click();
+            Require(cr.BossModManualDashSafety == initialManualDashSafety, "BossModManualDashSafety did not flip back after second click");
+
+            var initialSkipRepelling = cr.IsDashSafetySkipped(112);
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: "退避射击").ExpectVisible();
+            var skipRepellingCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "##integrations-bmr-skip-dash-112");
+            skipRepellingCheckbox.Click();
+            Require(cr.IsDashSafetySkipped(112) == !initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip after checkbox click");
+            skipRepellingCheckbox.Click();
+            Require(cr.IsDashSafetySkipped(112) == initialSkipRepelling, "BossModSkipDashSafetyActionIds(112) did not flip back after second click");
+
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-bmr-status").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-bmr-auto").ExpectVisible();
+
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(MainWin, "05b_integrations_bmr.png");
+
+            // Tab 1：IPC 与外部接口
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##integrations-tabs-1").Click();
+            session.StepFrame(16);
+
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-host-ipc").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "integrations-acr-ipc").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("integrations.ipc_autorotation_active")).ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("integrations.ipc_end_no_casting")).ExpectVisible();
+
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(MainWin, "05c_integrations_ipc.png");
+
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##integrations-tabs-0").Click();
+            session.StepFrame(4);
+            session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);
+            session.StepFrame(2);
+        });
+
+        session.RecordStep("InterfaceModule tabs, appearance, capsule, overlay style, and positional settings", () =>
+        {
+            session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.interface")).Click();
+            session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
+            session.StepFrame(18);
+
+            // Tab 0：常规与效果
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##interface-tabs-0").Click();
+            session.StepFrame(16);
+            session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("config.language_section")).ExpectVisible();
 
             session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("config.dock_icon_size")).SetSlider("64"); // 悬浮图标大小
             Require(session.Configuration.DockIconSize == 64, "Dock icon size did not change");
             session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("config.dock_icon_reset")).Click(); // 重置大小
             Require(session.Configuration.DockIconSize == 48, "Dock icon size did not reset to 48");
-            session.CaptureWindow(MainWin, "06a_dock_icon_size.png");
 
-            // 最后两张卡片在一屏之外：把鼠标放到内容区上滚轮滚到底（走的就是 UiScroll 的平滑滚动）。
-            var mainWin = session.RequireWindow(MainWin);
-            session.Input.MoveMouse(mainWin.Pos + new System.Numerics.Vector2(mainWin.Size.X * 0.6f, mainWin.Size.Y * 0.5f));
+            var cr = session.Configuration.CombatRoutine;
+            var simulateHotbarCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox,
+                label: App.Loc("combat.simulate_hotbar_press")); // 热键栏模拟按键效果
+            simulateHotbarCheckbox.ExpectChecked(true);
+            Require(cr.SimulateHotbarPress, "SimulateHotbarPress should default to true");
+            simulateHotbarCheckbox.Click();
+            simulateHotbarCheckbox.ExpectChecked(false);
+            Require(!cr.SimulateHotbarPress && !SavedCombatRoutineSettings().SimulateHotbarPress,
+                "SimulateHotbarPress should persist false after clicking checkbox");
+            simulateHotbarCheckbox.Click();
+            simulateHotbarCheckbox.ExpectChecked(true);
+            Require(cr.SimulateHotbarPress && SavedCombatRoutineSettings().SimulateHotbarPress,
+                "SimulateHotbarPress should persist true after clicking checkbox again");
+
+            var glassCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("config.glass_effect"));
+            glassCheckbox.ExpectChecked(true);
+            glassCheckbox.Click();
+            session.StepFrame(3);
+            Require(!session.Configuration.GlassEffect && !UiGlass.Enabled, "GlassEffect should turn off");
+            simulateHotbarCheckbox.ExpectVisible();
+            glassCheckbox.Click();
+            session.StepFrame(3);
+            Require(session.Configuration.GlassEffect && UiGlass.Enabled, "GlassEffect should turn back on");
+
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(MainWin, "06a_interface_general.png");
+
+            // Tab 1：浮层与胶囊
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##interface-tabs-1").Click();
+            session.StepFrame(20);
+
+            var initialCapsule = session.Configuration.StatusCapsule ?? new StatusCapsuleSettings();
+            var capsuleVisible = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("interface.capsule_visible"));
+            capsuleVisible.ExpectChecked(initialCapsule.Visible);
+            capsuleVisible.Click();
+            Require((session.Configuration.StatusCapsule?.Visible ?? true) == !initialCapsule.Visible,
+                "StatusCapsule.Visible did not flip");
+            capsuleVisible.Click();
+            Require((session.Configuration.StatusCapsule?.Visible ?? true) == initialCapsule.Visible,
+                "StatusCapsule.Visible did not restore");
+
+            var capsuleCompact = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("interface.capsule_compact"));
+            capsuleCompact.ExpectChecked(initialCapsule.Compact);
+            capsuleCompact.Click();
+            Require((session.Configuration.StatusCapsule?.Compact ?? false) == !initialCapsule.Compact,
+                "StatusCapsule.Compact did not flip");
+            capsuleCompact.Click();
+            Require((session.Configuration.StatusCapsule?.Compact ?? false) == initialCapsule.Compact,
+                "StatusCapsule.Compact did not restore");
+
+            var capsuleHideOverlays = session.Locate(MainWin, UiWidgetRole.Checkbox,
+                label: App.Loc("interface.capsule_compact_hide_overlays"));
+            capsuleHideOverlays.ExpectChecked(initialCapsule.CompactHidesOverlays);
+            capsuleHideOverlays.Click();
+            Require((session.Configuration.StatusCapsule?.CompactHidesOverlays ?? false) == !initialCapsule.CompactHidesOverlays,
+                "StatusCapsule.CompactHidesOverlays did not flip");
+            capsuleHideOverlays.Click();
+            Require((session.Configuration.StatusCapsule?.CompactHidesOverlays ?? false) == initialCapsule.CompactHidesOverlays,
+                "StatusCapsule.CompactHidesOverlays did not restore");
+
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##interface-capsule-reset").Click();
+            Require(session.Configuration.StatusCapsule?.X is null && session.Configuration.StatusCapsule?.Y is null,
+                "Reset capsule position should clear saved X/Y");
+
+            var overlayDefaults = session.Configuration.OverlayStyle;
+            session.Locate(MainWin, UiWidgetRole.SliderFloat, label: App.Loc("combat.hub_icon_size")).SetSlider("52");
+            Require(overlayDefaults.IconSize == 52f, $"Expected OverlayStyle.IconSize=52, got {overlayDefaults.IconSize}");
+            var clickthroughCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.overlay_clickthrough"));
+            var initialClickthrough = overlayDefaults.Clickthrough;
+            clickthroughCheckbox.Click();
+            Require(overlayDefaults.Clickthrough == !initialClickthrough, "OverlayStyle.Clickthrough did not flip");
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##cfg-style-force-all").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##cfg-style-reset").Click();
+            Require(overlayDefaults.IconSize == OverlayLayoutLimits.DefaultIconSize && !overlayDefaults.Clickthrough,
+                "OverlayStyle reset did not restore built-in defaults");
+
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(MainWin, "06b_interface_overlay.png");
+
+            // Tab 2：身位与辅助
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##interface-tabs-2").Click();
+            session.StepFrame(20);
+
+            var indicator = session.Locate(MainWin, UiWidgetRole.Checkbox,
+                label: App.Loc("combat.show_melee_positional_indicator")); // 近战身位提示器
+            indicator.ExpectChecked(false);
+            var mode = PositionalField(UiWidgetRole.Combo, "style"); // 身位提示样式
+            Require(cr.MeleePositionalStyle.Mode == MeleePositionalMode.Sector, "Expected sector fill by default");
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(MainWin, "06c_interface_positional_defaults.png");
+
+            mode.SelectCombo(App.Loc("combat.melee_positional_style_arc")); // 环形进度
+            Require(SavedStyle().Mode == MeleePositionalMode.Arc, "Arc selection was not saved");
+            mode.SelectCombo(App.Loc("combat.melee_positional_style_static")); // 无进度
+            PositionalField(UiWidgetRole.SliderFloat, "size").SetSlider("150"); // 身位提示大小
+            PositionalField(UiWidgetRole.SliderFloat, "aligned_opacity").SetSlider("50"); // 已到位透明度
+            PositionalField(UiWidgetRole.SliderFloat, "adjust_opacity").SetSlider("75"); // 需调整透明度
+            PositionalField(UiWidgetRole.SliderFloat, "thickness").SetSlider("4"); // 线条粗细
+            PositionalField(UiWidgetRole.ColorEdit, "aligned_color").SetSlider("0"); // 已到位颜色
+            PositionalField(UiWidgetRole.ColorEdit, "adjust_color").SetSlider("255"); // 需调整颜色
+            var style = SavedStyle();
+            Require(style is { Mode: MeleePositionalMode.Static, SizeScale: 1.5f, AlignedOpacity: 0.5f,
+                AdjustOpacity: 0.75f, LineThickness: 4f } && style.Tint(true).X == 0f && style.Tint(false).X == 1f,
+                "Mode, size, colors, opacities and thickness should persist separately");
+
+            EditPen("border", s => s.Border); // 独立边框
+            ScrollRightPaneDown(8);
+            EditPen("attack_range", s => s.AttackRange); // 目标攻击范围
+            PositionalField(UiWidgetRole.Checkbox, "gibbon_range").ExpectCount(0); // 长臂猿范围
+            PositionalField(UiWidgetRole.Checkbox, "attack_range").Click();
+            ScrollRightPaneDown(8);
+            EditPen("gibbon_range", s => s.GibbonRange); // 长臂猿范围
+            PositionalField(UiWidgetRole.Checkbox, "gibbon_range").Click();
+            ScrollRightPaneDown(8);
+            PositionalField(UiWidgetRole.SliderFloat, "gibbon_range_extra_distance").SetSlider("4"); // 增加距离
+            Require(SavedStyle().GibbonRangeExtraDistance == 4f, "Extra distance should persist");
+            PositionalField(UiWidgetRole.Checkbox, "gibbon_range").Click();
+            Require(SavedStyle() is { GibbonRange.Enabled: false, GibbonRangeExtraDistance: 4f },
+                "Disabling gibbon range should keep its extra distance");
+            var selfHeight = PositionalField(UiWidgetRole.Checkbox, "range_ring_self_height"); // 以自身高度绘制范围圈
+            selfHeight.ExpectChecked(true);
+            selfHeight.Click();
+            selfHeight.ExpectChecked(false);
+            Require(!SavedStyle().RangeRingAtPlayerHeight, "Drawing range rings at player height should persist false");
+            ScrollRightPaneDown(8);
+            EditPen("player_point", s => s.PlayerPoint); // 玩家判定点
+            PositionalField(UiWidgetRole.Checkbox, "player_point").Click();
+            ScrollRightPaneDown(8);
+            PositionalField(UiWidgetRole.Checkbox, "player_point_combat_only").Click(); // 仅在战斗中显示
+            var autoColor = PositionalField(UiWidgetRole.Checkbox, "player_point_auto_color"); // 自动改变颜色
+            autoColor.ExpectChecked(true);
+            autoColor.Click();
+            autoColor.ExpectChecked(false);
+            Require(SavedStyle() is { PlayerPoint.Enabled: true, PlayerPointCombatOnly: true,
+                    PlayerPointAutoColor: false, RangeRingAtPlayerHeight: false },
+                "Player marker, combat-only, auto-color and player-height settings should persist");
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(8);
+            session.CaptureWindow(MainWin, "06d_interface_positional_style.png");
+
+            // 切回顶部确认开关与恢复默认样式交互
+            ScrollRightPaneUp(16);
+            indicator.Click();
+            indicator.ExpectChecked(true);
+            Require(cr.ShowMeleePositionalIndicator && SavedStyle().Mode == MeleePositionalMode.Static,
+                "Indicator switch and selected mode should both persist");
+            ScrollRightPaneDown(16);
+            PositionalField(UiWidgetRole.Button, "reset").Click(); // 恢复默认
+            var restored = SavedStyle();
+            Require(cr.ShowMeleePositionalIndicator && restored is
+                { Mode: MeleePositionalMode.Sector, SizeScale: 1f, AlignedOpacity: 0.24f, AdjustOpacity: 0.24f,
+                    LineThickness: 2f, GibbonRangeExtraDistance: 2f, PlayerPointAutoColor: true,
+                    RangeRingAtPlayerHeight: true }
+                && !restored.PlayerPoint.Enabled && !restored.PlayerPointCombatOnly && !restored.HasRangeRing
+                && !restored.HasGibbonRange,
+                "Reset should restore default appearance and keep the indicator enabled");
+            ScrollRightPaneUp(16);
+            indicator.Click();
+            indicator.ExpectChecked(false);
+
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##interface-tabs-0").Click();
+            session.StepFrame(4);
+            session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);
             session.StepFrame(2);
-            for (var notch = 0; notch < 8; notch++)
+
+            UiLocator PositionalField(UiWidgetRole role, string key) =>
+                session.Locate(MainWin, role, label: App.Loc("combat.melee_positional_" + key));
+
+            void ScrollRightPaneDown(int notches)
             {
-                session.Input.MouseWheel(-3f);
-                session.StepFrame(18);
+                var mainWin = session.RequireWindow(MainWin);
+                session.Input.MoveMouse(mainWin.Pos + new System.Numerics.Vector2(mainWin.Size.X * 0.6f, mainWin.Size.Y * 0.5f));
+                session.StepFrame(2);
+                for (var i = 0; i < notches; i++)
+                {
+                    session.Input.MouseWheel(-3f);
+                    session.StepFrame(4);
+                }
             }
+
+            void ScrollRightPaneUp(int notches)
+            {
+                var mainWin = session.RequireWindow(MainWin);
+                session.Input.MoveMouse(mainWin.Pos + new System.Numerics.Vector2(mainWin.Size.X * 0.6f, mainWin.Size.Y * 0.5f));
+                session.StepFrame(2);
+                for (var i = 0; i < notches; i++)
+                {
+                    session.Input.MouseWheel(3f);
+                    session.StepFrame(4);
+                }
+            }
+
+            void EditPen(string key, Func<MeleePositionalStyle, MeleePositionalPen> savedPen)
+            {
+                var check = PositionalField(UiWidgetRole.Checkbox, key);
+                var color = PositionalField(UiWidgetRole.ColorEdit, key + "_color");
+                check.ExpectChecked(false);
+                color.ExpectCount(0);
+                check.Click();
+                ScrollRightPaneDown(6);
+                color.SetSlider("0");
+                PositionalField(UiWidgetRole.SliderFloat, key + "_opacity").SetSlider("60");
+                PositionalField(UiWidgetRole.SliderFloat, key + "_thickness").SetSlider("3");
+                Require(savedPen(SavedStyle()) is { Enabled: true, Opacity: 0.6f, Thickness: 3f }
+                    && savedPen(SavedStyle()).Tint().X == 0f, $"Custom pen was not saved for {key}");
+                check.Click();
+                color.ExpectCount(0);
+                Require(savedPen(SavedStyle()) is { Enabled: false, Opacity: 0.6f, Thickness: 3f },
+                    $"Disabling {key} should keep its appearance");
+            }
+        });
+
+        session.RecordStep("ConfigWindow probe and debug RPC toggles", () =>
+        {
+            if (!session.MainWindow.SettingsShowing)
+                session.MainWindow.ToggleSettings();
+            session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
+            session.StepFrame(12);
+
+            // 爆发药配置已迁至共通技能页，界面相关设置已迁至「界面」菜单
+            session.Locate(MainWin, UiWidgetRole.Combo, labelContains: App.Loc("config.potion_dex")).ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("config.dock_icon_size")).ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("config.glass_effect")).ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("config.language_section")).ExpectCount(0);
+            session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("config.overlay_style_reset")).ExpectCount(0);
 
             var probeBefore = session.Configuration.Probe.Enabled;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("config.probe_enabled")).Click();
@@ -386,7 +684,18 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
         session.RecordStep("About page displays logo, community links, and contributor cards", () =>
         {
             session.OpenedUrls.Clear();
-            session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("main.about")).Click();
+            var interfaceNode = session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.interface")).ExpectVisible();
+            var releaseNotesNode = session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("main.release_notes")).ExpectVisible();
+            var aboutLocator = session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("main.about"));
+            var aboutNode = aboutLocator.ExpectVisible();
+            var settingsNode = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##main-footer-settings").ExpectVisible();
+            Require(releaseNotesNode.Min.Y > interfaceNode.Max.Y + 40f,
+                $"Release notes nav item should be pinned to bottom below interface module (releaseNotes={releaseNotesNode.Min.Y}, interface={interfaceNode.Max.Y})");
+            Require(aboutNode.Min.Y >= releaseNotesNode.Max.Y && aboutNode.Min.Y - releaseNotesNode.Max.Y < 10f,
+                $"Release notes nav item should sit directly above about nav item (releaseNotesMax={releaseNotesNode.Max.Y}, aboutMin={aboutNode.Min.Y})");
+            Require(settingsNode.Min.Y >= aboutNode.Max.Y && settingsNode.Min.Y - aboutNode.Max.Y < 20f,
+                $"About nav item should sit directly above footer settings button (aboutMax={aboutNode.Max.Y}, settingsMin={settingsNode.Min.Y})");
+            aboutLocator.Click();
             session.StepFrame(18);
 
             session.Locate(MainWin, UiWidgetRole.Card, idContains: "about-hero").ExpectVisible();
@@ -413,6 +722,16 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.StepFrame(4);
         });
     }
+
+    // 模拟插件接口会缓存原对象，从隔离的配置文件重新读取才能验证交互是否真正落盘。
+    private static CombatRoutineSettings SavedCombatRoutineSettings()
+    {
+        var path = App.Resolve<IDalamudPluginInterface>().ConfigFile.FullName;
+        return JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(path))?.CombatRoutine
+            ?? throw new InvalidOperationException("Missing saved combat routine settings");
+    }
+
+    private static MeleePositionalStyle SavedStyle() => SavedCombatRoutineSettings().MeleePositionalStyle;
 
     private static void Require(bool condition, string message)
     {

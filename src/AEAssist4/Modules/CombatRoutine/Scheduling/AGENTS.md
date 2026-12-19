@@ -1,6 +1,6 @@
 # Scheduling — ACR 每帧调度与动作提交
 
-`CombatScheduler` 是唯一动作提交路径（`Submit`）：采样 → 结算 → 算窗口 → plan → 选意图 → 提交，单帧全序同步执行、无锁。本目录无直属子目录。
+`CombatScheduler.Submit` 是唯一提交入口。每帧无锁串行完成采样、结算、窗口计算、plan、选意图和提交。
 
 ## 本目录顶层类型
 
@@ -9,14 +9,14 @@
 - `TimelineSessionCoordinator` — 候选发现、外部轴加载、异步 Roslyn 编译协调、战后复盘与爆发暂缓。
 - `CombatScheduler`、`PullWindowTracker`（开怪窗口状态机）、`TargetOutlineController`（AoE 非硬目标描边，`AoeOutlineDurationMs = 2500`）、`FrameRangeCheckCache`（128 容量同帧射程缓存，供 `FrameView` 与 AoE 视图复用）。
 - `PlanCoordinator` / `ActivePlan`（`PlanStateMachine.cs`）— plan 目录/激活/关闸；`Aborted` 后 `500ms`（`ReRequestAfterAbortCooldownMs`）内同 key 再请求返回 `Busy`；`ActivePlan` 为纯值状态机。
-- `PriorityRequestFacade` / `PriorityRequestQueue`（`PendingPriorityRequest`）/ `ResolverDirectory` / `ResolverLaneRunner` — 请求队列（lane 升序 → priority 降序 → FIFO → id）、lane 稳定扫描与异常隔离。
+- `PriorityRequestFacade` / `PriorityRequestQueue`（`PendingPriorityRequest`）按 lane 升序 → priority 降序 → FIFO → id 排队。`ResolverDirectory` / `ResolverLaneRunner` 稳定扫描并隔离异常。
 - `IActionExecutionHost` / `IManualActionExecutionHost` / `ExecutionHostState` / `FrozenSubmission`（`ActionExecutionHost.cs`）、`ExecutionWindowGates`（`CastSubmissionGate`）、`CombatActionToggleGate` — `Freeze`/`ValidateLive`/`Request`、窗口闸门与 `BurstDisabled`/`AoeDisabled`。
 - `ManualActionQueue` / `HotbarPressSequence` — 热栏手动插队（容量 4，不阻断另 lane 与常规）；入 GCD 队列后每 `140ms`（`PulseIntervalMs`）续播热栏动画至出手/变更/关门（共用 `IMemApiAction.CanQueueGcd`，受 `CombatRoutineSettings.SimulateHotbarPress` 控制，默认开启）。
 - `DamageMarkerTracker` / `IncomingDamageMitigation`（`MitigationHintSource`/`IncomingMitigation`）— 识别伤害标记与读条/BossMod/时间轴减伤候选并去重退避；兼读顶层 `Events` 与当前活跃阶段 `PhaseGraph.Phases[*].Events`（`MatchesActionId` 含别名），并对阶段内高威胁或 `Medium` 团伤/多段无读条机制做时间轴预减伤；`CombatRoutineService` 同步以阶段 `Knockback` 事件回填 `KnockbackAtMs` 驱动防击退。
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期追踪（`WrapThresholdMs = 250`；队列未命中宽限 `GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容（宠物指令本地分发直认，舞步/忍术兔子 `ActionEffect` 兼容）。
 - `BossModRebornIpc`（`BossModFrameHints`、`BossModStatusSnapshot`）/ `MovementActionCatalog` — `DutyState.InProgress` 非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`BossMod.Hints`（含 `ShouldCleansePlayers` / `NextTankbusterDamagePlayers` / `PredictedDamagePlayers` `ulong` 位掩码、`NextDamageIn`/`NextDamageType` 兜底、`ForbiddenZonesNextActivation`/`ForbiddenDirectionsNextActivation` 与带参 `IsDashSafe`/`IsFixedDashSafe`/`IsBackdashSafe`/`IsPositionSafe` 按需校验）/`Timeline`/`HasActiveModule`/`ActiveModuleName`/`ActiveModuleType`。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.AutorotationActive`/`GetDesiredPositional`/`DesiredPositionalChanged`/`TriggerNoCasting`/`EndNoCasting`；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。
-- `MeleePositionalHint` 结合当帧建议身位、目标位置和朝向计算站位是否正确，并把相机投影等绘制所需的值交给浮层。
+- `MeleePositionalHint` 按当帧建议、站位与目标朝向判断身位，向浮层提供投影数据。
 - `MeleePositionalGuides` 提供范围圈和玩家判定点，共用当帧投影；范围半径按目标与玩家判定半径叠加职能距离（坦克/近战 3 米、其余战斗职能 25 米，未知或非战斗职业不绘制），长臂猿范围圈需先启用目标攻击范围圈；没有待执行的身位技能时辅助项仍按各自的开关显示。
 - `ICombatRoutineService`、`CombatRoutineOverviewState`、`ICombatRoutineHost`、`CombatRoutineSnapshot`、`SchedulerDiagnostics`、`BoundedHistory`、`FrameView`、`DebugVerdicts.cs`（`DebugVerdictRegisters`/`DebugVerdictSnapshot`/`*Verdict`/`CastCancelReason`）。
 
@@ -50,7 +50,5 @@
 ## 验证
 
 ```powershell
-dotnet build src/AEAssist4 -c Debug -p:Platform=x64
-dotnet build test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -automated -noColor
+powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -AllTests
 ```

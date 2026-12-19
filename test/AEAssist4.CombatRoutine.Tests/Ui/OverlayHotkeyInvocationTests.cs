@@ -208,7 +208,89 @@ public sealed class OverlayHotkeyInvocationTests
         Assert.Single(fired);
     }
 
+    // 禁用热键：点击路径不派发、不点亮高亮框。
+    [Fact]
+    public async Task DisabledHotkeyClickNeitherDispatchesNorLightsUp()
+    {
+        using var directory = new TemporaryDirectory();
+        var ui = new RotationUiService();
+        await using var session = CreateSession(ui, directory.Path);
+        ui.SetCurrent(session);
+        Seed(session, nowMs: 1_000, inCombat: true);
+        Assert.True(session.SetHotkey("fire", enabled: false, Chord()));
+
+        var dispatcher = new RecordingDispatcher(BindingDispatchOutcome.Accepted);
+        var renderer = NewRenderer(ui, dispatcher, new FakeClock(500));
+        Assert.False(renderer.TryInvokeHotkey(session, HotkeyItem()));
+        Assert.Equal(0, dispatcher.Calls);
+        Assert.False(renderer.IsHotkeyActive("fire"));
+    }
+
+    // 派发被拒（如命令返回 false）：同样不点亮高亮框，避免被拒指令误闪。
+    [Fact]
+    public async Task RejectedHotkeyClickDoesNotLightUp()
+    {
+        using var directory = new TemporaryDirectory();
+        var ui = new RotationUiService();
+        await using var session = CreateSession(ui, directory.Path);
+        ui.SetCurrent(session);
+        Seed(session, nowMs: 1_000, inCombat: true);
+
+        var dispatcher = new RecordingDispatcher(BindingDispatchOutcome.Rejected);
+        var renderer = NewRenderer(ui, dispatcher, new FakeClock(500));
+        Assert.False(renderer.TryInvokeHotkey(session, HotkeyItem()));
+        Assert.Equal(1, dispatcher.Calls);
+        Assert.False(renderer.IsHotkeyActive("fire"));
+    }
+
+    // 只有真正派发成功才点亮高亮框，并在 600ms 后熄灭。
+    [Fact]
+    public async Task AcceptedHotkeyClickLightsUpUntilThePulseExpires()
+    {
+        using var directory = new TemporaryDirectory();
+        var ui = new RotationUiService();
+        await using var session = CreateSession(ui, directory.Path);
+        ui.SetCurrent(session);
+        Seed(session, nowMs: 1_000, inCombat: true);
+
+        var clock = new FakeClock(500);
+        var dispatcher = new RecordingDispatcher(BindingDispatchOutcome.Accepted);
+        var renderer = NewRenderer(ui, dispatcher, clock);
+        Assert.True(renderer.TryInvokeHotkey(session, HotkeyItem()));
+        Assert.Equal(1, dispatcher.Calls);
+        Assert.True(renderer.IsHotkeyActive("fire"));
+        clock.Advance(599);
+        Assert.True(renderer.IsHotkeyActive("fire"));
+        clock.Advance(1);
+        Assert.False(renderer.IsHotkeyActive("fire"));
+    }
+
     // ── 夹具 ─────────────────────────────────────────────────────
+
+    private static RotationOverlayRenderer NewRenderer(RotationUiService ui, IBindingDispatcher dispatcher, FakeClock clock)
+        => new(ui, dispatcher, clock, null!, null!, null!);
+
+    private static RotationOverlayRenderer.OverlayItem HotkeyItem()
+        => new("fire", OverlayItemRenderKind.Action, "fire", new Binding(BindingKind.Command, "fire"), isHotkey: true);
+
+    private sealed class RecordingDispatcher(BindingDispatchOutcome outcome) : IBindingDispatcher
+    {
+        public int Calls { get; private set; }
+
+        public BindingDispatchResult Dispatch(Binding binding, PackageSessionKey? sessionKey = null, string? invokerKey = null)
+        {
+            Calls++;
+            return new(outcome);
+        }
+    }
+
+    private sealed class FakeClock(long initialMs) : IClock
+    {
+        private long _elapsedMs = initialMs;
+        public long ElapsedMs => _elapsedMs;
+        public long ElapsedMicroseconds => _elapsedMs * 1_000L;
+        public void Advance(long deltaMs) => _elapsedMs += deltaMs;
+    }
 
     // 一条 Command 档热键（Ctrl+J）。Command 档不需要真命令名之外的声明。
     private static IReadOnlyList<RotationHotkey> Hotkeys() =>

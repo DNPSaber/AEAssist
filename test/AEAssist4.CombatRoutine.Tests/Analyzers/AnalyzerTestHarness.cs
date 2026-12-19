@@ -45,14 +45,19 @@ internal static class AnalyzerTestHarness
         params MetadataReference[] extraReferences)
         => RunAnalyzerAsync(analyzer, source, "AnalyzerTestAssembly", cancellationToken, extraReferences);
 
-    public static async Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(
+    public static Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(
         DiagnosticAnalyzer analyzer,
         string source,
         string assemblyName,
         CancellationToken cancellationToken,
         params MetadataReference[] extraReferences)
+        => RunAnalyzerAsync(analyzer, CreateCompilation(source, assemblyName, extraReferences), cancellationToken);
+
+    public static async Task<ImmutableArray<Diagnostic>> RunAnalyzerAsync(
+        DiagnosticAnalyzer analyzer,
+        CSharpCompilation compilation,
+        CancellationToken cancellationToken)
     {
-        var compilation = CreateCompilation(source, assemblyName, extraReferences);
         var compilerErrors = compilation.GetDiagnostics(cancellationToken)
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToArray();

@@ -1,7 +1,10 @@
+using System.Numerics;
 using System.Text.Json;
+using AEAssist4.Automation;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
@@ -30,6 +33,10 @@ public sealed class ActionSettingsTests
         modules.SelectModule("actions");
 
         Assert.Equal("module.actions", modules.SelectedModule?.Info.LocKey);
+
+        modules.SelectModule("integrations");
+
+        Assert.Equal("module.integrations", modules.SelectedModule?.Info.LocKey);
     }
 
     [Fact]
@@ -144,5 +151,30 @@ public sealed class ActionSettingsTests
             Assert.True(zh.TryGetValue(key, out var zhValue) && !string.IsNullOrWhiteSpace(zhValue), $"Missing zh-cn loc key: {key}");
             Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing en loc key: {key}");
         }
+    }
+
+    [Fact]
+    public void PhantomJobAtlasUvCoversAllCatalogJobsWithoutOverlap()
+    {
+        var seenRects = new HashSet<(Vector2, Vector2)>();
+        foreach (var job in OccultCrescentCatalog.Jobs)
+        {
+            Assert.True(AutomationModule.TryComputePhantomJobUv(job.RowId, out var uv0, out var uv1));
+            Assert.InRange(uv0.X, 0f, 1f);
+            Assert.InRange(uv0.Y, 0f, 1f);
+            Assert.InRange(uv1.X, 0f, 1f);
+            Assert.InRange(uv1.Y, 0f, 1f);
+            Assert.True(uv0.X > 0f && uv0.Y > 0f && uv1.X < 1f && uv1.Y < 1f);
+            Assert.True(uv0.X < uv1.X && uv0.Y < uv1.Y);
+            Assert.True(seenRects.Add((uv0, uv1)), $"Duplicate UV rect for phantom job RowId={job.RowId}");
+        }
+
+        Assert.True(AutomationModule.TryComputePhantomJobUv(0, out var firstUv0, out var firstUv1));
+        Assert.True(firstUv0.X < 0.01f && firstUv1.X < 0.2f && firstUv0.Y < 0.01f && firstUv1.Y < 1f / 6f);
+
+        Assert.True(AutomationModule.TryComputePhantomJobUv(23, out var lastUv0, out var lastUv1));
+        Assert.True(lastUv0.X > 0.6f && lastUv1.X < 0.8f && lastUv0.Y > 4f / 6f && lastUv1.Y < 5f / 6f);
+
+        Assert.False(AutomationModule.TryComputePhantomJobUv(30, out _, out _));
     }
 }

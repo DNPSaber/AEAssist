@@ -10,7 +10,6 @@ namespace AEAssist.ACR.ScholarAI;
 public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackageHost
 {
     private static readonly RotationId RotationId = new("ai.sch");
-    private static readonly Func<ICombatFrame, ScholarDebugMetrics> SampleMetrics = ScholarDebugPanel.Sample;
     private ICombatRoutineHostAbilities? _host;
 
     public PackageId PackageId => new("AEAssist.ACR.ScholarAI");
@@ -26,6 +25,7 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
         var policy = new ScholarPolicy(_host?.Services.Get<ICombatTimeline>());
         var monitor = new AcrDebugMonitor<ScholarDebugMetrics>(traceCapacity: 24);
         var debugPanel = new ScholarDebugPanel(monitor);
+        var sampleMetrics = new Func<ICombatFrame, ScholarDebugMetrics>(policy.SampleDebugMetrics);
         return Rotation.Create()
             .ActionCatalog(ScholarActions.Catalog)
             .Ui(ScholarSettings.Ui)
@@ -46,9 +46,8 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
             })
             .OnUpdate((frame, lifecycle) =>
             {
-                _ = lifecycle;
-                policy.ObserveUpdate(frame);
-                monitor.Observe(frame, SampleMetrics);
+                policy.ObserveUpdate(frame, lifecycle);
+                monitor.Observe(frame, sampleMetrics);
             })
             .Resolver(ResolverLane.Gcd, "scholar-gcd", (frame, context) =>
             {

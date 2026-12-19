@@ -1,4 +1,5 @@
 using AEAssist4.Config;
+using AEAssist4.Framework.Windows;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -52,5 +53,37 @@ public sealed class ConfigurationMigrationTests
         configuration.CombatRoutine.IsEnabled = false;
         Assert.False(configuration.Migrate());
         Assert.False(configuration.CombatRoutine.IsEnabled);
+    }
+
+    // v2：宿主默认样式里还停在旧默认 4 的项间距迁到新默认 10；迁移后用户手动调回 4 属明确选择，不再被改。
+    [Fact]
+    public void VersionOneHostStyleMigratesLegacyDefaultItemSpacingExactlyOnce()
+    {
+        var configuration = new Configuration
+        {
+            Version = 1,
+            OverlayStyle = new OverlayStyleDefaults { ItemSpacing = OverlayLayoutLimits.LegacyItemSpacingV6 },
+        };
+
+        Assert.True(configuration.Migrate());
+        Assert.Equal(Configuration.CurrentVersion, configuration.Version);
+        Assert.Equal(OverlayLayoutLimits.DefaultItemSpacing, configuration.OverlayStyle.ItemSpacing);
+
+        configuration.OverlayStyle.ItemSpacing = OverlayLayoutLimits.LegacyItemSpacingV6;
+        Assert.False(configuration.Migrate());
+        Assert.Equal(OverlayLayoutLimits.LegacyItemSpacingV6, configuration.OverlayStyle.ItemSpacing);
+    }
+
+    [Fact]
+    public void VersionOneHostStyleKeepsUserAdjustedItemSpacing()
+    {
+        var configuration = new Configuration
+        {
+            Version = 1,
+            OverlayStyle = new OverlayStyleDefaults { ItemSpacing = 12f },
+        };
+
+        Assert.True(configuration.Migrate());
+        Assert.Equal(12f, configuration.OverlayStyle.ItemSpacing);
     }
 }

@@ -16,7 +16,13 @@ internal readonly record struct ScholarDebugMetrics(
     long ChainCooldownMs,
     long ChainRemainingMs,
     bool ImpactImminent,
-    bool SeraphismActive);
+    bool SeraphismActive,
+    int ReserveStacks = 0,
+    ScholarAetherflowReserveReason ReserveReason = ScholarAetherflowReserveReason.Disabled,
+    ScholarAetherflowReserveMode ReserveMode = ScholarAetherflowReserveMode.Auto,
+    int ReserveBlockedEpisodes = 0,
+    int EnergyDrainDecisions = 0,
+    int AetherflowHealDecisions = 0);
 
 /// <summary>
 /// 学者独立调试面板：继承 <see cref="PriorityDebugPanelBase"/>，展示以太超流/异想以太/炽天召唤进度条、
@@ -101,6 +107,21 @@ internal sealed class ScholarDebugPanel : PriorityDebugPanelBase
             context.Resolve("ai.sch.debug.aetherflow_cd"),
             aetherText,
             metrics.AetherflowCooldownMs <= 0));
+        var reserveText = context.Resolve(
+            "ai.sch.debug.reserve_format",
+            metrics.ReserveStacks,
+            context.Resolve(ReserveReasonKey(metrics.ReserveReason)),
+            context.Resolve(ReserveModeKey(metrics.ReserveMode)));
+        snapshot.Metrics.Add(new MetricEntry(
+            context.Resolve("ai.sch.debug.aetherflow_reserve"),
+            reserveText,
+            metrics.ReserveStacks > 0));
+        snapshot.Metrics.Add(new MetricEntry(
+            context.Resolve("ai.sch.debug.reserve_blocked"),
+            metrics.ReserveBlockedEpisodes.ToString()));
+        snapshot.Metrics.Add(new MetricEntry(
+            context.Resolve("ai.sch.debug.ed_count"),
+            $"{metrics.EnergyDrainDecisions}/{metrics.AetherflowHealDecisions}"));
 
         AddActiveOrCooldownMetric(
             context,
@@ -125,4 +146,27 @@ internal sealed class ScholarDebugPanel : PriorityDebugPanelBase
 
         AddTraceSwitch(context, snapshot, _monitor, "sch-trace-capture", "ai.sch.debug.switch_trace");
     }
+
+    private static string ReserveReasonKey(ScholarAetherflowReserveReason reason) => reason switch
+    {
+        ScholarAetherflowReserveReason.Disabled => "ai.sch.debug.reserve.disabled",
+        ScholarAetherflowReserveReason.FightEnding => "ai.sch.debug.reserve.ending",
+        ScholarAetherflowReserveReason.RefreshSoon => "ai.sch.debug.reserve.refresh",
+        ScholarAetherflowReserveReason.IncomingPartyDamage => "ai.sch.debug.reserve.raidwide",
+        ScholarAetherflowReserveReason.IncomingTankBuster => "ai.sch.debug.reserve.buster",
+        ScholarAetherflowReserveReason.GroupHurt => "ai.sch.debug.reserve.group",
+        ScholarAetherflowReserveReason.TankLow => "ai.sch.debug.reserve.tank",
+        ScholarAetherflowReserveReason.SingleLow => "ai.sch.debug.reserve.single",
+        ScholarAetherflowReserveReason.FairyMissing => "ai.sch.debug.reserve.fairy",
+        ScholarAetherflowReserveReason.LowMana => "ai.sch.debug.reserve.mana",
+        ScholarAetherflowReserveReason.Emergency => "ai.sch.debug.reserve.emergency",
+        _ => "ai.sch.debug.reserve.healthy",
+    };
+
+    private static string ReserveModeKey(ScholarAetherflowReserveMode mode) => mode switch
+    {
+        ScholarAetherflowReserveMode.Off => "ai.sch.debug.reserve_mode_off",
+        ScholarAetherflowReserveMode.One => "ai.sch.debug.reserve_mode_one",
+        _ => "ai.sch.debug.reserve_mode_auto",
+    };
 }

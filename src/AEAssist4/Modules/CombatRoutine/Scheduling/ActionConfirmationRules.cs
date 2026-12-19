@@ -6,7 +6,7 @@ internal static class ActionConfirmationRules
     /// <summary>返回该动作 ID 是否由宠物/召唤兽实体发出 ActionEffect（客户端分发即确认，无需等玩家名下战果）。</summary>
     public static bool ShouldConfirmOnLocalDispatch(uint actualId) => actualId is
         // 学者（Eos/Seraph 宠物执行）
-        16537 or 16538 or 16543 or 16546 or 7437
+        16537 or 16538 or 16543 or 16546 or 7437 or 7869
         // 召唤师（巴哈/不死鸟/日神龙技能）
         or 7429 or 16516 or 36998
         // 机工士（车式/后式人偶超档）

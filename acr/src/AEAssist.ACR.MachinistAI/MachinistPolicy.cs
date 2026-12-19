@@ -174,6 +174,15 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     /// <summary>评估当前帧 oGCD 动作并输出命中规则标识。</summary>
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext? context, out string? ruleId)
     {
+        // 过热尾发会立即退热，按本次短 GCD 限制单插，待确认的能力技也占槽。
+        var window = frame.ExecutionWindow;
+        if (window.GcdDurationMs is > 0 and <= MachinistJobFacts.BlazingGcdMs
+            && (window.ConfirmedWeaveCount > 0 || window.SubmittedWeaveReservations > 0))
+        {
+            ruleId = null;
+            return ResolverResult.NoDecision;
+        }
+
         var ctx = MachinistContext.ForOgcd(frame, context, this, _tracker, _timeline);
         var result = MachinistOgcdRules.Evaluate(in ctx, out ruleId);
         if (ruleId == MachinistOgcdRules.WildfireWaitRuleId && result.Outcome == ResolverOutcome.StopLane)
@@ -633,6 +642,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         return drainForHeat || TimeToChargeCap(state) <= nearCapMs;
     }
 
+    // 两组充能上限与单层复唱相同，层数多者先满，同层优先下一层剩余冷却更短的一组。
     internal static int CompareCharge(in ActionStateSnapshot a, in ActionStateSnapshot b)
     {
         var charge = (a.CurrentCharges ?? 0).CompareTo(b.CurrentCharges ?? 0);

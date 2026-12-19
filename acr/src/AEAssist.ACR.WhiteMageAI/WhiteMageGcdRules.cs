@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using static AEAssist4.Jobs.WhiteMage.WhiteMageActions;
 
 namespace AEAssist.ACR.WhiteMageAI;
 
@@ -29,18 +30,40 @@ internal static class WhiteMageGcdRules
 
     public static ResolverResult Evaluate(in WhiteMageContext ctx, out string? matchedRuleId)
     {
-        // 全大赦期间优先把群疗落在伤害之后，保留濒死目标和死而不僵队友的急救优先级。
-        if (ctx.Heal
-            && ctx.Allies.WalkingDead is null
-            && ctx.Allies.LowestWithoutLivingDead is not { Hp: <= WhiteMageHealing.CriticalHp }
+        // 空闲时只为濒死急救提前交天赐，不为普通群体能力技推迟已就绪的 GCD。
+        if (ctx.Heal && ctx.Frame.Encounter.InCombat == true && CanSubmitIdleOgcd(in ctx)
+            && WhiteMageHealing.EmergencyBenediction(ctx.Frame, ctx.Allies) is { } rescue)
+        {
+            matchedRuleId = "whm.gcd.idle-benediction";
+            return ResolverResult.Execute(rescue.Intent with { AllowIdleOgcd = true });
+        }
+
+        var canPrioritizeGroup = ctx.Heal && ctx.Allies.WalkingDead is null
+            && ctx.Allies.LowestWithoutLivingDead is not { Hp: <= WhiteMageHealing.CriticalHp };
+        if (canPrioritizeGroup
             && ctx.Healing.StackPlenary.GroupHeal(ctx.Frame, ctx.Allies) is { Outcome: not ResolverOutcome.NoDecision } groupHeal)
         {
             matchedRuleId = PlenaryHealRuleId;
             return groupHeal;
         }
 
-        if (ctx.Frame.ExecutionWindow.CanSubmitOgcd
-            && ctx.Healing.Ogcd(ctx.Frame, ctx.Allies, ctx.Heal, ctx.DelayCaress, ctx.Timeline, ctx.TimelineNowMs) is not null)
+        var weave = ctx.Frame.ExecutionWindow.CanSubmitOgcd
+            ? ctx.Healing.Ogcd(ctx.Frame, ctx.Allies, ctx.Heal, ctx.DelayCaress, ctx.Timeline, ctx.TimelineNowMs)
+            : null;
+        // 仅在神名与群疗实际竞争时跨通道裁决，康复仍先于常规群疗。
+        if (canPrioritizeGroup && ctx.Frame.Encounter.InCombat == true
+            && weave is { } candidate && candidate.Intent.ActionKey == Tetra.Key
+            && WhiteMageHealing.GroupGcd(ctx.Frame, ctx.Allies, ctx.Lilies) is { } group)
+        {
+            if (Cleanse(in ctx) is { Outcome: ResolverOutcome.Execute } cleanse)
+            {
+                matchedRuleId = "whm.gcd.esuna";
+                return cleanse;
+            }
+            matchedRuleId = "whm.gcd.group-first";
+            return group;
+        }
+        if (weave is not null)
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;

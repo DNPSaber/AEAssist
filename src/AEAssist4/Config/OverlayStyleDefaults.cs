@@ -4,7 +4,7 @@ namespace AEAssist4.Config;
 
 // 宿主级默认外观样式：新建浮层布局、浮层「恢复默认样式」与「刷新全部 ACR 外观配置」都从这里取值。
 // 只作为"新值从哪来"的来源；普通已有存档不会被它覆盖，只有用户显式点强制按钮才会批量回填。
-// 数值区间沿用 OverlayLayoutLimits，避免同一套区间在配置和布局两处各写一份。UI 在 ConfigWindow 里编辑。
+// 数值区间沿用 OverlayLayoutLimits，避免同一套区间在配置和布局两处各写一份。UI 在 InterfaceModule 里编辑。
 [Serializable]
 public sealed class OverlayStyleDefaults
 {

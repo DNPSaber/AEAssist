@@ -267,7 +267,7 @@ public sealed class TimelineInterpreter(
         Dictionary<string, TimelineBurstWindow[]> phaseBurstSpans;
         if (hasPhaseBursts)
         {
-            phaseBurstSpans = BuildPhaseBurstSpans(jobPlan.PhaseBurstWindows, schedule?.PhaseGraph, out wildcardBurstSpans);
+            phaseBurstSpans = BuildPhaseBurstSpans(jobPlan.PhaseBurstWindows, out wildcardBurstSpans);
         }
         else
         {
@@ -2042,20 +2042,10 @@ public sealed class TimelineInterpreter(
 
     private static Dictionary<string, TimelineBurstWindow[]> BuildPhaseBurstSpans(
         IReadOnlyList<TimelineDeclaredBurstWindow> burstWindows,
-        TimelinePhaseGraph? phaseGraph,
         out TimelineBurstWindow[] wildcardBurstSpans)
     {
-        var allPhaseIds = new HashSet<string>(StringComparer.Ordinal);
-        if (phaseGraph is not null)
-        {
-            for (var i = 0; i < phaseGraph.Phases.Count; i++)
-                allPhaseIds.Add(phaseGraph.Phases[i].Id);
-        }
-        else
-        {
-            allPhaseIds.Add("global");
-        }
-
+        // 没有专属声明的阶段在实时求值和前瞻时都回退到同一份通配窗口。
+        var specificPhaseIds = new HashSet<string>(StringComparer.Ordinal);
         var wildcardOrdered = new List<TimelineBurstWindow>();
         for (var i = 0; i < burstWindows.Count; i++)
         {
@@ -2063,14 +2053,14 @@ public sealed class TimelineInterpreter(
             if (bw.PhaseId == "*")
                 wildcardOrdered.Add(new TimelineBurstWindow(bw.StartMs, bw.EndMs, bw.Mode));
             else
-                allPhaseIds.Add(bw.PhaseId);
+                specificPhaseIds.Add(bw.PhaseId);
         }
 
         wildcardBurstSpans = PaintOrderedBurstSpans(wildcardOrdered);
 
-        var buckets = new Dictionary<string, TimelineBurstWindow[]>(allPhaseIds.Count, StringComparer.Ordinal);
+        var buckets = new Dictionary<string, TimelineBurstWindow[]>(specificPhaseIds.Count, StringComparer.Ordinal);
         var phaseOrdered = new List<TimelineBurstWindow>();
-        foreach (var phaseId in allPhaseIds)
+        foreach (var phaseId in specificPhaseIds)
         {
             phaseOrdered.Clear();
             for (var i = 0; i < burstWindows.Count; i++)
@@ -2108,7 +2098,7 @@ public sealed class TimelineInterpreter(
         return PaintOrderedBurstSpans(ordered);
     }
 
-    private static TimelineBurstWindow[] PaintOrderedBurstSpans(IReadOnlyList<TimelineBurstWindow> ordered)
+    private static TimelineBurstWindow[] PaintOrderedBurstSpans(List<TimelineBurstWindow> ordered)
     {
         if (ordered.Count == 0)
             return [];

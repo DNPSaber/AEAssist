@@ -1365,4 +1365,147 @@ public sealed class CombatRoutineServiceWindowTests
         Assert.False(service.Snapshot.HostState.SuppressTargetFacingActions);
         Assert.Equal(ContractErrorCode.None, host.ValidateLive(groundIntent, groundActionId, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForLocation(new(3, 0, 0))));
     }
+
+    [Fact]
+    public void LivingDeadGuardBlocksAutomaticDirectHealDuringLivingDeadButAllowsWalkingDeadAndDisabledGuard()
+    {
+        const uint benedictionId = 140u;
+        const ulong drkId = 20UL;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.WhiteMage,
+            Role = JobRole.Healer,
+            Level = 100,
+            CurrentHp = 100,
+            MaxHp = 100,
+            CurrentMp = 10_000,
+            MaxMp = 10_000
+        });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var self));
+        var drk = new PartyMemberSnapshot(2, drkId, JobId.DarkKnight, 100, 60_000, 100_000, 0, 0, false)
+        {
+            Role = JobRole.Tank,
+            PositionYalms = new(2, 0, 0),
+            IsTargetable = true
+        };
+        world.SetParty([drk]);
+        world.SetEntities([
+            new(self, "Player"),
+            new(CombatRoutineServiceFixture.Member(drkId, (uint)JobId.DarkKnight) with { PositionYalms = new(2, 0, 0) }, "DRK")
+        ]);
+        world.SetStatuses([new StatusSnapshot(drkId, LivingDeadGuard.LivingDeadStatusId, drkId, 6_000, 1)]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Ogcd(benedictionId, recastMs: 180_000, rangeYalms: 30) with { Level = 50 }]);
+
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, LivingDeadGuard = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(world, auras, CombatRoutineServiceStubs.Client(), world, config,
+            CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null,
+            new WorldProbe(config, world, auras));
+        service.IsEnabled = true;
+
+        var key = new ActionCatalogKey("benediction");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(key, ContractActionKind.Ogcd, benedictionId, ActionTargetCompatibility.Friendly, false)
+        ]);
+        using var rotation = InstallTestRotation(service, catalog, (_, _) => ResolverResult.NoDecision, (_, _) => ResolverResult.NoDecision);
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+        IActionExecutionHost host = service;
+        var intent = new ActionIntent(key, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.ForObjectId(drkId), Source: "test");
+        var target = ResolvedActionTarget.ForObjectId(drkId);
+
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(ContractErrorCode.LivingDeadProtected, host.ValidateLive(intent, benedictionId, target));
+
+        world.SetStatuses([new StatusSnapshot(drkId, LivingDeadGuard.WalkingDeadStatusId, drkId, 6_000, 1)]);
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(ContractErrorCode.None, host.ValidateLive(intent, benedictionId, target));
+
+        world.SetStatuses([new StatusSnapshot(drkId, LivingDeadGuard.LivingDeadStatusId, drkId, 6_000, 1)]);
+        config.CombatRoutine.LivingDeadGuard = false;
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(ContractErrorCode.None, host.ValidateLive(intent, benedictionId, target));
+
+        // 开启总控时，用户自定义技能热键仍可手动对 810 暗骑施放天赐祝福。
+        config.CombatRoutine.LivingDeadGuard = true;
+        world.SetCurrentTarget(drkId);
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(ContractErrorCode.LivingDeadProtected, host.ValidateLive(intent, benedictionId, target));
+        var customHotkey = new CustomHotkeyDefinition("custom.hotkey.bene", benedictionId, "Benediction", CustomHotkeyTargetKind.CurrentTarget);
+        var hotkeySubmit = service.SubmitCustomHotkeyAction(customHotkey);
+        Assert.True(hotkeySubmit.Outcome == PriorityRequestSubmitOutcome.Accepted,
+            $"custom hotkey outcome={hotkeySubmit.Outcome} reason={hotkeySubmit.Reason}");
+        var before = world.ActionRequests;
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(before + 1, world.ActionRequests);
+        Assert.Equal(benedictionId, world.LastActionId);
+    }
+
+    [Fact]
+    public void LivingDeadGuardAllowsHealInPvp()
+    {
+        const uint benedictionId = 140u;
+        const ulong drkId = 20UL;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.WhiteMage,
+            Role = JobRole.Healer,
+            Level = 100,
+            CurrentHp = 100,
+            MaxHp = 100,
+            CurrentMp = 10_000,
+            MaxMp = 10_000
+        });
+        var drk = new PartyMemberSnapshot(2, drkId, JobId.DarkKnight, 100, 60_000, 100_000, 0, 0, false)
+        {
+            Role = JobRole.Tank,
+            PositionYalms = new(2, 0, 0),
+            IsTargetable = true
+        };
+        world.SetParty([drk]);
+        world.SetEntities([
+            new(CombatRoutineServiceFixture.Member(drkId, (uint)JobId.DarkKnight) with { PositionYalms = new(2, 0, 0) }, "DRK")
+        ]);
+        world.SetStatuses([new StatusSnapshot(drkId, LivingDeadGuard.LivingDeadStatusId, drkId, 6_000, 1)]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = true, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Ogcd(benedictionId, recastMs: 180_000, rangeYalms: 30) with { Level = 50 }]);
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, LivingDeadGuard = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(world, auras, CombatRoutineServiceStubs.Client(), world, config,
+            CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null,
+            new WorldProbe(config, world, auras));
+        service.IsEnabled = true;
+        var key = new ActionCatalogKey("benediction");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(key, ContractActionKind.Ogcd, benedictionId, ActionTargetCompatibility.Friendly, false)
+        ]);
+        using var rotation = InstallTestRotation(service, catalog, (_, _) => ResolverResult.NoDecision, (_, _) => ResolverResult.NoDecision);
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+        IActionExecutionHost host = service;
+        var intent = new ActionIntent(key, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.ForObjectId(drkId), Source: "test");
+        var target = ResolvedActionTarget.ForObjectId(drkId);
+
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(ContractErrorCode.None, host.ValidateLive(intent, benedictionId, target));
+    }
 }

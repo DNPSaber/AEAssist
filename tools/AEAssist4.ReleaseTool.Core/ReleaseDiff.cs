@@ -9,9 +9,8 @@ public static class ReleaseDiff
         ArgumentNullException.ThrowIfNull(options);
 
         var plan = new ReleasePlan { FirstPublish = remote is null };
-        var remoteEntries = (remote?.Files ?? [])
-            .Concat(remote?.Loader?.Files ?? []);
-        var remoteByPath = remoteEntries
+        var remoteByPath = (remote?.Files ?? [])
+            .Concat(remote?.Loader?.Files ?? [])
             .ToDictionary(f => f.Path, StringComparer.OrdinalIgnoreCase);
 
         var localEntries = local.Files
@@ -37,14 +36,11 @@ public static class ReleaseDiff
             return plan;
 
         var activeAcrPackages = options.SelectedAcrPackages ?? ExtractLocalAcrPackages(local.Files);
-        foreach (var file in remoteEntries.OrderBy(f => f.Path, StringComparer.Ordinal))
-        {
-            if (localPaths.Contains(file.Path))
-                continue;
-            if (!ShouldDelete(file.Path, activeAcrPackages))
-                continue;
+        var staleFiles = remoteByPath.Values
+            .Where(f => !localPaths.Contains(f.Path) && ShouldDelete(f.Path, activeAcrPackages))
+            .OrderBy(f => f.Path, StringComparer.Ordinal);
+        foreach (var file in staleFiles)
             plan.AddDelete(file);
-        }
 
         return plan;
     }

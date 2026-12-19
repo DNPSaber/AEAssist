@@ -31,6 +31,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private const long HotkeyActiveMs = 600;
     private const long GateFeedbackDurationMs = 2_000;
     internal const float GcdCooldownToleranceMs = 250f;
+    // 冷却剩余不超过该窗口时仍允许点击，让命令能进宿主 3 秒优先请求队列预输入；更长冷却屏蔽点击防止误触。
+    internal const float CooldownClickQueueMs = 3_000f;
     private const int MaxCachedCooldownSeconds = 120;
     private static readonly string[] CooldownSecondsText = CreateCooldownSecondsText();
 
@@ -375,15 +377,17 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             pane.PushGeometry = false;
         }
 
-        // 热键格子之间比开关之间多留一点：键位角标会伸出格子，间距太小就压到隔壁。
+        // 项间距、内边距与角标留位统一由 metrics 推导。
         var isHotkeys = pane.Kind == OverlayPaneKind.Hotkeys;
-        var spacing = Math.Clamp(layout.ItemSpacing, OverlayLayoutLimits.MinItemSpacing, OverlayLayoutLimits.MaxItemSpacing)
-            + (isHotkeys ? OverlayLayoutLimits.HotkeyExtraSpacing : 0f);
-        var spacingPx = spacing * ImGuiHelpers.GlobalScale;
+        var metrics = OverlayPaneMetrics.ForPane(pane.Kind, layout.ItemSpacing);
+        var spacingPx = metrics.ItemSpacing * ImGuiHelpers.GlobalScale;
         var accent = OverlayItemHelper.ToVector4(layout.AccentColor);
-        var panel = isHotkeys
-            ? new IslandPanelStyle((float)windowLayout.Alpha, Radius: 14f, PaddingX: 10f, PaddingY: 8f, ExtraBottom: 4f)
-            : new IslandPanelStyle((float)windowLayout.Alpha);
+        var panel = new IslandPanelStyle(
+            (float)windowLayout.Alpha,
+            Radius: isHotkeys ? 14f : 16f,
+            PaddingX: metrics.PaddingX,
+            PaddingY: metrics.PaddingY,
+            ExtraBottom: metrics.ExtraBottom);
         using var fade = UiLayout.WithAlpha(shown);
         using var theme = IslandTheme.Push(accent);
         using var spacingStyle = UiLayout.WithItemSpacing(new Vector2(spacingPx, spacingPx));
@@ -406,9 +410,15 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             // 面板左上角的小标题（"AI 热键"、"AI 控制"）：一眼分得清哪块是哪块；可在外观页关掉。
             if (layout.PaneTitles)
             {
+                var titleInset = OverlayLayoutLimits.PaneTitleInsetX * ImGuiHelpers.GlobalScale;
                 var titleSize = UiFont.Measure(title, UiFont.SmallSize);
-                UiLayout.Placeholder(new Vector2(titleSize.X, titleSize.Y));
-                UiFont.Draw(ImGui.GetWindowDrawList(), UiFont.Snap(ImGui.GetItemRectMin()), ImGui.GetColorU32(UiColors.IslandGrip), title, UiFont.SmallSize);
+                UiLayout.Placeholder(new Vector2(titleSize.X + titleInset, titleSize.Y));
+                UiFont.Draw(
+                    ImGui.GetWindowDrawList(),
+                    UiFont.Snap(ImGui.GetItemRectMin() + new Vector2(titleInset, 0f)),
+                    ImGui.GetColorU32(UiColors.IslandGrip),
+                    title,
+                    UiFont.SmallSize);
             }
 
             if (pane.Kind == OverlayPaneKind.Controls)
@@ -863,7 +873,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             ? 0f
             : NormalizeRemainingCooldownMs(_action.GetCooldownMs(item.ActionId), remainingGcdMs);
         var result = _skin.Draw(item.ButtonId, cell, icon, label, HotkeyFormatter.FormatCompact(chord), enabled, active,
-            troubled: false, coolingDown: IsCoolingDown(cooldownMs));
+            troubled: false, coolingDown: IsCoolingDown(cooldownMs), clickBlocked: IsClickBlockedByCooldown(cooldownMs),
+            allowFrameOverflow: true);
         if (icon is not null)
         {
             var displayMs = item.ActionId == 0
@@ -873,13 +884,23 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         }
 
         if (result.Pressed)
-        {
-            _hotkeyActiveUntilMs[item.Key] = _clock.ElapsedMs + HotkeyActiveMs;
-            session.InvokeHotkey(item.Key, candidate => CombatRoutineHotkeys.Dispatch(_dispatcher, session, candidate));
-        }
+            TryInvokeHotkey(session, item);
 
         ShowHotkeyTooltip(session, item);
     }
+
+    // 点击触发热键：只有真正派发成功才闪高亮框；禁用、门控拒绝或未命中的点击不冒高亮。
+    internal bool TryInvokeHotkey(IRotationUiSession session, OverlayItem item)
+    {
+        if (!session.InvokeHotkey(item.Key, candidate => CombatRoutineHotkeys.Dispatch(_dispatcher, session, candidate)))
+            return false;
+        _hotkeyActiveUntilMs[item.Key] = _clock.ElapsedMs + HotkeyActiveMs;
+        return true;
+    }
+
+    // 冷却中点击：短冷却保留预输入（命令可进 3 秒窗口排队），长冷却阻断避免误触；不可读（+∞）与已就绪不阻断。
+    internal static bool IsClickBlockedByCooldown(float cooldownMs)
+        => float.IsFinite(cooldownMs) && cooldownMs > CooldownClickQueueMs;
 
     // CD 数字沿用旧语义：先问"再攒一层要多久"，读不到才回退到"现在能不能按"。
     private float ReadDisplayCooldownMs(uint actionId, float normalizedCooldownMs, float remainingGcdMs)
@@ -914,9 +935,32 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             var seconds = (uint)wholeSeconds < (uint)CooldownSecondsText.Length
                 ? CooldownSecondsText[wholeSeconds]
                 : wholeSeconds.ToString(CultureInfo.InvariantCulture);
-            var position = UiFont.Snap(new Vector2(iconMin.X + 3f * scale, iconMax.Y - ImGui.GetTextLineHeight() - 2f * scale));
-            drawList.AddText(position + new Vector2(MathF.Max(1f, MathF.Round(scale)), MathF.Max(1f, MathF.Round(scale))), 0xB0000000u, seconds);
-            drawList.AddText(position, ImGui.GetColorU32(0xFFFFFFFFu), seconds);
+            // 冷却秒数画在格子正中间，字号取格子边长的一半（随图标尺寸缩放），外加一圈黑色描边保证在亮色图标上也看得清。
+            var side = MathF.Min(iconMax.X - iconMin.X, iconMax.Y - iconMin.Y);
+            var fontSize = MathF.Max(14f * scale, MathF.Round(side * 0.5f));
+            var font = ImGui.GetFont();
+            var textSize = ImGui.CalcTextSize(seconds) * (fontSize / MathF.Max(1f, ImGui.GetFontSize()));
+            var center = (iconMin + iconMax) * 0.5f;
+            var position = UiFont.Snap(center - textSize * 0.5f);
+            // 描边宽度随 DPI 缩放、至少 1px，只勾出字形轮廓不显成厚重阴影。
+            var outline = MathF.Max(1f, MathF.Round(scale));
+            // 颜色经 GetColorU32 才跟随样式透明度，浮层淡入/淡出时文字与面板一起渐隐。
+            var outlineColor = ImGui.GetColorU32(0xFF000000u);
+            var fillColor = ImGui.GetColorU32(0xFFFFFFFFu);
+            for (var dy = -1; dy <= 1; dy++)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0)
+                        continue;
+                    drawList.AddText(font, fontSize, position + new Vector2(dx * outline, dy * outline), outlineColor, seconds);
+                }
+            }
+            // 正文字体放大绘制时字形边缘带半透明抗锯齿，垫着黑描边会发灰；完全不透明时白色填充叠三层补满，
+            // 淡入/淡出阶段只画一遍，避免半透明叠画把不透明度抬得比面板高。
+            var fillPasses = ImGui.GetStyle().Alpha >= 0.99f ? 3 : 1;
+            for (var pass = 0; pass < fillPasses; pass++)
+                drawList.AddText(font, fontSize, position, fillColor, seconds);
         }
 
         if (_action.MaxCharges(item.ActionId) <= 1)
@@ -927,7 +971,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _skin.DrawCharge(drawList, charges, new Vector2(iconMax.X - pip - 2f * scale, iconMin.Y + 2f * scale), pip);
     }
 
-    private bool IsHotkeyActive(string key)
+    internal bool IsHotkeyActive(string key)
         => _hotkeyActiveUntilMs.TryGetValue(key, out var until) && _clock.ElapsedMs < until;
 
     private static void ShowControlTooltip(IRotationUiSession session, OverlayItem item)

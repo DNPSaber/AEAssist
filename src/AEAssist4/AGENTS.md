@@ -23,6 +23,8 @@ Core 不实现 `IDalamudPlugin`。Loader 与 Core 的契约面只有 `IDalamudHo
   - `Automation/` — 新月岛辅助职业与特殊迷宫探索多变技能自动配置页（治疗/复活/铁壁/精神镖/锐眼追击）。
   - `TargetSelector/` — 按场景自动选敌（副本固定 / FATE / 狩猎 / 深层迷宫 / 野外与住宅区训练假人）、通用排序与多套副本规则（`WindurstAlexander` / `MesoTerminal` / `MandragoraCrew` / `PilgrimsTraverse` / `TitanHardTargetRule`），见 `docs/target-selector.md`。
   - `OnlineData/` — 在线数据中心页面（同步状态、来源与 AoE 名单检索）。
+  - `Integrations/` — 主窗口「插件联动」模块（`IntegrationsModule`，分「BossModReborn / IPC 与外部接口」两页签，集中管理 BossModReborn 联动配置、实时状态、无需配置的自动联动能力以及宿主/ACR 对外 IPC 接口说明）。
+  - `Interface/` — 主窗口「界面」模块（`InterfaceModule`，分「常规与效果 / 浮层与胶囊 / 身位与辅助」三页签，统一管理语言、悬浮图标、热键栏模拟、毛玻璃、状态胶囊、全局浮层样式与近战身位提示设置）。
 - `Branding/AE2Logo.png` — 内嵌到 Core，主窗口与模拟器共用；热键皮肤优先使用游戏图集，否则 ImGui 绘制。
 
 ## 组合与注册
@@ -37,7 +39,7 @@ Core 不实现 `IDalamudPlugin`。Loader 与 Core 的契约面只有 `IDalamudHo
 
 ## 窗口与浮层
 
-- 窗口注册集中在 `CoreEntry` 私有构造函数：`IWindowHost.Add(MainWindow)`、`Add(MainWindowDock)`、`Add(MeleePositionalSettingsWindow)`（宿主设置 `ConfigWindow` 画在主窗口内，经 `MainWindow.ToggleSettings` 切换），并将 `IWindowHost.Draw` 与全部 `IEnumerable<IUiOverlayRenderer>` 统一订阅到 `IUiBuilder.Draw`；战斗浮层通过 `IUiOverlayRenderer` 解耦。约束规则见 `Framework/AGENTS.md`。
+- 窗口注册集中在 `CoreEntry` 私有构造函数：`IWindowHost.Add(MainWindow)`、`Add(MainWindowDock)`（宿主设置 `ConfigWindow` 画在主窗口内，经 `MainWindow.ToggleSettings` 切换），并将 `IWindowHost.Draw` 与全部 `IEnumerable<IUiOverlayRenderer>` 统一订阅到 `IUiBuilder.Draw`；战斗浮层通过 `IUiOverlayRenderer` 解耦。约束规则见 `Framework/AGENTS.md`。
 
 ## 配置
 

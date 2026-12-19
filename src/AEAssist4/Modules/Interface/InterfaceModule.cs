@@ -1,0 +1,617 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
+using AEAssist4.Framework.Localization;
+using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Windows;
+using AEAssist4.ImGuiEx.Controls;
+using AEAssist4.ImGuiEx.Effects;
+using AEAssist4.ImGuiEx.Layout;
+using AEAssist4.ImGuiEx.Primitives;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using Dalamud.Plugin;
+
+namespace AEAssist4.Interface;
+
+// 主窗口「界面」模块：集中管理语言、毛玻璃与热键栏模拟、悬浮图标、状态胶囊、全局浮层样式与近战身位提示设置。
+[Module]
+internal sealed class InterfaceModule : IModule
+{
+    private const float ComboWidth = 320f;
+    private const float PositionalItemWidth = 184f;
+    private const string PositionalKey = "combat.melee_positional_";
+
+    private static readonly PenLabels BorderLabels = new(PositionalKey + "border");
+    private static readonly PenLabels AttackLabels = new(PositionalKey + "attack_range");
+    private static readonly PenLabels GibbonRangeLabels = new(PositionalKey + "gibbon_range");
+    private static readonly PenLabels PointLabels = new(PositionalKey + "player_point");
+
+    private readonly Configuration _configuration;
+    private readonly IDalamudPluginInterface _pluginInterface;
+    private readonly ILocalization _localization;
+    private readonly IOverlayStyleForceApplier _overlayStyleForceApplier;
+    private readonly IRotationUiService? _rotationUiService;
+
+    private readonly string[] _tabLabels = new string[3];
+    private readonly Action _drawLanguage;
+    private readonly Action _drawAppearance;
+    private readonly Action _drawCapsule;
+    private readonly Action _drawOverlayStyle;
+    private readonly Action _drawPositionalHint;
+    private readonly Action _drawPositionalRanges;
+    private readonly Action _drawPositionalPoint;
+    private readonly Action _drawPositionalModeOptions;
+
+    private readonly Card _languageCard;
+    private readonly Card _appearanceCard;
+    private readonly Card _capsuleCard;
+    private readonly Card _overlayStyleCard;
+    private readonly Card _positionalHintCard;
+    private readonly Card _positionalRangesCard;
+    private readonly Card _positionalPointCard;
+
+    private bool _positionalSavePending;
+
+    public InterfaceModule(
+        Configuration configuration,
+        IDalamudPluginInterface pluginInterface,
+        ILocalization localization,
+        IOverlayStyleForceApplier overlayStyleForceApplier,
+        IRotationUiService? rotationUiService = null)
+    {
+        _configuration = configuration;
+        _pluginInterface = pluginInterface;
+        _localization = localization;
+        _overlayStyleForceApplier = overlayStyleForceApplier;
+        _rotationUiService = rotationUiService;
+
+        _drawLanguage = DrawLanguageSection;
+        _drawAppearance = DrawAppearanceSection;
+        _drawCapsule = DrawCapsuleSection;
+        _drawOverlayStyle = DrawOverlayStyleSection;
+        _drawPositionalHint = DrawPositionalHintSection;
+        _drawPositionalRanges = DrawPositionalRangesSection;
+        _drawPositionalPoint = DrawPositionalPointSection;
+        _drawPositionalModeOptions = DrawPositionalModeOptions;
+
+        _languageCard = new Card { Id = "interface-language", ContentsAction = _drawLanguage };
+        _appearanceCard = new Card { Id = "interface-appearance", ContentsAction = _drawAppearance };
+        _capsuleCard = new Card { Id = "interface-capsule", ContentsAction = _drawCapsule };
+        _overlayStyleCard = new Card { Id = "interface-overlay-style", ContentsAction = _drawOverlayStyle };
+        _positionalHintCard = new Card { Id = "interface-positional-hint", ContentsAction = _drawPositionalHint };
+        _positionalRangesCard = new Card { Id = "interface-positional-ranges", ContentsAction = _drawPositionalRanges };
+        _positionalPointCard = new Card { Id = "interface-positional-point", ContentsAction = _drawPositionalPoint };
+    }
+
+    public ModuleInfo Info { get; } = new("interface", "module.interface", ModuleOrder.Interface); // 界面
+
+    public void OnSelected() { }
+
+    public void OnDeselected() => SavePendingPositional();
+
+    public void DrawContent()
+    {
+        UiSectionHeader.Draw(App.Loc("module.interface")); // 界面
+
+        _tabLabels[0] = App.Loc("interface.tab_general");    // 常规与效果
+        _tabLabels[1] = App.Loc("interface.tab_overlay");    // 浮层与胶囊
+        _tabLabels[2] = App.Loc("interface.tab_positional"); // 身位与辅助
+
+        var activeTab = SegmentedTabs.Draw("##interface-tabs", _tabLabels);
+        // 切页签时下面的内容淡入并滑到位。
+        using var page = UiLayout.PageEnter("##interface-page", activeTab);
+        UiLayout.Spacer();
+
+        switch (activeTab)
+        {
+            case 0:
+                _languageCard.Draw();
+                _appearanceCard.Draw();
+                break;
+            case 1:
+                _capsuleCard.Draw();
+                _overlayStyleCard.Draw();
+                break;
+            default:
+                _positionalHintCard.Draw();
+                _positionalRangesCard.Draw();
+                _positionalPointCard.Draw();
+                break;
+        }
+
+        // 调色盘内有独立活动项，等编辑结束后再写盘。
+        if (!ImGui.IsAnyItemActive())
+            SavePendingPositional();
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  页签 0：常规与效果
+    // ════════════════════════════════════════════════════════════
+
+    // 界面语言：只改插件自己的文案，不动游戏语言。默认跟随游戏客户端（Dalamud `UiLanguage`）；
+    // 显式选过之后写进配置，此后游戏语言变化不再覆盖它。
+    private void DrawLanguageSection()
+    {
+        UiText.Label(App.Loc("config.language_section")); // 界面语言
+        UiText.Wrapped(App.Loc("config.language_hint")); // 只影响插件界面文案，不改变游戏语言；默认跟随游戏客户端语言。
+
+        var chosen = _configuration.UiLanguage;
+        var changed = false;
+        using (UiLayout.WithItemWidth(ComboWidth))
+        {
+            UiSelect.Combo(App.Loc("config.language_section"), LanguageLabel(chosen), () => // 界面语言
+            {
+                changed |= DrawLanguageOption(string.Empty, chosen); // 跟随系统
+                changed |= DrawLanguageOption("zh-CN", chosen); // 中文（简体）
+                changed |= DrawLanguageOption("en", chosen); // English
+            });
+        }
+
+        if (!changed)
+            return;
+
+        // 语言是"看得见"的设置：改完立刻重载，等重启才生效会让人以为没生效。
+        _configuration.Save(_pluginInterface);
+        _localization.Reload();
+    }
+
+    // 界面效果：悬浮图标大小、热键栏模拟按键效果、毛玻璃与鼠标背景光。
+    private void DrawAppearanceSection()
+    {
+        UiText.Label(App.Loc("config.appearance_section")); // 界面效果
+        DrawDockIconSize();
+
+        var simulateHotbarPress = _configuration.CombatRoutine.SimulateHotbarPress;
+        if (ConfigCheckbox.Draw(App.Loc("combat.simulate_hotbar_press"), ref simulateHotbarPress)) // 热键栏模拟按键效果
+        {
+            _configuration.CombatRoutine.SimulateHotbarPress = simulateHotbarPress;
+            _configuration.Save(_pluginInterface);
+        }
+        UiTooltip.ForLast(App.Loc("combat.simulate_hotbar_press_hint")); // 热键栏模拟按键效果说明
+
+        ConfigCheckbox.Draw(App.Loc("config.glass_effect"), _configuration.GlassEffect, enabled => // 毛玻璃背景与鼠标光
+        {
+            _configuration.GlassEffect = enabled;
+            UiGlass.Enabled = enabled;
+            _configuration.Save(_pluginInterface);
+        });
+        UiTooltip.ForLast(App.Loc("config.glass_effect_hint")); // 窗口和浮层后面的游戏画面会被模糊，鼠标停在窗口上时有一团淡光。关掉后恢复不透明底色。
+
+        if (!_configuration.GlassEffect)
+            return;
+
+        // 滑杆拖动时当帧生效，松手才落盘（免得拖一下写几十次配置文件）。
+        var window = _configuration.GlassOpacity;
+        if (OpacitySlider(App.Loc("config.glass_opacity"), ref window)) // 窗口不透明度
+        {
+            _configuration.GlassOpacity = window;
+            UiGlass.Opacity = window;
+        }
+
+        var panel = _configuration.GlassPanelOpacity;
+        if (OpacitySlider(App.Loc("config.glass_panel_opacity"), ref panel)) // 浮层不透明度
+        {
+            _configuration.GlassPanelOpacity = panel;
+            UiGlass.PanelOpacity = panel;
+        }
+
+        var card = _configuration.GlassCardOpacity;
+        if (OpacitySlider(App.Loc("config.glass_card_opacity"), ref card)) // 卡片不透明度
+        {
+            _configuration.GlassCardOpacity = card;
+            UiGlass.CardOpacity = card;
+        }
+
+        var blur = Math.Clamp(_configuration.GlassBlur, 0f, UiGlass.MaxBlur);
+        if (UiInput.SliderFloat(App.Loc("config.glass_blur"), ref blur, 0f, UiGlass.MaxBlur, "%.1f")) // 模糊程度
+        {
+            _configuration.GlassBlur = blur;
+            UiGlass.Blur = blur;
+        }
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+        UiTooltip.ForLast(App.Loc("config.glass_blur_hint")); // 0 是不模糊（只是半透明），越大后面的画面越糊。
+
+        if (ScaledButton.Draw($"{App.Loc("config.glass_reset")}##cfg-glass-reset")) // 恢复默认
+        {
+            _configuration.GlassOpacity = UiGlass.WindowSurfaceAlpha;
+            _configuration.GlassPanelOpacity = UiGlass.PanelSurfaceAlpha;
+            _configuration.GlassCardOpacity = UiGlass.CardSurfaceAlpha;
+            _configuration.GlassBlur = UiGlass.DefaultBlur;
+            UiGlass.Opacity = _configuration.GlassOpacity;
+            UiGlass.PanelOpacity = _configuration.GlassPanelOpacity;
+            UiGlass.CardOpacity = _configuration.GlassCardOpacity;
+            UiGlass.Blur = _configuration.GlassBlur;
+            _configuration.Save(_pluginInterface);
+        }
+    }
+
+    private void DrawDockIconSize()
+    {
+        var label = App.Loc("config.dock_icon_size"); // 悬浮图标大小
+        var reset = App.Loc("config.dock_icon_reset"); // 重置大小
+        var style = ImGui.GetStyle();
+        var scale = ImGuiHelpers.GlobalScale;
+        var reserved = ImGui.CalcTextSize(label).X + ImGui.CalcTextSize(reset).X
+            + style.ItemInnerSpacing.X + style.ItemSpacing.X + 2f * style.FramePadding.X;
+        var width = (ImGui.GetContentRegionAvail().X - reserved) / scale;
+        var size = _configuration.DockIconSize;
+        using (UiLayout.WithItemWidth(Math.Clamp(width, 100f, ComboWidth)))
+        {
+            if (UiInput.SliderInt(label, ref size, Configuration.MinDockIconSize, Configuration.MaxDockIconSize))
+                _configuration.DockIconSize = size;
+            if (ImGui.IsItemDeactivatedAfterEdit())
+                _configuration.Save(_pluginInterface);
+            UiTooltip.ForLast(App.Loc("config.dock_icon_size_hint")); // 调整主窗口收起后的图标大小；按住 Ctrl 点击可输入数值。
+        }
+
+        if (width >= 100f)
+            ImGui.SameLine();
+        if (ScaledButton.Draw(reset))
+        {
+            _configuration.DockIconSize = Configuration.DefaultDockIconSize;
+            _configuration.Save(_pluginInterface);
+        }
+    }
+
+    // 一条不透明度滑杆（按百分比显示）：拖动时当帧生效，松手才落盘。返回这一帧值是否变了。
+    private bool OpacitySlider(string label, ref float value)
+    {
+        var percent = Math.Clamp(value, UiGlass.MinOpacity, 1f) * 100f;
+        var changed = UiInput.SliderFloat(label, ref percent, UiGlass.MinOpacity * 100f, 100f, "%.0f%%");
+        if (changed)
+            value = percent / 100f;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+        UiTooltip.ForLast(App.Loc("config.glass_opacity_hint")); // 越低越透，后面的画面越明显；字看不清时往高调。
+        return changed;
+    }
+
+    private bool DrawLanguageOption(string code, string chosen)
+    {
+        if (!UiSelect.Selectable(LanguageLabel(code), string.Equals(chosen, code, StringComparison.Ordinal)))
+            return false;
+        _configuration.UiLanguage = code;
+        return true;
+    }
+
+    // 语言名用各自语言显示：中文界面看到「中文（简体）」，英文界面看到「Chinese (Simplified)」。
+    // 手工改配置写进来的未知语言码原样显示，不假装它等于「跟随系统」。
+    private static string LanguageLabel(string code) => code switch
+    {
+        "" => App.Loc("config.language_follow_system"), // 跟随系统
+        "zh-CN" => App.Loc("config.language_zh"), // 中文（简体）
+        "en" => App.Loc("config.language_en"), // English
+        _ => code
+    };
+
+    // ════════════════════════════════════════════════════════════
+    //  页签 1：浮层与胶囊
+    // ════════════════════════════════════════════════════════════
+
+    // 状态胶囊属于宿主，所有职业共用；若当前有活跃 ACR 会话则通过会话更新并立即落盘。
+    private void DrawCapsuleSection()
+    {
+        UiText.Label(App.Loc("interface.capsule_section")); // 状态胶囊
+        UiText.Wrapped(App.Loc("interface.capsule_hint")); // 控制战斗常驻状态胶囊的显示、精简模式与位置。所有职业共用同一份设置。
+
+        var session = _rotationUiService?.Current;
+        var shared = _configuration.StatusCapsule;
+        var visible = session?.OverlayLayout.CapsuleVisible ?? shared?.Visible ?? true;
+        var compact = session?.OverlayLayout.CapsuleCompact ?? shared?.Compact ?? false;
+        var compactHidesOverlays = session?.OverlayLayout.CapsuleCompactHidesOverlays ?? shared?.CompactHidesOverlays ?? false;
+
+        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_visible"), visible, next => // 显示状态胶囊
+            UpdateCapsule(
+                layout => OverlayLayoutEdit.SetCapsuleVisible(layout, next),
+                settings => settings with { Visible = next })))
+        {
+            visible = !visible;
+        }
+
+        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_compact"), compact, next => // 精简模式
+            UpdateCapsule(
+                layout => OverlayLayoutEdit.SetCapsuleCompact(layout, next),
+                settings => settings with { Compact = next })))
+        {
+            compact = !compact;
+        }
+        UiTooltip.ForLast(App.Loc("interface.capsule_compact_hint")); // 只保留状态、暂停 / 继续、停止与主动攻击。
+
+        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_compact_hide_overlays"), compactHidesOverlays, next => // 精简模式隐藏其他浮层
+            UpdateCapsule(
+                layout => OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(layout, next),
+                settings => settings with { CompactHidesOverlays = next })))
+        {
+            compactHidesOverlays = !compactHidesOverlays;
+        }
+        UiTooltip.ForLast(App.Loc("combat.capsule_compact_hide_overlays_tip")); // 开启后，收成精简模式时同步隐藏热键、开关与独立弹出面板，只保留状态胶囊；展开后按原样恢复
+
+        if (ScaledButton.Draw($"{App.Loc("interface.capsule_reset_position")}##interface-capsule-reset")) // 重置胶囊位置
+        {
+            UpdateCapsule(
+                static layout => OverlayLayoutEdit.SetCapsulePosition(layout, float.NaN, float.NaN),
+                static settings => settings with { X = null, Y = null });
+        }
+        UiTooltip.ForLast(App.Loc("interface.capsule_reset_position_hint")); // 将状态胶囊恢复到屏幕顶部居中位置。
+    }
+
+    private void UpdateCapsule(
+        Func<OverlayLayout, OverlayLayout> mutateLayout,
+        Func<StatusCapsuleSettings, StatusCapsuleSettings> mutateSettings)
+    {
+        if (_rotationUiService?.Current is { } session)
+        {
+            session.ApplyOverlayLayout(mutateLayout(session.OverlayLayout));
+            _rotationUiService.FlushCapsuleSettings();
+            return;
+        }
+
+        var current = _configuration.StatusCapsule ?? new StatusCapsuleSettings();
+        _configuration.StatusCapsule = mutateSettings(current).Normalize();
+        _configuration.Save(_pluginInterface);
+    }
+
+    // ACR 外观样式：外观页「恢复默认样式」与新建 ACR 从这里取值；刷新按钮会覆盖当前已加载的 ACR。
+    // 已有 ACR 单独配置的外观属于它自己，改这里不会回头覆盖。滑杆松手才落盘。
+    private void DrawOverlayStyleSection()
+    {
+        var defaults = _configuration.OverlayStyle ??= new OverlayStyleDefaults();
+        defaults.Normalize(); // 钳回合法区间，坏值不进入绘制与比较。
+        UiText.Label(App.Loc("config.overlay_style_section")); // ACR外观样式
+        UiText.Wrapped(App.Loc("config.overlay_style_hint")); // 外观页「恢复默认样式」时使用设置值；各 ACR 已单独配置的外观不受影响。
+
+        // 默认主色：RGB 取色器，与浮层外观页的主色是同一个字段。
+        var accent = defaults.AccentColor;
+        var color = new Vector3((float)accent[0], (float)accent[1], (float)accent[2]);
+        if (UiInput.Color(App.Loc("combat.overlay_accent"), ref color)) // 主色
+            defaults.AccentColor = [color.X, color.Y, color.Z];
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        // 尺寸与背景：区间与浮层外观页共用 OverlayLayoutLimits，不会写歪。
+        var iconSize = defaults.IconSize;
+        if (UiInput.SliderFloat(App.Loc("combat.hub_icon_size"), ref iconSize,
+                OverlayLayoutLimits.MinIconSize, OverlayLayoutLimits.MaxIconSize, "%.0f")) // 热键图标尺寸
+            defaults.IconSize = iconSize;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        var pillHeight = defaults.PillHeight;
+        if (UiInput.SliderFloat(App.Loc("combat.hub_pill_height"), ref pillHeight,
+                OverlayLayoutLimits.MinPillHeight, OverlayLayoutLimits.MaxPillHeight, "%.0f")) // 开关胶囊高度
+            defaults.PillHeight = pillHeight;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        var itemSpacing = defaults.ItemSpacing;
+        if (UiInput.SliderFloat(App.Loc("combat.hub_item_spacing"), ref itemSpacing,
+                OverlayLayoutLimits.MinItemSpacing, OverlayLayoutLimits.MaxItemSpacing, "%.0f")) // 浮层项间距
+            defaults.ItemSpacing = itemSpacing;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        var paneAlpha = (float)defaults.PaneAlpha;
+        if (UiInput.SliderFloat(App.Loc("combat.overlay_alpha"), ref paneAlpha,
+                (float)OverlayLayoutLimits.MinAlpha, (float)OverlayLayoutLimits.MaxAlpha, "%.2f")) // 背景不透明度
+            defaults.PaneAlpha = paneAlpha;
+        if (ImGui.IsItemDeactivatedAfterEdit())
+            _configuration.Save(_pluginInterface);
+
+        // 三个行为开关的默认值；与浮层外观页同名，首次加载的新 ACR 直接套用。
+        if (ConfigCheckbox.Draw(App.Loc("combat.hub_hide_title_when_locked"), defaults.HideTitleWhenLocked, enabled => // 锁定时隐藏标题栏
+                defaults.HideTitleWhenLocked = enabled))
+            _configuration.Save(_pluginInterface);
+        if (ConfigCheckbox.Draw(App.Loc("combat.hub_pane_titles"), defaults.PaneTitles, enabled => // 显示浮层标题
+                defaults.PaneTitles = enabled))
+            _configuration.Save(_pluginInterface);
+        ImGui.SameLine(); // 显示浮层标题与鼠标穿透同一行
+        if (ConfigCheckbox.Draw(App.Loc("combat.overlay_clickthrough"), defaults.Clickthrough, enabled => // 鼠标穿透
+                defaults.Clickthrough = enabled))
+            _configuration.Save(_pluginInterface);
+        UiTooltip.ForLast(App.Loc("combat.overlay_clickthrough_hint")); // 穿透开着时浮层按钮点不动…
+
+        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_reset")}##cfg-style-reset")) // 恢复内置默认
+        {
+            defaults.AccentColor = OverlayLayoutLimits.DefaultAccentColor();
+            defaults.IconSize = OverlayLayoutLimits.DefaultIconSize;
+            defaults.PillHeight = OverlayLayoutLimits.DefaultPillHeight;
+            defaults.ItemSpacing = OverlayLayoutLimits.DefaultItemSpacing;
+            defaults.PaneAlpha = OverlayLayoutLimits.DefaultPaneAlpha;
+            defaults.HideTitleWhenLocked = OverlayLayoutLimits.DefaultHideTitleWhenLocked;
+            defaults.PaneTitles = OverlayLayoutLimits.DefaultPaneTitles;
+            defaults.Clickthrough = false;
+            _configuration.Save(_pluginInterface);
+        }
+
+        // 显式覆盖：把上面这套默认值回填到当前已加载的每个 ACR，走会话自己的落盘路径。
+        ImGui.SameLine(); // 与「恢复内置默认」同一行
+        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_force_all")}##cfg-style-force-all")) // 刷新全部 ACR 外观配置
+            _overlayStyleForceApplier.ForceApplyAll(defaults);
+    }
+
+    // ════════════════════════════════════════════════════════════
+    //  页签 2：身位与辅助
+    // ════════════════════════════════════════════════════════════
+
+    private MeleePositionalStyle PositionalStyle => _configuration.CombatRoutine.MeleePositionalStyle;
+
+    private void DrawPositionalHintSection()
+    {
+        var style = PositionalStyle;
+        UiText.Label(App.Loc(PositionalKey + "section_hint")); // 身位提示
+
+        ConfigCheckbox.Draw(App.Loc("combat.show_melee_positional_indicator"),
+            _configuration.CombatRoutine.ShowMeleePositionalIndicator, show => // 近战身位提示器
+            {
+                _configuration.CombatRoutine.ShowMeleePositionalIndicator = show;
+                _configuration.Save(_pluginInterface);
+            });
+        UiTooltip.ForLast(App.Loc("combat.show_melee_positional_indicator_hint")); // 身位提示器的显示条件
+
+        UiLayout.Divider();
+
+        using var width = UiLayout.WithItemWidth(PositionalItemWidth);
+        UiSelect.Combo(App.Loc(PositionalKey + "style"), ModeLabel(style.Mode), _drawPositionalModeOptions); // 身位提示样式
+        var size = style.SizeScale * 100f;
+        if (UiInput.SliderFloat(App.Loc(PositionalKey + "size"), ref size, // 身位提示大小
+                MeleePositionalStyle.MinSizeScale * 100f, MeleePositionalStyle.MaxSizeScale * 100f, "%.0f%%"))
+        {
+            style.SizeScale = size / 100f;
+            _positionalSavePending = true;
+        }
+
+        style.LineThickness = DrawThickness(PositionalKey + "thickness", style.LineThickness); // 线条粗细
+        if (TryEditColor(PositionalKey + "aligned_color", style.Tint(true), out var aligned)) // 已到位颜色
+            style.AlignedColor = aligned;
+        style.AlignedOpacity = DrawOpacity(PositionalKey + "aligned_opacity", style.AlignedOpacity); // 已到位不透明度
+        if (TryEditColor(PositionalKey + "adjust_color", style.Tint(false), out var adjust)) // 需调整颜色
+            style.AdjustColor = adjust;
+        style.AdjustOpacity = DrawOpacity(PositionalKey + "adjust_opacity", style.AdjustOpacity); // 需调整不透明度
+        DrawPen(BorderLabels, style.Border); // 独立边框
+    }
+
+    private void DrawPositionalRangesSection()
+    {
+        var style = PositionalStyle;
+        using var width = UiLayout.WithItemWidth(PositionalItemWidth);
+        UiText.Label(App.Loc(PositionalKey + "section_ranges")); // 辅助范围
+        DrawPen(AttackLabels, style.AttackRange, PositionalKey + "attack_range_hint"); // 显示目标攻击范围
+        if (style.AttackRange.Enabled)
+        {
+            using var gibbonIndent = UiLayout.Indent();
+            DrawPen(GibbonRangeLabels, style.GibbonRange, PositionalKey + "gibbon_range_hint", indentChildren: false); // 显示长臂猿范围
+            if (style.GibbonRange.Enabled)
+            {
+                var extraDistance = style.GibbonRangeExtraDistance;
+                if (UiInput.SliderFloat(App.Loc(PositionalKey + "gibbon_range_extra_distance"), ref extraDistance, 0f,
+                        MeleePositionalStyle.MaxGibbonRangeExtraDistance, "%.1f")) // 增加距离
+                {
+                    style.GibbonRangeExtraDistance = extraDistance;
+                    _positionalSavePending = true;
+                }
+            }
+        }
+
+        style.RangeRingAtPlayerHeight = DrawSwitch(PositionalKey + "range_ring_self_height", style.RangeRingAtPlayerHeight,
+            PositionalKey + "range_ring_self_height_hint"); // 以自身高度绘制范围圈
+    }
+
+    private void DrawPositionalPointSection()
+    {
+        var style = PositionalStyle;
+        using var width = UiLayout.WithItemWidth(PositionalItemWidth);
+        UiText.Label(App.Loc(PositionalKey + "section_point")); // 玩家判定
+        DrawPen(PointLabels, style.PlayerPoint); // 显示玩家判定点
+        if (style.PlayerPoint.Enabled)
+        {
+            using var indent = UiLayout.Indent();
+            style.PlayerPointCombatOnly = DrawSwitch(PositionalKey + "player_point_combat_only", style.PlayerPointCombatOnly); // 仅在战斗中显示
+            style.PlayerPointAutoColor = DrawSwitch(PositionalKey + "player_point_auto_color", style.PlayerPointAutoColor,
+                PositionalKey + "player_point_auto_color_hint"); // 自动改变颜色
+        }
+
+        UiLayout.Divider();
+        if (ScaledButton.Draw(App.Loc(PositionalKey + "reset"))) // 恢复身位提示默认样式
+        {
+            _configuration.CombatRoutine.MeleePositionalStyle = new MeleePositionalStyle();
+            _positionalSavePending = true;
+        }
+    }
+
+    // 词条名只在初始化时组合，翻译仍按当前语言读取。
+    private sealed class PenLabels(string key)
+    {
+        internal string Toggle { get; } = key;
+        internal string Color { get; } = key + "_color";
+        internal string Opacity { get; } = key + "_opacity";
+        internal string Thickness { get; } = key + "_thickness";
+    }
+
+    private void DrawPen(PenLabels labels, MeleePositionalPen pen, string? tooltipKey = null,
+        bool indentChildren = true)
+    {
+        pen.Enabled = DrawSwitch(labels.Toggle, pen.Enabled, tooltipKey);
+        if (!pen.Enabled)
+            return;
+
+        using var indent = indentChildren ? UiLayout.Indent() : default;
+        if (TryEditColor(labels.Color, pen.Tint(), out var color))
+            pen.Color = color;
+        pen.Opacity = DrawOpacity(labels.Opacity, pen.Opacity);
+        pen.Thickness = DrawThickness(labels.Thickness, pen.Thickness);
+    }
+
+    private bool DrawSwitch(string key, bool value, string? tooltipKey = null)
+    {
+        if (ConfigCheckbox.Draw(App.Loc(key), ref value))
+            _positionalSavePending = true;
+        if (tooltipKey is not null)
+            UiTooltip.ForLast(App.Loc(tooltipKey));
+
+        return value;
+    }
+
+    private float DrawOpacity(string key, float value)
+    {
+        var percent = value * 100f;
+        if (!UiInput.SliderFloat(App.Loc(key), ref percent, 0f, 100f, "%.0f%%"))
+            return value;
+        _positionalSavePending = true;
+        return percent / 100f;
+    }
+
+    private float DrawThickness(string key, float value)
+    {
+        if (UiInput.SliderFloat(App.Loc(key), ref value, 1f, 6f, "%.1f"))
+            _positionalSavePending = true;
+
+        return value;
+    }
+
+    private bool TryEditColor(string key, Vector4 tint, out double[] color)
+    {
+        var rgb = new Vector3(tint.X, tint.Y, tint.Z);
+        if (UiInput.Color(App.Loc(key), ref rgb))
+        {
+            color = [rgb.X, rgb.Y, rgb.Z];
+            _positionalSavePending = true;
+            return true;
+        }
+
+        color = [];
+        return false;
+    }
+
+    private void DrawPositionalModeOptions()
+    {
+        var style = PositionalStyle;
+        for (var i = (int)MeleePositionalMode.Arc; i <= (int)MeleePositionalMode.Static; i++)
+        {
+            var mode = (MeleePositionalMode)i;
+            if (UiSelect.Selectable(ModeLabel(mode), style.Mode == mode) && style.Mode != mode)
+            {
+                style.Mode = mode;
+                _positionalSavePending = true;
+            }
+        }
+    }
+
+    private void SavePendingPositional()
+    {
+        if (!_positionalSavePending)
+            return;
+
+        _positionalSavePending = false;
+        _configuration.Save(_pluginInterface);
+    }
+
+    private static string ModeLabel(MeleePositionalMode mode) => mode switch
+    {
+        MeleePositionalMode.Arc => App.Loc(PositionalKey + "style_arc"), // 环形进度
+        MeleePositionalMode.Static => App.Loc(PositionalKey + "style_static"), // 无进度
+        _ => App.Loc(PositionalKey + "style_sector"), // 扇形填充
+    };
+}

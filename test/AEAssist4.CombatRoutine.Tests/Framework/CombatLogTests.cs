@@ -334,6 +334,84 @@ public sealed class CombatLogTests : IDisposable
     }
 
     [Fact]
+    public void UnwritableCombatDirectoryAllowsFightToContinueAndRetriesAfterBackoff()
+    {
+        using var session = new CombatLogSession(_tempDir, "1.0.0");
+        File.WriteAllText(session.CombatsDirectory, "occupied");
+        session.BeginFight(CreateStartInfo(300, "MCH", 1_000));
+        session.Write(CombatLogLevel.Info, CombatLogCategory.Job, "job.tick");
+        Assert.False(session.IsFightActive);
+        Assert.Null(session.ActiveFilePath);
+
+        File.Delete(session.CombatsDirectory);
+        session.BeginFight(CreateStartInfo(300, "MCH", 1_016));
+        Assert.False(session.IsFightActive);
+        session.BeginFight(CreateStartInfo(300, "MCH", 11_000));
+        Assert.True(session.IsFightActive);
+        var path = session.ActiveFilePath!;
+        session.EndFight(CombatEndReason.CombatEnded);
+        Assert.Equal(2, File.ReadAllLines(path).Length);
+    }
+
+    [Fact]
+    public async Task FullQueueCountsDropsPreservesStartAndEndAndCompletesFlush()
+    {
+        var path = Path.Combine(_tempDir, "full.jsonl");
+        using var gate = new ManualResetEventSlim();
+        using var writer = new CombatLogWriter(path, new GatedClock(gate));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            Assert.True(writer.WriteStartRecord(1, 0, 0, 0, null, 0, null, null, null));
+            for (var seq = 2; seq <= 16_384; seq++)
+                Assert.True(WriteTick(seq));
+            Assert.False(WriteTick(16_385));
+            Assert.False(WriteTick(16_386));
+            Assert.Equal(2, writer.DroppedCount);
+            writer.WriteEndRecord(16_387, 0, 0, 0, null, 0, null, null, null);
+            var flush = writer.WaitForFlushAsync(timeout.Token);
+            gate.Set();
+            await flush;
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        Assert.True(writer.CloseAndFlush(TimeSpan.FromSeconds(5)));
+        var lines = await File.ReadAllLinesAsync(path, TestContext.Current.CancellationToken);
+        Assert.Equal(16_386, lines.Length);
+        using var start = JsonDocument.Parse(lines[0]);
+        using var dropped = JsonDocument.Parse(lines[^2]);
+        using var end = JsonDocument.Parse(lines[^1]);
+        Assert.Equal("combat.start", start.RootElement.GetProperty("ev").GetString());
+        Assert.Equal("log.dropped", dropped.RootElement.GetProperty("ev").GetString());
+        Assert.Equal(2, dropped.RootElement.GetProperty("d").GetProperty("dropped").GetInt32());
+        Assert.InRange(dropped.RootElement.GetProperty("seq").GetInt32(), 16_385, 16_386);
+        Assert.Equal("combat.end", end.RootElement.GetProperty("ev").GetString());
+        Assert.Equal(16_387, end.RootElement.GetProperty("seq").GetInt32());
+
+        bool WriteTick(int seq) => writer.WriteEventRecord(
+            seq, 0, 0, 0, CombatLogLevel.Debug, CombatLogCategory.Frame, "frame.tick", null, 0, null, null, null);
+    }
+
+    [Fact]
+    public async Task FailedConsumerReleasesPendingFlushAndStopsAcceptingEvents()
+    {
+        using var gate = new ManualResetEventSlim();
+        using var writer = new CombatLogWriter(Path.Combine(_tempDir, "failure.jsonl"), new GatedClock(gate, fail: true));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var flush = writer.WaitForFlushAsync(timeout.Token);
+        gate.Set();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await flush);
+        Assert.False(timeout.IsCancellationRequested);
+        Assert.False(writer.WriteEventRecord(
+            2, 0, 0, 0, CombatLogLevel.Debug, CombatLogCategory.Frame, "frame.tick", null, 0, null, null, null));
+    }
+
+    [Fact]
     public async Task ActiveFightFileAllowsConcurrentSharedReadWhileWriting()
     {
         var clock = new FakeClock(1_000);
@@ -597,6 +675,21 @@ public sealed class CombatLogTests : IDisposable
         VerboseLog: false,
         CoreVersion: "1.0.0",
         StartedAtMonoMs: monoMs);
+
+    // 暂停消费者首次读时钟，稳定构造写入积压和后台故障。
+    private sealed class GatedClock(ManualResetEventSlim gate, bool fail = false) : IClock
+    {
+        public long ElapsedMs
+        {
+            get
+            {
+                gate.Wait(TestContext.Current.CancellationToken);
+                return fail ? throw new IOException("reader failed") : 0;
+            }
+        }
+
+        public long ElapsedMicroseconds => ElapsedMs * 1_000;
+    }
 
     private sealed class FakeClock(long initialMs) : IClock
     {

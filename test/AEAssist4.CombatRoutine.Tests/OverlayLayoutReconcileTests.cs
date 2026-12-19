@@ -352,6 +352,39 @@ public sealed class OverlayLayoutReconcileTests
         Assert.Equal(6f, reconciled.ItemSpacing);
     }
 
+    // v7 把默认项间距从 4 改为 10：v5/v6 存档里还停在 4 的迁到 10，用户调过的值保留；
+    // v7 起用户手动调回 4 不再被二次迁移。
+    [Fact]
+    public void ALayoutBeforeTheSpacingDefaultChangeMigratesUntouchedSpacing()
+    {
+        var declared = new[] { Pane("p1", items: ["a"]) };
+        var untouched = Layout(Pane("p1", order: ["a"])) with
+        {
+            SchemaVersion = 6,
+            ItemSpacing = OverlayLayoutLimits.LegacyItemSpacingV6,
+        };
+        var v5Untouched = Layout(Pane("p1", order: ["a"])) with
+        {
+            SchemaVersion = 5,
+            ItemSpacing = OverlayLayoutLimits.LegacyItemSpacingV6,
+        };
+        var adjusted = Layout(Pane("p1", order: ["a"])) with
+        {
+            SchemaVersion = 6,
+            ItemSpacing = 7f,
+        };
+        var manualAfterV7 = Layout(Pane("p1", order: ["a"])) with
+        {
+            SchemaVersion = 7,
+            ItemSpacing = OverlayLayoutLimits.LegacyItemSpacingV6,
+        };
+
+        Assert.Equal(10f, OverlayLayoutReconcile.Apply(untouched, declared, Owner).ItemSpacing);
+        Assert.Equal(10f, OverlayLayoutReconcile.Apply(v5Untouched, declared, Owner).ItemSpacing);
+        Assert.Equal(7f, OverlayLayoutReconcile.Apply(adjusted, declared, Owner).ItemSpacing);
+        Assert.Equal(4f, OverlayLayoutReconcile.Apply(manualAfterV7, declared, Owner).ItemSpacing);
+    }
+
     [Fact]
     public void V4OutOfRangeDimensionsAreClamped()
     {
@@ -655,6 +688,45 @@ public sealed class OverlayLayoutReconcileTests
 
         var reset = OverlayLayoutEdit.ResetStyle(fresh);
         Assert.Equal(OverlayLayoutLimits.DefaultAccentColor(), reset.AccentColor);
+    }
+
+    // 浮层内边距与项间距相等；热键窗格额外让出键位角标伸出的量。
+    [Fact]
+    public void PaneMetricsDerivePaddingFromItemSpacing()
+    {
+        var controls = OverlayPaneMetrics.ForPane(OverlayPaneKind.Controls, 4f);
+        Assert.Equal(4f, controls.ItemSpacing);
+        Assert.Equal(4f, controls.PaddingX, 3);
+        Assert.Equal(4f, controls.PaddingY, 3);
+        Assert.Equal(0f, controls.ExtraBottom);
+
+        var hotkeys = OverlayPaneMetrics.ForPane(OverlayPaneKind.Hotkeys, 8f);
+        Assert.Equal(8f + OverlayLayoutLimits.HotkeyExtraSpacing, hotkeys.ItemSpacing);
+        Assert.Equal(8f + HotkeyIconSkin.BadgeOverhangX, hotkeys.PaddingX, 3);
+        Assert.Equal(8f, hotkeys.PaddingY, 3);
+        Assert.Equal(HotkeyIconSkin.BadgeOverhangY, hotkeys.ExtraBottom);
+    }
+
+    // 越界项间距先钳回合法区间，再推导内边距。
+    [Fact]
+    public void PaneMetricsClampItemSpacing()
+    {
+        var tiny = OverlayPaneMetrics.ForPane(OverlayPaneKind.Controls, -100f);
+        Assert.Equal(OverlayLayoutLimits.MinItemSpacing, tiny.ItemSpacing);
+        Assert.Equal(OverlayLayoutLimits.MinItemSpacing, tiny.PaddingX, 3);
+
+        var huge = OverlayPaneMetrics.ForPane(OverlayPaneKind.Hotkeys, 100f);
+        Assert.Equal(OverlayLayoutLimits.MaxItemSpacing + OverlayLayoutLimits.HotkeyExtraSpacing, huge.ItemSpacing);
+        Assert.Equal(OverlayLayoutLimits.MaxItemSpacing + HotkeyIconSkin.BadgeOverhangX, huge.PaddingX, 3);
+
+        // 非有限值兜底到当前默认间距（NaN 会让 Math.Clamp 直接透传）。
+        var nan = OverlayPaneMetrics.ForPane(OverlayPaneKind.Controls, float.NaN);
+        Assert.Equal(OverlayLayoutLimits.DefaultItemSpacing, nan.ItemSpacing);
+        Assert.Equal(OverlayLayoutLimits.DefaultItemSpacing, nan.PaddingX, 3);
+
+        var infinite = OverlayPaneMetrics.ForPane(OverlayPaneKind.Hotkeys, float.PositiveInfinity);
+        Assert.Equal(OverlayLayoutLimits.DefaultItemSpacing + OverlayLayoutLimits.HotkeyExtraSpacing, infinite.ItemSpacing);
+        Assert.Equal(OverlayLayoutLimits.DefaultItemSpacing + HotkeyIconSkin.BadgeOverhangX, infinite.PaddingX, 3);
     }
 
     private static readonly SettingsOwner Owner = new(new RotationIdentity(new PackageId("package"), new RotationId("rotation")));

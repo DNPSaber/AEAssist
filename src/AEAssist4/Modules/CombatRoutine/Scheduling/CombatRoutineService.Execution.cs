@@ -407,6 +407,18 @@ public sealed partial class CombatRoutineService
         PendingPriorityRequest? customHotkeyCandidate,
         bool recordDiagnostics)
     {
+        var isCustomHotkey = customHotkeyCandidate is not null || IsCustomHotkeyKey(intent.ActionKey);
+        var frame = _execution.LastFrame;
+        if (_configuration.CombatRoutine.LivingDeadGuard
+            && !isCustomHotkey
+            && target.Kind == ResolvedActionTargetKind.ObjectId
+            && LivingDeadGuard.ShouldBlockDirectHeal(in frame, actual, target.ObjectId))
+        {
+            if (recordDiagnostics)
+                _probe.ObserveBlocked(ContractErrorCode.LivingDeadProtected, intent, actual, target, frame,
+                    Framework.MemApi.ActionRangeCheck.Ok, ProbeRotationSettings);
+            return ContractErrorCode.LivingDeadProtected;
+        }
         if (DutyActionAutomation.OwnsKey(intent.ActionKey))
             return _dutyActions.Validate(_execution.LastFrame, intent.ActionKey, actual, target, _source);
         if (_rotation is null && !FrameworkActionDecision.OwnsKey(intent.ActionKey))
@@ -451,8 +463,6 @@ public sealed partial class CombatRoutineService
                 _probe.ObserveBlocked(ContractErrorCode.ItemUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.Ok);
             return ContractErrorCode.ItemUnavailable;
         }
-        var frame = _execution.LastFrame;
-        var isCustomHotkey = customHotkeyCandidate is not null || IsCustomHotkeyKey(intent.ActionKey);
         var frameworkRaise = FrameworkActionDecision.IsRaise(intent.ActionKey);
         var frameworkInterrupt = FrameworkInterruptDecision.OwnsKey(intent.ActionKey);
         var customTargetInfo = isCustomHotkey ? ResolveCustomActionTargetInfo(in frame, actual) : null;
