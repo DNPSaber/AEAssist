@@ -17,13 +17,13 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 250606, 258606);
 
         plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟 #1（黄金巴哈起手致命AOE交防守之桑巴）")
+            .Note("P5 无尽顿悟 #1（黄金巴哈起手致命AOE交防守之桑巴）", "P5 Morn Afah (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [opener]")
             .UseCommand("mit.party.shield_samba");
         plan.OnMechanic("p5_9964_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P5 无尽顿悟 #2（致命全屏AOE交治疗之华尔兹抬血）")
+            .Note("P5 无尽顿悟 #2（致命全屏AOE交治疗之华尔兹抬血）", "P5 Morn Afah (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
             .UseCommand("mit.party.curing_waltz");
         plan.OnMechanic("p5_9964_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 无尽顿悟 #4（后期致命AOE交防守之桑巴）")
+            .Note("P5 无尽顿悟 #4（后期致命AOE交防守之桑巴）", "P5 Morn Afah (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
             .UseCommand("mit.party.shield_samba");
     }
 }

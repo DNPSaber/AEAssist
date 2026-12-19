@@ -22,7 +22,7 @@ public static class AoeTargetingHelper
         && targets.Enemies.Length >= 2
         && TargetSelection.PhaseOf(frame) != TargetSelectionPhase.Countdown;
 
-    /// <summary>从职业等级动作表中按实际动作 ID 查找带有效威力与 AoE 半径的动作规格。</summary>
+    /// <summary>从职业等级动作表中按实际动作 ID 查找带有效威力（或目标侧 AoE DoT）与 AoE 半径的动作规格。</summary>
     public static bool TryFindAreaAction(
         IReadOnlyList<SimulatedActionSpec> actions,
         uint id,
@@ -33,7 +33,7 @@ public static class AoeTargetingHelper
         {
             var action = actions[index];
             if (action.ActionId == id
-                && action.Potency > 0
+                && (action.Potency > 0 || TryGetAoeDot(in action, out _))
                 && action.AoeRadiusYalms > 0
                 && (!requireHostileOrigin || !action.AoeFromSelf))
             {
@@ -45,6 +45,41 @@ public static class AoeTargetingHelper
         match = default;
         return false;
     }
+
+    private static bool TryGetAoeDot(in SimulatedActionSpec action, out SimulatedAppliedStatus dot)
+    {
+        if (action.AoeAppliesTargetStatuses && action.AppliedStatuses is { Count: > 0 } statuses)
+        {
+            for (var i = 0; i < statuses.Count; i++)
+            {
+                var status = statuses[i];
+                if (status.Side == SimulatedStatusSide.Target
+                    && status.Potency > 0
+                    && status.DurationMs > 0
+                    && status.TickIntervalMs > 0)
+                {
+                    dot = status;
+                    return true;
+                }
+            }
+        }
+
+        dot = default;
+        return false;
+    }
+
+    private static AoeTargetDamage BuildDamage(in SimulatedActionSpec action) =>
+        TryGetAoeDot(in action, out var dot)
+            ? new AoeTargetDamage(
+                action.Potency,
+                action.Potency * action.AoeSecondaryPotencyMultiplier,
+                dot.StatusId,
+                dot.DurationMs,
+                dot.TickIntervalMs,
+                dot.Potency)
+            : new AoeTargetDamage(
+                action.Potency,
+                action.Potency * action.AoeSecondaryPotencyMultiplier);
 
     /// <summary>计算从 <paramref name="origin"/> 朝向 <paramref name="targetPosition"/> 的游戏约定弧度角，重合时回退 <paramref name="fallbackFacing"/>。</summary>
     public static float FacingTowards(Vector3 origin, Vector3 targetPosition, float? fallbackFacing)
@@ -128,7 +163,7 @@ public static class AoeTargetingHelper
         ActionCatalogKey key,
         in SimulatedActionSpec action)
     {
-        var damage = new AoeTargetDamage(action.Potency, action.Potency * action.AoeSecondaryPotencyMultiplier);
+        var damage = BuildDamage(in action);
         return AoeTargetingQuery.Score(
             frame,
             targets,
@@ -148,7 +183,7 @@ public static class AoeTargetingHelper
         in SimulatedActionSpec action,
         bool respectAoeFromSelf = false)
     {
-        var damage = new AoeTargetDamage(action.Potency, action.Potency * action.AoeSecondaryPotencyMultiplier);
+        var damage = BuildDamage(in action);
         if (action.AoeLineHalfWidthYalms <= 0 && action.AoeConeHalfAngleRadians <= 0)
         {
             var center = respectAoeFromSelf && action.AoeFromSelf
@@ -221,7 +256,8 @@ public static class AoeTargetingHelper
         if (frame.AoeDisabled
             || !advice.IsValid
             || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
-            || FrameQuery.Action(frame, advice.ActionKey) is not { TargetCompatibility: ActionTargetCompatibility.Hostile }
+            || FrameQuery.Action(frame, advice.ActionKey) is not { } actionState
+            || actionState.TargetCompatibility is not (ActionTargetCompatibility.Hostile or ActionTargetCompatibility.Any or ActionTargetCompatibility.Ground)
             || !TargetSelection.TryFindEntity(frame, advice.ObjectId, out var candidate))
         {
             return false;
@@ -236,6 +272,21 @@ public static class AoeTargetingHelper
         var decision = evaluate(frame, in candidate, in state, out var ruleId);
         if (decision.Outcome != ResolverOutcome.Execute || decision.Intent.ActionKey != advice.ActionKey)
             return false;
+
+        if (actionState.TargetCompatibility == ActionTargetCompatibility.Ground)
+        {
+            if (decision.Intent.Target.Kind != ActionTargetKind.Location)
+                return false;
+            result = decision;
+            matchedRuleId = ruleId;
+            return true;
+        }
+
+        if (actionState.TargetCompatibility == ActionTargetCompatibility.Any
+            && decision.Intent.Target.Kind != ActionTargetKind.ObjectId)
+        {
+            return false;
+        }
 
         result = ResolverResult.Execute(decision.Intent with { Target = ActionTarget.ForObjectId(advice.ObjectId) });
         matchedRuleId = ruleId;

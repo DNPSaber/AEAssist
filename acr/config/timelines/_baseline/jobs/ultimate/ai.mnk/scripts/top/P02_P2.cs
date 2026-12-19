@@ -13,16 +13,16 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 123384, 139313);
 
         plan.OnMechanic("p2_31742_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击 #1（男女双体高伤物理死刑交牵制）")
+            .Note("P2 攻击 #1（男女双体高伤物理死刑交牵制）", "P2 Attack (Physical Tankbuster / High) - Feint (party physical mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_31743_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 攻击 #2（一运后高伤死刑开金刚极意自保）")
+            .Note("P2 攻击 #2（一运后高伤死刑开金刚极意自保）", "P2 Attack (Magical Tankbuster / High) - Riddle of Earth (personal mitigation) [tank swap, 5 hits]")
             .UseCommand("mit.self.riddle_of_earth");
 
         plan.OnMechanic("p2_31538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 欧米茄陨石流星（致命连击分摊交真言增疗）")
+            .Note("P2 欧米茄陨石流星（致命连击分摊交真言增疗）", "P2 Optimized Meteor (Magical Multi-Hit / Lethal) - Mantra (party healing boost) [3 hits]")
             .UseCommand("mit.party.mantra")
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
     }

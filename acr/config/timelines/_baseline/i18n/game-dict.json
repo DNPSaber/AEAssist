@@ -1,0 +1,6230 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-19T09:26:08.610Z",
+  "actions": {
+    "3": {
+      "zh-CN": "冲刺",
+      "en": "Sprint"
+    },
+    "7": {
+      "zh-CN": "攻击",
+      "en": "attack"
+    },
+    "9": {
+      "zh-CN": "先锋剑",
+      "en": "Fast Blade"
+    },
+    "15": {
+      "zh-CN": "暴乱剑",
+      "en": "Riot Blade"
+    },
+    "16": {
+      "zh-CN": "盾牌猛击",
+      "en": "Shield Bash"
+    },
+    "17": {
+      "zh-CN": "预警",
+      "en": "Sentinel"
+    },
+    "20": {
+      "zh-CN": "战逃反应",
+      "en": "Fight or Flight"
+    },
+    "21": {
+      "zh-CN": "战女神之怒",
+      "en": "Rage of Halone"
+    },
+    "22": {
+      "zh-CN": "壁垒",
+      "en": "Bulwark"
+    },
+    "23": {
+      "zh-CN": "厄运流转",
+      "en": "Circle of Scorn"
+    },
+    "24": {
+      "zh-CN": "投盾",
+      "en": "Shield Lob"
+    },
+    "25": {
+      "zh-CN": "盾牌重击",
+      "en": "Shield Swipe"
+    },
+    "27": {
+      "zh-CN": "保护",
+      "en": "Cover"
+    },
+    "28": {
+      "zh-CN": "钢铁信念",
+      "en": "Iron Will"
+    },
+    "29": {
+      "zh-CN": "深奥之灵",
+      "en": "Spirits Within"
+    },
+    "30": {
+      "zh-CN": "神圣领域",
+      "en": "Hallowed Ground"
+    },
+    "31": {
+      "zh-CN": "重劈",
+      "en": "Heavy Swing"
+    },
+    "36": {
+      "zh-CN": "慈悲杀",
+      "en": "Mercy Stroke"
+    },
+    "37": {
+      "zh-CN": "凶残裂",
+      "en": "Maim"
+    },
+    "38": {
+      "zh-CN": "狂暴",
+      "en": "Berserk"
+    },
+    "40": {
+      "zh-CN": "战栗",
+      "en": "Thrill of Battle"
+    },
+    "41": {
+      "zh-CN": "超压斧",
+      "en": "Overpower"
+    },
+    "42": {
+      "zh-CN": "暴风斩",
+      "en": "Storm's Path"
+    },
+    "43": {
+      "zh-CN": "死斗",
+      "en": "Holmgang"
+    },
+    "44": {
+      "zh-CN": "复仇",
+      "en": "Vengeance"
+    },
+    "45": {
+      "zh-CN": "暴风碎",
+      "en": "Storm's Eye"
+    },
+    "46": {
+      "zh-CN": "飞斧",
+      "en": "Tomahawk"
+    },
+    "48": {
+      "zh-CN": "守护",
+      "en": "Defiance"
+    },
+    "49": {
+      "zh-CN": "原初之魂",
+      "en": "Inner Beast"
+    },
+    "51": {
+      "zh-CN": "钢铁旋风",
+      "en": "Steel Cyclone"
+    },
+    "52": {
+      "zh-CN": "战嚎",
+      "en": "Infuriate"
+    },
+    "53": {
+      "zh-CN": "连击",
+      "en": "Bootshine"
+    },
+    "54": {
+      "zh-CN": "正拳",
+      "en": "True Strike"
+    },
+    "56": {
+      "zh-CN": "崩拳",
+      "en": "Snap Punch"
+    },
+    "61": {
+      "zh-CN": "双掌打",
+      "en": "Twin Snakes"
+    },
+    "62": {
+      "zh-CN": "破坏神冲",
+      "en": "Arm of the Destroyer"
+    },
+    "65": {
+      "zh-CN": "真言",
+      "en": "Mantra"
+    },
+    "66": {
+      "zh-CN": "破碎拳",
+      "en": "Demolish"
+    },
+    "69": {
+      "zh-CN": "震脚",
+      "en": "Perfect Balance"
+    },
+    "70": {
+      "zh-CN": "地烈劲",
+      "en": "Rockbreaker"
+    },
+    "74": {
+      "zh-CN": "双龙脚",
+      "en": "Dragon Kick"
+    },
+    "75": {
+      "zh-CN": "精准刺",
+      "en": "True Thrust"
+    },
+    "78": {
+      "zh-CN": "贯通刺",
+      "en": "Vorpal Thrust"
+    },
+    "83": {
+      "zh-CN": "龙剑",
+      "en": "Life Surge"
+    },
+    "84": {
+      "zh-CN": "直刺",
+      "en": "Full Thrust"
+    },
+    "85": {
+      "zh-CN": "猛枪",
+      "en": "Lance Charge"
+    },
+    "86": {
+      "zh-CN": "死天枪",
+      "en": "Doom Spike"
+    },
+    "87": {
+      "zh-CN": "开膛枪",
+      "en": "Disembowel"
+    },
+    "88": {
+      "zh-CN": "樱花怒放",
+      "en": "Chaos Thrust"
+    },
+    "90": {
+      "zh-CN": "贯穿尖",
+      "en": "Piercing Talon"
+    },
+    "92": {
+      "zh-CN": "跳跃",
+      "en": "Jump"
+    },
+    "94": {
+      "zh-CN": "回避跳跃",
+      "en": "Elusive Jump"
+    },
+    "96": {
+      "zh-CN": "龙炎冲",
+      "en": "Dragonfire Dive"
+    },
+    "97": {
+      "zh-CN": "强力射击",
+      "en": "Heavy Shot"
+    },
+    "98": {
+      "zh-CN": "直线射击",
+      "en": "Straight Shot"
+    },
+    "100": {
+      "zh-CN": "毒咬箭",
+      "en": "Venomous Bite"
+    },
+    "101": {
+      "zh-CN": "猛者强击",
+      "en": "Raging Strikes"
+    },
+    "106": {
+      "zh-CN": "连珠箭",
+      "en": "Quick Nock"
+    },
+    "107": {
+      "zh-CN": "纷乱箭",
+      "en": "Barrage"
+    },
+    "110": {
+      "zh-CN": "失血箭",
+      "en": "Bloodletter"
+    },
+    "112": {
+      "zh-CN": "后跃射击",
+      "en": "Repelling Shot"
+    },
+    "113": {
+      "zh-CN": "风蚀箭",
+      "en": "Windbite"
+    },
+    "114": {
+      "zh-CN": "贤者的叙事谣",
+      "en": "Mage's Ballad"
+    },
+    "116": {
+      "zh-CN": "军神的赞美歌",
+      "en": "Army's Paeon"
+    },
+    "117": {
+      "zh-CN": "死亡箭雨",
+      "en": "Rain of Death"
+    },
+    "118": {
+      "zh-CN": "战斗之声",
+      "en": "Battle Voice"
+    },
+    "119": {
+      "zh-CN": "飞石",
+      "en": "Stone"
+    },
+    "120": {
+      "zh-CN": "治疗",
+      "en": "Cure"
+    },
+    "121": {
+      "zh-CN": "疾风",
+      "en": "Aero"
+    },
+    "124": {
+      "zh-CN": "医治",
+      "en": "Medica"
+    },
+    "125": {
+      "zh-CN": "复活",
+      "en": "Raise"
+    },
+    "127": {
+      "zh-CN": "坚石",
+      "en": "Stone II"
+    },
+    "131": {
+      "zh-CN": "愈疗",
+      "en": "Cure III"
+    },
+    "132": {
+      "zh-CN": "烈风",
+      "en": "Aero II"
+    },
+    "133": {
+      "zh-CN": "医济",
+      "en": "Medica II"
+    },
+    "135": {
+      "zh-CN": "救疗",
+      "en": "Cure II"
+    },
+    "136": {
+      "zh-CN": "神速咏唱",
+      "en": "Presence of Mind"
+    },
+    "137": {
+      "zh-CN": "再生",
+      "en": "Regen"
+    },
+    "139": {
+      "zh-CN": "神圣",
+      "en": "Holy"
+    },
+    "140": {
+      "zh-CN": "天赐祝福",
+      "en": "Benediction"
+    },
+    "141": {
+      "zh-CN": "火炎",
+      "en": "Fire"
+    },
+    "142": {
+      "zh-CN": "冰结",
+      "en": "Blizzard"
+    },
+    "144": {
+      "zh-CN": "闪雷",
+      "en": "Thunder"
+    },
+    "147": {
+      "zh-CN": "烈炎",
+      "en": "Fire II"
+    },
+    "149": {
+      "zh-CN": "星灵移位",
+      "en": "Transpose"
+    },
+    "152": {
+      "zh-CN": "爆炎",
+      "en": "Fire III"
+    },
+    "153": {
+      "zh-CN": "暴雷",
+      "en": "Thunder III"
+    },
+    "154": {
+      "zh-CN": "冰封",
+      "en": "Blizzard III"
+    },
+    "155": {
+      "zh-CN": "以太步",
+      "en": "Aetherial Manipulation"
+    },
+    "156": {
+      "zh-CN": "崩溃",
+      "en": "Scathe"
+    },
+    "157": {
+      "zh-CN": "魔罩",
+      "en": "Manaward"
+    },
+    "158": {
+      "zh-CN": "魔泉",
+      "en": "Manafont"
+    },
+    "159": {
+      "zh-CN": "玄冰",
+      "en": "Freeze"
+    },
+    "162": {
+      "zh-CN": "核爆",
+      "en": "Flare"
+    },
+    "163": {
+      "zh-CN": "毁灭",
+      "en": "Ruin"
+    },
+    "166": {
+      "zh-CN": "以太超流",
+      "en": "Aetherflow"
+    },
+    "167": {
+      "zh-CN": "能量吸收",
+      "en": "Energy Drain"
+    },
+    "172": {
+      "zh-CN": "毁坏",
+      "en": "Ruin II"
+    },
+    "173": {
+      "zh-CN": "复生",
+      "en": "Resurrection"
+    },
+    "181": {
+      "zh-CN": "溃烂爆发",
+      "en": "Fester"
+    },
+    "185": {
+      "zh-CN": "鼓舞激励之策",
+      "en": "Adloquium"
+    },
+    "186": {
+      "zh-CN": "士气高扬之策",
+      "en": "Succor"
+    },
+    "188": {
+      "zh-CN": "野战治疗阵",
+      "en": "Sacred Soil"
+    },
+    "189": {
+      "zh-CN": "生命活性法",
+      "en": "Lustrate"
+    },
+    "190": {
+      "zh-CN": "医术",
+      "en": "Physick"
+    },
+    "2240": {
+      "zh-CN": "双刃旋",
+      "en": "Spinning Edge"
+    },
+    "2241": {
+      "zh-CN": "残影",
+      "en": "Shade Shift"
+    },
+    "2242": {
+      "zh-CN": "绝风",
+      "en": "Gust Slash"
+    },
+    "2245": {
+      "zh-CN": "隐遁",
+      "en": "Hide"
+    },
+    "2246": {
+      "zh-CN": "断绝",
+      "en": "Assassinate"
+    },
+    "2247": {
+      "zh-CN": "飞刀",
+      "en": "Throwing Dagger"
+    },
+    "2248": {
+      "zh-CN": "夺取",
+      "en": "Mug"
+    },
+    "2254": {
+      "zh-CN": "血雨飞花",
+      "en": "Death Blossom"
+    },
+    "2255": {
+      "zh-CN": "旋风刃",
+      "en": "Aeolian Edge"
+    },
+    "2258": {
+      "zh-CN": "攻其不备",
+      "en": "Trick Attack"
+    },
+    "2259": {
+      "zh-CN": "天之印",
+      "en": "Ten"
+    },
+    "2260": {
+      "zh-CN": "忍术",
+      "en": "Ninjutsu"
+    },
+    "2261": {
+      "zh-CN": "地之印",
+      "en": "Chi"
+    },
+    "2262": {
+      "zh-CN": "缩地",
+      "en": "Shukuchi"
+    },
+    "2263": {
+      "zh-CN": "人之印",
+      "en": "Jin"
+    },
+    "2264": {
+      "zh-CN": "生杀予夺",
+      "en": "Kassatsu"
+    },
+    "2265": {
+      "zh-CN": "风魔手里剑",
+      "en": "Fuma Shuriken"
+    },
+    "2266": {
+      "zh-CN": "火遁之术",
+      "en": "Katon"
+    },
+    "2267": {
+      "zh-CN": "雷遁之术",
+      "en": "Raiton"
+    },
+    "2268": {
+      "zh-CN": "冰遁之术",
+      "en": "Hyoton"
+    },
+    "2269": {
+      "zh-CN": "风遁之术",
+      "en": "Huton"
+    },
+    "2270": {
+      "zh-CN": "土遁之术",
+      "en": "Doton"
+    },
+    "2271": {
+      "zh-CN": "水遁之术",
+      "en": "Suiton"
+    },
+    "2864": {
+      "zh-CN": "车式浮空炮塔",
+      "en": "Rook Autoturret"
+    },
+    "2866": {
+      "zh-CN": "分裂弹",
+      "en": "Split Shot"
+    },
+    "2868": {
+      "zh-CN": "独头弹",
+      "en": "Slug Shot"
+    },
+    "2870": {
+      "zh-CN": "散射",
+      "en": "Spread Shot"
+    },
+    "2872": {
+      "zh-CN": "热弹",
+      "en": "Hot Shot"
+    },
+    "2873": {
+      "zh-CN": "狙击弹",
+      "en": "Clean Shot"
+    },
+    "2874": {
+      "zh-CN": "虹吸弹",
+      "en": "Gauss Round"
+    },
+    "2876": {
+      "zh-CN": "整备",
+      "en": "Reassemble"
+    },
+    "2878": {
+      "zh-CN": "野火",
+      "en": "Wildfire"
+    },
+    "2887": {
+      "zh-CN": "武装解除",
+      "en": "Dismantle"
+    },
+    "2890": {
+      "zh-CN": "弹射",
+      "en": "Ricochet"
+    },
+    "3538": {
+      "zh-CN": "沥血剑",
+      "en": "Goring Blade"
+    },
+    "3539": {
+      "zh-CN": "王权剑",
+      "en": "Royal Authority"
+    },
+    "3540": {
+      "zh-CN": "圣光幕帘",
+      "en": "Divine Veil"
+    },
+    "3541": {
+      "zh-CN": "深仁厚泽",
+      "en": "Clemency"
+    },
+    "3542": {
+      "zh-CN": "盾阵",
+      "en": "Sheltron"
+    },
+    "3543": {
+      "zh-CN": "斗魂旋风脚",
+      "en": "Tornado Kick"
+    },
+    "3545": {
+      "zh-CN": "苍气炮",
+      "en": "Elixir Field"
+    },
+    "3547": {
+      "zh-CN": "阴阳斗气斩",
+      "en": "the Forbidden Chakra"
+    },
+    "3549": {
+      "zh-CN": "裂石飞环",
+      "en": "Fell Cleave"
+    },
+    "3550": {
+      "zh-CN": "地毁人亡",
+      "en": "Decimate"
+    },
+    "3551": {
+      "zh-CN": "原初的直觉",
+      "en": "Raw Intuition"
+    },
+    "3552": {
+      "zh-CN": "泰然自若",
+      "en": "Equilibrium"
+    },
+    "3554": {
+      "zh-CN": "龙牙龙爪",
+      "en": "Fang and Claw"
+    },
+    "3555": {
+      "zh-CN": "武神枪",
+      "en": "Geirskogul"
+    },
+    "3556": {
+      "zh-CN": "龙尾大回旋",
+      "en": "Wheeling Thrust"
+    },
+    "3557": {
+      "zh-CN": "战斗连祷",
+      "en": "Battle Litany"
+    },
+    "3558": {
+      "zh-CN": "九天连箭",
+      "en": "Empyreal Arrow"
+    },
+    "3559": {
+      "zh-CN": "放浪神的小步舞曲",
+      "en": "the Wanderer's Minuet"
+    },
+    "3560": {
+      "zh-CN": "伶牙俐齿",
+      "en": "Iron Jaws"
+    },
+    "3561": {
+      "zh-CN": "光阴神的礼赞凯歌",
+      "en": "the Warden's Paean"
+    },
+    "3562": {
+      "zh-CN": "侧风诱导箭",
+      "en": "Sidewinder"
+    },
+    "3563": {
+      "zh-CN": "强甲破点突",
+      "en": "Armor Crush"
+    },
+    "3566": {
+      "zh-CN": "梦幻三段",
+      "en": "Dream Within a Dream"
+    },
+    "3568": {
+      "zh-CN": "垒石",
+      "en": "Stone III"
+    },
+    "3569": {
+      "zh-CN": "庇护所",
+      "en": "Asylum"
+    },
+    "3570": {
+      "zh-CN": "神名",
+      "en": "Tetragrammaton"
+    },
+    "3571": {
+      "zh-CN": "法令",
+      "en": "Assize"
+    },
+    "3573": {
+      "zh-CN": "黑魔纹",
+      "en": "Ley Lines"
+    },
+    "3576": {
+      "zh-CN": "冰澈",
+      "en": "Blizzard IV"
+    },
+    "3577": {
+      "zh-CN": "炽炎",
+      "en": "Fire IV"
+    },
+    "3578": {
+      "zh-CN": "痛苦核爆",
+      "en": "Painflare"
+    },
+    "3579": {
+      "zh-CN": "毁荡",
+      "en": "Ruin III"
+    },
+    "3581": {
+      "zh-CN": "龙神附体",
+      "en": "Dreadwyrm Trance"
+    },
+    "3582": {
+      "zh-CN": "死星核爆",
+      "en": "Deathflare"
+    },
+    "3583": {
+      "zh-CN": "不屈不挠之策",
+      "en": "Indomitability"
+    },
+    "3584": {
+      "zh-CN": "气炎法",
+      "en": "Broil"
+    },
+    "3585": {
+      "zh-CN": "展开战术",
+      "en": "Deployment Tactics"
+    },
+    "3586": {
+      "zh-CN": "应急战术",
+      "en": "Emergency Tactics"
+    },
+    "3587": {
+      "zh-CN": "转化",
+      "en": "Dissipation"
+    },
+    "3594": {
+      "zh-CN": "吉星",
+      "en": "Benefic"
+    },
+    "3595": {
+      "zh-CN": "吉星相位",
+      "en": "Aspected Benefic"
+    },
+    "3596": {
+      "zh-CN": "凶星",
+      "en": "Malefic"
+    },
+    "3598": {
+      "zh-CN": "灾星",
+      "en": "Malefic II"
+    },
+    "3599": {
+      "zh-CN": "烧灼",
+      "en": "Combust"
+    },
+    "3600": {
+      "zh-CN": "阳星",
+      "en": "Helios"
+    },
+    "3601": {
+      "zh-CN": "阳星相位",
+      "en": "Aspected Helios"
+    },
+    "3603": {
+      "zh-CN": "生辰",
+      "en": "Ascend"
+    },
+    "3606": {
+      "zh-CN": "光速",
+      "en": "Lightspeed"
+    },
+    "3608": {
+      "zh-CN": "炽灼",
+      "en": "Combust II"
+    },
+    "3610": {
+      "zh-CN": "福星",
+      "en": "Benefic II"
+    },
+    "3612": {
+      "zh-CN": "星位合图",
+      "en": "Synastry"
+    },
+    "3613": {
+      "zh-CN": "命运之轮",
+      "en": "Collective Unconscious"
+    },
+    "3614": {
+      "zh-CN": "先天禀赋",
+      "en": "Essential Dignity"
+    },
+    "3615": {
+      "zh-CN": "重力",
+      "en": "Gravity"
+    },
+    "3617": {
+      "zh-CN": "重斩",
+      "en": "Hard Slash"
+    },
+    "3621": {
+      "zh-CN": "释放",
+      "en": "Unleash"
+    },
+    "3623": {
+      "zh-CN": "吸收斩",
+      "en": "Syphon Strike"
+    },
+    "3624": {
+      "zh-CN": "伤残",
+      "en": "Unmend"
+    },
+    "3625": {
+      "zh-CN": "嗜血",
+      "en": "Blood Weapon"
+    },
+    "3629": {
+      "zh-CN": "深恶痛绝",
+      "en": "Grit"
+    },
+    "3632": {
+      "zh-CN": "噬魂斩",
+      "en": "Souleater"
+    },
+    "3634": {
+      "zh-CN": "弃明投暗",
+      "en": "Dark Mind"
+    },
+    "3636": {
+      "zh-CN": "暗影墙",
+      "en": "Shadow Wall"
+    },
+    "3638": {
+      "zh-CN": "行尸走肉",
+      "en": "Living Dead"
+    },
+    "3639": {
+      "zh-CN": "腐秽大地",
+      "en": "Salted Earth"
+    },
+    "3641": {
+      "zh-CN": "吸血深渊",
+      "en": "Abyssal Drain"
+    },
+    "3643": {
+      "zh-CN": "精雕怒斩",
+      "en": "Carve and Spit"
+    },
+    "4262": {
+      "zh-CN": "演武",
+      "en": "Form Shift"
+    },
+    "7381": {
+      "zh-CN": "全蚀斩",
+      "en": "Total Eclipse"
+    },
+    "7382": {
+      "zh-CN": "干预",
+      "en": "Intervention"
+    },
+    "7383": {
+      "zh-CN": "安魂祈祷",
+      "en": "Requiescat"
+    },
+    "7384": {
+      "zh-CN": "圣灵",
+      "en": "Holy Spirit"
+    },
+    "7385": {
+      "zh-CN": "武装戍卫",
+      "en": "Passage of Arms"
+    },
+    "7386": {
+      "zh-CN": "猛攻",
+      "en": "Onslaught"
+    },
+    "7387": {
+      "zh-CN": "动乱",
+      "en": "Upheaval"
+    },
+    "7388": {
+      "zh-CN": "摆脱",
+      "en": "Shake It Off"
+    },
+    "7389": {
+      "zh-CN": "原初的解放",
+      "en": "Inner Release"
+    },
+    "7390": {
+      "zh-CN": "血乱",
+      "en": "Delirium"
+    },
+    "7391": {
+      "zh-CN": "寂灭",
+      "en": "Quietus"
+    },
+    "7392": {
+      "zh-CN": "血溅",
+      "en": "Bloodspiller"
+    },
+    "7393": {
+      "zh-CN": "至黑之夜",
+      "en": "The Blackest Night"
+    },
+    "7394": {
+      "zh-CN": "金刚极意",
+      "en": "Riddle of Earth"
+    },
+    "7395": {
+      "zh-CN": "红莲极意",
+      "en": "Riddle of Fire"
+    },
+    "7396": {
+      "zh-CN": "义结金兰",
+      "en": "Brotherhood"
+    },
+    "7397": {
+      "zh-CN": "音速刺",
+      "en": "Sonic Thrust"
+    },
+    "7399": {
+      "zh-CN": "幻象冲",
+      "en": "Mirage Dive"
+    },
+    "7400": {
+      "zh-CN": "死者之岸",
+      "en": "Nastrond"
+    },
+    "7401": {
+      "zh-CN": "通灵之术·大虾蟆",
+      "en": "Hellfrog Medium"
+    },
+    "7402": {
+      "zh-CN": "六道轮回",
+      "en": "Bhavacakra"
+    },
+    "7403": {
+      "zh-CN": "天地人",
+      "en": "Ten Chi Jin"
+    },
+    "7404": {
+      "zh-CN": "完美音调",
+      "en": "Pitch Perfect"
+    },
+    "7405": {
+      "zh-CN": "行吟",
+      "en": "Troubadour"
+    },
+    "7406": {
+      "zh-CN": "烈毒咬箭",
+      "en": "Caustic Bite"
+    },
+    "7407": {
+      "zh-CN": "狂风蚀箭",
+      "en": "Stormbite"
+    },
+    "7408": {
+      "zh-CN": "大地神的抒情恋歌",
+      "en": "Nature's Minne"
+    },
+    "7409": {
+      "zh-CN": "辉煌箭",
+      "en": "Refulgent Arrow"
+    },
+    "7410": {
+      "zh-CN": "热冲击",
+      "en": "Heat Blast"
+    },
+    "7411": {
+      "zh-CN": "热分裂弹",
+      "en": "Heated Split Shot"
+    },
+    "7412": {
+      "zh-CN": "热独头弹",
+      "en": "Heated Slug Shot"
+    },
+    "7413": {
+      "zh-CN": "热狙击弹",
+      "en": "Heated Clean Shot"
+    },
+    "7414": {
+      "zh-CN": "枪管加热",
+      "en": "Barrel Stabilizer"
+    },
+    "7415": {
+      "zh-CN": "超档车式炮塔",
+      "en": "Rook Overdrive"
+    },
+    "7418": {
+      "zh-CN": "火焰喷射器",
+      "en": "Flamethrower"
+    },
+    "7419": {
+      "zh-CN": "魔纹步",
+      "en": "Between the Lines"
+    },
+    "7420": {
+      "zh-CN": "霹雷",
+      "en": "Thunder IV"
+    },
+    "7421": {
+      "zh-CN": "三连咏唱",
+      "en": "Triplecast"
+    },
+    "7422": {
+      "zh-CN": "秽浊",
+      "en": "Foul"
+    },
+    "7426": {
+      "zh-CN": "毁绝",
+      "en": "Ruin IV"
+    },
+    "7427": {
+      "zh-CN": "龙神召唤",
+      "en": "Summon Bahamut"
+    },
+    "7429": {
+      "zh-CN": "龙神迸发",
+      "en": "Enkindle Bahamut"
+    },
+    "7430": {
+      "zh-CN": "无中生有",
+      "en": "Thin Air"
+    },
+    "7431": {
+      "zh-CN": "崩石",
+      "en": "Stone IV"
+    },
+    "7432": {
+      "zh-CN": "神祝祷",
+      "en": "Divine Benison"
+    },
+    "7433": {
+      "zh-CN": "全大赦",
+      "en": "Plenary Indulgence"
+    },
+    "7434": {
+      "zh-CN": "深谋远虑之策",
+      "en": "Excogitation"
+    },
+    "7435": {
+      "zh-CN": "魔炎法",
+      "en": "Broil II"
+    },
+    "7436": {
+      "zh-CN": "连环计",
+      "en": "Chain Stratagem"
+    },
+    "7437": {
+      "zh-CN": "以太契约",
+      "en": "Aetherpact"
+    },
+    "7439": {
+      "zh-CN": "地星",
+      "en": "Earthly Star"
+    },
+    "7442": {
+      "zh-CN": "祸星",
+      "en": "Malefic III"
+    },
+    "7444": {
+      "zh-CN": "王冠之领主",
+      "en": "Lord of Crowns"
+    },
+    "7445": {
+      "zh-CN": "王冠之贵妇",
+      "en": "Lady of Crowns"
+    },
+    "7447": {
+      "zh-CN": "震雷",
+      "en": "Thunder II"
+    },
+    "7477": {
+      "zh-CN": "刃风",
+      "en": "Hakaze"
+    },
+    "7478": {
+      "zh-CN": "阵风",
+      "en": "Jinpu"
+    },
+    "7479": {
+      "zh-CN": "士风",
+      "en": "Shifu"
+    },
+    "7480": {
+      "zh-CN": "雪风",
+      "en": "Yukikaze"
+    },
+    "7481": {
+      "zh-CN": "月光",
+      "en": "Gekko"
+    },
+    "7482": {
+      "zh-CN": "花车",
+      "en": "Kasha"
+    },
+    "7483": {
+      "zh-CN": "风雅",
+      "en": "Fuga"
+    },
+    "7484": {
+      "zh-CN": "满月",
+      "en": "Mangetsu"
+    },
+    "7485": {
+      "zh-CN": "樱花",
+      "en": "Oka"
+    },
+    "7486": {
+      "zh-CN": "燕飞",
+      "en": "Enpi"
+    },
+    "7487": {
+      "zh-CN": "纷乱雪月花",
+      "en": "Midare Setsugekka"
+    },
+    "7488": {
+      "zh-CN": "天下五剑",
+      "en": "Tenka Goken"
+    },
+    "7489": {
+      "zh-CN": "彼岸花",
+      "en": "Higanbana"
+    },
+    "7490": {
+      "zh-CN": "必杀剑·震天",
+      "en": "Hissatsu: Shinten"
+    },
+    "7491": {
+      "zh-CN": "必杀剑·九天",
+      "en": "Hissatsu: Kyuten"
+    },
+    "7492": {
+      "zh-CN": "必杀剑·晓天",
+      "en": "Hissatsu: Gyoten"
+    },
+    "7493": {
+      "zh-CN": "必杀剑·夜天",
+      "en": "Hissatsu: Yaten"
+    },
+    "7495": {
+      "zh-CN": "叶隐",
+      "en": "Hagakure"
+    },
+    "7496": {
+      "zh-CN": "必杀剑·红莲",
+      "en": "Hissatsu: Guren"
+    },
+    "7497": {
+      "zh-CN": "默想",
+      "en": "Meditate"
+    },
+    "7498": {
+      "zh-CN": "心眼",
+      "en": "Third Eye"
+    },
+    "7499": {
+      "zh-CN": "明镜止水",
+      "en": "Meikyo Shisui"
+    },
+    "7503": {
+      "zh-CN": "摇荡",
+      "en": "Jolt"
+    },
+    "7504": {
+      "zh-CN": "回刺",
+      "en": "Riposte"
+    },
+    "7505": {
+      "zh-CN": "赤闪雷",
+      "en": "Verthunder"
+    },
+    "7506": {
+      "zh-CN": "短兵相接",
+      "en": "Corps-a-corps"
+    },
+    "7507": {
+      "zh-CN": "赤疾风",
+      "en": "Veraero"
+    },
+    "7509": {
+      "zh-CN": "散碎",
+      "en": "Scatter"
+    },
+    "7510": {
+      "zh-CN": "赤火炎",
+      "en": "Verfire"
+    },
+    "7511": {
+      "zh-CN": "赤飞石",
+      "en": "Verstone"
+    },
+    "7512": {
+      "zh-CN": "交击斩",
+      "en": "Zwerchhau"
+    },
+    "7513": {
+      "zh-CN": "划圆斩",
+      "en": "Moulinet"
+    },
+    "7514": {
+      "zh-CN": "赤治疗",
+      "en": "Vercure"
+    },
+    "7515": {
+      "zh-CN": "移转",
+      "en": "Displacement"
+    },
+    "7516": {
+      "zh-CN": "连攻",
+      "en": "Redoublement"
+    },
+    "7517": {
+      "zh-CN": "飞刺",
+      "en": "Fleche"
+    },
+    "7518": {
+      "zh-CN": "促进",
+      "en": "Acceleration"
+    },
+    "7519": {
+      "zh-CN": "六分反击",
+      "en": "Contre Sixte"
+    },
+    "7520": {
+      "zh-CN": "鼓励",
+      "en": "Embolden"
+    },
+    "7521": {
+      "zh-CN": "魔元化",
+      "en": "Manafication"
+    },
+    "7523": {
+      "zh-CN": "赤复活",
+      "en": "Verraise"
+    },
+    "7524": {
+      "zh-CN": "震荡",
+      "en": "Jolt II"
+    },
+    "7525": {
+      "zh-CN": "赤核爆",
+      "en": "Verflare"
+    },
+    "7526": {
+      "zh-CN": "赤神圣",
+      "en": "Verholy"
+    },
+    "7527": {
+      "zh-CN": "魔回刺",
+      "en": "Enchanted Riposte"
+    },
+    "7528": {
+      "zh-CN": "魔交击斩",
+      "en": "Enchanted Zwerchhau"
+    },
+    "7529": {
+      "zh-CN": "魔连攻",
+      "en": "Enchanted Redoublement"
+    },
+    "7530": {
+      "zh-CN": "魔划圆斩·一段",
+      "en": "Enchanted Moulinet"
+    },
+    "7531": {
+      "zh-CN": "铁壁",
+      "en": "Rampart"
+    },
+    "7533": {
+      "zh-CN": "挑衅",
+      "en": "Provoke"
+    },
+    "7535": {
+      "zh-CN": "雪仇",
+      "en": "Reprisal"
+    },
+    "7537": {
+      "zh-CN": "退避",
+      "en": "Shirk"
+    },
+    "7538": {
+      "zh-CN": "插言",
+      "en": "Interject"
+    },
+    "7540": {
+      "zh-CN": "下踢",
+      "en": "Low Blow"
+    },
+    "7541": {
+      "zh-CN": "内丹",
+      "en": "Second Wind"
+    },
+    "7542": {
+      "zh-CN": "浴血",
+      "en": "Bloodbath"
+    },
+    "7546": {
+      "zh-CN": "真北",
+      "en": "True North"
+    },
+    "7548": {
+      "zh-CN": "亲疏自行",
+      "en": "Arm's Length"
+    },
+    "7549": {
+      "zh-CN": "牵制",
+      "en": "Feint"
+    },
+    "7551": {
+      "zh-CN": "伤头",
+      "en": "Head Graze"
+    },
+    "7553": {
+      "zh-CN": "伤足",
+      "en": "Foot Graze"
+    },
+    "7554": {
+      "zh-CN": "伤腿",
+      "en": "Leg Graze"
+    },
+    "7557": {
+      "zh-CN": "速行",
+      "en": "Peloton"
+    },
+    "7559": {
+      "zh-CN": "沉稳咏唱",
+      "en": "Surecast"
+    },
+    "7560": {
+      "zh-CN": "昏乱",
+      "en": "Addle"
+    },
+    "7561": {
+      "zh-CN": "即刻咏唱",
+      "en": "Swiftcast"
+    },
+    "7562": {
+      "zh-CN": "醒梦",
+      "en": "Lucid Dreaming"
+    },
+    "7568": {
+      "zh-CN": "康复",
+      "en": "Esuna"
+    },
+    "7571": {
+      "zh-CN": "营救",
+      "en": "Rescue"
+    },
+    "7863": {
+      "zh-CN": "扫腿",
+      "en": "Leg Sweep"
+    },
+    "7869": {
+      "zh-CN": "融光解除",
+      "en": "Dissolve Union"
+    },
+    "8324": {
+      "zh-CN": "星体爆轰",
+      "en": "Stellar Detonation"
+    },
+    "9896": {
+      "zh-CN": "垂直下落",
+      "en": "Plummet"
+    },
+    "9897": {
+      "zh-CN": "死刑",
+      "en": "Death Sentence"
+    },
+    "9900": {
+      "zh-CN": "火球",
+      "en": "Fireball"
+    },
+    "9901": {
+      "zh-CN": "液体地狱",
+      "en": "Liquid Hell"
+    },
+    "9903": {
+      "zh-CN": "魔力爆散",
+      "en": "Hatch"
+    },
+    "9905": {
+      "zh-CN": "以太失控",
+      "en": "Aetheric Profusion"
+    },
+    "9906": {
+      "zh-CN": "旋风冲",
+      "en": "Twisting Dive"
+    },
+    "9909": {
+      "zh-CN": "巴哈姆特之爪",
+      "en": "Bahamut's Claw"
+    },
+    "9910": {
+      "zh-CN": "凶鸟尖喙",
+      "en": "Ravensbeak"
+    },
+    "9912": {
+      "zh-CN": "天崩地裂",
+      "en": "Heavensfall"
+    },
+    "9914": {
+      "zh-CN": "百万核爆",
+      "en": "Megaflare"
+    },
+    "9917": {
+      "zh-CN": "热离子光束",
+      "en": "Thermionic Beam"
+    },
+    "9918": {
+      "zh-CN": "凶鸟冲",
+      "en": "Raven Dive"
+    },
+    "9919": {
+      "zh-CN": "超新星",
+      "en": "Hypernova"
+    },
+    "9920": {
+      "zh-CN": "陨石流",
+      "en": "Meteor Stream"
+    },
+    "9921": {
+      "zh-CN": "月华冲",
+      "en": "Dalamud Dive"
+    },
+    "9925": {
+      "zh-CN": "烈火球",
+      "en": "Fireball"
+    },
+    "9926": {
+      "zh-CN": "寒冰球",
+      "en": "Iceball"
+    },
+    "9927": {
+      "zh-CN": "雷光链",
+      "en": "Chain Lightning"
+    },
+    "9937": {
+      "zh-CN": "第七灵灾",
+      "en": "Seventh Umbral Era"
+    },
+    "9938": {
+      "zh-CN": "灵灾之炎",
+      "en": "Calamitous Flame"
+    },
+    "9939": {
+      "zh-CN": "灵灾之焰",
+      "en": "Calamitous Blaze"
+    },
+    "9940": {
+      "zh-CN": "核爆吐息",
+      "en": "Flare Breath"
+    },
+    "9941": {
+      "zh-CN": "夷为平地",
+      "en": "Flatten"
+    },
+    "9942": {
+      "zh-CN": "十亿核爆",
+      "en": "Gigaflare"
+    },
+    "9943": {
+      "zh-CN": "风暴之翼",
+      "en": "Tempest Wing"
+    },
+    "9946": {
+      "zh-CN": "大地摇动",
+      "en": "Earth Shaker"
+    },
+    "9950": {
+      "zh-CN": "百万核爆",
+      "en": "Megaflare"
+    },
+    "9951": {
+      "zh-CN": "百万核爆",
+      "en": "Megaflare"
+    },
+    "9961": {
+      "zh-CN": "万亿核爆",
+      "en": "Teraflare"
+    },
+    "9962": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "9963": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "9964": {
+      "zh-CN": "无尽顿悟",
+      "en": "Morn Afah"
+    },
+    "11074": {
+      "zh-CN": "寒风之歌",
+      "en": "Mistral Song"
+    },
+    "11075": {
+      "zh-CN": "羽枪",
+      "en": "Featherlance"
+    },
+    "11077": {
+      "zh-CN": "气旋",
+      "en": "Cyclone"
+    },
+    "11079": {
+      "zh-CN": "超级气旋",
+      "en": "Super Cyclone"
+    },
+    "11080": {
+      "zh-CN": "烈风刃",
+      "en": "Friction"
+    },
+    "11081": {
+      "zh-CN": "中高压",
+      "en": "Mesohigh"
+    },
+    "11083": {
+      "zh-CN": "寒风之歌",
+      "en": "Mistral Song"
+    },
+    "11088": {
+      "zh-CN": "下行突风",
+      "en": "Downburst"
+    },
+    "11092": {
+      "zh-CN": "寒风之啸",
+      "en": "Mistral Shriek"
+    },
+    "11093": {
+      "zh-CN": "大气爆发",
+      "en": "Aerial Blast"
+    },
+    "11094": {
+      "zh-CN": "烈焰焚烧",
+      "en": "Incinerate"
+    },
+    "11095": {
+      "zh-CN": "火神爆裂",
+      "en": "Vulcan Burst"
+    },
+    "11096": {
+      "zh-CN": "火狱之炎",
+      "en": "Infernal Surge"
+    },
+    "11099": {
+      "zh-CN": "灼热咆哮",
+      "en": "Inferno Howl"
+    },
+    "11101": {
+      "zh-CN": "烈焰碎击",
+      "en": "Flaming Crush"
+    },
+    "11102": {
+      "zh-CN": "地狱之火炎",
+      "en": "Hellfire"
+    },
+    "11106": {
+      "zh-CN": "碎岩",
+      "en": "Rock Buster"
+    },
+    "11107": {
+      "zh-CN": "山崩",
+      "en": "Mountain Buster"
+    },
+    "11110": {
+      "zh-CN": "大地粉碎",
+      "en": "Geocrush"
+    },
+    "11111": {
+      "zh-CN": "大怒震",
+      "en": "Upheaval"
+    },
+    "11123": {
+      "zh-CN": "毒雾",
+      "en": "Blight"
+    },
+    "11129": {
+      "zh-CN": "吸附式以太炸弹",
+      "en": "Viscous Aetheroplasm"
+    },
+    "11130": {
+      "zh-CN": "引爆吸附式炸弹",
+      "en": "Viscous Aetheroplasm"
+    },
+    "11131": {
+      "zh-CN": "追踪射线",
+      "en": "Homing Lasers"
+    },
+    "11137": {
+      "zh-CN": "以太炸弹",
+      "en": "Aetheroplasm"
+    },
+    "11143": {
+      "zh-CN": "魔导核爆",
+      "en": "Tank Purge"
+    },
+    "11144": {
+      "zh-CN": "以太波动",
+      "en": "Aetheric Boom"
+    },
+    "11145": {
+      "zh-CN": "以太炸弹",
+      "en": "Aetheroplasm"
+    },
+    "11147": {
+      "zh-CN": "究极",
+      "en": "Ultima"
+    },
+    "11148": {
+      "zh-CN": "狂暴开始",
+      "en": "Enrage Start"
+    },
+    "11152": {
+      "zh-CN": "大地之怒",
+      "en": "Earthen Fury"
+    },
+    "11154": {
+      "zh-CN": "狂暴点名",
+      "en": "Enrage Target"
+    },
+    "11189": {
+      "zh-CN": "超级气旋",
+      "en": "Super Cyclone"
+    },
+    "11288": {
+      "zh-CN": "怒震",
+      "en": "Tumult"
+    },
+    "11289": {
+      "zh-CN": "火狱之锁",
+      "en": "Infernal Fetters"
+    },
+    "11385": {
+      "zh-CN": "水炮",
+      "en": "Water Cannon"
+    },
+    "11386": {
+      "zh-CN": "苦闷之歌",
+      "en": "Song of Torment"
+    },
+    "11393": {
+      "zh-CN": "怒发冲冠",
+      "en": "Bristle"
+    },
+    "11400": {
+      "zh-CN": "锋利菜刀",
+      "en": "Sharpened Knife"
+    },
+    "11406": {
+      "zh-CN": "白风",
+      "en": "White Wind"
+    },
+    "11407": {
+      "zh-CN": "终极针",
+      "en": "Final Sting"
+    },
+    "11411": {
+      "zh-CN": "破防",
+      "en": "Off-guard"
+    },
+    "11415": {
+      "zh-CN": "月之笛",
+      "en": "Moon Flute"
+    },
+    "11417": {
+      "zh-CN": "强力守护",
+      "en": "Mighty Guard"
+    },
+    "11419": {
+      "zh-CN": "寒冰咆哮",
+      "en": "the Ram's Voice"
+    },
+    "11421": {
+      "zh-CN": "惊奇光",
+      "en": "Peculiar Light"
+    },
+    "11424": {
+      "zh-CN": "超硬化",
+      "en": "Diamondback"
+    },
+    "11426": {
+      "zh-CN": "飞翎雨",
+      "en": "Feather Rain"
+    },
+    "11427": {
+      "zh-CN": "地火喷发",
+      "en": "Eruption"
+    },
+    "11429": {
+      "zh-CN": "轰雷",
+      "en": "Shock Strike"
+    },
+    "11430": {
+      "zh-CN": "冰雪乱舞",
+      "en": "Glass Dance"
+    },
+    "11509": {
+      "zh-CN": "追踪爆炸",
+      "en": "Freefire"
+    },
+    "11517": {
+      "zh-CN": "大地粉碎",
+      "en": "Geocrush"
+    },
+    "15989": {
+      "zh-CN": "瀑泻",
+      "en": "Cascade"
+    },
+    "15990": {
+      "zh-CN": "喷泉",
+      "en": "Fountain"
+    },
+    "15991": {
+      "zh-CN": "逆瀑泻",
+      "en": "Reverse Cascade"
+    },
+    "15992": {
+      "zh-CN": "坠喷泉",
+      "en": "Fountainfall"
+    },
+    "15993": {
+      "zh-CN": "风车",
+      "en": "Windmill"
+    },
+    "15994": {
+      "zh-CN": "落刃雨",
+      "en": "Bladeshower"
+    },
+    "15995": {
+      "zh-CN": "升风车",
+      "en": "Rising Windmill"
+    },
+    "15996": {
+      "zh-CN": "落血雨",
+      "en": "Bloodshower"
+    },
+    "15997": {
+      "zh-CN": "标准舞步",
+      "en": "Standard Step"
+    },
+    "15998": {
+      "zh-CN": "技巧舞步",
+      "en": "Technical Step"
+    },
+    "15999": {
+      "zh-CN": "蔷薇曲脚步",
+      "en": "Emboite"
+    },
+    "16000": {
+      "zh-CN": "小鸟交叠跳",
+      "en": "Entrechat"
+    },
+    "16001": {
+      "zh-CN": "绿叶小踢腿",
+      "en": "Jete"
+    },
+    "16002": {
+      "zh-CN": "金冠趾尖转",
+      "en": "Pirouette"
+    },
+    "16003": {
+      "zh-CN": "标准舞步结束",
+      "en": "Standard Finish"
+    },
+    "16004": {
+      "zh-CN": "技巧舞步结束",
+      "en": "Technical Finish"
+    },
+    "16005": {
+      "zh-CN": "剑舞",
+      "en": "Saber Dance"
+    },
+    "16006": {
+      "zh-CN": "闭式舞姿",
+      "en": "Closed Position"
+    },
+    "16007": {
+      "zh-CN": "扇舞·序",
+      "en": "Fan Dance"
+    },
+    "16008": {
+      "zh-CN": "扇舞·破",
+      "en": "Fan Dance II"
+    },
+    "16009": {
+      "zh-CN": "扇舞·急",
+      "en": "Fan Dance III"
+    },
+    "16010": {
+      "zh-CN": "前冲步",
+      "en": "En Avant"
+    },
+    "16011": {
+      "zh-CN": "进攻之探戈",
+      "en": "Devilment"
+    },
+    "16012": {
+      "zh-CN": "防守之桑巴",
+      "en": "Shield Samba"
+    },
+    "16013": {
+      "zh-CN": "百花争艳",
+      "en": "Flourish"
+    },
+    "16014": {
+      "zh-CN": "即兴表演",
+      "en": "Improvisation"
+    },
+    "16015": {
+      "zh-CN": "治疗之华尔兹",
+      "en": "Curing Waltz"
+    },
+    "16137": {
+      "zh-CN": "利刃斩",
+      "en": "Keen Edge"
+    },
+    "16138": {
+      "zh-CN": "无情",
+      "en": "No Mercy"
+    },
+    "16139": {
+      "zh-CN": "残暴弹",
+      "en": "Brutal Shell"
+    },
+    "16140": {
+      "zh-CN": "伪装",
+      "en": "Camouflage"
+    },
+    "16141": {
+      "zh-CN": "恶魔切",
+      "en": "Demon Slice"
+    },
+    "16142": {
+      "zh-CN": "王室亲卫",
+      "en": "Royal Guard"
+    },
+    "16143": {
+      "zh-CN": "闪雷弹",
+      "en": "Lightning Shot"
+    },
+    "16144": {
+      "zh-CN": "危险领域",
+      "en": "Danger Zone"
+    },
+    "16145": {
+      "zh-CN": "迅连斩",
+      "en": "Solid Barrel"
+    },
+    "16146": {
+      "zh-CN": "烈牙",
+      "en": "Gnashing Fang"
+    },
+    "16147": {
+      "zh-CN": "猛兽爪",
+      "en": "Savage Claw"
+    },
+    "16148": {
+      "zh-CN": "星云",
+      "en": "Nebula"
+    },
+    "16149": {
+      "zh-CN": "恶魔杀",
+      "en": "Demon Slaughter"
+    },
+    "16150": {
+      "zh-CN": "凶禽爪",
+      "en": "Wicked Talon"
+    },
+    "16151": {
+      "zh-CN": "极光",
+      "en": "Aurora"
+    },
+    "16152": {
+      "zh-CN": "超火流星",
+      "en": "Superbolide"
+    },
+    "16153": {
+      "zh-CN": "音速破",
+      "en": "Sonic Break"
+    },
+    "16155": {
+      "zh-CN": "续剑",
+      "en": "Continuation"
+    },
+    "16156": {
+      "zh-CN": "撕喉",
+      "en": "Jugular Rip"
+    },
+    "16157": {
+      "zh-CN": "裂膛",
+      "en": "Abdomen Tear"
+    },
+    "16158": {
+      "zh-CN": "穿目",
+      "en": "Eye Gouge"
+    },
+    "16159": {
+      "zh-CN": "弓形冲波",
+      "en": "Bow Shock"
+    },
+    "16160": {
+      "zh-CN": "光之心",
+      "en": "Heart of Light"
+    },
+    "16161": {
+      "zh-CN": "石之心",
+      "en": "Heart of Stone"
+    },
+    "16162": {
+      "zh-CN": "爆发击",
+      "en": "Burst Strike"
+    },
+    "16163": {
+      "zh-CN": "命运之环",
+      "en": "Fated Circle"
+    },
+    "16164": {
+      "zh-CN": "血壤",
+      "en": "Bloodfest"
+    },
+    "16165": {
+      "zh-CN": "爆破领域",
+      "en": "Blasting Zone"
+    },
+    "16191": {
+      "zh-CN": "单色标准舞步结束",
+      "en": "Single Standard Finish"
+    },
+    "16192": {
+      "zh-CN": "双色标准舞步结束",
+      "en": "Double Standard Finish"
+    },
+    "16193": {
+      "zh-CN": "单色技巧舞步结束",
+      "en": "Single Technical Finish"
+    },
+    "16194": {
+      "zh-CN": "双色技巧舞步结束",
+      "en": "Double Technical Finish"
+    },
+    "16195": {
+      "zh-CN": "三色技巧舞步结束",
+      "en": "Triple Technical Finish"
+    },
+    "16196": {
+      "zh-CN": "四色技巧舞步结束",
+      "en": "Quadruple Technical Finish"
+    },
+    "16230": {
+      "zh-CN": "医术",
+      "en": "Physick"
+    },
+    "16457": {
+      "zh-CN": "日珥斩",
+      "en": "Prominence"
+    },
+    "16458": {
+      "zh-CN": "圣环",
+      "en": "Holy Circle"
+    },
+    "16459": {
+      "zh-CN": "悔罪",
+      "en": "Confiteor"
+    },
+    "16460": {
+      "zh-CN": "赎罪剑",
+      "en": "Atonement"
+    },
+    "16461": {
+      "zh-CN": "调停",
+      "en": "Intervene"
+    },
+    "16462": {
+      "zh-CN": "秘银暴风",
+      "en": "Mythril Tempest"
+    },
+    "16463": {
+      "zh-CN": "混沌旋风",
+      "en": "Chaotic Cyclone"
+    },
+    "16464": {
+      "zh-CN": "原初的勇猛",
+      "en": "Nascent Flash"
+    },
+    "16465": {
+      "zh-CN": "狂魂",
+      "en": "Inner Chaos"
+    },
+    "16466": {
+      "zh-CN": "暗黑波动",
+      "en": "Flood of Darkness"
+    },
+    "16467": {
+      "zh-CN": "暗黑锋",
+      "en": "Edge of Darkness"
+    },
+    "16468": {
+      "zh-CN": "刚魂",
+      "en": "Stalwart Soul"
+    },
+    "16469": {
+      "zh-CN": "暗影波动",
+      "en": "Flood of Shadow"
+    },
+    "16470": {
+      "zh-CN": "暗影锋",
+      "en": "Edge of Shadow"
+    },
+    "16471": {
+      "zh-CN": "暗黑布道",
+      "en": "Dark Missionary"
+    },
+    "16472": {
+      "zh-CN": "掠影示现",
+      "en": "Living Shadow"
+    },
+    "16473": {
+      "zh-CN": "四面脚",
+      "en": "Four-point Fury"
+    },
+    "16474": {
+      "zh-CN": "万象斗气圈",
+      "en": "Enlightenment"
+    },
+    "16476": {
+      "zh-CN": "六合星导脚",
+      "en": "Six-sided Star"
+    },
+    "16477": {
+      "zh-CN": "山境酷刑",
+      "en": "Coerthan Torment"
+    },
+    "16478": {
+      "zh-CN": "高跳",
+      "en": "High Jump"
+    },
+    "16479": {
+      "zh-CN": "龙眼雷电",
+      "en": "Raiden Thrust"
+    },
+    "16480": {
+      "zh-CN": "坠星冲",
+      "en": "Stardiver"
+    },
+    "16481": {
+      "zh-CN": "必杀剑·闪影",
+      "en": "Hissatsu: Senei"
+    },
+    "16482": {
+      "zh-CN": "意气冲天",
+      "en": "Ikishoten"
+    },
+    "16485": {
+      "zh-CN": "回返五剑",
+      "en": "Kaeshi: Goken"
+    },
+    "16486": {
+      "zh-CN": "回返雪月花",
+      "en": "Kaeshi: Setsugekka"
+    },
+    "16487": {
+      "zh-CN": "照破",
+      "en": "Shoha"
+    },
+    "16488": {
+      "zh-CN": "八卦无刃杀",
+      "en": "Hakke Mujinsatsu"
+    },
+    "16489": {
+      "zh-CN": "命水",
+      "en": "Meisui"
+    },
+    "16491": {
+      "zh-CN": "劫火灭却之术",
+      "en": "Goka Mekkyaku"
+    },
+    "16492": {
+      "zh-CN": "冰晶乱流之术",
+      "en": "Hyosho Ranryu"
+    },
+    "16493": {
+      "zh-CN": "分身之术",
+      "en": "Bunshin"
+    },
+    "16494": {
+      "zh-CN": "影噬箭",
+      "en": "Shadowbite"
+    },
+    "16495": {
+      "zh-CN": "爆发射击",
+      "en": "Burst Shot"
+    },
+    "16496": {
+      "zh-CN": "绝峰箭",
+      "en": "Apex Arrow"
+    },
+    "16497": {
+      "zh-CN": "自动弩",
+      "en": "Auto Crossbow"
+    },
+    "16498": {
+      "zh-CN": "钻头",
+      "en": "Drill"
+    },
+    "16499": {
+      "zh-CN": "毒菌冲击",
+      "en": "Bioblaster"
+    },
+    "16500": {
+      "zh-CN": "空气锚",
+      "en": "Air Anchor"
+    },
+    "16501": {
+      "zh-CN": "后式自走人偶",
+      "en": "Automaton Queen"
+    },
+    "16502": {
+      "zh-CN": "超档后式人偶",
+      "en": "Queen Overdrive"
+    },
+    "16505": {
+      "zh-CN": "绝望",
+      "en": "Despair"
+    },
+    "16506": {
+      "zh-CN": "灵极魂",
+      "en": "Umbral Soul"
+    },
+    "16507": {
+      "zh-CN": "异言",
+      "en": "Xenoglossy"
+    },
+    "16508": {
+      "zh-CN": "能量吸收",
+      "en": "Energy Drain"
+    },
+    "16510": {
+      "zh-CN": "能量抽取",
+      "en": "Energy Siphon"
+    },
+    "16511": {
+      "zh-CN": "迸裂",
+      "en": "Outburst"
+    },
+    "16514": {
+      "zh-CN": "灵泉之炎",
+      "en": "Fountain of Fire"
+    },
+    "16515": {
+      "zh-CN": "炼狱之炎",
+      "en": "Brand of Purgatory"
+    },
+    "16516": {
+      "zh-CN": "不死鸟迸发",
+      "en": "Enkindle Phoenix"
+    },
+    "16524": {
+      "zh-CN": "赤震雷",
+      "en": "Verthunder II"
+    },
+    "16525": {
+      "zh-CN": "赤烈风",
+      "en": "Veraero II"
+    },
+    "16526": {
+      "zh-CN": "冲击",
+      "en": "Impact"
+    },
+    "16527": {
+      "zh-CN": "交剑",
+      "en": "Engagement"
+    },
+    "16528": {
+      "zh-CN": "魔续斩",
+      "en": "Enchanted Reprise"
+    },
+    "16529": {
+      "zh-CN": "续斩",
+      "en": "Reprise"
+    },
+    "16530": {
+      "zh-CN": "焦热",
+      "en": "Scorch"
+    },
+    "16531": {
+      "zh-CN": "安慰之心",
+      "en": "Afflatus Solace"
+    },
+    "16532": {
+      "zh-CN": "天辉",
+      "en": "Dia"
+    },
+    "16533": {
+      "zh-CN": "闪耀",
+      "en": "Glare"
+    },
+    "16534": {
+      "zh-CN": "狂喜之心",
+      "en": "Afflatus Rapture"
+    },
+    "16535": {
+      "zh-CN": "苦难之心",
+      "en": "Afflatus Misery"
+    },
+    "16536": {
+      "zh-CN": "节制",
+      "en": "Temperance"
+    },
+    "16537": {
+      "zh-CN": "仙光的低语",
+      "en": "Whispering Dawn"
+    },
+    "16538": {
+      "zh-CN": "异想的幻光",
+      "en": "Fey Illumination"
+    },
+    "16539": {
+      "zh-CN": "破阵法",
+      "en": "Art of War"
+    },
+    "16540": {
+      "zh-CN": "蛊毒法",
+      "en": "Biolysis"
+    },
+    "16541": {
+      "zh-CN": "死炎法",
+      "en": "Broil III"
+    },
+    "16542": {
+      "zh-CN": "秘策",
+      "en": "Recitation"
+    },
+    "16543": {
+      "zh-CN": "异想的祥光",
+      "en": "Fey Blessing"
+    },
+    "16545": {
+      "zh-CN": "炽天召唤",
+      "en": "Summon Seraph"
+    },
+    "16546": {
+      "zh-CN": "慰藉",
+      "en": "Consolation"
+    },
+    "16552": {
+      "zh-CN": "占卜",
+      "en": "Divination"
+    },
+    "16553": {
+      "zh-CN": "天星冲日",
+      "en": "Celestial Opposition"
+    },
+    "16554": {
+      "zh-CN": "焚灼",
+      "en": "Combust III"
+    },
+    "16555": {
+      "zh-CN": "煞星",
+      "en": "Malefic IV"
+    },
+    "16556": {
+      "zh-CN": "天星交错",
+      "en": "Celestial Intersection"
+    },
+    "16557": {
+      "zh-CN": "天宫图",
+      "en": "Horoscope"
+    },
+    "16558": {
+      "zh-CN": "天宫图",
+      "en": "Horoscope"
+    },
+    "16559": {
+      "zh-CN": "中间学派",
+      "en": "Neutral Sect"
+    },
+    "16766": {
+      "zh-CN": "起爆",
+      "en": "Detonator"
+    },
+    "16889": {
+      "zh-CN": "策动",
+      "en": "Tactician"
+    },
+    "17209": {
+      "zh-CN": "超荷",
+      "en": "Hypercharge"
+    },
+    "17215": {
+      "zh-CN": "朝日召唤",
+      "en": "Summon Eos"
+    },
+    "17864": {
+      "zh-CN": "毒菌",
+      "en": "Bio"
+    },
+    "17865": {
+      "zh-CN": "猛毒菌",
+      "en": "Bio II"
+    },
+    "17869": {
+      "zh-CN": "毁灭",
+      "en": "Ruin"
+    },
+    "17870": {
+      "zh-CN": "毁坏",
+      "en": "Ruin II"
+    },
+    "18303": {
+      "zh-CN": "绒绒治疗",
+      "en": "Pom Cure"
+    },
+    "18304": {
+      "zh-CN": "哥布防御",
+      "en": "Gobskin"
+    },
+    "18305": {
+      "zh-CN": "魔法锤",
+      "en": "Magic Hammer"
+    },
+    "18307": {
+      "zh-CN": "蛙腿",
+      "en": "Frog Legs"
+    },
+    "18308": {
+      "zh-CN": "音爆",
+      "en": "Sonic Boom"
+    },
+    "18309": {
+      "zh-CN": "口笛",
+      "en": "Whistle"
+    },
+    "18317": {
+      "zh-CN": "天使低语",
+      "en": "Angel Whisper"
+    },
+    "18318": {
+      "zh-CN": "蜕皮",
+      "en": "Exuviation"
+    },
+    "18322": {
+      "zh-CN": "以太复制",
+      "en": "Aetheric Mimicry"
+    },
+    "18323": {
+      "zh-CN": "穿甲散弹",
+      "en": "Surpanakha"
+    },
+    "18324": {
+      "zh-CN": "类星体",
+      "en": "Quasar"
+    },
+    "18325": {
+      "zh-CN": "正义飞踢",
+      "en": "J Kick"
+    },
+    "18462": {
+      "zh-CN": "污染蒸汽",
+      "en": "Exhaust"
+    },
+    "18464": {
+      "zh-CN": "复杂性还原",
+      "en": "Reducible Complexity"
+    },
+    "18470": {
+      "zh-CN": "倾泻",
+      "en": "Cascade"
+    },
+    "18471": {
+      "zh-CN": "排水",
+      "en": "Drainage"
+    },
+    "18476": {
+      "zh-CN": "离别之手",
+      "en": "Hand of Parting"
+    },
+    "18477": {
+      "zh-CN": "苦痛之手",
+      "en": "Hand of Pain"
+    },
+    "18484": {
+      "zh-CN": "阿尔法之剑",
+      "en": "Alpha Sword"
+    },
+    "18487": {
+      "zh-CN": "光子炮",
+      "en": "Photon"
+    },
+    "18492": {
+      "zh-CN": "终审闭庭",
+      "en": "Gavel"
+    },
+    "18496": {
+      "zh-CN": "冲击波",
+      "en": "Crashing Wave"
+    },
+    "18497": {
+      "zh-CN": "冲击雷",
+      "en": "Crashing Thunder"
+    },
+    "18502": {
+      "zh-CN": "大火炎放射",
+      "en": "Flarethrower"
+    },
+    "18503": {
+      "zh-CN": "双重火箭飞拳",
+      "en": "Double Rocket Punch"
+    },
+    "18506": {
+      "zh-CN": "超级跳跃",
+      "en": "Super Jump"
+    },
+    "18511": {
+      "zh-CN": "寒冰导弹",
+      "en": "Earth Missile"
+    },
+    "18514": {
+      "zh-CN": "地雷爆炸",
+      "en": "Hidden Mine"
+    },
+    "18516": {
+      "zh-CN": "正义飞踢",
+      "en": "J Kick"
+    },
+    "18517": {
+      "zh-CN": "激光战轮",
+      "en": "Eye of the Chakram"
+    },
+    "18519": {
+      "zh-CN": "十字圣礼",
+      "en": "Sacrament"
+    },
+    "18522": {
+      "zh-CN": "时间停止",
+      "en": "Temporal Stasis"
+    },
+    "18524": {
+      "zh-CN": "审判结晶",
+      "en": "Judgment Crystal"
+    },
+    "18528": {
+      "zh-CN": "污名神判",
+      "en": "Plaint of Obloquy"
+    },
+    "18529": {
+      "zh-CN": "重罚神判",
+      "en": "Plaint of Severity"
+    },
+    "18530": {
+      "zh-CN": "连带神判",
+      "en": "Plaint of Solidarity"
+    },
+    "18531": {
+      "zh-CN": "誓约神判",
+      "en": "Plaint of Surety"
+    },
+    "18535": {
+      "zh-CN": "罪恶感",
+      "en": "Repentance"
+    },
+    "18537": {
+      "zh-CN": "罪恶感",
+      "en": "Repentance"
+    },
+    "18539": {
+      "zh-CN": "阿尔法之剑",
+      "en": "Alpha Sword"
+    },
+    "18540": {
+      "zh-CN": "大火炎放射",
+      "en": "Flarethrower"
+    },
+    "18542": {
+      "zh-CN": "次元断绝阵列",
+      "en": "Wormhole Formation"
+    },
+    "18543": {
+      "zh-CN": "时空潜行阵列",
+      "en": "Inception Formation"
+    },
+    "18546": {
+      "zh-CN": "以太炸弹",
+      "en": "Aetheroplasm"
+    },
+    "18550": {
+      "zh-CN": "正义风暴",
+      "en": "J Storm"
+    },
+    "18551": {
+      "zh-CN": "正义震荡波",
+      "en": "J Wave"
+    },
+    "18552": {
+      "zh-CN": "神圣审判",
+      "en": "Divine Judgment"
+    },
+    "18554": {
+      "zh-CN": "神圣审判",
+      "en": "Divine Judgment"
+    },
+    "18555": {
+      "zh-CN": "未来观测α",
+      "en": "Fate Projection α"
+    },
+    "18557": {
+      "zh-CN": "终审判决",
+      "en": "the Final Word"
+    },
+    "18558": {
+      "zh-CN": "行动命令",
+      "en": "Ordained Motion"
+    },
+    "18559": {
+      "zh-CN": "静止命令",
+      "en": "Ordained Stillness"
+    },
+    "18565": {
+      "zh-CN": "正义之跃",
+      "en": "J Jump"
+    },
+    "18573": {
+      "zh-CN": "群体断罪",
+      "en": "Collective Reprobation"
+    },
+    "18577": {
+      "zh-CN": "诛罚",
+      "en": "Ordained Punishment"
+    },
+    "18579": {
+      "zh-CN": "加重诛罚",
+      "en": "Ordained Capital Punishment"
+    },
+    "18580": {
+      "zh-CN": "株连",
+      "en": "Irresistible Grace"
+    },
+    "18582": {
+      "zh-CN": "时空干涉",
+      "en": "Temporal Interference"
+    },
+    "18583": {
+      "zh-CN": "时间牢狱",
+      "en": "Temporal Prison"
+    },
+    "18808": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "18809": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "18810": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "18811": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "18812": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "18864": {
+      "zh-CN": "流体摆动",
+      "en": "Fluid Swing"
+    },
+    "18866": {
+      "zh-CN": "溅开",
+      "en": "Splash"
+    },
+    "18870": {
+      "zh-CN": "万变水波",
+      "en": "Protean Wave"
+    },
+    "18871": {
+      "zh-CN": "流体强袭",
+      "en": "Fluid Strike"
+    },
+    "18873": {
+      "zh-CN": "风魔手里剑",
+      "en": "Fuma Shuriken"
+    },
+    "18874": {
+      "zh-CN": "风魔手里剑",
+      "en": "Fuma Shuriken"
+    },
+    "18875": {
+      "zh-CN": "风魔手里剑",
+      "en": "Fuma Shuriken"
+    },
+    "18876": {
+      "zh-CN": "火遁之术",
+      "en": "Katon"
+    },
+    "18877": {
+      "zh-CN": "雷遁之术",
+      "en": "Raiton"
+    },
+    "18878": {
+      "zh-CN": "冰遁之术",
+      "en": "Hyoton"
+    },
+    "18879": {
+      "zh-CN": "风遁之术",
+      "en": "Huton"
+    },
+    "18880": {
+      "zh-CN": "土遁之术",
+      "en": "Doton"
+    },
+    "18881": {
+      "zh-CN": "水遁之术",
+      "en": "Suiton"
+    },
+    "18882": {
+      "zh-CN": "龙卷风",
+      "en": "Whirlwind"
+    },
+    "18883": {
+      "zh-CN": "超级摧毁者冲击",
+      "en": "Super Blassty Charge"
+    },
+    "19025": {
+      "zh-CN": "净化射线",
+      "en": "Incinerating Heat"
+    },
+    "19029": {
+      "zh-CN": "召唤亚历山大",
+      "en": "Summon Alexander"
+    },
+    "19072": {
+      "zh-CN": "神罚射线",
+      "en": "Chastening Heat"
+    },
+    "19074": {
+      "zh-CN": "圣炎",
+      "en": "Divine Spear"
+    },
+    "19075": {
+      "zh-CN": "百万神圣",
+      "en": "Mega Holy"
+    },
+    "19080": {
+      "zh-CN": "结晶破碎",
+      "en": "Tetrashatter"
+    },
+    "19083": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "19219": {
+      "zh-CN": "未来观测β",
+      "en": "Fate Projection β"
+    },
+    "19278": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "19279": {
+      "zh-CN": "超级摧毁者冲击",
+      "en": "Super Blassty Charge"
+    },
+    "23264": {
+      "zh-CN": "渔叉三段",
+      "en": "Triple Trident"
+    },
+    "23265": {
+      "zh-CN": "哔哩哔哩",
+      "en": "Tingle"
+    },
+    "23267": {
+      "zh-CN": "彻骨雾寒",
+      "en": "Cold Fog"
+    },
+    "23272": {
+      "zh-CN": "天使的点心",
+      "en": "Angel's Snack"
+    },
+    "23275": {
+      "zh-CN": "斗灵弹",
+      "en": "The Rose of Destruction"
+    },
+    "23277": {
+      "zh-CN": "超振动",
+      "en": "Ultravibration"
+    },
+    "23278": {
+      "zh-CN": "冰焰",
+      "en": "Blaze"
+    },
+    "23280": {
+      "zh-CN": "龙之力",
+      "en": "Dragon Force"
+    },
+    "23282": {
+      "zh-CN": "水力吸引",
+      "en": "Hydro Pull"
+    },
+    "23285": {
+      "zh-CN": "马特拉魔术",
+      "en": "Matra Magic"
+    },
+    "23287": {
+      "zh-CN": "如意大旋风",
+      "en": "Both Ends"
+    },
+    "23288": {
+      "zh-CN": "鬼宿脚",
+      "en": "Phantom Flurry"
+    },
+    "23290": {
+      "zh-CN": "月下彼岸花",
+      "en": "Nightbloom"
+    },
+    "24283": {
+      "zh-CN": "注药",
+      "en": "Dosis"
+    },
+    "24284": {
+      "zh-CN": "诊断",
+      "en": "Diagnosis"
+    },
+    "24285": {
+      "zh-CN": "心关",
+      "en": "Kardia"
+    },
+    "24286": {
+      "zh-CN": "预后",
+      "en": "Prognosis"
+    },
+    "24287": {
+      "zh-CN": "复苏",
+      "en": "Egeiro"
+    },
+    "24288": {
+      "zh-CN": "自生",
+      "en": "Physis"
+    },
+    "24289": {
+      "zh-CN": "发炎",
+      "en": "Phlegma"
+    },
+    "24290": {
+      "zh-CN": "均衡",
+      "en": "Eukrasia"
+    },
+    "24291": {
+      "zh-CN": "均衡诊断",
+      "en": "Eukrasian Diagnosis"
+    },
+    "24292": {
+      "zh-CN": "均衡预后",
+      "en": "Eukrasian Prognosis"
+    },
+    "24293": {
+      "zh-CN": "均衡注药",
+      "en": "Eukrasian Dosis"
+    },
+    "24294": {
+      "zh-CN": "拯救",
+      "en": "Soteria"
+    },
+    "24295": {
+      "zh-CN": "神翼",
+      "en": "Icarus"
+    },
+    "24296": {
+      "zh-CN": "灵橡清汁",
+      "en": "Druochole"
+    },
+    "24297": {
+      "zh-CN": "失衡",
+      "en": "Dyskrasia"
+    },
+    "24298": {
+      "zh-CN": "坚角清汁",
+      "en": "Kerachole"
+    },
+    "24299": {
+      "zh-CN": "寄生清汁",
+      "en": "Ixochole"
+    },
+    "24300": {
+      "zh-CN": "活化",
+      "en": "Zoe"
+    },
+    "24301": {
+      "zh-CN": "消化",
+      "en": "Pepsis"
+    },
+    "24302": {
+      "zh-CN": "自生II",
+      "en": "Physis II"
+    },
+    "24303": {
+      "zh-CN": "白牛清汁",
+      "en": "Taurochole"
+    },
+    "24304": {
+      "zh-CN": "箭毒",
+      "en": "Toxikon"
+    },
+    "24305": {
+      "zh-CN": "输血",
+      "en": "Haima"
+    },
+    "24306": {
+      "zh-CN": "注药II",
+      "en": "Dosis II"
+    },
+    "24307": {
+      "zh-CN": "发炎II",
+      "en": "Phlegma II"
+    },
+    "24308": {
+      "zh-CN": "均衡注药II",
+      "en": "Eukrasian Dosis II"
+    },
+    "24309": {
+      "zh-CN": "根素",
+      "en": "Rhizomata"
+    },
+    "24310": {
+      "zh-CN": "整体论",
+      "en": "Holos"
+    },
+    "24311": {
+      "zh-CN": "泛输血",
+      "en": "Panhaima"
+    },
+    "24312": {
+      "zh-CN": "注药III",
+      "en": "Dosis III"
+    },
+    "24313": {
+      "zh-CN": "发炎III",
+      "en": "Phlegma III"
+    },
+    "24314": {
+      "zh-CN": "均衡注药III",
+      "en": "Eukrasian Dosis III"
+    },
+    "24315": {
+      "zh-CN": "失衡II",
+      "en": "Dyskrasia II"
+    },
+    "24316": {
+      "zh-CN": "箭毒II",
+      "en": "Toxikon II"
+    },
+    "24317": {
+      "zh-CN": "混合",
+      "en": "Krasis"
+    },
+    "24318": {
+      "zh-CN": "魂灵风息",
+      "en": "Pneuma"
+    },
+    "24373": {
+      "zh-CN": "切割",
+      "en": "Slice"
+    },
+    "24374": {
+      "zh-CN": "增盈切割",
+      "en": "Waxing Slice"
+    },
+    "24375": {
+      "zh-CN": "地狱切割",
+      "en": "Infernal Slice"
+    },
+    "24376": {
+      "zh-CN": "旋转钐割",
+      "en": "Spinning Scythe"
+    },
+    "24377": {
+      "zh-CN": "噩梦钐割",
+      "en": "Nightmare Scythe"
+    },
+    "24378": {
+      "zh-CN": "死亡之影",
+      "en": "Shadow of Death"
+    },
+    "24379": {
+      "zh-CN": "死亡之涡",
+      "en": "Whorl of Death"
+    },
+    "24380": {
+      "zh-CN": "灵魂切割",
+      "en": "Soul Slice"
+    },
+    "24381": {
+      "zh-CN": "灵魂钐割",
+      "en": "Soul Scythe"
+    },
+    "24382": {
+      "zh-CN": "绞决",
+      "en": "Gibbet"
+    },
+    "24383": {
+      "zh-CN": "缢杀",
+      "en": "Gallows"
+    },
+    "24384": {
+      "zh-CN": "断首",
+      "en": "Guillotine"
+    },
+    "24385": {
+      "zh-CN": "大丰收",
+      "en": "Plentiful Harvest"
+    },
+    "24386": {
+      "zh-CN": "勾刃",
+      "en": "Harpe"
+    },
+    "24387": {
+      "zh-CN": "播魂种",
+      "en": "Soulsow"
+    },
+    "24388": {
+      "zh-CN": "收获月",
+      "en": "Harvest Moon"
+    },
+    "24389": {
+      "zh-CN": "隐匿挥割",
+      "en": "Blood Stalk"
+    },
+    "24390": {
+      "zh-CN": "绞决爪",
+      "en": "Unveiled Gibbet"
+    },
+    "24391": {
+      "zh-CN": "缢杀爪",
+      "en": "Unveiled Gallows"
+    },
+    "24392": {
+      "zh-CN": "束缚挥割",
+      "en": "Grim Swathe"
+    },
+    "24393": {
+      "zh-CN": "暴食",
+      "en": "Gluttony"
+    },
+    "24394": {
+      "zh-CN": "夜游魂衣",
+      "en": "Enshroud"
+    },
+    "24395": {
+      "zh-CN": "虚无收割",
+      "en": "Void Reaping"
+    },
+    "24396": {
+      "zh-CN": "交错收割",
+      "en": "Cross Reaping"
+    },
+    "24397": {
+      "zh-CN": "阴冷收割",
+      "en": "Grim Reaping"
+    },
+    "24398": {
+      "zh-CN": "团契",
+      "en": "Communio"
+    },
+    "24399": {
+      "zh-CN": "夜游魂切割",
+      "en": "Lemure's Slice"
+    },
+    "24400": {
+      "zh-CN": "夜游魂钐割",
+      "en": "Lemure's Scythe"
+    },
+    "24401": {
+      "zh-CN": "地狱入境",
+      "en": "Hell's Ingress"
+    },
+    "24402": {
+      "zh-CN": "地狱出境",
+      "en": "Hell's Egress"
+    },
+    "24403": {
+      "zh-CN": "回退",
+      "en": "Regress"
+    },
+    "24404": {
+      "zh-CN": "神秘纹",
+      "en": "Arcane Crest"
+    },
+    "24405": {
+      "zh-CN": "神秘环",
+      "en": "Arcane Circle"
+    },
+    "25297": {
+      "zh-CN": "圣盾猛击",
+      "en": "Holy Shield Bash"
+    },
+    "25299": {
+      "zh-CN": "圣光剑舞",
+      "en": "Holy Bladedance"
+    },
+    "25308": {
+      "zh-CN": "坚定信仰",
+      "en": "Faith Unmoving"
+    },
+    "25314": {
+      "zh-CN": "战女神之枪",
+      "en": "Spear of the Fury"
+    },
+    "25316": {
+      "zh-CN": "纯洁心灵",
+      "en": "Pure of Heart"
+    },
+    "25368": {
+      "zh-CN": "冲击波",
+      "en": "Shockwave"
+    },
+    "25369": {
+      "zh-CN": "光翼闪",
+      "en": "Brightwing"
+    },
+    "25531": {
+      "zh-CN": "攻击",
+      "en": "attack"
+    },
+    "25534": {
+      "zh-CN": "万物终结",
+      "en": "Ultimate End"
+    },
+    "25541": {
+      "zh-CN": "阿斯卡隆之威",
+      "en": "Ascalon's Might"
+    },
+    "25542": {
+      "zh-CN": "古代爆震",
+      "en": "Ancient Quaga"
+    },
+    "25543": {
+      "zh-CN": "天踵",
+      "en": "Heavenly Heel"
+    },
+    "25551": {
+      "zh-CN": "邪龙魔炎",
+      "en": "the Dragon's Rage"
+    },
+    "25553": {
+      "zh-CN": "龙眼之邪",
+      "en": "the Dragon's Gaze"
+    },
+    "25554": {
+      "zh-CN": "邪龙目光",
+      "en": "the Dragon's Glory"
+    },
+    "25555": {
+      "zh-CN": "苍穹之阵：雷枪",
+      "en": "Strength of the Ward"
+    },
+    "25565": {
+      "zh-CN": "穿天",
+      "en": "Skyward Leap"
+    },
+    "25567": {
+      "zh-CN": "信仰",
+      "en": "Conviction"
+    },
+    "25569": {
+      "zh-CN": "苍穹之阵：圣杖",
+      "en": "Sanctity of the Ward"
+    },
+    "25571": {
+      "zh-CN": "神圣裂斩",
+      "en": "Sacred Sever"
+    },
+    "25577": {
+      "zh-CN": "神圣彗星",
+      "en": "Holy Comet"
+    },
+    "25746": {
+      "zh-CN": "圣盾阵",
+      "en": "Holy Sheltron"
+    },
+    "25747": {
+      "zh-CN": "偿赎剑",
+      "en": "Expiacion"
+    },
+    "25748": {
+      "zh-CN": "信念之剑",
+      "en": "Blade of Faith"
+    },
+    "25749": {
+      "zh-CN": "真理之剑",
+      "en": "Blade of Truth"
+    },
+    "25750": {
+      "zh-CN": "英勇之剑",
+      "en": "Blade of Valor"
+    },
+    "25751": {
+      "zh-CN": "原初的血气",
+      "en": "Bloodwhetting"
+    },
+    "25752": {
+      "zh-CN": "群山隆起",
+      "en": "Orogeny"
+    },
+    "25753": {
+      "zh-CN": "蛮荒崩裂",
+      "en": "Primal Rend"
+    },
+    "25754": {
+      "zh-CN": "献奉",
+      "en": "Oblation"
+    },
+    "25755": {
+      "zh-CN": "腐秽黑暗",
+      "en": "Salt and Darkness"
+    },
+    "25757": {
+      "zh-CN": "暗影使者",
+      "en": "Shadowbringer"
+    },
+    "25758": {
+      "zh-CN": "刚玉之心",
+      "en": "Heart of Corundum"
+    },
+    "25759": {
+      "zh-CN": "超高速",
+      "en": "Hypervelocity"
+    },
+    "25760": {
+      "zh-CN": "倍攻",
+      "en": "Double Down"
+    },
+    "25761": {
+      "zh-CN": "铁山靠",
+      "en": "Steel Peak"
+    },
+    "25762": {
+      "zh-CN": "轻身步法",
+      "en": "Thunderclap"
+    },
+    "25763": {
+      "zh-CN": "空鸣拳",
+      "en": "Howling Fist"
+    },
+    "25764": {
+      "zh-CN": "必杀技",
+      "en": "Masterful Blitz"
+    },
+    "25765": {
+      "zh-CN": "翻天脚",
+      "en": "Celestial Revolution"
+    },
+    "25766": {
+      "zh-CN": "疾风极意",
+      "en": "Riddle of Wind"
+    },
+    "25767": {
+      "zh-CN": "破坏神脚",
+      "en": "Shadow of the Destroyer"
+    },
+    "25768": {
+      "zh-CN": "凤凰舞",
+      "en": "Rising Phoenix"
+    },
+    "25769": {
+      "zh-CN": "梦幻斗舞",
+      "en": "Phantom Rush"
+    },
+    "25770": {
+      "zh-CN": "龙眼苍穹",
+      "en": "Draconian Fury"
+    },
+    "25771": {
+      "zh-CN": "苍穹刺",
+      "en": "Heavens' Thrust"
+    },
+    "25772": {
+      "zh-CN": "樱花缭乱",
+      "en": "Chaotic Spring"
+    },
+    "25773": {
+      "zh-CN": "天龙点睛",
+      "en": "Wyrmwind Thrust"
+    },
+    "25774": {
+      "zh-CN": "残影镰鼬",
+      "en": "Phantom Kamaitachi"
+    },
+    "25777": {
+      "zh-CN": "月影雷兽爪",
+      "en": "Forked Raiju"
+    },
+    "25778": {
+      "zh-CN": "月影雷兽牙",
+      "en": "Fleeting Raiju"
+    },
+    "25780": {
+      "zh-CN": "风光",
+      "en": "Fuko"
+    },
+    "25781": {
+      "zh-CN": "奥义斩浪",
+      "en": "Ogi Namikiri"
+    },
+    "25782": {
+      "zh-CN": "回返斩浪",
+      "en": "Kaeshi: Namikiri"
+    },
+    "25783": {
+      "zh-CN": "百首龙牙箭",
+      "en": "Ladonsbite"
+    },
+    "25784": {
+      "zh-CN": "爆破箭",
+      "en": "Blast Arrow"
+    },
+    "25785": {
+      "zh-CN": "光明神的最终乐章",
+      "en": "Radiant Finale"
+    },
+    "25786": {
+      "zh-CN": "霰弹枪",
+      "en": "Scattergun"
+    },
+    "25788": {
+      "zh-CN": "回转飞锯",
+      "en": "Chain Saw"
+    },
+    "25789": {
+      "zh-CN": "即兴表演结束",
+      "en": "Improvised Finish"
+    },
+    "25790": {
+      "zh-CN": "提拉纳",
+      "en": "Tillana"
+    },
+    "25791": {
+      "zh-CN": "扇舞·终",
+      "en": "Fan Dance IV"
+    },
+    "25792": {
+      "zh-CN": "流星舞",
+      "en": "Starfall Dance"
+    },
+    "25793": {
+      "zh-CN": "冰冻",
+      "en": "Blizzard II"
+    },
+    "25794": {
+      "zh-CN": "高烈炎",
+      "en": "High Fire II"
+    },
+    "25795": {
+      "zh-CN": "高冰冻",
+      "en": "High Blizzard II"
+    },
+    "25796": {
+      "zh-CN": "详述",
+      "en": "Amplifier"
+    },
+    "25797": {
+      "zh-CN": "悖论",
+      "en": "Paradox"
+    },
+    "25798": {
+      "zh-CN": "宝石兽召唤",
+      "en": "Summon Carbuncle"
+    },
+    "25799": {
+      "zh-CN": "守护之光",
+      "en": "Radiant Aegis"
+    },
+    "25800": {
+      "zh-CN": "以太蓄能",
+      "en": "Aethercharge"
+    },
+    "25801": {
+      "zh-CN": "灼热之光",
+      "en": "Searing Light"
+    },
+    "25802": {
+      "zh-CN": "红宝石召唤",
+      "en": "Summon Ruby"
+    },
+    "25803": {
+      "zh-CN": "黄宝石召唤",
+      "en": "Summon Topaz"
+    },
+    "25804": {
+      "zh-CN": "绿宝石召唤",
+      "en": "Summon Emerald"
+    },
+    "25805": {
+      "zh-CN": "火神召唤",
+      "en": "Summon Ifrit"
+    },
+    "25806": {
+      "zh-CN": "土神召唤",
+      "en": "Summon Titan"
+    },
+    "25807": {
+      "zh-CN": "风神召唤",
+      "en": "Summon Garuda"
+    },
+    "25808": {
+      "zh-CN": "红宝石毁灭",
+      "en": "Ruby Ruin"
+    },
+    "25809": {
+      "zh-CN": "黄宝石毁灭",
+      "en": "Topaz Ruin"
+    },
+    "25810": {
+      "zh-CN": "绿宝石毁灭",
+      "en": "Emerald Ruin"
+    },
+    "25811": {
+      "zh-CN": "红宝石毁坏",
+      "en": "Ruby Ruin II"
+    },
+    "25812": {
+      "zh-CN": "黄宝石毁坏",
+      "en": "Topaz Ruin II"
+    },
+    "25813": {
+      "zh-CN": "绿宝石毁坏",
+      "en": "Emerald Ruin II"
+    },
+    "25814": {
+      "zh-CN": "红宝石迸裂",
+      "en": "Ruby Outburst"
+    },
+    "25815": {
+      "zh-CN": "黄宝石迸裂",
+      "en": "Topaz Outburst"
+    },
+    "25816": {
+      "zh-CN": "绿宝石迸裂",
+      "en": "Emerald Outburst"
+    },
+    "25817": {
+      "zh-CN": "红宝石毁荡",
+      "en": "Ruby Ruin III"
+    },
+    "25818": {
+      "zh-CN": "黄宝石毁荡",
+      "en": "Topaz Ruin III"
+    },
+    "25819": {
+      "zh-CN": "绿宝石毁荡",
+      "en": "Emerald Ruin III"
+    },
+    "25820": {
+      "zh-CN": "星极脉冲",
+      "en": "Astral Impulse"
+    },
+    "25821": {
+      "zh-CN": "星极核爆",
+      "en": "Astral Flare"
+    },
+    "25823": {
+      "zh-CN": "红宝石之仪",
+      "en": "Ruby Rite"
+    },
+    "25824": {
+      "zh-CN": "黄宝石之仪",
+      "en": "Topaz Rite"
+    },
+    "25825": {
+      "zh-CN": "绿宝石之仪",
+      "en": "Emerald Rite"
+    },
+    "25826": {
+      "zh-CN": "三重灾祸",
+      "en": "Tri-disaster"
+    },
+    "25827": {
+      "zh-CN": "红宝石灾祸",
+      "en": "Ruby Disaster"
+    },
+    "25828": {
+      "zh-CN": "黄宝石灾祸",
+      "en": "Topaz Disaster"
+    },
+    "25829": {
+      "zh-CN": "绿宝石灾祸",
+      "en": "Emerald Disaster"
+    },
+    "25830": {
+      "zh-CN": "苏生之炎",
+      "en": "Rekindle"
+    },
+    "25831": {
+      "zh-CN": "不死鸟召唤",
+      "en": "Summon Phoenix"
+    },
+    "25832": {
+      "zh-CN": "红宝石灾变",
+      "en": "Ruby Catastrophe"
+    },
+    "25833": {
+      "zh-CN": "黄宝石灾变",
+      "en": "Topaz Catastrophe"
+    },
+    "25834": {
+      "zh-CN": "绿宝石灾变",
+      "en": "Emerald Catastrophe"
+    },
+    "25835": {
+      "zh-CN": "深红旋风",
+      "en": "Crimson Cyclone"
+    },
+    "25836": {
+      "zh-CN": "山崩",
+      "en": "Mountain Buster"
+    },
+    "25837": {
+      "zh-CN": "螺旋气流",
+      "en": "Slipstream"
+    },
+    "25838": {
+      "zh-CN": "火神召唤II",
+      "en": "Summon Ifrit II"
+    },
+    "25839": {
+      "zh-CN": "土神召唤II",
+      "en": "Summon Titan II"
+    },
+    "25840": {
+      "zh-CN": "风神召唤II",
+      "en": "Summon Garuda II"
+    },
+    "25855": {
+      "zh-CN": "赤暴雷",
+      "en": "Verthunder III"
+    },
+    "25856": {
+      "zh-CN": "赤暴风",
+      "en": "Veraero III"
+    },
+    "25857": {
+      "zh-CN": "抗死",
+      "en": "Magick Barrier"
+    },
+    "25858": {
+      "zh-CN": "决断",
+      "en": "Resolution"
+    },
+    "25859": {
+      "zh-CN": "闪灼",
+      "en": "Glare III"
+    },
+    "25860": {
+      "zh-CN": "豪圣",
+      "en": "Holy III"
+    },
+    "25861": {
+      "zh-CN": "水流幕",
+      "en": "Aquaveil"
+    },
+    "25862": {
+      "zh-CN": "礼仪之铃",
+      "en": "Liturgy of the Bell"
+    },
+    "25865": {
+      "zh-CN": "极炎法",
+      "en": "Broil IV"
+    },
+    "25866": {
+      "zh-CN": "裂阵法",
+      "en": "Art of War II"
+    },
+    "25867": {
+      "zh-CN": "生命回生法",
+      "en": "Protraction"
+    },
+    "25868": {
+      "zh-CN": "疾风怒涛之计",
+      "en": "Expedient"
+    },
+    "25871": {
+      "zh-CN": "落陷凶星",
+      "en": "Fall Malefic"
+    },
+    "25872": {
+      "zh-CN": "中重力",
+      "en": "Gravity II"
+    },
+    "25873": {
+      "zh-CN": "擢升",
+      "en": "Exaltation"
+    },
+    "25874": {
+      "zh-CN": "大宇宙",
+      "en": "Macrocosmos"
+    },
+    "25875": {
+      "zh-CN": "小宇宙",
+      "en": "Microcosmos"
+    },
+    "25882": {
+      "zh-CN": "爆裂脚",
+      "en": "Flint Strike"
+    },
+    "25885": {
+      "zh-CN": "深红强袭",
+      "en": "Crimson Strike"
+    },
+    "26377": {
+      "zh-CN": "灭绝之诗",
+      "en": "Final Chorus"
+    },
+    "26381": {
+      "zh-CN": "堕天龙炎冲",
+      "en": "Dive from Grace"
+    },
+    "26382": {
+      "zh-CN": "黑暗高跳",
+      "en": "Dark High Jump"
+    },
+    "26383": {
+      "zh-CN": "黑暗破碎冲",
+      "en": "Dark Spineshatter Dive"
+    },
+    "26384": {
+      "zh-CN": "黑暗回避跳跃",
+      "en": "Dark Elusive Jump"
+    },
+    "26385": {
+      "zh-CN": "黑暗龙炎冲",
+      "en": "Darkdragon Dive"
+    },
+    "26388": {
+      "zh-CN": "暴君之瞳",
+      "en": "Eye of the Tyrant"
+    },
+    "26391": {
+      "zh-CN": "黑暗龙炎冲",
+      "en": "Darkdragon Dive"
+    },
+    "26396": {
+      "zh-CN": "追魂炮",
+      "en": "Soul Tether"
+    },
+    "26416": {
+      "zh-CN": "攻击",
+      "en": "attack"
+    },
+    "26810": {
+      "zh-CN": "苦闷怒嚎",
+      "en": "Resentment"
+    },
+    "26811": {
+      "zh-CN": "攻击",
+      "en": "attack"
+    },
+    "26813": {
+      "zh-CN": "愤怒波动",
+      "en": "Steep in Rage"
+    },
+    "26815": {
+      "zh-CN": "耀星",
+      "en": "Flare Star"
+    },
+    "26817": {
+      "zh-CN": "核爆灾祸",
+      "en": "Flare Nova"
+    },
+    "26820": {
+      "zh-CN": "幻象冲",
+      "en": "Mirage Dive"
+    },
+    "27526": {
+      "zh-CN": "圣徒洗礼",
+      "en": "Incarnation"
+    },
+    "27528": {
+      "zh-CN": "以太爆发",
+      "en": "Aetheric Burst"
+    },
+    "27529": {
+      "zh-CN": "至天之阵：风枪",
+      "en": "Wrath of the Heavens"
+    },
+    "27530": {
+      "zh-CN": "螺旋枪",
+      "en": "Spiral Pierce"
+    },
+    "27535": {
+      "zh-CN": "雷光链",
+      "en": "Chain Lightning"
+    },
+    "27537": {
+      "zh-CN": "苍天火液",
+      "en": "Liquid Heaven"
+    },
+    "27538": {
+      "zh-CN": "至天之阵：死刻",
+      "en": "Death of the Heavens"
+    },
+    "27937": {
+      "zh-CN": "绝命怒嚎",
+      "en": "Revenge of the Horde"
+    },
+    "27938": {
+      "zh-CN": "真龙爪击",
+      "en": "Wyrmclaw"
+    },
+    "27945": {
+      "zh-CN": "神圣之羽",
+      "en": "Hallowed Plume"
+    },
+    "27946": {
+      "zh-CN": "真龙爪击",
+      "en": "Wyrmclaw"
+    },
+    "27952": {
+      "zh-CN": "灭杀的誓言",
+      "en": "Mortal Vow"
+    },
+    "27953": {
+      "zh-CN": "灭杀的誓言",
+      "en": "Mortal Vow"
+    },
+    "27960": {
+      "zh-CN": "冰结环",
+      "en": "Swirling Blizzard"
+    },
+    "27965": {
+      "zh-CN": "交错吐息",
+      "en": "Staggering Breath"
+    },
+    "27966": {
+      "zh-CN": "邪炎俯冲",
+      "en": "Cauterize"
+    },
+    "27967": {
+      "zh-CN": "圣力俯冲",
+      "en": "Cauterize"
+    },
+    "27970": {
+      "zh-CN": "无尽轮回",
+      "en": "Akh Afah"
+    },
+    "27972": {
+      "zh-CN": "无尽轮回",
+      "en": "Akh Afah"
+    },
+    "27974": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "27975": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "28054": {
+      "zh-CN": "死亡轮回剑",
+      "en": "Akh Morn's Edge"
+    },
+    "28055": {
+      "zh-CN": "死亡轮回剑",
+      "en": "Akh Morn's Edge"
+    },
+    "28058": {
+      "zh-CN": "十亿核爆剑",
+      "en": "Gigaflare's Edge"
+    },
+    "28059": {
+      "zh-CN": "百京核爆剑",
+      "en": "Exaflare's Edge"
+    },
+    "28063": {
+      "zh-CN": "三剑一体",
+      "en": "Trinity"
+    },
+    "28064": {
+      "zh-CN": "三剑一体",
+      "en": "Trinity"
+    },
+    "28065": {
+      "zh-CN": "三剑一体",
+      "en": "Trinity"
+    },
+    "28114": {
+      "zh-CN": "十亿核爆剑",
+      "en": "Gigaflare's Edge"
+    },
+    "28115": {
+      "zh-CN": "十亿核爆剑",
+      "en": "Gigaflare's Edge"
+    },
+    "28206": {
+      "zh-CN": "无尽顿悟剑",
+      "en": "Morn Afah's Edge"
+    },
+    "28903": {
+      "zh-CN": "空降",
+      "en": "Touchdown"
+    },
+    "29156": {
+      "zh-CN": "冲击波",
+      "en": "Shockwave"
+    },
+    "29346": {
+      "zh-CN": "穿天",
+      "en": "Skyward Leap"
+    },
+    "29452": {
+      "zh-CN": "死亡轮回剑",
+      "en": "Akh Morn's Edge"
+    },
+    "29453": {
+      "zh-CN": "死亡轮回剑",
+      "en": "Akh Morn's Edge"
+    },
+    "29454": {
+      "zh-CN": "死亡轮回剑",
+      "en": "Akh Morn's Edge"
+    },
+    "29750": {
+      "zh-CN": "绝命怒嚎",
+      "en": "Revenge of the Horde"
+    },
+    "29752": {
+      "zh-CN": "异史终结",
+      "en": "Alternative End"
+    },
+    "31489": {
+      "zh-CN": "太阳射线",
+      "en": "Solar Ray"
+    },
+    "31490": {
+      "zh-CN": "太阳射线",
+      "en": "Solar Ray"
+    },
+    "31492": {
+      "zh-CN": "清除记忆污染S",
+      "en": "Storage Violation"
+    },
+    "31493": {
+      "zh-CN": "清除记忆污染S",
+      "en": "Storage Violation"
+    },
+    "31498": {
+      "zh-CN": "冲击波",
+      "en": "Blaster"
+    },
+    "31502": {
+      "zh-CN": "跟踪导弹P",
+      "en": "Guided Missile Kyrios"
+    },
+    "31503": {
+      "zh-CN": "大功率波动炮P",
+      "en": "Condensed Wave Cannon Kyrios"
+    },
+    "31504": {
+      "zh-CN": "扩散波动炮P",
+      "en": "Diffuse Wave Cannon Kyrios"
+    },
+    "31505": {
+      "zh-CN": "波动炮P",
+      "en": "Wave Cannon Kyrios"
+    },
+    "31524": {
+      "zh-CN": "宇宙记忆",
+      "en": "Cosmo Memory"
+    },
+    "31528": {
+      "zh-CN": "盾连击S",
+      "en": "Beyond Defense"
+    },
+    "31529": {
+      "zh-CN": "能量投射",
+      "en": "Pile Pitch"
+    },
+    "31534": {
+      "zh-CN": "能量放出",
+      "en": "Discharger"
+    },
+    "31538": {
+      "zh-CN": "欧米茄陨石流星",
+      "en": "Optimized Meteor"
+    },
+    "31572": {
+      "zh-CN": "狙击式大功率波动炮",
+      "en": "High-powered Sniper Cannon"
+    },
+    "31573": {
+      "zh-CN": "你好，世界",
+      "en": "Hello, World"
+    },
+    "31574": {
+      "zh-CN": "严重错误：同步",
+      "en": "Critical Synchronization Bug"
+    },
+    "31575": {
+      "zh-CN": "严重错误：上溢",
+      "en": "Critical Overflow Bug"
+    },
+    "31583": {
+      "zh-CN": "潜在错误：下溢",
+      "en": "Cascading Latent Defect"
+    },
+    "31584": {
+      "zh-CN": "潜在错误：性能",
+      "en": "Latent Performance Defect"
+    },
+    "31587": {
+      "zh-CN": "补丁",
+      "en": "Patch"
+    },
+    "31588": {
+      "zh-CN": "严重错误",
+      "en": "Critical Error"
+    },
+    "31597": {
+      "zh-CN": "探测式波动炮",
+      "en": "Oversampled Wave Cannon"
+    },
+    "31602": {
+      "zh-CN": "超能脉冲",
+      "en": "Hyper Pulse"
+    },
+    "31612": {
+      "zh-CN": "蓝屏",
+      "en": "Blue Screen"
+    },
+    "31615": {
+      "zh-CN": "波动炮",
+      "en": "Wave Cannon"
+    },
+    "31624": {
+      "zh-CN": "代码：＊能＊（德尔塔）",
+      "en": "Run: ****mi* (Delta Version)"
+    },
+    "31625": {
+      "zh-CN": "你好，近处世界",
+      "en": "Hello, Near World"
+    },
+    "31626": {
+      "zh-CN": "你好，近处世界",
+      "en": "Hello, Near World"
+    },
+    "31648": {
+      "zh-CN": "代码：＊能＊",
+      "en": "Run: ****mi*"
+    },
+    "31649": {
+      "zh-CN": "宇宙记忆",
+      "en": "Cosmo Memory"
+    },
+    "31655": {
+      "zh-CN": "宇宙龙炎",
+      "en": "Cosmo Dive"
+    },
+    "31656": {
+      "zh-CN": "宇宙龙炎",
+      "en": "Cosmo Dive"
+    },
+    "31658": {
+      "zh-CN": "波动炮",
+      "en": "Wave Cannon"
+    },
+    "31667": {
+      "zh-CN": "宇宙流星",
+      "en": "Cosmo Meteor"
+    },
+    "31668": {
+      "zh-CN": "宇宙流星",
+      "en": "Cosmo Meteor"
+    },
+    "31670": {
+      "zh-CN": "魔数",
+      "en": "Magic Number"
+    },
+    "31741": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "31742": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "31743": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "31744": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "31745": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "31746": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "32223": {
+      "zh-CN": "闪光风",
+      "en": "Flash Gale"
+    },
+    "32362": {
+      "zh-CN": "太阳射线",
+      "en": "Solar Ray"
+    },
+    "32363": {
+      "zh-CN": "太阳射线",
+      "en": "Solar Ray"
+    },
+    "32373": {
+      "zh-CN": "冲击波",
+      "en": "Blaster"
+    },
+    "32626": {
+      "zh-CN": "盲信",
+      "en": "Blind Faith"
+    },
+    "32699": {
+      "zh-CN": "宇宙流星",
+      "en": "Cosmo Meteor"
+    },
+    "32788": {
+      "zh-CN": "代码：＊能＊（西格玛）",
+      "en": "Run: ****mi* (Sigma Version)"
+    },
+    "32789": {
+      "zh-CN": "代码：＊能＊（欧米茄）",
+      "en": "Run: ****mi* (Omega Version)"
+    },
+    "33040": {
+      "zh-CN": "你好，远处世界",
+      "en": "Hello, Distant World"
+    },
+    "33041": {
+      "zh-CN": "你好，远处世界",
+      "en": "Hello, Distant World"
+    },
+    "33196": {
+      "zh-CN": "太阳射线",
+      "en": "Solar Ray"
+    },
+    "33197": {
+      "zh-CN": "太阳射线",
+      "en": "Solar Ray"
+    },
+    "34563": {
+      "zh-CN": "哥布林乱拳",
+      "en": "Goblin Punch"
+    },
+    "34567": {
+      "zh-CN": "魔法吐息",
+      "en": "Breath of Magic"
+    },
+    "34574": {
+      "zh-CN": "加强信音",
+      "en": "Conviction Marcato"
+    },
+    "34576": {
+      "zh-CN": "断罪飞翔",
+      "en": "Winged Reprobation"
+    },
+    "34578": {
+      "zh-CN": "糖果手杖",
+      "en": "Candy Cane"
+    },
+    "34579": {
+      "zh-CN": "必灭之炎",
+      "en": "Mortal Flame"
+    },
+    "34580": {
+      "zh-CN": "咕噜咕噜",
+      "en": "Sea Shanty"
+    },
+    "34582": {
+      "zh-CN": "终有一死",
+      "en": "Being Mortal"
+    },
+    "34606": {
+      "zh-CN": "咬噬尖齿",
+      "en": "Steel Fangs"
+    },
+    "34607": {
+      "zh-CN": "穿裂尖齿",
+      "en": "Reaving Fangs"
+    },
+    "34608": {
+      "zh-CN": "猛袭利齿",
+      "en": "Hunter's Sting"
+    },
+    "34609": {
+      "zh-CN": "疾速利齿",
+      "en": "Swiftskin's Sting"
+    },
+    "34610": {
+      "zh-CN": "侧击獠齿",
+      "en": "Flanksting Strike"
+    },
+    "34611": {
+      "zh-CN": "侧裂獠齿",
+      "en": "Flanksbane Fang"
+    },
+    "34612": {
+      "zh-CN": "背击獠齿",
+      "en": "Hindsting Strike"
+    },
+    "34613": {
+      "zh-CN": "背裂獠齿",
+      "en": "Hindsbane Fang"
+    },
+    "34614": {
+      "zh-CN": "咬噬尖牙",
+      "en": "Steel Maw"
+    },
+    "34615": {
+      "zh-CN": "穿裂尖牙",
+      "en": "Reaving Maw"
+    },
+    "34616": {
+      "zh-CN": "猛袭利牙",
+      "en": "Hunter's Bite"
+    },
+    "34617": {
+      "zh-CN": "疾速利牙",
+      "en": "Swiftskin's Bite"
+    },
+    "34618": {
+      "zh-CN": "乱击獠牙",
+      "en": "Jagged Maw"
+    },
+    "34619": {
+      "zh-CN": "乱裂獠牙",
+      "en": "Bloodied Maw"
+    },
+    "34620": {
+      "zh-CN": "强碎灵蛇",
+      "en": "Vicewinder"
+    },
+    "34621": {
+      "zh-CN": "猛袭盘蛇",
+      "en": "Hunter's Coil"
+    },
+    "34622": {
+      "zh-CN": "疾速盘蛇",
+      "en": "Swiftskin's Coil"
+    },
+    "34623": {
+      "zh-CN": "强碎灵蝰",
+      "en": "Vicepit"
+    },
+    "34624": {
+      "zh-CN": "猛袭盘蝰",
+      "en": "Hunter's Den"
+    },
+    "34625": {
+      "zh-CN": "疾速盘蝰",
+      "en": "Swiftskin's Den"
+    },
+    "34626": {
+      "zh-CN": "祖灵降临",
+      "en": "Reawaken"
+    },
+    "34627": {
+      "zh-CN": "祖灵之牙一式",
+      "en": "First Generation"
+    },
+    "34628": {
+      "zh-CN": "祖灵之牙二式",
+      "en": "Second Generation"
+    },
+    "34629": {
+      "zh-CN": "祖灵之牙三式",
+      "en": "Third Generation"
+    },
+    "34630": {
+      "zh-CN": "祖灵之牙四式",
+      "en": "Fourth Generation"
+    },
+    "34631": {
+      "zh-CN": "祖灵大蛇牙",
+      "en": "Ouroboros"
+    },
+    "34632": {
+      "zh-CN": "飞蛇之牙",
+      "en": "Writhing Snap"
+    },
+    "34633": {
+      "zh-CN": "飞蛇之尾",
+      "en": "Uncoiled Fury"
+    },
+    "34634": {
+      "zh-CN": "蛇尾击",
+      "en": "Death Rattle"
+    },
+    "34635": {
+      "zh-CN": "蛇尾闪",
+      "en": "Last Lash"
+    },
+    "34636": {
+      "zh-CN": "双牙连击",
+      "en": "Twinfang Bite"
+    },
+    "34637": {
+      "zh-CN": "双牙乱击",
+      "en": "Twinblood Bite"
+    },
+    "34638": {
+      "zh-CN": "双牙连闪",
+      "en": "Twinfang Thresh"
+    },
+    "34639": {
+      "zh-CN": "双牙乱闪",
+      "en": "Twinblood Thresh"
+    },
+    "34640": {
+      "zh-CN": "祖灵之蛇一式",
+      "en": "First Legacy"
+    },
+    "34641": {
+      "zh-CN": "祖灵之蛇二式",
+      "en": "Second Legacy"
+    },
+    "34642": {
+      "zh-CN": "祖灵之蛇三式",
+      "en": "Third Legacy"
+    },
+    "34643": {
+      "zh-CN": "祖灵之蛇四式",
+      "en": "Fourth Legacy"
+    },
+    "34644": {
+      "zh-CN": "飞蛇连尾击",
+      "en": "Uncoiled Twinfang"
+    },
+    "34645": {
+      "zh-CN": "飞蛇乱尾击",
+      "en": "Uncoiled Twinblood"
+    },
+    "34646": {
+      "zh-CN": "蛇行",
+      "en": "Slither"
+    },
+    "34647": {
+      "zh-CN": "蛇灵气",
+      "en": "Serpent's Ire"
+    },
+    "34650": {
+      "zh-CN": "火炎之红",
+      "en": "Fire in Red"
+    },
+    "34651": {
+      "zh-CN": "疾风之绿",
+      "en": "Aero in Green"
+    },
+    "34652": {
+      "zh-CN": "流水之蓝",
+      "en": "Water in Blue"
+    },
+    "34653": {
+      "zh-CN": "冰结之蓝青",
+      "en": "Blizzard in Cyan"
+    },
+    "34654": {
+      "zh-CN": "飞石之纯黄",
+      "en": "Stone in Yellow"
+    },
+    "34655": {
+      "zh-CN": "闪雷之品红",
+      "en": "Thunder in Magenta"
+    },
+    "34656": {
+      "zh-CN": "烈炎之红",
+      "en": "Fire II in Red"
+    },
+    "34657": {
+      "zh-CN": "烈风之绿",
+      "en": "Aero II in Green"
+    },
+    "34658": {
+      "zh-CN": "激水之蓝",
+      "en": "Water II in Blue"
+    },
+    "34659": {
+      "zh-CN": "冰冻之蓝青",
+      "en": "Blizzard II in Cyan"
+    },
+    "34660": {
+      "zh-CN": "坚石之纯黄",
+      "en": "Stone II in Yellow"
+    },
+    "34661": {
+      "zh-CN": "震雷之品红",
+      "en": "Thunder II in Magenta"
+    },
+    "34662": {
+      "zh-CN": "神圣之白",
+      "en": "Holy in White"
+    },
+    "34663": {
+      "zh-CN": "彗星之黑",
+      "en": "Comet in Black"
+    },
+    "34664": {
+      "zh-CN": "绒球彩绘",
+      "en": "Pom Motif"
+    },
+    "34665": {
+      "zh-CN": "翅膀彩绘",
+      "en": "Wing Motif"
+    },
+    "34666": {
+      "zh-CN": "兽爪彩绘",
+      "en": "Claw Motif"
+    },
+    "34667": {
+      "zh-CN": "尖牙彩绘",
+      "en": "Maw Motif"
+    },
+    "34668": {
+      "zh-CN": "重锤彩绘",
+      "en": "Hammer Motif"
+    },
+    "34669": {
+      "zh-CN": "星空彩绘",
+      "en": "Starry Sky Motif"
+    },
+    "34670": {
+      "zh-CN": "绒球构想",
+      "en": "Pom Muse"
+    },
+    "34671": {
+      "zh-CN": "翅膀构想",
+      "en": "Winged Muse"
+    },
+    "34672": {
+      "zh-CN": "兽爪构想",
+      "en": "Clawed Muse"
+    },
+    "34673": {
+      "zh-CN": "尖牙构想",
+      "en": "Fanged Muse"
+    },
+    "34674": {
+      "zh-CN": "重锤构想",
+      "en": "Striking Muse"
+    },
+    "34675": {
+      "zh-CN": "星空构想",
+      "en": "Starry Muse"
+    },
+    "34676": {
+      "zh-CN": "莫古力激流",
+      "en": "Mog of the Ages"
+    },
+    "34677": {
+      "zh-CN": "马蒂恩惩罚",
+      "en": "Retribution of the Madeen"
+    },
+    "34678": {
+      "zh-CN": "重锤敲章",
+      "en": "Hammer Stamp"
+    },
+    "34679": {
+      "zh-CN": "重锤掠刷",
+      "en": "Hammer Brush"
+    },
+    "34680": {
+      "zh-CN": "重锤抛光",
+      "en": "Polishing Hammer"
+    },
+    "34681": {
+      "zh-CN": "天星棱光",
+      "en": "Star Prism"
+    },
+    "34683": {
+      "zh-CN": "减色混合",
+      "en": "Subtractive Palette"
+    },
+    "34684": {
+      "zh-CN": "速涂",
+      "en": "Smudge"
+    },
+    "34685": {
+      "zh-CN": "坦培拉涂层",
+      "en": "Tempera Coat"
+    },
+    "34686": {
+      "zh-CN": "油性坦培拉涂层",
+      "en": "Tempera Grassa"
+    },
+    "34688": {
+      "zh-CN": "彩虹点滴",
+      "en": "Rainbow Drip"
+    },
+    "36918": {
+      "zh-CN": "祈告剑",
+      "en": "Supplication"
+    },
+    "36919": {
+      "zh-CN": "葬送剑",
+      "en": "Sepulchre"
+    },
+    "36920": {
+      "zh-CN": "极致防御",
+      "en": "Guardian"
+    },
+    "36921": {
+      "zh-CN": "绝对统治",
+      "en": "Imperator"
+    },
+    "36922": {
+      "zh-CN": "荣耀之剑",
+      "en": "Blade of Honor"
+    },
+    "36923": {
+      "zh-CN": "戮罪",
+      "en": "Damnation"
+    },
+    "36924": {
+      "zh-CN": "原初的怒震",
+      "en": "Primal Wrath"
+    },
+    "36925": {
+      "zh-CN": "尽毁",
+      "en": "Primal Ruination"
+    },
+    "36926": {
+      "zh-CN": "暗影步",
+      "en": "Shadowstride"
+    },
+    "36927": {
+      "zh-CN": "暗影卫",
+      "en": "Shadowed Vigil"
+    },
+    "36928": {
+      "zh-CN": "血红乱",
+      "en": "Scarlet Delirium"
+    },
+    "36929": {
+      "zh-CN": "报应",
+      "en": "Comeuppance"
+    },
+    "36930": {
+      "zh-CN": "戮山",
+      "en": "Torcleaver"
+    },
+    "36931": {
+      "zh-CN": "刺穿",
+      "en": "Impalement"
+    },
+    "36932": {
+      "zh-CN": "掠影的蔑视",
+      "en": "Disesteem"
+    },
+    "36934": {
+      "zh-CN": "弹道",
+      "en": "Trajectory"
+    },
+    "36935": {
+      "zh-CN": "大星云",
+      "en": "Great Nebula"
+    },
+    "36936": {
+      "zh-CN": "命运之印",
+      "en": "Fated Brand"
+    },
+    "36937": {
+      "zh-CN": "崛起之心",
+      "en": "Reign of Beasts"
+    },
+    "36938": {
+      "zh-CN": "支配之心",
+      "en": "Noble Blood"
+    },
+    "36939": {
+      "zh-CN": "终结之心",
+      "en": "Lion Heart"
+    },
+    "36940": {
+      "zh-CN": "铁山斗气",
+      "en": "Steeled Meditation"
+    },
+    "36941": {
+      "zh-CN": "空鸣斗气",
+      "en": "Inspirited Meditation"
+    },
+    "36942": {
+      "zh-CN": "阴阳斗气",
+      "en": "Forbidden Meditation"
+    },
+    "36943": {
+      "zh-CN": "万象斗气",
+      "en": "Enlightened Meditation"
+    },
+    "36944": {
+      "zh-CN": "金刚周天",
+      "en": "Earth's Reply"
+    },
+    "36945": {
+      "zh-CN": "猿舞连击",
+      "en": "Leaping Opo"
+    },
+    "36946": {
+      "zh-CN": "龙颚正拳",
+      "en": "Rising Raptor"
+    },
+    "36947": {
+      "zh-CN": "豹袭崩拳",
+      "en": "Pouncing Coeurl"
+    },
+    "36948": {
+      "zh-CN": "真空波",
+      "en": "Elixir Burst"
+    },
+    "36949": {
+      "zh-CN": "绝空拳",
+      "en": "Wind's Reply"
+    },
+    "36950": {
+      "zh-CN": "乾坤斗气弹",
+      "en": "Fire's Reply"
+    },
+    "36951": {
+      "zh-CN": "龙翼滑翔",
+      "en": "Winged Glide"
+    },
+    "36952": {
+      "zh-CN": "云蒸龙变",
+      "en": "Drakesbane"
+    },
+    "36953": {
+      "zh-CN": "龙炎升",
+      "en": "Rise of the Dragon"
+    },
+    "36954": {
+      "zh-CN": "前冲刺",
+      "en": "Lance Barrage"
+    },
+    "36955": {
+      "zh-CN": "螺旋击",
+      "en": "Spiral Blow"
+    },
+    "36956": {
+      "zh-CN": "渡星冲",
+      "en": "Starcross"
+    },
+    "36957": {
+      "zh-CN": "介毒之术",
+      "en": "Dokumori"
+    },
+    "36958": {
+      "zh-CN": "百雷铳",
+      "en": "Kunai's Bane"
+    },
+    "36959": {
+      "zh-CN": "通灵之术·虾蟆仙",
+      "en": "Deathfrog Medium"
+    },
+    "36960": {
+      "zh-CN": "是生灭法",
+      "en": "Zesho Meppo"
+    },
+    "36961": {
+      "zh-CN": "天理人道",
+      "en": "Tenri Jindo"
+    },
+    "36962": {
+      "zh-CN": "天眼通",
+      "en": "Tengentsu"
+    },
+    "36963": {
+      "zh-CN": "晓风",
+      "en": "Gyofu"
+    },
+    "36964": {
+      "zh-CN": "残心",
+      "en": "Zanshin"
+    },
+    "36965": {
+      "zh-CN": "天道五剑",
+      "en": "Tendo Goken"
+    },
+    "36966": {
+      "zh-CN": "天道雪月花",
+      "en": "Tendo Setsugekka"
+    },
+    "36967": {
+      "zh-CN": "天道回返五剑",
+      "en": "Tendo Kaeshi Goken"
+    },
+    "36968": {
+      "zh-CN": "天道回返雪月花",
+      "en": "Tendo Kaeshi Setsugekka"
+    },
+    "36969": {
+      "zh-CN": "祭牲",
+      "en": "Sacrificium"
+    },
+    "36970": {
+      "zh-CN": "绞决处刑",
+      "en": "Executioner's Gibbet"
+    },
+    "36971": {
+      "zh-CN": "缢杀处刑",
+      "en": "Executioner's Gallows"
+    },
+    "36972": {
+      "zh-CN": "断首处刑",
+      "en": "Executioner's Guillotine"
+    },
+    "36973": {
+      "zh-CN": "完人",
+      "en": "Perfectio"
+    },
+    "36974": {
+      "zh-CN": "广域群射",
+      "en": "Wide Volley"
+    },
+    "36975": {
+      "zh-CN": "碎心箭",
+      "en": "Heartbreak Shot"
+    },
+    "36976": {
+      "zh-CN": "共鸣箭",
+      "en": "Resonant Arrow"
+    },
+    "36977": {
+      "zh-CN": "光明神的返场余音",
+      "en": "Radiant Encore"
+    },
+    "36978": {
+      "zh-CN": "烈焰弹",
+      "en": "Blazing Shot"
+    },
+    "36979": {
+      "zh-CN": "双将",
+      "en": "Double Check"
+    },
+    "36980": {
+      "zh-CN": "将死",
+      "en": "Checkmate"
+    },
+    "36981": {
+      "zh-CN": "掘地飞轮",
+      "en": "Excavator"
+    },
+    "36982": {
+      "zh-CN": "全金属爆发",
+      "en": "Full Metal Field"
+    },
+    "36983": {
+      "zh-CN": "落幕舞",
+      "en": "Last Dance"
+    },
+    "36984": {
+      "zh-CN": "结束动作",
+      "en": "Finishing Move"
+    },
+    "36985": {
+      "zh-CN": "拂晓舞",
+      "en": "Dance of the Dawn"
+    },
+    "36986": {
+      "zh-CN": "高闪雷",
+      "en": "High Thunder"
+    },
+    "36987": {
+      "zh-CN": "高震雷",
+      "en": "High Thunder II"
+    },
+    "36988": {
+      "zh-CN": "魔纹重置",
+      "en": "Retrace"
+    },
+    "36989": {
+      "zh-CN": "耀星",
+      "en": "Flare Star"
+    },
+    "36990": {
+      "zh-CN": "坏死爆发",
+      "en": "Necrotize"
+    },
+    "36991": {
+      "zh-CN": "灼热之闪",
+      "en": "Searing Flash"
+    },
+    "36992": {
+      "zh-CN": "烈日龙神召唤",
+      "en": "Summon Solar Bahamut"
+    },
+    "36994": {
+      "zh-CN": "灵极脉冲",
+      "en": "Umbral Impulse"
+    },
+    "36995": {
+      "zh-CN": "灵极核爆",
+      "en": "Umbral Flare"
+    },
+    "36996": {
+      "zh-CN": "烈日核爆",
+      "en": "Sunflare"
+    },
+    "36997": {
+      "zh-CN": "日光普照",
+      "en": "Lux Solaris"
+    },
+    "36998": {
+      "zh-CN": "烈日龙神迸发",
+      "en": "Enkindle Solar Bahamut"
+    },
+    "37002": {
+      "zh-CN": "魔划圆斩·二段",
+      "en": "Enchanted Moulinet Deux"
+    },
+    "37003": {
+      "zh-CN": "魔划圆斩·三段",
+      "en": "Enchanted Moulinet Trois"
+    },
+    "37004": {
+      "zh-CN": "激荡",
+      "en": "Jolt III"
+    },
+    "37005": {
+      "zh-CN": "荆棘环绕",
+      "en": "Vice of Thorns"
+    },
+    "37006": {
+      "zh-CN": "显贵冲击",
+      "en": "Grand Impact"
+    },
+    "37007": {
+      "zh-CN": "光芒四射",
+      "en": "Prefulgence"
+    },
+    "37008": {
+      "zh-CN": "以太变移",
+      "en": "Aetherial Shift"
+    },
+    "37009": {
+      "zh-CN": "闪飒",
+      "en": "Glare IV"
+    },
+    "37010": {
+      "zh-CN": "医养",
+      "en": "Medica III"
+    },
+    "37011": {
+      "zh-CN": "神爱抚",
+      "en": "Divine Caress"
+    },
+    "37012": {
+      "zh-CN": "埋伏之毒",
+      "en": "Baneful Impaction"
+    },
+    "37013": {
+      "zh-CN": "意气轩昂之策",
+      "en": "Concitation"
+    },
+    "37014": {
+      "zh-CN": "炽天附体",
+      "en": "Seraphism"
+    },
+    "37015": {
+      "zh-CN": "显灵之章",
+      "en": "Manifestation"
+    },
+    "37016": {
+      "zh-CN": "降临之章",
+      "en": "Accession"
+    },
+    "37017": {
+      "zh-CN": "星极抽卡",
+      "en": "Astral Draw"
+    },
+    "37018": {
+      "zh-CN": "灵极抽卡",
+      "en": "Umbral Draw"
+    },
+    "37019": {
+      "zh-CN": "出卡I",
+      "en": "Play I"
+    },
+    "37020": {
+      "zh-CN": "出卡II",
+      "en": "Play II"
+    },
+    "37021": {
+      "zh-CN": "出卡III",
+      "en": "Play III"
+    },
+    "37022": {
+      "zh-CN": "小奥秘卡",
+      "en": "Minor Arcana"
+    },
+    "37023": {
+      "zh-CN": "太阳神之衡",
+      "en": "the Balance"
+    },
+    "37024": {
+      "zh-CN": "放浪神之箭",
+      "en": "the Arrow"
+    },
+    "37025": {
+      "zh-CN": "建筑神之塔",
+      "en": "the Spire"
+    },
+    "37026": {
+      "zh-CN": "战争神之枪",
+      "en": "the Spear"
+    },
+    "37027": {
+      "zh-CN": "世界树之干",
+      "en": "the Bole"
+    },
+    "37028": {
+      "zh-CN": "河流神之瓶",
+      "en": "the Ewer"
+    },
+    "37029": {
+      "zh-CN": "神谕",
+      "en": "Oracle"
+    },
+    "37030": {
+      "zh-CN": "阳星合相",
+      "en": "Helios Conjunction"
+    },
+    "37031": {
+      "zh-CN": "太阳星座",
+      "en": "Sun Sign"
+    },
+    "37032": {
+      "zh-CN": "均衡失衡",
+      "en": "Eukrasian Dyskrasia"
+    },
+    "37033": {
+      "zh-CN": "心神风息",
+      "en": "Psyche"
+    },
+    "37034": {
+      "zh-CN": "均衡预后II",
+      "en": "Eukrasian Prognosis II"
+    },
+    "37035": {
+      "zh-CN": "智慧之爱",
+      "en": "Philosophia"
+    },
+    "37037": {
+      "zh-CN": "应急战术",
+      "en": "Emergency Tactics"
+    },
+    "39879": {
+      "zh-CN": "光与暗的孤翼",
+      "en": "Wings Dark and Light"
+    },
+    "39880": {
+      "zh-CN": "光与暗的孤翼",
+      "en": "Wings Dark and Light"
+    },
+    "40116": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "40142": {
+      "zh-CN": "罪雷",
+      "en": "Sinsmite"
+    },
+    "40149": {
+      "zh-CN": "罪雷",
+      "en": "Sinsmite"
+    },
+    "40156": {
+      "zh-CN": "罪烈焰",
+      "en": "Sinblaze"
+    },
+    "40167": {
+      "zh-CN": "罪炎",
+      "en": "Sinsmoke"
+    },
+    "40168": {
+      "zh-CN": "连锁爆印铭刻",
+      "en": "Powder Mark Trail"
+    },
+    "40169": {
+      "zh-CN": "爆印",
+      "en": "Burn Mark"
+    },
+    "40170": {
+      "zh-CN": "光焰圆光",
+      "en": "Burnished Glory"
+    },
+    "40174": {
+      "zh-CN": "忘却的此岸",
+      "en": "Edge of Oblivion"
+    },
+    "40176": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "40177": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "40178": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "40182": {
+      "zh-CN": "暗夜舞蹈",
+      "en": "Darkest Dance"
+    },
+    "40183": {
+      "zh-CN": "暗夜舞蹈",
+      "en": "Darkest Dance"
+    },
+    "40185": {
+      "zh-CN": "闪光护甲",
+      "en": "Shining Armor"
+    },
+    "40190": {
+      "zh-CN": "光之波动",
+      "en": "the Path of Light"
+    },
+    "40191": {
+      "zh-CN": "四剑斩",
+      "en": "Quadruple Slap"
+    },
+    "40192": {
+      "zh-CN": "四剑斩",
+      "en": "Quadruple Slap"
+    },
+    "40197": {
+      "zh-CN": "钻石星尘",
+      "en": "Diamond Dust"
+    },
+    "40207": {
+      "zh-CN": "天降一击",
+      "en": "Heavenly Strike"
+    },
+    "40209": {
+      "zh-CN": "罪神圣",
+      "en": "Sinbound Holy"
+    },
+    "40211": {
+      "zh-CN": "神圣射线",
+      "en": "Hallowed Ray"
+    },
+    "40212": {
+      "zh-CN": "光之失控",
+      "en": "Light Rampant"
+    },
+    "40213": {
+      "zh-CN": "侵蚀光",
+      "en": "Bright Hunger"
+    },
+    "40217": {
+      "zh-CN": "光爆",
+      "en": "Powerful Light"
+    },
+    "40218": {
+      "zh-CN": "光流侵蚀",
+      "en": "Luminous Hammer"
+    },
+    "40226": {
+      "zh-CN": "融合光波",
+      "en": "Junction"
+    },
+    "40229": {
+      "zh-CN": "神圣之翼",
+      "en": "Hallowed Wings"
+    },
+    "40235": {
+      "zh-CN": "罪熔毁",
+      "en": "Sinbound Meltdown"
+    },
+    "40239": {
+      "zh-CN": "光与暗的龙诗",
+      "en": "Darklit Dragonsong"
+    },
+    "40241": {
+      "zh-CN": "圣龙气息",
+      "en": "Longing of the Lost"
+    },
+    "40246": {
+      "zh-CN": "赋形",
+      "en": "Materialization"
+    },
+    "40248": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "40250": {
+      "zh-CN": "无尽顿悟",
+      "en": "Morn Afah"
+    },
+    "40257": {
+      "zh-CN": "严冬射线",
+      "en": "Hiemal Ray"
+    },
+    "40259": {
+      "zh-CN": "光之泛滥",
+      "en": "Endless Ice Age"
+    },
+    "40264": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "40265": {
+      "zh-CN": "地狱审判",
+      "en": "Hell's Judgment"
+    },
+    "40266": {
+      "zh-CN": "时间压缩·绝",
+      "en": "Ultimate Relativity"
+    },
+    "40271": {
+      "zh-CN": "黑暗狂水",
+      "en": "Dark Water III"
+    },
+    "40274": {
+      "zh-CN": "暗炎喷发",
+      "en": "Dark Eruption"
+    },
+    "40276": {
+      "zh-CN": "黑暗爆炎",
+      "en": "Dark Fire III"
+    },
+    "40277": {
+      "zh-CN": "黑暗神圣",
+      "en": "Unholy Darkness"
+    },
+    "40278": {
+      "zh-CN": "暗影之眼",
+      "en": "Shadoweye"
+    },
+    "40280": {
+      "zh-CN": "黑暗暴风",
+      "en": "Dark Aero III"
+    },
+    "40282": {
+      "zh-CN": "脉冲星震波",
+      "en": "Shockwave Pulsar"
+    },
+    "40284": {
+      "zh-CN": "真夜舞蹈",
+      "en": "Somber Dance"
+    },
+    "40285": {
+      "zh-CN": "真夜舞蹈",
+      "en": "Somber Dance"
+    },
+    "40287": {
+      "zh-CN": "破盾一击",
+      "en": "Shell Crusher"
+    },
+    "40289": {
+      "zh-CN": "碎灵一击",
+      "en": "Spirit Taker"
+    },
+    "40290": {
+      "zh-CN": "黑色光环",
+      "en": "Black Halo"
+    },
+    "40298": {
+      "zh-CN": "时间结晶",
+      "en": "Crystallize Time"
+    },
+    "40303": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "40306": {
+      "zh-CN": "光尘之剑",
+      "en": "Fulgent Blade"
+    },
+    "40311": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "40312": {
+      "zh-CN": "死亡轮回",
+      "en": "Akh Morn"
+    },
+    "40314": {
+      "zh-CN": "光与暗的孤翼",
+      "en": "Wings Dark and Light"
+    },
+    "40315": {
+      "zh-CN": "光与暗的孤翼",
+      "en": "Wings Dark and Light"
+    },
+    "40317": {
+      "zh-CN": "光之波涛",
+      "en": "Cruel Path of Light"
+    },
+    "40318": {
+      "zh-CN": "暗之波涛",
+      "en": "Cruel Path of Darkness"
+    },
+    "40320": {
+      "zh-CN": "爆炸",
+      "en": "Explosion"
+    },
+    "40326": {
+      "zh-CN": "潘多拉魔盒",
+      "en": "Pandora's Box"
+    },
+    "40328": {
+      "zh-CN": "失乐园",
+      "en": "Paradise Lost"
+    },
+    "40332": {
+      "zh-CN": "神圣之翼",
+      "en": "Hallowed Wings"
+    },
+    "40333": {
+      "zh-CN": "绝对零度",
+      "en": "Absolute Zero"
+    },
+    "40335": {
+      "zh-CN": "记忆终结",
+      "en": "Memory's End"
+    },
+    "44486": {
+      "zh-CN": "深海冲击",
+      "en": "Deep Impact"
+    },
+    "44487": {
+      "zh-CN": "混合爆破",
+      "en": "Scathing Steam"
+    },
+    "44489": {
+      "zh-CN": "喋血",
+      "en": "Slaughtershed"
+    },
+    "44879": {
+      "zh-CN": "碎击斩",
+      "en": "Smash Axe"
+    },
+    "44880": {
+      "zh-CN": "捕获",
+      "en": "Capture"
+    },
+    "44881": {
+      "zh-CN": "一号兽笛",
+      "en": "First Battlehorn"
+    },
+    "44882": {
+      "zh-CN": "识破",
+      "en": "Gauge"
+    },
+    "44883": {
+      "zh-CN": "碎咬斧",
+      "en": "Axeblade Bite"
+    },
+    "44884": {
+      "zh-CN": "山崩斧",
+      "en": "Avalanche Axe"
+    },
+    "44885": {
+      "zh-CN": "裂盾劈",
+      "en": "Shieldsplitter"
+    },
+    "44886": {
+      "zh-CN": "魔兽技",
+      "en": "Beast Mode"
+    },
+    "44887": {
+      "zh-CN": "寒风斧",
+      "en": "Mistral Axe"
+    },
+    "44888": {
+      "zh-CN": "回旋斧",
+      "en": "Spinning Axe"
+    },
+    "44889": {
+      "zh-CN": "风啸斧",
+      "en": "Gale Axe"
+    },
+    "44890": {
+      "zh-CN": "释放",
+      "en": "Tempered Release"
+    },
+    "44891": {
+      "zh-CN": "最后一击",
+      "en": "Parting Blow"
+    },
+    "44892": {
+      "zh-CN": "二号兽笛",
+      "en": "Second Battlehorn"
+    },
+    "44893": {
+      "zh-CN": "盾牌冲击",
+      "en": "Shield Charge"
+    },
+    "44894": {
+      "zh-CN": "三号兽笛",
+      "en": "Third Battlehorn"
+    },
+    "44895": {
+      "zh-CN": "借用",
+      "en": "Borrow"
+    },
+    "44904": {
+      "zh-CN": "声援",
+      "en": "Rallying Cheer"
+    },
+    "44905": {
+      "zh-CN": "鼓劲",
+      "en": "Rally"
+    },
+    "44930": {
+      "zh-CN": "狂猛怒火",
+      "en": "Brutal Rage"
+    },
+    "44931": {
+      "zh-CN": "利鹰坚爪",
+      "en": "Hawkish Talons"
+    },
+    "44932": {
+      "zh-CN": "升魔暴落",
+      "en": "Risen Fall"
+    },
+    "44933": {
+      "zh-CN": "灾祸天翔",
+      "en": "Calamity"
+    },
+    "45645": {
+      "zh-CN": "无尽狂奔",
+      "en": "Runaway Train"
+    },
+    "45666": {
+      "zh-CN": "雷光一闪",
+      "en": "Third Rail"
+    },
+    "45669": {
+      "zh-CN": "掉落",
+      "en": "Plummet"
+    },
+    "45670": {
+      "zh-CN": "超增压急行",
+      "en": "Dead Man's Express"
+    },
+    "45677": {
+      "zh-CN": "超增压抽雾",
+      "en": "Dead Man's Windpipe"
+    },
+    "45680": {
+      "zh-CN": "无控急行",
+      "en": "Unlimited Express"
+    },
+    "45681": {
+      "zh-CN": "雷转质射线",
+      "en": "Electray"
+    },
+    "45693": {
+      "zh-CN": "以太射线",
+      "en": "Aetherial Ray"
+    },
+    "45696": {
+      "zh-CN": "超增压抽雾",
+      "en": "Dead Man's Windpipe"
+    },
+    "45699": {
+      "zh-CN": "冲击波",
+      "en": "Shockwave"
+    },
+    "45706": {
+      "zh-CN": "脱轨捶打",
+      "en": "Derailment Siege"
+    },
+    "45707": {
+      "zh-CN": "脱轨捶打",
+      "en": "Derailment Siege"
+    },
+    "45713": {
+      "zh-CN": "雷光雨",
+      "en": "Hail of Thunder"
+    },
+    "45714": {
+      "zh-CN": "重雷",
+      "en": "Hyperconductive Plasma"
+    },
+    "45715": {
+      "zh-CN": "雷电爆发",
+      "en": "Lightning Burst"
+    },
+    "45926": {
+      "zh-CN": "施虐的尖啸",
+      "en": "Sadistic Screech"
+    },
+    "45933": {
+      "zh-CN": "全场杀伤",
+      "en": "Crowd Kill"
+    },
+    "45935": {
+      "zh-CN": "致命的闭幕曲",
+      "en": "Finale Fatale"
+    },
+    "45936": {
+      "zh-CN": "致命的闭幕曲",
+      "en": "Finale Fatale"
+    },
+    "45938": {
+      "zh-CN": "贪欲无厌",
+      "en": "Insatiable Thirst"
+    },
+    "45942": {
+      "zh-CN": "共振波",
+      "en": "Blast Beat"
+    },
+    "45951": {
+      "zh-CN": "硬核之声",
+      "en": "Hardcore"
+    },
+    "45953": {
+      "zh-CN": "火蛇夺浪",
+      "en": "Firesnaking"
+    },
+    "45954": {
+      "zh-CN": "水蛇夺浪",
+      "en": "Watersnaking"
+    },
+    "45955": {
+      "zh-CN": "粗暴之雨",
+      "en": "Brutal Rain"
+    },
+    "45956": {
+      "zh-CN": "魅亡之音",
+      "en": "Killer Voice"
+    },
+    "45960": {
+      "zh-CN": "魔回刺",
+      "en": "Enchanted Riposte"
+    },
+    "45961": {
+      "zh-CN": "魔交击斩",
+      "en": "Enchanted Zwerchhau"
+    },
+    "45962": {
+      "zh-CN": "魔连攻",
+      "en": "Enchanted Redoublement"
+    },
+    "45963": {
+      "zh-CN": "掉落",
+      "en": "Plummet"
+    },
+    "45970": {
+      "zh-CN": "以太流失",
+      "en": "Aetherletting"
+    },
+    "45974": {
+      "zh-CN": "血锁牢狱",
+      "en": "Bloody Bondage"
+    },
+    "45977": {
+      "zh-CN": "血棘鞭打",
+      "en": "Blood Lash"
+    },
+    "45978": {
+      "zh-CN": "血棘鞭打",
+      "en": "Blood Lash"
+    },
+    "45979": {
+      "zh-CN": "血棘鞭打",
+      "en": "Blood Lash"
+    },
+    "45982": {
+      "zh-CN": "音速流散",
+      "en": "Ultrasonic Spread"
+    },
+    "45983": {
+      "zh-CN": "音速集聚",
+      "en": "Ultrasonic Amp"
+    },
+    "45985": {
+      "zh-CN": "血锁牢狱",
+      "en": "Bloody Bondage"
+    },
+    "45987": {
+      "zh-CN": "爆炸",
+      "en": "Explosion"
+    },
+    "46085": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "46086": {
+      "zh-CN": "天顶的主宰",
+      "en": "Crown of Arcadia"
+    },
+    "46100": {
+      "zh-CN": "彗星",
+      "en": "Comet"
+    },
+    "46101": {
+      "zh-CN": "重彗星",
+      "en": "Crushing Comet"
+    },
+    "46107": {
+      "zh-CN": "重打击",
+      "en": "Heavy Weight"
+    },
+    "46109": {
+      "zh-CN": "重斩波",
+      "en": "Sharp Taste"
+    },
+    "46111": {
+      "zh-CN": "统治的战舞",
+      "en": "Dance of Domination"
+    },
+    "46113": {
+      "zh-CN": "统治的战舞",
+      "en": "Dance of Domination"
+    },
+    "46116": {
+      "zh-CN": "霸王飓风",
+      "en": "Eye of the Hurricane"
+    },
+    "46122": {
+      "zh-CN": "举世无双的霸王",
+      "en": "One and Only"
+    },
+    "46124": {
+      "zh-CN": "火焰流",
+      "en": "Great Wall of Fire"
+    },
+    "46134": {
+      "zh-CN": "夺命链",
+      "en": "Foregone Fatality"
+    },
+    "46138": {
+      "zh-CN": "大火",
+      "en": "Fearsome Fireball"
+    },
+    "46147": {
+      "zh-CN": "王者陨石震",
+      "en": "Majestic Meteowrath"
+    },
+    "46148": {
+      "zh-CN": "爆炸",
+      "en": "Explosion"
+    },
+    "46153": {
+      "zh-CN": "重陨石",
+      "en": "Massive Meteor"
+    },
+    "46163": {
+      "zh-CN": "遮天陨石",
+      "en": "Mammoth Meteor"
+    },
+    "46164": {
+      "zh-CN": "融解轰击",
+      "en": "Atomic Impact"
+    },
+    "46166": {
+      "zh-CN": "轰击",
+      "en": "Cosmic Kiss"
+    },
+    "46167": {
+      "zh-CN": "重轰击",
+      "en": "Weighty Impact"
+    },
+    "46169": {
+      "zh-CN": "王者陨石震",
+      "en": "Majestic Meteowrath"
+    },
+    "46174": {
+      "zh-CN": "碎心踢",
+      "en": "Heartbreak Kick"
+    },
+    "46230": {
+      "zh-CN": "致命灾变",
+      "en": "Mortal Slayer"
+    },
+    "46232": {
+      "zh-CN": "致命灾变",
+      "en": "Mortal Slayer"
+    },
+    "46237": {
+      "zh-CN": "极饿伸展",
+      "en": "Ravenous Reach"
+    },
+    "46251": {
+      "zh-CN": "分裂灾变",
+      "en": "Split Scourge"
+    },
+    "46252": {
+      "zh-CN": "细胞亡语",
+      "en": "Cell Shedding"
+    },
+    "46254": {
+      "zh-CN": "细胞轰炸",
+      "en": "Fourth-wall Fusion"
+    },
+    "46259": {
+      "zh-CN": "细胞变异",
+      "en": "Roiling Mass"
+    },
+    "46260": {
+      "zh-CN": "细胞爆炸",
+      "en": "Dramatic Lysis"
+    },
+    "46263": {
+      "zh-CN": "细胞变异",
+      "en": "Roiling Mass"
+    },
+    "46291": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "46292": {
+      "zh-CN": "细胞爆炸",
+      "en": "Dramatic Lysis"
+    },
+    "46293": {
+      "zh-CN": "细胞轰炸",
+      "en": "Fourth-wall Fusion"
+    },
+    "46294": {
+      "zh-CN": "脏腑爆裂",
+      "en": "Visceral Burst"
+    },
+    "46295": {
+      "zh-CN": "补天之手",
+      "en": "The Fixer"
+    },
+    "46302": {
+      "zh-CN": "天顶猛击",
+      "en": "Top-tier Slam"
+    },
+    "46304": {
+      "zh-CN": "强力魔法",
+      "en": "Mighty Magic"
+    },
+    "46308": {
+      "zh-CN": "落火飞溅",
+      "en": "Firefall Splash"
+    },
+    "46311": {
+      "zh-CN": "魔力爆发",
+      "en": "Mana Burst"
+    },
+    "46312": {
+      "zh-CN": "重猛击",
+      "en": "Heavy Slam"
+    },
+    "46322": {
+      "zh-CN": "林德布鲁姆陨石",
+      "en": "Lindwurm's Meteor"
+    },
+    "46326": {
+      "zh-CN": "林德布鲁姆昏暗",
+      "en": "Lindwurm's Dark II"
+    },
+    "46328": {
+      "zh-CN": "林德布鲁姆闪耀",
+      "en": "Lindwurm's Glare"
+    },
+    "46330": {
+      "zh-CN": "林德布鲁姆震雷",
+      "en": "Lindwurm's Thunder II"
+    },
+    "46334": {
+      "zh-CN": "魔力扩散",
+      "en": "Bloody Burst"
+    },
+    "46343": {
+      "zh-CN": "细胞爆炸",
+      "en": "Dramatic Lysis"
+    },
+    "46345": {
+      "zh-CN": "境中奇梦",
+      "en": "Idyllic Dream"
+    },
+    "46360": {
+      "zh-CN": "魔力爆发",
+      "en": "Mana Burst"
+    },
+    "46361": {
+      "zh-CN": "重猛击",
+      "en": "Heavy Slam"
+    },
+    "46367": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "46369": {
+      "zh-CN": "双重飞踢",
+      "en": "Double Sobat"
+    },
+    "46374": {
+      "zh-CN": "魔力连击",
+      "en": "Esoteric Finisher"
+    },
+    "46376": {
+      "zh-CN": "境中奇焰",
+      "en": "Arcadia Aflame"
+    },
+    "46381": {
+      "zh-CN": "阴界波",
+      "en": "Wailing Wave"
+    },
+    "46384": {
+      "zh-CN": "阴怒波",
+      "en": "Timeless Spite"
+    },
+    "46387": {
+      "zh-CN": "境中奇狱",
+      "en": "Arcadian Hell"
+    },
+    "46388": {
+      "zh-CN": "境中奇狱",
+      "en": "Arcadian Hell"
+    },
+    "46464": {
+      "zh-CN": "炽焰冲击",
+      "en": "Hot Impact"
+    },
+    "46487": {
+      "zh-CN": "异常旋绕巨火",
+      "en": "Freaky Pyrotation"
+    },
+    "46500": {
+      "zh-CN": "极限炫技",
+      "en": "Xtreme Spectacular"
+    },
+    "46510": {
+      "zh-CN": "极限火蛇夺浪",
+      "en": "Xtreme Firesnaking"
+    },
+    "46511": {
+      "zh-CN": "极限水蛇夺浪",
+      "en": "Xtreme Watersnaking"
+    },
+    "46512": {
+      "zh-CN": "救生",
+      "en": "Bailout"
+    },
+    "46513": {
+      "zh-CN": "救生",
+      "en": "Bailout"
+    },
+    "46518": {
+      "zh-CN": "炽焰冲击",
+      "en": "Hot Impact"
+    },
+    "46519": {
+      "zh-CN": "深海冲击",
+      "en": "Deep Impact"
+    },
+    "46520": {
+      "zh-CN": "斗志昂扬",
+      "en": "Divers' Dare"
+    },
+    "46521": {
+      "zh-CN": "斗志昂扬",
+      "en": "Divers' Dare"
+    },
+    "46523": {
+      "zh-CN": "浪顶炽火",
+      "en": "Flame Floater"
+    },
+    "46524": {
+      "zh-CN": "浪顶炽火",
+      "en": "Flame Floater"
+    },
+    "46525": {
+      "zh-CN": "浪顶炽火",
+      "en": "Flame Floater"
+    },
+    "46526": {
+      "zh-CN": "浪顶炽火",
+      "en": "Flame Floater"
+    },
+    "46529": {
+      "zh-CN": "空中旋火",
+      "en": "Alley-oop Inferno"
+    },
+    "46531": {
+      "zh-CN": "旋绕巨火",
+      "en": "Pyrotation"
+    },
+    "46538": {
+      "zh-CN": "火浪回切",
+      "en": "Cutback Blaze"
+    },
+    "46540": {
+      "zh-CN": "惊涛骇浪",
+      "en": "Sick Swell"
+    },
+    "46544": {
+      "zh-CN": "浪涛翻涌",
+      "en": "Awesome Slab"
+    },
+    "46545": {
+      "zh-CN": "极限浪波",
+      "en": "Xtreme Wave"
+    },
+    "46546": {
+      "zh-CN": "极限浪波",
+      "en": "Xtreme Wave"
+    },
+    "46556": {
+      "zh-CN": "极限炫技",
+      "en": "Xtreme Spectacular"
+    },
+    "46564": {
+      "zh-CN": "腾水踏浪",
+      "en": "Deep Aerial"
+    },
+    "46577": {
+      "zh-CN": "火浪急转",
+      "en": "Blasting Snap"
+    },
+    "46578": {
+      "zh-CN": "水浪急转",
+      "en": "Plunging Snap"
+    },
+    "46581": {
+      "zh-CN": "炽红返场",
+      "en": "Re-entry Blast"
+    },
+    "46582": {
+      "zh-CN": "深蓝返场",
+      "en": "Re-entry Plunge"
+    },
+    "46585": {
+      "zh-CN": "立式火浪",
+      "en": "Vertical Blast"
+    },
+    "46586": {
+      "zh-CN": "立式水浪",
+      "en": "Vertical Plunge"
+    },
+    "47048": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "47050": {
+      "zh-CN": "极限炫技",
+      "en": "Xtreme Spectacular"
+    },
+    "47082": {
+      "zh-CN": "统治的战舞",
+      "en": "Dance of Domination"
+    },
+    "47093": {
+      "zh-CN": "大招",
+      "en": "Trick"
+    },
+    "47235": {
+      "zh-CN": "音速流散",
+      "en": "Ultrasonic Spread"
+    },
+    "47390": {
+      "zh-CN": "腾火踏浪",
+      "en": "Hot Aerial"
+    },
+    "47391": {
+      "zh-CN": "腾火踏浪",
+      "en": "Hot Aerial"
+    },
+    "47392": {
+      "zh-CN": "腾火踏浪",
+      "en": "Hot Aerial"
+    },
+    "47393": {
+      "zh-CN": "腾火踏浪",
+      "en": "Hot Aerial"
+    },
+    "47395": {
+      "zh-CN": "细胞飞散",
+      "en": "Metamitosis"
+    },
+    "47545": {
+      "zh-CN": "细胞轰炸",
+      "en": "Fourth-wall Fusion"
+    },
+    "47558": {
+      "zh-CN": "溅血",
+      "en": "Splattershed"
+    },
+    "47559": {
+      "zh-CN": "追猎重击",
+      "en": "Raptor Knuckles"
+    },
+    "47577": {
+      "zh-CN": "境中奇奥",
+      "en": "Arcadian Arcanum"
+    },
+    "47760": {
+      "zh-CN": "绝命分断击",
+      "en": "Flatliner"
+    },
+    "47783": {
+      "zh-CN": "连环环陷阱",
+      "en": "Double-trouble Trap"
+    },
+    "47784": {
+      "zh-CN": "波动炮",
+      "en": "Wave Cannon"
+    },
+    "47786": {
+      "zh-CN": "爆炸",
+      "en": "Explosion"
+    },
+    "47788": {
+      "zh-CN": "重力弹",
+      "en": "Gravitas"
+    },
+    "47791": {
+      "zh-CN": "强重力",
+      "en": "Gravity III"
+    },
+    "47792": {
+      "zh-CN": "岩石弹",
+      "en": "Vitrophyre"
+    },
+    "47797": {
+      "zh-CN": "圣母的神气",
+      "en": "Indulgent Will"
+    },
+    "47804": {
+      "zh-CN": "遗弃末世",
+      "en": "Forsaken"
+    },
+    "47805": {
+      "zh-CN": "制裁之光",
+      "en": "Light of Judgment"
+    },
+    "47806": {
+      "zh-CN": "光之波动",
+      "en": "the Path of Light"
+    },
+    "47808": {
+      "zh-CN": "咏唱危机·驱动",
+      "en": "Spelldriver"
+    },
+    "47809": {
+      "zh-CN": "咏唱危机·散碎",
+      "en": "Spellscatter"
+    },
+    "47810": {
+      "zh-CN": "咏唱危机·波动",
+      "en": "Spellwave"
+    },
+    "47823": {
+      "zh-CN": "破坏之翼",
+      "en": "Wings of Destruction"
+    },
+    "47830": {
+      "zh-CN": "未来终结",
+      "en": "Future's End"
+    },
+    "47831": {
+      "zh-CN": "过去终结",
+      "en": "Past's End"
+    },
+    "47832": {
+      "zh-CN": "未来终结",
+      "en": "Future's End"
+    },
+    "47833": {
+      "zh-CN": "过去终结",
+      "en": "Past's End"
+    },
+    "48039": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "48639": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "48640": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "48649": {
+      "zh-CN": "野性分裂",
+      "en": "Feral Fission"
+    },
+    "48733": {
+      "zh-CN": "重猛击",
+      "en": "Heavy Slam"
+    },
+    "49738": {
+      "zh-CN": "扑腾腾究极",
+      "en": "Ultima Upsurge"
+    },
+    "49739": {
+      "zh-CN": "超驱动",
+      "en": "Hyperdrive"
+    },
+    "49740": {
+      "zh-CN": "终末双腕",
+      "en": "Ultimate Embrace"
+    },
+    "49744": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "49746": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "49937": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "49972": {
+      "zh-CN": "至高无上",
+      "en": "Almagest"
+    },
+    "49982": {
+      "zh-CN": "虚无大冲击",
+      "en": "Looming Emptiness"
+    },
+    "49983": {
+      "zh-CN": "回归波动",
+      "en": "Return to Nothing"
+    },
+    "49984": {
+      "zh-CN": "回归重波动",
+      "en": "Great Return to Nothing"
+    },
+    "49985": {
+      "zh-CN": "聚能波动",
+      "en": "Passage of Naught"
+    },
+    "49992": {
+      "zh-CN": "无之追踪",
+      "en": "Naught Hunts"
+    },
+    "50006": {
+      "zh-CN": "爆炸",
+      "en": "Burst"
+    },
+    "50007": {
+      "zh-CN": "强爆炸",
+      "en": "Violent Burst"
+    },
+    "50013": {
+      "zh-CN": "虚无冲击",
+      "en": "Empty Shadow"
+    },
+    "50023": {
+      "zh-CN": "恶魔之瞳",
+      "en": "Demon Eye"
+    },
+    "50030": {
+      "zh-CN": "无光的世界",
+      "en": "Lightless World"
+    },
+    "50031": {
+      "zh-CN": "无光的世界",
+      "en": "Lightless World"
+    },
+    "50035": {
+      "zh-CN": "集束波动",
+      "en": "Dense Emptiness"
+    },
+    "50038": {
+      "zh-CN": "无之涡流",
+      "en": "Voidal Turbulence"
+    },
+    "50042": {
+      "zh-CN": "核心熔毁",
+      "en": "Meltdown"
+    },
+    "50044": {
+      "zh-CN": "深度冻结",
+      "en": "Deep Freeze"
+    },
+    "50046": {
+      "zh-CN": "暗影神圣",
+      "en": "Shrouded Holy"
+    },
+    "50048": {
+      "zh-CN": "零次元",
+      "en": "Dimension Zero"
+    },
+    "50049": {
+      "zh-CN": "流星雨",
+      "en": "Meteorain"
+    },
+    "50167": {
+      "zh-CN": "疼飕飕暴风",
+      "en": "Aero III Assault"
+    },
+    "50179": {
+      "zh-CN": "恶狠狠毁荡",
+      "en": "Revolting Ruin III"
+    },
+    "50401": {
+      "zh-CN": "恶狠狠毁荡",
+      "en": "Revolting Ruin III"
+    },
+    "50722": {
+      "zh-CN": "制裁之光",
+      "en": "Light of Judgment"
+    },
+    "50751": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "50753": {
+      "zh-CN": "攻击",
+      "en": "Attack"
+    },
+    "50771": {
+      "zh-CN": "魔击",
+      "en": "Fell Forces"
+    },
+    "50772": {
+      "zh-CN": "魔击",
+      "en": "Fell Forces"
+    },
+    "50773": {
+      "zh-CN": "魔击",
+      "en": "Fell Forces"
+    }
+  },
+  "territories": {
+    "733": {
+      "zh-CN": "巴哈姆特绝境战",
+      "en": "The Unending Coil of Bahamut (Ultimate)"
+    },
+    "777": {
+      "zh-CN": "究极神兵绝境战",
+      "en": "The Weapon's Refrain (Ultimate)"
+    },
+    "887": {
+      "zh-CN": "亚历山大绝境战",
+      "en": "The Epic of Alexander (Ultimate)"
+    },
+    "968": {
+      "zh-CN": "幻想龙诗绝境战",
+      "en": "Dragonsong's Reprise (Ultimate)"
+    },
+    "1122": {
+      "zh-CN": "欧米茄绝境验证战",
+      "en": "The Omega Protocol (Ultimate)"
+    },
+    "1238": {
+      "zh-CN": "光暗未来绝境战",
+      "en": "Futures Rewritten (Ultimate)"
+    },
+    "1308": {
+      "zh-CN": "格莱杨拉波尔歼殛战",
+      "en": "Hell on Rails (Extreme)"
+    },
+    "1321": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级1",
+      "en": "AAC Heavyweight M1 (Savage)"
+    },
+    "1323": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级2",
+      "en": "AAC Heavyweight M2 (Savage)"
+    },
+    "1325": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级3",
+      "en": "AAC Heavyweight M3 (Savage)"
+    },
+    "1327": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级4",
+      "en": "AAC Heavyweight M4 (Savage)"
+    },
+    "1362": {
+      "zh-CN": "恩欧歼殛战",
+      "en": "The Unmaking (Extreme)"
+    },
+    "1363": {
+      "zh-CN": "妖星乱舞绝境战",
+      "en": "Dancing Mad (Ultimate)"
+    }
+  },
+  "contents": {
+    "280": {
+      "zh-CN": "巴哈姆特绝境战",
+      "en": "The Unending Coil of Bahamut (Ultimate)"
+    },
+    "539": {
+      "zh-CN": "究极神兵绝境战",
+      "en": "The Weapon's Refrain (Ultimate)"
+    },
+    "694": {
+      "zh-CN": "亚历山大绝境战",
+      "en": "The Epic of Alexander (Ultimate)"
+    },
+    "788": {
+      "zh-CN": "幻想龙诗绝境战",
+      "en": "Dragonsong's Reprise (Ultimate)"
+    },
+    "908": {
+      "zh-CN": "欧米茄绝境验证战",
+      "en": "The Omega Protocol (Ultimate)"
+    },
+    "1006": {
+      "zh-CN": "光暗未来绝境战",
+      "en": "Futures Rewritten (Ultimate)"
+    },
+    "1069": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级1",
+      "en": "AAC Heavyweight M1 (Savage)"
+    },
+    "1071": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级2",
+      "en": "AAC Heavyweight M2 (Savage)"
+    },
+    "1073": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级3",
+      "en": "AAC Heavyweight M3 (Savage)"
+    },
+    "1075": {
+      "zh-CN": "阿卡狄亚零式登天斗技场 重量级4",
+      "en": "AAC Heavyweight M4 (Savage)"
+    },
+    "1077": {
+      "zh-CN": "格莱杨拉波尔歼殛战",
+      "en": "Hell on Rails (Extreme)"
+    },
+    "1094": {
+      "zh-CN": "妖星乱舞绝境战",
+      "en": "Dancing Mad (Ultimate)"
+    },
+    "1116": {
+      "zh-CN": "恩欧歼殛战",
+      "en": "The Unmaking (Extreme)"
+    }
+  },
+  "jobs": {
+    "ai.ast": {
+      "jobId": 33,
+      "role": "Healer",
+      "zh-CN": "占星术士",
+      "en": "Astrologian"
+    },
+    "ai.bard": {
+      "jobId": 23,
+      "role": "Ranged",
+      "zh-CN": "吟游诗人",
+      "en": "Bard"
+    },
+    "ai.blm": {
+      "jobId": 25,
+      "role": "Caster",
+      "zh-CN": "黑魔法师",
+      "en": "Black Mage"
+    },
+    "ai.blu": {
+      "jobId": 36,
+      "role": "Caster",
+      "zh-CN": "青魔法师",
+      "en": "Blue Mage"
+    },
+    "ai.bst": {
+      "jobId": 43,
+      "role": "Melee",
+      "zh-CN": "驯兽师",
+      "en": "Beastmaster"
+    },
+    "ai.dnc": {
+      "jobId": 38,
+      "role": "Ranged",
+      "zh-CN": "舞者",
+      "en": "Dancer"
+    },
+    "ai.drg": {
+      "jobId": 22,
+      "role": "Melee",
+      "zh-CN": "龙骑士",
+      "en": "Dragoon"
+    },
+    "ai.drk": {
+      "jobId": 32,
+      "role": "Tank",
+      "zh-CN": "暗黑骑士",
+      "en": "Dark Knight"
+    },
+    "ai.gnb": {
+      "jobId": 37,
+      "role": "Tank",
+      "zh-CN": "绝枪战士",
+      "en": "Gunbreaker"
+    },
+    "ai.mch": {
+      "jobId": 31,
+      "role": "Ranged",
+      "zh-CN": "机工士",
+      "en": "Machinist"
+    },
+    "ai.mnk": {
+      "jobId": 20,
+      "role": "Melee",
+      "zh-CN": "武僧",
+      "en": "Monk"
+    },
+    "ai.nin": {
+      "jobId": 30,
+      "role": "Melee",
+      "zh-CN": "忍者",
+      "en": "Ninja"
+    },
+    "ai.pct": {
+      "jobId": 42,
+      "role": "Caster",
+      "zh-CN": "绘灵法师",
+      "en": "Pictomancer"
+    },
+    "ai.pld": {
+      "jobId": 19,
+      "role": "Tank",
+      "zh-CN": "骑士",
+      "en": "Paladin"
+    },
+    "ai.rdm": {
+      "jobId": 35,
+      "role": "Caster",
+      "zh-CN": "赤魔法师",
+      "en": "Red Mage"
+    },
+    "ai.rpr": {
+      "jobId": 39,
+      "role": "Melee",
+      "zh-CN": "钐镰客",
+      "en": "Reaper"
+    },
+    "ai.sam": {
+      "jobId": 34,
+      "role": "Melee",
+      "zh-CN": "武士",
+      "en": "Samurai"
+    },
+    "ai.sch": {
+      "jobId": 28,
+      "role": "Healer",
+      "zh-CN": "学者",
+      "en": "Scholar"
+    },
+    "ai.sge": {
+      "jobId": 40,
+      "role": "Healer",
+      "zh-CN": "贤者",
+      "en": "Sage"
+    },
+    "ai.smn": {
+      "jobId": 27,
+      "role": "Caster",
+      "zh-CN": "召唤师",
+      "en": "Summoner"
+    },
+    "ai.vpr": {
+      "jobId": 41,
+      "role": "Melee",
+      "zh-CN": "蝰蛇剑士",
+      "en": "Viper"
+    },
+    "ai.war": {
+      "jobId": 21,
+      "role": "Tank",
+      "zh-CN": "战士",
+      "en": "Warrior"
+    },
+    "ai.whm": {
+      "jobId": 24,
+      "role": "Healer",
+      "zh-CN": "白魔法师",
+      "en": "White Mage"
+    }
+  },
+  "roles": {
+    "Tank": {
+      "zh-CN": "防护职业",
+      "en": "Tank"
+    },
+    "Healer": {
+      "zh-CN": "治疗职业",
+      "en": "Healer"
+    },
+    "Melee": {
+      "zh-CN": "近战进攻职业",
+      "en": "Melee DPS"
+    },
+    "Ranged": {
+      "zh-CN": "远程物理进攻职业",
+      "en": "Physical Ranged DPS"
+    },
+    "Caster": {
+      "zh-CN": "远程魔法进攻职业",
+      "en": "Magical Ranged DPS"
+    }
+  },
+  "targets": {
+    "8168": {
+      "zh-CN": "至尊巴哈姆特",
+      "en": "Bahamut Prime"
+    },
+    "8734": {
+      "zh-CN": "究极神兵",
+      "en": "The Ultima Weapon"
+    },
+    "11349": {
+      "zh-CN": "完美亚历山大",
+      "en": "Perfect Alexander"
+    },
+    "12612": {
+      "zh-CN": "尼德霍格",
+      "en": "Nidhogg"
+    },
+    "15720": {
+      "zh-CN": "欧米茄M",
+      "en": "Omega-M"
+    },
+    "17839": {
+      "zh-CN": "潘多拉·米特隆",
+      "en": "Pandora"
+    },
+    "18999": {
+      "zh-CN": "格莱杨拉波尔",
+      "en": "Doomtrain"
+    },
+    "19167": {
+      "zh-CN": "致命美人",
+      "en": "Vamp Fatale"
+    },
+    "19180": {
+      "zh-CN": "霸王",
+      "en": "The Tyrant"
+    },
+    "19195": {
+      "zh-CN": "林德布鲁姆",
+      "en": "Lindwurm"
+    },
+    "19287": {
+      "zh-CN": "炽红",
+      "en": "Red Hot"
+    },
+    "19504": {
+      "zh-CN": "凯夫卡",
+      "en": "Kefka"
+    },
+    "19905": {
+      "zh-CN": "恩欧",
+      "en": "Enuo"
+    }
+  }
+}

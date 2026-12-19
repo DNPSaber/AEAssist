@@ -20,44 +20,44 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 142_397, 162_397);
 
         plan.OnMechanic("p3", "p3_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 斗志昂扬（双体开场全屏AOE交大地神增疗）")
+            .Note("P3 斗志昂扬（双体开场全屏AOE交大地神增疗）", "P3 Divers' Dare (Magical Raidwide / High) - Nature's Minne (party healing boost) [opener]")
             .UseCommand("mit.party.natures_minne")
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3", "p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 强击击退（双体段防击退交亲疏自行）")
+            .Note("P3 强击击退（双体段防击退交亲疏自行）", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3", "p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 火浪回切（全屏魔法AOE交行吟）")
+            .Note("P3 火浪回切（全屏魔法AOE交行吟）", "P3 Cutback Blaze (Magical Raidwide / High) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3", 46570, occurrence: 1, TimelineAnchor.Start, leadMs: 17_000, windowMs: 25_000)
-            .Note("P3 水牢前等待诗人军神歌状态")
+            .Note("P3 水牢前等待诗人军神歌状态", "Wait for Bard Army's Paeon before P3 Gaol")
             .Poll(WaitForJobBurstStatus);
 
         plan.OnMechanic("p3", 46570, occurrence: 1, TimelineAnchor.Start, leadMs: 2_000, windowMs: 10_000)
-            .Note("P3 水牢出现且已开军神歌时暂缓爆发 56s")
+            .Note("P3 水牢出现且已开军神歌时暂缓爆发 56s", "Hold burst 56s when P3 Gaol appears during Army's Paeon")
             .Poll(HoldBurstWhenPrisonVisible);
 
         plan.OnMechanic("p4", 44487, occurrence: 6, TimelineAnchor.Start, leadMs: 1_500, windowMs: 10_000)
-            .Note("P4 第6次混合爆破前释放爆发")
+            .Note("P4 第6次混合爆破前释放爆发", "Release burst before 6th Mixed Blast in P4")
             .Poll(ReleaseBurstAtP4Split);
 
         plan.OnMechanic("p4", "p4_44487_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 混合爆破（连环分摊掉血交大地神增疗）")
+            .Note("P4 混合爆破（连环分摊掉血交大地神增疗）", "P4 Scathing Steam (Magical Raidwide / Medium) - Nature's Minne (party healing boost)")
             .UseCommand("mit.party.natures_minne")
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_46510_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 极限火蛇夺浪（高危双蛇全屏AOE交行吟）")
+            .Note("P4 极限火蛇夺浪（高危双蛇全屏AOE交行吟）", "P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4", "p4_46581_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 炽红返场（终盘全屏AOE交大地神增疗）")
+            .Note("P4 炽红返场（终盘全屏AOE交大地神增疗）", "P4 Re-entry Blast (Magical Raidwide / Medium) - Nature's Minne (party healing boost) [finale]")
             .UseCommand("mit.party.natures_minne")
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
     }

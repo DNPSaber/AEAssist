@@ -46,6 +46,29 @@ internal static class BeastmasterPolicy
         TimelineSchedule? schedule = null) =>
         Gcd(frame, context, defense, timeline, schedule, out _);
 
+    private readonly ref struct AdviceEvalState(
+        ICallbackContext? context,
+        BeastmasterDefense? defense,
+        AcrTimelineView? timeline,
+        TimelineSchedule? schedule)
+    {
+        public readonly ICallbackContext? Context = context;
+        public readonly BeastmasterDefense? Defense = defense;
+        public readonly AcrTimelineView? Timeline = timeline;
+        public readonly TimelineSchedule? Schedule = schedule;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            EvaluateGcdCore(frame, state.Context, state.Defense!, state.Timeline, state.Schedule, candidate, out ruleId);
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            EvaluateOgcdCore(frame, state.Context, state.Timeline, state.Schedule, state.Defense, candidate, out ruleId);
+
+    private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> AdviceCanAim =
+        static (frame, candidate, key) => BeastmasterTargeting.CanAim(frame, in candidate, key);
+
     public static ResolverResult Gcd(
         ICombatFrame frame,
         IResolverContext? context,
@@ -54,8 +77,17 @@ internal static class BeastmasterPolicy
         TimelineSchedule? schedule,
         out string? matchedRuleId)
     {
-        var ctx = new BeastmasterGcdContext(frame, context, defense, timeline, schedule);
-        var result = BeastmasterGcdRules.Evaluate(in ctx, out matchedRuleId);
+        var state = new AdviceEvalState(context, defense, timeline, schedule);
+        var result = AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                FinalStingRange,
+                in state,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId,
+                AdviceCanAim)
+            ? suggested
+            : EvaluateGcdCore(frame, context, defense, timeline, schedule, aimedAt: null, out matchedRuleId);
         if (result.Outcome == ResolverOutcome.NoDecision
             && frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true }
             && !BeastmasterDefense.HasAnyBorrowedInstinct(frame))
@@ -69,6 +101,19 @@ internal static class BeastmasterPolicy
         }
 
         return result;
+    }
+
+    internal static ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        BeastmasterDefense defense,
+        AcrTimelineView? timeline,
+        TimelineSchedule? schedule,
+        EntitySnapshot? aimedAt,
+        out string? matchedRuleId)
+    {
+        var ctx = new BeastmasterGcdContext(frame, context, defense, timeline, schedule, aimedAt);
+        return BeastmasterGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
     public static ResolverResult Ogcd(
@@ -87,7 +132,32 @@ internal static class BeastmasterPolicy
         BeastmasterDefense? defenseState,
         out string? matchedRuleId)
     {
-        var ctx = new BeastmasterOgcdContext(frame, context, timeline, schedule, defenseState);
+        var state = new AdviceEvalState(context, defenseState, timeline, schedule);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                FinalStingRange,
+                in state,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId,
+                AdviceCanAim))
+        {
+            return suggested;
+        }
+
+        return EvaluateOgcdCore(frame, context, timeline, schedule, defenseState, aimedAt: null, out matchedRuleId);
+    }
+
+    internal static ResolverResult EvaluateOgcdCore(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        AcrTimelineView? timeline,
+        TimelineSchedule? schedule,
+        BeastmasterDefense? defenseState,
+        EntitySnapshot? aimedAt,
+        out string? matchedRuleId)
+    {
+        var ctx = new BeastmasterOgcdContext(frame, context, timeline, schedule, defenseState, aimedAt);
         return BeastmasterOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -221,7 +291,7 @@ internal static class BeastmasterPolicy
 
     internal static bool IsDyingDungeonPack(
         ICombatFrame frame,
-        IResolverContext? context,
+        ICallbackContext? context,
         EntitySnapshot? target,
         BeastmasterDefense? defense = null) =>
         target is { } packTarget

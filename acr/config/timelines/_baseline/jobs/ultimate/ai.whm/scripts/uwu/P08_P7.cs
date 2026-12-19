@@ -14,19 +14,19 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 73112, 86330);
 
         plan.OnMechanic("p7_11081_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P7 三运中高压（死刑前交神祝祷）")
+            .Note("P7 三运中高压（死刑前交神祝祷）", "P7 Mesohigh (Magical Tankbuster / Low) - Divine Benison (single-target shield)")
             .UseCommand("mit.ally.benison");
         plan.OnMechanic("p7_11101_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P7 三运烈焰碎击（高伤AOE交全大赦）")
+            .Note("P7 三运烈焰碎击（高伤AOE交全大赦）", "P7 Flaming Crush (Magical Raidwide / High) - Plenary Indulgence (party AoE heal boost)")
             .UseCommand("mit.party.plenary");
         plan.OnMechanic("p7_11075_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P7 三运羽枪（高伤死刑交水流幕）")
+            .Note("P7 三运羽枪（高伤死刑交水流幕）", "P7 Featherlance (Magical Tankbuster / High) - Aquaveil (single-target mitigation)")
             .UseCommand("mit.ally.aquaveil");
         plan.OnMechanic("p7_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2500)
-            .Note("P7 三运究极（落地致命AOE交节制）")
+            .Note("P7 三运究极（落地致命AOE交节制）", "P7 Ultima (Magical Raidwide / Lethal) - Temperance on re-target Ultima [post-retarget]")
             .Poll(TryUseTemperanceUltima);
         plan.OnMechanic("p7_11144_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P7 以太波动（击退前开沉稳咏唱）")
+            .Note("P7 以太波动（击退前开沉稳咏唱）", "P7 Aetheric Boom (Magical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");
     }
 

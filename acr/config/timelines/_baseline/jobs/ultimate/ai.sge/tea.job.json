@@ -4,9 +4,13 @@
   "acrId": "ai.sge",
   "id": "sage-tea",
   "title": "亚历山大绝境战 · 贤者 (ai.sge)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 贤者 (ai.sge)",
+    "en": "The Epic of Alexander (Ultimate) · Sage (ai.sge)"
+  },
   "territoryId": 887,
   "encounterId": "tea",
-  "encounterHash": "41fe8ae2b97a0747",
+  "encounterHash": "eab70b2d1f3806b8",
   "scripts": [
     "scripts/tea/P01_P1.cs",
     "scripts/tea/P02_P2.cs",

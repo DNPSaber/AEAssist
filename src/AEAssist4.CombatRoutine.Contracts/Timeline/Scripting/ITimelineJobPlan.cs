@@ -84,6 +84,9 @@ public interface ITimelineWatchBuilder
     /// <summary>附加作者说明文本（用于诊断与 Gantt 视图展示，不影响运行行为）。</summary>
     ITimelineWatchBuilder Note(string text);
 
+    /// <summary>附加双语作者说明文本（中文与英文，用于诊断与 Studio/Gantt 多语言展示，不影响运行行为）。</summary>
+    ITimelineWatchBuilder Note(string zhCn, string en) => Note(zhCn);
+
     /// <summary>派发无参命名命令，并可继续链式配置 <see cref="ITimelineCommandConfirmBuilder.Confirm"/>。</summary>
     ITimelineCommandConfirmBuilder UseCommand(string commandName);
 

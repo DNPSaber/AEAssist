@@ -457,7 +457,8 @@ public sealed class TimelineRepositoryService : IDisposable
                 installed,
                 hasUpdate,
                 state,
-                error);
+                error,
+                manifest?.DisplayNameI18n ?? previous?.DisplayNameI18n);
         }
 
         RebuildSnapshot();

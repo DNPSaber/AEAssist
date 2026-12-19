@@ -4,9 +4,13 @@
   "acrId": "ai.smn",
   "id": "summoner-ex74",
   "title": "格莱杨拉波尔歼殛战 · 召唤师 (ai.smn)",
+  "titleI18n": {
+    "zh-CN": "格莱杨拉波尔歼殛战 · 召唤师 (ai.smn)",
+    "en": "Hell on Rails (Extreme) · Summoner (ai.smn)"
+  },
   "territoryId": 1308,
   "encounterId": "ex74",
-  "encounterHash": "61540b5123ccbf2b",
+  "encounterHash": "b4805daf4b128b1b",
   "scripts": [
     "scripts/ex74/P01_P1.cs",
     "scripts/ex74/P02_P2.cs",

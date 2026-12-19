@@ -69,6 +69,7 @@
     <EmbeddedResource Include="Studio\StudioAssets\studio-gantt.js" LogicalName="AEAssist4.Timeline.Validator.Studio.studio-gantt.js" />
     <EmbeddedResource Include="Studio\StudioAssets\studio-inspector.js" LogicalName="AEAssist4.Timeline.Validator.Studio.studio-inspector.js" />
     <EmbeddedResource Include="Studio\StudioAssets\studio-app.js" LogicalName="AEAssist4.Timeline.Validator.Studio.studio-app.js" />
+    <EmbeddedResource Include="..\..\config\timelines\_baseline\i18n\game-dict.json" LogicalName="AEAssist4.Timeline.Validator.Studio.game-dict.json" />
   </ItemGroup>
 
   <ItemGroup>

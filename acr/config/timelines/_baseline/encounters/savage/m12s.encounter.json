@@ -3,6 +3,10 @@
   "kind": "encounter",
   "id": "m12s",
   "title": "阿卡狄亚零式登天斗技场 重量级4",
+  "titleI18n": {
+    "zh-CN": "阿卡狄亚零式登天斗技场 重量级4",
+    "en": "AAC Heavyweight M4 (Savage)"
+  },
   "territoryId": 1327,
   "contentId": 1075,
   "encounter": 104,
@@ -17,6 +21,10 @@
         "id": "boss",
         "dataId": 19195,
         "name": "Lindwurm",
+        "nameI18n": {
+          "zh-CN": "林德布鲁姆",
+          "en": "Lindwurm"
+        },
         "role": "focus",
         "spawnMs": 0
       }
@@ -27,6 +35,10 @@
         {
           "id": "p1",
           "name": "P1 林德沃姆",
+          "nameI18n": {
+            "zh-CN": "P1 林德沃姆",
+            "en": "P1 Lindwurm"
+          },
           "expectedDurationMs": 210151,
           "events": [
             {
@@ -34,6 +46,10 @@
               "offsetMs": 11028,
               "actionId": 46295,
               "name": "补天之手",
+              "nameI18n": {
+                "zh-CN": "补天之手",
+                "en": "The Fixer"
+              },
               "castMs": 4999,
               "impactOffsetMs": 4989,
               "kind": "Raidwide",
@@ -45,6 +61,10 @@
               "offsetMs": 24048,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -59,6 +79,10 @@
               "offsetMs": 41421,
               "actionId": 46230,
               "name": "致命灾变",
+              "nameI18n": {
+                "zh-CN": "致命灾变",
+                "en": "Mortal Slayer"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -73,6 +97,10 @@
               "offsetMs": 44440,
               "actionId": 46230,
               "name": "致命灾变",
+              "nameI18n": {
+                "zh-CN": "致命灾变",
+                "en": "Mortal Slayer"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -87,6 +115,10 @@
               "offsetMs": 47191,
               "actionId": 46232,
               "name": "致命灾变",
+              "nameI18n": {
+                "zh-CN": "致命灾变",
+                "en": "Mortal Slayer"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -101,6 +133,10 @@
               "offsetMs": 59511,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -115,6 +151,10 @@
               "offsetMs": 88988,
               "actionId": 46254,
               "name": "细胞轰炸",
+              "nameI18n": {
+                "zh-CN": "细胞轰炸",
+                "en": "Fourth-wall Fusion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -126,6 +166,10 @@
               "offsetMs": 98160,
               "actionId": 46294,
               "name": "脏腑爆裂",
+              "nameI18n": {
+                "zh-CN": "脏腑爆裂",
+                "en": "Visceral Burst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -140,6 +184,10 @@
               "offsetMs": 98160,
               "actionId": 47545,
               "name": "细胞轰炸",
+              "nameI18n": {
+                "zh-CN": "细胞轰炸",
+                "en": "Fourth-wall Fusion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -151,6 +199,10 @@
               "offsetMs": 103233,
               "actionId": 46295,
               "name": "补天之手",
+              "nameI18n": {
+                "zh-CN": "补天之手",
+                "en": "The Fixer"
+              },
               "castMs": 4996,
               "impactOffsetMs": 4994,
               "kind": "Raidwide",
@@ -162,6 +214,10 @@
               "offsetMs": 111296,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -176,6 +232,10 @@
               "offsetMs": 114318,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -190,6 +250,10 @@
               "offsetMs": 117350,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -204,6 +268,10 @@
               "offsetMs": 123407,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -218,6 +286,10 @@
               "offsetMs": 126434,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -232,6 +304,10 @@
               "offsetMs": 129468,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -246,6 +322,10 @@
               "offsetMs": 132498,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -260,6 +340,10 @@
               "offsetMs": 150511,
               "actionId": 46263,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2990,
               "impactOffsetMs": 2986,
               "kind": "TankBuster",
@@ -271,6 +355,10 @@
               "offsetMs": 150644,
               "actionId": 46260,
               "name": "细胞爆炸",
+              "nameI18n": {
+                "zh-CN": "细胞爆炸",
+                "en": "Dramatic Lysis"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -285,6 +373,10 @@
               "offsetMs": 151756,
               "actionId": 46259,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2992,
               "impactOffsetMs": 2985,
               "kind": "TankBuster",
@@ -296,6 +388,10 @@
               "offsetMs": 155488,
               "actionId": 46263,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2989,
               "impactOffsetMs": 2982,
               "kind": "TankBuster",
@@ -307,6 +403,10 @@
               "offsetMs": 156442,
               "actionId": 46259,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2990,
               "impactOffsetMs": 2983,
               "kind": "TankBuster",
@@ -318,6 +418,10 @@
               "offsetMs": 160511,
               "actionId": 46263,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2990,
               "impactOffsetMs": 2985,
               "kind": "TankBuster",
@@ -329,6 +433,10 @@
               "offsetMs": 160960,
               "actionId": 46260,
               "name": "细胞爆炸",
+              "nameI18n": {
+                "zh-CN": "细胞爆炸",
+                "en": "Dramatic Lysis"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -343,6 +451,10 @@
               "offsetMs": 162071,
               "actionId": 46259,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2990,
               "impactOffsetMs": 2984,
               "kind": "TankBuster",
@@ -354,6 +466,10 @@
               "offsetMs": 165445,
               "actionId": 46263,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2986,
               "impactOffsetMs": 2984,
               "kind": "TankBuster",
@@ -365,6 +481,10 @@
               "offsetMs": 165824,
               "actionId": 46260,
               "name": "细胞爆炸",
+              "nameI18n": {
+                "zh-CN": "细胞爆炸",
+                "en": "Dramatic Lysis"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -379,6 +499,10 @@
               "offsetMs": 166937,
               "actionId": 46259,
               "name": "细胞变异",
+              "nameI18n": {
+                "zh-CN": "细胞变异",
+                "en": "Roiling Mass"
+              },
               "castMs": 2988,
               "impactOffsetMs": 2987,
               "kind": "TankBuster",
@@ -390,6 +514,10 @@
               "offsetMs": 183540,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -404,6 +532,10 @@
               "offsetMs": 189136,
               "actionId": 47558,
               "name": "溅血",
+              "nameI18n": {
+                "zh-CN": "溅血",
+                "en": "Splattershed"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -415,6 +547,10 @@
               "offsetMs": 199845,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -575,6 +711,10 @@
         {
           "id": "p2",
           "name": "P2 野性分裂",
+          "nameI18n": {
+            "zh-CN": "P2 野性分裂",
+            "en": "P2 Feral Split"
+          },
           "expectedDurationMs": 183992,
           "windows": [
             {
@@ -589,6 +729,10 @@
               "offsetMs": 0,
               "actionId": 48649,
               "name": "野性分裂",
+              "nameI18n": {
+                "zh-CN": "野性分裂",
+                "en": "Feral Fission"
+              },
               "castMs": 1998,
               "impactOffsetMs": 1963,
               "kind": "Mechanic",
@@ -600,6 +744,10 @@
               "offsetMs": 8019,
               "actionId": 47395,
               "name": "细胞飞散",
+              "nameI18n": {
+                "zh-CN": "细胞飞散",
+                "en": "Metamitosis"
+              },
               "castMs": 1800,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -611,6 +759,10 @@
               "offsetMs": 19681,
               "actionId": 46251,
               "name": "分裂灾变",
+              "nameI18n": {
+                "zh-CN": "分裂灾变",
+                "en": "Split Scourge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -622,6 +774,10 @@
               "offsetMs": 26444,
               "actionId": 46295,
               "name": "补天之手",
+              "nameI18n": {
+                "zh-CN": "补天之手",
+                "en": "The Fixer"
+              },
               "castMs": 4996,
               "impactOffsetMs": 4989,
               "kind": "Raidwide",
@@ -633,6 +789,10 @@
               "offsetMs": 47817,
               "actionId": 46237,
               "name": "极饿伸展",
+              "nameI18n": {
+                "zh-CN": "极饿伸展",
+                "en": "Ravenous Reach"
+              },
               "castMs": 10594,
               "impactOffsetMs": 10556,
               "kind": "Raidwide",
@@ -644,6 +804,10 @@
               "offsetMs": 58571,
               "actionId": 46252,
               "name": "细胞亡语",
+              "nameI18n": {
+                "zh-CN": "细胞亡语",
+                "en": "Cell Shedding"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -655,6 +819,10 @@
               "offsetMs": 80567,
               "actionId": 47558,
               "name": "溅血",
+              "nameI18n": {
+                "zh-CN": "溅血",
+                "en": "Splattershed"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -666,6 +834,10 @@
               "offsetMs": 109528,
               "actionId": 46230,
               "name": "致命灾变",
+              "nameI18n": {
+                "zh-CN": "致命灾变",
+                "en": "Mortal Slayer"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -680,6 +852,10 @@
               "offsetMs": 112436,
               "actionId": 46232,
               "name": "致命灾变",
+              "nameI18n": {
+                "zh-CN": "致命灾变",
+                "en": "Mortal Slayer"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -694,6 +870,10 @@
               "offsetMs": 115457,
               "actionId": 46230,
               "name": "致命灾变",
+              "nameI18n": {
+                "zh-CN": "致命灾变",
+                "en": "Mortal Slayer"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -708,6 +888,10 @@
               "offsetMs": 121542,
               "actionId": 46291,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -719,6 +903,10 @@
               "offsetMs": 133166,
               "actionId": 44489,
               "name": "喋血",
+              "nameI18n": {
+                "zh-CN": "喋血",
+                "en": "Slaughtershed"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -730,6 +918,10 @@
               "offsetMs": 141842,
               "actionId": 46293,
               "name": "细胞轰炸",
+              "nameI18n": {
+                "zh-CN": "细胞轰炸",
+                "en": "Fourth-wall Fusion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -741,6 +933,10 @@
               "offsetMs": 162076,
               "actionId": 44489,
               "name": "喋血",
+              "nameI18n": {
+                "zh-CN": "喋血",
+                "en": "Slaughtershed"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -752,6 +948,10 @@
               "offsetMs": 170787,
               "actionId": 46292,
               "name": "细胞爆炸",
+              "nameI18n": {
+                "zh-CN": "细胞爆炸",
+                "en": "Dramatic Lysis"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -766,6 +966,10 @@
               "offsetMs": 170787,
               "actionId": 46293,
               "name": "细胞轰炸",
+              "nameI18n": {
+                "zh-CN": "细胞轰炸",
+                "en": "Fourth-wall Fusion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -777,6 +981,10 @@
               "offsetMs": 176420,
               "actionId": 47559,
               "name": "追猎重击",
+              "nameI18n": {
+                "zh-CN": "追猎重击",
+                "en": "Raptor Knuckles"
+              },
               "castMs": 799,
               "impactOffsetMs": 799,
               "kind": "Knockback",
@@ -792,6 +1000,10 @@
               "offsetMs": 181008,
               "actionId": 47559,
               "name": "追猎重击",
+              "nameI18n": {
+                "zh-CN": "追猎重击",
+                "en": "Raptor Knuckles"
+              },
               "castMs": 757,
               "impactOffsetMs": 757,
               "kind": "Raidwide",
@@ -906,6 +1118,10 @@
         {
           "id": "p3",
           "name": "P3 林德沃姆·后半",
+          "nameI18n": {
+            "zh-CN": "P3 林德沃姆·后半",
+            "en": "P3 Lindwurm Part 2"
+          },
           "expectedDurationMs": 497502,
           "events": [
             {
@@ -913,6 +1129,10 @@
               "offsetMs": 0,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -928,6 +1148,10 @@
               "offsetMs": 0,
               "actionId": 46376,
               "name": "境中奇焰",
+              "nameI18n": {
+                "zh-CN": "境中奇焰",
+                "en": "Arcadia Aflame"
+              },
               "castMs": 4993,
               "impactOffsetMs": 4989,
               "kind": "Raidwide",
@@ -939,6 +1163,10 @@
               "offsetMs": 6990,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -954,6 +1182,10 @@
               "offsetMs": 19103,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -969,6 +1201,10 @@
               "offsetMs": 29229,
               "actionId": 46302,
               "name": "天顶猛击",
+              "nameI18n": {
+                "zh-CN": "天顶猛击",
+                "en": "Top-tier Slam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -980,6 +1216,10 @@
               "offsetMs": 30257,
               "actionId": 46304,
               "name": "强力魔法",
+              "nameI18n": {
+                "zh-CN": "强力魔法",
+                "en": "Mighty Magic"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -994,6 +1234,10 @@
               "offsetMs": 36261,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1008,6 +1252,10 @@
               "offsetMs": 50669,
               "actionId": 46302,
               "name": "天顶猛击",
+              "nameI18n": {
+                "zh-CN": "天顶猛击",
+                "en": "Top-tier Slam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1019,6 +1267,10 @@
               "offsetMs": 51728,
               "actionId": 46304,
               "name": "强力魔法",
+              "nameI18n": {
+                "zh-CN": "强力魔法",
+                "en": "Mighty Magic"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1033,6 +1285,10 @@
               "offsetMs": 69585,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1048,6 +1304,10 @@
               "offsetMs": 81698,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1062,6 +1322,10 @@
               "offsetMs": 96841,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1076,6 +1340,10 @@
               "offsetMs": 117582,
               "actionId": 46308,
               "name": "落火飞溅",
+              "nameI18n": {
+                "zh-CN": "落火飞溅",
+                "en": "Firefall Splash"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1087,6 +1355,10 @@
               "offsetMs": 117714,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1101,6 +1373,10 @@
               "offsetMs": 119626,
               "actionId": 46311,
               "name": "魔力爆发",
+              "nameI18n": {
+                "zh-CN": "魔力爆发",
+                "en": "Mana Burst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1115,6 +1391,10 @@
               "offsetMs": 125136,
               "actionId": 46312,
               "name": "重猛击",
+              "nameI18n": {
+                "zh-CN": "重猛击",
+                "en": "Heavy Slam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1129,6 +1409,10 @@
               "offsetMs": 131838,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1143,6 +1427,10 @@
               "offsetMs": 150240,
               "actionId": 46384,
               "name": "阴怒波",
+              "nameI18n": {
+                "zh-CN": "阴怒波",
+                "en": "Timeless Spite"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1157,6 +1445,10 @@
               "offsetMs": 152006,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1171,6 +1463,10 @@
               "offsetMs": 154522,
               "actionId": 48733,
               "name": "重猛击",
+              "nameI18n": {
+                "zh-CN": "重猛击",
+                "en": "Heavy Slam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1182,6 +1478,10 @@
               "offsetMs": 162591,
               "actionId": 48733,
               "name": "重猛击",
+              "nameI18n": {
+                "zh-CN": "重猛击",
+                "en": "Heavy Slam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1193,6 +1493,10 @@
               "offsetMs": 164109,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1208,6 +1512,10 @@
               "offsetMs": 182630,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1223,6 +1531,10 @@
               "offsetMs": 190596,
               "actionId": 46334,
               "name": "魔力扩散",
+              "nameI18n": {
+                "zh-CN": "魔力扩散",
+                "en": "Bloody Burst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1234,6 +1546,10 @@
               "offsetMs": 192215,
               "actionId": 46343,
               "name": "细胞爆炸",
+              "nameI18n": {
+                "zh-CN": "细胞爆炸",
+                "en": "Dramatic Lysis"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1248,6 +1564,10 @@
               "offsetMs": 196642,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1263,6 +1583,10 @@
               "offsetMs": 208768,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1278,6 +1602,10 @@
               "offsetMs": 219316,
               "actionId": 46381,
               "name": "阴界波",
+              "nameI18n": {
+                "zh-CN": "阴界波",
+                "en": "Wailing Wave"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1289,6 +1617,10 @@
               "offsetMs": 219828,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1303,6 +1635,10 @@
               "offsetMs": 221189,
               "actionId": 46376,
               "name": "境中奇焰",
+              "nameI18n": {
+                "zh-CN": "境中奇焰",
+                "en": "Arcadia Aflame"
+              },
               "castMs": 4993,
               "impactOffsetMs": 4989,
               "kind": "Raidwide",
@@ -1314,6 +1650,10 @@
               "offsetMs": 227882,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1328,6 +1668,10 @@
               "offsetMs": 236048,
               "actionId": 46369,
               "name": "双重飞踢",
+              "nameI18n": {
+                "zh-CN": "双重飞踢",
+                "en": "Double Sobat"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1342,6 +1686,10 @@
               "offsetMs": 242984,
               "actionId": 46374,
               "name": "魔力连击",
+              "nameI18n": {
+                "zh-CN": "魔力连击",
+                "en": "Esoteric Finisher"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1357,6 +1705,10 @@
               "offsetMs": 245853,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1372,6 +1724,10 @@
               "offsetMs": 254222,
               "actionId": 46345,
               "name": "境中奇梦",
+              "nameI18n": {
+                "zh-CN": "境中奇梦",
+                "en": "Idyllic Dream"
+              },
               "castMs": 4990,
               "impactOffsetMs": 4985,
               "kind": "Raidwide",
@@ -1383,6 +1739,10 @@
               "offsetMs": 259947,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1394,6 +1754,10 @@
               "offsetMs": 266018,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1408,6 +1772,10 @@
               "offsetMs": 282161,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1419,6 +1787,10 @@
               "offsetMs": 288241,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1433,6 +1805,10 @@
               "offsetMs": 301372,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1444,6 +1820,10 @@
               "offsetMs": 307446,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1458,6 +1838,10 @@
               "offsetMs": 326671,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1469,6 +1853,10 @@
               "offsetMs": 328296,
               "actionId": 46322,
               "name": "林德布鲁姆陨石",
+              "nameI18n": {
+                "zh-CN": "林德布鲁姆陨石",
+                "en": "Lindwurm's Meteor"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4993,
               "kind": "Raidwide",
@@ -1480,6 +1868,10 @@
               "offsetMs": 334698,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1491,6 +1883,10 @@
               "offsetMs": 340765,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1502,6 +1898,10 @@
               "offsetMs": 346828,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1513,6 +1913,10 @@
               "offsetMs": 346889,
               "actionId": 47577,
               "name": "境中奇奥",
+              "nameI18n": {
+                "zh-CN": "境中奇奥",
+                "en": "Arcadian Arcanum"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1524,6 +1928,10 @@
               "offsetMs": 353876,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1538,6 +1946,10 @@
               "offsetMs": 361550,
               "actionId": 46360,
               "name": "魔力爆发",
+              "nameI18n": {
+                "zh-CN": "魔力爆发",
+                "en": "Mana Burst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1549,6 +1961,10 @@
               "offsetMs": 364822,
               "actionId": 46361,
               "name": "重猛击",
+              "nameI18n": {
+                "zh-CN": "重猛击",
+                "en": "Heavy Slam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1560,6 +1976,10 @@
               "offsetMs": 371577,
               "actionId": 46360,
               "name": "魔力爆发",
+              "nameI18n": {
+                "zh-CN": "魔力爆发",
+                "en": "Mana Burst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1574,6 +1994,10 @@
               "offsetMs": 372037,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1588,6 +2012,10 @@
               "offsetMs": 374801,
               "actionId": 46361,
               "name": "重猛击",
+              "nameI18n": {
+                "zh-CN": "重猛击",
+                "en": "Heavy Slam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1602,6 +2030,10 @@
               "offsetMs": 385141,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1616,6 +2048,10 @@
               "offsetMs": 389194,
               "actionId": 46326,
               "name": "林德布鲁姆昏暗",
+              "nameI18n": {
+                "zh-CN": "林德布鲁姆昏暗",
+                "en": "Lindwurm's Dark II"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1630,6 +2066,10 @@
               "offsetMs": 399214,
               "actionId": 46328,
               "name": "林德布鲁姆闪耀",
+              "nameI18n": {
+                "zh-CN": "林德布鲁姆闪耀",
+                "en": "Lindwurm's Glare"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1644,6 +2084,10 @@
               "offsetMs": 399214,
               "actionId": 46330,
               "name": "林德布鲁姆震雷",
+              "nameI18n": {
+                "zh-CN": "林德布鲁姆震雷",
+                "en": "Lindwurm's Thunder II"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1658,6 +2102,10 @@
               "offsetMs": 400313,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1672,6 +2120,10 @@
               "offsetMs": 409398,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1686,6 +2138,10 @@
               "offsetMs": 422483,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1697,6 +2153,10 @@
               "offsetMs": 428543,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1708,6 +2168,10 @@
               "offsetMs": 435586,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1722,6 +2186,10 @@
               "offsetMs": 445654,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1737,6 +2205,10 @@
               "offsetMs": 456595,
               "actionId": 46345,
               "name": "境中奇梦",
+              "nameI18n": {
+                "zh-CN": "境中奇梦",
+                "en": "Idyllic Dream"
+              },
               "castMs": 5004,
               "impactOffsetMs": 4989,
               "kind": "Raidwide",
@@ -1748,6 +2220,10 @@
               "offsetMs": 462807,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1762,6 +2238,10 @@
               "offsetMs": 470861,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1777,6 +2257,10 @@
               "offsetMs": 473943,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1791,6 +2275,10 @@
               "offsetMs": 477357,
               "actionId": 46374,
               "name": "魔力连击",
+              "nameI18n": {
+                "zh-CN": "魔力连击",
+                "en": "Esoteric Finisher"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1806,6 +2294,10 @@
               "offsetMs": 484118,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1820,6 +2312,10 @@
               "offsetMs": 491168,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1835,6 +2331,10 @@
               "offsetMs": 493710,
               "actionId": 46367,
               "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1850,6 +2350,10 @@
               "offsetMs": 499453,
               "actionId": 46387,
               "name": "境中奇狱",
+              "nameI18n": {
+                "zh-CN": "境中奇狱",
+                "en": "Arcadian Hell"
+              },
               "castMs": 5000,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -1862,6 +2366,10 @@
               "offsetMs": 499453,
               "actionId": 46388,
               "name": "境中奇狱",
+              "nameI18n": {
+                "zh-CN": "境中奇狱",
+                "en": "Arcadian Hell"
+              },
               "castMs": 5000,
               "impactOffsetMs": 0,
               "kind": "Mechanic",

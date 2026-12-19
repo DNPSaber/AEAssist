@@ -224,6 +224,13 @@ public static class TimelineDeployer
         writer.WriteString("schema", "aeassist4-timeline-repo-v1");
         writer.WriteString("id", repositoryId);
         writer.WriteString("displayName", official ? "AEAssist4 官方时间轴" : repositoryId);
+        if (official)
+        {
+            writer.WriteStartObject("displayNameI18n");
+            writer.WriteString(TimelineLocale.ZhCn, "AEAssist4 官方时间轴");
+            writer.WriteString(TimelineLocale.En, "AEAssist4 Official Timelines");
+            writer.WriteEndObject();
+        }
         writer.WriteBoolean("official", official);
         writer.WriteString("version", "1.0.0");
         writer.WriteString("updatedAt", DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));

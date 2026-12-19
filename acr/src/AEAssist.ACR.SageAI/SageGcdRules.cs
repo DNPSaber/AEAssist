@@ -44,7 +44,7 @@ internal static class SageGcdRules
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult HealNormal(in SageContext ctx) =>
-        SageHealing.Gcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, emergencyOnly: false, ctx.Timeline, ctx.TimelineNowMs)
+        SageHealing.Gcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, emergencyOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.AimedAt)
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult DamageGcd(in SageContext ctx, out string? subRuleId) =>
@@ -55,7 +55,8 @@ internal static class SageGcdRules
             ctx.Timeline,
             ctx.Tracker,
             ctx.DungeonSaveBurst,
-            out subRuleId);
+            out subRuleId,
+            ctx.AimedAt);
 
     private static ResolverResult IdleHealOgcd(in SageContext ctx) =>
         SageHealing.Ogcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.AutoKardia, urgentOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst) is { Outcome: ResolverOutcome.Execute } idleHeal

@@ -285,6 +285,100 @@ public sealed class HotbarPressSequenceTests
         }
     }
 
+    [Fact]
+    public void CrossHotbarSlotMappingCoversNormalAndExpandedHoldModes()
+    {
+        Assert.False(MemApiAction.TryMapCrossHotbarSlot(-1, isExpandedHold: false, expandedUseLeftSide: false, out _));
+        Assert.False(MemApiAction.TryMapCrossHotbarSlot(16, isExpandedHold: false, expandedUseLeftSide: false, out _));
+        for (var uiIndex = 0; uiIndex < 16; uiIndex++)
+        {
+            Assert.True(MemApiAction.TryMapCrossHotbarSlot(uiIndex, isExpandedHold: false, expandedUseLeftSide: false, out var slotIndex));
+            Assert.Equal((uint)uiIndex, slotIndex);
+        }
+
+        int[] skippedInExpanded = [0, 1, 2, 3, 12, 13, 14, 15];
+        foreach (var uiIndex in skippedInExpanded)
+        {
+            Assert.False(MemApiAction.TryMapCrossHotbarSlot(uiIndex, isExpandedHold: true, expandedUseLeftSide: true, out _));
+            Assert.False(MemApiAction.TryMapCrossHotbarSlot(uiIndex, isExpandedHold: true, expandedUseLeftSide: false, out _));
+        }
+
+        for (var uiIndex = 4; uiIndex < 12; uiIndex++)
+        {
+            Assert.True(MemApiAction.TryMapCrossHotbarSlot(uiIndex, isExpandedHold: true, expandedUseLeftSide: true, out var leftSlot));
+            Assert.Equal((uint)(uiIndex - 4), leftSlot);
+            Assert.True(MemApiAction.TryMapCrossHotbarSlot(uiIndex, isExpandedHold: true, expandedUseLeftSide: false, out var rightSlot));
+            Assert.Equal((uint)(uiIndex + 4), rightSlot);
+        }
+    }
+
+    [Theory]
+    [InlineData(10u, 1u, 10u, true)]
+    [InlineData(10u, 2u, 10u, false)]
+    [InlineData(10u, 15u, 17u, true)]
+    [InlineData(10u, 16u, 17u, false)]
+    [InlineData(10u, 17u, 11u, true)]
+    [InlineData(17u, 17u, 10u, true)]
+    [InlineData(17u, 18u, 10u, false)]
+    [InlineData(11u, 19u, 10u, true)]
+    [InlineData(10u, 19u, 17u, true)]
+    [InlineData(10u, 20u, 17u, false)]
+    public void ExpandedHoldTargetFallbackMatchesNativeBarAndCycleWrapping(
+        uint currentHotbarId, uint mapValue, uint expectedHotbarId, bool expectedUseLeftSide)
+    {
+        Assert.True(MemApiAction.TryResolveExpandedHoldTargetFallback(currentHotbarId, mapValue, out var hotbarId, out var useLeftSide));
+        Assert.Equal(expectedHotbarId, hotbarId);
+        Assert.Equal(expectedUseLeftSide, useLeftSide);
+    }
+
+    [Theory]
+    [InlineData(10u, 0u)]
+    [InlineData(10u, 21u)]
+    [InlineData(9u, 1u)]
+    [InlineData(18u, 1u)]
+    public void ExpandedHoldTargetFallbackRejectsInvalidInputs(uint currentHotbarId, uint mapValue)
+    {
+        Assert.False(MemApiAction.TryResolveExpandedHoldTargetFallback(currentHotbarId, mapValue, out _, out _));
+    }
+
+    [Fact]
+    public void DoubleCrossHotbarSlotMappingRespectsSideAndDpadVisibility()
+    {
+        Assert.False(MemApiAction.IsCrossHotbarId(9));
+        Assert.True(MemApiAction.IsCrossHotbarId(10));
+        Assert.True(MemApiAction.IsCrossHotbarId(17));
+        Assert.False(MemApiAction.IsCrossHotbarId(18));
+
+        Assert.False(MemApiAction.TryMapDoubleCrossHotbarSlot(-1, useLeftSide: true, showLeftGroup: true, showRightGroup: true, out _));
+        Assert.False(MemApiAction.TryMapDoubleCrossHotbarSlot(8, useLeftSide: true, showLeftGroup: true, showRightGroup: true, out _));
+
+        for (var uiIndex = 0; uiIndex < 8; uiIndex++)
+        {
+            Assert.True(MemApiAction.TryMapDoubleCrossHotbarSlot(uiIndex, useLeftSide: true, showLeftGroup: true, showRightGroup: true, out var leftSlot));
+            Assert.Equal((uint)uiIndex, leftSlot);
+
+            Assert.True(MemApiAction.TryMapDoubleCrossHotbarSlot(uiIndex, useLeftSide: false, showLeftGroup: true, showRightGroup: true, out var rightSlot));
+            Assert.Equal((uint)(8 + uiIndex), rightSlot);
+
+            Assert.False(MemApiAction.TryMapDoubleCrossHotbarSlot(uiIndex, useLeftSide: true, showLeftGroup: false, showRightGroup: false, out _));
+        }
+
+        for (var uiIndex = 0; uiIndex < 4; uiIndex++)
+        {
+            Assert.False(MemApiAction.TryMapDoubleCrossHotbarSlot(uiIndex, useLeftSide: true, showLeftGroup: false, showRightGroup: true, out _));
+            Assert.False(MemApiAction.TryMapDoubleCrossHotbarSlot(uiIndex, useLeftSide: false, showLeftGroup: false, showRightGroup: true, out _));
+        }
+
+        for (var uiIndex = 4; uiIndex < 8; uiIndex++)
+        {
+            Assert.True(MemApiAction.TryMapDoubleCrossHotbarSlot(uiIndex, useLeftSide: true, showLeftGroup: false, showRightGroup: true, out var leftSlot));
+            Assert.Equal((uint)uiIndex, leftSlot);
+
+            Assert.True(MemApiAction.TryMapDoubleCrossHotbarSlot(uiIndex, useLeftSide: false, showLeftGroup: false, showRightGroup: true, out var rightSlot));
+            Assert.Equal((uint)(8 + uiIndex), rightSlot);
+        }
+    }
+
     private static IDisposable InstallTestGcdRotation(
         CombatRoutineService service,
         ActionCatalog catalog,

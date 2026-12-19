@@ -116,12 +116,15 @@ public static class TimelineScheduleReader
         {
             if (entry.ValueKind != JsonValueKind.Object)
                 throw new FormatException($"Timeline schedule {origin} has a non-object dotBlacklist entry.");
-            EnsureOnlyProperties(entry, origin, "dataId", "name");
+            EnsureOnlyProperties(entry, origin, "dataId", "name", "nameI18n");
 
             var dataId = RequiredUInt(entry, "dataId", origin);
             if (!seen.Add(dataId))
                 throw new FormatException($"Timeline schedule {origin} lists dotBlacklist dataId {dataId} twice.");
-            entries[index++] = new TimelineDotBlacklistEntry(dataId, OptionalString(entry, "name", origin));
+            entries[index++] = new TimelineDotBlacklistEntry(dataId, OptionalString(entry, "name", origin))
+            {
+                NameI18n = TimelineLocale.ReadOptionalJsonMap(entry, "nameI18n", origin),
+            };
         }
 
         return entries;
@@ -141,7 +144,7 @@ public static class TimelineScheduleReader
             if (entry.ValueKind != JsonValueKind.Object)
                 throw new FormatException($"Timeline schedule {origin} has a non-object target entry.");
             EnsureOnlyProperties(entry, origin,
-                "id", "dataId", "bnpcNameId", "name", "role", "spawnMs", "despawnMs", "targetable");
+                "id", "dataId", "bnpcNameId", "name", "nameI18n", "role", "spawnMs", "despawnMs", "targetable");
 
             var id = RequiredString(entry, "id", origin);
             var dataId = RequiredUInt(entry, "dataId", origin);
@@ -149,12 +152,16 @@ public static class TimelineScheduleReader
             var spawnMs = RequiredLong(entry, "spawnMs", origin);
             var despawnMs = OptionalLong(entry, "despawnMs", origin);
             var targetable = ReadTargetable(entry, origin);
+            var nameI18n = TimelineLocale.ReadOptionalJsonMap(entry, "nameI18n", origin);
 
             try
             {
                 var target = new TimelineTarget(
                     id, dataId, role, spawnMs, despawnMs, targetable,
-                    OptionalUInt(entry, "bnpcNameId", origin), OptionalString(entry, "name", origin));
+                    OptionalUInt(entry, "bnpcNameId", origin), OptionalString(entry, "name", origin))
+                {
+                    NameI18n = nameI18n,
+                };
                 foreach (var interval in targetable)
                 {
                     if (interval.StartMs < target.SpawnMs
@@ -249,7 +256,7 @@ public static class TimelineScheduleReader
             if (entry.ValueKind != JsonValueKind.Object)
                 throw new FormatException($"Timeline schedule {origin} has a non-object event entry.");
             EnsureOnlyProperties(entry, origin,
-                "id", "offsetMs", "actionId", "actionIds", "name", "castMs", "impactOffsetMs",
+                "id", "offsetMs", "actionId", "actionIds", "name", "nameI18n", "castMs", "impactOffsetMs",
                 "kind", "damageType", "severity", "phaseId", "skippable", "tags");
 
             var id = RequiredString(entry, "id", origin);
@@ -266,6 +273,7 @@ public static class TimelineScheduleReader
             var actionId = OptionalUIntAllowZero(entry, "actionId", origin) ?? 0u;
             var actionIds = ReadActionIds(entry, origin, id, actionId);
             var name = OptionalString(entry, "name", origin);
+            var nameI18n = TimelineLocale.ReadOptionalJsonMap(entry, "nameI18n", origin);
             var castMs = OptionalLong(entry, "castMs", origin) ?? 0L;
             var impactOffsetMs = OptionalLong(entry, "impactOffsetMs", origin) ?? castMs;
             if (castMs < 0 || impactOffsetMs < 0)
@@ -295,6 +303,7 @@ public static class TimelineScheduleReader
                     kind, damageType, severity, phaseId, skippable, tags)
                 {
                     ActionIds = actionIds,
+                    NameI18n = nameI18n,
                 };
             }
             catch (ArgumentException exception)
@@ -375,13 +384,14 @@ public static class TimelineScheduleReader
             if (entry.ValueKind != JsonValueKind.Object)
                 throw new FormatException($"Timeline schedule {origin} has a non-object phase entry.");
             EnsureOnlyProperties(entry, origin,
-                "id", "name", "entryTrigger", "windows", "events", "transitions", "syncPoints", "reentrant", "expectedDurationMs");
+                "id", "name", "nameI18n", "entryTrigger", "windows", "events", "transitions", "syncPoints", "reentrant", "expectedDurationMs");
 
             var id = RequiredString(entry, "id", origin);
             if (!seenPhaseIds.Add(id))
                 throw new FormatException($"Timeline schedule {origin} declares duplicate phase id '{id}'.");
 
             var name = OptionalString(entry, "name", origin);
+            var nameI18n = TimelineLocale.ReadOptionalJsonMap(entry, "nameI18n", origin);
             TimelinePhaseTrigger? entryTrigger = null;
             if (entry.TryGetProperty("entryTrigger", out var triggerElement) && triggerElement.ValueKind != JsonValueKind.Null)
                 entryTrigger = ReadPhaseTrigger(triggerElement, origin, id, depth: 0);
@@ -400,6 +410,7 @@ public static class TimelineScheduleReader
                 phases.Add(new TimelinePhase(id, name, entryTrigger, windows, events, transitions, syncPoints, reentrant)
                 {
                     ExpectedDurationMs = expectedDurationMs,
+                    NameI18n = nameI18n,
                 });
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)

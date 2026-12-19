@@ -45,6 +45,8 @@ public interface ICombatRoutineService
     PriorityRequestResult SubmitCustomHotkeyAction(CustomHotkeyDefinition hotkey) => new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Closing);
     /// <summary>当前场景下属于当前 ACR 的候选时间轴显示名（按名排序）。UI 用它渲染下拉；空表示这个场景没有可用时间轴。</summary>
     IReadOnlyList<string> TimelineCandidates => [];
+    /// <summary>当前场景下属于当前 ACR 的完整候选时间轴元数据（含多语言标题与仓库来源）。</summary>
+    IReadOnlyList<TimelineCandidate> TimelineCandidateEntries => [];
     /// <summary>当前生效的时间轴显示名；null 表示这个场景没有可用时间轴。</summary>
     string? ActiveTimelineName => null;
     /// <summary>临时指定本会话使用哪一份候选（null 或空串 = 回到自动挑第一份）。不落盘，换 rotation 或重载即失效。</summary>
@@ -55,6 +57,9 @@ public interface ICombatRoutineService
     TimelineRuntimeStatus TimelineStatus => new(null, null, EncounterTimelineLoadOutcome.None, null, null, 0, TimelineScriptRuntimeState.None, null, string.Empty, 0);
     /// <summary>构建当前场次时间轴执行复盘的 Markdown 摘要（供复制到 AI 迭代）。</summary>
     string BuildTimelineRecapMarkdown() => string.Empty;
+    /// <summary>按当前界面语言构建时间轴执行复盘的 Markdown 摘要。</summary>
+    string BuildTimelineRecapMarkdown(Func<string, object?[], string>? localize, string? lang = null)
+        => BuildTimelineRecapMarkdown();
     /// <summary>读取 BossModReborn 实时联动状态快照（供宿主界面展示）。</summary>
     BossModStatusSnapshot BossModStatus => default;
 }

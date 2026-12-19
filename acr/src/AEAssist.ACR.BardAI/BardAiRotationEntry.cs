@@ -65,10 +65,12 @@ public sealed class BardAiRotationEntry
 
         var commands = new BardAiCommands(control, host);
         var debugPanel = new BardDebugPanel(_runtime, control);
+        var targeting = new BardTargeting(this, control);
 
         return Rotation.Create()
             .ActionCatalog(BardActions.Catalog)
             .Mitigation(BardAiCommands.SelectMitigation)
+            .AoeTargeting(targeting.Select)
             .OnUpdate((frame, context) => PrepareFrame(frame, context, control))
             .Resolver(ResolverLane.Gcd, "priority", (frame, context) => ResolveGcd(frame, context, control))
             .Resolver(ResolverLane.Ogcd, "priority", (frame, context) => ResolveOgcd(frame, context, control))
@@ -135,6 +137,24 @@ public sealed class BardAiRotationEntry
         _cachedTargets = default;
     }
 
+    private readonly ref struct AdviceEvalState(BardAiRotationEntry entry, ICallbackContext? context, BardControl control)
+    {
+        public readonly BardAiRotationEntry Entry = entry;
+        public readonly ICallbackContext? Context = context;
+        public readonly BardControl Control = control;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Entry.EvaluateGcdForTarget(frame, state.Context, state.Control, in candidate, forecast: false, out ruleId);
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Entry.EvaluateOgcdForTarget(frame, state.Context, state.Control, in candidate, forecast: false, out ruleId);
+
+    private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> AdviceCanAim =
+        static (frame, candidate, key) => BardTargeting.CanAim(frame, in candidate, key);
+
     internal ResolverResult ResolveGcd(ICombatFrame frame, IResolverContext? context, BardControl control)
     {
         if (frame.Player.JobId == JobId.Bard)
@@ -142,6 +162,20 @@ public sealed class BardAiRotationEntry
 
         if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _))
             return ResolverResult.NoDecision;
+
+        var adviceState = new AdviceEvalState(this, context, control);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                BardTargetAnalyzer.WeaponRangeYalms,
+                in adviceState,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out var adviceRuleId,
+                AdviceCanAim))
+        {
+            _runtime.RecordDecision(frame.Header.SampledAtMs, ResolverLane.Gcd, adviceRuleId, in suggested);
+            return suggested;
+        }
 
         var ctx = BuildContext(frame, context, control);
         var result = BardGcdRules.Evaluate(in ctx, out var ruleId);
@@ -157,10 +191,56 @@ public sealed class BardAiRotationEntry
         if (!RoutineGuard.TryActiveLevel(frame, JobId.Bard, 100, 100, out _))
             return ResolverResult.NoDecision;
 
+        var adviceState = new AdviceEvalState(this, context, control);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                BardTargetAnalyzer.WeaponRangeYalms,
+                in adviceState,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out var adviceRuleId,
+                AdviceCanAim))
+        {
+            _runtime.RecordDecision(frame.Header.SampledAtMs, ResolverLane.Ogcd, adviceRuleId, in suggested);
+            return suggested;
+        }
+
         var ctx = BuildContext(frame, context, control);
         var result = BardOgcdRules.Evaluate(in ctx, out var ruleId);
         _runtime.RecordDecision(frame.Header.SampledAtMs, ResolverLane.Ogcd, ruleId, in result);
         return result.Outcome == ResolverOutcome.Execute ? result : ResolverResult.NoDecision;
+    }
+
+    internal ResolverResult PreviewGcd(ICombatFrame frame, ICallbackContext? context, BardControl control, in EntitySnapshot candidate) =>
+        EvaluateGcdForTarget(frame, context, control, in candidate, forecast: true, out _);
+
+    internal ResolverResult PreviewOgcd(ICombatFrame frame, ICallbackContext? context, BardControl control, in EntitySnapshot candidate) =>
+        EvaluateOgcdForTarget(frame, context, control, in candidate, forecast: true, out _);
+
+    private ResolverResult EvaluateGcdForTarget(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        BardControl control,
+        in EntitySnapshot candidate,
+        bool forecast,
+        out string? ruleId)
+    {
+        var targets = BardTargetAnalyzer.AnalyzeForTarget(frame, in candidate, _timeline, _runtime.GetTimelineNowMs(frame));
+        var ctx = new BardContext(frame, context, control, _timeline, _runtime, targets, _settings, forecast);
+        return BardGcdRules.Evaluate(in ctx, out ruleId);
+    }
+
+    private ResolverResult EvaluateOgcdForTarget(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        BardControl control,
+        in EntitySnapshot candidate,
+        bool forecast,
+        out string? ruleId)
+    {
+        var targets = BardTargetAnalyzer.AnalyzeForTarget(frame, in candidate, _timeline, _runtime.GetTimelineNowMs(frame));
+        var ctx = new BardContext(frame, context, control, _timeline, _runtime, targets, _settings, forecast);
+        return BardOgcdRules.Evaluate(in ctx, out ruleId);
     }
 
     private void PrepareFrame(ICombatFrame frame, ICallbackContext? context, BardControl control)

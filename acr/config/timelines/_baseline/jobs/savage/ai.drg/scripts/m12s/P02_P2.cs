@@ -14,7 +14,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 154849, 174849);
 
         plan.OnMechanic("p2_47559_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("追猎重击（击退）→ 亲疏自行防击退")
+            .Note("追猎重击（击退）→ 亲疏自行防击退", "P2 Raptor Knuckles (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
     }

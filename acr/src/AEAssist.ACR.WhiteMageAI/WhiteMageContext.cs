@@ -20,7 +20,8 @@ internal readonly ref struct WhiteMageContext
         bool esuna,
         bool allowLilyForDamage,
         bool dungeonSaveBurst,
-        bool potion = false)
+        bool potion = false,
+        EntitySnapshot? aimedAt = null)
     {
         Healing = healing;
         Frame = frame;
@@ -35,6 +36,7 @@ internal readonly ref struct WhiteMageContext
         AllowLilyForDamage = allowLilyForDamage;
         DungeonSaveBurst = dungeonSaveBurst;
         Potion = potion;
+        AimedAt = aimedAt;
     }
 
     public WhiteMageHealing Healing { get; }
@@ -51,4 +53,5 @@ internal readonly ref struct WhiteMageContext
     public bool AllowLilyForDamage { get; }
     public bool DungeonSaveBurst { get; }
     public bool Potion { get; }
+    public EntitySnapshot? AimedAt { get; }
 }

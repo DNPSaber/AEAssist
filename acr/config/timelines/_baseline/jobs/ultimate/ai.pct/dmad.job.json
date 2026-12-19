@@ -4,9 +4,13 @@
   "acrId": "ai.pct",
   "id": "pictomancer-dmad",
   "title": "妖星乱舞绝境战 · 绘灵法师 (ai.pct)",
+  "titleI18n": {
+    "zh-CN": "妖星乱舞绝境战 · 绘灵法师 (ai.pct)",
+    "en": "Dancing Mad (Ultimate) · Pictomancer (ai.pct)"
+  },
   "territoryId": 1363,
   "encounterId": "dmad",
-  "encounterHash": "f9fd8cb55fb4f7d2",
+  "encounterHash": "d101fb13cb9c88dc",
   "scripts": [
     "scripts/dmad/P01_P1.cs",
     "scripts/dmad/P02_P1End.cs",

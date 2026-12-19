@@ -12,7 +12,7 @@ public sealed class P04_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 104_071, 124_071);
 
         plan.OnMechanic("p3_31588_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 严重错误（小电视前致命AOE交行吟）")
+            .Note("P3 严重错误（小电视前致命AOE交行吟）", "P3 Critical Error (Magical Raidwide / Lethal) - Troubadour (party mitigation)")
             .UseCommand("mit.party.troubadour")
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
     }

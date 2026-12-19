@@ -13,7 +13,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 142397, 162397);
 
         plan.OnMechanic("p4_48639_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (TankBuster/Low) - 极限双蛇夺浪后物理死刑，牵制减伤")
+            .Note("攻击 (TankBuster/Low) - 极限双蛇夺浪后物理死刑，牵制减伤", "P4 Attack (Physical Tankbuster / Low) - Feint (party physical mitigation) [2 hits]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }

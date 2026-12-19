@@ -4,9 +4,13 @@
   "acrId": "ai.whm",
   "id": "whitemage-dsr",
   "title": "幻想龙诗绝境战 · 白魔法师 (ai.whm)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 白魔法师 (ai.whm)",
+    "en": "Dragonsong's Reprise (Ultimate) · White Mage (ai.whm)"
+  },
   "territoryId": 968,
   "encounterId": "dsr",
-  "encounterHash": "2dd4d5ec24cb21d9",
+  "encounterHash": "4979daa47f1ef89b",
   "scripts": [
     "scripts/dsr/P01_P1.cs",
     "scripts/dsr/P02_P2.cs",

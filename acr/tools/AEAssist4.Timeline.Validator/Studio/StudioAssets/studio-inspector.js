@@ -27,11 +27,48 @@
       const mechCount = mechList.filter(m => !m.phaseId || m.phaseId === S.state.activePhaseId).length;
       const uncoveredList = ((proj && proj.uncoveredEvents) || []).filter(u => !u.phaseId || u.phaseId === S.state.activePhaseId);
 
+      const makeBilingualEditor = (obj, baseField, i18nField, onAfterChange, autoPhFn = null) => {
+        const stack = document.createElement('div'); stack.className = 'i18n-input-stack';
+        const order = S.state.lang === 'zh-CN' ? ['zh-CN', 'en'] : ['en', 'zh-CN'];
+        order.forEach((locCode, idx) => {
+          const row = document.createElement('div'); row.className = 'i18n-input-row';
+          const tag = document.createElement('span');
+          tag.className = 'i18n-lang-tag' + (idx === 0 ? ' primary' : '');
+          tag.textContent = locCode === 'zh-CN' ? t('label.langZh') : t('label.langEn');
+          const inp = document.createElement('input'); inp.type = 'text';
+          const map = obj && obj[i18nField];
+          const curVal = locCode === 'zh-CN'
+            ? ((map && map['zh-CN']) ?? (obj && obj[baseField]) ?? '')
+            : ((map && map['en']) ?? '');
+          inp.value = curVal;
+          const autoPh = autoPhFn ? autoPhFn(locCode) : '';
+          inp.placeholder = autoPh || (locCode === 'zh-CN' ? t('insp.namePhZh') : t('insp.namePhEn'));
+          inp.onchange = () => {
+            const val = inp.value.trim();
+            S.pushUndo();
+            if (!obj[i18nField] || typeof obj[i18nField] !== 'object') obj[i18nField] = {};
+            if (locCode === 'zh-CN') {
+              if (val) obj[i18nField]['zh-CN'] = val;
+              else delete obj[i18nField]['zh-CN'];
+              obj[baseField] = val || undefined;
+            } else {
+              if (obj[baseField] && !obj[i18nField]['zh-CN']) obj[i18nField]['zh-CN'] = obj[baseField];
+              if (val) obj[i18nField]['en'] = val;
+              else delete obj[i18nField]['en'];
+            }
+            if (Object.keys(obj[i18nField]).length === 0) delete obj[i18nField];
+            onAfterChange();
+          };
+          row.appendChild(tag); row.appendChild(inp); stack.appendChild(row);
+        });
+        return stack;
+      };
+
       let uncoveredHtml = '';
       if (uncoveredList.length > 0) {
         const itemsHtml = uncoveredList.slice(0, 8).map((u, idx) => `
           <div class="uncovered-item">
-            <div><strong>${escapeHtml(u.name || u.eventId)}</strong> <span style="color:var(--muted);">(${escapeHtml(u.severity)} · ${fmtMs(u.impactAtMs)})</span></div>
+            <div><strong>${escapeHtml(S.locEventName(u))}</strong> <span style="color:var(--muted);">(${escapeHtml(enumLabel('severity', u.severity))} · ${fmtMs(u.impactAtMs)})</span></div>
             <button type="button" class="xs" data-uncov-idx="${idx}">${escapeHtml(t('btn.copySnippet'))}</button>
           </div>`).join('');
         uncoveredHtml = `
@@ -41,9 +78,10 @@
           </div>`;
       }
 
+      const phHeading = ph ? S.locPhaseName(ph) : (S.state.activePhaseId === 'global' ? t('label.global') : S.state.activePhaseId);
       empty.innerHTML = `
         <div class="summary-card">
-          <h3>${escapeHtml(t('insp.summaryTitle'))}: ${escapeHtml(ph ? (ph.name || ph.id) : S.state.activePhaseId)}</h3>
+          <h3>${escapeHtml(t('insp.summaryTitle'))}: ${escapeHtml(phHeading)}</h3>
           <div class="summary-grid">
             <div class="summary-stat"><strong>${evCount}</strong>${escapeHtml(t('insp.events'))}</div>
             <div class="summary-stat"><strong>${winCount}</strong>${escapeHtml(t('insp.windows'))}</div>
@@ -51,6 +89,7 @@
             <div class="summary-stat"><strong>${mechCount}</strong>${escapeHtml(t('insp.mits'))}</div>
           </div>
         </div>
+        <div id="inspMetadataSlot"></div>
         ${uncoveredHtml}
         <div class="summary-card" style="margin-top:10px;">
           <h3>${escapeHtml(t('insp.tipsTitle'))}</h3>
@@ -61,11 +100,80 @@
           </ul>
         </div>`;
 
+      const metaSlot = empty.querySelector('#inspMetadataSlot');
+      const hasMeta = S.state.encounterDoc || (S.state.editMode === 'combined' && S.state.jobDoc);
+      if (metaSlot && hasMeta) {
+        const det = document.createElement('details');
+        det.className = 'summary-card';
+        det.style.marginTop = '10px';
+        det.open = !!S.state.inspectorMetaOpen;
+        det.addEventListener('toggle', () => { S.state.inspectorMetaOpen = det.open; });
+        const sum = document.createElement('summary');
+        sum.style.cursor = 'pointer';
+        sum.style.fontWeight = '700';
+        sum.style.fontSize = '12px';
+        sum.textContent = t('insp.metadataTitle');
+        det.appendChild(sum);
+        const body = document.createElement('div');
+        body.className = 'insp-fields';
+        body.style.marginTop = '6px';
+
+        if (S.state.encounterDoc) {
+          const encBox = document.createElement('div'); encBox.className = 'field-item';
+          const encLbl = document.createElement('div'); encLbl.className = 'field-lbl-row'; encLbl.textContent = t('insp.encTitle');
+          encBox.appendChild(encLbl);
+          encBox.appendChild(makeBilingualEditor(
+            S.state.encounterDoc, 'title', 'titleI18n',
+            () => { S.markEncounterDirty(); S.renderAll(); },
+            l => S.locEncounterTitle({ contentId: S.state.encounterDoc.contentId, territoryId: S.state.encounterDoc.territoryId }, l)
+          ));
+          body.appendChild(encBox);
+        }
+        if (S.state.editMode === 'combined' && S.state.jobDoc) {
+          const jobBox = document.createElement('div'); jobBox.className = 'field-item';
+          const jobLbl = document.createElement('div'); jobLbl.className = 'field-lbl-row'; jobLbl.textContent = t('insp.jobTitle');
+          jobBox.appendChild(jobLbl);
+          jobBox.appendChild(makeBilingualEditor(
+            S.state.jobDoc, 'title', 'titleI18n',
+            () => { S.markJobDirty(); S.renderAll(); }
+          ));
+          body.appendChild(jobBox);
+        }
+        const targets = (sched && Array.isArray(sched.targets)) ? sched.targets : [];
+        if (targets.length > 0 && S.state.encounterDoc) {
+          const tWrap = document.createElement('div'); tWrap.className = 'field-item';
+          const tLbl = document.createElement('div'); tLbl.className = 'field-lbl-row'; tLbl.textContent = t('insp.targets');
+          tWrap.appendChild(tLbl);
+          const listEl = document.createElement('div'); listEl.className = 'insp-targets-list';
+          for (const tgt of targets) {
+            const card = document.createElement('div'); card.className = 'insp-target-card';
+            const head = document.createElement('div'); head.className = 'insp-target-head';
+            head.innerHTML = `<code>${escapeHtml(tgt.id || '-')}</code><span>${tgt.dataId ? escapeHtml(t('insp.targetDataId', tgt.dataId)) : ''}</span>`;
+            card.appendChild(head);
+            card.appendChild(makeBilingualEditor(
+              tgt, 'name', 'nameI18n',
+              () => { S.markEncounterDirty(); S.renderWorkspace(); },
+              l => Number(tgt.dataId || 0) > 0 ? S.locTargetByDataId(tgt.dataId, l) : ''
+            ));
+            listEl.appendChild(card);
+          }
+          tWrap.appendChild(listEl);
+          body.appendChild(tWrap);
+        }
+
+        det.appendChild(body);
+        metaSlot.appendChild(det);
+      }
+
       empty.querySelectorAll('[data-uncov-idx]').forEach(btn => {
         btn.addEventListener('click', () => {
           const u = uncoveredList[Number(btn.dataset.uncovIdx)];
           if (u && S.copyMechanicSnippet) {
-            S.copyMechanicSnippet({ ev: { id: u.eventId, name: u.name, kind: u.kind, severity: u.severity, actionId: 0 }, phaseId: u.phaseId, offsetMs: u.offsetMs });
+            S.copyMechanicSnippet({
+              ev: { id: u.eventId, name: u.name, nameI18n: u.nameI18n, kind: u.kind, severity: u.severity, actionId: Number(u.actionId || 0) },
+              phaseId: u.phaseId,
+              offsetMs: u.offsetMs
+            });
           }
         });
       });
@@ -133,7 +241,44 @@
       return i;
     };
     const mkText = (val, onChange, ro = false) => { const i = document.createElement('input'); i.type = 'text'; i.value = val ?? ''; i.readOnly = ro; if (!ro) i.onchange = () => onChange(i.value); return i; };
-    const mkPhaseSelect = (cur, onChange) => mkSelect([['global', 'global'], ...S.getPhases().map(p => [p.id, p.id])], cur || 'global', onChange);
+    const mkBilingualText = (obj, baseField, i18nField, onAfterChange, autoPhFn = null) => {
+      const stack = document.createElement('div'); stack.className = 'i18n-input-stack';
+      const order = S.state.lang === 'zh-CN' ? ['zh-CN', 'en'] : ['en', 'zh-CN'];
+      order.forEach((locCode, idx) => {
+        const row = document.createElement('div'); row.className = 'i18n-input-row';
+        const tag = document.createElement('span');
+        tag.className = 'i18n-lang-tag' + (idx === 0 ? ' primary' : '');
+        tag.textContent = locCode === 'zh-CN' ? t('label.langZh') : t('label.langEn');
+        const inp = document.createElement('input'); inp.type = 'text';
+        const map = obj && obj[i18nField];
+        const curVal = locCode === 'zh-CN'
+          ? ((map && map['zh-CN']) ?? (obj && obj[baseField]) ?? '')
+          : ((map && map['en']) ?? '');
+        inp.value = curVal;
+        const autoPh = autoPhFn ? autoPhFn(locCode) : '';
+        inp.placeholder = autoPh || (locCode === 'zh-CN' ? t('insp.namePhZh') : t('insp.namePhEn'));
+        inp.onchange = () => {
+          const val = inp.value.trim();
+          S.pushUndo();
+          if (!obj[i18nField] || typeof obj[i18nField] !== 'object') obj[i18nField] = {};
+          if (locCode === 'zh-CN') {
+            if (val) obj[i18nField]['zh-CN'] = val;
+            else delete obj[i18nField]['zh-CN'];
+            obj[baseField] = val || undefined;
+          } else {
+            if (obj[baseField] && !obj[i18nField]['zh-CN']) obj[i18nField]['zh-CN'] = obj[baseField];
+            if (val) obj[i18nField]['en'] = val;
+            else delete obj[i18nField]['en'];
+          }
+          if (Object.keys(obj[i18nField]).length === 0) delete obj[i18nField];
+          S.state._keepInspScrollOnce = true;
+          onAfterChange();
+        };
+        row.appendChild(tag); row.appendChild(inp); stack.appendChild(row);
+      });
+      return stack;
+    };
+    const mkPhaseSelect = (cur, onChange) => mkSelect([['global', t('label.global')], ...S.getPhases().map(p => { const n = S.locPhaseName(p); return [p.id, n && n !== p.id ? `${p.id} · ${n}` : p.id]; })], cur || 'global', onChange);
 
     if (sel.lane === 'event') {
       const eventMap = S.buildEventLookup(), info = eventMap[sel.eventId];
@@ -141,7 +286,7 @@
       const ev = info.ev, sched = S.getSchedule();
       $('btnDeleteNode').disabled = false; $('btnToggleLock').disabled = true;
 
-      addSingle('insp.name', mkText(ev.name || '', val => { S.pushUndo(); ev.name = val.trim() || undefined; S.markEncounterDirty(); S.renderWorkspace(); }));
+      addSingle('insp.name', mkBilingualText(ev, 'name', 'nameI18n', () => { S.markEncounterDirty(); S.renderWorkspace(); }, l => Number(ev.actionId || 0) > 0 ? S.locActionById(ev.actionId, l) : ''));
       addPair('insp.offsetMs', mkSecNum(ev.offsetMs || 0, valMs => {
         S.pushUndo(); const oldOff = Number(ev.offsetMs || 0); ev.offsetMs = Math.max(0, Math.round(valMs));
         if (info.phaseRef) S.sortPhaseEventsAndSyncMitigations(info.phaseRef, ev, oldOff);
@@ -184,7 +329,7 @@
       $('btnDeleteNode').disabled = false; $('btnToggleLock').disabled = true;
       const ph = S.getPhaseById(sel.phaseId), tr = ph && (ph.transitions || [])[sel.index];
       if (!ph || !tr) { S.state.selected = null; S.renderInspector(); return; }
-      addPair('insp.targetPhase', mkSelect(S.getPhases().map(p => [p.id, p.id]), tr.targetPhaseId, val => { S.pushUndo(); tr.targetPhaseId = val; S.markEncounterDirty(); S.renderWorkspace(); }), null,
+      addPair('insp.targetPhase', mkSelect(S.getPhases().map(p => { const n = S.locPhaseName(p); return [p.id, n && n !== p.id ? `${p.id} · ${n}` : p.id]; }), tr.targetPhaseId, val => { S.pushUndo(); tr.targetPhaseId = val; S.markEncounterDirty(); S.renderWorkspace(); }), null,
               'insp.priority', mkNum(tr.priority ?? 0, 1, val => { S.pushUndo(); tr.priority = Math.round(val); S.markEncounterDirty(); S.renderWorkspace(); }), 'priority');
       const trig = tr.trigger || { kind: 'time', atMs: 60000 }, curKind = String(trig.kind || 'time').toLowerCase();
       addSingle('insp.trigKind', mkEnumSelect('trigKind', S.TRIGGER_KINDS, S.TRIGGER_KINDS.includes(curKind) ? curKind : 'time', nk => {
@@ -192,9 +337,15 @@
         if (nk === 'time') tr.trigger = { kind: 'time', atMs: 60000 };
         else if (nk === 'hp-below') tr.trigger = { kind: 'hp-below', hpPercent: 50 };
         else if (nk === 'ability-cast' || nk === 'action-effect') tr.trigger = { kind: nk, actionId: 1000 };
-        else if (nk === 'actor-spawn') tr.trigger = { kind: 'actor-spawn', nameId: 1000 };
+        else if (nk === 'actor-spawn' || nk === 'actor-despawn') tr.trigger = { kind: nk, nameId: 1000 };
         else if (nk === 'targetable-changed') tr.trigger = { kind: 'targetable-changed', targetable: true };
-        else if (nk === 'voice-line') tr.trigger = { kind: 'voice-line', text: 'Phase' };
+        else if (nk === 'voice-line') tr.trigger = { kind: 'voice-line', text: t('label.defaultVoiceText') };
+        else if (nk === 'status-changed') tr.trigger = { kind: 'status-changed', statusId: 1000, gained: true };
+        else if (nk === 'headmarker') tr.trigger = { kind: 'headmarker', iconId: 1 };
+        else if (nk === 'tether') tr.trigger = { kind: 'tether', tetherId: 1 };
+        else if (nk === 'map-effect') tr.trigger = { kind: 'map-effect', mapIndex: 0, mapState: 0 };
+        else if (nk === 'director-update') tr.trigger = { kind: 'director-update', directorUpdateId: 0 };
+        else if (nk === 'action-timeline') tr.trigger = { kind: 'action-timeline', actionTimelineId: 0 };
         else if (nk === 'variable') tr.trigger = { kind: 'variable', variableName: 'flag', variableValue: '1' };
         else tr.trigger = { kind: nk, children: [trig.kind && trig.kind !== 'all' && trig.kind !== 'any' ? deepClone(trig) : { kind: 'hp-below', hpPercent: 50 }] };
         S.markEncounterDirty(); S.renderWorkspace();
@@ -220,7 +371,7 @@
       if (!ph || !sched) { S.state.selected = null; S.renderInspector(); return; }
       $('btnDeleteNode').disabled = phases.length <= 1; $('btnToggleLock').disabled = true;
 
-      addPair('insp.id', mkText(ph.id, val => {
+      addSingle('insp.id', mkText(ph.id, val => {
         const clean = val.trim(); if (!clean || clean === ph.id || S.getPhaseById(clean)) { S.state._keepInspScrollOnce = true; S.renderInspector(); return; }
         S.pushUndo(); const oldId = ph.id; ph.id = clean;
         if (sched.phaseGraph.initialPhaseId === oldId) sched.phaseGraph.initialPhaseId = clean;
@@ -229,7 +380,8 @@
         S.state._keepInspScrollOnce = true;
         S.state.activePhaseId = clean; S.state.selected = { lane: 'phase', phaseId: clean, key: `phase:${clean}` };
         S.markEncounterDirty(); S.renderWorkspace();
-      }), null, 'insp.name', mkText(ph.name || '', val => { S.pushUndo(); ph.name = val.trim() || undefined; S.markEncounterDirty(); S.renderWorkspace(); }), null);
+      }));
+      addSingle('insp.name', mkBilingualText(ph, 'name', 'nameI18n', () => { S.markEncounterDirty(); S.renderWorkspace(); }));
 
       const isInit = sched.phaseGraph.initialPhaseId === ph.id;
       const initBtn = document.createElement('button'); initBtn.type = 'button'; initBtn.disabled = isInit;
@@ -285,62 +437,81 @@
         addSingle(labelKey, wrap);
       };
 
+      const activeAcrId = S.state.jobDoc && S.state.jobDoc.acrId;
+      const formatSkill = (key, kind = 'command') => {
+        if (!key) return '';
+        const disp = S.locSkillName(key, activeAcrId, kind);
+        return disp && disp !== key ? `${disp} [${key}]` : key;
+      };
       const formatCmd = cmd => {
         const args = (cmd.args || []).map(a => `${a.name}: ${a.value ?? a.kind}`).join(', ');
-        return args ? `${cmd.commandName}(${args})` : cmd.commandName;
+        const nameDisp = formatSkill(cmd.commandName, 'command');
+        return args ? `${nameDisp}(${args})` : nameDisp;
       };
 
       if (sel.lane === 'burst') {
         addKvBox([
           [t('insp.mode'), S.enumLabel('burstMode', item.mode || 'allowed')],
-          [t('insp.phase'), item.phaseId],
+          [t('insp.phase'), item.phaseId === 'global' ? t('label.global') : item.phaseId],
           [t('insp.burstLocal'), `${fmtMs(item.startMs)} ~ ${fmtMs(item.endMs)} (${S.fmtSec(Number(item.endMs || 0) - Number(item.startMs || 0))})`],
           [t('insp.globalStart'), `${fmtMs(item.nominalStartMs)} ~ ${fmtMs(item.nominalEndMs)}`],
         ]);
         addSpanButton('insp.sourceLoc', item.sourceSpan);
       } else if (sel.lane === 'mechanic') {
-        const evTitle = item.eventName || item.eventId || (item.actionId ? `#${item.actionId}` : '-');
+        const evTitle = S.locWatchEventName(item) || '-';
         const cmdArgs = (item.directCommandArgs || []).map(a => `${a.name}=${a.value ?? a.kind}`).join(', ');
+        const directCmdText = item.directCommand
+          ? (cmdArgs ? `${formatSkill(item.directCommand, 'command')}(${cmdArgs})` : formatSkill(item.directCommand, 'command'))
+          : '';
+        const kindMeta = [
+          item.kind ? enumLabel('eventKind', item.kind) : '',
+          item.damageType ? enumLabel('damageType', item.damageType) : '',
+          item.severity ? enumLabel('severity', item.severity) : ''
+        ].filter(Boolean).join(' / ');
+        const actKindLbl = enumLabel('actionKind', item.actionKind);
         addKvBox([
           [t('insp.name'), evTitle],
-          [t('insp.id'), item.eventId || (item.actionId ? `actionId:${item.actionId}` : '')],
-          [t('insp.kind'), [item.kind, item.damageType, item.severity].filter(Boolean).join(' / ')],
-          [t('insp.phase'), item.phaseId],
-          [t('insp.anchor'), `${item.anchor} · ${t('insp.leadMs')} ${S.fmtSec(item.leadMs || 0)}`],
-          [t('insp.mitTrigLocal'), item.triggerOffsetMs != null ? `${fmtMs(item.triggerOffsetMs)} (win ${S.fmtSec(item.windowMs || 0)})` : '-'],
-          [t('insp.actionKind'), item.isConditional ? `⚡ ${item.actionKind} (${item.handlerMethodName || 'C#'})` : item.actionKind],
-          [t('insp.directCmd'), item.directCommand ? (cmdArgs ? `${item.directCommand}(${cmdArgs})` : item.directCommand) : ''],
-          [t('insp.confirmKey'), item.confirmActionKey ? `${item.confirmActionKey} (${S.fmtSec(item.confirmTimeoutMs || 0)}${item.confirmPhaseBound ? ', phaseBound' : ''})` : ''],
-          ['Mutation', item.mutationKey || ''],
-          ['Hotkey', item.hotkeyKey || ''],
-          ['HoldBurst', item.holdBurstMaxDurationMs != null ? `${S.fmtSec(item.holdBurstMaxDurationMs)}${item.holdBurstPhaseBound ? ' (phaseBound)' : ''}` : ''],
+          [t('insp.id'), item.eventId || (item.actionId ? t('label.actionIdPrefix', item.actionId) : '')],
+          [t('insp.kind'), kindMeta],
+          [t('insp.phase'), item.phaseId === 'global' ? t('label.global') : item.phaseId],
+          [t('insp.anchor'), `${enumLabel('anchor', item.anchor)} · ${t('insp.leadMs')} ${S.fmtSec(item.leadMs || 0)}`],
+          [t('insp.mitTrigLocal'), item.triggerOffsetMs != null ? `${fmtMs(item.triggerOffsetMs)} (${t('unit.win', S.fmtSec(item.windowMs || 0))})` : '-'],
+          [t('insp.actionKind'), item.isConditional ? `⚡ ${actKindLbl} (${item.handlerMethodName || 'C#'})` : actKindLbl],
+          [t('insp.directCmd'), directCmdText],
+          [t('insp.confirmKey'), item.confirmActionKey ? `${formatSkill(item.confirmActionKey, 'command')} (${S.fmtSec(item.confirmTimeoutMs || 0)}${item.confirmPhaseBound ? `, ${t('unit.phaseBound')}` : ''})` : ''],
+          [t('label.mutation'), formatSkill(item.mutationKey, 'mutation')],
+          [t('label.hotkey'), formatSkill(item.hotkeyKey, 'hotkey')],
+          [t('label.holdBurst'), item.holdBurstMaxDurationMs != null ? `${S.fmtSec(item.holdBurstMaxDurationMs)}${item.holdBurstPhaseBound ? ` (${t('unit.phaseBound')})` : ''}` : ''],
           [t('insp.cooldown'), item.cooldownMs ? S.fmtSec(item.cooldownMs) : ''],
-          [t('insp.note'), item.note || ''],
+          [t('insp.note'), S.locNote(item)],
         ]);
         addChipGroup('insp.extractedCmds', (item.extractedCommands || []).map(formatCmd));
-        addChipGroup('insp.extractedMuts', item.extractedMutations || []);
-        addChipGroup('insp.extractedHotkeys', item.extractedHotkeys || []);
+        addChipGroup('insp.extractedMuts', (item.extractedMutations || []).map(k => formatSkill(k, 'mutation')));
+        addChipGroup('insp.extractedHotkeys', (item.extractedHotkeys || []).map(k => formatSkill(k, 'hotkey')));
         addSpanButton('insp.sourceLoc', item.sourceSpan);
         if (item.handlerMethodSpan) {
-          addSpanButton('insp.handlerSpan', item.handlerMethodSpan, item.handlerMethodName || 'Handler');
+          addSpanButton('insp.handlerSpan', item.handlerMethodSpan, item.handlerMethodName || t('label.handler'));
         }
       } else if (sel.lane === 'reactive') {
+        const actKindLbl = enumLabel('actionKind', item.actionKind);
         addKvBox([
-          [t('insp.kind'), item.kind],
-          [t('insp.phase'), item.phaseId],
-          [t('insp.offsetMs'), `${fmtMs(item.offsetMs)} (win ${S.fmtSec(item.windowMs || 0)})`],
-          [t('insp.triggerSummary'), item.triggerSummary],
-          [t('insp.actionKind'), item.isConditional ? `⚡ ${item.actionKind} (${item.handlerMethodName || 'C#'})` : item.actionKind],
-          [t('insp.directCmd'), item.directCommand || ''],
+          [t('insp.kind'), enumLabel('reactiveKind', item.kind)],
+          [t('insp.phase'), item.phaseId === 'global' ? t('label.global') : item.phaseId],
+          [t('insp.offsetMs'), `${fmtMs(item.offsetMs)} (${t('unit.win', S.fmtSec(item.windowMs || 0))})`],
+          [t('insp.triggerSummary'), S.locReactiveTriggerSummary(item)],
+          [t('insp.actionKind'), item.isConditional ? `⚡ ${actKindLbl} (${item.handlerMethodName || 'C#'})` : actKindLbl],
+          [t('insp.directCmd'), formatSkill(item.directCommand, 'command')],
+          [t('label.mutation'), formatSkill(item.mutationKey, 'mutation')],
+          [t('label.hotkey'), formatSkill(item.hotkeyKey, 'hotkey')],
           [t('insp.cooldown'), item.cooldownMs ? S.fmtSec(item.cooldownMs) : ''],
-          [t('insp.note'), item.note || ''],
+          [t('insp.note'), S.locNote(item)],
         ]);
         addChipGroup('insp.extractedCmds', (item.extractedCommands || []).map(formatCmd));
-        addChipGroup('insp.extractedMuts', item.extractedMutations || []);
-        addChipGroup('insp.extractedHotkeys', item.extractedHotkeys || []);
+        addChipGroup('insp.extractedMuts', (item.extractedMutations || []).map(k => formatSkill(k, 'mutation')));
+        addChipGroup('insp.extractedHotkeys', (item.extractedHotkeys || []).map(k => formatSkill(k, 'hotkey')));
         addSpanButton('insp.sourceLoc', item.sourceSpan);
         if (item.handlerMethodSpan) {
-          addSpanButton('insp.handlerSpan', item.handlerMethodSpan, item.handlerMethodName || 'Handler');
+          addSpanButton('insp.handlerSpan', item.handlerMethodSpan, item.handlerMethodName || t('label.handler'));
         }
       }
     } else {
@@ -363,7 +534,7 @@
     const phases = S.state.encounterDoc.schedule.phaseGraph.phases;
     let idx = phases.length + 1; while (phases.some(p => p.id === `P${idx}`)) idx++;
     const newId = `P${idx}`;
-    phases.push({ id: newId, name: newId, events: [], transitions: [] });
+    phases.push({ id: newId, name: newId, nameI18n: { 'zh-CN': newId, en: newId }, events: [], transitions: [] });
     S.state.activePhaseId = newId; S.state.viewMode = 'phase'; S.state.selectedPathIndex = -1;
     S.state.selected = { lane: 'phase', phaseId: newId, key: `phase:${newId}` };
     S.markEncounterDirty(); S.renderWorkspace(); S.showToast(S.t('toast.added'), 'ok');
@@ -385,7 +556,12 @@
       const newOff = explicitLocalMs ?? (targetArr.length > 0 ? Number(targetArr[targetArr.length - 1].offsetMs || 0) + 10000 : 10000);
       const prefix = (activePh ? activePh.id : 'ev').toLowerCase().replace(/[^a-z0-9]/g, ''), eventMap = S.buildEventLookup();
       let n = targetArr.length + 1; while (eventMap[`${prefix}-ev-${n}`]) n++;
-      const newEv = { id: `${prefix}-ev-${n}`, offsetMs: newOff, actionId: 10000, name: 'New Mechanic', castMs: 4000, kind: 'Raidwide', damageType: 'Magical', severity: 'High' };
+      const newEv = {
+        id: `${prefix}-ev-${n}`, offsetMs: newOff, actionId: 10000,
+        name: S.tLang('zh-CN', 'label.newMechanic'),
+        nameI18n: { 'zh-CN': S.tLang('zh-CN', 'label.newMechanic'), en: S.tLang('en', 'label.newMechanic') },
+        castMs: 4000, kind: 'Raidwide', damageType: 'Magical', severity: 'High'
+      };
       if (activePh) newEv.phaseId = activePh.id;
       targetArr.push(newEv);
       if (activePh) S.sortPhaseEventsAndSyncMitigations(activePh); else targetArr.sort((a, b) => a.offsetMs - b.offsetMs);

@@ -45,11 +45,13 @@ public sealed class PaladinPackageEntry : IRoutinePackage, ICombatRoutinePackage
         var policy = new PaladinPolicy();
         var motion = new MotionStateTracker();
         var motionObserved = false;
+        var targeting = new PaladinTargeting(policy, _timeline, () => motionObserved ? motion : null);
 
         return Rotation.Create()
             .ActionCatalog(PaladinActions.Catalog)
             .Ui(PaladinSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Command(PaladinCommands.ShirkOtherTank, PaladinCommands.SpecShirkOtherTank)
             .Command("mit.party.reprisal", PaladinCommands.MitPartyReprisal, PaladinCommands.SpecMitPartyReprisal)
             .Command("mit.party.divine_veil", PaladinCommands.MitPartyDivineVeil, PaladinCommands.SpecMitPartyDivineVeil)

@@ -14,10 +14,10 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 0, 5088);
 
         plan.OnMechanic("p4_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脱轨捶打 · 高压物理全屏AOE，视豆子余量放野战治疗阵-10%减伤并覆HoT")
+            .Note("脱轨捶打 · 高压物理全屏AOE，视豆子余量放野战治疗阵-10%减伤并覆HoT", "P4 Derailment Siege (Physical Raidwide / High) - Sacred Soil if Aetherflow ready (10% party mitigation & regen)")
             .Run(TrySacredSoil);
         plan.OnMechanic("p4_45715_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷电爆发 · 致命魔法死刑（2段），慢杀分支视资源挂深谋远虑之策兜底")
+            .Note("雷电爆发 · 致命魔法死刑（2段），慢杀分支视资源挂深谋远虑之策兜底", "P4 Lightning Burst (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [slow-kill branch, 2 hits]")
             .Run(TryExcogitation);
     }
 

@@ -55,16 +55,20 @@ internal sealed record ScriptDraftItem
     public string? Content { get; init; }
 }
 
-/// <summary>Studio 通用 HTTP 错误响应载荷。</summary>
+/// <summary>Studio 通用 HTTP 错误响应载荷（含结构化错误码与模板参数，便于前端多语言展示）。</summary>
 internal sealed record ApiErrorResponse(
     [property: JsonPropertyName("ok")] bool Ok,
-    [property: JsonPropertyName("error")] string Error);
+    [property: JsonPropertyName("error")] string Error,
+    [property: JsonPropertyName("errorCode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorCode = null,
+    [property: JsonPropertyName("errorArgs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? ErrorArgs = null);
 
-/// <summary>Studio 保存前置 L1 校验失败响应载荷。</summary>
+/// <summary>Studio 保存前置校验失败响应载荷。</summary>
 internal sealed record SaveErrorResponse(
     [property: JsonPropertyName("ok")] bool Ok,
     [property: JsonPropertyName("error")] string Error,
-    [property: JsonPropertyName("validation")] ValidationReport Validation);
+    [property: JsonPropertyName("validation")] ValidationReport Validation,
+    [property: JsonPropertyName("errorCode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorCode = "STUDIO-SAVE-VALIDATION-FAILED",
+    [property: JsonPropertyName("errorArgs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? ErrorArgs = null);
 
 /// <summary>Studio 保存或部署成功响应载荷（可选附带重读重解析后的最新脚本投影与诊断）。</summary>
 internal sealed record SaveSuccessResponse(
@@ -111,6 +115,9 @@ internal sealed record StudioStateResponse
 {
     public bool Ok { get; init; }
     public string TimelinesDir { get; init; } = string.Empty;
+    public string DefaultLang { get; init; } = TimelineLocale.En;
+    public string LangSource { get; init; } = "os";
+    public StudioLocalizationBundle? Localization { get; init; }
     public IReadOnlyList<DiscoveredEncounterItem> DiscoveredEncounters { get; init; } = [];
     public IReadOnlyList<DiscoveredJobItem> DiscoveredJobs { get; init; } = [];
     public LoadedEncounterState? Encounter { get; init; }
@@ -122,11 +129,96 @@ internal sealed record StudioStateResponse
     public IReadOnlyList<AcrCapabilityManifest> Capabilities { get; init; } = [];
 }
 
+/// <summary>Studio 前端统一多语言资源包（游戏词典、职业动作键映射、ACR 内嵌文案与控件标签键）。</summary>
+internal sealed record StudioLocalizationBundle
+{
+    [JsonPropertyName("gameDict")]
+    public StudioGameDictionary? GameDict { get; init; }
+
+    [JsonPropertyName("actionKeys")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, uint>> ActionKeys { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, uint>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("commandActionKeys")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> CommandActionKeys { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("acrLoc")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> AcrLoc { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("mutationLabelKeys")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> MutationLabelKeys { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("hotkeyLabelKeys")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> HotkeyLabelKeys { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+}
+
+/// <summary>多语言游戏词典载荷（映射自 <c>i18n/game-dict.json</c>）。</summary>
+internal sealed record StudioGameDictionary
+{
+    [JsonPropertyName("actions")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Actions { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("territories")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Territories { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("contents")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Contents { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("jobs")]
+    public IReadOnlyDictionary<string, StudioGameJobEntry> Jobs { get; init; } =
+        new Dictionary<string, StudioGameJobEntry>(StringComparer.Ordinal);
+
+    [JsonPropertyName("roles")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Roles { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+    [JsonPropertyName("targets")]
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Targets { get; init; } =
+        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+}
+
+/// <summary>多语言游戏词典中的职业条目。</summary>
+internal sealed record StudioGameJobEntry
+{
+    [JsonPropertyName("jobId")]
+    public uint JobId { get; init; }
+
+    [JsonPropertyName("role")]
+    public string Role { get; init; } = string.Empty;
+
+    [JsonPropertyName("zh-CN")]
+    public string? ZhCn { get; init; }
+
+    [JsonPropertyName("en")]
+    public string? En { get; init; }
+}
+
 /// <summary>已扫描发现的副本时间轴摘要。</summary>
-internal sealed record DiscoveredEncounterItem(string Name, string Path, uint? TerritoryId, string EncounterId);
+internal sealed record DiscoveredEncounterItem(
+    string Name,
+    string Path,
+    uint? TerritoryId,
+    string EncounterId,
+    IReadOnlyDictionary<string, string>? TitleI18n = null,
+    uint? ContentId = null,
+    string Tier = "custom");
 
 /// <summary>已扫描发现的职业时间轴摘要。</summary>
-internal sealed record DiscoveredJobItem(string Name, string Path, uint? TerritoryId, string? AcrId, string EncounterId);
+internal sealed record DiscoveredJobItem(
+    string Name,
+    string Path,
+    uint? TerritoryId,
+    string? AcrId,
+    string EncounterId,
+    IReadOnlyDictionary<string, string>? TitleI18n = null,
+    string Tier = "custom");
 
 /// <summary>当前会话已加载的副本时间轴状态。</summary>
 internal sealed record LoadedEncounterState(string Path, string Json, string? EncounterId, string? EncounterHash);

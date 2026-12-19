@@ -24,12 +24,14 @@ public sealed class SagePackageEntry : IRoutinePackage, ICombatRoutinePackageHos
             throw new ArgumentOutOfRangeException(nameof(rotationId));
 
         var policy = new SagePolicy(_host?.Services.Get<ICombatTimeline>());
+        var targeting = new SageTargeting(policy);
         var monitor = new AcrDebugMonitor<SageDebugMetrics>(traceCapacity: 24);
         var debugPanel = new SageDebugPanel(monitor);
         return Rotation.Create()
             .ActionCatalog(SageActions.Catalog)
             .Ui(SageSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Command("mit.party.kerachole", SageCommands.MitPartyKerachole, SageCommands.SpecKerachole)
             .Command("mit.party.holos", SageCommands.MitPartyHolos, SageCommands.SpecHolos)
             .Command("mit.party.panhaima", SageCommands.MitPartyPanhaima, SageCommands.SpecPanhaima)

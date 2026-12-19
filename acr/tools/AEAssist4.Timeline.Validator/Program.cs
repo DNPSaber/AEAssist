@@ -862,6 +862,7 @@ internal static class Program
                 ? TimelineValidatorRunner.ResolveCapabilitiesAndSpecs(job.AcrId, capDir, acrDir).Manifest
                 : null;
 
+            opts.TryGetValue("lang", out var inspectLang);
             var markdown = TimelineInspector.Inspect(
                 schedule,
                 job,
@@ -869,7 +870,8 @@ internal static class Program
                 encId,
                 jobFilePath: jobFile,
                 compiledPlan: null,
-                manifest: manifest);
+                manifest: manifest,
+                lang: inspectLang);
             if (opts.TryGetValue("out", out var outPath) && !string.IsNullOrWhiteSpace(outPath))
             {
                 var outDir = Path.GetDirectoryName(Path.GetFullPath(outPath));
@@ -1825,6 +1827,7 @@ internal static class Program
         opts.TryGetValue("capabilities-dir", out var capabilitiesDir);
         opts.TryGetValue("job-profiles-dir", out var jobProfilesDir);
         opts.TryGetValue("config", out var configPath);
+        opts.TryGetValue("lang", out var lang);
 
         var port = 0;
         if (opts.TryGetValue("port", out var portStr) && !string.IsNullOrWhiteSpace(portStr))
@@ -1852,6 +1855,7 @@ internal static class Program
                 Port = port,
                 OpenBrowser = !noOpen,
                 CliConfigPath = configPath,
+                Lang = lang,
             });
 
             var url = server.BaseUri.ToString();

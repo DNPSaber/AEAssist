@@ -19,12 +19,17 @@ internal static class DarkKnightDefense
     private static readonly uint[] PartyShieldStatuses = [DarkMissionaryStatus];
 
     /// <summary>常规战斗中按血量兜底自身减伤；Boss 读条窗口内暂留短减与长减给死刑规划器。</summary>
-    public static ResolverResult? Personal(ICombatFrame frame)
+    public static ResolverResult? Personal(
+        ICombatFrame frame,
+        ICallbackContext? context = null,
+        bool suppressAutoInvuln = false)
     {
         if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
         if (hp <= 12
+            && !suppressAutoInvuln
+            && TankMitigationQuery.AutoInvulnEnabled(context)
             && !HasInvuln(frame)
             && !PendingEffectQuery.IsActionOnDebounce(frame, LivingDead.Key, DefensiveDedupWindowMs)
             && Ready(frame, LivingDead))
@@ -99,7 +104,7 @@ internal static class DarkKnightDefense
     }
 
     /// <summary>为 30 码内低血量存活队友提供至黑之夜与献奉急救（开启紧急破低保且队友 HP ≤ 30% 时可破 6000 MP 保留）。</summary>
-    public static ResolverResult? AllyEmergency(ICombatFrame frame, byte level, IResolverContext? context = null)
+    public static ResolverResult? AllyEmergency(ICombatFrame frame, byte level, ICallbackContext? context = null)
     {
         if (!frame.AutoMitigationEnabled)
             return null;
@@ -238,7 +243,8 @@ internal static class DarkKnightDefense
                 TertiaryAction = Oblation,
                 TertiaryStatus = OblationStatus,
                 InvulnAction = LivingDead,
-                InvulnStatuses = InvulnStatuses
+                InvulnStatuses = InvulnStatuses,
+                AllowInvuln = TankMitigationQuery.AutoInvulnEnabled(context)
             });
     }
 

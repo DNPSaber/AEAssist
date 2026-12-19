@@ -5,7 +5,8 @@ using System.Text;
 namespace AEAssist4.CombatRoutine.Contracts;
 
 /// <summary>
-/// 副本轴内容指纹（职业无关，基于固定顺序规范文本计算），用于校验应对轴/职业轴与副本轴版本是否匹配。
+/// 副本轴内容指纹（职业无关，基于固定顺序结构与行为规范文本计算），用于校验应对轴/职业轴与副本轴版本是否匹配。
+/// 仅包含影响运行期语义的字段；纯展示名称（<c>phase.Name</c>、<c>event.Name</c> 与所有 <c>*I18n</c> 映射）不参与哈希。
 /// </summary>
 public static class TimelineScheduleHash
 {
@@ -58,7 +59,6 @@ public static class TimelineScheduleHash
             foreach (var phase in graph.Phases)
             {
                 builder.Append("phase=").Append(phase.Id)
-                    .Append(',').Append(phase.Name ?? "-")
                     .Append(',').Append(phase.Reentrant ? '1' : '0')
                     .Append(',');
                 AppendTrigger(builder, phase.EntryTrigger);
@@ -109,7 +109,6 @@ public static class TimelineScheduleHash
         builder.Append(prefix).Append(ev.Id)
             .Append(',').Append(ev.OffsetMs.ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(ev.ActionId.ToString(CultureInfo.InvariantCulture))
-            .Append(',').Append(ev.Name ?? "-")
             .Append(',').Append(ev.CastMs.ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(ev.ImpactOffsetMs.ToString(CultureInfo.InvariantCulture))
             .Append(',').Append(((byte)ev.Kind).ToString(CultureInfo.InvariantCulture))

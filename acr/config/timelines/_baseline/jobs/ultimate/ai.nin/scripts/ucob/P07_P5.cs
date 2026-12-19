@@ -15,7 +15,7 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 250_606, 258_606);
 
         plan.OnMechanic("p5_9964_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 无尽顿悟（二轮致命全屏分摊交残影）")
+            .Note("P5 无尽顿悟（二轮致命全屏分摊交残影）", "P5 Morn Afah (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }

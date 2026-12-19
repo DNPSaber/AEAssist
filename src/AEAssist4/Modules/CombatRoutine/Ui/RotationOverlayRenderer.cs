@@ -4,6 +4,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework;
+using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
 using AEAssist4.Framework.Log;
@@ -87,7 +88,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         RuntimePathLayout? pathLayout = null,
         HostWindowSwitchboard? hostWindows = null,
         Configuration? configuration = null,
-        IMemApiData? data = null)
+        IMemApiData? data = null,
+        ILocalization? localization = null)
     {
         _ui = ui;
         _dispatcher = dispatcher;
@@ -110,7 +112,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             data);
         Func<OverlayLayout, bool> applyLayout = mutated => _ui.Current is { } session && ApplyImmediateLayout(session, mutated);
         _drawer = new SettingsDrawer(dispatcher, clock, BuildLayout, applyLayout, _hubWindow, hostWindows);
-        _capsule = new StatusCapsule(combatRoutine, _drawer, BuildLayout, applyLayout);
+        _capsule = new StatusCapsule(combatRoutine, _drawer, BuildLayout, applyLayout, localization);
     }
 
     public int Priority => UpdatePriorities.OverlayLayoutFlush;

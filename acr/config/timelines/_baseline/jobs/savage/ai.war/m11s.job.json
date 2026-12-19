@@ -4,9 +4,13 @@
   "acrId": "ai.war",
   "id": "warrior-m11s",
   "title": "阿卡狄亚零式登天斗技场 重量级3 · 战士 (ai.war)",
+  "titleI18n": {
+    "zh-CN": "阿卡狄亚零式登天斗技场 重量级3 · 战士 (ai.war)",
+    "en": "AAC Heavyweight M3 (Savage) · Warrior (ai.war)"
+  },
   "territoryId": 1325,
   "encounterId": "m11s",
-  "encounterHash": "46e634dd1d5857f9",
+  "encounterHash": "144e1ee8d968cbb4",
   "scripts": [
     "scripts/m11s/P01_P1.cs",
     "scripts/m11s/P02_P2.cs",

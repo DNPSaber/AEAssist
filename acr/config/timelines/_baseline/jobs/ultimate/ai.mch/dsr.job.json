@@ -4,9 +4,13 @@
   "acrId": "ai.mch",
   "id": "machinist-dsr",
   "title": "幻想龙诗绝境战 · 机工士 (ai.mch)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 机工士 (ai.mch)",
+    "en": "Dragonsong's Reprise (Ultimate) · Machinist (ai.mch)"
+  },
   "territoryId": 968,
   "encounterId": "dsr",
-  "encounterHash": "2dd4d5ec24cb21d9",
+  "encounterHash": "4979daa47f1ef89b",
   "scripts": [
     "scripts/dsr/P01_P1.cs",
     "scripts/dsr/P02_P2.cs",

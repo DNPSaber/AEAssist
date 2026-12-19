@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Timeline.Validator.Studio;
 
 namespace AEAssist4.Timeline.Validator.Generation.Encounter;
 
@@ -12,6 +13,7 @@ public static partial class MultiLogPhaseAnalyzer
     {
         ArgumentNullException.ThrowIfNull(result);
 
+        var dict = StudioGameDictionaryLoader.Load();
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
@@ -20,6 +22,8 @@ public static partial class MultiLogPhaseAnalyzer
             writer.WriteString("kind", "encounter");
             writer.WriteString("id", result.EncounterId);
             writer.WriteString("title", result.Title);
+            var titleI18n = result.TitleI18n ?? StudioGameDictionaryLoader.TryGetEncounterI18n(dict, result.TerritoryId, result.ContentId);
+            WriteOptionalI18nMap(writer, "titleI18n", titleI18n);
             if (result.TerritoryId is { } tid)
                 writer.WriteNumber("territoryId", tid);
             if (result.ContentId is { } cid)
@@ -31,7 +35,7 @@ public static partial class MultiLogPhaseAnalyzer
             if (!string.IsNullOrWhiteSpace(result.Patch))
                 writer.WriteString("patch", result.Patch);
 
-            WriteSchedule(writer, result.Schedule);
+            WriteSchedule(writer, result.Schedule, dict);
 
             writer.WriteStartArray("evidence");
             foreach (var ev in result.Evidence)
@@ -78,7 +82,7 @@ public static partial class MultiLogPhaseAnalyzer
     }
 
 
-    private static void WriteSchedule(Utf8JsonWriter writer, TimelineSchedule schedule)
+    private static void WriteSchedule(Utf8JsonWriter writer, TimelineSchedule schedule, StudioGameDictionary? dict)
     {
         writer.WriteStartObject("schedule");
         writer.WriteNumber("lengthMs", schedule.LengthMs);
@@ -101,6 +105,7 @@ public static partial class MultiLogPhaseAnalyzer
             writer.WriteNumber("dataId", dot.DataId);
             if (!string.IsNullOrWhiteSpace(dot.Name))
                 writer.WriteString("name", dot.Name);
+            WriteOptionalI18nMap(writer, "nameI18n", dot.NameI18n);
             writer.WriteEndObject();
         }
         writer.WriteEndArray();
@@ -115,6 +120,7 @@ public static partial class MultiLogPhaseAnalyzer
                 writer.WriteNumber("bnpcNameId", bnid);
             if (!string.IsNullOrWhiteSpace(target.Name))
                 writer.WriteString("name", target.Name);
+            WriteOptionalI18nMap(writer, "nameI18n", target.NameI18n ?? StudioGameDictionaryLoader.TryGetTargetI18n(dict, target.DataId));
             writer.WriteString("role", target.Role == TimelineTargetRole.Focus ? "focus" : "aoe");
             writer.WriteNumber("spawnMs", target.SpawnMs);
             if (target.DespawnMs is { } dm)
@@ -127,7 +133,7 @@ public static partial class MultiLogPhaseAnalyzer
         {
             writer.WriteStartArray("events");
             foreach (var ev in schedule.Events)
-                WriteEvent(writer, ev);
+                WriteEvent(writer, ev, dict);
             writer.WriteEndArray();
         }
 
@@ -142,6 +148,7 @@ public static partial class MultiLogPhaseAnalyzer
                 writer.WriteString("id", phase.Id);
                 if (!string.IsNullOrWhiteSpace(phase.Name))
                     writer.WriteString("name", phase.Name);
+                WriteOptionalI18nMap(writer, "nameI18n", phase.NameI18n);
                 if (phase.Reentrant)
                     writer.WriteBoolean("reentrant", true);
                 if (phase.ExpectedDurationMs is { } expectedDurationMs)
@@ -167,7 +174,7 @@ public static partial class MultiLogPhaseAnalyzer
                 {
                     writer.WriteStartArray("events");
                     foreach (var ev in phase.Events)
-                        WriteEvent(writer, ev);
+                        WriteEvent(writer, ev, dict);
                     writer.WriteEndArray();
                 }
 
@@ -213,7 +220,7 @@ public static partial class MultiLogPhaseAnalyzer
         writer.WriteEndObject();
     }
 
-    private static void WriteEvent(Utf8JsonWriter writer, TimelineEncounterEvent ev)
+    private static void WriteEvent(Utf8JsonWriter writer, TimelineEncounterEvent ev, StudioGameDictionary? dict)
     {
         writer.WriteStartObject();
         writer.WriteString("id", ev.Id);
@@ -228,6 +235,7 @@ public static partial class MultiLogPhaseAnalyzer
         }
         if (!string.IsNullOrWhiteSpace(ev.Name))
             writer.WriteString("name", ev.Name);
+        WriteOptionalI18nMap(writer, "nameI18n", ev.NameI18n ?? StudioGameDictionaryLoader.TryGetActionI18n(dict, ev.ActionId));
         writer.WriteNumber("castMs", ev.CastMs);
         writer.WriteNumber("impactOffsetMs", ev.ImpactOffsetMs);
         writer.WriteString("kind", ev.Kind.ToString());
@@ -241,6 +249,23 @@ public static partial class MultiLogPhaseAnalyzer
             foreach (var tag in ev.Tags)
                 writer.WriteStringValue(tag);
             writer.WriteEndArray();
+        }
+        writer.WriteEndObject();
+    }
+
+    private static void WriteOptionalI18nMap(
+        Utf8JsonWriter writer,
+        string propertyName,
+        IReadOnlyDictionary<string, string>? map)
+    {
+        if (map is null || map.Count == 0)
+            return;
+
+        writer.WriteStartObject(propertyName);
+        foreach (var kv in map.OrderBy(static p => p.Key, StringComparer.Ordinal))
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                writer.WriteString(kv.Key, kv.Value);
         }
         writer.WriteEndObject();
     }

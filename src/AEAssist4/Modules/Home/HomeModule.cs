@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.OnlineData;
@@ -71,7 +72,7 @@ public class HomeModule : IModule
             ContentsAction = () =>
             {
                 var job = _client.CurrentJob;
-                var jobText = job is { } currentJob ? currentJob.ToString() : App.Loc("home.job_none"); // 未登录 / 未知
+                var jobText = job is { } currentJob ? JobLocalization.GetDisplayName(currentJob) : App.Loc("home.job_none"); // 未登录 / 未知
                 var acrText = _rotationManager.Snapshot.CurrentRotation?.DisplayName ?? App.Loc("combat.none"); // 无
 
                 MetricGrid.MetricRow(App.Loc("home.job_label"), jobText); // 当前职业：

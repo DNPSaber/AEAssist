@@ -45,5 +45,10 @@
   "ai.drk.debug.charges_fmt": "{0}/2",
   "ai.drk.debug.state_on": "开",
   "ai.drk.debug.state_off": "关",
-  "ai.drk.debug.switch_trace": "轨迹采样"
+  "ai.drk.debug.switch_trace": "轨迹采样",
+  "ai.drk.auto_invuln": "无敌参与自动减伤",
+  "ai.drk.short.auto_invuln": "自动无敌",
+  "ai.drk.auto_invuln_hint": "开启（默认）后自动减伤可在血量危急或死刑无减伤可用时自动施放「行尸走肉」；被强制 1 血技能压到 1 血后会暂缓自动无敌，其他个人自保仍可使用；血量恢复后恢复正常。",
+  "ai.drk.changelog.4_2_0.title": "自动减伤无敌开关",
+  "ai.drk.changelog.4_2_0.invuln": "新增「无敌参与自动减伤」开关（默认开启，入 controls 浮层）；自动减伤会识别强制 1 血机制并在其后暂缓自动无敌，非无敌个人自保仍可使用，避免误开。"
 }

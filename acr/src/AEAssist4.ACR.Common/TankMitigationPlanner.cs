@@ -43,6 +43,9 @@ public readonly ref struct TankSelfMitigationSet
 
     /// <summary>无敌技能对应的状态 ID 列表。</summary>
     public ReadOnlySpan<uint> InvulnStatuses { get; init; }
+
+    /// <summary>是否允许自动减伤在低血量且无其他减伤可用时自动使用无敌保命（关闭时仍尊重已生效/刚提交的无敌）。</summary>
+    public bool AllowInvuln { get; init; }
 }
 
 /// <summary>描述坦克 4 人本小怪群减伤互斥轮转所需的技能与状态映射（栈上零分配只读结构）。</summary>
@@ -244,6 +247,7 @@ public static class TankMitigationPlanner
     /// 为自身死刑选择减伤：普通本默认在短减窗口优先单交短减（短减不可用时提前或兜底交长减）；
     /// 高难本、高危/多段死刑或血量偏低时支持先开长减（设 <c>IsPreparation</c>），临近命中再补短减；
     /// 已临近命中且尚无覆盖时先开短减，并对近期提交加落地防抖。
+    /// 无敌兜底仅在 <see cref="TankSelfMitigationSet.AllowInvuln"/> 开启时参与，且始终尊重已生效或刚提交的无敌。
     /// </summary>
     public static MitigationAction? SelectSelfTankBuster(
         ICombatFrame frame,
@@ -295,7 +299,8 @@ public static class TankMitigationPlanner
             if (PickLongCooldown(frame, player, request.DamageType, in set, remaining) is { } fallbackLong)
                 return new(fallbackLong.Key, ActionTarget.Self);
 
-            if (FrameQuery.HpPercent(frame.Player) is <= EmergencyInvulnHpPercent
+            if (set.AllowInvuln
+                && FrameQuery.HpPercent(frame.Player) is <= EmergencyInvulnHpPercent
                 && FrameQuery.ActionReady(frame, set.InvulnAction.Key))
                 return new(set.InvulnAction.Key, ActionTarget.Self);
 

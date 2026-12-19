@@ -11,11 +11,11 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 22555, 30555);
 
         plan.OnMechanic("p4_31615_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 波动炮（一轮分摊分散AOE交摆脱护盾）")
+            .Note("P4 波动炮（一轮分摊分散AOE交摆脱护盾）", "P4 Wave Cannon (Magical Raidwide / High) - Shake It Off (party shield) [2 hits]")
             .UseCommand("mit.party.shake_it_off")
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_31612_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("P4 蓝屏（上天前提前交雪仇覆盖致命AOE）")
+            .Note("P4 蓝屏（上天前提前交雪仇覆盖致命AOE）", "P4 Blue Screen (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
     }

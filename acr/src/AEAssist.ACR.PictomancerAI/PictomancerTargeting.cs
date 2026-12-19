@@ -44,7 +44,8 @@ internal sealed class PictomancerTargeting(PictomancerPolicy policy)
         var priority = double.NegativeInfinity;
         var hasOrigin = frame.Player.PositionYalms is not null;
         var origin = frame.Player.PositionYalms ?? Vector3.Zero;
-        var checkMadeenLine = weave && hasOrigin && PictomancerPolicy.Ready(frame, Madeen);
+        var checkPortraitLine = weave && hasOrigin
+            && (PictomancerPolicy.Ready(frame, Madeen) || PictomancerPolicy.Ready(frame, Moogle));
         var checkRainbowLine = !weave && hasOrigin
             && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, RainbowReady) > 0
             && PictomancerPolicy.Ready(frame, Rainbow, forecast: true);
@@ -55,7 +56,7 @@ internal sealed class PictomancerTargeting(PictomancerPolicy policy)
 
             var hits = AoeTargetingHelper.CountCircleHits(position, SplashRadius, targets.Enemies.Span);
             var lineHits = 0;
-            if (hits < 2 && (checkMadeenLine || checkRainbowLine))
+            if (hits < 2 && (checkPortraitLine || checkRainbowLine))
             {
                 var facing = AoeTargetingHelper.FacingTowards(origin, position, frame.Player.FacingRadians);
                 lineHits = AoeTargetingHelper.CountRectHits(origin, facing, LineLength, LineHalfWidth, targets.Enemies.Span);

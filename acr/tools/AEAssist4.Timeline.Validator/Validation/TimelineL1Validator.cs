@@ -194,7 +194,12 @@ public static class TimelineL1Validator
                             ValidationSeverity.Error,
                             "L1-ENCOUNTER-ID-MISMATCH",
                             $"Job encounterId '{refEncEl.GetString()}' does not match encounter id '{encounterId}'.",
-                            origin));
+                            origin,
+                            new Dictionary<string, string>(StringComparer.Ordinal)
+                            {
+                                ["jobEncounterId"] = refEncEl.GetString() ?? string.Empty,
+                                ["encounterId"] = encounterId,
+                            }));
                     }
 
                     var actualHash = TimelineScheduleHash.Of(schedule);
@@ -208,7 +213,12 @@ public static class TimelineL1Validator
                             ValidationSeverity.Error,
                             "L1-ENCOUNTER-HASH-MISMATCH",
                             $"Encounter hash mismatch: expected '{actualHash}', actual '{declaredHash ?? "<missing>"}'.",
-                            origin));
+                            origin,
+                            new Dictionary<string, string>(StringComparer.Ordinal)
+                            {
+                                ["expected"] = actualHash,
+                                ["actual"] = declaredHash ?? "<missing>",
+                            }));
                     }
                 }
 
@@ -297,7 +307,12 @@ public static class TimelineL1Validator
                     ValidationSeverity.Error,
                     "L1-INVALID-SCRIPT-PATH",
                     $"Invalid script path '{rawPath}': {reason}.",
-                    origin));
+                    origin,
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["path"] = rawPath,
+                        ["reason"] = reason,
+                    }));
                 continue;
             }
 
@@ -319,7 +334,8 @@ public static class TimelineL1Validator
                     ValidationSeverity.Error,
                     "L1-SCRIPT-NOT-FOUND",
                     $"Referenced script '{normalized}' could not be resolved without an on-disk {documentKindLabel} or ScriptOverrides.",
-                    origin));
+                    origin,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = normalized }));
                 continue;
             }
 
@@ -331,7 +347,12 @@ public static class TimelineL1Validator
                     ValidationSeverity.Error,
                     "L1-INVALID-SCRIPT-PATH",
                     $"Script path '{rawPath}' escapes timeline directory.",
-                    origin));
+                    origin,
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["path"] = rawPath,
+                        ["reason"] = "escapes timeline directory",
+                    }));
                 continue;
             }
 
@@ -342,7 +363,8 @@ public static class TimelineL1Validator
                     ValidationSeverity.Error,
                     "L1-SCRIPT-NOT-FOUND",
                     $"Referenced script file '{normalized}' does not exist.",
-                    fullPath));
+                    fullPath,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = normalized }));
                 continue;
             }
 

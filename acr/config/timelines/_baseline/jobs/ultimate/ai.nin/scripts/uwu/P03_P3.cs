@@ -14,12 +14,12 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 130_830, 138_492);
 
         plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩（一运前物理死刑交牵制）")
+            .Note("P3 山崩（一运前物理死刑交牵制）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩（尾段物理死刑交牵制）")
+            .Note("P3 山崩（尾段物理死刑交牵制）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [finale]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }

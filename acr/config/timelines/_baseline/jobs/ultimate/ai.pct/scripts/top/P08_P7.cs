@@ -18,24 +18,24 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 298324, 318324);
 
         plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 宇宙记忆（开场致命魔法AOE，交昏乱）")
+            .Note("P6 宇宙记忆（开场致命魔法AOE，交昏乱）", "P6 Cosmo Memory (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")
             .UseCommand("mit.party.addle");
 
         plan.OnMechanic("p7_31658_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 波动炮#1（全团致命AOE，交坦培拉扩散团盾）")
+            .Note("P6 波动炮#1（全团致命AOE，交坦培拉扩散团盾）", "P6 Wave Cannon (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
             .UseCommand("mit.party.tempera_grassa");
 
         plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 波动炮#2（全团致命魔法AOE，交昏乱）")
+            .Note("P6 波动炮#2（全团致命魔法AOE，交昏乱）", "P6 Wave Cannon (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_31670_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
-            .Note("P6 魔数#1（全团致命AOE，交坦培拉扩散团盾）")
+            .Note("P6 魔数#1（全团致命AOE，交坦培拉扩散团盾）", "P6 Magic Number (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
             .UseCommand("mit.party.tempera_grassa");
 
         plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 魔数#2（全团致命魔法AOE，交昏乱）")
+            .Note("P6 魔数#2（全团致命魔法AOE，交昏乱）", "P6 Magic Number (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
     }
 }

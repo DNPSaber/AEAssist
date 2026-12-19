@@ -23,6 +23,7 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
             throw new ArgumentOutOfRangeException(nameof(rotationId));
 
         var policy = new ScholarPolicy(_host?.Services.Get<ICombatTimeline>());
+        var targeting = new ScholarTargeting(policy);
         var monitor = new AcrDebugMonitor<ScholarDebugMetrics>(traceCapacity: 24);
         var debugPanel = new ScholarDebugPanel(monitor);
         var sampleMetrics = new Func<ICombatFrame, ScholarDebugMetrics>(policy.SampleDebugMetrics);
@@ -30,6 +31,7 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
             .ActionCatalog(ScholarActions.Catalog)
             .Ui(ScholarSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Command("mit.party.sacred_soil", ScholarCommands.MitPartySacredSoil, ScholarCommands.SpecSacredSoil)
             .Command("mit.party.expedient", ScholarCommands.MitPartyExpedient, ScholarCommands.SpecExpedient)
             .Command("mit.party.fey_illumination", ScholarCommands.MitPartyFeyIllumination, ScholarCommands.SpecFeyIllumination)

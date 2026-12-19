@@ -32,7 +32,14 @@ public sealed record AcrTimelineApiMutation(
     // 固定值预览文本。
     string ValuePreview,
     // 可选说明。
-    string? Summary);
+    string? Summary)
+{
+    /// <summary>可选关联控件的完整标题 i18n key。</summary>
+    public string? LabelKey { get; init; }
+
+    /// <summary>可选关联控件的紧凑短标题 i18n key。</summary>
+    public string? ShortLabelKey { get; init; }
+}
 
 /// <summary>API 文档中的热键条目。</summary>
 public sealed record AcrTimelineApiHotkey(
@@ -43,7 +50,11 @@ public sealed record AcrTimelineApiHotkey(
     // 绑定目标名。
     string BindingName,
     // 是否仅战斗中有效。
-    bool CombatOnly);
+    bool CombatOnly)
+{
+    /// <summary>可选热键标题 i18n key。</summary>
+    public string? LabelKey { get; init; }
+}
 
 /// <summary>
 /// ACR 编译期时间轴 API 文档纯值模型：
@@ -150,6 +161,21 @@ public sealed record AcrTimelineApiDocument(
             .Select(static f => new AcrTimelineApiFact(f.Name, f.Kind, f.Summary))
             .ToArray();
 
+        var controlByKey = new Dictionary<string, UiControl>(StringComparer.Ordinal);
+        if (ui is not null)
+        {
+            foreach (var control in ui.Controls)
+            {
+                if (!string.IsNullOrWhiteSpace(control.Key))
+                    controlByKey.TryAdd(control.Key, control);
+            }
+            foreach (var setting in ui.Settings)
+            {
+                if (!string.IsNullOrWhiteSpace(setting.Key))
+                    controlByKey.TryAdd(setting.Key, setting);
+            }
+        }
+
         var mutationMap = new Dictionary<string, AcrTimelineApiMutation>(StringComparer.Ordinal);
         if (ui is not null)
         {
@@ -157,12 +183,17 @@ public sealed record AcrTimelineApiDocument(
             {
                 if (string.IsNullOrWhiteSpace(m.Key))
                     continue;
+                controlByKey.TryGetValue(m.SettingKey, out var linkedControl);
                 mutationMap[m.Key] = new AcrTimelineApiMutation(
                     m.Key,
                     m.SettingKey,
                     m.Value.Kind,
                     FormatSettingValue(m.Value),
-                    m.Summary);
+                    m.Summary)
+                {
+                    LabelKey = string.IsNullOrWhiteSpace(linkedControl?.LabelKey) ? null : linkedControl.LabelKey,
+                    ShortLabelKey = string.IsNullOrWhiteSpace(linkedControl?.ShortLabelKey) ? null : linkedControl.ShortLabelKey,
+                };
             }
         }
         mutationMap.TryAdd(
@@ -187,7 +218,10 @@ public sealed record AcrTimelineApiDocument(
             : ui.Hotkeys
                 .Where(static h => !string.IsNullOrWhiteSpace(h.Key))
                 .OrderBy(static h => h.Key, StringComparer.Ordinal)
-                .Select(static h => new AcrTimelineApiHotkey(h.Key, h.Binding.Kind, h.Binding.Name, h.CombatOnly))
+                .Select(static h => new AcrTimelineApiHotkey(h.Key, h.Binding.Kind, h.Binding.Name, h.CombatOnly)
+                {
+                    LabelKey = string.IsNullOrWhiteSpace(h.LabelKey) ? null : h.LabelKey,
+                })
                 .ToArray();
 
         var actionKeys = AcrCapabilityManifest.DistinctSorted(actions.Select(static a => a.Key.Value));

@@ -14,17 +14,17 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 185000, 193000);
 
         plan.OnMechanic("p1_46295_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手 (魔法AOE/致命) · 昏乱")
+            .Note("补天之手 (魔法AOE/致命) · 昏乱", "P1 The Fixer (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_46254_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("细胞轰炸 (魔法AOE/致命) · 抗死")
+            .Note("细胞轰炸 (魔法AOE/致命) · 抗死", "P1 Fourth-wall Fusion (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier")
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_46295_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("补天之手 (魔法AOE/致命) · 昏乱")
+            .Note("补天之手 (魔法AOE/致命) · 昏乱", "P1 The Fixer (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
     }
 }

@@ -88,7 +88,8 @@ internal static class DarkKnightOgcdRules
         !ctx.DarksidePending && (ctx.HasDarkArts || ctx.Mp >= DarkArtsMpCost);
 
     private static ResolverResult OgcdDefensePersonal(in DarkKnightOgcdContext ctx) =>
-        DarkKnightDefense.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
+        DarkKnightDefense.Personal(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame))
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefenseAlly(in DarkKnightOgcdContext ctx) =>
         DarkKnightDefense.AllyEmergency(ctx.Frame, ctx.Level, ctx.Context) ?? ResolverResult.NoDecision;

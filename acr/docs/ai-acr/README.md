@@ -37,3 +37,4 @@
 | [blue-mage-baseline.md](blue-mage-baseline.md) | [Icy Veins 80 级循环](https://www.icy-veins.com/ffxiv/blue-mage-pve-dps-rotation-openers-abilities) | 青魔法师 1–80 级动态装配技能池、月笛爆发与以太复制策略 |
 | [beastmaster-baseline.md](beastmaster-baseline.md) | [国服职业说明](https://actff1.web.sdo.com/project/20260901beastmaster/zc12rldu694r/index.html) · [Icy Veins 7.56](https://www.icy-veins.com/ffxiv/beastmaster-pve-dps-rotation-openers-abilities) | 驯兽师 1–50 级兽笛召唤、兽心技协作与技力管理 |
 | [negative-results.md](negative-results.md) | — | 诗人规划/估值体系、第 4 层整策略 CART 蒸馏与自动残差挖掘退场复盘及已确认机制硬边界 |
+| [tank-hp-to-one-actions.md](tank-hp-to-one-actions.md) | — | 坦克强制 1 血技能清单、自动减伤抑制逻辑、限制与未纳入项 |

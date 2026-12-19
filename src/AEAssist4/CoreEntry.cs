@@ -96,6 +96,7 @@ public class CoreEntry : IDisposable
             // 毛玻璃同理：只有真机的渲染器认"模糊背后画面"这条绘制回调。
             AEAssist4.ImGuiEx.Effects.UiGlass.Supported = _uiFonts is not null;
             var glassConfig = provider.GetService<Configuration>();
+            AEAssist4.ImGuiEx.Primitives.UiWindow.KeepInViewport = glassConfig?.KeepWindowsInScreen ?? true;
             AEAssist4.ImGuiEx.Effects.UiGlass.Enabled = glassConfig?.GlassEffect ?? true;
             AEAssist4.ImGuiEx.Effects.UiGlass.Opacity = glassConfig?.GlassOpacity ?? AEAssist4.ImGuiEx.Effects.UiGlass.WindowSurfaceAlpha;
             AEAssist4.ImGuiEx.Effects.UiGlass.PanelOpacity = glassConfig?.GlassPanelOpacity ?? AEAssist4.ImGuiEx.Effects.UiGlass.PanelSurfaceAlpha;

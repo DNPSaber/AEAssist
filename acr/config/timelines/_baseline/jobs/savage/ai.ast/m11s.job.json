@@ -4,9 +4,13 @@
   "acrId": "ai.ast",
   "id": "astrologian-m11s",
   "title": "阿卡狄亚零式登天斗技场 重量级3 · 占星术士 (ai.ast)",
+  "titleI18n": {
+    "zh-CN": "阿卡狄亚零式登天斗技场 重量级3 · 占星术士 (ai.ast)",
+    "en": "AAC Heavyweight M3 (Savage) · Astrologian (ai.ast)"
+  },
   "territoryId": 1325,
   "encounterId": "m11s",
-  "encounterHash": "46e634dd1d5857f9",
+  "encounterHash": "144e1ee8d968cbb4",
   "scripts": [
     "scripts/m11s/P01_P1.cs",
     "scripts/m11s/P02_P2.cs",

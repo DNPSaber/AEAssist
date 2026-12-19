@@ -14,21 +14,21 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 130830, 138492);
 
         plan.OnMechanic("p3_11107_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩 #1（物理掀桌死刑交牵制）")
+            .Note("P3 山崩 #1（物理掀桌死刑交牵制）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_11110_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大地粉碎（二连上天期间AOE交真言增疗）")
+            .Note("P3 大地粉碎（二连上天期间AOE交真言增疗）", "P3 Geocrush (Magical Raidwide / Medium) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra");
 
         plan.OnMechanic("p3_11107_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 山崩 #2（物理掀桌死刑交牵制）")
+            .Note("P3 山崩 #2（物理掀桌死刑交牵制）", "P3 Mountain Buster (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_11106_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 碎岩 #3（高伤物理死刑开金刚极意自保）")
+            .Note("P3 碎岩 #3（高伤物理死刑开金刚极意自保）", "P3 Rock Buster (Physical Tankbuster / High) - Riddle of Earth (personal mitigation)")
             .UseCommand("mit.self.riddle_of_earth");
     }
 }

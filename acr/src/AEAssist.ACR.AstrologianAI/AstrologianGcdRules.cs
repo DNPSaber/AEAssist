@@ -71,7 +71,8 @@ internal static class AstrologianGcdRules
             ctx.Timeline,
             ctx.Tracker,
             ctx.SaveDungeonBurst,
-            out subRuleId);
+            out subRuleId,
+            ctx.AimedAt);
 
     private static ResolverResult IdleHealOgcd(in AstrologianContext ctx)
     {

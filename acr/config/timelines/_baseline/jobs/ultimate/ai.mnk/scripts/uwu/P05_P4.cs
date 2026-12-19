@@ -12,7 +12,7 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 45521, 58741);
 
         plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 究极（转场不可选中期间致命AOE交真言增疗）")
+            .Note("P4 究极（转场不可选中期间致命AOE交真言增疗）", "P4 Ultima (Magical Raidwide / Lethal) - Mantra (party healing boost) [intermission]")
             .UseCommand("mit.party.mantra");
     }
 }

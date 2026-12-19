@@ -23,6 +23,13 @@ internal static class SageHealing
     private const long ShieldBarrierGuardMs = 2_500;
     private const uint EukrasianHealMpCost = 900;
 
+    private static bool TrySetExplicitTarget(in EntitySnapshot explicitTarget, out EntitySnapshot target, out ulong? nativeTarget)
+    {
+        target = explicitTarget;
+        nativeTarget = explicitTarget.IsHostile == true ? null : (ulong?)explicitTarget.ObjectId;
+        return true;
+    }
+
     public static ResolverResult? Gcd(
         ICombatFrame frame,
         byte level,
@@ -30,7 +37,8 @@ internal static class SageHealing
         SageGauge? gauge,
         bool emergencyOnly,
         AcrTimelineView? timeline = null,
-        long timelineNowMs = 0)
+        long timelineNowMs = 0,
+        EntitySnapshot? aimedAt = null)
     {
         var lowest = party.LowestExcludingOnlyLivingDead;
         var eukrasia = IsEukrasiaActive(frame, gauge);
@@ -101,11 +109,16 @@ internal static class SageHealing
             || PendingEffectQuery.IsActionOnDebounce(frame, Philosophia.Key, 1_500);
 
         if (hurtGroup >= GroupSize && !eukrasia && level >= PneumaLevel && !frame.AoeDisabled
-            && TargetQuery.TryAttackTarget(frame, out var pneumaTarget, out var pneumaNative, PneumaRange)
-            && CanCast(frame, Pneuma)
-            && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, Pneuma.Key), pneumaNative))
+            && CanCast(frame, Pneuma))
         {
-            return IntentBuild.Gcd(Pneuma.Key, ActionTarget.ForObjectId(pneumaTarget.ObjectId));
+            var hasPneumaTarget = aimedAt is { } explicitPneuma
+                ? TrySetExplicitTarget(explicitPneuma, out var pneumaTarget, out var pneumaNative)
+                : TargetQuery.TryAttackTarget(frame, out pneumaTarget, out pneumaNative, PneumaRange);
+            if (hasPneumaTarget
+                && ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, Pneuma.Key), pneumaNative))
+            {
+                return IntentBuild.Gcd(Pneuma.Key, ActionTarget.ForObjectId(pneumaTarget.ObjectId));
+            }
         }
 
         if (hurtGroup >= GroupSize && (heavyGroupHurt || !hasActiveHot))

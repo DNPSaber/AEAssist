@@ -13,12 +13,12 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 166_417, 168_746);
 
         plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 终末双腕·起手致命物理死刑（交牵制）")
+            .Note("P2 终末双腕·起手致命物理死刑（交牵制）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [opener]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 终末双腕·末段致命物理死刑（交牵制）")
+            .Note("P2 终末双腕·末段致命物理死刑（交牵制）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }

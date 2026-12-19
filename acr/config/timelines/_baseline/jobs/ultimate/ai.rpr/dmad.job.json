@@ -4,9 +4,13 @@
   "acrId": "ai.rpr",
   "id": "reaper-dmad",
   "title": "妖星乱舞绝境战 · 钐镰客 (ai.rpr)",
+  "titleI18n": {
+    "zh-CN": "妖星乱舞绝境战 · 钐镰客 (ai.rpr)",
+    "en": "Dancing Mad (Ultimate) · Reaper (ai.rpr)"
+  },
   "territoryId": 1363,
   "encounterId": "dmad",
-  "encounterHash": "f9fd8cb55fb4f7d2",
+  "encounterHash": "d101fb13cb9c88dc",
   "scripts": [
     "scripts/dmad/P01_P1.cs",
     "scripts/dmad/P02_P1End.cs",

@@ -118,7 +118,7 @@ Get-ChildItem -Path $TimelineSkillsSrcFull -Recurse -File | ForEach-Object {
 # 3. Stage the official baseline timeline repository (`Timelines/_baseline`, schema v1 manifest + schema v4 axes).
 # 副本轴为发布必需项；职业轴（jobs/）允许整目录缺失——官方职业轴正在重排，空仓库只带副本轴。
 $TimelinesSrcFull = (Resolve-Path $TimelinesSrc).Path
-foreach ($child in @("timeline-repo.json", "encounters")) {
+foreach ($child in @("timeline-repo.json", "encounters", "i18n")) {
     $source = Join-Path $TimelinesSrcFull $child
     if (-not (Test-Path $source)) {
         throw "Official baseline timeline content missing: $source"
@@ -151,7 +151,8 @@ $RequiredFiles = @(
     "Loader\AEAssist4.Loader.json",
     "TimelineSkills\open-studio.bat",
     "TimelineSkills\cli\AEAssist4.Timeline.Validator.dll",
-    "Timelines\_baseline\timeline-repo.json"
+    "Timelines\_baseline\timeline-repo.json",
+    "Timelines\_baseline\i18n\game-dict.json"
 )
 foreach ($req in $RequiredFiles) {
     $reqPath = Join-Path $OutDir $req

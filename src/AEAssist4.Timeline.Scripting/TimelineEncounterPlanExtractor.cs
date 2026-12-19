@@ -283,7 +283,10 @@ public static class TimelineEncounterPlanExtractor
                     recorded.VariableValue,
                     recorded.ObserveCallback,
                     handlerSpan,
-                    handlerEffects));
+                    handlerEffects)
+                {
+                    NoteI18n = recorded.NoteI18n,
+                });
             }
         }
 
@@ -603,6 +606,14 @@ public static class TimelineEncounterPlanExtractor
         public ITimelineEncounterSensorBuilder Note(string text)
         {
             sensor.Note = text;
+            sensor.NoteI18n = null;
+            return this;
+        }
+
+        public ITimelineEncounterSensorBuilder Note(string zhCn, string en)
+        {
+            sensor.Note = !string.IsNullOrWhiteSpace(zhCn) ? zhCn : en;
+            sensor.NoteI18n = TimelineLocale.CreateBilingualMap(zhCn, en);
             return this;
         }
 
@@ -627,6 +638,7 @@ public static class TimelineEncounterPlanExtractor
         public TimelineWatchKind Kind { get; set; }
         public string PhaseId { get; set; } = string.Empty;
         public string? Note { get; set; }
+        public IReadOnlyDictionary<string, string>? NoteI18n { get; set; }
         public uint StatusId { get; set; }
         public TimelineStatusScope StatusScope { get; set; } = TimelineStatusScope.Boss;
         public int MinStacks { get; set; } = 1;

@@ -37,4 +37,27 @@ public sealed class CombatTimelineService
 
     /// <summary>更新当前帧的实时爆发状态。</summary>
     public void SetBurstState(TimelineBurstState burstState) => BurstState = burstState;
+
+    /// <summary>按指定界面语言解析当前阶段展示名（优先 <c>phase.GetDisplayName(lang)</c>，缺失时回退阶段 id）。</summary>
+    public string? GetCurrentPhaseDisplayName(string? lang)
+    {
+        var phaseId = PhaseState.PhaseId;
+        if (string.IsNullOrWhiteSpace(phaseId))
+            return null;
+
+        var phases = Current?.PhaseGraph?.Phases;
+        if (phases is not null)
+        {
+            for (var i = 0; i < phases.Count; i++)
+            {
+                if (string.Equals(phases[i].Id, phaseId, StringComparison.Ordinal))
+                {
+                    var display = phases[i].GetDisplayName(lang);
+                    return string.IsNullOrWhiteSpace(display) ? phaseId : display;
+                }
+            }
+        }
+
+        return phaseId;
+    }
 }

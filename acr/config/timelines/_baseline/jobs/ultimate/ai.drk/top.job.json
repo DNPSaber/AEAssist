@@ -3,10 +3,14 @@
   "kind": "job",
   "acrId": "ai.drk",
   "id": "darkknight-top",
-  "title": "\u6B27\u7C73\u8304\u7EDD\u5883\u9A8C\u8BC1\u6218 \u00B7 \u6697\u9ED1\u9A91\u58EB (ai.drk)",
+  "title": "欧米茄绝境验证战 · 暗黑骑士 (ai.drk)",
+  "titleI18n": {
+    "zh-CN": "欧米茄绝境验证战 · 暗黑骑士 (ai.drk)",
+    "en": "The Omega Protocol (Ultimate) · Dark Knight (ai.drk)"
+  },
   "territoryId": 1122,
   "encounterId": "top",
-  "encounterHash": "29a5d731e61be709",
+  "encounterHash": "5b2135f35762019d",
   "scripts": [
     "scripts/top/P01_P1.cs",
     "scripts/top/P02_P2.cs",
@@ -42,145 +46,145 @@
     {
       "id": "uncovered-p2_31743_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p2@15770ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p2@15770ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_33040_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FDC\u5904\u4E16\u754C\u0027 (p5@68674ms).",
+      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p5@68674ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_31626_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FD1\u5904\u4E16\u754C\u0027 (p5@69701ms).",
+      "detail": "No available mitigation for High TankBuster '你好，近处世界' (p5@69701ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_33041_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FDC\u5904\u4E16\u754C\u0027 (p5@69701ms).",
+      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p5@69701ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_31745_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p5@93349ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p5@93349ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_31625_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FD1\u5904\u4E16\u754C\u0027 (p6@64126ms).",
+      "detail": "No available mitigation for High TankBuster '你好，近处世界' (p6@64126ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_31626_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FD1\u5904\u4E16\u754C\u0027 (p6@65154ms).",
+      "detail": "No available mitigation for High TankBuster '你好，近处世界' (p6@65154ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_33041_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FDC\u5904\u4E16\u754C\u0027 (p6@65154ms).",
+      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p6@65154ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_31746_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p6@83936ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p6@83936ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_31597_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u63A2\u6D4B\u5F0F\u6CE2\u52A8\u70AE\u0027 (p6@130016ms).",
+      "detail": "No available mitigation for High TankBuster '探测式波动炮' (p6@130016ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_31626_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FD1\u5904\u4E16\u754C\u0027 (p6@130596ms).",
+      "detail": "No available mitigation for High TankBuster '你好，近处世界' (p6@130596ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_33041_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FDC\u5904\u4E16\u754C\u0027 (p6@130596ms).",
+      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p6@130596ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_33040_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FDC\u5904\u4E16\u754C\u0027 (p6@147570ms).",
+      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p6@147570ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_31626_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FD1\u5904\u4E16\u754C\u0027 (p6@148589ms).",
+      "detail": "No available mitigation for High TankBuster '你好，近处世界' (p6@148589ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_33041_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u4F60\u597D\uFF0C\u8FDC\u5904\u4E16\u754C\u0027 (p6@148589ms).",
+      "detail": "No available mitigation for High TankBuster '你好，远处世界' (p6@148589ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_31746_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p6@167240ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p6@167240ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p3_31573_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u4F60\u597D\uFF0C\u4E16\u754C\u0027 (p3@0ms).",
+      "detail": "No available mitigation for Lethal Raidwide '你好，世界' (p3@0ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p7_31658_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u6CE2\u52A8\u70AE\u0027 (p7@116754ms).",
+      "detail": "No available mitigation for Lethal Raidwide '波动炮' (p7@116754ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_31615_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u6CE2\u52A8\u70AE\u0027 (p4@20709ms).",
+      "detail": "No available mitigation for High Raidwide '波动炮' (p4@20709ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_31615_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u6CE2\u52A8\u70AE\u0027 (p4@30936ms).",
+      "detail": "No available mitigation for High Raidwide '波动炮' (p4@30936ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_31597_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027\u63A2\u6D4B\u5F0F\u6CE2\u52A8\u70AE\u0027 (p5@55095ms).",
+      "detail": "No available mitigation for High MultiHit '探测式波动炮' (p5@55095ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_31529_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u80FD\u91CF\u6295\u5C04\u0027 (p5@55676ms).",
+      "detail": "No available mitigation for High Raidwide '能量投射' (p5@55676ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p7_31667_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u5B87\u5B99\u6D41\u661F\u0027 (p7@193611ms).",
+      "detail": "No available mitigation for High Raidwide '宇宙流星' (p7@193611ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p7_31668_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027\u5B87\u5B99\u6D41\u661F\u0027 (p7@193611ms).",
+      "detail": "No available mitigation for High MultiHit '宇宙流星' (p7@193611ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     }
   ]

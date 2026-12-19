@@ -1,3 +1,5 @@
+using AEAssist4.CombatRoutine.Contracts;
+
 namespace AEAssist4.CombatRoutine.Repository;
 
 /// <summary>外部时间轴仓库的探查/安装状态。</summary>
@@ -30,6 +32,7 @@ public enum TimelineRepositoryState : byte
 /// <param name="HasUpdate">本地已安装且远端版本不同。</param>
 /// <param name="State">当前状态。</param>
 /// <param name="Error">失败原因（英文，供日志与工具提示）。</param>
+/// <param name="DisplayNameI18n">清单中的多语言显示名映射。</param>
 public sealed record TimelineRepositorySourceState(
     string Url,
     string Label,
@@ -40,7 +43,16 @@ public sealed record TimelineRepositorySourceState(
     bool Installed,
     bool HasUpdate,
     TimelineRepositoryState State,
-    string? Error);
+    string? Error,
+    IReadOnlyDictionary<string, string>? DisplayNameI18n = null)
+{
+    /// <summary>按指定界面语言解析仓库显示名（优先 <c>displayNameI18n</c> → <c>displayName</c> → <see cref="Label"/>）。</summary>
+    public string GetDisplayName(string? lang)
+    {
+        var resolved = TimelineLocale.Resolve(DisplayNameI18n, DisplayName, lang);
+        return string.IsNullOrWhiteSpace(resolved) ? Label : resolved;
+    }
+}
 
 /// <summary>外部时间轴仓库服务的不可变快照。</summary>
 public sealed record TimelineRepositorySnapshot(IReadOnlyList<TimelineRepositorySourceState> Sources)

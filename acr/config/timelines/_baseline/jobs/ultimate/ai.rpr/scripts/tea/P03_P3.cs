@@ -9,7 +9,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.Phases("p3");
 
         plan.OnMechanic("p3", "p3_19072_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 神罚射线（时停后致命死刑前开神秘纹）")
+            .Note("P3 神罚射线（时停后致命死刑前开神秘纹）", "P3 Chastening Heat (Magical Tankbuster / Lethal) - Arcane Crest (personal shield) [tank swap]")
             .UseCommand("mit.self.arcane_crest")
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }

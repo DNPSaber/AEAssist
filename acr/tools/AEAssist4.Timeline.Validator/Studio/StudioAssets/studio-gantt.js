@@ -277,25 +277,38 @@
   };
 
   S.formatTriggerSummary = function (trig) {
-    if (!trig || typeof trig !== 'object') return 'unknown';
+    const t = S.t;
+    if (!trig || typeof trig !== 'object') return t('trig.unknown');
     const k = String(trig.kind || '').toLowerCase();
     if (k === 'time') return S.fmtSec(trig.atMs || 0);
-    if (k === 'hp-below' || k === 'hpbelow') return `HP<${trig.hpPercent}%`;
-    if (k === 'ability-cast' || k === 'abilitycast') return `Cast${String(trig.stage || '').toLowerCase() === 'finish' ? 'End' : ''} ${trig.actionId}`;
-    if (k === 'action-effect' || k === 'actioneffect') return `Effect ${trig.actionId}`;
-    if (k === 'actor-spawn' || k === 'actorspawn') return `Spawn ${trig.nameId || trig.entityDataId}`;
-    if (k === 'actor-despawn' || k === 'actordespawn') return `Despawn ${trig.allCleared ? 'All ' : ''}${trig.nameId || trig.entityDataId || ''}`.trim();
-    if (k === 'targetable-changed' || k === 'targetablechanged') return trig.targetable ? 'Target+' : 'Target-';
-    if (k === 'voice-line' || k === 'voiceline') return trig.yellId ? `Yell #${trig.yellId}` : `"${String(trig.text || '').slice(0, 12)}"`;
-    if (k === 'status-changed' || k === 'statuschanged') return `Status${trig.gained === false ? '-' : '+'}${trig.statusId}`;
-    if (k === 'headmarker') return `Icon #${trig.iconId}`;
-    if (k === 'tether') return `Tether #${trig.tetherId}`;
-    if (k === 'map-effect' || k === 'mapeffect') return `Map[${trig.mapIndex}]=${trig.mapState}`;
-    if (k === 'director-update' || k === 'directorupdate') return `Dir #${trig.directorUpdateId}`;
-    if (k === 'action-timeline' || k === 'actiontimeline') return `Anim #${trig.actionTimelineId}`;
+    if (k === 'hp-below' || k === 'hpbelow') return t('trig.hpBelow', trig.hpPercent ?? 0);
+    if (k === 'ability-cast' || k === 'abilitycast') {
+      const act = S.locActionById(trig.actionId) || `#${trig.actionId}`;
+      return String(trig.stage || '').toLowerCase() === 'finish' ? t('trig.castFinish', act) : t('trig.castStart', act);
+    }
+    if (k === 'action-effect' || k === 'actioneffect') {
+      const act = S.locActionById(trig.actionId) || `#${trig.actionId}`;
+      return t('trig.actionEffect', act);
+    }
+    if (k === 'actor-spawn' || k === 'actorspawn') {
+      const tgt = (trig.entityDataId && S.locTargetByDataId(trig.entityDataId)) || trig.nameId || trig.entityDataId || '';
+      return t('trig.actorSpawn', tgt);
+    }
+    if (k === 'actor-despawn' || k === 'actordespawn') {
+      const tgt = (trig.entityDataId && S.locTargetByDataId(trig.entityDataId)) || trig.nameId || trig.entityDataId || '';
+      return (trig.allCleared ? t('trig.actorDespawnAll', tgt) : t('trig.actorDespawn', tgt)).trim();
+    }
+    if (k === 'targetable-changed' || k === 'targetablechanged') return trig.targetable ? t('trig.targetableOn') : t('trig.targetableOff');
+    if (k === 'voice-line' || k === 'voiceline') return trig.yellId ? t('trig.voiceYell', trig.yellId) : `"${String(trig.text || '').slice(0, 12)}"`;
+    if (k === 'status-changed' || k === 'statuschanged') return trig.gained === false ? t('trig.statusLose', trig.statusId) : t('trig.statusGain', trig.statusId);
+    if (k === 'headmarker') return t('trig.headmarker', trig.iconId);
+    if (k === 'tether') return t('trig.tether', trig.tetherId);
+    if (k === 'map-effect' || k === 'mapeffect') return t('trig.mapEffect', trig.mapIndex, trig.mapState);
+    if (k === 'director-update' || k === 'directorupdate') return t('trig.directorUpdate', trig.directorUpdateId);
+    if (k === 'action-timeline' || k === 'actiontimeline') return t('trig.actionTimeline', trig.actionTimelineId);
     if (k === 'variable') return `${trig.variableName}=${trig.variableValue ?? ''}`;
     if (k === 'all' || k === 'any') return (trig.children || trig.triggers || []).map(S.formatTriggerSummary).join(k === 'all' ? ' & ' : ' | ');
-    return trig.kind || 'trigger';
+    return trig.kind || t('trig.trigger');
   };
 
   S.sortPhaseEventsAndSyncMitigations = function (phase) {
@@ -325,7 +338,7 @@
     tabsWrap.innerHTML = '';
 
     if (phases.length === 0) {
-      const chip = document.createElement('span'); chip.className = 'phase-tab active'; chip.textContent = 'global';
+      const chip = document.createElement('span'); chip.className = 'phase-tab active'; chip.textContent = t('label.global');
       tabsWrap.appendChild(chip);
       $('btnAddPhase').disabled = !S.state.encounterDoc; $('btnEditPhase').disabled = true;
       $('pathPreviewSelect').innerHTML = `<option value="">${escapeHtml(t('view.single'))}</option>`;
@@ -343,9 +356,10 @@
         + (inPool ? ' pool-member' : '')
         + (S.state.viewMode === 'phase' && S.state.activePhaseId === p.id ? ' active' : '');
       const durS = Math.round((S.state.nominalDurations[p.id] || S.estimatePhaseDuration(p)) / 1000);
+      const locPhName = S.locPhaseName(p);
       btn.innerHTML = `<span>${inPool ? '🎲 ' : ''}${escapeHtml(p.id)}</span><span class="dur">${durS}s</span>`;
       if (inPool) btn.dataset.help = 'randomPool';
-      else if (p.name && p.name !== p.id) btn.title = p.name;
+      else if (locPhName && locPhName !== p.id) btn.title = locPhName;
       btn.onclick = () => S.switchToPhase(p.id);
       tabsWrap.appendChild(btn);
     }
@@ -491,7 +505,7 @@
     const { isPathPreview, phasesToRender, phaseStartById, allowedPhaseSet, viewLengthMs } = viewLayout;
 
     const pxPerSec = Number($('zoomSlider').value);
-    $('zoomLabel').textContent = `${pxPerSec} px/s`;
+    $('zoomLabel').textContent = t('unit.pxPerSec', pxPerSec);
 
     const minLaneW = Math.max(420, $('ganttWrap').clientWidth - LABEL_W);
     const contentLaneW = Math.ceil((viewLengthMs / 1000) * pxPerSec) + LANE_PAD_R;
@@ -508,7 +522,8 @@
 
     const ruler = document.createElement('div');
     ruler.className = 'track ruler';
-    const rulerTitle = isPathPreview ? t('track.rulerPath') : `${t('track.rulerPhase')}${phasesToRender[0].id}`;
+    const firstPhaseLbl = phasesToRender[0].id === 'global' ? t('label.global') : phasesToRender[0].id;
+    const rulerTitle = isPathPreview ? t('track.rulerPath') : `${t('track.rulerPhase')}${firstPhaseLbl}`;
     ruler.innerHTML = `<div class="track-label"><div class="track-label-main"><span class="track-label-title">${escapeHtml(rulerTitle)}</span></div></div><div class="track-lane"></div>`;
     const rLane = ruler.querySelector('.track-lane');
     for (let tMs = 0; tMs <= viewLengthMs; tMs += stepMs) {
@@ -529,7 +544,8 @@
         blk.className = 'phase-header-block' + (inPool ? ' phase-header-pool' : '');
         blk.style.left = `${xOf(seg.startMs)}px`;
         blk.style.width = `${Math.max(28, xOf(seg.startMs + seg.durationMs) - xOf(seg.startMs) - 3)}px`;
-        blk.textContent = `${inPool ? '🎲 ' : ''}${seg.id}${seg.phase && seg.phase.name ? ` · ${seg.phase.name}` : ''}`;
+        const locPh = seg.phase ? S.locPhaseName(seg.phase) : '';
+        blk.textContent = `${inPool ? '🎲 ' : ''}${seg.id}${locPh && locPh !== seg.id ? ` · ${locPh}` : ''}`;
         if (inPool) blk.dataset.help = 'randomPool';
         blk.onclick = () => S.switchToPhase(seg.id);
         pLane.appendChild(blk);
@@ -603,7 +619,8 @@
         (ph.windows || []).forEach((w, idx) => {
           const s = segPhase.startMs + Number(w.offsetMs || 0), e = s + Number(w.durationMs || 0);
           const xStart = xOf(s), exactW = Math.max(18, xOf(e) - xStart);
-          const text = `${enumLabel('windowKind', w.window || 'untargetable')}${w.targetId ? ` (${w.targetId})` : ''}`;
+          const locTgt = w.targetId ? S.locTargetId(w.targetId) : '';
+          const text = `${enumLabel('windowKind', w.window || 'untargetable')}${locTgt ? ` (${locTgt})` : ''}`;
           windowItems.push({ kind: 'phaseWindow', idx, w, phase: ph, phaseStart: segPhase.startMs, plotStartMs: s, xStart, exactW, visualWidth: Math.max(exactW, Math.min(180, text.length * 7 + 18)), text });
         });
       }
@@ -636,7 +653,7 @@
       const ph = segPhase.phase, list = ph ? (ph.events || []) : (sched.events || []);
       list.forEach((ev, idx) => {
         const plotMs = segPhase.startMs + Number(ev.offsetMs || 0), castMs = Math.max(0, Number(ev.castMs || 0));
-        const xStart = xOf(plotMs), castW = Math.max(6, xOf(plotMs + castMs) - xStart), label = `${ev.name || ev.id}`;
+        const xStart = xOf(plotMs), castW = Math.max(6, xOf(plotMs + castMs) - xStart), label = S.locEventName(ev);
         eventItems.push({ ev, idx, phase: ph, phaseId: segPhase.id, phaseStart: segPhase.startMs, plotMs, castW, xStart, visualWidth: Math.max(castW, Math.min(180, Math.max(84, label.length * 7 + 20))), label });
       });
     }
@@ -657,7 +674,7 @@
       bar.className = `bar draggable bar-ev-${ev.severity || 'Medium'}${S.state.selected && S.state.selected.key === key ? ' selected' : ''}`;
       bar.style.top = `${4 + item.row * 28}px`; bar.style.left = `${item.xStart}px`; bar.style.width = `${item.visualWidth}px`;
       bar.innerHTML = `<div class="cast-fill" style="width:${Math.min(item.visualWidth, item.castW)}px;"></div><span class="bar-lbl">${escapeHtml(item.label)}</span>`;
-      bar.title = `${ev.name || ev.id} [${enumLabel('eventKind', ev.kind || 'Mechanic')}] @ ${fmtMs(item.plotMs)}`;
+      bar.title = `${item.label} [${enumLabel('eventKind', ev.kind || 'Mechanic')}] @ ${fmtMs(item.plotMs)}`;
       attachDragAndSelect(bar, () => ({ lane: 'event', phaseId: item.phaseId, eventId: ev.id, key }), () => item.plotMs, newPlotMs => {
         const oldOff = Number(ev.offsetMs || 0); ev.offsetMs = Math.max(0, newPlotMs - item.phaseStart);
         if (item.phase) S.sortPhaseEventsAndSyncMitigations(item.phase, ev, oldOff);
@@ -720,6 +737,17 @@
       laneBurst.appendChild(bar);
     }
 
+    const activeAcrId = S.state.jobDoc && S.state.jobDoc.acrId;
+    const resolveWatchActionName = w => {
+      if (w.directCommand) return S.locSkillName(w.directCommand, activeAcrId, 'command', S.state.lang, profile);
+      if (w.mutationKey) return S.locSkillName(w.mutationKey, activeAcrId, 'mutation', S.state.lang, profile);
+      if (w.hotkeyKey) return S.locSkillName(w.hotkeyKey, activeAcrId, 'hotkey', S.state.lang, profile);
+      if (w.holdBurstMaxDurationMs != null) return t('label.holdBurst');
+      const noteText = S.locNote(w);
+      if (noteText) return noteText;
+      return w.handlerMethodName || (w.actionKind ? enumLabel('actionKind', w.actionKind) : '') || w.displayName || t('label.watch');
+    };
+
     // Read-only Mechanic Watches Lane (from JobPlanProjection.mechanicWatches)
     const mechWatches = proj.mechanicWatches || [], mechItems = [];
     mechWatches.forEach(w => {
@@ -731,12 +759,12 @@
       else if (isPathPreview && w.nominalPlotMs !== null && w.nominalPlotMs !== undefined) plotMs = Number(w.nominalPlotMs);
       else plotMs = phaseStartInView + Number(w.eventOffsetMs || 0);
       plotMs = Math.max(0, plotMs);
-      const rawName = w.displayName || w.directCommand || w.mutationKey || w.hotkeyKey || w.handlerMethodName || w.actionKind || 'watch';
-      const dispName = w.directCommand ? (S.getSkillDisplayName(w.directCommand, 'command', profile) || rawName) : rawName;
+      const dispName = resolveWatchActionName(w);
+      const evName = S.locWatchEventName(w);
       const condBadge = w.isConditional ? `⚡ ${w.handlerMethodName || 'C#'}` : '';
       const cdMs = Number(w.cooldownMs || S.lookupCooldownMs(w.directCommand || '') || 0);
       const textWidth = dispName.length * 8.5 + (condBadge ? (condBadge.length * 7 + 16) : 0) + 18;
-      mechItems.push({ w, plotMs, dispName, condBadge, cdMs, xStart: xOf(plotMs), visualWidth: Math.min(240, Math.max(84, textWidth)) });
+      mechItems.push({ w, plotMs, dispName, evName, condBadge, cdMs, xStart: xOf(plotMs), visualWidth: Math.min(240, Math.max(84, textWidth)) });
     });
     const laneMech = createLane(t('track.mitTitle'), t('track.mitSub'), 'trackMit', null);
     const packedMech = packRows(mechItems, 8), mechPitch = 34;
@@ -746,12 +774,12 @@
       if (item.cdMs > 0) {
         const cdDiv = document.createElement('div'); cdDiv.className = 'cd-span'; cdDiv.style.top = `${top + 24}px`; cdDiv.style.left = `${item.xStart}px`;
         const maxW = Math.max(12, laneWidth - item.xStart - 6), cdW = Math.max(12, xOf(item.plotMs + item.cdMs) - item.xStart);
-        cdDiv.style.width = `${Math.min(cdW, maxW)}px`; cdDiv.title = `${item.dispName} CD: ${fmtSec(item.cdMs)}`; laneMech.appendChild(cdDiv);
+        cdDiv.style.width = `${Math.min(cdW, maxW)}px`; cdDiv.title = `${item.dispName} · ${t('unit.cd', fmtSec(item.cdMs))}`; laneMech.appendChild(cdDiv);
       }
       const bar = document.createElement('div');
       bar.className = `bar bar-readonly bar-mit${w.isConditional ? ' bar-conditional' : ''}${S.state.selected && S.state.selected.key === key ? ' selected' : ''}`;
       bar.style.top = `${top}px`; bar.style.left = `${item.xStart}px`; bar.style.width = `${item.visualWidth}px`;
-      bar.title = `${item.dispName}${w.eventName ? ` → ${w.eventName}` : ''} @ ${fmtMs(item.plotMs)}${w.sourceSpan ? ` (${S.formatSourceSpanFull(w.sourceSpan)})` : ''}`;
+      bar.title = `${item.dispName}${item.evName ? ` → ${item.evName}` : ''} @ ${fmtMs(item.plotMs)}${w.sourceSpan ? ` (${S.formatSourceSpanFull(w.sourceSpan)})` : ''}`;
       bar.innerHTML = `<span class="bar-lbl">${escapeHtml(item.dispName)}</span>${item.condBadge ? `<span class="badge-cond">${escapeHtml(item.condBadge)}</span>` : ''}`;
       bar.onclick = ev => { ev.stopPropagation(); S.selectItem({ lane: 'mechanic', index: w.index, key }); };
       laneMech.appendChild(bar);
@@ -764,12 +792,16 @@
       if (allowedPhaseSet && pid !== '*' && pid !== 'global' && !allowedPhaseSet.has(pid)) return;
       const phaseStartInView = phaseStartById[pid] ?? 0;
       const plotMs = Math.max(0, phaseStartInView + Number(w.offsetMs || 0));
-      const targetName = w.directCommand ? (S.getSkillDisplayName(w.directCommand, 'command', profile) || w.directCommand) : (w.triggerSummary || w.actionKind || 'watch');
-      const label = `${w.kind}: ${targetName}`;
+      const kindLbl = enumLabel('reactiveKind', w.kind || 'Reactive');
+      const trigSum = S.locReactiveTriggerSummary(w);
+      const targetName = (w.directCommand || w.mutationKey || w.hotkeyKey)
+        ? resolveWatchActionName(w)
+        : (trigSum || (w.actionKind ? enumLabel('actionKind', w.actionKind) : '') || t('label.watch'));
+      const label = `${kindLbl}: ${targetName}`;
       const condBadge = w.isConditional ? `⚡ ${w.handlerMethodName || 'C#'}` : '';
       const cdMs = Number(w.cooldownMs || S.lookupCooldownMs(w.directCommand || '') || 0);
       const textWidth = label.length * 8 + (condBadge ? (condBadge.length * 7 + 16) : 0) + 18;
-      reactItems.push({ w, plotMs, label, condBadge, cdMs, xStart: xOf(plotMs), visualWidth: Math.min(250, Math.max(94, textWidth)) });
+      reactItems.push({ w, plotMs, kindLbl, trigSum, label, condBadge, cdMs, xStart: xOf(plotMs), visualWidth: Math.min(250, Math.max(94, textWidth)) });
     });
     const laneReact = createLane(t('track.ruleTitle'), t('track.ruleSub'), 'trackRule', null);
     const packedReact = packRows(reactItems, 8), reactPitch = reactItems.some(x => x.cdMs > 0) ? 34 : 28;
@@ -779,12 +811,12 @@
       if (item.cdMs > 0) {
         const cdDiv = document.createElement('div'); cdDiv.className = 'cd-span'; cdDiv.style.top = `${top + 24}px`; cdDiv.style.left = `${item.xStart}px`;
         const maxW = Math.max(12, laneWidth - item.xStart - 6), cdW = Math.max(12, xOf(item.plotMs + item.cdMs) - item.xStart);
-        cdDiv.style.width = `${Math.min(cdW, maxW)}px`; cdDiv.title = `${item.label} CD: ${fmtSec(item.cdMs)}`; laneReact.appendChild(cdDiv);
+        cdDiv.style.width = `${Math.min(cdW, maxW)}px`; cdDiv.title = `${item.label} · ${t('unit.cd', fmtSec(item.cdMs))}`; laneReact.appendChild(cdDiv);
       }
       const bar = document.createElement('div');
       bar.className = `bar bar-readonly bar-reactive${w.isConditional ? ' bar-conditional' : ''}${S.state.selected && S.state.selected.key === key ? ' selected' : ''}`;
       bar.style.top = `${top}px`; bar.style.left = `${item.xStart}px`; bar.style.width = `${item.visualWidth}px`;
-      bar.title = `${w.kind} (${w.triggerSummary || ''}) @ ${fmtMs(item.plotMs)}${w.sourceSpan ? ` (${S.formatSourceSpanFull(w.sourceSpan)})` : ''}`;
+      bar.title = `${item.kindLbl}${item.trigSum ? ` (${item.trigSum})` : ''} @ ${fmtMs(item.plotMs)}${w.sourceSpan ? ` (${S.formatSourceSpanFull(w.sourceSpan)})` : ''}`;
       bar.innerHTML = `<span class="bar-lbl">${escapeHtml(item.label)}</span>${item.condBadge ? `<span class="badge-cond">${escapeHtml(item.condBadge)}</span>` : ''}`;
       bar.onclick = ev => { ev.stopPropagation(); S.selectItem({ lane: 'reactive', index: w.index, key }); };
       laneReact.appendChild(bar);
@@ -896,13 +928,26 @@
     const sched = S.getSchedule() || {}, profile = S.getActiveProfile();
     const rows = [];
 
+    const activeAcrId = S.state.jobDoc && S.state.jobDoc.acrId;
+    const resolveTableWatchAction = w => {
+      if (w.directCommand) return S.locSkillName(w.directCommand, activeAcrId, 'command', S.state.lang, profile);
+      if (w.mutationKey) return S.locSkillName(w.mutationKey, activeAcrId, 'mutation', S.state.lang, profile);
+      if (w.hotkeyKey) return S.locSkillName(w.hotkeyKey, activeAcrId, 'hotkey', S.state.lang, profile);
+      if (w.holdBurstMaxDurationMs != null) return t('label.holdBurst');
+      const noteText = S.locNote(w);
+      if (noteText) return noteText;
+      return w.handlerMethodName || (w.actionKind ? enumLabel('actionKind', w.actionKind) : '') || w.displayName || t('label.watch');
+    };
+
     for (const segPhase of phasesToRender) {
       const ph = segPhase.phase, list = ph ? (ph.events || []) : (sched.events || []);
       for (const ev of list) {
+        const locName = S.locEventName(ev);
         rows.push({
           cat: 'event', key: `event:${ev.id}`, sel: { lane: 'event', phaseId: segPhase.id, eventId: ev.id, key: `event:${ev.id}` },
           plotMs: segPhase.startMs + Number(ev.offsetMs || 0), phaseId: segPhase.id,
-          name: ev.name || ev.id, titleAttr: ev.id, searchExtra: ev.id,
+          name: locName, titleAttr: `${ev.id}${ev.actionId ? ` (#${ev.actionId})` : ''}`,
+          searchExtra: S.collectSearchVariants(ev.nameI18n, ev.name, [ev.id, ev.actionId, S.locActionById(ev.actionId, 'zh-CN'), S.locActionById(ev.actionId, 'en')]),
           params: `${enumLabel('eventKind', ev.kind || 'Mechanic')} · ${enumLabel('severity', ev.severity || 'Medium')} · ${fmtSec(ev.castMs || 0)}`,
           evRef: { ev, phaseId: segPhase.id, offsetMs: Number(ev.offsetMs || 0) }
         });
@@ -914,7 +959,7 @@
         rows.push({
           cat: 'window', key: `window:global:${idx}`, sel: { lane: 'window', phaseId: 'global', index: idx, key: `window:global:${idx}` },
           plotMs: Number(seg.startMs || 0), phaseId: 'global',
-          name: enumLabel('windowKind', seg.window || 'untargetable'), titleAttr: '', searchExtra: '',
+          name: enumLabel('windowKind', seg.window || 'untargetable'), titleAttr: '', searchExtra: seg.window || '',
           params: fmtSec(Number(seg.endMs || 0) - Number(seg.startMs || 0))
         });
       });
@@ -922,11 +967,13 @@
       for (const segPhase of phasesToRender) {
         const ph = segPhase.phase; if (!ph) continue;
         (ph.windows || []).forEach((w, idx) => {
+          const locTgt = w.targetId ? S.locTargetId(w.targetId) : '';
           rows.push({
             cat: 'window', key: `window:${ph.id}:${idx}`, sel: { lane: 'window', phaseId: ph.id, index: idx, key: `window:${ph.id}:${idx}` },
             plotMs: segPhase.startMs + Number(w.offsetMs || 0), phaseId: ph.id,
-            name: enumLabel('windowKind', w.window || 'untargetable'), titleAttr: '', searchExtra: w.targetId || '',
-            params: `${fmtSec(w.durationMs || 0)}${w.targetId ? ` (${w.targetId})` : ''}`
+            name: enumLabel('windowKind', w.window || 'untargetable'), titleAttr: w.targetId || '',
+            searchExtra: `${w.window || ''} ${w.targetId || ''} ${locTgt}`,
+            params: `${fmtSec(w.durationMs || 0)}${locTgt ? ` (${locTgt})` : ''}`
           });
         });
       }
@@ -960,15 +1007,24 @@
             ? Number(w.nominalPlotMs)
             : base + Number(w.eventOffsetMs || 0);
         const cdMs = Number(w.cooldownMs || S.lookupCooldownMs(w.directCommand || '') || 0);
-        const rawName = w.displayName || w.directCommand || w.handlerMethodName || w.actionKind || 'watch';
-        const disp = w.directCommand ? (S.getSkillDisplayName(w.directCommand, 'command', profile) || rawName) : rawName;
+        const disp = resolveTableWatchAction(w);
+        const evName = S.locWatchEventName(w);
+        const anchorLbl = enumLabel('anchor', w.anchor);
         const badge = w.isConditional ? ` ⚡ ${w.handlerMethodName || 'C#'}` : '';
+        const skillKey = w.directCommand || w.mutationKey || w.hotkeyKey || '';
         rows.push({
           cat: 'mechanic', key: `mechanic:${w.index}`, sel: { lane: 'mechanic', index: w.index, key: `mechanic:${w.index}` },
           plotMs, phaseId: pid,
-          name: `${disp}${badge}`, titleAttr: `${w.directCommand || w.handlerMethodName || ''} ${S.formatSourceSpanFull(w.sourceSpan)}`.trim(),
-          searchExtra: `${w.directCommand || ''} ${w.handlerMethodName || ''} ${w.eventId || ''} ${w.eventName || ''} ${(w.sourceSpan && w.sourceSpan.filePath) || ''}`,
-          params: `→ ${w.eventName || w.eventId || `#${w.actionId}`} · ${w.anchor} -${fmtSec(w.leadMs || 0)}${cdMs > 0 ? ` · CD ${fmtSec(cdMs)}` : ''}`,
+          name: `${disp}${badge}`, titleAttr: `${skillKey || w.handlerMethodName || ''} ${S.formatSourceSpanFull(w.sourceSpan)}`.trim(),
+          searchExtra: S.collectSearchVariants(w.eventNameI18n, w.eventName, [
+            S.collectSearchVariants(w.noteI18n, w.note, []),
+            skillKey,
+            skillKey ? S.locSkillName(skillKey, activeAcrId, 'command', 'zh-CN', profile) : '',
+            skillKey ? S.locSkillName(skillKey, activeAcrId, 'command', 'en', profile) : '',
+            w.handlerMethodName || '', w.eventId || '', w.actionId || '',
+            (w.sourceSpan && w.sourceSpan.filePath) || ''
+          ]),
+          params: `→ ${evName} · ${anchorLbl} -${fmtSec(w.leadMs || 0)}${cdMs > 0 ? ` · ${t('unit.cd', fmtSec(cdMs))}` : ''}`,
           sourceSpan: w.sourceSpan
         });
       });
@@ -977,14 +1033,24 @@
         const pid = w.phaseId || 'global';
         if (allowedPhaseSet && pid !== '*' && pid !== 'global' && !allowedPhaseSet.has(pid)) return;
         const plotMs = (phaseStartById[pid] ?? 0) + Number(w.offsetMs || 0);
-        const disp = w.directCommand ? (S.getSkillDisplayName(w.directCommand, 'command', profile) || w.directCommand) : (w.handlerMethodName || w.actionKind || 'watch');
+        const kindLbl = enumLabel('reactiveKind', w.kind || 'Reactive');
+        const trigSum = S.locReactiveTriggerSummary(w);
+        const disp = (w.directCommand || w.mutationKey || w.hotkeyKey)
+          ? resolveTableWatchAction(w)
+          : (w.handlerMethodName || (w.actionKind ? enumLabel('actionKind', w.actionKind) : '') || t('label.watch'));
         const badge = w.isConditional ? ` ⚡ ${w.handlerMethodName || 'C#'}` : '';
+        const skillKey = w.directCommand || w.mutationKey || w.hotkeyKey || '';
         rows.push({
           cat: 'reactive', key: `reactive:${w.index}`, sel: { lane: 'reactive', index: w.index, key: `reactive:${w.index}` },
           plotMs, phaseId: pid,
-          name: `${w.kind} → ${disp}${badge}`, titleAttr: S.formatSourceSpanFull(w.sourceSpan),
-          searchExtra: `${w.kind} ${w.triggerSummary || ''} ${w.directCommand || ''} ${w.handlerMethodName || ''} ${(w.sourceSpan && w.sourceSpan.filePath) || ''}`,
-          params: `${w.triggerSummary || ''}${w.cooldownMs ? ` · CD ${fmtSec(w.cooldownMs)}` : ''}`,
+          name: `${kindLbl} → ${disp}${badge}`, titleAttr: S.formatSourceSpanFull(w.sourceSpan),
+          searchExtra: S.collectSearchVariants(w.noteI18n, w.note, [
+            w.kind || '', w.triggerSummary || '', trigSum, skillKey,
+            skillKey ? S.locSkillName(skillKey, activeAcrId, 'command', 'zh-CN', profile) : '',
+            skillKey ? S.locSkillName(skillKey, activeAcrId, 'command', 'en', profile) : '',
+            w.handlerMethodName || '', (w.sourceSpan && w.sourceSpan.filePath) || ''
+          ]),
+          params: `${trigSum}${w.cooldownMs ? ` · ${t('unit.cd', fmtSec(w.cooldownMs))}` : ''}`,
           sourceSpan: w.sourceSpan
         });
       });

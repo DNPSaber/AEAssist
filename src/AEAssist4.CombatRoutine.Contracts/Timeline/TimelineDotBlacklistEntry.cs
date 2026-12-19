@@ -19,4 +19,11 @@ public sealed class TimelineDotBlacklistEntry
 
     /// <summary>可选的人读名字，不参与判断。</summary>
     public string? Name { get; }
+
+    /// <summary>可选多语言名称映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>），不参与判断。</summary>
+    public IReadOnlyDictionary<string, string>? NameI18n { get; init; }
+
+    /// <summary>按指定语言解析条目展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c> 与 <see cref="Name"/>。</summary>
+    public string GetDisplayName(string? lang)
+        => TimelineLocale.Resolve(NameI18n, Name, lang);
 }

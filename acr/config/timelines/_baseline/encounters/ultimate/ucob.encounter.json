@@ -2,7 +2,11 @@
   "schemaVersion": 4,
   "kind": "encounter",
   "id": "ucob",
-  "title": "\u5DF4\u54C8\u59C6\u7279\u7EDD\u5883\u6218",
+  "title": "巴哈姆特绝境战",
+  "titleI18n": {
+    "zh-CN": "巴哈姆特绝境战",
+    "en": "The Unending Coil of Bahamut (Ultimate)"
+  },
   "territoryId": 733,
   "contentId": 280,
   "encounter": 1073,
@@ -17,6 +21,10 @@
         "id": "boss",
         "dataId": 8168,
         "name": "Bahamut Prime",
+        "nameI18n": {
+          "zh-CN": "至尊巴哈姆特",
+          "en": "Bahamut Prime"
+        },
         "role": "focus",
         "spawnMs": 0
       }
@@ -26,14 +34,22 @@
       "phases": [
         {
           "id": "p1",
-          "name": "P1 \u53CC\u5854\u5C3C\u4E9A",
+          "name": "P1 双塔尼亚",
+          "nameI18n": {
+            "zh-CN": "P1 双塔尼亚",
+            "en": "P1 Twintania"
+          },
           "expectedDurationMs": 135645,
           "events": [
             {
               "id": "p1_9896_1",
               "offsetMs": 6952,
               "actionId": 9896,
-              "name": "\u5782\u76F4\u4E0B\u843D",
+              "name": "垂直下落",
+              "nameI18n": {
+                "zh-CN": "垂直下落",
+                "en": "Plummet"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -44,7 +60,11 @@
               "id": "p1_9900_1",
               "offsetMs": 16296,
               "actionId": 9900,
-              "name": "\u706B\u7403",
+              "name": "火球",
+              "nameI18n": {
+                "zh-CN": "火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -55,7 +75,11 @@
               "id": "p1_9897_1",
               "offsetMs": 20395,
               "actionId": 9897,
-              "name": "\u6B7B\u5211",
+              "name": "死刑",
+              "nameI18n": {
+                "zh-CN": "死刑",
+                "en": "Death Sentence"
+              },
               "castMs": 3982,
               "impactOffsetMs": 3955,
               "kind": "TankBuster",
@@ -69,7 +93,11 @@
               "id": "p1_9901_1",
               "offsetMs": 35853,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -83,7 +111,11 @@
               "id": "p1_9903_1",
               "offsetMs": 47382,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -94,7 +126,11 @@
               "id": "p1_9901_2",
               "offsetMs": 48004,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -108,7 +144,11 @@
               "id": "p1_9897_2",
               "offsetMs": 55919,
               "actionId": 9897,
-              "name": "\u6B7B\u5211",
+              "name": "死刑",
+              "nameI18n": {
+                "zh-CN": "死刑",
+                "en": "Death Sentence"
+              },
               "castMs": 3997,
               "impactOffsetMs": 3995,
               "kind": "TankBuster",
@@ -122,7 +162,11 @@
               "id": "p1_9901_3",
               "offsetMs": 77513,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -136,7 +180,11 @@
               "id": "p1_9901_4",
               "offsetMs": 89712,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -150,7 +198,11 @@
               "id": "p1_9903_2",
               "offsetMs": 90174,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -164,7 +216,11 @@
               "id": "p1_9900_2",
               "offsetMs": 96715,
               "actionId": 9900,
-              "name": "\u706B\u7403",
+              "name": "火球",
+              "nameI18n": {
+                "zh-CN": "火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -175,7 +231,11 @@
               "id": "p1_9897_3",
               "offsetMs": 101900,
               "actionId": 9897,
-              "name": "\u6B7B\u5211",
+              "name": "死刑",
+              "nameI18n": {
+                "zh-CN": "死刑",
+                "en": "Death Sentence"
+              },
               "castMs": 3985,
               "impactOffsetMs": 3963,
               "kind": "TankBuster",
@@ -189,7 +249,11 @@
               "id": "p1_9896_2",
               "offsetMs": 108956,
               "actionId": 9896,
-              "name": "\u5782\u76F4\u4E0B\u843D",
+              "name": "垂直下落",
+              "nameI18n": {
+                "zh-CN": "垂直下落",
+                "en": "Plummet"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -203,7 +267,11 @@
               "id": "p1_9903_3",
               "offsetMs": 120535,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -217,7 +285,11 @@
               "id": "p1_9896_3",
               "offsetMs": 124381,
               "actionId": 9896,
-              "name": "\u5782\u76F4\u4E0B\u843D",
+              "name": "垂直下落",
+              "nameI18n": {
+                "zh-CN": "垂直下落",
+                "en": "Plummet"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -228,7 +300,11 @@
               "id": "p1_9901_5",
               "offsetMs": 126651,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -242,7 +318,11 @@
               "id": "p1_9903_4",
               "offsetMs": 132105,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -257,7 +337,11 @@
               "id": "p1_9901_6",
               "offsetMs": 138400,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -272,7 +356,11 @@
               "id": "p1_9900_3",
               "offsetMs": 145255,
               "actionId": 9900,
-              "name": "\u706B\u7403",
+              "name": "火球",
+              "nameI18n": {
+                "zh-CN": "火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -284,7 +372,11 @@
               "id": "p1_9897_4",
               "offsetMs": 150380,
               "actionId": 9897,
-              "name": "\u6B7B\u5211",
+              "name": "死刑",
+              "nameI18n": {
+                "zh-CN": "死刑",
+                "en": "Death Sentence"
+              },
               "castMs": 3984,
               "impactOffsetMs": 3969,
               "kind": "TankBuster",
@@ -357,7 +449,11 @@
         },
         {
           "id": "p1-end",
-          "name": "P1 \u53CC\u5854\u5C3C\u4E9A \u00B7 \u9000\u573A",
+          "name": "P1 双塔尼亚 · 退场",
+          "nameI18n": {
+            "zh-CN": "P1 双塔尼亚 · 退场",
+            "en": "P1 Twintania · Exit"
+          },
           "expectedDurationMs": 28106,
           "windows": [
             {
@@ -371,7 +467,11 @@
               "id": "p1-end_9912_1",
               "offsetMs": 8381,
               "actionId": 9912,
-              "name": "\u5929\u5D29\u5730\u88C2",
+              "name": "天崩地裂",
+              "nameI18n": {
+                "zh-CN": "天崩地裂",
+                "en": "Heavensfall"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -382,7 +482,11 @@
               "id": "p1-end_9920_1",
               "offsetMs": 17023,
               "actionId": 9920,
-              "name": "\u9668\u77F3\u6D41",
+              "name": "陨石流",
+              "nameI18n": {
+                "zh-CN": "陨石流",
+                "en": "Meteor Stream"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -396,7 +500,11 @@
               "id": "p1-end_9921_1",
               "offsetMs": 19929,
               "actionId": 9921,
-              "name": "\u6708\u534E\u51B2",
+              "name": "月华冲",
+              "nameI18n": {
+                "zh-CN": "月华冲",
+                "en": "Dalamud Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -407,7 +515,11 @@
               "id": "p1-end_9909_1",
               "offsetMs": 22051,
               "actionId": 9909,
-              "name": "\u5DF4\u54C8\u59C6\u7279\u4E4B\u722A",
+              "name": "巴哈姆特之爪",
+              "nameI18n": {
+                "zh-CN": "巴哈姆特之爪",
+                "en": "Bahamut's Claw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -452,14 +564,22 @@
         },
         {
           "id": "p2",
-          "name": "P2 \u5948\u5C14\u4E0E\u4E94\u9F99",
+          "name": "P2 奈尔与五龙",
+          "nameI18n": {
+            "zh-CN": "P2 奈尔与五龙",
+            "en": "P2 Nael deus Darnus"
+          },
           "expectedDurationMs": 137008,
           "events": [
             {
               "id": "p2_9927_1",
               "offsetMs": 10022,
               "actionId": 9927,
-              "name": "\u96F7\u5149\u94FE",
+              "name": "雷光链",
+              "nameI18n": {
+                "zh-CN": "雷光链",
+                "en": "Chain Lightning"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -470,7 +590,11 @@
               "id": "p2_9926_1",
               "offsetMs": 13013,
               "actionId": 9926,
-              "name": "\u5BD2\u51B0\u7403",
+              "name": "寒冰球",
+              "nameI18n": {
+                "zh-CN": "寒冰球",
+                "en": "Iceball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -484,7 +608,11 @@
               "id": "p2_9925_1",
               "offsetMs": 22052,
               "actionId": 9925,
-              "name": "\u70C8\u706B\u7403",
+              "name": "烈火球",
+              "nameI18n": {
+                "zh-CN": "烈火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -495,7 +623,11 @@
               "id": "p2_9926_2",
               "offsetMs": 28303,
               "actionId": 9926,
-              "name": "\u5BD2\u51B0\u7403",
+              "name": "寒冰球",
+              "nameI18n": {
+                "zh-CN": "寒冰球",
+                "en": "Iceball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -509,7 +641,11 @@
               "id": "p2_9909_1",
               "offsetMs": 30437,
               "actionId": 9909,
-              "name": "\u5DF4\u54C8\u59C6\u7279\u4E4B\u722A",
+              "name": "巴哈姆特之爪",
+              "nameI18n": {
+                "zh-CN": "巴哈姆特之爪",
+                "en": "Bahamut's Claw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -524,7 +660,11 @@
               "id": "p2_9927_2",
               "offsetMs": 35159,
               "actionId": 9927,
-              "name": "\u96F7\u5149\u94FE",
+              "name": "雷光链",
+              "nameI18n": {
+                "zh-CN": "雷光链",
+                "en": "Chain Lightning"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -535,7 +675,11 @@
               "id": "p2_9925_2",
               "offsetMs": 37211,
               "actionId": 9925,
-              "name": "\u70C8\u706B\u7403",
+              "name": "烈火球",
+              "nameI18n": {
+                "zh-CN": "烈火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -546,7 +690,11 @@
               "id": "p2_9917_1",
               "offsetMs": 44550,
               "actionId": 9917,
-              "name": "\u70ED\u79BB\u5B50\u5149\u675F",
+              "name": "热离子光束",
+              "nameI18n": {
+                "zh-CN": "热离子光束",
+                "en": "Thermionic Beam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -557,7 +705,11 @@
               "id": "p2_9927_3",
               "offsetMs": 54284,
               "actionId": 9927,
-              "name": "\u96F7\u5149\u94FE",
+              "name": "雷光链",
+              "nameI18n": {
+                "zh-CN": "雷光链",
+                "en": "Chain Lightning"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -568,7 +720,11 @@
               "id": "p2_9926_3",
               "offsetMs": 54595,
               "actionId": 9926,
-              "name": "\u5BD2\u51B0\u7403",
+              "name": "寒冰球",
+              "nameI18n": {
+                "zh-CN": "寒冰球",
+                "en": "Iceball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -582,7 +738,11 @@
               "id": "p2_9925_3",
               "offsetMs": 63371,
               "actionId": 9925,
-              "name": "\u70C8\u706B\u7403",
+              "name": "烈火球",
+              "nameI18n": {
+                "zh-CN": "烈火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -593,7 +753,11 @@
               "id": "p2_9909_2",
               "offsetMs": 66797,
               "actionId": 9909,
-              "name": "\u5DF4\u54C8\u59C6\u7279\u4E4B\u722A",
+              "name": "巴哈姆特之爪",
+              "nameI18n": {
+                "zh-CN": "巴哈姆特之爪",
+                "en": "Bahamut's Claw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -607,7 +771,11 @@
               "id": "p2_9926_4",
               "offsetMs": 75893,
               "actionId": 9926,
-              "name": "\u5BD2\u51B0\u7403",
+              "name": "寒冰球",
+              "nameI18n": {
+                "zh-CN": "寒冰球",
+                "en": "Iceball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -621,7 +789,11 @@
               "id": "p2_9918_1",
               "offsetMs": 77944,
               "actionId": 9918,
-              "name": "\u51F6\u9E1F\u51B2",
+              "name": "凶鸟冲",
+              "nameI18n": {
+                "zh-CN": "凶鸟冲",
+                "en": "Raven Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -632,7 +804,11 @@
               "id": "p2_9927_4",
               "offsetMs": 81419,
               "actionId": 9927,
-              "name": "\u96F7\u5149\u94FE",
+              "name": "雷光链",
+              "nameI18n": {
+                "zh-CN": "雷光链",
+                "en": "Chain Lightning"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -643,7 +819,11 @@
               "id": "p2_9925_4",
               "offsetMs": 84538,
               "actionId": 9925,
-              "name": "\u70C8\u706B\u7403",
+              "name": "烈火球",
+              "nameI18n": {
+                "zh-CN": "烈火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -654,7 +834,11 @@
               "id": "p2_9926_5",
               "offsetMs": 90196,
               "actionId": 9926,
-              "name": "\u5BD2\u51B0\u7403",
+              "name": "寒冰球",
+              "nameI18n": {
+                "zh-CN": "寒冰球",
+                "en": "Iceball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -668,7 +852,11 @@
               "id": "p2_9910_1",
               "offsetMs": 102179,
               "actionId": 9910,
-              "name": "\u51F6\u9E1F\u5C16\u5599",
+              "name": "凶鸟尖喙",
+              "nameI18n": {
+                "zh-CN": "凶鸟尖喙",
+                "en": "Ravensbeak"
+              },
               "castMs": 3981,
               "impactOffsetMs": 3964,
               "kind": "TankBuster",
@@ -682,7 +870,11 @@
               "id": "p2_9919_1",
               "offsetMs": 116465,
               "actionId": 9919,
-              "name": "\u8D85\u65B0\u661F",
+              "name": "超新星",
+              "nameI18n": {
+                "zh-CN": "超新星",
+                "en": "Hypernova"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -697,7 +889,11 @@
               "id": "p2_9920_1",
               "offsetMs": 125920,
               "actionId": 9920,
-              "name": "\u9668\u77F3\u6D41",
+              "name": "陨石流",
+              "nameI18n": {
+                "zh-CN": "陨石流",
+                "en": "Meteor Stream"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -712,7 +908,11 @@
               "id": "p2_9921_1",
               "offsetMs": 126030,
               "actionId": 9921,
-              "name": "\u6708\u534E\u51B2",
+              "name": "月华冲",
+              "nameI18n": {
+                "zh-CN": "月华冲",
+                "en": "Dalamud Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -724,7 +924,11 @@
               "id": "p2_9920_2",
               "offsetMs": 126152,
               "actionId": 9920,
-              "name": "\u9668\u77F3\u6D41",
+              "name": "陨石流",
+              "nameI18n": {
+                "zh-CN": "陨石流",
+                "en": "Meteor Stream"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -739,7 +943,11 @@
               "id": "p2_9917_2",
               "offsetMs": 128200,
               "actionId": 9917,
-              "name": "\u70ED\u79BB\u5B50\u5149\u675F",
+              "name": "热离子光束",
+              "nameI18n": {
+                "zh-CN": "热离子光束",
+                "en": "Thermionic Beam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -751,7 +959,11 @@
               "id": "p2_9909_3",
               "offsetMs": 133381,
               "actionId": 9909,
-              "name": "\u5DF4\u54C8\u59C6\u7279\u4E4B\u722A",
+              "name": "巴哈姆特之爪",
+              "nameI18n": {
+                "zh-CN": "巴哈姆特之爪",
+                "en": "Bahamut's Claw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -766,7 +978,11 @@
               "id": "p2_9917_3",
               "offsetMs": 150395,
               "actionId": 9917,
-              "name": "\u70ED\u79BB\u5B50\u5149\u675F",
+              "name": "热离子光束",
+              "nameI18n": {
+                "zh-CN": "热离子光束",
+                "en": "Thermionic Beam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -863,7 +1079,11 @@
         },
         {
           "id": "p2-end",
-          "name": "P2 \u5948\u5C14\u4E0E\u4E94\u9F99 \u00B7 \u9000\u573A",
+          "name": "P2 奈尔与五龙 · 退场",
+          "nameI18n": {
+            "zh-CN": "P2 奈尔与五龙 · 退场",
+            "en": "P2 Nael deus Darnus · Exit"
+          },
           "expectedDurationMs": 26615,
           "windows": [
             {
@@ -877,7 +1097,11 @@
               "id": "p2-end_9937_1",
               "offsetMs": 5304,
               "actionId": 9937,
-              "name": "\u7B2C\u4E03\u7075\u707E",
+              "name": "第七灵灾",
+              "nameI18n": {
+                "zh-CN": "第七灵灾",
+                "en": "Seventh Umbral Era"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -888,7 +1112,11 @@
               "id": "p2-end_9938_1",
               "offsetMs": 8291,
               "actionId": 9938,
-              "name": "\u7075\u707E\u4E4B\u708E",
+              "name": "灵灾之炎",
+              "nameI18n": {
+                "zh-CN": "灵灾之炎",
+                "en": "Calamitous Flame"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -902,7 +1130,11 @@
               "id": "p2-end_9939_1",
               "offsetMs": 13310,
               "actionId": 9939,
-              "name": "\u7075\u707E\u4E4B\u7130",
+              "name": "灵灾之焰",
+              "nameI18n": {
+                "zh-CN": "灵灾之焰",
+                "en": "Calamitous Blaze"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -913,7 +1145,11 @@
               "id": "p2-end_9940_1",
               "offsetMs": 22513,
               "actionId": 9940,
-              "name": "\u6838\u7206\u5410\u606F",
+              "name": "核爆吐息",
+              "nameI18n": {
+                "zh-CN": "核爆吐息",
+                "en": "Flare Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -946,7 +1182,11 @@
         },
         {
           "id": "p3",
-          "name": "P3 \u5DF4\u54C8\u59C6\u7279\u00B7\u539F\u521D",
+          "name": "P3 巴哈姆特·原初",
+          "nameI18n": {
+            "zh-CN": "P3 巴哈姆特·原初",
+            "en": "P3 Bahamut Prime"
+          },
           "expectedDurationMs": 269905,
           "windows": [
             {
@@ -980,7 +1220,11 @@
               "id": "p3_9941_1",
               "offsetMs": 0,
               "actionId": 9941,
-              "name": "\u5937\u4E3A\u5E73\u5730",
+              "name": "夷为平地",
+              "nameI18n": {
+                "zh-CN": "夷为平地",
+                "en": "Flatten"
+              },
               "castMs": 3981,
               "impactOffsetMs": 3966,
               "kind": "TankBuster",
@@ -991,7 +1235,11 @@
               "id": "p3_9950_1",
               "offsetMs": 27530,
               "actionId": 9950,
-              "name": "\u767E\u4E07\u6838\u7206",
+              "name": "百万核爆",
+              "nameI18n": {
+                "zh-CN": "百万核爆",
+                "en": "Megaflare"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1002,7 +1250,11 @@
               "id": "p3_9943_1",
               "offsetMs": 31867,
               "actionId": 9943,
-              "name": "\u98CE\u66B4\u4E4B\u7FFC",
+              "name": "风暴之翼",
+              "nameI18n": {
+                "zh-CN": "风暴之翼",
+                "en": "Tempest Wing"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1013,7 +1265,11 @@
               "id": "p3_9940_1",
               "offsetMs": 35970,
               "actionId": 9940,
-              "name": "\u6838\u7206\u5410\u606F",
+              "name": "核爆吐息",
+              "nameI18n": {
+                "zh-CN": "核爆吐息",
+                "en": "Flare Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1027,7 +1283,11 @@
               "id": "p3_9941_2",
               "offsetMs": 40067,
               "actionId": 9941,
-              "name": "\u5937\u4E3A\u5E73\u5730",
+              "name": "夷为平地",
+              "nameI18n": {
+                "zh-CN": "夷为平地",
+                "en": "Flatten"
+              },
               "castMs": 3980,
               "impactOffsetMs": 3978,
               "kind": "TankBuster",
@@ -1041,7 +1301,11 @@
               "id": "p3_9901_1",
               "offsetMs": 56558,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1055,7 +1319,11 @@
               "id": "p3_9917_1",
               "offsetMs": 59587,
               "actionId": 9917,
-              "name": "\u70ED\u79BB\u5B50\u5149\u675F",
+              "name": "热离子光束",
+              "nameI18n": {
+                "zh-CN": "热离子光束",
+                "en": "Thermionic Beam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1066,7 +1334,11 @@
               "id": "p3_9951_1",
               "offsetMs": 62574,
               "actionId": 9951,
-              "name": "\u767E\u4E07\u6838\u7206",
+              "name": "百万核爆",
+              "nameI18n": {
+                "zh-CN": "百万核爆",
+                "en": "Megaflare"
+              },
               "castMs": 7988,
               "impactOffsetMs": 7973,
               "kind": "MultiHit",
@@ -1080,7 +1352,11 @@
               "id": "p3_9919_1",
               "offsetMs": 66724,
               "actionId": 9919,
-              "name": "\u8D85\u65B0\u661F",
+              "name": "超新星",
+              "nameI18n": {
+                "zh-CN": "超新星",
+                "en": "Hypernova"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1094,7 +1370,11 @@
               "id": "p3_9950_2",
               "offsetMs": 68622,
               "actionId": 9950,
-              "name": "\u767E\u4E07\u6838\u7206",
+              "name": "百万核爆",
+              "nameI18n": {
+                "zh-CN": "百万核爆",
+                "en": "Megaflare"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1105,7 +1385,11 @@
               "id": "p3_9942_1",
               "offsetMs": 70911,
               "actionId": 9942,
-              "name": "\u5341\u4EBF\u6838\u7206",
+              "name": "十亿核爆",
+              "nameI18n": {
+                "zh-CN": "十亿核爆",
+                "en": "Gigaflare"
+              },
               "castMs": 5994,
               "impactOffsetMs": 5963,
               "kind": "Raidwide",
@@ -1116,7 +1400,11 @@
               "id": "p3_9940_2",
               "offsetMs": 86054,
               "actionId": 9940,
-              "name": "\u6838\u7206\u5410\u606F",
+              "name": "核爆吐息",
+              "nameI18n": {
+                "zh-CN": "核爆吐息",
+                "en": "Flare Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1131,7 +1419,11 @@
               "id": "p3_9905_1",
               "offsetMs": 114815,
               "actionId": 9905,
-              "name": "\u4EE5\u592A\u5931\u63A7",
+              "name": "以太失控",
+              "nameI18n": {
+                "zh-CN": "以太失控",
+                "en": "Aetheric Profusion"
+              },
               "castMs": 5002,
               "impactOffsetMs": 5002,
               "kind": "Raidwide",
@@ -1142,7 +1434,11 @@
               "id": "p3_9918_1",
               "offsetMs": 115930,
               "actionId": 9918,
-              "name": "\u51F6\u9E1F\u51B2",
+              "name": "凶鸟冲",
+              "nameI18n": {
+                "zh-CN": "凶鸟冲",
+                "en": "Raven Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1153,7 +1449,11 @@
               "id": "p3_9943_2",
               "offsetMs": 118872,
               "actionId": 9943,
-              "name": "\u98CE\u66B4\u4E4B\u7FFC",
+              "name": "风暴之翼",
+              "nameI18n": {
+                "zh-CN": "风暴之翼",
+                "en": "Tempest Wing"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1164,7 +1464,11 @@
               "id": "p3_9942_2",
               "offsetMs": 121991,
               "actionId": 9942,
-              "name": "\u5341\u4EBF\u6838\u7206",
+              "name": "十亿核爆",
+              "nameI18n": {
+                "zh-CN": "十亿核爆",
+                "en": "Gigaflare"
+              },
               "castMs": 5994,
               "impactOffsetMs": 5973,
               "kind": "Raidwide",
@@ -1175,7 +1479,11 @@
               "id": "p3_9920_1",
               "offsetMs": 123162,
               "actionId": 9920,
-              "name": "\u9668\u77F3\u6D41",
+              "name": "陨石流",
+              "nameI18n": {
+                "zh-CN": "陨石流",
+                "en": "Meteor Stream"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1189,7 +1497,11 @@
               "id": "p3_9940_3",
               "offsetMs": 133352,
               "actionId": 9940,
-              "name": "\u6838\u7206\u5410\u606F",
+              "name": "核爆吐息",
+              "nameI18n": {
+                "zh-CN": "核爆吐息",
+                "en": "Flare Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1203,7 +1515,11 @@
               "id": "p3_9941_3",
               "offsetMs": 138475,
               "actionId": 9941,
-              "name": "\u5937\u4E3A\u5E73\u5730",
+              "name": "夷为平地",
+              "nameI18n": {
+                "zh-CN": "夷为平地",
+                "en": "Flatten"
+              },
               "castMs": 3982,
               "impactOffsetMs": 3957,
               "kind": "TankBuster",
@@ -1217,7 +1533,11 @@
               "id": "p3_9940_4",
               "offsetMs": 147609,
               "actionId": 9940,
-              "name": "\u6838\u7206\u5410\u606F",
+              "name": "核爆吐息",
+              "nameI18n": {
+                "zh-CN": "核爆吐息",
+                "en": "Flare Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1231,7 +1551,11 @@
               "id": "p3_9951_2",
               "offsetMs": 166088,
               "actionId": 9951,
-              "name": "\u767E\u4E07\u6838\u7206",
+              "name": "百万核爆",
+              "nameI18n": {
+                "zh-CN": "百万核爆",
+                "en": "Megaflare"
+              },
               "castMs": 7996,
               "impactOffsetMs": 7970,
               "kind": "MultiHit",
@@ -1245,7 +1569,11 @@
               "id": "p3_9912_1",
               "offsetMs": 171658,
               "actionId": 9912,
-              "name": "\u5929\u5D29\u5730\u88C2",
+              "name": "天崩地裂",
+              "nameI18n": {
+                "zh-CN": "天崩地裂",
+                "en": "Heavensfall"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1256,7 +1584,11 @@
               "id": "p3_9919_2",
               "offsetMs": 177269,
               "actionId": 9919,
-              "name": "\u8D85\u65B0\u661F",
+              "name": "超新星",
+              "nameI18n": {
+                "zh-CN": "超新星",
+                "en": "Hypernova"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1270,7 +1602,11 @@
               "id": "p3_9942_3",
               "offsetMs": 185423,
               "actionId": 9942,
-              "name": "\u5341\u4EBF\u6838\u7206",
+              "name": "十亿核爆",
+              "nameI18n": {
+                "zh-CN": "十亿核爆",
+                "en": "Gigaflare"
+              },
               "castMs": 5994,
               "impactOffsetMs": 5969,
               "kind": "Raidwide",
@@ -1281,7 +1617,11 @@
               "id": "p3_9900_1",
               "offsetMs": 186490,
               "actionId": 9900,
-              "name": "\u706B\u7403",
+              "name": "火球",
+              "nameI18n": {
+                "zh-CN": "火球",
+                "en": "Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1292,7 +1632,11 @@
               "id": "p3_9940_5",
               "offsetMs": 200566,
               "actionId": 9940,
-              "name": "\u6838\u7206\u5410\u606F",
+              "name": "核爆吐息",
+              "nameI18n": {
+                "zh-CN": "核爆吐息",
+                "en": "Flare Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1307,7 +1651,11 @@
               "id": "p3_9920_2",
               "offsetMs": 225136,
               "actionId": 9920,
-              "name": "\u9668\u77F3\u6D41",
+              "name": "陨石流",
+              "nameI18n": {
+                "zh-CN": "陨石流",
+                "en": "Meteor Stream"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1321,7 +1669,11 @@
               "id": "p3_9903_1",
               "offsetMs": 227065,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1335,7 +1687,11 @@
               "id": "p3_9903_2",
               "offsetMs": 230929,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1349,7 +1705,11 @@
               "id": "p3_9946_1",
               "offsetMs": 238349,
               "actionId": 9946,
-              "name": "\u5927\u5730\u6447\u52A8",
+              "name": "大地摇动",
+              "nameI18n": {
+                "zh-CN": "大地摇动",
+                "en": "Earth Shaker"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1360,7 +1720,11 @@
               "id": "p3_9946_2",
               "offsetMs": 243383,
               "actionId": 9946,
-              "name": "\u5927\u5730\u6447\u52A8",
+              "name": "大地摇动",
+              "nameI18n": {
+                "zh-CN": "大地摇动",
+                "en": "Earth Shaker"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1371,7 +1735,11 @@
               "id": "p3_9942_4",
               "offsetMs": 245479,
               "actionId": 9942,
-              "name": "\u5341\u4EBF\u6838\u7206",
+              "name": "十亿核爆",
+              "nameI18n": {
+                "zh-CN": "十亿核爆",
+                "en": "Gigaflare"
+              },
               "castMs": 5998,
               "impactOffsetMs": 5960,
               "kind": "Raidwide",
@@ -1385,7 +1753,11 @@
               "id": "p3_9941_4",
               "offsetMs": 258635,
               "actionId": 9941,
-              "name": "\u5937\u4E3A\u5E73\u5730",
+              "name": "夷为平地",
+              "nameI18n": {
+                "zh-CN": "夷为平地",
+                "en": "Flatten"
+              },
               "castMs": 3978,
               "impactOffsetMs": 3959,
               "kind": "TankBuster",
@@ -1396,7 +1768,11 @@
               "id": "p3_9940_6",
               "offsetMs": 265763,
               "actionId": 9940,
-              "name": "\u6838\u7206\u5410\u606F",
+              "name": "核爆吐息",
+              "nameI18n": {
+                "zh-CN": "核爆吐息",
+                "en": "Flare Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1564,7 +1940,11 @@
         },
         {
           "id": "p4",
-          "name": "P4 \u516B\u91CD\u594F\u4E0E\u53CC\u4F53\u590D\u6D3B",
+          "name": "P4 八重奏与双体复活",
+          "nameI18n": {
+            "zh-CN": "P4 八重奏与双体复活",
+            "en": "P4 Grand Octet & Adds"
+          },
           "expectedDurationMs": 231836,
           "windows": [
             {
@@ -1578,7 +1958,11 @@
               "id": "p4_9951_1",
               "offsetMs": 35393,
               "actionId": 9951,
-              "name": "\u767E\u4E07\u6838\u7206",
+              "name": "百万核爆",
+              "nameI18n": {
+                "zh-CN": "百万核爆",
+                "en": "Megaflare"
+              },
               "castMs": 7998,
               "impactOffsetMs": 7964,
               "kind": "MultiHit",
@@ -1592,7 +1976,11 @@
               "id": "p4_9906_1",
               "offsetMs": 38640,
               "actionId": 9906,
-              "name": "\u65CB\u98CE\u51B2",
+              "name": "旋风冲",
+              "nameI18n": {
+                "zh-CN": "旋风冲",
+                "en": "Twisting Dive"
+              },
               "castMs": 3979,
               "impactOffsetMs": 3971,
               "kind": "Knockback",
@@ -1606,7 +1994,11 @@
               "id": "p4_9950_1",
               "offsetMs": 41412,
               "actionId": 9950,
-              "name": "\u767E\u4E07\u6838\u7206",
+              "name": "百万核爆",
+              "nameI18n": {
+                "zh-CN": "百万核爆",
+                "en": "Megaflare"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Knockback",
@@ -1620,7 +2012,11 @@
               "id": "p4_9896_1",
               "offsetMs": 67958,
               "actionId": 9896,
-              "name": "\u5782\u76F4\u4E0B\u843D",
+              "name": "垂直下落",
+              "nameI18n": {
+                "zh-CN": "垂直下落",
+                "en": "Plummet"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1631,7 +2027,11 @@
               "id": "p4_9909_1",
               "offsetMs": 67958,
               "actionId": 9909,
-              "name": "\u5DF4\u54C8\u59C6\u7279\u4E4B\u722A",
+              "name": "巴哈姆特之爪",
+              "nameI18n": {
+                "zh-CN": "巴哈姆特之爪",
+                "en": "Bahamut's Claw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1645,7 +2045,11 @@
               "id": "p4_9901_1",
               "offsetMs": 71208,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1659,7 +2063,11 @@
               "id": "p4_9903_1",
               "offsetMs": 83102,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1673,7 +2081,11 @@
               "id": "p4_9918_1",
               "offsetMs": 95232,
               "actionId": 9918,
-              "name": "\u51F6\u9E1F\u51B2",
+              "name": "凶鸟冲",
+              "nameI18n": {
+                "zh-CN": "凶鸟冲",
+                "en": "Raven Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1684,7 +2096,11 @@
               "id": "p4_9917_1",
               "offsetMs": 98408,
               "actionId": 9917,
-              "name": "\u70ED\u79BB\u5B50\u5149\u675F",
+              "name": "热离子光束",
+              "nameI18n": {
+                "zh-CN": "热离子光束",
+                "en": "Thermionic Beam"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1695,7 +2111,11 @@
               "id": "p4_9914_1",
               "offsetMs": 107497,
               "actionId": 9914,
-              "name": "\u767E\u4E07\u6838\u7206",
+              "name": "百万核爆",
+              "nameI18n": {
+                "zh-CN": "百万核爆",
+                "en": "Megaflare"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4978,
               "kind": "Raidwide",
@@ -1706,7 +2126,11 @@
               "id": "p4_9897_1",
               "offsetMs": 116563,
               "actionId": 9897,
-              "name": "\u6B7B\u5211",
+              "name": "死刑",
+              "nameI18n": {
+                "zh-CN": "死刑",
+                "en": "Death Sentence"
+              },
               "castMs": 3985,
               "impactOffsetMs": 3963,
               "kind": "TankBuster",
@@ -1720,7 +2144,11 @@
               "id": "p4_9910_1",
               "offsetMs": 116642,
               "actionId": 9910,
-              "name": "\u51F6\u9E1F\u5C16\u5599",
+              "name": "凶鸟尖喙",
+              "nameI18n": {
+                "zh-CN": "凶鸟尖喙",
+                "en": "Ravensbeak"
+              },
               "castMs": 3984,
               "impactOffsetMs": 3971,
               "kind": "TankBuster",
@@ -1734,7 +2162,11 @@
               "id": "p4_9896_2",
               "offsetMs": 124681,
               "actionId": 9896,
-              "name": "\u5782\u76F4\u4E0B\u843D",
+              "name": "垂直下落",
+              "nameI18n": {
+                "zh-CN": "垂直下落",
+                "en": "Plummet"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1745,7 +2177,11 @@
               "id": "p4_9909_2",
               "offsetMs": 124751,
               "actionId": 9909,
-              "name": "\u5DF4\u54C8\u59C6\u7279\u4E4B\u722A",
+              "name": "巴哈姆特之爪",
+              "nameI18n": {
+                "zh-CN": "巴哈姆特之爪",
+                "en": "Bahamut's Claw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1759,7 +2195,11 @@
               "id": "p4_9901_2",
               "offsetMs": 134023,
               "actionId": 9901,
-              "name": "\u6DB2\u4F53\u5730\u72F1",
+              "name": "液体地狱",
+              "nameI18n": {
+                "zh-CN": "液体地狱",
+                "en": "Liquid Hell"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1773,7 +2213,11 @@
               "id": "p4_9903_2",
               "offsetMs": 146235,
               "actionId": 9903,
-              "name": "\u9B54\u529B\u7206\u6563",
+              "name": "魔力爆散",
+              "nameI18n": {
+                "zh-CN": "魔力爆散",
+                "en": "Hatch"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1787,7 +2231,11 @@
               "id": "p4_9918_2",
               "offsetMs": 161002,
               "actionId": 9918,
-              "name": "\u51F6\u9E1F\u51B2",
+              "name": "凶鸟冲",
+              "nameI18n": {
+                "zh-CN": "凶鸟冲",
+                "en": "Raven Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1798,7 +2246,11 @@
               "id": "p4_9961_1",
               "offsetMs": 186816,
               "actionId": 9961,
-              "name": "\u4E07\u4EBF\u6838\u7206",
+              "name": "万亿核爆",
+              "nameI18n": {
+                "zh-CN": "万亿核爆",
+                "en": "Teraflare"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1902,14 +2354,22 @@
         },
         {
           "id": "p5",
-          "name": "P5 \u9EC4\u91D1\u5DF4\u54C8\u59C6\u7279",
+          "name": "P5 黄金巴哈姆特",
+          "nameI18n": {
+            "zh-CN": "P5 黄金巴哈姆特",
+            "en": "P5 Golden Bahamut"
+          },
           "expectedDurationMs": 167164,
           "events": [
             {
               "id": "p5_9964_1",
               "offsetMs": 0,
               "actionId": 9964,
-              "name": "\u65E0\u5C3D\u987F\u609F",
+              "name": "无尽顿悟",
+              "nameI18n": {
+                "zh-CN": "无尽顿悟",
+                "en": "Morn Afah"
+              },
               "castMs": 5986,
               "impactOffsetMs": 5973,
               "kind": "Raidwide",
@@ -1920,7 +2380,11 @@
               "id": "p5_9962_1",
               "offsetMs": 8133,
               "actionId": 9962,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 3998,
               "impactOffsetMs": 3965,
               "kind": "TankBuster",
@@ -1931,7 +2395,11 @@
               "id": "p5_9963_1",
               "offsetMs": 14356,
               "actionId": 9963,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1946,7 +2414,11 @@
               "id": "p5_9962_2",
               "offsetMs": 39695,
               "actionId": 9962,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 3980,
               "impactOffsetMs": 3966,
               "kind": "TankBuster",
@@ -1960,7 +2432,11 @@
               "id": "p5_9963_2",
               "offsetMs": 45780,
               "actionId": 9963,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1975,7 +2451,11 @@
               "id": "p5_9964_2",
               "offsetMs": 55074,
               "actionId": 9964,
-              "name": "\u65E0\u5C3D\u987F\u609F",
+              "name": "无尽顿悟",
+              "nameI18n": {
+                "zh-CN": "无尽顿悟",
+                "en": "Morn Afah"
+              },
               "castMs": 5994,
               "impactOffsetMs": 5959,
               "kind": "Raidwide",
@@ -1986,7 +2466,11 @@
               "id": "p5_9964_3",
               "offsetMs": 88488,
               "actionId": 9964,
-              "name": "\u65E0\u5C3D\u987F\u609F",
+              "name": "无尽顿悟",
+              "nameI18n": {
+                "zh-CN": "无尽顿悟",
+                "en": "Morn Afah"
+              },
               "castMs": 5987,
               "impactOffsetMs": 5959,
               "kind": "Raidwide",
@@ -1997,7 +2481,11 @@
               "id": "p5_9962_3",
               "offsetMs": 102596,
               "actionId": 9962,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 3983,
               "impactOffsetMs": 3964,
               "kind": "TankBuster",
@@ -2011,7 +2499,11 @@
               "id": "p5_9963_3",
               "offsetMs": 108666,
               "actionId": 9963,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2026,7 +2518,11 @@
               "id": "p5_9964_4",
               "offsetMs": 138201,
               "actionId": 9964,
-              "name": "\u65E0\u5C3D\u987F\u609F",
+              "name": "无尽顿悟",
+              "nameI18n": {
+                "zh-CN": "无尽顿悟",
+                "en": "Morn Afah"
+              },
               "castMs": 5998,
               "impactOffsetMs": 5967,
               "kind": "Raidwide",
@@ -2037,7 +2533,11 @@
               "id": "p5_9962_4",
               "offsetMs": 152353,
               "actionId": 9962,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 4000,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2049,7 +2549,11 @@
               "id": "p5_9963_4",
               "offsetMs": 158443,
               "actionId": 9963,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2160,7 +2664,7 @@
   "evidence": [
     {
       "kind": "phase-spec",
-      "claim": "Phase segmentation authored by AEAssist4 \u00B7 FFLogs CN: p1 -\u003E p1-end -\u003E p2 -\u003E p2-end -\u003E p3 -\u003E p4 -\u003E p5 (7 phases, 117 events).",
+      "claim": "Phase segmentation authored by AEAssist4 · FFLogs CN: p1 -> p1-end -> p2 -> p2-end -> p3 -> p4 -> p5 (7 phases, 117 events).",
       "sources": [
         "aeassist4-encounter-analysis-v1",
         "ucob"
@@ -2208,7 +2712,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1 P1 \u53CC\u5854\u5C3C\u4E9A starts at 0.0s (initial phase): \u53CC\u5854\u5C3C\u4E9A\u4E0E\u5948\u5C14\u5404\u81EA\u9000\u573A\uFF1B\u516B\u91CD\u594F\u540E\u590D\u6D3B\u53CC\u4F53\u53C2\u4E0E\u7A97\u53E3\u63A8\u5BFC\uFF0C\u5907\u7528\u8BFB\u6761\u53D6\u539F\u521D\u9636\u6BB5\u5185\u7B2C\u4E8C\u6B21\u3002",
+      "claim": "p1 P1 双塔尼亚 starts at 0.0s (initial phase): 双塔尼亚与奈尔各自退场；八重奏后复活双体参与窗口推导，备用读条取原初阶段内第二次。",
       "sources": [
         "ucob"
       ],
@@ -2220,7 +2724,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1-end P1 \u53CC\u5854\u5C3C\u4E9A \u00B7 \u9000\u573A starts at 135.6s (median anchor): \u4EC5\u5728 8159 \u4E0D\u53EF\u9009\u4E2D\u4E14\u540C\u5B9E\u4F8B\u8840\u91CF\u4F4E\u4E8E 2% \u65F6\u7ED3\u675F\u65E7\u6BB5\uFF1B\u6F0F\u91C7\u9000\u573A\u53EF\u7531\u4E0B\u4E00\u6BB5\u8BFB\u6761\u76F4\u63A5\u63A5\u7EED\u3002",
+      "claim": "p1-end P1 双塔尼亚 · 退场 starts at 135.6s (median anchor): 仅在 8159 不可选中且同实例血量低于 2% 时结束旧段；漏采退场可由下一段读条直接接续。",
       "sources": [
         "ucob"
       ],
@@ -2232,7 +2736,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p2 P2 \u5948\u5C14\u4E0E\u4E94\u9F99 starts at 163.8s (median anchor): \u9F99\u795E\u7684\u52A0\u62A4\uFF089922\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 158.9\u2013184.5s\uFF1B\u6F0F\u8BFB\u7531 9930 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 19998\u201320079ms\u3002",
+      "claim": "p2 P2 奈尔与五龙 starts at 163.8s (median anchor): 龙神的加护（9922）读条起算，9 场开战后 158.9–184.5s；漏读由 9930 恢复，实测相距 19998–20079ms。",
       "sources": [
         "ucob"
       ],
@@ -2244,7 +2748,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p2-end P2 \u5948\u5C14\u4E0E\u4E94\u9F99 \u00B7 \u9000\u573A starts at 301.1s (median anchor): \u4EC5\u5728 8161 \u4E0D\u53EF\u9009\u4E2D\u4E14\u540C\u5B9E\u4F8B\u8840\u91CF\u4F4E\u4E8E 2% \u65F6\u7ED3\u675F\u65E7\u6BB5\uFF1B\u6F0F\u91C7\u9000\u573A\u53EF\u7531\u4E0B\u4E00\u6BB5\u8BFB\u6761\u76F4\u63A5\u63A5\u7EED\u3002",
+      "claim": "p2-end P2 奈尔与五龙 · 退场 starts at 301.1s (median anchor): 仅在 8161 不可选中且同实例血量低于 2% 时结束旧段；漏采退场可由下一段读条直接接续。",
       "sources": [
         "ucob"
       ],
@@ -2256,7 +2760,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p3 P3 \u5DF4\u54C8\u59C6\u7279\u00B7\u539F\u521D starts at 327.8s (median anchor): \u5937\u4E3A\u5E73\u5730\uFF089941\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 293.7\u2013367.6s\uFF1B\u6F0F\u8BFB\u7531 9954 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 7113\u20137159ms\u3002",
+      "claim": "p3 P3 巴哈姆特·原初 starts at 327.8s (median anchor): 夷为平地（9941）读条起算，9 场开战后 293.7–367.6s；漏读由 9954 恢复，实测相距 7113–7159ms。",
       "sources": [
         "ucob"
       ],
@@ -2268,7 +2772,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p4 P4 \u516B\u91CD\u594F\u4E0E\u53CC\u4F53\u590D\u6D3B starts at 597.8s (median anchor): \u7FA4\u9F99\u7684\u516B\u91CD\u594F\uFF089959\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 563.5\u2013637.5s\uFF1B\u6F0F\u8BFB\u7531 9923 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 12382\u201312429ms\u3002",
+      "claim": "p4 P4 八重奏与双体复活 starts at 597.8s (median anchor): 群龙的八重奏（9959）读条起算，9 场开战后 563.5–637.5s；漏读由 9923 恢复，实测相距 12382–12429ms。",
       "sources": [
         "ucob"
       ],
@@ -2280,7 +2784,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p5 P5 \u9EC4\u91D1\u5DF4\u54C8\u59C6\u7279 starts at 829.7s (median anchor): \u65E0\u5C3D\u987F\u609F\uFF089964\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 780.3\u2013869.2s\uFF1B\u6F0F\u8BFB\u7531 9962 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 8109\u20138287ms\u3002",
+      "claim": "p5 P5 黄金巴哈姆特 starts at 829.7s (median anchor): 无尽顿悟（9964）读条起算，9 场开战后 780.3–869.2s；漏读由 9962 恢复，实测相距 8109–8287ms。",
       "sources": [
         "ucob"
       ],
@@ -2295,49 +2799,49 @@
     {
       "id": "unconverged-p1-9897-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u6B7B\u5211 in p1 has high timing variance sigma_t=9196ms.",
+      "detail": "Event 死刑 in p1 has high timing variance sigma_t=9196ms.",
       "currentDefault": "Using median offset 20395ms."
     },
     {
       "id": "unconverged-p1-9897-2",
       "kind": "unconverged-timing",
-      "detail": "Event \u6B7B\u5211 in p1 has high timing variance sigma_t=12530ms.",
+      "detail": "Event 死刑 in p1 has high timing variance sigma_t=12530ms.",
       "currentDefault": "Using median offset 55919ms."
     },
     {
       "id": "unconverged-p1-9903-5",
       "kind": "unconverged-timing",
-      "detail": "Event \u9B54\u529B\u7206\u6563 in p1 has high timing variance sigma_t=5537ms.",
+      "detail": "Event 魔力爆散 in p1 has high timing variance sigma_t=5537ms.",
       "currentDefault": "Using median offset 132105ms."
     },
     {
       "id": "unconverged-p2-9917-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u70ED\u79BB\u5B50\u5149\u675F in p2 has high timing variance sigma_t=12567ms.",
+      "detail": "Event 热离子光束 in p2 has high timing variance sigma_t=12567ms.",
       "currentDefault": "Using median offset 44550ms."
     },
     {
       "id": "unconverged-p3-9920-2",
       "kind": "unconverged-timing",
-      "detail": "Event \u9668\u77F3\u6D41 in p3 has high timing variance sigma_t=31934ms.",
+      "detail": "Event 陨石流 in p3 has high timing variance sigma_t=31934ms.",
       "currentDefault": "Using median offset 225136ms."
     },
     {
       "id": "unconverged-p4-9917-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u70ED\u79BB\u5B50\u5149\u675F in p4 has high timing variance sigma_t=19081ms.",
+      "detail": "Event 热离子光束 in p4 has high timing variance sigma_t=19081ms.",
       "currentDefault": "Using median offset 98408ms."
     },
     {
       "id": "unconverged-p4-9903-2",
       "kind": "unconverged-timing",
-      "detail": "Event \u9B54\u529B\u7206\u6563 in p4 has high timing variance sigma_t=18662ms.",
+      "detail": "Event 魔力爆散 in p4 has high timing variance sigma_t=18662ms.",
       "currentDefault": "Using median offset 146235ms."
     },
     {
       "id": "unconverged-p4-9961-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u4E07\u4EBF\u6838\u7206 in p4 has high timing variance sigma_t=8962ms.",
+      "detail": "Event 万亿核爆 in p4 has high timing variance sigma_t=8962ms.",
       "currentDefault": "Using median offset 186816ms."
     }
   ]

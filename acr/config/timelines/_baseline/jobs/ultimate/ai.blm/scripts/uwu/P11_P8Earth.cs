@@ -11,7 +11,7 @@ public sealed class P11_P8EarthScript : ITimelineJobScript
         plan.AllowBurstWindow("p8-earth", 0, 6782);
 
         plan.OnMechanic("p8-earth", "p8-earth_11152_1", TimelineAnchor.Start, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序土神·大地之怒（首轮交魔罩自保）")
+            .Note("P8 乱序土神·大地之怒（首轮交魔罩自保）", "P8 Earthen Fury (Magical Raidwide / Low) - First P8 Primal Roulette: Manaward")
             .Run(UseManawardOnFirstRoulettePrimal);
     }
 
@@ -22,6 +22,6 @@ public sealed class P11_P8EarthScript : ITimelineJobScript
 
         ctx.SetFlag("rouletteMitUsed", true);
         ctx.InvokeCommand("mit.self.manaward");
-        ctx.LogInfo("P8 乱序三蛮神首轮使用魔罩自保");
+        ctx.LogInfo("P8 Primal Roulette (round 1): using Manaward");
     }
 }

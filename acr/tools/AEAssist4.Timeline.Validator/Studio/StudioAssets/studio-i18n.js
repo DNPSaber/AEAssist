@@ -7,7 +7,13 @@
   S.DAMAGE_TYPES = ['Unknown', 'Physical', 'Magical', 'Darkness'];
   S.SEVERITIES = ['Low', 'Medium', 'High', 'Lethal'];
   S.WINDOW_KINDS = ['untargetable', 'invulnerable', 'action-locked', 'player-dead'];
-  S.TRIGGER_KINDS = ['time', 'hp-below', 'ability-cast', 'action-effect', 'actor-spawn', 'targetable-changed', 'voice-line', 'variable', 'all', 'any'];
+  S.TRIGGER_KINDS = [
+    'time', 'hp-below', 'ability-cast', 'action-effect', 'actor-spawn', 'actor-despawn',
+    'targetable-changed', 'voice-line', 'status-changed', 'headmarker', 'tether',
+    'map-effect', 'director-update', 'action-timeline', 'variable', 'all', 'any'
+  ];
+
+  S.TIER_ORDER = ['ultimate', 'savage', 'extreme', 'custom'];
 
   S.ENUM_LABELS = {
     'zh-CN': {
@@ -21,11 +27,24 @@
       windowKind: { untargetable: 'Boss 不可选中 (untargetable)', invulnerable: 'Boss 无敌 (invulnerable)', 'action-locked': '角色动作锁定 (action-locked)', 'player-dead': '角色死亡 (player-dead)' },
       trigKind: {
         time: '阶段内时间 (time)', 'hp-below': '血量低于 % (hp-below)', 'ability-cast': '开始读条 (ability-cast)',
-        'action-effect': '技能判定 (action-effect)', 'actor-spawn': '实体出现 (actor-spawn)', 'targetable-changed': '可选中变化 (targetable-changed)',
-        'voice-line': '台词触发 (voice-line)', variable: '变量匹配 (variable)', all: '全部满足 AND (all)', any: '任一满足 OR (any)'
+        'action-effect': '技能判定 (action-effect)', 'actor-spawn': '实体出现 (actor-spawn)', 'actor-despawn': '实体消失 (actor-despawn)',
+        'targetable-changed': '可选中变化 (targetable-changed)', 'voice-line': '台词触发 (voice-line)',
+        'status-changed': '状态变化 (status-changed)', headmarker: '点名图标 (headmarker)', tether: '连线触发 (tether)',
+        'map-effect': '场地变化 (map-effect)', 'director-update': '导演事件 (director-update)', 'action-timeline': '动作动画 (action-timeline)',
+        variable: '变量匹配 (variable)', all: '全部满足 AND (all)', any: '任一满足 OR (any)'
       },
       burstMode: { forbidden: '延后爆发 / 停手留资源 (forbidden)', allowed: '允许爆发 (allowed)' },
-      actionKind: { command: 'ACR 技能指令 (command)', mutation: '开关 / 策略变更 (mutation)', hotkey: '快捷键触发 (hotkey)', script: 'C# 脚本函数 (script)' },
+      actionKind: {
+        command: 'ACR 技能指令 (command)', mutation: '开关 / 策略变更 (mutation)', hotkey: '快捷键触发 (hotkey)', script: 'C# 脚本函数 (script)',
+        UseCommand: 'ACR 技能指令', SetMutation: '策略开关', TriggerHotkey: '快捷键触发', HoldBurst: '延后爆发', Run: '条件回调 (Run)', Poll: '轮询回调 (Poll)', Custom: '自定义动作'
+      },
+      reactiveKind: {
+        OnPhaseEnter: '进入阶段', AtPhaseTime: '阶段定时', OnStatusApplied: '状态施加',
+        OnBossCast: 'Boss 读条', OnCombatEvent: '战斗事件', OnPhaseFrame: '阶段每帧', Reactive: '反应监听'
+      },
+      anchor: { Impact: '判定时刻', CastStart: '读条开始', Start: '开始时刻', End: '结束时刻' },
+      findingSeverity: { error: '错误', warning: '警告', info: '提示' },
+      tier: { ultimate: '绝境战 (Ultimate)', savage: '零式 (Savage)', extreme: '极神 / 幻巧 (Extreme)', custom: '自定义 / 其他' },
       repeat: { once: '仅触发一次 (once)', everyFrame: '每帧持续 (everyFrame)', cooldown: '按冷却重复 (cooldown)' },
       origin: { auto: '自动生成 (auto)', manual: '人工精修 (manual)' }
     },
@@ -40,11 +59,24 @@
       windowKind: { untargetable: 'Boss Untargetable', invulnerable: 'Boss Invulnerable', 'action-locked': 'Player Action-Locked', 'player-dead': 'Player Dead' },
       trigKind: {
         time: 'Phase Elapsed (time)', 'hp-below': 'Boss HP Below % (hp-below)', 'ability-cast': 'Cast Start (ability-cast)',
-        'action-effect': 'Action Effect (action-effect)', 'actor-spawn': 'Actor Spawn (actor-spawn)', 'targetable-changed': 'Targetable Changed',
-        'voice-line': 'Voice Line (voice-line)', variable: 'Variable Match (variable)', all: 'All Conditions AND (all)', any: 'Any Condition OR (any)'
+        'action-effect': 'Action Effect (action-effect)', 'actor-spawn': 'Actor Spawn (actor-spawn)', 'actor-despawn': 'Actor Despawn (actor-despawn)',
+        'targetable-changed': 'Targetable Changed', 'voice-line': 'Voice Line (voice-line)',
+        'status-changed': 'Status Changed (status-changed)', headmarker: 'Headmarker (headmarker)', tether: 'Tether (tether)',
+        'map-effect': 'Map Effect (map-effect)', 'director-update': 'Director Update (director-update)', 'action-timeline': 'Action Timeline (action-timeline)',
+        variable: 'Variable Match (variable)', all: 'All Conditions AND (all)', any: 'Any Condition OR (any)'
       },
       burstMode: { forbidden: 'Hold Burst (forbidden)', allowed: 'Allow Burst (allowed)' },
-      actionKind: { command: 'ACR Command (command)', mutation: 'Setting / Strategy (mutation)', hotkey: 'Hotkey (hotkey)', script: 'C# Script Entry (script)' },
+      actionKind: {
+        command: 'ACR Command (command)', mutation: 'Setting / Strategy (mutation)', hotkey: 'Hotkey (hotkey)', script: 'C# Script Entry (script)',
+        UseCommand: 'ACR Command', SetMutation: 'Setting Mutation', TriggerHotkey: 'Hotkey', HoldBurst: 'Hold Burst', Run: 'Conditional Handler (Run)', Poll: 'Polling Handler (Poll)', Custom: 'Custom Action'
+      },
+      reactiveKind: {
+        OnPhaseEnter: 'Phase Enter', AtPhaseTime: 'Phase Time', OnStatusApplied: 'Status Applied',
+        OnBossCast: 'Boss Cast', OnCombatEvent: 'Combat Event', OnPhaseFrame: 'Phase Frame', Reactive: 'Reactive'
+      },
+      anchor: { Impact: 'Impact', CastStart: 'Cast Start', Start: 'Start', End: 'End' },
+      findingSeverity: { error: 'Error', warning: 'Warning', info: 'Info' },
+      tier: { ultimate: 'Ultimate', savage: 'Savage', extreme: 'Extreme', custom: 'Custom / Other' },
       repeat: { once: 'Trigger Once (once)', everyFrame: 'Every Frame (everyFrame)', cooldown: 'On Cooldown (cooldown)' },
       origin: { auto: 'Auto-Generated (auto)', manual: 'Manual Override (manual)' }
     },
@@ -59,11 +91,24 @@
       windowKind: { untargetable: 'ボス選択不可 (untargetable)', invulnerable: 'ボス無敵 (invulnerable)', 'action-locked': 'アクション硬直 (action-locked)', 'player-dead': '戦闘不能 (player-dead)' },
       trigKind: {
         time: 'フェーズ経過時間 (time)', 'hp-below': 'HP低下 % (hp-below)', 'ability-cast': '詠唱開始 (ability-cast)',
-        'action-effect': '着弾判定 (action-effect)', 'actor-spawn': 'エンティティ出現 (actor-spawn)', 'targetable-changed': 'ターゲット可否変化',
-        'voice-line': 'セリフ (voice-line)', variable: '変数一致 (variable)', all: 'すべて満たす AND (all)', any: 'いずれか満たす OR (any)'
+        'action-effect': '着弾判定 (action-effect)', 'actor-spawn': 'エンティティ出現 (actor-spawn)', 'actor-despawn': 'エンティティ消滅 (actor-despawn)',
+        'targetable-changed': 'ターゲット可否変化', 'voice-line': 'セリフ (voice-line)',
+        'status-changed': 'ステータス変化 (status-changed)', headmarker: 'マーカー (headmarker)', tether: '線 (tether)',
+        'map-effect': 'マップ変化 (map-effect)', 'director-update': '演出イベント (director-update)', 'action-timeline': 'モーション (action-timeline)',
+        variable: '変数一致 (variable)', all: 'すべて満たす AND (all)', any: 'いずれか満たす OR (any)'
       },
       burstMode: { forbidden: 'バースト温存 (forbidden)', allowed: 'バースト許可 (allowed)' },
-      actionKind: { command: 'ACR スキル指令 (command)', mutation: '設定切替 (mutation)', hotkey: 'ホットキー (hotkey)', script: 'C# スクリプト (script)' },
+      actionKind: {
+        command: 'ACR スキル指令 (command)', mutation: '設定切替 (mutation)', hotkey: 'ホットキー (hotkey)', script: 'C# スクリプト (script)',
+        UseCommand: 'ACR スキル指令', SetMutation: '設定トグル', TriggerHotkey: 'ホットキー', HoldBurst: 'バースト温存', Run: '条件ハンドラ (Run)', Poll: '監視ハンドラ (Poll)', Custom: 'カスタム'
+      },
+      reactiveKind: {
+        OnPhaseEnter: 'フェーズ突入', AtPhaseTime: 'フェーズ時刻', OnStatusApplied: 'ステータス付与',
+        OnBossCast: 'ボス詠唱', OnCombatEvent: '戦闘イベント', OnPhaseFrame: '毎フレーム', Reactive: 'リアクティブ'
+      },
+      anchor: { Impact: '着弾', CastStart: '詠唱開始', Start: '開始', End: '終了' },
+      findingSeverity: { error: 'エラー', warning: '警告', info: '情報' },
+      tier: { ultimate: '絶 (Ultimate)', savage: '零式 (Savage)', extreme: '極 (Extreme)', custom: 'カスタム / その他' },
       repeat: { once: '1回のみ (once)', everyFrame: '毎フレーム (everyFrame)', cooldown: 'リキャスト毎 (cooldown)' },
       origin: { auto: '自動生成 (auto)', manual: '手動調整 (manual)' }
     }
@@ -539,7 +584,74 @@
       'busy.deploying': '正在部署到 AEAssist4…',
       'busy.validatingFast': '正在执行快速校验 (L1–L5)…',
       'busy.validatingFull': '正在执行完整多路径校验 (L1–L5)…',
-      'busy.validatingEnc': '正在执行副本轴校验 (L1–L2)…'
+      'busy.validatingEnc': '正在执行副本轴校验 (L1–L2)…',
+      'brand.title': '时间轴编辑器',
+      'page.title': 'AEAssist4 时间轴编辑器',
+      'aria.language': '界面语言',
+      'file.loading': '正在加载…',
+      'unit.pxPerSec': '{0} px/s',
+      'unit.cd': '冷却 {0}',
+      'unit.win': '窗口 {0}',
+      'unit.phaseBound': '限本阶段',
+      'label.global': '全局',
+      'label.watch': '监听',
+      'label.handler': '回调',
+      'label.newMechanic': '新机制',
+      'label.defaultVoiceText': '转场台词',
+      'label.actionIdPrefix': '技能ID:{0}',
+      'label.mutation': '策略开关',
+      'label.hotkey': '快捷键',
+      'label.holdBurst': '延后爆发',
+      'label.langZh': '中',
+      'label.langEn': 'EN',
+      'insp.metadataTitle': '时间轴元数据',
+      'insp.encTitle': '副本标题',
+      'insp.jobTitle': '职业轴标题',
+      'insp.targets': '目标列表 (Targets)',
+      'insp.targetDataId': 'Data ID: {0}',
+      'insp.namePhZh': '中文名称',
+      'insp.namePhEn': '英文名称 (English)',
+      'report.pass': '通过',
+      'report.fail': '失败',
+      'report.summaryPass': '校验通过（{0} 错误，{1} 警告）',
+      'report.summaryFail': '校验失败（{0} 错误，{1} 警告）',
+      'metric.durationMs': '总时长(ms)',
+      'metric.dps': '秒伤',
+      'metric.baselineDps': '基准秒伤',
+      'metric.dpsRatio': '输出比',
+      'metric.gcdUptime': 'GCD利用率',
+      'metric.mitigationsFired': '已触发减伤',
+      'metric.mitigationsExpected': '预期减伤',
+      'metric.trajectories': '仿真轨迹数',
+      'metric.avgFrameMs': '平均帧耗(ms)',
+      'metric.maxFrameMs': '峰值帧耗(ms)',
+      'metric.phasesVisited': '覆盖阶段数',
+      'trig.unknown': '未知',
+      'trig.hpBelow': '血量<{0}%',
+      'trig.castStart': '读条 {0}',
+      'trig.castFinish': '读条完 {0}',
+      'trig.actionEffect': '判定 {0}',
+      'trig.actorSpawn': '出现 {0}',
+      'trig.actorDespawn': '消失 {0}',
+      'trig.actorDespawnAll': '全消失 {0}',
+      'trig.targetableOn': '可选中',
+      'trig.targetableOff': '不可选中',
+      'trig.voiceYell': '台词 #{0}',
+      'trig.statusGain': '状态+{0}',
+      'trig.statusLose': '状态-{0}',
+      'trig.headmarker': '点名 #{0}',
+      'trig.tether': '连线 #{0}',
+      'trig.mapEffect': '场地[{0}]={1}',
+      'trig.directorUpdate': '导演 #{0}',
+      'trig.actionTimeline': '动画 #{0}',
+      'trig.trigger': '触发器',
+      'react.onPhaseEnter': '进入阶段 {0}',
+      'react.atPhaseTime': '阶段 {0} @ {1}',
+      'react.onStatusApplied': '状态 #{0}{1}',
+      'react.onStatusStacks': ' ≥{0}层',
+      'react.onBossCast': 'Boss 读条 {0}',
+      'react.onCombatEvent': '战斗事件 {0}',
+      'react.onPhaseFrame': '阶段 {0} 每帧'
     },
     'en': {
       'file.encounter': 'Encounter (.encounter.json)',
@@ -755,7 +867,74 @@
       'busy.deploying': 'Deploying to AEAssist4…',
       'busy.validatingFast': 'Running fast validation (L1–L5)…',
       'busy.validatingFull': 'Running full multi-path validation (L1–L5)…',
-      'busy.validatingEnc': 'Running encounter validation (L1–L2)…'
+      'busy.validatingEnc': 'Running encounter validation (L1–L2)…',
+      'brand.title': 'Timeline Studio',
+      'page.title': 'AEAssist4 Timeline Studio',
+      'aria.language': 'Interface Language',
+      'file.loading': 'Loading…',
+      'unit.pxPerSec': '{0} px/s',
+      'unit.cd': 'CD {0}',
+      'unit.win': 'win {0}',
+      'unit.phaseBound': 'phase-bound',
+      'label.global': 'Global',
+      'label.watch': 'Watch',
+      'label.handler': 'Handler',
+      'label.newMechanic': 'New Mechanic',
+      'label.defaultVoiceText': 'Phase',
+      'label.actionIdPrefix': 'actionId:{0}',
+      'label.mutation': 'Mutation',
+      'label.hotkey': 'Hotkey',
+      'label.holdBurst': 'Hold Burst',
+      'label.langZh': 'ZH',
+      'label.langEn': 'EN',
+      'insp.metadataTitle': 'Timeline Metadata',
+      'insp.encTitle': 'Encounter Title',
+      'insp.jobTitle': 'Job Timeline Title',
+      'insp.targets': 'Targets',
+      'insp.targetDataId': 'Data ID: {0}',
+      'insp.namePhZh': 'Chinese name',
+      'insp.namePhEn': 'English name',
+      'report.pass': 'PASS',
+      'report.fail': 'FAIL',
+      'report.summaryPass': 'Validation passed ({0} error(s), {1} warning(s))',
+      'report.summaryFail': 'Validation failed ({0} error(s), {1} warning(s))',
+      'metric.durationMs': 'Duration(ms)',
+      'metric.dps': 'DPS',
+      'metric.baselineDps': 'Baseline DPS',
+      'metric.dpsRatio': 'DPS Ratio',
+      'metric.gcdUptime': 'GCD Uptime',
+      'metric.mitigationsFired': 'Mitigations Fired',
+      'metric.mitigationsExpected': 'Mitigations Expected',
+      'metric.trajectories': 'Trajectories',
+      'metric.avgFrameMs': 'Avg Frame(ms)',
+      'metric.maxFrameMs': 'Max Frame(ms)',
+      'metric.phasesVisited': 'Phases Visited',
+      'trig.unknown': 'Unknown',
+      'trig.hpBelow': 'HP<{0}%',
+      'trig.castStart': 'Cast {0}',
+      'trig.castFinish': 'Cast End {0}',
+      'trig.actionEffect': 'Effect {0}',
+      'trig.actorSpawn': 'Spawn {0}',
+      'trig.actorDespawn': 'Despawn {0}',
+      'trig.actorDespawnAll': 'Despawn All {0}',
+      'trig.targetableOn': 'Targetable',
+      'trig.targetableOff': 'Untargetable',
+      'trig.voiceYell': 'Yell #{0}',
+      'trig.statusGain': 'Status +{0}',
+      'trig.statusLose': 'Status -{0}',
+      'trig.headmarker': 'Marker #{0}',
+      'trig.tether': 'Tether #{0}',
+      'trig.mapEffect': 'Map[{0}]={1}',
+      'trig.directorUpdate': 'Director #{0}',
+      'trig.actionTimeline': 'Anim #{0}',
+      'trig.trigger': 'Trigger',
+      'react.onPhaseEnter': 'Enter phase {0}',
+      'react.atPhaseTime': 'Phase {0} @ {1}',
+      'react.onStatusApplied': 'Status #{0}{1}',
+      'react.onStatusStacks': ' ≥{0} stacks',
+      'react.onBossCast': 'Boss cast {0}',
+      'react.onCombatEvent': 'Combat event {0}',
+      'react.onPhaseFrame': 'Phase {0} every frame'
     },
     'ja': {
       'file.encounter': 'コンテンツ軸 (.encounter.json)',
@@ -971,23 +1150,330 @@
       'busy.deploying': 'AEAssist4 へ配備中…',
       'busy.validatingFast': '高速検証 (L1–L5) を実行中…',
       'busy.validatingFull': '完全マルチパス検証 (L1–L5) を実行中…',
-      'busy.validatingEnc': 'コンテンツ軸検証 (L1–L2) を実行中…'
+      'busy.validatingEnc': 'コンテンツ軸検証 (L1–L2) を実行中…',
+      'brand.title': 'Timeline Studio',
+      'page.title': 'AEAssist4 Timeline Studio',
+      'aria.language': '表示言語',
+      'file.loading': '読込中…',
+      'unit.pxPerSec': '{0} px/s',
+      'unit.cd': 'CD {0}',
+      'unit.win': '窓 {0}',
+      'unit.phaseBound': 'フェーズ限定',
+      'label.global': '全体',
+      'label.watch': '監視',
+      'label.handler': 'ハンドラ',
+      'label.newMechanic': '新規ギミック',
+      'label.defaultVoiceText': 'フェーズ',
+      'label.actionIdPrefix': 'ActionID:{0}',
+      'label.mutation': '設定トグル',
+      'label.hotkey': 'ホットキー',
+      'label.holdBurst': 'バースト温存',
+      'label.langZh': '中',
+      'label.langEn': 'EN',
+      'insp.metadataTitle': 'タイムライン情報',
+      'insp.encTitle': 'コンテンツ名',
+      'insp.jobTitle': 'ジョブ軸名',
+      'insp.targets': 'ターゲット一覧',
+      'insp.targetDataId': 'Data ID: {0}',
+      'insp.namePhZh': '中国語名',
+      'insp.namePhEn': '英語名 (English)',
+      'report.pass': '合格',
+      'report.fail': '不合格',
+      'report.summaryPass': '検証合格（エラー {0}、警告 {1}）',
+      'report.summaryFail': '検証不合格（エラー {0}、警告 {1}）',
+      'metric.durationMs': '総時間(ms)',
+      'metric.dps': 'DPS',
+      'metric.baselineDps': '基準DPS',
+      'metric.dpsRatio': 'DPS比',
+      'metric.gcdUptime': 'GCD稼働率',
+      'metric.mitigationsFired': '発動軽減数',
+      'metric.mitigationsExpected': '予定軽減数',
+      'metric.trajectories': '検証ルート数',
+      'metric.avgFrameMs': '平均フレーム(ms)',
+      'metric.maxFrameMs': '最大フレーム(ms)',
+      'metric.phasesVisited': '通過フェーズ数',
+      'trig.unknown': '不明',
+      'trig.hpBelow': 'HP<{0}%',
+      'trig.castStart': '詠唱 {0}',
+      'trig.castFinish': '詠唱完 {0}',
+      'trig.actionEffect': '着弾 {0}',
+      'trig.actorSpawn': '出現 {0}',
+      'trig.actorDespawn': '消滅 {0}',
+      'trig.actorDespawnAll': '全消滅 {0}',
+      'trig.targetableOn': 'ターゲット可',
+      'trig.targetableOff': 'ターゲット不可',
+      'trig.voiceYell': 'セリフ #{0}',
+      'trig.statusGain': 'バフ+{0}',
+      'trig.statusLose': 'バフ-{0}',
+      'trig.headmarker': 'マーカー #{0}',
+      'trig.tether': '線 #{0}',
+      'trig.mapEffect': 'マップ[{0}]={1}',
+      'trig.directorUpdate': '演出 #{0}',
+      'trig.actionTimeline': 'アニメ #{0}',
+      'trig.trigger': 'トリガー',
+      'react.onPhaseEnter': 'フェーズ突入 {0}',
+      'react.atPhaseTime': 'フェーズ {0} @ {1}',
+      'react.onStatusApplied': 'ステータス #{0}{1}',
+      'react.onStatusStacks': ' ≥{0}スタック',
+      'react.onBossCast': 'ボス詠唱 {0}',
+      'react.onCombatEvent': '戦闘イベント {0}',
+      'react.onPhaseFrame': 'フェーズ {0} 毎フレーム'
     }
   };
 
+  S.API_ERRORS = {
+    'zh-CN': {
+      'STUDIO-FORBIDDEN-HOST': '拒绝非本机主机访问',
+      'STUDIO-FORBIDDEN-ORIGIN': '拒绝非法来源请求',
+      'STUDIO-UNAUTHORIZED': '会话令牌无效或已过期，请刷新页面',
+      'STUDIO-NOT-FOUND': '请求的接口或资源不存在',
+      'STUDIO-INTERNAL-ERROR': '服务内部错误',
+      'STUDIO-UNSUPPORTED-MEDIA-TYPE': '不支持的请求内容类型',
+      'STUDIO-BODY-TOO-LARGE': '请求体过大，超出限制',
+      'STUDIO-EMPTY-BODY': '请求体为空',
+      'STUDIO-INVALID-JSON': 'JSON 格式无效',
+      'STUDIO-PATH-EMPTY': '文件路径不能为空',
+      'STUDIO-PATH-INVALID-CHARS': '文件路径包含非法字符',
+      'STUDIO-PATH-TRAVERSAL': '不允许跨目录路径穿越',
+      'STUDIO-PATH-DISALLOWED-EXT': '不支持该文件扩展名',
+      'STUDIO-PATH-OUTSIDE-ROOT': '文件路径超出允许的工作目录范围',
+      'STUDIO-SCRIPT-PATH-EMPTY': '脚本路径不能为空',
+      'STUDIO-SCRIPT-PATH-INVALID': '脚本相对路径无效',
+      'STUDIO-SCRIPT-PATH-DUPLICATE': '存在重复的脚本路径',
+      'STUDIO-SCRIPT-OUTSIDE-DIR': '脚本路径超出职业轴脚本目录',
+      'STUDIO-SCRIPT-NO-JOB-PATH': '未加载职业轴路径，无法解析或写入脚本',
+      'STUDIO-SCRIPT-SECURITY-ERROR': '脚本未通过安全沙箱检查',
+      'STUDIO-LOAD-NO-TARGET': '未指定要加载的副本轴或职业轴文件',
+      'STUDIO-ENCOUNTER-NOT-FOUND': '未找到指定的副本轴文件',
+      'STUDIO-JOB-NOT-FOUND': '未找到指定的职业轴文件',
+      'STUDIO-CLEAR-JOB-NO-ENCOUNTER': '清空职业轴时必须保留有效的副本轴',
+      'STUDIO-MISSING-ENCOUNTER-JSON': '缺少副本轴 JSON 内容',
+      'STUDIO-MISSING-SCHEDULE': '副本轴缺少 schedule 字段',
+      'STUDIO-MISSING-VALIDATE-TARGET': '缺少待校验的副本轴或职业轴内容',
+      'STUDIO-INVALID-LEVELS': '无效的校验层级参数',
+      'STUDIO-MISSING-JOB-JSON': '缺少职业轴 JSON 内容',
+      'STUDIO-INVALID-SAVE-MODE': '无效的保存模式',
+      'STUDIO-MISSING-SAVE-TARGET': '缺少待保存的目标文件',
+      'STUDIO-SAVE-VALIDATION-FAILED': '部署前校验未通过，请查看校验报告'
+    },
+    'en': {
+      'STUDIO-FORBIDDEN-HOST': 'Forbidden host header',
+      'STUDIO-FORBIDDEN-ORIGIN': 'Forbidden request origin',
+      'STUDIO-UNAUTHORIZED': 'Invalid or expired Studio session token — please reload',
+      'STUDIO-NOT-FOUND': 'Requested endpoint or resource was not found',
+      'STUDIO-INTERNAL-ERROR': 'Internal server error',
+      'STUDIO-UNSUPPORTED-MEDIA-TYPE': 'Unsupported media type',
+      'STUDIO-BODY-TOO-LARGE': 'Request body exceeds size limit',
+      'STUDIO-EMPTY-BODY': 'Request body is empty',
+      'STUDIO-INVALID-JSON': 'Invalid JSON payload',
+      'STUDIO-PATH-EMPTY': 'File path must not be empty',
+      'STUDIO-PATH-INVALID-CHARS': 'File path contains invalid characters',
+      'STUDIO-PATH-TRAVERSAL': 'Directory traversal is not allowed',
+      'STUDIO-PATH-DISALLOWED-EXT': 'Disallowed file extension',
+      'STUDIO-PATH-OUTSIDE-ROOT': 'File path is outside allowed workspace roots',
+      'STUDIO-SCRIPT-PATH-EMPTY': 'Script path must not be empty',
+      'STUDIO-SCRIPT-PATH-INVALID': 'Invalid relative script path',
+      'STUDIO-SCRIPT-PATH-DUPLICATE': 'Duplicate script path',
+      'STUDIO-SCRIPT-OUTSIDE-DIR': 'Script path escapes the job script directory',
+      'STUDIO-SCRIPT-NO-JOB-PATH': 'No job file path is active for script resolution',
+      'STUDIO-SCRIPT-SECURITY-ERROR': 'Script failed security sandbox check',
+      'STUDIO-LOAD-NO-TARGET': 'No encounter or job file specified to load',
+      'STUDIO-ENCOUNTER-NOT-FOUND': 'Encounter file not found',
+      'STUDIO-JOB-NOT-FOUND': 'Job timeline file not found',
+      'STUDIO-CLEAR-JOB-NO-ENCOUNTER': 'Cannot clear job timeline without an active encounter',
+      'STUDIO-MISSING-ENCOUNTER-JSON': 'Missing encounter JSON payload',
+      'STUDIO-MISSING-SCHEDULE': 'Encounter JSON is missing the schedule object',
+      'STUDIO-MISSING-VALIDATE-TARGET': 'Nothing to validate (provide encounter or job JSON)',
+      'STUDIO-INVALID-LEVELS': 'Invalid validation levels parameter',
+      'STUDIO-MISSING-JOB-JSON': 'Missing job JSON payload',
+      'STUDIO-INVALID-SAVE-MODE': 'Invalid save mode',
+      'STUDIO-MISSING-SAVE-TARGET': 'No target file specified to save',
+      'STUDIO-SAVE-VALIDATION-FAILED': 'Pre-deploy validation failed — see the Validation tab'
+    },
+    'ja': {
+      'STUDIO-FORBIDDEN-HOST': '許可されていないホストです',
+      'STUDIO-FORBIDDEN-ORIGIN': '許可されていないオリジンです',
+      'STUDIO-UNAUTHORIZED': 'セッショントークンが無効です。ページを再読込してください',
+      'STUDIO-NOT-FOUND': 'エンドポイントまたはリソースが見つかりません',
+      'STUDIO-INTERNAL-ERROR': '内部サーバーエラー',
+      'STUDIO-UNSUPPORTED-MEDIA-TYPE': '未対応のメディアタイプです',
+      'STUDIO-BODY-TOO-LARGE': 'リクエストボディが大きすぎます',
+      'STUDIO-EMPTY-BODY': 'リクエストボディが空です',
+      'STUDIO-INVALID-JSON': 'JSON 形式が不正です',
+      'STUDIO-PATH-EMPTY': 'ファイルパスが空です',
+      'STUDIO-PATH-INVALID-CHARS': 'ファイルパスに不正な文字が含まれています',
+      'STUDIO-PATH-TRAVERSAL': 'ディレクトリトラバーサルは許可されていません',
+      'STUDIO-PATH-DISALLOWED-EXT': '許可されていない拡張子です',
+      'STUDIO-PATH-OUTSIDE-ROOT': '許可されたワークスペース外のパスです',
+      'STUDIO-SCRIPT-PATH-EMPTY': 'スクリプトパスが空です',
+      'STUDIO-SCRIPT-PATH-INVALID': '不正なスクリプト相対パスです',
+      'STUDIO-SCRIPT-PATH-DUPLICATE': '重複するスクリプトパスです',
+      'STUDIO-SCRIPT-OUTSIDE-DIR': 'ジョブ軸ディレクトリ外のスクリプトパスです',
+      'STUDIO-SCRIPT-NO-JOB-PATH': 'ジョブ軸パスが未設定のためスクリプトを処理できません',
+      'STUDIO-SCRIPT-SECURITY-ERROR': 'スクリプトがセキュリティチェックに違反しています',
+      'STUDIO-LOAD-NO-TARGET': '読み込むファイルが指定されていません',
+      'STUDIO-ENCOUNTER-NOT-FOUND': 'コンテンツ軸ファイルが見つかりません',
+      'STUDIO-JOB-NOT-FOUND': 'ジョブ軸ファイルが見つかりません',
+      'STUDIO-CLEAR-JOB-NO-ENCOUNTER': 'コンテンツ軸がないためジョブ軸を解除できません',
+      'STUDIO-MISSING-ENCOUNTER-JSON': 'コンテンツ軸 JSON が不足しています',
+      'STUDIO-MISSING-SCHEDULE': 'schedule フィールドが不足しています',
+      'STUDIO-MISSING-VALIDATE-TARGET': '検証対象がありません',
+      'STUDIO-INVALID-LEVELS': '無効な検証レベルです',
+      'STUDIO-MISSING-JOB-JSON': 'ジョブ軸 JSON が不足しています',
+      'STUDIO-INVALID-SAVE-MODE': '無効な保存モードです',
+      'STUDIO-MISSING-SAVE-TARGET': '保存対象ファイルが指定されていません',
+      'STUDIO-SAVE-VALIDATION-FAILED': '配備前の検証に失敗しました。検証タブを確認してください'
+    }
+  };
+
+  S.DIAG_MESSAGES = {
+    'zh-CN': {
+      'L1-ENCOUNTER-ID-MISMATCH': '职业轴绑定的副本 ID（{jobEncounterId}）与当前副本轴（{encounterId}）不匹配',
+      'L1-ENCOUNTER-HASH-MISMATCH': '副本指纹 encounterHash 不匹配（期望 {expected}，实际 {actual}）',
+      'L1-INVALID-SCRIPT-PATH': '脚本路径「{path}」无效：{reason}',
+      'L1-SCRIPT-NOT-FOUND': '未找到脚本文件：{path}',
+      'L2-UNREACHABLE-PHASE': '阶段「{phaseId}」从初始阶段不可达',
+      'L2-INESCAPABLE-CYCLE': '检测到无法跳出的阶段死循环：{phases}',
+      'L2-DUPLICATE-TRANSITION': '阶段「{phaseId}」存在重复的跳转触发器：{trigger}',
+      'L2-OVERLAPPING-SYNCPOINT': '阶段「{phaseId}」存在重叠的同步点窗口',
+      'L2-PACKET-ONLY-TRIGGER-NO-FALLBACK': '阶段「{phaseId}」的仅封包触发器（{trigger}）缺少回退条件',
+      'L3-MISSING-CAPABILITY-MANIFEST': '未找到 ACR「{acrId}」的能力清单',
+      'L3-UNKNOWN-COMMAND': 'ACR「{acrId}」不支持技能指令：{key}',
+      'L3-UNKNOWN-ACTION': 'ACR「{acrId}」不支持动作键：{key}',
+      'L3-UNKNOWN-MUTATION': 'ACR「{acrId}」不支持策略开关：{key}',
+      'L3-UNKNOWN-HOTKEY': 'ACR「{acrId}」不支持快捷键：{key}',
+      'L3-CD-CONFLICT': '技能「{command}」冷却冲突：两次触发间隔 {gapMs}ms 小于冷却 {cooldownMs}ms',
+      'L4-FRAME-TIME-EXCEEDED': '脚本每帧耗时超标：平均 {avgMs}ms > 预算 {budgetMs}ms',
+      'L5-DPS-REGRESSION': '轨迹「{trajectory}」DPS 退化（输出比 {ratio}）',
+      'L5-MITIGATION-NOT-FIRED': '轨迹「{trajectory}」中针对事件「{eventId}」的技能「{command}」未触发',
+      'L5-MITIGATION-REJECTED': '轨迹「{trajectory}」中针对事件「{eventId}」的技能「{command}」被拒绝',
+      'L5-BURST-CONTROL-VIOLATED': '轨迹「{trajectory}」在阶段「{phaseId}」违反爆发控制约束'
+    },
+    'en': {
+      'L1-ENCOUNTER-ID-MISMATCH': 'Job encounterId ({jobEncounterId}) does not match encounter ({encounterId})',
+      'L1-ENCOUNTER-HASH-MISMATCH': 'encounterHash mismatch (expected {expected}, actual {actual})',
+      'L1-INVALID-SCRIPT-PATH': 'Invalid script path "{path}": {reason}',
+      'L1-SCRIPT-NOT-FOUND': 'Script file not found: {path}',
+      'L2-UNREACHABLE-PHASE': 'Phase "{phaseId}" is unreachable from the initial phase',
+      'L2-INESCAPABLE-CYCLE': 'Inescapable phase cycle detected: {phases}',
+      'L2-DUPLICATE-TRANSITION': 'Duplicate transition trigger in phase "{phaseId}": {trigger}',
+      'L2-OVERLAPPING-SYNCPOINT': 'Overlapping sync points in phase "{phaseId}"',
+      'L2-PACKET-ONLY-TRIGGER-NO-FALLBACK': 'Packet-only trigger ({trigger}) in phase "{phaseId}" has no fallback',
+      'L3-MISSING-CAPABILITY-MANIFEST': 'Capability manifest not found for ACR "{acrId}"',
+      'L3-UNKNOWN-COMMAND': 'Unknown command "{key}" for ACR "{acrId}"',
+      'L3-UNKNOWN-ACTION': 'Unknown action "{key}" for ACR "{acrId}"',
+      'L3-UNKNOWN-MUTATION': 'Unknown mutation "{key}" for ACR "{acrId}"',
+      'L3-UNKNOWN-HOTKEY': 'Unknown hotkey "{key}" for ACR "{acrId}"',
+      'L3-CD-CONFLICT': 'Cooldown conflict for "{command}": gap {gapMs}ms < cooldown {cooldownMs}ms',
+      'L4-FRAME-TIME-EXCEEDED': 'Script frame budget exceeded: avg {avgMs}ms > budget {budgetMs}ms',
+      'L5-DPS-REGRESSION': 'DPS regression on trajectory "{trajectory}" (ratio {ratio})',
+      'L5-MITIGATION-NOT-FIRED': 'Command "{command}" did not fire for "{eventId}" on trajectory "{trajectory}"',
+      'L5-MITIGATION-REJECTED': 'Command "{command}" was rejected for "{eventId}" on trajectory "{trajectory}"',
+      'L5-BURST-CONTROL-VIOLATED': 'Burst control violated in phase "{phaseId}" on trajectory "{trajectory}"'
+    },
+    'ja': {
+      'L1-ENCOUNTER-ID-MISMATCH': 'ジョブ軸の encounterId ({jobEncounterId}) がコンテンツ軸 ({encounterId}) と一致しません',
+      'L1-ENCOUNTER-HASH-MISMATCH': 'encounterHash が一致しません（期待 {expected}、実際 {actual}）',
+      'L1-INVALID-SCRIPT-PATH': 'スクリプトパス "{path}" が不正です: {reason}',
+      'L1-SCRIPT-NOT-FOUND': 'スクリプトが見つかりません: {path}',
+      'L2-UNREACHABLE-PHASE': 'フェーズ "{phaseId}" は初期フェーズから到達不可です',
+      'L2-INESCAPABLE-CYCLE': '脱出不能なフェーズ循環を検出しました: {phases}',
+      'L2-DUPLICATE-TRANSITION': 'フェーズ "{phaseId}" に重複する遷移トリガーがあります: {trigger}',
+      'L2-OVERLAPPING-SYNCPOINT': 'フェーズ "{phaseId}" の同期ポイントが重複しています',
+      'L2-PACKET-ONLY-TRIGGER-NO-FALLBACK': 'フェーズ "{phaseId}" のパケット限定トリガー ({trigger}) にフォールバックがありません',
+      'L3-MISSING-CAPABILITY-MANIFEST': 'ACR "{acrId}" の能力マニフェストが見つかりません',
+      'L3-UNKNOWN-COMMAND': 'ACR "{acrId}" に未登録のコマンドです: {key}',
+      'L3-UNKNOWN-ACTION': 'ACR "{acrId}" に未登録のアクションです: {key}',
+      'L3-UNKNOWN-MUTATION': 'ACR "{acrId}" に未登録の設定キーです: {key}',
+      'L3-UNKNOWN-HOTKEY': 'ACR "{acrId}" に未登録のホットキーです: {key}',
+      'L3-CD-CONFLICT': '"{command}" のリキャスト競合: 間隔 {gapMs}ms < リキャスト {cooldownMs}ms',
+      'L4-FRAME-TIME-EXCEEDED': 'スクリプト実行時間が上限を超過: 平均 {avgMs}ms > 上限 {budgetMs}ms',
+      'L5-DPS-REGRESSION': 'ルート "{trajectory}" で DPS 低下（比率 {ratio}）',
+      'L5-MITIGATION-NOT-FIRED': 'ルート "{trajectory}" の "{eventId}" で "{command}" が未発動です',
+      'L5-MITIGATION-REJECTED': 'ルート "{trajectory}" の "{eventId}" で "{command}" が拒否されました',
+      'L5-BURST-CONTROL-VIOLATED': 'ルート "{trajectory}" のフェーズ "{phaseId}" でバースト制御に違反しました'
+    }
+  };
+
+  S.normalizeLang = function (raw) {
+    if (!raw) return 'en';
+    const v = String(raw).trim().toLowerCase();
+    if (v.startsWith('zh')) return 'zh-CN';
+    if (v.startsWith('ja')) return 'ja';
+    return 'en';
+  };
+
+  function readMetaContent(name) {
+    if (typeof document === 'undefined' || !document.querySelector) return '';
+    const el = document.querySelector(`meta[name="${name}"]`);
+    return (el && el.getAttribute('content')) ? el.getAttribute('content').trim() : '';
+  }
+
+  function readUrlQueryLang() {
+    try {
+      if (typeof window === 'undefined' || !window.location) return '';
+      const q = new URLSearchParams(window.location.search || '').get('lang');
+      if (!q || q.trim().toLowerCase() === 'auto') return '';
+      return S.normalizeLang(q);
+    } catch {
+      return '';
+    }
+  }
+
+  function detectNavigatorLang() {
+    try {
+      const list = Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : (navigator.language ? [navigator.language] : []);
+      for (const raw of list) {
+        if (!raw) continue;
+        const v = String(raw).trim().toLowerCase();
+        if (v.startsWith('zh')) return 'zh-CN';
+        if (v.startsWith('ja')) return 'ja';
+        if (v.startsWith('en')) return 'en';
+      }
+      if (list.length > 0) return S.normalizeLang(list[0]);
+    } catch {}
+    return '';
+  }
+
   function detectInitialLang() {
+    const qLang = readUrlQueryLang();
+    if (qLang) return qLang;
+
+    const metaLang = readMetaContent('ae-studio-lang');
+    const metaSource = readMetaContent('ae-studio-lang-source').toLowerCase();
+    if (metaSource === 'cli' && metaLang) return S.normalizeLang(metaLang);
+
     try {
       const saved = localStorage.getItem('ae4.studio.lang');
-      if (saved && S.I18N[saved]) return saved;
+      if (saved) {
+        const norm = S.normalizeLang(saved);
+        if (S.I18N[norm]) return norm;
+      }
     } catch {}
-    const nav = (navigator.language || 'zh-CN').toLowerCase();
-    if (nav.startsWith('ja')) return 'ja';
-    if (nav.startsWith('zh')) return 'zh-CN';
+
+    const navLang = detectNavigatorLang();
+    if (navLang) return navLang;
+
+    if (metaLang) return S.normalizeLang(metaLang);
     return 'en';
   }
 
+  S.reconcileServerLang = function (srv) {
+    if (!srv || S.state.userToggledLangInSession || readUrlQueryLang()) return false;
+    const srvLang = srv.defaultLang ? S.normalizeLang(srv.defaultLang) : '';
+    const srvSrc = String(srv.langSource || '').toLowerCase();
+    if (srvSrc === 'cli' && srvLang && srvLang !== S.state.lang) {
+      S.state.lang = srvLang;
+      return true;
+    }
+    return false;
+  };
+
   S.state = {
     lang: detectInitialLang(),
+    userToggledLangInSession: false,
     serverState: null,
     encounterDoc: null,
     jobDoc: null,
@@ -1022,25 +1508,49 @@
     jobDirty: false,
     rawModalTarget: 'job',
     toastTimer: null,
+    toastSpec: null,
     helpHoverTimer: null,
     helpActiveEl: null,
     busy: false,
     busyTimer: null,
-    busyStartAt: 0
+    busyStartAt: 0,
+    busySpec: null
   };
 
   S.$ = id => document.getElementById(id);
 
-  S.t = function (key, ...args) {
-    const table = S.I18N[S.state.lang] || S.I18N['zh-CN'];
-    let val = table[key] ?? S.I18N['en'][key] ?? key;
+  S.tLang = function (lang, key, ...args) {
+    const table = S.I18N[lang] || S.I18N['en'];
+    let val = table[key] ?? S.I18N['en'][key] ?? S.I18N['zh-CN'][key] ?? key;
     args.forEach((a, i) => { val = val.replace(`{${i}}`, String(a)); });
     return val;
   };
 
-  S.enumLabel = function (group, value) {
-    const map = (S.ENUM_LABELS[S.state.lang] && S.ENUM_LABELS[S.state.lang][group]) || (S.ENUM_LABELS['en'] && S.ENUM_LABELS['en'][group]) || {};
-    return map[value] || value;
+  S.t = function (key, ...args) {
+    return S.tLang(S.state.lang, key, ...args);
+  };
+
+  S.fmtNamed = function (tpl, argsObj) {
+    if (!tpl || !argsObj || typeof argsObj !== 'object') return tpl || '';
+    return String(tpl).replace(/\{([a-zA-Z0-9_]+)\}/g, (m, k) => (argsObj[k] !== undefined && argsObj[k] !== null ? String(argsObj[k]) : m));
+  };
+
+  S.enumLabel = function (group, value, lang = S.state.lang) {
+    if (value === null || value === undefined || value === '') return '';
+    const strVal = String(value);
+    const tryMap = map => {
+      if (!map) return '';
+      if (map[strVal]) return map[strVal];
+      const lower = strVal.toLowerCase();
+      for (const k of Object.keys(map)) {
+        if (k.toLowerCase() === lower) return map[k];
+      }
+      return '';
+    };
+    return tryMap(S.ENUM_LABELS[lang] && S.ENUM_LABELS[lang][group])
+      || tryMap(S.ENUM_LABELS['en'] && S.ENUM_LABELS['en'][group])
+      || tryMap(S.ENUM_LABELS['zh-CN'] && S.ENUM_LABELS['zh-CN'][group])
+      || strVal;
   };
 
   S.msToSecVal = ms => Math.round(Number(ms || 0) / 10) / 100;
@@ -1063,6 +1573,153 @@
 
   S.escapeHtml = str => String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   S.deepClone = obj => (obj ? JSON.parse(JSON.stringify(obj)) : null);
+
+  S.getLocalization = () => (S.state.serverState && S.state.serverState.localization) || null;
+  S.getGameDict = () => {
+    const loc = S.getLocalization();
+    return (loc && loc.gameDict) || null;
+  };
+
+  function getCaseInsensitiveProp(obj, key) {
+    if (!obj || !key) return undefined;
+    if (Object.prototype.hasOwnProperty.call(obj, key)) return obj[key];
+    const lower = String(key).toLowerCase();
+    for (const k of Object.keys(obj)) {
+      if (k.toLowerCase() === lower) return obj[k];
+    }
+    return undefined;
+  }
+
+  S.locText = function (map, fallback = '', lang = S.state.lang) {
+    if (map && typeof map === 'object') {
+      const order = lang === 'zh-CN' ? ['zh-CN', 'zh-cn', 'en', 'ja'] : (lang === 'ja' ? ['ja', 'en', 'zh-CN', 'zh-cn'] : ['en', 'zh-CN', 'zh-cn', 'ja']);
+      for (const k of order) {
+        const v = map[k];
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+      for (const v of Object.values(map)) {
+        if (typeof v === 'string' && v.trim()) return v.trim();
+      }
+    }
+    return fallback ? String(fallback) : '';
+  };
+
+  S.locActionById = function (actionId, lang = S.state.lang) {
+    const num = Number(actionId || 0);
+    if (!num) return '';
+    const gd = S.getGameDict();
+    const entry = gd && gd.actions && gd.actions[String(num)];
+    return entry ? S.locText(entry, '', lang) : '';
+  };
+
+  S.locContentById = function (contentId, lang = S.state.lang) {
+    const num = Number(contentId || 0);
+    if (!num) return '';
+    const gd = S.getGameDict();
+    const entry = gd && gd.contents && gd.contents[String(num)];
+    return entry ? S.locText(entry, '', lang) : '';
+  };
+
+  S.locTerritoryById = function (territoryId, lang = S.state.lang) {
+    const num = Number(territoryId || 0);
+    if (!num) return '';
+    const gd = S.getGameDict();
+    const entry = gd && gd.territories && gd.territories[String(num)];
+    return entry ? S.locText(entry, '', lang) : '';
+  };
+
+  S.locTargetByDataId = function (dataId, lang = S.state.lang) {
+    const num = Number(dataId || 0);
+    if (!num) return '';
+    const gd = S.getGameDict();
+    const entry = gd && gd.targets && gd.targets[String(num)];
+    return entry ? S.locText(entry, '', lang) : '';
+  };
+
+  S.locJobName = function (acrId, lang = S.state.lang) {
+    if (!acrId) return '';
+    const gd = S.getGameDict();
+    const entry = gd && gd.jobs && getCaseInsensitiveProp(gd.jobs, acrId);
+    return entry ? S.locText(entry, acrId, lang) : String(acrId);
+  };
+
+  S.locEncounterTitle = function (item, lang = S.state.lang) {
+    if (!item) return '';
+    return S.locText(item.titleI18n, '', lang)
+      || (item.contentId ? S.locContentById(item.contentId, lang) : '')
+      || (item.territoryId ? S.locTerritoryById(item.territoryId, lang) : '')
+      || item.title || item.name || item.encounterId || item.id || '';
+  };
+
+  S.locJobTitle = function (item, lang = S.state.lang) {
+    if (!item) return '';
+    const direct = S.locText(item.titleI18n, '', lang);
+    if (direct) return direct;
+    const encTitle = (item.contentId ? S.locContentById(item.contentId, lang) : '')
+      || (item.territoryId ? S.locTerritoryById(item.territoryId, lang) : '')
+      || item.encounterId || '';
+    const jobName = item.acrId ? S.locJobName(item.acrId, lang) : '';
+    if (encTitle && jobName) return `${encTitle} · ${jobName} (${item.acrId})`;
+    return item.title || item.name || item.acrId || '';
+  };
+
+  S.locPhaseName = function (ph, lang = S.state.lang) {
+    if (!ph) return S.tLang(lang, 'label.global');
+    return S.locText(ph.nameI18n, '', lang) || ph.name || ph.id || S.tLang(lang, 'label.global');
+  };
+
+  S.locEventName = function (ev, lang = S.state.lang) {
+    if (!ev) return '';
+    return S.locText(ev.nameI18n, '', lang)
+      || (Number(ev.actionId || 0) > 0 ? S.locActionById(ev.actionId, lang) : '')
+      || ev.name || ev.eventId || ev.id || '';
+  };
+
+  S.locTargetName = function (target, lang = S.state.lang) {
+    if (!target) return '';
+    return S.locText(target.nameI18n, '', lang)
+      || (Number(target.dataId || 0) > 0 ? S.locTargetByDataId(target.dataId, lang) : '')
+      || target.name || target.id || '';
+  };
+
+  S.locTargetId = function (targetId, lang = S.state.lang) {
+    if (!targetId) return '';
+    const sched = S.getSchedule && S.getSchedule();
+    const list = (sched && Array.isArray(sched.targets)) ? sched.targets : [];
+    const hit = list.find(t => t && t.id === targetId);
+    return hit ? S.locTargetName(hit, lang) : String(targetId);
+  };
+
+  S.locWatchEventName = function (w, lang = S.state.lang) {
+    if (!w) return '';
+    const fromMap = S.locText(w.eventNameI18n, '', lang);
+    if (fromMap) return fromMap;
+    if (Number(w.actionId || 0) > 0) {
+      const fromAction = S.locActionById(w.actionId, lang);
+      if (fromAction) return fromAction;
+    }
+    if (w.eventId && S.buildEventLookup) {
+      const info = S.buildEventLookup()[w.eventId];
+      if (info && info.ev) {
+        const fromEv = S.locEventName(info.ev, lang);
+        if (fromEv) return fromEv;
+      }
+    }
+    return w.eventName || w.eventId || (Number(w.actionId || 0) > 0 ? S.tLang(lang, 'label.actionIdPrefix', w.actionId) : '');
+  };
+
+  S.locNote = function (w, lang = S.state.lang) {
+    if (!w) return '';
+    const fromMap = S.locText(w.noteI18n, '', lang);
+    if (fromMap) return fromMap;
+    if (w.note) return String(w.note);
+    const evName = S.locWatchEventName(w, lang);
+    if (evName && (w.kind || w.severity)) {
+      const meta = [w.kind ? S.enumLabel('eventKind', w.kind, lang) : '', w.severity ? S.enumLabel('severity', w.severity, lang) : ''].filter(Boolean).join('/');
+      return meta ? `${evName} (${meta})` : evName;
+    }
+    return '';
+  };
 
   S.getActiveCapabilityManifest = function () {
     const caps = (S.state.serverState && S.state.serverState.capabilities) || [];
@@ -1102,20 +1759,184 @@
     return cur || null;
   }
 
-  S.getSkillDisplayName = function (key, actionKind = 'command', profile = null) {
+  function lookupAcrLocValue(acrLocBucket, locKey, lang) {
+    if (!acrLocBucket || !locKey) return '';
+    const order = lang === 'zh-CN' ? ['zh-CN', 'zh-cn', 'en'] : ['en', 'zh-CN', 'zh-cn'];
+    for (const l of order) {
+      const table = acrLocBucket[l];
+      if (table && typeof table[locKey] === 'string' && table[locKey].trim()) return table[locKey].trim();
+    }
+    return '';
+  }
+
+  S.locSkillName = function (key, acrId = null, actionKind = 'command', lang = S.state.lang, profile = null) {
     if (!key) return '';
+    const rawKey = String(key);
+    const effAcrId = acrId || (S.state.jobDoc && S.state.jobDoc.acrId) || '';
+    const loc = S.getLocalization();
+
+    if (loc && effAcrId) {
+      // 1. ACR embedded localization via mutationLabelKeys / hotkeyLabelKeys or direct key lookup
+      const acrLocBucket = getCaseInsensitiveProp(loc.acrLoc, effAcrId);
+      if (acrLocBucket) {
+        const mutMap = getCaseInsensitiveProp(loc.mutationLabelKeys, effAcrId);
+        const mutLocKey = mutMap && getCaseInsensitiveProp(mutMap, rawKey);
+        if (mutLocKey) {
+          const hit = lookupAcrLocValue(acrLocBucket, mutLocKey, lang);
+          if (hit) return hit;
+        }
+        const hkMap = getCaseInsensitiveProp(loc.hotkeyLabelKeys, effAcrId);
+        const hkLocKey = hkMap && getCaseInsensitiveProp(hkMap, rawKey);
+        if (hkLocKey) {
+          const hit = lookupAcrLocValue(acrLocBucket, hkLocKey, lang);
+          if (hit) return hit;
+        }
+        const directHit = lookupAcrLocValue(acrLocBucket, rawKey, lang);
+        if (directHit) return directHit;
+      }
+
+      // 2. commandActionKeys[acrId][key] -> actionKeys[acrId][actionKey] -> gameDict.actions[canonicalId][lang]
+      const cmdMap = getCaseInsensitiveProp(loc.commandActionKeys, effAcrId);
+      const actMap = getCaseInsensitiveProp(loc.actionKeys, effAcrId);
+      if (cmdMap && actMap) {
+        const mappedActionKey = getCaseInsensitiveProp(cmdMap, rawKey);
+        if (mappedActionKey) {
+          const canonId = getCaseInsensitiveProp(actMap, mappedActionKey);
+          if (canonId) {
+            const actName = S.locActionById(canonId, lang);
+            if (actName) return actName;
+          }
+        }
+      }
+
+      // 3. actionKeys[acrId][key] -> gameDict.actions[canonicalId][lang]
+      if (actMap) {
+        const canonId = getCaseInsensitiveProp(actMap, rawKey);
+        if (canonId) {
+          const actName = S.locActionById(canonId, lang);
+          if (actName) return actName;
+        }
+      }
+    }
+
+    // 4. Fallback to built-in SKILL_CATALOG -> cleaned key
     const activeProf = profile || S.getActiveProfile();
-    const entry = resolveCatalogEntry(key, activeProf);
+    const entry = resolveCatalogEntry(rawKey, activeProf);
     if (entry) {
-      const lang = S.state.lang;
       if (entry[lang]) return entry[lang];
       if (entry['en']) return entry['en'];
+      if (entry['zh-CN']) return entry['zh-CN'];
     }
-    if (key.includes('.')) {
-      const parts = key.split('.');
-      return parts[parts.length - 1] || key;
+    if (rawKey.includes('.')) {
+      const parts = rawKey.split('.');
+      return parts[parts.length - 1] || rawKey;
     }
-    return key;
+    return rawKey;
+  };
+
+  S.getSkillDisplayName = function (key, actionKind = 'command', profile = null) {
+    const acrId = (profile && profile.acrId) || (S.state.jobDoc && S.state.jobDoc.acrId) || null;
+    return S.locSkillName(key, acrId, actionKind, S.state.lang, profile);
+  };
+
+  S.locReactiveTriggerSummary = function (w, lang = S.state.lang) {
+    if (!w) return '';
+    const p = w.triggerParams;
+    if (!p || typeof p !== 'object') return w.triggerSummary || '';
+    const k = String(w.kind || '');
+    if (k === 'OnPhaseEnter') {
+      return S.tLang(lang, 'react.onPhaseEnter', p.phaseId || w.phaseId || '*');
+    }
+    if (k === 'AtPhaseTime') {
+      return S.tLang(lang, 'react.atPhaseTime', p.phaseId || w.phaseId || '*', S.fmtMs(p.offsetMs ?? w.offsetMs ?? 0));
+    }
+    if (k === 'OnStatusApplied') {
+      const stacks = Number(p.minStacks || 0) > 1 ? S.tLang(lang, 'react.onStatusStacks', p.minStacks) : '';
+      const scope = p.statusScope ? ` (${p.statusScope})` : '';
+      return S.tLang(lang, 'react.onStatusApplied', p.statusId ?? '?', `${stacks}${scope}`);
+    }
+    if (k === 'OnBossCast') {
+      const actName = Number(p.castActionId || 0) > 0 ? (S.locActionById(p.castActionId, lang) || `#${p.castActionId}`) : '';
+      const stage = p.castStage ? ` [${p.castStage}]` : '';
+      const occ = Number(p.occurrence || 0) > 1 ? ` #${p.occurrence}` : '';
+      return S.tLang(lang, 'react.onBossCast', `${actName}${stage}${occ}`.trim() || '?');
+    }
+    if (k === 'OnCombatEvent') {
+      const parts = [];
+      if (p.eventKind) parts.push(String(p.eventKind));
+      if (Number(p.combatEventActionId || 0) > 0) parts.push(S.locActionById(p.combatEventActionId, lang) || `#${p.combatEventActionId}`);
+      if (Number(p.actorDataId || 0) > 0) parts.push(S.locTargetByDataId(p.actorDataId, lang) || `#${p.actorDataId}`);
+      if (Number(p.occurrence || 0) > 1) parts.push(`#${p.occurrence}`);
+      return S.tLang(lang, 'react.onCombatEvent', parts.join(' ') || '?');
+    }
+    if (k === 'OnPhaseFrame') {
+      return S.tLang(lang, 'react.onPhaseFrame', p.phaseId || w.phaseId || '*');
+    }
+    return w.triggerSummary || '';
+  };
+
+  S.locMetricKey = function (key, lang = S.state.lang) {
+    if (!key) return '';
+    const i18nKey = `metric.${key}`;
+    const table = S.I18N[lang] || S.I18N['en'];
+    return table[i18nKey] ?? S.I18N['en'][i18nKey] ?? key;
+  };
+
+  S.locFindingMessage = function (finding, lang = S.state.lang) {
+    if (!finding) return '';
+    const code = finding.code;
+    const args = finding.args;
+    const tpl = code && ((S.DIAG_MESSAGES[lang] && S.DIAG_MESSAGES[lang][code]) || (S.DIAG_MESSAGES['en'] && S.DIAG_MESSAGES['en'][code]));
+    if (tpl && args && typeof args === 'object') {
+      const enriched = Object.assign({}, args);
+      if (enriched.command) {
+        const disp = S.locSkillName(enriched.command, null, 'command', lang);
+        if (disp && disp !== enriched.command) enriched.command = `${disp} (${enriched.command})`;
+      }
+      if (enriched.eventId && S.buildEventLookup) {
+        const info = S.buildEventLookup()[enriched.eventId];
+        if (info && info.ev) {
+          const evDisp = S.locEventName(info.ev, lang);
+          if (evDisp && evDisp !== enriched.eventId) enriched.eventId = `${evDisp} [${enriched.eventId}]`;
+        }
+      }
+      return S.fmtNamed(tpl, enriched);
+    }
+    return finding.message || code || '';
+  };
+
+  S.locApiError = function (errOrPayload, lang = S.state.lang) {
+    if (!errOrPayload) return '';
+    const code = errOrPayload.errorCode || (errOrPayload.payload && errOrPayload.payload.errorCode);
+    const args = errOrPayload.errorArgs || (errOrPayload.payload && errOrPayload.payload.errorArgs);
+    const tpl = code && ((S.API_ERRORS[lang] && S.API_ERRORS[lang][code]) || (S.API_ERRORS['en'] && S.API_ERRORS['en'][code]));
+    if (tpl) {
+      const msg = args ? S.fmtNamed(tpl, args) : tpl;
+      const detail = errOrPayload.error || errOrPayload.message || '';
+      if (args && Object.keys(args).length > 0 && !tpl.includes('{')) {
+        const argSummary = Object.values(args).filter(Boolean).join(' · ');
+        return argSummary ? `${msg}: ${argSummary}` : msg;
+      }
+      if (code === 'STUDIO-INVALID-JSON' || code === 'STUDIO-INTERNAL-ERROR' || code === 'STUDIO-SCRIPT-SECURITY-ERROR') {
+        return detail && detail !== msg ? `${msg} (${detail})` : msg;
+      }
+      return msg;
+    }
+    return errOrPayload.message || errOrPayload.error || String(errOrPayload);
+  };
+
+  S.collectSearchVariants = function (i18nMap, fallback, extras = []) {
+    const out = [];
+    if (i18nMap && typeof i18nMap === 'object') {
+      for (const v of Object.values(i18nMap)) {
+        if (typeof v === 'string' && v.trim()) out.push(v.trim());
+      }
+    }
+    if (fallback) out.push(String(fallback));
+    for (const ex of extras) {
+      if (ex !== null && ex !== undefined && ex !== '') out.push(String(ex));
+    }
+    return out.join(' ');
   };
 
   S.pickRecommendedMitigation = function (evKind, profile = null, manifest = null) {

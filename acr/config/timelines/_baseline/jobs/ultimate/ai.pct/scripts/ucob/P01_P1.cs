@@ -13,11 +13,11 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125000, 135645);
 
         plan.OnMechanic("p1_9900_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球#1（全团魔法高伤，交昏乱）")
+            .Note("P1 火球#1（全团魔法高伤，交昏乱）", "P1 Fireball (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
 
         plan.OnMechanic("p1_9900_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 火球#2（全团致命魔法分摊，交坦培拉涂层扩散团盾）")
+            .Note("P1 火球#2（全团致命魔法分摊，交坦培拉涂层扩散团盾）", "P1 Fireball (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
             .UseCommand("mit.party.tempera_grassa");
     }
 }

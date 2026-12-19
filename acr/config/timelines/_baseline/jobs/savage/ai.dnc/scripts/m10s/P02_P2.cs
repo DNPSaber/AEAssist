@@ -12,14 +12,14 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 90386, 94889);
 
         plan.OnMechanic("p2_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("惊涛骇浪 · 击退机制 → 亲疏自行防击退")
+            .Note("惊涛骇浪 · 击退机制 → 亲疏自行防击退", "P2 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p2_46521_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("斗志昂扬 · 魔法全屏中伤 → 治疗之华尔兹")
+            .Note("斗志昂扬 · 魔法全屏中伤 → 治疗之华尔兹", "P2 Divers' Dare (Magical Raidwide / Medium) - Curing Waltz (party heal)")
             .UseCommand("mit.party.curing_waltz")
             .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("极限炫技 · 魔法全屏致命 → 守卫之桑巴")
+            .Note("极限炫技 · 魔法全屏致命 → 守卫之桑巴", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
             .UseCommand("mit.party.shield_samba");
     }
 }

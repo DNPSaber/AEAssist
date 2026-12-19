@@ -14,10 +14,10 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 154163, 164075);
 
         plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("无尽狂奔 (物理全屏/致死)：坦培拉草绘全队减伤")
+            .Note("无尽狂奔 (物理全屏/致死)：坦培拉草绘全队减伤", "P3 Runaway Train (Physical Raidwide / Lethal) - Tempera Grassa (party shield)")
             .UseCommand("mit.party.tempera_grassa");
         plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("冲击波 (魔法全屏/高伤)：昏乱降低魔法伤害")
+            .Note("冲击波 (魔法全屏/高伤)：昏乱降低魔法伤害", "P3 Shockwave (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }

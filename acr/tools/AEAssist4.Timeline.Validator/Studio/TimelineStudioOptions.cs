@@ -32,4 +32,7 @@ public sealed record TimelineStudioOptions
 
     /// <summary>可选 CLI 配置文件路径（缺省读取默认用户配置，便于测试隔离）。</summary>
     public string? CliConfigPath { get; init; }
+
+    /// <summary>可选初始界面语言（<c>auto</c> / <c>zh-CN</c> / <c>en</c>；缺省或 <c>auto</c> 跟随系统 UI 文化）。</summary>
+    public string? Lang { get; init; }
 }

@@ -89,7 +89,7 @@ internal sealed partial class RotationPanel
         }
 
         if (!string.IsNullOrWhiteSpace(_timelineRepoAddError))
-            UiBanner.Error(_timelineRepoAddError);
+            UiBanner.Error(TimelineUiLocalizer.LocalizeRepositoryError(_timelineRepoAddError, App.Loc));
     }
 
     private void DrawTimelineRepositoryTable(TimelineRepositorySnapshot snapshot)
@@ -113,7 +113,7 @@ internal sealed partial class RotationPanel
             ImGui.TableNextRow();
 
             ImGui.TableNextColumn();
-            UiText.Label(!string.IsNullOrWhiteSpace(source.DisplayName) ? source.DisplayName : source.Label);
+            UiText.Label(source.GetDisplayName(CurrentUiLanguage));
             UiTooltip.ForLast(source.Url);
 
             ImGui.TableNextColumn();
@@ -158,7 +158,7 @@ internal sealed partial class RotationPanel
             case TimelineRepositoryState.Failed:
                 StatusBadge.Error(App.Loc("combat.timeline_repo_status_failed")); // 失败
                 if (!string.IsNullOrWhiteSpace(source.Error))
-                    UiTooltip.ForLast(source.Error);
+                    UiTooltip.ForLast(TimelineUiLocalizer.LocalizeRepositoryError(source.Error, App.Loc));
                 break;
             default:
                 UiText.Disabled(App.Loc("combat.timeline_repo_status_idle")); // 未检测

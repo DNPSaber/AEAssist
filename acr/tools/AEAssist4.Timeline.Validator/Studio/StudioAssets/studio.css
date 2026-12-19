@@ -35,6 +35,9 @@ body {
   overflow-y: auto;
   font-size: 12px;
 }
+body.i18n-pending { visibility: hidden; }
+select optgroup { background: var(--surface); color: var(--muted); font-weight: 600; font-style: normal; }
+select option { background: var(--surface3); color: var(--text); font-weight: 400; }
 
 button, input, select, textarea {
   font-family: inherit;
@@ -626,6 +629,21 @@ tr.tbl-row.selected td { background: rgba(56, 189, 248, 0.16); }
 .field-item { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .field-lbl-row { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
 .field-item input, .field-item select, .field-item textarea { width: 100%; }
+.i18n-input-stack { display: flex; flex-direction: column; gap: 4px; }
+.i18n-input-row { display: flex; align-items: center; gap: 5px; }
+.i18n-input-row input { flex: 1; min-width: 0; }
+.i18n-lang-tag {
+  flex-shrink: 0; min-width: 28px; text-align: center;
+  font-size: 10px; font-weight: 600; padding: 2px 4px; border-radius: 4px;
+  background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+}
+.i18n-lang-tag.primary { border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+.insp-targets-list { display: flex; flex-direction: column; gap: 6px; }
+.insp-target-card {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 5px;
+}
+.insp-target-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
 .action-custom-wrap { margin-top: 4px; }
 .field-check-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 .field-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; }

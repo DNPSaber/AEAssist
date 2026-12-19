@@ -4,9 +4,13 @@
   "acrId": "ai.bard",
   "id": "m10s-bard-prison",
   "title": "M10S 诗人 · 水牢延后试点",
+  "titleI18n": {
+    "zh-CN": "M10S 诗人 · 水牢延后试点",
+    "en": "M10S Bard · Water Gaol Burst Hold Pilot"
+  },
   "territoryId": 1323,
   "encounterId": "m10s",
-  "encounterHash": "0655256ffb39e8c8",
+  "encounterHash": "d189d6b165ea6ada",
   "scripts": [
     "scripts/P1_Mitigation.cs",
     "scripts/P3_P4_WaterPrison.cs"

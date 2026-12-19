@@ -4,9 +4,13 @@
   "acrId": "ai.bard",
   "id": "bard-dsr",
   "title": "幻想龙诗绝境战 · 吟游诗人 (ai.bard)",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战 · 吟游诗人 (ai.bard)",
+    "en": "Dragonsong's Reprise (Ultimate) · Bard (ai.bard)"
+  },
   "territoryId": 968,
   "encounterId": "dsr",
-  "encounterHash": "2dd4d5ec24cb21d9",
+  "encounterHash": "4979daa47f1ef89b",
   "scripts": [
     "scripts/dsr/P01_P1.cs",
     "scripts/dsr/P02_P2.cs",

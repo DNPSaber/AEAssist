@@ -18,12 +18,16 @@ internal static class GunbreakerDefense
     private static readonly uint[] InvulnStatuses = [SuperbolideStatus];
     private static readonly uint[] PartyShieldStatuses = [HeartOfLightStatus];
 
-    public static ResolverResult? EmergencyInvuln(ICombatFrame frame)
+    public static ResolverResult? EmergencyInvuln(
+        ICombatFrame frame,
+        ICallbackContext? context = null,
+        bool suppressAutoInvuln = false)
     {
-        if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
+        if (!frame.AutoMitigationEnabled || suppressAutoInvuln || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
         return hp <= 15
+            && TankMitigationQuery.AutoInvulnEnabled(context)
             && !HasStatus(frame, SuperbolideStatus)
             && !PendingEffectQuery.IsActionOnDebounce(frame, Superbolide.Key, DefensiveDedupWindowMs)
             && Ready(frame, Superbolide)
@@ -31,12 +35,15 @@ internal static class GunbreakerDefense
             : null;
     }
 
-    public static ResolverResult? Personal(ICombatFrame frame)
+    public static ResolverResult? Personal(
+        ICombatFrame frame,
+        ICallbackContext? context = null,
+        bool suppressAutoInvuln = false)
     {
         if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
-        if (EmergencyInvuln(frame) is { } invuln)
+        if (EmergencyInvuln(frame, context, suppressAutoInvuln) is { } invuln)
             return invuln;
 
         var hasEnemyInReach = TankMitigationQuery.HasEnemyInReach(frame, CircleRadius);
@@ -204,7 +211,8 @@ internal static class GunbreakerDefense
                 SecondaryAction = Camouflage,
                 SecondaryStatus = CamouflageStatus,
                 InvulnAction = Superbolide,
-                InvulnStatuses = InvulnStatuses
+                InvulnStatuses = InvulnStatuses,
+                AllowInvuln = TankMitigationQuery.AutoInvulnEnabled(context)
             });
     }
 

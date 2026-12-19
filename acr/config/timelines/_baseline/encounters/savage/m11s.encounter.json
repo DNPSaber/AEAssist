@@ -2,7 +2,11 @@
   "schemaVersion": 4,
   "kind": "encounter",
   "id": "m11s",
-  "title": "\u963F\u5361\u72C4\u4E9A\u96F6\u5F0F\u767B\u5929\u6597\u6280\u573A \u91CD\u91CF\u7EA73",
+  "title": "阿卡狄亚零式登天斗技场 重量级3",
+  "titleI18n": {
+    "zh-CN": "阿卡狄亚零式登天斗技场 重量级3",
+    "en": "AAC Heavyweight M3 (Savage)"
+  },
   "territoryId": 1325,
   "contentId": 1073,
   "encounter": 103,
@@ -17,6 +21,10 @@
         "id": "boss",
         "dataId": 19180,
         "name": "The Tyrant",
+        "nameI18n": {
+          "zh-CN": "霸王",
+          "en": "The Tyrant"
+        },
         "role": "focus",
         "spawnMs": 0
       }
@@ -26,14 +34,22 @@
       "phases": [
         {
           "id": "p1",
-          "name": "P1 \u5175\u5668\u5E93\u5F00\u573A",
+          "name": "P1 兵器库开场",
+          "nameI18n": {
+            "zh-CN": "P1 兵器库开场",
+            "en": "P1 Armory Opener"
+          },
           "expectedDurationMs": 76503,
           "events": [
             {
               "id": "p1_46085_1",
               "offsetMs": 764,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -48,7 +64,11 @@
               "id": "p1_46086_1",
               "offsetMs": 5929,
               "actionId": 46086,
-              "name": "\u5929\u9876\u7684\u4E3B\u5BB0",
+              "name": "天顶的主宰",
+              "nameI18n": {
+                "zh-CN": "天顶的主宰",
+                "en": "Crown of Arcadia"
+              },
               "castMs": 5000,
               "impactOffsetMs": 4993,
               "kind": "Raidwide",
@@ -59,7 +79,11 @@
               "id": "p1_46085_2",
               "offsetMs": 11859,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -73,7 +97,11 @@
               "id": "p1_46085_3",
               "offsetMs": 28448,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -88,7 +116,11 @@
               "id": "p1_46107_1",
               "offsetMs": 55404,
               "actionId": 46107,
-              "name": "\u91CD\u6253\u51FB",
+              "name": "重打击",
+              "nameI18n": {
+                "zh-CN": "重打击",
+                "en": "Heavy Weight"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -99,7 +131,11 @@
               "id": "p1_46109_1",
               "offsetMs": 55827,
               "actionId": 46109,
-              "name": "\u91CD\u65A9\u6CE2",
+              "name": "重斩波",
+              "nameI18n": {
+                "zh-CN": "重斩波",
+                "en": "Sharp Taste"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -113,7 +149,11 @@
               "id": "p1_46085_4",
               "offsetMs": 64150,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -146,14 +186,22 @@
         },
         {
           "id": "p2",
-          "name": "P1 \u5F57\u661F\u96E8\u4E0E\u5175\u5668\u5E93\u540E\u6BB5",
+          "name": "P1 彗星雨与兵器库后段",
+          "nameI18n": {
+            "zh-CN": "P1 彗星雨与兵器库后段",
+            "en": "P1 Comet Rain & Late Armory"
+          },
           "expectedDurationMs": 149185,
           "events": [
             {
               "id": "p2_46101_1",
               "offsetMs": 9153,
               "actionId": 46101,
-              "name": "\u91CD\u5F57\u661F",
+              "name": "重彗星",
+              "nameI18n": {
+                "zh-CN": "重彗星",
+                "en": "Crushing Comet"
+              },
               "castMs": 4999,
               "impactOffsetMs": 4994,
               "kind": "Raidwide",
@@ -164,7 +212,11 @@
               "id": "p2_46107_1",
               "offsetMs": 24271,
               "actionId": 46107,
-              "name": "\u91CD\u6253\u51FB",
+              "name": "重打击",
+              "nameI18n": {
+                "zh-CN": "重打击",
+                "en": "Heavy Weight"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -175,7 +227,11 @@
               "id": "p2_46100_1",
               "offsetMs": 35580,
               "actionId": 46100,
-              "name": "\u5F57\u661F",
+              "name": "彗星",
+              "nameI18n": {
+                "zh-CN": "彗星",
+                "en": "Comet"
+              },
               "castMs": 5000,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -186,7 +242,11 @@
               "id": "p2_46085_1",
               "offsetMs": 39531,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -197,7 +257,11 @@
               "id": "p2_46086_1",
               "offsetMs": 41621,
               "actionId": 46086,
-              "name": "\u5929\u9876\u7684\u4E3B\u5BB0",
+              "name": "天顶的主宰",
+              "nameI18n": {
+                "zh-CN": "天顶的主宰",
+                "en": "Crown of Arcadia"
+              },
               "castMs": 4998,
               "impactOffsetMs": 4991,
               "kind": "Raidwide",
@@ -208,7 +272,11 @@
               "id": "p2_46085_2",
               "offsetMs": 47578,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -222,7 +290,11 @@
               "id": "p2_46111_1",
               "offsetMs": 65254,
               "actionId": 46111,
-              "name": "\u7EDF\u6CBB\u7684\u6218\u821E",
+              "name": "统治的战舞",
+              "nameI18n": {
+                "zh-CN": "统治的战舞",
+                "en": "Dance of Domination"
+              },
               "castMs": 492,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -233,7 +305,11 @@
               "id": "p2_46113_1",
               "offsetMs": 66369,
               "actionId": 46113,
-              "name": "\u7EDF\u6CBB\u7684\u6218\u821E",
+              "name": "统治的战舞",
+              "nameI18n": {
+                "zh-CN": "统治的战舞",
+                "en": "Dance of Domination"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -247,7 +323,11 @@
               "id": "p2_46116_1",
               "offsetMs": 69762,
               "actionId": 46116,
-              "name": "\u9738\u738B\u98D3\u98CE",
+              "name": "霸王飓风",
+              "nameI18n": {
+                "zh-CN": "霸王飓风",
+                "en": "Eye of the Hurricane"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4993,
               "kind": "MultiHit",
@@ -261,7 +341,11 @@
               "id": "p2_47082_1",
               "offsetMs": 69851,
               "actionId": 47082,
-              "name": "\u7EDF\u6CBB\u7684\u6218\u821E",
+              "name": "统治的战舞",
+              "nameI18n": {
+                "zh-CN": "统治的战舞",
+                "en": "Dance of Domination"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -272,7 +356,11 @@
               "id": "p2_46085_3",
               "offsetMs": 91248,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -286,7 +374,11 @@
               "id": "p2_46107_2",
               "offsetMs": 129177,
               "actionId": 46107,
-              "name": "\u91CD\u6253\u51FB",
+              "name": "重打击",
+              "nameI18n": {
+                "zh-CN": "重打击",
+                "en": "Heavy Weight"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -297,7 +389,11 @@
               "id": "p2_46107_3",
               "offsetMs": 139622,
               "actionId": 46107,
-              "name": "\u91CD\u6253\u51FB",
+              "name": "重打击",
+              "nameI18n": {
+                "zh-CN": "重打击",
+                "en": "Heavy Weight"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -401,14 +497,22 @@
         },
         {
           "id": "p3",
-          "name": "P2 \u4E07\u52AB\u4E0D\u673D\u7684\u7EDF\u6CBB",
+          "name": "P2 万劫不朽的统治",
+          "nameI18n": {
+            "zh-CN": "P2 万劫不朽的统治",
+            "en": "P2 Eternal Reign"
+          },
           "expectedDurationMs": 392630,
           "events": [
             {
               "id": "p3_46122_1",
               "offsetMs": 7177,
               "actionId": 46122,
-              "name": "\u4E3E\u4E16\u65E0\u53CC\u7684\u9738\u738B",
+              "name": "举世无双的霸王",
+              "nameI18n": {
+                "zh-CN": "举世无双的霸王",
+                "en": "One and Only"
+              },
               "castMs": 8998,
               "impactOffsetMs": 8961,
               "kind": "Raidwide",
@@ -419,7 +523,11 @@
               "id": "p3_46085_1",
               "offsetMs": 19207,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -433,7 +541,11 @@
               "id": "p3_46124_1",
               "offsetMs": 28560,
               "actionId": 46124,
-              "name": "\u706B\u7130\u6D41",
+              "name": "火焰流",
+              "nameI18n": {
+                "zh-CN": "火焰流",
+                "en": "Great Wall of Fire"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -448,7 +560,11 @@
               "id": "p3_46085_2",
               "offsetMs": 34795,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -462,7 +578,11 @@
               "id": "p3_46085_3",
               "offsetMs": 42865,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -473,7 +593,11 @@
               "id": "p3_46085_4",
               "offsetMs": 52935,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -484,7 +608,11 @@
               "id": "p3_46138_1",
               "offsetMs": 75926,
               "actionId": 46138,
-              "name": "\u5927\u706B",
+              "name": "大火",
+              "nameI18n": {
+                "zh-CN": "大火",
+                "en": "Fearsome Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -495,7 +623,11 @@
               "id": "p3_46138_2",
               "offsetMs": 85912,
               "actionId": 46138,
-              "name": "\u5927\u706B",
+              "name": "大火",
+              "nameI18n": {
+                "zh-CN": "大火",
+                "en": "Fearsome Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -506,7 +638,11 @@
               "id": "p3_46134_1",
               "offsetMs": 95095,
               "actionId": 46134,
-              "name": "\u593A\u547D\u94FE",
+              "name": "夺命链",
+              "nameI18n": {
+                "zh-CN": "夺命链",
+                "en": "Foregone Fatality"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -520,7 +656,11 @@
               "id": "p3_46138_3",
               "offsetMs": 95901,
               "actionId": 46138,
-              "name": "\u5927\u706B",
+              "name": "大火",
+              "nameI18n": {
+                "zh-CN": "大火",
+                "en": "Fearsome Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -531,7 +671,11 @@
               "id": "p3_46134_2",
               "offsetMs": 105068,
               "actionId": 46134,
-              "name": "\u593A\u547D\u94FE",
+              "name": "夺命链",
+              "nameI18n": {
+                "zh-CN": "夺命链",
+                "en": "Foregone Fatality"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -545,7 +689,11 @@
               "id": "p3_46138_4",
               "offsetMs": 105906,
               "actionId": 46138,
-              "name": "\u5927\u706B",
+              "name": "大火",
+              "nameI18n": {
+                "zh-CN": "大火",
+                "en": "Fearsome Fireball"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -556,7 +704,11 @@
               "id": "p3_46085_5",
               "offsetMs": 126552,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -570,7 +722,11 @@
               "id": "p3_47760_1",
               "offsetMs": 131981,
               "actionId": 47760,
-              "name": "\u7EDD\u547D\u5206\u65AD\u51FB",
+              "name": "绝命分断击",
+              "nameI18n": {
+                "zh-CN": "绝命分断击",
+                "en": "Flatliner"
+              },
               "castMs": 5987,
               "impactOffsetMs": 5973,
               "kind": "Raidwide",
@@ -581,7 +737,11 @@
               "id": "p3_46085_6",
               "offsetMs": 141863,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -595,7 +755,11 @@
               "id": "p3_46085_7",
               "offsetMs": 145039,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -609,7 +773,11 @@
               "id": "p3_46085_8",
               "offsetMs": 154276,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -623,7 +791,11 @@
               "id": "p3_46148_1",
               "offsetMs": 155288,
               "actionId": 46148,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 10000,
               "impactOffsetMs": 9979,
               "kind": "MultiHit",
@@ -637,7 +809,11 @@
               "id": "p3_46085_9",
               "offsetMs": 169375,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -648,7 +824,11 @@
               "id": "p3_46147_1",
               "offsetMs": 180084,
               "actionId": 46147,
-              "name": "\u738B\u8005\u9668\u77F3\u9707",
+              "name": "王者陨石震",
+              "nameI18n": {
+                "zh-CN": "王者陨石震",
+                "en": "Majestic Meteowrath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -662,7 +842,11 @@
               "id": "p3_46085_10",
               "offsetMs": 181356,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -676,7 +860,11 @@
               "id": "p3_46148_2",
               "offsetMs": 187332,
               "actionId": 46148,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 9999,
               "impactOffsetMs": 9989,
               "kind": "MultiHit",
@@ -690,7 +878,11 @@
               "id": "p3_46085_11",
               "offsetMs": 202497,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -701,7 +893,11 @@
               "id": "p3_46147_2",
               "offsetMs": 212215,
               "actionId": 46147,
-              "name": "\u738B\u8005\u9668\u77F3\u9707",
+              "name": "王者陨石震",
+              "nameI18n": {
+                "zh-CN": "王者陨石震",
+                "en": "Majestic Meteowrath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -715,7 +911,11 @@
               "id": "p3_46085_12",
               "offsetMs": 213598,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -726,7 +926,11 @@
               "id": "p3_46153_1",
               "offsetMs": 222738,
               "actionId": 46153,
-              "name": "\u91CD\u9668\u77F3",
+              "name": "重陨石",
+              "nameI18n": {
+                "zh-CN": "重陨石",
+                "en": "Massive Meteor"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -740,7 +944,11 @@
               "id": "p3_46085_13",
               "offsetMs": 223631,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -754,7 +962,11 @@
               "id": "p3_46148_3",
               "offsetMs": 225389,
               "actionId": 46148,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 9994,
               "impactOffsetMs": 9994,
               "kind": "MultiHit",
@@ -768,7 +980,11 @@
               "id": "p3_46085_14",
               "offsetMs": 247889,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -782,7 +998,11 @@
               "id": "p3_46086_1",
               "offsetMs": 251009,
               "actionId": 46086,
-              "name": "\u5929\u9876\u7684\u4E3B\u5BB0",
+              "name": "天顶的主宰",
+              "nameI18n": {
+                "zh-CN": "天顶的主宰",
+                "en": "Crown of Arcadia"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4993,
               "kind": "Raidwide",
@@ -793,7 +1013,11 @@
               "id": "p3_46085_15",
               "offsetMs": 258988,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -807,7 +1031,11 @@
               "id": "p3_46124_2",
               "offsetMs": 267410,
               "actionId": 46124,
-              "name": "\u706B\u7130\u6D41",
+              "name": "火焰流",
+              "nameI18n": {
+                "zh-CN": "火焰流",
+                "en": "Great Wall of Fire"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -821,7 +1049,11 @@
               "id": "p3_46085_16",
               "offsetMs": 273655,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -832,7 +1064,11 @@
               "id": "p3_46085_17",
               "offsetMs": 282790,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -843,7 +1079,11 @@
               "id": "p3_46085_18",
               "offsetMs": 289832,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -857,7 +1097,11 @@
               "id": "p3_46086_2",
               "offsetMs": 293636,
               "actionId": 46086,
-              "name": "\u5929\u9876\u7684\u4E3B\u5BB0",
+              "name": "天顶的主宰",
+              "nameI18n": {
+                "zh-CN": "天顶的主宰",
+                "en": "Crown of Arcadia"
+              },
               "castMs": 4994,
               "impactOffsetMs": 4994,
               "kind": "Raidwide",
@@ -868,7 +1112,11 @@
               "id": "p3_46085_19",
               "offsetMs": 300934,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -879,7 +1127,11 @@
               "id": "p3_46163_1",
               "offsetMs": 312120,
               "actionId": 46163,
-              "name": "\u906E\u5929\u9668\u77F3",
+              "name": "遮天陨石",
+              "nameI18n": {
+                "zh-CN": "遮天陨石",
+                "en": "Mammoth Meteor"
+              },
               "castMs": 5999,
               "impactOffsetMs": 5968,
               "kind": "Raidwide",
@@ -893,7 +1145,11 @@
               "id": "p3_46164_1",
               "offsetMs": 318133,
               "actionId": 46164,
-              "name": "\u878D\u89E3\u8F70\u51FB",
+              "name": "融解轰击",
+              "nameI18n": {
+                "zh-CN": "融解轰击",
+                "en": "Atomic Impact"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -904,7 +1160,11 @@
               "id": "p3_46085_20",
               "offsetMs": 319022,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -918,7 +1178,11 @@
               "id": "p3_46085_21",
               "offsetMs": 319757,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -932,7 +1196,11 @@
               "id": "p3_46164_2",
               "offsetMs": 324277,
               "actionId": 46164,
-              "name": "\u878D\u89E3\u8F70\u51FB",
+              "name": "融解轰击",
+              "nameI18n": {
+                "zh-CN": "融解轰击",
+                "en": "Atomic Impact"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -946,7 +1214,11 @@
               "id": "p3_46166_1",
               "offsetMs": 329142,
               "actionId": 46166,
-              "name": "\u8F70\u51FB",
+              "name": "轰击",
+              "nameI18n": {
+                "zh-CN": "轰击",
+                "en": "Cosmic Kiss"
+              },
               "castMs": 4996,
               "impactOffsetMs": 4990,
               "kind": "TankBuster",
@@ -960,7 +1232,11 @@
               "id": "p3_46167_1",
               "offsetMs": 329142,
               "actionId": 46167,
-              "name": "\u91CD\u8F70\u51FB",
+              "name": "重轰击",
+              "nameI18n": {
+                "zh-CN": "重轰击",
+                "en": "Weighty Impact"
+              },
               "castMs": 4996,
               "impactOffsetMs": 4990,
               "kind": "Raidwide",
@@ -974,7 +1250,11 @@
               "id": "p3_46164_3",
               "offsetMs": 330220,
               "actionId": 46164,
-              "name": "\u878D\u89E3\u8F70\u51FB",
+              "name": "融解轰击",
+              "nameI18n": {
+                "zh-CN": "融解轰击",
+                "en": "Atomic Impact"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -988,7 +1268,11 @@
               "id": "p3_46085_22",
               "offsetMs": 331148,
               "actionId": 46085,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1002,7 +1286,11 @@
               "id": "p3_46169_1",
               "offsetMs": 343711,
               "actionId": 46169,
-              "name": "\u738B\u8005\u9668\u77F3\u9707",
+              "name": "王者陨石震",
+              "nameI18n": {
+                "zh-CN": "王者陨石震",
+                "en": "Majestic Meteowrath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1016,7 +1304,11 @@
               "id": "p3_46086_3",
               "offsetMs": 351350,
               "actionId": 46086,
-              "name": "\u5929\u9876\u7684\u4E3B\u5BB0",
+              "name": "天顶的主宰",
+              "nameI18n": {
+                "zh-CN": "天顶的主宰",
+                "en": "Crown of Arcadia"
+              },
               "castMs": 4996,
               "impactOffsetMs": 4994,
               "kind": "Raidwide",
@@ -1027,7 +1319,11 @@
               "id": "p3_46174_1",
               "offsetMs": 371266,
               "actionId": 46174,
-              "name": "\u788E\u5FC3\u8E22",
+              "name": "碎心踢",
+              "nameI18n": {
+                "zh-CN": "碎心踢",
+                "en": "Heartbreak Kick"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1041,7 +1337,11 @@
               "id": "p3_46174_2",
               "offsetMs": 390333,
               "actionId": 46174,
-              "name": "\u788E\u5FC3\u8E22",
+              "name": "碎心踢",
+              "nameI18n": {
+                "zh-CN": "碎心踢",
+                "en": "Heartbreak Kick"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1275,7 +1575,7 @@
   "evidence": [
     {
       "kind": "phase-spec",
-      "claim": "Phase segmentation authored by AEAssist4 \u00B7 FFLogs CN: p1 -\u003E p2 -\u003E p3 (3 phases, 70 events).",
+      "claim": "Phase segmentation authored by AEAssist4 · FFLogs CN: p1 -> p2 -> p3 (3 phases, 70 events).",
       "sources": [
         "aeassist4-encounter-analysis-v1",
         "m11s"
@@ -1303,7 +1603,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1 P1 \u5175\u5668\u5E93\u5F00\u573A starts at 0.0s (initial phase): \u4EE5\u5F57\u661F\u96E8\u6821\u51C6\u5F00\u573A\u504F\u5DEE\uFF1B\u94F8\u5175\u4E4B\u4EE4\u987A\u5E8F\u968F\u673A\uFF0C\u4E0D\u4F5C\u4E3A\u5206\u6BB5\u4F9D\u636E\u3002",
+      "claim": "p1 P1 兵器库开场 starts at 0.0s (initial phase): 以彗星雨校准开场偏差；铸兵之令顺序随机，不作为分段依据。",
       "sources": [
         "m11s"
       ],
@@ -1315,7 +1615,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p2 P1 \u5F57\u661F\u96E8\u4E0E\u5175\u5668\u5E93\u540E\u6BB5 starts at 76.5s (median anchor): \u5F57\u661F\u96E8\uFF0846098\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 69.4\u201376.8s\uFF1B\u6F0F\u8BFB\u7531 46099 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 5120\u20135136ms\u3002",
+      "claim": "p2 P1 彗星雨与兵器库后段 starts at 76.5s (median anchor): 彗星雨（46098）读条起算，9 场开战后 69.4–76.8s；漏读由 46099 恢复，实测相距 5120–5136ms。",
       "sources": [
         "m11s"
       ],
@@ -1327,7 +1627,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p3 P2 \u4E07\u52AB\u4E0D\u673D\u7684\u7EDF\u6CBB starts at 225.7s (median anchor): \u4E07\u52AB\u4E0D\u673D\u7684\u7EDF\u6CBB\uFF0846120\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 218.4\u2013226.5s\uFF1B\u6F0F\u8BFB\u7531 46121 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 7161\u20137183ms\u3002",
+      "claim": "p3 P2 万劫不朽的统治 starts at 225.7s (median anchor): 万劫不朽的统治（46120）读条起算，9 场开战后 218.4–226.5s；漏读由 46121 恢复，实测相距 7161–7183ms。",
       "sources": [
         "m11s"
       ],
@@ -1342,133 +1642,133 @@
     {
       "id": "unconverged-p1-46085-3",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p1 has high timing variance sigma_t=8970ms.",
+      "detail": "Event 攻击 in p1 has high timing variance sigma_t=8970ms.",
       "currentDefault": "Using median offset 28448ms."
     },
     {
       "id": "unconverged-p2-46101-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u91CD\u5F57\u661F in p2 has high timing variance sigma_t=12434ms.",
+      "detail": "Event 重彗星 in p2 has high timing variance sigma_t=12434ms.",
       "currentDefault": "Using median offset 9153ms."
     },
     {
       "id": "unconverged-p2-46100-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u5F57\u661F in p2 has high timing variance sigma_t=12502ms.",
+      "detail": "Event 彗星 in p2 has high timing variance sigma_t=12502ms.",
       "currentDefault": "Using median offset 35580ms."
     },
     {
       "id": "unconverged-p3-46085-5",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=35916ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=35916ms.",
       "currentDefault": "Using median offset 126552ms."
     },
     {
       "id": "unconverged-p3-46085-6",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=26168ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=26168ms.",
       "currentDefault": "Using median offset 141863ms."
     },
     {
       "id": "unconverged-p3-46085-7",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=8712ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=8712ms.",
       "currentDefault": "Using median offset 145039ms."
     },
     {
       "id": "unconverged-p3-46085-8",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=11724ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=11724ms.",
       "currentDefault": "Using median offset 154276ms."
     },
     {
       "id": "unconverged-p3-46085-9",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=11667ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=11667ms.",
       "currentDefault": "Using median offset 169375ms."
     },
     {
       "id": "unconverged-p3-46085-10",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=16595ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=16595ms.",
       "currentDefault": "Using median offset 181356ms."
     },
     {
       "id": "unconverged-p3-46085-11",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=18943ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=18943ms.",
       "currentDefault": "Using median offset 202497ms."
     },
     {
       "id": "unconverged-p3-46085-12",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=18139ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=18139ms.",
       "currentDefault": "Using median offset 213598ms."
     },
     {
       "id": "unconverged-p3-46124-2",
       "kind": "unconverged-timing",
-      "detail": "Event \u706B\u7130\u6D41 in p3 has high timing variance sigma_t=98031ms.",
+      "detail": "Event 火焰流 in p3 has high timing variance sigma_t=98031ms.",
       "currentDefault": "Using median offset 267410ms."
     },
     {
       "id": "unconverged-p3-46085-13",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=22536ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=22536ms.",
       "currentDefault": "Using median offset 223631ms."
     },
     {
       "id": "unconverged-p3-46085-14",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=27120ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=27120ms.",
       "currentDefault": "Using median offset 247889ms."
     },
     {
       "id": "unconverged-p3-46085-15",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=29983ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=29983ms.",
       "currentDefault": "Using median offset 258988ms."
     },
     {
       "id": "unconverged-p3-46085-16",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=30919ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=30919ms.",
       "currentDefault": "Using median offset 273655ms."
     },
     {
       "id": "unconverged-p3-46085-17",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=30309ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=30309ms.",
       "currentDefault": "Using median offset 282790ms."
     },
     {
       "id": "unconverged-p3-46085-18",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=26981ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=26981ms.",
       "currentDefault": "Using median offset 289832ms."
     },
     {
       "id": "unconverged-p3-46085-19",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=29890ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=29890ms.",
       "currentDefault": "Using median offset 300934ms."
     },
     {
       "id": "unconverged-p3-46085-20",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=33877ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=33877ms.",
       "currentDefault": "Using median offset 319022ms."
     },
     {
       "id": "unconverged-p3-46085-21",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=35266ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=35266ms.",
       "currentDefault": "Using median offset 331148ms."
     },
     {
       "id": "unconverged-p3-46085-22",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=36915ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=36915ms.",
       "currentDefault": "Using median offset 319757ms."
     }
   ]

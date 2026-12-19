@@ -17,7 +17,8 @@ internal readonly ref struct AstrologianContext
         bool esuna,
         bool saveDungeonBurst,
         bool holdDungeonBurst,
-        bool potion = false)
+        bool potion = false,
+        EntitySnapshot? aimedAt = null)
     {
         Frame = frame;
         Level = level;
@@ -30,6 +31,7 @@ internal readonly ref struct AstrologianContext
         SaveDungeonBurst = saveDungeonBurst;
         HoldDungeonBurst = holdDungeonBurst;
         Potion = potion;
+        AimedAt = aimedAt;
     }
 
     public ICombatFrame Frame { get; }
@@ -44,4 +46,5 @@ internal readonly ref struct AstrologianContext
     public bool SaveDungeonBurst { get; }
     public bool HoldDungeonBurst { get; }
     public bool Potion { get; }
+    public EntitySnapshot? AimedAt { get; }
 }

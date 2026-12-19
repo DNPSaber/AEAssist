@@ -51,7 +51,8 @@ internal static class GunbreakerOgcdRules
         !ctx.ReserveWeaveForContinuation && (ctx.Target is not null || ctx.Hits > 0);
 
     private static ResolverResult OgcdEmergencyInvuln(in GunbreakerOgcdContext ctx) =>
-        GunbreakerDefense.EmergencyInvuln(ctx.Frame) ?? ResolverResult.NoDecision;
+        GunbreakerDefense.EmergencyInvuln(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame))
+        ?? ResolverResult.NoDecision;
 
     // 单插窗口内续剑优先于非无敌自保，避免自保占满双插导致下一发战技顶掉续剑预备。
     private static ResolverResult OgcdContinuationUrgent(in GunbreakerOgcdContext ctx) =>
@@ -60,7 +61,8 @@ internal static class GunbreakerOgcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefensePersonal(in GunbreakerOgcdContext ctx) =>
-        GunbreakerDefense.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
+        GunbreakerDefense.Personal(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame))
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefenseAlly(in GunbreakerOgcdContext ctx) =>
         GunbreakerDefense.AllyEmergency(ctx.Frame, ctx.Level) ?? ResolverResult.NoDecision;

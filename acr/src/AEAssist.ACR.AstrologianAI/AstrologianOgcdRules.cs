@@ -37,5 +37,6 @@ internal static class AstrologianOgcdRules
             ctx.Tracker,
             ctx.SaveDungeonBurst,
             ctx.Potion,
-            out subRuleId);
+            out subRuleId,
+            ctx.AimedAt);
 }

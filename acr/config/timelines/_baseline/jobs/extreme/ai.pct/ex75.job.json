@@ -4,9 +4,13 @@
   "acrId": "ai.pct",
   "id": "pictomancer-ex75",
   "title": "恩欧歼殛战 · 绘灵法师 (ai.pct)",
+  "titleI18n": {
+    "zh-CN": "恩欧歼殛战 · 绘灵法师 (ai.pct)",
+    "en": "The Unmaking (Extreme) · Pictomancer (ai.pct)"
+  },
   "territoryId": 1362,
   "encounterId": "ex75",
-  "encounterHash": "472a098cea8f5a28",
+  "encounterHash": "fad468b1ac8e9445",
   "scripts": [
     "scripts/ex75/P01_P1.cs",
     "scripts/ex75/P02_P2.cs",

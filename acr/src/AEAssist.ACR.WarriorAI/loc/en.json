@@ -45,5 +45,10 @@
   "ai.war.debug.charges_fmt": "{0}/2",
   "ai.war.debug.state_on": "On",
   "ai.war.debug.state_off": "Off",
-  "ai.war.debug.switch_trace": "Trace Capture"
+  "ai.war.debug.switch_trace": "Trace Capture",
+  "ai.war.auto_invuln": "Allow invulnerability in auto-mitigation",
+  "ai.war.short.auto_invuln": "Auto Invuln",
+  "ai.war.auto_invuln_hint": "On by default. Allows auto-mitigation to use Holmgang at critical HP or when no tank-buster mitigation is available. Auto-invulnerability is paused after forced HP-to-1 mechanics until HP recovers; other personal mitigations remain available.",
+  "ai.war.changelog.4_2_1.title": "Auto-Mitigation Invulnerability Toggle",
+  "ai.war.changelog.4_2_1.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available."
 }

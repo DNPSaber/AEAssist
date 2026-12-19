@@ -13,7 +13,7 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 65000, 73000);
 
         plan.OnMechanic("p1_46086_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("天顶的主宰（物理致命AOE）→ 牵制减伤")
+            .Note("天顶的主宰（物理致命AOE）→ 牵制减伤", "P1 Crown of Arcadia (Physical Raidwide / Lethal) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }

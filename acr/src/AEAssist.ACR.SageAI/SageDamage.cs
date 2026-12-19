@@ -193,9 +193,22 @@ internal static class SageDamage
         AcrTimelineView timeline,
         in SageTrackerSnapshot tracker,
         bool dungeonSaveBurst,
-        out string? ruleId)
+        out string? ruleId,
+        EntitySnapshot? aimedAt = null)
     {
-        var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out var nativeTarget, AttackRange);
+        bool hasTarget;
+        EntitySnapshot target;
+        ulong? nativeTarget;
+        if (aimedAt is { } explicitTarget)
+        {
+            hasTarget = true;
+            target = explicitTarget;
+            nativeTarget = explicitTarget.IsHostile == true ? null : (ulong?)explicitTarget.ObjectId;
+        }
+        else
+        {
+            hasTarget = TargetQuery.TryAttackTarget(frame, out target, out nativeTarget, AttackRange);
+        }
         var eukrasia = IsEukrasiaActive(frame, gauge);
         var addersting = gauge?.Addersting ?? 0;
 
@@ -221,7 +234,8 @@ internal static class SageDamage
         in SageTrackerSnapshot tracker,
         bool dungeonSaveBurst,
         bool usePotion,
-        out string? ruleId)
+        out string? ruleId,
+        EntitySnapshot? aimedAt = null)
     {
         if (frame.BurstDisabled)
         {
@@ -229,7 +243,14 @@ internal static class SageDamage
             return ResolverResult.NoDecision;
         }
 
-        if (!TargetQuery.TryAttackTarget(frame, out var target, out var nativeTarget, AttackRange))
+        EntitySnapshot target;
+        ulong? nativeTarget;
+        if (aimedAt is { } explicitTarget)
+        {
+            target = explicitTarget;
+            nativeTarget = explicitTarget.IsHostile == true ? null : (ulong?)explicitTarget.ObjectId;
+        }
+        else if (!TargetQuery.TryAttackTarget(frame, out target, out nativeTarget, AttackRange))
         {
             ruleId = null;
             return ResolverResult.NoDecision;

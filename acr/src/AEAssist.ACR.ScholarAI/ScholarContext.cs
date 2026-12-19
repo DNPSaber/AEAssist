@@ -19,8 +19,9 @@ internal readonly ref struct ScholarContext
         bool autoFairy,
         bool dungeonSaveBurst,
         ScholarAetherflowReserveMode aetherflowReserveMode,
-        ScholarRuntimeCounters counters,
-        bool potion = false)
+        ScholarRuntimeCounters? counters,
+        bool potion = false,
+        EntitySnapshot? aimedAt = null)
     {
         Frame = frame;
         Level = level;
@@ -35,6 +36,7 @@ internal readonly ref struct ScholarContext
         AetherflowReserveMode = aetherflowReserveMode;
         Counters = counters;
         Potion = potion;
+        AimedAt = aimedAt;
     }
 
     public ICombatFrame Frame { get; }
@@ -50,6 +52,7 @@ internal readonly ref struct ScholarContext
     public bool AutoFairy { get; }
     public bool DungeonSaveBurst { get; }
     public ScholarAetherflowReserveMode AetherflowReserveMode { get; }
-    public ScholarRuntimeCounters Counters { get; }
+    public ScholarRuntimeCounters? Counters { get; }
     public bool Potion { get; }
+    public EntitySnapshot? AimedAt { get; }
 }

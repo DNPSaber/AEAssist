@@ -9,7 +9,8 @@ An `.encounter.json` document describes boss/encounter facts only (job-agnostic)
 | `schemaVersion` | Yes | Must be `4` |
 | `kind` | Recommended | `"encounter"` |
 | `id` | Recommended | Encounter identifier (e.g., `"m2s"`, `"fru"`) |
-| `title` | Optional | Human-readable title |
+| `title` | Optional | Human-readable title (canonical fallback) |
+| `titleI18n` | Optional | Localized title map `{ "zh-CN": "...", "en": "..." }` (non-empty string keys/values; excluded from `TimelineScheduleHash`) |
 | `territoryId` | Optional | Game TerritoryType row ID (`uint`) |
 | `contentId` | Optional | Game ContentFinderCondition row ID (`uint`) |
 | `encounter` | Optional | FFLogs encounter ID (`int`) |
@@ -29,8 +30,8 @@ Allowed properties: `lengthMs`, `segments`, `dotBlacklist`, `targets`, `events`,
 - `lengthMs`: positive integer total fight length in milliseconds.
 - `segments[]`: sorted, non-overlapping global windows `{ startMs, endMs, window }`:
   - `window`: `+`-separated flags from `untargetable | invulnerable | action-locked | player-dead`.
-- `dotBlacklist[]`: `{ dataId, name? }` enemies immune to DoTs (unique `dataId`).
-- `targets[]`: `{ id, dataId, role, spawnMs, despawnMs?, targetable?, bnpcNameId?, name? }`:
+- `dotBlacklist[]`: `{ dataId, name?, nameI18n? }` enemies immune to DoTs (unique `dataId`).
+- `targets[]`: `{ id, dataId, role, spawnMs, despawnMs?, targetable?, bnpcNameId?, name?, nameI18n? }`:
   - `dataId`: required positive integer (`> 0`).
   - `role`: `"focus"` or `"aoe"` (at most 2 `focus` targets may be targetable concurrently).
   - `targetable`: optional `[[startMs, endMs], ...]` intervals within `[spawnMs, despawnMs ?? lengthMs]`.
@@ -44,7 +45,8 @@ Allowed properties per phase:
 | Field | Type | Notes |
 |---|---|---|
 | `id` | `string` | Unique phase ID |
-| `name` | `string?` | Display name |
+| `name` | `string?` | Display name (excluded from `TimelineScheduleHash`) |
+| `nameI18n` | `Record<string, string>?` | Localized display name map `{ "zh-CN": "...", "en": "..." }` (excluded from `TimelineScheduleHash`) |
 | `entryTrigger` | `Trigger?` | Optional entry trigger metadata |
 | `windows` | `PhaseWindow[]` | `{ offsetMs, durationMs, window, targetId? }`, sorted & non-overlapping per `targetId` |
 | `events` | `Event[]` | Phase-local mechanics ordered by non-decreasing `offsetMs` |
@@ -79,7 +81,8 @@ Allowed properties:
 - `id` (`string`, globally unique across all phases & root)
 - `offsetMs` (`long >= 0`, relative to phase start or fight start; ordered by non-decreasing `offsetMs` within its container)
 - `actionId` (`uint >= 0`, `0` if untyped)
-- `name` (`string?`)
+- `name` (`string?`, display-only; excluded from `TimelineScheduleHash`)
+- `nameI18n` (`Record<string, string>?`, optional localized display name map `{ "zh-CN": "...", "en": "..." }`; excluded from `TimelineScheduleHash`)
 - `castMs` (`long >= 0`, default `0`)
 - `impactOffsetMs` (`long >= 0`, default `castMs`)
 - `kind` (**required**): `Raidwide | TankBuster | Bleed | MultiHit | Knockback | Stack | Spread | Enrage | Mechanic`
@@ -88,3 +91,7 @@ Allowed properties:
 - `phaseId` (`string?`; in root `schedule.events[]` must reference a valid `phaseGraph.phases[].id`, and inside a phase's `events[]` must match that phase's `id`)
 - `skippable` (`bool`, default `false`)
 - `tags` (`string[]?`)
+
+## Fingerprint (`TimelineScheduleHash`)
+
+`TimelineScheduleHash.Of(schedule)` computes a 16-char lowercase hex SHA-256 fingerprint over structural and runtime-behavioral fields only (`lengthMs`, `segments`, `dotBlacklist[].dataId`, `targets[]` identity/lifetime, `burstWindows`, `events` timing/action/kind/damage/severity/tags, `phaseGraph` topology/triggers/windows/syncPoints). Pure display fields (`title`, `titleI18n`, `phase.name`, `event.name`, `target.name`, `dotBlacklist.name`, and all `*I18n` maps) are **excluded**, so translating or renaming display labels never breaks paired `.job.json` `encounterHash` bindings. `voice-line` `trigger.text` and `yellId` remain hashed because they affect runtime phase-transition matching (prefer `yellId` for client-language-independent triggers).

@@ -45,11 +45,13 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
         var debugPanel = new NinjaDebugPanel(debugMonitor);
         var motion = new MotionStateTracker();
         var motionObserved = false;
+        var targeting = new NinjaTargeting(policy, _timeline, () => motionObserved ? motion : null);
 
         return Rotation.Create()
             .ActionCatalog(NinjaActions.Catalog)
             .Ui(NinjaSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command(NinjaCommands.CommandFeint, NinjaCommands.MitPartyFeint, NinjaCommands.SpecFeint)
             .Command(NinjaCommands.CommandShadeShift, NinjaCommands.MitSelfShadeShift, NinjaCommands.SpecShadeShift)

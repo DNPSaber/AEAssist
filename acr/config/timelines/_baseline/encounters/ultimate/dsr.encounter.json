@@ -2,7 +2,11 @@
   "schemaVersion": 4,
   "kind": "encounter",
   "id": "dsr",
-  "title": "\u5E7B\u60F3\u9F99\u8BD7\u7EDD\u5883\u6218",
+  "title": "幻想龙诗绝境战",
+  "titleI18n": {
+    "zh-CN": "幻想龙诗绝境战",
+    "en": "Dragonsong's Reprise (Ultimate)"
+  },
   "territoryId": 968,
   "contentId": 788,
   "encounter": 1076,
@@ -16,7 +20,11 @@
       {
         "id": "boss",
         "dataId": 12612,
-        "name": "\u5C3C\u5FB7\u970D\u683C",
+        "name": "尼德霍格",
+        "nameI18n": {
+          "zh-CN": "尼德霍格",
+          "en": "Nidhogg"
+        },
         "role": "focus",
         "spawnMs": 0
       }
@@ -26,7 +34,11 @@
       "phases": [
         {
           "id": "p1",
-          "name": "P1 \u9A91\u795E\u6258\u5C14\u4E39",
+          "name": "P1 骑神托尔丹",
+          "nameI18n": {
+            "zh-CN": "P1 骑神托尔丹",
+            "en": "P1 King Thordan"
+          },
           "expectedDurationMs": 198683,
           "windows": [
             {
@@ -45,7 +57,11 @@
               "id": "p1_25531_1",
               "offsetMs": 4104,
               "actionId": 25531,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -60,7 +76,11 @@
               "id": "p1_25541_1",
               "offsetMs": 15366,
               "actionId": 25541,
-              "name": "\u963F\u65AF\u5361\u9686\u4E4B\u5A01",
+              "name": "阿斯卡隆之威",
+              "nameI18n": {
+                "zh-CN": "阿斯卡隆之威",
+                "en": "Ascalon's Might"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -75,7 +95,11 @@
               "id": "p1_25555_1",
               "offsetMs": 26698,
               "actionId": 25555,
-              "name": "\u82CD\u7A79\u4E4B\u9635\uFF1A\u96F7\u67AA",
+              "name": "苍穹之阵：雷枪",
+              "nameI18n": {
+                "zh-CN": "苍穹之阵：雷枪",
+                "en": "Strength of the Ward"
+              },
               "castMs": 3996,
               "impactOffsetMs": 3965,
               "kind": "Mechanic",
@@ -86,7 +110,11 @@
               "id": "p1_25567_1",
               "offsetMs": 52244,
               "actionId": 25567,
-              "name": "\u4FE1\u4EF0",
+              "name": "信仰",
+              "nameI18n": {
+                "zh-CN": "信仰",
+                "en": "Conviction"
+              },
               "castMs": 10998,
               "impactOffsetMs": 10998,
               "kind": "MultiHit",
@@ -100,7 +128,11 @@
               "id": "p1_25565_1",
               "offsetMs": 59486,
               "actionId": 25565,
-              "name": "\u7A7F\u5929",
+              "name": "穿天",
+              "nameI18n": {
+                "zh-CN": "穿天",
+                "en": "Skyward Leap"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -114,7 +146,11 @@
               "id": "p1_25297_1",
               "offsetMs": 59840,
               "actionId": 25297,
-              "name": "\u5723\u76FE\u731B\u51FB",
+              "name": "圣盾猛击",
+              "nameI18n": {
+                "zh-CN": "圣盾猛击",
+                "en": "Holy Shield Bash"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -128,7 +164,11 @@
               "id": "p1_25551_1",
               "offsetMs": 59929,
               "actionId": 25551,
-              "name": "\u90AA\u9F99\u9B54\u708E",
+              "name": "邪龙魔炎",
+              "nameI18n": {
+                "zh-CN": "邪龙魔炎",
+                "en": "the Dragon's Rage"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -139,7 +179,11 @@
               "id": "p1_25299_1",
               "offsetMs": 63210,
               "actionId": 25299,
-              "name": "\u5723\u5149\u5251\u821E",
+              "name": "圣光剑舞",
+              "nameI18n": {
+                "zh-CN": "圣光剑舞",
+                "en": "Holy Bladedance"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -154,7 +198,11 @@
               "id": "p1_25542_1",
               "offsetMs": 65035,
               "actionId": 25542,
-              "name": "\u53E4\u4EE3\u7206\u9707",
+              "name": "古代爆震",
+              "nameI18n": {
+                "zh-CN": "古代爆震",
+                "en": "Ancient Quaga"
+              },
               "castMs": 5992,
               "impactOffsetMs": 5976,
               "kind": "Raidwide",
@@ -165,7 +213,11 @@
               "id": "p1_25531_2",
               "offsetMs": 75134,
               "actionId": 25531,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -179,7 +231,11 @@
               "id": "p1_25543_1",
               "offsetMs": 77181,
               "actionId": 25543,
-              "name": "\u5929\u8E35",
+              "name": "天踵",
+              "nameI18n": {
+                "zh-CN": "天踵",
+                "en": "Heavenly Heel"
+              },
               "castMs": 3998,
               "impactOffsetMs": 3967,
               "kind": "TankBuster",
@@ -193,7 +249,11 @@
               "id": "p1_25541_2",
               "offsetMs": 84286,
               "actionId": 25541,
-              "name": "\u963F\u65AF\u5361\u9686\u4E4B\u5A01",
+              "name": "阿斯卡隆之威",
+              "nameI18n": {
+                "zh-CN": "阿斯卡隆之威",
+                "en": "Ascalon's Might"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -208,7 +268,11 @@
               "id": "p1_25569_1",
               "offsetMs": 94823,
               "actionId": 25569,
-              "name": "\u82CD\u7A79\u4E4B\u9635\uFF1A\u5723\u6756",
+              "name": "苍穹之阵：圣杖",
+              "nameI18n": {
+                "zh-CN": "苍穹之阵：圣杖",
+                "en": "Sanctity of the Ward"
+              },
               "castMs": 3983,
               "impactOffsetMs": 3968,
               "kind": "Mechanic",
@@ -219,7 +283,11 @@
               "id": "p1_25571_1",
               "offsetMs": 112403,
               "actionId": 25571,
-              "name": "\u795E\u5723\u88C2\u65A9",
+              "name": "神圣裂斩",
+              "nameI18n": {
+                "zh-CN": "神圣裂斩",
+                "en": "Sacred Sever"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -233,7 +301,11 @@
               "id": "p1_25553_1",
               "offsetMs": 112606,
               "actionId": 25553,
-              "name": "\u9F99\u773C\u4E4B\u90AA",
+              "name": "龙眼之邪",
+              "nameI18n": {
+                "zh-CN": "龙眼之邪",
+                "en": "the Dragon's Gaze"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -244,7 +316,11 @@
               "id": "p1_25554_1",
               "offsetMs": 112606,
               "actionId": 25554,
-              "name": "\u90AA\u9F99\u76EE\u5149",
+              "name": "邪龙目光",
+              "nameI18n": {
+                "zh-CN": "邪龙目光",
+                "en": "the Dragon's Glory"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -255,7 +331,11 @@
               "id": "p1_25577_1",
               "offsetMs": 136222,
               "actionId": 25577,
-              "name": "\u795E\u5723\u5F57\u661F",
+              "name": "神圣彗星",
+              "nameI18n": {
+                "zh-CN": "神圣彗星",
+                "en": "Holy Comet"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Knockback",
@@ -269,7 +349,11 @@
               "id": "p1_25577_2",
               "offsetMs": 137725,
               "actionId": 25577,
-              "name": "\u795E\u5723\u5F57\u661F",
+              "name": "神圣彗星",
+              "nameI18n": {
+                "zh-CN": "神圣彗星",
+                "en": "Holy Comet"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Knockback",
@@ -284,7 +368,11 @@
               "id": "p1_25534_1",
               "offsetMs": 166121,
               "actionId": 25534,
-              "name": "\u4E07\u7269\u7EC8\u7ED3",
+              "name": "万物终结",
+              "nameI18n": {
+                "zh-CN": "万物终结",
+                "en": "Ultimate End"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -295,7 +383,11 @@
               "id": "p1_26377_1",
               "offsetMs": 185498,
               "actionId": 26377,
-              "name": "\u706D\u7EDD\u4E4B\u8BD7",
+              "name": "灭绝之诗",
+              "nameI18n": {
+                "zh-CN": "灭绝之诗",
+                "en": "Final Chorus"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -306,7 +398,11 @@
               "id": "p1_26416_1",
               "offsetMs": 190306,
               "actionId": 26416,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -432,14 +528,22 @@
         },
         {
           "id": "p2",
-          "name": "P2 \u90AA\u9F99\u5C3C\u5FB7\u970D\u683C",
+          "name": "P2 邪龙尼德霍格",
+          "nameI18n": {
+            "zh-CN": "P2 邪龙尼德霍格",
+            "en": "P2 Nidhogg"
+          },
           "expectedDurationMs": 116635,
           "events": [
             {
               "id": "p2_26381_1",
               "offsetMs": 0,
               "actionId": 26381,
-              "name": "\u5815\u5929\u9F99\u708E\u51B2",
+              "name": "堕天龙炎冲",
+              "nameI18n": {
+                "zh-CN": "堕天龙炎冲",
+                "en": "Dive from Grace"
+              },
               "castMs": 4999,
               "impactOffsetMs": 4992,
               "kind": "Mechanic",
@@ -450,7 +554,11 @@
               "id": "p2_26382_1",
               "offsetMs": 14808,
               "actionId": 26382,
-              "name": "\u9ED1\u6697\u9AD8\u8DF3",
+              "name": "黑暗高跳",
+              "nameI18n": {
+                "zh-CN": "黑暗高跳",
+                "en": "Dark High Jump"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -461,7 +569,11 @@
               "id": "p2_26383_1",
               "offsetMs": 14823,
               "actionId": 26383,
-              "name": "\u9ED1\u6697\u7834\u788E\u51B2",
+              "name": "黑暗破碎冲",
+              "nameI18n": {
+                "zh-CN": "黑暗破碎冲",
+                "en": "Dark Spineshatter Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -472,7 +584,11 @@
               "id": "p2_26384_1",
               "offsetMs": 14823,
               "actionId": 26384,
-              "name": "\u9ED1\u6697\u56DE\u907F\u8DF3\u8DC3",
+              "name": "黑暗回避跳跃",
+              "nameI18n": {
+                "zh-CN": "黑暗回避跳跃",
+                "en": "Dark Elusive Jump"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -483,7 +599,11 @@
               "id": "p2_26388_1",
               "offsetMs": 14979,
               "actionId": 26388,
-              "name": "\u66B4\u541B\u4E4B\u77B3",
+              "name": "暴君之瞳",
+              "nameI18n": {
+                "zh-CN": "暴君之瞳",
+                "en": "Eye of the Tyrant"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -494,7 +614,11 @@
               "id": "p2_26385_1",
               "offsetMs": 18910,
               "actionId": 26385,
-              "name": "\u9ED1\u6697\u9F99\u708E\u51B2",
+              "name": "黑暗龙炎冲",
+              "nameI18n": {
+                "zh-CN": "黑暗龙炎冲",
+                "en": "Darkdragon Dive"
+              },
               "castMs": 2500,
               "impactOffsetMs": 2495,
               "kind": "MultiHit",
@@ -508,7 +632,11 @@
               "id": "p2_26383_2",
               "offsetMs": 24823,
               "actionId": 26383,
-              "name": "\u9ED1\u6697\u7834\u788E\u51B2",
+              "name": "黑暗破碎冲",
+              "nameI18n": {
+                "zh-CN": "黑暗破碎冲",
+                "en": "Dark Spineshatter Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -519,7 +647,11 @@
               "id": "p2_26384_2",
               "offsetMs": 24824,
               "actionId": 26384,
-              "name": "\u9ED1\u6697\u56DE\u907F\u8DF3\u8DC3",
+              "name": "黑暗回避跳跃",
+              "nameI18n": {
+                "zh-CN": "黑暗回避跳跃",
+                "en": "Dark Elusive Jump"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -530,7 +662,11 @@
               "id": "p2_26385_2",
               "offsetMs": 28915,
               "actionId": 26385,
-              "name": "\u9ED1\u6697\u9F99\u708E\u51B2",
+              "name": "黑暗龙炎冲",
+              "nameI18n": {
+                "zh-CN": "黑暗龙炎冲",
+                "en": "Darkdragon Dive"
+              },
               "castMs": 2500,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -541,7 +677,11 @@
               "id": "p2_26388_2",
               "offsetMs": 36486,
               "actionId": 26388,
-              "name": "\u66B4\u541B\u4E4B\u77B3",
+              "name": "暴君之瞳",
+              "nameI18n": {
+                "zh-CN": "暴君之瞳",
+                "en": "Eye of the Tyrant"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -552,7 +692,11 @@
               "id": "p2_26385_3",
               "offsetMs": 39909,
               "actionId": 26385,
-              "name": "\u9ED1\u6697\u9F99\u708E\u51B2",
+              "name": "黑暗龙炎冲",
+              "nameI18n": {
+                "zh-CN": "黑暗龙炎冲",
+                "en": "Darkdragon Dive"
+              },
               "castMs": 2500,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -563,7 +707,11 @@
               "id": "p2_26416_1",
               "offsetMs": 47179,
               "actionId": 26416,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -577,7 +725,11 @@
               "id": "p2_26391_1",
               "offsetMs": 56598,
               "actionId": 26391,
-              "name": "\u9ED1\u6697\u9F99\u708E\u51B2",
+              "name": "黑暗龙炎冲",
+              "nameI18n": {
+                "zh-CN": "黑暗龙炎冲",
+                "en": "Darkdragon Dive"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4989,
               "kind": "TankBuster",
@@ -591,7 +743,11 @@
               "id": "p2_26396_1",
               "offsetMs": 68698,
               "actionId": 26396,
-              "name": "\u8FFD\u9B42\u70AE",
+              "name": "追魂炮",
+              "nameI18n": {
+                "zh-CN": "追魂炮",
+                "en": "Soul Tether"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -605,7 +761,11 @@
               "id": "p2_26416_2",
               "offsetMs": 73855,
               "actionId": 26416,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -619,7 +779,11 @@
               "id": "p2_26416_3",
               "offsetMs": 86291,
               "actionId": 26416,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -630,7 +794,11 @@
               "id": "p2_29750_1",
               "offsetMs": 94719,
               "actionId": 29750,
-              "name": "\u7EDD\u547D\u6012\u568E",
+              "name": "绝命怒嚎",
+              "nameI18n": {
+                "zh-CN": "绝命怒嚎",
+                "en": "Revenge of the Horde"
+              },
               "castMs": 11002,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -698,7 +866,11 @@
         },
         {
           "id": "p3",
-          "name": "P3 \u9F99\u773C\u4E0E\u82F1\u7075",
+          "name": "P3 龙眼与英灵",
+          "nameI18n": {
+            "zh-CN": "P3 龙眼与英灵",
+            "en": "P3 The Eyes & Intermission"
+          },
           "expectedDurationMs": 84311,
           "windows": [
             {
@@ -712,7 +884,11 @@
               "id": "p3_26811_1",
               "offsetMs": 1114,
               "actionId": 26811,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -727,7 +903,11 @@
               "id": "p3_26810_1",
               "offsetMs": 4142,
               "actionId": 26810,
-              "name": "\u82E6\u95F7\u6012\u568E",
+              "name": "苦闷怒嚎",
+              "nameI18n": {
+                "zh-CN": "苦闷怒嚎",
+                "en": "Resentment"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -738,7 +918,11 @@
               "id": "p3_26811_2",
               "offsetMs": 6376,
               "actionId": 26811,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -749,7 +933,11 @@
               "id": "p3_26817_1",
               "offsetMs": 20507,
               "actionId": 26817,
-              "name": "\u6838\u7206\u707E\u7978",
+              "name": "核爆灾祸",
+              "nameI18n": {
+                "zh-CN": "核爆灾祸",
+                "en": "Flare Nova"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -763,7 +951,11 @@
               "id": "p3_26811_3",
               "offsetMs": 23000,
               "actionId": 26811,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -774,7 +966,11 @@
               "id": "p3_26815_1",
               "offsetMs": 26424,
               "actionId": 26815,
-              "name": "\u8000\u661F",
+              "name": "耀星",
+              "nameI18n": {
+                "zh-CN": "耀星",
+                "en": "Flare Star"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -788,7 +984,11 @@
               "id": "p3_26820_1",
               "offsetMs": 39394,
               "actionId": 26820,
-              "name": "\u5E7B\u8C61\u51B2",
+              "name": "幻象冲",
+              "nameI18n": {
+                "zh-CN": "幻象冲",
+                "en": "Mirage Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -802,7 +1002,11 @@
               "id": "p3_26820_2",
               "offsetMs": 44514,
               "actionId": 26820,
-              "name": "\u5E7B\u8C61\u51B2",
+              "name": "幻象冲",
+              "nameI18n": {
+                "zh-CN": "幻象冲",
+                "en": "Mirage Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -816,7 +1020,11 @@
               "id": "p3_26811_4",
               "offsetMs": 45985,
               "actionId": 26811,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -827,7 +1035,11 @@
               "id": "p3_26820_3",
               "offsetMs": 49639,
               "actionId": 26820,
-              "name": "\u5E7B\u8C61\u51B2",
+              "name": "幻象冲",
+              "nameI18n": {
+                "zh-CN": "幻象冲",
+                "en": "Mirage Dive"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -841,7 +1053,11 @@
               "id": "p3_26813_1",
               "offsetMs": 58584,
               "actionId": 26813,
-              "name": "\u6124\u6012\u6CE2\u52A8",
+              "name": "愤怒波动",
+              "nameI18n": {
+                "zh-CN": "愤怒波动",
+                "en": "Steep in Rage"
+              },
               "castMs": 6000,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -927,7 +1143,11 @@
         },
         {
           "id": "p4",
-          "name": "P4 \u82CD\u7A79\u9A91\u58EB\u56E2\uFF08\u6218\u5973\u795E\u4E4B\u67AA\uFF09",
+          "name": "P4 苍穹骑士团（战女神之枪）",
+          "nameI18n": {
+            "zh-CN": "P4 苍穹骑士团（战女神之枪）",
+            "en": "P4 Heavens' Ward (Spear of the Fury)"
+          },
           "expectedDurationMs": 38084,
           "windows": [
             {
@@ -941,7 +1161,11 @@
               "id": "p4_25314_1",
               "offsetMs": 0,
               "actionId": 25314,
-              "name": "\u6218\u5973\u795E\u4E4B\u67AA",
+              "name": "战女神之枪",
+              "nameI18n": {
+                "zh-CN": "战女神之枪",
+                "en": "Spear of the Fury"
+              },
               "castMs": 9992,
               "impactOffsetMs": 9981,
               "kind": "Mechanic",
@@ -952,7 +1176,11 @@
               "id": "p4_25368_1",
               "offsetMs": 11806,
               "actionId": 25368,
-              "name": "\u51B2\u51FB\u6CE2",
+              "name": "冲击波",
+              "nameI18n": {
+                "zh-CN": "冲击波",
+                "en": "Shockwave"
+              },
               "castMs": 0,
               "impactOffsetMs": 445,
               "kind": "MultiHit",
@@ -966,7 +1194,11 @@
               "id": "p4_25369_1",
               "offsetMs": 15866,
               "actionId": 25369,
-              "name": "\u5149\u7FFC\u95EA",
+              "name": "光翼闪",
+              "nameI18n": {
+                "zh-CN": "光翼闪",
+                "en": "Brightwing"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -980,7 +1212,11 @@
               "id": "p4_25369_2",
               "offsetMs": 20902,
               "actionId": 25369,
-              "name": "\u5149\u7FFC\u95EA",
+              "name": "光翼闪",
+              "nameI18n": {
+                "zh-CN": "光翼闪",
+                "en": "Brightwing"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -991,7 +1227,11 @@
               "id": "p4_25368_2",
               "offsetMs": 22499,
               "actionId": 25368,
-              "name": "\u51B2\u51FB\u6CE2",
+              "name": "冲击波",
+              "nameI18n": {
+                "zh-CN": "冲击波",
+                "en": "Shockwave"
+              },
               "castMs": 0,
               "impactOffsetMs": 447,
               "kind": "MultiHit",
@@ -1005,7 +1245,11 @@
               "id": "p4_25369_3",
               "offsetMs": 25927,
               "actionId": 25369,
-              "name": "\u5149\u7FFC\u95EA",
+              "name": "光翼闪",
+              "nameI18n": {
+                "zh-CN": "光翼闪",
+                "en": "Brightwing"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1019,7 +1263,11 @@
               "id": "p4_25369_4",
               "offsetMs": 30959,
               "actionId": 25369,
-              "name": "\u5149\u7FFC\u95EA",
+              "name": "光翼闪",
+              "nameI18n": {
+                "zh-CN": "光翼闪",
+                "en": "Brightwing"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1033,7 +1281,11 @@
               "id": "p4_25368_3",
               "offsetMs": 33184,
               "actionId": 25368,
-              "name": "\u51B2\u51FB\u6CE2",
+              "name": "冲击波",
+              "nameI18n": {
+                "zh-CN": "冲击波",
+                "en": "Shockwave"
+              },
               "castMs": 0,
               "impactOffsetMs": 444,
               "kind": "MultiHit",
@@ -1047,7 +1299,11 @@
               "id": "p4_25316_1",
               "offsetMs": 36023,
               "actionId": 25316,
-              "name": "\u7EAF\u6D01\u5FC3\u7075",
+              "name": "纯洁心灵",
+              "nameI18n": {
+                "zh-CN": "纯洁心灵",
+                "en": "Pure of Heart"
+              },
               "castMs": 35500,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1125,7 +1381,11 @@
         },
         {
           "id": "p4-end",
-          "name": "P4 \u82CD\u7A79\u9A91\u58EB\u56E2\uFF08\u6218\u5973\u795E\u4E4B\u67AA\uFF09 \u00B7 \u9000\u573A",
+          "name": "P4 苍穹骑士团（战女神之枪） · 退场",
+          "nameI18n": {
+            "zh-CN": "P4 苍穹骑士团（战女神之枪） · 退场",
+            "en": "P4 Heavens' Ward (Spear of the Fury) · Exit"
+          },
           "expectedDurationMs": 26863,
           "windows": [
             {
@@ -1167,7 +1427,11 @@
         },
         {
           "id": "p5",
-          "name": "P5 \u9A91\u795E\u6258\u5C14\u4E39\u00B7\u81F3\u5929\u4E4B\u9635",
+          "name": "P5 骑神托尔丹·至天之阵",
+          "nameI18n": {
+            "zh-CN": "P5 骑神托尔丹·至天之阵",
+            "en": "P5 Thordan · Wrath & Death of the Heavens"
+          },
           "expectedDurationMs": 170435,
           "windows": [
             {
@@ -1186,7 +1450,11 @@
               "id": "p5_27526_1",
               "offsetMs": 0,
               "actionId": 27526,
-              "name": "\u5723\u5F92\u6D17\u793C",
+              "name": "圣徒洗礼",
+              "nameI18n": {
+                "zh-CN": "圣徒洗礼",
+                "en": "Incarnation"
+              },
               "castMs": 3984,
               "impactOffsetMs": 3963,
               "kind": "Mechanic",
@@ -1197,7 +1465,11 @@
               "id": "p5_25531_1",
               "offsetMs": 14309,
               "actionId": 25531,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1211,7 +1483,11 @@
               "id": "p5_27529_1",
               "offsetMs": 24818,
               "actionId": 27529,
-              "name": "\u81F3\u5929\u4E4B\u9635\uFF1A\u98CE\u67AA",
+              "name": "至天之阵：风枪",
+              "nameI18n": {
+                "zh-CN": "至天之阵：风枪",
+                "en": "Wrath of the Heavens"
+              },
               "castMs": 3998,
               "impactOffsetMs": 3968,
               "kind": "Mechanic",
@@ -1222,7 +1498,11 @@
               "id": "p5_27535_1",
               "offsetMs": 38285,
               "actionId": 27535,
-              "name": "\u96F7\u5149\u94FE",
+              "name": "雷光链",
+              "nameI18n": {
+                "zh-CN": "雷光链",
+                "en": "Chain Lightning"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1233,7 +1513,11 @@
               "id": "p5_29346_1",
               "offsetMs": 40699,
               "actionId": 29346,
-              "name": "\u7A7F\u5929",
+              "name": "穿天",
+              "nameI18n": {
+                "zh-CN": "穿天",
+                "en": "Skyward Leap"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1244,7 +1528,11 @@
               "id": "p5_27530_1",
               "offsetMs": 40726,
               "actionId": 27530,
-              "name": "\u87BA\u65CB\u67AA",
+              "name": "螺旋枪",
+              "nameI18n": {
+                "zh-CN": "螺旋枪",
+                "en": "Spiral Pierce"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1258,7 +1546,11 @@
               "id": "p5_27537_1",
               "offsetMs": 47065,
               "actionId": 27537,
-              "name": "\u82CD\u5929\u706B\u6DB2",
+              "name": "苍天火液",
+              "nameI18n": {
+                "zh-CN": "苍天火液",
+                "en": "Liquid Heaven"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1272,7 +1564,11 @@
               "id": "p5_25542_1",
               "offsetMs": 55132,
               "actionId": 25542,
-              "name": "\u53E4\u4EE3\u7206\u9707",
+              "name": "古代爆震",
+              "nameI18n": {
+                "zh-CN": "古代爆震",
+                "en": "Ancient Quaga"
+              },
               "castMs": 5998,
               "impactOffsetMs": 5972,
               "kind": "Raidwide",
@@ -1283,7 +1579,11 @@
               "id": "p5_25531_2",
               "offsetMs": 65513,
               "actionId": 25531,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1294,7 +1594,11 @@
               "id": "p5_25543_1",
               "offsetMs": 67557,
               "actionId": 25543,
-              "name": "\u5929\u8E35",
+              "name": "天踵",
+              "nameI18n": {
+                "zh-CN": "天踵",
+                "en": "Heavenly Heel"
+              },
               "castMs": 3997,
               "impactOffsetMs": 3962,
               "kind": "TankBuster",
@@ -1308,7 +1612,11 @@
               "id": "p5_25541_1",
               "offsetMs": 74688,
               "actionId": 25541,
-              "name": "\u963F\u65AF\u5361\u9686\u4E4B\u5A01",
+              "name": "阿斯卡隆之威",
+              "nameI18n": {
+                "zh-CN": "阿斯卡隆之威",
+                "en": "Ascalon's Might"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1323,7 +1631,11 @@
               "id": "p5_27538_1",
               "offsetMs": 85116,
               "actionId": 27538,
-              "name": "\u81F3\u5929\u4E4B\u9635\uFF1A\u6B7B\u523B",
+              "name": "至天之阵：死刻",
+              "nameI18n": {
+                "zh-CN": "至天之阵：死刻",
+                "en": "Death of the Heavens"
+              },
               "castMs": 3999,
               "impactOffsetMs": 3969,
               "kind": "Mechanic",
@@ -1334,7 +1646,11 @@
               "id": "p5_25308_1",
               "offsetMs": 115448,
               "actionId": 25308,
-              "name": "\u575A\u5B9A\u4FE1\u4EF0",
+              "name": "坚定信仰",
+              "nameI18n": {
+                "zh-CN": "坚定信仰",
+                "en": "Faith Unmoving"
+              },
               "castMs": 3999,
               "impactOffsetMs": 3972,
               "kind": "Raidwide",
@@ -1345,7 +1661,11 @@
               "id": "p5_25553_1",
               "offsetMs": 119470,
               "actionId": 25553,
-              "name": "\u9F99\u773C\u4E4B\u90AA",
+              "name": "龙眼之邪",
+              "nameI18n": {
+                "zh-CN": "龙眼之邪",
+                "en": "the Dragon's Gaze"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1356,7 +1676,11 @@
               "id": "p5_25554_1",
               "offsetMs": 119470,
               "actionId": 25554,
-              "name": "\u90AA\u9F99\u76EE\u5149",
+              "name": "邪龙目光",
+              "nameI18n": {
+                "zh-CN": "邪龙目光",
+                "en": "the Dragon's Glory"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1367,7 +1691,11 @@
               "id": "p5_25542_2",
               "offsetMs": 138941,
               "actionId": 25542,
-              "name": "\u53E4\u4EE3\u7206\u9707",
+              "name": "古代爆震",
+              "nameI18n": {
+                "zh-CN": "古代爆震",
+                "en": "Ancient Quaga"
+              },
               "castMs": 5994,
               "impactOffsetMs": 5973,
               "kind": "Raidwide",
@@ -1378,7 +1706,11 @@
               "id": "p5_25531_3",
               "offsetMs": 149056,
               "actionId": 25531,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1392,7 +1724,11 @@
               "id": "p5_25543_2",
               "offsetMs": 151102,
               "actionId": 25543,
-              "name": "\u5929\u8E35",
+              "name": "天踵",
+              "nameI18n": {
+                "zh-CN": "天踵",
+                "en": "Heavenly Heel"
+              },
               "castMs": 4000,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1406,7 +1742,11 @@
               "id": "p5_25541_2",
               "offsetMs": 158234,
               "actionId": 25541,
-              "name": "\u963F\u65AF\u5361\u9686\u4E4B\u5A01",
+              "name": "阿斯卡隆之威",
+              "nameI18n": {
+                "zh-CN": "阿斯卡隆之威",
+                "en": "Ascalon's Might"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1422,7 +1762,11 @@
               "id": "p5_25531_4",
               "offsetMs": 164347,
               "actionId": 25531,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1434,7 +1778,11 @@
               "id": "p5_27528_1",
               "offsetMs": 166390,
               "actionId": 27528,
-              "name": "\u4EE5\u592A\u7206\u53D1",
+              "name": "以太爆发",
+              "nameI18n": {
+                "zh-CN": "以太爆发",
+                "en": "Aetheric Burst"
+              },
               "castMs": 6000,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -1567,7 +1915,11 @@
         },
         {
           "id": "p5-end",
-          "name": "P5 \u9A91\u795E\u6258\u5C14\u4E39\u00B7\u81F3\u5929\u4E4B\u9635 \u00B7 \u9000\u573A",
+          "name": "P5 骑神托尔丹·至天之阵 · 退场",
+          "nameI18n": {
+            "zh-CN": "P5 骑神托尔丹·至天之阵 · 退场",
+            "en": "P5 Thordan · Wrath & Death of the Heavens · Exit"
+          },
           "expectedDurationMs": 21829,
           "windows": [
             {
@@ -1581,7 +1933,11 @@
               "id": "p5-end_27946_1",
               "offsetMs": 15544,
               "actionId": 27946,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1596,7 +1952,11 @@
               "id": "p5-end_27938_1",
               "offsetMs": 15588,
               "actionId": 27938,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1641,7 +2001,11 @@
         },
         {
           "id": "p6",
-          "name": "P6 \u53CC\u9F99\uFF08\u5C3C\u5FB7\u970D\u683C\u4E0E\u8D6B\u62C9\u65AF\u74E6\u5C14\u683C\uFF09",
+          "name": "P6 双龙（尼德霍格与赫拉斯瓦尔格）",
+          "nameI18n": {
+            "zh-CN": "P6 双龙（尼德霍格与赫拉斯瓦尔格）",
+            "en": "P6 Double Dragons (Nidhogg & Hraesvelgr)"
+          },
           "expectedDurationMs": 213302,
           "windows": [
             {
@@ -1665,7 +2029,11 @@
               "id": "p6_27960_1",
               "offsetMs": 0,
               "actionId": 27960,
-              "name": "\u51B0\u7ED3\u73AF",
+              "name": "冰结环",
+              "nameI18n": {
+                "zh-CN": "冰结环",
+                "en": "Swirling Blizzard"
+              },
               "castMs": 6996,
               "impactOffsetMs": 6996,
               "kind": "Mechanic",
@@ -1676,7 +2044,11 @@
               "id": "p6_27946_1",
               "offsetMs": 10067,
               "actionId": 27946,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1687,7 +2059,11 @@
               "id": "p6_27938_1",
               "offsetMs": 10112,
               "actionId": 27938,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1701,7 +2077,11 @@
               "id": "p6_27952_1",
               "offsetMs": 14258,
               "actionId": 27952,
-              "name": "\u706D\u6740\u7684\u8A93\u8A00",
+              "name": "灭杀的誓言",
+              "nameI18n": {
+                "zh-CN": "灭杀的誓言",
+                "en": "Mortal Vow"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1712,7 +2092,11 @@
               "id": "p6_27970_1",
               "offsetMs": 25619,
               "actionId": 27970,
-              "name": "\u65E0\u5C3D\u8F6E\u56DE",
+              "name": "无尽轮回",
+              "nameI18n": {
+                "zh-CN": "无尽轮回",
+                "en": "Akh Afah"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1723,7 +2107,11 @@
               "id": "p6_27972_1",
               "offsetMs": 25619,
               "actionId": 27972,
-              "name": "\u65E0\u5C3D\u8F6E\u56DE",
+              "name": "无尽轮回",
+              "nameI18n": {
+                "zh-CN": "无尽轮回",
+                "en": "Akh Afah"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1734,7 +2122,11 @@
               "id": "p6_27945_1",
               "offsetMs": 39554,
               "actionId": 27945,
-              "name": "\u795E\u5723\u4E4B\u7FBD",
+              "name": "神圣之羽",
+              "nameI18n": {
+                "zh-CN": "神圣之羽",
+                "en": "Hallowed Plume"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1745,7 +2137,11 @@
               "id": "p6_27946_2",
               "offsetMs": 45058,
               "actionId": 27946,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1759,7 +2155,11 @@
               "id": "p6_27938_2",
               "offsetMs": 45103,
               "actionId": 27938,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1773,7 +2173,11 @@
               "id": "p6_27953_1",
               "offsetMs": 48319,
               "actionId": 27953,
-              "name": "\u706D\u6740\u7684\u8A93\u8A00",
+              "name": "灭杀的誓言",
+              "nameI18n": {
+                "zh-CN": "灭杀的誓言",
+                "en": "Mortal Vow"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1784,7 +2188,11 @@
               "id": "p6_27974_1",
               "offsetMs": 56643,
               "actionId": 27974,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 7989,
               "impactOffsetMs": 7971,
               "kind": "Raidwide",
@@ -1795,7 +2203,11 @@
               "id": "p6_27975_1",
               "offsetMs": 66276,
               "actionId": 27975,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1809,7 +2221,11 @@
               "id": "p6_27965_1",
               "offsetMs": 67252,
               "actionId": 27965,
-              "name": "\u4EA4\u9519\u5410\u606F",
+              "name": "交错吐息",
+              "nameI18n": {
+                "zh-CN": "交错吐息",
+                "en": "Staggering Breath"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1820,7 +2236,11 @@
               "id": "p6_27938_3",
               "offsetMs": 71129,
               "actionId": 27938,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1834,7 +2254,11 @@
               "id": "p6_27946_3",
               "offsetMs": 80361,
               "actionId": 27946,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1848,7 +2272,11 @@
               "id": "p6_27953_2",
               "offsetMs": 82374,
               "actionId": 27953,
-              "name": "\u706D\u6740\u7684\u8A93\u8A00",
+              "name": "灭杀的誓言",
+              "nameI18n": {
+                "zh-CN": "灭杀的誓言",
+                "en": "Mortal Vow"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1859,7 +2287,11 @@
               "id": "p6_27938_4",
               "offsetMs": 83524,
               "actionId": 27938,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1870,7 +2302,11 @@
               "id": "p6_27970_2",
               "offsetMs": 94849,
               "actionId": 27970,
-              "name": "\u65E0\u5C3D\u8F6E\u56DE",
+              "name": "无尽轮回",
+              "nameI18n": {
+                "zh-CN": "无尽轮回",
+                "en": "Akh Afah"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1881,7 +2317,11 @@
               "id": "p6_27972_2",
               "offsetMs": 94849,
               "actionId": 27972,
-              "name": "\u65E0\u5C3D\u8F6E\u56DE",
+              "name": "无尽轮回",
+              "nameI18n": {
+                "zh-CN": "无尽轮回",
+                "en": "Akh Afah"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1892,7 +2332,11 @@
               "id": "p6_27945_2",
               "offsetMs": 107940,
               "actionId": 27945,
-              "name": "\u795E\u5723\u4E4B\u7FBD",
+              "name": "神圣之羽",
+              "nameI18n": {
+                "zh-CN": "神圣之羽",
+                "en": "Hallowed Plume"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1906,7 +2350,11 @@
               "id": "p6_27946_4",
               "offsetMs": 111913,
               "actionId": 27946,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1920,7 +2368,11 @@
               "id": "p6_27938_5",
               "offsetMs": 111958,
               "actionId": 27938,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1934,7 +2386,11 @@
               "id": "p6_27953_3",
               "offsetMs": 116435,
               "actionId": 27953,
-              "name": "\u706D\u6740\u7684\u8A93\u8A00",
+              "name": "灭杀的誓言",
+              "nameI18n": {
+                "zh-CN": "灭杀的誓言",
+                "en": "Mortal Vow"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1945,7 +2401,11 @@
               "id": "p6_27960_2",
               "offsetMs": 120337,
               "actionId": 27960,
-              "name": "\u51B0\u7ED3\u73AF",
+              "name": "冰结环",
+              "nameI18n": {
+                "zh-CN": "冰结环",
+                "en": "Swirling Blizzard"
+              },
               "castMs": 7000,
               "impactOffsetMs": 7000,
               "kind": "Mechanic",
@@ -1956,7 +2416,11 @@
               "id": "p6_27946_5",
               "offsetMs": 130409,
               "actionId": 27946,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1967,7 +2431,11 @@
               "id": "p6_27938_6",
               "offsetMs": 130444,
               "actionId": 27938,
-              "name": "\u771F\u9F99\u722A\u51FB",
+              "name": "真龙爪击",
+              "nameI18n": {
+                "zh-CN": "真龙爪击",
+                "en": "Wyrmclaw"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1978,7 +2446,11 @@
               "id": "p6_27966_1",
               "offsetMs": 134948,
               "actionId": 27966,
-              "name": "\u90AA\u708E\u4FEF\u51B2",
+              "name": "邪炎俯冲",
+              "nameI18n": {
+                "zh-CN": "邪炎俯冲",
+                "en": "Cauterize"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4995,
               "kind": "Raidwide",
@@ -1992,7 +2464,11 @@
               "id": "p6_27967_1",
               "offsetMs": 134948,
               "actionId": 27967,
-              "name": "\u5723\u529B\u4FEF\u51B2",
+              "name": "圣力俯冲",
+              "nameI18n": {
+                "zh-CN": "圣力俯冲",
+                "en": "Cauterize"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4995,
               "kind": "Raidwide",
@@ -2003,7 +2479,11 @@
               "id": "p6_28903_1",
               "offsetMs": 146945,
               "actionId": 28903,
-              "name": "\u7A7A\u964D",
+              "name": "空降",
+              "nameI18n": {
+                "zh-CN": "空降",
+                "en": "Touchdown"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2017,7 +2497,11 @@
               "id": "p6_27937_1",
               "offsetMs": 148191,
               "actionId": 27937,
-              "name": "\u7EDD\u547D\u6012\u568E",
+              "name": "绝命怒嚎",
+              "nameI18n": {
+                "zh-CN": "绝命怒嚎",
+                "en": "Revenge of the Horde"
+              },
               "castMs": 25000,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -2028,7 +2512,11 @@
               "id": "p6_26810_1",
               "offsetMs": 167210,
               "actionId": 26810,
-              "name": "\u82E6\u95F7\u6012\u568E",
+              "name": "苦闷怒嚎",
+              "nameI18n": {
+                "zh-CN": "苦闷怒嚎",
+                "en": "Resentment"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2039,7 +2527,11 @@
               "id": "p6_29156_1",
               "offsetMs": 184226,
               "actionId": 29156,
-              "name": "\u51B2\u51FB\u6CE2",
+              "name": "冲击波",
+              "nameI18n": {
+                "zh-CN": "冲击波",
+                "en": "Shockwave"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2050,7 +2542,11 @@
               "id": "p6_29752_1",
               "offsetMs": 199989,
               "actionId": 29752,
-              "name": "\u5F02\u53F2\u7EC8\u7ED3",
+              "name": "异史终结",
+              "nameI18n": {
+                "zh-CN": "异史终结",
+                "en": "Alternative End"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2235,14 +2731,22 @@
         },
         {
           "id": "p7",
-          "name": "P7 \u5929\u9F99\u6258\u5C14\u4E39",
+          "name": "P7 天龙托尔丹",
+          "nameI18n": {
+            "zh-CN": "P7 天龙托尔丹",
+            "en": "P7 Dragon-King Thordan"
+          },
           "expectedDurationMs": 205495,
           "events": [
             {
               "id": "p7_28059_1",
               "offsetMs": 0,
               "actionId": 28059,
-              "name": "\u767E\u4EAC\u6838\u7206\u5251",
+              "name": "百京核爆剑",
+              "nameI18n": {
+                "zh-CN": "百京核爆剑",
+                "en": "Exaflare's Edge"
+              },
               "castMs": 5989,
               "impactOffsetMs": 5964,
               "kind": "Mechanic",
@@ -2253,7 +2757,11 @@
               "id": "p7_28063_1",
               "offsetMs": 15194,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2267,7 +2775,11 @@
               "id": "p7_28064_1",
               "offsetMs": 15194,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2281,7 +2793,11 @@
               "id": "p7_28065_1",
               "offsetMs": 15194,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2292,7 +2808,11 @@
               "id": "p7_28063_2",
               "offsetMs": 19236,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2306,7 +2826,11 @@
               "id": "p7_28064_2",
               "offsetMs": 19236,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2320,7 +2844,11 @@
               "id": "p7_28065_2",
               "offsetMs": 19236,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2331,7 +2859,11 @@
               "id": "p7_29452_1",
               "offsetMs": 21200,
               "actionId": 29452,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6695,
               "impactOffsetMs": 6693,
               "kind": "Raidwide",
@@ -2342,7 +2874,11 @@
               "id": "p7_29453_1",
               "offsetMs": 21200,
               "actionId": 29453,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6695,
               "impactOffsetMs": 6693,
               "kind": "Raidwide",
@@ -2353,7 +2889,11 @@
               "id": "p7_29454_1",
               "offsetMs": 21200,
               "actionId": 29454,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6695,
               "impactOffsetMs": 6693,
               "kind": "TankBuster",
@@ -2367,7 +2907,11 @@
               "id": "p7_28054_1",
               "offsetMs": 30081,
               "actionId": 28054,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -2381,7 +2925,11 @@
               "id": "p7_28055_1",
               "offsetMs": 30081,
               "actionId": 28055,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2396,7 +2944,11 @@
               "id": "p7_28063_3",
               "offsetMs": 39671,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2410,7 +2962,11 @@
               "id": "p7_28064_3",
               "offsetMs": 39671,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2424,7 +2980,11 @@
               "id": "p7_28065_3",
               "offsetMs": 39671,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2435,7 +2995,11 @@
               "id": "p7_28065_4",
               "offsetMs": 43717,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2446,7 +3010,11 @@
               "id": "p7_28063_4",
               "offsetMs": 43717,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2460,7 +3028,11 @@
               "id": "p7_28064_4",
               "offsetMs": 43717,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2474,7 +3046,11 @@
               "id": "p7_28058_1",
               "offsetMs": 45677,
               "actionId": 28058,
-              "name": "\u5341\u4EBF\u6838\u7206\u5251",
+              "name": "十亿核爆剑",
+              "nameI18n": {
+                "zh-CN": "十亿核爆剑",
+                "en": "Gigaflare's Edge"
+              },
               "castMs": 9000,
               "impactOffsetMs": 8956,
               "kind": "Raidwide",
@@ -2485,7 +3061,11 @@
               "id": "p7_28114_1",
               "offsetMs": 45677,
               "actionId": 28114,
-              "name": "\u5341\u4EBF\u6838\u7206\u5251",
+              "name": "十亿核爆剑",
+              "nameI18n": {
+                "zh-CN": "十亿核爆剑",
+                "en": "Gigaflare's Edge"
+              },
               "castMs": 13001,
               "impactOffsetMs": 12966,
               "kind": "Raidwide",
@@ -2496,7 +3076,11 @@
               "id": "p7_28115_1",
               "offsetMs": 62653,
               "actionId": 28115,
-              "name": "\u5341\u4EBF\u6838\u7206\u5251",
+              "name": "十亿核爆剑",
+              "nameI18n": {
+                "zh-CN": "十亿核爆剑",
+                "en": "Gigaflare's Edge"
+              },
               "castMs": 17000,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2507,7 +3091,11 @@
               "id": "p7_28063_5",
               "offsetMs": 72915,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2521,7 +3109,11 @@
               "id": "p7_28064_5",
               "offsetMs": 72915,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2535,7 +3127,11 @@
               "id": "p7_28065_5",
               "offsetMs": 72915,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2546,7 +3142,11 @@
               "id": "p7_28063_6",
               "offsetMs": 76957,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2560,7 +3160,11 @@
               "id": "p7_28064_6",
               "offsetMs": 76957,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2574,7 +3178,11 @@
               "id": "p7_28065_6",
               "offsetMs": 76957,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2585,7 +3193,11 @@
               "id": "p7_28059_2",
               "offsetMs": 78921,
               "actionId": 28059,
-              "name": "\u767E\u4EAC\u6838\u7206\u5251",
+              "name": "百京核爆剑",
+              "nameI18n": {
+                "zh-CN": "百京核爆剑",
+                "en": "Exaflare's Edge"
+              },
               "castMs": 5990,
               "impactOffsetMs": 5975,
               "kind": "Mechanic",
@@ -2596,7 +3208,11 @@
               "id": "p7_28063_7",
               "offsetMs": 94139,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2610,7 +3226,11 @@
               "id": "p7_28064_7",
               "offsetMs": 94139,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2624,7 +3244,11 @@
               "id": "p7_28065_7",
               "offsetMs": 94139,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2635,7 +3259,11 @@
               "id": "p7_28063_8",
               "offsetMs": 98176,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2649,7 +3277,11 @@
               "id": "p7_28064_8",
               "offsetMs": 98176,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2663,7 +3295,11 @@
               "id": "p7_28065_8",
               "offsetMs": 98176,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2674,7 +3310,11 @@
               "id": "p7_29454_2",
               "offsetMs": 100143,
               "actionId": 29454,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6692,
               "impactOffsetMs": 6691,
               "kind": "TankBuster",
@@ -2688,7 +3328,11 @@
               "id": "p7_29453_2",
               "offsetMs": 100143,
               "actionId": 29453,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6692,
               "impactOffsetMs": 6691,
               "kind": "Raidwide",
@@ -2699,7 +3343,11 @@
               "id": "p7_29452_2",
               "offsetMs": 100143,
               "actionId": 29452,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6692,
               "impactOffsetMs": 6691,
               "kind": "TankBuster",
@@ -2713,7 +3361,11 @@
               "id": "p7_28054_2",
               "offsetMs": 109011,
               "actionId": 28054,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -2727,7 +3379,11 @@
               "id": "p7_28055_2",
               "offsetMs": 109021,
               "actionId": 28055,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2742,7 +3398,11 @@
               "id": "p7_28054_3",
               "offsetMs": 111154,
               "actionId": 28054,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -2753,7 +3413,11 @@
               "id": "p7_28063_9",
               "offsetMs": 119679,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2767,7 +3431,11 @@
               "id": "p7_28064_9",
               "offsetMs": 119679,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2781,7 +3449,11 @@
               "id": "p7_28065_9",
               "offsetMs": 119679,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2792,7 +3464,11 @@
               "id": "p7_28065_10",
               "offsetMs": 123727,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2803,7 +3479,11 @@
               "id": "p7_28063_10",
               "offsetMs": 123727,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2817,7 +3497,11 @@
               "id": "p7_28064_10",
               "offsetMs": 123727,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2831,7 +3515,11 @@
               "id": "p7_28058_2",
               "offsetMs": 125690,
               "actionId": 28058,
-              "name": "\u5341\u4EBF\u6838\u7206\u5251",
+              "name": "十亿核爆剑",
+              "nameI18n": {
+                "zh-CN": "十亿核爆剑",
+                "en": "Gigaflare's Edge"
+              },
               "castMs": 8996,
               "impactOffsetMs": 8961,
               "kind": "Raidwide",
@@ -2842,7 +3530,11 @@
               "id": "p7_28114_2",
               "offsetMs": 125690,
               "actionId": 28114,
-              "name": "\u5341\u4EBF\u6838\u7206\u5251",
+              "name": "十亿核爆剑",
+              "nameI18n": {
+                "zh-CN": "十亿核爆剑",
+                "en": "Gigaflare's Edge"
+              },
               "castMs": 12999,
               "impactOffsetMs": 12969,
               "kind": "Raidwide",
@@ -2853,7 +3545,11 @@
               "id": "p7_28115_2",
               "offsetMs": 142668,
               "actionId": 28115,
-              "name": "\u5341\u4EBF\u6838\u7206\u5251",
+              "name": "十亿核爆剑",
+              "nameI18n": {
+                "zh-CN": "十亿核爆剑",
+                "en": "Gigaflare's Edge"
+              },
               "castMs": 17000,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2864,7 +3560,11 @@
               "id": "p7_28065_11",
               "offsetMs": 152915,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2875,7 +3575,11 @@
               "id": "p7_28063_11",
               "offsetMs": 152915,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2889,7 +3593,11 @@
               "id": "p7_28064_11",
               "offsetMs": 152915,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2903,7 +3611,11 @@
               "id": "p7_28063_12",
               "offsetMs": 156963,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2917,7 +3629,11 @@
               "id": "p7_28064_12",
               "offsetMs": 156963,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2931,7 +3647,11 @@
               "id": "p7_28065_12",
               "offsetMs": 156963,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2942,7 +3662,11 @@
               "id": "p7_28059_3",
               "offsetMs": 158923,
               "actionId": 28059,
-              "name": "\u767E\u4EAC\u6838\u7206\u5251",
+              "name": "百京核爆剑",
+              "nameI18n": {
+                "zh-CN": "百京核爆剑",
+                "en": "Exaflare's Edge"
+              },
               "castMs": 5998,
               "impactOffsetMs": 5972,
               "kind": "Mechanic",
@@ -2953,7 +3677,11 @@
               "id": "p7_28063_13",
               "offsetMs": 174112,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2967,7 +3695,11 @@
               "id": "p7_28064_13",
               "offsetMs": 174112,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2981,7 +3713,11 @@
               "id": "p7_28065_13",
               "offsetMs": 174112,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2992,7 +3728,11 @@
               "id": "p7_28063_14",
               "offsetMs": 178164,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3006,7 +3746,11 @@
               "id": "p7_28064_14",
               "offsetMs": 178164,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3020,7 +3764,11 @@
               "id": "p7_28065_14",
               "offsetMs": 178164,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3031,7 +3779,11 @@
               "id": "p7_29452_3",
               "offsetMs": 180120,
               "actionId": 29452,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6683,
               "impactOffsetMs": 6683,
               "kind": "TankBuster",
@@ -3045,7 +3797,11 @@
               "id": "p7_29453_3",
               "offsetMs": 180120,
               "actionId": 29453,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6683,
               "impactOffsetMs": 6683,
               "kind": "Raidwide",
@@ -3056,7 +3812,11 @@
               "id": "p7_29454_3",
               "offsetMs": 180120,
               "actionId": 29454,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 6683,
               "impactOffsetMs": 6683,
               "kind": "TankBuster",
@@ -3070,7 +3830,11 @@
               "id": "p7_28055_3",
               "offsetMs": 188992,
               "actionId": 28055,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE\u5251",
+              "name": "死亡轮回剑",
+              "nameI18n": {
+                "zh-CN": "死亡轮回剑",
+                "en": "Akh Morn's Edge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3085,7 +3849,11 @@
               "id": "p7_28065_15",
               "offsetMs": 200670,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3097,7 +3865,11 @@
               "id": "p7_28063_15",
               "offsetMs": 200670,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3109,7 +3881,11 @@
               "id": "p7_28064_15",
               "offsetMs": 200670,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3121,7 +3897,11 @@
               "id": "p7_28064_16",
               "offsetMs": 204716,
               "actionId": 28064,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3133,7 +3913,11 @@
               "id": "p7_28065_16",
               "offsetMs": 204716,
               "actionId": 28065,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3145,7 +3929,11 @@
               "id": "p7_28063_16",
               "offsetMs": 204716,
               "actionId": 28063,
-              "name": "\u4E09\u5251\u4E00\u4F53",
+              "name": "三剑一体",
+              "nameI18n": {
+                "zh-CN": "三剑一体",
+                "en": "Trinity"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -3157,7 +3945,11 @@
               "id": "p7_28206_1",
               "offsetMs": 206676,
               "actionId": 28206,
-              "name": "\u65E0\u5C3D\u987F\u609F\u5251",
+              "name": "无尽顿悟剑",
+              "nameI18n": {
+                "zh-CN": "无尽顿悟剑",
+                "en": "Morn Afah's Edge"
+              },
               "castMs": 10000,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -3247,7 +4039,7 @@
   "evidence": [
     {
       "kind": "phase-spec",
-      "claim": "Phase segmentation authored by AEAssist4 \u00B7 FFLogs CN: p1 -\u003E p2 -\u003E p3 -\u003E p4 -\u003E p4-end -\u003E p5 -\u003E p5-end -\u003E p6 -\u003E p7 (9 phases, 187 events).",
+      "claim": "Phase segmentation authored by AEAssist4 · FFLogs CN: p1 -> p2 -> p3 -> p4 -> p4-end -> p5 -> p5-end -> p6 -> p7 (9 phases, 187 events).",
       "sources": [
         "aeassist4-encounter-analysis-v1",
         "dsr"
@@ -3305,7 +4097,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1 P1 \u9A91\u795E\u6258\u5C14\u4E39 starts at 0.0s (initial phase): \u6309\u68C0\u67E5\u70B9\u540E\u5F00\u6218\u8BA1\u65F6\u3002\u9F99\u773C\u548C\u53CC\u9F99\u4EE5\u771F\u5B9E\u65BD\u6CD5\u5B9A\u4F4D\uFF0C\u4E0D\u4EE5\u5355\u773C\u6216\u5355\u9F99\u4F4E\u8840\u91CF\u8DF3\u8FC7\u53E6\u4E00\u76EE\u6807\u3002\u6C99\u91CC\u8D1D\u5C14\u9000\u573A\u6700\u540E\u4E00\u6B21\u8840\u91CF\u53EF\u80FD\u6EDE\u540E\u8FD1 1 \u79D2\uFF08\u68C0\u67E5\u96C6 13.08%\uFF09\uFF0C\u4EE5 20% \u914D\u5408\u4E0D\u53EF\u9009\u4E2D\u8FB9\u6CBF\u6392\u9664\u6EE1\u8840\u77ED\u6682\u6D88\u5931\u3002",
+      "claim": "p1 P1 骑神托尔丹 starts at 0.0s (initial phase): 按检查点后开战计时。龙眼和双龙以真实施法定位，不以单眼或单龙低血量跳过另一目标。沙里贝尔退场最后一次血量可能滞后近 1 秒（检查集 13.08%），以 20% 配合不可选中边沿排除满血短暂消失。",
       "sources": [
         "dsr"
       ],
@@ -3317,7 +4109,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p2 P2 \u90AA\u9F99\u5C3C\u5FB7\u970D\u683C starts at 198.7s (median anchor): \u5815\u5929\u9F99\u708E\u51B2\uFF0826381\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 192.7\u2013215.6s\uFF1B\u6F0F\u8BFB\u7531 26385 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 18874\u201318932ms\u3002",
+      "claim": "p2 P2 邪龙尼德霍格 starts at 198.7s (median anchor): 堕天龙炎冲（26381）读条起算，9 场开战后 192.7–215.6s；漏读由 26385 恢复，实测相距 18874–18932ms。",
       "sources": [
         "dsr"
       ],
@@ -3329,7 +4121,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p3 P3 \u9F99\u773C\u4E0E\u82F1\u7075 starts at 317.8s (median anchor): unknown_63f0\uFF0825584\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 309.3\u2013342.6s\uFF1B\u6F0F\u8BFB\u7531 25585 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 5290\u20135324ms\u3002",
+      "claim": "p3 P3 龙眼与英灵 starts at 317.8s (median anchor): unknown_63f0（25584）读条起算，9 场开战后 309.3–342.6s；漏读由 25585 恢复，实测相距 5290–5324ms。",
       "sources": [
         "dsr"
       ],
@@ -3341,7 +4133,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p4 P4 \u82CD\u7A79\u9A91\u58EB\u56E2\uFF08\u6218\u5973\u795E\u4E4B\u67AA\uFF09 starts at 405.6s (median anchor): \u6218\u5973\u795E\u4E4B\u67AA\uFF0825314\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 386.6\u2013423.2s\uFF1B\u6F0F\u8BFB\u7531 25316 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 534\u2013539ms\u3002",
+      "claim": "p4 P4 苍穹骑士团（战女神之枪） starts at 405.6s (median anchor): 战女神之枪（25314）读条起算，9 场开战后 386.6–423.2s；漏读由 25316 恢复，实测相距 534–539ms。",
       "sources": [
         "dsr"
       ],
@@ -3353,7 +4145,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p4-end P4 \u82CD\u7A79\u9A91\u58EB\u56E2\uFF08\u6218\u5973\u795E\u4E4B\u67AA\uFF09 \u00B7 \u9000\u573A starts at 443.7s (median anchor): \u4EC5\u5728 12603 \u4E0D\u53EF\u9009\u4E2D\u4E14\u540C\u5B9E\u4F8B\u8840\u91CF\u4F4E\u4E8E 20% \u65F6\u7ED3\u675F\u65E7\u6BB5\uFF1B\u6F0F\u91C7\u9000\u573A\u53EF\u7531\u4E0B\u4E00\u6BB5\u8BFB\u6761\u76F4\u63A5\u63A5\u7EED\u3002",
+      "claim": "p4-end P4 苍穹骑士团（战女神之枪） · 退场 starts at 443.7s (median anchor): 仅在 12603 不可选中且同实例血量低于 20% 时结束旧段；漏采退场可由下一段读条直接接续。",
       "sources": [
         "dsr"
       ],
@@ -3365,7 +4157,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p5 P5 \u9A91\u795E\u6258\u5C14\u4E39\u00B7\u81F3\u5929\u4E4B\u9635 starts at 470.7s (median anchor): \u5723\u5F92\u6D17\u793C\uFF0827526\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 451.5\u2013489.0s\uFF1B\u6F0F\u8BFB\u7531 27527 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 7114\u20137159ms\u3002",
+      "claim": "p5 P5 骑神托尔丹·至天之阵 starts at 470.7s (median anchor): 圣徒洗礼（27526）读条起算，9 场开战后 451.5–489.0s；漏读由 27527 恢复，实测相距 7114–7159ms。",
       "sources": [
         "dsr"
       ],
@@ -3377,7 +4169,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p5-end P5 \u9A91\u795E\u6258\u5C14\u4E39\u00B7\u81F3\u5929\u4E4B\u9635 \u00B7 \u9000\u573A starts at 642.7s (median anchor): \u4EC5\u5728 12611 \u4E0D\u53EF\u9009\u4E2D\u4E14\u540C\u5B9E\u4F8B\u8840\u91CF\u4F4E\u4E8E 5% \u65F6\u7ED3\u675F\u65E7\u6BB5\uFF1B\u6F0F\u91C7\u9000\u573A\u53EF\u7531\u4E0B\u4E00\u6BB5\u8BFB\u6761\u76F4\u63A5\u63A5\u7EED\u3002",
+      "claim": "p5-end P5 骑神托尔丹·至天之阵 · 退场 starts at 642.7s (median anchor): 仅在 12611 不可选中且同实例血量低于 5% 时结束旧段；漏采退场可由下一段读条直接接续。",
       "sources": [
         "dsr"
       ],
@@ -3389,7 +4181,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p6 P6 \u53CC\u9F99\uFF08\u5C3C\u5FB7\u970D\u683C\u4E0E\u8D6B\u62C9\u65AF\u74E6\u5C14\u683C\uFF09 starts at 664.6s (median anchor): \u51B0\u7ED3\u73AF\uFF0827960\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 625.6\u2013685.4s\uFF1B\u6F0F\u8BFB\u7531 27969 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 17392\u201317462ms\u3002",
+      "claim": "p6 P6 双龙（尼德霍格与赫拉斯瓦尔格） starts at 664.6s (median anchor): 冰结环（27960）读条起算，9 场开战后 625.6–685.4s；漏读由 27969 恢复，实测相距 17392–17462ms。",
       "sources": [
         "dsr"
       ],
@@ -3401,7 +4193,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p7 P7 \u5929\u9F99\u6258\u5C14\u4E39 starts at 871.8s (median anchor): \u767E\u4EAC\u6838\u7206\u5251\uFF0828059\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 838.9\u2013909.8s\uFF1B\u6F0F\u8BFB\u7531 29453 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 21181\u201321235ms\u3002",
+      "claim": "p7 P7 天龙托尔丹 starts at 871.8s (median anchor): 百京核爆剑（28059）读条起算，9 场开战后 838.9–909.8s；漏读由 29453 恢复，实测相距 21181–21235ms。",
       "sources": [
         "dsr"
       ],
@@ -3416,85 +4208,85 @@
     {
       "id": "unconverged-p1-26377-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u706D\u7EDD\u4E4B\u8BD7 in p1 has high timing variance sigma_t=7559ms.",
+      "detail": "Event 灭绝之诗 in p1 has high timing variance sigma_t=7559ms.",
       "currentDefault": "Using median offset 185498ms."
     },
     {
       "id": "unconverged-p1-26416-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p1 has high timing variance sigma_t=7552ms.",
+      "detail": "Event 攻击 in p1 has high timing variance sigma_t=7552ms.",
       "currentDefault": "Using median offset 190306ms."
     },
     {
       "id": "unconverged-p2-26383-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u9ED1\u6697\u7834\u788E\u51B2 in p2 has high timing variance sigma_t=6952ms.",
+      "detail": "Event 黑暗破碎冲 in p2 has high timing variance sigma_t=6952ms.",
       "currentDefault": "Using median offset 14823ms."
     },
     {
       "id": "unconverged-p2-26384-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u9ED1\u6697\u56DE\u907F\u8DF3\u8DC3 in p2 has high timing variance sigma_t=6952ms.",
+      "detail": "Event 黑暗回避跳跃 in p2 has high timing variance sigma_t=6952ms.",
       "currentDefault": "Using median offset 14823ms."
     },
     {
       "id": "unconverged-p3-26811-2",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=5825ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=5825ms.",
       "currentDefault": "Using median offset 6376ms."
     },
     {
       "id": "unconverged-p3-26811-4",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=7074ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=7074ms.",
       "currentDefault": "Using median offset 23000ms."
     },
     {
       "id": "unconverged-p3-26811-7",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p3 has high timing variance sigma_t=12767ms.",
+      "detail": "Event 攻击 in p3 has high timing variance sigma_t=12767ms.",
       "currentDefault": "Using median offset 45985ms."
     },
     {
       "id": "unconverged-p4-25368-3",
       "kind": "unconverged-timing",
-      "detail": "Event \u51B2\u51FB\u6CE2 in p4 has high timing variance sigma_t=5690ms.",
+      "detail": "Event 冲击波 in p4 has high timing variance sigma_t=5690ms.",
       "currentDefault": "Using median offset 33184ms."
     },
     {
       "id": "unconverged-p6-27965-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u4EA4\u9519\u5410\u606F in p6 has high timing variance sigma_t=60206ms.",
+      "detail": "Event 交错吐息 in p6 has high timing variance sigma_t=60206ms.",
       "currentDefault": "Using median offset 67252ms."
     },
     {
       "id": "unconverged-p6-26810-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u82E6\u95F7\u6012\u568E in p6 has high timing variance sigma_t=8298ms.",
+      "detail": "Event 苦闷怒嚎 in p6 has high timing variance sigma_t=8298ms.",
       "currentDefault": "Using median offset 167210ms."
     },
     {
       "id": "unconverged-p6-29156-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u51B2\u51FB\u6CE2 in p6 has high timing variance sigma_t=8304ms.",
+      "detail": "Event 冲击波 in p6 has high timing variance sigma_t=8304ms.",
       "currentDefault": "Using median offset 184226ms."
     },
     {
       "id": "unconverged-p6-29752-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u5F02\u53F2\u7EC8\u7ED3 in p6 has high timing variance sigma_t=8304ms.",
+      "detail": "Event 异史终结 in p6 has high timing variance sigma_t=8304ms.",
       "currentDefault": "Using median offset 199989ms."
     },
     {
       "id": "unconverged-p7-28054-3",
       "kind": "unconverged-timing",
-      "detail": "Event \u6B7B\u4EA1\u8F6E\u56DE\u5251 in p7 has high timing variance sigma_t=38134ms.",
+      "detail": "Event 死亡轮回剑 in p7 has high timing variance sigma_t=38134ms.",
       "currentDefault": "Using median offset 109011ms."
     },
     {
       "id": "unconverged-p7-28054-5",
       "kind": "unconverged-timing",
-      "detail": "Event \u6B7B\u4EA1\u8F6E\u56DE\u5251 in p7 has high timing variance sigma_t=37132ms.",
+      "detail": "Event 死亡轮回剑 in p7 has high timing variance sigma_t=37132ms.",
       "currentDefault": "Using median offset 111154ms."
     }
   ]

@@ -3,10 +3,14 @@
   "kind": "job",
   "acrId": "ai.drk",
   "id": "darkknight-ex75",
-  "title": "\u6069\u6B27\u6B7C\u6B9B\u6218 \u00B7 \u6697\u9ED1\u9A91\u58EB (ai.drk)",
+  "title": "恩欧歼殛战 · 暗黑骑士 (ai.drk)",
+  "titleI18n": {
+    "zh-CN": "恩欧歼殛战 · 暗黑骑士 (ai.drk)",
+    "en": "The Unmaking (Extreme) · Dark Knight (ai.drk)"
+  },
   "territoryId": 1362,
   "encounterId": "ex75",
-  "encounterHash": "472a098cea8f5a28",
+  "encounterHash": "fad468b1ac8e9445",
   "scripts": [
     "scripts/ex75/P01_P1.cs",
     "scripts/ex75/P02_P2.cs",

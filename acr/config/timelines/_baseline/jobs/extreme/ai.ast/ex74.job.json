@@ -3,10 +3,14 @@
   "kind": "job",
   "acrId": "ai.ast",
   "id": "astrologian-ex74",
-  "title": "\u683C\u83B1\u6768\u62C9\u6CE2\u5C14\u6B7C\u6B9B\u6218 \u00B7 \u5360\u661F\u672F\u58EB (ai.ast)",
+  "title": "格莱杨拉波尔歼殛战 · 占星术士 (ai.ast)",
+  "titleI18n": {
+    "zh-CN": "格莱杨拉波尔歼殛战 · 占星术士 (ai.ast)",
+    "en": "Hell on Rails (Extreme) · Astrologian (ai.ast)"
+  },
   "territoryId": 1308,
   "encounterId": "ex74",
-  "encounterHash": "61540b5123ccbf2b",
+  "encounterHash": "b4805daf4b128b1b",
   "scripts": [
     "scripts/ex74/P01_P1.cs",
     "scripts/ex74/P02_P2.cs",
@@ -47,19 +51,19 @@
     {
       "id": "uncovered-p1_45677_1",
       "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '\u8D85\u589E\u538B\u62BD\u96FE' (p1@33999ms) left uncovered: util.anti_kb (120s CD) is on cooldown after p1_45670_1 (p1@14968ms).",
+      "detail": "Medium Knockback '超增压抽雾' (p1@33999ms) left uncovered: util.anti_kb (120s CD) is on cooldown after p1_45670_1 (p1@14968ms).",
       "currentDefault": "Handle knockback positioning manually or via co-healer/party utility."
     },
     {
       "id": "uncovered-p3_45681_1",
       "kind": "uncovered-high-severity",
-      "detail": "Medium Knockback '\u96F7\u8F6C\u8D28\u5C04\u7EBF' (p3@7293ms) left uncovered: util.anti_kb (120s CD) is still on cooldown from p1_45670_1.",
+      "detail": "Medium Knockback '雷转质射线' (p3@7293ms) left uncovered: util.anti_kb (120s CD) is still on cooldown from p1_45670_1.",
       "currentDefault": "Handle knockback positioning manually."
     },
     {
       "id": "uncovered-p3_45699_1",
       "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '\u51B2\u51FB\u6CE2' (p3@152528ms) left uncovered: collective_unconscious is on CD from Lethal p3_45645_1 and neutral_sect is reserved for p4_45707_1; macrocosmos/earthly_star are avoided to prevent L5 auto-rotation conflict.",
+      "detail": "High Raidwide '冲击波' (p3@152528ms) left uncovered: collective_unconscious is on CD from Lethal p3_45645_1 and neutral_sect is reserved for p4_45707_1; macrocosmos/earthly_star are avoided to prevent L5 auto-rotation conflict.",
       "currentDefault": "Rely on co-healer / tank party mitigation or natural HoT recovery before p4."
     }
   ]

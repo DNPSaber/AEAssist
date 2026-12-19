@@ -21,6 +21,12 @@ public sealed record ExportedAcrPackage(
 {
     /// <summary>编译期时间轴 API 文档模型（含命令参数规格、事实说明与示例）。</summary>
     public AcrTimelineApiDocument? ApiDocument { get; init; }
+
+    /// <summary>循环动作目录键到规范技能 ID 的映射（供 Studio 多语言技能名解析）。</summary>
+    public IReadOnlyDictionary<string, uint>? ActionKeysToCanonicalIds { get; init; }
+
+    /// <summary>ACR 程序集内嵌多语言文案表（<c>zh-CN</c> / <c>en</c>）。</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? Localization { get; init; }
 }
 
 /// <summary>
@@ -155,6 +161,7 @@ public static class CapabilitiesCommand
                     .Where(static t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface)
                     .ToArray();
 
+                var asmLoc = LoadEmbeddedLocalization(asm);
                 foreach (var packageType in packageTypes)
                 {
                     var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
@@ -170,8 +177,22 @@ public static class CapabilitiesCommand
                                 break;
                         }
 
-                        var manifest = AcrCapabilityExporter.FromRotation(info, rotation, jobDefinition);
-                        var apiDocument = AcrCapabilityExporter.ApiDocumentFromRotation(package.PackageId, info, rotation, jobDefinition, contractVersion);
+                        AcrCapabilityManifest manifest;
+                        AcrTimelineApiDocument apiDocument;
+                        IReadOnlyDictionary<string, uint>? actionKeysMap = null;
+                        try
+                        {
+                            var frozen = rotation.Freeze();
+                            manifest = AcrCapabilityExporter.FromFrozenRotation(info, frozen, jobDefinition);
+                            apiDocument = AcrCapabilityExporter.ApiDocumentFromFrozenRotation(package.PackageId, info, frozen, jobDefinition, contractVersion);
+                            actionKeysMap = ExtractActionKeyMap(frozen.ActionCatalog);
+                        }
+                        catch
+                        {
+                            manifest = AcrCapabilityExporter.FromRotation(info, rotation, jobDefinition);
+                            apiDocument = AcrCapabilityExporter.ApiDocumentFromRotation(package.PackageId, info, rotation, jobDefinition, contractVersion);
+                        }
+
                         var identity = new RotationIdentity(package.PackageId, info.RotationId);
                         exported.Add(new ExportedAcrPackage(
                             folderName,
@@ -183,6 +204,8 @@ public static class CapabilitiesCommand
                             manifest)
                         {
                             ApiDocument = apiDocument,
+                            ActionKeysToCanonicalIds = actionKeysMap,
+                            Localization = asmLoc,
                         });
                     }
                 }
@@ -194,6 +217,50 @@ public static class CapabilitiesCommand
         }
 
         return exported;
+    }
+
+    private static IReadOnlyDictionary<string, uint>? ExtractActionKeyMap(ActionCatalog? catalog)
+    {
+        if (catalog is null || catalog.Entries.Count == 0)
+            return null;
+
+        var map = new Dictionary<string, uint>(StringComparer.Ordinal);
+        foreach (var entry in catalog.Entries)
+        {
+            if (entry.CanonicalId > 0 && !string.IsNullOrWhiteSpace(entry.Key.Value))
+                map[entry.Key.Value] = entry.CanonicalId;
+        }
+        return map.Count > 0 ? map : null;
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? LoadEmbeddedLocalization(Assembly asm)
+    {
+        var result = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var resName in asm.GetManifestResourceNames())
+        {
+            string? locale = null;
+            if (resName.EndsWith(".loc.zh-cn.json", StringComparison.OrdinalIgnoreCase))
+                locale = TimelineLocale.ZhCn;
+            else if (resName.EndsWith(".loc.en.json", StringComparison.OrdinalIgnoreCase))
+                locale = TimelineLocale.En;
+            else
+                continue;
+
+            try
+            {
+                using var stream = asm.GetManifestResourceStream(resName);
+                if (stream is null)
+                    continue;
+                var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(stream);
+                if (dict is { Count: > 0 })
+                    result[locale] = dict;
+            }
+            catch
+            {
+            }
+        }
+
+        return result.Count > 0 ? result : null;
     }
 
     private static IReadOnlyList<ExportedAcrPackage> FilterPackages(IReadOnlyList<ExportedAcrPackage> packages, string? acrFilter)

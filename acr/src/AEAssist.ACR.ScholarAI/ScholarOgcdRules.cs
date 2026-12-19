@@ -37,5 +37,6 @@ internal static class ScholarOgcdRules
             ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
-            out subRuleId);
+            out subRuleId,
+            ctx.AimedAt);
 }

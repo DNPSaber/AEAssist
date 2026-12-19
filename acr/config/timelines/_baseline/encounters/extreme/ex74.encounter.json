@@ -2,7 +2,11 @@
   "schemaVersion": 4,
   "kind": "encounter",
   "id": "ex74",
-  "title": "\u683C\u83B1\u6768\u62C9\u6CE2\u5C14\u6B7C\u6B9B\u6218",
+  "title": "格莱杨拉波尔歼殛战",
+  "titleI18n": {
+    "zh-CN": "格莱杨拉波尔歼殛战",
+    "en": "Hell on Rails (Extreme)"
+  },
   "territoryId": 1308,
   "contentId": 1077,
   "encounter": 1083,
@@ -17,6 +21,10 @@
         "id": "boss",
         "dataId": 18999,
         "name": "Doomtrain",
+        "nameI18n": {
+          "zh-CN": "格莱杨拉波尔",
+          "en": "Doomtrain"
+        },
         "role": "focus",
         "spawnMs": 0
       }
@@ -26,7 +34,11 @@
       "phases": [
         {
           "id": "p1",
-          "name": "P1 \u672B\u65E5\u5217\u8F66 \u524D\u534A",
+          "name": "P1 末日列车 前半",
+          "nameI18n": {
+            "zh-CN": "P1 末日列车 前半",
+            "en": "P1 Doomtrain Part 1"
+          },
           "expectedDurationMs": 67148,
           "windows": [
             {
@@ -41,6 +53,10 @@
               "offsetMs": 4938,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -55,6 +71,10 @@
               "offsetMs": 13718,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -65,7 +85,11 @@
               "id": "p1_45670_1",
               "offsetMs": 14968,
               "actionId": 45670,
-              "name": "\u8D85\u589E\u538B\u6025\u884C",
+              "name": "超增压急行",
+              "nameI18n": {
+                "zh-CN": "超增压急行",
+                "en": "Dead Man's Express"
+              },
               "castMs": 5977,
               "impactOffsetMs": 5977,
               "kind": "Knockback",
@@ -80,6 +104,10 @@
               "offsetMs": 27805,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -91,6 +119,10 @@
               "offsetMs": 30833,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -101,7 +133,11 @@
               "id": "p1_45677_1",
               "offsetMs": 33999,
               "actionId": 45677,
-              "name": "\u8D85\u589E\u538B\u62BD\u96FE",
+              "name": "超增压抽雾",
+              "nameI18n": {
+                "zh-CN": "超增压抽雾",
+                "en": "Dead Man's Windpipe"
+              },
               "castMs": 5976,
               "impactOffsetMs": 5976,
               "kind": "Knockback",
@@ -115,7 +151,11 @@
               "id": "p1_45696_1",
               "offsetMs": 33999,
               "actionId": 45696,
-              "name": "\u8D85\u589E\u538B\u62BD\u96FE",
+              "name": "超增压抽雾",
+              "nameI18n": {
+                "zh-CN": "超增压抽雾",
+                "en": "Dead Man's Windpipe"
+              },
               "castMs": 7005,
               "impactOffsetMs": 7005,
               "kind": "TankBuster",
@@ -126,7 +166,11 @@
               "id": "p1_45680_1",
               "offsetMs": 47049,
               "actionId": 45680,
-              "name": "\u65E0\u63A7\u6025\u884C",
+              "name": "无控急行",
+              "nameI18n": {
+                "zh-CN": "无控急行",
+                "en": "Unlimited Express"
+              },
               "castMs": 5891,
               "impactOffsetMs": 5879,
               "kind": "Raidwide",
@@ -138,6 +182,10 @@
               "offsetMs": 58854,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -149,6 +197,10 @@
               "offsetMs": 61884,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -210,7 +262,11 @@
         },
         {
           "id": "p2",
-          "name": "P2 \u70AE\u5854\u4EA4\u53C9",
+          "name": "P2 炮塔交叉",
+          "nameI18n": {
+            "zh-CN": "P2 炮塔交叉",
+            "en": "P2 Turret Crossfire"
+          },
           "expectedDurationMs": 26074,
           "events": [
             {
@@ -218,6 +274,10 @@
               "offsetMs": 3965,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -232,6 +292,10 @@
               "offsetMs": 20050,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -243,6 +307,10 @@
               "offsetMs": 23081,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -292,7 +360,11 @@
         },
         {
           "id": "p3",
-          "name": "P3 \u96F7\u51FB\u4E0E\u5E7D\u7075\u5217\u8F66",
+          "name": "P3 雷击与幽灵列车",
+          "nameI18n": {
+            "zh-CN": "P3 雷击与幽灵列车",
+            "en": "P3 Lightning & Ghost Train"
+          },
           "expectedDurationMs": 164075,
           "windows": [
             {
@@ -311,7 +383,11 @@
               "id": "p3_45715_1",
               "offsetMs": 5080,
               "actionId": 45715,
-              "name": "\u96F7\u7535\u7206\u53D1",
+              "name": "雷电爆发",
+              "nameI18n": {
+                "zh-CN": "雷电爆发",
+                "en": "Lightning Burst"
+              },
               "castMs": 497,
               "impactOffsetMs": 497,
               "kind": "TankBuster",
@@ -326,6 +402,10 @@
               "offsetMs": 7131,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -336,7 +416,11 @@
               "id": "p3_45681_1",
               "offsetMs": 7293,
               "actionId": 45681,
-              "name": "\u96F7\u8F6C\u8D28\u5C04\u7EBF",
+              "name": "雷转质射线",
+              "nameI18n": {
+                "zh-CN": "雷转质射线",
+                "en": "Electray"
+              },
               "castMs": 7010,
               "impactOffsetMs": 6998,
               "kind": "Knockback",
@@ -351,6 +435,10 @@
               "offsetMs": 21660,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -361,7 +449,11 @@
               "id": "p3_45680_1",
               "offsetMs": 22240,
               "actionId": 45680,
-              "name": "\u65E0\u63A7\u6025\u884C",
+              "name": "无控急行",
+              "nameI18n": {
+                "zh-CN": "无控急行",
+                "en": "Unlimited Express"
+              },
               "castMs": 5890,
               "impactOffsetMs": 5888,
               "kind": "Raidwide",
@@ -373,6 +465,10 @@
               "offsetMs": 34252,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -384,6 +480,10 @@
               "offsetMs": 37286,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -394,7 +494,11 @@
               "id": "p3_45715_2",
               "offsetMs": 43346,
               "actionId": 45715,
-              "name": "\u96F7\u7535\u7206\u53D1",
+              "name": "雷电爆发",
+              "nameI18n": {
+                "zh-CN": "雷电爆发",
+                "en": "Lightning Burst"
+              },
               "castMs": 502,
               "impactOffsetMs": 495,
               "kind": "TankBuster",
@@ -409,6 +513,10 @@
               "offsetMs": 45392,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -420,6 +528,10 @@
               "offsetMs": 48425,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -433,7 +545,11 @@
               "id": "p3_45693_1",
               "offsetMs": 81981,
               "actionId": 45693,
-              "name": "\u4EE5\u592A\u5C04\u7EBF",
+              "name": "以太射线",
+              "nameI18n": {
+                "zh-CN": "以太射线",
+                "en": "Aetherial Ray"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -444,7 +560,11 @@
               "id": "p3_45645_1",
               "offsetMs": 133269,
               "actionId": 45645,
-              "name": "\u65E0\u5C3D\u72C2\u5954",
+              "name": "无尽狂奔",
+              "nameI18n": {
+                "zh-CN": "无尽狂奔",
+                "en": "Runaway Train"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -456,6 +576,10 @@
               "offsetMs": 144202,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -467,6 +591,10 @@
               "offsetMs": 147226,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -480,7 +608,11 @@
               "id": "p3_45699_1",
               "offsetMs": 152528,
               "actionId": 45699,
-              "name": "\u51B2\u51FB\u6CE2",
+              "name": "冲击波",
+              "nameI18n": {
+                "zh-CN": "冲击波",
+                "en": "Shockwave"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -491,7 +623,11 @@
               "id": "p3_45715_3",
               "offsetMs": 162025,
               "actionId": 45715,
-              "name": "\u96F7\u7535\u7206\u53D1",
+              "name": "雷电爆发",
+              "nameI18n": {
+                "zh-CN": "雷电爆发",
+                "en": "Lightning Burst"
+              },
               "castMs": 502,
               "impactOffsetMs": 494,
               "kind": "TankBuster",
@@ -562,14 +698,22 @@
         },
         {
           "id": "p4",
-          "name": "P4 \u8131\u8F68\u653B\u52BF",
+          "name": "P4 脱轨攻势",
+          "nameI18n": {
+            "zh-CN": "P4 脱轨攻势",
+            "en": "P4 Derailment Assault"
+          },
           "expectedDurationMs": 93370,
           "events": [
             {
               "id": "p4_45706_1",
               "offsetMs": 7084,
               "actionId": 45706,
-              "name": "\u8131\u8F68\u6376\u6253",
+              "name": "脱轨捶打",
+              "nameI18n": {
+                "zh-CN": "脱轨捶打",
+                "en": "Derailment Siege"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -583,7 +727,11 @@
               "id": "p4_45707_1",
               "offsetMs": 9047,
               "actionId": 45707,
-              "name": "\u8131\u8F68\u6376\u6253",
+              "name": "脱轨捶打",
+              "nameI18n": {
+                "zh-CN": "脱轨捶打",
+                "en": "Derailment Siege"
+              },
               "castMs": 502,
               "impactOffsetMs": 493,
               "kind": "Raidwide",
@@ -595,6 +743,10 @@
               "offsetMs": 22410,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -606,6 +758,10 @@
               "offsetMs": 25439,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -620,6 +776,10 @@
               "offsetMs": 34441,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -634,6 +794,10 @@
               "offsetMs": 40460,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -647,7 +811,11 @@
               "id": "p4_45714_1",
               "offsetMs": 63127,
               "actionId": 45714,
-              "name": "\u91CD\u96F7",
+              "name": "重雷",
+              "nameI18n": {
+                "zh-CN": "重雷",
+                "en": "Hyperconductive Plasma"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -658,7 +826,11 @@
               "id": "p4_45713_1",
               "offsetMs": 71503,
               "actionId": 45713,
-              "name": "\u96F7\u5149\u96E8",
+              "name": "雷光雨",
+              "nameI18n": {
+                "zh-CN": "雷光雨",
+                "en": "Hail of Thunder"
+              },
               "castMs": 2684,
               "impactOffsetMs": 2684,
               "kind": "TankBuster",
@@ -669,7 +841,11 @@
               "id": "p4_45714_2",
               "offsetMs": 74266,
               "actionId": 45714,
-              "name": "\u91CD\u96F7",
+              "name": "重雷",
+              "nameI18n": {
+                "zh-CN": "重雷",
+                "en": "Hyperconductive Plasma"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -680,7 +856,11 @@
               "id": "p4_45714_3",
               "offsetMs": 88286,
               "actionId": 45714,
-              "name": "\u91CD\u96F7",
+              "name": "重雷",
+              "nameI18n": {
+                "zh-CN": "重雷",
+                "en": "Hyperconductive Plasma"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -692,6 +872,10 @@
               "offsetMs": 90802,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -704,6 +888,10 @@
               "offsetMs": 93835,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -719,6 +907,10 @@
               "offsetMs": 101328,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -734,6 +926,10 @@
               "offsetMs": 108771,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -745,7 +941,11 @@
               "id": "p4_45715_1",
               "offsetMs": 117896,
               "actionId": 45715,
-              "name": "\u96F7\u7535\u7206\u53D1",
+              "name": "雷电爆发",
+              "nameI18n": {
+                "zh-CN": "雷电爆发",
+                "en": "Lightning Burst"
+              },
               "castMs": 503,
               "impactOffsetMs": 496,
               "kind": "TankBuster",
@@ -826,14 +1026,22 @@
         },
         {
           "id": "p5",
-          "name": "P5 \u8131\u8F68\u6376\u6253\u4E0E\u7EC8\u76D8",
+          "name": "P5 脱轨捶打与终盘",
+          "nameI18n": {
+            "zh-CN": "P5 脱轨捶打与终盘",
+            "en": "P5 Derailment Slam & Finale"
+          },
           "expectedDurationMs": 134251,
           "events": [
             {
               "id": "p5_45706_1",
               "offsetMs": 7086,
               "actionId": 45706,
-              "name": "\u8131\u8F68\u6376\u6253",
+              "name": "脱轨捶打",
+              "nameI18n": {
+                "zh-CN": "脱轨捶打",
+                "en": "Derailment Siege"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -847,7 +1055,11 @@
               "id": "p5_45707_1",
               "offsetMs": 10027,
               "actionId": 45707,
-              "name": "\u8131\u8F68\u6376\u6253",
+              "name": "脱轨捶打",
+              "nameI18n": {
+                "zh-CN": "脱轨捶打",
+                "en": "Derailment Siege"
+              },
               "castMs": 500,
               "impactOffsetMs": 495,
               "kind": "TankBuster",
@@ -859,6 +1071,10 @@
               "offsetMs": 24551,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -870,6 +1086,10 @@
               "offsetMs": 27581,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -883,7 +1103,11 @@
               "id": "p5_45669_1",
               "offsetMs": 30563,
               "actionId": 45669,
-              "name": "\u6389\u843D",
+              "name": "掉落",
+              "nameI18n": {
+                "zh-CN": "掉落",
+                "en": "Plummet"
+              },
               "castMs": 5002,
               "impactOffsetMs": 5002,
               "kind": "Raidwide",
@@ -898,6 +1122,10 @@
               "offsetMs": 33599,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -912,6 +1140,10 @@
               "offsetMs": 45578,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -922,7 +1154,11 @@
               "id": "p5_45669_2",
               "offsetMs": 45655,
               "actionId": 45669,
-              "name": "\u6389\u843D",
+              "name": "掉落",
+              "nameI18n": {
+                "zh-CN": "掉落",
+                "en": "Plummet"
+              },
               "castMs": 5002,
               "impactOffsetMs": 5000,
               "kind": "MultiHit",
@@ -936,7 +1172,11 @@
               "id": "p5_45715_1",
               "offsetMs": 56730,
               "actionId": 45715,
-              "name": "\u96F7\u7535\u7206\u53D1",
+              "name": "雷电爆发",
+              "nameI18n": {
+                "zh-CN": "雷电爆发",
+                "en": "Lightning Burst"
+              },
               "castMs": 503,
               "impactOffsetMs": 496,
               "kind": "TankBuster",
@@ -951,6 +1191,10 @@
               "offsetMs": 58740,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -962,6 +1206,10 @@
               "offsetMs": 61773,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -975,7 +1223,11 @@
               "id": "p5_45669_3",
               "offsetMs": 61805,
               "actionId": 45669,
-              "name": "\u6389\u843D",
+              "name": "掉落",
+              "nameI18n": {
+                "zh-CN": "掉落",
+                "en": "Plummet"
+              },
               "castMs": 5002,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -987,6 +1239,10 @@
               "offsetMs": 67755,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1001,6 +1257,10 @@
               "offsetMs": 70780,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1011,7 +1271,11 @@
               "id": "p5_45706_2",
               "offsetMs": 83985,
               "actionId": 45706,
-              "name": "\u8131\u8F68\u6376\u6253",
+              "name": "脱轨捶打",
+              "nameI18n": {
+                "zh-CN": "脱轨捶打",
+                "en": "Derailment Siege"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1025,7 +1289,11 @@
               "id": "p5_45707_2",
               "offsetMs": 87905,
               "actionId": 45707,
-              "name": "\u8131\u8F68\u6376\u6253",
+              "name": "脱轨捶打",
+              "nameI18n": {
+                "zh-CN": "脱轨捶打",
+                "en": "Derailment Siege"
+              },
               "castMs": 502,
               "impactOffsetMs": 496,
               "kind": "TankBuster",
@@ -1037,6 +1305,10 @@
               "offsetMs": 101802,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1048,6 +1320,10 @@
               "offsetMs": 104813,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1059,6 +1335,10 @@
               "offsetMs": 110839,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1074,6 +1354,10 @@
               "offsetMs": 113948,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1089,6 +1373,10 @@
               "offsetMs": 122926,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1104,6 +1392,10 @@
               "offsetMs": 130378,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1118,7 +1410,11 @@
               "id": "p5_45681_1",
               "offsetMs": 132109,
               "actionId": 45681,
-              "name": "\u96F7\u8F6C\u8D28\u5C04\u7EBF",
+              "name": "雷转质射线",
+              "nameI18n": {
+                "zh-CN": "雷转质射线",
+                "en": "Electray"
+              },
               "castMs": 7000,
               "impactOffsetMs": 6989,
               "kind": "TankBuster",
@@ -1130,7 +1426,11 @@
               "id": "p5_45669_4",
               "offsetMs": 137911,
               "actionId": 45669,
-              "name": "\u6389\u843D",
+              "name": "掉落",
+              "nameI18n": {
+                "zh-CN": "掉落",
+                "en": "Plummet"
+              },
               "castMs": 5003,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1143,6 +1443,10 @@
               "offsetMs": 137953,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1157,7 +1461,11 @@
               "id": "p5_45666_1",
               "offsetMs": 144934,
               "actionId": 45666,
-              "name": "\u96F7\u5149\u4E00\u95EA",
+              "name": "雷光一闪",
+              "nameI18n": {
+                "zh-CN": "雷光一闪",
+                "en": "Third Rail"
+              },
               "castMs": 3000,
               "impactOffsetMs": 2989,
               "kind": "TankBuster",
@@ -1170,6 +1478,10 @@
               "offsetMs": 146961,
               "actionId": 45716,
               "name": "unknown_b294",
+              "nameI18n": {
+                "zh-CN": "unknown_b294",
+                "en": "unknown_b294"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1271,7 +1583,7 @@
   "evidence": [
     {
       "kind": "phase-spec",
-      "claim": "Phase segmentation authored by AEAssist4 \u00B7 FFLogs CN: p1 -\u003E p2 -\u003E p3 -\u003E p4 -\u003E p5 (5 phases, 71 events).",
+      "claim": "Phase segmentation authored by AEAssist4 · FFLogs CN: p1 -> p2 -> p3 -> p4 -> p5 (5 phases, 71 events).",
       "sources": [
         "aeassist4-encounter-analysis-v1",
         "ex74"
@@ -1309,7 +1621,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1 P1 \u672B\u65E5\u5217\u8F66 \u524D\u534A starts at 0.0s (initial phase): \u4EE5\u70AE\u5854\u4EA4\u53C9\u548C\u7B2C\u4E00\u8F6E\u96F7\u51FB\u6807\u8BB0\u5206\u6BB5\uFF1B\u5C0F\u602A\u53EF\u9009\u4E2D\u65F6\u4E0D\u628A\u5217\u8F66\u79BB\u573A\u89C6\u4E3A\u5168\u961F\u505C\u624B\u3002\u7EC8\u76D8\u8131\u8F68\u6376\u6253\u6309\u5B9E\u9645\u5F00\u8BFB\u91CD\u7F6E\uFF0C\u5438\u6536\u4E0D\u540C\u653B\u51FB\u987A\u5E8F\u9020\u6210\u7684\u5EF6\u8FDF\u3002",
+      "claim": "p1 P1 末日列车 前半 starts at 0.0s (initial phase): 以炮塔交叉和第一轮雷击标记分段；小怪可选中时不把列车离场视为全队停手。终盘脱轨捶打按实际开读重置，吸收不同攻击顺序造成的延迟。",
       "sources": [
         "ex74"
       ],
@@ -1321,7 +1633,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p2 P2 \u70AE\u5854\u4EA4\u53C9 starts at 67.1s (median anchor): \u70AE\u5854\u51FA\u51FB\uFF0845628\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 66.9\u201367.5s\uFF1B\u6F0F\u8BFB\u7531 45681 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 5208\u20135219ms\u3002",
+      "claim": "p2 P2 炮塔交叉 starts at 67.1s (median anchor): 炮塔出击（45628）读条起算，9 场开战后 66.9–67.5s；漏读由 45681 恢复，实测相距 5208–5219ms。",
       "sources": [
         "ex74"
       ],
@@ -1333,7 +1645,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p3 P3 \u96F7\u51FB\u4E0E\u5E7D\u7075\u5217\u8F66 starts at 93.2s (median anchor): \u96F7\u7535\u7206\u53D1\uFF0845660\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 93.0\u201393.6s\uFF1B\u6F0F\u8BFB\u7531 45715 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 5070\u20135086ms\u3002",
+      "claim": "p3 P3 雷击与幽灵列车 starts at 93.2s (median anchor): 雷电爆发（45660）读条起算，9 场开战后 93.0–93.6s；漏读由 45715 恢复，实测相距 5070–5086ms。",
       "sources": [
         "ex74"
       ],
@@ -1345,7 +1657,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p4 P4 \u8131\u8F68\u653B\u52BF starts at 257.0s (median anchor): \u8131\u8F68\u6376\u6253\uFF0845648\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 252.0\u2013260.5s\uFF1B\u6F0F\u8BFB\u7531 45709 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 10106\u201310121ms\u3002",
+      "claim": "p4 P4 脱轨攻势 starts at 257.0s (median anchor): 脱轨捶打（45648）读条起算，9 场开战后 252.0–260.5s；漏读由 45709 恢复，实测相距 10106–10121ms。",
       "sources": [
         "ex74"
       ],
@@ -1357,7 +1669,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p5 P5 \u8131\u8F68\u6376\u6253\u4E0E\u7EC8\u76D8 starts at 351.3s (median anchor): \u8131\u8F68\u6376\u6253\uFF0845700\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 346.2\u2013377.0s\uFF1B\u6F0F\u8BFB\u7531 46489 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 12251\u201312261ms\u3002",
+      "claim": "p5 P5 脱轨捶打与终盘 starts at 351.3s (median anchor): 脱轨捶打（45700）读条起算，9 场开战后 346.2–377.0s；漏读由 46489 恢复，实测相距 12251–12261ms。",
       "sources": [
         "ex74"
       ],

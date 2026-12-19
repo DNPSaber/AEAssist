@@ -24,12 +24,14 @@ public sealed class WhiteMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
             throw new ArgumentOutOfRangeException(nameof(rotationId));
 
         var policy = new WhiteMagePolicy(_host?.Services.Get<ICombatTimeline>());
+        var targeting = new WhiteMageTargeting(policy);
         var monitor = new AcrDebugMonitor<WhiteMageDebugMetrics>(traceCapacity: 24);
         var debugPanel = new WhiteMageDebugPanel(monitor);
         return Rotation.Create()
             .ActionCatalog(WhiteMageActions.Catalog)
             .Ui(WhiteMageSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Command("mit.party.temperance", WhiteMageCommands.MitPartyTemperance, WhiteMageCommands.SpecTemperance)
             .Command("mit.party.liturgy", WhiteMageCommands.MitPartyLiturgy, WhiteMageCommands.SpecLiturgy)
             .Command("mit.party.plenary", WhiteMageCommands.MitPartyPlenary, WhiteMageCommands.SpecPlenary)

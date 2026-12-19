@@ -13,10 +13,10 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
         plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 全能之主线塔冲击波（点名高伤开魔罩自保）")
+            .Note("P1 全能之主线塔冲击波（点名高伤开魔罩自保）", "P1 Blaster (Magical Tankbuster / Lethal) - Manaward (personal shield) [2 hits]")
             .UseCommand("mit.self.manaward");
         plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 运动会大功率波动炮P（群体魔法AOE交昏乱）")
+            .Note("P1 运动会大功率波动炮P（群体魔法AOE交昏乱）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Addle (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.addle");
     }
 }

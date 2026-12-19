@@ -13,6 +13,7 @@ internal static class PaladinSettings
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string HoldInterveneWhileMoving = "hold-intervene-moving";
     public const string AutoClemency = "auto-clemency";
+    public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
@@ -20,6 +21,8 @@ internal static class PaladinSettings
     public const string MutAutoClemencyOff = "mut.auto_clemency.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
+    public const string MutAutoInvulnOn = "mut.auto_invuln.on";
+    public const string MutAutoInvulnOff = "mut.auto_invuln.off";
     public const string MutHoldInterveneMovingOn = "mut.hold_intervene_moving.on";
     public const string MutPotionOff = "mut.potion.off";
 
@@ -67,6 +70,14 @@ internal static class PaladinSettings
                 sectionKey: "ai.pld.section.combat", // 战斗控制
                 descriptionKey: "ai.pld.dungeon_save_burst_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                AutoInvuln,
+                "ai.pld.auto_invuln", // 无敌参与自动减伤
+                "ai.pld.short.auto_invuln", // 自动无敌
+                defaultValue: TankMitigationQuery.AutoInvulnDefault,
+                sectionKey: "ai.pld.section.combat", // 战斗控制
+                descriptionKey: "ai.pld.auto_invuln_hint",
+                includeInOverlay: true)
             .AddToggleSetting(
                 HoldInterveneWhileMoving,
                 "ai.pld.hold_intervene_moving", // 移动时暂缓调停突进
@@ -98,6 +109,12 @@ internal static class PaladinSettings
                 DungeonSaveBurst,
                 "Save burst on dying dungeon packs",
                 "Spend burst normally without dungeon trash hold")
+            .AddBoolMutations(
+                MutAutoInvulnOn,
+                MutAutoInvulnOff,
+                AutoInvuln,
+                "Allow Hallowed Ground in auto-mitigation",
+                "Keep Hallowed Ground manual (disable auto-invulnerability)")
             .AddMutation(MutHoldInterveneMovingOn, HoldInterveneWhileMoving, SettingValue.FromBool(true), "Hold Intervene while moving")
             .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddPreset(
@@ -105,12 +122,19 @@ internal static class PaladinSettings
                 MutAutoPullOff,
                 MutAutoClemencyOff,
                 MutDungeonSaveBurstOff,
-                MutHoldInterveneMovingOn)
+                MutHoldInterveneMovingOn,
+                MutAutoInvulnOn)
             .AddPreset(
                 PresetDungeon,
                 MutAutoPullOn,
                 MutDungeonSaveBurstOn,
-                MutPotionOff)
+                MutPotionOff,
+                MutAutoInvulnOn)
+            .AddChangelog(
+                "4.2.1",
+                "2026-12-18",
+                "ai.pld.changelog.4_2_1.title",
+                "ai.pld.changelog.4_2_1.invuln")
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

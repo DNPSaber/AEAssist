@@ -15,7 +15,7 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 82_235, 97_235);
 
         plan.OnMechanic("p5_11092_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 寒风之啸（追击后致命全屏AOE避开结印交残影）")
+            .Note("P5 寒风之啸（追击后致命全屏AOE避开结印交残影）", "P5 Mistral Shriek (Magical Raidwide / Lethal) - Shade Shift (avoiding Mudra window) [avoid Mudra]")
             .Poll(TryUseShadeShift);
     }
 

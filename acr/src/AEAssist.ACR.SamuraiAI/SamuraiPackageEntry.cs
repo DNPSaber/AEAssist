@@ -39,11 +39,13 @@ public sealed class SamuraiPackageEntry : IRoutinePackage, ICombatRoutinePackage
         var debugMonitor = new AcrDebugMonitor<SamuraiDebugMetrics>();
         var debugPanel = new SamuraiDebugPanel(debugMonitor);
         var policy = new SamuraiPolicy(_timelineSource);
+        var targeting = new SamuraiTargeting(policy);
 
         return Rotation.Create()
             .ActionCatalog(SamuraiActions.Catalog)
             .Ui(SamuraiSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command(SamuraiCommands.CommandFeint, SamuraiCommands.MitPartyFeint, SamuraiCommands.SpecFeint)
             .Command(SamuraiCommands.CommandTengentsu, SamuraiCommands.MitSelfTengentsu, SamuraiCommands.SpecTengentsu)

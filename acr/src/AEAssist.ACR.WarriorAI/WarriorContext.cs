@@ -18,7 +18,7 @@ internal readonly ref struct WarriorGcdContext
     public WarriorGcdContext(
         WarriorPolicy policy,
         ICombatFrame frame,
-        IResolverContext context,
+        ICallbackContext? context,
         AcrTimelineView? timeline,
         byte level,
         byte? beast,
@@ -37,7 +37,7 @@ internal readonly ref struct WarriorGcdContext
 
     public WarriorPolicy Policy { get; }
     public ICombatFrame Frame { get; }
-    public IResolverContext Context { get; }
+    public ICallbackContext? Context { get; }
     public AcrTimelineView? Timeline { get; }
     public byte Level { get; }
     public byte? Beast { get; }
@@ -228,7 +228,7 @@ internal readonly ref struct WarriorOgcdContext
 
     public WarriorPolicy Policy { get; }
     public ICombatFrame Frame { get; }
-    public IResolverContext Context { get; }
+    public ICallbackContext? Context { get; }
     public AcrTimelineView? Timeline { get; }
     public byte Level { get; }
     public byte? Beast { get; }

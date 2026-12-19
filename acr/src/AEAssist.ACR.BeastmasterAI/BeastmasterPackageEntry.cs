@@ -51,11 +51,13 @@ public sealed class BeastmasterPackageEntry : IRoutinePackage, ICombatRoutinePac
         var debugMonitor = new AcrDebugMonitor<BeastmasterDebugMetrics>();
         var defense = new BeastmasterDefense();
         var debugPanel = new BeastmasterDebugPanel(debugMonitor);
+        var targeting = new BeastmasterTargeting(defense, _timeline, () => _timelineSource?.Current);
 
         return Rotation.Create()
             .ActionCatalog(BeastmasterActions.Catalog)
             .Ui(BeastmasterSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Command(BeastmasterCommands.CommandBattlehorn1, BeastmasterCommands.Battlehorn1, BeastmasterCommands.SpecBattlehorn1)
             .Command(BeastmasterCommands.CommandBattlehorn2, BeastmasterCommands.Battlehorn2, BeastmasterCommands.SpecBattlehorn2)
             .Command(BeastmasterCommands.CommandBattlehorn3, BeastmasterCommands.Battlehorn3, BeastmasterCommands.SpecBattlehorn3)

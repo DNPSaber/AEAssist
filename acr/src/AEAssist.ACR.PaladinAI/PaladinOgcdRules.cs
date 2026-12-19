@@ -60,7 +60,8 @@ internal static class PaladinOgcdRules
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefensePersonal(in PaladinOgcdContext ctx) =>
-        PaladinDefense.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
+        PaladinDefense.Personal(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame))
+        ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefenseAlly(in PaladinOgcdContext ctx) =>
         PaladinDefense.AllyEmergency(ctx.Frame, ctx.Level) ?? ResolverResult.NoDecision;

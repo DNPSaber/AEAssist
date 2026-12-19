@@ -8,29 +8,51 @@ namespace AEAssist.ACR.MachinistAI;
 // 用同一份 GCD 策略只读预估各候选目标的AoE收益；评估期间不推进执行记忆。
 internal sealed class MachinistTargeting(MachinistPolicy policy)
 {
+    private const int PreferGcdWithinMs = 700;
     private readonly PreviewFrame _preview = new();
 
     public AoeTargetingDecision Select(ICombatFrame frame, ICallbackContext context, AoeTargetingContext targets)
     {
-        if (frame.AoeDisabled || frame.Player.JobId != JobId.Machinist || targets.Enemies.Length < 2)
+        if (!AoeTargetingHelper.CanEvaluateAoe(frame, in targets) || frame.Player.JobId != JobId.Machinist)
             return default;
+
+        if (frame.ExecutionWindow.GcdRemainingMs > PreferGcdWithinMs
+            && HasReadyAreaOgcd(frame)
+            && BestTarget(frame, context, in targets, weave: true) is { IsValid: true } ogcd)
+        {
+            return ogcd;
+        }
+
+        return BestTarget(frame, context, in targets, weave: false);
+    }
+
+    private static bool HasReadyAreaOgcd(ICombatFrame frame) =>
+        ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, MachinistActions.Ricochet.Key), MachinistActions.Ricochet, frame.AoeDisabled, out _)
+        || ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, MachinistActions.Gauss.Key), MachinistActions.Gauss, frame.AoeDisabled, out var gaussId)
+            && gaussId == MachinistJobFacts.DoubleCheck;
+
+    private AoeTargetingDecision BestTarget(ICombatFrame frame, ICallbackContext context, in AoeTargetingContext targets, bool weave)
+    {
         var best = default(AoeTargetingDecision);
         var bestPriority = double.NegativeInfinity;
         try
         {
-            _preview.Prepare(frame, targets.Enemies);
+            _preview.PrepareMode(frame, targets.Enemies, weave);
             foreach (ref readonly var candidate in targets.Candidates.Span)
             {
-                if (!HasMultiTargetGeometryHit(frame, targets.Enemies.Span, candidate.Entity))
+                if (!HasMultiTargetGeometryHit(frame, targets.Enemies.Span, candidate.Entity, weave))
                     continue;
                 _preview.SetTarget(candidate.Entity);
-                var intent = policy.PreviewGcd(_preview, context);
+                var intent = weave
+                    ? policy.PreviewOgcd(_preview, context)
+                    : policy.PreviewGcd(_preview, context);
                 if (intent.Outcome != ResolverOutcome.Execute
-                    || !TargetQuery.IsReachableOrUnknown(frame, intent.Intent.ActionKey, candidate.Entity.ObjectId)
                     || FrameQuery.Action(frame, intent.Intent.ActionKey)?.ResolvedId is not { } action)
                     continue;
-                if (IsConeAction(intent.Intent.ActionKey)
-                    && !TargetQuery.CanReach(frame, intent.Intent.ActionKey, candidate.Entity, MachinistJobFacts.AoeRangeYalms))
+                var maxRange = IsConeAction(intent.Intent.ActionKey)
+                    ? MachinistJobFacts.AoeRangeYalms
+                    : MachinistJobFacts.WeaponRangeYalms;
+                if (!AoeTargetingHelper.CanAim(frame, candidate.Entity, intent.Intent.ActionKey, maxRange))
                     continue;
                 var decision = Score(frame, targets, candidate, action, intent.Intent.ActionKey);
                 if (!AoeTargetingQuery.IsBetter(decision, candidate, best, bestPriority, targets.CurrentTargetObjectId))
@@ -49,7 +71,8 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
     private static bool HasMultiTargetGeometryHit(
         ICombatFrame frame,
         ReadOnlySpan<EntitySnapshot> enemies,
-        in EntitySnapshot candidate)
+        in EntitySnapshot candidate,
+        bool weave)
     {
         if (candidate.PositionYalms is not { } position)
             return false;
@@ -62,7 +85,7 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
                 return true;
         }
 
-        if (frame.Player.PositionYalms is not { } origin)
+        if (weave || frame.Player.PositionYalms is not { } origin)
             return false;
 
         var direction = position - origin;
@@ -126,6 +149,15 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
                 return AoeTargetingQuery.Score(frame, targets, candidate, key,
                     new AoeCircle(position, MachinistJobFacts.AbilityAoeRadiusYalms),
                     new(primary, primary * MachinistJobFacts.ToolSplashMultiplier));
+            case MachinistJobFacts.Ricochet:
+            case MachinistJobFacts.Checkmate:
+            case MachinistJobFacts.DoubleCheck:
+                var chargePotency = action == MachinistJobFacts.Ricochet
+                    ? MachinistJobFacts.BasicChargeShotPotency
+                    : MachinistJobFacts.ChargeShotPotency;
+                return AoeTargetingQuery.Score(frame, targets, candidate, key,
+                    new AoeCircle(position, MachinistJobFacts.AbilityAoeRadiusYalms),
+                    new(chargePotency, chargePotency * MachinistJobFacts.RicochetSplashMultiplier));
             default:
                 return default;
         }
@@ -136,16 +168,26 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
     {
         private ICombatFrame? _source;
         private EntitySnapshot _target;
+        private bool _weave;
         private ActionStateSnapshot[] _actions = new ActionStateSnapshot[64];
         public ReadOnlyMemory<EntitySnapshot> Entities { get; private set; }
         public ReadOnlyMemory<ActionStateSnapshot> ActionStates { get; private set; }
-        public void Prepare(ICombatFrame source, ReadOnlyMemory<EntitySnapshot> enemies)
+        public void Prepare(ICombatFrame source, ReadOnlyMemory<EntitySnapshot> enemies) =>
+            PrepareMode(source, enemies, weave: false);
+        internal void PrepareMode(ICombatFrame source, ReadOnlyMemory<EntitySnapshot> enemies, bool weave)
         {
             _source = source;
+            _weave = weave;
             Entities = enemies;
             var states = source.ActionStates.Span;
             if (states.Length > _actions.Length)
                 _actions = new ActionStateSnapshot[Math.Max(states.Length, _actions.Length * 2)];
+            if (weave)
+            {
+                states.CopyTo(_actions);
+                ActionStates = _actions.AsMemory(0, states.Length);
+                return;
+            }
             var untilGcd = Math.Max(0, source.ExecutionWindow.GcdRemainingMs ?? 0);
             for (var i = 0; i < states.Length; i++)
             {
@@ -167,10 +209,12 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
             ActionStates = _actions.AsMemory(0, states.Length);
         }
         public void SetTarget(EntitySnapshot target) => _target = target;
-        public void Clear() { _source = null; _target = default; Entities = default; ActionStates = default; }
+        public void Clear() { _source = null; _target = default; _weave = false; Entities = default; ActionStates = default; }
         public PlayerSnapshot Player => _source!.Player with { CurrentTargetObjectId = _target.ObjectId };
         public CurrentTargetSnapshot CurrentTarget => new(_target.ObjectId);
-        public ExecutionWindow ExecutionWindow => _source!.ExecutionWindow with { CanSubmitGcd = true, PrePullOpenMs = null, GcdRemainingMs = 0 };
+        public ExecutionWindow ExecutionWindow => _weave
+            ? _source!.ExecutionWindow with { CanSubmitOgcd = true, PrePullOpenMs = null }
+            : _source!.ExecutionWindow with { CanSubmitGcd = true, PrePullOpenMs = null, GcdRemainingMs = 0 };
         public CombatFrameHeader Header => _source!.Header;
         public ReadOnlyMemory<PartyMemberSnapshot> Party => _source!.Party;
         public ReadOnlyMemory<StatusSnapshot> Statuses => _source!.Statuses;

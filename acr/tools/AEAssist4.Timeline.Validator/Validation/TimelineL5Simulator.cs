@@ -228,7 +228,12 @@ public static class TimelineL5Simulator
                                 ValidationSeverity.Error,
                                 "L5-DPS-REGRESSION",
                                 $"Severe simulated DPS drop on trajectory '{traj.Name}': timeline potency {result.TotalPotency:F0} vs baseline {baselineResult.TotalPotency:F0} ({ratio:P1}).",
-                                origin));
+                                origin,
+                                new Dictionary<string, string>(StringComparer.Ordinal)
+                                {
+                                    ["trajectory"] = traj.Name,
+                                    ["ratio"] = ratio.ToString("P1", System.Globalization.CultureInfo.InvariantCulture),
+                                }));
                         }
                     }
                 }
@@ -631,7 +636,13 @@ public static class TimelineL5Simulator
                         ValidationSeverity.Error,
                         "L5-MITIGATION-NOT-FIRED",
                         $"Trajectory '{traj.Name}': scheduled mitigation '{item.Command}' for event '{item.EventId}' (phase '{item.PhaseId ?? "global"}'@{item.TriggerOffsetMs}ms) did not dispatch.",
-                        origin));
+                        origin,
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["trajectory"] = traj.Name,
+                            ["command"] = item.Command,
+                            ["eventId"] = item.EventId,
+                        }));
                 }
                 else if (dispatched.Outcome == BindingDispatchOutcome.Rejected)
                 {
@@ -640,7 +651,13 @@ public static class TimelineL5Simulator
                         ValidationSeverity.Error,
                         "L5-MITIGATION-REJECTED",
                         $"Trajectory '{traj.Name}': scheduled mitigation '{item.Command}' for event '{item.EventId}' was rejected at {dispatched.WorldMs}ms (likely on cooldown or unavailable).",
-                        origin));
+                        origin,
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["trajectory"] = traj.Name,
+                            ["command"] = item.Command,
+                            ["eventId"] = item.EventId,
+                        }));
                 }
             }
         }
@@ -690,7 +707,12 @@ public static class TimelineL5Simulator
                         ValidationSeverity.Error,
                         "L5-BURST-CONTROL-VIOLATED",
                         $"Trajectory '{traj.Name}': burst window [{win.StartMs},{win.EndMs}) in phase '{win.PhaseId ?? "global"}' mode={(win.Allowed ? "allowed" : "forbidden")} expected BurstDisabled={expectedDisabled} at {sample.ElapsedMs}ms, observed {sample.BurstDisabled}.",
-                        origin));
+                        origin,
+                        new Dictionary<string, string>(StringComparer.Ordinal)
+                        {
+                            ["trajectory"] = traj.Name,
+                            ["phaseId"] = win.PhaseId ?? "global",
+                        }));
                 }
             }
         }

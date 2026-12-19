@@ -15,15 +15,15 @@ public sealed class P09_P8RouletteScript : ITimelineJobScript
         plan.AllowBurstWindow("p8-earth", 0, 6782);
 
         plan.OnMechanic("p8-wind", "p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序风神·大气爆发（首轮交坦培拉扩散团盾）")
+            .Note("P8 乱序风神·大气爆发（首轮交坦培拉扩散团盾）", "P8 Aerial Blast (Magical Raidwide / Lethal) - First P8 Primal Roulette: Tempera Grassa")
             .Run(UseGrassaOnFirstRoulettePrimal);
 
         plan.OnMechanic("p8-fire", "p8-fire_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序火神·地狱之火炎（首轮交坦培拉扩散团盾）")
+            .Note("P8 乱序火神·地狱之火炎（首轮交坦培拉扩散团盾）", "P8 Hellfire (Magical Raidwide / Lethal) - First P8 Primal Roulette: Tempera Grassa")
             .Run(UseGrassaOnFirstRoulettePrimal);
 
         plan.OnMechanic("p8-earth", "p8-earth_11152_1", TimelineAnchor.Start, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序土神·大地之怒（首轮交坦培拉扩散团盾）")
+            .Note("P8 乱序土神·大地之怒（首轮交坦培拉扩散团盾）", "P8 Earthen Fury (Magical Raidwide / Low) - First P8 Primal Roulette: Tempera Grassa")
             .Run(UseGrassaOnFirstRoulettePrimal);
     }
 
@@ -34,6 +34,6 @@ public sealed class P09_P8RouletteScript : ITimelineJobScript
 
         ctx.SetFlag("rouletteGrassaUsed", true);
         ctx.InvokeCommand("mit.party.tempera_grassa");
-        ctx.LogInfo("P8 乱序三蛮神首轮使用坦培拉扩散团盾");
+        ctx.LogInfo("P8 Primal Roulette (round 1): using Tempera Grassa");
     }
 }

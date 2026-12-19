@@ -6,6 +6,7 @@
 Timelines/
   _baseline/                    官方仓库（Updater 管理，随发布包分发）
     timeline-repo.json
+    i18n/game-dict.json         可选：官方多语言游戏词典（zh-CN / en）
     encounters/<territoryId>/<slug>.encounter.json
     jobs/<territoryId>/<acrId>/<slug>.job.json
     guides/ reports/            可选：攻略与报告（不参与加载）
@@ -25,6 +26,10 @@ Timelines/
   "schema": "aeassist4-timeline-repo-v1",
   "id": "my-raid-timelines",
   "displayName": "示例第三方时间轴",
+  "displayNameI18n": {
+    "zh-CN": "示例第三方时间轴",
+    "en": "Example Third-Party Timelines"
+  },
   "official": false,
   "version": "1.0.0",
   "updatedAt": "2026-12-12",
@@ -37,6 +42,7 @@ Timelines/
 | `schema` | 是 | 固定 `aeassist4-timeline-repo-v1` |
 | `id` | 是 | 必须与目录名逐字一致（区分大小写之外的比较均按序数） |
 | `displayName` | 否 | 展示名；缺省用 `id` |
+| `displayNameI18n` | 否 | 多语言展示名映射（如 `{ "zh-CN": "...", "en": "..." }`），按 `TimelineLocale.Resolve` 优先匹配当前界面语言 |
 | `official` | 是 | 仅官方仓库可声明 `true`；第三方一律 `false` |
 | `version` | 否 | 仓库自身版本号，供作者迭代 |
 | `updatedAt` | 否 | 内容更新日期（`yyyy-MM-dd`） |

@@ -15,13 +15,13 @@ public sealed class P09_P8RouletteScript : ITimelineJobScript
         plan.AllowBurstWindow("p8-earth", 0, 6782);
 
         plan.OnMechanic("p8-wind", "p8-wind_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序风神·大气爆发（致命AOE交坚角清汁）")
+            .Note("P8 乱序风神·大气爆发（致命AOE交坚角清汁）", "P8 Aerial Blast (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
         plan.OnMechanic("p8-fire", "p8-fire_11102_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序火神·地狱之火炎（火/土首轮交整体论）")
+            .Note("P8 乱序火神·地狱之火炎（火/土首轮交整体论）", "P8 Hellfire (Magical Raidwide / Lethal) - First P8 Ifrit/Titan Roulette: Holos")
             .Run(UseHolosOnFirstRoulettePrimal);
         plan.OnMechanic("p8-earth", "p8-earth_11152_1", TimelineAnchor.Start, leadMs: 3000, windowMs: 2000)
-            .Note("P8 乱序土神·大地之怒（火/土首轮交整体论）")
+            .Note("P8 乱序土神·大地之怒（火/土首轮交整体论）", "P8 Earthen Fury (Magical Raidwide / Low) - First P8 Ifrit/Titan Roulette: Holos")
             .Run(UseHolosOnFirstRoulettePrimal);
     }
 
@@ -32,6 +32,6 @@ public sealed class P09_P8RouletteScript : ITimelineJobScript
 
         ctx.SetFlag("rouletteMitUsed", true);
         ctx.InvokeCommand("mit.party.holos");
-        ctx.LogInfo("P8 乱序三蛮神火/土首轮使用整体论");
+        ctx.LogInfo("P8 Primal Roulette (Ifrit/Titan round 1): using Holos");
     }
 }

@@ -2,6 +2,10 @@
   "schema": "aeassist4-timeline-repo-v1",
   "id": "_baseline",
   "displayName": "AEAssist4 官方时间轴",
+  "displayNameI18n": {
+    "zh-CN": "AEAssist4 官方时间轴",
+    "en": "AEAssist4 Official Timelines"
+  },
   "official": true,
   "version": "1.0.0",
   "updatedAt": "2026-12-16"

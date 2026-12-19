@@ -18,17 +18,17 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 353_217, 363_552);
 
         plan.OnMechanic("p5_40315_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 光与暗的孤翼（一轮致命物理死刑交牵制）")
+            .Note("P5 光与暗的孤翼（一轮致命物理死刑交牵制）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_40306_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 光尘之剑（二轮致命全屏AOE交残影）")
+            .Note("P5 光尘之剑（二轮致命全屏AOE交残影）", "P5 Fulgent Blade (Physical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p5_40315_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 光与暗的孤翼（二轮致命物理死刑交牵制）")
+            .Note("P5 光与暗的孤翼（二轮致命物理死刑交牵制）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }

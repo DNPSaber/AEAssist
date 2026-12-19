@@ -4,9 +4,13 @@
   "acrId": "ai.ast",
   "id": "astrologian-fru",
   "title": "光暗未来绝境战 · 占星术士 (ai.ast)",
+  "titleI18n": {
+    "zh-CN": "光暗未来绝境战 · 占星术士 (ai.ast)",
+    "en": "Futures Rewritten (Ultimate) · Astrologian (ai.ast)"
+  },
   "territoryId": 1238,
   "encounterId": "fru",
-  "encounterHash": "e47bc3a6d6a1190c",
+  "encounterHash": "f3559a557188b388",
   "scripts": [
     "scripts/fru/P01_P1.cs",
     "scripts/fru/P02_P2.cs",

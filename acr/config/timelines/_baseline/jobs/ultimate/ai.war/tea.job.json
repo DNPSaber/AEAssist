@@ -4,9 +4,13 @@
   "acrId": "ai.war",
   "id": "warrior-tea",
   "title": "亚历山大绝境战 · 战士 (ai.war)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 战士 (ai.war)",
+    "en": "The Epic of Alexander (Ultimate) · Warrior (ai.war)"
+  },
   "territoryId": 887,
   "encounterId": "tea",
-  "encounterHash": "41fe8ae2b97a0747",
+  "encounterHash": "eab70b2d1f3806b8",
   "scripts": [
     "scripts/tea/P01_P1.cs",
     "scripts/tea/P02_P2.cs",

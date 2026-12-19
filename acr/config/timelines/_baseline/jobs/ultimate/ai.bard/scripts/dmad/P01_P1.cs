@@ -12,12 +12,12 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 125_000, 145_000);
 
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 爆炸（中段连续多段致命伤害交行吟）")
+            .Note("P1 爆炸（中段连续多段致命伤害交行吟）", "P1 Explosion (Magical Multi-Hit / Lethal) - Troubadour (party mitigation) [4 hits]")
             .UseCommand("mit.party.troubadour")
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p1_50722_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 制裁之光 #1（全屏致命AOE交大地神增疗）")
+            .Note("P1 制裁之光 #1（全屏致命AOE交大地神增疗）", "P1 Light of Judgment (Magical Raidwide / Lethal) - Nature's Minne (party healing boost)")
             .UseCommand("mit.party.natures_minne")
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
     }

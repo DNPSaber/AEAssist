@@ -16,6 +16,7 @@ public sealed class ConfigurationMigrationTests
         Assert.True(configuration.CombatRoutine.IsEnabled);
         Assert.False(configuration.Probe.Enabled);
         Assert.False(configuration.CombatRoutine.ProactiveAttackEnabled);
+        Assert.True(configuration.KeepWindowsInScreen);
         Assert.False(configuration.Migrate());
     }
 

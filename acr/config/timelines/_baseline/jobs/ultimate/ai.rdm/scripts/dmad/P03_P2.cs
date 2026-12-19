@@ -13,15 +13,15 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 166417, 168746);
 
         plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 遗弃末世（双腕开幕致命AOE交昏乱）")
+            .Note("P2 遗弃末世（双腕开幕致命AOE交昏乱）", "P2 Forsaken (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
 
         plan.OnMechanic("p2_47808_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 咏唱危机·驱动（连击高压AOE交抗魔振奋）")
+            .Note("P2 咏唱危机·驱动（连击高压AOE交抗魔振奋）", "P2 Spelldriver (Magical Raidwide / High) - Magick Barrier (party magic mitigation & heal boost) [2 hits]")
             .UseCommand("mit.party.magick_barrier");
 
         plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 制裁之光（双腕末段致命AOE交昏乱）")
+            .Note("P2 制裁之光（双腕末段致命AOE交昏乱）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
     }
 }

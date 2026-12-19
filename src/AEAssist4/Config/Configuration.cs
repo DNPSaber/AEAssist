@@ -33,6 +33,9 @@ public class Configuration : IPluginConfiguration
         set => _dockIconSize = Math.Clamp(value, MinDockIconSize, MaxDockIconSize);
     }
 
+    // 限制插件 UI 窗口始终保持在游戏屏幕内（默认开启）；关闭后可将窗口移出屏幕或拖至副屏。
+    public bool KeepWindowsInScreen { get; set; } = true;
+
     // 毛玻璃背景与鼠标背景光（默认开）；关掉后窗口恢复不透明底色。
     public bool GlassEffect { get; set; } = true;
 

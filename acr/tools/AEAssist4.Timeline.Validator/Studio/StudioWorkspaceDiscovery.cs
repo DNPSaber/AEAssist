@@ -19,6 +19,7 @@ internal sealed class StudioWorkspaceDiscovery
     private readonly ConcurrentDictionary<string, CachedFileMeta<DiscoveredJobItem>> _jobCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<DiscoveredJobProfileInfo> _jobProfiles = [];
     private readonly List<AcrCapabilityManifest> _capabilities = [];
+    private StudioLocalizationBundle _localization = new();
 
     /// <summary>解析后的游戏时间轴根目录（<c>Timelines/</c>）。</summary>
     public string TimelinesDir { get; }
@@ -44,10 +45,16 @@ internal sealed class StudioWorkspaceDiscovery
 
         LoadJobProfiles();
         LoadCapabilities();
+        BuildLocalizationBundle();
     }
 
     /// <summary>构建发送给前端的工作区状态快照。</summary>
-    public StudioStateResponse BuildStateSnapshot(string? currentEncPath, string? currentJobPath, bool skipParse = false)
+    public StudioStateResponse BuildStateSnapshot(
+        string? currentEncPath,
+        string? currentJobPath,
+        bool skipParse = false,
+        string defaultLang = TimelineLocale.En,
+        string langSource = "os")
     {
         var encounters = DiscoverEncounters(currentEncPath);
         var jobs = DiscoverJobs(currentJobPath);
@@ -97,6 +104,9 @@ internal sealed class StudioWorkspaceDiscovery
         {
             Ok = true,
             TimelinesDir = TimelinesDir,
+            DefaultLang = defaultLang,
+            LangSource = langSource,
+            Localization = _localization,
             DiscoveredEncounters = encounters,
             DiscoveredJobs = jobs,
             Encounter = encState,
@@ -227,7 +237,8 @@ internal sealed class StudioWorkspaceDiscovery
                     f.Severity.ToString().ToLowerInvariant(),
                     f.Code,
                     f.Message,
-                    f.Location))
+                    f.Location,
+                    f.Args))
                 .ToArray();
 
             JobPlanProjection? projection = null;
@@ -489,7 +500,9 @@ internal sealed class StudioWorkspaceDiscovery
 
         string name = Path.GetFileName(filePath);
         uint? territoryId = null;
+        uint? contentId = null;
         string? encounterId = null;
+        IReadOnlyDictionary<string, string>? titleI18n = null;
 
         try
         {
@@ -502,8 +515,12 @@ internal sealed class StudioWorkspaceDiscovery
             else if (!string.IsNullOrWhiteSpace(encounterId))
                 name = encounterId!;
 
+            titleI18n = TryReadI18nMap(root, "titleI18n");
+
             if (root.TryGetProperty("territoryId", out var tidEl) && tidEl.ValueKind == JsonValueKind.Number && tidEl.TryGetUInt32(out var tid))
                 territoryId = tid;
+            if (root.TryGetProperty("contentId", out var cidEl) && cidEl.ValueKind == JsonValueKind.Number && cidEl.TryGetUInt32(out var cid))
+                contentId = cid;
         }
         catch
         {
@@ -511,7 +528,8 @@ internal sealed class StudioWorkspaceDiscovery
 
         territoryId ??= TryParseParentTerritoryId(filePath);
         encounterId ??= StripCompoundExtension(filePath, ".encounter");
-        var item = new DiscoveredEncounterItem(name, filePath, territoryId, encounterId);
+        var tier = InferTierFromPath(filePath);
+        var item = new DiscoveredEncounterItem(name, filePath, territoryId, encounterId, titleI18n, contentId, tier);
         _encounterCache[filePath] = new CachedFileMeta<DiscoveredEncounterItem>(mtime, len, item);
         return item;
     }
@@ -532,6 +550,7 @@ internal sealed class StudioWorkspaceDiscovery
         uint? territoryId = null;
         string? acrId = null;
         string? encounterId = null;
+        IReadOnlyDictionary<string, string>? titleI18n = null;
 
         try
         {
@@ -547,6 +566,8 @@ internal sealed class StudioWorkspaceDiscovery
                 name = titleEl.GetString()!;
             else if (acrId is not null && encounterId is not null)
                 name = $"{acrId} / {encounterId}";
+
+            titleI18n = TryReadI18nMap(root, "titleI18n");
         }
         catch
         {
@@ -554,7 +575,8 @@ internal sealed class StudioWorkspaceDiscovery
 
         territoryId ??= TryParseAncestorTerritoryId(filePath);
         encounterId ??= StripCompoundExtension(filePath, ".job");
-        var item = new DiscoveredJobItem(name, filePath, territoryId, acrId, encounterId);
+        var tier = InferTierFromPath(filePath);
+        var item = new DiscoveredJobItem(name, filePath, territoryId, acrId, encounterId, titleI18n, tier);
         _jobCache[filePath] = new CachedFileMeta<DiscoveredJobItem>(mtime, len, item);
         return item;
     }
@@ -619,6 +641,130 @@ internal sealed class StudioWorkspaceDiscovery
         }
 
         _capabilities.AddRange(loadedByAcr.Values.OrderBy(static m => m.AcrId, StringComparer.Ordinal));
+    }
+
+    private void BuildLocalizationBundle()
+    {
+        var gameDict = StudioGameDictionaryLoader.Load(TimelinesDir);
+
+        var actionKeys = new Dictionary<string, Dictionary<string, uint>>(StringComparer.Ordinal);
+        foreach (var (acrId, map) in StudioGameDictionaryLoader.GetBuiltinActionKeys())
+            actionKeys[acrId] = new Dictionary<string, uint>(map, StringComparer.Ordinal);
+
+        var commandActionKeys = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var profile in _jobProfiles)
+        {
+            if (string.IsNullOrWhiteSpace(profile.AcrId) || profile.MitigationProfile.Count == 0)
+                continue;
+            var cmdMap = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var mit in profile.MitigationProfile)
+            {
+                if (!string.IsNullOrWhiteSpace(mit.Command) && !string.IsNullOrWhiteSpace(mit.ActionKey))
+                    cmdMap[mit.Command] = mit.ActionKey;
+            }
+            if (cmdMap.Count > 0)
+                commandActionKeys[profile.AcrId] = cmdMap;
+        }
+
+        var acrLoc = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>>(StringComparer.Ordinal);
+        var mutationLabelKeys = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        var hotkeyLabelKeys = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+
+        if (!string.IsNullOrWhiteSpace(AcrDir) && Directory.Exists(AcrDir))
+        {
+            try
+            {
+                foreach (var pkg in CapabilitiesCommand.ExportFromAcrDirectory(AcrDir))
+                {
+                    var acrId = pkg.Manifest.AcrId;
+                    if (string.IsNullOrWhiteSpace(acrId))
+                        continue;
+
+                    if (pkg.ActionKeysToCanonicalIds is { Count: > 0 } pkgActionKeys)
+                    {
+                        if (!actionKeys.TryGetValue(acrId, out var targetMap))
+                        {
+                            targetMap = new Dictionary<string, uint>(StringComparer.Ordinal);
+                            actionKeys[acrId] = targetMap;
+                        }
+                        foreach (var (k, id) in pkgActionKeys)
+                            targetMap[k] = id;
+                    }
+
+                    if (pkg.Localization is { Count: > 0 } loc)
+                        acrLoc[acrId] = loc;
+
+                    if (pkg.ApiDocument is { } apiDoc)
+                    {
+                        var mutLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var m in apiDoc.Mutations)
+                        {
+                            var labelKey = !string.IsNullOrWhiteSpace(m.ShortLabelKey) ? m.ShortLabelKey : m.LabelKey;
+                            if (!string.IsNullOrWhiteSpace(labelKey))
+                                mutLabels[m.Key] = labelKey!;
+                        }
+                        if (mutLabels.Count > 0)
+                            mutationLabelKeys[acrId] = mutLabels;
+
+                        var hkLabels = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var h in apiDoc.Hotkeys)
+                        {
+                            if (!string.IsNullOrWhiteSpace(h.LabelKey))
+                                hkLabels[h.Key] = h.LabelKey!;
+                        }
+                        if (hkLabels.Count > 0)
+                            hotkeyLabelKeys[acrId] = hkLabels;
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        var readonlyActionKeys = actionKeys.ToDictionary(
+            static kv => kv.Key,
+            static kv => (IReadOnlyDictionary<string, uint>)kv.Value,
+            StringComparer.Ordinal);
+
+        _localization = new StudioLocalizationBundle
+        {
+            GameDict = gameDict,
+            ActionKeys = readonlyActionKeys,
+            CommandActionKeys = commandActionKeys,
+            AcrLoc = acrLoc,
+            MutationLabelKeys = mutationLabelKeys,
+            HotkeyLabelKeys = hotkeyLabelKeys,
+        };
+    }
+
+    private static IReadOnlyDictionary<string, string>? TryReadI18nMap(JsonElement root, string propertyName)
+    {
+        if (!root.TryGetProperty(propertyName, out var el) || el.ValueKind != JsonValueKind.Object)
+            return null;
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var prop in el.EnumerateObject())
+        {
+            if (prop.Value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(prop.Value.GetString()))
+                map[prop.Name] = prop.Value.GetString()!;
+        }
+        return map.Count > 0 ? map : null;
+    }
+
+    private static string InferTierFromPath(string filePath)
+    {
+        var segments = filePath.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        foreach (var seg in segments)
+        {
+            if (string.Equals(seg, "ultimate", StringComparison.OrdinalIgnoreCase))
+                return "ultimate";
+            if (string.Equals(seg, "savage", StringComparison.OrdinalIgnoreCase))
+                return "savage";
+            if (string.Equals(seg, "extreme", StringComparison.OrdinalIgnoreCase))
+                return "extreme";
+        }
+        return "custom";
     }
 
     private static IEnumerable<string> EnumerateTimelineJsonFiles(string root)

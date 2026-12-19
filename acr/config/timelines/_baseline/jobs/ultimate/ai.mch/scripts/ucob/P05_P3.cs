@@ -13,20 +13,20 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 232_517, 245_585);
 
         plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 十亿核爆 #1（进军后致命AOE交策动）")
+            .Note("P3 十亿核爆 #1（进军后致命AOE交策动）", "P3 Gigaflare (Magical Raidwide / Lethal) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician");
 
         plan.OnMechanic("p3_9941_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 夷为平地 #3（黑炎后死刑交武装解除）")
+            .Note("P3 夷为平地 #3（黑炎后死刑交武装解除）", "P3 Flatten (Physical Tankbuster / Lethal) - Dismantle (party mitigation) [tank swap]")
             .UseCommand("mit.party.dismantle")
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 天崩地裂（天地后致命AOE交策动）")
+            .Note("P3 天崩地裂（天地后致命AOE交策动）", "P3 Heavensfall (Magical Raidwide / Lethal) - Tactician (party mitigation)")
             .UseCommand("mit.party.tactician");
 
         plan.OnMechanic("p3_9941_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 夷为平地 #4（群龙后死刑交武装解除）")
+            .Note("P3 夷为平地 #4（群龙后死刑交武装解除）", "P3 Flatten (Physical Tankbuster / Lethal) - Dismantle (party mitigation)")
             .UseCommand("mit.party.dismantle");
     }
 }

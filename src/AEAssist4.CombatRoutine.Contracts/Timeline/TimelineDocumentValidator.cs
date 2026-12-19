@@ -23,6 +23,7 @@ public static class TimelineDocumentValidator
         "kind",
         "id",
         "title",
+        "titleI18n",
         "territoryId",
         "acrId",
         "encounterId",
@@ -39,6 +40,7 @@ public static class TimelineDocumentValidator
         "kind",
         "id",
         "title",
+        "titleI18n",
         "territoryId",
         "contentId",
         "encounter",
@@ -147,6 +149,7 @@ public static class TimelineDocumentValidator
                 throw new FormatException($"{origin}: job timeline requires acrId and scripts (encounter schedule is not allowed).");
 
             EnsureOnlyProperties(root, origin, EncounterDocumentTopLevelProperties);
+            TimelineLocale.ReadOptionalJsonMap(root, "titleI18n", origin);
             if (!hasSchedule)
                 throw new FormatException($"{origin}: encounter document requires top-level schedule.");
             TimelineScheduleReader.Read(scheduleElement, origin);
@@ -156,6 +159,7 @@ public static class TimelineDocumentValidator
         }
 
         EnsureOnlyProperties(root, origin, HostTopLevelProperties);
+        TimelineLocale.ReadOptionalJsonMap(root, "titleI18n", origin);
         ValidateNonBlankStringProperty(root, "acrId", origin);
         ValidateNonBlankStringProperty(root, "encounterId", origin);
         ValidateEncounterHash(root, origin);

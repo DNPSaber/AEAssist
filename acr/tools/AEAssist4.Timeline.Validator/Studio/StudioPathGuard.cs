@@ -47,13 +47,28 @@ internal sealed class StudioPathGuard
         string? relativeBaseDir,
         out string fullPath,
         out string error)
+        => TryResolveSafePath(rawPath, allowedExtensions, requireInAllowedRoots, relativeBaseDir, out fullPath, out error, out _, out _);
+
+    /// <summary>校验路径安全性并返回结构化错误码与模板参数。</summary>
+    public bool TryResolveSafePath(
+        string? rawPath,
+        IReadOnlyList<string> allowedExtensions,
+        bool requireInAllowedRoots,
+        string? relativeBaseDir,
+        out string fullPath,
+        out string error,
+        out string? errorCode,
+        out IReadOnlyDictionary<string, string>? errorArgs)
     {
         fullPath = string.Empty;
         error = string.Empty;
+        errorCode = null;
+        errorArgs = null;
 
         if (string.IsNullOrWhiteSpace(rawPath))
         {
             error = "Path cannot be empty.";
+            errorCode = "STUDIO-PATH-EMPTY";
             return false;
         }
 
@@ -61,6 +76,8 @@ internal sealed class StudioPathGuard
         if (trimmed.IndexOf('\0') >= 0 || trimmed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
         {
             error = $"Path '{rawPath}' contains invalid characters.";
+            errorCode = "STUDIO-PATH-INVALID-CHARS";
+            errorArgs = new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = rawPath };
             return false;
         }
 
@@ -70,6 +87,8 @@ internal sealed class StudioPathGuard
             if (seg == "..")
             {
                 error = $"Path '{rawPath}' must not contain '..' traversal segments.";
+                errorCode = "STUDIO-PATH-TRAVERSAL";
+                errorArgs = new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = rawPath };
                 return false;
             }
         }
@@ -100,7 +119,14 @@ internal sealed class StudioPathGuard
 
         if (!hasAllowedExt)
         {
-            error = $"Path '{rawPath}' has disallowed extension (expected {string.Join(", ", allowedExtensions)}).";
+            var expected = string.Join(", ", allowedExtensions);
+            error = $"Path '{rawPath}' has disallowed extension (expected {expected}).";
+            errorCode = "STUDIO-PATH-DISALLOWED-EXT";
+            errorArgs = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["path"] = rawPath,
+                ["expected"] = expected,
+            };
             return false;
         }
 
@@ -121,6 +147,8 @@ internal sealed class StudioPathGuard
                 if (!allowed)
                 {
                     error = $"Path '{rawPath}' is outside allowed session directories.";
+                    errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
+                    errorArgs = new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = rawPath };
                     return false;
                 }
             }
@@ -135,9 +163,20 @@ internal sealed class StudioPathGuard
         IReadOnlyList<ScriptDraftItem>? scripts,
         out List<(string RelativePath, string Content)> normalized,
         out string error)
+        => TryValidateDraftScripts(scripts, out normalized, out error, out _, out _);
+
+    /// <summary>校验并标准化草稿随附的相对脚本路径列表，同时返回结构化错误码与模板参数。</summary>
+    public static bool TryValidateDraftScripts(
+        IReadOnlyList<ScriptDraftItem>? scripts,
+        out List<(string RelativePath, string Content)> normalized,
+        out string error,
+        out string? errorCode,
+        out IReadOnlyDictionary<string, string>? errorArgs)
     {
         normalized = [];
         error = string.Empty;
+        errorCode = null;
+        errorArgs = null;
         if (scripts is null || scripts.Count == 0)
             return true;
 
@@ -147,18 +186,27 @@ internal sealed class StudioPathGuard
             if (string.IsNullOrWhiteSpace(item.RelativePath))
             {
                 error = "Script relativePath cannot be empty.";
+                errorCode = "STUDIO-SCRIPT-PATH-EMPTY";
                 return false;
             }
 
             if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(item.RelativePath, out var cleanPath, out var reason))
             {
                 error = $"Invalid script path '{item.RelativePath}': {reason}.";
+                errorCode = "STUDIO-SCRIPT-PATH-INVALID";
+                errorArgs = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["path"] = item.RelativePath,
+                    ["reason"] = reason,
+                };
                 return false;
             }
 
             if (!seen.Add(cleanPath))
             {
                 error = $"Duplicate script path '{cleanPath}'.";
+                errorCode = "STUDIO-SCRIPT-PATH-DUPLICATE";
+                errorArgs = new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = cleanPath };
                 return false;
             }
 

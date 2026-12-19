@@ -221,15 +221,23 @@ internal sealed partial class RotationPanel
 
         // ── 时间轴 ──
         var timelineStatus = _combatRoutine.TimelineStatus;
+        var lang = CurrentUiLanguage;
         UiLayout.TreeNode(App.Loc("combat.diag_timeline_section"), () => // 时间轴
         {
-            UiText.Label(App.Loc("combat.diag_timeline_active", timelineStatus.ActiveName ?? App.Loc("combat.none"))); // 当前时间轴：{0}
+            var activeLabel = timelineStatus.GetDisplayName(lang) ?? timelineStatus.ActiveName ?? App.Loc("combat.none");
+            var outcomeLabel = TimelineUiLocalizer.LocalizeLoadOutcome(timelineStatus.LoadOutcome, App.Loc);
+            var phaseLabel = timelineStatus.GetCurrentPhaseDisplayName(lang) ?? "-";
+            var scriptLabel = TimelineUiLocalizer.LocalizeScriptState(timelineStatus.ScriptState, App.Loc);
+            UiText.Label(App.Loc("combat.diag_timeline_active", activeLabel)); // 当前时间轴：{0}
             UiText.Label(App.Loc("combat.diag_timeline_file", timelineStatus.ActiveFilePath ?? "-")); // 文件路径：{0}
-            UiText.Label(App.Loc("combat.diag_timeline_outcome", timelineStatus.LoadOutcome)); // 加载结果：{0}
+            UiText.Label(App.Loc("combat.diag_timeline_outcome", outcomeLabel)); // 加载结果：{0}
             if (!string.IsNullOrWhiteSpace(timelineStatus.LastDiagnostic))
-                UiText.Label(App.Loc("combat.diag_timeline_diagnostic", timelineStatus.LastDiagnostic)); // 诊断信息：{0}
-            UiText.Label(App.Loc("combat.diag_timeline_phase", timelineStatus.CurrentPhaseId ?? "-", timelineStatus.PhaseElapsedMs)); // 当前阶段：{0}（{1}ms）
-            UiText.Label(App.Loc("combat.diag_timeline_script", timelineStatus.ScriptState)); // 脚本状态：{0}
+            {
+                var localizedDiag = TimelineUiLocalizer.LocalizeTimelineDiagnostic(timelineStatus.LastDiagnostic, App.Loc);
+                UiText.Label(App.Loc("combat.diag_timeline_diagnostic", localizedDiag)); // 诊断信息：{0}
+            }
+            UiText.Label(App.Loc("combat.diag_timeline_phase", phaseLabel, timelineStatus.PhaseElapsedMs)); // 当前阶段：{0}（{1}ms）
+            UiText.Label(App.Loc("combat.diag_timeline_script", scriptLabel)); // 脚本状态：{0}
             if (!string.IsNullOrWhiteSpace(timelineStatus.ScriptTripReason))
                 UiText.Label(App.Loc("combat.diag_timeline_trip_reason", timelineStatus.ScriptTripReason)); // 熔断原因：{0}
             UiText.Label(App.Loc("combat.diag_timeline_recap_events", timelineStatus.RecapEventCount)); // 复盘事件：{0}

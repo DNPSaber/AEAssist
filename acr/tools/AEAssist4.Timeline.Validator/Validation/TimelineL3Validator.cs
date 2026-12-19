@@ -136,7 +136,8 @@ public static class TimelineL3Validator
                 ValidationSeverity.Error,
                 "L3-MISSING-CAPABILITY-MANIFEST",
                 $"No AcrCapabilityManifest could be resolved for acrId '{acrId}'. Supply --capabilities or --acr-dir.",
-                origin));
+                origin,
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = acrId }));
             return findings;
         }
 
@@ -220,7 +221,8 @@ public static class TimelineL3Validator
                             ValidationSeverity.Error,
                             "L3-UNKNOWN-COMMAND",
                             $"Timeline watch references undeclared command '{cmdName}'.",
-                            watchLoc));
+                            watchLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = cmdName }));
                     }
                     else if (commandSpecs is not null && commandSpecs.TryGetValue(cmdName, out var spec))
                     {
@@ -234,7 +236,8 @@ public static class TimelineL3Validator
                             ValidationSeverity.Error,
                             "L3-UNKNOWN-ACTION",
                             $"Timeline confirmation references undeclared actionKey '{confirmKey}'.",
-                            watchLoc));
+                            watchLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = confirmKey }));
                     }
                     break;
                 }
@@ -249,7 +252,8 @@ public static class TimelineL3Validator
                             ValidationSeverity.Error,
                             "L3-UNKNOWN-MUTATION",
                             $"Timeline watch references undeclared mutationKey '{mutKey}'.",
-                            watchLoc));
+                            watchLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = mutKey }));
                     }
                     break;
                 }
@@ -264,7 +268,8 @@ public static class TimelineL3Validator
                             ValidationSeverity.Error,
                             "L3-UNKNOWN-HOTKEY",
                             $"Timeline watch references undeclared hotkeyKey '{hkKey}'.",
-                            watchLoc));
+                            watchLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = hkKey }));
                     }
                     break;
                 }
@@ -283,7 +288,8 @@ public static class TimelineL3Validator
                             ValidationSeverity.Error,
                             "L3-UNKNOWN-COMMAND",
                             $"Timeline handler references undeclared command '{cmd.CommandName}'.",
-                            handlerLoc));
+                            handlerLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = cmd.CommandName }));
                     }
                     else if (commandSpecs is not null && commandSpecs.TryGetValue(cmd.CommandName, out var spec))
                     {
@@ -300,7 +306,8 @@ public static class TimelineL3Validator
                             ValidationSeverity.Error,
                             "L3-UNKNOWN-MUTATION",
                             $"Timeline handler references undeclared mutationKey '{mutKey}'.",
-                            handlerLoc));
+                            handlerLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = mutKey }));
                     }
                 }
 
@@ -313,7 +320,8 @@ public static class TimelineL3Validator
                             ValidationSeverity.Error,
                             "L3-UNKNOWN-HOTKEY",
                             $"Timeline handler references undeclared hotkeyKey '{hkKey}'.",
-                            handlerLoc));
+                            handlerLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = hkKey }));
                     }
                 }
 
@@ -676,7 +684,13 @@ public static class TimelineL3Validator
                                 severity,
                                 "L3-CD-CONFLICT",
                                 $"Cooldown conflict for '{b.Command}': min elapsed from '{a.PhaseId ?? "global"}@{a.TriggerOffsetMs}ms' ({a.EventId}) to '{b.PhaseId ?? "global"}@{b.TriggerOffsetMs}ms' ({b.EventId}) is {gapMs}ms < cooldown {cooldownMs}ms.",
-                                b.SourceOrigin));
+                                b.SourceOrigin,
+                                new Dictionary<string, string>(StringComparer.Ordinal)
+                                {
+                                    ["command"] = b.Command,
+                                    ["gapMs"] = gapMs.ToString(CultureInfo.InvariantCulture),
+                                    ["cooldownMs"] = cooldownMs.ToString(CultureInfo.InvariantCulture),
+                                }));
                         }
                     }
                 }
@@ -743,7 +757,13 @@ public static class TimelineL3Validator
                             severity,
                             "L3-CD-CONFLICT",
                             $"Cooldown conflict for {charges}-charge '{end.Command}': {steps + 1} uses between '{start.PhaseId ?? "global"}@{start.TriggerOffsetMs}ms' ({start.EventId}) and '{end.PhaseId ?? "global"}@{end.TriggerOffsetMs}ms' ({end.EventId}) span {effectiveGap}ms < required {requiredMs}ms.",
-                            end.SourceOrigin));
+                            end.SourceOrigin,
+                            new Dictionary<string, string>(StringComparer.Ordinal)
+                            {
+                                ["command"] = end.Command,
+                                ["gapMs"] = effectiveGap.ToString(CultureInfo.InvariantCulture),
+                                ["cooldownMs"] = requiredMs.ToString(CultureInfo.InvariantCulture),
+                            }));
                     }
                     return;
                 }

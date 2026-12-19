@@ -4,9 +4,13 @@
   "acrId": "ai.vpr",
   "id": "viper-ex75",
   "title": "恩欧歼殛战 · 蝰蛇剑士 (ai.vpr)",
+  "titleI18n": {
+    "zh-CN": "恩欧歼殛战 · 蝰蛇剑士 (ai.vpr)",
+    "en": "The Unmaking (Extreme) · Viper (ai.vpr)"
+  },
   "territoryId": 1362,
   "encounterId": "ex75",
-  "encounterHash": "472a098cea8f5a28",
+  "encounterHash": "fad468b1ac8e9445",
   "scripts": [
     "scripts/ex75/P01_P1.cs",
     "scripts/ex75/P02_P2.cs",

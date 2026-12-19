@@ -15,15 +15,15 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 263550, 271550);
 
         plan.OnMechanic("p7_28058_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 一十亿核爆剑（首轮连环AOE交昏乱）")
+            .Note("P7 一十亿核爆剑（首轮连环AOE交昏乱）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
 
         plan.OnMechanic("p7_28058_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 二十亿核爆剑（首击致命AOE交抗魔振奋）")
+            .Note("P7 二十亿核爆剑（首击致命AOE交抗魔振奋）", "P7 Gigaflare's Edge (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier");
 
         plan.OnMechanic("p7_28115_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 二十亿核爆剑·三段（抗魔振奋结束后补昏乱）")
+            .Note("P7 二十亿核爆剑·三段（抗魔振奋结束后补昏乱）", "P7 Gigaflare's Edge (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
     }
 }

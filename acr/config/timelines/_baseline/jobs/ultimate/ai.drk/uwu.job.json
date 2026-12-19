@@ -3,10 +3,14 @@
   "kind": "job",
   "acrId": "ai.drk",
   "id": "darkknight-uwu",
-  "title": "\u7A76\u6781\u795E\u5175\u7EDD\u5883\u6218 \u00B7 \u6697\u9ED1\u9A91\u58EB (ai.drk)",
+  "title": "究极神兵绝境战 · 暗黑骑士 (ai.drk)",
+  "titleI18n": {
+    "zh-CN": "究极神兵绝境战 · 暗黑骑士 (ai.drk)",
+    "en": "The Weapon's Refrain (Ultimate) · Dark Knight (ai.drk)"
+  },
   "territoryId": 777,
   "encounterId": "uwu",
-  "encounterHash": "f1b00b5d159c3f2b",
+  "encounterHash": "8b3e3fb3fcc1aa86",
   "scripts": [
     "scripts/uwu/P01_P1.cs",
     "scripts/uwu/P02_P2.cs",
@@ -44,49 +48,49 @@
     {
       "id": "uncovered-p1_11080_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u70C8\u98CE\u5203\u0027 (p1@55503ms).",
+      "detail": "No available mitigation for High Raidwide '烈风刃' (p1@55503ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_11189_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027\u8D85\u7EA7\u6C14\u65CB\u0027 (p1@60906ms).",
+      "detail": "No available mitigation for High MultiHit '超级气旋' (p1@60906ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_11189_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u8D85\u7EA7\u6C14\u65CB\u0027 (p1@126384ms).",
+      "detail": "No available mitigation for High Raidwide '超级气旋' (p1@126384ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_11189_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u8D85\u7EA7\u6C14\u65CB\u0027 (p1@126630ms).",
+      "detail": "No available mitigation for High Raidwide '超级气旋' (p1@126630ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_11143_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u9B54\u5BFC\u6838\u7206\u0027 (p6@36299ms).",
+      "detail": "No available mitigation for High Raidwide '魔导核爆' (p6@36299ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p7_11083_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u5BD2\u98CE\u4E4B\u6B4C\u0027 (p7@17917ms).",
+      "detail": "No available mitigation for High Raidwide '寒风之歌' (p7@17917ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p7_11101_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u70C8\u7130\u788E\u51FB\u0027 (p7@36087ms).",
+      "detail": "No available mitigation for High Raidwide '烈焰碎击' (p7@36087ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p7_11143_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u9B54\u5BFC\u6838\u7206\u0027 (p7@37407ms).",
+      "detail": "No available mitigation for High Raidwide '魔导核爆' (p7@37407ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     }
   ]

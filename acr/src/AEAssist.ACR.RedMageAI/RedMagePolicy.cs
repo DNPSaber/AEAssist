@@ -62,6 +62,9 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context = null) =>
         Gcd(frame, context, out _);
 
+    private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> CanAimAdvice =
+        static (frame, candidate, key) => RedMageTargeting.CanAim(frame, in candidate, key);
+
     /// <summary>评估当前帧 GCD 动作并输出命中的稳定规则标识。</summary>
     internal ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, out string? ruleId)
     {
@@ -72,7 +75,8 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
                 in adviceState,
                 GcdAdviceEvaluator,
                 out var suggested,
-                out ruleId)
+                out ruleId,
+                CanAimAdvice)
             ? suggested
             : EvaluateGcd(frame, aimedAt: null, circleHits: null, coneHits: null, GcdEvalMode.Execute, context, out ruleId);
 

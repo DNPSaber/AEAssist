@@ -13,23 +13,23 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 212347, 230347);
 
         plan.OnMechanic("p3_9919_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 黑炎三重奏超新星（百万/十亿核爆前开守护之光）")
+            .Note("P3 黑炎三重奏超新星（百万/十亿核爆前开守护之光）", "P3 Hypernova (Magical Tankbuster / Low) - Radiant Aegis (personal shield) [4 hits]")
             .UseCommand("mit.self.radiant_aegis");
 
         plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 十亿核爆（进军后落地致命AOE可选中时交昏乱）")
+            .Note("P3 十亿核爆（进军后落地致命AOE可选中时交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle if boss targetable [post-retarget]")
             .Run(TryAddleIfTargetable);
 
         plan.OnMechanic("p3_9912_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 天崩地裂（天地三重奏致命AOE交守护之光）")
+            .Note("P3 天崩地裂（天地三重奏致命AOE交守护之光）", "P3 Heavensfall (Magical Raidwide / Lethal) - Radiant Aegis (personal shield)")
             .UseCommand("mit.self.radiant_aegis");
 
         plan.OnMechanic("p3_9942_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 十亿核爆（天地后落地致命AOE可选中时交昏乱）")
+            .Note("P3 十亿核爆（天地后落地致命AOE可选中时交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle if boss targetable [post-retarget]")
             .Run(TryAddleIfTargetable);
 
         plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 十亿核爆（群龙前最终致命AOE交守护之光）")
+            .Note("P3 十亿核爆（群龙前最终致命AOE交守护之光）", "P3 Gigaflare (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [2 hits]")
             .UseCommand("mit.self.radiant_aegis");
     }
 

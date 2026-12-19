@@ -526,6 +526,17 @@ public sealed class PaladinCombatRunTests
         Assert.Single(enabled, a => a.ActualId == 30 && a.TargetObjectId == enabledWorld.Player.ObjectId);
         Assert.DoesNotContain(enabled, a => a.ActualId == 28);
 
+        // 自动减伤开启但无敌开关关闭：仍交圣盾阵等常规减伤，但不交神圣领域。
+        var mitigationNoInvulnWorld = World(hp: 10);
+        mitigationNoInvulnWorld.SetGauge(new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) });
+        var mitigationNoInvuln = RunWithFrames(mitigationNoInvulnWorld, 5000, (_, elapsed) =>
+        {
+            if (elapsed == 100)
+                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+        }, ("auto-invuln", false));
+        Assert.DoesNotContain(mitigationNoInvuln, a => a.ActualId == 30);
+        Assert.Contains(mitigationNoInvuln, a => a.ActualId == 25746);
+
         var midHpWorld = World(hp: 55);
         midHpWorld.SetGauge(new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) });
         var midHp = RunWithFrames(midHpWorld, 5000, (_, elapsed) =>
@@ -899,17 +910,25 @@ public sealed class PaladinCombatRunTests
             }
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.high_end");
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.dungeon");
+            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            loaded.Ui.PublishFrame();
+            Assert.False(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
             loaded.Ui.PublishFrame();
             Assert.False(loaded.Ui.ContractSettings["auto-pull"].Bool);
             Assert.False(loaded.Ui.ContractSettings["auto-clemency"].Bool);
+            Assert.True(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.False(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.True(loaded.Ui.ContractSettings["hold-intervene-moving"].Bool);
 
+            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            loaded.Ui.PublishFrame();
+            Assert.False(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
             Assert.True(loaded.Ui.ContractSettings["auto-pull"].Bool);
             Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
+            Assert.True(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
 
             Assert.Contains("oath", JobCatalog.For(JobId.Paladin)!.Client.TimelineGaugeFields);
@@ -920,6 +939,7 @@ public sealed class PaladinCombatRunTests
         Assert.Contains("countdown-pull", result.Item1);
         Assert.Contains("potion", result.Item1);
         Assert.Contains("dungeon-save-burst", result.Item1);
+        Assert.Contains("auto-invuln", result.Item1);
         Assert.Contains("host.combat.auto-mitigation", result.Item1);
         Assert.Contains("host.combat.burst", result.Item1);
         Assert.Contains("host.combat.aoe", result.Item1);
@@ -1727,6 +1747,81 @@ public sealed class PaladinCombatRunTests
             var aoeGcd = rotation.Resolve(outOfMeleeFrame, gcdKey, 2);
             Assert.Equal(ResolverOutcome.Execute, aoeGcd.Outcome);
             Assert.Equal(PaladinActions.TotalEclipse.Key, aoeGcd.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void AutoInvulnSkipsForcedHpToOneAndStillSupportsToggle()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var hallowedOnlyStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == PaladinActions.HallowedGround.CanonicalId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            var hallowedAndSheltronStates = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == PaladinActions.HallowedGround.CanonicalId
+                || entry.CanonicalId == PaladinActions.Sheltron.CanonicalId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false));
+            var oneHpFrame = BuildFrame(catalog, hp: 1, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AutoMitigationEnabled = true,
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) },
+                ActionStates = hallowedAndSheltronStates
+            };
+            var busterFrame = oneHpFrame with
+            {
+                Player = oneHpFrame.Player with { CurrentHp = 30, MaxHp = 100 },
+                ActionStates = hallowedOnlyStates
+            };
+            var request = new MitigationRequest(Enemy, 1_000, 2_000)
+            {
+                MarkerKind = DamageMarkerKind.TankBuster,
+                TargetObjectId = 1
+            };
+
+            // 默认开启：普通 10% 低血量仍会自动交神圣领域。
+            var lowHpFrame = oneHpFrame with
+            {
+                Player = oneHpFrame.Player with { CurrentHp = 10, MaxHp = 100 },
+                ActionStates = hallowedOnlyStates
+            };
+            var lowHp = rotation.Resolve(lowHpFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, lowHp.Outcome);
+            Assert.Equal("hallowed-ground", lowHp.Intent.ActionKey.Value);
+
+            // 机制把血量压到恰好 1：自动无敌被暂缓，但圣盾阵等非无敌自保仍可使用。
+            var oneHp = rotation.Resolve(oneHpFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, oneHp.Outcome);
+            Assert.Equal("sheltron", oneHp.Intent.ActionKey.Value);
+
+            // 已知强制 1 血技能（佐迪亚克「悲痛」27687）结算后，血量仍在 12% 内也暂缓自动无敌。
+            var kokytosEvents = new CombatEventBatch(900, 1_000, new EventLoss(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.ActionEffect, Enemy, 27687u, 1_000, 0, 1, 1) });
+            Assert.Equal(ResolverOutcome.NoDecision,
+                rotation.Resolve(lowHpFrame with { Events = kokytosEvents }, ogcdKey, 1).Outcome);
+            var eventWithSheltron = rotation.Resolve(
+                lowHpFrame with { Events = kokytosEvents, ActionStates = hallowedAndSheltronStates },
+                ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, eventWithSheltron.Outcome);
+            Assert.Equal("sheltron", eventWithSheltron.Intent.ActionKey.Value);
+
+            // 死刑无其他减伤时仍可用神圣领域兜底。
+            Assert.Equal("hallowed-ground",
+                rotation.ResolveTankBusterMitigation(busterFrame, request, 1)?.ActionKey.Value);
+
+            // 手动关闭开关后，普通低血量与死刑兜底都不再自动交无敌。
+            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(lowHpFrame, ogcdKey, 2).Outcome);
+            Assert.Null(rotation.ResolveTankBusterMitigation(busterFrame, request, 2));
             return true;
         });
     }

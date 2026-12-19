@@ -41,7 +41,8 @@ public sealed record ValidationFinding(
     [property: JsonPropertyName("severity")] ValidationSeverity Severity,
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message,
-    [property: JsonPropertyName("location")] string? Location = null);
+    [property: JsonPropertyName("location")] string? Location = null,
+    [property: JsonPropertyName("args"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Args = null);
 
 /// <summary>单个校验层级的汇总结果。</summary>
 public sealed record ValidationLevelResult(

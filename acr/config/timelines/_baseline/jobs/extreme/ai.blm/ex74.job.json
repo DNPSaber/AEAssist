@@ -4,9 +4,13 @@
   "acrId": "ai.blm",
   "id": "blackmage-ex74",
   "title": "格莱杨拉波尔歼殛战 · 黑魔法师 (ai.blm)",
+  "titleI18n": {
+    "zh-CN": "格莱杨拉波尔歼殛战 · 黑魔法师 (ai.blm)",
+    "en": "Hell on Rails (Extreme) · Black Mage (ai.blm)"
+  },
   "territoryId": 1308,
   "encounterId": "ex74",
-  "encounterHash": "61540b5123ccbf2b",
+  "encounterHash": "b4805daf4b128b1b",
   "scripts": [
     "scripts/ex74/P01_P1.cs",
     "scripts/ex74/P02_P2.cs",

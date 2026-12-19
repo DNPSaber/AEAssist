@@ -156,7 +156,7 @@ internal sealed class InterfaceModule : IModule
         _localization.Reload();
     }
 
-    // 界面效果：悬浮图标大小、热键栏模拟按键效果、毛玻璃与鼠标背景光。
+    // 界面效果：悬浮图标大小、热键栏模拟按键效果、窗口视口限制、毛玻璃与鼠标背景光。
     private void DrawAppearanceSection()
     {
         UiText.Label(App.Loc("config.appearance_section")); // 界面效果
@@ -169,6 +169,15 @@ internal sealed class InterfaceModule : IModule
             _configuration.Save(_pluginInterface);
         }
         UiTooltip.ForLast(App.Loc("combat.simulate_hotbar_press_hint")); // 热键栏模拟按键效果说明
+
+        var keepWindowsInScreen = _configuration.KeepWindowsInScreen;
+        if (ConfigCheckbox.Draw(App.Loc("config.keep_windows_in_screen"), ref keepWindowsInScreen)) // 窗口始终保持在屏幕内
+        {
+            _configuration.KeepWindowsInScreen = keepWindowsInScreen;
+            UiWindow.KeepInViewport = keepWindowsInScreen;
+            _configuration.Save(_pluginInterface);
+        }
+        UiTooltip.ForLast(App.Loc("config.keep_windows_in_screen_hint")); // 开启后自动将插件窗口与浮层限制在游戏画面内，防止拖出屏幕或分辨率变化后丢失；关闭后可自由拖至屏幕外或副屏。
 
         ConfigCheckbox.Draw(App.Loc("config.glass_effect"), _configuration.GlassEffect, enabled => // 毛玻璃背景与鼠标光
         {

@@ -389,6 +389,188 @@ public sealed class PendingEffectQueryTests
             TankMitigationPlanner.SelectSelfTankBuster(selfTbnHighEndLandingFrame, in shortWindowBuster, in selfSet)?.ActionKey);
     }
 
+    [Fact]
+    public void TankBusterPlannerOnlyUsesEmergencyInvulnWhenAllowInvulnIsEnabled()
+    {
+        var majorStatuses = new[] { PaladinJobFacts.SentinelStatus, PaladinJobFacts.GuardianStatus };
+        var invulnStatuses = new[] { PaladinJobFacts.HallowedGroundStatus };
+        var set = new TankSelfMitigationSet
+        {
+            ShortAction = PaladinActions.Sheltron,
+            ShortStatuses = [PaladinJobFacts.SheltronStatus, PaladinJobFacts.HolySheltronStatus],
+            RampartAction = PaladinActions.Rampart,
+            RampartStatus = PaladinJobFacts.RampartStatus,
+            MajorAction = PaladinActions.Sentinel,
+            MajorStatuses = majorStatuses,
+            InvulnAction = PaladinActions.HallowedGround,
+            InvulnStatuses = invulnStatuses,
+        };
+        var frame = BaseFrame(2_000) with
+        {
+            Player = BasePlayer(JobId.Paladin, 100) with { CurrentHp = 30, MaxHp = 100 },
+            Entities = new[] { HostileEntity(99, new(0, 0, 3)) with { IsBoss = true } },
+            ActionStates = new[] { ReadyState(PaladinActions.HallowedGround, PaladinActions.HallowedGround.CanonicalId) },
+        };
+        var request = new MitigationRequest(99, 100, 3_500);
+
+        // 关闭：低血量且无其他减伤可用时不自动交无敌，也不误报为可执行。
+        Assert.Null(TankMitigationPlanner.SelectSelfTankBuster(frame, in request, in set));
+
+        // 开启：恢复无敌兜底。
+        var allowed = set with { AllowInvuln = true };
+        Assert.Equal(PaladinActions.HallowedGround.Key,
+            TankMitigationPlanner.SelectSelfTankBuster(frame, in request, in allowed)?.ActionKey);
+    }
+
+    [Fact]
+    public void TankHpToOneTrackerSuppressesAutoInvulnAtOneHpAndAfterKnownHpToOneActions()
+    {
+        var tracker = new TankHpToOneTracker();
+        var frame = BaseFrame(1_000) with
+        {
+            Player = BasePlayer(JobId.Paladin, 100) with { CurrentHp = 1, MaxHp = 100 },
+        };
+
+        // HP 恰为 1：无论是否识别到具体技能，都暂缓自动无敌。
+        Assert.True(tracker.IsSuppressed(frame));
+
+        // 1 血后小幅回血仍在抑制窗内。
+        var smallHeal = frame with
+        {
+            Header = new(1_500, 1, 1),
+            Player = frame.Player with { CurrentHp = 10 },
+        };
+        Assert.True(tracker.IsSuppressed(smallHeal));
+
+        // 血量回到 12% 以上自动解除，后续正常低血量不再被抑制。
+        var recovered = frame with
+        {
+            Header = new(2_000, 1, 1),
+            Player = frame.Player with { CurrentHp = 50 },
+        };
+        Assert.False(tracker.IsSuppressed(recovered));
+        var laterLow = recovered with
+        {
+            Header = new(2_500, 1, 1),
+            Player = recovered.Player with { CurrentHp = 10 },
+        };
+        Assert.False(tracker.IsSuppressed(laterLow));
+
+        // 普通 10% 低血量且无机制记录：不抑制，仍可走无敌兜底。
+        var lowHp = frame with
+        {
+            Header = new(3_000, 1, 1),
+            Player = frame.Player with { CurrentHp = 10 },
+        };
+        Assert.False(new TankHpToOneTracker().IsSuppressed(lowHp));
+
+        // 已知强制 1 血技能（佐迪亚克「悲痛」27687）结算后，在抑制窗内继续暂缓。
+        var kokytos = new CombatEventBatch(1_900, 2_000, new EventLoss(EventLossKind.Complete, null),
+            new[] { new CombatEvent(CombatEventKind.ActionEffect, 99, 27687u, 2_000, 0, 1, PlayerId) });
+        var hit = lowHp with { Header = new(2_000, 1, 1), Events = kokytos };
+        var eventTracker = new TankHpToOneTracker();
+        Assert.True(eventTracker.IsSuppressed(hit));
+
+        var shortlyAfter = hit with { Header = new(3_000, 1, 1), Events = default };
+        Assert.True(eventTracker.IsSuppressed(shortlyAfter));
+
+        // 血量回到 12% 以上自动解除，后续真正的低血量不再被抑制。
+        var eventRecovered = shortlyAfter with { Player = shortlyAfter.Player with { CurrentHp = 50 } };
+        Assert.False(eventTracker.IsSuppressed(eventRecovered));
+        var eventLaterLow = eventRecovered with
+        {
+            Header = new(3_500, 1, 1),
+            Player = eventRecovered.Player with { CurrentHp = 10 }
+        };
+        Assert.False(eventTracker.IsSuppressed(eventLaterLow));
+
+        eventTracker.Reset();
+        Assert.False(eventTracker.IsSuppressed(lowHp with { Header = new(4_000, 1, 1) }));
+
+        // 命中名单的当帧血量仍高于阈值时不清窗，下一帧血量落地后仍能抑制。
+        var delayedTracker = new TankHpToOneTracker();
+        var highHpHit = hit with { Player = hit.Player with { CurrentHp = 50 } };
+        Assert.False(delayedTracker.IsSuppressed(highHpHit));
+        var delayedDrop = highHpHit with
+        {
+            Header = new(2_500, 1, 1),
+            Events = default,
+            Player = highHpHit.Player with { CurrentHp = 10 }
+        };
+        Assert.True(delayedTracker.IsSuppressed(delayedDrop));
+
+        // 绝枪阈值 15%：14% 仍抑制，16% 且无事件时解除；默认 12% 阈值同帧不抑制 14%。
+        var hitAt14 = hit with { Player = hit.Player with { CurrentHp = 14 } };
+        Assert.False(new TankHpToOneTracker().IsSuppressed(hitAt14));
+        var gunbreakerTracker = new TankHpToOneTracker(15);
+        Assert.True(gunbreakerTracker.IsSuppressed(hitAt14));
+        var gunbreakerRecovered = hitAt14 with
+        {
+            Header = new(2_100, 1, 1),
+            Events = default,
+            Player = hitAt14.Player with { CurrentHp = 16 }
+        };
+        Assert.False(gunbreakerTracker.IsSuppressed(gunbreakerRecovered));
+
+        // DMU 隐藏保留行（Earthquake 47866 / 50545 / 50546）也必须命中名单。
+        foreach (var id in new uint[] { 47866, 50545, 50546 })
+        {
+            var dmuEvents = new CombatEventBatch(4_900, 5_000, new EventLoss(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.ActionEffect, 99, id, 5_000, 0, 1, PlayerId) });
+            Assert.True(new TankHpToOneTracker().IsSuppressed(
+                lowHp with { Header = new(5_000, 1, 1), Events = dmuEvents }));
+        }
+    }
+
+    [Fact]
+    public void TankHpToOneTrackerWaitsForDelayedHpDropAndIgnoresOtherTargets()
+    {
+        var tracker = new TankHpToOneTracker();
+        var fullHp = BasePlayer(JobId.Paladin, 100) with { CurrentHp = 100, MaxHp = 100 };
+        var castFinished = new CombatEventBatch(1_900, 2_000, new EventLoss(EventLossKind.Complete, null),
+            new[] { new CombatEvent(CombatEventKind.CastFinished, 99, 27687u, 2_000, 0, 1) });
+        var castFrame = BaseFrame(2_000) with { Player = fullHp, Events = castFinished };
+        Assert.False(tracker.IsSuppressed(castFrame));
+
+        // CastFinished 后血量可能多帧后才落地；中间的高血量空事件帧不能提前清窗。
+        for (var t = 2_016L; t <= 2_400L; t += 16)
+            Assert.False(tracker.IsSuppressed(castFrame with { Header = new(t, 1, 1), Events = default }));
+
+        var delayedDrop = castFrame with
+        {
+            Header = new(2_500, 1, 1),
+            Events = default,
+            Player = fullHp with { CurrentHp = 10 }
+        };
+        Assert.True(tracker.IsSuppressed(delayedDrop));
+
+        var recovered = delayedDrop with
+        {
+            Header = new(2_600, 1, 1),
+            Player = fullHp with { CurrentHp = 50 }
+        };
+        Assert.False(tracker.IsSuppressed(recovered));
+        Assert.False(tracker.IsSuppressed(recovered with
+        {
+            Header = new(2_700, 1, 1),
+            Player = fullHp with { CurrentHp = 10 }
+        }));
+
+        // 初始/Reset 后的 0 毫秒时间戳不应与旧的 0 值抑制窗误匹配。
+        Assert.False(new TankHpToOneTracker().IsSuppressed(
+            BaseFrame(0) with { Player = fullHp with { CurrentHp = 10 } }));
+        var zeroTracker = new TankHpToOneTracker();
+        Assert.True(zeroTracker.IsSuppressed(BaseFrame(0) with { Player = fullHp with { CurrentHp = 1 } }));
+        zeroTracker.Reset();
+        Assert.False(zeroTracker.IsSuppressed(BaseFrame(0) with { Player = fullHp with { CurrentHp = 10 } }));
+
+        // ActionEffect 明确命中其他玩家时，不应给无关坦克开启抑制窗。
+        var otherTarget = new CombatEventBatch(3_400, 3_500, new EventLoss(EventLossKind.Complete, null),
+            new[] { new CombatEvent(CombatEventKind.ActionEffect, 99, 27687u, 3_500, 0, 1, TargetId) });
+        Assert.False(new TankHpToOneTracker().IsSuppressed(
+            BaseFrame(3_500) with { Player = fullHp with { CurrentHp = 10 }, Events = otherTarget }));
+    }
+
     private static ExecutionHistoryEntry HistoryEntry(
         long sequence,
         ActionCatalogKey key,

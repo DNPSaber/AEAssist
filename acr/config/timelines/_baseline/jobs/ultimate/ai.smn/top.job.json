@@ -4,9 +4,13 @@
   "acrId": "ai.smn",
   "id": "summoner-top",
   "title": "欧米茄绝境验证战 · 召唤师 (ai.smn)",
+  "titleI18n": {
+    "zh-CN": "欧米茄绝境验证战 · 召唤师 (ai.smn)",
+    "en": "The Omega Protocol (Ultimate) · Summoner (ai.smn)"
+  },
   "territoryId": 1122,
   "encounterId": "top",
-  "encounterHash": "29a5d731e61be709",
+  "encounterHash": "5b2135f35762019d",
   "scripts": [
     "scripts/top/P01_P1.cs",
     "scripts/top/P02_P2.cs",

@@ -4,9 +4,13 @@
   "acrId": "ai.pld",
   "id": "paladin-top",
   "title": "欧米茄绝境验证战 · 骑士 (ai.pld)",
+  "titleI18n": {
+    "zh-CN": "欧米茄绝境验证战 · 骑士 (ai.pld)",
+    "en": "The Omega Protocol (Ultimate) · Paladin (ai.pld)"
+  },
   "territoryId": 1122,
   "encounterId": "top",
-  "encounterHash": "29a5d731e61be709",
+  "encounterHash": "5b2135f35762019d",
   "scripts": [
     "scripts/top/P01_P1.cs",
     "scripts/top/P02_P2.cs",

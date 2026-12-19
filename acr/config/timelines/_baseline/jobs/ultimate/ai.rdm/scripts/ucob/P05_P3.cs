@@ -15,11 +15,11 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 232517, 245585);
 
         plan.OnMechanic("p3_9942_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑炎十亿核爆（致命全屏AOE交抗魔振奋）")
+            .Note("P3 黑炎十亿核爆（致命全屏AOE交抗魔振奋）", "P3 Gigaflare (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier");
 
         plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 群龙十亿核爆（致命全屏AOE交昏乱）")
+            .Note("P3 群龙十亿核爆（致命全屏AOE交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
     }

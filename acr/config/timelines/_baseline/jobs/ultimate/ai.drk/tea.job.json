@@ -3,10 +3,14 @@
   "kind": "job",
   "acrId": "ai.drk",
   "id": "darkknight-tea",
-  "title": "\u4E9A\u5386\u5C71\u5927\u7EDD\u5883\u6218 \u00B7 \u6697\u9ED1\u9A91\u58EB (ai.drk)",
+  "title": "亚历山大绝境战 · 暗黑骑士 (ai.drk)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 暗黑骑士 (ai.drk)",
+    "en": "The Epic of Alexander (Ultimate) · Dark Knight (ai.drk)"
+  },
   "territoryId": 887,
   "encounterId": "tea",
-  "encounterHash": "41fe8ae2b97a0747",
+  "encounterHash": "eab70b2d1f3806b8",
   "scripts": [
     "scripts/tea/P01_P1.cs",
     "scripts/tea/P02_P2.cs",
@@ -41,193 +45,193 @@
     {
       "id": "uncovered-p1_19279_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Knockback \u0027\u8D85\u7EA7\u6467\u6BC1\u8005\u51B2\u51FB\u0027 (p1@126915ms).",
+      "detail": "No available mitigation for High Knockback '超级摧毁者冲击' (p1@126915ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18484_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u963F\u5C14\u6CD5\u4E4B\u5251\u0027 (p1@130081ms).",
+      "detail": "No available mitigation for Medium Knockback '阿尔法之剑' (p1@130081ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18484_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u963F\u5C14\u6CD5\u4E4B\u5251\u0027 (p1@134744ms).",
+      "detail": "No available mitigation for Medium Knockback '阿尔法之剑' (p1@134744ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18484_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Knockback \u0027\u963F\u5C14\u6CD5\u4E4B\u5251\u0027 (p1@139365ms).",
+      "detail": "No available mitigation for High Knockback '阿尔法之剑' (p1@139365ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18484_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Knockback \u0027\u963F\u5C14\u6CD5\u4E4B\u5251\u0027 (p4@117113ms).",
+      "detail": "No available mitigation for High Knockback '阿尔法之剑' (p4@117113ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18519_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u5341\u5B57\u5723\u793C\u0027 (p4@118042ms).",
+      "detail": "No available mitigation for Medium Knockback '十字圣礼' (p4@118042ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18883_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u8D85\u7EA7\u6467\u6BC1\u8005\u51B2\u51FB\u0027 (p4@118580ms).",
+      "detail": "No available mitigation for Medium Knockback '超级摧毁者冲击' (p4@118580ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18484_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u963F\u5C14\u6CD5\u4E4B\u5251\u0027 (p4@121345ms).",
+      "detail": "No available mitigation for Medium Knockback '阿尔法之剑' (p4@121345ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18883_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u8D85\u7EA7\u6467\u6BC1\u8005\u51B2\u51FB\u0027 (p4@122818ms).",
+      "detail": "No available mitigation for Medium Knockback '超级摧毁者冲击' (p4@122818ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18484_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Knockback \u0027\u963F\u5C14\u6CD5\u4E4B\u5251\u0027 (p4@125580ms).",
+      "detail": "No available mitigation for High Knockback '阿尔法之剑' (p4@125580ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18883_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u8D85\u7EA7\u6467\u6BC1\u8005\u51B2\u51FB\u0027 (p4@127052ms).",
+      "detail": "No available mitigation for Medium Knockback '超级摧毁者冲击' (p4@127052ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18484_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback \u0027\u963F\u5C14\u6CD5\u4E4B\u5251\u0027 (p4@129823ms).",
+      "detail": "No available mitigation for Medium Knockback '阿尔法之剑' (p4@129823ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18871_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u6D41\u4F53\u5F3A\u88AD\u0027 (p1@37413ms).",
+      "detail": "No available mitigation for High TankBuster '流体强袭' (p1@37413ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18808_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@39171ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@39171ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18809_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@43677ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@43677ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18808_7",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@64753ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@64753ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_18487_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u5149\u5B50\u70AE\u0027 (p2@133476ms).",
+      "detail": "No available mitigation for High TankBuster '光子炮' (p2@133476ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_18506_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u8D85\u7EA7\u8DF3\u8DC3\u0027 (p2@148606ms).",
+      "detail": "No available mitigation for High TankBuster '超级跳跃' (p2@148606ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p3_18540_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u5927\u706B\u708E\u653E\u5C04\u0027 (p3@13132ms).",
+      "detail": "No available mitigation for High TankBuster '大火炎放射' (p3@13132ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p3_18812_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p3@31509ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p3@31509ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p3_18812_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p3@41911ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p3@41911ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18506_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u8D85\u7EA7\u8DF3\u8DC3\u0027 (p4@64622ms).",
+      "detail": "No available mitigation for High TankBuster '超级跳跃' (p4@64622ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18812_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p4@67804ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p4@67804ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_18812_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p4@81922ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p4@81922ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18470_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u503E\u6CFB\u0027 (p1@15104ms).",
+      "detail": "No available mitigation for High Raidwide '倾泻' (p1@15104ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_18516_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u6B63\u4E49\u98DE\u8E22\u0027 (p1@144026ms).",
+      "detail": "No available mitigation for High Raidwide '正义飞踢' (p1@144026ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_18882_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u9F99\u5377\u98CE\u0027 (p2@0ms).",
+      "detail": "No available mitigation for High Raidwide '龙卷风' (p2@0ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_18496_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u51B2\u51FB\u6CE2\u0027 (p2@72771ms).",
+      "detail": "No available mitigation for High Raidwide '冲击波' (p2@72771ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_19025_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u51C0\u5316\u5C04\u7EBF\u0027 (p4@131178ms).",
+      "detail": "No available mitigation for High Raidwide '净化射线' (p4@131178ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_18550_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u6B63\u4E49\u98CE\u66B4\u0027 (p5@9283ms).",
+      "detail": "No available mitigation for High Raidwide '正义风暴' (p5@9283ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_18551_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027\u6B63\u4E49\u9707\u8361\u6CE2\u0027 (p5@14417ms).",
+      "detail": "No available mitigation for High MultiHit '正义震荡波' (p5@14417ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_18530_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u8FDE\u5E26\u795E\u5224\u0027 (p6@178826ms).",
+      "detail": "No available mitigation for High Raidwide '连带神判' (p6@178826ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     }
   ]

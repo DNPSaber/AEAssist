@@ -13,10 +13,10 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.HoldBurstWindow("p6", 241126, 245884);
 
         plan.OnMechanic("p6_33197_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 太阳射线（高伤点名开魔罩自保）")
+            .Note("P6 太阳射线（高伤点名开魔罩自保）", "P6 Solar Ray (Magical Tankbuster / Lethal) - Manaward (personal shield) [tank swap]")
             .UseCommand("mit.self.manaward");
         plan.OnMechanic("p6_32789_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 欧米茄代码：＊能＊（群体致命魔法AOE交昏乱）")
+            .Note("P6 欧米茄代码：＊能＊（群体致命魔法AOE交昏乱）", "P6 Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
     }
 }

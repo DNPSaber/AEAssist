@@ -149,14 +149,28 @@ internal static class ScholarDamage
         HealerPartySnapshot allies,
         bool heal,
         ScholarAetherflowReserveMode aetherflowReserveMode,
-        ScholarRuntimeCounters counters,
+        ScholarRuntimeCounters? counters,
         AcrTimelineView timeline,
         in ScholarTrackerSnapshot tracker,
         bool dungeonSaveBurst,
         bool usePotion,
-        out string? ruleId)
+        out string? ruleId,
+        EntitySnapshot? aimedAt = null)
     {
-        var hasTarget = AttackTarget(frame, out var target, out var nativeTarget);
+        bool hasTarget;
+        EntitySnapshot target;
+        ulong? nativeTarget;
+        if (aimedAt is { } explicitTarget)
+        {
+            hasTarget = true;
+            target = explicitTarget;
+            nativeTarget = explicitTarget.IsHostile == true ? null : (ulong?)explicitTarget.ObjectId;
+        }
+        else
+        {
+            hasTarget = AttackTarget(frame, out target, out nativeTarget);
+        }
+
         var ctx = new OgcdContext(
             frame,
             level,
@@ -240,7 +254,7 @@ internal static class ScholarDamage
             || !Ready(ctx.Frame, EnergyDrain)
             || !ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(ctx.Frame, EnergyDrain.Key), ctx.NativeTarget))
         {
-            ctx.Counters.ObserveReserveBlock(false);
+            ctx.Counters?.ObserveReserveBlock(false);
             return ResolverResult.NoDecision;
         }
 
@@ -256,7 +270,7 @@ internal static class ScholarDamage
         var dumpForNextAetherflow = !ctx.Heal && ctx.Aetherflow > 0 && aetherflowCd <= 20_000 && !ctx.BurstExpectedSoon;
         var wantsDump = dumpBeforeEnd || (!waitForOpenerChain && (dumpBeforeRefresh || dumpInBurst || dumpForNextAetherflow));
         var blockedByReserve = wantsDump && !dumpBeforeEnd && ctx.Aetherflow <= reserve;
-        ctx.Counters.ObserveReserveBlock(blockedByReserve);
+        ctx.Counters?.ObserveReserveBlock(blockedByReserve);
 
         return wantsDump && !blockedByReserve
             ? IntentBuild.Ogcd(EnergyDrain.Key, target: ctx.PrimaryTarget)
@@ -621,7 +635,7 @@ internal static class ScholarDamage
         public readonly HealerPartySnapshot Allies;
         public readonly bool Heal;
         public readonly ScholarAetherflowReserveMode ReserveMode;
-        public readonly ScholarRuntimeCounters Counters;
+        public readonly ScholarRuntimeCounters? Counters;
         public readonly AcrTimelineView Timeline;
         public readonly ScholarTrackerSnapshot Tracker;
         public readonly long TimelineNowMs;
@@ -638,7 +652,7 @@ internal static class ScholarDamage
             HealerPartySnapshot allies,
             bool heal,
             ScholarAetherflowReserveMode reserveMode,
-            ScholarRuntimeCounters counters,
+            ScholarRuntimeCounters? counters,
             AcrTimelineView timeline,
             in ScholarTrackerSnapshot tracker,
             bool dungeonSaveBurst,

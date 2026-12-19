@@ -14,7 +14,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 130830, 138492);
 
         plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 大地之怒（落地大AOE交抗魔振奋）")
+            .Note("P3 大地之怒（落地大AOE交抗魔振奋）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost) [post-retarget]")
             .UseCommand("mit.party.magick_barrier");
     }
 }

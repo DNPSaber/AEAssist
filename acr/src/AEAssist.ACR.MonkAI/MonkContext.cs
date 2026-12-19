@@ -25,7 +25,8 @@ internal readonly ref struct MonkGcdContext
         byte level,
         MonkGauge gauge,
         MonkTrackerSnapshot tracker,
-        GcdEvalMode evalMode)
+        GcdEvalMode evalMode,
+        EntitySnapshot? aimedAt = null)
     {
         Policy = policy;
         Frame = frame;
@@ -36,7 +37,7 @@ internal readonly ref struct MonkGcdContext
         _tracker = tracker;
         EvalMode = evalMode;
 
-        var target = MonkPolicy.AttackTarget(frame);
+        var target = aimedAt ?? MonkPolicy.AttackTarget(frame);
         var inCountdown = TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
             || frame.ExecutionWindow.PrePullOpenMs is > 0
             || frame.Encounter.CountdownRemainingMs is > 0;
@@ -231,7 +232,8 @@ internal readonly ref struct MonkOgcdContext
         AcrTimelineView timeline,
         byte level,
         MonkGauge gauge,
-        MonkTrackerSnapshot tracker)
+        MonkTrackerSnapshot tracker,
+        EntitySnapshot? aimedAt = null)
     {
         Policy = policy;
         Frame = frame;
@@ -243,7 +245,7 @@ internal readonly ref struct MonkOgcdContext
 
         TimelineNowMs = tracker.TimelineNowMs(frame);
         var ogcdLeadMs = MonkPolicy.QueueLeadMs(frame, ActionKind.Ogcd);
-        var target = MonkPolicy.AttackTarget(frame);
+        var target = aimedAt ?? MonkPolicy.AttackTarget(frame);
         if (ogcdLeadMs > 0
             && target is { } preQueuedOgcdEnemy
             && policy.TargetAvailableRemainingMs(in preQueuedOgcdEnemy, TimelineNowMs) <= ogcdLeadMs)

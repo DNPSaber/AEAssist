@@ -30,6 +30,7 @@ public sealed class MonkPackageEntry : IRoutinePackage, ICombatRoutinePackageHos
             throw new ArgumentOutOfRangeException(nameof(rotationId));
 
         var policy = new MonkPolicy(_host?.Services.Get<ICombatTimeline>());
+        var targeting = new MonkTargeting(policy);
         var debugMonitor = new AcrDebugMonitor<MonkDebugMetrics>();
         var debugPanel = new MonkDebugPanel(debugMonitor);
 
@@ -37,6 +38,7 @@ public sealed class MonkPackageEntry : IRoutinePackage, ICombatRoutinePackageHos
             .ActionCatalog(MonkActions.Catalog)
             .Ui(MonkSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command("mit.party.feint", MonkCommands.MitPartyFeint, MonkCommands.SpecFeint)
             .Command("mit.party.mantra", MonkCommands.MitPartyMantra, MonkCommands.SpecMantra)

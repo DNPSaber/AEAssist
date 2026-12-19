@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
+using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Xunit;
 
@@ -312,5 +313,39 @@ public sealed class ImGuiExTests
         Assert.Equal(0f, CollapsibleCard.ComputeChevronAngle(-0.5f));
         Assert.Equal(MathF.PI * 0.25f, CollapsibleCard.ComputeChevronAngle(0.5f), precision: 5);
         Assert.Equal(MathF.PI * 0.5f, CollapsibleCard.ComputeChevronAngle(1.5f), precision: 5);
+    }
+
+    [Fact]
+    public void UiWindowClampToViewportKeepsWindowsInsideBoundsAndHandlesEdgeCases()
+    {
+        var viewportPos = new Vector2(0f, 0f);
+        var viewportSize = new Vector2(1920f, 1080f);
+        var windowSize = new Vector2(400f, 300f);
+
+        // 视口内坐标保持不变。
+        Assert.Equal(new Vector2(200f, 150f), UiWindow.ClampToViewport(new Vector2(200f, 150f), windowSize, viewportPos, viewportSize));
+
+        // 越出四条边时贴边收回。
+        Assert.Equal(new Vector2(0f, 0f), UiWindow.ClampToViewport(new Vector2(-50f, -20f), windowSize, viewportPos, viewportSize));
+        Assert.Equal(new Vector2(1520f, 780f), UiWindow.ClampToViewport(new Vector2(2000f, 1200f), windowSize, viewportPos, viewportSize));
+
+        // 非零视口原点（例如副屏坐标）。
+        var secondOrigin = new Vector2(1920f, 0f);
+        Assert.Equal(new Vector2(1920f, 0f), UiWindow.ClampToViewport(new Vector2(1500f, -10f), windowSize, secondOrigin, viewportSize));
+        Assert.Equal(new Vector2(3440f, 780f), UiWindow.ClampToViewport(new Vector2(4000f, 1000f), windowSize, secondOrigin, viewportSize));
+
+        // 窗口宽或高于视口时对齐视口左上角，确保标题栏仍可操作。
+        Assert.Equal(new Vector2(1920f, 0f), UiWindow.ClampToViewport(new Vector2(2100f, -40f), new Vector2(2400f, 1400f), secondOrigin, viewportSize));
+
+        // 无效视口尺寸或非有限坐标时原样返回。
+        var raw = new Vector2(500f, 300f);
+        Assert.Equal(raw, UiWindow.ClampToViewport(raw, windowSize, viewportPos, Vector2.Zero));
+        Assert.Equal(raw, UiWindow.ClampToViewport(raw, windowSize, viewportPos, new Vector2(-100f, 1080f)));
+        var nanPos = new Vector2(float.NaN, 10f);
+        var clampedNan = UiWindow.ClampToViewport(nanPos, windowSize, viewportPos, viewportSize);
+        Assert.True(float.IsNaN(clampedNan.X));
+        Assert.Equal(10f, clampedNan.Y);
+        var infPos = new Vector2(10f, float.PositiveInfinity);
+        Assert.Equal(infPos, UiWindow.ClampToViewport(infPos, windowSize, viewportPos, viewportSize));
     }
 }

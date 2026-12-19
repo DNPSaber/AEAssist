@@ -54,7 +54,7 @@ public static class BardGcdRules
     /// <summary>在给定帧上下文中按分层优先级链评估 GCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BardContext ctx, out string? matchedRuleId)
     {
-        if (!ctx.CanSubmitGcd || !ctx.Targets.HasPrimary)
+        if ((!ctx.Forecast && !ctx.CanSubmitGcd) || !ctx.Targets.HasPrimary)
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;

@@ -430,7 +430,12 @@ public static class TimelineL4Validator
                     ValidationSeverity.Error,
                     "L4-FRAME-TIME-EXCEEDED",
                     $"Average script frame time {avgFrameMs:F4}ms exceeds L4 gate (< {MaxAverageFrameMs:F2}ms).",
-                    origin));
+                    origin,
+                    new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["avgMs"] = avgFrameMs.ToString("F4", CultureInfo.InvariantCulture),
+                        ["budgetMs"] = MaxAverageFrameMs.ToString("F2", CultureInfo.InvariantCulture),
+                    }));
             }
 
             return alcWeakRef;

@@ -71,4 +71,5 @@ public sealed record EncounterGenerationResult(
     string? Patch,
     TimelineSchedule Schedule,
     IReadOnlyList<EncounterEvidenceEntry> Evidence,
-    IReadOnlyList<EncounterUnresolvedEntry> Unresolved);
+    IReadOnlyList<EncounterUnresolvedEntry> Unresolved,
+    IReadOnlyDictionary<string, string>? TitleI18n = null);

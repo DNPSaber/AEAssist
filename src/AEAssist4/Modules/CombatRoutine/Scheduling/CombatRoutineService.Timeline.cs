@@ -5,6 +5,8 @@ public sealed partial class CombatRoutineService
 {
     public IReadOnlyList<string> TimelineCandidates => _timelineCoordinator?.CandidateNames ?? [];
 
+    public IReadOnlyList<TimelineCandidate> TimelineCandidateEntries => _timelineCoordinator?.Candidates ?? [];
+
     public string? ActiveTimelineName => _timelineCoordinator?.ActiveTimelineName;
 
     public void SelectTimeline(string? candidateName) => _timelineCoordinator?.SelectTimeline(candidateName);
@@ -17,4 +19,7 @@ public sealed partial class CombatRoutineService
     public TimelineRuntimeStatus TimelineStatus => _timelineCoordinator?.GetStatus() ?? default!;
 
     public string BuildTimelineRecapMarkdown() => _timelineCoordinator?.BuildRecapMarkdown() ?? string.Empty;
+
+    public string BuildTimelineRecapMarkdown(Func<string, object?[], string>? localize, string? lang = null)
+        => _timelineCoordinator?.BuildRecapMarkdown(localize, lang) ?? string.Empty;
 }

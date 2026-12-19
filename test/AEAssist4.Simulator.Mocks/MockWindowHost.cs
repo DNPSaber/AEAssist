@@ -28,6 +28,8 @@ public sealed class MockWindowHost : IWindowHost
                 continue;
 
             window.PreDraw();
+            if (window.ForceMainWindow)
+                ImGui.SetNextWindowViewport(ImGui.GetMainViewport().ID);
             if (window.SizeConstraints is { } constraints)
                 ImGui.SetNextWindowSizeConstraints(constraints.MinimumSize, constraints.MaximumSize);
 

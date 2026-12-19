@@ -1,3 +1,5 @@
+using AEAssist4.CombatRoutine.Contracts;
+
 namespace AEAssist4.CombatRoutine;
 
 /// <summary>
@@ -26,4 +28,45 @@ public sealed record TimelineRuntimeStatus(
     TimelineScriptRuntimeState ScriptState,
     string? ScriptTripReason,
     string TimelinesRootDirectory,
-    int RecapEventCount);
+    int RecapEventCount,
+    string? ActiveTitle = null,
+    IReadOnlyDictionary<string, string>? ActiveTitleI18n = null,
+    uint? ActiveTerritoryId = null,
+    string? CurrentPhaseName = null,
+    IReadOnlyDictionary<string, string>? CurrentPhaseNameI18n = null,
+    string? ActiveRepositoryId = null,
+    string? ActiveRepositoryDisplayName = null,
+    IReadOnlyDictionary<string, string>? ActiveRepositoryDisplayNameI18n = null)
+{
+    /// <summary>按指定界面语言解析当前时间轴的展示名（优先 <c>titleI18n</c> → <c>title</c> → <see cref="ActiveName"/>）。</summary>
+    public string? GetDisplayName(string? lang)
+    {
+        if (string.IsNullOrWhiteSpace(ActiveName)
+            && string.IsNullOrWhiteSpace(ActiveTitle)
+            && ActiveTitleI18n is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var resolved = TimelineLocale.Resolve(ActiveTitleI18n, ActiveTitle, lang);
+        if (string.IsNullOrWhiteSpace(resolved))
+            return ActiveName;
+
+        if (string.IsNullOrWhiteSpace(ActiveRepositoryId)
+            || TimelineRepositoryLayout.IsBaselineRepositoryId(ActiveRepositoryId))
+        {
+            return resolved;
+        }
+
+        var repoLabel = TimelineLocale.Resolve(ActiveRepositoryDisplayNameI18n, ActiveRepositoryDisplayName, lang);
+        var suffix = string.IsNullOrWhiteSpace(repoLabel) ? ActiveRepositoryId : repoLabel;
+        return $"{resolved} (@{suffix})";
+    }
+
+    /// <summary>按指定界面语言解析当前阶段展示名（优先 <c>phase.nameI18n</c> → <c>phase.name</c> → <see cref="CurrentPhaseId"/>）。</summary>
+    public string? GetCurrentPhaseDisplayName(string? lang)
+    {
+        var resolved = TimelineLocale.Resolve(CurrentPhaseNameI18n, CurrentPhaseName, lang);
+        return string.IsNullOrWhiteSpace(resolved) ? CurrentPhaseId : resolved;
+    }
+}

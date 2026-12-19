@@ -2,8 +2,13 @@
   "schemaVersion": 4,
   "kind": "encounter",
   "id": "uwu",
-  "title": "\u7A76\u6781\u795E\u5175\u7EDD\u5883\u6218",
+  "title": "究极神兵绝境战",
+  "titleI18n": {
+    "zh-CN": "究极神兵绝境战",
+    "en": "The Weapon's Refrain (Ultimate)"
+  },
   "territoryId": 777,
+  "contentId": 539,
   "encounter": 1074,
   "zone": 59,
   "schedule": {
@@ -14,7 +19,11 @@
       {
         "id": "boss",
         "dataId": 8734,
-        "name": "\u7A76\u6781\u795E\u5175",
+        "name": "究极神兵",
+        "nameI18n": {
+          "zh-CN": "究极神兵",
+          "en": "The Ultima Weapon"
+        },
         "role": "focus",
         "spawnMs": 0
       }
@@ -24,7 +33,11 @@
       "phases": [
         {
           "id": "p1",
-          "name": "P1 \u98CE\u795E \u8FE6\u697C\u7F57",
+          "name": "P1 风神 迦楼罗",
+          "nameI18n": {
+            "zh-CN": "P1 风神 迦楼罗",
+            "en": "P1 Garuda"
+          },
           "expectedDurationMs": 132344,
           "windows": [
             {
@@ -43,7 +56,11 @@
               "id": "p1_11074_1",
               "offsetMs": 11000,
               "actionId": 11074,
-              "name": "\u5BD2\u98CE\u4E4B\u6B4C",
+              "name": "寒风之歌",
+              "nameI18n": {
+                "zh-CN": "寒风之歌",
+                "en": "Mistral Song"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -54,7 +71,11 @@
               "id": "p1_11088_1",
               "offsetMs": 27280,
               "actionId": 11088,
-              "name": "\u4E0B\u884C\u7A81\u98CE",
+              "name": "下行突风",
+              "nameI18n": {
+                "zh-CN": "下行突风",
+                "en": "Downburst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -65,7 +86,11 @@
               "id": "p1_11077_1",
               "offsetMs": 27413,
               "actionId": 11077,
-              "name": "\u6C14\u65CB",
+              "name": "气旋",
+              "nameI18n": {
+                "zh-CN": "气旋",
+                "en": "Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -76,7 +101,11 @@
               "id": "p1_11077_2",
               "offsetMs": 36510,
               "actionId": 11077,
-              "name": "\u6C14\u65CB",
+              "name": "气旋",
+              "nameI18n": {
+                "zh-CN": "气旋",
+                "en": "Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -87,7 +116,11 @@
               "id": "p1_11092_1",
               "offsetMs": 39004,
               "actionId": 11092,
-              "name": "\u5BD2\u98CE\u4E4B\u5578",
+              "name": "寒风之啸",
+              "nameI18n": {
+                "zh-CN": "寒风之啸",
+                "en": "Mistral Shriek"
+              },
               "castMs": 2999,
               "impactOffsetMs": 2978,
               "kind": "Raidwide",
@@ -98,7 +131,11 @@
               "id": "p1_11189_1",
               "offsetMs": 47017,
               "actionId": 11189,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -109,7 +146,11 @@
               "id": "p1_11080_1",
               "offsetMs": 49374,
               "actionId": 11080,
-              "name": "\u70C8\u98CE\u5203",
+              "name": "烈风刃",
+              "nameI18n": {
+                "zh-CN": "烈风刃",
+                "en": "Friction"
+              },
               "castMs": 1970,
               "impactOffsetMs": 1964,
               "kind": "Raidwide",
@@ -120,7 +161,11 @@
               "id": "p1_11079_1",
               "offsetMs": 52819,
               "actionId": 11079,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -131,7 +176,11 @@
               "id": "p1_11080_2",
               "offsetMs": 55503,
               "actionId": 11080,
-              "name": "\u70C8\u98CE\u5203",
+              "name": "烈风刃",
+              "nameI18n": {
+                "zh-CN": "烈风刃",
+                "en": "Friction"
+              },
               "castMs": 2000,
               "impactOffsetMs": 1955,
               "kind": "Raidwide",
@@ -142,7 +191,11 @@
               "id": "p1_11189_2",
               "offsetMs": 60906,
               "actionId": 11189,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -156,7 +209,11 @@
               "id": "p1_11093_1",
               "offsetMs": 73928,
               "actionId": 11093,
-              "name": "\u5927\u6C14\u7206\u53D1",
+              "name": "大气爆发",
+              "nameI18n": {
+                "zh-CN": "大气爆发",
+                "en": "Aerial Blast"
+              },
               "castMs": 2999,
               "impactOffsetMs": 2984,
               "kind": "Raidwide",
@@ -167,7 +224,11 @@
               "id": "p1_11083_1",
               "offsetMs": 99953,
               "actionId": 11083,
-              "name": "\u5BD2\u98CE\u4E4B\u6B4C",
+              "name": "寒风之歌",
+              "nameI18n": {
+                "zh-CN": "寒风之歌",
+                "en": "Mistral Song"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -181,7 +242,11 @@
               "id": "p1_11081_1",
               "offsetMs": 125382,
               "actionId": 11081,
-              "name": "\u4E2D\u9AD8\u538B",
+              "name": "中高压",
+              "nameI18n": {
+                "zh-CN": "中高压",
+                "en": "Mesohigh"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -193,7 +258,11 @@
               "id": "p1_11088_2",
               "offsetMs": 125462,
               "actionId": 11088,
-              "name": "\u4E0B\u884C\u7A81\u98CE",
+              "name": "下行突风",
+              "nameI18n": {
+                "zh-CN": "下行突风",
+                "en": "Downburst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -205,7 +274,11 @@
               "id": "p1_11189_3",
               "offsetMs": 126384,
               "actionId": 11189,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -217,7 +290,11 @@
               "id": "p1_11079_2",
               "offsetMs": 126408,
               "actionId": 11079,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -229,7 +306,11 @@
               "id": "p1_11189_4",
               "offsetMs": 126630,
               "actionId": 11189,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -353,7 +434,11 @@
         },
         {
           "id": "wind-end",
-          "name": "\u98CE\u795E\u9000\u573A",
+          "name": "风神退场",
+          "nameI18n": {
+            "zh-CN": "风神退场",
+            "en": "Garuda Exit"
+          },
           "expectedDurationMs": 6331,
           "windows": [
             {
@@ -384,7 +469,11 @@
         },
         {
           "id": "p2",
-          "name": "P2 \u706B\u795E \u4F0A\u5F17\u5229\u7279",
+          "name": "P2 火神 伊弗利特",
+          "nameI18n": {
+            "zh-CN": "P2 火神 伊弗利特",
+            "en": "P2 Ifrit"
+          },
           "expectedDurationMs": 101826,
           "windows": [
             {
@@ -403,7 +492,11 @@
               "id": "p2_11102_1",
               "offsetMs": 7282,
               "actionId": 11102,
-              "name": "\u5730\u72F1\u4E4B\u706B\u708E",
+              "name": "地狱之火炎",
+              "nameI18n": {
+                "zh-CN": "地狱之火炎",
+                "en": "Hellfire"
+              },
               "castMs": 2999,
               "impactOffsetMs": 2990,
               "kind": "Raidwide",
@@ -414,7 +507,11 @@
               "id": "p2_11095_1",
               "offsetMs": 18470,
               "actionId": 11095,
-              "name": "\u706B\u795E\u7206\u88C2",
+              "name": "火神爆裂",
+              "nameI18n": {
+                "zh-CN": "火神爆裂",
+                "en": "Vulcan Burst"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Knockback",
@@ -428,7 +525,11 @@
               "id": "p2_11094_1",
               "offsetMs": 21281,
               "actionId": 11094,
-              "name": "\u70C8\u7130\u711A\u70E7",
+              "name": "烈焰焚烧",
+              "nameI18n": {
+                "zh-CN": "烈焰焚烧",
+                "en": "Incinerate"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -442,7 +543,11 @@
               "id": "p2_11094_2",
               "offsetMs": 24437,
               "actionId": 11094,
-              "name": "\u70C8\u7130\u711A\u70E7",
+              "name": "烈焰焚烧",
+              "nameI18n": {
+                "zh-CN": "烈焰焚烧",
+                "en": "Incinerate"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -456,7 +561,11 @@
               "id": "p2_11289_1",
               "offsetMs": 40756,
               "actionId": 11289,
-              "name": "\u706B\u72F1\u4E4B\u9501",
+              "name": "火狱之锁",
+              "nameI18n": {
+                "zh-CN": "火狱之锁",
+                "en": "Infernal Fetters"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -467,7 +576,11 @@
               "id": "p2_11099_1",
               "offsetMs": 40935,
               "actionId": 11099,
-              "name": "\u707C\u70ED\u5486\u54EE",
+              "name": "灼热咆哮",
+              "nameI18n": {
+                "zh-CN": "灼热咆哮",
+                "en": "Inferno Howl"
+              },
               "castMs": 1969,
               "impactOffsetMs": 1965,
               "kind": "TankBuster",
@@ -478,7 +591,11 @@
               "id": "p2_11096_1",
               "offsetMs": 54471,
               "actionId": 11096,
-              "name": "\u706B\u72F1\u4E4B\u708E",
+              "name": "火狱之炎",
+              "nameI18n": {
+                "zh-CN": "火狱之炎",
+                "en": "Infernal Surge"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -492,7 +609,11 @@
               "id": "p2_11102_2",
               "offsetMs": 70309,
               "actionId": 11102,
-              "name": "\u5730\u72F1\u4E4B\u706B\u708E",
+              "name": "地狱之火炎",
+              "nameI18n": {
+                "zh-CN": "地狱之火炎",
+                "en": "Hellfire"
+              },
               "castMs": 2995,
               "impactOffsetMs": 2991,
               "kind": "Raidwide",
@@ -503,7 +624,11 @@
               "id": "p2_11099_2",
               "offsetMs": 79671,
               "actionId": 11099,
-              "name": "\u707C\u70ED\u5486\u54EE",
+              "name": "灼热咆哮",
+              "nameI18n": {
+                "zh-CN": "灼热咆哮",
+                "en": "Inferno Howl"
+              },
               "castMs": 2001,
               "impactOffsetMs": 1965,
               "kind": "TankBuster",
@@ -514,7 +639,11 @@
               "id": "p2_11099_3",
               "offsetMs": 97786,
               "actionId": 11099,
-              "name": "\u707C\u70ED\u5486\u54EE",
+              "name": "灼热咆哮",
+              "nameI18n": {
+                "zh-CN": "灼热咆哮",
+                "en": "Inferno Howl"
+              },
               "castMs": 1969,
               "impactOffsetMs": 1967,
               "kind": "TankBuster",
@@ -620,7 +749,11 @@
         },
         {
           "id": "fire-end",
-          "name": "\u706B\u795E\u9000\u573A",
+          "name": "火神退场",
+          "nameI18n": {
+            "zh-CN": "火神退场",
+            "en": "Ifrit Exit"
+          },
           "expectedDurationMs": 2232,
           "windows": [
             {
@@ -651,7 +784,11 @@
         },
         {
           "id": "p3",
-          "name": "P3 \u571F\u795E \u6CF0\u5766",
+          "name": "P3 土神 泰坦",
+          "nameI18n": {
+            "zh-CN": "P3 土神 泰坦",
+            "en": "P3 Titan"
+          },
           "expectedDurationMs": 138492,
           "windows": [
             {
@@ -675,7 +812,11 @@
               "id": "p3_11517_1",
               "offsetMs": 0,
               "actionId": 11517,
-              "name": "\u5927\u5730\u7C89\u788E",
+              "name": "大地粉碎",
+              "nameI18n": {
+                "zh-CN": "大地粉碎",
+                "en": "Geocrush"
+              },
               "castMs": 2998,
               "impactOffsetMs": 2994,
               "kind": "Raidwide",
@@ -689,7 +830,11 @@
               "id": "p3_11152_1",
               "offsetMs": 5446,
               "actionId": 11152,
-              "name": "\u5927\u5730\u4E4B\u6012",
+              "name": "大地之怒",
+              "nameI18n": {
+                "zh-CN": "大地之怒",
+                "en": "Earthen Fury"
+              },
               "castMs": 2997,
               "impactOffsetMs": 2990,
               "kind": "Raidwide",
@@ -700,7 +845,11 @@
               "id": "p3_11106_1",
               "offsetMs": 16620,
               "actionId": 11106,
-              "name": "\u788E\u5CA9",
+              "name": "碎岩",
+              "nameI18n": {
+                "zh-CN": "碎岩",
+                "en": "Rock Buster"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -711,7 +860,11 @@
               "id": "p3_11107_1",
               "offsetMs": 19742,
               "actionId": 11107,
-              "name": "\u5C71\u5D29",
+              "name": "山崩",
+              "nameI18n": {
+                "zh-CN": "山崩",
+                "en": "Mountain Buster"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -722,7 +875,11 @@
               "id": "p3_11111_1",
               "offsetMs": 37650,
               "actionId": 11111,
-              "name": "\u5927\u6012\u9707",
+              "name": "大怒震",
+              "nameI18n": {
+                "zh-CN": "大怒震",
+                "en": "Upheaval"
+              },
               "castMs": 4001,
               "impactOffsetMs": 3974,
               "kind": "Raidwide",
@@ -733,7 +890,11 @@
               "id": "p3_11288_1",
               "offsetMs": 54730,
               "actionId": 11288,
-              "name": "\u6012\u9707",
+              "name": "怒震",
+              "nameI18n": {
+                "zh-CN": "怒震",
+                "en": "Tumult"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -747,7 +908,11 @@
               "id": "p3_11110_1",
               "offsetMs": 84153,
               "actionId": 11110,
-              "name": "\u5927\u5730\u7C89\u788E",
+              "name": "大地粉碎",
+              "nameI18n": {
+                "zh-CN": "大地粉碎",
+                "en": "Geocrush"
+              },
               "castMs": 2994,
               "impactOffsetMs": 2993,
               "kind": "Raidwide",
@@ -758,7 +923,11 @@
               "id": "p3_11288_2",
               "offsetMs": 109245,
               "actionId": 11288,
-              "name": "\u6012\u9707",
+              "name": "怒震",
+              "nameI18n": {
+                "zh-CN": "怒震",
+                "en": "Tumult"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -772,7 +941,11 @@
               "id": "p3_11106_2",
               "offsetMs": 116964,
               "actionId": 11106,
-              "name": "\u788E\u5CA9",
+              "name": "碎岩",
+              "nameI18n": {
+                "zh-CN": "碎岩",
+                "en": "Rock Buster"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -783,7 +956,11 @@
               "id": "p3_11107_2",
               "offsetMs": 121261,
               "actionId": 11107,
-              "name": "\u5C71\u5D29",
+              "name": "山崩",
+              "nameI18n": {
+                "zh-CN": "山崩",
+                "en": "Mountain Buster"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -795,7 +972,11 @@
               "id": "p3_11106_3",
               "offsetMs": 141913,
               "actionId": 11106,
-              "name": "\u788E\u5CA9",
+              "name": "碎岩",
+              "nameI18n": {
+                "zh-CN": "碎岩",
+                "en": "Rock Buster"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -901,7 +1082,11 @@
         },
         {
           "id": "earth-end",
-          "name": "\u6CF0\u5766\u9000\u573A\u4E0E\u8FFD\u8E2A\u7206\u70B8",
+          "name": "泰坦退场与追踪爆炸",
+          "nameI18n": {
+            "zh-CN": "泰坦退场与追踪爆炸",
+            "en": "Titan Exit & Homing Lasers"
+          },
           "expectedDurationMs": 12119,
           "windows": [
             {
@@ -915,7 +1100,11 @@
               "id": "earth-end_11509_1",
               "offsetMs": 9077,
               "actionId": 11509,
-              "name": "\u8FFD\u8E2A\u7206\u70B8",
+              "name": "追踪爆炸",
+              "nameI18n": {
+                "zh-CN": "追踪爆炸",
+                "en": "Freefire"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -945,7 +1134,11 @@
         },
         {
           "id": "p4",
-          "name": "P4 \u8F6C\u573A\uFF08LB3\uFF09",
+          "name": "P4 转场（LB3）",
+          "nameI18n": {
+            "zh-CN": "P4 转场（LB3）",
+            "en": "P4 Intermission (LB3)"
+          },
           "expectedDurationMs": 83286,
           "windows": [
             {
@@ -964,7 +1157,11 @@
               "id": "p4_11123_1",
               "offsetMs": 10995,
               "actionId": 11123,
-              "name": "\u6BD2\u96FE",
+              "name": "毒雾",
+              "nameI18n": {
+                "zh-CN": "毒雾",
+                "en": "Blight"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -975,7 +1172,11 @@
               "id": "p4_11147_1",
               "offsetMs": 38482,
               "actionId": 11147,
-              "name": "\u7A76\u6781",
+              "name": "究极",
+              "nameI18n": {
+                "zh-CN": "究极",
+                "en": "Ultima"
+              },
               "castMs": 4999,
               "impactOffsetMs": 4995,
               "kind": "Raidwide",
@@ -1034,7 +1235,11 @@
         },
         {
           "id": "p5",
-          "name": "P5 \u4E00\u8FD0",
+          "name": "P5 一运",
+          "nameI18n": {
+            "zh-CN": "P5 一运",
+            "en": "P5 Predation"
+          },
           "expectedDurationMs": 99023,
           "windows": [
             {
@@ -1048,7 +1253,11 @@
               "id": "p5_11143_1",
               "offsetMs": 0,
               "actionId": 11143,
-              "name": "\u9B54\u5BFC\u6838\u7206",
+              "name": "魔导核爆",
+              "nameI18n": {
+                "zh-CN": "魔导核爆",
+                "en": "Tank Purge"
+              },
               "castMs": 3981,
               "impactOffsetMs": 3971,
               "kind": "Raidwide",
@@ -1059,7 +1268,11 @@
               "id": "p5_11129_1",
               "offsetMs": 6123,
               "actionId": 11129,
-              "name": "\u5438\u9644\u5F0F\u4EE5\u592A\u70B8\u5F39",
+              "name": "吸附式以太炸弹",
+              "nameI18n": {
+                "zh-CN": "吸附式以太炸弹",
+                "en": "Viscous Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1073,7 +1286,11 @@
               "id": "p5_11131_1",
               "offsetMs": 9376,
               "actionId": 11131,
-              "name": "\u8FFD\u8E2A\u5C04\u7EBF",
+              "name": "追踪射线",
+              "nameI18n": {
+                "zh-CN": "追踪射线",
+                "en": "Homing Lasers"
+              },
               "castMs": 2994,
               "impactOffsetMs": 2994,
               "kind": "TankBuster",
@@ -1084,7 +1301,11 @@
               "id": "p5_11130_1",
               "offsetMs": 17293,
               "actionId": 11130,
-              "name": "\u5F15\u7206\u5438\u9644\u5F0F\u70B8\u5F39",
+              "name": "引爆吸附式炸弹",
+              "nameI18n": {
+                "zh-CN": "引爆吸附式炸弹",
+                "en": "Viscous Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1095,7 +1316,11 @@
               "id": "p5_11289_1",
               "offsetMs": 65143,
               "actionId": 11289,
-              "name": "\u706B\u72F1\u4E4B\u9501",
+              "name": "火狱之锁",
+              "nameI18n": {
+                "zh-CN": "火狱之锁",
+                "en": "Infernal Fetters"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1109,7 +1334,11 @@
               "id": "p5_11288_1",
               "offsetMs": 79882,
               "actionId": 11288,
-              "name": "\u6012\u9707",
+              "name": "怒震",
+              "nameI18n": {
+                "zh-CN": "怒震",
+                "en": "Tumult"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1123,7 +1352,11 @@
               "id": "p5_11129_2",
               "offsetMs": 82598,
               "actionId": 11129,
-              "name": "\u5438\u9644\u5F0F\u4EE5\u592A\u70B8\u5F39",
+              "name": "吸附式以太炸弹",
+              "nameI18n": {
+                "zh-CN": "吸附式以太炸弹",
+                "en": "Viscous Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1137,7 +1370,11 @@
               "id": "p5_11092_1",
               "offsetMs": 86738,
               "actionId": 11092,
-              "name": "\u5BD2\u98CE\u4E4B\u5578",
+              "name": "寒风之啸",
+              "nameI18n": {
+                "zh-CN": "寒风之啸",
+                "en": "Mistral Shriek"
+              },
               "castMs": 2996,
               "impactOffsetMs": 2993,
               "kind": "Raidwide",
@@ -1148,7 +1385,11 @@
               "id": "p5_11131_2",
               "offsetMs": 91860,
               "actionId": 11131,
-              "name": "\u8FFD\u8E2A\u5C04\u7EBF",
+              "name": "追踪射线",
+              "nameI18n": {
+                "zh-CN": "追踪射线",
+                "en": "Homing Lasers"
+              },
               "castMs": 2997,
               "impactOffsetMs": 2994,
               "kind": "TankBuster",
@@ -1162,7 +1403,11 @@
               "id": "p5_11130_2",
               "offsetMs": 93775,
               "actionId": 11130,
-              "name": "\u5F15\u7206\u5438\u9644\u5F0F\u70B8\u5F39",
+              "name": "引爆吸附式炸弹",
+              "nameI18n": {
+                "zh-CN": "引爆吸附式炸弹",
+                "en": "Viscous Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1269,7 +1514,11 @@
         },
         {
           "id": "p6",
-          "name": "P6 \u4E8C\u8FD0",
+          "name": "P6 二运",
+          "nameI18n": {
+            "zh-CN": "P6 二运",
+            "en": "P6 Annihilation"
+          },
           "expectedDurationMs": 57928,
           "windows": [
             {
@@ -1288,7 +1537,11 @@
               "id": "p6_11101_1",
               "offsetMs": 16838,
               "actionId": 11101,
-              "name": "\u70C8\u7130\u788E\u51FB",
+              "name": "烈焰碎击",
+              "nameI18n": {
+                "zh-CN": "烈焰碎击",
+                "en": "Flaming Crush"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1299,7 +1552,11 @@
               "id": "p6_11099_1",
               "offsetMs": 18943,
               "actionId": 11099,
-              "name": "\u707C\u70ED\u5486\u54EE",
+              "name": "灼热咆哮",
+              "nameI18n": {
+                "zh-CN": "灼热咆哮",
+                "en": "Inferno Howl"
+              },
               "castMs": 1967,
               "impactOffsetMs": 1965,
               "kind": "TankBuster",
@@ -1310,7 +1567,11 @@
               "id": "p6_11137_1",
               "offsetMs": 19483,
               "actionId": 11137,
-              "name": "\u4EE5\u592A\u70B8\u5F39",
+              "name": "以太炸弹",
+              "nameI18n": {
+                "zh-CN": "以太炸弹",
+                "en": "Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1321,7 +1582,11 @@
               "id": "p6_11081_1",
               "offsetMs": 20005,
               "actionId": 11081,
-              "name": "\u4E2D\u9AD8\u538B",
+              "name": "中高压",
+              "nameI18n": {
+                "zh-CN": "中高压",
+                "en": "Mesohigh"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1332,7 +1597,11 @@
               "id": "p6_11079_1",
               "offsetMs": 21031,
               "actionId": 11079,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1343,7 +1612,11 @@
               "id": "p6_11137_2",
               "offsetMs": 25120,
               "actionId": 11137,
-              "name": "\u4EE5\u592A\u70B8\u5F39",
+              "name": "以太炸弹",
+              "nameI18n": {
+                "zh-CN": "以太炸弹",
+                "en": "Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1354,7 +1627,11 @@
               "id": "p6_11137_3",
               "offsetMs": 33179,
               "actionId": 11137,
-              "name": "\u4EE5\u592A\u70B8\u5F39",
+              "name": "以太炸弹",
+              "nameI18n": {
+                "zh-CN": "以太炸弹",
+                "en": "Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1368,7 +1645,11 @@
               "id": "p6_11143_1",
               "offsetMs": 36299,
               "actionId": 11143,
-              "name": "\u9B54\u5BFC\u6838\u7206",
+              "name": "魔导核爆",
+              "nameI18n": {
+                "zh-CN": "魔导核爆",
+                "en": "Tank Purge"
+              },
               "castMs": 3981,
               "impactOffsetMs": 3973,
               "kind": "Raidwide",
@@ -1379,7 +1660,11 @@
               "id": "p6_11081_2",
               "offsetMs": 37417,
               "actionId": 11081,
-              "name": "\u4E2D\u9AD8\u538B",
+              "name": "中高压",
+              "nameI18n": {
+                "zh-CN": "中高压",
+                "en": "Mesohigh"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1390,7 +1675,11 @@
               "id": "p6_11137_4",
               "offsetMs": 37766,
               "actionId": 11137,
-              "name": "\u4EE5\u592A\u70B8\u5F39",
+              "name": "以太炸弹",
+              "nameI18n": {
+                "zh-CN": "以太炸弹",
+                "en": "Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1401,7 +1690,11 @@
               "id": "p6_11079_2",
               "offsetMs": 38438,
               "actionId": 11079,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1412,7 +1705,11 @@
               "id": "p6_11131_1",
               "offsetMs": 52755,
               "actionId": 11131,
-              "name": "\u8FFD\u8E2A\u5C04\u7EBF",
+              "name": "追踪射线",
+              "nameI18n": {
+                "zh-CN": "追踪射线",
+                "en": "Homing Lasers"
+              },
               "castMs": 2995,
               "impactOffsetMs": 2991,
               "kind": "TankBuster",
@@ -1489,7 +1786,11 @@
         },
         {
           "id": "p7",
-          "name": "P7 \u4E09\u8FD0",
+          "name": "P7 三运",
+          "nameI18n": {
+            "zh-CN": "P7 三运",
+            "en": "P7 Suppression"
+          },
           "expectedDurationMs": 86330,
           "windows": [
             {
@@ -1503,7 +1804,11 @@
               "id": "p7_11083_1",
               "offsetMs": 17917,
               "actionId": 11083,
-              "name": "\u5BD2\u98CE\u4E4B\u6B4C",
+              "name": "寒风之歌",
+              "nameI18n": {
+                "zh-CN": "寒风之歌",
+                "en": "Mistral Song"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1517,7 +1822,11 @@
               "id": "p7_11081_1",
               "offsetMs": 35330,
               "actionId": 11081,
-              "name": "\u4E2D\u9AD8\u538B",
+              "name": "中高压",
+              "nameI18n": {
+                "zh-CN": "中高压",
+                "en": "Mesohigh"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1528,7 +1837,11 @@
               "id": "p7_11101_1",
               "offsetMs": 36087,
               "actionId": 11101,
-              "name": "\u70C8\u7130\u788E\u51FB",
+              "name": "烈焰碎击",
+              "nameI18n": {
+                "zh-CN": "烈焰碎击",
+                "en": "Flaming Crush"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1539,7 +1852,11 @@
               "id": "p7_11079_1",
               "offsetMs": 36354,
               "actionId": 11079,
-              "name": "\u8D85\u7EA7\u6C14\u65CB",
+              "name": "超级气旋",
+              "nameI18n": {
+                "zh-CN": "超级气旋",
+                "en": "Super Cyclone"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1550,7 +1867,11 @@
               "id": "p7_11143_1",
               "offsetMs": 37407,
               "actionId": 11143,
-              "name": "\u9B54\u5BFC\u6838\u7206",
+              "name": "魔导核爆",
+              "nameI18n": {
+                "zh-CN": "魔导核爆",
+                "en": "Tank Purge"
+              },
               "castMs": 3981,
               "impactOffsetMs": 3979,
               "kind": "Raidwide",
@@ -1561,7 +1882,11 @@
               "id": "p7_11075_1",
               "offsetMs": 38388,
               "actionId": 11075,
-              "name": "\u7FBD\u67AA",
+              "name": "羽枪",
+              "nameI18n": {
+                "zh-CN": "羽枪",
+                "en": "Featherlance"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1572,7 +1897,11 @@
               "id": "p7_11147_1",
               "offsetMs": 47818,
               "actionId": 11147,
-              "name": "\u7A76\u6781",
+              "name": "究极",
+              "nameI18n": {
+                "zh-CN": "究极",
+                "en": "Ultima"
+              },
               "castMs": 4996,
               "impactOffsetMs": 4991,
               "kind": "Raidwide",
@@ -1583,7 +1912,11 @@
               "id": "p7_11144_1",
               "offsetMs": 59045,
               "actionId": 11144,
-              "name": "\u4EE5\u592A\u6CE2\u52A8",
+              "name": "以太波动",
+              "nameI18n": {
+                "zh-CN": "以太波动",
+                "en": "Aetheric Boom"
+              },
               "castMs": 3977,
               "impactOffsetMs": 3976,
               "kind": "Knockback",
@@ -1597,7 +1930,11 @@
               "id": "p7_11145_1",
               "offsetMs": 66222,
               "actionId": 11145,
-              "name": "\u4EE5\u592A\u70B8\u5F39",
+              "name": "以太炸弹",
+              "nameI18n": {
+                "zh-CN": "以太炸弹",
+                "en": "Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1693,14 +2030,22 @@
         },
         {
           "id": "p8-wind",
-          "name": "P8 \u8F6E\u76D8\u00B7\u98CE\u795E",
+          "name": "P8 轮盘·风神",
+          "nameI18n": {
+            "zh-CN": "P8 轮盘·风神",
+            "en": "P8 Primal Roulette · Garuda"
+          },
           "expectedDurationMs": 20142,
           "events": [
             {
               "id": "p8-wind_11130_1",
               "offsetMs": 10613,
               "actionId": 11130,
-              "name": "\u5F15\u7206\u5438\u9644\u5F0F\u70B8\u5F39",
+              "name": "引爆吸附式炸弹",
+              "nameI18n": {
+                "zh-CN": "引爆吸附式炸弹",
+                "en": "Viscous Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1711,7 +2056,11 @@
               "id": "p8-wind_11093_1",
               "offsetMs": 13111,
               "actionId": 11093,
-              "name": "\u5927\u6C14\u7206\u53D1",
+              "name": "大气爆发",
+              "nameI18n": {
+                "zh-CN": "大气爆发",
+                "en": "Aerial Blast"
+              },
               "castMs": 2997,
               "impactOffsetMs": 2997,
               "kind": "Raidwide",
@@ -1768,14 +2117,22 @@
         },
         {
           "id": "p8-fire",
-          "name": "P8 \u8F6E\u76D8\u00B7\u706B\u795E",
+          "name": "P8 轮盘·火神",
+          "nameI18n": {
+            "zh-CN": "P8 轮盘·火神",
+            "en": "P8 Primal Roulette · Ifrit"
+          },
           "expectedDurationMs": 20124,
           "events": [
             {
               "id": "p8-fire_11130_1",
               "offsetMs": 10631,
               "actionId": 11130,
-              "name": "\u5F15\u7206\u5438\u9644\u5F0F\u70B8\u5F39",
+              "name": "引爆吸附式炸弹",
+              "nameI18n": {
+                "zh-CN": "引爆吸附式炸弹",
+                "en": "Viscous Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1786,7 +2143,11 @@
               "id": "p8-fire_11102_1",
               "offsetMs": 14218,
               "actionId": 11102,
-              "name": "\u5730\u72F1\u4E4B\u706B\u708E",
+              "name": "地狱之火炎",
+              "nameI18n": {
+                "zh-CN": "地狱之火炎",
+                "en": "Hellfire"
+              },
               "castMs": 2996,
               "impactOffsetMs": 2992,
               "kind": "Raidwide",
@@ -1843,14 +2204,22 @@
         },
         {
           "id": "p8-earth",
-          "name": "P8 \u8F6E\u76D8\u00B7\u571F\u795E",
+          "name": "P8 轮盘·土神",
+          "nameI18n": {
+            "zh-CN": "P8 轮盘·土神",
+            "en": "P8 Primal Roulette · Titan"
+          },
           "expectedDurationMs": 20112,
           "events": [
             {
               "id": "p8-earth_11130_1",
               "offsetMs": 10524,
               "actionId": 11130,
-              "name": "\u5F15\u7206\u5438\u9644\u5F0F\u70B8\u5F39",
+              "name": "引爆吸附式炸弹",
+              "nameI18n": {
+                "zh-CN": "引爆吸附式炸弹",
+                "en": "Viscous Aetheroplasm"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1861,7 +2230,11 @@
               "id": "p8-earth_11152_1",
               "offsetMs": 13268,
               "actionId": 11152,
-              "name": "\u5927\u5730\u4E4B\u6012",
+              "name": "大地之怒",
+              "nameI18n": {
+                "zh-CN": "大地之怒",
+                "en": "Earthen Fury"
+              },
               "castMs": 3000,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1919,14 +2292,22 @@
         },
         {
           "id": "p9-enrage",
-          "name": "P9 \u72C2\u66B4",
+          "name": "P9 狂暴",
+          "nameI18n": {
+            "zh-CN": "P9 狂暴",
+            "en": "P9 Enrage"
+          },
           "expectedDurationMs": 13352,
           "events": [
             {
               "id": "p9-enrage_11148_1",
               "offsetMs": 0,
               "actionId": 11148,
-              "name": "\u72C2\u66B4\u5F00\u59CB",
+              "name": "狂暴开始",
+              "nameI18n": {
+                "zh-CN": "狂暴开始",
+                "en": "Enrage Start"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -1937,7 +2318,11 @@
               "id": "p9-enrage_11154_1",
               "offsetMs": 20252,
               "actionId": 11154,
-              "name": "\u72C2\u66B4\u70B9\u540D",
+              "name": "狂暴点名",
+              "nameI18n": {
+                "zh-CN": "狂暴点名",
+                "en": "Enrage Target"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -1949,7 +2334,11 @@
               "id": "p9-enrage_11154_2",
               "offsetMs": 23336,
               "actionId": 11154,
-              "name": "\u72C2\u66B4\u70B9\u540D",
+              "name": "狂暴点名",
+              "nameI18n": {
+                "zh-CN": "狂暴点名",
+                "en": "Enrage Target"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -1961,7 +2350,11 @@
               "id": "p9-enrage_11154_3",
               "offsetMs": 25335,
               "actionId": 11154,
-              "name": "\u72C2\u66B4\u70B9\u540D",
+              "name": "狂暴点名",
+              "nameI18n": {
+                "zh-CN": "狂暴点名",
+                "en": "Enrage Target"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -1973,7 +2366,11 @@
               "id": "p9-enrage_11154_4",
               "offsetMs": 28329,
               "actionId": 11154,
-              "name": "\u72C2\u66B4\u70B9\u540D",
+              "name": "狂暴点名",
+              "nameI18n": {
+                "zh-CN": "狂暴点名",
+                "en": "Enrage Target"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -1985,7 +2382,11 @@
               "id": "p9-enrage_11154_5",
               "offsetMs": 31322,
               "actionId": 11154,
-              "name": "\u72C2\u66B4\u70B9\u540D",
+              "name": "狂暴点名",
+              "nameI18n": {
+                "zh-CN": "狂暴点名",
+                "en": "Enrage Target"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -2001,7 +2402,7 @@
   "evidence": [
     {
       "kind": "phase-spec",
-      "claim": "Phase segmentation authored by aeassist4-encounter-timeline skill (AI \u5206\u6790 FFLogs \u002B \u4EBA\u5DE5\u767D\u8F74\u6838\u5BF9): p1 -\u003E wind-end -\u003E p2 -\u003E fire-end -\u003E p3 -\u003E earth-end -\u003E p4 -\u003E p5 -\u003E p6 -\u003E p7 -\u003E p8-wind -\u003E p8-fire -\u003E p8-earth -\u003E p9-enrage (14 phases, 84 events).",
+      "claim": "Phase segmentation authored by aeassist4-encounter-timeline skill (AI 分析 FFLogs + 人工白轴核对): p1 -> wind-end -> p2 -> fire-end -> p3 -> earth-end -> p4 -> p5 -> p6 -> p7 -> p8-wind -> p8-fire -> p8-earth -> p9-enrage (14 phases, 84 events).",
       "sources": [
         "aeassist4-encounter-analysis-v1",
         "uwu"
@@ -2084,7 +2485,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1 P1 \u98CE\u795E \u8FE6\u697C\u7F57 starts at 0.0s (initial phase): \u5F00\u573A\u5230\u8FE6\u697C\u7F57\u9000\u573A\u3002\u87BA\u65CB\u6C14\u6D41\uFF0811091\uFF09\u3001\u4E0B\u884C\u7A81\u98CE\uFF0811088\uFF09\u3001\u5BD2\u98CE\u4E4B\u6B4C\uFF0811074/11083\uFF09\u3001\u5BD2\u98CE\u4E4B\u5578\uFF0811092\uFF09\u3001\u70C8\u98CE\u5203\uFF0811080\uFF09\u3001\u5927\u6C14\u7206\u53D1\uFF0811093\uFF09\u5C5E\u672C\u6BB5\u3002",
+      "claim": "p1 P1 风神 迦楼罗 starts at 0.0s (initial phase): 开场到迦楼罗退场。螺旋气流（11091）、下行突风（11088）、寒风之歌（11074/11083）、寒风之啸（11092）、烈风刃（11080）、大气爆发（11093）属本段。",
       "sources": [
         "uwu"
       ],
@@ -2096,7 +2497,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "wind-end \u98CE\u795E\u9000\u573A starts at 132.3s (median anchor): \u98CE\u795E\u7EC8\u672B\u9000\u573A\u540E\u4E0D\u518D\u7B49\u5F85\u5C3E\u6BB5\u8BFB\u6761\uFF0C\u6DF1\u7EA2\u65CB\u98CE\u72EC\u7ACB\u786E\u8BA4\u706B\u795E\u3002",
+      "claim": "wind-end 风神退场 starts at 132.3s (median anchor): 风神终末退场后不再等待尾段读条，深红旋风独立确认火神。",
       "sources": [
         "uwu"
       ],
@@ -2108,7 +2509,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p2 P2 \u706B\u795E \u4F0A\u5F17\u5229\u7279 starts at 138.7s (median anchor): \u4EE5\u6DF1\u7EA2\u65CB\u98CE\uFF0811103\uFF09\u5F00\u6BB5\u3002\u5730\u72F1\u4E4B\u706B\u708E\uFF0811102\uFF09\u3001\u706B\u795E\u7206\u88C2\uFF0811095 \u51FB\u9000\uFF09\u3001\u70C8\u7130\u711A\u70E7\uFF0811094 \u6362\u5766\u6B7B\u5211\uFF09\u3001\u706B\u72F1\u4E4B\u708E\uFF0811096\uFF09\u5C5E\u672C\u6BB5\u3002",
+      "claim": "p2 P2 火神 伊弗利特 starts at 138.7s (median anchor): 以深红旋风（11103）开段。地狱之火炎（11102）、火神爆裂（11095 击退）、烈焰焚烧（11094 换坦死刑）、火狱之炎（11096）属本段。",
       "sources": [
         "uwu"
       ],
@@ -2120,7 +2521,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "fire-end \u706B\u795E\u9000\u573A starts at 243.0s (median anchor): \u706B\u795E\u9000\u573A\u6837\u672C\u6700\u540E\u4E00\u6B21\u8840\u91CF\u89C2\u6D4B\u53EF\u8FBE 1.80%\uFF0C\u6B63\u5E38\u4E2D\u9014\u6D88\u5931\u4ECD\u9AD8\u4E8E 28%\uFF1B\u53EA\u5728\u540C\u4E00\u5B9E\u4F8B\u7684\u4E0D\u53EF\u9009\u4E2D\u8FB9\u6CBF\u786E\u8BA4\u3002",
+      "claim": "fire-end 火神退场 starts at 243.0s (median anchor): 火神退场样本最后一次血量观测可达 1.80%，正常中途消失仍高于 28%；只在同一实例的不可选中边沿确认。",
       "sources": [
         "uwu"
       ],
@@ -2132,7 +2533,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p3 P3 \u571F\u795E \u6CF0\u5766 starts at 245.2s (median anchor): \u4EE5\u5927\u5730\u7C89\u788E\uFF0811517\uFF09\u5F00\u6BB5\u3002\u5927\u5730\u4E4B\u6012\uFF0811152\uFF09\u3001\u788E\u5CA9\uFF0811106\uFF09\u3001\u5C71\u5D29\uFF0811107\uFF09\u3001\u5927\u6012\u9707\uFF0811111 \u5168\u5C4F\uFF0CkeepActions \u4FDD\u7559\uFF09\u3001\u6012\u9707\uFF0811288 \u591A\u6BB5\uFF09\u5C5E\u672C\u6BB5\u3002",
+      "claim": "p3 P3 土神 泰坦 starts at 245.2s (median anchor): 以大地粉碎（11517）开段。大地之怒（11152）、碎岩（11106）、山崩（11107）、大怒震（11111 全屏，keepActions 保留）、怒震（11288 多段）属本段。",
       "sources": [
         "uwu"
       ],
@@ -2144,7 +2545,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "earth-end \u6CF0\u5766\u9000\u573A\u4E0E\u8FFD\u8E2A\u7206\u70B8 starts at 382.7s (median anchor): \u6CF0\u5766\u786E\u8BA4\u9000\u573A\u540E\uFF0C\u96FE\u6563\u7206\u53D1\u7EA6 \u002B12.119s\uFF1B\u53EA\u5728\u6B64\u56FA\u5B9A\u8F6C\u573A\u5141\u8BB8 \u002B12.4s \u6062\u590D\u3002",
+      "claim": "earth-end 泰坦退场与追踪爆炸 starts at 382.7s (median anchor): 泰坦确认退场后，雾散爆发约 +12.119s；只在此固定转场允许 +12.4s 恢复。",
       "sources": [
         "uwu"
       ],
@@ -2156,7 +2557,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p4 P4 \u8F6C\u573A\uFF08LB3\uFF09 starts at 394.8s (median anchor): \u96FE\u6563\u7206\u53D1\uFF0811122\uFF09\u540E\u62C9\u54C8\u5E03\u96F7\u4E9A\u8F6C\u573A\u4E0E\u7EA6 49.8s \u505C\u624B\u7A97\uFF0C\u6BD2\u96FE\uFF0811123\uFF0CkeepActions \u4FDD\u7559\uFF09\u4E0E\u7A76\u6781\uFF0811147\uFF09\u843D\u5728\u672C\u6BB5\u3002",
+      "claim": "p4 P4 转场（LB3） starts at 394.8s (median anchor): 雾散爆发（11122）后拉哈布雷亚转场与约 49.8s 停手窗，毒雾（11123，keepActions 保留）与究极（11147）落在本段。",
       "sources": [
         "uwu"
       ],
@@ -2168,7 +2569,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p5 P5 \u4E00\u8FD0 starts at 477.4s (median anchor): \u4EE5\u9B54\u5BFC\u6838\u7206\uFF0811143\uFF09\u5F00\u6BB5\uFF0C\u8FFD\u51FB\u4E4B\u7A76\u6781\u5E7B\u60F3\u76F4\u5230\u7206\u51FB\u4E4B\u7A76\u6781\u5E7B\u60F3\uFF0811596\uFF09\u3002",
+      "claim": "p5 P5 一运 starts at 477.4s (median anchor): 以魔导核爆（11143）开段，追击之究极幻想直到爆击之究极幻想（11596）。",
       "sources": [
         "uwu"
       ],
@@ -2180,7 +2581,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p6 P6 \u4E8C\u8FD0 starts at 576.6s (median anchor): \u4EE5\u7206\u51FB\u4E4B\u7A76\u6781\u5E7B\u60F3\uFF0811596\uFF09\u5F00\u6BB5\uFF0C\u76F4\u5230\u4E71\u51FB\u4E4B\u7A76\u6781\u5E7B\u60F3\uFF0811597\uFF09\u3002",
+      "claim": "p6 P6 二运 starts at 576.6s (median anchor): 以爆击之究极幻想（11596）开段，直到乱击之究极幻想（11597）。",
       "sources": [
         "uwu"
       ],
@@ -2192,7 +2593,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p7 P7 \u4E09\u8FD0 starts at 634.4s (median anchor): \u4EE5\u4E71\u51FB\u4E4B\u7A76\u6781\u5E7B\u60F3\uFF0811597\uFF09\u5F00\u6BB5\uFF0C\u7ECF\u4EE5\u592A\u6CE2\u52A8\uFF0811144 \u51FB\u9000\uFF09\u4E0E\u4EE5\u592A\u70B8\u5F39\uFF0811145\uFF09\uFF0C\u76F4\u5230\u4E09\u86EE\u795E\u4E71\u5E8F\u8F6E\u76D8\u3002",
+      "claim": "p7 P7 三运 starts at 634.4s (median anchor): 以乱击之究极幻想（11597）开段，经以太波动（11144 击退）与以太炸弹（11145），直到三蛮神乱序轮盘。",
       "sources": [
         "uwu"
       ],
@@ -2204,7 +2605,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p8-wind P8 \u8F6E\u76D8\u00B7\u98CE\u795E starts at 723.1s (median anchor): \u4E09\u86EE\u795E\u4E71\u5E8F\u6C60\u7684\u98CE\u795E\u6BB5\uFF1A11475 \u8D77\u624B\uFF0C\u5927\u6C14\u7206\u53D1\uFF0811093\uFF09\u6536\u5C3E\u3002",
+      "claim": "p8-wind P8 轮盘·风神 starts at 723.1s (median anchor): 三蛮神乱序池的风神段：11475 起手，大气爆发（11093）收尾。",
       "sources": [
         "uwu"
       ],
@@ -2216,7 +2617,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p8-fire P8 \u8F6E\u76D8\u00B7\u706B\u795E starts at 733.7s (median anchor): \u4E09\u86EE\u795E\u4E71\u5E8F\u6C60\u7684\u706B\u795E\u6BB5\uFF1A11476 \u8D77\u624B\uFF0C\u5730\u72F1\u4E4B\u706B\u708E\uFF0811102\uFF09\u6536\u5C3E\u3002",
+      "claim": "p8-fire P8 轮盘·火神 starts at 733.7s (median anchor): 三蛮神乱序池的火神段：11476 起手，地狱之火炎（11102）收尾。",
       "sources": [
         "uwu"
       ],
@@ -2228,7 +2629,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p8-earth P8 \u8F6E\u76D8\u00B7\u571F\u795E starts at 743.3s (median anchor): \u4E09\u86EE\u795E\u4E71\u5E8F\u6C60\u7684\u571F\u795E\u6BB5\uFF1A11477 \u8D77\u624B\uFF0C\u5927\u5730\u4E4B\u6012\uFF0811152\uFF09\u6536\u5C3E\u3002",
+      "claim": "p8-earth P8 轮盘·土神 starts at 743.3s (median anchor): 三蛮神乱序池的土神段：11477 起手，大地之怒（11152）收尾。",
       "sources": [
         "uwu"
       ],
@@ -2240,7 +2641,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p9-enrage P9 \u72C2\u66B4 starts at 790.3s (median anchor): 11148 \u72C2\u66B4\u5E8F\u5217\u5F00\u59CB\u81F3 11154 \u9010\u4EBA\u70B9\u540D\u81F4\u6B7B\u3002",
+      "claim": "p9-enrage P9 狂暴 starts at 790.3s (median anchor): 11148 狂暴序列开始至 11154 逐人点名致死。",
       "sources": [
         "uwu"
       ],
@@ -2255,7 +2656,7 @@
     {
       "id": "unconverged-p1-11189-3",
       "kind": "unconverged-timing",
-      "detail": "Event \u8D85\u7EA7\u6C14\u65CB in p1 has high timing variance sigma_t=20316ms.",
+      "detail": "Event 超级气旋 in p1 has high timing variance sigma_t=20316ms.",
       "currentDefault": "Using median offset 126384ms."
     }
   ]

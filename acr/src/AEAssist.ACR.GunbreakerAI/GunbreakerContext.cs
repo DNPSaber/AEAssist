@@ -10,7 +10,7 @@ namespace AEAssist.ACR.GunbreakerAI;
 /// <summary>单帧只读绝枪战士 GCD 决策上下文（轻量帧核 + 按需只读属性，零堆分配栈结构体）。</summary>
 internal readonly ref struct GunbreakerGcdContext(
     ICombatFrame frame,
-    IResolverContext context,
+    ICallbackContext? context,
     GunbreakerPolicy policy,
     AcrTimelineView? timeline,
     byte level,
@@ -25,7 +25,7 @@ internal readonly ref struct GunbreakerGcdContext(
         FatedCircle.CanonicalId
     ];
     public readonly ICombatFrame Frame = frame;
-    public readonly IResolverContext Context = context;
+    public readonly ICallbackContext? Context = context;
     public readonly GunbreakerPolicy Policy = policy;
     public readonly AcrTimelineView? Timeline = timeline;
     public readonly byte Level = level;

@@ -110,10 +110,37 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     public ResolverResult Gcd(ICombatFrame frame, IResolverContext context) =>
         Gcd(frame, context, out _);
 
+    private readonly ref struct AdviceEvalState(MonkPolicy policy, ICallbackContext? context)
+    {
+        public readonly MonkPolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateGcdCore(frame, state.Context, GcdEvalMode.Execute, out ruleId, candidate);
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.PickOgcd(frame, state.Context, candidate, out ruleId);
+
+    private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> AdviceCanAim =
+        static (frame, candidate, key) => MonkTargeting.CanAim(frame, in candidate, key);
+
     /// <summary>评估当前帧 GCD 动作并输出命中的稳定规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, IResolverContext context, out string? matchedRuleId)
     {
-        var result = EvaluateGcdCore(frame, context, GcdEvalMode.Execute, out matchedRuleId);
+        var state = new AdviceEvalState(this, context);
+        var result = AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                20f,
+                in state,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId,
+                AdviceCanAim)
+            ? suggested
+            : EvaluateGcdCore(frame, context, GcdEvalMode.Execute, out matchedRuleId);
         _tracker.TrackGcdSubmission(frame, in result);
         return result;
     }
@@ -124,6 +151,36 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
     /// <summary>评估当前帧 oGCD 动作并输出命中的稳定规则标识。</summary>
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext context, out string? matchedRuleId)
+    {
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                20f,
+                in state,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId,
+                AdviceCanAim))
+        {
+            return suggested;
+        }
+
+        return PickOgcd(frame, context, aimedAt: null, out matchedRuleId);
+    }
+
+    internal ResolverResult PickGcd(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        GcdEvalMode mode,
+        EntitySnapshot? aimedAt,
+        out string? matchedRuleId) =>
+        EvaluateGcdCore(frame, context, mode, out matchedRuleId, aimedAt);
+
+    internal ResolverResult PickOgcd(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        EntitySnapshot? aimedAt,
+        out string? matchedRuleId)
     {
         if (!TryState(frame, out var level, out var gauge) || frame.Encounter.InCombat != true)
         {
@@ -138,7 +195,8 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             _timeline,
             level,
             gauge,
-            _tracker.Snapshot);
+            _tracker.Snapshot,
+            aimedAt);
         return MonkOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -187,7 +245,8 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
         ICombatFrame frame,
         ICallbackContext? context,
         GcdEvalMode mode,
-        out string? matchedRuleId)
+        out string? matchedRuleId,
+        EntitySnapshot? aimedAt = null)
     {
         if (!TryState(frame, out var level, out var gauge))
         {
@@ -203,7 +262,8 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             level,
             gauge,
             _tracker.Snapshot,
-            mode);
+            mode,
+            aimedAt);
         return MonkGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 

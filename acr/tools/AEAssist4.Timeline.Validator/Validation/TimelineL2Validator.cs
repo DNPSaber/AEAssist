@@ -231,7 +231,8 @@ public static class TimelineL2Validator
                     ValidationSeverity.Error,
                     "L2-UNREACHABLE-PHASE",
                     $"Phase '{phase.Id}' is unreachable from initialPhaseId '{graph.InitialPhaseId}'.",
-                    phase.Id));
+                    phase.Id,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["phaseId"] = phase.Id }));
             }
         }
     }
@@ -337,7 +338,8 @@ public static class TimelineL2Validator
                     ValidationSeverity.Error,
                     "L2-INESCAPABLE-CYCLE",
                     $"Inescapable cycle detected across phases [{phaseNames}] with no exit transition to a terminal or subsequent phase.",
-                    phaseNames));
+                    phaseNames,
+                    new Dictionary<string, string>(StringComparer.Ordinal) { ["phases"] = phaseNames }));
             }
         }
     }
@@ -357,7 +359,8 @@ public static class TimelineL2Validator
                         ValidationSeverity.Error,
                         "L2-DUPLICATE-TRANSITION",
                         $"Phase '{phase.Id}' has duplicate or conflicting transitions with identical trigger '{key}' (targets: '{prev.TargetPhaseId}' and '{tr.TargetPhaseId}').",
-                        phase.Id));
+                        phase.Id,
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["phaseId"] = phase.Id, ["trigger"] = key }));
                 }
                 else
                 {
@@ -405,7 +408,8 @@ public static class TimelineL2Validator
                             ValidationSeverity.Error,
                             "L2-OVERLAPPING-SYNCPOINT",
                             $"Phase '{phase.Id}' has overlapping syncPoint windows [{prevStart}..{prevEnd}] and [{currStart}..{currEnd}] for trigger '{triggerDesc}'.",
-                            phase.Id));
+                            phase.Id,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["phaseId"] = phase.Id, ["trigger"] = triggerDesc }));
                     }
                 }
             }
@@ -429,12 +433,14 @@ public static class TimelineL2Validator
 
                 if (!hasInlineAnyFallback && !hasSiblingFallback)
                 {
+                    var triggerText = tr.Trigger.Describe();
                     findings.Add(new ValidationFinding(
                         ValidationLevel.L2,
                         ValidationSeverity.Warning,
                         "L2-PACKET-ONLY-TRIGGER-NO-FALLBACK",
-                        $"Phase '{phase.Id}' transition to '{tr.TargetPhaseId}' uses packet-only trigger '{tr.Trigger.Describe()}' without an 'any(..., ability-cast|action-effect)' or cast fallback.",
-                        phase.Id));
+                        $"Phase '{phase.Id}' transition to '{tr.TargetPhaseId}' uses packet-only trigger '{triggerText}' without an 'any(..., ability-cast|action-effect)' or cast fallback.",
+                        phase.Id,
+                        new Dictionary<string, string>(StringComparer.Ordinal) { ["phaseId"] = phase.Id, ["trigger"] = triggerText }));
                 }
             }
         }

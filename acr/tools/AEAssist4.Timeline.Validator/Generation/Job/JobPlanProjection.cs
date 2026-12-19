@@ -89,7 +89,61 @@ public sealed record JobPlanMechanicWatchProjection(
     [property: JsonPropertyName("cooldownMs")] long? CooldownMs,
     [property: JsonPropertyName("displayName")] string DisplayName,
     [property: JsonPropertyName("sourceSpan")] JobPlanSourceSpan SourceSpan,
-    [property: JsonPropertyName("handlerMethodSpan")] JobPlanSourceSpan? HandlerMethodSpan);
+    [property: JsonPropertyName("handlerMethodSpan")] JobPlanSourceSpan? HandlerMethodSpan,
+    [property: JsonPropertyName("eventNameI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? EventNameI18n = null,
+    [property: JsonPropertyName("noteI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? NoteI18n = null);
+
+/// <summary>反应式监听的结构化触发参数（供前端多语言渲染触发摘要）。</summary>
+public sealed record JobPlanReactiveTriggerParams
+{
+    [JsonPropertyName("phaseId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PhaseId { get; init; }
+
+    [JsonPropertyName("offsetMs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? OffsetMs { get; init; }
+
+    [JsonPropertyName("windowMs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? WindowMs { get; init; }
+
+    [JsonPropertyName("statusId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? StatusId { get; init; }
+
+    [JsonPropertyName("statusScope")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StatusScope { get; init; }
+
+    [JsonPropertyName("minStacks")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MinStacks { get; init; }
+
+    [JsonPropertyName("castActionId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? CastActionId { get; init; }
+
+    [JsonPropertyName("castStage")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CastStage { get; init; }
+
+    [JsonPropertyName("eventKind")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EventKind { get; init; }
+
+    [JsonPropertyName("combatEventActionId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? CombatEventActionId { get; init; }
+
+    [JsonPropertyName("actorDataId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? ActorDataId { get; init; }
+
+    [JsonPropertyName("occurrence")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Occurrence { get; init; }
+}
 
 /// <summary>反应式监听项（<c>OnPhaseEnter</c>/<c>AtPhaseTime</c>/<c>OnStatusApplied</c>/<c>OnBossCast</c>/<c>OnCombatEvent</c>/<c>OnPhaseFrame</c>）投影。</summary>
 public sealed record JobPlanReactiveWatchProjection(
@@ -109,7 +163,9 @@ public sealed record JobPlanReactiveWatchProjection(
     [property: JsonPropertyName("extractedHotkeys")] IReadOnlyList<string> ExtractedHotkeys,
     [property: JsonPropertyName("cooldownMs")] long? CooldownMs,
     [property: JsonPropertyName("sourceSpan")] JobPlanSourceSpan SourceSpan,
-    [property: JsonPropertyName("handlerMethodSpan")] JobPlanSourceSpan? HandlerMethodSpan);
+    [property: JsonPropertyName("handlerMethodSpan")] JobPlanSourceSpan? HandlerMethodSpan,
+    [property: JsonPropertyName("noteI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? NoteI18n = null,
+    [property: JsonPropertyName("triggerParams"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JobPlanReactiveTriggerParams? TriggerParams = null);
 
 /// <summary>未被任何机制监听覆盖的高危/致死/击退副本事件。</summary>
 public sealed record JobPlanUncoveredEventProjection(
@@ -120,7 +176,9 @@ public sealed record JobPlanUncoveredEventProjection(
     [property: JsonPropertyName("impactAtMs")] long ImpactAtMs,
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("severity")] string Severity,
-    [property: JsonPropertyName("damageType")] string DamageType);
+    [property: JsonPropertyName("damageType")] string DamageType,
+    [property: JsonPropertyName("nameI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? NameI18n = null,
+    [property: JsonPropertyName("actionId")] uint ActionId = 0);
 
 /// <summary>
 /// 从已编译职业脚本计划（<see cref="TimelineCompiledJobPlan"/>）投影出的可序列化只读计划模型，
@@ -168,7 +226,8 @@ public sealed record ParseJobDiagnosticProjection(
     [property: JsonPropertyName("severity")] string Severity,
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("message")] string Message,
-    [property: JsonPropertyName("location")] string? Location);
+    [property: JsonPropertyName("location")] string? Location,
+    [property: JsonPropertyName("args"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Args = null);
 
 /// <summary><c>parse-job</c> CLI 响应载荷。</summary>
 public sealed record ParseJobOutputDocument(
@@ -315,7 +374,9 @@ public static class JobPlanProjector
                     cooldownMs,
                     displayName,
                     ToSpan(watch.SourceSpan),
-                    watch.HandlerMethodSpan is { } hs ? ToSpan(hs) : null));
+                    watch.HandlerMethodSpan is { } hs ? ToSpan(hs) : null,
+                    matchedEvent?.NameI18n,
+                    watch.NoteI18n));
             }
             else
             {
@@ -336,7 +397,9 @@ public static class JobPlanProjector
                     extractedHotkeys,
                     cooldownMs,
                     ToSpan(watch.SourceSpan),
-                    watch.HandlerMethodSpan is { } hs ? ToSpan(hs) : null));
+                    watch.HandlerMethodSpan is { } hs ? ToSpan(hs) : null,
+                    watch.NoteI18n,
+                    BuildReactiveTriggerParams(watch)));
             }
         }
 
@@ -452,7 +515,9 @@ public static class JobPlanProjector
                 ev.ImpactAtMs,
                 ev.Kind.ToString(),
                 ev.Severity.ToString(),
-                ev.DamageType.ToString()));
+                ev.DamageType.ToString(),
+                ev.NameI18n,
+                ev.ActionId));
         }
 
         foreach (var ev in schedule.Events)
@@ -533,6 +598,37 @@ public static class JobPlanProjector
             return extractedCmds.Count > 0 ? $"{handlerName} -> {extractedCmds[0].CommandName}" : handlerName!;
         return !string.IsNullOrWhiteSpace(watch.Note) ? watch.Note! : watch.ActionKind.ToString();
     }
+
+    private static JobPlanReactiveTriggerParams BuildReactiveTriggerParams(TimelineCompiledWatch watch) =>
+        watch.Kind switch
+        {
+            TimelineWatchKind.PhaseEnter => new() { PhaseId = watch.PhaseId },
+            TimelineWatchKind.PhaseTime => new() { PhaseId = watch.PhaseId, OffsetMs = watch.OffsetMs, WindowMs = watch.WindowMs },
+            TimelineWatchKind.StatusApplied => new()
+            {
+                PhaseId = watch.PhaseId,
+                StatusId = watch.StatusId,
+                StatusScope = watch.StatusScope.ToString(),
+                MinStacks = watch.MinStacks,
+            },
+            TimelineWatchKind.BossCast => new()
+            {
+                PhaseId = watch.PhaseId,
+                CastActionId = watch.CastActionId,
+                CastStage = watch.CastStage.ToString(),
+                Occurrence = watch.Occurrence,
+            },
+            TimelineWatchKind.CombatEvent => new()
+            {
+                PhaseId = watch.PhaseId,
+                EventKind = watch.EventKind.ToString(),
+                CombatEventActionId = watch.CombatEventActionId,
+                ActorDataId = watch.ActorDataId,
+                Occurrence = watch.Occurrence,
+            },
+            TimelineWatchKind.PhaseFrame => new() { PhaseId = watch.PhaseId },
+            _ => new() { PhaseId = watch.PhaseId },
+        };
 
     private static string BuildReactiveTriggerSummary(TimelineCompiledWatch watch) =>
         watch.Kind switch

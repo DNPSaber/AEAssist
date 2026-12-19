@@ -17,30 +17,30 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 379312, 396312);
 
         plan.OnMechanic("p3_46138_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火 #1 (魔法AOE/高伤) · 昏乱")
+            .Note("大火 #1 (魔法AOE/高伤) · 昏乱", "P3 Fearsome Fireball (Magical Raidwide / High) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("大火 #2 (魔法AOE/致命) · 抗死")
+            .Note("大火 #2 (魔法AOE/致命) · 抗死", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier")
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_46147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("王者陨石震 #1 (魔法多段/高伤) · 昏乱")
+            .Note("王者陨石震 #1 (魔法多段/高伤) · 昏乱", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Addle (party magic mitigation) [4 hits]")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重陨石 (魔法多段/致命) · 抗死")
+            .Note("重陨石 (魔法多段/致命) · 抗死", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Magick Barrier (party magic mitigation & heal boost) [8 hits]")
             .UseCommand("mit.party.magick_barrier");
 
         plan.OnMechanic("p3_46163_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("遮天陨石 (魔法AOE/高伤) · 昏乱")
+            .Note("遮天陨石 (魔法AOE/高伤) · 昏乱", "P3 Mammoth Meteor (Magical Raidwide / High) - Addle (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.addle");
 
         plan.OnMechanic("p3_46169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("王者陨石震 (魔法多段/高伤) · 抗死")
+            .Note("王者陨石震 (魔法多段/高伤) · 抗死", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Magick Barrier (party magic mitigation & heal boost) [4 hits]")
             .UseCommand("mit.party.magick_barrier")
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
     }

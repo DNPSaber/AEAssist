@@ -54,6 +54,9 @@ public interface ITimelineEncounterSensorBuilder
     /// <summary>附加作者说明文本（用于诊断与视图展示，不影响运行行为）。</summary>
     ITimelineEncounterSensorBuilder Note(string text);
 
+    /// <summary>附加双语作者说明文本（中文与英文，用于诊断与多语言视图展示，不影响运行行为）。</summary>
+    ITimelineEncounterSensorBuilder Note(string zhCn, string en) => Note(zhCn);
+
     /// <summary>声明式地将指定已声明变量设为指定常量值。</summary>
     void SetVariable(string variableName, string value);
 

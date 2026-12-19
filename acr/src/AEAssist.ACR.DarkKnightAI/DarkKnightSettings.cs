@@ -12,6 +12,7 @@ internal static class DarkKnightSettings
     public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string EmergencyAllyTbn = "emergency-ally-tbn";
+    public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
@@ -19,6 +20,8 @@ internal static class DarkKnightSettings
     public const string MutEmergencyAllyTbnOff = "mut.emergency_ally_tbn.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
+    public const string MutAutoInvulnOn = "mut.auto_invuln.on";
+    public const string MutAutoInvulnOff = "mut.auto_invuln.off";
     public const string MutPotionOff = "mut.potion.off";
 
     public const string PresetHighEnd = "preset.high_end";
@@ -65,6 +68,14 @@ internal static class DarkKnightSettings
                 sectionKey: "ai.drk.section.combat", // 战斗控制
                 descriptionKey: "ai.drk.dungeon_save_burst_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                AutoInvuln,
+                "ai.drk.auto_invuln", // 无敌参与自动减伤
+                "ai.drk.short.auto_invuln", // 自动无敌
+                defaultValue: TankMitigationQuery.AutoInvulnDefault,
+                sectionKey: "ai.drk.section.combat", // 战斗控制
+                descriptionKey: "ai.drk.auto_invuln_hint",
+                includeInOverlay: true)
             .AddToggleSetting(
                 EmergencyAllyTbn,
                 "ai.drk.emergency_ally_tbn", // 紧急破低保队友至黑之夜
@@ -90,17 +101,30 @@ internal static class DarkKnightSettings
                 DungeonSaveBurst,
                 "Save burst on dying dungeon packs",
                 "Spend burst normally without dungeon trash hold")
+            .AddBoolMutations(
+                MutAutoInvulnOn,
+                MutAutoInvulnOff,
+                AutoInvuln,
+                "Allow Living Dead in auto-mitigation",
+                "Keep Living Dead manual (disable auto-invulnerability)")
             .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,
                 MutEmergencyAllyTbnOff,
-                MutDungeonSaveBurstOff)
+                MutDungeonSaveBurstOff,
+                MutAutoInvulnOn)
             .AddPreset(
                 PresetDungeon,
                 MutAutoPullOn,
                 MutDungeonSaveBurstOn,
-                MutPotionOff)
+                MutPotionOff,
+                MutAutoInvulnOn)
+            .AddChangelog(
+                "4.2.0",
+                "2026-12-18",
+                "ai.drk.changelog.4_2_0.title",
+                "ai.drk.changelog.4_2_0.invuln")
             .AddChangelog(
                 "4.1.0",
                 "2026-12-15",

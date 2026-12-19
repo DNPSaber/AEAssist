@@ -13,7 +13,7 @@ namespace AEAssist4.Timeline.Validator.Generation.Job;
 /// </summary>
 public static class TimelineInspector
 {
-    /// <summary>生成紧凑 Markdown 审阅报告（支持可选已编译计划或按磁盘路径即时编译）。</summary>
+    /// <summary>生成紧凑 Markdown 审阅报告（支持可选已编译计划、磁盘路径即时编译及 <c>zh-CN</c>/<c>en</c> 多语言输出）。</summary>
     public static string Inspect(
         TimelineSchedule schedule,
         JobTimelineDocument? job = null,
@@ -21,10 +21,12 @@ public static class TimelineInspector
         string? encounterId = null,
         string? jobFilePath = null,
         TimelineCompiledJobPlan? compiledPlan = null,
-        AcrCapabilityManifest? manifest = null)
+        AcrCapabilityManifest? manifest = null,
+        string? lang = null)
     {
         ArgumentNullException.ThrowIfNull(schedule);
 
+        var resolvedLang = string.IsNullOrWhiteSpace(lang) ? TimelineLocale.En : TimelineLocale.Normalize(lang);
         CompiledTimelineScript? ownedCompiled = null;
         string? tempCacheDir = null;
         var compileErrors = new List<string>();
@@ -55,7 +57,7 @@ public static class TimelineInspector
                     job?.AcrId ?? manifest?.AcrId ?? profile?.AcrId)
                 : null;
 
-            return RenderMarkdown(schedule, job, profile, encounterId, projection, compileErrors, planDiagnostics);
+            return RenderMarkdown(schedule, job, profile, encounterId, projection, compileErrors, planDiagnostics, resolvedLang);
         }
         finally
         {
@@ -131,14 +133,18 @@ public static class TimelineInspector
         string? encounterId,
         JobPlanProjection? projection,
         List<string> compileErrors,
-        List<TimelinePlanDiagnostic> planDiagnostics)
+        List<TimelinePlanDiagnostic> planDiagnostics,
+        string lang)
     {
+        var isZh = string.Equals(lang, TimelineLocale.ZhCn, StringComparison.Ordinal);
+        string L(string zh, string en) => isZh ? zh : en;
+
         var sb = new StringBuilder(2048);
         var encName = encounterId ?? job?.EncounterId ?? "encounter";
         var encHash = TimelineScheduleHash.Of(schedule);
-        sb.AppendLine(CultureInfo.InvariantCulture, $"# Timeline Inspection: {encName}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"# {L("时间轴审阅", "Timeline Inspection")}: {encName}");
         sb.AppendLine();
-        sb.AppendLine(CultureInfo.InvariantCulture, $"- Length: {FormatMs(schedule.LengthMs)} ({schedule.LengthMs}ms) | ScheduleHash: `{encHash}`");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"- {L("时长", "Length")}: {FormatMs(schedule.LengthMs)} ({schedule.LengthMs}ms) | {L("副本指纹", "ScheduleHash")}: `{encHash}`");
         if (job is not null || projection is not null)
         {
             var acrId = job?.AcrId ?? projection?.AcrId ?? "<none>";
@@ -148,13 +154,13 @@ public static class TimelineInspector
             var mechCount = projection?.MechanicWatches.Count ?? 0;
             var reactiveCount = projection?.ReactiveWatches.Count ?? 0;
             sb.AppendLine(CultureInfo.InvariantCulture,
-                $"- Job: `{acrId}` (`{jobId}`) | Scripts: {scriptCount} | BurstWindows: {burstCount} | MechanicWatches: {mechCount} | ReactiveWatches: {reactiveCount}");
+                $"- {L("职业", "Job")}: `{acrId}` (`{jobId}`) | {L("脚本", "Scripts")}: {scriptCount} | {L("爆发窗", "BurstWindows")}: {burstCount} | {L("机制监听", "MechanicWatches")}: {mechCount} | {L("反应式监听", "ReactiveWatches")}: {reactiveCount}");
         }
         sb.AppendLine();
 
         if (compileErrors.Count > 0 || planDiagnostics.Any(static d => d.Severity == TimelinePlanDiagnosticSeverity.Error))
         {
-            sb.AppendLine("## Script Compilation / Plan Errors");
+            sb.AppendLine(L("## 脚本编译 / 计划错误", "## Script Compilation / Plan Errors"));
             sb.AppendLine();
             foreach (var err in compileErrors)
                 sb.AppendLine(CultureInfo.InvariantCulture, $"- ERR: {err}");
@@ -165,9 +171,9 @@ public static class TimelineInspector
 
         if (projection is { Scripts.Count: > 0 })
         {
-            sb.AppendLine("## Scripts & Owned Phases");
+            sb.AppendLine(L("## 脚本与所属阶段", "## Scripts & Owned Phases"));
             sb.AppendLine();
-            sb.AppendLine("| Script | Class | Owned Phases |");
+            sb.AppendLine(L("| 脚本 | 类名 | 所属阶段 |", "| Script | Class | Owned Phases |"));
             sb.AppendLine("| --- | --- | --- |");
             foreach (var s in projection.Scripts)
             {
@@ -179,9 +185,9 @@ public static class TimelineInspector
 
         if (projection is { BurstWindows.Count: > 0 })
         {
-            sb.AppendLine("## Burst Windows");
+            sb.AppendLine(L("## 爆发窗口", "## Burst Windows"));
             sb.AppendLine();
-            sb.AppendLine("| Phase | Local Window | Nominal Fight Window | Mode | Source |");
+            sb.AppendLine(L("| 阶段 | 阶段本地时间 | 推算战斗时间 | 模式 | 源码位置 |", "| Phase | Local Window | Nominal Fight Window | Mode | Source |"));
             sb.AppendLine("| --- | --- | --- | --- | --- |");
             foreach (var bw in projection.BurstWindows)
             {
@@ -206,7 +212,7 @@ public static class TimelineInspector
             RenderPhaseSection(
                 sb,
                 "global",
-                "Global Schedule",
+                L("全局时间轴", "Global Schedule"),
                 refStartMs: 0L,
                 schedule.Events,
                 schedule.Segments.Select(static s => new TimelinePhaseScript(s.StartMs, s.DurationMs, s.Window)).ToList(),
@@ -215,7 +221,8 @@ public static class TimelineInspector
                 watchesByEvent,
                 navigator,
                 lastUsesByCommand,
-                warnings);
+                warnings,
+                lang);
         }
         else
         {
@@ -223,7 +230,10 @@ public static class TimelineInspector
             foreach (var phase in graph.Phases)
             {
                 var refStart = refStarts.GetValueOrDefault(phase.Id, 0L);
-                var label = string.IsNullOrWhiteSpace(phase.Name) ? phase.Id : $"{phase.Id} ({phase.Name})";
+                var phaseDisplayName = phase.GetDisplayName(lang);
+                var label = string.IsNullOrWhiteSpace(phaseDisplayName) || string.Equals(phaseDisplayName, phase.Id, StringComparison.Ordinal)
+                    ? phase.Id
+                    : $"{phase.Id} ({phaseDisplayName})";
                 RenderPhaseSection(
                     sb,
                     phase.Id,
@@ -236,15 +246,16 @@ public static class TimelineInspector
                     watchesByEvent,
                     navigator,
                     lastUsesByCommand,
-                    warnings);
+                    warnings,
+                    lang);
             }
         }
 
         if (projection is { ReactiveWatches.Count: > 0 })
         {
-            sb.AppendLine("## Reactive Watches");
+            sb.AppendLine(L("## 反应式监听", "## Reactive Watches"));
             sb.AppendLine();
-            sb.AppendLine("| Phase | Trigger | Action | Source |");
+            sb.AppendLine(L("| 阶段 | 触发器 | 动作 | 源码位置 |", "| Phase | Trigger | Action | Source |"));
             sb.AppendLine("| --- | --- | --- | --- |");
             foreach (var rw in projection.ReactiveWatches)
             {
@@ -255,34 +266,37 @@ public static class TimelineInspector
             sb.AppendLine();
         }
 
-        sb.AppendLine("## Uncovered Critical Mechanics");
+        sb.AppendLine(L("## 未覆盖高危机制", "## Uncovered Critical Mechanics"));
         sb.AppendLine();
         if (projection is null)
         {
-            sb.AppendLine("- (No compiled job plan provided.)");
+            sb.AppendLine(L("- (未提供已编译职业计划。)", "- (No compiled job plan provided.)"));
         }
         else if (projection.UncoveredEvents.Count == 0)
         {
-            sb.AppendLine("- None.");
+            sb.AppendLine(L("- 无。", "- None."));
         }
         else
         {
             foreach (var u in projection.UncoveredEvents)
             {
+                var uName = TimelineLocale.Resolve(u.NameI18n, u.Name, lang);
+                if (string.IsNullOrWhiteSpace(uName))
+                    uName = u.EventId;
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"- `{u.PhaseId}`@{FormatMs(u.OffsetMs)} `{u.EventId}` ({u.Name ?? u.EventId}): {u.Severity} {u.Kind}/{u.DamageType}");
+                    $"- `{u.PhaseId}`@{FormatMs(u.OffsetMs)} `{u.EventId}` ({uName}): {u.Severity} {u.Kind}/{u.DamageType}");
             }
         }
         sb.AppendLine();
 
-        sb.AppendLine("## Warnings");
+        sb.AppendLine(L("## 告警", "## Warnings"));
         sb.AppendLine();
         foreach (var d in planDiagnostics.Where(static d => d.Severity == TimelinePlanDiagnosticSeverity.Warning))
             warnings.Add($"[{d.Code}] `{d.FilePath}:L{d.StartLine}`: {d.Message}");
 
         if (warnings.Count == 0)
         {
-            sb.AppendLine("- None.");
+            sb.AppendLine(L("- 无。", "- None."));
         }
         else
         {
@@ -305,11 +319,18 @@ public static class TimelineInspector
         Dictionary<string, List<JobPlanMechanicWatchProjection>> watchesByEvent,
         JobTimelineGenerator.PhaseGraphNavigator navigator,
         Dictionary<string, List<(string PhaseId, long TriggerMs, bool IsConditional)>> lastUsesByCommand,
-        List<string> warnings)
+        List<string> warnings,
+        string lang)
     {
-        sb.AppendLine(CultureInfo.InvariantCulture, $"## Phase `{title}` (ref start: {FormatMs(refStartMs)})");
+        var isZh = string.Equals(lang, TimelineLocale.ZhCn, StringComparison.Ordinal);
+        if (isZh)
+            sb.AppendLine(CultureInfo.InvariantCulture, $"## 阶段 `{title}` (参考起始: {FormatMs(refStartMs)})");
+        else
+            sb.AppendLine(CultureInfo.InvariantCulture, $"## Phase `{title}` (ref start: {FormatMs(refStartMs)})");
         sb.AppendLine();
-        sb.AppendLine("| Local Offset | Ref Abs Time | Mechanic | Kind / DamageType / Severity | Downtime | Burst Window | Coverage / Watch (CD Margin) | Warning |");
+        sb.AppendLine(isZh
+            ? "| 阶段偏移 | 参考绝对时间 | 机制 | 类型 / 伤害属性 / 危级 | 停手 | 爆发窗 | 覆盖 / 监听 (CD 余量) | 告警 |"
+            : "| Local Offset | Ref Abs Time | Mechanic | Kind / DamageType / Severity | Downtime | Burst Window | Coverage / Watch (CD Margin) | Warning |");
         sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- |");
 
         foreach (var ev in events)
@@ -318,21 +339,24 @@ public static class TimelineInspector
             var downtimeDesc = FormatDowntimeAt(ev.OffsetMs, windows);
             var burstDesc = FormatBurstAt(phaseId, ev.OffsetMs, absMs, projection);
             var (covDesc, rowWarn) = FormatWatchesAndCheck(
-                ev, phaseId, watchesByEvent, profile, navigator, lastUsesByCommand, projection is not null);
+                ev, phaseId, watchesByEvent, profile, navigator, lastUsesByCommand, projection is not null, isZh);
 
+            var displayName = ev.GetDisplayName(lang);
             if (!string.IsNullOrEmpty(rowWarn))
-                warnings.Add($"[{phaseId}@{FormatMs(ev.OffsetMs)}] {ev.Name ?? ev.Id}: {rowWarn}");
+                warnings.Add($"[{phaseId}@{FormatMs(ev.OffsetMs)}] {(string.IsNullOrWhiteSpace(displayName) ? ev.Id : displayName)}: {rowWarn}");
 
-            var mechName = ev.Name is { Length: > 0 } ? $"{ev.Name} (`{ev.Id}`)" : $"`{ev.Id}`";
+            var mechName = !string.IsNullOrWhiteSpace(displayName) && !string.Equals(displayName, ev.Id, StringComparison.Ordinal)
+                ? $"{displayName} (`{ev.Id}`)"
+                : $"`{ev.Id}`";
             if (ev.Skippable)
-                mechName += " [skip]";
+                mechName += isZh ? " [可跳过]" : " [skip]";
 
             sb.AppendLine(CultureInfo.InvariantCulture,
                 $"| {FormatMs(ev.OffsetMs)} | {FormatMs(absMs)} | {mechName} | {ev.Kind} / {ev.DamageType} / {ev.Severity} | {downtimeDesc} | {burstDesc} | {covDesc} | {(string.IsNullOrEmpty(rowWarn) ? "-" : rowWarn)} |");
         }
 
         if (events.Count == 0)
-            sb.AppendLine("| - | - | *(no events)* | - | - | - | - | - |");
+            sb.AppendLine(isZh ? "| - | - | *(无事件)* | - | - | - | - | - |" : "| - | - | *(no events)* | - | - | - | - | - |");
 
         sb.AppendLine();
     }
@@ -344,12 +368,13 @@ public static class TimelineInspector
         JobProfileDocument? profile,
         JobTimelineGenerator.PhaseGraphNavigator navigator,
         Dictionary<string, List<(string PhaseId, long TriggerMs, bool IsConditional)>> lastUsesByCommand,
-        bool hasPlan)
+        bool hasPlan,
+        bool isZh)
     {
         if (!watchesByEvent.TryGetValue(ev.Id, out var watches) || watches.Count == 0)
         {
             if (hasPlan && (ev.Severity >= TimelineEventSeverity.High || ev.Kind == TimelineEncounterEventKind.Knockback))
-                return ("-", $"Uncovered {ev.Severity} {ev.Kind}");
+                return ("-", isZh ? $"未覆盖 {ev.Severity} {ev.Kind}" : $"Uncovered {ev.Severity} {ev.Kind}");
             return ("-", string.Empty);
         }
 
@@ -370,7 +395,7 @@ public static class TimelineInspector
                 foreach (var cmd in w.ExtractedCommands)
                 {
                     var marginText = EvaluateCooldownMargin(
-                        cmd.CommandName, phaseId, triggerMs, isConditional: true, profile, navigator, lastUsesByCommand, out var warn);
+                        cmd.CommandName, phaseId, triggerMs, isConditional: true, profile, navigator, lastUsesByCommand, isZh, out var warn);
                     cdNotes.Add($"{cmd.CommandName} ({marginText})");
                     if (!string.IsNullOrEmpty(warn) && string.IsNullOrEmpty(rowWarning))
                         rowWarning = warn;
@@ -382,7 +407,7 @@ public static class TimelineInspector
             else if (!string.IsNullOrWhiteSpace(w.DirectCommand))
             {
                 var marginText = EvaluateCooldownMargin(
-                    w.DirectCommand!, phaseId, triggerMs, isConditional: false, profile, navigator, lastUsesByCommand, out var warn);
+                    w.DirectCommand!, phaseId, triggerMs, isConditional: false, profile, navigator, lastUsesByCommand, isZh, out var warn);
                 if (!string.IsNullOrEmpty(warn) && string.IsNullOrEmpty(rowWarning))
                     rowWarning = warn;
 
@@ -406,11 +431,12 @@ public static class TimelineInspector
         JobProfileDocument? profile,
         JobTimelineGenerator.PhaseGraphNavigator navigator,
         Dictionary<string, List<(string PhaseId, long TriggerMs, bool IsConditional)>> lastUsesByCommand,
+        bool isZh,
         out string warning)
     {
         warning = string.Empty;
         var cdMs = TimelineL3Validator.ResolveCooldownMs(command, profile) ?? 0L;
-        var marginText = "ready";
+        var marginText = isZh ? "就绪" : "ready";
 
         if (cdMs > 0 && lastUsesByCommand.TryGetValue(command, out var prevUses))
         {
@@ -427,9 +453,15 @@ public static class TimelineInspector
 
             if (minMargin is { } m)
             {
-                marginText = m >= 0 ? $"+{m / 1000.0:0.#}s" : $"CONFLICT {m / 1000.0:0.#}s";
+                marginText = m >= 0
+                    ? $"+{m / 1000.0:0.#}s"
+                    : isZh ? $"冲突 {m / 1000.0:0.#}s" : $"CONFLICT {m / 1000.0:0.#}s";
                 if (m < 0)
-                    warning = $"{(isConditional ? "[cond] " : string.Empty)}CD negative margin ({m}ms) for {command}";
+                {
+                    warning = isZh
+                        ? $"{(isConditional ? "[条件] " : string.Empty)}{command} 冷却余量为负 ({m}ms)"
+                        : $"{(isConditional ? "[cond] " : string.Empty)}CD negative margin ({m}ms) for {command}";
+                }
             }
         }
 

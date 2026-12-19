@@ -163,6 +163,7 @@ public static class TimelineRepositoryLayout
         {
             Id = parsed.Id!.Trim(),
             DisplayName = string.IsNullOrWhiteSpace(parsed.DisplayName) ? parsed.Id.Trim() : parsed.DisplayName.Trim(),
+            DisplayNameI18n = TimelineLocale.NormalizeOptionalMap(parsed.DisplayNameI18n),
         };
         return true;
     }
@@ -237,7 +238,11 @@ public static class TimelineRepositoryLayout
                 fullPath, directoryName, "only the official baseline repository may declare \"official\": true");
 
         var displayName = string.IsNullOrWhiteSpace(manifest.DisplayName) ? directoryName : manifest.DisplayName.Trim();
-        return new TimelineRepositoryInfo(fullPath, directoryName, displayName, manifest.Official, HasManifest: true, Error: null);
+        var displayNameI18n = TimelineLocale.NormalizeOptionalMap(manifest.DisplayNameI18n);
+        return new TimelineRepositoryInfo(fullPath, directoryName, displayName, manifest.Official, HasManifest: true, Error: null)
+        {
+            DisplayNameI18n = displayNameI18n,
+        };
     }
 
     /// <summary>
@@ -309,6 +314,13 @@ public sealed record TimelineRepositoryInfo(
     [JsonIgnore]
     public bool IsValid => Error is null;
 
+    /// <summary>可选多语言界面显示名映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>）。</summary>
+    public IReadOnlyDictionary<string, string>? DisplayNameI18n { get; init; }
+
+    /// <summary>按指定语言解析仓库展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c> 与 <see cref="DisplayName"/>。</summary>
+    public string GetDisplayName(string? lang)
+        => TimelineLocale.Resolve(DisplayNameI18n, DisplayName, lang);
+
     /// <summary>构造一个非法仓库结果。</summary>
     public static TimelineRepositoryInfo Invalid(string directoryPath, string id, string error)
         => new(directoryPath, id, id, Official: false, HasManifest: false, Error: error);
@@ -328,6 +340,14 @@ public sealed record TimelineRepositoryManifest
     /// <summary>界面显示名。</summary>
     [JsonPropertyName("displayName")]
     public string? DisplayName { get; init; }
+
+    /// <summary>可选多语言界面显示名映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>）。</summary>
+    [JsonPropertyName("displayNameI18n")]
+    public IReadOnlyDictionary<string, string>? DisplayNameI18n { get; init; }
+
+    /// <summary>按指定语言解析仓库展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c>、<see cref="DisplayName"/> 与 <see cref="Id"/>。</summary>
+    public string GetDisplayName(string? lang)
+        => TimelineLocale.Resolve(DisplayNameI18n, string.IsNullOrWhiteSpace(DisplayName) ? Id : DisplayName.Trim(), lang);
 
     /// <summary>是否官方仓库；只有 <c>_baseline</c> 可为 <c>true</c>。</summary>
     [JsonPropertyName("official")]

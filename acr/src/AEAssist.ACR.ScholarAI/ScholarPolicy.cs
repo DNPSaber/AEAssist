@@ -73,9 +73,50 @@ internal sealed class ScholarPolicy
         _tracker.ObserveFrame(frame, _timeline);
     }
 
+    private readonly ref struct AdviceEvalState(ScholarPolicy policy, ICallbackContext context)
+    {
+        public readonly ScholarPolicy Policy = policy;
+        public readonly ICallbackContext Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> IdleOgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateGcdCore(frame, state.Context, observe: false, candidate, out ruleId);
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateOgcdCore(frame, state.Context, observe: false, recordCounters: false, candidate, out ruleId);
+
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)
     {
         ObserveFrame(frame);
+        if (frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
+        {
+            var state = new AdviceEvalState(this, context);
+            if (AoeTargetingHelper.TryResolveAdvice(
+                    frame,
+                    AttackRange,
+                    in state,
+                    IdleOgcdAdviceEvaluator,
+                    out var suggested,
+                    out ruleId))
+            {
+                return suggested;
+            }
+        }
+
+        return EvaluateGcdCore(frame, context, observe: false, aimedAt: null, out ruleId);
+    }
+
+    private ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        ICallbackContext context,
+        bool observe,
+        EntitySnapshot? aimedAt,
+        out string? ruleId)
+    {
+        if (observe)
+            ObserveFrame(frame);
         if (!TryLevel(frame, out var level))
         {
             ruleId = null;
@@ -103,8 +144,9 @@ internal sealed class ScholarPolicy
             autoFairy,
             dungeonSaveBurst,
             reserveMode,
-            _counters,
-            potion);
+            aimedAt.HasValue ? null : _counters,
+            potion,
+            aimedAt);
 
         return ScholarGcdRules.Evaluate(in ctx, out ruleId);
     }
@@ -112,6 +154,31 @@ internal sealed class ScholarPolicy
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext context, out string? ruleId)
     {
         ObserveFrame(frame);
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out ruleId))
+        {
+            return suggested;
+        }
+
+        return EvaluateOgcdCore(frame, context, observe: false, recordCounters: true, aimedAt: null, out ruleId);
+    }
+
+    internal ResolverResult EvaluateOgcdCore(
+        ICombatFrame frame,
+        ICallbackContext context,
+        bool observe,
+        bool recordCounters,
+        EntitySnapshot? aimedAt,
+        out string? ruleId)
+    {
+        if (observe)
+            ObserveFrame(frame);
         if (!TryLevel(frame, out var level))
         {
             ruleId = null;
@@ -137,11 +204,12 @@ internal sealed class ScholarPolicy
             autoFairy: false,
             dungeonSaveBurst,
             reserveMode,
-            _counters,
-            potion);
+            recordCounters ? _counters : null,
+            potion,
+            aimedAt);
 
         var result = ScholarOgcdRules.Evaluate(in ctx, out ruleId);
-        if (result.Outcome == ResolverOutcome.Execute)
+        if (recordCounters && result.Outcome == ResolverOutcome.Execute)
         {
             var actionKey = result.Intent.ActionKey;
             if (actionKey == EnergyDrain.Key)

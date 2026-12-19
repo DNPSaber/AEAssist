@@ -18,12 +18,12 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.AllowBurstWindow("p7", 298_324, 313_324);
 
         plan.OnMechanic("p7_31649_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 宇宙记忆（阿尔法欧米茄开场致命AOE交残影）")
+            .Note("P6 宇宙记忆（阿尔法欧米茄开场致命AOE交残影）", "P6 Cosmo Memory (Magical Raidwide / Lethal) - Shade Shift (personal shield) [opener]")
             .UseCommand("mit.self.shade_shift")
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 宇宙龙炎（二轮致命全屏分摊AOE交残影）")
+            .Note("P6 宇宙龙炎（二轮致命全屏分摊AOE交残影）", "P6 Cosmo Dive (Magical Raidwide / Lethal) - Shade Shift (personal shield)")
             .UseCommand("mit.self.shade_shift")
             .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
     }

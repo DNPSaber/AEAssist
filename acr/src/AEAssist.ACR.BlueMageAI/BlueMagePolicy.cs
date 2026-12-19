@@ -118,10 +118,13 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context) =>
         Gcd(frame, context, out _);
 
+    private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> CanAimAdvice =
+        static (frame, candidate, key) => BlueMageTargeting.CanAim(frame, in candidate, key);
+
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? matchedRuleId)
     {
         var state = new AdviceState(this, context);
-        return AoeTargetingHelper.TryResolveAdvice(frame, AttackRange, in state, GcdAdviceEvaluator, out var suggested, out matchedRuleId)
+        return AoeTargetingHelper.TryResolveAdvice(frame, AttackRange, in state, GcdAdviceEvaluator, out var suggested, out matchedRuleId, CanAimAdvice)
             ? suggested
             : PickGcd(frame, aimedAt: null, circleHits: null, GcdEvalMode.Execute, context, out matchedRuleId);
     }
@@ -132,7 +135,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     public ResolverResult Ogcd(ICombatFrame frame, ICallbackContext context, out string? matchedRuleId)
     {
         var state = new AdviceState(this, context);
-        return AoeTargetingHelper.TryResolveAdvice(frame, AttackRange, in state, OgcdAdviceEvaluator, out var suggested, out matchedRuleId)
+        return AoeTargetingHelper.TryResolveAdvice(frame, AttackRange, in state, OgcdAdviceEvaluator, out var suggested, out matchedRuleId, CanAimAdvice)
             ? suggested
             : PickOgcd(frame, aimedAt: null, circleHits: null, context, out matchedRuleId);
     }

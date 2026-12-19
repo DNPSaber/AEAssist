@@ -31,14 +31,16 @@ internal static class StudioStaticAssets
         HttpListenerRequest request,
         HttpListenerResponse response,
         string path,
-        string? sessionAuthToken = null)
+        string? sessionAuthToken = null,
+        string? defaultLang = null,
+        string? langSource = null)
     {
         if (!RouteMap.TryGetValue(path, out var desc))
             return false;
 
         var cached = AssetCache.GetOrAdd(desc.LogicalFileName, static (fileName, assetDesc) => LoadAsset(fileName, assetDesc), desc);
-        if (string.Equals(path, "/", StringComparison.Ordinal) && !string.IsNullOrEmpty(sessionAuthToken))
-            cached = InjectSessionToken(cached, sessionAuthToken);
+        if (string.Equals(path, "/", StringComparison.Ordinal))
+            cached = InjectSessionMetadata(cached, sessionAuthToken, defaultLang, langSource);
 
         response.Headers["Cache-Control"] = string.Equals(path, "/", StringComparison.Ordinal) ? "no-store" : "no-cache";
         response.Headers["ETag"] = cached.ETag;
@@ -57,14 +59,53 @@ internal static class StudioStaticAssets
         return true;
     }
 
-    private static CachedAsset InjectSessionToken(CachedAsset baseHtml, string token)
+    private static CachedAsset InjectSessionMetadata(
+        CachedAsset baseHtml,
+        string? token,
+        string? defaultLang,
+        string? langSource)
     {
         var html = Encoding.UTF8.GetString(baseHtml.Bytes);
-        var metaTag = $"<meta name=\"ae-studio-token\" content=\"{WebUtility.HtmlEncode(token)}\" />\n</head>";
+        var effectiveLang = string.IsNullOrWhiteSpace(defaultLang) ? "en" : defaultLang;
+        var effectiveSource = string.IsNullOrWhiteSpace(langSource) ? "os" : langSource;
+
+        // 重写 <html lang="..."> 避免首帧语言属性错位。
+        var htmlTagStart = html.IndexOf("<html", StringComparison.OrdinalIgnoreCase);
+        if (htmlTagStart >= 0)
+        {
+            var htmlTagEnd = html.IndexOf('>', htmlTagStart);
+            if (htmlTagEnd > htmlTagStart)
+            {
+                var openTag = html[htmlTagStart..htmlTagEnd];
+                var langAttrIdx = openTag.IndexOf("lang=\"", StringComparison.OrdinalIgnoreCase);
+                if (langAttrIdx >= 0)
+                {
+                    var valStart = langAttrIdx + "lang=\"".Length;
+                    var valEnd = openTag.IndexOf('"', valStart);
+                    if (valEnd > valStart)
+                    {
+                        var replacedTag = string.Concat(
+                            openTag.AsSpan(0, valStart),
+                            WebUtility.HtmlEncode(effectiveLang),
+                            openTag.AsSpan(valEnd));
+                        html = string.Concat(html.AsSpan(0, htmlTagStart), replacedTag, html.AsSpan(htmlTagEnd));
+                    }
+                }
+            }
+        }
+
+        var metaSb = new StringBuilder();
+        if (!string.IsNullOrEmpty(token))
+            metaSb.Append($"<meta name=\"ae-studio-token\" content=\"{WebUtility.HtmlEncode(token)}\" />\n");
+        metaSb.Append($"<meta name=\"ae-studio-lang\" content=\"{WebUtility.HtmlEncode(effectiveLang)}\" />\n");
+        metaSb.Append($"<meta name=\"ae-studio-lang-source\" content=\"{WebUtility.HtmlEncode(effectiveSource)}\" />\n");
+        metaSb.Append("</head>");
+
+        var metaBlock = metaSb.ToString();
         var idx = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
         var injected = idx >= 0
-            ? string.Concat(html.AsSpan(0, idx), metaTag, html.AsSpan(idx + "</head>".Length))
-            : metaTag + html;
+            ? string.Concat(html.AsSpan(0, idx), metaBlock, html.AsSpan(idx + "</head>".Length))
+            : metaBlock + html;
         var bytes = Encoding.UTF8.GetBytes(injected);
         var etag = $"\"{Convert.ToHexString(SHA256.HashData(bytes))[..16]}\"";
         return new CachedAsset(bytes, baseHtml.ContentType, etag);

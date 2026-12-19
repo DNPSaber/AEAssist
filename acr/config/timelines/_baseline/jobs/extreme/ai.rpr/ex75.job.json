@@ -4,9 +4,13 @@
   "acrId": "ai.rpr",
   "id": "reaper-ex75",
   "title": "恩欧歼殛战 · 钐镰客 (ai.rpr)",
+  "titleI18n": {
+    "zh-CN": "恩欧歼殛战 · 钐镰客 (ai.rpr)",
+    "en": "The Unmaking (Extreme) · Reaper (ai.rpr)"
+  },
   "territoryId": 1362,
   "encounterId": "ex75",
-  "encounterHash": "472a098cea8f5a28",
+  "encounterHash": "fad468b1ac8e9445",
   "scripts": [
     "scripts/ex75/P01_P1.cs",
     "scripts/ex75/P02_P2.cs",

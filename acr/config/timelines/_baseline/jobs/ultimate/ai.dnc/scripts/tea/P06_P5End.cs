@@ -12,7 +12,7 @@ public sealed class P06_P5EndScript : ITimelineJobScript
         plan.AllowBurstWindow("p5-end", 77913, 81430);
 
         plan.OnMechanic("p5-end_18554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 神圣审判（合体转场致命AOE交防守之桑巴）")
+            .Note("P5 神圣审判（合体转场致命AOE交防守之桑巴）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Shield Samba (party mitigation) [intermission]")
             .UseCommand("mit.party.shield_samba");
     }
 }

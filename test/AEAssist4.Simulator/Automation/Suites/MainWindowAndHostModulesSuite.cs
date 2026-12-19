@@ -3,6 +3,7 @@ using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Effects;
+using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.Simulator.Mocks;
 using Dalamud.Plugin;
 using Newtonsoft.Json;
@@ -447,6 +448,47 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             simulateHotbarCheckbox.ExpectChecked(true);
             Require(cr.SimulateHotbarPress && SavedCombatRoutineSettings().SimulateHotbarPress,
                 "SimulateHotbarPress should persist true after clicking checkbox again");
+
+            var keepInScreenCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox,
+                label: App.Loc("config.keep_windows_in_screen")); // 窗口始终保持在屏幕内
+            keepInScreenCheckbox.ExpectChecked(true);
+            Require(session.Configuration.KeepWindowsInScreen && UiWindow.KeepInViewport,
+                "KeepWindowsInScreen should default to true");
+
+            session.ArrangeWindow(MainWin, 2000f, 1200f);
+            var clampedBottomRight = session.RequireWindow(MainWin);
+            Require(clampedBottomRight.Pos.X >= 0f && clampedBottomRight.Pos.Y >= 0f
+                && clampedBottomRight.Pos.X + clampedBottomRight.Size.X <= 1440f
+                && clampedBottomRight.Pos.Y + clampedBottomRight.Size.Y <= 900f,
+                $"Expected window clamped inside viewport from (2000,1200), got {clampedBottomRight.Pos} size {clampedBottomRight.Size}");
+
+            session.ArrangeWindow(MainWin, -200f, -100f);
+            var clampedTopLeft = session.RequireWindow(MainWin);
+            Require(clampedTopLeft.Pos.X >= 0f && clampedTopLeft.Pos.Y >= 0f
+                && clampedTopLeft.Pos.X + clampedTopLeft.Size.X <= 1440f
+                && clampedTopLeft.Pos.Y + clampedTopLeft.Size.Y <= 900f,
+                $"Expected window clamped inside viewport from (-200,-100), got {clampedTopLeft.Pos} size {clampedTopLeft.Size}");
+
+            session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
+            keepInScreenCheckbox.Click();
+            session.StepFrame(3);
+            Require(!session.Configuration.KeepWindowsInScreen && !UiWindow.KeepInViewport,
+                "KeepWindowsInScreen should turn off");
+
+            session.ArrangeWindow(MainWin, -160f, 10f);
+            var offscreenWin = session.RequireWindow(MainWin);
+            Require(offscreenWin.Pos.X < -100f,
+                $"Expected window to stay off-screen when KeepWindowsInScreen is off, got {offscreenWin.Pos}");
+
+            keepInScreenCheckbox.Click();
+            session.StepFrame(3);
+            Require(session.Configuration.KeepWindowsInScreen && UiWindow.KeepInViewport,
+                "KeepWindowsInScreen should turn back on");
+            var pulledBackWin = session.RequireWindow(MainWin);
+            Require(pulledBackWin.Pos.X >= 0f,
+                $"Expected window pulled back into viewport when KeepWindowsInScreen is re-enabled, got {pulledBackWin.Pos}");
+
+            session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
 
             var glassCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("config.glass_effect"));
             glassCheckbox.ExpectChecked(true);

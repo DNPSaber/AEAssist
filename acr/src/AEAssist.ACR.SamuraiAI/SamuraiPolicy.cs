@@ -89,10 +89,43 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         return MeleePositionalQuery.FromPredictedGcd(frame, TrueNorthStatus, in predicted);
     }
 
+    private readonly ref struct AdviceEvalState(SamuraiPolicy policy, ICallbackContext? context)
+    {
+        public readonly SamuraiPolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateGcdCore(frame, state.Context, GcdEvalMode.Execute, out ruleId, candidate);
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.PickOgcd(frame, state.Context, candidate, out ruleId);
+
+    private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> AdviceCanAim =
+        static (frame, candidate, key) => SamuraiTargeting.CanAim(frame, in candidate, key);
+
     /// <summary>求值武士 GCD 动作并返回命中规则标识。</summary>
     public ResolverResult Gcd(ICombatFrame frame, IResolverContext? context, out string? matchedRuleId)
     {
         Observe(frame);
+        if (ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) is null)
+        {
+            var state = new AdviceEvalState(this, context);
+            if (AoeTargetingHelper.TryResolveAdvice(
+                    frame,
+                    LineLength,
+                    in state,
+                    GcdAdviceEvaluator,
+                    out var suggested,
+                    out matchedRuleId,
+                    AdviceCanAim))
+            {
+                return suggested;
+            }
+        }
+
         return EvaluateGcdCore(frame, context, GcdEvalMode.Execute, out matchedRuleId);
     }
 
@@ -100,13 +133,46 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext? context, out string? matchedRuleId)
     {
         _timeline.Refresh(timelineSource);
+        if (ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) is null)
+        {
+            var state = new AdviceEvalState(this, context);
+            if (AoeTargetingHelper.TryResolveAdvice(
+                    frame,
+                    LineLength,
+                    in state,
+                    OgcdAdviceEvaluator,
+                    out var suggested,
+                    out matchedRuleId,
+                    AdviceCanAim))
+            {
+                return suggested;
+            }
+        }
+
+        return PickOgcd(frame, context, aimedAt: null, out matchedRuleId);
+    }
+
+    internal ResolverResult PickGcd(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        GcdEvalMode mode,
+        EntitySnapshot? aimedAt,
+        out string? matchedRuleId) =>
+        EvaluateGcdCore(frame, context, mode, out matchedRuleId, aimedAt);
+
+    internal ResolverResult PickOgcd(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        EntitySnapshot? aimedAt,
+        out string? matchedRuleId)
+    {
         if (!TryLevel(frame, out var level) || frame.Encounter.InCombat != true)
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
-        var ctx = CreateContext(frame, context, level, GcdEvalMode.Execute, isOgcd: true);
+        var ctx = CreateContext(frame, context, level, GcdEvalMode.Execute, isOgcd: true, aimedAt);
         return SamuraiOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -143,7 +209,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         ICombatFrame frame,
         ICallbackContext? context,
         GcdEvalMode mode,
-        out string? matchedRuleId)
+        out string? matchedRuleId,
+        EntitySnapshot? aimedAt = null)
     {
         if (!TryLevel(frame, out var level))
         {
@@ -151,7 +218,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        var ctx = CreateContext(frame, context, level, mode, isOgcd: false);
+        var ctx = CreateContext(frame, context, level, mode, isOgcd: false, aimedAt);
         return SamuraiGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -160,9 +227,20 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         ICallbackContext? context,
         byte level,
         GcdEvalMode mode,
-        bool isOgcd)
+        bool isOgcd,
+        EntitySnapshot? aimedAt = null)
     {
-        var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out _);
+        bool hasTarget;
+        EntitySnapshot target;
+        if (aimedAt is { } explicitTarget)
+        {
+            hasTarget = true;
+            target = explicitTarget;
+        }
+        else
+        {
+            hasTarget = TargetQuery.TryAttackTarget(frame, out target, out _);
+        }
         var gauge = frame.JobGauge?.Samurai ?? default;
         return new SamuraiContext(
             frame,

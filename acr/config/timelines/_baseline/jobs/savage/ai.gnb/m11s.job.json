@@ -4,9 +4,13 @@
   "acrId": "ai.gnb",
   "id": "gunbreaker-m11s",
   "title": "阿卡狄亚零式登天斗技场 重量级3 · 绝枪战士 (ai.gnb)",
+  "titleI18n": {
+    "zh-CN": "阿卡狄亚零式登天斗技场 重量级3 · 绝枪战士 (ai.gnb)",
+    "en": "AAC Heavyweight M3 (Savage) · Gunbreaker (ai.gnb)"
+  },
   "territoryId": 1325,
   "encounterId": "m11s",
-  "encounterHash": "46e634dd1d5857f9",
+  "encounterHash": "144e1ee8d968cbb4",
   "scripts": [
     "scripts/m11s/P01_P1.cs",
     "scripts/m11s/P02_P2.cs",

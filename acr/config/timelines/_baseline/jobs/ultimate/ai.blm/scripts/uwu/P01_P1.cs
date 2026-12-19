@@ -13,11 +13,11 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("wind-end", 0, 6331);
 
         plan.OnMechanic("p1_11074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 风神开场寒风之歌（群体致命魔法AOE交昏乱）")
+            .Note("P1 风神开场寒风之歌（群体致命魔法AOE交昏乱）", "P1 Mistral Song (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_11077_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 气旋（高伤魔法点名开魔罩自保）")
+            .Note("P1 气旋（高伤魔法点名开魔罩自保）", "P1 Cyclone (Magical Tankbuster / High) - Manaward (personal shield)")
             .UseCommand("mit.self.manaward");
     }
 }

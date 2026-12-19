@@ -39,11 +39,13 @@ public sealed class ViperPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
         var debugMonitor = new AcrDebugMonitor<ViperDebugMetrics>();
         var debugPanel = new ViperDebugPanel(debugMonitor);
         var policy = new ViperPolicy(_timelineSource);
+        var targeting = new ViperTargeting(policy);
 
         return Rotation.Create()
             .ActionCatalog(ViperActions.Catalog)
             .Ui(ViperSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command(ViperCommands.CommandMitPartyFeint, ViperCommands.MitPartyFeint, ViperCommands.SpecMitPartyFeint)
             .Command(ViperCommands.CommandUtilTrueNorth, ViperCommands.UtilTrueNorth, ViperCommands.SpecUtilTrueNorth)

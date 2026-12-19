@@ -23,6 +23,10 @@ public sealed record JobTimelineDocument
     [JsonPropertyName("title")]
     public string Title { get; init; } = string.Empty;
 
+    [JsonPropertyName("titleI18n")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, string>? TitleI18n { get; init; }
+
     [JsonPropertyName("territoryId")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public uint? TerritoryId { get; init; }

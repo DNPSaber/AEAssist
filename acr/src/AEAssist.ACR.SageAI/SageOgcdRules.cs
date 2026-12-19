@@ -32,5 +32,6 @@ internal static class SageOgcdRules
             ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
-            out subRuleId);
+            out subRuleId,
+            ctx.AimedAt);
 }

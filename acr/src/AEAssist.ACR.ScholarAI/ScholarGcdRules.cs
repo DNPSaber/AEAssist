@@ -104,7 +104,8 @@ internal static class ScholarGcdRules
             ctx.Tracker,
             ctx.DungeonSaveBurst,
             ctx.Potion,
-            out var rawRuleId);
+            out var rawRuleId,
+            ctx.AimedAt);
         var idleCandidate = rawResult.Outcome == ResolverOutcome.Execute
             ? ResolverResult.Execute(rawResult.Intent with { AllowIdleOgcd = true })
             : rawResult;

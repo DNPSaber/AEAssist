@@ -4,19 +4,61 @@
   const S = window.Studio;
   const { $, t, escapeHtml, deepClone } = S;
 
+  function updateDocumentTitle() {
+    const baseTitle = t('page.title');
+    const encTitle = S.state.encounterDoc
+      ? S.locEncounterTitle(S.state.encounterDoc)
+      : (S.state.serverState && S.state.serverState.encounter ? S.locEncounterTitle(S.state.serverState.encounter) : '');
+    document.title = encTitle ? `${encTitle} — ${baseTitle}` : baseTitle;
+  }
+
+  function refreshActiveToast() {
+    const spec = S.state.toastSpec;
+    const el = $('toast');
+    if (!spec || !el || !el.classList.contains('show')) return;
+    if (spec.key) el.textContent = t(spec.key, ...(spec.args || []));
+    else if (spec.err) el.textContent = S.locApiError(spec.err);
+  }
+
+  function refreshActiveBusy() {
+    const spec = S.state.busySpec;
+    if (!S.state.busy || !spec) return;
+    const titleText = spec.titleKey ? t(spec.titleKey, ...(spec.titleArgs || [])) : (spec.title || '');
+    const hintText = spec.hintKey ? t(spec.hintKey, ...(spec.hintArgs || [])) : (spec.hint || '');
+    $('busyPillText').textContent = titleText;
+    if (spec.blocking) {
+      $('busyOverlayTitle').textContent = titleText;
+      $('busyOverlayHint').textContent = hintText;
+    }
+  }
+
   function applyStaticTranslations() {
     document.documentElement.lang = S.state.lang;
     $('langSelect').value = S.state.lang;
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+    updateDocumentTitle();
+    refreshActiveBusy();
+    refreshActiveToast();
+    document.body.classList.remove('i18n-pending');
   }
 
-  S.showToast = function (text, kind = '') {
+  S.showToast = function (text, kind = '', spec = null) {
     const el = $('toast');
+    S.state.toastSpec = spec;
     el.textContent = text;
     el.className = 'toast show' + (kind === 'ok' ? ' ok' : kind === 'err' ? ' err' : '');
     if (S.state.toastTimer) clearTimeout(S.state.toastTimer);
-    S.state.toastTimer = setTimeout(() => { el.classList.remove('show'); }, 3400);
+    S.state.toastTimer = setTimeout(() => { el.classList.remove('show'); S.state.toastSpec = null; }, 3400);
+  };
+
+  S.showToastKey = function (key, args = [], kind = '') {
+    S.showToast(t(key, ...args), kind, { key, args });
+  };
+
+  S.showErrorToast = function (err) {
+    S.showToast(S.locApiError(err), 'err', { err });
   };
 
   function showHelpForElement(el) {
@@ -68,13 +110,17 @@
 
   function updateHeaderIndicators() {
     $('dirtyDot').classList.toggle('show', S.state.encounterDirty || S.state.jobDirty);
+    const encMeta = S.state.encounterDoc || (S.state.serverState && S.state.serverState.encounter) || null;
     const encId = (S.state.serverState && S.state.serverState.encounter && S.state.serverState.encounter.encounterId)
       || (S.state.encounterDoc && S.state.encounterDoc.id)
       || (S.state.jobDoc && S.state.jobDoc.encounterId);
+    const encDisp = encMeta ? (S.locEncounterTitle(encMeta) || encId) : encId;
     const acrId = (S.state.editMode === 'combined' && S.state.jobDoc && S.state.jobDoc.acrId) || null;
-    if (!encId && !S.state.jobDoc) $('filePickerLabel').textContent = t('file.unloaded');
-    else if (acrId) $('filePickerLabel').textContent = `${encId || '-'} · ${acrId}`;
-    else $('filePickerLabel').textContent = `${encId || '-'} · ${t('file.encOnlyTag')}`;
+    const jobDisp = acrId ? S.locJobName(acrId) : null;
+    if (!encDisp && !S.state.jobDoc) $('filePickerLabel').textContent = t('file.unloaded');
+    else if (jobDisp) $('filePickerLabel').textContent = `${encDisp || '-'} · ${jobDisp}`;
+    else $('filePickerLabel').textContent = `${encDisp || '-'} · ${t('file.encOnlyTag')}`;
+    updateDocumentTitle();
   }
 
   S.markEncounterDirty = () => { S.state.encounterDirty = true; updateHeaderIndicators(); };
@@ -103,7 +149,7 @@
     $('btnUndo').disabled = S.state.undoStack.length === 0;
     updateHeaderIndicators();
     S.renderAll();
-    S.showToast(t('toast.undone'), 'ok');
+    S.showToastKey('toast.undone', [], 'ok');
   }
 
   const ASYNC_CONTROL_IDS = [
@@ -134,26 +180,30 @@
     return `${Math.max(0, (performance.now() - startAt) / 1000).toFixed(1)}s`;
   }
 
-  function beginBusy({ title, detail = '', hint = '', blocking = false }) {
+  function beginBusy({ title = '', titleKey = '', titleArgs = [], detail = '', hint = '', hintKey = '', hintArgs = [], blocking = false }) {
     if (S.state.busyTimer) { clearInterval(S.state.busyTimer); S.state.busyTimer = null; }
     S.state.busy = true;
     S.state.busyStartAt = performance.now();
+    S.state.busySpec = { title, titleKey, titleArgs, detail, hint, hintKey, hintArgs, blocking };
+
+    const titleText = titleKey ? t(titleKey, ...titleArgs) : title;
+    const hintText = hintKey ? t(hintKey, ...hintArgs) : hint;
 
     $('busyBar').classList.add('active');
 
     const pill = $('busyPill');
-    $('busyPillText').textContent = title || '';
+    $('busyPillText').textContent = titleText || '';
     $('busyPillElapsed').textContent = '0.0s';
     pill.classList.add('active');
     pill.setAttribute('aria-hidden', 'false');
 
     const overlay = $('workspaceBusyOverlay');
     if (blocking) {
-      $('busyOverlayTitle').textContent = title || '';
+      $('busyOverlayTitle').textContent = titleText || '';
       const subEl = $('busyOverlaySub');
       subEl.textContent = detail || '';
       subEl.style.display = detail ? '' : 'none';
-      $('busyOverlayHint').textContent = hint || '';
+      $('busyOverlayHint').textContent = hintText || '';
       $('busyOverlayElapsed').textContent = '0.0s';
       overlay.classList.add('active');
       overlay.setAttribute('aria-hidden', 'false');
@@ -174,6 +224,7 @@
   function endBusy() {
     if (S.state.busyTimer) { clearInterval(S.state.busyTimer); S.state.busyTimer = null; }
     S.state.busy = false;
+    S.state.busySpec = null;
     $('busyBar').classList.remove('active');
     const pill = $('busyPill');
     pill.classList.remove('active');
@@ -214,33 +265,61 @@
     S.renderWorkspace();
   }
 
-  function populateFileDropdowns() {
+  function appendGroupedOptions(selectEl, items, formatLabel) {
+    const collator = new Intl.Collator(S.state.lang, { numeric: true, sensitivity: 'base' });
+    const buckets = new Map();
+    const order = S.TIER_ORDER || ['ultimate', 'savage', 'extreme', 'custom'];
+    for (const tier of order) buckets.set(tier, []);
+    for (const item of items) {
+      const tier = String(item.tier || 'custom').toLowerCase();
+      if (!buckets.has(tier)) buckets.set(tier, []);
+      buckets.get(tier).push({ item, label: formatLabel(item) });
+    }
+    const nonEmpty = Array.from(buckets.entries()).filter(([, list]) => list.length > 0);
+    const useGroups = nonEmpty.length > 1 || (nonEmpty.length === 1 && nonEmpty[0][0] !== 'custom');
+    for (const [tier, list] of nonEmpty) {
+      list.sort((a, b) => collator.compare(a.label, b.label));
+      const container = useGroups ? document.createElement('optgroup') : selectEl;
+      if (useGroups) container.label = S.enumLabel('tier', tier);
+      for (const entry of list) {
+        const opt = document.createElement('option');
+        opt.value = entry.item.path;
+        opt.textContent = entry.label;
+        container.appendChild(opt);
+      }
+      if (useGroups) selectEl.appendChild(container);
+    }
+  }
+
+  function populateFileDropdowns(syncInputs = false) {
     const srv = S.state.serverState;
     if (!srv) return;
     const encSel = $('encSelect'), curEnc = (srv.encounter && srv.encounter.path) || '';
+    const prevEncSel = encSel.value;
     encSel.innerHTML = `<option value="">${escapeHtml(t('file.selectEnc'))}</option>`;
-    for (const item of (srv.discoveredEncounters || [])) {
-      const opt = document.createElement('option');
-      opt.value = item.path;
-      opt.textContent = item.territoryId ? `[${item.territoryId}] ${item.name}` : item.name;
-      encSel.appendChild(opt);
-    }
-    encSel.value = curEnc; $('encPathInput').value = curEnc;
+    appendGroupedOptions(encSel, srv.discoveredEncounters || [], item => {
+      const title = S.locEncounterTitle(item);
+      const slug = item.encounterId || (item.territoryId ? String(item.territoryId) : '');
+      return slug && title && title !== slug ? `${slug} · ${title}` : (title || slug || item.name);
+    });
+    encSel.value = syncInputs ? curEnc : (prevEncSel || curEnc);
+    if (syncInputs) $('encPathInput').value = curEnc;
 
     const jobSel = $('jobSelect'), curJob = (srv.job && srv.job.path) || '';
+    const prevJobSel = jobSel.value;
     jobSel.innerHTML = `<option value="">${escapeHtml(t('file.selectJob'))}</option><option value="__clear__">${escapeHtml(t('file.encounterOnlyOpt'))}</option>`;
-    for (const item of (srv.discoveredJobs || [])) {
-      const opt = document.createElement('option');
-      opt.value = item.path;
-      opt.textContent = item.acrId ? `[${item.acrId}] ${item.name}` : item.name;
-      jobSel.appendChild(opt);
-    }
-    jobSel.value = curJob || (S.state.encounterDoc ? '__clear__' : '');
-    $('jobPathInput').value = curJob;
+    appendGroupedOptions(jobSel, srv.discoveredJobs || [], item => {
+      const title = S.locJobTitle(item);
+      const slug = item.encounterId || '';
+      return slug && title && !title.startsWith(slug) ? `${slug} · ${title}` : (title || item.name);
+    });
+    jobSel.value = syncInputs ? (curJob || (S.state.encounterDoc ? '__clear__' : '')) : (prevJobSel || curJob || (S.state.encounterDoc ? '__clear__' : ''));
+    if (syncInputs) $('jobPathInput').value = curJob;
   }
 
   function applyServerState(srv) {
     S.state.serverState = srv;
+    S.reconcileServerLang(srv);
     S.state.encounterDoc = srv.encounter && srv.encounter.json ? JSON.parse(srv.encounter.json) : null;
     S.state.jobDoc = srv.job && srv.job.json ? JSON.parse(srv.job.json) : null;
     S.state.scripts = (srv.scripts || []).map(s => ({ relativePath: s.relativePath, content: s.content || '', path: s.path || '' }));
@@ -254,7 +333,7 @@
 
     S.state.editMode = S.state.jobDoc ? 'combined' : 'encounter';
     S.state.viewMode = 'phase'; S.state.selectedPathIndex = -1;
-    populateFileDropdowns();
+    populateFileDropdowns(true);
     S.computeGraphMetadata();
     const phases = S.getPhases();
     if (phases.length > 0) {
@@ -289,16 +368,22 @@
       $('reportSummary').textContent = t('report.emptyHint'); $('tabReportBadge').textContent = '';
       pill.textContent = t('report.notRun'); pill.className = 'status-pill'; return;
     }
-    const errCount = (rep.findings || []).filter(f => f.severity === 'error').length;
+    const findings = rep.findings || [];
+    const errCount = findings.filter(f => String(f.severity || '').toLowerCase() === 'error').length;
+    const warnCount = findings.filter(f => String(f.severity || '').toLowerCase() === 'warning').length;
     pill.textContent = rep.passed ? t('report.passBadge', errCount) : t('report.failBadge', errCount);
     pill.className = 'status-pill ' + (rep.passed ? 'pass' : 'fail');
-    const metricsText = rep.metrics ? ' | ' + Object.entries(rep.metrics).map(([k, v]) => `${k}=${typeof v === 'number' ? v.toFixed(3) : v}`).join(', ') : '';
-    $('reportSummary').innerHTML = `<strong style="color:${rep.passed ? '#4ade80' : '#f87171'}">${escapeHtml(rep.summary)}</strong>${escapeHtml(metricsText)}`;
-    $('tabReportBadge').textContent = `(${(rep.findings || []).length})`;
-    for (const f of (rep.findings || [])) {
+    const summaryText = rep.passed ? t('report.summaryPass', errCount, warnCount) : t('report.summaryFail', errCount, warnCount);
+    const metricsText = rep.metrics ? ' | ' + Object.entries(rep.metrics).map(([k, v]) => `${S.locMetricKey(k)}=${typeof v === 'number' ? v.toFixed(3) : v}`).join(', ') : '';
+    $('reportSummary').innerHTML = `<strong style="color:${rep.passed ? '#4ade80' : '#f87171'}" title="${escapeHtml(rep.summary || '')}">${escapeHtml(summaryText)}</strong>${escapeHtml(metricsText)}`;
+    $('tabReportBadge').textContent = `(${findings.length})`;
+    for (const f of findings) {
       const tr = document.createElement('tr'); tr.className = 'tbl-row';
-      const sevClass = f.severity === 'error' ? 'sev-error' : f.severity === 'warning' ? 'sev-warning' : 'sev-info';
-      tr.innerHTML = `<td>${escapeHtml(f.level)}</td><td class="${sevClass}">${escapeHtml(f.severity)}</td><td>${escapeHtml(f.code)}</td><td class="wrap-cell">${escapeHtml(f.message)}</td><td>${escapeHtml(f.location || '')}</td>`;
+      const sevLower = String(f.severity || '').toLowerCase();
+      const sevClass = sevLower === 'error' ? 'sev-error' : sevLower === 'warning' ? 'sev-warning' : 'sev-info';
+      const sevLabel = S.enumLabel('findingSeverity', f.severity);
+      const locMsg = S.locFindingMessage(f);
+      tr.innerHTML = `<td>${escapeHtml(f.level)}</td><td class="${sevClass}">${escapeHtml(sevLabel)}</td><td>${escapeHtml(f.code)}</td><td class="wrap-cell">${escapeHtml(locMsg)}</td><td>${escapeHtml(f.location || '')}</td>`;
       tr.onclick = () => jumpToFinding(f);
       body.appendChild(tr);
     }
@@ -334,8 +419,11 @@
     for (const d of diags) {
       const row = document.createElement('div');
       row.className = 'parse-diag-item';
-      const sevClass = d.severity === 'error' ? 'sev-error' : d.severity === 'warning' ? 'sev-warning' : 'sev-info';
-      row.innerHTML = `<span class="${sevClass}">[${escapeHtml(d.level)} ${escapeHtml(d.severity)}]</span><code>${escapeHtml(d.code)}</code><span>${escapeHtml(d.message)}</span><span class="parse-diag-loc">${escapeHtml(d.location || '')}</span>`;
+      const sevLower = String(d.severity || '').toLowerCase();
+      const sevClass = sevLower === 'error' ? 'sev-error' : sevLower === 'warning' ? 'sev-warning' : 'sev-info';
+      const sevLabel = S.enumLabel('findingSeverity', d.severity);
+      const locMsg = S.locFindingMessage(d);
+      row.innerHTML = `<span class="${sevClass}">[${escapeHtml(d.level)} ${escapeHtml(sevLabel)}]</span><code>${escapeHtml(d.code)}</code><span>${escapeHtml(locMsg)}</span><span class="parse-diag-loc">${escapeHtml(d.location || '')}</span>`;
       row.onclick = () => jumpToFinding(d);
       strip.appendChild(row);
     }
@@ -440,7 +528,7 @@
   S.renderAll = function () {
     applyStaticTranslations();
     syncDrawerState();
-    populateFileDropdowns();
+    populateFileDropdowns(false);
     S.renderWorkspace();
     renderReportTab();
     S.renderScriptsTab();
@@ -453,9 +541,16 @@
     const opts = Object.assign({}, options);
     const headers = Object.assign({}, opts.headers);
     if (studioAuthToken) headers['X-Studio-Token'] = studioAuthToken;
+    headers['X-Studio-Lang'] = S.state.lang;
     opts.headers = headers;
     const res = await fetch(url, opts), data = await res.json();
-    if (!res.ok && data && data.error) { const err = new Error(data.error); err.payload = data; throw err; }
+    if (!res.ok && data && (data.error || data.errorCode)) {
+      const err = new Error(data.error || data.errorCode);
+      err.payload = data;
+      err.errorCode = data.errorCode;
+      err.errorArgs = data.errorArgs;
+      throw err;
+    }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return data;
   }
@@ -471,17 +566,17 @@
     if (S.state.busy) return;
     $('filePopover').classList.remove('open');
     const detail = [pathBaseName(encounterPath), clearJob ? '' : pathBaseName(jobPath)].filter(Boolean).join(' · ');
-    const title = (jobPath && !clearJob)
-      ? t('busy.loadingJob')
-      : (clearJob ? t('busy.clearingJob') : t('busy.loadingEnc'));
-    const hint = (jobPath && !clearJob) ? t('busy.loadingJobHint') : t('busy.loadingEncHint');
-    beginBusy({ title, detail, hint, blocking: true });
+    const titleKey = (jobPath && !clearJob)
+      ? 'busy.loadingJob'
+      : (clearJob ? 'busy.clearingJob' : 'busy.loadingEnc');
+    const hintKey = (jobPath && !clearJob) ? 'busy.loadingJobHint' : 'busy.loadingEncHint';
+    beginBusy({ titleKey, detail, hintKey, blocking: true });
     try {
       const data = await apiJson('/api/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ encounterPath: encounterPath || null, jobPath: jobPath || null, clearJob: clearJob || undefined }) });
       S.state.lastReport = null; applyServerState(data);
-      S.showToast(clearJob ? t('toast.encOnlyLoaded') : t('toast.loaded'), 'ok');
+      S.showToastKey(clearJob ? 'toast.encOnlyLoaded' : 'toast.loaded', [], 'ok');
     } catch (err) {
-      S.showToast(err.message, 'err');
+      S.showErrorToast(err);
     } finally {
       endBusy();
     }
@@ -492,11 +587,13 @@
     const ev = evInfo.ev;
     const rec = S.pickRecommendedMitigation(ev.kind || 'Mechanic', S.getActiveProfile(), S.getActiveCapabilityManifest());
     const phaseId = evInfo.phaseId || 'p1';
-    const noteText = String(ev.name || ev.id || 'mechanic').replace(/"/g, '\\"');
+    const escCs = str => String(str || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const zhNote = escCs(S.locEventName(ev, 'zh-CN') || ev.id || '机制');
+    const enNote = escCs(S.locEventName(ev, 'en') || ev.id || 'mechanic');
     const anchorCall = Number(ev.actionId || 0) > 0
       ? `plan.OnMechanic("${phaseId}", ${Number(ev.actionId)}, occurrence: 1, TimelineAnchor.Impact, leadMs: ${rec.leadMs}, windowMs: 2000)`
       : `plan.OnMechanic("${phaseId}", "${ev.id}", TimelineAnchor.Impact, leadMs: ${rec.leadMs}, windowMs: 2000)`;
-    const snippet = `${anchorCall}\n    .Note("${noteText}")\n    .UseCommand("${rec.command}");`;
+    const snippet = `${anchorCall}\n    .Note("${zhNote}", "${enNote}")\n    .UseCommand("${rec.command}");`;
     const fallbackCopy = text => {
       const ta = document.createElement('textarea');
       ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -509,13 +606,13 @@
     } else {
       fallbackCopy(snippet);
     }
-    S.showToast(t('toast.copiedSnippet'), 'ok');
+    S.showToastKey('toast.copiedSnippet', [], 'ok');
   };
 
   async function reparseScripts(reloadFromDisk = false) {
     if (!S.state.jobDoc || S.state.busy) return;
     const srv = S.state.serverState || {};
-    beginBusy({ title: reloadFromDisk ? t('busy.reloading') : t('busy.reparsing'), blocking: false });
+    beginBusy({ titleKey: reloadFromDisk ? 'busy.reloading' : 'busy.reparsing', blocking: false });
     try {
       await syncEncounterHashIfNeeded();
       const res = await apiJson('/api/parse-job', {
@@ -543,15 +640,15 @@
       S.state.projection = res.projection || null;
       S.state.parseDiagnostics = res.diagnostics || [];
       S.renderAll();
-      const errCount = (S.state.parseDiagnostics || []).filter(d => d.severity === 'error').length;
-      if (reloadFromDisk && errCount === 0) S.showToast(t('toast.reloadedOk'), 'ok');
-      else if (errCount === 0) S.showToast(t('toast.reparsedOk'), 'ok');
+      const errCount = (S.state.parseDiagnostics || []).filter(d => String(d.severity || '').toLowerCase() === 'error').length;
+      if (reloadFromDisk && errCount === 0) S.showToastKey('toast.reloadedOk', [], 'ok');
+      else if (errCount === 0) S.showToastKey('toast.reparsedOk', [], 'ok');
       else {
         S.openDrawerTab('scripts');
-        S.showToast(t('toast.reparsedErr', errCount), 'err');
+        S.showToastKey('toast.reparsedErr', [errCount], 'err');
       }
     } catch (err) {
-      S.showToast(err.message, 'err');
+      S.showErrorToast(err);
     } finally {
       endBusy();
     }
@@ -562,7 +659,7 @@
     const isEncOnly = S.state.editMode === 'encounter';
     $('morePopover').classList.remove('open');
     beginBusy({
-      title: isEncOnly ? t('busy.validatingEnc') : (fastMode ? t('busy.validatingFast') : t('busy.validatingFull')),
+      titleKey: isEncOnly ? 'busy.validatingEnc' : (fastMode ? 'busy.validatingFast' : 'busy.validatingFull'),
       blocking: false
     });
     try {
@@ -578,9 +675,12 @@
         })
       });
       S.state.lastReport = report; renderReportTab(); S.openDrawerTab('report');
-      S.showToast(report.summary || (report.passed ? 'PASS' : 'FAIL'), report.passed ? 'ok' : 'err');
+      const findings = report.findings || [];
+      const errCount = findings.filter(f => String(f.severity || '').toLowerCase() === 'error').length;
+      const warnCount = findings.filter(f => String(f.severity || '').toLowerCase() === 'warning').length;
+      S.showToastKey(report.passed ? 'report.summaryPass' : 'report.summaryFail', [errCount, warnCount], report.passed ? 'ok' : 'err');
     } catch (err) {
-      S.showToast(err.message, 'err');
+      S.showErrorToast(err);
     } finally {
       endBusy();
     }
@@ -596,7 +696,7 @@
     const prevSelEnd = editorEl ? editorEl.selectionEnd : 0;
     const wasScriptsTab = S.state.activeTab === 'scripts';
     beginBusy({
-      title: mode === 'deploy' ? t('busy.deploying') : (sendJob ? t('busy.savingAndParsing') : t('busy.saving')),
+      titleKey: mode === 'deploy' ? 'busy.deploying' : (sendJob ? 'busy.savingAndParsing' : 'busy.saving'),
       blocking: false
     });
     try {
@@ -667,20 +767,20 @@
       }
 
       const savedCount = (res.savedPaths || []).length, bakCount = (res.backupPaths || []).length;
-      const errCount = (S.state.parseDiagnostics || []).filter(d => d.severity === 'error').length;
+      const errCount = (S.state.parseDiagnostics || []).filter(d => String(d.severity || '').toLowerCase() === 'error').length;
       if (mode === 'deploy') {
-        S.showToast(t('toast.deployed', savedCount, bakCount), 'ok');
+        S.showToastKey('toast.deployed', [savedCount, bakCount], 'ok');
       } else if (reparsedJob && errCount > 0) {
         S.openDrawerTab('scripts');
-        S.showToast(t('toast.reparsedErr', errCount), 'err');
+        S.showToastKey('toast.reparsedErr', [errCount], 'err');
       } else if (reparsedJob) {
-        S.showToast(t('toast.savedAndParsed', savedCount), 'ok');
+        S.showToastKey('toast.savedAndParsed', [savedCount], 'ok');
       } else {
-        S.showToast(t('toast.saved', savedCount, bakCount), 'ok');
+        S.showToastKey('toast.saved', [savedCount, bakCount], 'ok');
       }
     } catch (err) {
       if (err.payload && err.payload.validation) { S.state.lastReport = err.payload.validation; renderReportTab(); S.openDrawerTab('report'); }
-      S.showToast(err.message, 'err');
+      S.showErrorToast(err);
     } finally {
       endBusy();
     }
@@ -731,7 +831,13 @@
 
   $('btnFilePicker').addEventListener('click', ev => { ev.stopPropagation(); $('morePopover').classList.remove('open'); $('filePopover').classList.toggle('open'); });
   $('btnMoreMenu').addEventListener('click', ev => { ev.stopPropagation(); $('filePopover').classList.remove('open'); $('morePopover').classList.toggle('open'); });
-  $('langSelect').addEventListener('change', () => { S.state.lang = $('langSelect').value; try { localStorage.setItem('ae4.studio.lang', S.state.lang); } catch {} hideHelpTooltip(); S.renderAll(); });
+  $('langSelect').addEventListener('change', () => {
+    S.state.lang = S.normalizeLang($('langSelect').value);
+    S.state.userToggledLangInSession = true;
+    try { localStorage.setItem('ae4.studio.lang', S.state.lang); } catch {}
+    hideHelpTooltip();
+    S.renderAll();
+  });
 
   $('modeCombinedBtn').addEventListener('click', () => setEditMode('combined'));
   $('modeEncounterBtn').addEventListener('click', () => setEditMode('encounter'));
@@ -803,7 +909,7 @@
     const rel = `scripts/CustomPlan${idx}.cs`;
     const phaseId = (S.state.activePhaseId && S.state.activePhaseId !== 'global') ? S.state.activePhaseId : 'p1';
     S.pushUndo();
-    const content = `using AEAssist4.CombatRoutine.Contracts;\n\nnamespace TimelineScripts;\n\npublic sealed class CustomPlan${idx}Script : ITimelineJobScript\n{\n    public void Configure(ITimelineJobPlan plan)\n    {\n        plan.Phases("${phaseId}");\n        plan.OnMechanic("${phaseId}", 10001, occurrence: 1, TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)\n            .Note("Custom mechanic watch")\n            .Run(OnMechanicCheck);\n    }\n\n    private static void OnMechanicCheck(in CombatFrame frame, ITimelineJobContext ctx)\n    {\n        // Inspect frame/facts and invoke ACR commands via ctx.InvokeCommand(...)\n    }\n}\n`;
+    const content = `using AEAssist4.CombatRoutine.Contracts;\n\nnamespace TimelineScripts;\n\npublic sealed class CustomPlan${idx}Script : ITimelineJobScript\n{\n    public void Configure(ITimelineJobPlan plan)\n    {\n        plan.Phases("${phaseId}");\n        plan.OnMechanic("${phaseId}", 10001, occurrence: 1, TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)\n            .Note("自定义机制监听", "Custom mechanic watch")\n            .Run(OnMechanicCheck);\n    }\n\n    private static void OnMechanicCheck(in CombatFrame frame, ITimelineJobContext ctx)\n    {\n        // Inspect frame/facts and invoke ACR commands via ctx.InvokeCommand(...)\n    }\n}\n`;
     S.state.scripts.push({ relativePath: rel, content, path: '' });
     if (!Array.isArray(S.state.jobDoc.scripts)) S.state.jobDoc.scripts = [];
     if (!S.state.jobDoc.scripts.includes(rel)) S.state.jobDoc.scripts.push(rel);
@@ -842,13 +948,13 @@
 
   (async () => {
     applyStaticTranslations();
-    beginBusy({ title: t('busy.init'), hint: t('busy.initHint'), blocking: true });
+    beginBusy({ titleKey: 'busy.init', hintKey: 'busy.initHint', blocking: true });
     try {
       const srv = await apiJson('/api/state');
       applyServerState(srv);
-      S.showToast(t('toast.connected'), 'ok');
+      S.showToastKey('toast.connected', [], 'ok');
     } catch (err) {
-      S.showToast(err.message, 'err');
+      S.showErrorToast(err);
     } finally {
       endBusy();
     }

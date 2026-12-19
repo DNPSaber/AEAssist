@@ -59,26 +59,56 @@ public sealed record EncounterTimelineLoadResult(
 
 /// <summary>
 /// 某个场景下的一份候选时间轴：文件路径 + 它自己声明的 <c>acrId</c> + 显示名（文件名去扩展名）。
-/// 显示名同时是用户临时选择用的稳定键。
+/// 显示名同时是用户临时选择用的稳定键；若文档声明了 <c>title</c> / <c>titleI18n</c>，界面通过 <see cref="GetDisplayName"/> 动态按语言展示。
 /// </summary>
 public sealed record TimelineCandidate(
     // 时间轴 JSON 的完整路径。
     string FilePath,
     // 该文件声明的适用 ACR（rotation id）。
     string AcrId,
-    // 界面显示名与用户选择键；第三方仓库的文件追加 `@仓库id` 以保证跨仓库唯一。
+    // 稳定选择键（文件名去扩展名）；第三方仓库的文件追加 `@仓库id` 以保证跨仓库唯一。
     string Name,
     // 来源仓库 id（官方为 `_baseline`）。
     string RepositoryId = TimelineRepositoryLayout.BaselineRepositoryId,
     // 来源仓库显示名。
-    string RepositoryDisplayName = "AEAssist4");
+    string RepositoryDisplayName = "AEAssist4",
+    // 文档声明的默认标题（来自 `.job.json` 或关联的 `.encounter.json`）。
+    string? Title = null,
+    // 文档声明的多语言标题映射（`titleI18n`）。
+    IReadOnlyDictionary<string, string>? TitleI18n = null,
+    // 文档声明的副本 TerritoryId。
+    uint? TerritoryId = null,
+    // 来源仓库的多语言显示名映射（`displayNameI18n`）。
+    IReadOnlyDictionary<string, string>? RepositoryDisplayNameI18n = null)
+{
+    /// <summary>按指定界面语言解析展示名（优先 <c>titleI18n</c> → <c>title</c> → <see cref="Name"/>，第三方仓库附带来源后缀）。</summary>
+    public string GetDisplayName(string? lang)
+    {
+        var resolved = TimelineLocale.Resolve(TitleI18n, Title, lang);
+        if (string.IsNullOrWhiteSpace(resolved))
+            return Name;
+
+        if (TimelineRepositoryLayout.IsBaselineRepositoryId(RepositoryId))
+            return resolved;
+
+        var repoLabel = TimelineLocale.Resolve(RepositoryDisplayNameI18n, RepositoryDisplayName, lang);
+        var suffix = string.IsNullOrWhiteSpace(repoLabel) ? RepositoryId : repoLabel;
+        return $"{resolved} (@{suffix})";
+    }
+}
 
 /// <summary>一次候选扫描使用的仓库作用域（一个 <c>Timelines/</c> 子目录，或旧式扁平布局的根目录）。</summary>
 /// <param name="Id">仓库 id；旧式扁平布局与官方仓库都是 <c>_baseline</c>。</param>
 /// <param name="DisplayName">界面显示名。</param>
 /// <param name="DirectoryPath">仓库目录；旧式扁平布局时为 <c>Timelines/</c> 根目录。</param>
 /// <param name="Official">是否官方仓库。</param>
-internal sealed record TimelineRepositoryScope(string Id, string DisplayName, string DirectoryPath, bool Official);
+/// <param name="DisplayNameI18n">可选的多语言仓库显示名映射。</param>
+internal sealed record TimelineRepositoryScope(
+    string Id,
+    string DisplayName,
+    string DirectoryPath,
+    bool Official,
+    IReadOnlyDictionary<string, string>? DisplayNameI18n = null);
 
 /// <summary>
 /// 从宿主配置目录下的 <c>Timelines/</c> 加载外部 timeline（schema v4），支持以下布局：
@@ -149,7 +179,7 @@ public sealed class EncounterTimelineLoader
                 continue;
             }
 
-            scopes.Add(new TimelineRepositoryScope(repository.Id, repository.DisplayName, repository.DirectoryPath, repository.Official));
+            scopes.Add(new TimelineRepositoryScope(repository.Id, repository.DisplayName, repository.DirectoryPath, repository.Official, repository.DisplayNameI18n));
         }
 
         scopes.Sort(static (left, right) =>
@@ -248,7 +278,7 @@ public sealed class EncounterTimelineLoader
                         || file.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase))
                         continue;
 
-                    if (!TryReadIdentity(file, out var acrId, out _, out _, out var diagnostic))
+                    if (!TryReadIdentity(file, out var acrId, out _, out var docTerritoryId, out var title, out var titleI18n, out var diagnostic))
                     {
                         WarnIdentityOnce(file, diagnostic);
                         continue;
@@ -256,7 +286,7 @@ public sealed class EncounterTimelineLoader
                     if (!string.Equals(acrId, rotationId, StringComparison.Ordinal))
                         continue;
                     if (seenFiles.Add(Path.GetFullPath(file)))
-                        singleCandidates.Add(new(file, acrId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName));
+                        singleCandidates.Add(new(file, acrId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName, title, titleI18n, docTerritoryId, scope.DisplayNameI18n));
                 }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -319,7 +349,7 @@ public sealed class EncounterTimelineLoader
         {
             foreach (var file in Directory.EnumerateFiles(jobDir, "*.job.json"))
             {
-                if (!TryReadIdentity(file, out var acrId, out var encounterId, out var docTerritoryId, out var diagnostic))
+                if (!TryReadIdentity(file, out var acrId, out var encounterId, out var docTerritoryId, out var title, out var titleI18n, out var diagnostic))
                 {
                     WarnIdentityOnce(file, diagnostic);
                     continue;
@@ -327,23 +357,28 @@ public sealed class EncounterTimelineLoader
                 if (!string.Equals(acrId, rotationId, StringComparison.Ordinal))
                     continue;
 
-                if (requireTerritoryMatch)
+                var matchedTerritory = docTerritoryId;
+                var needEncounterLookup = (requireTerritoryMatch && matchedTerritory is null)
+                    || (titleI18n is null && string.IsNullOrWhiteSpace(title));
+                if (needEncounterLookup && !string.IsNullOrWhiteSpace(encounterId))
                 {
-                    var matchedTerritory = docTerritoryId;
-                    if (matchedTerritory is null && !string.IsNullOrWhiteSpace(encounterId))
+                    var encPath = FindEncounterFileInScopes(
+                        timelinesRoot,
+                        repositoryDirectory,
+                        expectedTerritoryId.ToString(CultureInfo.InvariantCulture),
+                        encounterId);
+                    if (encPath is not null
+                        && TryReadEncounterIdentity(encPath, out _, out var encTerritoryId, out var encTitle, out var encTitleI18n, out _))
                     {
-                        var encPath = FindEncounterFileInScopes(
-                            timelinesRoot,
-                            repositoryDirectory,
-                            expectedTerritoryId.ToString(CultureInfo.InvariantCulture),
-                            encounterId);
-                        if (encPath is not null && TryReadEncounterIdentity(encPath, out _, out var encTerritoryId, out _))
-                            matchedTerritory = encTerritoryId;
+                        matchedTerritory ??= encTerritoryId;
+                        if (string.IsNullOrWhiteSpace(title))
+                            title = encTitle;
+                        titleI18n ??= encTitleI18n;
                     }
-
-                    if (matchedTerritory != expectedTerritoryId)
-                        continue;
                 }
+
+                if (requireTerritoryMatch && matchedTerritory != expectedTerritoryId)
+                    continue;
 
                 if (!seenFiles.Add(Path.GetFullPath(file)))
                     continue;
@@ -351,7 +386,7 @@ public sealed class EncounterTimelineLoader
                 if (!string.IsNullOrWhiteSpace(encounterId))
                     coveredEncounters.Add(encounterId);
 
-                output.Add(new(file, acrId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName));
+                output.Add(new(file, acrId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName, title, titleI18n, matchedTerritory, scope.DisplayNameI18n));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -374,7 +409,7 @@ public sealed class EncounterTimelineLoader
         {
             foreach (var file in Directory.EnumerateFiles(encounterDir, "*.encounter.json"))
             {
-                if (!TryReadEncounterIdentity(file, out var encounterId, out var docTerritoryId, out var diagnostic))
+                if (!TryReadEncounterIdentity(file, out var encounterId, out var docTerritoryId, out var title, out var titleI18n, out var diagnostic))
                 {
                     WarnIdentityOnce(file, diagnostic);
                     continue;
@@ -389,7 +424,7 @@ public sealed class EncounterTimelineLoader
                 if (!seenFiles.Add(Path.GetFullPath(file)))
                     continue;
 
-                output.Add(new(file, rotationId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName));
+                output.Add(new(file, rotationId, QualifyCandidateName(scope, Path.GetFileNameWithoutExtension(file)), scope.Id, scope.DisplayName, title, titleI18n, docTerritoryId, scope.DisplayNameI18n));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1407,7 +1442,7 @@ public sealed class EncounterTimelineLoader
 
         foreach (var file in Directory.EnumerateFiles(directory, "*.encounter.json"))
         {
-            if (TryReadEncounterIdentity(file, out var id, out _, out _)
+            if (TryReadEncounterIdentity(file, out var id, out _, out _, out _, out _)
                 && string.Equals(id, encounterId, StringComparison.Ordinal))
             {
                 return file;
@@ -1422,11 +1457,15 @@ public sealed class EncounterTimelineLoader
         out string acrId,
         out string? encounterId,
         out uint? territoryId,
+        out string? title,
+        out IReadOnlyDictionary<string, string>? titleI18n,
         out string diagnostic)
     {
         acrId = string.Empty;
         encounterId = null;
         territoryId = null;
+        title = null;
+        titleI18n = null;
         diagnostic = string.Empty;
         try
         {
@@ -1457,6 +1496,7 @@ public sealed class EncounterTimelineLoader
                 encounterId = encEl.GetString();
             if (root.TryGetProperty("territoryId", out var terrEl) && terrEl.ValueKind == JsonValueKind.Number && terrEl.TryGetUInt32(out var tid) && tid > 0)
                 territoryId = tid;
+            ReadOptionalTitleFields(root, out title, out titleI18n);
             return true;
         }
         catch (Exception ex) when (IsShapeError(ex)) { diagnostic = $"JSON parse failed: {ex.Message}"; return false; }
@@ -1468,10 +1508,14 @@ public sealed class EncounterTimelineLoader
         string filePath,
         out string? encounterId,
         out uint? territoryId,
+        out string? title,
+        out IReadOnlyDictionary<string, string>? titleI18n,
         out string diagnostic)
     {
         encounterId = null;
         territoryId = null;
+        title = null;
+        titleI18n = null;
         diagnostic = string.Empty;
         try
         {
@@ -1493,11 +1537,48 @@ public sealed class EncounterTimelineLoader
                 encounterId = Path.GetFileNameWithoutExtension(filePath);
             if (root.TryGetProperty("territoryId", out var terrEl) && terrEl.ValueKind == JsonValueKind.Number && terrEl.TryGetUInt32(out var tid) && tid > 0)
                 territoryId = tid;
+            ReadOptionalTitleFields(root, out title, out titleI18n);
             return true;
         }
         catch (Exception ex) when (IsShapeError(ex)) { diagnostic = $"JSON parse failed: {ex.Message}"; return false; }
         catch (IOException ex) { diagnostic = $"file read failed: {ex.Message}"; return false; }
         catch (UnauthorizedAccessException ex) { diagnostic = $"file read failed: {ex.Message}"; return false; }
+    }
+
+    private static void ReadOptionalTitleFields(
+        JsonElement root,
+        out string? title,
+        out IReadOnlyDictionary<string, string>? titleI18n)
+    {
+        title = null;
+        titleI18n = null;
+        if (root.ValueKind != JsonValueKind.Object)
+            return;
+
+        if (root.TryGetProperty("title", out var titleEl) && titleEl.ValueKind == JsonValueKind.String)
+        {
+            var text = titleEl.GetString();
+            if (!string.IsNullOrWhiteSpace(text))
+                title = text.Trim();
+        }
+
+        if (root.TryGetProperty("titleI18n", out var mapEl) && mapEl.ValueKind == JsonValueKind.Object)
+        {
+            Dictionary<string, string>? map = null;
+            foreach (var entry in mapEl.EnumerateObject())
+            {
+                if (string.IsNullOrWhiteSpace(entry.Name) || entry.Value.ValueKind != JsonValueKind.String)
+                    continue;
+                var value = entry.Value.GetString();
+                if (string.IsNullOrWhiteSpace(value))
+                    continue;
+                map ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                map[entry.Name.Trim()] = value.Trim();
+            }
+
+            if (map is { Count: > 0 })
+                titleI18n = map;
+        }
     }
 
     private static bool IsShapeError(Exception exception) => exception

@@ -12,7 +12,7 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 45521, 58741);
 
         plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 转场 究极（LB3转场致命魔法AOE交暗黑布道）")
+            .Note("P4 转场 究极（LB3转场致命魔法AOE交暗黑布道）", "P4 Ultima (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation) [intermission]")
             .UseCommand("mit.party.dark_missionary");
     }
 }

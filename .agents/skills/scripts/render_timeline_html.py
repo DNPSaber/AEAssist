@@ -27,7 +27,53 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--projection", "-p", dest="projection", help="Optional JobPlanProjection JSON path (from `parse-job`).")
     parser.add_argument("--cli", dest="cli", help="Optional path to AEAssist4.Timeline.Validator.dll for auto `parse-job`.")
     parser.add_argument("--out", "-o", dest="out", help="Output HTML path (defaults to <input>.html).")
+    parser.add_argument(
+        "--lang",
+        dest="lang",
+        default="auto",
+        choices=["auto", "zh-CN", "en"],
+        help="Initial UI language: auto (browser locale), zh-CN, or en.",
+    )
     return parser.parse_args(argv)
+
+
+def load_game_dict(anchor_paths: list[str | None]) -> dict[str, Any] | None:
+    script_dir = Path(__file__).resolve().parent
+    candidates: list[Path] = []
+    for raw in anchor_paths:
+        if not raw:
+            continue
+        p = Path(raw).resolve()
+        for parent in [p.parent, *p.parents]:
+            candidates.append(parent / "i18n" / "game-dict.json")
+            candidates.append(parent / "_baseline" / "i18n" / "game-dict.json")
+    for parent in [Path.cwd(), *Path.cwd().parents, *script_dir.parents]:
+        candidates.append(parent / "acr" / "config" / "timelines" / "_baseline" / "i18n" / "game-dict.json")
+        candidates.append(parent / "Timelines" / "_baseline" / "i18n" / "game-dict.json")
+
+    seen: set[Path] = set()
+    for cand in candidates:
+        if cand in seen:
+            continue
+        seen.add(cand)
+        if cand.is_file():
+            try:
+                data = json.loads(cand.read_text(encoding="utf-8-sig"))
+                if isinstance(data, dict):
+                    return data
+            except Exception:
+                pass
+    return None
+
+
+def _dict_lookup(table: dict[str, Any] | None, key: Any) -> dict[str, str] | None:
+    if not isinstance(table, dict) or key is None:
+        return None
+    val = table.get(str(key))
+    if isinstance(val, dict):
+        out = {k: str(v) for k, v in val.items() if k in ("zh-CN", "en") and isinstance(v, str) and v.strip()}
+        return out or None
+    return None
 
 
 def resolve_validator_cli(explicit_cli: str | None) -> Path | None:
@@ -165,9 +211,14 @@ def build_timeline_model(
     job_doc: dict[str, Any] | None,
     projection: dict[str, Any] | None,
     diagnostics: list[dict[str, Any]] | None = None,
+    game_dict: dict[str, Any] | None = None,
+    default_lang: str = "auto",
 ) -> dict[str, Any]:
     schedule = (enc_doc or {}).get("schedule") or {}
     length_ms = int(schedule.get("lengthMs", 180000))
+    actions_dict = (game_dict or {}).get("actions") if isinstance(game_dict, dict) else None
+    contents_dict = (game_dict or {}).get("contents") if isinstance(game_dict, dict) else None
+    territories_dict = (game_dict or {}).get("territories") if isinstance(game_dict, dict) else None
 
     title = (
         (job_doc or {}).get("title")
@@ -176,6 +227,12 @@ def build_timeline_model(
         or (enc_doc or {}).get("id")
         or (projection or {}).get("encounterId")
         or "AEAssist4 Timeline"
+    )
+    title_i18n = (
+        (job_doc or {}).get("titleI18n")
+        or (enc_doc or {}).get("titleI18n")
+        or _dict_lookup(contents_dict, (enc_doc or {}).get("contentId"))
+        or _dict_lookup(territories_dict, (enc_doc or {}).get("territoryId"))
     )
     acr_id = (projection or {}).get("acrId") or (job_doc or {}).get("acrId") or "-"
     enc_id = (enc_doc or {}).get("id") or (projection or {}).get("encounterId") or (job_doc or {}).get("encounterId") or "-"
@@ -197,9 +254,11 @@ def build_timeline_model(
         ev_id = str(ev.get("id", ""))
         offset = int(ev.get("offsetMs", 0))
         phase_id = str(ev.get("phaseId") or "global")
+        action_id = int(ev.get("actionId", 0))
         events_out.append({
             "id": ev_id,
             "name": ev.get("name") or ev_id,
+            "nameI18n": ev.get("nameI18n") or _dict_lookup(actions_dict, action_id),
             "phaseId": phase_id,
             "localOffsetMs": offset,
             "absMs": offset,
@@ -208,7 +267,7 @@ def build_timeline_model(
             "damageType": ev.get("damageType", "Unknown"),
             "severity": ev.get("severity", "Medium"),
             "skippable": bool(ev.get("skippable", False)),
-            "actionId": int(ev.get("actionId", 0)),
+            "actionId": action_id,
         })
 
     starts: dict[str, int] = {}
@@ -225,6 +284,7 @@ def build_timeline_model(
             phases_out.append({
                 "id": pid,
                 "name": pname,
+                "nameI18n": phase.get("nameI18n"),
                 "startMs": start_ms,
                 "endMs": max(start_ms + 1000, end_ms),
                 "reentrant": bool(phase.get("reentrant", False)),
@@ -247,9 +307,11 @@ def build_timeline_model(
                 ev_id = str(ev.get("id", ""))
                 offset = int(ev.get("offsetMs", 0))
                 abs_ms = start_ms + offset
+                action_id = int(ev.get("actionId", 0))
                 events_out.append({
                     "id": ev_id,
                     "name": ev.get("name") or ev_id,
+                    "nameI18n": ev.get("nameI18n") or _dict_lookup(actions_dict, action_id),
                     "phaseId": pid,
                     "localOffsetMs": offset,
                     "absMs": abs_ms,
@@ -258,13 +320,14 @@ def build_timeline_model(
                     "damageType": ev.get("damageType", "Unknown"),
                     "severity": ev.get("severity", "Medium"),
                     "skippable": bool(ev.get("skippable", False)),
-                    "actionId": int(ev.get("actionId", 0)),
+                    "actionId": action_id,
                 })
 
     if not phases_out:
         phases_out.append({
             "id": "global",
             "name": "Global Timeline",
+            "nameI18n": {"zh-CN": "全局时间轴", "en": "Global Timeline"},
             "startMs": 0,
             "endMs": length_ms,
             "reentrant": False,
@@ -305,12 +368,14 @@ def build_timeline_model(
                 else (base_ms + int(w.get("triggerOffsetMs") or w.get("eventOffsetMs") or 0))
             )
             win_ms = max(800, int(w.get("windowMs") or 2000))
+            action_id = int(w.get("actionId", 0))
             mechanics_out.append({
                 "index": int(w.get("index", 0)),
                 "phaseId": pid,
                 "eventId": w.get("eventId") or "",
                 "eventName": w.get("eventName") or "",
-                "actionId": int(w.get("actionId", 0)),
+                "eventNameI18n": w.get("eventNameI18n") or _dict_lookup(actions_dict, action_id),
+                "actionId": action_id,
                 "kind": w.get("kind") or "",
                 "severity": w.get("severity") or "",
                 "anchor": w.get("anchor") or "impact",
@@ -327,6 +392,7 @@ def build_timeline_model(
                 "extractedHotkeys": w.get("extractedHotkeys") or [],
                 "cooldownMs": int(w.get("cooldownMs") or 0),
                 "note": w.get("note") or "",
+                "noteI18n": w.get("noteI18n"),
                 "sourceLoc": format_span(w.get("sourceSpan")),
                 "handlerLoc": format_span(w.get("handlerMethodSpan")),
                 "sourceSpan": w.get("sourceSpan"),
@@ -354,6 +420,7 @@ def build_timeline_model(
                 "extractedHotkeys": w.get("extractedHotkeys") or [],
                 "cooldownMs": int(w.get("cooldownMs") or 0),
                 "note": w.get("note") or "",
+                "noteI18n": w.get("noteI18n"),
                 "sourceLoc": format_span(w.get("sourceSpan")),
                 "handlerLoc": format_span(w.get("handlerMethodSpan")),
                 "sourceSpan": w.get("sourceSpan"),
@@ -363,10 +430,13 @@ def build_timeline_model(
         for u in projection.get("uncoveredEvents") or []:
             pid = str(u.get("phaseId") or "global")
             base_ms = starts.get(pid, 0)
+            action_id = int(u.get("actionId", 0))
             uncovered_out.append({
                 "eventId": u.get("eventId") or "",
                 "phaseId": pid,
                 "name": u.get("name") or u.get("eventId") or "",
+                "nameI18n": u.get("nameI18n") or _dict_lookup(actions_dict, action_id),
+                "actionId": action_id,
                 "offsetMs": int(u.get("offsetMs") or 0),
                 "impactAtMs": int(u.get("impactAtMs") or 0),
                 "absMs": base_ms + int(u.get("offsetMs") or 0),
@@ -376,7 +446,9 @@ def build_timeline_model(
             })
 
     return {
+        "defaultLang": default_lang,
         "title": title,
+        "titleI18n": title_i18n,
         "encounterId": enc_id,
         "acrId": acr_id,
         "lengthMs": length_ms,
@@ -394,7 +466,7 @@ def build_timeline_model(
 
 
 HTML_TEMPLATE = """<!DOCTYPE html>
-<html lang="en">
+<html lang="__HTML_LANG__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -464,21 +536,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     <h1 id="title"></h1>
     <div class="meta" id="meta"></div>
   </div>
-  <div class="meta" id="legend">
-    <span class="pill">Phase</span>
-    <span class="pill" style="border-color:#f59e0b;">Downtime / High / Uncovered</span>
-    <span class="pill" style="border-color:#ef4444;">Forbidden / Lethal</span>
-    <span class="pill" style="border-color:#22c55e;">Burst Allowed</span>
-    <span class="pill" style="border-color:#a855f7;">Mechanic Watch</span>
-    <span class="pill" style="border-color:#38bdf8;">Reactive Watch</span>
-    <span class="pill" style="border-color:#facc15;">⚡ Conditional C#</span>
-  </div>
+  <div class="meta" id="legend"></div>
 </header>
 <div class="controls">
-  <label>Zoom <input id="zoom" type="range" min="2" max="24" value="8" /> <span id="zoomVal">8 px/s</span></label>
-  <label>Phase <select id="phaseFilter"><option value="">All phases</option></select></label>
-  <label>Severity <select id="sevFilter"><option value="">All severities</option><option>Low</option><option>Medium</option><option>High</option><option>Lethal</option></select></label>
-  <label>Search <input id="search" type="text" placeholder="mechanic / command / file..." /></label>
+  <label><span data-i18n="zoom">Zoom</span> <input id="zoom" type="range" min="2" max="24" value="8" /> <span id="zoomVal">8 px/s</span></label>
+  <label><span data-i18n="phase">Phase</span> <select id="phaseFilter"></select></label>
+  <label><span data-i18n="severity">Severity</span> <select id="sevFilter"></select></label>
+  <label><span data-i18n="search">Search</span> <input id="search" type="text" /></label>
+  <label style="margin-left:auto;"><span data-i18n="lang">Language</span>
+    <select id="langSelect">
+      <option value="zh-CN">简体中文</option>
+      <option value="en">English</option>
+    </select>
+  </label>
 </div>
 <div class="gantt-wrap">
   <div class="gantt-inner" id="gantt"></div>
@@ -486,31 +556,130 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <div class="lower">
   <div>
     <div class="card">
-      <h2>Mechanics &amp; Watches</h2>
+      <h2 data-i18n="mechanicsWatches">Mechanics &amp; Watches</h2>
       <div style="max-height:360px;overflow:auto;">
         <table>
-          <thead><tr><th>Abs</th><th>Phase</th><th>Local</th><th>Mechanic</th><th>Kind / Damage / Severity</th><th>Watch / Source</th></tr></thead>
+          <thead><tr>
+            <th data-i18n="colAbs">Abs</th>
+            <th data-i18n="colPhase">Phase</th>
+            <th data-i18n="colLocal">Local</th>
+            <th data-i18n="colMechanic">Mechanic</th>
+            <th data-i18n="colKds">Kind / Damage / Severity</th>
+            <th data-i18n="colWatch">Watch / Source</th>
+          </tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
     </div>
     <div class="card" id="uncoveredCard" style="display:none;">
-      <h2 style="color:#fde68a;">Uncovered Critical Mechanics</h2>
+      <h2 style="color:#fde68a;" data-i18n="uncoveredTitle">Uncovered Critical Mechanics</h2>
       <div style="max-height:240px;overflow:auto;">
         <table>
-          <thead><tr><th>Abs</th><th>Phase</th><th>Mechanic</th><th>Kind / Damage / Severity</th></tr></thead>
+          <thead><tr>
+            <th data-i18n="colAbs">Abs</th>
+            <th data-i18n="colPhase">Phase</th>
+            <th data-i18n="colMechanic">Mechanic</th>
+            <th data-i18n="colKds">Kind / Damage / Severity</th>
+          </tr></thead>
           <tbody id="uncovBody"></tbody>
         </table>
       </div>
     </div>
   </div>
   <div class="card">
-    <h2>Inspector</h2>
-    <pre id="inspector">Click any bar or table row to inspect details.</pre>
+    <h2 data-i18n="inspector">Inspector</h2>
+    <pre id="inspector"></pre>
   </div>
 </div>
 <script>
 const MODEL = __MODEL_JSON__;
+
+const I18N = {
+  'zh-CN': {
+    zoom: '缩放', phase: '阶段', severity: '危级', search: '搜索', lang: '语言',
+    allPhases: '全部阶段', allSevs: '全部危级', searchPh: '机制 / 命令 / 文件 / ID...',
+    mechanicsWatches: '机制与监听', uncoveredTitle: '未覆盖高危机制', inspector: '属性检查器',
+    inspectorHint: '点击任意甘特条或表格行查看详情。',
+    colAbs: '绝对时间', colPhase: '阶段', colLocal: '阶段时间', colMechanic: '机制',
+    colKds: '类型 / 伤害 / 危级', colWatch: '监听 / 源码',
+    legPhase: '阶段', legDowntime: '停手 / 高危 / 未覆盖', legForbidden: '禁止爆发 / 致死',
+    legBurst: '允许爆发', legMechWatch: '机制监听', legReactive: '反应式监听', legCond: '⚡ 条件 C#',
+    metaEnc: '副本', metaAcr: '职业', metaLen: '时长', metaPhases: '阶段', metaEvents: '机制',
+    metaBursts: '爆发窗', metaMechW: '机制监听', metaReactW: '反应式', metaUncov: '未覆盖高危',
+    trackTime: '时间', trackPhases: '阶段', trackDowntime: '停手', trackMechanics: '副本机制',
+    trackBursts: '爆发规划', trackMechWatches: '机制监听', trackReactive: '反应式监听',
+    burstHold: '延后', burstAllow: '爆发', uncovered: '未覆盖',
+    sev: { Low: '低', Medium: '中', High: '高', Lethal: '致死' },
+    kind: { Raidwide: '全屏AOE', TankBuster: '死刑', Knockback: '击退', Stack: '分摊', Spread: '分散', Bleed: '流血', MultiHit: '多段', Mechanic: '机制' },
+    dmg: { Physical: '物理', Magical: '魔法', Darkness: '特殊', Unknown: '未知' },
+  },
+  en: {
+    zoom: 'Zoom', phase: 'Phase', severity: 'Severity', search: 'Search', lang: 'Language',
+    allPhases: 'All phases', allSevs: 'All severities', searchPh: 'mechanic / command / file / ID...',
+    mechanicsWatches: 'Mechanics & Watches', uncoveredTitle: 'Uncovered Critical Mechanics', inspector: 'Inspector',
+    inspectorHint: 'Click any bar or table row to inspect details.',
+    colAbs: 'Abs', colPhase: 'Phase', colLocal: 'Local', colMechanic: 'Mechanic',
+    colKds: 'Kind / Damage / Severity', colWatch: 'Watch / Source',
+    legPhase: 'Phase', legDowntime: 'Downtime / High / Uncovered', legForbidden: 'Forbidden / Lethal',
+    legBurst: 'Burst Allowed', legMechWatch: 'Mechanic Watch', legReactive: 'Reactive Watch', legCond: '⚡ Conditional C#',
+    metaEnc: 'Encounter', metaAcr: 'ACR', metaLen: 'Length', metaPhases: 'Phases', metaEvents: 'Events',
+    metaBursts: 'Bursts', metaMechW: 'Mechanic Watches', metaReactW: 'Reactive Watches', metaUncov: 'Uncovered Critical',
+    trackTime: 'Time', trackPhases: 'Phases', trackDowntime: 'Downtime', trackMechanics: 'Mechanics',
+    trackBursts: 'Burst Plan', trackMechWatches: 'Mechanic Watches', trackReactive: 'Reactive Watches',
+    burstHold: 'HOLD', burstAllow: 'BURST', uncovered: 'UNCOVERED',
+    sev: { Low: 'Low', Medium: 'Medium', High: 'High', Lethal: 'Lethal' },
+    kind: { Raidwide: 'Raidwide', TankBuster: 'TankBuster', Knockback: 'Knockback', Stack: 'Stack', Spread: 'Spread', Bleed: 'Bleed', MultiHit: 'MultiHit', Mechanic: 'Mechanic' },
+    dmg: { Physical: 'Physical', Magical: 'Magical', Darkness: 'Darkness', Unknown: 'Unknown' },
+  },
+};
+
+function normLang(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s.startsWith('zh')) return 'zh-CN';
+  return 'en';
+}
+
+function detectInitialLang() {
+  if (MODEL.defaultLang && MODEL.defaultLang !== 'auto') return normLang(MODEL.defaultLang);
+  try {
+    const saved = localStorage.getItem('ae4.timelineHtml.lang');
+    if (saved === 'zh-CN' || saved === 'en') return saved;
+  } catch {}
+  const list = Array.isArray(navigator.languages) && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+  for (const item of list) {
+    if (String(item).toLowerCase().startsWith('zh')) return 'zh-CN';
+    if (String(item).toLowerCase().startsWith('en')) return 'en';
+  }
+  return 'en';
+}
+
+let activeLang = detectInitialLang();
+let lastInspected = null;
+
+function t(key) {
+  return (I18N[activeLang] && I18N[activeLang][key]) || I18N.en[key] || key;
+}
+
+function locEnum(group, val) {
+  return (I18N[activeLang]?.[group]?.[val]) || val || '';
+}
+
+function locText(i18nMap, fallback) {
+  if (i18nMap && typeof i18nMap === 'object') {
+    if (i18nMap[activeLang]) return i18nMap[activeLang];
+    if (i18nMap.en) return i18nMap.en;
+    if (i18nMap['zh-CN']) return i18nMap['zh-CN'];
+  }
+  return fallback || '';
+}
+
+function allLocaleText(i18nMap, fallback) {
+  const parts = [fallback || ''];
+  if (i18nMap && typeof i18nMap === 'object') {
+    for (const v of Object.values(i18nMap)) if (typeof v === 'string') parts.push(v);
+  }
+  return parts.join(' ').toLowerCase();
+}
 
 function fmt(ms) {
   const s = ms / 1000;
@@ -523,25 +692,57 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-document.getElementById('title').textContent = MODEL.title;
-document.getElementById('meta').innerHTML = [
-  `<span class="pill">Encounter: ${esc(MODEL.encounterId)}</span>`,
-  `<span class="pill">ACR: ${esc(MODEL.acrId)}</span>`,
-  `<span class="pill">Length: ${fmt(MODEL.lengthMs)} (${Number(MODEL.lengthMs)}ms)</span>`,
-  `<span class="pill">Phases: ${MODEL.phases.length}</span>`,
-  `<span class="pill">Events: ${MODEL.events.length}</span>`,
-  `<span class="pill">Bursts: ${MODEL.bursts.length}</span>`,
-  `<span class="pill">Mechanic Watches: ${MODEL.mechanicWatches.length}</span>`,
-  `<span class="pill">Reactive Watches: ${MODEL.reactiveWatches.length}</span>`,
-  `<span class="pill" style="${MODEL.uncoveredEvents.length > 0 ? 'border-color:#f59e0b;color:#fde68a;' : ''}">Uncovered Critical: ${MODEL.uncoveredEvents.length}</span>`
-].join('');
-
 const phaseSel = document.getElementById('phaseFilter');
-for (const p of MODEL.phases) {
-  const opt = document.createElement('option');
-  opt.value = p.id;
-  opt.textContent = `${p.id} (${p.name})`;
-  phaseSel.appendChild(opt);
+const sevSel = document.getElementById('sevFilter');
+const langSel = document.getElementById('langSelect');
+langSel.value = activeLang;
+
+function applyChromeTranslations() {
+  document.documentElement.lang = activeLang;
+  const displayTitle = locText(MODEL.titleI18n, MODEL.title);
+  document.title = displayTitle;
+  document.getElementById('title').textContent = displayTitle;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
+  document.getElementById('search').placeholder = t('searchPh');
+  document.getElementById('legend').innerHTML = [
+    `<span class="pill">${esc(t('legPhase'))}</span>`,
+    `<span class="pill" style="border-color:#f59e0b;">${esc(t('legDowntime'))}</span>`,
+    `<span class="pill" style="border-color:#ef4444;">${esc(t('legForbidden'))}</span>`,
+    `<span class="pill" style="border-color:#22c55e;">${esc(t('legBurst'))}</span>`,
+    `<span class="pill" style="border-color:#a855f7;">${esc(t('legMechWatch'))}</span>`,
+    `<span class="pill" style="border-color:#38bdf8;">${esc(t('legReactive'))}</span>`,
+    `<span class="pill" style="border-color:#facc15;">${esc(t('legCond'))}</span>`,
+  ].join('');
+  document.getElementById('meta').innerHTML = [
+    `<span class="pill">${esc(t('metaEnc'))}: ${esc(MODEL.encounterId)}</span>`,
+    `<span class="pill">${esc(t('metaAcr'))}: ${esc(MODEL.acrId)}</span>`,
+    `<span class="pill">${esc(t('metaLen'))}: ${fmt(MODEL.lengthMs)} (${Number(MODEL.lengthMs)}ms)</span>`,
+    `<span class="pill">${esc(t('metaPhases'))}: ${MODEL.phases.length}</span>`,
+    `<span class="pill">${esc(t('metaEvents'))}: ${MODEL.events.length}</span>`,
+    `<span class="pill">${esc(t('metaBursts'))}: ${MODEL.bursts.length}</span>`,
+    `<span class="pill">${esc(t('metaMechW'))}: ${MODEL.mechanicWatches.length}</span>`,
+    `<span class="pill">${esc(t('metaReactW'))}: ${MODEL.reactiveWatches.length}</span>`,
+    `<span class="pill" style="${MODEL.uncoveredEvents.length > 0 ? 'border-color:#f59e0b;color:#fde68a;' : ''}">${esc(t('metaUncov'))}: ${MODEL.uncoveredEvents.length}</span>`
+  ].join('');
+
+  const curPhase = phaseSel.value;
+  phaseSel.innerHTML = `<option value="">${esc(t('allPhases'))}</option>`;
+  for (const p of MODEL.phases) {
+    const opt = document.createElement('option');
+    opt.value = p.id;
+    opt.textContent = `${p.id} (${locText(p.nameI18n, p.name)})`;
+    phaseSel.appendChild(opt);
+  }
+  phaseSel.value = curPhase;
+
+  const curSev = sevSel.value;
+  sevSel.innerHTML = `<option value="">${esc(t('allSevs'))}</option>` +
+    ['Low', 'Medium', 'High', 'Lethal'].map(s => `<option value="${s}">${esc(locEnum('sev', s))}</option>`).join('');
+  sevSel.value = curSev;
+
+  if (!lastInspected) {
+    document.getElementById('inspector').textContent = t('inspectorHint');
+  }
 }
 
 const watchByEv = new Map();
@@ -552,6 +753,7 @@ for (const m of MODEL.mechanicWatches) {
 const uncoveredIdSet = new Set(MODEL.uncoveredEvents.map(u => u.eventId));
 
 function inspectObj(obj) {
+  lastInspected = obj;
   document.getElementById('inspector').textContent = JSON.stringify(obj, null, 2);
 }
 
@@ -573,7 +775,7 @@ function render() {
   const pxPerSec = Number(document.getElementById('zoom').value);
   document.getElementById('zoomVal').textContent = `${pxPerSec} px/s`;
   const phaseFilter = phaseSel.value;
-  const sevFilter = document.getElementById('sevFilter').value;
+  const sevFilter = sevSel.value;
   const q = document.getElementById('search').value.trim().toLowerCase();
 
   const laneWidth = Math.max(800, Math.ceil((MODEL.lengthMs / 1000) * pxPerSec) + 80);
@@ -586,14 +788,14 @@ function render() {
 
   const rulerTrack = document.createElement('div');
   rulerTrack.className = 'track ruler';
-  rulerTrack.innerHTML = '<div class="track-label">Time</div><div class="track-lane"></div>';
+  rulerTrack.innerHTML = `<div class="track-label">${esc(t('trackTime'))}</div><div class="track-lane"></div>`;
   const rLane = rulerTrack.querySelector('.track-lane');
   const stepMs = pxPerSec >= 12 ? 10000 : 30000;
-  for (let t = 0; t <= MODEL.lengthMs; t += stepMs) {
+  for (let tMs = 0; tMs <= MODEL.lengthMs; tMs += stepMs) {
     const tick = document.createElement('div');
     tick.className = 'tick';
-    tick.style.left = `${xOf(t)}px`;
-    tick.textContent = fmt(t);
+    tick.style.left = `${xOf(tMs)}px`;
+    tick.textContent = fmt(tMs);
     rLane.appendChild(tick);
   }
   gantt.appendChild(rulerTrack);
@@ -611,18 +813,18 @@ function render() {
     gantt.appendChild(row);
   }
 
-  addTrack('Phases', MODEL.phases.filter(p => !phaseFilter || p.id === phaseFilter),
+  addTrack(t('trackPhases'), MODEL.phases.filter(p => !phaseFilter || p.id === phaseFilter),
     p => xOf(p.startMs), p => wOf(p.startMs, p.endMs), 30,
     (p, lane, top) => {
       const div = document.createElement('div');
       div.className = 'bar bar-phase';
       div.style.top = `${top}px`; div.style.left = `${xOf(p.startMs)}px`; div.style.width = `${wOf(p.startMs, p.endMs)}px`;
-      div.textContent = `${p.id}: ${p.name}`;
+      div.textContent = `${p.id}: ${locText(p.nameI18n, p.name)}`;
       div.addEventListener('click', () => inspectObj(p));
       lane.appendChild(div);
     });
 
-  addTrack('Downtime', MODEL.windows.filter(win => !phaseFilter || win.phaseId === phaseFilter),
+  addTrack(t('trackDowntime'), MODEL.windows.filter(win => !phaseFilter || win.phaseId === phaseFilter),
     win => xOf(win.startMs), win => wOf(win.startMs, win.endMs), 30,
     (win, lane, top) => {
       const div = document.createElement('div');
@@ -636,11 +838,11 @@ function render() {
   const filteredEvents = MODEL.events.filter(ev => {
     if (phaseFilter && ev.phaseId !== phaseFilter) return false;
     if (sevFilter && ev.severity !== sevFilter) return false;
-    if (q && !(`${ev.name} ${ev.id} ${ev.kind}`.toLowerCase().includes(q))) return false;
+    if (q && !(`${allLocaleText(ev.nameI18n, ev.name)} ${ev.id} ${ev.actionId} ${ev.kind}`.toLowerCase().includes(q))) return false;
     return true;
   });
 
-  addTrack('Mechanics', filteredEvents,
+  addTrack(t('trackMechanics'), filteredEvents,
     ev => xOf(ev.absMs), ev => Math.max(96, wOf(ev.absMs, ev.absMs + Math.max(1500, ev.castMs))), 30,
     (ev, lane, top) => {
       const isUncov = uncoveredIdSet.has(ev.id);
@@ -648,30 +850,31 @@ function render() {
       div.className = `bar bar-ev-${ev.severity}${isUncov ? ' bar-uncovered' : ''}`;
       div.style.top = `${top}px`; div.style.left = `${xOf(ev.absMs)}px`;
       div.style.width = `${Math.max(96, wOf(ev.absMs, ev.absMs + Math.max(1500, ev.castMs)))}px`;
-      div.textContent = `${ev.name} (${ev.severity})${isUncov ? ' [!]' : ''}`;
+      const evName = locText(ev.nameI18n, ev.name);
+      div.textContent = `${evName} (${locEnum('sev', ev.severity)})${isUncov ? ' [!]' : ''}`;
       div.addEventListener('click', () => inspectObj({ event: ev, watches: watchByEv.get(ev.id) || [] }));
       lane.appendChild(div);
     });
 
-  addTrack('Burst Plan', MODEL.bursts.filter(b => !phaseFilter || !b.phaseId || b.phaseId === phaseFilter),
+  addTrack(t('trackBursts'), MODEL.bursts.filter(b => !phaseFilter || !b.phaseId || b.phaseId === phaseFilter),
     b => xOf(b.startMs), b => wOf(b.startMs, b.endMs), 30,
     (b, lane, top) => {
       const div = document.createElement('div');
       div.className = b.mode === 'forbidden' ? 'bar bar-burst-forbidden' : 'bar bar-burst-allowed';
       div.style.top = `${top}px`; div.style.left = `${xOf(b.startMs)}px`; div.style.width = `${wOf(b.startMs, b.endMs)}px`;
       div.title = `${b.mode} (${b.sourceLoc || ''})`;
-      div.textContent = `${b.mode === 'forbidden' ? 'HOLD' : 'BURST'}${b.sourceLoc ? ' · ' + b.sourceLoc.split('/').pop() : ''}`;
+      div.textContent = `${b.mode === 'forbidden' ? t('burstHold') : t('burstAllow')}${b.sourceLoc ? ' · ' + b.sourceLoc.split('/').pop() : ''}`;
       div.addEventListener('click', () => inspectObj(b));
       lane.appendChild(div);
     });
 
   const filteredMechs = MODEL.mechanicWatches.filter(m => {
     if (phaseFilter && m.phaseId !== phaseFilter) return false;
-    if (q && !(`${m.displayName} ${m.directCommand} ${m.handlerMethodName} ${m.eventId} ${m.eventName} ${m.sourceLoc}`.toLowerCase().includes(q))) return false;
+    if (q && !(`${m.displayName} ${m.directCommand} ${m.handlerMethodName} ${m.eventId} ${allLocaleText(m.eventNameI18n, m.eventName)} ${allLocaleText(m.noteI18n, m.note)} ${m.sourceLoc}`.toLowerCase().includes(q))) return false;
     return true;
   });
 
-  addTrack('Mechanic Watches', filteredMechs,
+  addTrack(t('trackMechWatches'), filteredMechs,
     m => xOf(m.plotMs), m => Math.max(120, (m.displayName.length * 7) + (m.isConditional ? 90 : 28)), 36,
     (m, lane, top) => {
       if (m.cooldownMs > 0) {
@@ -687,7 +890,8 @@ function render() {
       div.className = `bar bar-mit${m.isConditional ? ' bar-conditional' : ''}`;
       div.style.top = `${top}px`; div.style.left = `${xOf(m.plotMs)}px`;
       div.style.width = `${Math.max(120, Math.min(260, m.displayName.length * 7 + (m.isConditional ? 95 : 28)))}px`;
-      div.title = `${m.displayName} @ ${fmt(m.plotMs)} | ${m.sourceLoc}`;
+      const noteText = locText(m.noteI18n, m.note);
+      div.title = `${m.displayName} @ ${fmt(m.plotMs)}${noteText ? ' | ' + noteText : ''} | ${m.sourceLoc}`;
       const condHtml = m.isConditional ? `<span class="badge-cond">⚡ ${esc(m.handlerMethodName || 'C#')}</span>` : '';
       div.innerHTML = `<span>${esc(m.displayName)}</span>${condHtml}`;
       div.addEventListener('click', () => inspectObj(m));
@@ -696,12 +900,12 @@ function render() {
 
   const filteredReactives = MODEL.reactiveWatches.filter(r => {
     if (phaseFilter && r.phaseId !== phaseFilter) return false;
-    if (q && !(`${r.kind} ${r.triggerSummary} ${r.directCommand} ${r.handlerMethodName} ${r.sourceLoc}`.toLowerCase().includes(q))) return false;
+    if (q && !(`${r.kind} ${r.triggerSummary} ${r.directCommand} ${r.handlerMethodName} ${allLocaleText(r.noteI18n, r.note)} ${r.sourceLoc}`.toLowerCase().includes(q))) return false;
     return true;
   });
 
   if (filteredReactives.length > 0 || MODEL.reactiveWatches.length > 0) {
-    addTrack('Reactive Watches', filteredReactives,
+    addTrack(t('trackReactive'), filteredReactives,
       r => xOf(r.plotMs), r => Math.max(130, (`${r.kind}: ${r.triggerSummary}`.length * 7) + (r.isConditional ? 90 : 28)), 36,
       (r, lane, top) => {
         if (r.cooldownMs > 0) {
@@ -718,7 +922,8 @@ function render() {
         div.style.top = `${top}px`; div.style.left = `${xOf(r.plotMs)}px`;
         const lbl = `${r.kind}: ${r.directCommand || r.triggerSummary}`;
         div.style.width = `${Math.max(130, Math.min(260, lbl.length * 7 + (r.isConditional ? 95 : 28)))}px`;
-        div.title = `${r.kind} (${r.triggerSummary}) @ ${fmt(r.plotMs)} | ${r.sourceLoc}`;
+        const noteText = locText(r.noteI18n, r.note);
+        div.title = `${r.kind} (${r.triggerSummary}) @ ${fmt(r.plotMs)}${noteText ? ' | ' + noteText : ''} | ${r.sourceLoc}`;
         const condHtml = r.isConditional ? `<span class="badge-cond">⚡ ${esc(r.handlerMethodName || 'C#')}</span>` : '';
         div.innerHTML = `<span>${esc(lbl)}</span>${condHtml}`;
         div.addEventListener('click', () => inspectObj(r));
@@ -730,10 +935,10 @@ function render() {
   tbody.innerHTML = '';
   for (const ev of filteredEvents) {
     const ws = watchByEv.get(ev.id) || [];
-    const watchStr = ws.map(m => `${m.isConditional ? '⚡ ' + (m.handlerMethodName || 'C#') : m.displayName}${m.sourceLoc ? ' [' + m.sourceLoc + ']' : ''}`).join(', ') || (uncoveredIdSet.has(ev.id) ? 'UNCOVERED' : '-');
+    const watchStr = ws.map(m => `${m.isConditional ? '⚡ ' + (m.handlerMethodName || 'C#') : m.displayName}${m.sourceLoc ? ' [' + m.sourceLoc + ']' : ''}`).join(', ') || (uncoveredIdSet.has(ev.id) ? t('uncovered') : '-');
     const tr = document.createElement('tr');
     if (uncoveredIdSet.has(ev.id)) tr.className = 'uncov-row';
-    tr.innerHTML = `<td>${fmt(ev.absMs)}</td><td>${esc(ev.phaseId)}</td><td>${fmt(ev.localOffsetMs)}</td><td>${esc(ev.name)}</td><td>${esc(ev.kind)} / ${esc(ev.damageType)} / ${esc(ev.severity)}</td><td><code>${esc(watchStr)}</code></td>`;
+    tr.innerHTML = `<td>${fmt(ev.absMs)}</td><td>${esc(ev.phaseId)}</td><td>${fmt(ev.localOffsetMs)}</td><td>${esc(locText(ev.nameI18n, ev.name))}</td><td>${esc(locEnum('kind', ev.kind))} / ${esc(locEnum('dmg', ev.damageType))} / ${esc(locEnum('sev', ev.severity))}</td><td><code>${esc(watchStr)}</code></td>`;
     tr.addEventListener('click', () => inspectObj({ event: ev, watches: ws }));
     tbody.appendChild(tr);
   }
@@ -741,7 +946,7 @@ function render() {
   const uncovFiltered = MODEL.uncoveredEvents.filter(u => {
     if (phaseFilter && u.phaseId !== phaseFilter) return false;
     if (sevFilter && u.severity !== sevFilter) return false;
-    if (q && !(`${u.name} ${u.eventId} ${u.kind}`.toLowerCase().includes(q))) return false;
+    if (q && !(`${allLocaleText(u.nameI18n, u.name)} ${u.eventId} ${u.actionId || ''} ${u.kind}`.toLowerCase().includes(q))) return false;
     return true;
   });
   const uncovCard = document.getElementById('uncoveredCard');
@@ -752,16 +957,23 @@ function render() {
     for (const u of uncovFiltered) {
       const tr = document.createElement('tr');
       tr.className = 'uncov-row';
-      tr.innerHTML = `<td>${fmt(u.absMs)}</td><td>${esc(u.phaseId)}</td><td>${esc(u.name)}</td><td>${esc(u.kind)} / ${esc(u.damageType)} / ${esc(u.severity)}</td>`;
+      tr.innerHTML = `<td>${fmt(u.absMs)}</td><td>${esc(u.phaseId)}</td><td>${esc(locText(u.nameI18n, u.name))}</td><td>${esc(locEnum('kind', u.kind))} / ${esc(locEnum('dmg', u.damageType))} / ${esc(locEnum('sev', u.severity))}</td>`;
       tr.addEventListener('click', () => inspectObj(u));
       uncovBody.appendChild(tr);
     }
   }
 }
 
+langSel.addEventListener('change', () => {
+  activeLang = normLang(langSel.value);
+  try { localStorage.setItem('ae4.timelineHtml.lang', activeLang); } catch {}
+  applyChromeTranslations();
+  render();
+});
 ['zoom', 'phaseFilter', 'sevFilter', 'search'].forEach(id => {
   document.getElementById(id).addEventListener('input', render);
 });
+applyChromeTranslations();
 render();
 </script>
 </body>
@@ -770,9 +982,23 @@ render();
 
 
 def render_html(model: dict[str, Any]) -> str:
-    safe_title = html.escape(str(model.get("title", "AEAssist4 Timeline")))
+    default_lang = str(model.get("defaultLang") or "auto")
+    html_lang = "zh-CN" if default_lang == "zh-CN" else "en"
+    title_i18n = model.get("titleI18n")
+    raw_title = str(model.get("title", "AEAssist4 Timeline"))
+    if isinstance(title_i18n, dict):
+        if html_lang == "zh-CN":
+            raw_title = str(title_i18n.get("zh-CN") or title_i18n.get("en") or raw_title)
+        else:
+            raw_title = str(title_i18n.get("en") or title_i18n.get("zh-CN") or raw_title)
+    safe_title = html.escape(raw_title)
     model_json = json.dumps(model, ensure_ascii=False).replace("</", "<\\/")
-    return HTML_TEMPLATE.replace("__TITLE__", safe_title).replace("__MODEL_JSON__", model_json)
+    return (
+        HTML_TEMPLATE
+        .replace("__HTML_LANG__", html_lang)
+        .replace("__TITLE__", safe_title)
+        .replace("__MODEL_JSON__", model_json)
+    )
 
 
 def main(argv: list[str]) -> int:
@@ -842,7 +1068,8 @@ def main(argv: list[str]) -> int:
             print(f"error: failed to obtain JobPlanProjection via `parse-job`: {err}", file=sys.stderr)
             return 1
 
-    model = build_timeline_model(enc_doc, job_doc, projection, diagnostics)
+    game_dict = load_game_dict([enc_path, job_path, proj_path])
+    model = build_timeline_model(enc_doc, job_doc, projection, diagnostics, game_dict=game_dict, default_lang=args.lang)
     html_text = render_html(model)
 
     if args.out:

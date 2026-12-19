@@ -137,9 +137,17 @@ internal static class AstrologianDamage
         AcrTimelineView timeline,
         in AstrologianTrackerSnapshot tracker,
         bool saveDungeonBurst,
-        out string? ruleId)
+        out string? ruleId,
+        EntitySnapshot? aimedAt = null)
     {
-        if (!AttackTarget(frame, out var target, out var nativeTarget))
+        EntitySnapshot target;
+        ulong? nativeTarget;
+        if (aimedAt is { } explicitTarget)
+        {
+            target = explicitTarget;
+            nativeTarget = explicitTarget.IsHostile == true ? null : (ulong?)explicitTarget.ObjectId;
+        }
+        else if (!AttackTarget(frame, out target, out nativeTarget))
         {
             ruleId = null;
             return ResolverResult.NoDecision;
@@ -165,9 +173,23 @@ internal static class AstrologianDamage
         in AstrologianTrackerSnapshot tracker,
         bool saveDungeonBurst,
         bool usePotion,
-        out string? ruleId)
+        out string? ruleId,
+        EntitySnapshot? aimedAt = null)
     {
-        var hasTarget = AttackTarget(frame, out var target, out var nativeTarget);
+        bool hasTarget;
+        EntitySnapshot target;
+        ulong? nativeTarget;
+        if (aimedAt is { } explicitTarget)
+        {
+            hasTarget = true;
+            target = explicitTarget;
+            nativeTarget = explicitTarget.IsHostile == true ? null : (ulong?)explicitTarget.ObjectId;
+        }
+        else
+        {
+            hasTarget = AttackTarget(frame, out target, out nativeTarget);
+        }
+
         var ctx = new OgcdContext(
             frame,
             star,

@@ -21,6 +21,7 @@ internal sealed class MainWindowDock : Window
     private readonly IMemApiIcon _icons;
     private bool _dragged;
     private bool _placed;
+    private uint _windowId;
 
     public MainWindowDock(MainWindow mainWindow, IMemApiIcon icons, Configuration configuration)
         : base("AEAssist4###MainWindowDock")
@@ -54,8 +55,15 @@ internal sealed class MainWindowDock : Window
         _placed = true;
     }
 
+    public override void PreDraw()
+    {
+        ForceMainWindow = UiWindow.KeepInViewport;
+        UiWindow.ClampWindowToViewport(_windowId);
+    }
+
     public override void Draw()
     {
+        _windowId = UiWindow.CurrentWindowId();
         var logicalSize = _configuration.DockIconSize;
         var size = new Vector2(logicalSize * ImGuiHelpers.GlobalScale);
         var topLeft = ImGui.GetCursorScreenPos();
@@ -80,7 +88,7 @@ internal sealed class MainWindowDock : Window
         if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
         {
             _dragged = true;
-            ImGui.SetWindowPos(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta);
+            ImGui.SetWindowPos(UiWindow.ClampPositionToViewport(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta, ImGui.GetWindowSize()));
         }
 
         if (clicked && !_dragged)
@@ -92,6 +100,8 @@ internal sealed class MainWindowDock : Window
 
         if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
             _dragged = false;
+
+        UiWindow.ClampCurrentWindowToViewport();
     }
 
     private bool TryGetLogoHandle(out ImTextureID handle)

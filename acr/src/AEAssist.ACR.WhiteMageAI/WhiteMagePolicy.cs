@@ -42,9 +42,43 @@ internal sealed class WhiteMagePolicy
             Healing.Reset();
     }
 
+    private readonly ref struct AdviceEvalState(WhiteMagePolicy policy, ICallbackContext context)
+    {
+        public readonly WhiteMagePolicy Policy = policy;
+        public readonly ICallbackContext Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateGcdCore(frame, state.Context, observe: false, candidate, out ruleId);
+
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)
     {
         ObserveFrame(frame);
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out ruleId))
+        {
+            return suggested;
+        }
+
+        return EvaluateGcdCore(frame, context, observe: false, aimedAt: null, out ruleId);
+    }
+
+    internal ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        ICallbackContext context,
+        bool observe,
+        EntitySnapshot? aimedAt,
+        out string? ruleId)
+    {
+        if (observe)
+            ObserveFrame(frame);
         if (!TryLevel(frame, out var level))
         {
             ruleId = null;
@@ -79,7 +113,8 @@ internal sealed class WhiteMagePolicy
             esuna,
             allowLilyForDamage,
             dungeonSaveBurst,
-            potion);
+            potion,
+            aimedAt);
 
         return WhiteMageGcdRules.Evaluate(in ctx, out ruleId);
     }

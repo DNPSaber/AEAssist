@@ -308,7 +308,10 @@ public static class TimelineScriptPlanExtractor
                     recorded.ActionCallback,
                     recorded.PollingCallback,
                     handlerSpan,
-                    handlerEffects));
+                    handlerEffects)
+                {
+                    NoteI18n = recorded.NoteI18n,
+                });
             }
         }
 
@@ -965,6 +968,14 @@ public static class TimelineScriptPlanExtractor
         public ITimelineWatchBuilder Note(string text)
         {
             watch.Note = text;
+            watch.NoteI18n = null;
+            return this;
+        }
+
+        public ITimelineWatchBuilder Note(string zhCn, string en)
+        {
+            watch.Note = !string.IsNullOrWhiteSpace(zhCn) ? zhCn : en;
+            watch.NoteI18n = TimelineLocale.CreateBilingualMap(zhCn, en);
             return this;
         }
 
@@ -1042,6 +1053,7 @@ public static class TimelineScriptPlanExtractor
         public TimelineWatchKind Kind { get; set; }
         public string PhaseId { get; set; } = string.Empty;
         public string? Note { get; set; }
+        public IReadOnlyDictionary<string, string>? NoteI18n { get; set; }
         public string? RequestedEventId { get; set; }
         public uint? RequestedActionId { get; set; }
         public int? RequestedOccurrence { get; set; }

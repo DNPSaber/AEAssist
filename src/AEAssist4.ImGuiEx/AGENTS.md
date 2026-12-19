@@ -14,7 +14,7 @@
 ## 硬规则
 
 1. 成对 `ImGui`/`ImGuiP`/`ImDrawListPtr`/`ImPlot` 走 `ImRaii`、`UiWindow.Scope` 或 `ClipRectScope`（`AEAssist4.ImGuiEx.*` 为 `AEAS0009` 豁免面）。
-2. `UiWindow.Begin` 返回 `Scope`（`using var window = ...` 包裹正文），`Dispose` 无条件配对 `End`（`Backdrop` 异常亦先 `End` 再抛）。无配对风险调用直接暴露（如 `UiTooltip.SetTooltip`、`UiLayout.SameLine`、`Divider`），有配对风险收 `Action` 或返回 `IDisposable` 值类型。
+2. `UiWindow.Begin` 返回 `Scope`（`using var window = ...` 包裹正文），`Dispose` 无条件配对 `End`（`Backdrop` 与钳制异常亦先 `End` 再抛）。`UiWindow.KeepInViewport` 默认开启，自动钳制 `UiWindow.Begin` 与 `IslandPanel.DragSurfaceAt`；Dalamud `Window` 子类在 `PreDraw` 设 `ForceMainWindow = UiWindow.KeepInViewport` 并调 `ClampWindowToViewport`，在 `Draw` 调 `ClampCurrentWindowToViewport`。无配对风险调用直接暴露（如 `UiTooltip.SetTooltip`、`UiLayout.SameLine`、`Divider`），有配对风险收 `Action` 或返回 `IDisposable` 值类型。
 3. 界面文案由调用点本地化后传入，异常消息用英文；DPI 缩放仅在本库乘一次 `ImGuiHelpers.GlobalScale`（`UiLayout.Width`/`UiImage.Scaled` 收逻辑像素），调用方不重复缩放。
 4. `label` 兼作显示文本与 widget ID，同窗同名控件须 `"文本##固定id"`；自绘文本用 `UiText.VisibleSpan(label)` 剥离 `##` 后再测量绘制；`UiText` 走 `TextUnformatted` 防 printf 吞 `%`。
 5. `Card` 子窗 ID 由 `Card.MakeId(id, label)` 派生，高度缓存于 `CardHeightCache`（容量 64、LRU），`id`/`label` 均空抛 `InvalidOperationException`。

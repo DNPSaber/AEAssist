@@ -44,7 +44,15 @@ public sealed record TimelineCompiledEncounterSensor(
     string? VariableValue,
     TimelineEncounterSensorCallback? ObserveCallback,
     TimelineSourceSpan? HandlerMethodSpan,
-    ExtractedHandlerEffects? HandlerEffects);
+    ExtractedHandlerEffects? HandlerEffects)
+{
+    /// <summary>可选多语言作者说明映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>）。</summary>
+    public IReadOnlyDictionary<string, string>? NoteI18n { get; init; }
+
+    /// <summary>按指定语言解析感知说明文本，缺失时依次回退 <c>en</c>、<c>zh-CN</c> 与 <see cref="Note"/>。</summary>
+    public string GetDisplayNote(string? lang)
+        => TimelineLocale.Resolve(NoteI18n, Note, lang);
+}
 
 /// <summary>
 /// 从已编译 <see cref="CompiledTimelineScript"/> 确定性提取出的完整阶段感知副本感知计划。

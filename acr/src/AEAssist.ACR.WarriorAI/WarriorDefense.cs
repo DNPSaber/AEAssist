@@ -17,12 +17,17 @@ internal static class WarriorDefense
     private static readonly uint[] InvulnStatuses = [HolmgangStatus];
     private static readonly uint[] PartyShieldStatuses = [ShakeStatus];
 
-    public static ResolverResult? Personal(ICombatFrame frame)
+    public static ResolverResult? Personal(
+        ICombatFrame frame,
+        ICallbackContext? context = null,
+        bool suppressAutoInvuln = false)
     {
         if (!frame.AutoMitigationEnabled || FrameQuery.HpPercent(frame.Player) is not { } hp)
             return null;
 
         if (hp <= 12
+            && !suppressAutoInvuln
+            && TankMitigationQuery.AutoInvulnEnabled(context)
             && !HasStatus(frame, HolmgangStatus)
             && !PendingEffectQuery.IsActionOnDebounce(frame, Holmgang.Key, DefensiveDedupWindowMs)
             && Ready(frame, Holmgang))
@@ -169,7 +174,8 @@ internal static class WarriorDefense
             SecondaryAction = Thrill,
             SecondaryStatus = ThrillStatus,
             InvulnAction = Holmgang,
-            InvulnStatuses = InvulnStatuses
+            InvulnStatuses = InvulnStatuses,
+            AllowInvuln = TankMitigationQuery.AutoInvulnEnabled(context)
         };
 
         return TankMitigationPlanner.SelectSelfTankBuster(frame, request, in selfSet);

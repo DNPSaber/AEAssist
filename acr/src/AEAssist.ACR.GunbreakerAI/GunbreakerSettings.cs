@@ -11,12 +11,15 @@ internal static class GunbreakerSettings
     public const string CountdownPull = "countdown-pull";
     public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
+    public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
     public const string MutAutoPullOff = "mut.auto_pull.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
+    public const string MutAutoInvulnOn = "mut.auto_invuln.on";
+    public const string MutAutoInvulnOff = "mut.auto_invuln.off";
     public const string MutPotionOff = "mut.potion.off";
 
     public const string PresetHighEnd = "preset.high_end";
@@ -63,6 +66,14 @@ internal static class GunbreakerSettings
                 sectionKey: "ai.gnb.section.combat", // 战斗控制
                 descriptionKey: "ai.gnb.dungeon_save_burst_hint",
                 includeInOverlay: true)
+            .AddToggle(
+                AutoInvuln,
+                "ai.gnb.auto_invuln", // 无敌参与自动减伤
+                "ai.gnb.short.auto_invuln", // 自动无敌
+                defaultValue: TankMitigationQuery.AutoInvulnDefault,
+                sectionKey: "ai.gnb.section.combat", // 战斗控制
+                descriptionKey: "ai.gnb.auto_invuln_hint",
+                includeInOverlay: true)
             .AddOverlayHotkey(
                 ShirkOtherTank,
                 "ai.gnb.hotkey.shirk_other_tank", // 退避给另一名坦克
@@ -81,16 +92,29 @@ internal static class GunbreakerSettings
                 DungeonSaveBurst,
                 "Save burst on dying dungeon packs",
                 "Spend burst normally without dungeon trash hold")
+            .AddBoolMutations(
+                MutAutoInvulnOn,
+                MutAutoInvulnOff,
+                AutoInvuln,
+                "Allow Superbolide in auto-mitigation",
+                "Keep Superbolide manual (disable auto-invulnerability)")
             .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,
-                MutDungeonSaveBurstOff)
+                MutDungeonSaveBurstOff,
+                MutAutoInvulnOn)
             .AddPreset(
                 PresetDungeon,
                 MutAutoPullOn,
                 MutDungeonSaveBurstOn,
-                MutPotionOff)
+                MutPotionOff,
+                MutAutoInvulnOn)
+            .AddChangelog(
+                "4.2.1",
+                "2026-12-18",
+                "ai.gnb.changelog.4_2_1.title",
+                "ai.gnb.changelog.4_2_1.invuln")
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

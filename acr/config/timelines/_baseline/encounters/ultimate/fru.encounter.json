@@ -2,7 +2,11 @@
   "schemaVersion": 4,
   "kind": "encounter",
   "id": "fru",
-  "title": "\u5149\u6697\u672A\u6765\u7EDD\u5883\u6218",
+  "title": "光暗未来绝境战",
+  "titleI18n": {
+    "zh-CN": "光暗未来绝境战",
+    "en": "Futures Rewritten (Ultimate)"
+  },
   "territoryId": 1238,
   "contentId": 1006,
   "encounter": 1079,
@@ -17,6 +21,10 @@
         "id": "boss",
         "dataId": 17839,
         "name": "Pandora",
+        "nameI18n": {
+          "zh-CN": "潘多拉·米特隆",
+          "en": "Pandora"
+        },
         "role": "focus",
         "spawnMs": 0
       }
@@ -26,7 +34,11 @@
       "phases": [
         {
           "id": "p1",
-          "name": "P1 \u7834\u574F\u8005",
+          "name": "P1 破坏者",
+          "nameI18n": {
+            "zh-CN": "P1 破坏者",
+            "en": "P1 Fatebreaker"
+          },
           "expectedDurationMs": 167953,
           "windows": [
             {
@@ -40,7 +52,11 @@
               "id": "p1_40116_1",
               "offsetMs": 761,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -55,7 +71,11 @@
               "id": "p1_40149_1",
               "offsetMs": 17218,
               "actionId": 40149,
-              "name": "\u7F6A\u96F7",
+              "name": "罪雷",
+              "nameI18n": {
+                "zh-CN": "罪雷",
+                "en": "Sinsmite"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -69,7 +89,11 @@
               "id": "p1_40168_1",
               "offsetMs": 19874,
               "actionId": 40168,
-              "name": "\u8FDE\u9501\u7206\u5370\u94ED\u523B",
+              "name": "连锁爆印铭刻",
+              "nameI18n": {
+                "zh-CN": "连锁爆印铭刻",
+                "en": "Powder Mark Trail"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4992,
               "kind": "TankBuster",
@@ -83,7 +107,11 @@
               "id": "p1_40116_2",
               "offsetMs": 27271,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -98,7 +126,11 @@
               "id": "p1_40169_1",
               "offsetMs": 40998,
               "actionId": 40169,
-              "name": "\u7206\u5370",
+              "name": "爆印",
+              "nameI18n": {
+                "zh-CN": "爆印",
+                "en": "Burn Mark"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -112,7 +144,11 @@
               "id": "p1_40167_1",
               "offsetMs": 79549,
               "actionId": 40167,
-              "name": "\u7F6A\u708E",
+              "name": "罪炎",
+              "nameI18n": {
+                "zh-CN": "罪炎",
+                "en": "Sinsmoke"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -123,7 +159,11 @@
               "id": "p1_40116_3",
               "offsetMs": 82023,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -134,7 +174,11 @@
               "id": "p1_40170_1",
               "offsetMs": 82134,
               "actionId": 40170,
-              "name": "\u5149\u7130\u5706\u5149",
+              "name": "光焰圆光",
+              "nameI18n": {
+                "zh-CN": "光焰圆光",
+                "en": "Burnished Glory"
+              },
               "castMs": 4997,
               "impactOffsetMs": 4976,
               "kind": "Raidwide",
@@ -145,7 +189,11 @@
               "id": "p1_40116_4",
               "offsetMs": 90095,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -159,7 +207,11 @@
               "id": "p1_40156_1",
               "offsetMs": 107110,
               "actionId": 40156,
-              "name": "\u7F6A\u70C8\u7130",
+              "name": "罪烈焰",
+              "nameI18n": {
+                "zh-CN": "罪烈焰",
+                "en": "Sinblaze"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -173,7 +225,11 @@
               "id": "p1_40142_1",
               "offsetMs": 108362,
               "actionId": 40142,
-              "name": "\u7F6A\u96F7",
+              "name": "罪雷",
+              "nameI18n": {
+                "zh-CN": "罪雷",
+                "en": "Sinsmite"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -187,7 +243,11 @@
               "id": "p1_40116_5",
               "offsetMs": 116402,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -198,7 +258,11 @@
               "id": "p1_40170_2",
               "offsetMs": 117523,
               "actionId": 40170,
-              "name": "\u5149\u7130\u5706\u5149",
+              "name": "光焰圆光",
+              "nameI18n": {
+                "zh-CN": "光焰圆光",
+                "en": "Burnished Glory"
+              },
               "castMs": 4998,
               "impactOffsetMs": 4981,
               "kind": "Raidwide",
@@ -209,7 +273,11 @@
               "id": "p1_40116_6",
               "offsetMs": 124466,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -223,7 +291,11 @@
               "id": "p1_40168_2",
               "offsetMs": 126030,
               "actionId": 40168,
-              "name": "\u8FDE\u9501\u7206\u5370\u94ED\u523B",
+              "name": "连锁爆印铭刻",
+              "nameI18n": {
+                "zh-CN": "连锁爆印铭刻",
+                "en": "Powder Mark Trail"
+              },
               "castMs": 4993,
               "impactOffsetMs": 4980,
               "kind": "TankBuster",
@@ -237,7 +309,11 @@
               "id": "p1_40116_7",
               "offsetMs": 133414,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -248,7 +324,11 @@
               "id": "p1_40116_8",
               "offsetMs": 146602,
               "actionId": 40116,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -337,7 +417,11 @@
         },
         {
           "id": "p2",
-          "name": "P2 \u971C\u4E4B\u7BE1\u4F4D\u8005",
+          "name": "P2 霜之篡位者",
+          "nameI18n": {
+            "zh-CN": "P2 霜之篡位者",
+            "en": "P2 Usurper of Frost"
+          },
           "expectedDurationMs": 271615,
           "windows": [
             {
@@ -361,7 +445,11 @@
               "id": "p2_40191_1",
               "offsetMs": 0,
               "actionId": 40191,
-              "name": "\u56DB\u5251\u65A9",
+              "name": "四剑斩",
+              "nameI18n": {
+                "zh-CN": "四剑斩",
+                "en": "Quadruple Slap"
+              },
               "castMs": 4998,
               "impactOffsetMs": 4990,
               "kind": "TankBuster",
@@ -375,7 +463,11 @@
               "id": "p2_40192_1",
               "offsetMs": 6640,
               "actionId": 40192,
-              "name": "\u56DB\u5251\u65A9",
+              "name": "四剑斩",
+              "nameI18n": {
+                "zh-CN": "四剑斩",
+                "en": "Quadruple Slap"
+              },
               "castMs": 2499,
               "impactOffsetMs": 2495,
               "kind": "TankBuster",
@@ -389,7 +481,11 @@
               "id": "p2_40176_1",
               "offsetMs": 12208,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -404,7 +500,11 @@
               "id": "p2_40197_1",
               "offsetMs": 20770,
               "actionId": 40197,
-              "name": "\u94BB\u77F3\u661F\u5C18",
+              "name": "钻石星尘",
+              "nameI18n": {
+                "zh-CN": "钻石星尘",
+                "en": "Diamond Dust"
+              },
               "castMs": 4998,
               "impactOffsetMs": 4997,
               "kind": "Raidwide",
@@ -415,7 +515,11 @@
               "id": "p2_40207_1",
               "offsetMs": 41305,
               "actionId": 40207,
-              "name": "\u5929\u964D\u4E00\u51FB",
+              "name": "天降一击",
+              "nameI18n": {
+                "zh-CN": "天降一击",
+                "en": "Heavenly Strike"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -426,7 +530,11 @@
               "id": "p2_40209_1",
               "offsetMs": 45362,
               "actionId": 40209,
-              "name": "\u7F6A\u795E\u5723",
+              "name": "罪神圣",
+              "nameI18n": {
+                "zh-CN": "罪神圣",
+                "en": "Sinbound Holy"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -440,7 +548,11 @@
               "id": "p2_40185_1",
               "offsetMs": 53737,
               "actionId": 40185,
-              "name": "\u95EA\u5149\u62A4\u7532",
+              "name": "闪光护甲",
+              "nameI18n": {
+                "zh-CN": "闪光护甲",
+                "en": "Shining Armor"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -451,7 +563,11 @@
               "id": "p2_40176_2",
               "offsetMs": 67885,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -462,7 +578,11 @@
               "id": "p2_40211_1",
               "offsetMs": 73636,
               "actionId": 40211,
-              "name": "\u795E\u5723\u5C04\u7EBF",
+              "name": "神圣射线",
+              "nameI18n": {
+                "zh-CN": "神圣射线",
+                "en": "Hallowed Ray"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -473,7 +593,11 @@
               "id": "p2_40176_3",
               "offsetMs": 75944,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -487,7 +611,11 @@
               "id": "p2_40176_4",
               "offsetMs": 85031,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -501,7 +629,11 @@
               "id": "p2_40176_5",
               "offsetMs": 97126,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -515,7 +647,11 @@
               "id": "p2_40176_6",
               "offsetMs": 114232,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -526,7 +662,11 @@
               "id": "p2_40212_1",
               "offsetMs": 117561,
               "actionId": 40212,
-              "name": "\u5149\u4E4B\u5931\u63A7",
+              "name": "光之失控",
+              "nameI18n": {
+                "zh-CN": "光之失控",
+                "en": "Light Rampant"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4956,
               "kind": "Raidwide",
@@ -537,7 +677,11 @@
               "id": "p2_40176_7",
               "offsetMs": 122296,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -551,7 +695,11 @@
               "id": "p2_40218_1",
               "offsetMs": 130470,
               "actionId": 40218,
-              "name": "\u5149\u6D41\u4FB5\u8680",
+              "name": "光流侵蚀",
+              "nameI18n": {
+                "zh-CN": "光流侵蚀",
+                "en": "Luminous Hammer"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -565,7 +713,11 @@
               "id": "p2_40217_1",
               "offsetMs": 139460,
               "actionId": 40217,
-              "name": "\u5149\u7206",
+              "name": "光爆",
+              "nameI18n": {
+                "zh-CN": "光爆",
+                "en": "Powerful Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -579,7 +731,11 @@
               "id": "p2_40213_1",
               "offsetMs": 148450,
               "actionId": 40213,
-              "name": "\u4FB5\u8680\u5149",
+              "name": "侵蚀光",
+              "nameI18n": {
+                "zh-CN": "侵蚀光",
+                "en": "Bright Hunger"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -590,7 +746,11 @@
               "id": "p2_40176_8",
               "offsetMs": 154288,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -601,7 +761,11 @@
               "id": "p2_40176_9",
               "offsetMs": 162336,
               "actionId": 40176,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -612,7 +776,11 @@
               "id": "p2_40333_1",
               "offsetMs": 179932,
               "actionId": 40333,
-              "name": "\u7EDD\u5BF9\u96F6\u5EA6",
+              "name": "绝对零度",
+              "nameI18n": {
+                "zh-CN": "绝对零度",
+                "en": "Absolute Zero"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -623,7 +791,11 @@
               "id": "p2_40259_1",
               "offsetMs": 205812,
               "actionId": 40259,
-              "name": "\u5149\u4E4B\u6CDB\u6EE5",
+              "name": "光之泛滥",
+              "nameI18n": {
+                "zh-CN": "光之泛滥",
+                "en": "Endless Ice Age"
+              },
               "castMs": 40000,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -634,7 +806,11 @@
               "id": "p2_40257_1",
               "offsetMs": 221948,
               "actionId": 40257,
-              "name": "\u4E25\u51AC\u5C04\u7EBF",
+              "name": "严冬射线",
+              "nameI18n": {
+                "zh-CN": "严冬射线",
+                "en": "Hiemal Ray"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -645,7 +821,11 @@
               "id": "p2_40226_1",
               "offsetMs": 257272,
               "actionId": 40226,
-              "name": "\u878D\u5408\u5149\u6CE2",
+              "name": "融合光波",
+              "nameI18n": {
+                "zh-CN": "融合光波",
+                "en": "Junction"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -812,14 +992,22 @@
         },
         {
           "id": "p3",
-          "name": "P3 \u6697\u4E4B\u5DEB\u5973",
+          "name": "P3 暗之巫女",
+          "nameI18n": {
+            "zh-CN": "P3 暗之巫女",
+            "en": "P3 Oracle of Darkness"
+          },
           "expectedDurationMs": 161364,
           "events": [
             {
               "id": "p3_40265_1",
               "offsetMs": 0,
               "actionId": 40265,
-              "name": "\u5730\u72F1\u5BA1\u5224",
+              "name": "地狱审判",
+              "nameI18n": {
+                "zh-CN": "地狱审判",
+                "en": "Hell's Judgment"
+              },
               "castMs": 3980,
               "impactOffsetMs": 3967,
               "kind": "Mechanic",
@@ -830,7 +1018,11 @@
               "id": "p3_40266_1",
               "offsetMs": 8240,
               "actionId": 40266,
-              "name": "\u65F6\u95F4\u538B\u7F29\u00B7\u7EDD",
+              "name": "时间压缩·绝",
+              "nameI18n": {
+                "zh-CN": "时间压缩·绝",
+                "en": "Ultimate Relativity"
+              },
               "castMs": 10000,
               "impactOffsetMs": 9971,
               "kind": "Raidwide",
@@ -841,7 +1033,11 @@
               "id": "p3_40276_1",
               "offsetMs": 30148,
               "actionId": 40276,
-              "name": "\u9ED1\u6697\u7206\u708E",
+              "name": "黑暗爆炎",
+              "nameI18n": {
+                "zh-CN": "黑暗爆炎",
+                "en": "Dark Fire III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -855,7 +1051,11 @@
               "id": "p3_40277_1",
               "offsetMs": 30148,
               "actionId": 40277,
-              "name": "\u9ED1\u6697\u795E\u5723",
+              "name": "黑暗神圣",
+              "nameI18n": {
+                "zh-CN": "黑暗神圣",
+                "en": "Unholy Darkness"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -866,7 +1066,11 @@
               "id": "p3_40235_1",
               "offsetMs": 35236,
               "actionId": 40235,
-              "name": "\u7F6A\u7194\u6BC1",
+              "name": "罪熔毁",
+              "nameI18n": {
+                "zh-CN": "罪熔毁",
+                "en": "Sinbound Meltdown"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -880,7 +1084,11 @@
               "id": "p3_40277_2",
               "offsetMs": 40136,
               "actionId": 40277,
-              "name": "\u9ED1\u6697\u795E\u5723",
+              "name": "黑暗神圣",
+              "nameI18n": {
+                "zh-CN": "黑暗神圣",
+                "en": "Unholy Darkness"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -891,7 +1099,11 @@
               "id": "p3_40276_2",
               "offsetMs": 50123,
               "actionId": 40276,
-              "name": "\u9ED1\u6697\u7206\u708E",
+              "name": "黑暗爆炎",
+              "nameI18n": {
+                "zh-CN": "黑暗爆炎",
+                "en": "Dark Fire III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -905,7 +1117,11 @@
               "id": "p3_40277_3",
               "offsetMs": 50123,
               "actionId": 40277,
-              "name": "\u9ED1\u6697\u795E\u5723",
+              "name": "黑暗神圣",
+              "nameI18n": {
+                "zh-CN": "黑暗神圣",
+                "en": "Unholy Darkness"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -916,7 +1132,11 @@
               "id": "p3_40235_2",
               "offsetMs": 56274,
               "actionId": 40235,
-              "name": "\u7F6A\u7194\u6BC1",
+              "name": "罪熔毁",
+              "nameI18n": {
+                "zh-CN": "罪熔毁",
+                "en": "Sinbound Meltdown"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -927,7 +1147,11 @@
               "id": "p3_40271_1",
               "offsetMs": 62143,
               "actionId": 40271,
-              "name": "\u9ED1\u6697\u72C2\u6C34",
+              "name": "黑暗狂水",
+              "nameI18n": {
+                "zh-CN": "黑暗狂水",
+                "en": "Dark Water III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -938,7 +1162,11 @@
               "id": "p3_40274_1",
               "offsetMs": 62143,
               "actionId": 40274,
-              "name": "\u6697\u708E\u55B7\u53D1",
+              "name": "暗炎喷发",
+              "nameI18n": {
+                "zh-CN": "暗炎喷发",
+                "en": "Dark Eruption"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -952,7 +1180,11 @@
               "id": "p3_40278_1",
               "offsetMs": 62143,
               "actionId": 40278,
-              "name": "\u6697\u5F71\u4E4B\u773C",
+              "name": "暗影之眼",
+              "nameI18n": {
+                "zh-CN": "暗影之眼",
+                "en": "Shadoweye"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -963,7 +1195,11 @@
               "id": "p3_40287_1",
               "offsetMs": 66376,
               "actionId": 40287,
-              "name": "\u7834\u76FE\u4E00\u51FB",
+              "name": "破盾一击",
+              "nameI18n": {
+                "zh-CN": "破盾一击",
+                "en": "Shell Crusher"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -974,7 +1210,11 @@
               "id": "p3_40264_1",
               "offsetMs": 69408,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -985,7 +1225,11 @@
               "id": "p3_40282_1",
               "offsetMs": 69497,
               "actionId": 40282,
-              "name": "\u8109\u51B2\u661F\u9707\u6CE2",
+              "name": "脉冲星震波",
+              "nameI18n": {
+                "zh-CN": "脉冲星震波",
+                "en": "Shockwave Pulsar"
+              },
               "castMs": 4999,
               "impactOffsetMs": 4994,
               "kind": "Raidwide",
@@ -996,7 +1240,11 @@
               "id": "p3_40264_2",
               "offsetMs": 77473,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1007,7 +1255,11 @@
               "id": "p3_40290_1",
               "offsetMs": 77652,
               "actionId": 40290,
-              "name": "\u9ED1\u8272\u5149\u73AF",
+              "name": "黑色光环",
+              "nameI18n": {
+                "zh-CN": "黑色光环",
+                "en": "Black Halo"
+              },
               "castMs": 5308,
               "impactOffsetMs": 5256,
               "kind": "TankBuster",
@@ -1018,7 +1270,11 @@
               "id": "p3_40264_3",
               "offsetMs": 85538,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1032,7 +1288,11 @@
               "id": "p3_40264_4",
               "offsetMs": 93605,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1043,7 +1303,11 @@
               "id": "p3_40264_5",
               "offsetMs": 101666,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1054,7 +1318,11 @@
               "id": "p3_40264_6",
               "offsetMs": 108706,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1065,7 +1333,11 @@
               "id": "p3_40289_1",
               "offsetMs": 112805,
               "actionId": 40289,
-              "name": "\u788E\u7075\u4E00\u51FB",
+              "name": "碎灵一击",
+              "nameI18n": {
+                "zh-CN": "碎灵一击",
+                "en": "Spirit Taker"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1076,7 +1348,11 @@
               "id": "p3_40271_2",
               "offsetMs": 129810,
               "actionId": 40271,
-              "name": "\u9ED1\u6697\u72C2\u6C34",
+              "name": "黑暗狂水",
+              "nameI18n": {
+                "zh-CN": "黑暗狂水",
+                "en": "Dark Water III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1090,7 +1366,11 @@
               "id": "p3_40182_1",
               "offsetMs": 132008,
               "actionId": 40182,
-              "name": "\u6697\u591C\u821E\u8E48",
+              "name": "暗夜舞蹈",
+              "nameI18n": {
+                "zh-CN": "暗夜舞蹈",
+                "en": "Darkest Dance"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1101,7 +1381,11 @@
               "id": "p3_40183_1",
               "offsetMs": 134818,
               "actionId": 40183,
-              "name": "\u6697\u591C\u821E\u8E48",
+              "name": "暗夜舞蹈",
+              "nameI18n": {
+                "zh-CN": "暗夜舞蹈",
+                "en": "Darkest Dance"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1112,7 +1396,11 @@
               "id": "p3_40264_7",
               "offsetMs": 138028,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1123,7 +1411,11 @@
               "id": "p3_40271_3",
               "offsetMs": 138814,
               "actionId": 40271,
-              "name": "\u9ED1\u6697\u72C2\u6C34",
+              "name": "黑暗狂水",
+              "nameI18n": {
+                "zh-CN": "黑暗狂水",
+                "en": "Dark Water III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1134,7 +1426,11 @@
               "id": "p3_40282_2",
               "offsetMs": 139140,
               "actionId": 40282,
-              "name": "\u8109\u51B2\u661F\u9707\u6CE2",
+              "name": "脉冲星震波",
+              "nameI18n": {
+                "zh-CN": "脉冲星震波",
+                "en": "Shockwave Pulsar"
+              },
               "castMs": 4995,
               "impactOffsetMs": 4995,
               "kind": "Raidwide",
@@ -1145,7 +1441,11 @@
               "id": "p3_40264_8",
               "offsetMs": 146092,
               "actionId": 40264,
-              "name": "\u653B\u51FB",
+              "name": "攻击",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1156,7 +1456,11 @@
               "id": "p3_40335_1",
               "offsetMs": 157891,
               "actionId": 40335,
-              "name": "\u8BB0\u5FC6\u7EC8\u7ED3",
+              "name": "记忆终结",
+              "nameI18n": {
+                "zh-CN": "记忆终结",
+                "en": "Memory's End"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1297,7 +1601,11 @@
         },
         {
           "id": "p3-end",
-          "name": "P3 \u6697\u4E4B\u5DEB\u5973 \u00B7 \u9000\u573A",
+          "name": "P3 暗之巫女 · 退场",
+          "nameI18n": {
+            "zh-CN": "P3 暗之巫女 · 退场",
+            "en": "P3 Oracle of Darkness · Exit"
+          },
           "expectedDurationMs": 10605,
           "windows": [
             {
@@ -1328,7 +1636,11 @@
         },
         {
           "id": "p4",
-          "name": "P4 \u971C\u4E4B\u7BE1\u4F4D\u8005\u4E0E\u6697\u4E4B\u5DEB\u5973\uFF08\u672A\u6765\u6539\u5199\uFF09",
+          "name": "P4 霜之篡位者与暗之巫女（未来改写）",
+          "nameI18n": {
+            "zh-CN": "P4 霜之篡位者与暗之巫女（未来改写）",
+            "en": "P4 Usurper & Oracle (Futures Rewritten)"
+          },
           "expectedDurationMs": 160516,
           "windows": [
             {
@@ -1342,7 +1654,11 @@
               "id": "p4_40246_1",
               "offsetMs": 0,
               "actionId": 40246,
-              "name": "\u8D4B\u5F62",
+              "name": "赋形",
+              "nameI18n": {
+                "zh-CN": "赋形",
+                "en": "Materialization"
+              },
               "castMs": 2998,
               "impactOffsetMs": 2987,
               "kind": "Mechanic",
@@ -1353,7 +1669,11 @@
               "id": "p4_40174_1",
               "offsetMs": 14220,
               "actionId": 40174,
-              "name": "\u5FD8\u5374\u7684\u6B64\u5CB8",
+              "name": "忘却的此岸",
+              "nameI18n": {
+                "zh-CN": "忘却的此岸",
+                "en": "Edge of Oblivion"
+              },
               "castMs": 4993,
               "impactOffsetMs": 4991,
               "kind": "Raidwide",
@@ -1364,7 +1684,11 @@
               "id": "p4_40177_1",
               "offsetMs": 17159,
               "actionId": 40177,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1379,7 +1703,11 @@
               "id": "p4_40178_1",
               "offsetMs": 17159,
               "actionId": 40178,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1393,7 +1721,11 @@
               "id": "p4_40239_1",
               "offsetMs": 23685,
               "actionId": 40239,
-              "name": "\u5149\u4E0E\u6697\u7684\u9F99\u8BD7",
+              "name": "光与暗的龙诗",
+              "nameI18n": {
+                "zh-CN": "光与暗的龙诗",
+                "en": "Darklit Dragonsong"
+              },
               "castMs": 4992,
               "impactOffsetMs": 4992,
               "kind": "Raidwide",
@@ -1404,7 +1736,11 @@
               "id": "p4_40213_1",
               "offsetMs": 39865,
               "actionId": 40213,
-              "name": "\u4FB5\u8680\u5149",
+              "name": "侵蚀光",
+              "nameI18n": {
+                "zh-CN": "侵蚀光",
+                "en": "Bright Hunger"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1418,7 +1754,11 @@
               "id": "p4_40190_1",
               "offsetMs": 40709,
               "actionId": 40190,
-              "name": "\u5149\u4E4B\u6CE2\u52A8",
+              "name": "光之波动",
+              "nameI18n": {
+                "zh-CN": "光之波动",
+                "en": "the Path of Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1429,7 +1769,11 @@
               "id": "p4_40289_1",
               "offsetMs": 43216,
               "actionId": 40289,
-              "name": "\u788E\u7075\u4E00\u51FB",
+              "name": "碎灵一击",
+              "nameI18n": {
+                "zh-CN": "碎灵一击",
+                "en": "Spirit Taker"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1440,7 +1784,11 @@
               "id": "p4_40271_1",
               "offsetMs": 47795,
               "actionId": 40271,
-              "name": "\u9ED1\u6697\u72C2\u6C34",
+              "name": "黑暗狂水",
+              "nameI18n": {
+                "zh-CN": "黑暗狂水",
+                "en": "Dark Water III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1454,7 +1802,11 @@
               "id": "p4_40284_1",
               "offsetMs": 51405,
               "actionId": 40284,
-              "name": "\u771F\u591C\u821E\u8E48",
+              "name": "真夜舞蹈",
+              "nameI18n": {
+                "zh-CN": "真夜舞蹈",
+                "en": "Somber Dance"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1465,7 +1817,11 @@
               "id": "p4_40174_2",
               "offsetMs": 53064,
               "actionId": 40174,
-              "name": "\u5FD8\u5374\u7684\u6B64\u5CB8",
+              "name": "忘却的此岸",
+              "nameI18n": {
+                "zh-CN": "忘却的此岸",
+                "en": "Edge of Oblivion"
+              },
               "castMs": 4993,
               "impactOffsetMs": 4993,
               "kind": "Raidwide",
@@ -1476,7 +1832,11 @@
               "id": "p4_40285_1",
               "offsetMs": 54658,
               "actionId": 40285,
-              "name": "\u771F\u591C\u821E\u8E48",
+              "name": "真夜舞蹈",
+              "nameI18n": {
+                "zh-CN": "真夜舞蹈",
+                "en": "Somber Dance"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1487,7 +1847,11 @@
               "id": "p4_40178_2",
               "offsetMs": 58049,
               "actionId": 40178,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1501,7 +1865,11 @@
               "id": "p4_40177_2",
               "offsetMs": 58074,
               "actionId": 40177,
-              "name": "\u653B\u6483",
+              "name": "攻撃",
+              "nameI18n": {
+                "zh-CN": "攻击",
+                "en": "Attack"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1512,7 +1880,11 @@
               "id": "p4_40248_1",
               "offsetMs": 65322,
               "actionId": 40248,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1526,7 +1898,11 @@
               "id": "p4_40303_1",
               "offsetMs": 65322,
               "actionId": 40303,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1540,7 +1916,11 @@
               "id": "p4_40250_1",
               "offsetMs": 75485,
               "actionId": 40250,
-              "name": "\u65E0\u5C3D\u987F\u609F",
+              "name": "无尽顿悟",
+              "nameI18n": {
+                "zh-CN": "无尽顿悟",
+                "en": "Morn Afah"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1551,7 +1931,11 @@
               "id": "p4_40298_1",
               "offsetMs": 80170,
               "actionId": 40298,
-              "name": "\u65F6\u95F4\u7ED3\u6676",
+              "name": "时间结晶",
+              "nameI18n": {
+                "zh-CN": "时间结晶",
+                "en": "Crystallize Time"
+              },
               "castMs": 9996,
               "impactOffsetMs": 9990,
               "kind": "Raidwide",
@@ -1562,7 +1946,11 @@
               "id": "p4_40174_3",
               "offsetMs": 91220,
               "actionId": 40174,
-              "name": "\u5FD8\u5374\u7684\u6B64\u5CB8",
+              "name": "忘却的此岸",
+              "nameI18n": {
+                "zh-CN": "忘却的此岸",
+                "en": "Edge of Oblivion"
+              },
               "castMs": 4999,
               "impactOffsetMs": 4994,
               "kind": "Raidwide",
@@ -1573,7 +1961,11 @@
               "id": "p4_40271_2",
               "offsetMs": 103046,
               "actionId": 40271,
-              "name": "\u9ED1\u6697\u72C2\u6C34",
+              "name": "黑暗狂水",
+              "nameI18n": {
+                "zh-CN": "黑暗狂水",
+                "en": "Dark Water III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1584,7 +1976,11 @@
               "id": "p4_40241_1",
               "offsetMs": 104734,
               "actionId": 40241,
-              "name": "\u5723\u9F99\u6C14\u606F",
+              "name": "圣龙气息",
+              "nameI18n": {
+                "zh-CN": "圣龙气息",
+                "en": "Longing of the Lost"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1598,7 +1994,11 @@
               "id": "p4_40274_1",
               "offsetMs": 105046,
               "actionId": 40274,
-              "name": "\u6697\u708E\u55B7\u53D1",
+              "name": "暗炎喷发",
+              "nameI18n": {
+                "zh-CN": "暗炎喷发",
+                "en": "Dark Eruption"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1609,7 +2009,11 @@
               "id": "p4_40280_1",
               "offsetMs": 105046,
               "actionId": 40280,
-              "name": "\u9ED1\u6697\u66B4\u98CE",
+              "name": "黑暗暴风",
+              "nameI18n": {
+                "zh-CN": "黑暗暴风",
+                "en": "Dark Aero III"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1623,7 +2027,11 @@
               "id": "p4_40277_1",
               "offsetMs": 108068,
               "actionId": 40277,
-              "name": "\u9ED1\u6697\u795E\u5723",
+              "name": "黑暗神圣",
+              "nameI18n": {
+                "zh-CN": "黑暗神圣",
+                "en": "Unholy Darkness"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1634,7 +2042,11 @@
               "id": "p4_40241_2",
               "offsetMs": 109247,
               "actionId": 40241,
-              "name": "\u5723\u9F99\u6C14\u606F",
+              "name": "圣龙气息",
+              "nameI18n": {
+                "zh-CN": "圣龙气息",
+                "en": "Longing of the Lost"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1648,7 +2060,11 @@
               "id": "p4_40229_1",
               "offsetMs": 126783,
               "actionId": 40229,
-              "name": "\u795E\u5723\u4E4B\u7FFC",
+              "name": "神圣之翼",
+              "nameI18n": {
+                "zh-CN": "神圣之翼",
+                "en": "Hallowed Wings"
+              },
               "castMs": 4687,
               "impactOffsetMs": 4682,
               "kind": "Knockback",
@@ -1662,7 +2078,11 @@
               "id": "p4_40289_2",
               "offsetMs": 127680,
               "actionId": 40289,
-              "name": "\u788E\u7075\u4E00\u51FB",
+              "name": "碎灵一击",
+              "nameI18n": {
+                "zh-CN": "碎灵一击",
+                "en": "Spirit Taker"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1673,7 +2093,11 @@
               "id": "p4_40332_1",
               "offsetMs": 132899,
               "actionId": 40332,
-              "name": "\u795E\u5723\u4E4B\u7FFC",
+              "name": "神圣之翼",
+              "nameI18n": {
+                "zh-CN": "神圣之翼",
+                "en": "Hallowed Wings"
+              },
               "castMs": 492,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -1684,7 +2108,11 @@
               "id": "p4_40332_2",
               "offsetMs": 137400,
               "actionId": 40332,
-              "name": "\u795E\u5723\u4E4B\u7FFC",
+              "name": "神圣之翼",
+              "nameI18n": {
+                "zh-CN": "神圣之翼",
+                "en": "Hallowed Wings"
+              },
               "castMs": 493,
               "impactOffsetMs": 489,
               "kind": "Raidwide",
@@ -1695,7 +2123,11 @@
               "id": "p4_40248_2",
               "offsetMs": 148065,
               "actionId": 40248,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1709,7 +2141,11 @@
               "id": "p4_40303_2",
               "offsetMs": 148065,
               "actionId": 40303,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "MultiHit",
@@ -1723,7 +2159,11 @@
               "id": "p4_40174_4",
               "offsetMs": 150239,
               "actionId": 40174,
-              "name": "\u5FD8\u5374\u7684\u6B64\u5CB8",
+              "name": "忘却的此岸",
+              "nameI18n": {
+                "zh-CN": "忘却的此岸",
+                "en": "Edge of Oblivion"
+              },
               "castMs": 4998,
               "impactOffsetMs": 4991,
               "kind": "Raidwide",
@@ -1734,7 +2174,11 @@
               "id": "p4_40250_2",
               "offsetMs": 158245,
               "actionId": 40250,
-              "name": "\u65E0\u5C3D\u987F\u609F",
+              "name": "无尽顿悟",
+              "nameI18n": {
+                "zh-CN": "无尽顿悟",
+                "en": "Morn Afah"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1884,7 +2328,11 @@
         },
         {
           "id": "p4-end",
-          "name": "P4 \u971C\u4E4B\u7BE1\u4F4D\u8005\u4E0E\u6697\u4E4B\u5DEB\u5973\uFF08\u672A\u6765\u6539\u5199\uFF09 \u00B7 \u9000\u573A",
+          "name": "P4 霜之篡位者与暗之巫女（未来改写） · 退场",
+          "nameI18n": {
+            "zh-CN": "P4 霜之篡位者与暗之巫女（未来改写） · 退场",
+            "en": "P4 Usurper & Oracle (Futures Rewritten) · Exit"
+          },
           "expectedDurationMs": 82319,
           "windows": [
             {
@@ -1915,14 +2363,22 @@
         },
         {
           "id": "p5",
-          "name": "P5 \u6F58\u591A\u62C9",
+          "name": "P5 潘多拉",
+          "nameI18n": {
+            "zh-CN": "P5 潘多拉",
+            "en": "P5 Pandora"
+          },
           "expectedDurationMs": 261044,
           "events": [
             {
               "id": "p5_40306_1",
               "offsetMs": 0,
               "actionId": 40306,
-              "name": "\u5149\u5C18\u4E4B\u5251",
+              "name": "光尘之剑",
+              "nameI18n": {
+                "zh-CN": "光尘之剑",
+                "en": "Fulgent Blade"
+              },
               "castMs": 5985,
               "impactOffsetMs": 5970,
               "kind": "Raidwide",
@@ -1934,6 +2390,10 @@
               "offsetMs": 16164,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1945,6 +2405,10 @@
               "offsetMs": 19323,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1959,6 +2423,10 @@
               "offsetMs": 22484,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -1969,7 +2437,11 @@
               "id": "p5_40311_1",
               "offsetMs": 32977,
               "actionId": 40311,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1980,7 +2452,11 @@
               "id": "p5_40312_1",
               "offsetMs": 32977,
               "actionId": 40312,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -1991,7 +2467,11 @@
               "id": "p5_40315_1",
               "offsetMs": 51605,
               "actionId": 40315,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2005,7 +2485,11 @@
               "id": "p5_40320_1",
               "offsetMs": 51607,
               "actionId": 40320,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2016,7 +2500,11 @@
               "id": "p5_39880_1",
               "offsetMs": 52411,
               "actionId": 39880,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2030,7 +2518,11 @@
               "id": "p5_40320_2",
               "offsetMs": 55100,
               "actionId": 40320,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2041,7 +2533,11 @@
               "id": "p5_40314_1",
               "offsetMs": 55269,
               "actionId": 40314,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2055,7 +2551,11 @@
               "id": "p5_39879_1",
               "offsetMs": 56076,
               "actionId": 39879,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2069,7 +2569,11 @@
               "id": "p5_40320_3",
               "offsetMs": 58626,
               "actionId": 40320,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2081,6 +2585,10 @@
               "offsetMs": 61655,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2096,6 +2604,10 @@
               "offsetMs": 64815,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2109,7 +2621,11 @@
               "id": "p5_40317_1",
               "offsetMs": 72751,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 493,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2120,7 +2636,11 @@
               "id": "p5_40318_1",
               "offsetMs": 72751,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 493,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2131,7 +2651,11 @@
               "id": "p5_40317_2",
               "offsetMs": 77388,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 493,
               "impactOffsetMs": 489,
               "kind": "Raidwide",
@@ -2142,7 +2666,11 @@
               "id": "p5_40318_2",
               "offsetMs": 77388,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 493,
               "impactOffsetMs": 489,
               "kind": "Raidwide",
@@ -2153,7 +2681,11 @@
               "id": "p5_40317_3",
               "offsetMs": 82017,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 494,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2164,7 +2696,11 @@
               "id": "p5_40318_3",
               "offsetMs": 82017,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 494,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2175,7 +2711,11 @@
               "id": "p5_40317_4",
               "offsetMs": 86637,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 493,
               "impactOffsetMs": 493,
               "kind": "Raidwide",
@@ -2186,7 +2726,11 @@
               "id": "p5_40318_4",
               "offsetMs": 86637,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 493,
               "impactOffsetMs": 493,
               "kind": "Raidwide",
@@ -2198,6 +2742,10 @@
               "offsetMs": 89429,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2212,6 +2760,10 @@
               "offsetMs": 92593,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2225,7 +2777,11 @@
               "id": "p5_40326_1",
               "offsetMs": 95003,
               "actionId": 40326,
-              "name": "\u6F58\u591A\u62C9\u9B54\u76D2",
+              "name": "潘多拉魔盒",
+              "nameI18n": {
+                "zh-CN": "潘多拉魔盒",
+                "en": "Pandora's Box"
+              },
               "castMs": 11997,
               "impactOffsetMs": 11966,
               "kind": "Raidwide",
@@ -2236,7 +2792,11 @@
               "id": "p5_40306_2",
               "offsetMs": 113185,
               "actionId": 40306,
-              "name": "\u5149\u5C18\u4E4B\u5251",
+              "name": "光尘之剑",
+              "nameI18n": {
+                "zh-CN": "光尘之剑",
+                "en": "Fulgent Blade"
+              },
               "castMs": 5998,
               "impactOffsetMs": 5979,
               "kind": "Raidwide",
@@ -2248,6 +2808,10 @@
               "offsetMs": 126254,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2261,7 +2825,11 @@
               "id": "p5_40312_2",
               "offsetMs": 146207,
               "actionId": 40312,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2272,7 +2840,11 @@
               "id": "p5_40311_2",
               "offsetMs": 146207,
               "actionId": 40311,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2284,6 +2856,10 @@
               "offsetMs": 149882,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2299,6 +2875,10 @@
               "offsetMs": 153007,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2312,7 +2892,11 @@
               "id": "p5_40320_4",
               "offsetMs": 168969,
               "actionId": 40320,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2323,7 +2907,11 @@
               "id": "p5_40315_2",
               "offsetMs": 169035,
               "actionId": 40315,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2337,7 +2925,11 @@
               "id": "p5_39880_2",
               "offsetMs": 169836,
               "actionId": 39880,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2351,7 +2943,11 @@
               "id": "p5_40320_5",
               "offsetMs": 172488,
               "actionId": 40320,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2362,7 +2958,11 @@
               "id": "p5_40314_2",
               "offsetMs": 172716,
               "actionId": 40314,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2373,7 +2973,11 @@
               "id": "p5_39879_2",
               "offsetMs": 173518,
               "actionId": 39879,
-              "name": "\u5149\u4E0E\u6697\u7684\u5B64\u7FFC",
+              "name": "光与暗的孤翼",
+              "nameI18n": {
+                "zh-CN": "光与暗的孤翼",
+                "en": "Wings Dark and Light"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2387,7 +2991,11 @@
               "id": "p5_40320_6",
               "offsetMs": 176003,
               "actionId": 40320,
-              "name": "\u7206\u70B8",
+              "name": "爆炸",
+              "nameI18n": {
+                "zh-CN": "爆炸",
+                "en": "Explosion"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2398,7 +3006,11 @@
               "id": "p5_40317_5",
               "offsetMs": 184878,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 493,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2409,7 +3021,11 @@
               "id": "p5_40318_5",
               "offsetMs": 184878,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 493,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2420,7 +3036,11 @@
               "id": "p5_40317_6",
               "offsetMs": 189510,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 493,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2431,7 +3051,11 @@
               "id": "p5_40318_6",
               "offsetMs": 189510,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 493,
               "impactOffsetMs": 491,
               "kind": "Raidwide",
@@ -2442,7 +3066,11 @@
               "id": "p5_40317_7",
               "offsetMs": 194143,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 492,
               "impactOffsetMs": 492,
               "kind": "Raidwide",
@@ -2453,7 +3081,11 @@
               "id": "p5_40318_7",
               "offsetMs": 194143,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 492,
               "impactOffsetMs": 492,
               "kind": "Raidwide",
@@ -2464,7 +3096,11 @@
               "id": "p5_40317_8",
               "offsetMs": 198784,
               "actionId": 40317,
-              "name": "\u5149\u4E4B\u6CE2\u6D9B",
+              "name": "光之波涛",
+              "nameI18n": {
+                "zh-CN": "光之波涛",
+                "en": "Cruel Path of Light"
+              },
               "castMs": 493,
               "impactOffsetMs": 490,
               "kind": "Raidwide",
@@ -2475,7 +3111,11 @@
               "id": "p5_40318_8",
               "offsetMs": 198784,
               "actionId": 40318,
-              "name": "\u6697\u4E4B\u6CE2\u6D9B",
+              "name": "暗之波涛",
+              "nameI18n": {
+                "zh-CN": "暗之波涛",
+                "en": "Cruel Path of Darkness"
+              },
               "castMs": 493,
               "impactOffsetMs": 490,
               "kind": "Raidwide",
@@ -2487,6 +3127,10 @@
               "offsetMs": 201371,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2501,7 +3145,11 @@
               "id": "p5_40306_3",
               "offsetMs": 204003,
               "actionId": 40306,
-              "name": "\u5149\u5C18\u4E4B\u5251",
+              "name": "光尘之剑",
+              "nameI18n": {
+                "zh-CN": "光尘之剑",
+                "en": "Fulgent Blade"
+              },
               "castMs": 5992,
               "impactOffsetMs": 5977,
               "kind": "Raidwide",
@@ -2513,6 +3161,10 @@
               "offsetMs": 216826,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2527,6 +3179,10 @@
               "offsetMs": 219950,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2541,6 +3197,10 @@
               "offsetMs": 223116,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2555,6 +3215,10 @@
               "offsetMs": 226251,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2568,7 +3232,11 @@
               "id": "p5_40312_3",
               "offsetMs": 236965,
               "actionId": 40312,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2579,7 +3247,11 @@
               "id": "p5_40311_3",
               "offsetMs": 236965,
               "actionId": 40311,
-              "name": "\u6B7B\u4EA1\u8F6E\u56DE",
+              "name": "死亡轮回",
+              "nameI18n": {
+                "zh-CN": "死亡轮回",
+                "en": "Akh Morn"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "Raidwide",
@@ -2591,6 +3263,10 @@
               "offsetMs": 240549,
               "actionId": 40115,
               "name": "unknown_9cb3",
+              "nameI18n": {
+                "zh-CN": "unknown_9cb3",
+                "en": "unknown_9cb3"
+              },
               "castMs": 0,
               "impactOffsetMs": 0,
               "kind": "TankBuster",
@@ -2601,7 +3277,11 @@
               "id": "p5_40328_1",
               "offsetMs": 245386,
               "actionId": 40328,
-              "name": "\u5931\u4E50\u56ED",
+              "name": "失乐园",
+              "nameI18n": {
+                "zh-CN": "失乐园",
+                "en": "Paradise Lost"
+              },
               "castMs": 21500,
               "impactOffsetMs": 0,
               "kind": "Mechanic",
@@ -2771,7 +3451,7 @@
   "evidence": [
     {
       "kind": "phase-spec",
-      "claim": "Phase segmentation authored by AEAssist4 \u00B7 FFLogs CN: p1 -\u003E p2 -\u003E p3 -\u003E p3-end -\u003E p4 -\u003E p4-end -\u003E p5 (7 phases, 161 events).",
+      "claim": "Phase segmentation authored by AEAssist4 · FFLogs CN: p1 -> p2 -> p3 -> p3-end -> p4 -> p4-end -> p5 (7 phases, 161 events).",
       "sources": [
         "aeassist4-encounter-analysis-v1",
         "fru"
@@ -2819,7 +3499,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p1 P1 \u7834\u574F\u8005 starts at 0.0s (initial phase): \u7834\u574F\u8005\u9000\u573A\u7F3A\u5C11\u53EF\u9760\u4E0D\u53EF\u9009\u4E2D\u8FB9\u6CBF\uFF0C\u4EE5\u971C\u4E4B\u7BE1\u4F4D\u8005\u8BFB\u6761\u63A5\u7EED\uFF1B\u53CC\u4F53\u6700\u540E\u4E00\u8F6E\u624D\u4F7F\u7528\u4F4E\u8840\u91CF\u4FDD\u62A4\u3002",
+      "claim": "p1 P1 破坏者 starts at 0.0s (initial phase): 破坏者退场缺少可靠不可选中边沿，以霜之篡位者读条接续；双体最后一轮才使用低血量保护。",
       "sources": [
         "fru"
       ],
@@ -2831,7 +3511,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p2 P2 \u971C\u4E4B\u7BE1\u4F4D\u8005 starts at 168.0s (median anchor): \u56DB\u5251\u65A9\uFF0840191\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 156.1\u2013171.8s\uFF1B\u6F0F\u8BFB\u7531 40192 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 6606\u20136648ms\u3002",
+      "claim": "p2 P2 霜之篡位者 starts at 168.0s (median anchor): 四剑斩（40191）读条起算，9 场开战后 156.1–171.8s；漏读由 40192 恢复，实测相距 6606–6648ms。",
       "sources": [
         "fru"
       ],
@@ -2843,7 +3523,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p3 P3 \u6697\u4E4B\u5DEB\u5973 starts at 439.7s (median anchor): \u5730\u72F1\u5BA1\u5224\uFF0840265\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 427.7\u2013443.4s\uFF1B\u6F0F\u8BFB\u7531 40266 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 8233\u20138269ms\u3002",
+      "claim": "p3 P3 暗之巫女 starts at 439.7s (median anchor): 地狱审判（40265）读条起算，9 场开战后 427.7–443.4s；漏读由 40266 恢复，实测相距 8233–8269ms。",
       "sources": [
         "fru"
       ],
@@ -2855,7 +3535,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p3-end P3 \u6697\u4E4B\u5DEB\u5973 \u00B7 \u9000\u573A starts at 601.1s (median anchor): \u4EC5\u5728 17831 \u4E0D\u53EF\u9009\u4E2D\u4E14\u540C\u5B9E\u4F8B\u8840\u91CF\u4F4E\u4E8E 25% \u65F6\u7ED3\u675F\u65E7\u6BB5\uFF1B\u6F0F\u91C7\u9000\u573A\u53EF\u7531\u4E0B\u4E00\u6BB5\u8BFB\u6761\u76F4\u63A5\u63A5\u7EED\u3002",
+      "claim": "p3-end P3 暗之巫女 · 退场 starts at 601.1s (median anchor): 仅在 17831 不可选中且同实例血量低于 25% 时结束旧段；漏采退场可由下一段读条直接接续。",
       "sources": [
         "fru"
       ],
@@ -2867,7 +3547,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p4 P4 \u971C\u4E4B\u7BE1\u4F4D\u8005\u4E0E\u6697\u4E4B\u5DEB\u5973\uFF08\u672A\u6765\u6539\u5199\uFF09 starts at 611.7s (median anchor): \u8D4B\u5F62\uFF0840246\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 599.7\u2013615.6s\uFF1B\u6F0F\u8BFB\u7531 40237 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 14188\u201314232ms\u3002",
+      "claim": "p4 P4 霜之篡位者与暗之巫女（未来改写） starts at 611.7s (median anchor): 赋形（40246）读条起算，9 场开战后 599.7–615.6s；漏读由 40237 恢复，实测相距 14188–14232ms。",
       "sources": [
         "fru"
       ],
@@ -2879,7 +3559,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p4-end P4 \u971C\u4E4B\u7BE1\u4F4D\u8005\u4E0E\u6697\u4E4B\u5DEB\u5973\uFF08\u672A\u6765\u6539\u5199\uFF09 \u00B7 \u9000\u573A starts at 772.3s (median anchor): \u4EC5\u5728 17835 \u4E0D\u53EF\u9009\u4E2D\u4E14\u540C\u5B9E\u4F8B\u8840\u91CF\u4F4E\u4E8E 2% \u65F6\u7ED3\u675F\u65E7\u6BB5\uFF1B\u6F0F\u91C7\u9000\u573A\u53EF\u7531\u4E0B\u4E00\u6BB5\u8BFB\u6761\u76F4\u63A5\u63A5\u7EED\u3002",
+      "claim": "p4-end P4 霜之篡位者与暗之巫女（未来改写） · 退场 starts at 772.3s (median anchor): 仅在 17835 不可选中且同实例血量低于 2% 时结束旧段；漏采退场可由下一段读条直接接续。",
       "sources": [
         "fru"
       ],
@@ -2891,7 +3571,7 @@
     },
     {
       "kind": "phase-boundary",
-      "claim": "p5 P5 \u6F58\u591A\u62C9 starts at 854.6s (median anchor): \u5149\u5C18\u4E4B\u5251\uFF0840306\uFF09\u8BFB\u6761\u8D77\u7B97\uFF0C9 \u573A\u5F00\u6218\u540E 842.3\u2013859.1s\uFF1B\u6F0F\u8BFB\u7531 40307 \u6062\u590D\uFF0C\u5B9E\u6D4B\u76F8\u8DDD 10061\u201310096ms\u3002",
+      "claim": "p5 P5 潘多拉 starts at 854.6s (median anchor): 光尘之剑（40306）读条起算，9 场开战后 842.3–859.1s；漏读由 40307 恢复，实测相距 10061–10096ms。",
       "sources": [
         "fru"
       ],
@@ -2906,61 +3586,61 @@
     {
       "id": "unconverged-p1-40149-1",
       "kind": "unconverged-timing",
-      "detail": "Event \u7F6A\u96F7 in p1 has high timing variance sigma_t=19836ms.",
+      "detail": "Event 罪雷 in p1 has high timing variance sigma_t=19836ms.",
       "currentDefault": "Using median offset 17218ms."
     },
     {
       "id": "unconverged-p1-40116-3",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p1 has high timing variance sigma_t=16075ms.",
+      "detail": "Event 攻击 in p1 has high timing variance sigma_t=16075ms.",
       "currentDefault": "Using median offset 82023ms."
     },
     {
       "id": "unconverged-p1-40116-5",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u51FB in p1 has high timing variance sigma_t=8155ms.",
+      "detail": "Event 攻击 in p1 has high timing variance sigma_t=8155ms.",
       "currentDefault": "Using median offset 116402ms."
     },
     {
       "id": "unconverged-p2-40176-2",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u6483 in p2 has high timing variance sigma_t=24861ms.",
+      "detail": "Event 攻撃 in p2 has high timing variance sigma_t=24861ms.",
       "currentDefault": "Using median offset 67885ms."
     },
     {
       "id": "unconverged-p2-40176-5",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u6483 in p2 has high timing variance sigma_t=5674ms.",
+      "detail": "Event 攻撃 in p2 has high timing variance sigma_t=5674ms.",
       "currentDefault": "Using median offset 97126ms."
     },
     {
       "id": "unconverged-p2-40176-6",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u6483 in p2 has high timing variance sigma_t=7837ms.",
+      "detail": "Event 攻撃 in p2 has high timing variance sigma_t=7837ms.",
       "currentDefault": "Using median offset 114232ms."
     },
     {
       "id": "unconverged-p2-40176-7",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u6483 in p2 has high timing variance sigma_t=6708ms.",
+      "detail": "Event 攻撃 in p2 has high timing variance sigma_t=6708ms.",
       "currentDefault": "Using median offset 122296ms."
     },
     {
       "id": "unconverged-p2-40176-8",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u6483 in p2 has high timing variance sigma_t=16160ms.",
+      "detail": "Event 攻撃 in p2 has high timing variance sigma_t=16160ms.",
       "currentDefault": "Using median offset 154288ms."
     },
     {
       "id": "unconverged-p2-40176-9",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u6483 in p2 has high timing variance sigma_t=11339ms.",
+      "detail": "Event 攻撃 in p2 has high timing variance sigma_t=11339ms.",
       "currentDefault": "Using median offset 162336ms."
     },
     {
       "id": "unconverged-p4-40178-2",
       "kind": "unconverged-timing",
-      "detail": "Event \u653B\u6483 in p4 has high timing variance sigma_t=11905ms.",
+      "detail": "Event 攻撃 in p4 has high timing variance sigma_t=11905ms.",
       "currentDefault": "Using median offset 58049ms."
     },
     {

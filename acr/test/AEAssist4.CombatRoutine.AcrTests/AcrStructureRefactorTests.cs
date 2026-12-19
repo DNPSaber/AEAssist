@@ -1372,6 +1372,167 @@ public sealed class AcrStructureRefactorTests
         var filteredNone = AcrResolverRouter.FilterIdleOgcd(in noDecision, "leaked.rule", out var noneRule);
         Assert.Equal(ResolverOutcome.NoDecision, filteredNone.Outcome);
         Assert.Null(noneRule);
+
+        // TargetCompatibility == Any：仅放行 ObjectId 目标，拦截 Self。
+        var anyKey = new ActionCatalogKey("any-test");
+        var anyFrame = frame with
+        {
+            ActionStates = new[]
+            {
+                new ActionStateSnapshot(
+                    anyKey,
+                    Availability.Available,
+                    CanonicalId: 12345,
+                    ResolvedId: 12345,
+                    IsUnlocked: true,
+                    IsUsable: true,
+                    CooldownDurationMs: 2_500,
+                    CooldownRemainingMs: 0,
+                    CurrentCharges: null,
+                    MaximumCharges: null,
+                    NextChargeRemainingMs: null,
+                    CastTimeMs: 0,
+                    AnimationLockMs: 600,
+                    RecastGroup: null,
+                    RangeYalms: 10f,
+                    TargetCompatibility: ActionTargetCompatibility.Any,
+                    IsOffCooldown: true,
+                    IsResourceSufficient: true)
+            },
+            AoeTargeting = new AoeTargetingDecision(secondaryEnemyId, anyKey, 400, 2),
+        };
+        var anyState = new TestAdviceState(anyKey, "test.any");
+        Assert.True(AoeTargetingHelper.TryResolveAdvice(
+            anyFrame,
+            10f,
+            in anyState,
+            static (ICombatFrame _, in EntitySnapshot _, in TestAdviceState s, out string? id) =>
+            {
+                id = s.RuleId;
+                return IntentBuild.Gcd(s.ActionKey, ActionTarget.ForObjectId(PrimaryEnemyId));
+            },
+            out var anyResolved,
+            out var anyRule));
+        Assert.Equal(ActionTarget.ForObjectId(secondaryEnemyId), anyResolved.Intent.Target);
+        Assert.Equal("test.any", anyRule);
+        Assert.False(AoeTargetingHelper.TryResolveAdvice(
+            anyFrame,
+            10f,
+            in anyState,
+            static (ICombatFrame _, in EntitySnapshot _, in TestAdviceState s, out string? id) =>
+            {
+                id = s.RuleId;
+                return IntentBuild.Gcd(s.ActionKey, ActionTarget.Self);
+            },
+            out _,
+            out _));
+
+        // TargetCompatibility == Ground：要求 Location 并保留原地面坐标。
+        var groundKey = new ActionCatalogKey("ground-test");
+        var expectedPos = new System.Numerics.Vector3(3f, 0f, 5f);
+        var groundFrame = frame with
+        {
+            ActionStates = new[]
+            {
+                new ActionStateSnapshot(
+                    groundKey,
+                    Availability.Available,
+                    CanonicalId: 23456,
+                    ResolvedId: 23456,
+                    IsUnlocked: true,
+                    IsUsable: true,
+                    CooldownDurationMs: 30_000,
+                    CooldownRemainingMs: 0,
+                    CurrentCharges: null,
+                    MaximumCharges: null,
+                    NextChargeRemainingMs: null,
+                    CastTimeMs: 0,
+                    AnimationLockMs: 600,
+                    RecastGroup: null,
+                    RangeYalms: 25f,
+                    TargetCompatibility: ActionTargetCompatibility.Ground,
+                    IsOffCooldown: true,
+                    IsResourceSufficient: true)
+            },
+            AoeTargeting = new AoeTargetingDecision(secondaryEnemyId, groundKey, 300, 2),
+        };
+        var groundState = new TestAdviceState(groundKey, "test.ground");
+        Assert.True(AoeTargetingHelper.TryResolveAdvice(
+            groundFrame,
+            10f,
+            in groundState,
+            (ICombatFrame _, in EntitySnapshot _, in TestAdviceState s, out string? id) =>
+            {
+                id = s.RuleId;
+                return IntentBuild.Ogcd(s.ActionKey, target: ActionTarget.ForLocation(expectedPos));
+            },
+            out var groundResolved,
+            out var groundRule));
+        Assert.Equal(ActionTargetKind.Location, groundResolved.Intent.Target.Kind);
+        Assert.Equal(expectedPos, groundResolved.Intent.Target.Location);
+        Assert.Equal("test.ground", groundRule);
+
+        // TryFindAreaAction 支持纯 DoT 动作（Potency == 0 且带目标侧 AoE DoT），ScoreCircleSpec 计入 DoT 增量收益。
+        var pureDotSpec = SimulatedActionSpec.Ogcd(37012, recastMs: 120_000, rangeYalms: 25f) with
+        {
+            Potency = 0,
+            AoeRadiusYalms = 5f,
+            AoeAppliesTargetStatuses = true,
+            AppliedStatuses = [new SimulatedAppliedStatus(3883, 15_000, Potency: 140)]
+        };
+        Assert.True(AoeTargetingHelper.TryFindAreaAction([pureDotSpec], 37012, out var matchedDot, requireHostileOrigin: true));
+        var dotContext = new AoeTargetingContext(
+            new[] { new AoeTargetCandidate(primary, 10), new AoeTargetCandidate(secondary, 10) },
+            new[] { primary, secondary },
+            ReadOnlyMemory<EntitySnapshot>.Empty,
+            PrimaryEnemyId);
+        var dotScored = AoeTargetingHelper.ScoreCircleSpec(
+            frame, in dotContext, dotContext.Candidates.Span[0], primary.PositionYalms!.Value, new ActionCatalogKey("baneful"), in matchedDot);
+        Assert.True(dotScored.IsValid);
+        Assert.Equal(1400d, dotScored.EstimatedPotency, 1);
+
+        // GcdForecastFrame 在 GCD 滚动期内将已解锁且冷却 <= GcdRemainingMs 的 GCD 推进至就绪。
+        var rollingFrame = frame with
+        {
+            ExecutionWindow = frame.ExecutionWindow with { CanSubmitGcd = false, GcdRemainingMs = 600 },
+            ActionStates = new[]
+            {
+                new ActionStateSnapshot(
+                    DragoonActions.DoomSpike.Key,
+                    Availability.Available,
+                    CanonicalId: DragoonJobFacts.DoomSpikeId,
+                    ResolvedId: DragoonJobFacts.DoomSpikeId,
+                    IsUnlocked: true,
+                    IsUsable: false,
+                    CooldownDurationMs: 2_500,
+                    CooldownRemainingMs: 600,
+                    CurrentCharges: null,
+                    MaximumCharges: null,
+                    NextChargeRemainingMs: null,
+                    CastTimeMs: 0,
+                    AnimationLockMs: 600,
+                    RecastGroup: null,
+                    RangeYalms: 10f,
+                    TargetCompatibility: ActionTargetCompatibility.Hostile,
+                    IsOffCooldown: false,
+                    IsResourceSufficient: true)
+            }
+        };
+        var forecast = new GcdForecastFrame();
+        var prepared = forecast.Prepare(rollingFrame, DragoonActions.Catalog);
+        try
+        {
+            Assert.True(prepared.ExecutionWindow.CanSubmitGcd);
+            Assert.Equal(0L, prepared.ExecutionWindow.GcdRemainingMs);
+            var stateAfter = FrameQuery.Action(prepared, DragoonActions.DoomSpike.Key);
+            Assert.True(stateAfter?.IsUsable);
+            Assert.True(stateAfter?.IsOffCooldown);
+            Assert.Equal(0L, stateAfter?.CooldownRemainingMs);
+        }
+        finally
+        {
+            forecast.Clear();
+        }
     }
 
     [Fact]

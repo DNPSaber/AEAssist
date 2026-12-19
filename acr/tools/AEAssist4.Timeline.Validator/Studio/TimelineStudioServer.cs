@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -54,10 +55,28 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
     /// <summary>本次 Studio 会话随机生成的 CSRF / Bearer 鉴权令牌。</summary>
     public string AuthToken { get; } = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
+    /// <summary>服务端解析后的默认界面语言（<c>zh-CN</c> / <c>en</c>）。</summary>
+    public string DefaultLang { get; }
+
+    /// <summary>默认语言来源（<c>cli</c> 为显式 <c>--lang</c> 传入，<c>os</c> 为系统 UI 文化自动识别）。</summary>
+    public string LangSource { get; }
+
     /// <summary>创建并启动回环 HTTP 监听的 Studio 服务实例。</summary>
     public TimelineStudioServer(TimelineStudioOptions? options = null)
     {
         _options = options ?? new TimelineStudioOptions();
+        if (!string.IsNullOrWhiteSpace(_options.Lang)
+            && !string.Equals(_options.Lang.Trim(), "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            DefaultLang = TimelineLocale.Normalize(_options.Lang);
+            LangSource = "cli";
+        }
+        else
+        {
+            DefaultLang = TimelineLocale.Normalize(CultureInfo.CurrentUICulture.Name);
+            LangSource = "os";
+        }
+
         _discovery = new StudioWorkspaceDiscovery(_options);
         _pathGuard = new StudioPathGuard(_discovery.TimelinesDir);
 
@@ -224,7 +243,10 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         {
             try
             {
-                await WriteJsonAsync(ctx.Response, HttpStatusCode.InternalServerError, new ApiErrorResponse(false, ex.Message))
+                await WriteJsonAsync(
+                    ctx.Response,
+                    HttpStatusCode.InternalServerError,
+                    new ApiErrorResponse(false, ex.Message, "STUDIO-INTERNAL-ERROR", SingleArg("detail", ex.Message)))
                     .ConfigureAwait(false);
             }
             catch
@@ -249,7 +271,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
     {
         if (!IsAllowedLoopbackHost(ctx.Request))
         {
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.Forbidden, new ApiErrorResponse(false, "Forbidden Host header."))
+            await WriteJsonAsync(ctx.Response, HttpStatusCode.Forbidden, new ApiErrorResponse(false, "Forbidden Host header.", "STUDIO-FORBIDDEN-HOST"))
                 .ConfigureAwait(false);
             return;
         }
@@ -259,22 +281,24 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         if (path.Length > 1 && path.EndsWith('/'))
             path = path.TrimEnd('/');
 
-        if (method == "GET" && await StudioStaticAssets.TryServeAsync(ctx.Request, ctx.Response, path, AuthToken).ConfigureAwait(false))
+        if (method == "GET" && await StudioStaticAssets.TryServeAsync(ctx.Request, ctx.Response, path, AuthToken, DefaultLang, LangSource).ConfigureAwait(false))
             return;
 
         if (!IsAllowedOrigin(ctx.Request))
         {
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.Forbidden, new ApiErrorResponse(false, "Forbidden cross-origin request."))
+            await WriteJsonAsync(ctx.Response, HttpStatusCode.Forbidden, new ApiErrorResponse(false, "Forbidden cross-origin request.", "STUDIO-FORBIDDEN-ORIGIN"))
                 .ConfigureAwait(false);
             return;
         }
 
         if (!HasValidAuthToken(ctx.Request))
         {
-            await WriteJsonAsync(ctx.Response, HttpStatusCode.Unauthorized, new ApiErrorResponse(false, "Missing or invalid Studio session token."))
+            await WriteJsonAsync(ctx.Response, HttpStatusCode.Unauthorized, new ApiErrorResponse(false, "Missing or invalid Studio session token.", "STUDIO-UNAUTHORIZED"))
                 .ConfigureAwait(false);
             return;
         }
+
+        _ = ResolveRequestLang(ctx.Request);
 
         if (method == "GET" && path == "/api/state")
         {
@@ -313,8 +337,39 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             return;
         }
 
-        await WriteJsonAsync(ctx.Response, HttpStatusCode.NotFound, new ApiErrorResponse(false, $"Unknown endpoint: {method} {path}"))
+        await WriteJsonAsync(
+            ctx.Response,
+            HttpStatusCode.NotFound,
+            new ApiErrorResponse(
+                false,
+                $"Unknown endpoint: {method} {path}",
+                "STUDIO-NOT-FOUND",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["method"] = method, ["path"] = path }))
             .ConfigureAwait(false);
+    }
+
+    /// <summary>按优先级（<c>X-Studio-Lang</c> → <c>?lang=</c> → <c>Accept-Language</c> → <see cref="DefaultLang"/>）解析单次请求语言。</summary>
+    internal string ResolveRequestLang(HttpListenerRequest request)
+    {
+        var headerLang = request.Headers["X-Studio-Lang"];
+        if (!string.IsNullOrWhiteSpace(headerLang))
+            return TimelineLocale.Normalize(headerLang);
+
+        var queryLang = request.QueryString["lang"];
+        if (!string.IsNullOrWhiteSpace(queryLang))
+            return TimelineLocale.Normalize(queryLang);
+
+        var acceptLang = request.Headers["Accept-Language"];
+        if (!string.IsNullOrWhiteSpace(acceptLang))
+        {
+            var primary = acceptLang.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(static part => part.Split(';')[0].Trim())
+                .FirstOrDefault(static p => !string.IsNullOrWhiteSpace(p));
+            if (!string.IsNullOrWhiteSpace(primary))
+                return TimelineLocale.Normalize(primary);
+        }
+
+        return DefaultLang;
     }
 
     private StudioStateResponse BuildCurrentSnapshot(bool skipParse = false)
@@ -327,15 +382,15 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             jobPath = _currentJobPath;
         }
 
-        return _discovery.BuildStateSnapshot(encPath, jobPath, skipParse);
+        return _discovery.BuildStateSnapshot(encPath, jobPath, skipParse, DefaultLang, LangSource);
     }
 
     private async Task HandleLoadAsync(HttpListenerRequest request, HttpListenerResponse response)
     {
-        var (body, bodyStatus, bodyError) = await ReadJsonBodyAsync<LoadRequest>(request, _cts.Token).ConfigureAwait(false);
+        var (body, bodyStatus, bodyError, bodyErrCode, bodyErrArgs) = await ReadJsonBodyAsync<LoadRequest>(request, _cts.Token).ConfigureAwait(false);
         if (body is null)
         {
-            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body."))
+            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body.", bodyErrCode ?? "STUDIO-INVALID-JSON", bodyErrArgs))
                 .ConfigureAwait(false);
             return;
         }
@@ -345,7 +400,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         var clearJob = body.ClearJob == true && !hasJob;
         if (!hasEncounter && !hasJob && !clearJob)
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterPath and/or jobPath."))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterPath and/or jobPath.", "STUDIO-LOAD-NO-TARGET"))
                 .ConfigureAwait(false);
             return;
         }
@@ -353,16 +408,16 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         string? resolvedEnc = null;
         if (hasEncounter)
         {
-            if (!_pathGuard.TryResolveSafePath(body.EncounterPath, StudioPathGuard.AllowedEncounterExtensions, requireInAllowedRoots: true, null, out var encFull, out var encErr))
+            if (!_pathGuard.TryResolveSafePath(body.EncounterPath, StudioPathGuard.AllowedEncounterExtensions, requireInAllowedRoots: true, null, out var encFull, out var encErr, out var encErrCode, out var encErrArgs))
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, encErr))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, encErr, encErrCode, encErrArgs))
                     .ConfigureAwait(false);
                 return;
             }
 
             if (!File.Exists(encFull))
             {
-                await WriteJsonAsync(response, HttpStatusCode.NotFound, new ApiErrorResponse(false, $"Encounter file not found: {encFull}"))
+                await WriteJsonAsync(response, HttpStatusCode.NotFound, new ApiErrorResponse(false, $"Encounter file not found: {encFull}", "STUDIO-ENCOUNTER-NOT-FOUND", SingleArg("path", encFull)))
                     .ConfigureAwait(false);
                 return;
             }
@@ -373,16 +428,16 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         string? resolvedJob = null;
         if (hasJob)
         {
-            if (!_pathGuard.TryResolveSafePath(body.JobPath, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var jobFull, out var jobErr))
+            if (!_pathGuard.TryResolveSafePath(body.JobPath, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var jobFull, out var jobErr, out var jobErrCode, out var jobErrArgs))
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr, jobErrCode, jobErrArgs))
                     .ConfigureAwait(false);
                 return;
             }
 
             if (!File.Exists(jobFull))
             {
-                await WriteJsonAsync(response, HttpStatusCode.NotFound, new ApiErrorResponse(false, $"Job file not found: {jobFull}"))
+                await WriteJsonAsync(response, HttpStatusCode.NotFound, new ApiErrorResponse(false, $"Job file not found: {jobFull}", "STUDIO-JOB-NOT-FOUND", SingleArg("path", jobFull)))
                     .ConfigureAwait(false);
                 return;
             }
@@ -400,7 +455,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
 
             if (!hasCurrentEnc)
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Cannot clear job when no encounter is loaded."))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Cannot clear job when no encounter is loaded.", "STUDIO-CLEAR-JOB-NO-ENCOUNTER"))
                     .ConfigureAwait(false);
                 return;
             }
@@ -448,17 +503,17 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
 
     private static async Task HandleComputeHashAsync(HttpListenerRequest request, HttpListenerResponse response, CancellationToken cancellationToken)
     {
-        var (body, bodyStatus, bodyError) = await ReadJsonBodyAsync<ComputeHashRequest>(request, cancellationToken).ConfigureAwait(false);
+        var (body, bodyStatus, bodyError, bodyErrCode, bodyErrArgs) = await ReadJsonBodyAsync<ComputeHashRequest>(request, cancellationToken).ConfigureAwait(false);
         if (body is null)
         {
-            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body."))
+            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body.", bodyErrCode ?? "STUDIO-INVALID-JSON", bodyErrArgs))
                 .ConfigureAwait(false);
             return;
         }
 
         if (string.IsNullOrWhiteSpace(body.EncounterJson))
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterJson."))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterJson.", "STUDIO-MISSING-ENCOUNTER-JSON"))
                 .ConfigureAwait(false);
             return;
         }
@@ -468,7 +523,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             using var doc = JsonDocument.Parse(body.EncounterJson);
             if (!doc.RootElement.TryGetProperty("schedule", out var scheduleEl))
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Encounter JSON is missing 'schedule'."))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Encounter JSON is missing 'schedule'.", "STUDIO-MISSING-SCHEDULE"))
                     .ConfigureAwait(false);
                 return;
             }
@@ -479,24 +534,24 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         }
         catch (Exception ex) when (ex is JsonException or FormatException)
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, ex.Message))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, ex.Message, "STUDIO-INVALID-JSON", SingleArg("detail", ex.Message)))
                 .ConfigureAwait(false);
         }
     }
 
     private async Task HandleValidateAsync(HttpListenerRequest request, HttpListenerResponse response)
     {
-        var (body, bodyStatus, bodyError) = await ReadJsonBodyAsync<ValidateRequest>(request, _cts.Token).ConfigureAwait(false);
+        var (body, bodyStatus, bodyError, bodyErrCode, bodyErrArgs) = await ReadJsonBodyAsync<ValidateRequest>(request, _cts.Token).ConfigureAwait(false);
         if (body is null)
         {
-            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body."))
+            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body.", bodyErrCode ?? "STUDIO-INVALID-JSON", bodyErrArgs))
                 .ConfigureAwait(false);
             return;
         }
 
         if (body.EncounterJson is null && body.JobJson is null)
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterJson and/or jobJson."))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterJson and/or jobJson.", "STUDIO-MISSING-VALIDATE-TARGET"))
                 .ConfigureAwait(false);
             return;
         }
@@ -504,14 +559,14 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         var level = string.IsNullOrWhiteSpace(body.Levels) ? "all" : body.Levels.Trim();
         if (!TimelineValidatorRunner.TryParseLevels(level, out _, out var levelErr))
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, levelErr))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, levelErr, "STUDIO-INVALID-LEVELS", SingleArg("levels", level)))
                 .ConfigureAwait(false);
             return;
         }
 
-        if (!StudioPathGuard.TryValidateDraftScripts(body.Scripts, out var normalizedScripts, out var scriptErr))
+        if (!StudioPathGuard.TryValidateDraftScripts(body.Scripts, out var normalizedScripts, out var scriptErr, out var scriptErrCode, out var scriptErrArgs))
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scriptErr))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scriptErr, scriptErrCode, scriptErrArgs))
                 .ConfigureAwait(false);
             return;
         }
@@ -559,10 +614,10 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
 
     private async Task HandleParseJobAsync(HttpListenerRequest request, HttpListenerResponse response)
     {
-        var (body, bodyStatus, bodyError) = await ReadJsonBodyAsync<ParseJobRequest>(request, _cts.Token).ConfigureAwait(false);
+        var (body, bodyStatus, bodyError, bodyErrCode, bodyErrArgs) = await ReadJsonBodyAsync<ParseJobRequest>(request, _cts.Token).ConfigureAwait(false);
         if (body is null)
         {
-            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body."))
+            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body.", bodyErrCode ?? "STUDIO-INVALID-JSON", bodyErrArgs))
                 .ConfigureAwait(false);
             return;
         }
@@ -587,16 +642,16 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         if (body.ReloadFromDisk == true)
         {
             var rawJob = !string.IsNullOrWhiteSpace(body.JobPath) ? body.JobPath : currentJob;
-            if (!_pathGuard.TryResolveSafePath(rawJob, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var safeJobPath, out var jobErr))
+            if (!_pathGuard.TryResolveSafePath(rawJob, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var safeJobPath, out var jobErr, out var jobErrCode, out var jobErrArgs))
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr, jobErrCode, jobErrArgs))
                     .ConfigureAwait(false);
                 return;
             }
 
             if (!File.Exists(safeJobPath))
             {
-                await WriteJsonAsync(response, HttpStatusCode.NotFound, new ApiErrorResponse(false, $"Job file not found: {safeJobPath}"))
+                await WriteJsonAsync(response, HttpStatusCode.NotFound, new ApiErrorResponse(false, $"Job file not found: {safeJobPath}", "STUDIO-JOB-NOT-FOUND", SingleArg("path", safeJobPath)))
                     .ConfigureAwait(false);
                 return;
             }
@@ -613,14 +668,21 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             {
                 if (!TimelineDocumentValidator.TryValidateRelativeScriptPath(rawScript, out var cleanRel, out var scReason))
                 {
-                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, $"Invalid script path '{rawScript}': {scReason}."))
+                    await WriteJsonAsync(
+                        response,
+                        HttpStatusCode.BadRequest,
+                        new ApiErrorResponse(
+                            false,
+                            $"Invalid script path '{rawScript}': {scReason}.",
+                            "STUDIO-SCRIPT-PATH-INVALID",
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["path"] = rawScript, ["reason"] = scReason }))
                         .ConfigureAwait(false);
                     return;
                 }
 
-                if (!_pathGuard.TryResolveSafePath(cleanRel, StudioPathGuard.AllowedScriptExtensions, requireInAllowedRoots: true, jobDir, out var safeScriptPath, out var scErr))
+                if (!_pathGuard.TryResolveSafePath(cleanRel, StudioPathGuard.AllowedScriptExtensions, requireInAllowedRoots: true, jobDir, out var safeScriptPath, out var scErr, out var scErrCode, out var scErrArgs))
                 {
-                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scErr))
+                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scErr, scErrCode, scErrArgs))
                         .ConfigureAwait(false);
                     return;
                 }
@@ -639,16 +701,16 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         {
             if (string.IsNullOrWhiteSpace(effectiveJobJson))
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide jobJson (or reloadFromDisk with a loaded jobPath)."))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide jobJson (or reloadFromDisk with a loaded jobPath).", "STUDIO-MISSING-JOB-JSON"))
                     .ConfigureAwait(false);
                 return;
             }
 
             if (!string.IsNullOrWhiteSpace(body.JobPath))
             {
-                if (!_pathGuard.TryResolveSafePath(body.JobPath, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var safeJobPath, out var jobErr))
+                if (!_pathGuard.TryResolveSafePath(body.JobPath, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var safeJobPath, out var jobErr, out var jobErrCode, out var jobErrArgs))
                 {
-                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr))
+                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr, jobErrCode, jobErrArgs))
                         .ConfigureAwait(false);
                     return;
                 }
@@ -661,9 +723,9 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
 
             if (body.Scripts is not null)
             {
-                if (!StudioPathGuard.TryValidateDraftScripts(body.Scripts, out var normalizedScripts, out var scriptErr))
+                if (!StudioPathGuard.TryValidateDraftScripts(body.Scripts, out var normalizedScripts, out var scriptErr, out var scriptErrCode, out var scriptErrArgs))
                 {
-                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scriptErr))
+                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scriptErr, scriptErrCode, scriptErrArgs))
                         .ConfigureAwait(false);
                     return;
                 }
@@ -697,10 +759,10 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
 
     private async Task HandleSaveAsync(HttpListenerRequest request, HttpListenerResponse response)
     {
-        var (body, bodyStatus, bodyError) = await ReadJsonBodyAsync<SaveRequest>(request, _cts.Token).ConfigureAwait(false);
+        var (body, bodyStatus, bodyError, bodyErrCode, bodyErrArgs) = await ReadJsonBodyAsync<SaveRequest>(request, _cts.Token).ConfigureAwait(false);
         if (body is null)
         {
-            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body."))
+            await WriteJsonAsync(response, bodyStatus, new ApiErrorResponse(false, bodyError ?? "Invalid JSON request body.", bodyErrCode ?? "STUDIO-INVALID-JSON", bodyErrArgs))
                 .ConfigureAwait(false);
             return;
         }
@@ -708,14 +770,14 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         var mode = body.Mode?.Trim().ToLowerInvariant();
         if (mode is not ("inplace" or "deploy"))
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Save mode must be 'inplace' or 'deploy'."))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Save mode must be 'inplace' or 'deploy'.", "STUDIO-INVALID-SAVE-MODE"))
                 .ConfigureAwait(false);
             return;
         }
 
-        if (!StudioPathGuard.TryValidateDraftScripts(body.Scripts, out var normalizedScripts, out var scriptErr))
+        if (!StudioPathGuard.TryValidateDraftScripts(body.Scripts, out var normalizedScripts, out var scriptErr, out var scriptErrCode, out var scriptErrArgs))
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scriptErr))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scriptErr, scriptErrCode, scriptErrArgs))
                 .ConfigureAwait(false);
             return;
         }
@@ -737,7 +799,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             }
             else
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterJson and/or jobJson to save."))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Provide encounterJson and/or jobJson to save.", "STUDIO-MISSING-SAVE-TARGET"))
                     .ConfigureAwait(false);
                 return;
             }
@@ -750,9 +812,9 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             if (body.EncounterJson is not null)
             {
                 var rawEnc = !string.IsNullOrWhiteSpace(body.EncounterPath) ? body.EncounterPath : currentEnc;
-                if (!_pathGuard.TryResolveSafePath(rawEnc, StudioPathGuard.AllowedEncounterExtensions, requireInAllowedRoots: true, null, out var safeEnc, out var encErr))
+                if (!_pathGuard.TryResolveSafePath(rawEnc, StudioPathGuard.AllowedEncounterExtensions, requireInAllowedRoots: true, null, out var safeEnc, out var encErr, out var encErrCode, out var encErrArgs))
                 {
-                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, encErr))
+                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, encErr, encErrCode, encErrArgs))
                         .ConfigureAwait(false);
                     return;
                 }
@@ -763,9 +825,9 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             if (body.JobJson is not null)
             {
                 var rawJob = !string.IsNullOrWhiteSpace(body.JobPath) ? body.JobPath : currentJob;
-                if (!_pathGuard.TryResolveSafePath(rawJob, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var safeJob, out var jobErr))
+                if (!_pathGuard.TryResolveSafePath(rawJob, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out var safeJob, out var jobErr, out var jobErrCode, out var jobErrArgs))
                 {
-                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr))
+                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr, jobErrCode, jobErrArgs))
                         .ConfigureAwait(false);
                     return;
                 }
@@ -783,7 +845,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
 
                 if (string.IsNullOrWhiteSpace(jobDir))
                 {
-                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Cannot save scripts without a target jobPath."))
+                    await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, "Cannot save scripts without a target jobPath.", "STUDIO-SCRIPT-NO-JOB-PATH"))
                         .ConfigureAwait(false);
                     return;
                 }
@@ -791,16 +853,16 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                 var scriptsDirWithSep = StudioPathGuard.EnsureTrailingSeparator(Path.Combine(jobDir, "scripts"));
                 foreach (var (rel, _) in normalizedScripts)
                 {
-                    if (!_pathGuard.TryResolveSafePath(rel, StudioPathGuard.AllowedScriptExtensions, requireInAllowedRoots: true, jobDir, out var safeScript, out var scErr))
+                    if (!_pathGuard.TryResolveSafePath(rel, StudioPathGuard.AllowedScriptExtensions, requireInAllowedRoots: true, jobDir, out var safeScript, out var scErr, out var scErrCode, out var scErrArgs))
                     {
-                        await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scErr))
+                        await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, scErr, scErrCode, scErrArgs))
                             .ConfigureAwait(false);
                         return;
                     }
 
                     if (!safeScript.StartsWith(scriptsDirWithSep, StringComparison.OrdinalIgnoreCase))
                     {
-                        await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, $"Script '{rel}' must reside inside the job 'scripts/' directory."))
+                        await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, $"Script '{rel}' must reside inside the job 'scripts/' directory.", "STUDIO-SCRIPT-OUTSIDE-DIR", SingleArg("path", rel)))
                             .ConfigureAwait(false);
                         return;
                     }
@@ -810,17 +872,17 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         else
         {
             if (!string.IsNullOrWhiteSpace(body.EncounterPath)
-                && !_pathGuard.TryResolveSafePath(body.EncounterPath, StudioPathGuard.AllowedEncounterExtensions, requireInAllowedRoots: true, null, out _, out var encErr))
+                && !_pathGuard.TryResolveSafePath(body.EncounterPath, StudioPathGuard.AllowedEncounterExtensions, requireInAllowedRoots: true, null, out _, out var encErr, out var encErrCode, out var encErrArgs))
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, encErr))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, encErr, encErrCode, encErrArgs))
                     .ConfigureAwait(false);
                 return;
             }
 
             if (!string.IsNullOrWhiteSpace(body.JobPath)
-                && !_pathGuard.TryResolveSafePath(body.JobPath, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out _, out var jobErr))
+                && !_pathGuard.TryResolveSafePath(body.JobPath, StudioPathGuard.AllowedJobExtensions, requireInAllowedRoots: true, null, out _, out var jobErr, out var jobErrCode, out var jobErrArgs))
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr))
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, jobErr, jobErrCode, jobErrArgs))
                     .ConfigureAwait(false);
                 return;
             }
@@ -831,7 +893,8 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
             var securityErrors = AnalyzeDraftScriptsSecurity(normalizedScripts);
             if (securityErrors.Count > 0)
             {
-                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, string.Join("; ", securityErrors)))
+                var joined = string.Join("; ", securityErrors);
+                await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, joined, "STUDIO-SCRIPT-SECURITY-ERROR", SingleArg("detail", joined)))
                     .ConfigureAwait(false);
                 return;
             }
@@ -1023,7 +1086,7 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or FileNotFoundException or DirectoryNotFoundException or InvalidDataException or IOException or JsonException)
         {
-            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, ex.Message))
+            await WriteJsonAsync(response, HttpStatusCode.BadRequest, new ApiErrorResponse(false, ex.Message, "STUDIO-SAVE-VALIDATION-FAILED", SingleArg("detail", ex.Message)))
                 .ConfigureAwait(false);
         }
         finally
@@ -1232,15 +1295,18 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
         return string.Equals(mediaType, "application/json", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<(T? Value, HttpStatusCode Status, string? Error)> ReadJsonBodyAsync<T>(
+    private static IReadOnlyDictionary<string, string> SingleArg(string key, string value)
+        => new Dictionary<string, string>(StringComparer.Ordinal) { [key] = value };
+
+    private static async Task<(T? Value, HttpStatusCode Status, string? Error, string? ErrorCode, IReadOnlyDictionary<string, string>? ErrorArgs)> ReadJsonBodyAsync<T>(
         HttpListenerRequest request,
         CancellationToken serverToken)
     {
         if (!HasJsonContentType(request))
-            return (default, HttpStatusCode.UnsupportedMediaType, "Content-Type must be application/json.");
+            return (default, HttpStatusCode.UnsupportedMediaType, "Content-Type must be application/json.", "STUDIO-UNSUPPORTED-MEDIA-TYPE", null);
 
         if (request.ContentLength64 > MaxRequestBodyBytes)
-            return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {MaxRequestBodyBytes} bytes.");
+            return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {MaxRequestBodyBytes} bytes.", "STUDIO-BODY-TOO-LARGE", SingleArg("maxBytes", MaxRequestBodyBytes.ToString(CultureInfo.InvariantCulture)));
 
         try
         {
@@ -1256,26 +1322,26 @@ public sealed class TimelineStudioServer : IAsyncDisposable, IDisposable
                     break;
                 total += read;
                 if (total > MaxRequestBodyBytes)
-                    return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {MaxRequestBodyBytes} bytes.");
+                    return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {MaxRequestBodyBytes} bytes.", "STUDIO-BODY-TOO-LARGE", SingleArg("maxBytes", MaxRequestBodyBytes.ToString(CultureInfo.InvariantCulture)));
                 ms.Write(buffer, 0, read);
             }
 
             if (total == 0)
-                return (default, HttpStatusCode.BadRequest, "Empty JSON request body.");
+                return (default, HttpStatusCode.BadRequest, "Empty JSON request body.", "STUDIO-EMPTY-BODY", null);
 
             var encoding = request.ContentEncoding ?? Encoding.UTF8;
             var text = encoding.GetString(ms.GetBuffer(), 0, total);
             if (string.IsNullOrWhiteSpace(text))
-                return (default, HttpStatusCode.BadRequest, "Empty JSON request body.");
+                return (default, HttpStatusCode.BadRequest, "Empty JSON request body.", "STUDIO-EMPTY-BODY", null);
 
             var parsed = JsonSerializer.Deserialize<T>(text, ApiJsonOptions);
             return parsed is null
-                ? (default, HttpStatusCode.BadRequest, "Invalid JSON request body.")
-                : (parsed, HttpStatusCode.OK, null);
+                ? (default, HttpStatusCode.BadRequest, "Invalid JSON request body.", "STUDIO-INVALID-JSON", null)
+                : (parsed, HttpStatusCode.OK, null, null, null);
         }
         catch (JsonException)
         {
-            return (default, HttpStatusCode.BadRequest, "Invalid JSON request body.");
+            return (default, HttpStatusCode.BadRequest, "Invalid JSON request body.", "STUDIO-INVALID-JSON", null);
         }
     }
 

@@ -33,25 +33,42 @@ internal sealed class BlueMageTargeting(BlueMagePolicy policy)
 
     private static bool HasReadyAreaOgcd(ICombatFrame frame) =>
         BlueMagePolicy.Ready(frame, ShockStrike)
-        || BlueMagePolicy.Ready(frame, JKick);
+        || BlueMagePolicy.Ready(frame, JKick)
+        || BlueMagePolicy.Ready(frame, Eruption)
+        || BlueMagePolicy.Ready(frame, FeatherRain);
 
     private AoeTargetingDecision BestTarget(ICombatFrame frame, ICallbackContext context, in AoeTargetingContext targets,
         IReadOnlyList<SimulatedActionSpec> actions, bool weave)
     {
         var best = default(AoeTargetingDecision);
         var priority = double.NegativeInfinity;
+        var hasOrigin = frame.Player.PositionYalms is not null;
+        var origin = frame.Player.PositionYalms ?? default;
+        var checkLine = !weave && hasOrigin
+            && (BlueMagePolicy.Ready(frame, WingedReprobation, forecast: true)
+                || BlueMagePolicy.Ready(frame, ConvictionMarcato, forecast: true));
         foreach (ref readonly var candidate in targets.Candidates.Span)
         {
             if (candidate.Entity.PositionYalms is not { } position)
                 continue;
 
-            var hits = AoeTargetingHelper.CountCircleHits(position, BlazeRadius, targets.Enemies.Span);
-            if (hits < 2)
+            var blazeHits = AoeTargetingHelper.CountCircleHits(position, BlazeRadius, targets.Enemies.Span);
+            var hasMultiHit = blazeHits >= 2;
+            if (!hasMultiHit && !weave)
+            {
+                hasMultiHit = AoeTargetingHelper.CountCircleHits(position, MagicHammerRadius, targets.Enemies.Span) >= 2;
+                if (!hasMultiHit && checkLine)
+                {
+                    var facing = AoeTargetingHelper.FacingTowards(origin, position, frame.Player.FacingRadians);
+                    hasMultiHit = AoeTargetingHelper.CountRectHits(origin, facing, AttackRange, LineHalfWidth, targets.Enemies.Span) >= 2;
+                }
+            }
+            if (!hasMultiHit)
                 continue;
 
             var intent = weave
-                ? policy.PickOgcd(frame, candidate.Entity, hits, context)
-                : policy.PickGcd(frame, candidate.Entity, hits, GcdEvalMode.ForecastConstrained, context: context);
+                ? policy.PickOgcd(frame, candidate.Entity, blazeHits, context)
+                : policy.PickGcd(frame, candidate.Entity, blazeHits, GcdEvalMode.ForecastConstrained, context: context);
             if (intent.Outcome != ResolverOutcome.Execute
                 || FrameQuery.Action(frame, intent.Intent.ActionKey)?.ResolvedId is not { } id
                 || !AoeTargetingHelper.TryFindAreaAction(actions, id, out var action, requireHostileOrigin: true))
@@ -74,6 +91,13 @@ internal sealed class BlueMageTargeting(BlueMagePolicy policy)
         return best;
     }
 
-    internal static bool CanAim(ICombatFrame frame, in EntitySnapshot candidate, ActionCatalogKey key) =>
-        AoeTargetingHelper.CanAim(frame, in candidate, key, AttackRange);
+    internal static bool CanAim(ICombatFrame frame, in EntitySnapshot candidate, ActionCatalogKey key)
+    {
+        var maxRange = key == Tingle.Key
+            ? TingleRange
+            : key == FeatherRain.Key
+                ? FeatherRainRange
+                : AttackRange;
+        return AoeTargetingHelper.CanAim(frame, in candidate, key, maxRange);
+    }
 }

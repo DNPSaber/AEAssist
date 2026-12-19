@@ -12,11 +12,11 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 75395, 82270);
 
         plan.OnMechanic("p2_50023_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("恶魔之瞳 (TankBuster/Magical/Low) - 天眼通自保")
+            .Note("恶魔之瞳 (TankBuster/Magical/Low) - 天眼通自保", "P2 Demon Eye (Magical Tankbuster / Low) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_50751_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("暗影攻击 (TankBuster/Magical/Low) - 天眼通自保")
+            .Note("暗影攻击 (TankBuster/Magical/Low) - 天眼通自保", "P2 Attack (Magical Tankbuster / Low) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }

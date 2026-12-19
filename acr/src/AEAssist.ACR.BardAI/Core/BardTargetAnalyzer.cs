@@ -39,11 +39,30 @@ public static class BardTargetAnalyzer
     private const int DyingHpPercentThreshold = 5;
     private const long MinDotLifeRemainingMs = 12_000;
 
+    /// <summary>针对指定候选目标在栈上分析主目标、第二 DoT 焦点目标与 AoE 覆盖（零堆分配，不复用当前硬目标）。</summary>
+    public static BardTargetInfo AnalyzeForTarget(
+        ICombatFrame frame,
+        in EntitySnapshot primary,
+        AcrTimelineView timeline,
+        long timelineNowMs) =>
+        AnalyzeCore(frame, in primary, nativeTargetId: null, timeline, timelineNowMs);
+
     /// <summary>在单帧栈上分析主目标、第二 DoT 焦点目标与 AoE 覆盖（零堆分配）。</summary>
     public static BardTargetInfo Analyze(ICombatFrame frame, AcrTimelineView timeline, long timelineNowMs)
     {
         if (!TargetQuery.TryAttackTarget(frame, out var primary, out var nativeTargetId, WeaponRangeYalms))
             return default;
+
+        return AnalyzeCore(frame, in primary, nativeTargetId, timeline, timelineNowMs);
+    }
+
+    private static BardTargetInfo AnalyzeCore(
+        ICombatFrame frame,
+        in EntitySnapshot primary,
+        ulong? nativeTargetId,
+        AcrTimelineView timeline,
+        long timelineNowMs)
+    {
 
         var primaryBlacklisted = timeline.IsDotBlacklisted(primary.DataId);
         var primaryDying = IsDyingTarget(frame, in primary, timeline, timelineNowMs);

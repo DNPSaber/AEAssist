@@ -11,7 +11,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 60866, 80866);
 
         plan.OnMechanic("p2_45926_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("施虐的尖啸 · 魔法全屏高伤 → 治疗之华尔兹")
+            .Note("施虐的尖啸 · 魔法全屏高伤 → 治疗之华尔兹", "P2 Sadistic Screech (Magical Raidwide / High) - Curing Waltz (party heal)")
             .UseCommand("mit.party.curing_waltz")
             .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
     }

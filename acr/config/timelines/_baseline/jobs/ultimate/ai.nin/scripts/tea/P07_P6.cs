@@ -20,11 +20,11 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 374_579, 382_579);
 
         plan.OnMechanic("p6_18528_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 污名神判（未来观测α后分摊死刑避开结印交残影）")
+            .Note("P6 污名神判（未来观测α后分摊死刑避开结印交残影）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Shade Shift (avoiding Mudra window) [avoid Mudra]")
             .Poll(TryUseShadeShift);
 
         plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 株连（圣牢前致命全屏分摊AOE避开结印交残影）")
+            .Note("P6 株连（圣牢前致命全屏分摊AOE避开结印交残影）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Shade Shift (avoiding Mudra window) [avoid Mudra]")
             .Poll(TryUseShadeShift);
     }
 

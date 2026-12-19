@@ -4,9 +4,13 @@
   "acrId": "ai.sch",
   "id": "scholar-uwu",
   "title": "究极神兵绝境战 · 学者 (ai.sch)",
+  "titleI18n": {
+    "zh-CN": "究极神兵绝境战 · 学者 (ai.sch)",
+    "en": "The Weapon's Refrain (Ultimate) · Scholar (ai.sch)"
+  },
   "territoryId": 777,
   "encounterId": "uwu",
-  "encounterHash": "f1b00b5d159c3f2b",
+  "encounterHash": "8b3e3fb3fcc1aa86",
   "scripts": [
     "scripts/uwu/P01_P1.cs",
     "scripts/uwu/P02_P2.cs",

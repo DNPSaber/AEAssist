@@ -4,9 +4,13 @@
   "acrId": "ai.mch",
   "id": "machinist-fru",
   "title": "光暗未来绝境战 · 机工士 (ai.mch)",
+  "titleI18n": {
+    "zh-CN": "光暗未来绝境战 · 机工士 (ai.mch)",
+    "en": "Futures Rewritten (Ultimate) · Machinist (ai.mch)"
+  },
   "territoryId": 1238,
   "encounterId": "fru",
-  "encounterHash": "e47bc3a6d6a1190c",
+  "encounterHash": "f3559a557188b388",
   "scripts": [
     "scripts/fru/P01_P1.cs",
     "scripts/fru/P02_P2.cs",

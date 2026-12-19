@@ -18,12 +18,13 @@ public readonly ref struct BardContext
     /// <summary>构造当前帧轻量求值上下文。</summary>
     public BardContext(
         ICombatFrame frame,
-        IResolverContext? resolverContext,
+        ICallbackContext? resolverContext,
         BardControl control,
         AcrTimelineView timeline,
         BardRuntimeState runtime,
         BardTargetInfo targets,
-        BardSettingsSnapshot settings)
+        BardSettingsSnapshot settings,
+        bool forecast = false)
     {
         Frame = frame;
         ResolverContext = resolverContext;
@@ -35,10 +36,12 @@ public readonly ref struct BardContext
         _gauge = frame.JobGauge?.Bard ?? default;
         SampledAtMs = frame.Header.SampledAtMs;
         TimelineNowMs = runtime.GetTimelineNowMs(frame);
+        Forecast = forecast;
     }
 
     public ICombatFrame Frame { get; }
-    public IResolverContext? ResolverContext { get; }
+    public ICallbackContext? ResolverContext { get; }
+    public bool Forecast { get; }
     public BardControl Control { get; }
     public AcrTimelineView Timeline { get; }
     public BardRuntimeState Runtime { get; }
@@ -168,6 +171,18 @@ public readonly ref struct BardContext
 
         var state = FrameQuery.Action(Frame, entry.Key);
         var nativeTarget = targetOverrideObjectId is null ? Targets.NativeTargetObjectId : null;
+        if (Forecast && entry.Kind == ActionKind.Gcd)
+        {
+            return ActionReadyQuery.TryReadyByResolved(
+                    state,
+                    in entry,
+                    Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0),
+                    Frame.AoeDisabled,
+                    out var forecastId,
+                    nativeTarget)
+                && forecastId == entry.CanonicalId;
+        }
+
         return ActionReadyQuery.TryReadyResolved(state, in entry, Frame.AoeDisabled, out var resolvedId)
             && resolvedId == entry.CanonicalId
             && ActionReadyQuery.AcceptsNativeTarget(state, nativeTarget);

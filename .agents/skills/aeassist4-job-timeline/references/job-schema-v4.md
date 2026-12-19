@@ -9,7 +9,8 @@ In schema v4, a `.job.json` document is a minimal manifest that binds an `acrId`
 | `schemaVersion` | Yes | Must be `4` |
 | `kind` | Recommended | `"job"` |
 | `id` | Recommended | Document identifier (e.g. `"ai.bard-uwu"`) |
-| `title` | Optional | Display title |
+| `title` | Optional | Display title (canonical fallback) |
+| `titleI18n` | Optional | Localized title map `{ "zh-CN": "...", "en": "..." }` (non-empty string keys/values) |
 | `territoryId` | Optional | Duty territory ID (`uint`) used for repository layout & fallback pairing |
 | `acrId` | Yes | Target rotation ID (e.g. `"ai.bard"`, `"ai.mch"`, `"ai.pct"`, `"ai.war"`, `"ai.whm"`) |
 | `encounterId` | Recommended | Paired `.encounter.json` ID |
@@ -29,9 +30,13 @@ In schema v4, a `.job.json` document is a minimal manifest that binds an `acrId`
   "acrId": "ai.bard",
   "id": "ai.bard-uwu",
   "title": "Bard 究极神兵绝境战",
+  "titleI18n": {
+    "zh-CN": "究极神兵绝境战 · 吟游诗人 (ai.bard)",
+    "en": "The Weapon's Refrain (Ultimate) · Bard (ai.bard)"
+  },
   "territoryId": 777,
   "encounterId": "uwu",
-  "encounterHash": "f1b00b5d159c3f2b",
+  "encounterHash": "8b3e3fb3fcc1aa86",
   "scripts": [
     "scripts/P01_P1.cs",
     "scripts/P02_P2.cs"
@@ -55,13 +60,13 @@ public class P01_P1Script : ITimelineJobScript
         plan.Phases("p1");
         plan.AllowBurstWindow("p1", 5_000, 25_000);
         plan.OnMechanic("p1", 11074, occurrence: 1, TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("寒风之歌 (Raidwide/Lethal)")
+            .Note("寒风之歌 (Raidwide/Lethal)", "P1 Mistral Song (Magical Raidwide / Lethal) - Troubadour")
             .UseCommand("mit.party.troubadour");
     }
 }
 ```
 
-At load/validation time, `TimelineScriptCompiler` compiles the scripts into a collectible `AssemblyLoadContext`, and `TimelineScriptPlanExtractor` deterministically extracts a `TimelineCompiledJobPlan` (`DeclaredPhases`, `Flags`, `Ints`, `PhaseBurstWindows`, `Watches`, `StaticMetadata`).
+At load/validation time, `TimelineScriptCompiler` compiles the scripts into a collectible `AssemblyLoadContext`, and `TimelineScriptPlanExtractor` deterministically extracts a `TimelineCompiledJobPlan` (`DeclaredPhases`, `Flags`, `Ints`, `PhaseBurstWindows`, `Watches`, `StaticMetadata`). Both `ITimelineWatchBuilder` and `ITimelineEncounterSensorBuilder` support single-string `.Note(text)` as well as bilingual `.Note(zhCn, en)` (which populates `NoteI18n` for multi-language Studio/HTML display without affecting runtime behavior).
 
 ## `JobPlanProjection` Schema (`parse-job` Output)
 

@@ -3,10 +3,14 @@
   "kind": "job",
   "acrId": "ai.ast",
   "id": "astrologian-ex75",
-  "title": "\u6069\u6B27\u6B7C\u6B9B\u6218 \u00B7 \u5360\u661F\u672F\u58EB (ai.ast)",
+  "title": "恩欧歼殛战 · 占星术士 (ai.ast)",
+  "titleI18n": {
+    "zh-CN": "恩欧歼殛战 · 占星术士 (ai.ast)",
+    "en": "The Unmaking (Extreme) · Astrologian (ai.ast)"
+  },
   "territoryId": 1362,
   "encounterId": "ex75",
-  "encounterHash": "472a098cea8f5a28",
+  "encounterHash": "fad468b1ac8e9445",
   "scripts": [
     "scripts/ex75/P01_P1.cs",
     "scripts/ex75/P02_P2.cs",
@@ -46,37 +50,37 @@
     {
       "id": "uncovered-p1_50035_1",
       "kind": "uncovered-high-severity",
-      "detail": "High Raidwide '\u96C6\u675F\u6CE2\u52A8' (p1@123269ms) left uncovered to reserve collective_unconscious for Lethal p1_50044_1.",
+      "detail": "High Raidwide '集束波动' (p1@123269ms) left uncovered to reserve collective_unconscious for Lethal p1_50044_1.",
       "currentDefault": "Cover with co-healer / tank party mitigation."
     },
     {
       "id": "uncovered-p1_50049_2",
       "kind": "uncovered-high-severity",
-      "detail": "Lethal Raidwide '\u6D41\u661F\u96E8' (p1@136673ms) follows 8.2s after p1_50044_1 ('\u6DF1\u5EA6\u51BB\u7ED3'), benefiting from collective_unconscious duration/HoT applied on p1_50044_1.",
+      "detail": "Lethal Raidwide '流星雨' (p1@136673ms) follows 8.2s after p1_50044_1 ('深度冻结'), benefiting from collective_unconscious duration/HoT applied on p1_50044_1.",
       "currentDefault": "Co-healer/party mitigation recommended alongside collective_unconscious HoT."
     },
     {
       "id": "uncovered-p3_50048_1",
       "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '\u96F6\u6B21\u5143' (p3@99527ms) left uncovered: collective_unconscious is on CD from Lethal p3_49984_1 and neutral_sect is on CD from p3_50046_1.",
+      "detail": "High MultiHit '零次元' (p3@99527ms) left uncovered: collective_unconscious is on CD from Lethal p3_49984_1 and neutral_sect is on CD from p3_50046_1.",
       "currentDefault": "Cover with co-healer / tank party mitigation."
     },
     {
       "id": "uncovered-p3_50042_1",
       "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '\u6838\u5FC3\u7194\u6BC1' (p3@119157ms) left uncovered: all non-auto-cast AST party mitigations are on cooldown.",
+      "detail": "High MultiHit '核心熔毁' (p3@119157ms) left uncovered: all non-auto-cast AST party mitigations are on cooldown.",
       "currentDefault": "Cover with co-healer / tank party mitigation."
     },
     {
       "id": "uncovered-p3_50006_1",
       "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '\u7206\u70B8' (p3@147760ms) left uncovered to reserve collective_unconscious for p3_49972_2 with safe perturbation margin.",
+      "detail": "High MultiHit '爆炸' (p3@147760ms) left uncovered to reserve collective_unconscious for p3_49972_2 with safe perturbation margin.",
       "currentDefault": "Cover with co-healer / tank party mitigation."
     },
     {
       "id": "uncovered-p3_50006_2",
       "kind": "uncovered-high-severity",
-      "detail": "High MultiHit '\u7206\u70B8' (p3@154482ms) left uncovered: neutral_sect is on CD from p3_50046_1.",
+      "detail": "High MultiHit '爆炸' (p3@154482ms) left uncovered: neutral_sect is on CD from p3_50046_1.",
       "currentDefault": "Cover with co-healer / tank party mitigation."
     }
   ]

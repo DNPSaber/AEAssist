@@ -75,38 +75,83 @@ public sealed class TimelineFightRecapTracker
 
     /// <summary>按时间顺序生成可粘贴给 AI 工具（如 aeassist4-timeline-iterate）的 Markdown 复盘摘要。</summary>
     public string BuildMarkdownSummary(TimelineRuntimeStatus status)
+        => BuildMarkdownSummary(status, localize: null, lang: null);
+
+    /// <summary>
+    /// 按时间顺序生成 Markdown 复盘摘要；传入 <paramref name="localize"/> 时按当前界面语言输出标题与展示名，
+    /// 否则保持稳定的英文默认格式。
+    /// </summary>
+    public string BuildMarkdownSummary(
+        TimelineRuntimeStatus status,
+        Func<string, object?[], string>? localize,
+        string? lang = null)
     {
         ArgumentNullException.ThrowIfNull(status);
 
         var sb = new StringBuilder(1024);
-        sb.AppendLine("# Timeline Fight Recap");
-        sb.Append("- Timeline: ").AppendLine(_timelineName ?? status.ActiveName ?? "<none>");
-        sb.Append("- File: ").AppendLine(status.ActiveFilePath ?? "<none>");
-        sb.Append("- ACR: ").AppendLine(_acrId ?? "<none>");
-        sb.Append("- Territory: ").AppendLine(_territoryId.ToString(CultureInfo.InvariantCulture));
-        sb.Append("- LoadOutcome: ").AppendLine(status.LoadOutcome.ToString());
-        sb.Append("- Diagnostic: ").AppendLine(status.LastDiagnostic ?? "<none>");
-        sb.Append("- CurrentPhase: ")
-            .Append(status.CurrentPhaseId ?? "<none>")
-            .Append(" (")
-            .Append(status.PhaseElapsedMs.ToString(CultureInfo.InvariantCulture))
-            .AppendLine("ms)");
-        sb.Append("- ScriptState: ").Append(status.ScriptState.ToString());
-        if (!string.IsNullOrWhiteSpace(status.ScriptTripReason))
+        if (localize is null)
         {
-            sb.Append(" (").Append(status.ScriptTripReason).Append(')');
-        }
-        sb.AppendLine();
-        sb.Append("- Events: ").AppendLine(_count.ToString(CultureInfo.InvariantCulture));
-        sb.AppendLine();
+            sb.AppendLine("# Timeline Fight Recap");
+            sb.Append("- Timeline: ").AppendLine(_timelineName ?? status.ActiveName ?? "<none>");
+            sb.Append("- File: ").AppendLine(status.ActiveFilePath ?? "<none>");
+            sb.Append("- ACR: ").AppendLine(_acrId ?? "<none>");
+            sb.Append("- Territory: ").AppendLine(_territoryId.ToString(CultureInfo.InvariantCulture));
+            sb.Append("- LoadOutcome: ").AppendLine(status.LoadOutcome.ToString());
+            sb.Append("- Diagnostic: ").AppendLine(status.LastDiagnostic ?? "<none>");
+            sb.Append("- CurrentPhase: ")
+                .Append(status.CurrentPhaseId ?? "<none>")
+                .Append(" (")
+                .Append(status.PhaseElapsedMs.ToString(CultureInfo.InvariantCulture))
+                .AppendLine("ms)");
+            sb.Append("- ScriptState: ").Append(status.ScriptState.ToString());
+            if (!string.IsNullOrWhiteSpace(status.ScriptTripReason))
+                sb.Append(" (").Append(status.ScriptTripReason).Append(')');
+            sb.AppendLine();
+            sb.Append("- Events: ").AppendLine(_count.ToString(CultureInfo.InvariantCulture));
+            sb.AppendLine();
 
-        if (_count == 0)
+            if (_count == 0)
+            {
+                sb.AppendLine("_No events recorded._");
+                return sb.ToString();
+            }
+
+            sb.AppendLine("| Time (ms) | Kind | Phase | Target | Detail |");
+        }
+        else
         {
-            sb.AppendLine("_No events recorded._");
-            return sb.ToString();
+            var none = localize("combat.recap_none", []);
+            var timelineDisplay = status.GetDisplayName(lang) ?? _timelineName ?? status.ActiveName ?? none;
+            var phaseDisplay = status.GetCurrentPhaseDisplayName(lang) ?? none;
+            var outcomeDisplay = TimelineUiLocalizer.LocalizeLoadOutcome(status.LoadOutcome, localize);
+            var diagnosticDisplay = string.IsNullOrWhiteSpace(status.LastDiagnostic)
+                ? none
+                : TimelineUiLocalizer.LocalizeTimelineDiagnostic(status.LastDiagnostic, localize);
+            var scriptStateDisplay = TimelineUiLocalizer.LocalizeScriptState(status.ScriptState, localize);
+            if (!string.IsNullOrWhiteSpace(status.ScriptTripReason))
+                scriptStateDisplay = $"{scriptStateDisplay} ({status.ScriptTripReason})";
+
+            sb.AppendLine(localize("combat.recap_title", []));
+            sb.AppendLine(localize("combat.recap_timeline", [timelineDisplay]));
+            sb.AppendLine(localize("combat.recap_file", [status.ActiveFilePath ?? none]));
+            sb.AppendLine(localize("combat.recap_acr", [_acrId ?? none]));
+            sb.AppendLine(localize("combat.recap_territory", [_territoryId.ToString(CultureInfo.InvariantCulture)]));
+            sb.AppendLine(localize("combat.recap_outcome", [outcomeDisplay]));
+            sb.AppendLine(localize("combat.recap_diagnostic", [diagnosticDisplay]));
+            sb.AppendLine(localize("combat.recap_phase", [phaseDisplay, status.PhaseElapsedMs.ToString(CultureInfo.InvariantCulture)]));
+            sb.AppendLine(localize("combat.recap_script_state", [scriptStateDisplay]));
+            sb.AppendLine(localize("combat.recap_events", [_count.ToString(CultureInfo.InvariantCulture)]));
+            sb.AppendLine();
+
+            if (_count == 0)
+            {
+                sb.AppendLine(localize("combat.recap_empty", []));
+                return sb.ToString();
+            }
+
+            sb.AppendLine(localize("combat.recap_table_header", []));
         }
 
-        sb.AppendLine("| Time (ms) | Kind | Phase | Target | Detail |");
         sb.AppendLine("| --- | --- | --- | --- | --- |");
 
         var capacity = _entries.Length;

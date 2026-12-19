@@ -50,7 +50,7 @@ public static class BardOgcdRules
     /// <summary>在给定帧上下文中按分层优先级链评估 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BardContext ctx, out string? matchedRuleId)
     {
-        if (!ctx.CanSubmitOgcd)
+        if (!ctx.Forecast && !ctx.CanSubmitOgcd)
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;

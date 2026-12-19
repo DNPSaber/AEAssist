@@ -43,6 +43,7 @@ public sealed class GunbreakerPackageEntry : IRoutinePackage, ICombatRoutinePack
         var monitor = new AcrDebugMonitor<GunbreakerDebugMetrics>();
         var debugPanel = new GunbreakerDebugPanel(monitor);
         var policy = new GunbreakerPolicy();
+        var targeting = new GunbreakerTargeting(policy, _timeline);
         var motion = new MotionStateTracker();
         var motionObserved = false;
 
@@ -50,6 +51,7 @@ public sealed class GunbreakerPackageEntry : IRoutinePackage, ICombatRoutinePack
             .ActionCatalog(GunbreakerActions.Catalog)
             .Ui(GunbreakerSettings.Ui)
             .StandalonePanels(debugPanel)
+            .AoeTargeting(targeting.Select)
             .Command(GunbreakerCommands.ShirkOtherTank, GunbreakerCommands.SpecShirkOtherTank)
             .Command("mit.party.reprisal", GunbreakerCommands.MitPartyReprisal, GunbreakerCommands.SpecMitPartyReprisal)
             .Command("mit.party.heart_of_light", GunbreakerCommands.MitPartyHeartOfLight, GunbreakerCommands.SpecMitPartyHeartOfLight)

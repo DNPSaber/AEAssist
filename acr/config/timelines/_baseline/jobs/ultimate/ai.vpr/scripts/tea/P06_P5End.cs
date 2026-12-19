@@ -12,7 +12,7 @@ public sealed class P06_P5EndScript : ITimelineJobScript
         plan.AllowBurstWindow("p5-end", 77_913, 81_430);
 
         plan.OnMechanic("p5-end_19083_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 转场落地·高伤物理平A（转P6前交牵制）")
+            .Note("P5 转场落地·高伤物理平A（转P6前交牵制）", "P5 Attack (Physical Tankbuster / High) - Feint (party physical mitigation) [post-retarget, tank swap, 2 hits]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }

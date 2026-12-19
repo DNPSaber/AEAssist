@@ -4,9 +4,13 @@
   "acrId": "ai.vpr",
   "id": "viper-dmad",
   "title": "妖星乱舞绝境战 · 蝰蛇剑士 (ai.vpr)",
+  "titleI18n": {
+    "zh-CN": "妖星乱舞绝境战 · 蝰蛇剑士 (ai.vpr)",
+    "en": "Dancing Mad (Ultimate) · Viper (ai.vpr)"
+  },
   "territoryId": 1363,
   "encounterId": "dmad",
-  "encounterHash": "f9fd8cb55fb4f7d2",
+  "encounterHash": "d101fb13cb9c88dc",
   "scripts": [
     "scripts/dmad/P01_P1.cs",
     "scripts/dmad/P02_P1End.cs",
@@ -49,559 +53,559 @@
     {
       "id": "uncovered-p1_50401_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u6076\u72E0\u72E0\u6BC1\u8361\u0027 (p1@19152ms).",
+      "detail": "No available mitigation for Lethal TankBuster '恶狠狠毁荡' (p1@19152ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49739_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u8D85\u9A71\u52A8\u0027 (p1@66663ms).",
+      "detail": "No available mitigation for Lethal TankBuster '超驱动' (p1@66663ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_50179_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u6076\u72E0\u72E0\u6BC1\u8361\u0027 (p1@93089ms).",
+      "detail": "No available mitigation for Lethal TankBuster '恶狠狠毁荡' (p1@93089ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_50401_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u6076\u72E0\u72E0\u6BC1\u8361\u0027 (p1@101374ms).",
+      "detail": "No available mitigation for Lethal TankBuster '恶狠狠毁荡' (p1@101374ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_49740_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u7EC8\u672B\u53CC\u8155\u0027 (p2@0ms).",
+      "detail": "No available mitigation for Lethal TankBuster '终末双腕' (p2@0ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_49740_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u7EC8\u672B\u53CC\u8155\u0027 (p2@157231ms).",
+      "detail": "No available mitigation for Lethal TankBuster '终末双腕' (p2@157231ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47884_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@53886ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@53886ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47861_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47861_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@69547ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47861_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@69547ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47884_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@109476ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@109476ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47884_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@112517ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@112517ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47884_8",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@171266ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@171266ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47884_9",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@209487ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@209487ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47884_10",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@212514ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@212514ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47856_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@277699ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@277699ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47856_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@279017ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@279017ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47954_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@35599ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@35599ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47955_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47955_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@38760ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47955_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@38760ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47958_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47958_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@42237ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47958_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@42237ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47957_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47957_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@42237ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47957_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@42237ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_50771_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u9B54\u51FB\u0027 (p6@46870ms).",
+      "detail": "No available mitigation for Lethal TankBuster '魔击' (p6@46870ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_50771_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u9B54\u51FB\u0027 (p6@91808ms).",
+      "detail": "No available mitigation for Lethal TankBuster '魔击' (p6@91808ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47957_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027_rsv_47957_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@134312ms).",
+      "detail": "No available mitigation for Lethal TankBuster '_rsv_47957_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@134312ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_50771_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u9B54\u51FB\u0027 (p6@138893ms).",
+      "detail": "No available mitigation for Lethal TankBuster '魔击' (p6@138893ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_50771_5",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u9B54\u51FB\u0027 (p6@140486ms).",
+      "detail": "No available mitigation for Lethal TankBuster '魔击' (p6@140486ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_50771_6",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal TankBuster \u0027\u9B54\u51FB\u0027 (p6@143607ms).",
+      "detail": "No available mitigation for Lethal TankBuster '魔击' (p6@143607ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@3831ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@3831ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@17926ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@17926ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_7",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@66199ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@66199ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_8",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@81372ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@81372ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_9",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@89425ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@89425ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_10",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@100479ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@100479ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_11",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@108973ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@108973ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_49746_14",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p1@139045ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p1@139045ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_49746_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p2@5970ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p2@5970ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_49746_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p2@22071ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p2@22071ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47810_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6CE2\u52A8\u0027 (p2@34067ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·波动' (p2@34067ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47831_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u8FC7\u53BB\u7EC8\u7ED3\u0027 (p2@43138ms).",
+      "detail": "No available mitigation for High TankBuster '过去终结' (p2@43138ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47810_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6CE2\u52A8\u0027 (p2@44079ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·波动' (p2@44079ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47809_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6563\u788E\u0027 (p2@55091ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·散碎' (p2@55091ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47810_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6CE2\u52A8\u0027 (p2@55091ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·波动' (p2@55091ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47810_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6CE2\u52A8\u0027 (p2@65117ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·波动' (p2@65117ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47810_5",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6CE2\u52A8\u0027 (p2@76149ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·波动' (p2@76149ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47809_5",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6563\u788E\u0027 (p2@76149ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·散碎' (p2@76149ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47809_6",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6563\u788E\u0027 (p2@86164ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·散碎' (p2@86164ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47810_6",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6CE2\u52A8\u0027 (p2@86164ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·波动' (p2@86164ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47810_7",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6CE2\u52A8\u0027 (p2@97180ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·波动' (p2@97180ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47809_7",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u548F\u5531\u5371\u673A\u00B7\u6563\u788E\u0027 (p2@97180ms).",
+      "detail": "No available mitigation for High TankBuster '咏唱危机·散碎' (p2@97180ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_49746_5",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p2@128618ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p2@128618ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_49744_20",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027\u653B\u51FB\u0027 (p4@281899ms).",
+      "detail": "No available mitigation for High TankBuster '攻击' (p4@281899ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47939_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47939_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@65540ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47939_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@65540ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47940_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47940_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@65540ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47940_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@65540ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47941_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47941_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@71561ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47941_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@71561ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47939_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47939_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@71561ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47939_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@71561ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47940_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47940_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@71561ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47940_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@71561ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47940_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47940_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@77573ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47940_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@77573ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47939_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47939_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@77573ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47939_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@77573ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47941_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47941_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@77573ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47941_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@77573ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47958_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High TankBuster \u0027_rsv_47958_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@134312ms).",
+      "detail": "No available mitigation for High TankBuster '_rsv_47958_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@134312ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_47786_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal MultiHit \u0027\u7206\u70B8\u0027 (p1@43783ms).",
+      "detail": "No available mitigation for Lethal MultiHit '爆炸' (p1@43783ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_50722_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u5236\u88C1\u4E4B\u5149\u0027 (p1@58508ms).",
+      "detail": "No available mitigation for Lethal Raidwide '制裁之光' (p1@58508ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p1_50722_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u5236\u88C1\u4E4B\u5149\u0027 (p1@128338ms).",
+      "detail": "No available mitigation for Lethal Raidwide '制裁之光' (p1@128338ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47804_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u9057\u5F03\u672B\u4E16\u0027 (p2@13224ms).",
+      "detail": "No available mitigation for Lethal Raidwide '遗弃末世' (p2@13224ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47805_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u5236\u88C1\u4E4B\u5149\u0027 (p2@121509ms).",
+      "detail": "No available mitigation for Lethal Raidwide '制裁之光' (p2@121509ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47864_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal MultiHit \u0027_rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@90783ms).",
+      "detail": "No available mitigation for Lethal MultiHit '_rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@90783ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47850_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47850_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@150591ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47850_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@150591ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47868_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal MultiHit \u0027_rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@193495ms).",
+      "detail": "No available mitigation for Lethal MultiHit '_rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@193495ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47868_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal MultiHit \u0027_rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@232834ms).",
+      "detail": "No available mitigation for Lethal MultiHit '_rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@232834ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47875_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@277798ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@277798ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47856_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@280331ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@280331ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_47892_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p5@9985ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p5@9985ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_47904_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47904_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p5@15114ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47904_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p5@15114ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_47892_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p5@24988ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p5@24988ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_47905_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p5@30041ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p5@30041ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_47892_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p5@39970ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p5@39970ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_49738_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u6251\u817E\u817E\u7A76\u6781\u0027 (p5@83192ms).",
+      "detail": "No available mitigation for Lethal Raidwide '扑腾腾究极' (p5@83192ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p5_49738_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027\u6251\u817E\u817E\u7A76\u6781\u0027 (p5@122026ms).",
+      "detail": "No available mitigation for Lethal Raidwide '扑腾腾究极' (p5@122026ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47925_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47925_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@146511ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47925_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@146511ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47929_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@161616ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@161616ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47926_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47926_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@164693ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47926_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@164693ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47929_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@169769ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@169769ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47926_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47926_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@172845ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47926_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@172845ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47929_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@177917ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@177917ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47926_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47926_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@180994ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47926_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@180994ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47929_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide \u0027_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@186066ms).",
+      "detail": "No available mitigation for Lethal Raidwide '_rsv_47929_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@186066ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47832_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027\u672A\u6765\u7EC8\u7ED3\u0027 (p2@63926ms).",
+      "detail": "No available mitigation for High MultiHit '未来终结' (p2@63926ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47808_3",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u548F\u5531\u5371\u673A\u00B7\u9A71\u52A8\u0027 (p2@76149ms).",
+      "detail": "No available mitigation for High Raidwide '咏唱危机·驱动' (p2@76149ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47832_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027\u672A\u6765\u7EC8\u7ED3\u0027 (p2@85118ms).",
+      "detail": "No available mitigation for High MultiHit '未来终结' (p2@85118ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p2_47808_4",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027\u548F\u5531\u5371\u673A\u00B7\u9A71\u52A8\u0027 (p2@97180ms).",
+      "detail": "No available mitigation for High Raidwide '咏唱危机·驱动' (p2@97180ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47858_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027_rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@17434ms).",
+      "detail": "No available mitigation for High Raidwide '_rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@17434ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47844_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027_rsv_47844_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@101822ms).",
+      "detail": "No available mitigation for High MultiHit '_rsv_47844_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@101822ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p4_47875_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High Raidwide \u0027_rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p4@283287ms).",
+      "detail": "No available mitigation for High Raidwide '_rsv_47875_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p4@283287ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47937_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027_rsv_47937_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@5081ms).",
+      "detail": "No available mitigation for High MultiHit '_rsv_47937_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@5081ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
       "id": "uncovered-p6_47937_2",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for High MultiHit \u0027_rsv_47937_-1_4_0_0_SE2DC5B04_EE2DC5B04\u0027 (p6@87002ms).",
+      "detail": "No available mitigation for High MultiHit '_rsv_47937_-1_4_0_0_SE2DC5B04_EE2DC5B04' (p6@87002ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     }
   ]

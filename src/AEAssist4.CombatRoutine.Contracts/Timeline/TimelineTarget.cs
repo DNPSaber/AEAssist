@@ -60,6 +60,13 @@ public sealed class TimelineTarget
     /// <summary>可选的人读名字，不参与绑定。</summary>
     public string? Name { get; }
 
+    /// <summary>可选多语言名称映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>），不参与绑定。</summary>
+    public IReadOnlyDictionary<string, string>? NameI18n { get; init; }
+
+    /// <summary>按指定语言解析目标展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c>、<see cref="Name"/> 与 <see cref="Id"/>。</summary>
+    public string GetDisplayName(string? lang)
+        => TimelineLocale.Resolve(NameI18n, string.IsNullOrWhiteSpace(Name) ? Id : Name, lang);
+
     /// <summary>焦点或 AoE。</summary>
     public TimelineTargetRole Role { get; }
 
@@ -83,5 +90,8 @@ public sealed class TimelineTarget
     /// 绑定是"这条目标在世界里是谁"，不是"它什么时候能打"。
     /// </summary>
     public TimelineTarget BindTo(ulong objectId) =>
-        new(Id, DataId, Role, SpawnMs, DespawnMs, Targetable, BnpcNameId, Name, objectId);
+        new(Id, DataId, Role, SpawnMs, DespawnMs, Targetable, BnpcNameId, Name, objectId)
+        {
+            NameI18n = NameI18n,
+        };
 }

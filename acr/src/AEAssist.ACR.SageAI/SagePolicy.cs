@@ -34,9 +34,51 @@ internal sealed class SagePolicy
         _tracker.Observe(frame, _timeline);
     }
 
+    private readonly ref struct AdviceEvalState(SagePolicy policy, ICallbackContext context)
+    {
+        public readonly SagePolicy Policy = policy;
+        public readonly ICallbackContext Context = context;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateGcdCore(frame, state.Context, observe: false, candidate, out ruleId);
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateOgcdCore(frame, state.Context, observe: false, candidate, out ruleId);
+
+    private static readonly Func<ICombatFrame, EntitySnapshot, ActionCatalogKey, bool> AdviceCanAim =
+        static (frame, candidate, key) => SageTargeting.CanAim(frame, in candidate, key);
+
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)
     {
         ObserveFrame(frame);
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out ruleId,
+                AdviceCanAim))
+        {
+            return suggested;
+        }
+
+        return EvaluateGcdCore(frame, context, observe: false, aimedAt: null, out ruleId);
+    }
+
+    internal ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        ICallbackContext context,
+        bool observe,
+        EntitySnapshot? aimedAt,
+        out string? ruleId)
+    {
+        if (observe)
+            ObserveFrame(frame);
         if (!TryLevel(frame, out var level))
         {
             ruleId = null;
@@ -62,7 +104,8 @@ internal sealed class SagePolicy
             autoKardia,
             esuna,
             dungeonSaveBurst,
-            potion);
+            potion,
+            aimedAt);
 
         return SageGcdRules.Evaluate(in ctx, out ruleId);
     }
@@ -70,6 +113,31 @@ internal sealed class SagePolicy
     public ResolverResult Ogcd(ICombatFrame frame, IResolverContext context, out string? ruleId)
     {
         ObserveFrame(frame);
+        var state = new AdviceEvalState(this, context);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                AttackRange,
+                in state,
+                OgcdAdviceEvaluator,
+                out var suggested,
+                out ruleId,
+                AdviceCanAim))
+        {
+            return suggested;
+        }
+
+        return EvaluateOgcdCore(frame, context, observe: false, aimedAt: null, out ruleId);
+    }
+
+    internal ResolverResult EvaluateOgcdCore(
+        ICombatFrame frame,
+        ICallbackContext context,
+        bool observe,
+        EntitySnapshot? aimedAt,
+        out string? ruleId)
+    {
+        if (observe)
+            ObserveFrame(frame);
         if (!TryLevel(frame, out var level))
         {
             ruleId = null;
@@ -94,7 +162,8 @@ internal sealed class SagePolicy
             autoKardia,
             esuna: false,
             dungeonSaveBurst,
-            potion);
+            potion,
+            aimedAt);
 
         return SageOgcdRules.Evaluate(in ctx, out ruleId);
     }

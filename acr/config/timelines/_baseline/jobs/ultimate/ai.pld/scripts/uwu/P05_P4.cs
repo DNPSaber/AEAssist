@@ -12,7 +12,7 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 45521, 58741);
 
         plan.OnMechanic("p4_11147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 究极（转场致命全屏AOE开神圣幕帘）")
+            .Note("P4 究极（转场致命全屏AOE开神圣幕帘）", "P4 Ultima (Magical Raidwide / Lethal) - Divine Veil (party shield) [intermission]")
             .UseCommand("mit.party.divine_veil");
     }
 }

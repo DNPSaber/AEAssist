@@ -13,10 +13,10 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 50030, 65030);
 
         plan.OnMechanic("p4_49985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("聚能波动 · 中压魔法死刑，视资源挂深谋远虑之策兜底")
+            .Note("聚能波动 · 中压魔法死刑，视资源挂深谋远虑之策兜底", "P4 Passage of Naught (Magical Tankbuster / Medium) - Excogitation fallback if Aetherflow ready")
             .Run(TryExcogitation);
         plan.OnMechanic("p4_49937_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 · 中压魔法死刑（2段），生命回生法抬高最大HP并强化受疗")
+            .Note("攻击 · 中压魔法死刑（2段），生命回生法抬高最大HP并强化受疗", "P4 Attack (Magical Tankbuster / Medium) - Protraction (max HP & healing boost) [2 hits]")
             .UseCommand("mit.ally.protraction")
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
     }

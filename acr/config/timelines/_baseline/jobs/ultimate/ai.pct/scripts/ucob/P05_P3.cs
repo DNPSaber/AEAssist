@@ -15,11 +15,11 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 232517, 245585);
 
         plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 黑炎后十亿核爆（全团致命AOE，交坦培拉扩散团盾）")
+            .Note("P3 黑炎后十亿核爆（全团致命AOE，交坦培拉扩散团盾）", "P3 Gigaflare (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
             .UseCommand("mit.party.tempera_grassa");
 
         plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 冲锋后十亿核爆（全团致命魔法AOE，交昏乱）")
+            .Note("P3 冲锋后十亿核爆（全团致命魔法AOE，交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.addle");
     }
 }

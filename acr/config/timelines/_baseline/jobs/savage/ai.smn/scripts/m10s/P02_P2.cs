@@ -12,11 +12,11 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 90386, 94889);
 
         plan.OnMechanic("p2_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("惊涛骇浪 (击退·魔法/中伤，不可选中期) - 沉稳咏唱")
+            .Note("惊涛骇浪 (击退·魔法/中伤，不可选中期) - 沉稳咏唱", "P2 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47050_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("极限炫技 (全场AOE·魔法/致命，不可选中期自保) - 守护之光")
+            .Note("极限炫技 (全场AOE·魔法/致命，不可选中期自保) - 守护之光", "P2 Xtreme Spectacular (Magical Raidwide / Lethal) - Radiant Aegis (personal shield)")
             .UseCommand("mit.self.radiant_aegis");
     }
 }

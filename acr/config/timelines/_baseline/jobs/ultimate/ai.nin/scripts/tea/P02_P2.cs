@@ -16,7 +16,7 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 92_805, 107_805);
 
         plan.OnMechanic("p2_18503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 双重火箭飞拳（三传后致命物理死刑避开结印交牵制）")
+            .Note("P2 双重火箭飞拳（三传后致命物理死刑避开结印交牵制）", "P2 Double Rocket Punch (Physical Tankbuster / Lethal) - Feint (when ready / avoiding Mudra) [avoid Mudra]")
             .Poll(TryUseFeint);
     }
 

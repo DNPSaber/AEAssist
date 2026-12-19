@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Effects;
+using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -153,7 +154,7 @@ public static class IslandPanel
             ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
         released = ImGui.IsItemDeactivated();
         if (active && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 0f))
-            ImGui.SetWindowPos(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta);
+            ImGui.SetWindowPos(UiWindow.ClampPositionToViewport(ImGui.GetWindowPos() + ImGui.GetIO().MouseDelta, ImGui.GetWindowSize()));
 
         // 拖动区故意不登记进界面自动化：它盖在全部按钮上，登记了会被当成控件重叠。
         return active;

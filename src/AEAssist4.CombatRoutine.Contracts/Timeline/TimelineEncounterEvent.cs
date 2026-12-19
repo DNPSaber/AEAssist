@@ -137,6 +137,13 @@ public sealed record TimelineEncounterEvent
     /// <summary>可选人读名称。</summary>
     public string? Name { get; }
 
+    /// <summary>可选多语言名称映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>）。</summary>
+    public IReadOnlyDictionary<string, string>? NameI18n { get; init; }
+
+    /// <summary>按指定语言解析事件展示名，缺失时依次回退 <c>en</c>、<c>zh-CN</c>、<see cref="Name"/> 与 <see cref="Id"/>。</summary>
+    public string GetDisplayName(string? lang)
+        => TimelineLocale.Resolve(NameI18n, string.IsNullOrWhiteSpace(Name) ? Id : Name, lang);
+
     /// <summary>读条时长（毫秒，0 表示瞬发或未知）。</summary>
     public long CastMs { get; }
 

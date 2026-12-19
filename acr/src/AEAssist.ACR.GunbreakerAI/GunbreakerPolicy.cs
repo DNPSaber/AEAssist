@@ -37,6 +37,8 @@ internal sealed class GunbreakerPolicy
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private SelfBurstCadenceTracker _burstCadence;
+    // 绝枪自身超火流星阈值是 15%，抑制解除线与其对齐。
+    private readonly TankHpToOneTracker _hpToOne = new(15);
     private long _combatStartSampledAtMs = long.MinValue;
 
     internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
@@ -48,13 +50,18 @@ internal sealed class GunbreakerPolicy
         _packMemo.Reset();
         _raidMemo.Reset();
         _burstCadence.Reset();
+        _hpToOne.Reset();
         _combatStartSampledAtMs = long.MinValue;
     }
+
+    /// <summary>当前是否应暂缓自动无敌（强制 1 血机制后的抑制窗口）。</summary>
+    internal bool SuppressAutoInvuln(ICombatFrame frame) => _hpToOne.IsSuppressed(frame);
 
     /// <summary>在每帧更新时观测战斗起止与自身核心爆发节拍（76 级起锚定血壤，低等级锚定无情奇偶轮）。</summary>
     public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
         _ = timeline;
+        _hpToOne.Observe(frame);
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && _combatStartSampledAtMs == long.MinValue)
             _combatStartSampledAtMs = frame.Header.SampledAtMs;
@@ -89,6 +96,17 @@ internal sealed class GunbreakerPolicy
         MotionStateTracker? motion = null) =>
         Gcd(frame, context, timeline, out _, motion);
 
+    private readonly ref struct AdviceEvalState(GunbreakerPolicy policy, ICallbackContext? context, AcrTimelineView? timeline)
+    {
+        public readonly GunbreakerPolicy Policy = policy;
+        public readonly ICallbackContext? Context = context;
+        public readonly AcrTimelineView? Timeline = timeline;
+    }
+
+    private static readonly CandidateTargetEvaluator<AdviceEvalState> GcdAdviceEvaluator =
+        static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
+            state.Policy.EvaluateGcdCore(frame, state.Context, state.Timeline, out ruleId, candidate);
+
     public ResolverResult Gcd(
         ICombatFrame frame,
         IResolverContext context,
@@ -97,6 +115,28 @@ internal sealed class GunbreakerPolicy
         MotionStateTracker? motion = null)
     {
         _ = motion;
+        var state = new AdviceEvalState(this, context, timeline);
+        if (AoeTargetingHelper.TryResolveAdvice(
+                frame,
+                MeleeRange,
+                in state,
+                GcdAdviceEvaluator,
+                out var suggested,
+                out matchedRuleId))
+        {
+            return suggested;
+        }
+
+        return EvaluateGcdCore(frame, context, timeline, out matchedRuleId, aimedAt: null);
+    }
+
+    internal ResolverResult EvaluateGcdCore(
+        ICombatFrame frame,
+        ICallbackContext? context,
+        AcrTimelineView? timeline,
+        out string? matchedRuleId,
+        EntitySnapshot? aimedAt = null)
+    {
         if (!TryLevel(frame, out var level))
         {
             matchedRuleId = null;
@@ -109,7 +149,7 @@ internal sealed class GunbreakerPolicy
             this,
             timeline,
             level,
-            ResolveTarget(frame, context));
+            aimedAt ?? ResolveTarget(frame, context));
 
         return GunbreakerGcdRules.Evaluate(in ctx, out matchedRuleId);
     }
@@ -147,7 +187,7 @@ internal sealed class GunbreakerPolicy
         return GunbreakerOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
-    internal static EntitySnapshot? ResolveTarget(ICombatFrame frame, IResolverContext context) =>
+    internal static EntitySnapshot? ResolveTarget(ICombatFrame frame, ICallbackContext? context) =>
         AttackTarget(frame) ?? TankDungeonEnmity.OwnedTarget(frame, context, in EnmitySpec);
 
     internal static ResolverResult? TryPickContinuation(

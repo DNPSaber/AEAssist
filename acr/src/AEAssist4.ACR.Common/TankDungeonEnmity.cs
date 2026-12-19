@@ -31,7 +31,7 @@ public static class TankDungeonEnmity
     private const long ProvokeDebounceMs = 650;
 
     /// <summary>在拉怪阶段优先使用近身范围 GCD 或远程投掷开怪，其次在可用能力技窗口补挑衅。</summary>
-    public static ResolverResult Pull(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec)
+    public static ResolverResult Pull(ICombatFrame frame, ICallbackContext? context, in TankEnmitySpec spec)
     {
         if (HoldIfChanneling(frame, in spec) is { } channelHold)
             return channelHold;
@@ -51,7 +51,7 @@ public static class TankDungeonEnmity
     }
 
     /// <summary>在道中 GCD 阶段挑选近身范围技、远程开怪技或近战单体技维持一仇。</summary>
-    public static ResolverResult Gcd(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec) =>
+    public static ResolverResult Gcd(ICombatFrame frame, ICallbackContext? context, in TankEnmitySpec spec) =>
         HoldIfChanneling(frame, in spec) is { } channelHold
             ? channelHold
             : Enabled(frame, context, in spec)
@@ -60,7 +60,7 @@ public static class TankDungeonEnmity
                 : ResolverResult.NoDecision;
 
     /// <summary>在脱离 GCD 的空闲能力技窗口对超出远程射程的失仇敌人施放挑衅。</summary>
-    public static ResolverResult IdleOgcd(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec) =>
+    public static ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, in TankEnmitySpec spec) =>
         HoldIfChanneling(frame, in spec) is { } channelHold
             ? channelHold
             : frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false }
@@ -68,7 +68,7 @@ public static class TankDungeonEnmity
                 : ResolverResult.NoDecision;
 
     /// <summary>在常规能力技窗口对未持有一仇的迷宫小怪补挑衅。</summary>
-    public static ResolverResult Ogcd(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec) =>
+    public static ResolverResult Ogcd(ICombatFrame frame, ICallbackContext? context, in TankEnmitySpec spec) =>
         HoldIfChanneling(frame, in spec) is { } channelHold
             ? channelHold
             : PickOgcd(frame, context, in spec, beyondRanged: false);
@@ -84,7 +84,7 @@ public static class TankDungeonEnmity
     }
 
     /// <summary>当自动拉怪开启时，返回已持有一仇的最近合法迷宫小怪，作为无显式目标时的攻击回退。</summary>
-    public static EntitySnapshot? OwnedTarget(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec)
+    public static EntitySnapshot? OwnedTarget(ICombatFrame frame, ICallbackContext? context, in TankEnmitySpec spec)
     {
         if (!Enabled(frame, context, in spec) || !frame.EnemyList.IsAvailable)
             return null;
@@ -111,7 +111,7 @@ public static class TankDungeonEnmity
         return best;
     }
 
-    private static ResolverResult PickOgcd(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec, bool beyondRanged)
+    private static ResolverResult PickOgcd(ICombatFrame frame, ICallbackContext? context, in TankEnmitySpec spec, bool beyondRanged)
     {
         if (!Enabled(frame, context, in spec)
             || !RoutineGuard.TryActiveLevel(frame, spec.JobId, spec.MinLevel, spec.MaxLevel, out var level))
@@ -126,7 +126,7 @@ public static class TankDungeonEnmity
             : provoke;
     }
 
-    private static bool Enabled(ICombatFrame frame, IResolverContext context, in TankEnmitySpec spec) =>
+    private static bool Enabled(ICombatFrame frame, ICallbackContext? context, in TankEnmitySpec spec) =>
         SettingQuery.ReadBoolOrDefault(context, spec.AutoPullSettingKey, false)
         && TargetSelection.IsDungeonTrashPhase(frame.Encounter);
 

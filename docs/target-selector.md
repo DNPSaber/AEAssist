@@ -61,7 +61,7 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 - 硬目标仍按副本与用户策略排序，AoE 建议独立下发给同帧 ACR 供对应技能使用；
 - 候选与覆盖缓冲固定为 256 槽，超容回退通用排序；评估受 150 ms 节流控制。
 
-ACR 通过 `.AoeTargeting((frame, context, targets) => decision)` 结合 `AEAssist4.ACR.Common` 的 `AoeTargetingHelper` 与 `AoeTargetingQuery.Score`/`IsBetter`，按即将施放的 AoE 几何形状（圆形、扇形、直线）评估 `targets.Candidates` 与 `targets.Enemies` 的总威力及 DoT 续时收益，同时避开 `targets.ExcludedEnemies`。目前已接入该回调的 ACR 包括黑魔法师、青魔法师、舞者、龙骑士、机工士、绘灵法师、钐镰客、赤魔法师与召唤师：
+ACR 通过 `.AoeTargeting((frame, context, targets) => decision)` 结合 `AEAssist4.ACR.Common` 的 `AoeTargetingHelper`（含 `TryResolveAdvice` 与目标侧 DoT 增量评分）、`GcdForecastFrame`（GCD 滚动期零分配前瞻帧）与 `AoeTargetingQuery.Score`/`IsBetter`，按即将施放的 AoE 几何形状（圆形、扇形、直线）评估 `targets.Candidates` 与 `targets.Enemies` 的总威力及 DoT 续时收益，同时避开 `targets.ExcludedEnemies`。目前全仓 23 个生产 ACR（坦克 4、治疗 4、输出与限定职业 15）均已接入该回调与 `TryResolveAdvice` 消费路径：
 
 - **机工士**：按散射/霰弹枪/自动弩/毒菌冲击扇形、回转飞锯直线及掘地飞轮/全金属爆发目标圆形预估下一发 GCD 总威力（含命中圈、次要目标衰减与毒菌增益时长）。
 - **绘灵法师**：按即将施放的魔法或能力技评估总威力，肖像与彩虹点滴取玩家朝主目标的直线，其余范围输出取目标圆形（见[绘灵法师 PvE ACR](../acr/docs/ai-acr/pictomancer-baseline.md)）。

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Timeline.Validator.Generation.Encounter;
+using AEAssist4.Timeline.Validator.Studio;
 
 namespace AEAssist4.Timeline.Validator.Generation.Job;
 
@@ -14,6 +15,9 @@ public sealed record JobGenerationOptions
 
     /// <summary>生成文档标题。</summary>
     public string? Title { get; init; }
+
+    /// <summary>可选多语言文档标题映射（<c>zh-CN</c> / <c>en</c>）。</summary>
+    public IReadOnlyDictionary<string, string>? TitleI18n { get; init; }
 
     /// <summary>可选区域 ID（缺省时自动从副本轴顶层 <c>territoryId</c> 读取）。</summary>
     public uint? TerritoryId { get; init; }
@@ -74,6 +78,22 @@ public static class JobTimelineGenerator
         uint? territoryId = options?.TerritoryId;
         if (territoryId is null && root.TryGetProperty("territoryId", out var tidEl) && tidEl.ValueKind == JsonValueKind.Number && tidEl.TryGetUInt32(out var parsedTid) && parsedTid > 0)
             territoryId = parsedTid;
+        uint? contentId = root.TryGetProperty("contentId", out var cidEl) && cidEl.ValueKind == JsonValueKind.Number && cidEl.TryGetUInt32(out var parsedCid) && parsedCid > 0
+            ? parsedCid
+            : null;
+
+        var encTitleI18n = TimelineLocale.ReadOptionalJsonMap(root, "titleI18n", origin);
+        var dict = StudioGameDictionaryLoader.Load();
+        var dictEncI18n = StudioGameDictionaryLoader.TryGetEncounterI18n(dict, territoryId, contentId);
+        var (jobZh, jobEn) = StudioGameDictionaryLoader.TryGetJobNames(dict, profile.AcrId);
+        var zhEnc = TimelineLocale.Resolve(encTitleI18n ?? dictEncI18n, encTitle, TimelineLocale.ZhCn);
+        var enEnc = TimelineLocale.Resolve(encTitleI18n ?? dictEncI18n, encTitle, TimelineLocale.En);
+        var resolvedJobZh = !string.IsNullOrWhiteSpace(jobZh) ? jobZh : profile.JobName;
+        var resolvedJobEn = !string.IsNullOrWhiteSpace(jobEn) ? jobEn : profile.JobName;
+
+        var titleI18n = options?.TitleI18n ?? TimelineLocale.CreateBilingualMap(
+            $"{zhEnc} · {resolvedJobZh} ({profile.AcrId})",
+            $"{enEnc} · {resolvedJobEn} ({profile.AcrId})");
 
         long? fastDur = options?.FastKillDurationMs;
         long? medianDur = options?.MedianKillDurationMs;
@@ -94,7 +114,8 @@ public static class JobTimelineGenerator
         var mergedOptions = (options ?? new JobGenerationOptions()) with
         {
             EncounterId = encId,
-            Title = options?.Title ?? $"{profile.JobName} {encTitle}",
+            Title = options?.Title ?? $"{zhEnc} · {resolvedJobZh} ({profile.AcrId})",
+            TitleI18n = titleI18n,
             TerritoryId = territoryId,
             FastKillDurationMs = fastDur,
             MedianKillDurationMs = medianDur,
@@ -217,6 +238,12 @@ public static class JobTimelineGenerator
             "script-scaffold",
             $"Generated {scripts.Count} phase script(s) covering {groups.Sum(static g => g.PhaseIds.Count)} phase(s)."));
 
+        var dict = StudioGameDictionaryLoader.Load();
+        var (jobZh, jobEn) = StudioGameDictionaryLoader.TryGetJobNames(dict, profile.AcrId);
+        var titleI18n = options.TitleI18n ?? TimelineLocale.CreateBilingualMap(
+            $"{encounterId} · {(string.IsNullOrWhiteSpace(jobZh) ? profile.JobName : jobZh)} ({profile.AcrId})",
+            $"{encounterId} · {(string.IsNullOrWhiteSpace(jobEn) ? profile.JobName : jobEn)} ({profile.AcrId})");
+
         var document = new JobTimelineDocument
         {
             SchemaVersion = TimelineDocumentValidator.SupportedSchemaVersion,
@@ -224,6 +251,7 @@ public static class JobTimelineGenerator
             AcrId = profile.AcrId,
             Id = docId,
             Title = title,
+            TitleI18n = titleI18n,
             TerritoryId = options.TerritoryId,
             EncounterId = encounterId,
             EncounterHash = encounterHash,
@@ -372,17 +400,24 @@ public static class JobTimelineGenerator
 
         if (groupMitigations.Count > 0)
         {
+            var dict = StudioGameDictionaryLoader.Load();
             sb.AppendLine();
             foreach (var m in groupMitigations)
             {
-                var noteText = string.IsNullOrWhiteSpace(m.Event.Name)
+                var actionI18n = m.Event.NameI18n ?? StudioGameDictionaryLoader.TryGetActionI18n(dict, m.Event.ActionId);
+                var zhName = TimelineLocale.Resolve(actionI18n, m.Event.Name, TimelineLocale.ZhCn);
+                var enName = TimelineLocale.Resolve(actionI18n, m.Event.Name, TimelineLocale.En);
+                var zhNote = string.IsNullOrWhiteSpace(zhName)
                     ? $"{m.Event.Kind}/{m.Event.Severity}"
-                    : $"{m.Event.Name} ({m.Event.Kind}/{m.Event.Severity})";
+                    : $"{zhName} ({m.Event.Kind}/{m.Event.Severity})";
+                var enNote = string.IsNullOrWhiteSpace(enName)
+                    ? $"{m.Event.Kind}/{m.Event.Severity}"
+                    : $"{enName} ({m.Event.Kind}/{m.Event.Severity})";
 
                 sb.AppendLine(CultureInfo.InvariantCulture,
                     $"        plan.OnMechanic({QuoteCSharpString(m.Event.Id)}, TimelineAnchor.Impact, leadMs: {m.LeadMs}, windowMs: {DefaultMechanicWindowMs})");
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"            .Note({QuoteCSharpString(noteText)})");
+                    $"            .Note({QuoteCSharpString(zhNote)}, {QuoteCSharpString(enNote)})");
                 sb.AppendLine(CultureInfo.InvariantCulture,
                     $"            .UseCommand({QuoteCSharpString(m.Skill.Command)});");
             }

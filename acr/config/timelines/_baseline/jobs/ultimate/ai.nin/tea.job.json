@@ -4,9 +4,13 @@
   "acrId": "ai.nin",
   "id": "ninja-tea",
   "title": "亚历山大绝境战 · 忍者 (ai.nin)",
+  "titleI18n": {
+    "zh-CN": "亚历山大绝境战 · 忍者 (ai.nin)",
+    "en": "The Epic of Alexander (Ultimate) · Ninja (ai.nin)"
+  },
   "territoryId": 887,
   "encounterId": "tea",
-  "encounterHash": "41fe8ae2b97a0747",
+  "encounterHash": "eab70b2d1f3806b8",
   "scripts": [
     "scripts/tea/P01_P1.cs",
     "scripts/tea/P02_P2.cs",

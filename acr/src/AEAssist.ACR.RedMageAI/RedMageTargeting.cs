@@ -44,6 +44,8 @@ internal sealed class RedMageTargeting(RedMagePolicy policy)
         var priority = double.NegativeInfinity;
         var hasOrigin = frame.Player.PositionYalms is not null;
         var origin = frame.Player.PositionYalms ?? Vector3.Zero;
+        var checkContreSixte = weave && RedMagePolicy.Ready(frame, ContreSixte);
+        var checkResolutionLine = !weave && hasOrigin && RedMagePolicy.Ready(frame, Resolution, forecast: true);
 
         foreach (ref readonly var candidate in targets.Candidates.Span)
         {
@@ -52,14 +54,26 @@ internal sealed class RedMageTargeting(RedMagePolicy policy)
 
             var circleHits = AoeTargetingHelper.CountCircleHits(position, SplashRadius, targets.Enemies.Span);
             var coneHits = circleHits;
+            var hasMultiHit = circleHits >= 2;
             if (hasOrigin)
             {
                 var facing = AoeTargetingHelper.FacingTowards(origin, position, frame.Player.FacingRadians ?? 0f);
                 coneHits = AoeTargetingHelper.CountConeHits(
                     origin, facing, MoulinetRange, MoulinetConeHalfAngleRadians, targets.Enemies.Span);
+                hasMultiHit |= coneHits >= 2;
+                if (!hasMultiHit && checkResolutionLine)
+                {
+                    hasMultiHit = AoeTargetingHelper.CountRectHits(
+                        origin, facing, ResolutionLength, ResolutionLineHalfWidth, targets.Enemies.Span) >= 2;
+                }
             }
 
-            if (circleHits < 2 && coneHits < 2)
+            if (!hasMultiHit && checkContreSixte)
+            {
+                hasMultiHit = AoeTargetingHelper.CountCircleHits(position, ContreSixteRadius, targets.Enemies.Span) >= 2;
+            }
+
+            if (!hasMultiHit)
                 continue;
 
             var intent = weave
@@ -89,6 +103,14 @@ internal sealed class RedMageTargeting(RedMagePolicy policy)
         return best;
     }
 
-    internal static bool CanAim(ICombatFrame frame, in EntitySnapshot candidate, ActionCatalogKey key) =>
-        AoeTargetingHelper.CanAim(frame, in candidate, key, SpellRange);
+    internal static bool CanAim(ICombatFrame frame, in EntitySnapshot candidate, ActionCatalogKey key)
+    {
+        var maxRange = key == Moulinet.Key
+            || key == EnchantedMoulinet.Key
+            || key == EnchantedMoulinetDeux.Key
+            || key == EnchantedMoulinetTrois.Key
+            ? MoulinetRange
+            : SpellRange;
+        return AoeTargetingHelper.CanAim(frame, in candidate, key, maxRange);
+    }
 }

@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
@@ -54,6 +55,7 @@ internal sealed class StatusCapsule
     private readonly Func<OverlayLayout> _current;
     private readonly Func<OverlayLayout, bool> _apply;
     private readonly SettingsDrawer _drawer;
+    private readonly ILocalization? _localization;
     private readonly Action _drawQuick;
     private readonly Action _drawOpenerOptions;
     private readonly Action _drawTimelineOptions;
@@ -65,17 +67,21 @@ internal sealed class StatusCapsule
     private Vector2 _dragStart;
     private float _tailWidth;
 
-    public StatusCapsule(ICombatRoutineService combatRoutine, SettingsDrawer drawer, Func<OverlayLayout> current, Func<OverlayLayout, bool> apply)
+    public StatusCapsule(ICombatRoutineService combatRoutine, SettingsDrawer drawer, Func<OverlayLayout> current, Func<OverlayLayout, bool> apply, ILocalization? localization = null)
     {
         _combatRoutine = combatRoutine;
         _drawer = drawer;
         _current = current;
         _apply = apply;
+        _localization = localization;
         _drawQuick = DrawQuick;
         _drawOpenerOptions = DrawOpenerOptions;
         _drawTimelineOptions = DrawTimelineOptions;
         _drawDutyModeOptions = DrawDutyModeOptions;
     }
+
+    private string? CurrentUiLanguage =>
+        _localization?.CurrentLanguage ?? App.GetService<ILocalization>()?.CurrentLanguage;
 
     // 纯函数：某个状态的环绕光参数——走一圈的秒数、每段拖尾占周长的比例、几段光、亮度。
     // 状态越"不活跃"，光越短、越慢、越暗；暂停用两段对称的光，和运行、停止的一段区分开（不只靠颜色）。
@@ -137,8 +143,11 @@ internal sealed class StatusCapsule
             var viewport = ImGui.GetMainViewport();
             if (layout.CapsuleX is { } x && layout.CapsuleY is { } y)
             {
+                var saved = new Vector2(x, y);
                 ImGui.SetNextWindowPos(
-                    ClampToViewport(new Vector2(x, y), viewport.Pos, viewport.Size, KeepVisible * scale),
+                    UiWindow.KeepInViewport
+                        ? ClampToViewport(saved, viewport.Pos, viewport.Size, KeepVisible * scale)
+                        : saved,
                     ImGuiCond.Always);
             }
             else
@@ -370,7 +379,10 @@ internal sealed class StatusCapsule
         }
 
         var candidates = _combatRoutine.TimelineCandidates;
-        var activeTimeline = _combatRoutine.TimelineStatus.ActiveName ?? _combatRoutine.ActiveTimelineName;
+        var candidateEntries = _combatRoutine.TimelineCandidateEntries;
+        var status = _combatRoutine.TimelineStatus;
+        var activeTimeline = status.GetDisplayName(CurrentUiLanguage) ?? status.ActiveName ?? _combatRoutine.ActiveTimelineName;
+        var hasCandidates = candidateEntries.Count > 0 || candidates.Count > 0;
         ImGui.SetCursorPosX(left);
         RowText(drawList, App.Loc("combat.capsule_timeline"), UiColors.IslandText, row); // 当前时间轴
         DrawSelectButton(
@@ -381,9 +393,9 @@ internal sealed class StatusCapsule
             right,
             row,
             buttonHeight,
-            enabled: candidates.Count > 0,
+            enabled: hasCandidates,
             scale);
-        if (candidates.Count == 0)
+        if (!hasCandidates)
             UiTooltip.ForLast(App.Loc("combat.capsule_timeline_empty")); // 这里没有可用的时间轴
 
         var dutyMode = _combatRoutine.DutyMode;
@@ -521,8 +533,22 @@ internal sealed class StatusCapsule
     {
         var scale = ImGuiHelpers.GlobalScale;
         using var spacing = UiLayout.WithItemSpacing(new Vector2(8f * scale, 4f * scale));
-        var candidates = _combatRoutine.TimelineCandidates;
+        var lang = CurrentUiLanguage;
+        var candidateEntries = _combatRoutine.TimelineCandidateEntries;
         var active = _combatRoutine.TimelineStatus.ActiveName ?? _combatRoutine.ActiveTimelineName;
+        if (candidateEntries.Count > 0)
+        {
+            for (var index = 0; index < candidateEntries.Count; index++)
+            {
+                var candidate = candidateEntries[index];
+                using var id = ImRaii.PushId(index);
+                if (UiSelect.Selectable(candidate.GetDisplayName(lang), string.Equals(candidate.Name, active, StringComparison.Ordinal)))
+                    _combatRoutine.SelectTimeline(candidate.Name);
+            }
+            return;
+        }
+
+        var candidates = _combatRoutine.TimelineCandidates;
         for (var index = 0; index < candidates.Count; index++)
         {
             var candidate = candidates[index];

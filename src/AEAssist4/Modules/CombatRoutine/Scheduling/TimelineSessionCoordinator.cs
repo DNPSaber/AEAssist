@@ -46,6 +46,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     // 上一次据此解析过时间轴的 override 值——它变了就得重新挑一份。
     private string? _appliedTimelineOverride;
     private string? _activeTimelineName;
+    private TimelineCandidate? _activeCandidate;
     private TimelineScriptHost? _scriptHost;
     private EncounterSensorHost? _encounterSensorHost;
     private bool _timelineReloadRequested;
@@ -83,6 +84,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     }
 
     public IReadOnlyList<string> CandidateNames => _timelineCandidateNames;
+    public IReadOnlyList<TimelineCandidate> Candidates => _timelineCandidates;
     public int CandidateCount => _timelineCandidates.Count;
     public string? ActiveTimelineName => _activeTimelineName;
     public bool HoldsBurst => _timelineHoldsBurst || _scopeHoldsBurst;
@@ -122,6 +124,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
             { IsTripped: true } => TimelineScriptRuntimeState.Tripped,
             _ => TimelineScriptRuntimeState.Active,
         };
+        var currentPhase = FindPhase(_activeTimeline?.Schedule.PhaseGraph, _lastObservedPhaseState.PhaseId);
         return new TimelineRuntimeStatus(
             _activeTimelineName,
             _activeTimelineFilePath,
@@ -132,10 +135,36 @@ public sealed class TimelineSessionCoordinator : IDisposable
             scriptState,
             _scriptHost?.TripReason,
             EffectiveTimelinesDirectory,
-            _recapTracker.Count);
+            _recapTracker.Count,
+            _activeCandidate?.Title,
+            _activeCandidate?.TitleI18n,
+            _activeCandidate?.TerritoryId,
+            currentPhase?.Name,
+            currentPhase?.NameI18n,
+            _activeCandidate?.RepositoryId,
+            _activeCandidate?.RepositoryDisplayName,
+            _activeCandidate?.RepositoryDisplayNameI18n);
     }
 
     public string BuildRecapMarkdown() => _recapTracker.BuildMarkdownSummary(GetStatus());
+
+    public string BuildRecapMarkdown(Func<string, object?[], string>? localize, string? lang = null)
+        => _recapTracker.BuildMarkdownSummary(GetStatus(), localize, lang);
+
+    private static TimelinePhase? FindPhase(TimelinePhaseGraph? graph, string? phaseId)
+    {
+        if (graph is null || string.IsNullOrWhiteSpace(phaseId))
+            return null;
+
+        var phases = graph.Phases;
+        for (var i = 0; i < phases.Count; i++)
+        {
+            if (string.Equals(phases[i].Id, phaseId, StringComparison.Ordinal))
+                return phases[i];
+        }
+
+        return null;
+    }
 
     public void ResetDispatchGates()
     {
@@ -192,6 +221,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
                 DisposeTimelineScript();
                 _activeTimeline = null;
                 _activeTimelineName = null;
+                _activeCandidate = null;
                 _lastTimelineOutcome = EncounterTimelineLoadOutcome.InvalidReference;
                 _lastTimelineDiagnostic = $"Runtime rejected timeline: {rejection}";
                 timeline.Clear();
@@ -371,6 +401,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _timelineOverride = null;
         _activeTimeline = null;
         _activeTimelineName = null;
+        _activeCandidate = null;
         _activeTimelineFilePath = null;
         _lastTimelineOutcome = EncounterTimelineLoadOutcome.None;
         _lastTimelineDiagnostic = null;
@@ -586,6 +617,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (PickTimelineCandidate() is not { } candidate)
         {
             _activeTimelineName = null;
+            _activeCandidate = null;
             _activeTimelineFilePath = null;
             _lastTimelineOutcome = EncounterTimelineLoadOutcome.None;
             _lastTimelineDiagnostic = null;
@@ -641,6 +673,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (result.Outcome == EncounterTimelineLoadOutcome.Loaded && result.Publication is { } external)
         {
             _activeTimelineName = candidate.Name;
+            _activeCandidate = candidate;
             _lastTimelineDiagnostic = null;
 
             if (result.PendingScriptCompile is not null || result.PendingEncounterScriptCompile is not null)
@@ -697,6 +730,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         // 数据从包里搬出来之后"忘了放"会变成常态，至少要留下一条能查的日志。
         CoreLogger.Warning($"Timeline '{candidate.Name}' failed to load ({result.Outcome}): {result.Diagnostic} [{result.FilePath}]");
         _activeTimelineName = null;
+        _activeCandidate = null;
         _lastTimelineDiagnostic = result.Diagnostic;
         return null;
     }
@@ -913,6 +947,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
 
         _activeTimeline = null;
         _activeTimelineName = null;
+        _activeCandidate = null;
         _lastTimelineOutcome = failureOutcome;
         _lastTimelineDiagnostic = failureDiagnostic;
         _lastObservedPhaseState = default;

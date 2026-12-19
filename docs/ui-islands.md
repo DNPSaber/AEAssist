@@ -74,7 +74,7 @@
 - **悬浮图标与图集回退**：主窗口收起后的悬浮图标默认 48×48，在「界面 → 常规与效果」可调 24–96 逻辑像素。主窗口恢复按钮与模拟器共用内嵌的 `Branding/AE2Logo.png`。热键边框与充能数字分别取自游戏 `IconA_Frame`、`IconA_ChargeIcon` 图集，不可用时由 ImGui 绘制兜底，无需随插件分发图片目录。
 - **布局归属**：状态胶囊的位置、显隐、精简模式与「精简模式隐藏其他浮层」联动开关由宿主 `Configuration.StatusCapsule` 统一保存；切换或重载 ACR 不改变胶囊位置，精简联动仅在渲染层暂隐而不改写各 ACR 的浮层显隐存档。热键、开关与独立面板布局按 ACR 分别保存。
 - **Schema 与迁移**：浮层布局定义在 `Framework/Windows/OverlayLayout.cs`，当前 `SchemaVersion = 7`（暗底 0.72、图标 44、胶囊高 26、间距 10、热键每行 8、默认锁定）。修改默认值时必须同步递增版本号并在 `OverlayLayoutReconcile.cs` 编写仅覆盖旧默认值的兼容迁移，且补充旧存档测试夹具。
-- **界面效果配置**：`Config/Configuration.cs` 的 `GlassEffect`、`GlassOpacity`、`GlassPanelOpacity`、`GlassCardOpacity`、`GlassBlur` 在 `CoreEntry` 启动时写入 `UiGlass`。
+- **界面效果配置**：`Config/Configuration.cs` 的 `KeepWindowsInScreen`（默认开启）在 `CoreEntry` 启动时写入 `UiWindow.KeepInViewport`；`GlassEffect`、`GlassOpacity`、`GlassPanelOpacity`、`GlassCardOpacity`、`GlassBlur` 在 `CoreEntry` 启动时写入 `UiGlass`。
 
 ## 6. 验证方式
 
