@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 4
     steps:
       - name: Sync AEAssistDev/AEAssist main
+        id: sync
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,7 +42,8 @@ jobs:
           # 只操作 Git 对象和索引，不检出或运行上游代码。
           cd "$(mktemp -d)"
           git init -q
-          git fetch -q --no-tags "$fork_url" refs/heads/main
+          git remote add fork "$fork_url"
+          git fetch -q --no-tags fork refs/heads/main
           ours=$(git rev-parse FETCH_HEAD)
           git fetch -q --no-tags "$upstream_url" refs/heads/main
           theirs=$(git rev-parse FETCH_HEAD)
@@ -68,6 +70,29 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           commit=$(git commit-tree "$tree" -p "$ours" -p "$theirs" -m "chore(repo): 同步 AEAssist 上游 $(git rev-parse --short "$theirs")")
+          # 默认令牌不能写工作流。仅当最终目录树改动工作流时，才交给下一步推送。
+          if ! git diff --quiet "$ours" "$tree" -- .github/workflows/; then
+            echo "directory=$PWD" >> "$GITHUB_OUTPUT"
+            echo "commit=$commit" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           # 普通推送会在远端分支已分叉时拒绝写入。
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push "$fork_url" "$commit:refs/heads/main"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push fork "$commit:refs/heads/main"
           echo "Synced upstream $theirs into $commit."
+
+      - name: Push changes including upstream workflows
+        if: steps.sync.outputs.commit != ''
+        shell: bash
+        working-directory: ${{ steps.sync.outputs.directory }}
+        env:
+          COMMIT: ${{ steps.sync.outputs.commit }}
+          GH_TOKEN: ${{ secrets.AEASSIST_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo '::error::Set AEASSIST_SYNC_TOKEN for DNPSaber/AEAssist with Contents and Workflows write permissions.'
+            exit 1
+          fi
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push fork "$COMMIT:refs/heads/main"
+          echo "Synced upstream workflows in $COMMIT."
