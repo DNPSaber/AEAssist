@@ -35,7 +35,9 @@ internal static class DancerMitigation
         }
 
         var coveredByRanged = RangedMitigationQuery.IsCoveredByRangedPartyMitigation(frame, remaining);
+        var sambaPending = PendingEffectQuery.IsActionOnDebounce(frame, ShieldSamba.Key, 1_500);
         if (!coveredByRanged
+            && !sambaPending
             && level >= ShieldSambaLevel
             && FrameQuery.ActionReady(frame, ShieldSamba.Key))
         {
@@ -50,12 +52,14 @@ internal static class DancerMitigation
         }
 
         if (!coveredByRanged
+            && !sambaPending
             && !gauge.IsDancing
             && SettingQuery.ReadBoolOrDefault(context, DancerSettings.AutoImprovisation, true)
             && frame.Player.IsMoving != true
             && level >= ImprovisationLevel
             && remaining <= ImprovisationLeadMs
             && FrameQuery.OwnedStatusRemaining(frame, self, ImprovisedFinishStatus) is not > 0
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Improvisation.Key, 1_500)
             && DancerPolicy.CanStartImprovisation(frame))
         {
             return new(Improvisation.Key, ActionTarget.Self)
@@ -80,17 +84,19 @@ internal static class DancerMitigation
         if (FrameQuery.HpPercent(frame.Player) is < 90)
             return true;
 
+        if (frame.Player.PositionYalms is not { } origin)
+            return false;
+        var circle = new AoeCircle(origin, CuringWaltzRadius);
         foreach (ref readonly var member in frame.Party.Span)
         {
             if (member.ObjectId == 0 || member.IsDead == true)
                 continue;
             if (FrameQuery.HpPercent(member) is < 90)
             {
-                var distance = FrameQuery.HitboxDistanceYalms(frame.Player, member)
-                    ?? (FrameQuery.TryPartyEntity(frame, in member, out var entity)
-                        ? FrameQuery.HitboxDistanceYalms(frame.Player, entity)
-                        : null);
-                if (distance is <= CuringWaltzRadius)
+                if ((member.PositionYalms is not null && circle.Contains(member))
+                    || (member.PositionYalms is null
+                        && FrameQuery.TryPartyEntity(frame, in member, out var entity)
+                        && circle.Contains(entity)))
                     return true;
             }
         }

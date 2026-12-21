@@ -28,7 +28,7 @@ public sealed class P03_P2Script : ITimelineJobScript
             .Note("P2 凶鸟尖喙（高伤换T死刑开原初的直觉）", "P2 Ravensbeak (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_9920_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p2_9920_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
             .Note("P2 陨石流（连发点名AOE交雪仇）", "P2 Meteor Stream (Physical Multi-Hit / High) - Reprisal (party mitigation) [4 hits]")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

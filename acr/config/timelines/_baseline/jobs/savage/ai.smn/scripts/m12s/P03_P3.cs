@@ -28,9 +28,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("强力魔法 (多段AOE·魔法/高伤) - 昏乱", "P3 Mighty Magic (Magical Multi-Hit / High) - Addle (party magic mitigation) [4 hits]")
             .UseCommand("mit.party.addle")
             .Confirm("addle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46367_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("攻击 (死刑·物理/高伤) - 守护之光", "P3 Attack (Physical Tankbuster / High) - Radiant Aegis (personal shield) [tank swap, 3 hits]")
-            .UseCommand("mit.self.radiant_aegis");
         plan.OnMechanic("p3_48733_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("重猛击 (全场AOE·魔法/高伤) - 守护之光", "P3 Heavy Slam (Magical Raidwide / High) - Radiant Aegis (personal shield)")
             .UseCommand("mit.self.radiant_aegis");

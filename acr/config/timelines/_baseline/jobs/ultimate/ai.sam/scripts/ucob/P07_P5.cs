@@ -14,7 +14,7 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 190_606, 205_606);
         plan.AllowBurstWindow("p5", 250_606, 258_606);
 
-        plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+        plan.OnMechanic("p5_9964_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P5 无尽顿悟1（黄金巴哈致命AOE交天眼通）", "P5 Morn Afah (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);

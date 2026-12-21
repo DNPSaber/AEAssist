@@ -40,9 +40,6 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 多段AOE（第2轮连击致命AOE交坚角清汁）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Kerachole (party 10% mitigation & regen) [3 hits]")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p4_49746_19", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 攻击（后段死刑普攻交白牛清汁）", "P4 Attack (Physical Tankbuster / Medium) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 多段AOE（第3轮连击致命AOE交坚角清汁）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Kerachole (party 10% mitigation & regen) [3 hits]")
             .UseCommand("mit.party.kerachole");

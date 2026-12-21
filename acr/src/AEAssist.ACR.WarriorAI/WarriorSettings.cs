@@ -14,6 +14,11 @@ internal static class WarriorSettings
     public const string HoldOnslaughtWhileMoving = "hold-onslaught-moving";
     public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
+    private const string HotkeyReprisal = "mit.party.reprisal";
+    private const string HotkeyShakeItOff = "mit.party.shake_it_off";
+    private const string HotkeyRampart = "mit.self.rampart";
+    private const string HotkeyArmsLength = "util.anti_kb";
+    private const string HotkeyHolmgang = "mit.self.holmgang";
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
     public const string MutAutoPullOff = "mut.auto_pull.off";
@@ -88,6 +93,31 @@ internal static class WarriorSettings
                 new HotkeyChord(VirtualKeys.VK_T, Control: true, Alt: true),
                 WarriorActions.Shirk.CanonicalId,
                 nameof(WarriorCommands.ShirkOtherTank))
+            .AddOverlayHotkey(
+                HotkeyReprisal,
+                "ai.war.hotkey.reprisal", // 雪仇
+                new HotkeyChord(VirtualKeys.VK_1, Control: true, Alt: true),
+                WarriorActions.Reprisal.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyShakeItOff,
+                "ai.war.hotkey.shake_it_off", // 摆脱
+                new HotkeyChord(VirtualKeys.VK_2, Control: true, Alt: true),
+                WarriorActions.Shake.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyRampart,
+                "ai.war.hotkey.rampart", // 铁壁
+                new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
+                WarriorActions.Rampart.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyArmsLength,
+                "ai.war.hotkey.arms_length", // 亲疏自行
+                new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
+                WarriorActions.ArmsLength.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyHolmgang,
+                "ai.war.hotkey.holmgang", // 死斗
+                new HotkeyChord(VirtualKeys.VK_5, Control: true, Alt: true),
+                WarriorActions.Holmgang.CanonicalId)
             .AddBoolMutations(
                 MutAutoPullOn,
                 MutAutoPullOff,

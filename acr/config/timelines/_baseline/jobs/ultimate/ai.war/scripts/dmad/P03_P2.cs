@@ -20,10 +20,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .Note("P2 遗弃末世（致命全团AOE交雪仇）", "P2 Forsaken (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_49746_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（高伤平A段开复仇）", "P2 Attack (Physical Tankbuster / High) - Damnation (major personal mitigation) [tank swap, 5 hits]")
-            .UseCommand("mit.self.vengeance")
-            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47809_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 咏唱危机·散碎（首轮死刑开铁壁）", "P2 Spellscatter (Magical Tankbuster / High) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
@@ -48,14 +44,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .Note("P2 制裁之光（致命全团AOE交雪仇）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_49746_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击（收尾平A高伤开原初的血气）", "P2 Attack (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [finale, tank swap]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_49746_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 攻击（破坏之翼前平A开战栗抬血线）", "P2 Attack (Physical Tankbuster / Medium) - Thrill of Battle (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.self.thrill")
-            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 破坏之翼（致命死刑开铁壁）", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
             .UseCommand("mit.self.rampart")

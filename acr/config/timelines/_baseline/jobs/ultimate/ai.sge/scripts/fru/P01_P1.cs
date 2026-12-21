@@ -17,13 +17,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（第1次爆印死刑交白牛清汁）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [tank swap]")
             .UseCommand("mit.ally.taurochole");
-        plan.OnMechanic("p1_40116_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击（死刑后高伤普攻交输血）", "P1 Attack (Physical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [tank swap, 2 hits]")
-            .UseCommand("mit.ally.haima")
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40116_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 攻击（雾龙后普攻交白牛清汁）", "P1 Attack (Physical Tankbuster / Medium) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 光焰圆光（第1次全屏致命AOE交坚角清汁）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");

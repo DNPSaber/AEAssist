@@ -22,10 +22,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("P4 时间结晶（大圈转场致命AOE交守护之光）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [intermission]")
             .UseCommand("mit.self.radiant_aegis");
 
-        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 神圣之翼（时间结晶击退前开沉稳咏唱）", "P4 Hallowed Wings (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
-
         plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 神圣之翼（二连致命AOE及后续无尽顿悟开守护之光）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Radiant Aegis (personal shield)")
             .UseCommand("mit.self.radiant_aegis");

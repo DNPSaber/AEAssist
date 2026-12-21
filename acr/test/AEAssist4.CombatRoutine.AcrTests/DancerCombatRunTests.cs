@@ -1127,7 +1127,7 @@ public sealed class DancerCombatRunTests
         world.PutOnRecast(FlourishId, 30_000);
         world.PutOnRecast(DevilmentId, 60_000);
 
-        InRotation(world, mitigate: false, (host, combat, _) =>
+        InRotation(world, mitigate: true, (host, combat, _) =>
         {
             var loadedRotation = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
             loadedRotation.Ui.SetControl("auto-improvisation", SettingValue.FromBool(autoImprovisation));
@@ -1183,7 +1183,7 @@ public sealed class DancerCombatRunTests
             }
         ]);
 
-        InRotation(world, mitigate: false, (host, combat, _) =>
+        InRotation(world, mitigate: true, (host, combat, _) =>
         {
             var loadedRotation = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
             loadedRotation.Ui.SetControl("auto-improvisation", SettingValue.FromBool(true));
@@ -1566,8 +1566,8 @@ public sealed class DancerCombatRunTests
         Assert.True(publisher.TryPublish(frame =>
         {
             var window = OpenDancerWindow() with { GcdRemainingMs = 2_000 };
-            movingOgcd = ogcdHandler(frame with { Player = frame.Player with { IsMoving = true }, ExecutionWindow = window }, new ResolverContext(1, default));
-            stillOgcd = ogcdHandler(frame with { Player = frame.Player with { IsMoving = false }, ExecutionWindow = window }, new ResolverContext(1, default));
+            movingOgcd = ogcdHandler(frame with { AutoMitigationEnabled = true, Player = frame.Player with { IsMoving = true }, ExecutionWindow = window }, new ResolverContext(1, default));
+            stillOgcd = ogcdHandler(frame with { AutoMitigationEnabled = true, Player = frame.Player with { IsMoving = false }, ExecutionWindow = window }, new ResolverContext(1, default));
         }));
 
         Assert.NotEqual("improvisation", movingOgcd.Intent.ActionKey.Value);

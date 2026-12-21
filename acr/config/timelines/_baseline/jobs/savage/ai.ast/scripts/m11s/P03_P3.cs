@@ -21,10 +21,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("致死级魔法死刑「火焰流」(Magical/Lethal)：对目标T施放擢升减伤", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.ally.exaltation")
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火焰流后平砍死刑「攻击」(Physical/High)：天星交错护盾承伤", "P3 Attack (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致死全屏连击「大火」(Magical/Lethal)：命运之轮开启群体减伤", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
@@ -41,30 +37,10 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("致死级全屏斩击「绝命分断击」(Physical/Lethal)：提前开中间学派刷足群盾", "P3 Flatliner (Physical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("爆发期平砍「攻击」(Physical/Low)：天星交错维持坦血", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_9", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("陨石前平砍「攻击」(Physical/Low)：擢升延迟回血稳坦", "P3 Attack (Physical Tankbuster / Low) - Exaltation (single-target mitigation)")
-            .UseCommand("mit.ally.exaltation")
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_10", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("陨石震期间平砍「攻击」(Physical/Low)：天星交错护盾", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield) [7 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_12", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("二轮陨石前平砍「攻击」(Physical/Low)：补天星交错护盾", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致死多段分摊「重陨石」(Magical/Lethal)：命运之轮覆盖群减与HOT", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Collective Unconscious (party mitigation & regen) [8 hits]")
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_14", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("重陨石后平砍「攻击」(Physical/Low)：天星交错稳血", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46086_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("致死级全屏「天顶的主宰」(Physical/Lethal)：中间学派强效群盾护航", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
@@ -73,10 +49,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("二轮致死死刑「火焰流」(Magical/Lethal)：擢升提前挂好覆盖减伤", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
             .UseCommand("mit.ally.exaltation")
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_17", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3后段平砍「攻击」(Physical/Low)：天星交错护盾过渡", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46086_2", TimelineAnchor.Impact, leadMs: 6000, windowMs: 2000)
             .Note("二轮致死全屏「天顶的主宰」(Physical/Lethal)：命运之轮覆群减并尽早转CD", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")

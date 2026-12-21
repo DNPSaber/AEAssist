@@ -36,18 +36,12 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 暴君之瞳（3塔后致命AOE交雪仇）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_26416_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击（四塔期魔力充足时开启黑盾）", "P2 attack (Magical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [2 hits]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 追魂炮（致命分摊死刑开奉献）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P2 追魂炮（魔力充足时叠加黑盾）", "P2 Soul Tether (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [2 hits]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p2_26416_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击（狂暴前魔力充足时开启黑盾）", "P2 attack (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
     }
 

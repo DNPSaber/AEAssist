@@ -451,6 +451,48 @@ public sealed class EncounterTimelineLoaderTests
         Assert.Contains("Encounter hash mismatch", mismatched.Diagnostic);
     }
 
+    [Fact]
+    public void RejectsConfirmOnFrameworkFaceAwayCommand()
+    {
+        const string script = """
+            using AEAssist4.CombatRoutine.Contracts;
+            public sealed class FaceAwayConfirmScript : ITimelineJobScript
+            {
+                public void Configure(ITimelineJobPlan plan)
+                {
+                    plan.Phases("*");
+                    plan.OnPhaseEnter("*")
+                        .UseCommand(
+                            FrameworkHostCommands.FaceAway,
+                            FrameworkHostCommands.FaceAwayDurationArgument,
+                            TimelineValue.FromDurationMs(3000))
+                        .Confirm("heavy-shot", phaseBound: false);
+                }
+            }
+            """;
+
+        using var dir = new TemporaryDirectory();
+        var hash = WriteEncounter(dir.Path, "default", "m2s");
+        var jobPath = WriteJobPackage(dir.Path, "jobs/default/bard", "face-away.job.json", "bard", "m2s", hash, script);
+        var specs = new Dictionary<string, CommandSpec>(StringComparer.Ordinal)
+        {
+            [FrameworkHostCommands.FaceAway] = FrameworkHostCommands.TryGetSpec(FrameworkHostCommands.FaceAway)!,
+        };
+        var result = new EncounterTimelineLoader().Load(
+            jobPath,
+            PackageSessionKey.Create("bard"),
+            MutKeys,
+            new HashSet<string>([FrameworkHostCommands.FaceAway], StringComparer.Ordinal),
+            HkKeys,
+            ActionKeys,
+            FactNames,
+            specs);
+
+        Assert.Equal(EncounterTimelineLoadOutcome.InvalidReference, result.Outcome);
+        Assert.Contains("cannot use Confirm", result.Diagnostic, StringComparison.Ordinal);
+        Assert.Null(result.CompiledScript);
+    }
+
     private static EncounterTimelineLoadResult LoadJobScript(string scriptSource)
     {
         using var dir = new TemporaryDirectory();

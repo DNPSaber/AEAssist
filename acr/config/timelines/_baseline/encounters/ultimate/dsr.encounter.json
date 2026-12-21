@@ -265,25 +265,6 @@
           ],
           "events": [
             {
-              "id": "p1_25531_1",
-              "offsetMs": 4104,
-              "actionId": 25531,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "High",
-              "tags": [
-                "hits:2",
-                "tank-swap"
-              ]
-            },
-            {
               "id": "p1_25541_1",
               "offsetMs": 15366,
               "actionId": 25541,
@@ -419,24 +400,6 @@
               "kind": "Raidwide",
               "damageType": "Magical",
               "severity": "Lethal"
-            },
-            {
-              "id": "p1_25531_2",
-              "offsetMs": 75134,
-              "actionId": 25531,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "High",
-              "tags": [
-                "tank-swap"
-              ]
             },
             {
               "id": "p1_25543_1",
@@ -618,25 +581,6 @@
               "kind": "Raidwide",
               "damageType": "Magical",
               "severity": "Lethal"
-            },
-            {
-              "id": "p1_26416_1",
-              "offsetMs": 190306,
-              "actionId": 26416,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Magical",
-              "severity": "High",
-              "tags": [
-                "hits:3",
-                "tank-swap"
-              ]
             }
           ],
           "transitions": [
@@ -733,8 +677,8 @@
             },
             {
               "expectedOffsetMs": 117727,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 25295
@@ -939,24 +883,6 @@
               "severity": "Low"
             },
             {
-              "id": "p2_26416_1",
-              "offsetMs": 47179,
-              "actionId": 26416,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Magical",
-              "severity": "Medium",
-              "tags": [
-                "hits:2"
-              ]
-            },
-            {
               "id": "p2_26391_1",
               "offsetMs": 56598,
               "actionId": 26391,
@@ -991,39 +917,6 @@
               "tags": [
                 "hits:2"
               ]
-            },
-            {
-              "id": "p2_26416_2",
-              "offsetMs": 73855,
-              "actionId": 26416,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Magical",
-              "severity": "Medium",
-              "tags": [
-                "hits:4"
-              ]
-            },
-            {
-              "id": "p2_26416_3",
-              "offsetMs": 86291,
-              "actionId": 26416,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Magical",
-              "severity": "Low"
             },
             {
               "id": "p2_29750_1",
@@ -1116,25 +1009,6 @@
           ],
           "events": [
             {
-              "id": "p3_26811_1",
-              "offsetMs": 1114,
-              "actionId": 26811,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "High",
-              "tags": [
-                "hits:4",
-                "tank-swap"
-              ]
-            },
-            {
               "id": "p3_26810_1",
               "offsetMs": 4142,
               "actionId": 26810,
@@ -1148,21 +1022,6 @@
               "kind": "Raidwide",
               "damageType": "Magical",
               "severity": "High"
-            },
-            {
-              "id": "p3_26811_2",
-              "offsetMs": 6376,
-              "actionId": 26811,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low"
             },
             {
               "id": "p3_26817_1",
@@ -1181,21 +1040,6 @@
               "tags": [
                 "hits:3"
               ]
-            },
-            {
-              "id": "p3_26811_3",
-              "offsetMs": 23000,
-              "actionId": 26811,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low"
             },
             {
               "id": "p3_26815_1",
@@ -1250,21 +1094,6 @@
               "tags": [
                 "hits:2"
               ]
-            },
-            {
-              "id": "p3_26811_4",
-              "offsetMs": 45985,
-              "actionId": 26811,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low"
             },
             {
               "id": "p3_26820_3",
@@ -1707,24 +1536,6 @@
               "severity": "Low"
             },
             {
-              "id": "p5_25531_1",
-              "offsetMs": 14309,
-              "actionId": 25531,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Medium",
-              "tags": [
-                "hits:2"
-              ]
-            },
-            {
               "id": "p5_27529_1",
               "offsetMs": 24818,
               "actionId": 27529,
@@ -1819,21 +1630,6 @@
               "kind": "Raidwide",
               "damageType": "Magical",
               "severity": "Lethal"
-            },
-            {
-              "id": "p5_25531_2",
-              "offsetMs": 65513,
-              "actionId": 25531,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Medium"
             },
             {
               "id": "p5_25543_1",
@@ -1948,24 +1744,6 @@
               "severity": "Lethal"
             },
             {
-              "id": "p5_25531_3",
-              "offsetMs": 149056,
-              "actionId": 25531,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "High",
-              "tags": [
-                "tank-swap"
-              ]
-            },
-            {
               "id": "p5_25543_2",
               "offsetMs": 151102,
               "actionId": 25543,
@@ -2002,22 +1780,6 @@
                 "hits:3",
                 "tank-swap"
               ]
-            },
-            {
-              "id": "p5_25531_4",
-              "offsetMs": 164347,
-              "actionId": 25531,
-              "name": "攻击",
-              "nameI18n": {
-                "zh-CN": "攻击",
-                "en": "attack"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Medium",
-              "skippable": true
             },
             {
               "id": "p5_27528_1",
@@ -2173,46 +1935,7 @@
               "window": "untargetable"
             }
           ],
-          "events": [
-            {
-              "id": "p5-end_27946_1",
-              "offsetMs": 15544,
-              "actionId": 27946,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "High",
-              "tags": [
-                "hits:2",
-                "tank-swap"
-              ]
-            },
-            {
-              "id": "p5-end_27938_1",
-              "offsetMs": 15588,
-              "actionId": 27938,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "High",
-              "tags": [
-                "hits:2",
-                "tank-swap"
-              ]
-            }
-          ],
+          "events": [],
           "transitions": [
             {
               "targetPhaseId": "p6",
@@ -2286,39 +2009,6 @@
               "severity": "Low"
             },
             {
-              "id": "p6_27946_1",
-              "offsetMs": 10067,
-              "actionId": 27946,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low"
-            },
-            {
-              "id": "p6_27938_1",
-              "offsetMs": 10112,
-              "actionId": 27938,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low",
-              "tags": [
-                "hits:2"
-              ]
-            },
-            {
               "id": "p6_27952_1",
               "offsetMs": 14258,
               "actionId": 27952,
@@ -2377,42 +2067,6 @@
               "kind": "TankBuster",
               "damageType": "Magical",
               "severity": "Low"
-            },
-            {
-              "id": "p6_27946_2",
-              "offsetMs": 45058,
-              "actionId": 27946,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low",
-              "tags": [
-                "hits:2"
-              ]
-            },
-            {
-              "id": "p6_27938_2",
-              "offsetMs": 45103,
-              "actionId": 27938,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low",
-              "tags": [
-                "hits:3"
-              ]
             },
             {
               "id": "p6_27953_1",
@@ -2478,42 +2132,6 @@
               "severity": "Lethal"
             },
             {
-              "id": "p6_27938_3",
-              "offsetMs": 71129,
-              "actionId": 27938,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low",
-              "tags": [
-                "hits:4"
-              ]
-            },
-            {
-              "id": "p6_27946_3",
-              "offsetMs": 80361,
-              "actionId": 27946,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low",
-              "tags": [
-                "hits:2"
-              ]
-            },
-            {
               "id": "p6_27953_2",
               "offsetMs": 82374,
               "actionId": 27953,
@@ -2526,21 +2144,6 @@
               "impactOffsetMs": 0,
               "kind": "TankBuster",
               "damageType": "Magical",
-              "severity": "Low"
-            },
-            {
-              "id": "p6_27938_4",
-              "offsetMs": 83524,
-              "actionId": 27938,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
               "severity": "Low"
             },
             {
@@ -2592,42 +2195,6 @@
               ]
             },
             {
-              "id": "p6_27946_4",
-              "offsetMs": 111913,
-              "actionId": 27946,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low",
-              "tags": [
-                "hits:3"
-              ]
-            },
-            {
-              "id": "p6_27938_5",
-              "offsetMs": 111958,
-              "actionId": 27938,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low",
-              "tags": [
-                "hits:3"
-              ]
-            },
-            {
               "id": "p6_27953_3",
               "offsetMs": 116435,
               "actionId": 27953,
@@ -2655,36 +2222,6 @@
               "impactOffsetMs": 7000,
               "kind": "Mechanic",
               "damageType": "Magical",
-              "severity": "Low"
-            },
-            {
-              "id": "p6_27946_5",
-              "offsetMs": 130409,
-              "actionId": 27946,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
-              "severity": "Low"
-            },
-            {
-              "id": "p6_27938_6",
-              "offsetMs": 130444,
-              "actionId": 27938,
-              "name": "真龙爪击",
-              "nameI18n": {
-                "zh-CN": "真龙爪击",
-                "en": "Wyrmclaw"
-              },
-              "castMs": 0,
-              "impactOffsetMs": 0,
-              "kind": "TankBuster",
-              "damageType": "Physical",
               "severity": "Low"
             },
             {
@@ -2830,8 +2367,8 @@
             },
             {
               "expectedOffsetMs": 11939,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2839,8 +2376,8 @@
             },
             {
               "expectedOffsetMs": 24248,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2857,8 +2394,8 @@
             },
             {
               "expectedOffsetMs": 45779,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2875,8 +2412,8 @@
             },
             {
               "expectedOffsetMs": 67301,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2884,8 +2421,8 @@
             },
             {
               "expectedOffsetMs": 79601,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2893,8 +2430,8 @@
             },
             {
               "expectedOffsetMs": 91905,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2902,8 +2439,8 @@
             },
             {
               "expectedOffsetMs": 104207,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2911,8 +2448,8 @@
             },
             {
               "expectedOffsetMs": 116508,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2920,8 +2457,8 @@
             },
             {
               "expectedOffsetMs": 128809,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2929,8 +2466,8 @@
             },
             {
               "expectedOffsetMs": 141118,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2938,8 +2475,8 @@
             },
             {
               "expectedOffsetMs": 153431,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2947,8 +2484,8 @@
             },
             {
               "expectedOffsetMs": 165722,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2956,8 +2493,8 @@
             },
             {
               "expectedOffsetMs": 178102,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751
@@ -2965,8 +2502,8 @@
             },
             {
               "expectedOffsetMs": 190383,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 29751

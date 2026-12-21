@@ -71,14 +71,14 @@
 - **最小断言**：空 `ResolverContext` 与显式关闭开关的 `ResolverContext` 均不抛异常且行为符合预期。
 
 #### P-11 技能射程、原生可达性与自身/目标圆错配
-- **根因与规则**：禁止 `withinRange || IsActionTargetReachable(...) == true` 短路放行原生 `false`；禁止经 `Self` 条目提交敌对技；短于入口射程的技能逐项校验；`.WithoutResolverFallback()` 起手超距须 `Complete`；区分自身圆 `AoeTargetingHelper.CountCircleHits` 与目标圆 `TargetQuery.CountHostileInCircle`。
-- **公共原语**：`TargetQuery.CanReach`、`TargetQuery.CountHostileInCircle`、`AoeTargetingHelper.CountCircleHits`。
-- **最小断言**：几何在近战距内但 `IsActionTargetReachable == false` 时降级远程；`15–25m` 跳过 `12m`/`15m`/`3m` 短程技。
+- **根因与规则**：禁止 `withinRange || IsActionTargetReachable(...) == true` 短路放行原生 `false`；禁止经 `Self` 条目提交敌对技；短于入口射程的技能逐项校验（如占星 20m `LordOfCrowns` 不可只看 25m 攻距）；`.WithoutResolverFallback()` 起手超距须 `Complete`；区分自身圆 `AoeTargetingHelper.CountCircleHits` 与目标圆 `TargetQuery.CountHostileInCircle`。用自身圆 AoE 维护主目标 Debuff/DoT（如镰刀死亡之涡）时禁止只看聚合 `CircleHits`，必须显式校验 `new AoeCircle(origin, radius).Contains(ctx.Target)`，防止附近小怪触发无限空刷（`563e1169`）。自身圆判定**不计入玩家自身碰撞半径**，禁止用 `HitboxDistanceYalms(player, entity) <= radius` 替代 `AoeCircle.Contains`（会虚增 0.5–1.0y）；目标圆 `FrameQuery.CountNearTarget` 不计入中心目标半径。
+- **公共原语**：`TargetQuery.CanReach`、`TargetQuery.CountHostileInCircle`、`AoeTargetingHelper.CountCircleHits`、`AoeCircle.Contains`。
+- **最小断言**：几何在近战距内但 `IsActionTargetReachable == false` 时降级远程；主目标在自身圆外而周围有 1–3 名小怪时不选自身圆 Debuff；`15–25m` 跳过 `12m`/`15m`/`3m` 短程技；自身圆边界处排除玩家碰撞半径。
 
-#### P-12 切态 oGCD 回包宽限期未屏蔽旧态分支
-- **根因与规则**：提交切态/瞬间回满 oGCD 后至量谱刷新前，用冷却起转建立有界宽限（`CooldownDurationMs - CooldownRemainingMs <= GraceMs`），量谱翻转即提前解除并屏蔽旧态抢发；禁止无条件固定帧等待。
-- **公共原语**：`FrameQuery.Action`、`FrameQuery.RecentlyUsedAction`。
-- **最小断言**：量谱未翻转但切态 oGCD 刚进冷却宽限窗时不抢发旧态 GCD，翻转后立刻恢复。
+#### P-12 切态/在途回包宽限与按目标防抖回退屏蔽
+- **根因与规则**：提交切态/瞬间回满 oGCD 后至量谱或状态刷新前，用冷却起转或 `PendingEffectQuery` 建立有界宽限，状态/量谱翻转即提前解除并屏蔽旧态抢发或同目标重投；禁止无条件固定帧等待。必须区分两条通道：（1）**`Ogcd()` 通道与 `IsPreparation = true` 的减伤回调**（不受宿主 `_reactions` 单次锁保护，高危自触发连泄/回退，如白魔双充能神名、白魔节制→全大赦、贤者白牛汁→灵橡汁/输血/混合、学者深谋→活性）必须使用 `PendingEffectQuery.IsActionOnDebounce(frame, key, windowMs, targetObjectId)` 同时门控主技与次级回退；（2）**`IsPreparation = false` 的减伤回调**虽有 `_reactions` 锁住单次事件，仍须加防抖以拦截手动/时间轴施法、间隔 >400ms 连发及宠物延迟技（如召唤守护之光）。
+- **公共原语**：`PendingEffectQuery`（`IsTransitionPending` / `IsActionOnDebounce`）、`FrameQuery.Action`、`FrameQuery.RecentlyUsedAction`。
+- **最小断言**：量谱未翻转但切态 oGCD 刚进冷却宽限窗时不抢发旧态 GCD，翻转后立刻恢复；在途保护/治疗提交后不重复选中同一目标，且不立即回退叠加次级技（如黑骑至黑之夜→献奉、贤者白牛汁→灵橡汁、学者深谋→活性）。
 
 #### P-16 禁读条保护与无轴停手前瞻（`CannotHardcast` / `WorldHints`）
 - **根因与规则**：移动、`frame.HoldCasts` 与 `frame.WorldHints.MaxCastTimeMs is <= 0` 均阻断硬读条，统一用 `FrameQuery.CannotHardcast(frame)` 替代零散 `IsMoving` 判断；无轴时若 `WorldHints.IsAvailable` 且 `NextDowntimeInMs >= 0`，按停手前瞻倾泻资源并止损长铺垫读条，`default(WorldHints)` 安全降级。
@@ -94,6 +94,26 @@
 - **根因与规则**：自动突进、固定距离位移或后跳前校验 `ImminentSpecialMode != WorldSpecialMode.NoMovement` 与对应安全标志（`IsDashSafe` / `IsFixedDashSafe` / `IsBackdashSafe` `!= false`）；来源不可用（`null`）时按安全放行。
 - **公共原语**：`WorldHints`。
 - **最小断言**：`IsDashSafe == false` 或 `ImminentSpecialMode == NoMovement` 时跳过自动突进；`default(WorldHints)` 放行。
+
+#### P-19 `AoeDisabled` 命中归零污染与 `IsOffensiveAoe` / `DealsAreaDamage` 语义隔离
+- **根因与规则**：纯多目标命中计数在 `frame.AoeDisabled` 时归零以维持单体阈值，但禁止复用归零计数拦截自身中心单体必打溅射技（如武僧必杀技、绝枪倍攻/弓形冲波、战士蛮荒怒斩）、近战在场/`HasUptime` 判定（如无情、厄运流转、腐秽大地、分身之术）、DoT 维护（如诗人 4+ 怪关 AoE）或 `*ResidualOverride` 镜像规则。并核查 70/80 级唯一耗能技（如黑魔秽浊、武士红莲）。区分 `IsOffensiveAoe`（受 `AoeDisabled` 拦截）与 `DealsAreaDamage`（供宿主 `AttemptLedger` 在多目标回包缺失 `AnimationTargetId` 时走唯一回退确认）。
+- **公共原语**：`ActionCatalogEntry.IsOffensiveAoe` / `DealsAreaDamage` / `HasAreaDamageAt`、非归零的 `HasSplashTarget` / `HasHostileInCircle`。
+- **最小断言**：`AoeDisabled = true` 下 `FailedActions == 0`、不卡循环、纯 AoE 不触发、单体必打溅射技与近战在场 Buff 正常释放（参见 `audit-acr` 的 `free-lv100-aoe-disabled` 网格）。
+
+#### P-20 同键多来源状态遮蔽（`StatusQuery` + `AEAS0015`）
+- **根因与规则**：同一 `StatusId` 可在玩家、目标或队友身上同时存在多条记录（双同职 HoT/减伤/神秘环、过期 `0ms` 旧条目排在前面）。`FrameQuery.Status` 仅返回首个匹配槽位，导致存在性、来源归属与剩余时间依赖列表顺序。ACR 生产代码一律改用遍历 `StatusIndex` 链（兼容无索引回退）的 `StatusQuery` 或 `FrameQuery.HasOwnedPlayerStatus` / `OwnedStatusRemaining`，由编译期诊断 `AEAS0015` 强制约束（豁免 `StatusQuery`、`*DebugPanel` 与仅读 `.Stacks` 的表达式）。
+- **公共原语**：`StatusQuery`（`RemainingMs` / `HasActiveStatus` / `TryGetActive` / `OwnedStacks`）、`FrameQuery.HasOwnedPlayerStatus` / `OwnedStatusRemaining`。
+- **最小断言**：槽位 0 为他人来源或已过期/`<= afterMs` 同键状态、槽位 1 为有效状态时，仍返回 `true` 与最长有效剩余时间。
+
+#### P-21 宿主共通技能、高难自动减伤、时间轴无敌与热键对齐
+- **根因与规则**：禁止在 ACR 中重复实现已收归宿主的共通技能（康复、浴血、内丹、醒梦、防击退、打断、真北、治疗复活）或冗余开关。`Gcd`/`Ogcd` 通道中的自动减伤/团盾（如舞者即兴表演、贤者坚角/白牛清汁）必须门控 `frame.AutoMitigationEnabled`。四坦自动无敌须在 `Personal` / `EmergencyInvuln` 与 `TankBusterMitigation` 同时接入 `!TankMitigationQuery.TimelineControlsInvulnerability(timeline)`（显式时间轴命令仍照常执行）。同职责须对齐浮层热键（坦克齐备退避、雪仇、团减、铁壁、亲疏自行、无敌）。
+- **公共原语**：`TankMitigationQuery.TimelineControlsInvulnerability`、`AcrStandardUiBuilder.AddOverlayHotkey`。
+- **最小断言**：`AutoMitigationEnabled = false` 时 `Gcd`/`Ogcd` 不触发自动减伤/团盾；时间轴含有效事实时四坦不自动交无敌；全 23 职职责标准浮层热键齐备。
+
+#### P-22 撤离/灵活库存资源的默认保留策略
+- **根因与规则**：非自然回复或慢充能的远程/瞬发库存资源（如镰刀收获月、骑士神圣魔法效果提高、蝰蛇飞蛇之尾、绘灵白神圣）默认策略应保留给远离/走位、停手、2+ 目标顺劈、防覆盖或终战，避免在近战爆发空档提前消耗（需要木桩极限时提供显式可选项如 `burst-gap`）。
+- **公共原语**：`AcrTimelineView`（`NextDowntimeInMs` / `FightRemainingMs`）。
+- **最小断言**：近战正常填充期不提前倾泻最后 1 层灵活库存技；脱离近战、临近覆盖、临期、双目标顺劈或终战时正常释放。
 
 ---
 
@@ -112,3 +132,7 @@
 11. - [ ] 射程与原生可达性统一经 `TargetQuery.CanReach`（禁 `||` 短路），短程技逐项核验，非替换低阶技补上限等级守卫（`RoutineGuard`）。
 12. - [ ] 设置统一经 `SettingQuery` 安全读取（空 `ResolverContext` 不抛异常），代码零汉字字面量（`AEAS0001`）。
 13. - [ ] 热路径保持零堆分配（`Benchmarks` 全 23 职 `<= 64 B/frame`），跨帧状态在 `Reset()` 清零，且具备对应单测与训练假人/高难验证。
+14. - [ ] `AoeDisabled = true` 下不误拦单体必打溅射技、近战在场 Buff、DoT 与低等级唯一耗能技；敌对溅射技准确标注 `DealsAreaDamage`（`audit-acr` 含 `free-lv100-aoe-disabled` 格）。
+15. - [ ] 自身圆维护主目标 Debuff 显式校验 `AoeCircle.Contains(ctx.Target)`；所有自身圆判定不误用 `HitboxDistanceYalms <= radius`；状态存在性/剩余时间统一走 `StatusQuery`（过 `AEAS0015`）。
+16. - [ ] `Ogcd()` 通道与 `IsPreparation = true` 减伤回调已通过 `PendingEffectQuery.IsActionOnDebounce(..., targetId)` 同时门控主技与次级回退。
+17. - [ ] 宿主共通技无残留重复实现，`Gcd`/`Ogcd` 自动减伤遵守 `AutoMitigationEnabled`，四坦接入 `TimelineControlsInvulnerability`，同职责浮层热键对齐，默认策略保留灵活远离库存技。

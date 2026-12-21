@@ -29,15 +29,9 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_46520_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (全场AOE/中等魔法) - 炽天附体 (20s全队HoT+瞬发盾)", "P4 Divers' Dare (Magical Raidwide / Medium) - Seraphism (party instant shields & HoT)")
             .UseCommand("mit.party.seraphism");
-        plan.OnMechanic("p4_48639_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("终盘平A (单体物理) - 生命回生法补单保", "P4 Attack (Physical Tankbuster / Low) - Protraction (max HP & healing boost) [finale]")
-            .UseCommand("mit.ally.protraction");
         plan.OnMechanic("p4_46529_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("空中旋火 (多段AOE/魔法) - 预铺野战治疗阵", "P4 Alley-oop Inferno (Magical Multi-Hit / Medium) - Sacred Soil (party 10% mitigation & regen) [8 hits]")
             .UseCommand("mit.party.sacred_soil");
-        plan.OnMechanic("p4_48640_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("终盘平A (单体物理) - 豆子就绪时挂深谋远虑之策", "P4 Attack (Physical Tankbuster / Low) - Excogitation if Aetherflow ready [finale, 3 hits]")
-            .Run(TryExcogitationIfAetherflow);
         plan.OnMechanic("p4_46521_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (全场AOE/中等魔法) - 疾风怒涛 (-10%减伤20s+移速)", "P4 Divers' Dare (Magical Raidwide / Medium) - Expedient (party mitigation & sprint)")
             .UseCommand("mit.party.expedient");
@@ -56,6 +50,10 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_46581_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("炽红返场 (全场AOE/中等魔法) - 预铺野战治疗阵", "P4 Re-entry Blast (Magical Raidwide / Medium) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");
+        plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P4 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
     }
 
     private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)

@@ -751,12 +751,6 @@ internal sealed class ActivityCapsule
                 action = hasDetail ? detail! : App.Loc("combat.activity_action_dispatch"); // 执行调度指令
                 return;
 
-            case CombatActivityKind.AcrBurstStart:
-                badge = App.Loc("combat.activity_badge_acr_burst"); // ACR·爆发
-                reason = App.Loc("combat.activity_reason_acr_burst"); // 爆发窗口就绪
-                action = hasDetail ? detail! : App.Loc("combat.activity_action_acr_burst"); // 启动爆发窗口
-                return;
-
             case CombatActivityKind.AcrPotion:
                 badge = App.Loc("combat.activity_badge_acr_burst"); // ACR·爆发
                 reason = App.Loc("combat.activity_reason_acr_potion"); // 对齐团辅增益

@@ -23,6 +23,19 @@
 
 先按每场实际边界切段，再按阶段内的技能序号对齐、按局部时长分桶。保留因早退而在部分场次不可见的尾段机制，标记 `skippable`。同步点只选观测到 `begincast` 的稳定事件，`cast`/伤害结算不能替代读条。旧分析缺乏 `castStarts` 和 `targetability`，请重新 analyze。
 
+### 应用校时点覆盖
+
+在 `compose-encounter` 完成后，对 M12S 先用 `merge-encounter-parts.py` 合并两段，再按 [校时点覆盖表](sync-overrides.json) 更新最终副本轴。每项按阶段 ID、阶段内预期偏移和原读条动作 ID 校验。`windowMs` 同时设置校时点前后窗口。`alternateIds` 仅用于同一次校时的真实替代读条，将原读条与替代读条合成一条 `any`。若重新合成改变了目标位置或触发器，先复核日志和覆盖表，再继续归档。
+
+如果生成结果遗漏了已有事件的起读锚点，可以用 `fromEvent` 指定同阶段的事件 ID，并提供该事件的 `offsetMs`、`actionId` 和所需的 `windowMs`。事件必须有正读条时长。`windowMs` 设置迟到容差，提前容差默认相同。只有 `fromEvent` 可以用非负整数 `windowBeforeMs` 单独指定提前容差。新增校时点应晚于该阶段的现有校时点，且窗口互不重叠。
+
+```powershell
+python acr/config/timelines/tools/apply-sync-overrides.py --encounter <生成或合并后的副本轴>
+python acr/config/timelines/tools/apply-sync-overrides.py --check
+```
+
+`--encounter` 可重复指定，并使用各文件内的副本 ID 查找覆盖。省略该参数时默认处理基准 `_baseline/encounters` 中覆盖表所列副本，也可用 `--encounters-dir` 指向另一个具有分类子目录的副本轴根。`--check` 在覆盖缺失或无法应用时以非零退出码报告。应用后执行校验和独立回放。归档校验通过的副本轴后，先以 `sync-encounter --encounter <已归档副本轴> --dry-run` 验证职业轴绑定，再去掉 `--dry-run` 同步职业清单哈希。
+
 `specs/` 是作者输入，随仓库保存以便复核阶段划分依据；它不参与运行时加载。
 
 机制名覆盖表 `specs/<分类>/<slug>.names.json` 同样属于作者输入，只有确实需要补名时才写（纯对象：数字键为技能 ID，`_source` 之类的说明键会被忽略）：

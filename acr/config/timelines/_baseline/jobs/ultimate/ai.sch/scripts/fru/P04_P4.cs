@@ -42,9 +42,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_40289_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 碎灵一击（死刑交生命回生法）", "P4 Spirit Taker (Physical Tankbuster / Medium) - Protraction (max HP & healing boost)")
             .UseCommand("mit.ally.protraction");
-        plan.OnMechanic("p4", "p4_40229_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P4 神圣之翼（击退开沉稳咏唱防击退）", "P4 Hallowed Wings (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
         plan.OnMechanic("p4", "p4_40332_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 神圣之翼（落地前召唤炽天铺慰藉盾）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields) [post-retarget]")
             .UseCommand("mit.party.seraph");

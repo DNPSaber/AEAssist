@@ -24,5 +24,8 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("极限火蛇夺浪 · 魔法全屏致命 → 守卫之桑巴", "P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Shield Samba (party mitigation)")
             .UseCommand("mit.party.shield_samba")
             .Confirm("shield-samba", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb");
     }
 }

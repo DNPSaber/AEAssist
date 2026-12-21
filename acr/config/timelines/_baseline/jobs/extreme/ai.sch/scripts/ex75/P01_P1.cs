@@ -17,13 +17,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 125000, 140000);
 
-        plan.OnMechanic("p1_49937_1", TimelineAnchor.Impact, leadMs: 760, windowMs: 2000)
-            .Note("攻击 · 开场高伤换T死刑（4段），视资源挂深谋远虑之策兜底", "P1 Attack (Magical Tankbuster / High) - Excogitation fallback if Aetherflow ready [opener, tank swap, 4 hits]")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p1_49937_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 · 换T死刑，生命回生法抬高最大HP并强化受疗", "P1 Attack (Magical Tankbuster / High) - Protraction (max HP & healing boost) [tank swap]")
-            .UseCommand("mit.ally.protraction")
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("回归重波动 · 致命魔法全屏AOE，视豆子余量放野战治疗阵-10%减伤并覆HoT", "P1 Great Return to Nothing (Magical Raidwide / Lethal) - Sacred Soil if Aetherflow ready (10% party mitigation & regen)")
             .Run(TrySacredSoil);
@@ -49,9 +42,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_50049_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("流星雨 · 致命魔法全屏AOE，异想的幻光-5%魔伤并+10%群疗", "P1 Meteorain (Magical Raidwide / Lethal) - Fey Illumination (5% magic mitigation & 10% heal boost)")
             .Run(TryFeyIllumination);
-        plan.OnMechanic("p1_49937_8", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 · 魔法死刑（2段），视资源挂深谋远虑之策兜底", "P1 Attack (Magical Tankbuster / Low) - Excogitation fallback if Aetherflow ready [2 hits]")
-            .Run(TryExcogitation);
     }
 
     private static void TryExcogitation(in CombatFrame frame, ITimelineJobContext ctx)

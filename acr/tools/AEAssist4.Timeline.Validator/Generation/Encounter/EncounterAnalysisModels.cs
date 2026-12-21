@@ -222,7 +222,8 @@ public sealed record EncounterPhaseSpecPhase(
     IReadOnlyList<long>? WindowGameIds = null,
     string? Pool = null,
     uint[]? KeepActions = null,
-    bool Optional = false);
+    bool Optional = false,
+    uint[]? ExcludeActions = null);
 
 /// <summary>
 /// 作者（人或 AI）编写的阶段规格：只声明阶段边界与跳转条件，事件、同步点与停手窗由脚本机械推导。
@@ -233,7 +234,8 @@ public sealed record EncounterPhaseSpecDocument(
     IReadOnlyList<EncounterPhaseSpecPhase> Phases,
     string? Title = null,
     string? Author = null,
-    string? Notes = null);
+    string? Notes = null,
+    uint[]? ExcludeActions = null);
 
 /// <summary>分析包与阶段规格共用的 JSON 序列化设置（camelCase、省略 null、中文不转义）。</summary>
 public static class EncounterAuthoringJson

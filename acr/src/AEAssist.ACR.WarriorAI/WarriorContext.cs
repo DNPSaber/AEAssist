@@ -64,9 +64,14 @@ internal readonly ref struct WarriorGcdContext
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
-    private StatusSnapshot? ReleaseStatusSnapshot => FrameQuery.Status(Frame, Frame.Player.ObjectId, ReleaseStatus);
-    public long? ReleaseRemainingMs => ReleaseStatusSnapshot?.RemainingMs;
-    public int ReleaseStacks => ReleaseStatusSnapshot is { RemainingMs: null or > 0 } rel ? rel.Stacks ?? 1 : 0;
+    public long? ReleaseRemainingMs =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, ReleaseStatus, out _, out var rem)
+            ? (rem == long.MaxValue ? null : rem)
+            : null;
+    public int ReleaseStacks =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, ReleaseStatus, out var stacks, out _)
+            ? stacks
+            : 0;
 
     public bool InOwnBurst => ReleaseStacks > 0
         || HasStatus(Frame, RendReadyStatus)
@@ -258,9 +263,7 @@ internal readonly ref struct WarriorOgcdContext
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
     public bool Releasing =>
-        (FrameQuery.Status(Frame, Frame.Player.ObjectId, ReleaseStatus) is { RemainingMs: null or > 0 } rel
-            ? rel.Stacks ?? 1
-            : 0) > 0;
+        StatusQuery.HasActiveStatus(Frame, Frame.Player.ObjectId, ReleaseStatus);
 
     public bool InOwnBurst => Releasing
         || HasStatus(Frame, RendReadyStatus)

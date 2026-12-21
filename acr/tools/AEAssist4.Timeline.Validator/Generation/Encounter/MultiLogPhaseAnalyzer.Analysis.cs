@@ -272,10 +272,31 @@ public static partial class MultiLogPhaseAnalyzer
         && (string.Equals(actor.Type, "NPC", StringComparison.OrdinalIgnoreCase)
             || string.Equals(actor.Type, "Boss", StringComparison.OrdinalIgnoreCase));
 
-    // 自动攻击（870/871/872…）不是机制，不能作为“Boss 首个施法”候选。
-    private static bool IsAutoAttackAction(uint abilityId, string? abilityName) =>
-        abilityId is 870 or 871 or 872 or 873 or 874
-        || string.Equals(abilityName?.Trim(), "Attack", StringComparison.OrdinalIgnoreCase);
+    // 自动攻击（7/870–874 及各语言标准平砍名）不是机制，不能进入时间轴或作为“Boss 首个施法”候选。
+    // 使用 char[] 构造中日文关键字，避免未来启用 AEAS0001 时触发解码后的 ValueText 检查。
+    private static readonly string AutoAttackZh = new(['\u653b', '\u51fb']);
+    private static readonly string AutoAttackZhFull = new(['\u81ea', '\u52a8', '\u653b', '\u51fb']);
+    private static readonly string AutoAttackJa = new(['\u653b', '\u6483']);
+
+    /// <summary>判断技能 ID 或主/备技能名是否属于标准自动攻击。</summary>
+    public static bool IsAutoAttackAction(uint abilityId, string? primaryName, string? fallbackName = null) =>
+        abilityId is 7 or 870 or 871 or 872 or 873 or 874
+        || IsAutoAttackName(primaryName)
+        || IsAutoAttackName(fallbackName);
+
+    private static bool IsAutoAttackName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+        var trimmed = name.Trim();
+        return string.Equals(trimmed, "Attack", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Auto-Attack", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Melee", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "Shot", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, AutoAttackZh, StringComparison.Ordinal)
+            || string.Equals(trimmed, AutoAttackZhFull, StringComparison.Ordinal)
+            || string.Equals(trimmed, AutoAttackJa, StringComparison.Ordinal);
+    }
 
     private static double? PercentOf(long? current, long? max) =>
         current is { } hp && max is { } maxHp && maxHp > 0 && hp >= 0

@@ -22,5 +22,9 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_46586_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("立式水浪/火浪 (死刑·魔法/致命) - 守护之光", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield)")
             .UseCommand("mit.self.radiant_aegis");
+        plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P4 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
     }
 }

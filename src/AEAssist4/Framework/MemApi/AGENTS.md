@@ -45,6 +45,9 @@
 - `CopyEvents` 合并玩家 `RequestAccepted`（`ActionManager.LastUsedActionSequence`，序号 `1`）、`IMemApiCombatEventCapture` 环形缓冲事件（序号 `2`，跳帧未 `OnPublished()` 不推进游标，溢出报 `EventLossKind.Partial` `"RingBufferOverflow"`）与实体读条/状态边沿差分事件（序号 `3`：`CastStarted`/`CastFinished`/`CastCancelled` 与 `StatusApplied`/`StatusRemoved`），按 `(ObservedAtMs, SourceOrdinal, SourceSequence)` 排序并在 `OnPublished()` 提交；`ActionManager` 不可用报 `EventLossKind.Unavailable`；`RecastAdvanceDetector` 两级判定（`ActionId` 变更，或同 `ActionId` 但 `Elapsed` 回退）并每帧刷新基线。
 - 爆发药 `CanonicalId == 0` 由宿主每帧解析；解析不到报 `ResolvedId = null`，`Freeze` 返回 `ActionUnavailable`。
 - `ITargetFacts` 为 `MemApiTarget` 开出三处原始事实窄口子（`CanUseActionOn` / `ShieldPercent` / `HasPositional`），只传事实不传算法结论。
+- `MemApiCombatEventCapture` 在预分配的环形缓冲中按事件序号保存本地玩家多目标效果的完整有效命中顺序和原始 `AnimationTargetId`。发布帧只推进读取位置，记录保留到槽被覆盖或采集停止。
+- `GetActionEffectTargets` 只返回同一事件的命中列表。动画目标 ID 通过有效性检查且出现在列表里时才返回该 ID，否则返回 0。公开事件仍记录首个有效命中目标。
+- Debug 构建在战斗日志激活且启用 Debug 日志时，用 `AOEPROBE` 记录本地玩家的多目标效果和指定钐镰客技能的单目标对照。`animationTargetId` 是效果包头的原始 ID，`animationTargetPosition` 是其在有效命中列表中的首次位置，从 1 开始，0 表示未找到。
 
 ## 验证
 

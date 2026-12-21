@@ -26,7 +26,7 @@
   - `mit.self.tengentsu`（`天眼通` / Lv82 前 `心眼`）
   - `util.true_north`（`真北`）
   - `util.anti_kb`（`亲疏自行`）
-- **自动减伤（`SamuraiMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.SamuraiMeditateStatus)` 守卫「默想」引导不被自动减伤打断；响应宿主识别的团队伤害事件时，施法者 10y 可达且未被 `牵制` 覆盖时优先使用 `牵制`，否则在 4s 窗口内开启 `心眼` / `天眼通`；个人紧急自保在开启宿主「自动减伤」后按血线触发 `浴血`（<= 55%）与 `心眼`/`天眼通`（<= 35%）。
+- **自动减伤（`SamuraiMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.SamuraiMeditateStatus)` 守卫「默想」引导不被自动减伤打断；响应宿主识别的团队伤害事件时，施法者 10y 可达且未被 `牵制` 覆盖时优先使用 `牵制`，否则在 4s 窗口内开启 `心眼` / `天眼通`；个人紧急自保在开启宿主「自动减伤」后按血线触发 `心眼`/`天眼通`（<= 35%）（`浴血` 由宿主共通技能统一管理）。
 - **面板控件、私有设置、双预设与调试面板（`SamuraiSettings` + `SamuraiDebugPanel`）**：
   - 自动真北（统一由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 控制；本包通过 `ManagesAutoTrueNorth()` 保留规则优先级与 `SuppressedOgcdMask`）：在明镜止水或阵风/士风后准备打身位终结技且不阻塞高优爆发能力技时自动开启 `真北`。
   - `potion`（公开开关，默认关闭）：在偶数分钟团辅或意气冲天窗口使用刚力爆发药。

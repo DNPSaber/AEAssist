@@ -116,6 +116,7 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     public int MinLevel => Metadata.MinLevel;
     public int MaxLevel => Metadata.MaxLevel;
     public string Kind => Metadata.Kind;
+    public RotationContentKind ContentKind => Metadata.ContentKind;
     public IReadOnlyList<ResolverRegistration> ResolverRegistrations => _resolverRegistrations;
     public IReadOnlyList<PlanDefinition> Plans => Metadata.Plans;
     public IReadOnlyList<Command> NamedCommands => Metadata.Commands;

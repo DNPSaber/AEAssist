@@ -1,0 +1,72 @@
+{
+  "dmad": [
+    {"phase": "p4", "offsetMs": 280331, "actionId": 47856, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 106474, "actionId": 47932, "windowMs": 1000}
+  ],
+  "dsr": [
+    {"phase": "p1", "offsetMs": 117727, "actionId": 25295, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 11939, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 24248, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 45779, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 67301, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 79601, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 91905, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 104207, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 116508, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 128809, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 141118, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 153431, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 165722, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 178102, "actionId": 29751, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 190383, "actionId": 29751, "windowMs": 1000}
+  ],
+  "fru": [
+    {"phase": "p1", "offsetMs": 31730, "actionId": 40155, "alternateIds": [40154]},
+    {"phase": "p1", "offsetMs": 57537, "actionId": 40151, "alternateIds": [40150]},
+    {"phase": "p4", "offsetMs": 118010, "actionId": 40253, "windowMs": 1000}
+  ],
+  "m11s": [
+    {"phase": "p3", "offsetMs": 48099, "actionId": 46131, "windowMs": 1000},
+    {"phase": "p3", "offsetMs": 286959, "actionId": 46131, "windowMs": 1000},
+    {"phase": "p3", "offsetMs": 318133, "actionId": 46165, "windowMs": 1000},
+    {"phase": "p3", "offsetMs": 328162, "actionId": 46165, "windowMs": 1000}
+  ],
+  "m12s": [
+    {"phase": "p1", "offsetMs": 128724, "actionId": 46262, "windowMs": 1000},
+    {"phase": "p2", "offsetMs": 0, "actionId": 46241, "windowMs": 1000, "alternateIds": [46243]},
+    {"phase": "p2", "offsetMs": 52536, "actionId": 46238, "windowMs": 1000},
+    {"phase": "p3", "offsetMs": 25978, "actionId": 46298, "alternateIds": [46299]},
+    {"phase": "p3", "offsetMs": 47420, "actionId": 46298, "alternateIds": [46299]}
+  ],
+  "m9s": [
+    {"phase": "p2", "offsetMs": 10251, "actionId": 45928, "windowMs": 1000},
+    {"phase": "p2", "offsetMs": 24640, "actionId": 45929, "windowMs": 1000},
+    {"phase": "p2", "offsetMs": 45085, "actionId": 45930, "windowMs": 1000},
+    {"phase": "p3", "offsetMs": 52473, "actionId": 45971, "windowMs": 1000}
+  ],
+  "tea": [
+    {"phase": "p6", "offsetMs": 220539, "actionId": 18574, "windowMs": 3500},
+    {"phase": "p6", "offsetMs": 230650, "actionId": 18575, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 246893, "actionId": 18578, "windowMs": 3500},
+    {"phase": "p6", "offsetMs": 279320, "actionId": 18580, "windowMs": 5000, "windowBeforeMs": 23000, "fromEvent": "p6_18580_2"}
+  ],
+  "top": [
+    {"phase": "p1", "offsetMs": 75430, "actionId": 32368, "windowMs": 1000},
+    {"phase": "p1", "offsetMs": 86941, "actionId": 31500, "windowMs": 1000},
+    {"phase": "p1", "offsetMs": 96966, "actionId": 31500, "windowMs": 1000},
+    {"phase": "p6", "offsetMs": 111231, "actionId": 31526, "windowMs": 1000, "alternateIds": [31525]},
+    {"phase": "p7", "offsetMs": 58489, "actionId": 31663, "windowMs": 1000},
+    {"phase": "p7", "offsetMs": 68511, "actionId": 31663, "windowMs": 1000},
+    {"phase": "p7", "offsetMs": 135120, "actionId": 31663, "windowMs": 1000},
+    {"phase": "p7", "offsetMs": 145136, "actionId": 31663, "windowMs": 1000}
+  ],
+  "ucob": [
+    {"phase": "p3", "offsetMs": 177687, "actionId": 9913, "windowMs": 1000}
+  ],
+  "uwu": [
+    {"phase": "p2", "offsetMs": 52036, "actionId": 11098, "windowMs": 1000},
+    {"phase": "p5", "offsetMs": 61188, "actionId": 11098, "windowMs": 1000},
+    {"phase": "p5", "offsetMs": 83489, "actionId": 11114, "windowMs": 1000},
+    {"phase": "p5", "offsetMs": 95598, "actionId": 11085, "windowMs": 1000}
+  ]
+}

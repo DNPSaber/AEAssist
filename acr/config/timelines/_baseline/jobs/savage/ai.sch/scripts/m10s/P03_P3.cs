@@ -34,8 +34,8 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_47390_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("腾火踏浪连击 (死刑/高伤魔法) - 生命回生法覆盖后续踏浪", "P3 Hot Aerial (Magical Tankbuster / High) - Protraction (max HP & healing boost)")
             .UseCommand("mit.ally.protraction");
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("双体阶段击退平A (击退/物理) - 沉稳咏唱防击退", "P3 Attack (Physical Knockback / Medium) - Surecast (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P3 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

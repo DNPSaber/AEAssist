@@ -16,12 +16,12 @@ public sealed class P05_P3Script : ITimelineJobScript
             .Note("P3 百万核爆1（高伤全团AOE交天眼通）", "P3 Megaflare (Magical Raidwide / High) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu");
 
-        plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+        plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P3 十亿核爆1（天地/黑炎前落地致命AOE交天眼通）", "P3 Gigaflare (Magical Raidwide / Lethal) - Tengentsu (personal mitigation) [post-retarget]")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p3_9942_2", TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+        plan.OnMechanic("p3_9942_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P3 十亿核爆2（黑炎落地致命AOE交天眼通）", "P3 Gigaflare (Magical Raidwide / Lethal) - Tengentsu (personal mitigation) [post-retarget]")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
@@ -36,7 +36,7 @@ public sealed class P05_P3Script : ITimelineJobScript
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p3_9942_3", TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+        plan.OnMechanic("p3_9942_3", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P3 十亿核爆3（天地后致命AOE交天眼通）", "P3 Gigaflare (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);

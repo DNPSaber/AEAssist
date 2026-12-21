@@ -16,13 +16,17 @@ internal static class BlackMageMitigation
             return null;
 
         var self = frame.Player.ObjectId;
+        var addlePending = PendingEffectQuery.IsActionOnDebounce(frame, Addle.Key, 1_500, request.CasterObjectId);
         if (level >= AddleLevel
+            && !addlePending
             && CasterMitigationQuery.TrySelectAddle(frame, in request, in Addle, AddleStatus, AttackRange, out var addle))
             return addle;
 
-        if (RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
+        if (!addlePending
+            && RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, ManawardStatus, remaining)
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, AddleStatus, remaining)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Manaward.Key, 1_500)
             && level >= ManawardLevel && BlackMagePolicy.Ready(frame, Manaward))
             return new(Manaward.Key, ActionTarget.Self);
 

@@ -25,11 +25,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.ally.exaltation")
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_40116_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 爆印前平A死刑（交天星交错）", "P1 Attack (Physical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [tank swap, 2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆印（雾龙分摊前死刑引爆交天星交错第二层）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [2 hits]")
             .UseCommand("mit.ally.celestial_intersection");

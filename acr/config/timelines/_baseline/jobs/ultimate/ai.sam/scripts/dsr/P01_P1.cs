@@ -14,11 +14,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 152_528, 167_528);
         plan.AllowBurstWindow("p1", 185_000, 193_000);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 开场平A（高伤物理死刑交天眼通）", "P1 attack (Physical Tankbuster / High) - Tengentsu (personal mitigation) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1_25542_1", TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
             .Note("P1 古代爆震（雷枪后致命全团AOE交天眼通）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")

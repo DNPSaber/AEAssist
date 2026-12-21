@@ -17,10 +17,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("掉落 (死刑物理/中伤) · 刚玉之心", "P4 Plummet (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47048_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (死刑魔法/低伤) · 铁壁减伤", "P4 Attack (Magical Tankbuster / Low) - Rampart (20% personal mitigation) [4 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45963_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("掉落 (死刑物理/中伤) · 刚玉之心", "P4 Plummet (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
             .UseCommand("mit.self.heart_of_corundum")
@@ -29,10 +25,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("掉落 (死刑物理/中伤) · 伪装减伤", "P4 Plummet (Physical Tankbuster / Medium) - Camouflage (personal mitigation & parry) [2 hits]")
             .UseCommand("mit.self.camouflage")
             .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47048_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("攻击 (死刑魔法/低伤) · 极光续命", "P4 Attack (Magical Tankbuster / Low) - Aurora (regen)")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45936_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
             .Note("致命的闭幕曲 (全屏魔法/致死) · 雪仇团减", "P4 Finale Fatale (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
@@ -65,13 +57,5 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("爆炸 (死刑魔法/高伤) · 刚玉之心", "P4 Explosion (Magical Tankbuster / High) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47048_10", TimelineAnchor.Impact, leadMs: 1200, windowMs: 2000)
-            .Note("攻击 (死刑魔法/低伤) · 极光续命", "P4 Attack (Magical Tankbuster / Low) - Aurora (regen)")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48039_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (死刑物理/低伤) · 伪装减伤", "P4 Attack (Physical Tankbuster / Low) - Camouflage (personal mitigation & parry)")
-            .UseCommand("mit.self.camouflage")
-            .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
     }
 }

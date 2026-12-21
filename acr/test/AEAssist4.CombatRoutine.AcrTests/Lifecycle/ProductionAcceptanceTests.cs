@@ -265,6 +265,7 @@ public sealed class ProductionAcceptanceTests
         using var fixture = new RotationManagerFixture();
         var marker = Path.Combine(fixture.Root, "lifecycle.log");
         using var modes = new FaultModeScope(LifecycleFaultPackage.ThrowMode, null, marker);
+        fixture.Configuration.CombatRoutine.SelectedRotationKeysByJob[JobId.Bard] = "previous::bard";
         fixture.InstallLifecycleFaultPackage("faults");
 
         fixture.Manager.ReloadAll();
@@ -280,6 +281,9 @@ public sealed class ProductionAcceptanceTests
         Assert.Null(fixture.Manager.Snapshot.CurrentRotation);
         // 未持久化：选择失败不许把 key 写进配置，否则重启之后它会自己回来。
         Assert.Equal(string.Empty, fixture.Configuration.CombatRoutine.SelectedRotationKey);
+        Assert.Equal(new KeyValuePair<JobId, string>(JobId.Bard, "previous::bard"),
+            Assert.Single(fixture.Configuration.CombatRoutine.SelectedRotationKeysByJob));
+        Assert.Equal(0, fixture.Plugin.SaveCount);
         // 清理义务：失败的 Enter 之后恰好一次 Exit——不能一次不补（作者的资源泄漏），也不能补两次。
         Assert.Equal([.. before, "enter", "exit"], ReadMarker(marker));
 
@@ -1270,6 +1274,139 @@ public sealed class ProductionAcceptanceTests
         private ActionUseResult RecordRequest() { Requests++; return ActionUseResult.Success; }
     }
 
+    [Fact]
+    public void ManualChoicesSurviveJobSwitchAndHostRestart()
+    {
+        using var original = new RotationManagerFixture { CurrentJob = JobId.Machinist };
+        InstallMachinistAndReaperPackages(original);
+        var machinistChoice = Assert.Single(original.Manager.Snapshot.LoadedRotations,
+            rotation => rotation.FolderName == "Shared");
+        var reaperChoice = Assert.Single(original.Manager.Snapshot.LoadedRotations,
+            rotation => rotation.FolderName == "ReaperAI");
+        Assert.Equal("MachinistAI", original.Manager.Snapshot.CurrentRotation?.FolderName);
+        Assert.True(original.Manager.SelectRotationByKey(machinistChoice.Key));
+        Assert.Equal(1, original.Plugin.SaveCount);
+
+        original.CurrentJob = JobId.Reaper;
+        original.Manager.ProcessFrameRequests();
+        Assert.Equal(1, original.Plugin.SaveCount);
+        Assert.True(original.Manager.SelectRotationByKey(reaperChoice.Key));
+        Assert.Equal(reaperChoice.Key, original.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.Equal(2, original.Plugin.SaveCount);
+        var saved = original.Plugin.SavedCombatRoutine;
+        Assert.NotNull(saved);
+        var wrongJob = Assert.Single(original.Manager.Snapshot.LoadedRotations,
+            rotation => rotation.FolderName == "MachinistAI");
+        Assert.False(original.Manager.SelectRotationByKey(wrongJob.Key));
+        Assert.Equal(reaperChoice.Key, original.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.Equal(2, original.Plugin.SaveCount);
+
+        original.CurrentJob = JobId.Machinist;
+        original.Manager.ProcessFrameRequests();
+        Assert.Equal(machinistChoice.Key, original.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.Equal(2, original.Plugin.SaveCount);
+        original.Manager.Dispose();
+
+        var settings = JsonSerializer.Deserialize<CombatRoutineSettings>(saved);
+        Assert.NotNull(settings);
+        Assert.Equal(machinistChoice.Key, settings.SelectedRotationKeysByJob[JobId.Machinist]);
+        Assert.Equal(reaperChoice.Key, settings.SelectedRotationKeysByJob[JobId.Reaper]);
+        using var restarted = new RotationManagerFixture(settings: settings) { CurrentJob = JobId.Machinist };
+        InstallMachinistAndReaperPackages(restarted);
+        Assert.Equal(machinistChoice.Key, restarted.Manager.Snapshot.CurrentRotation?.Key);
+        restarted.CurrentJob = JobId.Reaper;
+        restarted.Manager.ProcessFrameRequests();
+        Assert.Equal(reaperChoice.Key, restarted.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.Equal(0, restarted.Plugin.SaveCount);
+    }
+
+    [Fact]
+    public void ReloadKeepsCompatibleActiveRotationAheadOfLegacyKeyForAnUnconfiguredJob()
+    {
+        using var fixture = new RotationManagerFixture { CurrentJob = JobId.Machinist };
+        InstallMachinistAndReaperPackages(fixture);
+        var shared = Assert.Single(fixture.Manager.Snapshot.LoadedRotations, r => r.FolderName == "Shared");
+        var reaper = Assert.Single(fixture.Manager.Snapshot.LoadedRotations, r => r.FolderName == "ReaperAI");
+        var settings = fixture.Configuration.CombatRoutine;
+        settings.SelectedRotationKey = reaper.Key;
+        Assert.True(fixture.Manager.SelectRotationByKey(shared.Key));
+
+        fixture.CurrentJob = JobId.Reaper;
+        fixture.Manager.ProcessFrameRequests();
+        Assert.Equal(shared.Key, fixture.Manager.Snapshot.CurrentRotation?.Key);
+        fixture.Manager.ReloadAll();
+
+        Assert.Equal(shared.Key, fixture.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.DoesNotContain(JobId.Reaper, settings.SelectedRotationKeysByJob.Keys);
+        Assert.Equal(reaper.Key, settings.SelectedRotationKey);
+    }
+
+    [Fact]
+    public void LegacyPreferenceIsUsedUntilTheJobHasItsOwnChoice()
+    {
+        using var fixture = new RotationManagerFixture();
+        fixture.InstallPackage("BardAI");
+        fixture.InstallLifecycleFaultPackage("Legacy");
+        var settings = fixture.Configuration.CombatRoutine;
+        settings.SelectedRotationKey = new RotationIdentity(new LifecycleFaultPackage().PackageId,
+            new RotationId(LifecycleFaultPackage.RotationIdValue)).ToString();
+
+        fixture.Manager.ReloadAll();
+        Assert.Equal("Legacy", fixture.Manager.Snapshot.CurrentRotation?.FolderName);
+        Assert.Empty(settings.SelectedRotationKeysByJob);
+        Assert.Equal(0, fixture.Plugin.SaveCount);
+
+        var official = Assert.Single(fixture.Manager.Snapshot.LoadedRotations, r => r.FolderName == "BardAI");
+        Assert.True(fixture.Manager.SelectRotationByKey(official.Key));
+        fixture.Manager.ReloadAll();
+        Assert.Equal(official.Key, fixture.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.Equal(1, fixture.Plugin.SaveCount);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void ReloadRestoresMissingPreferenceUnlessFallbackWasConfirmed(bool confirmFallback, bool reloadAll)
+    {
+        using var fixture = new RotationManagerFixture();
+        fixture.InstallPackage("BardAI");
+        fixture.InstallLifecycleFaultPackage("Lifecycle");
+        fixture.Manager.ReloadAll();
+        var fallback = Assert.IsType<LoadedRotation>(fixture.Manager.Snapshot.CurrentRotation);
+        var preferred = Assert.Single(fixture.Manager.Snapshot.LoadedRotations, rotation => rotation.Key != fallback.Key);
+        Assert.True(fixture.Manager.SelectRotationByKey(preferred.Key));
+        var saveCount = fixture.Plugin.SaveCount;
+
+        // 模拟这一轮扫描只找到备用包，下一次重载时偏好包恢复。
+        fixture.Manager.ReloadAll([Path.Combine(fixture.Manager.AcrRootDirectory, fallback.FolderName)]);
+        Assert.Equal(fallback.Key, fixture.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.Equal(saveCount, fixture.Plugin.SaveCount);
+
+        if (confirmFallback)
+        {
+            Assert.True(fixture.Manager.SelectRotationByKey(fallback.Key));
+            Assert.Equal(saveCount + 1, fixture.Plugin.SaveCount);
+        }
+
+        if (reloadAll)
+            fixture.Manager.ReloadAll();
+        else
+            fixture.Manager.Reload(preferred.FolderName);
+
+        Assert.Equal(confirmFallback ? fallback.Key : preferred.Key, fixture.Manager.Snapshot.CurrentRotation?.Key);
+        Assert.Equal(saveCount + (confirmFallback ? 1 : 0), fixture.Plugin.SaveCount);
+    }
+
+    private static void InstallMachinistAndReaperPackages(RotationManagerFixture fixture)
+    {
+        fixture.InstallLifecycleFaultPackage("Shared");
+        PackageSessionTests.TestPackage.FromMachinist().InstallInto(fixture.Manager.AcrRootDirectory, "MachinistAI");
+        PackageSessionTests.TestPackage.FromReaper().InstallInto(fixture.Manager.AcrRootDirectory, "ReaperAI");
+        fixture.Manager.ReloadAll();
+    }
+
     private sealed class RotationManagerFixture : IDisposable
     {
         private readonly string _assemblyDirectory;
@@ -1277,7 +1414,8 @@ public sealed class ProductionAcceptanceTests
 
         // localization 与 realLocalization 二选一：前者塞自定义替身（要让某一步抛时用），后者装真的
         // `LocalizationService`（坏文案那条链只在真实现里）。
-        public RotationManagerFixture(ILocalization? localization = null, bool realLocalization = false)
+        public RotationManagerFixture(ILocalization? localization = null, bool realLocalization = false,
+            CombatRoutineSettings? settings = null)
         {
             Root = Path.Combine(Path.GetTempPath(), "AEAssist4.RotationManagerTests", Guid.NewGuid().ToString("N"));
             _assemblyDirectory = Path.Combine(Root, "bin", "plugin");
@@ -1306,6 +1444,8 @@ public sealed class ProductionAcceptanceTests
                 var host = DispatchProxyStub.Create<IDalamudHost>((method, _) => method.Name == "get_PluginInterface" ? PluginInterface : DispatchProxyStub.Default(method.ReturnType));
                 Localization = new LocalizationService(host, Dispatcher);
             }
+            if (settings is not null)
+                Configuration.CombatRoutine = settings;
             Manager = new RotationManager(_combatRoutine, client, Ui, Localization ?? localization ?? new StubLocalization(), PluginInterface, commands, chatGui, toastGui, Configuration, HostServices(), new TimelineInterpreter());
         }
 
@@ -1313,8 +1453,6 @@ public sealed class ProductionAcceptanceTests
         public IDalamudPluginInterface PluginInterface { get; }
         public PluginInterfaceProxy Plugin { get; }
         public RotationManager Manager { get; }
-        // 宿主的持久化面：`SelectedRotationKey` 是「选择有没有落盘」的唯一判据（唯一写点是
-        // `RotationManager.SaveSelectedRotation`）。
         public Configuration Configuration { get; } = new();
         public FrameworkDispatcher? Dispatcher { get; }
         public LocalizationService? Localization { get; }
@@ -1442,6 +1580,9 @@ public sealed class ProductionAcceptanceTests
         private readonly List<IDalamudPluginInterface.LanguageChangedDelegate> _languageChanged = [];
         private string _uiLanguage = "en";
 
+        public string? SavedCombatRoutine { get; private set; }
+        public int SaveCount { get; private set; }
+
         // 返回接口（宿主各处都要它）；要抬语言切换的调用方再转回本类型——`Create<T,TProxy>()` 的生成实例
         // 派生于本类，`(PluginInterfaceProxy)(object)…` 就是同一个对象。
         public static IDalamudPluginInterface Create(FileInfo assemblyLocation, string configurationDirectory)
@@ -1466,12 +1607,22 @@ public sealed class ProductionAcceptanceTests
             {
                 "get_AssemblyLocation" => _assemblyLocation,
                 "GetPluginConfigDirectory" => _configurationDirectory,
-                "SavePluginConfig" => null,
+                "SavePluginConfig" => Save(args![0]),
                 "get_UiLanguage" => _uiLanguage,
                 "add_LanguageChanged" => AddLanguageChanged(args![0]),
                 "remove_LanguageChanged" => RemoveLanguageChanged(args![0]),
                 _ => throw new NotSupportedException(targetMethod.Name)
             };
+        }
+
+        private object? Save(object? configuration)
+        {
+            if (configuration is Configuration saved)
+            {
+                SavedCombatRoutine = JsonSerializer.Serialize(saved.CombatRoutine);
+                SaveCount++;
+            }
+            return null;
         }
 
         private object? AddLanguageChanged(object? handler)

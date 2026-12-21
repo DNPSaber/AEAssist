@@ -8,7 +8,6 @@ namespace AEAssist.ACR.ScholarAI;
 internal static class ScholarSettings
 {
     public const string Heal = "heal";
-    public const string Esuna = "esuna";
     public const string AutoFairy = "auto_fairy";
     public const string Potion = "potion";
     public const string CountdownPull = "countdown-pull";
@@ -20,7 +19,6 @@ internal static class ScholarSettings
 
     public const string MutHealOn = "mut.heal.on";
     public const string MutHealOff = "mut.heal.off";
-    public const string MutEsunaOn = "mut.esuna.on";
     public const string MutAutoFairyOn = "mut.auto_fairy.on";
     public const string MutPotionOff = "mut.potion.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
@@ -74,23 +72,15 @@ internal static class ScholarSettings
                 "ai.sch.heal", // 自动治疗
                 "ai.sch.short.heal", // 自动治疗
                 defaultValue: true,
-                sectionKey: "ai.sch.section.healing", // 治疗、妖精与驱散
+                sectionKey: "ai.sch.section.healing", // 治疗与妖精
                 descriptionKey: "ai.sch.heal_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Esuna,
-                "ai.sch.esuna", // 自动康复
-                "ai.sch.short.esuna", // 自动康复
-                defaultValue: true,
-                sectionKey: "ai.sch.section.healing", // 治疗、妖精与驱散
-                descriptionKey: "ai.sch.esuna_hint",
                 includeInOverlay: true)
             .AddToggle(
                 AutoFairy,
                 "ai.sch.auto_fairy", // 自动召唤朝日小仙女
                 "ai.sch.short.auto_fairy", // 自动召唤
                 defaultValue: true,
-                sectionKey: "ai.sch.section.healing", // 治疗、妖精与驱散
+                sectionKey: "ai.sch.section.healing", // 治疗与妖精
                 descriptionKey: "ai.sch.auto_fairy_hint",
                 includeInOverlay: true)
             .AddSelectSetting(
@@ -98,7 +88,7 @@ internal static class ScholarSettings
                 "ai.sch.aetherflow_reserve", // 能量吸收保留以太
                 AetherflowReserveAuto,
                 AetherflowReserveOptions,
-                sectionKey: "ai.sch.section.healing", // 治疗、妖精与驱散
+                sectionKey: "ai.sch.section.healing", // 治疗与妖精
                 descriptionKey: "ai.sch.aetherflow_reserve_hint",
                 isControl: true)
             .AddToggle(
@@ -156,7 +146,6 @@ internal static class ScholarSettings
                 Heal,
                 "Enable automatic healing",
                 "Silence automatic healing for high-end timeline play")
-            .AddMutation(MutEsunaOn, Esuna, SettingValue.FromBool(true), "Enable automatic Esuna cleanse")
             .AddMutation(MutAutoFairyOn, AutoFairy, SettingValue.FromBool(true), "Enable automatic Summon Eos")
             .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst mind potion")
             .AddMutation(MutAetherflowReserveAuto, AetherflowReserve, SettingValue.FromOptionKey(AetherflowReserveAuto), "Scale the Aetherflow healing reserve by party pressure (1/2/3)")
@@ -171,14 +160,12 @@ internal static class ScholarSettings
             .AddPreset(
                 PresetHighEnd,
                 MutHealOff,
-                MutEsunaOn,
                 MutAutoFairyOn,
                 MutDungeonSaveBurstOff,
                 MutAetherflowReserveOff)
             .AddPreset(
                 PresetDungeon,
                 MutHealOn,
-                MutEsunaOn,
                 MutAutoFairyOn,
                 MutDungeonSaveBurstOn,
                 MutPotionOff,

@@ -27,27 +27,15 @@ public static class HealerStatusQuery
 
     /// <summary>检查目标是否处于暗骑「行尸走肉」待触发期。</summary>
     public static bool HasLivingDead(ICombatFrame frame, ulong targetObjectId) =>
-        targetObjectId != 0
-        && FrameQuery.Status(frame, targetObjectId, DarkKnightLivingDeadStatus) is { RemainingMs: null or > 0 };
+        StatusQuery.HasActiveStatus(frame, targetObjectId, DarkKnightLivingDeadStatus);
 
     /// <summary>检查目标是否处于暗骑「死而不僵」急需奶满期，并输出剩余时间（毫秒）。</summary>
-    public static bool HasWalkingDead(ICombatFrame frame, ulong targetObjectId, out long remainingMs)
-    {
-        if (targetObjectId != 0
-            && FrameQuery.Status(frame, targetObjectId, DarkKnightWalkingDeadStatus) is { RemainingMs: null or > 0 } status)
-        {
-            remainingMs = status.RemainingMs ?? long.MaxValue;
-            return true;
-        }
-
-        remainingMs = 0;
-        return false;
-    }
+    public static bool HasWalkingDead(ICombatFrame frame, ulong targetObjectId, out long remainingMs) =>
+        StatusQuery.HasActiveStatus(frame, targetObjectId, DarkKnightWalkingDeadStatus, out remainingMs);
 
     /// <summary>检查目标是否处于战士「死斗」状态。</summary>
     public static bool HasHolmgang(ICombatFrame frame, ulong targetObjectId) =>
-        targetObjectId != 0
-        && FrameQuery.Status(frame, targetObjectId, WarriorHolmgangStatus) is { RemainingMs: null or > 0 };
+        StatusQuery.HasActiveStatus(frame, targetObjectId, WarriorHolmgangStatus);
 
     /// <summary>检查目标是否已有学者鼓舞盾或贤者均衡盾覆盖且剩余时间长于 <paramref name="minRemainingMs"/>（用于学贤防互顶 GCD 盾）。</summary>
     public static bool HasShieldBarrier(ICombatFrame frame, ulong targetObjectId, long minRemainingMs = 0)
@@ -55,12 +43,9 @@ public static class HealerStatusQuery
         if (targetObjectId == 0)
             return false;
 
-        return CoversAtLeast(FrameQuery.Status(frame, targetObjectId, ScholarGalvanizeStatus), minRemainingMs)
-            || CoversAtLeast(FrameQuery.Status(frame, targetObjectId, SageEukrasianDiagnosisStatus), minRemainingMs)
-            || CoversAtLeast(FrameQuery.Status(frame, targetObjectId, SageEukrasianPrognosisStatus), minRemainingMs);
+        var afterMs = minRemainingMs > 0 ? minRemainingMs - 1 : 0;
+        return StatusQuery.HasActiveStatus(frame, targetObjectId, ScholarGalvanizeStatus, afterMs)
+            || StatusQuery.HasActiveStatus(frame, targetObjectId, SageEukrasianDiagnosisStatus, afterMs)
+            || StatusQuery.HasActiveStatus(frame, targetObjectId, SageEukrasianPrognosisStatus, afterMs);
     }
-
-    private static bool CoversAtLeast(StatusSnapshot? status, long minRemainingMs) =>
-        status is { } active
-        && (active.RemainingMs is null || (active.RemainingMs.Value > 0 && active.RemainingMs.Value >= minRemainingMs));
 }

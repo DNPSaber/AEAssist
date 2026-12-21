@@ -22,10 +22,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("P4 首次无尽顿悟（死亡轮回后致命AOE交昏乱）", "P4 Morn Afah (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
 
-        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 时间结晶·神圣之翼（击退开沉稳咏唱防飞）", "P4 Hallowed Wings (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
-
         plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 二次无尽顿悟（狂暴前致命AOE交抗魔振奋）", "P4 Morn Afah (Magical Raidwide / Lethal) - Magick Barrier (party magic mitigation & heal boost)")
             .UseCommand("mit.party.magick_barrier");

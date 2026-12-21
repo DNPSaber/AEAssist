@@ -36,29 +36,10 @@ public sealed class P02_P2Script : ITimelineJobScript
             .UseCommand("mit.party.neutral_sect")
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2_40176_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 镜中奇遇前平A死刑（交擢升）", "P2 Attack (Physical Tankbuster / Medium) - Exaltation (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.exaltation")
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_40176_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光之失控前平A死刑（交天星交错）", "P2 Attack (Physical Tankbuster / Medium) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光之失控（全屏致命AOE交命运之轮）", "P2 Light Rampant (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_40176_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 光爆落地前平A死刑（交擢升）", "P2 Attack (Physical Tankbuster / Medium) - Exaltation (single-target mitigation) [post-retarget]")
-            .UseCommand("mit.ally.exaltation");
-
-        plan.OnMechanic("p2_40176_9", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光爆落地后平A死刑（交天星交错）", "P2 Attack (Physical Tankbuster / Medium) - Celestial Intersection (single-target shield) [post-retarget]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_40333_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
             .Note("P2 绝对零度（转场永劫冰晶致命AOE交大宇宙）", "P2 Absolute Zero (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal) [intermission]")

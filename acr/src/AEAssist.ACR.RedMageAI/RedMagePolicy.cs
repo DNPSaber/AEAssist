@@ -661,14 +661,10 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, status) ?? 0;
 
     internal static int Stacks(ICombatFrame frame, uint status) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, status) is { SourceObjectId: var source, Stacks: { } stacks }
-        && source == frame.Player.ObjectId
-            ? stacks
-            : 0;
+        StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, status);
 
     internal static bool HasStatus(ICombatFrame frame, uint status) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, status) is { SourceObjectId: var source }
-        && source == frame.Player.ObjectId;
+        FrameQuery.HasOwnedPlayerStatus(in frame, status);
 
     internal static long EmboldenCooldown(ICombatFrame frame) =>
         FrameQuery.Action(frame, Embolden.Key) is { IsUnlocked: true, CooldownRemainingMs: { } ms }

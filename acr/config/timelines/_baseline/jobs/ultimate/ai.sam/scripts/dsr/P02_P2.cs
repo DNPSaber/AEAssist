@@ -26,10 +26,5 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 暴君之瞳2（致命全团AOE交天眼通）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_26416_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 末尾攻击2（高伤死刑交天眼通）", "P2 attack (Magical Tankbuster / Medium) - Tengentsu (personal mitigation) [4 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 }

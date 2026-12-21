@@ -36,10 +36,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("致命灾变 终结 (TankBuster/Magical/Lethal) - 献奉", "P2 Mortal Slayer (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_46291_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 暗影墙", "P2 Attack (Magical Tankbuster / Low) - Shadowed Vigil (major personal mitigation)")
-            .UseCommand("mit.self.shadow_wall")
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_44489_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("喋血 第一波 (Raidwide/Magical/Lethal) - 雪仇", "P2 Slaughtershed (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

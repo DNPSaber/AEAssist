@@ -300,7 +300,7 @@ internal sealed class GunbreakerPolicy
         FrameQuery.HasPlayerStatus(in frame, statusId);
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId)?.RemainingMs ?? 0;
+        StatusQuery.RemainingMs(frame, statusId);
 
     internal static long CooldownRemaining(ICombatFrame frame, in ActionCatalogEntry action) =>
         FrameQuery.Action(frame, action.Key) is { IsUnlocked: true, CooldownRemainingMs: { } ms } ? Math.Max(0L, ms) : long.MaxValue;

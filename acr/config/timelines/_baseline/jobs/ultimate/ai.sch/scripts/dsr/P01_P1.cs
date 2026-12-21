@@ -14,9 +14,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1", 101891, 152528);
         plan.AllowBurstWindow("p1", 152528, 167528);
 
-        plan.OnMechanic("p1", "p1_25531_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 开场平A（死刑单保交深谋远虑之策）", "P1 attack (Physical Tankbuster / High) - Excogitation (single-target heal) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.ally.excogitation");
         plan.OnMechanic("p1", "p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威 #1（死刑交生命回生法）", "P1 Ascalon's Might (Physical Tankbuster / High) - Protraction (max HP & healing boost) [tank swap, 3 hits]")
             .UseCommand("mit.ally.protraction");
@@ -50,9 +47,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_26377_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 灭绝之诗（转P2致命魔法AOE交异想的幻光）", "P1 Final Chorus (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
             .UseCommand("mit.party.fey_illumination");
-        plan.OnMechanic("p1", "p1_26416_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 尾段平A（死刑交深谋远虑之策）", "P1 attack (Magical Tankbuster / High) - Excogitation (single-target heal) [finale, tank swap, 3 hits]")
-            .UseCommand("mit.ally.excogitation");
     }
 
     private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)

@@ -1,5 +1,5 @@
 {
-  "ai.sch.section.healing": "Healing, Fairy & Cleanse",
+  "ai.sch.section.healing": "Healing & Fairy",
   "ai.sch.section.combat": "Combat & Burst",
   "ai.sch.section.dungeon": "Dungeon & Duty",
   "ai.sch.overlay.controls_title": "AI Controls",
@@ -7,9 +7,6 @@
   "ai.sch.heal": "Automatic healing",
   "ai.sch.heal_hint": "Automatically schedule Aetherflow, fairy heals, and GCD recovery based on party HP.",
   "ai.sch.short.heal": "Auto Heal",
-  "ai.sch.esuna": "Automatic Esuna",
-  "ai.sch.esuna_hint": "Automatically cleanse dispellable debuffs from party members.",
-  "ai.sch.short.esuna": "Auto Esuna",
   "ai.sch.auto_fairy": "Auto Summon Eos",
   "ai.sch.auto_fairy_hint": "Automatically cast Summon Eos when your fairy is missing outside Dissipation/Seraph.",
   "ai.sch.short.auto_fairy": "Auto Eos",

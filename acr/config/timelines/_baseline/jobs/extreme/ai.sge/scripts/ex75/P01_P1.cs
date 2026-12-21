@@ -13,18 +13,9 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 25000);
         plan.AllowBurstWindow("p1", 125000, 145000);
 
-        plan.OnMechanic("p1_49937_1", TimelineAnchor.Impact, leadMs: 760, windowMs: 2000)
-            .Note("开场四连攻击（TankBuster/High）：立即对主坦施放白牛清汁单减", "P1 Attack (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [opener, tank swap, 4 hits]")
-            .UseCommand("mit.ally.taurochole");
-        plan.OnMechanic("p1_49937_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("换坦前后高压攻击（TankBuster/High）：给主坦套输血护盾", "P1 Attack (Magical Tankbuster / High) - Haima (multi-stack single-target shield) [tank swap]")
-            .UseCommand("mit.ally.haima");
         plan.OnMechanic("p1_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("回归重波动（Raidwide/Lethal）：开启坚角清汁覆盖全屏致死魔法AOE", "P1 Great Return to Nothing (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p1_49937_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("波动后两连攻击（TankBuster/Low）：若混合就绪则挂混合增强主坦受疗", "P1 Attack (Magical Tankbuster / Low) - Krasis on tank if ready [2 hits]")
-            .Run(InvokeKrasisIfReady);
         plan.OnMechanic("p1_50042_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("核心熔毁八连（MultiHit/High）：开启整体论提供全队护盾与减伤", "P1 Meltdown (Magical Multi-Hit / High) - Holos (party heal, shield & 10% mitigation) [8 hits]")
             .UseCommand("mit.party.holos")
@@ -49,9 +40,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 末段流星雨（Raidwide/Lethal）：开启泛输血应对高危连续AOE", "P1 Meteorain (Magical Raidwide / Lethal) - Panhaima (party multi-stack shield)")
             .UseCommand("mit.party.panhaima")
             .Confirm("panhaima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_49937_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("上天前两连攻击（TankBuster/Low）：补白牛清汁稳住坦克血线", "P1 Attack (Magical Tankbuster / Low) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole");
     }
 
     private static void InvokeKrasisIfReady(in CombatFrame frame, ITimelineJobContext ctx)

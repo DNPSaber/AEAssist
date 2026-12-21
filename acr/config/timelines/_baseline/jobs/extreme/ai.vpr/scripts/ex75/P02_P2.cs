@@ -11,5 +11,9 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.HoldBurstWindow("p2", 0, 6_102);
         plan.AllowBurstWindow("p2", 15_395, 23_395);
         plan.AllowBurstWindow("p2", 75_395, 82_270);
+        plan.OnMechanic("p2_49982_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 1500)
+            .Note("虚无大冲击 (Knockback/Medium) · 亲疏自行防击退", "P2 Looming Emptiness (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
     }
 }

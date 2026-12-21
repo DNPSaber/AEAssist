@@ -54,18 +54,12 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5", "p5_40306_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 光尘之剑 #3（致命AOE交野战治疗阵）", "P5 Fulgent Blade (Physical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");
-        plan.OnMechanic("p5", "p5_40115_12", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 尾段平A（死刑交深谋远虑之策）", "P5 unknown_9cb3 (Physical Tankbuster / High) - Excogitation fallback if Aetherflow ready [finale, tank swap]")
-            .Run(TryExcogitation);
         plan.OnMechanic("p5", "p5_40311_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 死亡轮回 #3（狂暴前致命分摊开疾风怒涛之计）", "P5 Akh Morn (Magical Raidwide / Lethal) - Expedient (party mitigation & sprint)")
             .UseCommand("mit.party.expedient");
         plan.OnMechanic("p5", "p5_40312_3", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P5 死亡轮回 #3（开启炽天附体全队HoT+瞬发盾）", "P5 Akh Morn (Magical Raidwide / Lethal) - Seraphism (party instant shields & HoT)")
             .UseCommand("mit.party.seraphism");
-        plan.OnMechanic("p5", "p5_40115_16", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 狂暴前平A（死刑交生命回生法）", "P5 unknown_9cb3 (Physical Tankbuster / Low) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction");
     }
 
     private static void TryExcogitation(in CombatFrame frame, ITimelineJobContext ctx)

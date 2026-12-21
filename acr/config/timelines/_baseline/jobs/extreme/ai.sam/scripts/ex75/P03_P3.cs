@@ -17,10 +17,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("至高无上 (Raidwide/Magical/High) - 天眼通自保", "P3 Almagest (Magical Raidwide / High) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_49937_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
-            .Note("常规魔法攻击 (TankBuster/Low) - 天眼通自保", "P3 Attack (Magical Tankbuster / Low) - Tengentsu (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_50046_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("暗影神圣 (Raidwide/Magical/High) - 天眼通自保", "P3 Shrouded Holy (Magical Raidwide / High) - Tengentsu (personal mitigation) [2 hits]")
             .UseCommand("mit.self.tengentsu")

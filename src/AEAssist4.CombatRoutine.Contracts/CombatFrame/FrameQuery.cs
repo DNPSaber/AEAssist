@@ -331,7 +331,7 @@ public static class FrameQuery
     public static int CountNearTarget<TFrame>(in TFrame frame, float radiusYalms) where TFrame : ICombatFrame
     {
         if (!TryCurrentEntity(frame, out var center)) return 0;
-        if (center.PositionYalms is not { } position || center.HitboxRadiusYalms is not { } centerRadius) return 0;
+        if (center.PositionYalms is not { } position) return 0;
         var count = 0;
         foreach (ref readonly var entity in frame.Entities.Span)
         {
@@ -339,7 +339,7 @@ public static class FrameQuery
             if (entity.PositionYalms is not { } other || entity.HitboxRadiusYalms is not { } radius) continue;
             var dx = position.X - other.X;
             var dz = position.Z - other.Z;
-            var reach = radiusYalms + centerRadius + radius;
+            var reach = radiusYalms + radius;
             if ((dx * dx) + (dz * dz) <= reach * reach) count++;
         }
         return count;

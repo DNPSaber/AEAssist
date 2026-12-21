@@ -13,11 +13,6 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 197913, 217913);
         plan.AllowBurstWindow("p6", 317913, 337913);
 
-        plan.OnMechanic("p6_19083_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 完美亚历山大·静行动前后死刑（交天星交错）", "P6 Attack (Physical Tankbuster / Medium) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p6_18528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 未来观测α·污名神判（点名伤害交天星交错）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection");
@@ -69,10 +64,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .Note("P6 株连（第二轮大十字AOE交大宇宙）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")
             .Poll(TryMacrocosmos);
 
-        plan.OnMechanic("p6_19083_10", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 狂暴前死刑（交擢升）", "P6 Attack (Physical Tankbuster / Low) - Exaltation (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.exaltation")
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
     }
 
     private static readonly ActionCatalogKey MacrocosmosKey = new("macrocosmos");

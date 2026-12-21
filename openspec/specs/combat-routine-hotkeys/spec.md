@@ -75,11 +75,15 @@
 - **THEN** 按住/重复状态被清除，重新进入战斗后也要等到新的按下边沿才派发
 
 ### Requirement: 热键覆盖设置稳定持久化
-`rotation-hotkeys.json` SHALL 通过共享 `AtomicJsonStore` 保存已启用状态与键位覆盖，并按稳定的 owner/key 做核对。捕获 SHALL 抑制派发；重载时按住的键位不得合成按下边沿。
+`rotation-hotkeys.json` SHALL 通过共享 `AtomicJsonStore` 保存已启用状态、键位覆盖与自定义热键，并按稳定的 owner/key 做核对。覆盖文件 SHALL 位于每个 rotation 独立设置目录（由稳定 `(PackageId, RotationId)` 标识），不同 ACR 的键位记忆彼此隔离，切换 ACR 或重启后各自恢复。捕获 SHALL 抑制派发；重载时按住的键位不得合成按下边沿。
 
 #### Scenario: 重载时键位仍按下
 - **WHEN** 替换后的会话启动
 - **THEN** 松开后再次按下才分派
+
+#### Scenario: 两个 ACR 各自记住热键
+- **WHEN** 用户分别修改两个 rotation 的热键覆盖，然后来回切换 ACR 或重启
+- **THEN** 每个 rotation 从自己的 `rotation-hotkeys.json` 恢复各自的启用状态与键位，不互相覆盖
 
 ### Requirement: Command 让热键行为可编程
 绑到 `Command` 的热键使作者能用代码决定行为。command 回调 SHALL 接收当前 `ICombatFrame` 与回调上下文，并 SHALL 只返回 `Completed`、`Rejected`、`RequestPlan(PlanRequest)` 或 `Execute(ActionIntent)`：

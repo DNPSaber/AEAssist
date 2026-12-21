@@ -17,10 +17,6 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 323552, 331552);
         plan.AllowBurstWindow("p5", 353217, 363552);
 
-        plan.OnMechanic("p5_40115_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 开场连击平A（刚玉之心减伤）", "P5 unknown_9cb3 (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation) [opener]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p5_40311_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第一次死亡轮回连续分摊（光之心全队魔法减伤）", "P5 Akh Morn (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
@@ -45,18 +41,10 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 光与暗的孤翼第一轮尾段（极光回血）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Aurora (regen) [finale, tank swap]")
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_40115_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 星灵之剑后连击平A（刚玉之心减伤）", "P5 unknown_9cb3 (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p5_40326_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 潘多拉魔盒超大AOE（雪仇覆盖全队伤害）", "P5 Pandora's Box (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_40115_8", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 第二轮光尘之剑后平A（刚玉之心减伤）", "P5 unknown_9cb3 (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p5_40312_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第二次死亡轮回连续分摊（光之心全队魔法减伤）", "P5 Akh Morn (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
@@ -81,10 +69,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 光与暗的孤翼第二轮尾段（星云覆盖物理与残段）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Great Nebula (major personal mitigation) [finale]")
             .UseCommand("mit.self.nebula")
             .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_40115_11", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 星灵之剑末端物理攻击（刚玉之心减伤）", "P5 unknown_9cb3 (Physical Tankbuster / High) - Heart of Corundum (personal mitigation) [tank swap, 2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p5_40306_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 第三次光尘之剑AOE（雪仇群体减伤）", "P5 Fulgent Blade (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
@@ -93,9 +77,5 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 第三次死亡轮回连续分摊（光之心全队魔法减伤）", "P5 Akh Morn (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_40115_16", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 失乐园前最终平A（刚玉之心减伤）", "P5 unknown_9cb3 (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
     }
 }

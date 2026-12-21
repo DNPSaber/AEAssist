@@ -24,7 +24,7 @@
 - **THEN** 提取得到的注册源码范围与处理函数副作用元数据与冷编译结果完全一致
 
 ### Requirement: 职业脚本动作与白名单静态校验
-职业脚本触发的动作 SHALL 仅为命名命令（`UseCommand` / `InvokeCommand`，支持无参、单参数与多命名参数，且支持紧随 `UseCommand` 后的 `.Confirm(actionKey, timeoutMs, phaseBound)`）、设置变更（`ApplyMutation`）、热键（`UseHotkey` / `InvokeHotkey`）、爆发控制（`HoldBurst` / `ReleaseBurst`）以及受控运行期标志/整数写入（`SetFlag` / `SetInt`）。NamedCommand SHALL 通过当前 rotation 会话的统一 named-flow dispatcher；HotkeyInvocation SHALL 通过当前 rotation 会话的统一 `BindingDispatcher` 强制派发且不检查热键自身的 enabled/Conditions，运行期查不到对应 hotkey key 时 SHALL 安全跳过而不抛异常。
+职业脚本触发的动作 SHALL 仅为命名命令（`UseCommand` / `InvokeCommand`，支持无参、单参数与多命名参数，且支持紧随 `UseCommand` 后的 `.Confirm(actionKey, timeoutMs, phaseBound)`）、设置变更（`ApplyMutation`）、热键（`UseHotkey` / `InvokeHotkey`）、爆发控制（`HoldBurst` / `ReleaseBurst`）、宿主选敌与背对控制（`SuspendAutoTarget` / `ResumeAutoTarget` / `SetTargetSelectorPriority` / `RequestTarget` / `FaceAway` / `StopFaceAway`）以及受控运行期标志/整数写入（`SetFlag` / `SetInt`）。NamedCommand SHALL 通过当前 rotation 会话的统一 named-flow dispatcher；`FrameworkHostCommands` 注册的宿主命令（如 `host.sprint`、`host.potion`、`host.face.away`）经同一派发路径由宿主直接消费，参数规格随能力清单进入加载期与 L3 校验；其中 `host.face.away` 只写朝向不提交动作，不得使用 `.Confirm`。宿主背对 SHALL 同时提供 `IFaceAwayControl` 直接接口与 `AEAssist4.TriggerFaceAway` / `AEAssist4.EndFaceAway` IPC 端点；换轴、重载时间轴、调试跳转或团灭时 SHALL 结束已有背对租约。手动背对租约 SHALL NOT 抑制面向目标的动作提交；需要保持背对时，调用方应避免同时提交面向目标的动作或另行约束动作。HotkeyInvocation SHALL 通过当前 rotation 会话的统一 `BindingDispatcher` 强制派发且不检查热键自身的 enabled/Conditions，运行期查不到对应 hotkey key 时 SHALL 安全跳过而不抛异常。
 
 从脚本注册及处理函数传递提取的全部静态引用（命令与常量参数名、设置变更键、热键键、命名事实名）SHALL 在加载期对照当前 rotation 声明的白名单校验，标志与整数读写 SHALL 对照本脚本 `DeclareFlag`/`DeclareInt` 校验；未命中 SHALL 在加载期拒绝该脚本，SHALL NOT 让 rotation 候选加载失败。
 

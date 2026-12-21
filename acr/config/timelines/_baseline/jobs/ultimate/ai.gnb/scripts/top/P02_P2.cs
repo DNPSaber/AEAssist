@@ -12,22 +12,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 3_384, 18_384);
         plan.AllowBurstWindow("p2", 123_384, 138_384);
 
-
-        plan.OnMechanic("p2", "p2_31742_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击 #1（双BOSS平A死刑交铁壁）", "P2 Attack (Physical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_31742_2", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P2 攻击 #2（一运后双BOSS平A交星云）", "P2 Attack (Physical Tankbuster / High) - Great Nebula (major personal mitigation) [tank swap]")
-            .UseCommand("mit.self.nebula")
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_31743_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击 #2（一运后双BOSS平A交石之心）", "P2 Attack (Magical Tankbuster / High) - Heart of Corundum (personal mitigation) [tank swap, 5 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p2", "p2_31528_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 盾连击S（二运盾连击交石之心）", "P2 Beyond Defense (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")

@@ -1090,15 +1090,14 @@ public sealed class WhiteMageCombatRunTests
     public void EsunaPrecedesRegularGroupHealingAtEitherSideOfSupportThreshold(byte hp)
     {
         var allies = new[] { Ally(FirstAlly, 2, hp, 4), Ally(FirstAlly + 1, 3, 60, 5), Ally(FirstAlly + 2, 4, 60, 6) };
-        InRotation(World(100, allies), mitigate: false, heal: true, (_, combat, rotation) =>
-        {
-            var frame = BuildWhiteMageResolveFrame(rotation.ActionCatalog, false, allies,
-                [Hostile(Enemy, 3).Snapshot], [new StatusSnapshot(FirstAlly, 999, Enemy, 15_000, 1) { CanDispel = true }],
-                new WhiteMageGauge(1, 0, 15_000), true, false);
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
-            Assert.Equal("esuna", rotation.Resolve(frame, gcd, combat.Snapshot.Epoch).Intent.ActionKey.Value);
-            return true;
-        });
+        var world = World(100, allies);
+        world.SetGauge(new(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = new(1, 0, 15_000) });
+        world.SetStatuses([new StatusSnapshot(FirstAlly, 999, Enemy, 15_000, 1) { CanDispel = true }]);
+        var run = Run(world, 6_000);
+        var firstGcd = run.First(a => a.Lane == ActionLane.Gcd);
+        Assert.Equal(7568u, firstGcd.ActualId);
+        Assert.Equal("host.action.esuna", firstGcd.ActionKey.Value);
+        Assert.Equal(FirstAlly, firstGcd.TargetObjectId);
     }
 
     [Fact]
@@ -1558,7 +1557,7 @@ public sealed class WhiteMageCombatRunTests
             Assert.True(ui.ApplyPreset("preset.high_end"));
             ui.PublishFrame();
             Assert.False(ui.ContractSettings["heal"].Bool);
-            Assert.True(ui.ContractSettings["esuna"].Bool);
+            Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.False(ui.ContractSettings["moving_lily"].Bool);
             Assert.True(ui.ContractSettings["build_blood_lily"].Bool);
             Assert.False(ui.ContractSettings["dungeon-save-burst"].Bool);
@@ -1567,7 +1566,7 @@ public sealed class WhiteMageCombatRunTests
             Assert.True(ui.ApplyPreset("preset.dungeon"));
             ui.PublishFrame();
             Assert.True(ui.ContractSettings["heal"].Bool);
-            Assert.True(ui.ContractSettings["esuna"].Bool);
+            Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.False(ui.ContractSettings["moving_lily"].Bool);
             Assert.False(ui.ContractSettings["build_blood_lily"].Bool);
             Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);

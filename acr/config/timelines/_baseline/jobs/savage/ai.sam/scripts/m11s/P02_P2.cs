@@ -27,10 +27,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("连续AOE · 统治的战舞 (Raidwide/Physical/High) - 天眼通", "P2 Dance of Domination (Physical Raidwide / High) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_46085_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("物理死刑 · 攻击 (TankBuster/Physical/Low) - 天眼通", "P2 Attack (Physical Tankbuster / Low) - Tengentsu (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_46107_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("物理AOE · 重打击 (Raidwide/Physical/High) - 天眼通", "P2 Heavy Weight (Physical Raidwide / High) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")

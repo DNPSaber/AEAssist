@@ -158,6 +158,7 @@ internal static class DancerGcdRules
         && ctx.Level >= ClosedPositionLevel
         && !ctx.Gauge.IsDancing
         && !HasStatus(ctx.Frame, ClosedPositionStatus)
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, ClosedPosition.Key, TransitionGraceMs)
         && (ctx.Frame.ExecutionWindow.CanSubmitOgcd || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
         && Ready(ctx.Frame, ClosedPosition)
         && BestPartner(ctx.Frame) is { } partnerId

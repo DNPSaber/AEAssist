@@ -104,7 +104,6 @@ internal static class ViperResidualOverride
             {
                 "serpents-ire" => -1,
                 "potion" => -2,
-                "bloodbath" => -3,
                 "uncoiled-twin" or "uncoiled-twinfang" or "uncoiled-twinblood" => -4,
                 "bite-twin" or "twinfang-bite" or "twinblood-bite" => -5,
                 "thresh-twin" or "twinfang-thresh" or "twinblood-thresh" => -6,
@@ -127,7 +126,6 @@ internal static class ViperResidualOverride
                 "second-legacy" => 109,
                 "third-legacy" => 110,
                 "fourth-legacy" => 111,
-                "bloodbath" => 112,
                 _ => throw new ArgumentException($"Unsupported VPR oGCD residual action key '{actionKey}'."),
             };
         }
@@ -656,14 +654,6 @@ internal static class ViperResidualOverride
                     && ReadyOnTarget(ctx.Frame, FourthLegacy, in ctx.Target, ctx.WithinFollowup, ctx.Native))
                 {
                     result = IntentBuild.Ogcd(FourthLegacy.Key, target: ctx.Hostile);
-                    return true;
-                }
-                return false;
-            case 112:
-                if (ctx.Frame.AutoMitigationEnabled && ctx.Level >= BloodbathLevel
-                    && (ctx.MeleeReach || ctx.HasNearbyHostile) && Ready(ctx.Frame, Bloodbath))
-                {
-                    result = SelfOgcd(Bloodbath);
                     return true;
                 }
                 return false;

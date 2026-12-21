@@ -266,6 +266,18 @@ internal sealed class ActionsModule : IModule
         }
         UiTooltip.ForLast(App.Loc("actions.auto_interrupt_hint")); // 自动打断读条说明
 
+        using (UiLayout.Indent())
+        using (UiLayout.Disabled(!settings.AutoInterrupt))
+        {
+            var disableInterruptHighEnd = settings.DisableAutoInterruptInHighEndDuty;
+            if (ConfigCheckbox.Draw(App.Loc("actions.disable_auto_interrupt_in_high_end"), ref disableInterruptHighEnd)) // 高难副本内禁用自动打断读条
+            {
+                settings.DisableAutoInterruptInHighEndDuty = disableInterruptHighEnd;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("actions.disable_auto_interrupt_in_high_end_hint")); // 高难副本中自动跳过打断读条，避免与团队打断分工冲突。
+        }
+
         var castSettleHoldMs = settings.EffectiveCastSettleHoldMs;
         using (UiLayout.WithItemWidth(ControlWidth))
         {
@@ -296,7 +308,7 @@ internal sealed class ActionsModule : IModule
             settings.AutoCleanse = autoCleanse;
             _changed = true;
         }
-        UiTooltip.ForLast(App.Loc("actions.auto_cleanse_hint")); // 自动康复说明
+        UiTooltip.ForLast(App.Loc("actions.auto_cleanse_hint")); // 治疗职业在 PvE 中自动对可驱散的小队成员使用康复；H1 按小队列表从上到下，H2 从下到上。
 
         var livingDeadGuard = settings.LivingDeadGuard;
         if (ConfigCheckbox.Draw(App.Loc("actions.living_dead_guard"), ref livingDeadGuard)) // 行尸走肉保护
@@ -316,6 +328,17 @@ internal sealed class ActionsModule : IModule
             }
         }
         UiTooltip.ForLast(App.Loc("actions.second_wind_hp_hint")); // 内丹血量阈值说明
+
+        var bloodbathThreshold = settings.EffectiveBloodbathHpThresholdPercent;
+        using (UiLayout.WithItemWidth(ControlWidth))
+        {
+            if (UiInput.SliderInt(App.Loc("actions.bloodbath_hp"), ref bloodbathThreshold, 0, CombatRoutineSettings.MaximumBloodbathHpThresholdPercent)) // 浴血血量阈值（%）
+            {
+                settings.BloodbathHpThresholdPercent = Math.Clamp(bloodbathThreshold, 0, CombatRoutineSettings.MaximumBloodbathHpThresholdPercent);
+                _changed = true;
+            }
+        }
+        UiTooltip.ForLast(App.Loc("actions.bloodbath_hp_hint")); // 战斗中血量不高于此比例且存在可攻击敌人时自动使用浴血（0 关闭）。
 
         var mpThreshold = settings.EffectiveLucidDreamingMpThresholdPercent;
         using (UiLayout.WithItemWidth(ControlWidth))

@@ -13,7 +13,7 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 70_830, 78_830);
         plan.AllowBurstWindow("p3", 130_830, 138_492);
 
-        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+        plan.OnMechanic("p3_11152_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P3 大地之怒（土神入场致命全团AOE交天眼通）", "P3 Earthen Fury (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);

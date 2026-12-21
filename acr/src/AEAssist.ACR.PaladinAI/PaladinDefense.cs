@@ -186,6 +186,7 @@ internal static class PaladinDefense
 
     private static bool CanProtectAlly(ICombatFrame frame, in PartyMemberSnapshot member, long untilImpact) =>
         PartyQuery.IsAllyReachable(frame, member, InterventionRange)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, Intervention.Key, DefensiveDedupWindowMs, member.ObjectId)
         && !TankMitigationQuery.HasAnyTankInvulnCovering(frame, member.ObjectId, untilImpact)
         && !TankMitigationQuery.HasAnyStatusCoveringImpact(frame, member.ObjectId, AllyProtectedStatuses, untilImpact);
 }

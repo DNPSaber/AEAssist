@@ -11,10 +11,6 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 46417, 66417);
         plan.AllowBurstWindow("p2", 166417, 168746);
 
-        plan.OnMechanic("p2_49746_1", TimelineAnchor.Impact, leadMs: 5500, windowMs: 2000)
-            .Note("P2 攻击（高伤普攻交输血）", "P2 Attack (Physical Tankbuster / High) - Haima (multi-stack single-target shield) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.haima")
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_49740_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 终末双腕（开场致命死刑交白牛清汁）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [opener]")
             .UseCommand("mit.ally.taurochole");

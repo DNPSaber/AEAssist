@@ -14,6 +14,11 @@ internal static class DarkKnightSettings
     public const string EmergencyAllyTbn = "emergency-ally-tbn";
     public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
+    private const string HotkeyReprisal = "mit.party.reprisal";
+    private const string HotkeyDarkMissionary = "mit.party.dark_missionary";
+    private const string HotkeyRampart = "mit.self.rampart";
+    private const string HotkeyArmsLength = "util.anti_kb";
+    private const string HotkeyLivingDead = "mit.self.living_dead";
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
     public const string MutAutoPullOff = "mut.auto_pull.off";
@@ -88,6 +93,31 @@ internal static class DarkKnightSettings
                 new HotkeyChord(VirtualKeys.VK_T, Control: true, Alt: true),
                 DarkKnightActions.Shirk.CanonicalId,
                 nameof(DarkKnightCommands.ShirkOtherTank))
+            .AddOverlayHotkey(
+                HotkeyReprisal,
+                "ai.drk.hotkey.reprisal", // 雪仇
+                new HotkeyChord(VirtualKeys.VK_1, Control: true, Alt: true),
+                DarkKnightActions.Reprisal.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyDarkMissionary,
+                "ai.drk.hotkey.dark_missionary", // 暗黑布道
+                new HotkeyChord(VirtualKeys.VK_2, Control: true, Alt: true),
+                DarkKnightActions.DarkMissionary.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyRampart,
+                "ai.drk.hotkey.rampart", // 铁壁
+                new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
+                DarkKnightActions.Rampart.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyArmsLength,
+                "ai.drk.hotkey.arms_length", // 亲疏自行
+                new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
+                DarkKnightActions.ArmsLength.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyLivingDead,
+                "ai.drk.hotkey.living_dead", // 行尸走肉
+                new HotkeyChord(VirtualKeys.VK_5, Control: true, Alt: true),
+                DarkKnightActions.LivingDead.CanonicalId)
             .AddBoolMutations(
                 MutAutoPullOn,
                 MutAutoPullOff,

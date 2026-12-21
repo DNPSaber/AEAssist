@@ -28,10 +28,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .UseCommand("mit.ally.celestial_intersection")
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_18517_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 二运·激光战轮（麻将击退前开沉稳咏唱）", "P4 Eye of the Chakram (Physical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
-
         plan.OnMechanic("p4_18535_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 二运·罪恶感（上天高伤交天星交错）", "P4 Repentance (Magical Tankbuster / Medium) - Celestial Intersection (single-target shield) [2 hits]")
             .UseCommand("mit.ally.celestial_intersection");
@@ -39,11 +35,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_19025_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P4 二运·净化射线（分摊AOE前交中间学派）", "P4 Incinerating Heat (Magical Raidwide / High) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect");
-
-        plan.OnMechanic("p4_18812_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 落地平A死刑（交擢升）", "P4 Attack (Physical Tankbuster / Low) - Exaltation (single-target mitigation) [post-retarget]")
-            .UseCommand("mit.ally.exaltation")
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
             .Note("P4 百万神圣（第一发全屏致命AOE交大宇宙）", "P4 Mega Holy (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")

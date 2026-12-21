@@ -400,8 +400,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
 
     // 国服减色混合与色调反转是无倒计时的状态，存在时剩余时间可以为 0。
     internal static bool HasStatus(ICombatFrame frame, uint status) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, status) is { SourceObjectId: var source }
-        && source == frame.Player.ObjectId;
+        FrameQuery.HasOwnedPlayerStatus(in frame, status);
 
     internal static long StarryCooldown(ICombatFrame frame) =>
         FrameQuery.Action(frame, StarryMuse.Key) is { IsUnlocked: true, CooldownRemainingMs: { } ms }

@@ -50,9 +50,6 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_40306_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 光尘之剑（第3次大风车致命AOE交坚角清汁）", "P5 Fulgent Blade (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p5_40115_12", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 普攻连击（高伤死刑交白牛清汁）", "P5 unknown_9cb3 (Physical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [tank swap]")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p5_40312_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 死亡轮回（第3轮多段分摊致命AOE交智慧之爱）", "P5 Akh Morn (Magical Raidwide / Lethal) - Philosophia (party healing boost & HoT)")
             .UseCommand("mit.party.philosophia")

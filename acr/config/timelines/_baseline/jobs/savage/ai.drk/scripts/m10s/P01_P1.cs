@@ -11,10 +11,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 65000, 73000);
 
-        plan.OnMechanic("p1_48639_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("开场换T连击普攻 (TankBuster/Physical/High) - 铁壁覆盖至炽焰冲击", "P1 Attack (Physical Tankbuster / High) - Rampart (20% personal mitigation) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("炽焰冲击 (TankBuster/Physical/Lethal) - 献奉", "P1 Hot Impact (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")

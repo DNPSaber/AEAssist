@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine;
 
 namespace AEAssist4.Config;
 
@@ -8,6 +9,8 @@ public sealed class CombatRoutineSettings
 {
     internal const int DefaultSecondWindHpThresholdPercent = 30;
     internal const int MaximumSecondWindHpThresholdPercent = 90;
+    internal const int DefaultBloodbathHpThresholdPercent = 50;
+    internal const int MaximumBloodbathHpThresholdPercent = 90;
     internal const int DefaultLucidDreamingMpThresholdPercent = 80;
     internal const int MaximumLucidDreamingMpThresholdPercent = 100;
     internal const int DefaultCastSettleHoldMs = 500;
@@ -19,7 +22,15 @@ public sealed class CombatRoutineSettings
     internal const float MaximumBossModLeadSeconds = 10.0f;
     // 调度总开关。默认运行：加载即启用，需要停手时由用户显式停止。
     public bool IsEnabled { get; set; } = true;
+    // 旧配置没有职业信息，仅在对应职业尚未手选时作为兼容候选。
     public string SelectedRotationKey { get; set; } = string.Empty;
+    // 每个职业最后一次成功手选的稳定标识。临时回退和重载不改写偏好。
+    public Dictionary<JobId, string> SelectedRotationKeysByJob { get; set; } = new();
+    // AE3 风格的按职业首选偏向：日常与高难各自保存一个 rotation key；未指定时回退到手选记忆。
+    public Dictionary<JobId, string> PreferredNormalRotations { get; set; } = new();
+    public Dictionary<JobId, string> PreferredHighEndRotations { get; set; } = new();
+    // 日常场景的选择策略：沿用上次手选（LastUsed）或优先日常首选（Preferred，默认）。
+    public AcrSelectionMode NormalAcrSelectionMode { get; set; } = AcrSelectionMode.Preferred;
     public string LastReloadFolder { get; set; } = string.Empty;
     public bool AuthoringDiagnosticsExpanded { get; set; } = true;
     // 详细日志：开启后将 CoreLogger 最低级别降到 Debug，便于 Release 包直接采集排查日志。
@@ -38,6 +49,8 @@ public sealed class CombatRoutineSettings
     public float? BossModKnockbackLeadSeconds { get; set; }
     // 在手动热栏插队与自定义热键提交前，按 BossModReborn 校验位移技能落点是否安全。
     public bool BossModManualDashSafety { get; set; }
+    // 通过 BossModReborn 当前预设的「移动至指定身位」模块驱动自动身位（官方版 BMR 不读取 AE4 身位广播时使用）。
+    public bool BossModPresetPositionalBridge { get; set; }
     private HashSet<uint> _bossModSkipDashSafetyActionIds = [];
     // 允许用户按技能 ID 跳过 BossModReborn 位移安全检查（显式置 null 按空集合处理）。
     public HashSet<uint> BossModSkipDashSafetyActionIds
@@ -71,6 +84,8 @@ public sealed class CombatRoutineSettings
     public CombatDutyMode DutyMode { get; set; } = CombatDutyMode.Auto;
     // 未设置时使用宿主默认值，0 表示关闭自动内丹。
     public int? SecondWindHpThresholdPercent { get; set; }
+    // 未设置时使用宿主默认值，0 表示关闭自动浴血。
+    public int? BloodbathHpThresholdPercent { get; set; }
     // 未设置时使用宿主默认值，0 表示关闭自动醒梦。
     public int? LucidDreamingMpThresholdPercent { get; set; }
     // 自动复活与读条许可由框架统一使用。
@@ -89,8 +104,10 @@ public sealed class CombatRoutineSettings
     public bool AutoTankStance { get; set; }
     // 在 PvE 战斗中按当前职能自动使用伤头（远敏）或插言（坦克）打断敌人的可打断读条。
     public bool AutoInterrupt { get; set; } = true;
-    // 在 PvE 战斗内外，治疗职业自动对持有可驱散负面状态的小队成员使用康复（Esuna）。
-    public bool AutoCleanse { get; set; }
+    // 高难副本中默认禁用自动打断读条（避免与团队打断分工冲突）；关闭后在高难副本内照常生效。
+    public bool DisableAutoInterruptInHighEndDuty { get; set; } = true;
+    // 在 PvE 战斗内外，治疗职业自动对持有可驱散负面状态的小队成员使用康复（Esuna）；H1 按小队列表从上到下，H2 从下到上。
+    public bool AutoCleanse { get; set; } = true;
     // 行尸走肉保护（总控，默认关闭的 opt-in）：暗骑处于待触发「行尸走肉」（810）时，
     // 宿主拦截自动直接单奶/治疗触发型动作，并在队伍血量估算中为其预留 20% 空档；「死而不僵」（811）不受影响。
     public bool LivingDeadGuard { get; set; }
@@ -135,6 +152,8 @@ public sealed class CombatRoutineSettings
 
     internal int EffectiveSecondWindHpThresholdPercent => Math.Clamp(
         SecondWindHpThresholdPercent ?? DefaultSecondWindHpThresholdPercent, 0, MaximumSecondWindHpThresholdPercent);
+    internal int EffectiveBloodbathHpThresholdPercent => Math.Clamp(
+        BloodbathHpThresholdPercent ?? DefaultBloodbathHpThresholdPercent, 0, MaximumBloodbathHpThresholdPercent);
     internal int EffectiveLucidDreamingMpThresholdPercent => Math.Clamp(
         LucidDreamingMpThresholdPercent ?? DefaultLucidDreamingMpThresholdPercent, 0, MaximumLucidDreamingMpThresholdPercent);
     internal int EffectiveCastSettleHoldMs => Math.Clamp(
@@ -164,17 +183,31 @@ public sealed class CombatRoutineSettings
         ? DutyMode
         : CombatDutyMode.Auto;
 
+    internal AcrSelectionMode EffectiveNormalAcrSelectionMode => Enum.IsDefined(NormalAcrSelectionMode)
+        ? NormalAcrSelectionMode
+        : AcrSelectionMode.Preferred;
+
     internal bool IsAutoMitigationEffective(bool? isHighEndDuty) =>
         AutoMitigation && !(DisableAutoMitigationInHighEndDuty && isHighEndDuty == true);
 
     internal bool IsAutoAntiKnockbackEffective(bool? isHighEndDuty) =>
         AutoAntiKnockback && !(DisableAutoAntiKnockbackInHighEndDuty && isHighEndDuty == true);
 
+    internal bool IsAutoInterruptEffective(bool? isHighEndDuty) =>
+        AutoInterrupt && !(DisableAutoInterruptInHighEndDuty && isHighEndDuty == true);
+
     internal bool IsDashSafetySkipped(uint actionId) => _bossModSkipDashSafetyActionIds.Contains(actionId);
 
     internal bool SetDashSafetySkipped(uint actionId, bool skipped) => skipped
         ? _bossModSkipDashSafetyActionIds.Add(actionId)
         : _bossModSkipDashSafetyActionIds.Remove(actionId);
+
+    internal string? GetJobRotationKey(JobId? job) =>
+        job is { } current && SelectedRotationKeysByJob.TryGetValue(current, out var key) && !string.IsNullOrWhiteSpace(key)
+            ? key
+            : null;
+
+    internal string GetPreferredRotationKey(JobId? job) => GetJobRotationKey(job) ?? SelectedRotationKey;
 
     internal bool TryGetPreferredPartyPosition(JobId job, out PartyPosition position)
     {
@@ -189,6 +222,67 @@ public sealed class CombatRoutineSettings
 
         position = PartyPosition.None;
         return false;
+    }
+
+    /// <summary>取某职业手选过的 rotation key；未手选或记录为空时返回 null。</summary>
+    internal string? GetSelectedRotationKey(JobId job)
+    {
+        if (SelectedRotationKeysByJob is { } map
+            && map.TryGetValue(job, out var key)
+            && !string.IsNullOrWhiteSpace(key))
+        {
+            return key;
+        }
+
+        return null;
+    }
+
+    /// <summary>写入某职业的手选 rotation key；返回是否真的改动了记录（调用方据此决定落盘）。</summary>
+    internal bool SetSelectedRotationKey(JobId job, string key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+            return false;
+        var map = SelectedRotationKeysByJob ??= new();
+        if (map.TryGetValue(job, out var existing)
+            && string.Equals(existing, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        map[job] = key;
+        return true;
+    }
+
+    /// <summary>取某职业在指定内容场景下的首选 rotation key；未设置时返回 null。</summary>
+    internal string? GetPreferredRotationKey(JobId job, AcrDutyContext context)
+    {
+        var map = context == AcrDutyContext.HighEnd
+            ? PreferredHighEndRotations
+            : PreferredNormalRotations;
+        return map is { } && map.TryGetValue(job, out var key) && !string.IsNullOrWhiteSpace(key)
+            ? key
+            : null;
+    }
+
+    /// <summary>写入或清除某职业在指定内容场景下的首选 rotation key；返回是否真的改动了记录。</summary>
+    internal bool SetPreferredRotationKey(JobId job, AcrDutyContext context, string? key)
+    {
+        Dictionary<JobId, string> map;
+        if (context == AcrDutyContext.HighEnd)
+            map = PreferredHighEndRotations ??= new();
+        else
+            map = PreferredNormalRotations ??= new();
+
+        if (string.IsNullOrWhiteSpace(key))
+            return map.Remove(job);
+        if (map.TryGetValue(job, out var existing)
+            && string.Equals(existing, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        map[job] = key;
+        return true;
     }
 
     internal static string MakeTimelineSelectionKey(uint territoryId, string acrId)

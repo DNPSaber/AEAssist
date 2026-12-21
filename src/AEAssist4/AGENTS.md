@@ -19,7 +19,7 @@ Core 不实现 `IDalamudPlugin`。Loader 与 Core 的契约面只有 `IDalamudHo
 - `Modules/` — 业务模块（目录名不入命名空间）：
   - `Home/` — `HomeModule` 显示战斗状态、快捷操作和系统健康。
   - `CombatRoutine/` — ACR 宿主编排、调度、热键、时间轴与浮层，见 `Modules/CombatRoutine/AGENTS.md`。
-  - `Actions/` — 框架共通技能（`ActionsModule`、`FrameworkActionDecision` / `FrameworkInterruptDecision` / `FrameworkRaiseDecision`）：按 RSR 风格分五类折叠卡片展示，统一自动盾姿（优先 `JobCatalog` 的 `IJobClient.TankStance`，回退基础职业盾姿表）、内丹、醒梦、速行、防击退（接入 BMR 预测）、打断、复活（含特殊迷宫探索多变复活，并对 ACR 声明的即刻让位）与四主属性爆发药配置。
+  - `Actions/` — 框架共通技能（`ActionsModule`、`FrameworkActionDecision` / `FrameworkInterruptDecision` / `FrameworkRaiseDecision`）：按 RSR 风格分五类折叠卡片展示，统一自动盾姿（优先 `JobCatalog` 的 `IJobClient.TankStance`，回退基础职业盾姿表）、内丹、浴血、醒梦、速行、防击退（接入 BMR 预测）、打断、复活（含特殊迷宫探索多变复活，并对 ACR 声明的即刻让位）与四主属性爆发药配置。
   - `Automation/` — 新月岛辅助职业与特殊迷宫探索多变技能自动配置页（治疗/复活/铁壁/精神镖/锐眼追击）。
   - `TargetSelector/` — 按场景自动选敌（副本固定 / FATE / 狩猎 / 深层迷宫 / 野外与住宅区训练假人）、通用排序与多套副本规则（`WindurstAlexander` / `MesoTerminal` / `MandragoraCrew` / `PilgrimsTraverse` / `TitanHardTargetRule`），见 `docs/target-selector.md`。
   - `OnlineData/` — 在线数据中心页面（同步状态、来源与 AoE 名单检索）。

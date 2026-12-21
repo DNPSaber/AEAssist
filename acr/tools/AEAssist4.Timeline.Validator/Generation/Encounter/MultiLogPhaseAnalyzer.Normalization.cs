@@ -358,13 +358,18 @@ public static partial class MultiLogPhaseAnalyzer
         HashSet<long> playerIds)
     {
         var casts = new List<(long OffsetMs, DefensiveActionInfo Info)>();
+        var seen = new HashSet<(long Timestamp, long SourceId, uint ActionId)>();
         foreach (var ev in fight.Events)
         {
             if (!string.Equals(ev.Type, "cast", StringComparison.OrdinalIgnoreCase))
                 continue;
             if (ev.SourceId is not { } sid || !playerIds.Contains(sid))
                 continue;
-            if (!DefensiveActionCatalog.TryGet(ev.ResolvedAbilityId, out var info))
+            var actionId = ev.ResolvedAbilityId;
+            if (!DefensiveActionCatalog.TryGet(actionId, out var info))
+                continue;
+            // FFLogs v2 缓存中存在同一 (timestamp, sourceID, abilityID) 的重复行，按源+时间戳去重（不同玩家同毫秒仍分别保留）。
+            if (!seen.Add((ev.Timestamp, sid, actionId)))
                 continue;
             var rel = Math.Clamp(ev.Timestamp - startTime, 0L, durationMs);
             casts.Add((rel, info));
@@ -544,6 +549,8 @@ public static partial class MultiLogPhaseAnalyzer
             }
 
             var luminaInfo = lumina.TryGetAction(actionId, out var lInfo) ? lInfo : null;
+            if (IsAutoAttack(actionId, luminaInfo?.Name, bc.ResolvedAbilityName))
+                continue;
             var castMs = matchedCast is not null
                 ? Math.Max(0L, matchedCast.Timestamp - bc.Timestamp)
                 : luminaInfo?.CastMs ?? 0L;
@@ -610,12 +617,11 @@ public static partial class MultiLogPhaseAnalyzer
                 }
             }
 
-            // 忽略普通平砍（无名称或明确 melee / attack 名称且低伤害单目标、无特殊类型）。
-            var name = (lumina.TryGetAction(actionId, out var li) ? li.Name : null) ?? c.ResolvedAbilityName;
-            if (IsAutoAttack(name, hits))
-                continue;
-
+            // 忽略普通平砍（同时检查 Lumina 译名与 FFLogs 原始名，且不限制 hits.Count，避免多段/聚合平砍漏网）。
             var luminaInfo = lumina.TryGetAction(actionId, out var lInfo2) ? lInfo2 : null;
+            if (IsAutoAttack(actionId, luminaInfo?.Name, c.ResolvedAbilityName))
+                continue;
+            var name = luminaInfo?.Name ?? c.ResolvedAbilityName;
             working.Add(ClassifyWorkingEvent(
                 actionId,
                 name,
@@ -662,7 +668,7 @@ public static partial class MultiLogPhaseAnalyzer
                 }
             }
 
-            if (IsAutoAttack(name, cluster))
+            if (IsAutoAttack(actionId, luminaInfo?.Name, first.ResolvedAbilityName))
                 continue;
 
             var rel = Math.Clamp(first.Timestamp - startTime, 0L, durationMs);
@@ -837,36 +843,66 @@ public static partial class MultiLogPhaseAnalyzer
 
             var bestIdx = -1;
             var bestImpact = long.MaxValue;
+            var bestCastCovers = false;
 
-            // 首选：[-300ms, +6200ms] 内最早的击退事件（Kind == Knockback）
+            // Tier 1：[-300ms, +6200ms] 内已识别为 Knockback 的事件（优先正在读条覆盖施法的事件，其次最早命中）。
             for (var i = 0; i < working.Count; i++)
             {
                 var ev = working[i].Event;
-                if (ev.Kind != TimelineEncounterEventKind.Knockback)
+                if (IsAutoAttackAction(ev.ActionId, ev.Name) || ev.Kind != TimelineEncounterEventKind.Knockback)
                     continue;
-                if (spanEnds[i] >= castOffsetMs - DefensiveActionCatalog.AntiKnockbackWindowBeforeMs
-                    && impacts[i] <= castOffsetMs + DefensiveActionCatalog.AntiKnockbackWindowAfterMs
-                    && impacts[i] < bestImpact)
+                if (spanEnds[i] < castOffsetMs - DefensiveActionCatalog.AntiKnockbackWindowBeforeMs
+                    || impacts[i] > castOffsetMs + DefensiveActionCatalog.AntiKnockbackWindowAfterMs)
                 {
+                    continue;
+                }
+
+                var castCovers = ev.CastMs > 0
+                    && castOffsetMs >= ev.OffsetMs
+                    && castOffsetMs <= ev.OffsetMs + ev.CastMs;
+                if (bestIdx < 0
+                    || (castCovers && !bestCastCovers)
+                    || (castCovers == bestCastCovers && impacts[i] < bestImpact))
+                {
+                    bestCastCovers = castCovers;
                     bestImpact = impacts[i];
                     bestIdx = i;
                 }
             }
 
-            // 次选：[-300ms, +4500ms] 内最早的命中玩家事件或读条覆盖该防击退施法的事件
+            // Tier 2：[-300ms, +6200ms] 内正在读条覆盖该防击退施法的事件（CastMs > 0），避免瞬发无关伤害（如 9950/25577）抢占归因。
             if (bestIdx < 0)
             {
                 for (var i = 0; i < working.Count; i++)
                 {
                     var ev = working[i].Event;
-                    var hitsPlayer = ev.DistinctTargetCount > 0;
-                    var castCovers = ev.CastMs > 0
-                        && castOffsetMs >= ev.OffsetMs
+                    if (IsAutoAttackAction(ev.ActionId, ev.Name) || ev.CastMs <= 0)
+                        continue;
+                    var castCovers = castOffsetMs >= ev.OffsetMs
                         && castOffsetMs <= ev.OffsetMs + ev.CastMs;
-                    if (!hitsPlayer && !castCovers)
+                    if (!castCovers)
                         continue;
 
-                    if (spanEnds[i] >= castOffsetMs - DefensiveActionCatalog.AntiKnockbackWindowBeforeMs
+                    if (impacts[i] >= castOffsetMs - DefensiveActionCatalog.AntiKnockbackWindowBeforeMs
+                        && impacts[i] <= castOffsetMs + DefensiveActionCatalog.AntiKnockbackWindowAfterMs
+                        && impacts[i] < bestImpact)
+                    {
+                        bestImpact = impacts[i];
+                        bestIdx = i;
+                    }
+                }
+            }
+
+            // Tier 3：兜底匹配瞬发击退（CastMs == 0 且命中玩家），按 impacts[i]（而非多段 spanEnds[i]）判窗以防前驱多跳伤害串扰。
+            if (bestIdx < 0)
+            {
+                for (var i = 0; i < working.Count; i++)
+                {
+                    var ev = working[i].Event;
+                    if (IsAutoAttackAction(ev.ActionId, ev.Name) || ev.CastMs > 0 || ev.DistinctTargetCount <= 0)
+                        continue;
+
+                    if (impacts[i] >= castOffsetMs - DefensiveActionCatalog.AntiKnockbackWindowBeforeMs
                         && impacts[i] <= castOffsetMs + 4_500L
                         && impacts[i] < bestImpact)
                     {

@@ -1,5 +1,5 @@
 {
-  "ai.sch.section.healing": "治疗、妖精与驱散",
+  "ai.sch.section.healing": "治疗与妖精",
   "ai.sch.section.combat": "战斗与爆发",
   "ai.sch.section.dungeon": "副本与日随",
   "ai.sch.overlay.controls_title": "AI 控制",
@@ -7,9 +7,6 @@
   "ai.sch.heal": "自动治疗",
   "ai.sch.heal_hint": "根据队伍血量自动调度以太超流、妖精治疗技能与应急治疗魔法。",
   "ai.sch.short.heal": "自动治疗",
-  "ai.sch.esuna": "自动康复",
-  "ai.sch.esuna_hint": "自动使用康复驱散队友身上可净化的减益状态。",
-  "ai.sch.short.esuna": "自动康复",
   "ai.sch.auto_fairy": "自动召唤朝日小仙女",
   "ai.sch.auto_fairy_hint": "非转化且非炽天使期间检测到小仙女缺席时自动施放朝日召唤。",
   "ai.sch.short.auto_fairy": "自动召唤",

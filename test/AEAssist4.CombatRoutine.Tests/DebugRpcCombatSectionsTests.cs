@@ -28,6 +28,23 @@ public sealed class DebugRpcCombatSectionsTests
     }
 
     [Fact]
+    public void ConfigShowsTheCurrentJobPreferenceEvenWhileUsingAFallback()
+    {
+        var config = new Configuration();
+        config.CombatRoutine.SelectedRotationKey = "legacy::bard";
+        config.CombatRoutine.SelectedRotationKeysByJob[JobId.Reaper] = "custom::rpr";
+        var snapshot = Snapshot(new CombatScheduler()) with
+        {
+            CurrentRotationKey = "official::rpr",
+            LastFrame = new CombatFrame { Player = new PlayerSnapshot { JobId = JobId.Reaper } },
+        };
+        var provider = new CombatRoutineDebugStateProvider(new FakeService(snapshot), config);
+        var projector = new DebugProjector([provider]);
+        Assert.Equal("custom::rpr", projector.Query("config.selectedRotationKey").Node!.GetValue<string>());
+        Assert.Equal("official::rpr", projector.Query("identity.rotationKey").Node!.GetValue<string>());
+    }
+
+    [Fact]
     public void VerdictsIsNotPublishedWhenDiagnosticsAreOff()
     {
         // 一个空对象会被读成"什么都没发生"，而真相是"根本没在记"——所以这里必须是 NotPublished，

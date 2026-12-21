@@ -26,9 +26,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("P3 黑暗神圣（时间压缩尾段分摊致命AOE开武装戍卫）", "P3 Unholy Darkness (Magical Raidwide / Lethal) - Passage of Arms (party mitigation) [finale]")
             .UseCommand("mit.party.passage_of_arms")
             .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_40264_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 攻击（脉冲星前平A交圣盾阵）", "P3 Attack (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p3_40282_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 脉冲星震波（第一轮全屏致命AOE交雪仇）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
@@ -40,9 +37,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 黑色光环（拉线物理致命死刑叠圣盾阵）", "P3 Black Halo (Physical Tankbuster / Lethal) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p3_40264_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 攻击（支援搭档交干预）", "P3 Attack (Magical Tankbuster / Medium) - Intervention (co-tank mitigation) [2 hits]")
-            .UseCommand("mit.ally.intervention");
         plan.OnMechanic("p3_40289_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 碎灵一击（二运前物理分摊死刑交圣盾阵）", "P3 Spirit Taker (Physical Tankbuster / Medium) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");

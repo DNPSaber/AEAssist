@@ -32,10 +32,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_49746_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (平A死刑/物理) · 至黑之夜", "P1 Attack (Physical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [2 hits]")
-            .Poll(TryBlackestNight);
-
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("爆炸 (多段/魔法) · 雪仇", "P1 Explosion (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [4 hits]")
             .UseCommand("mit.party.reprisal")
@@ -78,10 +74,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_49739_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("超驱动 (死刑/魔法) · 至黑之夜", "P1 Hyperdrive (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap, 3 hits]")
-            .Poll(TryBlackestNight);
-
-        plan.OnMechanic("p1_49746_16", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (平A死刑/物理) · 至黑之夜", "P1 Attack (Physical Tankbuster / Medium) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
     }
 

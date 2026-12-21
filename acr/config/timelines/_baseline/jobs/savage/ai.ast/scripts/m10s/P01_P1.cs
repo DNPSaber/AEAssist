@@ -10,10 +10,6 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 4500, 24500);
 
-        plan.OnMechanic("p1_48639_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("开场平砍死刑「攻击」(Physical/High)：对当前T施放天星交错护盾", "P1 Attack (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46518_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1致死死刑「炽焰冲击」(Physical/Lethal)：对目标T施放擢升减伤回血", "P1 Hot Impact (Physical Tankbuster / Lethal) - Exaltation (single-target mitigation)")
             .UseCommand("mit.ally.exaltation")
@@ -30,9 +26,5 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("全屏AOE「火浪回切」(Magical/High)：命运之轮提供群减与HOT", "P1 Cutback Blaze (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_48639_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1尾段平砍「攻击」(Physical/Low)：天星交错维持坦血过渡", "P1 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield) [finale, 2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
     }
 }

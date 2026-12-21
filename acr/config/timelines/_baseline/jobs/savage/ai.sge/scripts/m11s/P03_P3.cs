@@ -37,24 +37,15 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_47760_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("绝命分断击 (Raidwide/Lethal) · 坚角清汁强力群减", "P3 Flatliner (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p3_46085_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("分断击后平A (TankBuster/Low) · 白牛清汁稳血", "P3 Attack (Physical Tankbuster / Low) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p3_46147_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("王者陨石震第一轮 (MultiHit/High) · 坚角清汁覆盖多段冲击", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Kerachole (party 10% mitigation & regen) [4 hits]")
             .UseCommand("mit.party.kerachole");
         plan.OnMechanic("p3_46148_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("陨石爆炸 (MultiHit/Medium) · 哲学增疗与全团HOT", "P3 Explosion (Magical Multi-Hit / Medium) - Philosophia (party healing boost & HoT) [4 hits]")
             .UseCommand("mit.party.philosophia");
-        plan.OnMechanic("p3_46085_11", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("陨石段平A (TankBuster/Low) · 白牛清汁单体减伤", "P3 Attack (Physical Tankbuster / Low) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p3_46147_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("王者陨石震第二轮 (MultiHit/High) · 泛海马全团多层盾", "P3 Majestic Meteowrath (Magical Multi-Hit / High) - Panhaima (party multi-stack shield) [4 hits]")
             .UseCommand("mit.party.panhaima");
-        plan.OnMechanic("p3_46085_12", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("陨石震后平A (TankBuster/Low) · 混合强化受疗", "P3 Attack (Physical Tankbuster / Low) - Krasis (single-target healing boost)")
-            .UseCommand("mit.ally.krasis");
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("重陨石 (MultiHit/Lethal) · 坚角清汁强力群减", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Kerachole (party 10% mitigation & regen) [8 hits]")
             .UseCommand("mit.party.kerachole");
@@ -64,9 +55,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46124_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("火焰流死刑 (TankBuster/Lethal) · 白牛清汁单体10%减伤", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
             .UseCommand("mit.ally.taurochole");
-        plan.OnMechanic("p3_46085_17", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("火焰流后平A (TankBuster/Low) · 混合强化受疗", "P3 Attack (Physical Tankbuster / Low) - Krasis (single-target healing boost)")
-            .UseCommand("mit.ally.krasis");
         plan.OnMechanic("p3_46086_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("天顶的主宰 (Raidwide/Lethal) · 坚角清汁全团减伤", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");

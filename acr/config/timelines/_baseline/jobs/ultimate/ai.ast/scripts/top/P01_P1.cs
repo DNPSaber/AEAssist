@@ -16,11 +16,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3384);
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
-        plan.OnMechanic("p1_31741_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 欧米茄·开场平A死刑（交天星交错）", "P1 Attack (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 全能之主·第一轮塔接死刑（交擢升）", "P1 Blaster (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
             .UseCommand("mit.ally.exaltation")

@@ -14,7 +14,6 @@ internal static class SageGcdRules
     [
         PriorityPhase<SageContext>.Rule("sge.gcd.pre-pull", PrePull, CanEvaluatePrePull),
         PriorityPhase<SageContext>.Rule("sge.gcd.heal-emergency", HealEmergency, CanHeal),
-        PriorityPhase<SageContext>.Rule("sge.gcd.esuna", Cleanse, CanEsuna),
         PriorityPhase<SageContext>.Rule("sge.gcd.heal", HealNormal, CanHeal),
         PriorityPhase<SageContext>.SubChain(null, DamageGcd, "sge.gcd.damage"),
         PriorityPhase<SageContext>.Rule("sge.gcd.idle-heal", IdleHealOgcd, CanEvaluateIdleOgcdFallback),
@@ -73,17 +72,11 @@ internal static class SageGcdRules
 
     private static bool CanHeal(in SageContext ctx) => ctx.Heal;
 
-    private static bool CanEsuna(in SageContext ctx) => ctx.Esuna;
-
     private static bool CanEvaluateIdleOgcdFallback(in SageContext ctx) =>
         ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false };
 
     private static ResolverResult HealEmergency(in SageContext ctx) =>
         SageHealing.Gcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs)
-        ?? ResolverResult.NoDecision;
-
-    private static ResolverResult Cleanse(in SageContext ctx) =>
-        SageCleanse.Select(ctx.Frame, ctx.Allies)
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult HealNormal(in SageContext ctx) =>

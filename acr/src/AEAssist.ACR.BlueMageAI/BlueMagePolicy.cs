@@ -538,13 +538,16 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
 
     internal static bool HasAnyDeepFreeze(ICombatFrame frame)
     {
+        if (frame.Player.PositionYalms is not { } origin)
+            return false;
+        var circle = new AoeCircle(origin, UltravibrationRadius);
         foreach (ref readonly var entity in frame.Entities.Span)
         {
             if (entity.IsHostile != true || entity.IsDead == true || entity.IsTargetable != true || entity.IsDummy == true)
                 continue;
-            if (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not <= UltravibrationRadius)
+            if (!circle.Contains(entity))
                 continue;
-            if (FrameQuery.Status(frame, entity.ObjectId, DeepFreezeStatus) is not null)
+            if (StatusQuery.HasActiveStatus(frame, entity.ObjectId, DeepFreezeStatus))
                 return true;
         }
 
@@ -692,8 +695,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     }
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { SourceObjectId: var source }
-        && source == frame.Player.ObjectId;
+        FrameQuery.HasOwnedPlayerStatus(in frame, statusId);
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>
         FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) ?? 0;

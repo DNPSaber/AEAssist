@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   打包逻辑仍由既有脚本负责，本脚本只按顺序调用并把每一步的完整输出写进 artifacts\agent-logs\：
-    0. 检查待发布的提交信息，预览面向用户的更新日志
+    0. 检查待发布的提交信息，预览面向用户的更新日志，并导出 Discord Markdown 到 Output\Release\ReleaseNotes-<version>.md（交互模式成功结束时自动复制到剪贴板）
     1. build-release.bat                          宿主 + ACR + TimelineSkills + OssRelease + 本地分发 zip
     2. dotnet build tools\AEAssist4.ReleaseTool   发布工具（CLI）
     3. AEAssist4.ReleaseTool --publish            按模式计算版本号；成功后写回 version.json
@@ -226,6 +226,7 @@ try {
         }
         $versionDoc = Read-ReleaseVersionDoc $versionPath
         $version = Resolve-TargetVersion -VersionDoc $versionDoc -BumpMode $Bump
+        $releaseNotesFile = Join-Path $repo "Output\Release\ReleaseNotes-$version.md"
         $bumpDesc = switch ($Bump) {
             'minor' { 'regular: y+1, z=0' }
             'patch' { 'small: z+1' }
@@ -244,7 +245,7 @@ try {
         $stage = '检查提交与更新日志'
         $activeLog = $notesLog
         $code = Invoke-Logged -Title $stage -LogPath $notesLog -Action {
-            & .\tools\run-node.cmd tools/generate-release-notes.mjs $versionPath --check --version $version
+            & .\tools\run-node.cmd tools/generate-release-notes.mjs $versionPath --check --version $version --markdown $releaseNotesFile
         }
         if ($code -ne 0) { throw '提交信息或发布历史校验失败，请查看更新日志预检报告。' }
 
@@ -321,9 +322,31 @@ try {
         exit 1
     }
 
-    $message = "版本 $version 已发布到 COS，版本索引已更新。`n`nversion.json → $nextVersion（已提交并推送 origin）。"
+    $copiedToClipboard = $false
+    if ((Test-Path -LiteralPath $releaseNotesFile) -and -not $NoPrompt -and $env:AEASSIST4_RELEASE_NOPROMPT -ne '1') {
+        try {
+            $notesMarkdown = Get-Content -LiteralPath $releaseNotesFile -Raw -Encoding UTF8
+            if (-not [string]::IsNullOrWhiteSpace($notesMarkdown)) {
+                Set-Clipboard -Value $notesMarkdown.TrimEnd()
+                $copiedToClipboard = $true
+            }
+        } catch {
+            $copiedToClipboard = $false
+        }
+    }
+
+    $notesSummary = ''
+    if (Test-Path -LiteralPath $releaseNotesFile) {
+        if ($copiedToClipboard) {
+            $notesSummary = "`n`n更新日志（Discord Markdown）已导出并复制到剪贴板：`n$releaseNotesFile"
+        } else {
+            $notesSummary = "`n`n更新日志（Discord Markdown）已导出：`n$releaseNotesFile"
+        }
+    }
+
+    $message = "版本 $version 已发布到 COS，版本索引已更新。`n`nversion.json → $nextVersion（已提交并推送 origin）。$notesSummary"
     if ($outcome -eq 'warning' -or $gitNote) {
-        $message = "版本 $version 已发布到 COS，版本索引已更新。`n`n$gitNote"
+        $message = "版本 $version 已发布到 COS，版本索引已更新。`n`n$gitNote$notesSummary"
         if ($outcome -ne 'warning') { $outcome = 'warning' }
     }
 

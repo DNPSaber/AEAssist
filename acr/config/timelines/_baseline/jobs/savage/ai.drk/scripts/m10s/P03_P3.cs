@@ -36,8 +36,8 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("腾火踏浪 (TankBuster/Magical/High) - 铁壁", "P3 Hot Aerial (Magical Tankbuster / High) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("击退攻击 (Knockback/Physical/Medium) - 亲疏自行防击退", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46519_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 深海冲击（坦克击退死刑）· 亲疏自行防击退", "P3 Deep Impact (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
@@ -48,9 +48,5 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("深海冲击 (TankBuster/Physical/Lethal) - 献奉", "P3 Deep Impact (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48640_8", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("换T物理重击 (TankBuster/Physical/High) - 暗影墙", "P3 Attack (Physical Tankbuster / High) - Shadowed Vigil (major personal mitigation) [tank swap]")
-            .UseCommand("mit.self.shadow_wall")
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
     }
 }

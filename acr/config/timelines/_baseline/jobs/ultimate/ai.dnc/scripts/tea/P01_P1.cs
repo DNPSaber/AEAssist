@@ -23,8 +23,5 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_18470_2", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
             .Note("P1 倾泻 #2（致命全屏AOE交治疗之华尔兹抬血）", "P1 Cascade (Magical Raidwide / Lethal) - Curing Waltz (party heal)")
             .UseCommand("mit.party.curing_waltz");
-        plan.OnMechanic("p1_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 阿尔法之剑（麻将击退阶段开亲疏自行）", "P1 Alpha Sword (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
     }
 }

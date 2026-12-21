@@ -9,6 +9,7 @@ public sealed class EncounterPhaseSpecBuilder
     private string? _title;
     private string? _author;
     private string? _notes;
+    private List<uint>? _excludeActions;
     private readonly List<EncounterPhaseBuilder> _phases = [];
     private readonly HashSet<string> _phaseIds = new(StringComparer.Ordinal);
 
@@ -48,6 +49,22 @@ public sealed class EncounterPhaseSpecBuilder
         return this;
     }
 
+    /// <summary>声明整份副本中应排除的无名或特殊自动攻击技能 ID 列表。</summary>
+    public EncounterPhaseSpecBuilder ExcludeActions(params uint[] actionIds)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        if (actionIds.Length == 0)
+            return this;
+
+        _excludeActions ??= [];
+        foreach (var id in actionIds)
+        {
+            if (id != 0 && !_excludeActions.Contains(id))
+                _excludeActions.Add(id);
+        }
+        return this;
+    }
+
     /// <summary>声明或追加一个阶段并返回其流式配置构建器。</summary>
     public EncounterPhaseBuilder Phase(string id, string? name = null)
     {
@@ -78,7 +95,8 @@ public sealed class EncounterPhaseSpecBuilder
             Phases: builtPhases,
             Title: _title,
             Author: _author,
-            Notes: _notes);
+            Notes: _notes,
+            ExcludeActions: _excludeActions is { Count: > 0 } ? _excludeActions.ToArray() : null);
     }
 }
 
@@ -96,6 +114,7 @@ public sealed class EncounterPhaseBuilder
     private string? _pool;
     private List<long>? _windowGameIds;
     private List<uint>? _keepActions;
+    private List<uint>? _excludeActions;
     private EncounterPhaseAnchor? _start;
     private readonly List<EncounterPhaseTransitionSpec> _transitions = [];
 
@@ -172,6 +191,22 @@ public sealed class EncounterPhaseBuilder
         {
             if (id != 0 && !_keepActions.Contains(id))
                 _keepActions.Add(id);
+        }
+        return this;
+    }
+
+    /// <summary>声明在本阶段中应排除的无名或特殊自动攻击技能 ID 列表。</summary>
+    public EncounterPhaseBuilder ExcludeActions(params uint[] actionIds)
+    {
+        ArgumentNullException.ThrowIfNull(actionIds);
+        if (actionIds.Length == 0)
+            return this;
+
+        _excludeActions ??= [];
+        foreach (var id in actionIds)
+        {
+            if (id != 0 && !_excludeActions.Contains(id))
+                _excludeActions.Add(id);
         }
         return this;
     }
@@ -283,6 +318,7 @@ public sealed class EncounterPhaseBuilder
             WindowGameIds: windowGameIds,
             Pool: _pool,
             KeepActions: _keepActions is { Count: > 0 } ? _keepActions.ToArray() : null,
-            Optional: _optional);
+            Optional: _optional,
+            ExcludeActions: _excludeActions is { Count: > 0 } ? _excludeActions.ToArray() : null);
     }
 }

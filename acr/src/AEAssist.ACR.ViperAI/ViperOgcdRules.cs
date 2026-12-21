@@ -26,7 +26,6 @@ internal static class ViperOgcdRules
             static (in ViperContext ctx) => ViperResidualOverride.IsActive && IsResidualOgcdEnabled(in ctx)),
         PriorityPhase<ViperContext>.Rule("vpr.ogcd.serpents-ire", SerpentsIreBurst, CanEvaluateNonReawaken),
         PriorityPhase<ViperContext>.Rule("vpr.ogcd.potion", BurstPotion),
-        PriorityPhase<ViperContext>.Rule("vpr.ogcd.bloodbath", BloodbathDefense, CanEvaluateNonReawaken),
     ];
 
     private static bool IsResidualOgcdEnabled(in ViperContext ctx) =>
@@ -207,24 +206,6 @@ internal static class ViperOgcdRules
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
-        }
-
-        return ResolverResult.NoDecision;
-    }
-
-    // 7. 生命危机自保（受宿主自动减伤开关控制；祖灵连 1–4 窗口内暂缓以防挤占传承）。
-    private static ResolverResult BloodbathDefense(in ViperContext ctx)
-    {
-        if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 2)) != 0)
-            return ResolverResult.NoDecision;
-
-        if (ctx.Frame.AutoMitigationEnabled
-            && FrameQuery.HpPercent(ctx.Frame.Player) is <= 55
-            && ctx.Level >= BloodbathLevel
-            && (ctx.MeleeReach || ctx.HasNearbyHostile)
-            && Ready(ctx.Frame, Bloodbath))
-        {
-            return SelfOgcd(Bloodbath);
         }
 
         return ResolverResult.NoDecision;

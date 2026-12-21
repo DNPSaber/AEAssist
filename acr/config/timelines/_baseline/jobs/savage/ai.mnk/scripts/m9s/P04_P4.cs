@@ -25,9 +25,5 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("音速流散 (魔法死刑与全屏AOE/致命 · 金刚极意)", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Riddle of Earth (personal mitigation)")
             .UseCommand("mit.self.riddle_of_earth")
             .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48039_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (物理死刑/低伤 · 牵制)", "P4 Attack (Physical Tankbuster / Low) - Feint (party physical mitigation)")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -79,7 +79,6 @@ internal readonly ref struct ViperContext
         HasTarget && WithinMelee && Frame.IsActionTargetReachable(SteelFangs.Key, Target.ObjectId) == false;
 
     public int AoeHits => Policy.CountAoeHits(Frame);
-    public bool HasNearbyHostile => Policy.CountNearbyHostiles(Frame) > 0;
     public bool HasCombatTargetOrAoe => HasTarget || AoeHits > 0;
     public bool Aoe => AoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && AoeHits > 0);
 

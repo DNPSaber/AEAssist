@@ -34,9 +34,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_46232_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致命灾变 (致命魔法死刑) - 圣盾阵叠减", "P2 Mortal Slayer (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [2 hits]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p2_46291_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (魔法平A) - 圣盾阵", "P2 Attack (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p2_44489_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("喋血 (致命魔法全屏) - 雪仇", "P2 Slaughtershed (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

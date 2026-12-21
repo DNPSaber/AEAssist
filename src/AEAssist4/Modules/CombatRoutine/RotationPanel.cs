@@ -64,6 +64,9 @@ internal sealed partial class RotationPanel
     private readonly Action _drawCurrentJobPrefPositionOptions;
     private readonly Action _drawAllJobPartyPositions;
     private readonly ILocalization? _localization;
+    private JobId? _acrPreferenceJob;
+
+    private static readonly JobId[] AcrPreferenceJobs = [.. JobCatalog.All.Select(static job => job.Job)];
 
     public RotationPanel(ICombatRoutineService combatRoutine, RotationManager rotationManager,
         IBindingDispatcher bindingDispatcher, Configuration configuration,
@@ -324,6 +327,8 @@ internal sealed partial class RotationPanel
         if (current is null)
         {
             UiText.Disabled(App.Loc("combat.no_rotation_selected")); // 未选择 ACR，请在上方选择或前往「开发者」页签加载
+            UiLayout.Spacer();
+            DrawAcrPreferenceCardSection();
             return;
         }
 
@@ -350,6 +355,7 @@ internal sealed partial class RotationPanel
             Label = App.Loc("combat.overview_policy_card"), // 宿主执行策略
             ContentsAction = () => DrawSchedulingPolicy(ui),
         }.Draw();
+        DrawAcrPreferenceCardSection();
     }
 
     private void DrawOverviewCastBlockerBanner()
@@ -434,11 +440,22 @@ internal sealed partial class RotationPanel
     private void DrawRotationSelector(RotationManagerSnapshot snapshot)
     {
         var job = _rotationManager.CurrentJob;
+        var rememberedKey = job is { } currentJob
+            ? _rotationManager.GetRememberedRotationKey(currentJob)
+            : null;
         bool IsAvailable(LoadedRotation rotation) => job is { } currentJob
             && RotationManager.SupportsJob(rotation, currentJob) && !rotation.Rotation.Faulted;
 
-        var preview = snapshot.CurrentRotation is { } current && IsAvailable(current)
+        var current = snapshot.CurrentRotation;
+        var currentIsRemembered = rememberedKey is not null
+            && current is not null
+            && IsAvailable(current)
+            && string.Equals(current.Key, rememberedKey, StringComparison.OrdinalIgnoreCase);
+        var rememberedMark = App.Loc("combat.rotation_remembered_mark"); // 已记住
+        var preview = current is not null && IsAvailable(current)
             ? current.DisplayName : App.Loc("combat.none"); // 无
+        if (currentIsRemembered)
+            preview = $"{preview}  ·  {rememberedMark}";
         // 先为标签留宽，空间不足时让下拉框换行，不挤掉状态栏。
         var label = App.Loc("combat.select_rotation"); // 选择当前 ACR
         var labelWidth = ImGui.CalcTextSize(label).X + ImGui.GetStyle().ItemInnerSpacing.X;
@@ -456,12 +473,122 @@ internal sealed partial class RotationPanel
                         continue;
 
                     var selected = string.Equals(rotation.Key, snapshot.CurrentRotationKey, StringComparison.OrdinalIgnoreCase);
-                    if (UiSelect.Selectable($"{rotation.DisplayName}##{rotation.Key}", selected))
+                    var remembered = rememberedKey is not null
+                        && string.Equals(rotation.Key, rememberedKey, StringComparison.OrdinalIgnoreCase);
+                    var displayName = remembered ? $"{rotation.DisplayName}  ·  {rememberedMark}" : rotation.DisplayName;
+                    if (UiSelect.Selectable($"{displayName}##{rotation.Key}", selected))
                         _rotationManager.SelectRotationByKey(rotation.Key);
                 }
             });
         });
+
+        // 有手选记录但当前不是记录项：说明正在用回退循环，同时告诉玩家原选择没有被覆盖。
+        if (rememberedKey is not null && !currentIsRemembered)
+        {
+            UiLayout.Spacer();
+            if (current is not null && IsAvailable(current))
+                StatusBadge.Warning(App.Loc("combat.rotation_remembered_fallback", current.DisplayName)); // 记住的 ACR 暂不可用，已先用「{0}」；原选择已保留
+            else
+                StatusBadge.Warning(App.Loc("combat.rotation_remembered_unavailable")); // 记住的 ACR 暂不可用，原选择已保留
+        }
     }
+
+    private void DrawAcrPreferenceCardSection()
+    {
+        new Card
+        {
+            Id = "combat-overview-acr-preference",
+            Label = App.Loc("combat.acr_preference_card"), // ACR 首选偏向
+            ContentsAction = DrawAcrPreferenceCard,
+        }.Draw();
+    }
+
+    private void DrawAcrPreferenceCard()
+    {
+        var currentJob = ResolveCurrentJob();
+        var selectedJob = _acrPreferenceJob is { } picked && Array.IndexOf(AcrPreferenceJobs, picked) >= 0
+            ? picked
+            : currentJob;
+        if (selectedJob is not { } job)
+        {
+            UiText.Disabled(App.Loc("combat.acr_preference_no_job")); // 未检测到当前职业
+            return;
+        }
+
+        using (UiLayout.WithItemWidth(180f))
+            UiSelect.Combo($"{App.Loc("combat.acr_preference_job")}##combat-acr-preference-job", JobLocalization.GetDisplayName(job), () => // 配置职业
+            {
+                foreach (var option in AcrPreferenceJobs)
+                {
+                    if (UiSelect.Selectable($"{JobLocalization.GetDisplayName(option)}##acr-pref-job-{option}", option == job))
+                        _acrPreferenceJob = option;
+                }
+            });
+        var contextLabel = App.Loc(
+            _rotationManager.CurrentDutyContext == AcrDutyContext.HighEnd
+                ? "combat.acr_preference_context_high_end"
+                : "combat.acr_preference_context_normal"); // 高难 / 日常
+        UiText.Disabled(App.Loc("combat.acr_preference_context", contextLabel)); // 当前场景：{0}
+        var normalMode = _configuration.CombatRoutine.EffectiveNormalAcrSelectionMode;
+        var normalModePreview = App.Loc(normalMode == AcrSelectionMode.LastUsed
+            ? "combat.acr_preference_normal_mode_last_used"
+            : "combat.acr_preference_normal_mode_preferred"); // 上次使用的 ACR / 日常首选 ACR
+        using (UiLayout.WithItemWidth(240f))
+            UiSelect.Combo($"{App.Loc("combat.acr_preference_normal_mode")}##combat-acr-normal-mode", normalModePreview, () => // 日常选择策略
+            {
+                if (UiSelect.Selectable(App.Loc("combat.acr_preference_normal_mode_last_used"), normalMode == AcrSelectionMode.LastUsed)) // 上次使用的 ACR
+                    _rotationManager.SetNormalAcrSelectionMode(AcrSelectionMode.LastUsed);
+                if (UiSelect.Selectable(App.Loc("combat.acr_preference_normal_mode_preferred"), normalMode == AcrSelectionMode.Preferred)) // 日常首选 ACR
+                    _rotationManager.SetNormalAcrSelectionMode(AcrSelectionMode.Preferred);
+            });
+        UiTooltip.ForLast(App.Loc("combat.acr_preference_normal_mode_tip")); // 日常场景优先沿用该职业上次手选的 ACR，或优先使用日常首选 ACR。
+        DrawAcrPreferenceCombo(job, AcrDutyContext.Normal, "combat.acr_preference_normal", "combat-acr-pref-normal"); // 日常首选 ACR
+        DrawAcrPreferenceCombo(job, AcrDutyContext.HighEnd, "combat.acr_preference_high_end", "combat-acr-pref-high-end"); // 高难首选 ACR
+        UiText.Disabled(App.Loc("combat.acr_preference_hint")); // 切换职业或进入高难副本时按策略自动选择；手选 ACR 会被记住。
+    }
+
+    private void DrawAcrPreferenceCombo(JobId job, AcrDutyContext context, string labelKey, string id)
+    {
+        var key = _configuration.CombatRoutine.GetPreferredRotationKey(job, context);
+        var snapshot = _rotationManager.Snapshot;
+        var selectedRotation = key is null
+            ? null
+            : snapshot.LoadedRotations.FirstOrDefault(rotation =>
+                RotationManager.SupportsJob(rotation, job)
+                && string.Equals(rotation.Key, key, StringComparison.OrdinalIgnoreCase));
+        var preview = selectedRotation?.DisplayName
+            ?? (key is not null
+                ? App.Loc("combat.acr_preference_missing") // 已设置（当前未加载）
+                : App.Loc("combat.acr_preference_unset")); // 未指定（跟随手选）
+        using (UiLayout.WithItemWidth(240f))
+            UiSelect.Combo($"{App.Loc(labelKey)}##{id}", preview, () =>
+            {
+                if (UiSelect.Selectable(App.Loc("combat.acr_preference_unset"), key is null)) // 未指定（跟随手选）
+                    _rotationManager.SetPreferredRotation(job, context, null);
+                UiLayout.Divider();
+                foreach (var rotation in snapshot.LoadedRotations)
+                {
+                    if (!RotationManager.SupportsJob(rotation, job)
+                        || rotation.Rotation.Faulted
+                        || !RotationManager.SupportsContent(rotation.ContentKind, context))
+                        continue;
+
+                    var selected = key is not null && string.Equals(rotation.Key, key, StringComparison.OrdinalIgnoreCase);
+                    var kindLabel = AcrContentKindLabel(rotation.ContentKind);
+                    if (UiSelect.Selectable($"{rotation.DisplayName} · {kindLabel}##{context}-{rotation.Key}", selected))
+                        _rotationManager.SetPreferredRotation(job, context, rotation.Key);
+                }
+            });
+        UiTooltip.ForLast(App.Loc("combat.acr_preference_tip")); // 进入对应场景时优先切到此 ACR；未指定则跟随上次手选。
+    }
+
+    private static string AcrContentKindLabel(RotationContentKind kind) => kind switch
+    {
+        RotationContentKind.Normal => App.Loc("combat.acr_content_kind_normal"), // 日常
+        RotationContentKind.HighEnd => App.Loc("combat.acr_content_kind_high_end"), // 高难
+        RotationContentKind.Pvp => App.Loc("combat.acr_content_kind_pvp"), // PvP
+        _ => App.Loc("combat.acr_content_kind_both"), // 日常&高难
+    };
 
     private void DrawTimelineSelector()
     {
@@ -895,6 +1022,14 @@ internal sealed partial class RotationPanel
             SaveConfiguration();
         }
         UiTooltip.ForLast(App.Loc("combat.disable_auto_mitigation_in_high_end_hint")); // 高难副本中自动跳过自保、团减与死刑减伤，避免打乱团队减伤轴。
+
+        var disableAutoInterruptHighEnd = _configuration.CombatRoutine.DisableAutoInterruptInHighEndDuty;
+        if (ConfigCheckbox.Draw(App.Loc("actions.disable_auto_interrupt_in_high_end"), ref disableAutoInterruptHighEnd)) // 高难副本内禁用自动打断读条
+        {
+            _configuration.CombatRoutine.DisableAutoInterruptInHighEndDuty = disableAutoInterruptHighEnd;
+            SaveConfiguration();
+        }
+        UiTooltip.ForLast(App.Loc("actions.disable_auto_interrupt_in_high_end_hint")); // 高难副本中自动跳过打断读条，避免与团队打断分工冲突。
     }
 
     private void DrawDutyModeOptions()

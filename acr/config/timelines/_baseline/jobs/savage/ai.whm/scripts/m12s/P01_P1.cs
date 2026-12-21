@@ -29,9 +29,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_46295_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("补天之手 (全场AOE/魔法·致命) · 全大赦 10% 减伤并联动群疗", "P1 The Fixer (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
             .UseCommand("mit.party.plenary");
-        plan.OnMechanic("p1_46291_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("攻击 (死刑/魔法·中伤) · 神祝祷单体护盾", "P1 Attack (Magical Tankbuster / Medium) - Divine Benison (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.benison");
         plan.OnMechanic("p1_46260_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("细胞爆炸 #1 (死刑/魔法·高伤) · 水流幕 15% 单体减伤", "P1 Dramatic Lysis (Magical Tankbuster / High) - Aquaveil (single-target mitigation) [2 hits]")
             .UseCommand("mit.ally.aquaveil");

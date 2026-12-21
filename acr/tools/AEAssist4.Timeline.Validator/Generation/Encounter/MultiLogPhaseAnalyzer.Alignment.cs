@@ -861,15 +861,8 @@ public static partial class MultiLogPhaseAnalyzer
          || subType.Equals("Pictomancer", StringComparison.OrdinalIgnoreCase)
          || subType.Equals("Player", StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsAutoAttack(string? name, List<FflogsEncounterEvent> hits)
-    {
-        if (string.Equals(name, "attack", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(name, "melee", StringComparison.OrdinalIgnoreCase))
-        {
-            return hits.Count <= 1;
-        }
-        return false;
-    }
+    private static bool IsAutoAttack(uint actionId, string? primaryName, string? fallbackName = null) =>
+        IsAutoAttackAction(actionId, primaryName, fallbackName);
 
     private static TimelineDamageType ParseAbilityDamageType(string? raw)
     {

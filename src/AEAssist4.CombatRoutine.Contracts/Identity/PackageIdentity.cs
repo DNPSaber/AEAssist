@@ -97,7 +97,11 @@ public sealed record RotationInfo(
     // 最高等级。
     int MaxLevel = 100,
     // 类型标签（如 "Combat"）。
-    string Kind = "Combat");
+    string Kind = "Combat")
+{
+    /// <summary>适用内容类型；默认 Both（日常与高难通用），旧包不声明时行为不变。</summary>
+    public RotationContentKind ContentKind { get; init; } = RotationContentKind.Both;
+}
 
 /// <summary>每个 ACR DLL 唯一的入口。</summary>
 public interface IRoutinePackage

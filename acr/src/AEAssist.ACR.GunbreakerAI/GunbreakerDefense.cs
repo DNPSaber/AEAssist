@@ -60,6 +60,7 @@ internal static class GunbreakerDefense
             && (hp <= 40 || !TankMitigationQuery.ShouldHoldShortCooldownForBuster(frame))
             && !HasStatus(frame, HeartOfStoneStatus)
             && !HasStatus(frame, HeartOfCorundumStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, HeartOfStone.Key, DefensiveDedupWindowMs, frame.Player.ObjectId)
             && hasEnemyInReach
             && Ready(frame, HeartOfStone))
         {
@@ -226,7 +227,8 @@ internal static class GunbreakerDefense
 
     private static bool CanProtectAllyWithCorundum(ICombatFrame frame, in PartyMemberSnapshot member, long untilImpact) =>
         !TankMitigationQuery.HasAnyStatusCoveringImpact(frame, member.ObjectId, ShortStatuses, untilImpact)
-        && !TankMitigationQuery.HasAnyTankInvulnCovering(frame, member.ObjectId, untilImpact);
+        && !TankMitigationQuery.HasAnyTankInvulnCovering(frame, member.ObjectId, untilImpact)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, HeartOfStone.Key, AllyProtectLockMs, member.ObjectId);
 
     private static bool HasAllyEmergencyProtection(ICombatFrame frame, ulong allyObjectId) =>
         TankMitigationQuery.HasAnyTankInvulnCovering(frame, allyObjectId, 0)

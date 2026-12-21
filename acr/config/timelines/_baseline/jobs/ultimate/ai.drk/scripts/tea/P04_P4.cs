@@ -34,9 +34,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("P4 圣炎（魔法死刑叠加弃明投暗）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_18517_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 激光战轮（断绝击退前开亲疏自行）", "P4 Eye of the Chakram (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_18506_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 超级跳跃（上天阶段开暗影墙）", "P4 Super Jump (Physical Tankbuster / Low) - Shadowed Vigil (major personal mitigation)")
             .UseCommand("mit.self.shadow_wall");
@@ -46,17 +43,10 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_19025_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 净化射线（断绝结束魔法AOE交暗黑布道）", "P4 Incinerating Heat (Magical Raidwide / High) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary");
-        plan.OnMechanic("p4_18812_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 攻击（平A开奉献）", "P4 Attack (Physical Tankbuster / Low) - Oblation (10% mitigation)")
-            .UseCommand("mit.self.oblation")
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_19075_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣（连续致命AOE交雪仇覆盖两波）", "P4 Mega Holy (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_18812_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 攻击（魔力充足时开启黑盾）", "P4 Attack (Physical Tankbuster / Low) - The Blackest Night (poll until MP ready) [2 hits]")
-            .Poll(TryBlackestNight);
     }
 
     private static bool TryBlackestNight(in CombatFrame frame, ITimelineJobContext ctx)

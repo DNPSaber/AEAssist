@@ -15,7 +15,6 @@ internal readonly ref struct ScholarContext
         AcrTimelineView timeline,
         ScholarTrackerSnapshot tracker,
         bool heal,
-        bool esuna,
         bool autoFairy,
         bool dungeonSaveBurst,
         ScholarAetherflowReserveMode aetherflowReserveMode,
@@ -31,7 +30,6 @@ internal readonly ref struct ScholarContext
         Timeline = timeline;
         Tracker = tracker;
         Heal = heal;
-        Esuna = esuna;
         AutoFairy = autoFairy;
         DungeonSaveBurst = dungeonSaveBurst;
         AetherflowReserveMode = aetherflowReserveMode;
@@ -50,7 +48,6 @@ internal readonly ref struct ScholarContext
     public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public bool IsSoilSettled => Tracker.IsSoilSettled;
     public bool Heal { get; }
-    public bool Esuna { get; }
     public bool AutoFairy { get; }
     public bool DungeonSaveBurst { get; }
     public ScholarAetherflowReserveMode AetherflowReserveMode { get; }

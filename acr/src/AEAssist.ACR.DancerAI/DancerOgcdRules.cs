@@ -101,7 +101,9 @@ internal static class DancerOgcdRules
     // 1. 战斗中未指定舞伴时优先补上闭式舞姿（若当前战技窗正就绪且有可攻击目标，让位先起 GCD 并在其后无损穿插）
     private static ResolverResult ClosedPositionRule(in DancerOgcdContext ctx) =>
         ctx.AutoPartner && ctx.Level >= ClosedPositionLevel && !HasStatus(ctx.Frame, ClosedPositionStatus)
+        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, ClosedPosition.Key, TransitionGraceMs)
         && !(ctx.AllowIdle && ctx.HasTarget && ctx.Frame.ExecutionWindow.CanSubmitGcd)
+        && (FrameQuery.Action(ctx.Frame, ClosedPosition.Key)?.ResolvedId is not { } resolvedId || resolvedId == ClosedPosition.CanonicalId)
         && FrameQuery.ActionReadyForExplicitTarget(ctx.Frame, ClosedPosition.Key)
         && BestPartner(ctx.Frame) is { } partnerId
             ? ResolverResult.Execute(
@@ -285,6 +287,7 @@ internal static class DancerOgcdRules
     private static ResolverResult ImprovisationDowntimeRule(in DancerOgcdContext ctx) =>
         !ctx.HasTarget
         && ctx.Frame.Encounter.InCombat == true
+        && ctx.Frame.AutoMitigationEnabled
         && ctx.AutoImprovisation && !ctx.Frame.BurstDisabled && ctx.Level >= ImprovisationLevel
         && ctx.Frame.Player.IsMoving != true
         && ctx.ImprovisationLeft <= 0
@@ -298,6 +301,7 @@ internal static class DancerOgcdRules
     // 10. 即兴表演（120s）：在非爆发且静止的干净双插填充窗自动开启，随后由第 2 插槽立刻转为即兴表演结束套团盾
     private static ResolverResult ImprovisationWeaveRule(in DancerOgcdContext ctx) =>
         ctx.CanRunCombatTargetOgcd
+        && ctx.Frame.AutoMitigationEnabled
         && ctx.AutoImprovisation && !ctx.Frame.BurstDisabled && ctx.Level >= ImprovisationLevel
         && ctx.Frame.Player.IsMoving != true
         && !ctx.InBurst && !ctx.TechReadySoon && ctx.TechCd > 8_000

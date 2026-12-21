@@ -20,11 +20,6 @@ public sealed class P06_P5Script : ITimelineJobScript
             .UseCommand("mit.ally.celestial_intersection")
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5_31745_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 德尔塔·射线后平A死刑（交天星交错第二层）", "P5 Attack (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p5_31624_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
             .Note("P5 代码：＊能＊（德尔塔）（全屏致命AOE交大宇宙）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")
             .Poll(TryMacrocosmos);

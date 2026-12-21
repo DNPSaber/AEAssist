@@ -11,11 +11,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 32_805, 40_805);
         plan.AllowBurstWindow("p2", 92_805, 107_805);
 
-        plan.OnMechanic("p2", "p2_18810_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 攻击 #1（双BOSS起手平A交极光）", "P2 Attack (Physical Tankbuster / Low) - Aurora (regen) [opener, 4 hits]")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p2", "p2_18487_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光子炮（致命分摊连击交雪仇）", "P2 Photon (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [8 hits]")
             .UseCommand("mit.party.reprisal")
@@ -30,11 +25,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 冲击雷 #1（水雷点名交石之心）", "P2 Crashing Thunder (Magical Tankbuster / High) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_18810_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击 #5（双BOSS平A高压交星云）", "P2 Attack (Physical Tankbuster / Medium) - Great Nebula (major personal mitigation) [4 hits]")
-            .UseCommand("mit.self.nebula")
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2", "p2_18514_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 地雷爆炸（踩雷死刑交铁壁）", "P2 Hidden Mine (Magical Tankbuster / High) - Rampart (20% personal mitigation) [2 hits]")

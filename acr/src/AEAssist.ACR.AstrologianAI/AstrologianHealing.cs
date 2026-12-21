@@ -130,7 +130,8 @@ internal static class AstrologianHealing
                 return IntentBuild.Ogcd(EssentialDignity.Key, target: critical.Target(frame));
 
             // 临近到期的大宇宙优先引爆，避免浪费蓄积治疗量。
-            if (HasStatus(frame, self, MacrocosmosStatus) && Ready(frame, Microcosmos))
+            if (HasStatus(frame, self, MacrocosmosStatus) && Ready(frame, Microcosmos)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Microcosmos.Key, 1_500))
             {
                 var macroRemaining = FrameQuery.OwnedStatusRemaining(frame, self, MacrocosmosStatus) ?? long.MaxValue;
                 if (macroRemaining <= HoroscopeExpiringMs)
@@ -149,7 +150,8 @@ internal static class AstrologianHealing
                 return detonate;
             if (TryDetonateHoroscope(frame, hurt, heavyHurt > 0 || emergencyGroup) is { } detonateHoroscope)
                 return detonateHoroscope;
-            if (HasStatus(frame, self, MacrocosmosStatus) && Ready(frame, Microcosmos))
+            if (HasStatus(frame, self, MacrocosmosStatus) && Ready(frame, Microcosmos)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Microcosmos.Key, 1_500))
             {
                 var criticalNeed = lowestHeal is { Hp: <= CriticalHp } || party.HurtNearPlayer(MacrocosmosRadius, CriticalGroupHp) >= GroupSize;
                 var safeGroupPop = (party.HurtNearPlayer(MacrocosmosRadius, GroupGcdHp) >= GroupSize || lowestHeal is { Hp: <= SingleGcdHp })
@@ -178,6 +180,7 @@ internal static class AstrologianHealing
         if (heal && lowestHeal is { Hp: <= SingleGcdHp } injured)
         {
             if (HasStatus(frame, self, MacrocosmosStatus) && Ready(frame, Microcosmos)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Microcosmos.Key, 1_500)
                 && (!incomingParty || partyImpactMs > MicrocosmosHoldMarginMs))
             {
                 return IntentBuild.Ogcd(Microcosmos.Key, target: ActionTarget.Self);
@@ -202,7 +205,9 @@ internal static class AstrologianHealing
             && !HealerStatusQuery.HasLivingDead(frame, tbTankId))
         {
             var tbTarget = tbTankId == self ? ActionTarget.Self : ActionTarget.ForObjectId(tbTankId);
-            if (Ready(frame, Exaltation) && !HasStatus(frame, tbTankId, ExaltationStatus))
+            if (Ready(frame, Exaltation)
+                && !HasStatus(frame, tbTankId, ExaltationStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Exaltation.Key, 1_500, tbTankId))
                 return IntentBuild.Ogcd(Exaltation.Key, target: tbTarget);
             if (Ready(frame, CelestialIntersection)
                 && !HasStatus(frame, tbTankId, CelestialIntersectionStatus)
@@ -229,7 +234,9 @@ internal static class AstrologianHealing
 
         if (mitigate && party.LowestTank is { Hp: <= TankSupportHp } tank)
         {
-            if (tank.Hp <= SingleGcdHp && Ready(frame, Exaltation) && !HasStatus(frame, tank.Id, ExaltationStatus))
+            if (tank.Hp <= SingleGcdHp && Ready(frame, Exaltation)
+                && !HasStatus(frame, tank.Id, ExaltationStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Exaltation.Key, 1_500, tank.Id))
                 return IntentBuild.Ogcd(Exaltation.Key, target: tank.Target(frame));
             if (tank.Hp <= SingleGcdHp && !HealerStatusQuery.HasLivingDead(frame, tank.Id)
                 && Ready(frame, CelestialIntersection)
@@ -305,6 +312,7 @@ internal static class AstrologianHealing
         return Ready(frame, Horoscope)
             && !HasStatus(frame, self, HoroscopeStatus)
             && !HasStatus(frame, self, HoroscopeHeliosStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Horoscope.Key, 1_500)
             && FrameQuery.Action(frame, Horoscope.Key)?.ResolvedId == Horoscope.CanonicalId;
     }
 
@@ -322,7 +330,8 @@ internal static class AstrologianHealing
         if (!shouldDetonate)
             return null;
 
-        if (ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Horoscope.Key), Horoscope, frame.AoeDisabled, out var resolved)
+        if (!PendingEffectQuery.IsActionOnDebounce(frame, Horoscope.Key, 1_500)
+            && ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Horoscope.Key), Horoscope, frame.AoeDisabled, out var resolved)
             && resolved != Horoscope.CanonicalId)
         {
             return IntentBuild.Ogcd(Horoscope.Key, target: ActionTarget.Self);
@@ -390,14 +399,14 @@ internal static class AstrologianHealing
 
     private static ResolverResult? TryPlaySupportCard(ICombatFrame frame, in HealerAlly ally)
     {
-        if (Ready(frame, PlayII))
+        if (Ready(frame, PlayII) && !PendingEffectQuery.IsActionOnDebounce(frame, PlayII.Key, 1_500, ally.Id))
         {
             var status = frame.JobGauge?.Astrologian?.Card2 == AstrologianCard.Bole ? BoleStatus : ArrowStatus;
             if (!HasStatus(frame, ally.Id, status))
                 return IntentBuild.Ogcd(PlayII.Key, target: ally.Target(frame));
         }
 
-        if (Ready(frame, PlayIII))
+        if (Ready(frame, PlayIII) && !PendingEffectQuery.IsActionOnDebounce(frame, PlayIII.Key, 1_500, ally.Id))
         {
             var status = frame.JobGauge?.Astrologian?.Card3 == AstrologianCard.Ewer ? EwerStatus : SpireStatus;
             if (!HasStatus(frame, ally.Id, status))

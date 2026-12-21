@@ -40,11 +40,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 古代爆震（死刻落地全屏致命AOE交命运之轮）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [post-retarget]")
             .UseCommand("mit.party.collective_unconscious");
 
-        plan.OnMechanic("p5_25531_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 天踵前平A死刑（交擢升）", "P5 attack (Physical Tankbuster / High) - Exaltation (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.exaltation")
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 天踵（第二轮换T死刑交天星交错）", "P5 Heavenly Heel (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
             .UseCommand("mit.ally.celestial_intersection")

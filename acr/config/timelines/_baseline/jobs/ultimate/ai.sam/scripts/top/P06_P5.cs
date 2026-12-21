@@ -10,11 +10,6 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 19_301, 34_301);
 
-        plan.OnMechanic("p5_31745_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 物理平A1（德尔塔前高伤物理死刑交牵制）", "P5 Attack (Physical Tankbuster / High) - Feint (party physical mitigation) [tank swap]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p5_31624_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 代码：＊能＊（德尔塔致命全团AOE交天眼通）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")

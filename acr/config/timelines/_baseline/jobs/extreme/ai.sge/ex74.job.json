@@ -10,7 +10,7 @@
   },
   "territoryId": 1308,
   "encounterId": "ex74",
-  "encounterHash": "81079f6fe5bd0981",
+  "encounterHash": "cf9e0e8007a4c815",
   "scripts": [
     "scripts/ex74/P01_P1.cs",
     "scripts/ex74/P02_P2.cs",

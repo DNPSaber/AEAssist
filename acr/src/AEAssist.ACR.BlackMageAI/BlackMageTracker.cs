@@ -24,6 +24,7 @@ internal readonly record struct BlackMageTrackerSnapshot(
     BlackMageElementTransition ElementTransition,
     long ElementTransitionUntilMs,
     long TransposePendingUntilMs,
+    BlackMageElementTransition TransposeDirection,
     long TargetLostDurationMs,
     long StationaryDurationMs,
     SelfBurstCadenceSnapshot BurstCadence)
@@ -77,17 +78,39 @@ internal readonly record struct BlackMageTrackerSnapshot(
             _ => false,
         };
 
-    /// <summary>判断星灵移位切火状态是否仍在服务端回包宽限期内。</summary>
+    /// <summary>判断星灵移位切火/切冰状态是否仍在服务端回包宽限期内。</summary>
     public bool IsTransposeEffectPending(ICombatFrame frame, byte level, in BlackMageGauge gauge, bool iceMpPending, uint? effectiveIceMp)
     {
-        if (!gauge.InUmbralIce)
-            return false;
-        if (frame.Header.SampledAtMs <= TransposePendingUntilMs)
-            return true;
-        return (gauge.UmbralIceStacks >= ElementStackCap || (level < BlizzardIIILevel && effectiveIceMp >= 9_000))
-            && (effectiveIceMp >= 9_000 || iceMpPending)
-            && FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
-            && tr.CooldownDurationMs - tr.CooldownRemainingMs <= TransposeEffectGraceMs;
+        if (gauge.InUmbralIce)
+        {
+            if (TransposeDirection == BlackMageElementTransition.ToAstralFire
+                && frame.Header.SampledAtMs <= TransposePendingUntilMs)
+            {
+                return true;
+            }
+
+            return (gauge.UmbralIceStacks >= ElementStackCap || (level < BlizzardIIILevel && effectiveIceMp >= 9_000))
+                && (effectiveIceMp >= 9_000 || iceMpPending)
+                && FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
+                && tr.CooldownDurationMs - tr.CooldownRemainingMs <= TransposeEffectGraceMs;
+        }
+
+        if (gauge.InAstralFire)
+        {
+            if (TransposeDirection == BlackMageElementTransition.ToUmbralIce
+                && frame.Header.SampledAtMs <= TransposePendingUntilMs)
+            {
+                return true;
+            }
+
+            return gauge.AstralFireStacks >= ElementStackCap
+                && (frame.Player.CurrentMp ?? 0) < DespairMinMp
+                && (level < FlareStarLevel || gauge.AstralSoulStacks < AstralSoulCap)
+                && FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
+                && tr.CooldownDurationMs - tr.CooldownRemainingMs <= TransposeEffectGraceMs;
+        }
+
+        return false;
     }
 
     /// <summary>判断玩家当前是否已停稳且连续静止达到指定阈值。</summary>
@@ -136,6 +159,7 @@ internal sealed class BlackMageTracker
     private ActionCatalogKey _elementTransitionActionKey;
 
     private long _transposePendingUntilMs = long.MinValue;
+    private BlackMageElementTransition _transposeDirection;
     private long _handledInstantSequence;
     private SelfBurstCadenceTracker _burstCadence;
 
@@ -161,6 +185,7 @@ internal sealed class BlackMageTracker
         ClearElementTransition();
 
         _transposePendingUntilMs = long.MinValue;
+        _transposeDirection = BlackMageElementTransition.None;
         _handledInstantSequence = 0;
         _burstCadence.Reset();
     }
@@ -194,8 +219,13 @@ internal sealed class BlackMageTracker
         var ui = gauge?.UmbralIceStacks ?? 0;
         var uh = gauge?.UmbralHearts ?? 0;
 
-        if (!inUi)
+        if ((_transposeDirection == BlackMageElementTransition.ToAstralFire && !inUi)
+            || (_transposeDirection == BlackMageElementTransition.ToUmbralIce && !inAf)
+            || nowMs > _transposePendingUntilMs)
+        {
             _transposePendingUntilMs = long.MinValue;
+            _transposeDirection = BlackMageElementTransition.None;
+        }
 
         // 1. 清理已满足或失效的待生效窗口（离冰/离火、已回蓝/满心、超时或施法取消/拒绝）。
         if (!inUi || (uh >= UmbralHeartCap && mp >= 9_000) || nowMs > Math.Max(_iceMpRestorePendingUntilMs, _iceHeartsPendingUntilMs))
@@ -314,6 +344,14 @@ internal sealed class BlackMageTracker
         if (key == Transpose.Key && gauge is { UmbralIceStacks: > 0 })
         {
             _transposePendingUntilMs = nowMs + BlackMageTrackerSnapshot.TransposeEffectGraceMs;
+            _transposeDirection = BlackMageElementTransition.ToAstralFire;
+            return;
+        }
+
+        if (key == Transpose.Key && gauge is { AstralFireStacks: > 0 })
+        {
+            _transposePendingUntilMs = nowMs + BlackMageTrackerSnapshot.TransposeEffectGraceMs;
+            _transposeDirection = BlackMageElementTransition.ToUmbralIce;
             return;
         }
 
@@ -370,6 +408,7 @@ internal sealed class BlackMageTracker
             _elementTransition,
             _elementTransitionUntilMs,
             _transposePendingUntilMs,
+            _transposeDirection,
             _motion.TargetLostDurationMs(frame),
             _motion.StationaryDurationMs(frame),
             _burstCadence.Snapshot);

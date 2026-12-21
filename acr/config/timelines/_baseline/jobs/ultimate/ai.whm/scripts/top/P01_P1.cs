@@ -12,10 +12,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3384);
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
-        plan.OnMechanic("p1_31741_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 欧米茄开场平砍（死刑保护交神祝祷）", "P1 Attack (Physical Tankbuster / High) - Divine Benison (single-target shield) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.ally.benison")
-            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 冲击波1（连线死刑交水流幕）", "P1 Blaster (Magical Tankbuster / Lethal) - Aquaveil (single-target mitigation) [2 hits]")
             .UseCommand("mit.ally.aquaveil");

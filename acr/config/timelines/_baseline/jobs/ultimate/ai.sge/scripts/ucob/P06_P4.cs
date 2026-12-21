@@ -14,8 +14,8 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_9951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万核爆（八重奏分摊交坚角清汁）", "P4 Megaflare (Magical Multi-Hit / Medium) - Kerachole (party 10% mitigation & regen) [4 hits]")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p4_9950_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 2000)
-            .Note("P4 百万核爆（八重奏旋风冲+击退前开沉稳咏唱）", "P4 Megaflare (Magical Knockback / Lethal) - Surecast (knockback immunity)")
+        plan.OnMechanic("p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 旋风冲（八重奏击退前开沉稳咏唱）", "P4 Twisting Dive (Physical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_9896_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 垂直下落（双体落地死刑交白牛清汁）", "P4 Plummet (Physical Tankbuster / Medium) - Taurochole (single-target heal & 10% mitigation) [post-retarget]")

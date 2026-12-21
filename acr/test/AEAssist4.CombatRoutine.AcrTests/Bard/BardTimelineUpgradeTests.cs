@@ -36,6 +36,10 @@ public sealed class BardTimelineUpgradeTests
         Assert.False(BardActions.EntryOf(BardAction.ResonantArrow).IsOffensiveAoe);
         Assert.False(BardActions.EntryOf(BardAction.RadiantEncore).IsOffensiveAoe);
         Assert.False(BardActions.EntryOf(BardAction.PitchPerfect).IsOffensiveAoe);
+        Assert.True(BardActions.EntryOf(BardAction.PitchPerfect).DealsAreaDamage);
+        var pitchPerfect = Assert.Single(BardActions.Entries,
+            action => action.CanonicalId == BardActionIds.PitchPerfect);
+        Assert.Equal(BardActions.EntryOf(BardAction.PitchPerfect), pitchPerfect);
 
         var (world, publisher) = CreateReadyWorldWithActiveDots();
         world.PutOnRecast(BardActionIds.RagingStrikes, 5_000);

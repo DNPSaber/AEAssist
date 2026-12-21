@@ -25,12 +25,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_40168_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻 #1（致命死刑交深谋远虑之策）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [tank swap]")
             .Run(TryExcogitation);
-        plan.OnMechanic("p1", "p1_40116_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 平A（死刑后兜底交生命回生法）", "P1 Attack (Physical Tankbuster / Lethal) - Protraction (max HP & healing boost) [tank swap, 2 hits]")
-            .UseCommand("mit.ally.protraction");
-        plan.OnMechanic("p1", "p1_40116_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 雾龙落地平A（死刑交深谋远虑之策）", "P1 Attack (Physical Tankbuster / Medium) - Excogitation fallback if Aetherflow ready [post-retarget]")
-            .Run(TryExcogitation);
         plan.OnMechanic("p1", "p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 光焰圆光 #1（致命全屏AOE交野战治疗阵）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");

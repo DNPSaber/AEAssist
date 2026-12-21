@@ -32,9 +32,5 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("脱轨捶打二段 (TankBuster/Physical/Lethal) - 天眼通自保", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_45716_11", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("常规魔法攻击 (TankBuster/Low) - 天眼通自保", "P5 unknown_b294 (Magical Tankbuster / Low) - Tengentsu (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -31,10 +31,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无尽狂奔 · 致命物理全屏AOE，视豆子余量放野战治疗阵-10%减伤并覆HoT", "P3 Runaway Train (Physical Raidwide / Lethal) - Sacred Soil if Aetherflow ready (10% party mitigation & regen)")
             .Run(TrySacredSoil);
-        plan.OnMechanic("p3_45716_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("unknown_b294 · 中压魔法死刑，生命回生法抬高最大HP并强化受疗", "P3 unknown_b294 (Magical Tankbuster / Medium) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("冲击波 · 高压魔法全屏AOE，异想的幻光-5%魔伤并+10%群疗", "P3 Shockwave (Magical Raidwide / High) - Fey Illumination (party magic mitigation & heal boost)")
             .UseCommand("mit.party.fey_illumination")

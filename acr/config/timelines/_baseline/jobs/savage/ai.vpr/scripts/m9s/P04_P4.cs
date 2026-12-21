@@ -17,9 +17,5 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("掉落 (TankBuster/Medium) - P4开场双连物理死刑，牵制减伤", "P4 Plummet (Physical Tankbuster / Medium) - Feint (party physical mitigation) [opener, 2 hits]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48039_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (TankBuster/Low) - 狂暴前物理死刑，牵制收尾", "P4 Attack (Physical Tankbuster / Low) - Feint (party physical mitigation) [finale]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

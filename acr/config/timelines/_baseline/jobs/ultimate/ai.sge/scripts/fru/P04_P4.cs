@@ -36,9 +36,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 圣龙气息（圣龙死刑交白牛清汁）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
             .UseCommand("mit.ally.taurochole");
-        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 神圣之翼（击退前开沉稳咏唱）", "P4 Hallowed Wings (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 神圣之翼（时间结晶末尾致命AOE交坚角清汁）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");

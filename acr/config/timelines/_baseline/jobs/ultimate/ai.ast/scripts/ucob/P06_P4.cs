@@ -11,7 +11,7 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 61942, 81942);
         plan.AllowBurstWindow("p4", 181942, 201942);
 
-        plan.OnMechanic("p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+        plan.OnMechanic("p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
             .Note("P4 群龙八重奏·旋风冲（防击退交沉稳咏唱，覆盖后续百万核爆击退）", "P4 Twisting Dive (Physical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");
 

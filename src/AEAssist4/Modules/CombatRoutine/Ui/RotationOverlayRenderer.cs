@@ -984,11 +984,17 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         var label = LocalizeLabel(item.LabelKey);
         var description = LocalizeLabel(item.DescriptionKey ?? string.Empty);
         var boundHotkeys = OverlayItemHelper.FormatBoundHotkeys(session, item.Key);
+        var isHighEndDuty = _combatRoutine.Snapshot?.LastFrame.Encounter.IsHighEndDuty == true;
         var highEndMitigationDisabled = item.FrameworkToggle == FrameworkCombatToggle.AutoMitigation
             && _combatRoutine.IsAutoMitigationEnabled
             && (_configuration?.CombatRoutine.DisableAutoMitigationInHighEndDuty ?? true)
-            && _combatRoutine.Snapshot?.LastFrame.Encounter.IsHighEndDuty == true;
-        if (label.Length == 0 && description.Length == 0 && boundHotkeys is null && !highEndMitigationDisabled)
+            && isHighEndDuty;
+        var highEndInterruptDisabled = item.FrameworkToggle == FrameworkCombatToggle.AutoInterrupt
+            && _combatRoutine.IsAutoInterruptEnabled
+            && (_configuration?.CombatRoutine.DisableAutoInterruptInHighEndDuty ?? true)
+            && isHighEndDuty;
+        if (label.Length == 0 && description.Length == 0 && boundHotkeys is null
+            && !highEndMitigationDisabled && !highEndInterruptDisabled)
             return;
 
         var text = label;
@@ -997,6 +1003,11 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         if (highEndMitigationDisabled)
         {
             var disabledNote = App.Loc("combat.auto_mitigation_high_end_disabled"); // 当前位于高难副本，自动减伤已按设置禁用。
+            text = text.Length > 0 ? $"{text}\n{disabledNote}" : disabledNote;
+        }
+        if (highEndInterruptDisabled)
+        {
+            var disabledNote = App.Loc("actions.auto_interrupt_high_end_disabled"); // 当前位于高难副本，自动打断读条已按设置禁用。
             text = text.Length > 0 ? $"{text}\n{disabledNote}" : disabledNote;
         }
         if (!string.IsNullOrEmpty(boundHotkeys))

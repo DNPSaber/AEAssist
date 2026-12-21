@@ -32,8 +32,8 @@ public sealed class LifecycleFaultPackage : IRoutinePackage
 
     public IReadOnlyList<RotationInfo> GetRotations() =>
     [
-        // 职业写诗人：夹具的 `CurrentJob` 默认未知（不过滤），显式设成诗人时也不该被职业闸拒掉。
-        new(new RotationId(RotationIdValue), "Lifecycle Fault", "Tests", [JobId.Bard])
+        // 诗人用于生命周期异常测试，机工与钐镰用于多职业循环的选择测试。
+        new(new RotationId(RotationIdValue), "Lifecycle Fault", "Tests", [JobId.Bard, JobId.Machinist, JobId.Reaper])
     ];
 
     public Rotation CreateRotation(RotationId rotationId)

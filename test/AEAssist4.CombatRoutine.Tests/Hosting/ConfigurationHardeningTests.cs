@@ -1,3 +1,4 @@
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
@@ -105,6 +106,9 @@ public sealed class ConfigurationHardeningTests
         Assert.Same(raw, loaded);
         Assert.NotNull(loaded.CombatRoutine);
         Assert.NotNull(loaded.CombatRoutine.SelectedRotationKey);
+        Assert.NotNull(loaded.CombatRoutine.SelectedRotationKeysByJob);
+        Assert.NotNull(loaded.CombatRoutine.PreferredNormalRotations);
+        Assert.NotNull(loaded.CombatRoutine.PreferredHighEndRotations);
         Assert.NotNull(loaded.CombatRoutine.LastReloadFolder);
         Assert.NotNull(loaded.CombatRoutine.PotionChoices);
         Assert.NotNull(loaded.CombatRoutine.ExternalAcrSources);
@@ -116,6 +120,29 @@ public sealed class ConfigurationHardeningTests
         Assert.NotNull(loaded.DebugRpc);
         Assert.NotNull(loaded.Probe);
         Assert.NotNull(loaded.WaymarkPeerDiscovery);
+    }
+
+    [Fact]
+    public void RotationPreferencesSurviveConfigRoundTripAndPreserveLegacySelection()
+    {
+        using var directory = new TemporaryDirectory();
+        var config = new Configuration();
+        config.CombatRoutine.SelectedRotationKey = "legacy::default";
+        config.CombatRoutine.SelectedRotationKeysByJob = null!;
+        config.Normalize();
+        Assert.Equal("legacy::default", config.CombatRoutine.GetPreferredRotationKey(JobId.Machinist));
+        Assert.Empty(config.CombatRoutine.SelectedRotationKeysByJob);
+
+        config.CombatRoutine.SelectedRotationKeysByJob[JobId.Machinist] = "custom::mch";
+        config.CombatRoutine.SelectedRotationKeysByJob[JobId.Reaper] = "official::rpr";
+        config.Save(new MockPluginInterface(null!, directory.Path));
+
+        var restored = Assert.IsType<Configuration>(new MockPluginInterface(null!, directory.Path).GetPluginConfig());
+        var settings = restored.Normalize().CombatRoutine;
+        Assert.Equal("custom::mch", settings.GetPreferredRotationKey(JobId.Machinist));
+        Assert.Equal("official::rpr", settings.GetPreferredRotationKey(JobId.Reaper));
+        Assert.Equal("legacy::default", settings.GetPreferredRotationKey(JobId.Bard));
+        Assert.DoesNotContain(JobId.Bard, settings.SelectedRotationKeysByJob.Keys);
     }
 
     [Fact]

@@ -16,8 +16,8 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("立式水浪 (魔法死刑/致命 · 金刚极意)", "P3 Vertical Plunge (Magical Tankbuster / Lethal) - Riddle of Earth (personal mitigation)")
             .UseCommand("mit.self.riddle_of_earth")
             .Confirm("riddle-of-earth", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("攻击 (击退/中伤 · 亲疏自行)", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 亲疏自行防击退", "P3 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

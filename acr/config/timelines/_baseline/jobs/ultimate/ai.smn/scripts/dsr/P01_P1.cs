@@ -14,10 +14,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 152528, 170528);
         plan.AllowBurstWindow("p1", 185000, 193000);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 攻击（起手高伤死刑交守护之光）", "P1 attack (Physical Tankbuster / High) - Radiant Aegis (personal shield) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.self.radiant_aegis");
-
         plan.OnMechanic("p1_25542_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 古代爆震（雷枪落地致命AOE交昏乱）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Addle (party magic mitigation) [post-retarget]")
             .UseCommand("mit.party.addle");

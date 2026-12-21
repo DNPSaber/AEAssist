@@ -13,10 +13,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 153733, 160516);
         plan.AllowBurstWindow("p4-end", 0, 10605);
 
-        plan.OnMechanic("p4_40177_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 未来改写·开场双体死刑（交天星交错）", "P4 Attack (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.ally.celestial_intersection");
-
         plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P4 光与暗的龙诗（全屏致命AOE交中间学派）", "P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Neutral Sect (party shield & heal boost)")
             .Run(TryNeutralSect);
@@ -44,10 +40,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_40289_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 时间结晶·碎灵一击（上天阶段分摊死刑交擢升）", "P4 Spirit Taker (Physical Tankbuster / Medium) - Exaltation (single-target mitigation)")
             .UseCommand("mit.ally.exaltation");
-
-        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 时间结晶·神圣之翼（击退前开沉稳咏唱）", "P4 Hallowed Wings (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
 
         plan.OnMechanic("p4_40332_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 时间结晶·神圣之翼（落地前致命AOE交命运之轮）", "P4 Hallowed Wings (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [post-retarget]")

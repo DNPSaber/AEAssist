@@ -224,15 +224,15 @@ internal static class WarriorMicroRollout
         var infuriateState = FrameQuery.Action(frame, Infuriate.Key);
         var onslaughtState = FrameQuery.Action(frame, Onslaught.Key);
         var burstState = FrameQuery.Action(frame, Burst.Key);
-        var release = FrameQuery.Status(frame, frame.Player.ObjectId, ReleaseStatus);
-        var releaseStacks = release is { RemainingMs: null or > 0 } rel ? (byte)Math.Clamp((int)(rel.Stacks ?? 1), 0, 255) : (byte)0;
+        var hasRelease = StatusQuery.TryGetActive(frame, frame.Player.ObjectId, ReleaseStatus, out var rawReleaseStacks, out var releaseRemainingMs);
+        var releaseStacks = hasRelease ? (byte)Math.Clamp(rawReleaseStacks, 0, 255) : (byte)0;
         var burst = ctx.BurstClock;
 
         return new WarriorMiniState(
             gcdMs: ClampPositiveMs(ctx.GcdMs, (int)DefaultGcdMs),
             gcdRemainingMs: ClampMs(frame.ExecutionWindow.GcdRemainingMs ?? 0L),
             tempestRemainingMs: ClampMs(WarriorPolicy.Remaining(frame, TempestStatus)),
-            releaseRemainingMs: ClampMs(release?.RemainingMs ?? 0L),
+            releaseRemainingMs: ClampMs(hasRelease && releaseRemainingMs != long.MaxValue ? releaseRemainingMs : 0L),
             burstCdMs: ClampMs(burstState?.CooldownRemainingMs ?? long.MaxValue),
             infuriateNextChargeMs: ClampMs(infuriateState?.NextChargeRemainingMs ?? 0L),
             onslaughtNextChargeMs: ClampMs(onslaughtState?.NextChargeRemainingMs ?? 0L),

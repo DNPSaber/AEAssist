@@ -14,10 +14,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 152528, 167528);
         plan.AllowBurstWindow("p1", 185000, 193000);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（双骑士开场平A开原初的血气）", "P1 attack (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威（雷枪前高伤死刑开复仇）", "P1 Ascalon's Might (Physical Tankbuster / High) - Damnation (major personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.vengeance")
@@ -47,9 +43,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 万物终结（托尔丹致命AOE交雪仇）", "P1 Ultimate End (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_26416_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（尼德霍格现身平A开原初的血气）", "P1 attack (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [tank swap, 3 hits]")
-            .UseCommand("mit.self.bloodwhetting");
     }
 
     private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)

@@ -40,7 +40,7 @@ public static class MeleeMitigationQuery
         uint trueNorthStatusId)
     {
         if (trueNorthStatusId != 0
-            && FrameQuery.Status(frame, frame.Player.ObjectId, trueNorthStatusId) is { RemainingMs: null or > 0 })
+            && StatusQuery.HasActiveStatus(frame, frame.Player.ObjectId, trueNorthStatusId))
         {
             return NamedCommandResult.Rejected;
         }

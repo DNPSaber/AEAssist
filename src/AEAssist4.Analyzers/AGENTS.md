@@ -1,12 +1,12 @@
 # AEAssist4.Analyzers — 诊断与增量源生成（Roslyn）
 
-`netstandard2.0`、`IsRoslynComponent=true`，不产出运行时程序集。以 `<ProjectReference ... OutputItemType="Analyzer" ReferenceOutputAssembly="false" />` 接入宿主全部生产工程（Core、ImGuiEx、Contracts、Jobs、Timeline.Scripting、Loader）以及 `acr/src/` 下全部生产 ACR 包与 `AEAssist4.ACR.Common`。不接入 `test/` 与离线工具工程。13 条诊断默认均为 `Error`（12 个诊断分析器 + `ModuleStartupGenerator` 内建 `AEAS0007`；已移除 `AEAS0005`）。
+`netstandard2.0`、`IsRoslynComponent=true`，不产出运行时程序集。以 `<ProjectReference ... OutputItemType="Analyzer" ReferenceOutputAssembly="false" />` 接入宿主全部生产工程（Core、ImGuiEx、Contracts、Jobs、Timeline.Scripting、Loader）以及 `acr/src/` 下全部生产 ACR 包与 `AEAssist4.ACR.Common`。不接入 `test/` 与离线工具工程。14 条诊断默认均为 `Error`（13 个诊断分析器 + `ModuleStartupGenerator` 内建 `AEAS0007`；已移除 `AEAS0005`）。
 
 ## 本目录顶层类型
 
 无直属源码子目录。
 
-- 诊断分析器（12 个）：`NoChineseInStringLiteralsAnalyzer`（`AEAS0001`）、`NoPluginServiceAttributeAnalyzer`（`AEAS0002`）、`NoFrameworkUpdateSubscriptionAnalyzer`（`AEAS0003`）、`NoDalamudNamespaceSegmentAnalyzer`（`AEAS0004`）、`FrameworkUpdateServiceAnalyzer`（`AEAS0006`）、`NoDirectClockAnalyzer`（`AEAS0008`）、`NoManualImGuiPairingAnalyzer`（`AEAS0009`）、`NoConcurrencyInProductionAnalyzer`（`AEAS0010`）、`NoSharedMutableStateAnalyzer`（`AEAS0011`）、`NoLegacySettingsReadAnalyzer`（`AEAS0012`）、`AsyncCallbackSafetyAnalyzer`（`AEAS0013`）、`HostBoundaryInvariantsAnalyzer`（`AEAS0014`）。
+- 诊断分析器（13 个）：`NoChineseInStringLiteralsAnalyzer`（`AEAS0001`）、`NoPluginServiceAttributeAnalyzer`（`AEAS0002`）、`NoFrameworkUpdateSubscriptionAnalyzer`（`AEAS0003`）、`NoDalamudNamespaceSegmentAnalyzer`（`AEAS0004`）、`FrameworkUpdateServiceAnalyzer`（`AEAS0006`）、`NoDirectClockAnalyzer`（`AEAS0008`）、`NoManualImGuiPairingAnalyzer`（`AEAS0009`）、`NoConcurrencyInProductionAnalyzer`（`AEAS0010`）、`NoSharedMutableStateAnalyzer`（`AEAS0011`）、`NoLegacySettingsReadAnalyzer`（`AEAS0012`）、`AsyncCallbackSafetyAnalyzer`（`AEAS0013`）、`HostBoundaryInvariantsAnalyzer`（`AEAS0014`）、`NoFirstSlotStatusQueryAnalyzer`（`AEAS0015`）。
 - 增量源生成器（3 个 `IIncrementalGenerator`）：`DalamudHostServiceGenerator`、`ServiceRegistrationGenerator`、`ModuleStartupGenerator`（兼报 `AEAS0007`）。
 - 内部支撑：`EquatableArray`、`TypeName`、`IsExternalInit`。
 
@@ -27,6 +27,7 @@
 | `AEAS0012` | 禁调用会抛 `SettingAccessException` 的 `CallbackContextSettingsExtensions.Read*`（`ReadBool`/`ReadInt`/`ReadFloat`/`ReadString`/`ReadOption`/`ReadStringList`/`ReadSteps`）；改用 `SettingQuery.Read*OrDefault` 或 `context.TryGetSetting` |
 | `AEAS0013` | 异步回调安全（独立 ID，不被 `0010`/`0011` 静默）：禁隐式 `async void` Lambda/匿名方法；`ContinueWith` 须显式非 ambient `TaskScheduler` 且丢弃时观察异常；禁 `new Progress<T>`；后台回调与 `ConfigureAwait(false)`/`ContextFreeTask` 续体禁调 UI/Dalamud（白名单 `IPluginLog`/`IFramework` 派发与线程查询）/MemApi/ClientStructs/`Configuration.Save`/`SavePluginConfig`；丢弃的 `Task.Run`/`RunOnFrameworkThread`/`RunOnTick` 须含 broad `try/catch` |
 | `AEAS0014` | 宿主边界不变量（迁自 `StaticInvariantsTests`）：禁按路径加载程序集；Core 的 `FFXIVClientStructs` 限 `Framework/MemApi/`、`GetIpcSubscriber` 限 `BossModRebornIpc`；`ImGuiEx` `*Scope` 须异常安全；`HostPreferenceKey` 须有运行时引用（白名单除外） |
+| `AEAS0015` | 禁 ACR 生产代码直接使用仅返回首条记录的 `FrameQuery.Status` 判断存在性、来源或剩余时间；改用 `StatusQuery` 或 `FrameQuery.HasOwnedPlayerStatus`/`OwnedStatusRemaining`（豁免 `StatusQuery`、`*DebugPanel` 与仅读 `.Stacks` 的表达式） |
 
 ## 源生成器
 

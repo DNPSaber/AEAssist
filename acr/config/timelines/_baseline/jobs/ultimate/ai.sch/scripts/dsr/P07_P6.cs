@@ -19,9 +19,6 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6", "p6_27972_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 无尽轮回 #1（叠加异想的幻光减魔伤+增疗）", "P6 Akh Afah (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
             .UseCommand("mit.party.fey_illumination");
-        plan.OnMechanic("p6", "p6_27946_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 真龙爪击 #2（双龙平A死刑交生命回生法）", "P6 Wyrmclaw (Physical Tankbuster / Low) - Protraction if ready (+10% max HP & healing) [2 hits]")
-            .Run(TryProtractionIfReady);
         plan.OnMechanic("p6", "p6_27974_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 死亡轮回（冰火线后AOE交野战治疗阵）", "P6 Akh Morn (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");

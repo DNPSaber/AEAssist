@@ -16,9 +16,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 152528, 167528);
         plan.AllowBurstWindow("p1", 185000, 193000);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（开场平A魔力充足时开启黑盾）", "P1 attack (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [opener, tank swap, 2 hits]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 阿斯卡隆之威（开奉献覆盖顺劈死刑）", "P1 Ascalon's Might (Physical Tankbuster / High) - Oblation (10% mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.oblation")
@@ -61,9 +58,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 灭绝之诗（尼德霍格登场致命AOE交暗黑布道）", "P1 Final Chorus (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_26416_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（魔力充足时开启黑盾）", "P1 attack (Magical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap, 3 hits]")
-            .Poll(TryBlackestNight);
     }
 
     private static bool TryBlackestNight(in CombatFrame frame, ITimelineJobContext ctx)

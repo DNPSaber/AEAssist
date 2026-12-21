@@ -2414,6 +2414,45 @@ public sealed class ReaperCombatRunTests
         Assert.Equal("void-reaping", reapBeforeSacrificium.Intent.ActionKey.Value);
     }
 
+    [Theory]
+    [InlineData(6.48f, 2, false, true)]
+    [InlineData(6.50f, 1, false, true)]
+    [InlineData(6.51f, 1, false, false)]
+    [InlineData(6.91f, 2, false, false)]
+    [InlineData(6.91f, 3, false, false)]
+    [InlineData(6.91f, 2, true, true)]
+    public void WhorlOfDeathChecksPrimaryCoverageButCanStillMarkNearbyBoss(
+        float centerDistance, int nearbyCount, bool nearbyBossNeedsMark, bool expectWhorl)
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var frame = BuildReaperFrame(
+            frozen.ActionCatalog, default, distance: centerDistance, extraHostileCount: nearbyCount,
+            statuses: [new StatusSnapshot(1, ArcaneCircleStatus, 1, 15_000, 1)],
+            actionOverride: s => s.CanonicalId is PerfectioId or PlentifulHarvestId or HarvestMoonId
+                ? s with { IsUsable = false }
+                : s);
+
+        // 主目标半径 1.5 码，中心距 6.5 码恰好擦边。自身圆不额外加玩家半径。
+        var entities = frame.Entities.ToArray();
+        entities[0] = entities[0] with { HitboxRadiusYalms = 1.5f };
+        for (var i = 1; i < entities.Length; i++)
+            entities[i] = entities[i] with { PositionYalms = new Vector3(0, 0, i), IsBoss = nearbyBossNeedsMark && i == 1 };
+        frame = frame with
+        {
+            Player = frame.Player with { HitboxRadiusYalms = 0.5f },
+            Entities = entities,
+            EntityIndex = default
+        };
+
+        var decision = gcd(frame, new ResolverContext(1, default));
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        if (expectWhorl)
+            Assert.Equal("whorl-of-death", decision.Intent.ActionKey.Value);
+        else
+            Assert.NotEqual("whorl-of-death", decision.Intent.ActionKey.Value);
+    }
+
     [Fact]
     public void MidRangeOutOfMeleeUsesConeLemuresScytheWhorlOfDeathAndTwoTargetGluttony()
     {

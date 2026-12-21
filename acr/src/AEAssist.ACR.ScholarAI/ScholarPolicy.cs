@@ -125,7 +125,6 @@ internal sealed class ScholarPolicy
 
         _party.Refresh(frame);
         var heal = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.Heal, true);
-        var esuna = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.Esuna, true);
         var autoFairy = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.AutoFairy, true);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.DungeonSaveBurst, true);
         var reserveMode = ScholarSettings.ReadAetherflowReserveMode(context);
@@ -141,7 +140,6 @@ internal sealed class ScholarPolicy
             _timeline,
             _tracker.Snapshot(frame),
             heal,
-            esuna,
             autoFairy,
             dungeonSaveBurst,
             reserveMode,
@@ -202,7 +200,6 @@ internal sealed class ScholarPolicy
             _timeline,
             _tracker.Snapshot(frame),
             heal,
-            esuna: false,
             autoFairy: false,
             dungeonSaveBurst,
             reserveMode,
@@ -351,8 +348,8 @@ internal sealed class ScholarPolicy
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
         afterMs <= 0
-            ? FrameQuery.HasStatus(frame, target, id)
-            : FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);
+            ? StatusQuery.HasAnyStatus(frame, target, id)
+            : StatusQuery.HasActiveStatus(frame, target, id, afterMs);
 
     internal static bool Ready(ICombatFrame frame, ActionCatalogEntry entry) =>
         ActionReadyQuery.IsReady(frame, entry);

@@ -13,16 +13,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3_384);
         plan.AllowBurstWindow("p1-end", 3_384, 4_586);
 
-        plan.OnMechanic("p1", "p1_31741_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击 #1（开场物理平A死刑交石之心）", "P1 Attack (Physical Tankbuster / High) - Heart of Corundum (personal mitigation) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_31741_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 攻击 #2（线塔前平A补极光）", "P1 Attack (Physical Tankbuster / Medium) - Aurora (regen) [2 hits]")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1", "p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 冲击波 #1（连线致命魔法死刑交极光抬血）", "P1 Blaster (Magical Tankbuster / Lethal) - Aurora (regen) [2 hits]")
             .UseCommand("mit.self.aurora")

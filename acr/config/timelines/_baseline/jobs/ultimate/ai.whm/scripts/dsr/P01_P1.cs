@@ -12,9 +12,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1", 101891, 152528);
         plan.AllowBurstWindow("p1", 152528, 167528);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 骑神开场平砍（死刑保护交水流幕）", "P1 attack (Physical Tankbuster / High) - Aquaveil (single-target mitigation) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.ally.aquaveil");
         plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 阿斯卡隆之威（顺劈死刑交神祝祷）", "P1 Ascalon's Might (Physical Tankbuster / High) - Divine Benison (single-target shield) [tank swap, 3 hits]")
             .UseCommand("mit.ally.benison");
@@ -42,9 +39,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_26377_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 灭绝之诗（转P2致命AOE交节制）", "P1 Final Chorus (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
             .UseCommand("mit.party.temperance");
-        plan.OnMechanic("p1_26416_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 尾声平砍（死刑保护交水流幕）", "P1 attack (Magical Tankbuster / High) - Aquaveil (single-target mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.aquaveil");
     }
 
     private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)

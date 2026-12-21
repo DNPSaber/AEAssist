@@ -16,9 +16,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 153733, 160516);
         plan.AllowBurstWindow("p4-end", 0, 8217);
 
-        plan.OnMechanic("p4_40177_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 攻撃（双体开场平A魔力充足时开启黑盾）", "P4 Attack (Magical Tankbuster / High) - The Blackest Night (poll until MP ready) [opener, tank swap, 3 hits]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 真夜舞蹈（第1段死刑开奉献）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")
@@ -44,9 +41,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_40241_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 圣龙气息（魔力充足时叠加黑盾）", "P4 Longing of the Lost (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [2 hits]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 神圣之翼（击退前开亲疏自行）", "P4 Hallowed Wings (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_40289_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 碎灵一击（魔力充足时开启黑盾）", "P4 Spirit Taker (Physical Tankbuster / Medium) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);

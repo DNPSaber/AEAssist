@@ -20,10 +20,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("举世无双的霸王 (Raidwide/Physical/Lethal) - 雪仇", "P3 One and Only (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 物理普攻 (TankBuster/Physical/Low) - 暗影墙覆盖至火焰流", "P3 Attack (Physical Tankbuster / Low) - Shadowed Vigil (major personal mitigation) [2 hits]")
-            .UseCommand("mit.self.shadow_wall")
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46124_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("火焰流 (TankBuster/Magical/Lethal) - 献奉", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.self.oblation")
@@ -52,14 +48,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("绝命分断击 (Raidwide/Physical/Lethal) - 雪仇", "P3 Flatliner (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 物理普攻 (TankBuster/Physical/Low) - 暗影墙", "P3 Attack (Physical Tankbuster / Low) - Shadowed Vigil (major personal mitigation) [2 hits]")
-            .UseCommand("mit.self.shadow_wall")
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_10", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("Boss 物理普攻 (TankBuster/Physical/Low) - 献奉", "P3 Attack (Physical Tankbuster / Low) - Oblation (10% mitigation) [7 hits]")
-            .UseCommand("mit.self.oblation")
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("重陨石 (MultiHit/Magical/Lethal) - 暗黑布道", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Dark Missionary (party magic mitigation) [8 hits]")
             .UseCommand("mit.party.dark_missionary")
@@ -68,18 +56,10 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("天顶的主宰 (Raidwide/Physical/Lethal) - 雪仇", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_15", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 物理普攻 (TankBuster/Physical/Low) - 铁壁", "P3 Attack (Physical Tankbuster / Low) - Rampart (20% personal mitigation) [2 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46124_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("火焰流 (TankBuster/Magical/Lethal) - 献奉", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_16", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 物理普攻 (TankBuster/Physical/Low) - 暗影墙", "P3 Attack (Physical Tankbuster / Low) - Shadowed Vigil (major personal mitigation)")
-            .UseCommand("mit.self.shadow_wall")
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46164_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("融解轰击 (TankBuster/Magical/Medium) - 弃明投暗", "P3 Atomic Impact (Magical Tankbuster / Medium) - Dark Mind (personal magic mitigation) [2 hits]")
             .UseCommand("mit.self.dark_mind")

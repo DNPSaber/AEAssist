@@ -537,7 +537,7 @@ public static class JobTimelineGenerator
                     : $"{enName} ({m.Event.Kind}/{m.Event.Severity})";
 
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"        plan.OnMechanic({QuoteCSharpString(m.Event.Id)}, TimelineAnchor.Impact, leadMs: {m.LeadMs}, windowMs: {DefaultMechanicWindowMs})");
+                    $"        plan.OnMechanic({QuoteCSharpString(m.Event.Id)}, TimelineAnchor.Impact, leadMs: {m.LeadMs}, windowMs: {m.WindowMs})");
                 sb.AppendLine(CultureInfo.InvariantCulture,
                     $"            .Note({QuoteCSharpString(zhNote)}, {QuoteCSharpString(enNote)})");
                 sb.AppendLine(CultureInfo.InvariantCulture,
@@ -877,17 +877,27 @@ public static class JobTimelineGenerator
         MitigationSkillSpec? bestSkill = null;
         var bestScore = int.MinValue;
         long bestLead = 0;
+        long bestWindow = DefaultMechanicWindowMs;
         long bestTrigger = 0;
 
         foreach (var skill in candidateSkills)
         {
+            if (target.Event.DamageType != TimelineDamageType.Unknown
+                && skill.EffectiveDamageTypes.Count > 0
+                && !skill.EffectiveDamageTypes.Any(dt => string.Equals(dt, target.Event.DamageType.ToString(), StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
             // 按伤害命中时刻（ImpactAtMs）倒推提前量，避免长读条阶段浪费减伤持续时间。
             var anchorMs = target.Event.ImpactAtMs;
             var lead = Math.Min(skill.LeadMs, anchorMs);
             var triggerOffset = Math.Max(0L, anchorMs - lead);
+            var windowMs = ResolveMechanicWindowMs(skill, lead);
 
             if (EnemyTargetedCommands.Contains(skill.Command)
-                && IsInsideDowntime(phaseDowntime, target.PhaseId, triggerOffset))
+                && (IsInsideDowntime(phaseDowntime, target.PhaseId, triggerOffset)
+                    || IsInsideDowntime(phaseDowntime, target.PhaseId, triggerOffset + windowMs)))
                 continue;
 
             if (scheduled.Any(u => u.Event.Id == target.Event.Id && u.Skill.Command == skill.Command))
@@ -923,6 +933,7 @@ public static class JobTimelineGenerator
                 bestScore = score;
                 bestSkill = skill;
                 bestLead = lead;
+                bestWindow = windowMs;
                 bestTrigger = triggerOffset;
             }
         }
@@ -940,9 +951,14 @@ public static class JobTimelineGenerator
             return false;
         }
 
-        scheduled.Add(new ScheduledUse(target.Event, target.PhaseId, target.PhaseOrder, bestTrigger, bestLead, bestSkill));
+        scheduled.Add(new ScheduledUse(target.Event, target.PhaseId, target.PhaseOrder, bestTrigger, bestLead, bestWindow, bestSkill));
         return true;
     }
+
+    private static long ResolveMechanicWindowMs(MitigationSkillSpec skill, long leadMs) =>
+        string.Equals(skill.Command, "util.anti_kb", StringComparison.Ordinal)
+            ? Math.Min(DefaultMechanicWindowMs, Math.Max(500L, leadMs - 1_000L))
+            : DefaultMechanicWindowMs;
 
     private static bool IsAlreadyCoveredByPartyMit(EventInPhase target, List<ScheduledUse> scheduled)
     {
@@ -964,9 +980,19 @@ public static class JobTimelineGenerator
     private static Dictionary<string, List<TimelineInterval>> BuildPhaseDowntimeMap(TimelineSchedule schedule)
     {
         var map = new Dictionary<string, List<TimelineInterval>>(StringComparer.Ordinal);
-        if (schedule.PhaseGraph is not { } graph)
-            return map;
+        var globalDowntime = schedule.Segments
+            .Where(static s => (s.Window & (TimelineWindowFlags.Untargetable | TimelineWindowFlags.Invulnerable)) != 0 && s.EndMs > s.StartMs)
+            .Select(static s => new TimelineInterval(s.StartMs, s.EndMs))
+            .ToList();
 
+        if (schedule.PhaseGraph is not { } graph)
+        {
+            if (globalDowntime.Count > 0)
+                map["global"] = MergeIntervals(globalDowntime);
+            return map;
+        }
+
+        var nominalStarts = globalDowntime.Count > 0 ? ComputeNominalPhaseStarts(graph, schedule.LengthMs) : null;
         foreach (var phase in graph.Phases)
         {
             var list = new List<TimelineInterval>();
@@ -979,6 +1005,19 @@ public static class JobTimelineGenerator
                     list.Add(new TimelineInterval(w.OffsetMs, w.OffsetMs + w.DurationMs));
                 }
             }
+
+            if (nominalStarts is not null && nominalStarts.TryGetValue(phase.Id, out var pStart))
+            {
+                var pEnd = pStart + EstimatePhaseDurationForBfs(phase);
+                foreach (var seg in globalDowntime)
+                {
+                    var s = Math.Max(seg.StartMs, pStart);
+                    var e = Math.Min(seg.EndMs, pEnd);
+                    if (e > s)
+                        list.Add(new TimelineInterval(s - pStart, e - pStart));
+                }
+            }
+
             if (list.Count > 0)
                 map[phase.Id] = MergeIntervals(list);
         }
@@ -991,7 +1030,8 @@ public static class JobTimelineGenerator
         string? phaseId,
         long offsetMs)
     {
-        if (string.IsNullOrWhiteSpace(phaseId) || !phaseDowntime.TryGetValue(phaseId, out var intervals))
+        var key = string.IsNullOrWhiteSpace(phaseId) ? "global" : phaseId;
+        if (!phaseDowntime.TryGetValue(key, out var intervals))
             return false;
 
         foreach (var interval in intervals)
@@ -1288,6 +1328,7 @@ public static class JobTimelineGenerator
         int PhaseOrder,
         long TriggerOffsetMs,
         long LeadMs,
+        long WindowMs,
         MitigationSkillSpec Skill);
 
     /// <summary>阶段图最短路径可达性计算器（用于验证最坏情况下的技能 CD 冷却是否足够）。</summary>

@@ -185,7 +185,8 @@ public static class BardActions
     private static bool IsSplashAreaAction(BardActionDef def) => def.Id is BardAction.ApexArrow
         or BardAction.BlastArrow
         or BardAction.ResonantArrow
-        or BardAction.RadiantEncore;
+        or BardAction.RadiantEncore
+        or BardAction.PitchPerfect;
 
     private static ActionCatalogEntry[] BuildCatalogByAction()
     {

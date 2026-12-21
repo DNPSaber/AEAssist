@@ -408,7 +408,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         FrameQuery.HasPlayerStatus(in frame, statusId);
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId)?.RemainingMs ?? 0;
+        StatusQuery.RemainingMs(frame, statusId);
 
     // 红莲与五剑的覆盖范围不同，按当前目标方向检查是否能顺劈第二个敌人。
     internal static bool GurenHitsAnotherEnemy(ICombatFrame frame, EntitySnapshot target)

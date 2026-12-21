@@ -21,9 +21,5 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_40298_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 时间结晶（全团致命魔法AOE，交昏乱）", "P4 Crystallize Time (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
-
-        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 时间结晶 神圣之翼（不可选中期间击退前开沉稳咏唱防击退）", "P4 Hallowed Wings (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
     }
 }

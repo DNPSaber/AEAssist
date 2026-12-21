@@ -20,22 +20,10 @@ public sealed class P03_P2Script : ITimelineJobScript
             .Note("P2 终末双腕物理死刑（刚玉之心补强）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_49746_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 终末双腕后物理攻击（星云高额减伤）", "P2 Attack (Physical Tankbuster / High) - Great Nebula (major personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.nebula")
-            .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 遗弃末世全屏AOE（雪仇群体减伤）", "P2 Forsaken (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_49746_2", TimelineAnchor.Impact, leadMs: 3200, windowMs: 2000)
-            .Note("P2 咏唱危机前物理攻击（伪装长效物理减伤）", "P2 Attack (Physical Tankbuster / High) - Camouflage (personal mitigation & parry) [tank swap, 5 hits]")
-            .UseCommand("mit.self.camouflage")
-            .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_49746_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 咏唱危机前物理攻击（极光持续恢复）", "P2 Attack (Physical Tankbuster / High) - Aurora (regen) [tank swap, 5 hits]")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47808_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 咏唱危机·驱动AOE（光之心全队魔法减伤）", "P2 Spelldriver (Magical Raidwide / High) - Heart of Light (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.heart_of_light")
@@ -60,10 +48,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .Note("P2 制裁之光全屏AOE（雪仇覆盖团队伤害）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_49746_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 制裁之光后物理重击（刚玉之心减伤）", "P2 Attack (Physical Tankbuster / High) - Heart of Corundum (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 破坏之翼魔法死刑（极光覆盖后续连段回血）", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Aurora (regen) [2 hits]")
             .UseCommand("mit.self.aurora")

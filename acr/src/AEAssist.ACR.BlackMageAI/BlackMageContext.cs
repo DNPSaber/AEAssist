@@ -230,7 +230,9 @@ internal readonly ref struct BlackMageContext
     public bool Cleave2 => HasTarget && CircleHits >= 2;
     public bool AoeOrCleave => Aoe || (Cleave2 && Level >= FlareStarLevel);
 
-    public bool HasMedicated => (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
+    public long MedicatedRemainingMs => FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0;
+    public bool HasMedicated => MedicatedRemainingMs > 0;
+    public long LeyLinesRemainingMs => LeyLinesActive ? (FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, LeyLinesStatus) ?? 0) : 0;
     public long? AmplifierCd =>
         Level >= AmplifierLevel
         && FrameQuery.Action(Frame, Amplifier.Key) is { IsUnlocked: true, CooldownRemainingMs: { } cd }
@@ -275,8 +277,20 @@ internal readonly ref struct BlackMageContext
     }
 
     public long DotRemainingMs => HasTarget ? Policy.GetDotRemainingMs(Frame, Target.ObjectId) : 0;
-    public ActionCatalogEntry? ThunderAction => HasTarget ? BlackMagePolicy.ThunderFor(Level, CircleHits) : null;
-    public ActionCatalogEntry? PolyglotAction => HasTarget ? BlackMagePolicy.PolyglotFor(Level, Cleave2) : null;
+    public ActionCatalogEntry? ThunderAction
+    {
+        get
+        {
+            if (!HasTarget)
+                return null;
+            if (CircleHits == 2
+                && Level >= HighThunderLevel
+                && Policy.GetMaxSingleTargetThunderRemainingInCircleMs(Frame, in _target) > 9_000)
+                return HighThunder;
+            return BlackMagePolicy.ThunderFor(Level, CircleHits);
+        }
+    }
+    public ActionCatalogEntry? PolyglotAction => HasTarget ? BlackMagePolicy.PolyglotFor(Level, Cleave2, Frame.AoeDisabled) : null;
 
     public bool IsDungeonTrash => HasTarget && DungeonTrashQuery.IsDungeonTrash(Frame, Target);
 
@@ -328,9 +342,45 @@ internal readonly ref struct BlackMageContext
         && Level >= TransposeLevel
         && BlackMagePolicy.Ready(Frame, Transpose);
 
+    public long ManafontCooldownMs
+    {
+        get
+        {
+            if (Level < ManafontLevel)
+                return long.MaxValue;
+            if (BlackMagePolicy.Ready(Frame, Manafont))
+                return 0;
+            return FrameQuery.Action(Frame, Manafont.Key) is { IsUnlocked: true, CooldownRemainingMs: { } cd }
+                ? Math.Max(0L, cd)
+                : long.MaxValue;
+        }
+    }
+
+    public long TransposeCooldownMs
+    {
+        get
+        {
+            if (Level < TransposeLevel)
+                return long.MaxValue;
+            if (BlackMagePolicy.Ready(Frame, Transpose))
+                return 0;
+            return FrameQuery.Action(Frame, Transpose.Key) is { IsUnlocked: true, CooldownRemainingMs: { } cd }
+                ? Math.Max(0L, cd)
+                : long.MaxValue;
+        }
+    }
+
+    public bool ManafontAllowedByEncounter =>
+        Level >= ManafontLevel
+        && NextDowntimeInMs > 10_000
+        && FightRemainingMs > 10_000
+        && !IsUntimedDungeonBossFinish
+        && !(IsDungeonTrash && SaveBurst && PackDying);
+
     public bool CanUseManafontNow =>
         HasTarget
         && InCombat
+        && !IsManafontEffectPending(Frame)
         && ComputeCanUseManafont(
             Frame,
             Level,
@@ -351,6 +401,169 @@ internal readonly ref struct BlackMageContext
         && Mp < DespairMinMp
         && (IsManafontEffectPending(Frame) || CanUseManafontNow);
 
+    public bool ShouldBridgeShortManafontInFire =>
+        HasTarget
+        && InCombat
+        && !PrecombatEngaging
+        && !AoeOrCleave
+        && Gauge.InAstralFire
+        && Mp < DespairMinMp
+        && (Level < FlareStarLevel || Gauge.AstralSoulStacks < AstralSoulCap)
+        && ManafontAllowedByEncounter
+        && !IsManafontEffectPending(Frame)
+        && ManafontCooldownMs is > 0 and <= 3_700
+        && ManafontCooldownMs <= GcdMs + 1_200L;
+
+    public bool HasZeroClipManafontFiller
+    {
+        get
+        {
+            if (!HasTarget || !Gauge.InAstralFire || Mp >= DespairMinMp
+                || (Level >= FlareStarLevel && Gauge.AstralSoulStacks >= AstralSoulCap)
+                || AoeOrCleave)
+                return false;
+
+            if ((!Moving || Gauge.AstralFireStacks < ElementStackCap) && Firestarter && Level >= ParadoxLevel && CanUse(FireIII))
+                return true;
+
+            if (Gauge.PolyglotStacks > 0 && PolyglotAction is { } poly && CanCast(poly))
+                return true;
+
+            var thunderRefreshMs = Math.Max(2_500L, (long)(GcdMs * BlackMageTuning.Active.ThunderRefreshGcdMult));
+            if (Thunderhead && !DotBlacklisted && !SkipDotForDyingTrash
+                && DotRemainingMs <= thunderRefreshMs
+                && ThunderAction is { } th && CanUse(th))
+                return true;
+
+            return false;
+        }
+    }
+
+    public bool ShouldEnterBeforeManafontMiniIce
+    {
+        get
+        {
+            if (!HasTarget
+                || !InCombat
+                || PrecombatEngaging
+                || AoeOrCleave
+                || Level < ParadoxLevel
+                || !ManafontAllowedByEncounter
+                || !Gauge.InAstralFire
+                || Gauge.AstralFireStacks < ElementStackCap
+                || Mp >= DespairMinMp
+                || Gauge.AstralSoulStacks >= AstralSoulCap
+                || IsManafontEffectPending(Frame))
+                return false;
+
+            var mfCd = ManafontCooldownMs;
+            if (mfCd <= GcdMs + 1_200L || mfCd > (long)Math.Round(4.5 * GcdMs))
+                return false;
+
+            if (BlackMageMicroRollout.IsEndgameSearchActive(MiniState))
+                return false;
+
+            var miniIceThunder = !DotBlacklisted && !SkipDotForDyingTrash && DotRemainingMs <= 10_000;
+            var polyArrivalHorizonMs = Math.Min(mfCd, (1L + Gauge.PolyglotStacks + (miniIceThunder ? 1 : 0)) * GcdMs);
+            var extraPoly = (Gauge.EnochianRemainingMs > 0 && Gauge.EnochianRemainingMs <= polyArrivalHorizonMs && Gauge.PolyglotStacks < MaxPolyglot ? 1 : 0)
+                + (Level >= AmplifierLevel && Ready(Amplifier) && Gauge.PolyglotStacks < MaxPolyglot ? 1 : 0);
+            var uiFillers = 1 + (miniIceThunder ? 1 : 0) + Gauge.PolyglotStacks + extraPoly;
+            var afFillers = Firestarter ? 1 : 0;
+            return uiFillers >= 2 && mfCd <= (long)(uiFillers + afFillers) * GcdMs + 1_200L;
+        }
+    }
+
+    public bool InBeforeManafontMiniIce
+    {
+        get
+        {
+            if (!HasTarget
+                || !InCombat
+                || PrecombatEngaging
+                || AoeOrCleave
+                || Level < ParadoxLevel
+                || !ManafontAllowedByEncounter
+                || !Gauge.InUmbralIce
+                || Gauge.UmbralIceStacks >= ElementStackCap
+                || EffectiveIceMp >= DespairMinMp)
+                return false;
+
+            var mfCd = ManafontCooldownMs;
+            if (mfCd > (long)Math.Round(4.5 * GcdMs))
+                return false;
+
+            return Gauge.IsParadoxActive
+                || BlackMagePolicy.Ready(Frame, Transpose)
+                || (TransposeCooldownMs <= GcdMs * 2L
+                    && (Gauge.PolyglotStacks > 0
+                        || (Thunderhead && !DotBlacklisted && !SkipDotForDyingTrash && DotRemainingMs <= 12_000)));
+        }
+    }
+
+    public bool ShouldTransposeIceExitWithoutFirestarter =>
+        HasTarget
+        && InCombat
+        && !PrecombatEngaging
+        && !AoeOrCleave
+        && Level >= ParadoxLevel
+        && Level >= TransposeLevel
+        && Gauge.InUmbralIce
+        && Gauge.UmbralIceStacks >= ElementStackCap
+        && Gauge.UmbralHearts >= UmbralHeartCap
+        && EffectiveIceMp >= 9_000
+        && !Firestarter
+        && !Gauge.IsParadoxActive
+        && !PendingEffectQuery.IsActionOnDebounce(Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
+        && BlackMagePolicy.Ready(Frame, Transpose);
+
+    public bool HasZeroClipCleaveTransposeFiller
+    {
+        get
+        {
+            if (!Cleave2 || Aoe || Level < FlareStarLevel || !Gauge.InUmbralIce || !IceReadyToLeave)
+                return false;
+
+            if (Gauge.PolyglotStacks > 0 && PolyglotAction is { } poly && CanCast(poly))
+                return true;
+
+            var thunderRefreshMs = Math.Max(2_500L, (long)(GcdMs * BlackMageTuning.Active.ThunderRefreshGcdMult));
+            if (Thunderhead && !DotBlacklisted && !SkipDotForDyingTrash
+                && DotRemainingMs <= thunderRefreshMs
+                && ThunderAction is { } th && CanUse(th))
+                return true;
+
+            return Level >= ParadoxLevel && Gauge.IsParadoxActive && CanUse(Paradox);
+        }
+    }
+
+    public bool CanEnterIceViaTranspose
+    {
+        get
+        {
+            var minRemainingForFullIceMs = (long)Math.Round((BlackMageTuning.Active.EndgameSearchMaxGcds + 2.0) * GcdMs);
+            return HasTarget
+                && InCombat
+                && !PrecombatEngaging
+                && (!AoeOrCleave || (Cleave2 && !Aoe && Level >= FlareStarLevel && InstantReady))
+                && Level >= BlizzardIIILevel
+                && Level >= TransposeLevel
+                && Gauge.InAstralFire
+                && Gauge.AstralFireStacks >= ElementStackCap
+                && Mp < DespairMinMp
+                && (Level < FlareStarLevel || Gauge.AstralSoulStacks < AstralSoulCap)
+                && !ShouldWaitForManafont
+                && !ShouldBridgeShortManafontInFire
+                && !ShouldEnterBeforeManafontMiniIce
+                && !IsUntimedDungeonBossFinish
+                && !(IsDungeonTrash && SaveBurst && PackDying)
+                && FightRemainingMs > minRemainingForFullIceMs
+                && (NextDowntimeInMs < 0 || NextDowntimeInMs > minRemainingForFullIceMs)
+                && !BlackMageMicroRollout.IsEndgameSearchActive(MiniState)
+                && !PendingEffectQuery.IsActionOnDebounce(Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
+                && BlackMagePolicy.Ready(Frame, Transpose);
+        }
+    }
+
     public bool PreserveFireMp
     {
         get
@@ -367,6 +580,11 @@ internal readonly ref struct BlackMageContext
                 || (CastLimitMs is not null && !IsCastAllowed(
                     Frame, Level, mainFireSpell, cannotHardcast: false, InstantReady, Firestarter, Thunderhead, CastLimitMs));
             if (!fireCastBlocked)
+                return false;
+
+            // 满 6 层星极魂时耀星 0 耗蓝，无需为炽炎保蓝（若已无火悖论，允许移动期先打瞬发绝望再接耀星）。
+            if (Level >= FlareStarLevel && Gauge.AstralSoulStacks >= AstralSoulCap
+                && (!Gauge.IsParadoxActive || Mp < ParadoxAfMpCost))
                 return false;
 
             return (Level >= FlareStarLevel && Mp >= NextFireIVCost)
@@ -389,7 +607,7 @@ internal readonly ref struct BlackMageContext
 
             return (Level >= FlareStarLevel && Gauge.AstralSoulStacks >= AstralSoulCap)
                 || (AoeOrCleave && (Mp >= FlareMinMp || (Level < FlareLevel && Mp >= FireIIMpCost * 2)))
-                || (!AoeOrCleave && BlackMageMicroRollout.ShouldUseFlareToCompleteFlareStar(MiniState))
+                || (!Frame.AoeDisabled && !AoeOrCleave && BlackMageMicroRollout.ShouldUseFlareToCompleteFlareStar(MiniState))
                 || (!AoeOrCleave && !inEndOfFireTail && (
                     (Level >= FireIVLevel && Mp >= NextFireIVCost)
                     || (Level < FireIVLevel && Mp >= FireMpCost * 2)));
@@ -417,7 +635,9 @@ internal readonly ref struct BlackMageContext
             if (!Aoe || Level < FireIILevel)
             {
                 if (Gauge.InAstralFire
-                    && ((ShouldWaitForManafont
+                    && (TransposePending
+                        || (ShouldWaitForManafont
+                            && !HasZeroClipManafontFiller
                             && ((Level >= BlizzardIIILevel && CanCast(BlizzardIII))
                                 || (Level < BlizzardIIILevel && CanCast(Blizzard))))
                         || (!PrecombatEngaging && BlackMageMicroRollout.ShouldWeaveEndgameTranspose(MiniState))))
@@ -425,8 +645,10 @@ internal readonly ref struct BlackMageContext
 
                 if (Gauge.InUmbralIce
                     && (TransposePending
+                        || ShouldTransposeIceExitWithoutFirestarter
                         || ((IceReadyToLeave || (!PrecombatEngaging && (FightEnding || GcdDowntimeImminent)))
-                            && Cleave2 && ShouldAoETranspose)
+                            && Cleave2 && ShouldAoETranspose
+                            && (Frame.ExecutionWindow.CanSubmitOgcd || !HasZeroClipCleaveTransposeFiller))
                         || (Level >= TransposeLevel
                             && Level < BlizzardIIILevel
                             && EffectiveIceMp >= 9_000
@@ -554,7 +776,7 @@ internal readonly ref struct BlackMageContext
             && mp < DespairMinMp
             && (level < FlareStarLevel || gauge.AstralSoulStacks < AstralSoulCap)
             && !manafontDowntime
-            && fightRemainingMs > 4_000
+            && fightRemainingMs > 1_000
             && !trashHold
             && BlackMagePolicy.Ready(frame, Manafont);
     }

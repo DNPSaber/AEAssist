@@ -33,8 +33,8 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("踏浪死刑 · 腾火踏浪 (TankBuster/Magical/High) - 天眼通", "P3 Hot Aerial (Magical Tankbuster / High) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("击退判定 · 攻击 (Knockback/Physical/Medium) - 亲疏自行", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 亲疏自行防击退", "P3 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)

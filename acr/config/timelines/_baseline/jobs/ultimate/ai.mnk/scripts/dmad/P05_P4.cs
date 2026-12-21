@@ -30,10 +30,5 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_47856_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 尾段致命死刑（开金刚极意自保）", "P4 _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Riddle of Earth (personal mitigation) [finale]")
             .UseCommand("mit.self.riddle_of_earth");
-
-        plan.OnMechanic("p4_49744_20", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 攻击 #20（尾段高伤物理死刑交牵制）", "P4 Attack (Physical Tankbuster / High) - Feint (party physical mitigation) [finale, tank swap]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

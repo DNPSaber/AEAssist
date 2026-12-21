@@ -1355,6 +1355,8 @@ public static class TimelineScriptShapeAnalyzer
                     or nameof(ITimelineJobContext.ResumeAutoTarget)
                     or nameof(ITimelineJobContext.SetTargetSelectorPriority)
                     or nameof(ITimelineJobContext.RequestTarget)
+                    or nameof(ITimelineJobContext.FaceAway)
+                    or nameof(ITimelineJobContext.StopFaceAway)
                     or nameof(ITimelineJobContext.Notify))
                 {
                     return true;

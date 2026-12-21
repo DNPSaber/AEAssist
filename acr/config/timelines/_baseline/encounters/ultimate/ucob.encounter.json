@@ -1967,8 +1967,8 @@
             },
             {
               "expectedOffsetMs": 177687,
-              "windowBeforeMs": 3000,
-              "windowAfterMs": 3000,
+              "windowBeforeMs": 1000,
+              "windowAfterMs": 1000,
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 9913
@@ -2075,12 +2075,9 @@
               },
               "castMs": 0,
               "impactOffsetMs": 0,
-              "kind": "Knockback",
+              "kind": "Raidwide",
               "damageType": "Magical",
-              "severity": "Lethal",
-              "tags": [
-                "knockback-immune-valid"
-              ]
+              "severity": "Lethal"
             },
             {
               "id": "p4_9896_1",

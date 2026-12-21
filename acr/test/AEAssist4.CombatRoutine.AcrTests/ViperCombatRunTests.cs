@@ -428,7 +428,7 @@ public sealed class ViperCombatRunTests
     }
 
     [Fact]
-    public void AoeDisabledStillUsesBloodbathWhenTargetOutsideMeleeButWithinFiveYalms()
+    public void OgcdDoesNotEmitBloodbathBecauseHostManagesIt()
     {
         var frozen = FreezeViperRotation();
         var ogcd = frozen.ResolverHandlers["Ogcd:viper-ogcd"];
@@ -449,8 +449,7 @@ public sealed class ViperCombatRunTests
         };
 
         var result = ogcd(frame, emptyCtx);
-        Assert.Equal(ResolverOutcome.Execute, result.Outcome);
-        Assert.Equal(bloodbathEntry.Key, result.Intent.ActionKey);
+        Assert.Equal(ResolverOutcome.NoDecision, result.Outcome);
     }
 
     [Theory]
@@ -1087,7 +1086,7 @@ public sealed class ViperCombatRunTests
                 new StatusSnapshot(1, HuntersInstinctStatus, 1, 30_000, 1),
                 new StatusSnapshot(1, SwiftscaledStatus, 1, 30_000, 1)
             },
-            actionOverride: state => state.CanonicalId is FirstLegacyId or UncoiledTwinfangId or TwinfangBiteId or SerpentsIreId or 7542u
+            actionOverride: state => state.CanonicalId is FirstLegacyId or UncoiledTwinfangId or TwinfangBiteId or SerpentsIreId
                 ? state with { IsUsable = true, IsOffCooldown = true }
                 : DisableViperProcs(state));
 
@@ -1100,7 +1099,7 @@ public sealed class ViperCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, legacyResult.Outcome);
         Assert.Equal("first-legacy", legacyResult.Intent.ActionKey.Value);
 
-        // 祖灵连 1–4 期间即使 SerpentCombo 尚未回包或已消费，也不允许无关能力技（双牙/飞蛇双牙/蛇灵气/浴血）插队。
+        // 祖灵连 1–4 期间即使 SerpentCombo 尚未回包或已消费，也不允许无关能力技（双牙/飞蛇双牙/蛇灵气）插队。
         var midReawakenFrame = legacyPriorityFrame with
         {
             JobGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)

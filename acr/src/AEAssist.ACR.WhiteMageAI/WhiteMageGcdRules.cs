@@ -15,10 +15,9 @@ internal static class WhiteMageGcdRules
     private const string DamageFallbackRuleId = "whm.gcd.damage";
     private const string IdleDamageFallbackRuleId = "whm.gcd.idle-damage";
 
-    private static readonly PriorityRule<WhiteMageContext>[] HealAndCleanseRules =
+    private static readonly PriorityRule<WhiteMageContext>[] HealRules =
     [
         new("whm.gcd.heal-emergency", HealEmergency),
-        new("whm.gcd.esuna", Cleanse),
         new("whm.gcd.heal", HealNormal),
     ];
 
@@ -26,7 +25,7 @@ internal static class WhiteMageGcdRules
     public static readonly PriorityPhase<WhiteMageContext>[] Phases =
     [
         PriorityPhase<WhiteMageContext>.Rule(PrePullRuleId, PrePull, guard: CanEvaluatePrePull),
-        PriorityPhase<WhiteMageContext>.Table(guard: null, HealAndCleanseRules),
+        PriorityPhase<WhiteMageContext>.Table(guard: null, HealRules),
         PriorityPhase<WhiteMageContext>.SubChain(guard: null, DamageGcd, DamageFallbackRuleId),
         PriorityPhase<WhiteMageContext>.Rule(IdleHealRuleId, IdleHealOgcd, guard: CanSubmitIdleOgcd),
         PriorityPhase<WhiteMageContext>.SubChain(guard: CanSubmitIdleOgcd, IdleDamageOgcd, IdleDamageFallbackRuleId),
@@ -57,16 +56,11 @@ internal static class WhiteMageGcdRules
         var weave = ctx.Frame.ExecutionWindow.CanSubmitOgcd
             ? ctx.Healing.Ogcd(ctx.Frame, ctx.Allies, ctx.Heal, ctx.DelayCaress, ctx.Timeline, ctx.TimelineNowMs)
             : null;
-        // 仅在神名与群疗实际竞争时跨通道裁决，康复仍先于常规群疗。
+        // 仅在神名与群疗实际竞争时跨通道裁决，优先群疗（自动康复由宿主统一调度）。
         if (canPrioritizeGroup && ctx.Frame.Encounter.InCombat == true
             && weave is { } candidate && candidate.Intent.ActionKey == Tetra.Key
             && WhiteMageHealing.GroupGcd(ctx.Frame, ctx.Allies, ctx.Lilies) is { } group)
         {
-            if (Cleanse(in ctx) is { Outcome: ResolverOutcome.Execute } cleanse)
-            {
-                matchedRuleId = "whm.gcd.esuna";
-                return cleanse;
-            }
             matchedRuleId = "whm.gcd.group-first";
             return group;
         }
@@ -119,11 +113,6 @@ internal static class WhiteMageGcdRules
     private static ResolverResult HealEmergency(in WhiteMageContext ctx) =>
         ctx.Heal
             ? WhiteMageHealing.Gcd(ctx.Frame, ctx.Allies, ctx.Lilies, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
-
-    private static ResolverResult Cleanse(in WhiteMageContext ctx) =>
-        ctx.Esuna
-            ? WhiteMageCleanse.Select(ctx.Frame, ctx.Allies) ?? ResolverResult.NoDecision
             : ResolverResult.NoDecision;
 
     private static ResolverResult HealNormal(in WhiteMageContext ctx) =>

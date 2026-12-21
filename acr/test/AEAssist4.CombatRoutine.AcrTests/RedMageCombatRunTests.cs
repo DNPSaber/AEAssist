@@ -518,6 +518,10 @@ public sealed class RedMageCombatRunTests
         Assert.Contains("manaStacks", gaugeFields);
         Assert.NotNull(frozen.Ui);
         Assert.NotEmpty(frozen.Ui.Changelog);
+        Assert.Equal(
+            ["mit.party.addle", "mit.party.magick_barrier", "util.anti_kb"],
+            frozen.Ui.Hotkeys.Select(h => h.Key).ToArray());
+        Assert.Single(frozen.Ui.Panes, p => p.Kind == OverlayPaneKind.Hotkeys);
         Assert.Contains(frozen.StandalonePanels, p => p is PriorityDebugPanelBase);
 
         var frame = BuildCommandFrame(frozen.ActionCatalog);

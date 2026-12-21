@@ -24,8 +24,8 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
             .UseCommand("mit.party.natures_minne")
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p3", "p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 强击击退（双体段防击退交亲疏自行）", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3", "p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 亲疏自行防击退", "P3 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
 
@@ -60,6 +60,10 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
             .Note("P4 炽红返场（终盘全屏AOE交大地神增疗）", "P4 Re-entry Blast (Magical Raidwide / Medium) - Nature's Minne (party healing boost) [finale]")
             .UseCommand("mit.party.natures_minne")
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
     }
 
     private static bool WaitForJobBurstStatus(in CombatFrame frame, ITimelineJobContext ctx)

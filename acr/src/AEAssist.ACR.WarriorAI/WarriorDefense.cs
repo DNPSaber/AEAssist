@@ -40,6 +40,7 @@ internal static class WarriorDefense
             && (hp <= 40 || !TankMitigationQuery.ShouldHoldShortCooldownForBuster(frame))
             && !HasStatus(frame, RawIntuitionStatus)
             && !HasStatus(frame, BloodwhettingStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Intuition.Key, DefensiveDedupWindowMs)
             && Ready(frame, Intuition)
             && TankMitigationQuery.HasEnemyInReach(frame, CircleRadius))
         {
@@ -191,6 +192,7 @@ internal static class WarriorDefense
 
     private static bool CanProtectAlly(ICombatFrame frame, in PartyMemberSnapshot member, long untilImpact) =>
         PartyQuery.IsAllyReachable(frame, member, NascentFlashRange)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, NascentFlash.Key, DefensiveDedupWindowMs, member.ObjectId)
         && !TankMitigationQuery.HasStatusCoveringImpact(frame, member.ObjectId, NascentGlintStatus, untilImpact)
         && !TankMitigationQuery.HasAnyStatusCoveringImpact(frame, member.ObjectId, ShortStatuses, untilImpact)
         && !TankMitigationQuery.HasAnyTankInvulnCovering(frame, member.ObjectId, untilImpact);

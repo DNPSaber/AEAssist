@@ -401,6 +401,51 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         return _dotMemo.Store(frame.Header, frame.Statuses, best, targetId, playerId);
     }
 
+    internal long GetMaxSingleTargetThunderRemainingInCircleMs(ICombatFrame frame, in EntitySnapshot target)
+    {
+        if (target.PositionYalms is not { } center)
+            return 0;
+
+        var playerId = frame.Player.ObjectId;
+        var statuses = frame.Statuses.Span;
+        var entities = frame.Entities.Span;
+        long best = 0;
+        var maxDistSq = SplashRadius * SplashRadius;
+
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var status = ref statuses[i];
+            if (status.SourceObjectId != playerId
+                || status.StatusId is not (HighThunderStatus or ThunderIIIStatus or ThunderStatus)
+                || status.RemainingMs is not { } left
+                || left <= best)
+            {
+                continue;
+            }
+
+            if (status.TargetObjectId == target.ObjectId)
+            {
+                best = left;
+                continue;
+            }
+
+            for (var j = 0; j < entities.Length; j++)
+            {
+                ref readonly var entity = ref entities[j];
+                if (entity.ObjectId != status.TargetObjectId)
+                    continue;
+                if (entity.PositionYalms is { } pos
+                    && System.Numerics.Vector3.DistanceSquared(center, pos) <= maxDistSq)
+                {
+                    best = left;
+                }
+                break;
+            }
+        }
+
+        return best;
+    }
+
     internal int GetCircleHits(ICombatFrame frame, in EntitySnapshot target, int? circleHitsInput)
     {
         if (frame.AoeDisabled)
@@ -527,8 +572,10 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         return level >= ThunderLevel ? Thunder : null;
     }
 
-    internal static ActionCatalogEntry? PolyglotFor(byte level, bool cleave2)
+    internal static ActionCatalogEntry? PolyglotFor(byte level, bool cleave2, bool aoeDisabled = false)
     {
+        if (aoeDisabled)
+            return level >= XenoglossyLevel ? Xenoglossy : null;
         if (cleave2 && level >= FoulLevel)
             return Foul;
         if (level >= XenoglossyLevel)

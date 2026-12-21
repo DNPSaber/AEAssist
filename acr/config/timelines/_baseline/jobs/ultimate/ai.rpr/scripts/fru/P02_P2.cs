@@ -24,11 +24,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .UseCommand("mit.self.arcane_crest")
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2", "p2_40176_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击 #3（物理死刑交牵制）", "P2 Attack (Physical Tankbuster / Medium) - Feint (party physical mitigation) [2 hits]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p2", "p2_40212_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 光之失控（上天前致命全屏AOE交神秘纹）", "P2 Light Rampant (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")

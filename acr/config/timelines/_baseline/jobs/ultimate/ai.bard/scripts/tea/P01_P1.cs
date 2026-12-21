@@ -21,9 +21,5 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.party.natures_minne")
             .Confirm("natures-minne", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 阿尔法之剑（尾段击退前开亲疏自行）", "P1 Alpha Sword (Physical Knockback / Medium) - Arm's Length (knockback immunity) [finale]")
-            .UseCommand("util.anti_kb")
-            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
     }
 }

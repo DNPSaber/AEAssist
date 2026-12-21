@@ -26,6 +26,7 @@ public static class BardDefensiveRules
 
         ref readonly var troubadour = ref BardActions.EntryOf(BardAction.Troubadour);
         if (!FrameQuery.ActionReady(frame, troubadour.Key)
+            || PendingEffectQuery.IsActionOnDebounce(frame, troubadour.Key, 1_500)
             || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remainingMs)
             || remainingMs <= MeleeMitigationQuery.MitigationApplicationMs
             || RangedMitigationQuery.IsCoveredByRangedPartyMitigation(frame, remainingMs))

@@ -42,12 +42,18 @@ internal readonly ref struct DarkKnightGcdContext(
     public byte Blood => Gauge?.Blood ?? 0;
     public long ShadowRemainingMs => Gauge?.ShadowRemainingMs ?? 0;
 
-    public StatusSnapshot? DeliriumNewStatus => FrameQuery.Status(Frame, Frame.Player.ObjectId, Delirium3836Status);
-    public long? DeliriumNewRemainingMs => DeliriumNewStatus?.RemainingMs;
-    public int DeliriumNewStacks => DeliriumNewStatus is { RemainingMs: null or > 0 } status ? status.Stacks ?? 1 : 0;
-    public int DeliriumOldStacks => FrameQuery.Status(Frame, Frame.Player.ObjectId, Delirium1972Status) is { RemainingMs: null or > 0 } status
-        ? status.Stacks ?? 1
-        : 0;
+    public long? DeliriumNewRemainingMs =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, Delirium3836Status, out _, out var rem)
+            ? (rem == long.MaxValue ? null : rem)
+            : null;
+    public int DeliriumNewStacks =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, Delirium3836Status, out var stacks, out _)
+            ? stacks
+            : 0;
+    public int DeliriumOldStacks =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, Delirium1972Status, out var stacks, out _)
+            ? stacks
+            : 0;
 
     public bool InOwnBurst => DeliriumNewStacks > 0
         || DeliriumOldStacks > 0
@@ -67,9 +73,10 @@ internal readonly ref struct DarkKnightGcdContext(
     public bool ComboBloodOverflow => Combo is { } nextCombo
         && Blood + DarkKnightActionTable.ComboBloodGain(nextCombo, Level) > BloodCap;
 
-    public int BloodWeaponStacks => FrameQuery.Status(Frame, Frame.Player.ObjectId, BloodWeaponStatus) is { RemainingMs: null or > 0 } bw
-        ? bw.Stacks ?? 1
-        : 0;
+    public int BloodWeaponStacks =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, BloodWeaponStatus, out var stacks, out _)
+            ? stacks
+            : 0;
     public bool BloodWeaponOverflow => Level >= BloodspillerLevel && BloodWeaponStacks > 0
         && Blood + BloodWeaponBloodGain > BloodCap;
 
@@ -136,7 +143,7 @@ internal readonly ref struct DarkKnightOgcdContext(
     public (int Hits, bool PreferAreaSpenders) NearbyTargets => Policy.GetNearbyTargets(Frame);
     public int Hits => NearbyTargets.Hits;
     public bool PreferArea => NearbyTargets.PreferAreaSpenders;
-    public bool HasUptime => Melee || Hits > 0 || WithinLineLength;
+    public bool HasUptime => Melee || Hits > 0 || WithinLineLength || HasSplashTarget;
     public bool HasSplashTarget => Hits > 0 || Melee || (Frame.AoeDisabled && DarkKnightPolicy.HasHostileInCircle(Frame));
 
     public long GcdMs => GcdDuration(Frame);

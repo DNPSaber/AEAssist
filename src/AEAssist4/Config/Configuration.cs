@@ -92,6 +92,9 @@ public class Configuration : IPluginConfiguration
         OverlayStyle.Normalize();
         CombatRoutine ??= new();
         CombatRoutine.SelectedRotationKey ??= string.Empty;
+        CombatRoutine.SelectedRotationKeysByJob ??= new();
+        CombatRoutine.PreferredNormalRotations ??= new();
+        CombatRoutine.PreferredHighEndRotations ??= new();
         CombatRoutine.LastReloadFolder ??= string.Empty;
         CombatRoutine.PotionChoices ??= new();
         CombatRoutine.JobPartyPositions ??= new();

@@ -775,7 +775,7 @@ public sealed class AuditRemediationRegressionTests
         Assert.Equal(SummonerActions.Addle.Key, smnMit.ActionKey);
     }
 
-    /// <summary>贤者均衡激活期间：优先救治死而不僵而非65%群盾，且可驱散状态先于非紧急65%群盾。</summary>
+    /// <summary>贤者均衡激活期间：优先救治死而不僵而非65%群盾，且不再由 ACR 自身发出康复（收归宿主 AutoCleanse）。</summary>
     [Fact]
     public void SageHealing_EukrasiaPrioritizesWalkingDeadAndEsunaOverNonEmergencyGroupShield()
     {
@@ -829,7 +829,7 @@ public sealed class AuditRemediationRegressionTests
         Assert.Equal(SageActions.EukrasianDiagnosis.Key, wdGcd.Intent.ActionKey);
         Assert.Equal(ActionTarget.ForObjectId(2), wdGcd.Intent.Target);
 
-        // 场景 B：3 名队友 64% 血（非紧急）且玩家有可驱散减益，应先打康复而非被非紧急群盾抢走。
+        // 场景 B：自动康复已收归宿主 AutoCleanse，SageAI 自身 GCD 决策不再发出康复。
         var esunaFrame = BuildFrame(
             sge.ActionCatalog,
             JobId.Sage,
@@ -852,8 +852,7 @@ public sealed class AuditRemediationRegressionTests
             ],
             hasAnyDispellableStatus: true);
         var esunaGcd = InvokeLane(sge, ResolverLane.Gcd, esunaFrame, ctx);
-        Assert.Equal(ResolverOutcome.Execute, esunaGcd.Outcome);
-        Assert.Equal(SageActions.Esuna.Key, esunaGcd.Intent.ActionKey);
+        Assert.True(esunaGcd.Outcome != ResolverOutcome.Execute || esunaGcd.Intent.ActionKey != SageActions.Esuna.Key);
     }
 
     /// <summary>绘灵法师：TemperaGrassa 命令可通过 TemperaCoat 替换变体触发；AoeDisabled 下仍允许绘制单体必打溅射技所需的生物/武器画布，且不放纯群攻。</summary>

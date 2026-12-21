@@ -13,10 +13,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 91778, 99778);
         plan.AllowBurstWindow("p3", 154163, 164075);
 
-        plan.OnMechanic("p3_45716_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("急行前高伤平A (TankBuster/Medium) - 戮罪减伤反伤", "P3 unknown_b294 (Magical Tankbuster / Medium) - Damnation (major personal mitigation)")
-            .UseCommand("mit.self.vengeance")
-            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (Raidwide/Lethal) - 雪仇团队减伤", "P3 Unlimited Express (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

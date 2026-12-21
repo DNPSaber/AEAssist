@@ -12,17 +12,16 @@ internal static class AstrologianGcdRules
     private const string DamageFallbackRuleId = "ast.gcd.damage";
     private const string IdleDamageFallbackRuleId = "ast.gcd.idle-damage";
 
-    private static readonly PriorityRule<AstrologianContext>[] HealAndCleanseRules =
+    private static readonly PriorityRule<AstrologianContext>[] HealRules =
     [
         new("ast.gcd.heal-emergency", HealEmergency),
-        new("ast.gcd.esuna", Cleanse),
         new("ast.gcd.heal", HealNormal),
     ];
 
     /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
     public static readonly PriorityPhase<AstrologianContext>[] Phases =
     [
-        PriorityPhase<AstrologianContext>.Table(guard: null, HealAndCleanseRules),
+        PriorityPhase<AstrologianContext>.Table(guard: null, HealRules),
         PriorityPhase<AstrologianContext>.SubChain(guard: null, DamageGcd, DamageFallbackRuleId),
         PriorityPhase<AstrologianContext>.Rule(IdleHealRuleId, IdleHealOgcd, guard: CanSubmitIdleOgcd),
         PriorityPhase<AstrologianContext>.SubChain(guard: CanSubmitIdleOgcd, IdleDamageOgcd, IdleDamageFallbackRuleId),
@@ -52,11 +51,6 @@ internal static class AstrologianGcdRules
     private static ResolverResult HealEmergency(in AstrologianContext ctx) =>
         ctx.Heal
             ? AstrologianHealing.Gcd(ctx.Frame, ctx.Allies, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs) ?? ResolverResult.NoDecision
-            : ResolverResult.NoDecision;
-
-    private static ResolverResult Cleanse(in AstrologianContext ctx) =>
-        ctx.Esuna
-            ? AstrologianCleanse.Select(ctx.Frame, ctx.Allies) ?? ResolverResult.NoDecision
             : ResolverResult.NoDecision;
 
     private static ResolverResult HealNormal(in AstrologianContext ctx) =>

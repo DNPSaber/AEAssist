@@ -97,8 +97,8 @@ public static class BardTargetAnalyzer
             allowBossPairScan = bossCount == 2;
         }
 
-        // 仅在 <= 2 目标顺劈窗口或双 Boss 共存（忽略近身临时小怪干扰）时寻找第二 DoT 焦点；其余 3+ 群怪由 AoE 技能主导。
-        if (circleCount <= 2 || allowBossPairScan)
+        // 仅在 <= 2 目标顺劈窗口、关闭群攻或双 Boss 共存（忽略近身临时小怪干扰）时寻找第二 DoT 焦点；其余 3+ 群怪由 AoE 技能主导。
+        if (frame.AoeDisabled || circleCount <= 2 || allowBossPairScan)
         {
             var stormKey = BardActions.EntryOf(BardAction.Stormbite).Key;
             var causticKey = BardActions.EntryOf(BardAction.CausticBite).Key;

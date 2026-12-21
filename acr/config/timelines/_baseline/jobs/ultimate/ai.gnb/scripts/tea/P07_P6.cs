@@ -15,20 +15,11 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 317_913, 332_913);
         plan.AllowBurstWindow("p6", 374_579, 382_579);
 
-        plan.OnMechanic("p6", "p6_19083_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 攻击 #1（开场物理平A交伪装）", "P6 Attack (Physical Tankbuster / Low) - Camouflage (personal mitigation & parry) [opener]")
-            .UseCommand("mit.self.camouflage")
-            .Confirm("camouflage", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_19083_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 攻击 #2（死刑期平A交石之心）", "P6 Attack (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_19083_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 攻击 #4（分摊前补极光自保）", "P6 Attack (Physical Tankbuster / Low) - Aurora (regen) [2 hits]")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
+
+
+
 
         plan.OnMechanic("p6", "p6_18528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 污名神判（未来观测α后死刑交铁壁）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Rampart (20% personal mitigation)")
@@ -88,9 +79,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .UseCommand("mit.party.heart_of_light")
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_19083_10", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 攻击 #10（尾段平A交石之心）", "P6 Attack (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation) [finale, 2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
     }
 }

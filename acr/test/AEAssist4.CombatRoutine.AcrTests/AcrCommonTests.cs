@@ -796,7 +796,6 @@ public sealed class AcrCommonTests
             var result = gcd(frame, new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
             {
                 ["heal"] = SettingValue.FromBool(false),
-                ["esuna"] = SettingValue.FromBool(false),
                 ["moving_lily"] = SettingValue.FromBool(true),
                 ["delay_caress"] = SettingValue.FromBool(false),
             }));
@@ -993,8 +992,8 @@ public sealed class AcrCommonTests
     {
         WithLoadedPackage($"{job}AI", null, (_, rotation) =>
         {
-            // 只让内丹和醒梦就绪，避免更高优先级的输出或自保技能遮住重复出招。
-            var recovery = rotation.ActionCatalog.Entries.Where(e => e.CanonicalId is 7541 or 7562).ToArray();
+            // 只让内丹、浴血和醒梦就绪，避免更高优先级的输出或自保技能遮住重复出招。
+            var recovery = rotation.ActionCatalog.Entries.Where(e => e.CanonicalId is 7541 or 7542 or 7562).ToArray();
             var frame = BaseFrame() with
             {
                 Player = BasePlayer(job, level, false) with { CurrentHp = 40_000, CurrentMp = 6_000, CurrentTargetObjectId = TargetId },
@@ -1015,6 +1014,52 @@ public sealed class AcrCommonTests
                 var result = rotation.ResolverHandlers[resolver.Key](frame, context);
                 if (result.Outcome == ResolverOutcome.Execute)
                     Assert.DoesNotContain(recovery, e => e.Key == result.Intent.ActionKey);
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(JobId.WhiteMage)]
+    [InlineData(JobId.Scholar)]
+    [InlineData(JobId.Astrologian)]
+    [InlineData(JobId.Sage)]
+    public void OnlyTheHostChoosesEsunaForHealers(JobId job)
+    {
+        WithLoadedPackage($"{job}AI", null, (_, rotation) =>
+        {
+            var ui = Assert.IsType<RotationUi>(rotation.Ui);
+            Assert.DoesNotContain(ui.Controls, c => c.Key == "esuna");
+            Assert.DoesNotContain(ui.Settings, s => s.Key == "esuna");
+
+            var esuna = rotation.ActionCatalog.Entries.Single(e => e.CanonicalId == 7568u);
+            var ally = new PartyMemberSnapshot(2, 20UL, JobId.Warrior, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(4, 0, 0),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true
+            };
+            var allyEntity = new EntitySnapshot(20UL, 20u, CombatEntityCategory.PartyMember, new Vector3(4, 0, 0), 0.5f, 0f,
+                false, false, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null);
+            var frame = BaseFrame() with
+            {
+                Player = BasePlayer(job, 100, false) with { Role = JobRole.Healer, CurrentHp = 100_000, CurrentMp = 10_000, CurrentTargetObjectId = TargetId },
+                CurrentTarget = new(TargetId),
+                Entities = new[] { HostileEntity(TargetId, new(2, 0, 0)), allyEntity },
+                Party = new[] { ally },
+                Statuses = new[] { new StatusSnapshot(20UL, 999u, TargetId, 15_000, 1) { CanDispel = true } },
+                HasAnyDispellableStatus = true,
+                EnemyList = new(Availability.Available, new[] { new EnemyListEntry(TargetId, 0) }),
+                JobGauge = JobCatalog.For(job)!.World.CreateGaugeModel().GetPayload(),
+                ActionStates = new[] { ReadyState(esuna, esuna.CanonicalId) },
+                ExecutionWindow = OpenWindow()
+            };
+            var context = new ResolverContext(1, default, ui.Controls.Concat(ui.Settings).ToDictionary(c => c.Key, c => c.DefaultValue));
+            foreach (var resolver in rotation.Resolvers.Where(r => r.Lane is ResolverLane.Always or ResolverLane.Gcd))
+            {
+                var result = rotation.ResolverHandlers[resolver.Key](frame, context);
+                if (result.Outcome == ResolverOutcome.Execute)
+                    Assert.NotEqual(esuna.Key, result.Intent.ActionKey);
             }
         });
     }

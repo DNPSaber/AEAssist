@@ -790,14 +790,14 @@ public sealed class SageCombatRunTests
             Assert.True(ui.ApplyPreset("preset.high_end"));
             ui.PublishFrame();
             Assert.False(ui.ContractSettings["heal"].Bool);
-            Assert.True(ui.ContractSettings["esuna"].Bool);
+            Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.True(ui.ContractSettings["auto_kardia"].Bool);
             Assert.False(ui.ContractSettings["dungeon-save-burst"].Bool);
 
             Assert.True(ui.ApplyPreset("preset.dungeon"));
             ui.PublishFrame();
             Assert.True(ui.ContractSettings["heal"].Bool);
-            Assert.True(ui.ContractSettings["esuna"].Bool);
+            Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.True(ui.ContractSettings["auto_kardia"].Bool);
             Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.False(ui.ContractSettings["potion"].Bool);

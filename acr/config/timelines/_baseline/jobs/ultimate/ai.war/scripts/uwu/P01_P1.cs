@@ -27,7 +27,7 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 寒风之啸（高伤全团AOE交摆脱护盾）", "P1 Mistral Shriek (Magical Raidwide / High) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 大气爆发（觉醒致命AOE交雪仇）", "P1 Aerial Blast (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

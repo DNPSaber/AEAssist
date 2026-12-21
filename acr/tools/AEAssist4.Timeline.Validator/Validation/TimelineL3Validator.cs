@@ -237,6 +237,19 @@ public static class TimelineL3Validator
                         ValidateDirectCommandArgs(cmdName, spec, watch.CommandArgs, watchLoc, findings);
                     }
 
+                    if (watch.ConfirmActionKey is not null
+                        && FrameworkHostCommands.IsCommand(cmdName)
+                        && !FrameworkHostCommands.ProducesActionAttempt(cmdName))
+                    {
+                        findings.Add(new ValidationFinding(
+                            ValidationLevel.L3,
+                            ValidationSeverity.Error,
+                            "L3-HOST-COMMAND-CONFIRM",
+                            $"Timeline host command '{cmdName}' does not produce an action attempt and cannot use Confirm.",
+                            watchLoc,
+                            new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = cmdName }));
+                    }
+
                     if (watch.ConfirmActionKey is { } confirmKey && !actionKeys.Contains(confirmKey))
                     {
                         findings.Add(new ValidationFinding(

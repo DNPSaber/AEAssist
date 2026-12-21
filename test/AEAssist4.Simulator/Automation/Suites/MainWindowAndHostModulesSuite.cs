@@ -167,6 +167,15 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(cr.AutoInterrupt == !initialInterrupt, "AutoInterrupt did not flip after checkbox click");
             interruptCheckbox.Click();
             Require(cr.AutoInterrupt == initialInterrupt, "AutoInterrupt did not flip back after second click");
+            Require(cr.DisableAutoInterruptInHighEndDuty, "DisableAutoInterruptInHighEndDuty should default to true");
+            if (cr.AutoInterrupt)
+            {
+                var disableInterruptHighEndCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.disable_auto_interrupt_in_high_end"));
+                disableInterruptHighEndCheckbox.Click();
+                Require(!cr.DisableAutoInterruptInHighEndDuty, "DisableAutoInterruptInHighEndDuty did not turn off after checkbox click");
+                disableInterruptHighEndCheckbox.Click();
+                Require(cr.DisableAutoInterruptInHighEndDuty, "DisableAutoInterruptInHighEndDuty did not turn back on after second click");
+            }
 
             var initialCancelDead = cr.CancelCastOnDeadTarget;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.cancel_cast_on_dead_target")).Click();
@@ -192,6 +201,9 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(cr.LivingDeadGuard == initialLivingDead, "LivingDeadGuard did not flip back after second click");
             session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("actions.second_wind_hp")).SetSlider("55");
             Require(cr.EffectiveSecondWindHpThresholdPercent == 55, $"Expected SecondWindHp=55, got {cr.EffectiveSecondWindHpThresholdPercent}");
+
+            session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("actions.bloodbath_hp")).SetSlider("45");
+            Require(cr.EffectiveBloodbathHpThresholdPercent == 45, $"Expected BloodbathHp=45, got {cr.EffectiveBloodbathHpThresholdPercent}");
 
             session.Locate(MainWin, UiWidgetRole.SliderInt, label: App.Loc("actions.lucid_dreaming_mp")).SetSlider("65");
             Require(cr.EffectiveLucidDreamingMpThresholdPercent == 65, $"Expected LucidDreamingMp=65, got {cr.EffectiveLucidDreamingMpThresholdPercent}");

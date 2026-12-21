@@ -23,14 +23,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("以太流失 (TankBuster/Magical/High) - 献奉", "P3 Aetherletting (Magical Tankbuster / High) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_47048_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 铁壁", "P3 Attack (Magical Tankbuster / Low) - Rampart (20% personal mitigation) [4 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_47048_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 暗影墙", "P3 Attack (Magical Tankbuster / Low) - Shadowed Vigil (major personal mitigation) [2 hits]")
-            .UseCommand("mit.self.shadow_wall")
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45951_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("硬核之声 (TankBuster/Magical/Lethal) - 献奉", "P3 Hardcore (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")
@@ -47,9 +39,5 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("施虐的尖啸 (Raidwide/Magical/High) - 暗黑布道", "P3 Sadistic Screech (Magical Raidwide / High) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_47048_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 献奉", "P3 Attack (Magical Tankbuster / Low) - Oblation (10% mitigation) [5 hits]")
-            .UseCommand("mit.self.oblation")
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
     }
 }

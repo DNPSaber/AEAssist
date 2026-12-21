@@ -1009,7 +1009,13 @@ public sealed class GunbreakerCombatRunTests
         Assert.Contains("host.combat.burst", result.Item1);
         Assert.Contains("host.combat.aoe", result.Item1);
         Assert.Contains("host.combat.auto-interrupt", result.Item1);
-        Assert.Single(result.Item2);
+        Assert.Equal(6, result.Item2.Length);
+        Assert.Contains("shirk-other-tank", result.Item2);
+        Assert.Contains("mit.party.reprisal", result.Item2);
+        Assert.Contains("mit.party.heart_of_light", result.Item2);
+        Assert.Contains("mit.self.rampart", result.Item2);
+        Assert.Contains("util.anti_kb", result.Item2);
+        Assert.Contains("mit.self.superbolide", result.Item2);
     }
 
     [Fact]

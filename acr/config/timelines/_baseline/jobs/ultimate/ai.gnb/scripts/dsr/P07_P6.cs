@@ -53,11 +53,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_27946_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 真龙爪击 #4（平A高压交极光）", "P6 Wyrmclaw (Physical Tankbuster / Low) - Aurora (regen) [3 hits]")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p6", "p6_27967_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 圣力俯冲（双龙俯冲致命魔法AOE交光之心）", "P6 Cauterize (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light");

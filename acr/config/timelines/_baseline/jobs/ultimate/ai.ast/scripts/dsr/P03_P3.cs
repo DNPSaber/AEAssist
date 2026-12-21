@@ -10,11 +10,6 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p3", 64618, 84311);
 
-        plan.OnMechanic("p3_26811_1", TimelineAnchor.Impact, leadMs: 1114, windowMs: 2000)
-            .Note("P3 双邪眼开场平A死刑（交天星交错）", "P3 attack (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [opener, tank swap, 4 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p3_26810_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 苦闷怒嚎（开场全屏AOE交命运之轮）", "P3 Resentment (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen) [opener]")
             .UseCommand("mit.party.collective_unconscious")

@@ -717,7 +717,8 @@ public static partial class MultiLogPhaseAnalyzer
         EncounterEventFilterMode filterMode,
         List<EncounterUnresolvedEntry> unresolved,
         bool phaseLocal = false,
-        IReadOnlySet<uint>? keepActions = null)
+        IReadOnlySet<uint>? keepActions = null,
+        IReadOnlySet<uint>? excludeActions = null)
     {
         var fastExists = fights.Any(static f => f.Bucket == KillTimeBucket.Fast);
         var slowExists = fights.Any(static f => f.Bucket == KillTimeBucket.Slow);
@@ -729,6 +730,8 @@ public static partial class MultiLogPhaseAnalyzer
         foreach (var aligned in alignedEvents)
         {
             var rep = aligned.Representative;
+            if (excludeActions is not null && excludeActions.Contains(rep.ActionId))
+                continue;
             var kind = rep.Kind;
             var severity = rep.Severity;
             var tags = rep.Tags;

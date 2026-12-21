@@ -10,7 +10,7 @@
   },
   "territoryId": 777,
   "encounterId": "uwu",
-  "encounterHash": "bf79e14d955ce10a",
+  "encounterHash": "2e3c0b69ca333932",
   "scripts": [
     "scripts/uwu/P01_P1.cs",
     "scripts/uwu/P02_P2.cs",

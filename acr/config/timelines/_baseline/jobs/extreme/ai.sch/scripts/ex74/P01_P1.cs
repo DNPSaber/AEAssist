@@ -13,15 +13,8 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 20000);
 
-        plan.OnMechanic("p1_45716_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("unknown_b294 · 连续魔法死刑（3段），视资源挂深谋远虑之策兜底", "P1 unknown_b294 (Magical Tankbuster / Low) - Excogitation fallback if Aetherflow ready [3 hits]")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p1_45716_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("unknown_b294 · 魔法死刑，生命回生法抬高最大HP并强化受疗", "P1 unknown_b294 (Magical Tankbuster / Low) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction")
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_45670_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("超增压急行 · 物理击退，沉稳咏唱防击退保读条", "P1 Dead Man's Express (Physical Knockback / Medium) - Surecast (knockback immunity)")
+        plan.OnMechanic("p1_45677_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("超增压抽雾 (Knockback/Medium) · 沉稳咏唱防击退", "P1 Dead Man's Windpipe (Physical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

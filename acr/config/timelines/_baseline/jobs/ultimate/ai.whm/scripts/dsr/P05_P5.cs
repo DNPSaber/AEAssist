@@ -28,9 +28,6 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_25542_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 死刻后古代爆震（致命AOE交节制）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
             .UseCommand("mit.party.temperance");
-        plan.OnMechanic("p5_25531_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P5 天踵前平砍（死刑保护交水流幕）", "P5 attack (Physical Tankbuster / High) - Aquaveil (single-target mitigation) [tank swap]")
-            .UseCommand("mit.ally.aquaveil");
         plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 天踵2（高伤死刑交神祝祷）", "P5 Heavenly Heel (Physical Tankbuster / High) - Divine Benison (single-target shield) [tank swap]")
             .UseCommand("mit.ally.benison");

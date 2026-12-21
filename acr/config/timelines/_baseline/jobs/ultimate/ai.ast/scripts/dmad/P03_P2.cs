@@ -15,10 +15,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .Note("P2 终末双腕（开场双T死刑交擢升）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Exaltation (single-target mitigation) [opener]")
             .Run(TryExaltation);
 
-        plan.OnMechanic("p2_49746_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 终末双腕后平A死刑（交天星交错）", "P2 Attack (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap, 3 hits]")
-            .Run(TryCelestialIntersection);
-
         plan.OnMechanic("p2_47804_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P2 遗弃末世（全屏致命AOE交中间学派）", "P2 Forsaken (Magical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
@@ -50,11 +46,6 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_47805_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 制裁之光（全屏致命AOE交命运之轮）", "P2 Light of Judgment (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation)")
             .Run(TryCollectiveUnconscious);
-
-        plan.OnMechanic("p2_49746_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 破坏之翼前平A死刑（交天星交错）", "P2 Attack (Physical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 破坏之翼（大死刑交擢升）", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")

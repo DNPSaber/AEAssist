@@ -10,9 +10,6 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 20000);
 
-        plan.OnMechanic("p1_48039_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("开场平A换T (单体高伤物理) - 豆子就绪时挂深谋远虑之策", "P1 Attack (Physical Tankbuster / High) - Excogitation if Aetherflow ready [opener, tank swap]")
-            .Run(TryExcogitationIfAetherflow);
         plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("魅亡之音 (全场AOE/高伤魔法) - 预铺野战治疗阵 (-10%减伤+HoT)", "P1 Killer Voice (Magical Raidwide / High) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");

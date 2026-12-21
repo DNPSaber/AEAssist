@@ -22,10 +22,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .UseCommand("mit.party.troubadour")
             .Confirm("troubadour", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4_40229_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 时间结晶·神圣之翼（击退前开亲疏自行）", "P4 Hallowed Wings (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
-
         plan.OnMechanic("p4_40250_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 无尽顿悟 #2（二运尾段分摊致命AOE交大地神增疗）", "P4 Morn Afah (Magical Raidwide / Lethal) - Nature's Minne (party healing boost) [finale]")
             .UseCommand("mit.party.natures_minne")

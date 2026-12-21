@@ -17,5 +17,8 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_46586_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("立式水浪：致命高伤判定，开启魔罩吸收 30% 最大生命伤害", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Manaward (personal shield)")
             .UseCommand("mit.self.manaward");
+        plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P4 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
+            .UseCommand("util.anti_kb");
     }
 }

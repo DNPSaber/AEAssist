@@ -36,9 +36,7 @@ public sealed class P04_P4Script : ITimelineJobScript
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4", "p4_18517_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 激光战轮（次元断绝击退开亲疏自行）", "P4 Eye of the Chakram (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
+
 
         plan.OnMechanic("p4", "p4_18506_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 超级跳跃 #2（引导死刑交星云）", "P4 Super Jump (Physical Tankbuster / Low) - Great Nebula (major personal mitigation)")
@@ -53,19 +51,13 @@ public sealed class P04_P4Script : ITimelineJobScript
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4", "p4_18812_6", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 攻击 #6（双百万神圣之间补极光自保）", "P4 Attack (Physical Tankbuster / Low) - Aurora (regen) [2 hits]")
-            .UseCommand("mit.self.aurora")
-            .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
+
 
         plan.OnMechanic("p4", "p4_19075_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣 #2（连续致命魔法AOE交光之心）", "P4 Mega Holy (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation)")
             .UseCommand("mit.party.heart_of_light")
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p4", "p4_18812_7", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 攻击 #7（尾段平A交石之心）", "P4 Attack (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation) [finale, 2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+
     }
 }

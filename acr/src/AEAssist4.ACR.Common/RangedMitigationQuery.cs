@@ -37,8 +37,7 @@ public static class RangedMitigationQuery
     /// <summary>检查指定目标身上是否有覆盖本次命中的指定减伤/减攻状态。</summary>
     public static bool IsStatusCoveringImpact(ICombatFrame frame, ulong targetObjectId, uint statusId, long timeToImpactMs) =>
         targetObjectId != 0
-        && FrameQuery.Status(frame, targetObjectId, statusId) is { } status
-        && (status.RemainingMs is null || status.RemainingMs.Value > timeToImpactMs);
+        && StatusQuery.HasActiveStatus(frame, targetObjectId, statusId, timeToImpactMs);
 
     /// <summary>判断本次伤害机制是否会波及本地玩家（排除明确指向其他成员的死刑或未点名自身的分散波次）。</summary>
     public static bool TargetsLocalPlayer(ICombatFrame frame, in MitigationRequest request)

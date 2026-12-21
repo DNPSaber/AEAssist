@@ -13,7 +13,7 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 62442, 77442);
         plan.AllowBurstWindow("p4", 182442, 197442);
 
-        plan.OnMechanic("p4_9906_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
+        plan.OnMechanic("p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
             .Note("P4 群龙八重奏 旋风冲与百万核爆（延迟开亲疏自行同时防击退）", "P4 Twisting Dive (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_9909_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
@@ -47,9 +47,6 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_9918_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 双体 凶鸟冲（魔力充足时开启黑盾）", "P4 Raven Dive (Physical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p4_9961_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 万亿核爆（转场前致命AOE交雪仇）", "P4 Teraflare (Magical Raidwide / Lethal) - Reprisal (party mitigation) [pre-intermission]")
-            .UseCommand("mit.party.reprisal");
     }
 
     private static bool TryBlackestNight(in CombatFrame frame, ITimelineJobContext ctx)

@@ -22,10 +22,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_18497_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 冲击雷（分摊死刑交圣盾阵）", "P2 Crashing Thunder (Magical Tankbuster / High) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p2_18810_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（双体物理平A开壁垒）", "P2 Attack (Physical Tankbuster / Medium) - Bulwark (guaranteed block) [4 hits]")
-            .UseCommand("mit.self.bulwark")
-            .Confirm("bulwark", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_18514_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 地雷爆炸（撞雷高伤交圣盾阵）", "P2 Hidden Mine (Magical Tankbuster / High) - Holy Sheltron (personal mitigation) [2 hits]")
             .UseCommand("mit.self.sheltron");
@@ -36,10 +32,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 冲击波（水雷全团AOE交雪仇）", "P2 Crashing Wave (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_18811_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（双体高压平A开铁壁）", "P2 Attack (Physical Tankbuster / Low) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_18497_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 冲击雷（分摊死刑交圣盾阵）", "P2 Crashing Thunder (Magical Tankbuster / High) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");

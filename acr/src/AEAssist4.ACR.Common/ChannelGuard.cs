@@ -21,8 +21,7 @@ public static class ChannelGuard
     public const uint DancerImprovisationStatus = 1827u;
     /// <summary>检查本地玩家当前是否处于指定的通道引导状态。</summary>
     public static bool IsChanneling(ICombatFrame frame, uint channelStatusId) =>
-        frame.Player.ObjectId != 0
-        && FrameQuery.Status(frame, frame.Player.ObjectId, channelStatusId) is { RemainingMs: null or > 0 };
+        StatusQuery.HasActiveStatus(frame, frame.Player.ObjectId, channelStatusId);
 
     /// <summary>检查本地玩家当前是否处于任意一个指定的通道引导状态。</summary>
     public static bool IsChannelingAny(ICombatFrame frame, ReadOnlySpan<uint> channelStatusIds)
@@ -33,7 +32,7 @@ public static class ChannelGuard
 
         for (var i = 0; i < channelStatusIds.Length; i++)
         {
-            if (FrameQuery.Status(frame, playerId, channelStatusIds[i]) is { RemainingMs: null or > 0 })
+            if (StatusQuery.HasActiveStatus(frame, playerId, channelStatusIds[i]))
                 return true;
         }
 

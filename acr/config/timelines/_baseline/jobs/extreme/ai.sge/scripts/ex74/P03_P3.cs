@@ -17,9 +17,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45715_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2500)
             .Note("雷电爆发（TankBuster/Lethal）：对当前承伤坦克使用白牛清汁", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
             .UseCommand("mit.ally.taurochole");
-        plan.OnMechanic("p3_45716_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("雷电爆发前平A高压（TankBuster/Medium）：若混合就绪则给坦克挂混合抬血", "P3 unknown_b294 (Magical Tankbuster / Medium) - Krasis on tank if ready")
-            .Run(InvokeKrasisIfReady);
         plan.OnMechanic("p3_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行（Raidwide/Lethal）：开启坚角清汁减免全屏致死伤害", "P3 Unlimited Express (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
@@ -32,9 +29,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45645_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无尽狂奔（Raidwide/Lethal）：提前开启坚角清汁覆盖全屏致死AOE", "P3 Runaway Train (Physical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p3_45716_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("狂奔后高压平A（TankBuster/Medium）：若混合就绪则对主坦施放混合增强治疗", "P3 unknown_b294 (Magical Tankbuster / Medium) - Krasis on tank if ready")
-            .Run(InvokeKrasisIfReady);
         plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("冲击波（Raidwide/High）：预铺泛输血减轻全队高额魔法AOE", "P3 Shockwave (Magical Raidwide / High) - Panhaima (party multi-stack shield)")
             .UseCommand("mit.party.panhaima")

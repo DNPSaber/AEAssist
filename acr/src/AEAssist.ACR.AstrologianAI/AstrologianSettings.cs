@@ -8,7 +8,6 @@ namespace AEAssist.ACR.AstrologianAI;
 internal static class AstrologianSettings
 {
     public const string Heal = "heal";
-    public const string Esuna = "esuna";
     public const string Potion = "potion";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
@@ -21,7 +20,6 @@ internal static class AstrologianSettings
 
     public const string MutHealOn = "mut.heal.on";
     public const string MutHealOff = "mut.heal.off";
-    public const string MutEsunaOn = "mut.esuna.on";
     public const string MutDivinationStarOn = "mut.divination_star.on";
     public const string MutDivinationStarOff = "mut.divination_star.off";
     public const string MutPotionOff = "mut.potion.off";
@@ -45,23 +43,15 @@ internal static class AstrologianSettings
                 "ai.ast.heal", // 自动治疗
                 "ai.ast.short.heal", // 自动治疗
                 defaultValue: true,
-                sectionKey: "ai.ast.section.healing", // 治疗与驱散
+                sectionKey: "ai.ast.section.healing", // 治疗
                 descriptionKey: "ai.ast.heal_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Esuna,
-                "ai.ast.esuna", // 自动康复
-                "ai.ast.short.esuna", // 自动康复
-                defaultValue: true,
-                sectionKey: "ai.ast.section.healing", // 治疗与驱散
-                descriptionKey: "ai.ast.esuna_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DivinationStar,
                 "ai.ast.divination_star", // 占卜地星
                 "ai.ast.short.divination_star", // 占卜地星
                 defaultValue: false,
-                sectionKey: "ai.ast.section.healing", // 治疗与驱散
+                sectionKey: "ai.ast.section.healing", // 治疗
                 descriptionKey: "ai.ast.divination_star_hint",
                 includeInOverlay: true)
             .AddToggle(
@@ -110,7 +100,6 @@ internal static class AstrologianSettings
                 includeInOverlay: true)
             .AddMutation(MutHealOn, Heal, SettingValue.FromBool(true), "Enable automatic healing")
             .AddMutation(MutHealOff, Heal, SettingValue.FromBool(false), "Disable automatic healing for timeline-driven high-end duties")
-            .AddMutation(MutEsunaOn, Esuna, SettingValue.FromBool(true), "Enable automatic Esuna")
             .AddBoolMutations(
                 MutDivinationStarOn,
                 MutDivinationStarOff,
@@ -127,13 +116,11 @@ internal static class AstrologianSettings
             .AddPreset(
                 PresetHighEnd,
                 MutHealOff,
-                MutEsunaOn,
                 MutDungeonSaveBurstOff,
                 MutDivinationStarOff)
             .AddPreset(
                 PresetDungeon,
                 MutHealOn,
-                MutEsunaOn,
                 MutDungeonSaveBurstOn,
                 MutDivinationStarOff,
                 MutPotionOff)

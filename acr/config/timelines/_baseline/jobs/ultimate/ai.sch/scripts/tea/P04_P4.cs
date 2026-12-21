@@ -23,9 +23,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_19074_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 圣炎（致命死刑交生命回生法）", "P4 Divine Spear (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost) [tank swap, 3 hits]")
             .UseCommand("mit.ally.protraction");
-        plan.OnMechanic("p4", "p4_18517_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 二运激光战轮（击退开沉稳咏唱防击退）", "P4 Eye of the Chakram (Physical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
+
         plan.OnMechanic("p4", "p4_18535_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 二运罪恶感（死刑兜底交深谋远虑之策）", "P4 Repentance (Magical Tankbuster / Medium) - Excogitation (single-target heal) [2 hits]")
             .UseCommand("mit.ally.excogitation");
@@ -38,9 +36,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_19075_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 百万神圣 #1（连击开疾风怒涛之计减伤）", "P4 Mega Holy (Magical Raidwide / Lethal) - Expedient (party mitigation & sprint)")
             .UseCommand("mit.party.expedient");
-        plan.OnMechanic("p4", "p4_18812_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 尾段平A（死刑交生命回生法）", "P4 Attack (Physical Tankbuster / Low) - Protraction (max HP & healing boost) [finale, 2 hits]")
-            .UseCommand("mit.ally.protraction");
+
         plan.OnMechanic("p4", "p4_19075_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万神圣 #2（致命全屏AOE交异想的幻光）", "P4 Mega Holy (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
             .UseCommand("mit.party.fey_illumination");

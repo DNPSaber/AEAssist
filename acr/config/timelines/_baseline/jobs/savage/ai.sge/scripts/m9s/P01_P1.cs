@@ -10,9 +10,6 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 25000);
 
-        plan.OnMechanic("p1_48039_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("开场平A死刑 (TankBuster/High) · 提前海马护盾", "P1 Attack (Physical Tankbuster / High) - Haima (multi-stack single-target shield) [opener, tank swap]")
-            .UseCommand("mit.ally.haima");
         plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("魅亡之音 (Raidwide/High) · 坚角清汁群减与HOT", "P1 Killer Voice (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");

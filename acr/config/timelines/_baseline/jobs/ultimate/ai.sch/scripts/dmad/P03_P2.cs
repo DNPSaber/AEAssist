@@ -16,9 +16,6 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.OnMechanic("p2", "p2_49740_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 终末双腕 #1（开场致命死刑交深谋远虑之策）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready [opener]")
             .Run(TryExcogitation);
-        plan.OnMechanic("p2", "p2_49746_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 平A（死刑交生命回生法）", "P2 Attack (Physical Tankbuster / High) - Protraction (max HP & healing boost) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.protraction");
         plan.OnMechanic("p2", "p2_47804_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 遗弃末世（致命AOE前召唤炽天铺慰藉盾）", "P2 Forsaken (Magical Raidwide / Lethal) - Summon Seraph (party Consolation shields)")
             .UseCommand("mit.party.seraph");

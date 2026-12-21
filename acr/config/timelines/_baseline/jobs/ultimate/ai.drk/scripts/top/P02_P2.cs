@@ -25,17 +25,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P2 太阳射线（魔力充足时叠加黑盾）", "P2 Solar Ray (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p2_31742_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（双体平A开铁壁）", "P2 Attack (Physical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_31742_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 攻击（一运后平A开奉献）", "P2 Attack (Physical Tankbuster / High) - Oblation (10% mitigation) [tank swap]")
-            .UseCommand("mit.self.oblation")
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_31743_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击（魔力充足时开启黑盾）", "P2 Attack (Magical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap, 5 hits]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p2_31528_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 盾连击S（二运后引导魔力充足时开启黑盾）", "P2 Beyond Defense (Physical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);

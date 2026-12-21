@@ -10,7 +10,7 @@
   },
   "territoryId": 887,
   "encounterId": "tea",
-  "encounterHash": "07b8593a9e1a663d",
+  "encounterHash": "e33904a1fcf178fd",
   "scripts": [
     "scripts/tea/P01_P1.cs",
     "scripts/tea/P02_P2.cs",

@@ -19,11 +19,15 @@ internal static class RedMageMitigation
         if (RangedMitigationQuery.IsStatusCoveringImpact(frame, self, MagickBarrierStatus, remaining))
             return null;
 
+        var addlePending = PendingEffectQuery.IsActionOnDebounce(frame, Addle.Key, 1_500, request.CasterObjectId);
         if (level >= AddleLevel
+            && !addlePending
             && CasterMitigationQuery.TrySelectAddle(frame, in request, in Addle, AddleStatus, SpellRange, out var addle))
             return addle;
 
-        if (!RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, AddleStatus, remaining)
+        if (!addlePending
+            && !RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, AddleStatus, remaining)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, MagickBarrier.Key, 1_500)
             && level >= MagickBarrierLevel && RedMagePolicy.Ready(frame, MagickBarrier))
             return new(MagickBarrier.Key, ActionTarget.Self);
 

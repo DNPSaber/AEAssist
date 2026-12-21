@@ -22,10 +22,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_31534_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 能量放出（一运运动会前开战栗抬血线）", "P2 Discharger (Magical Tankbuster / Low) - Thrill of Battle (max HP & healing boost)")
             .UseCommand("mit.self.thrill");
-        plan.OnMechanic("p2_31743_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击（落地双T平A开原初的血气）", "P2 Attack (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [post-retarget, tank swap, 5 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_31528_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 盾连击S（二运前死刑开原初的血气）", "P2 Beyond Defense (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")

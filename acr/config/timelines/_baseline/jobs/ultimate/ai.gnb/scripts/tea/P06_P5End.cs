@@ -15,9 +15,5 @@ public sealed class P06_P5EndScript : ITimelineJobScript
             .Note("P5退场 神圣审判（转场致命魔法AOE交光之心）", "P5 Divine Judgment (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation) [intermission]")
             .UseCommand("mit.party.heart_of_light");
 
-        plan.OnMechanic("p5-end", "p5-end_19083_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5退场 攻击（完美亚历山大开场死刑交石之心）", "P5 Attack (Physical Tankbuster / High) - Heart of Corundum (personal mitigation) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
     }
 }

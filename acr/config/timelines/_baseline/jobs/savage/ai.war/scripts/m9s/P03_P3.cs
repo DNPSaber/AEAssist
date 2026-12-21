@@ -11,10 +11,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 37091, 45091);
         plan.AllowBurstWindow("p3", 97091, 112091);
 
-        plan.OnMechanic("p3_48039_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("全场杀伤后平A · 原初的血气吸血", "P3 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal) [3 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45935_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致命的闭幕曲 (致死魔法AOE) · 摆脱团队护盾", "P3 Finale Fatale (Magical Raidwide / Lethal) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
@@ -27,10 +23,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("硬核之声 (致死二连魔法死刑) · 复仇40%大减", "P3 Hardcore (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.vengeance")
             .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48039_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("粗暴之雨后平A · 原初的血气自持", "P3 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal) [2 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45938_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("贪欲无厌 (全屏魔法AOE) · 雪仇团减", "P3 Insatiable Thirst (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

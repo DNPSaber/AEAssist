@@ -16,7 +16,6 @@ internal static class ScholarGcdRules
         PriorityPhase<ScholarContext>.Rule("sch.gcd.pre-pull", PrePull, CanEvaluatePrePull),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.urgent-idle-heal", UrgentIdleHeal, CanEvaluateUrgentIdleHeal),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.heal-emergency", HealEmergency, CanHeal),
-        PriorityPhase<ScholarContext>.Rule("sch.gcd.esuna", Cleanse, CanEsuna),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.summon-eos", SummonEosRule, CanAutoFairy),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.heal", HealNormal, CanHeal),
         PriorityPhase<ScholarContext>.SubChain(null, DamageGcd, "sch.gcd.damage"),
@@ -76,8 +75,6 @@ internal static class ScholarGcdRules
 
     private static bool CanHeal(in ScholarContext ctx) => ctx.Heal;
 
-    private static bool CanEsuna(in ScholarContext ctx) => ctx.Esuna;
-
     private static bool CanAutoFairy(in ScholarContext ctx) => ctx.AutoFairy;
 
     private static bool CanEvaluateIdleOgcdFallback(in ScholarContext ctx) =>
@@ -95,10 +92,6 @@ internal static class ScholarGcdRules
 
     private static ResolverResult HealEmergency(in ScholarContext ctx) =>
         ScholarHealing.Gcd(ctx.Frame, ctx.Allies, ctx.Gauge, emergencyOnly: true, ctx.Timeline, ctx.TimelineNowMs)
-        ?? ResolverResult.NoDecision;
-
-    private static ResolverResult Cleanse(in ScholarContext ctx) =>
-        ScholarCleanse.Select(ctx.Frame, ctx.Allies)
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult SummonEosRule(in ScholarContext ctx) =>

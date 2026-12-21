@@ -20,8 +20,8 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 22_397, 37_397);
         plan.AllowBurstWindow("p4", 142_397, 157_397);
 
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 攻击击退 — 击退机制判定，提前 2.5s 亲疏自行防击退", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3", "p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 亲疏自行防击退", "P3 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
 
@@ -56,6 +56,10 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
             .Note("P4 立式水浪 — 终盘致命死刑，提前 3s 武装解除降伤", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Dismantle (party mitigation) [finale]")
             .UseCommand("mit.party.dismantle")
             .Confirm("dismantle", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4", "p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
     }
 
     private static bool WaitForJobBurstStatus(in CombatFrame frame, ITimelineJobContext ctx)

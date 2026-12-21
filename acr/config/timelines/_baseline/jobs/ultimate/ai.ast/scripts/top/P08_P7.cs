@@ -18,11 +18,6 @@ public sealed class P08_P7Script : ITimelineJobScript
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7_32223_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 闪光风（第一轮死刑交天星交错）", "P6 Flash Gale (Magical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p7_31656_1", TimelineAnchor.Impact, leadMs: 4000, windowMs: 3000)
             .Note("P6 第一轮宇宙龙炎（全屏致命AOE交大宇宙）", "P6 Cosmo Dive (Magical Raidwide / Lethal) - Macrocosmos (party damage-revert heal)")
             .Poll(TryMacrocosmos);
@@ -32,40 +27,20 @@ public sealed class P08_P7Script : ITimelineJobScript
             .UseCommand("mit.ally.exaltation")
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7_32223_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 闪光风（第二轮死刑交天星交错）", "P6 Flash Gale (Magical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p7_31658_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 第一轮波动炮（全屏致命AOE交命运之轮）", "P6 Wave Cannon (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7_32223_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 闪光风（第三轮死刑交天星交错）", "P6 Flash Gale (Magical Tankbuster / Medium) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P6 第二轮波动炮（全屏致命AOE交中间学派）", "P6 Wave Cannon (Magical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7_32223_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 闪光风（第四轮死刑交擢升）", "P6 Flash Gale (Magical Tankbuster / Medium) - Exaltation (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.exaltation")
-            .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 第二轮宇宙龙炎（全屏致命AOE交命运之轮）", "P6 Cosmo Dive (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p7_32223_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 闪光风（第五轮死刑交天星交错）", "P6 Flash Gale (Magical Tankbuster / Medium) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
         plan.OnMechanic("p7_31670_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 魔数（第二轮踩塔致命AOE交命运之轮）", "P6 Magic Number (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")

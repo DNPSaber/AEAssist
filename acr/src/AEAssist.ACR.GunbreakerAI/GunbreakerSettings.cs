@@ -13,6 +13,11 @@ internal static class GunbreakerSettings
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
+    private const string HotkeyReprisal = "mit.party.reprisal";
+    private const string HotkeyHeartOfLight = "mit.party.heart_of_light";
+    private const string HotkeyRampart = "mit.self.rampart";
+    private const string HotkeyArmsLength = "util.anti_kb";
+    private const string HotkeySuperbolide = "mit.self.superbolide";
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
     public const string MutAutoPullOff = "mut.auto_pull.off";
@@ -80,6 +85,31 @@ internal static class GunbreakerSettings
                 new HotkeyChord(VirtualKeys.VK_T, Control: true, Alt: true),
                 GunbreakerActions.Shirk.CanonicalId,
                 nameof(GunbreakerCommands.ShirkOtherTank))
+            .AddOverlayHotkey(
+                HotkeyReprisal,
+                "ai.gnb.hotkey.reprisal", // 雪仇
+                new HotkeyChord(VirtualKeys.VK_1, Control: true, Alt: true),
+                GunbreakerActions.Reprisal.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyHeartOfLight,
+                "ai.gnb.hotkey.heart_of_light", // 光之心
+                new HotkeyChord(VirtualKeys.VK_2, Control: true, Alt: true),
+                GunbreakerActions.HeartOfLight.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyRampart,
+                "ai.gnb.hotkey.rampart", // 铁壁
+                new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
+                GunbreakerActions.Rampart.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyArmsLength,
+                "ai.gnb.hotkey.arms_length", // 亲疏自行
+                new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
+                GunbreakerActions.ArmsLength.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeySuperbolide,
+                "ai.gnb.hotkey.superbolide", // 超火流星
+                new HotkeyChord(VirtualKeys.VK_5, Control: true, Alt: true),
+                GunbreakerActions.Superbolide.CanonicalId)
             .AddBoolMutations(
                 MutAutoPullOn,
                 MutAutoPullOff,

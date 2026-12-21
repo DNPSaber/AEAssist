@@ -24,18 +24,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("极限浪波中段死刑 · 原初的血气", "P4 Xtreme Wave (Magical Tankbuster / Medium) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48639_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("深海坟场后平A · 原初的血气自持", "P4 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48640_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("空中旋火后平A · 战栗抬血线", "P4 Attack (Physical Tankbuster / Low) - Thrill of Battle (max HP & healing boost) [3 hits]")
-            .UseCommand("mit.self.thrill")
-            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48639_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("惊涛骇浪前平A · 原初的血气自持", "P4 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46521_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (衔接后续极限蛇浪) · 摆脱团队护盾", "P4 Divers' Dare (Magical Raidwide / Medium) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
@@ -52,13 +40,13 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("立式水浪 (致死魔法死刑) · 原初的血气", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48639_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("狂暴前平A · 复仇覆罩", "P4 Attack (Physical Tankbuster / Medium) - Damnation (major personal mitigation)")
-            .UseCommand("mit.self.vengeance")
-            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46577_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("火浪急转 (终盘死刑) · 原初的血气", "P4 Blasting Snap (Magical Tankbuster / Medium) - Bloodwhetting (personal mitigation & heal) [finale, 4 hits]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 亲疏自行防击退", "P4 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -149,6 +149,14 @@ internal sealed class IntegrationsModule : IModule
         using (UiLayout.Indent())
         using (UiLayout.Disabled(!settings.BossModIntegrationEnabled))
         {
+            var presetPositionalBridge = settings.BossModPresetPositionalBridge;
+            if (ConfigCheckbox.Draw(App.Loc("integrations.bmr_preset_positional"), ref presetPositionalBridge)) // 通过 BMR 预设驱动自动身位
+            {
+                settings.BossModPresetPositionalBridge = presetPositionalBridge;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("integrations.bmr_preset_positional_hint")); // 通过 BMR 预设驱动自动身位说明
+
             var raidwideLead = settings.EffectiveBossModRaidwideLeadSeconds;
             using (UiLayout.WithItemWidth(ControlWidth))
             {
@@ -342,6 +350,8 @@ internal sealed class IntegrationsModule : IModule
         UiText.Bullet(App.Loc("integrations.ipc_positional_changed"));  // AEAssist4.DesiredPositionalChanged
         UiText.Bullet(App.Loc("integrations.ipc_trigger_no_casting"));  // AEAssist4.TriggerNoCasting
         UiText.Bullet(App.Loc("integrations.ipc_end_no_casting"));      // AEAssist4.EndNoCasting
+        UiText.Bullet(App.Loc("integrations.ipc_trigger_face_away"));   // AEAssist4.TriggerFaceAway
+        UiText.Bullet(App.Loc("integrations.ipc_end_face_away"));       // AEAssist4.EndFaceAway
     }
 
     private void DrawAcrIpcContent()

@@ -11,10 +11,6 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 73898, 88898);
         plan.AllowBurstWindow("p4", 193898, 208898);
 
-        plan.OnMechanic("p4_49744_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 双王开场平砍（死刑保护交神祝祷）", "P4 Attack (Physical Tankbuster / Medium) - Divine Benison (single-target shield) [opener, 4 hits]")
-            .UseCommand("mit.ally.benison")
-            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 双王开场AOE（高伤全屏交全大赦）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Plenary Indulgence (party AoE heal boost) [opener]")
             .UseCommand("mit.party.plenary");

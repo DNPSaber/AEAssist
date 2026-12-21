@@ -29,15 +29,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2", "p2_40211_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 神圣射线（落地致命分摊交野战治疗阵）", "P2 Hallowed Ray (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [post-retarget]")
             .UseCommand("mit.party.sacred_soil");
-        plan.OnMechanic("p2", "p2_40176_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 镜之国前平A（死刑交深谋远虑之策）", "P2 Attack (Physical Tankbuster / Medium) - Excogitation fallback if Aetherflow ready [2 hits]")
-            .Run(TryExcogitation);
-        plan.OnMechanic("p2", "p2_40176_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光之失控前平A（死刑交生命回生法）", "P2 Attack (Physical Tankbuster / Medium) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction");
-        plan.OnMechanic("p2", "p2_40176_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光之失控后平A（死刑交深谋远虑之策）", "P2 Attack (Physical Tankbuster / Medium) - Excogitation fallback if Aetherflow ready [2 hits]")
-            .Run(TryExcogitation);
         plan.OnMechanic("p2", "p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光之失控（致命魔法AOE交异想的幻光）", "P2 Light Rampant (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
             .UseCommand("mit.party.fey_illumination");

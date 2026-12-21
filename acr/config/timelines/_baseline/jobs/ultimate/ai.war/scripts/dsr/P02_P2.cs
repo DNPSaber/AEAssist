@@ -24,10 +24,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 暴君之瞳（麻将收尾致命AOE交雪仇）", "P2 Eye of the Tyrant (Magical Raidwide / Lethal) - Reprisal (party mitigation) [finale]")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_26416_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 攻击（四塔前后平A开战栗抬血线）", "P2 attack (Magical Tankbuster / Medium) - Thrill of Battle (max HP & healing boost) [2 hits]")
-            .UseCommand("mit.self.thrill")
-            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 追魂炮（致命双T分摊死刑开铁壁）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
             .UseCommand("mit.self.rampart")

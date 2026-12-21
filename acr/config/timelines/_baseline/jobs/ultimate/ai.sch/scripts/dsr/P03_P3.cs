@@ -10,9 +10,6 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p3", 64618, 84311);
 
-        plan.OnMechanic("p3", "p3_26811_1", TimelineAnchor.Impact, leadMs: 1114, windowMs: 2000)
-            .Note("P3 龙眼开场平A（高伤死刑交深谋远虑之策）", "P3 attack (Physical Tankbuster / High) - Excogitation (single-target heal) [opener, tank swap, 4 hits]")
-            .UseCommand("mit.ally.excogitation");
         plan.OnMechanic("p3", "p3_26810_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 苦闷怒嚎（开场全屏魔法AOE交异想的幻光）", "P3 Resentment (Magical Raidwide / High) - Fey Illumination (party magic mitigation & heal boost) [opener]")
             .UseCommand("mit.party.fey_illumination");

@@ -20,9 +20,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45956_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("魅亡之音 (Raidwide/High) · 整体论群盾+10%群减", "P4 Killer Voice (Magical Raidwide / High) - Holos (party heal, shield & 10% mitigation)")
             .UseCommand("mit.party.holos");
-        plan.OnMechanic("p4_47048_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("转阶段前平A (TankBuster/Low) · 白牛清汁稳血", "P4 Attack (Magical Tankbuster / Low) - Taurochole (single-target heal & 10% mitigation)")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p4_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("施虐的尖啸 (Raidwide/High) · 坚角清汁全团减伤", "P4 Sadistic Screech (Magical Raidwide / High) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
@@ -50,9 +47,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45985_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("血锁牢狱 (Raidwide/High) · 整体论群盾+10%群减", "P4 Bloody Bondage (Magical Raidwide / High) - Holos (party heal, shield & 10% mitigation) [2 hits]")
             .UseCommand("mit.party.holos");
-        plan.OnMechanic("p4_47048_9", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("终盘平A (TankBuster/Low) · 混合强化受疗", "P4 Attack (Magical Tankbuster / Low) - Krasis (single-target healing boost) [finale, 2 hits]")
-            .UseCommand("mit.ally.krasis");
         plan.OnMechanic("p4_45987_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("爆炸死刑 (TankBuster/High) · 白牛清汁单体减伤", "P4 Explosion (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation)")
             .UseCommand("mit.ally.taurochole");

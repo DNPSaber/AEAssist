@@ -49,9 +49,6 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_47868_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 致命多段伤害 #2（交野战治疗阵）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
             .UseCommand("mit.party.sacred_soil");
-        plan.OnMechanic("p4", "p4_49746_19", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 平A单保（交深谋远虑之策）", "P4 Attack (Physical Tankbuster / Medium) - Excogitation fallback if Aetherflow ready")
-            .Run(TryExcogitation);
         plan.OnMechanic("p4", "p4_47868_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 致命多段伤害 #4（交野战治疗阵）", "P4 _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Sacred Soil (party 10% mitigation & regen) [3 hits]")
             .UseCommand("mit.party.sacred_soil");

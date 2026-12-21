@@ -16,9 +16,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 双体太阳射线 #1（双T死刑交生命回生法）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Protraction (max HP & healing boost)")
             .UseCommand("mit.ally.protraction")
             .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2", "p2_31743_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 运动会后平A（死刑交深谋远虑之策）", "P2 Attack (Magical Tankbuster / High) - Excogitation (single-target heal) [tank swap, 5 hits]")
-            .UseCommand("mit.ally.excogitation");
         plan.OnMechanic("p2", "p2_31528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 盾连击S（死刑单保交生命回生法）", "P2 Beyond Defense (Physical Tankbuster / Low) - Protraction (max HP & healing boost)")
             .UseCommand("mit.ally.protraction")

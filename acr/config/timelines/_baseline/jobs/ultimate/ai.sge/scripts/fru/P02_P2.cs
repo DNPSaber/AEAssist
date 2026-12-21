@@ -28,15 +28,9 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_40211_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 神圣射线（镜子前致命AOE交坚角清汁）", "P2 Hallowed Ray (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p2_40176_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 攻撃（镜子前普攻交白牛清汁）", "P2 Attack (Physical Tankbuster / Medium) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光之失控（镜子后致命AOE交坚角清汁）", "P2 Light Rampant (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p2_40176_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P2 攻撃（光暴前普攻交白牛清汁）", "P2 Attack (Physical Tankbuster / Medium) - Taurochole (single-target heal & 10% mitigation) [2 hits]")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p2_40218_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光流侵蚀（光暴引导坦克点名交输血）", "P2 Luminous Hammer (Magical Tankbuster / Medium) - Haima (multi-stack single-target shield) [8 hits]")
             .UseCommand("mit.ally.haima");

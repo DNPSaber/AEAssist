@@ -136,7 +136,6 @@ internal sealed class AstrologianPolicy
         var tracker = _tracker.CaptureSnapshot();
         var star = Star(frame, context, motion, in tracker);
         var heal = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Heal, true);
-        var esuna = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Esuna, true);
         var saveDungeonBurst = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DungeonSaveBurst, true);
         var potion = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Potion, false);
         var holdDungeonBurst = IsDyingDungeonPack(frame, saveDungeonBurst);
@@ -149,7 +148,6 @@ internal sealed class AstrologianPolicy
             _timeline,
             tracker,
             heal,
-            esuna,
             saveDungeonBurst,
             holdDungeonBurst,
             potion,
@@ -208,7 +206,6 @@ internal sealed class AstrologianPolicy
             _timeline,
             tracker,
             heal,
-            esuna: false,
             saveDungeonBurst,
             holdDungeonBurst,
             potion,
@@ -231,7 +228,7 @@ internal sealed class AstrologianPolicy
         && PendingEffectQuery.IsTransitionPending(frame, Divination.Key, 1_500);
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
-        FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);
+        StatusQuery.HasActiveStatus(frame, target, id, afterMs);
 
     internal static bool Ready(ICombatFrame frame, ActionCatalogEntry entry) =>
         ActionReadyQuery.IsReady(frame, entry);

@@ -33,6 +33,7 @@ public interface IRotationCallbackHost : IDisposable, IAoeTargetingProvider
     int MinLevel => 1;
     int MaxLevel => 100;
     string Kind => "Combat";
+    RotationContentKind ContentKind => RotationContentKind.Both;
     IReadOnlyList<ResolverRegistration> ResolverRegistrations => [];
     IReadOnlyList<PlanDefinition> Plans => [];
     IReadOnlyList<Command> NamedCommands => [];

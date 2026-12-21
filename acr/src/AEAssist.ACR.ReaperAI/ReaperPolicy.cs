@@ -332,14 +332,6 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        // 1. 浴血需要附近有可攻击的敌人。
-        if (frame.AutoMitigationEnabled && FrameQuery.HpPercent(frame.Player) is <= 65
-            && level >= BloodbathLevel && Ready(frame, Bloodbath) && HasNearbyHostile(frame))
-        {
-            matchedRuleId = "rpr.ogcd.bloodbath";
-            return SelfOgcd(Bloodbath);
-        }
-
         if (!TryAttackTarget(frame, aimedAt, out var target, out var native))
         {
             matchedRuleId = null;
@@ -531,14 +523,6 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         return false;
     }
 
-    private static bool HasNearbyHostile(ICombatFrame frame)
-    {
-        if (frame.Player.PositionYalms is not { } origin)
-            return false;
-
-        return TargetQuery.CountHostileInCircle(frame.Entities.Span, origin, CircleRadius) > 0;
-    }
-
     internal static long GcdDuration(ICombatFrame frame) =>
         frame.ExecutionWindow.GcdDurationMs is > 0 and var gcd ? gcd : BaseGcdMs;
 
@@ -606,8 +590,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
 
     // 播魂种（Soulsow）为无倒计时的常驻状态，真机采样时 RemainingMs 可为 0，切图后 SourceObjectId 可为空或无效哨兵。
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { SourceObjectId: var src }
-        && (src is null or 0xE0000000UL || src == frame.Player.ObjectId);
+        FrameQuery.HasOwnedPlayerStatus(in frame, statusId);
 
     private static readonly ActionCatalogKey[] AvatarTriggerKeys =
     [

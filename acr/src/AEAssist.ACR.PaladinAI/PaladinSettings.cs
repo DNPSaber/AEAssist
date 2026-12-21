@@ -15,6 +15,11 @@ internal static class PaladinSettings
     public const string AutoClemency = "auto-clemency";
     public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
+    private const string HotkeyReprisal = "mit.party.reprisal";
+    private const string HotkeyDivineVeil = "mit.party.divine_veil";
+    private const string HotkeyRampart = "mit.self.rampart";
+    private const string HotkeyArmsLength = "util.anti_kb";
+    private const string HotkeyHallowedGround = "mit.self.hallowed_ground";
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
     public const string MutAutoPullOff = "mut.auto_pull.off";
@@ -96,6 +101,31 @@ internal static class PaladinSettings
                 new HotkeyChord(VirtualKeys.VK_T, Control: true, Alt: true),
                 PaladinActions.Shirk.CanonicalId,
                 nameof(PaladinCommands.ShirkOtherTank))
+            .AddOverlayHotkey(
+                HotkeyReprisal,
+                "ai.pld.hotkey.reprisal", // 雪仇
+                new HotkeyChord(VirtualKeys.VK_1, Control: true, Alt: true),
+                PaladinActions.Reprisal.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyDivineVeil,
+                "ai.pld.hotkey.divine_veil", // 圣光幕帘
+                new HotkeyChord(VirtualKeys.VK_2, Control: true, Alt: true),
+                PaladinActions.DivineVeil.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyRampart,
+                "ai.pld.hotkey.rampart", // 铁壁
+                new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
+                PaladinActions.Rampart.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyArmsLength,
+                "ai.pld.hotkey.arms_length", // 亲疏自行
+                new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
+                PaladinActions.ArmsLength.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyHallowedGround,
+                "ai.pld.hotkey.hallowed_ground", // 神圣领域
+                new HotkeyChord(VirtualKeys.VK_5, Control: true, Alt: true),
+                PaladinActions.HallowedGround.CanonicalId)
             .AddBoolMutations(
                 MutAutoPullOn,
                 MutAutoPullOff,

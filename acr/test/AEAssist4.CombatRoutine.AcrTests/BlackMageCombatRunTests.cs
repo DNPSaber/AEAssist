@@ -2236,6 +2236,250 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal("swiftcast", ogcdDecision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void EndOfFireWeavesSwiftcastAndTransposeForInstantUi1BlizzardIIIAndGuardsWithoutInstant()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var afZeroMp = new BlackMageGauge(0, 0, 3, 0, 0, 15_000, false, false, true, true);
+        static ActionStateSnapshot ManafontOnCd(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = 50_000 }
+                : state;
+
+        // 1. 火末 0 MP 且双插可用：第 1 插交即刻，第 2 插交星灵移位切 UI1。
+        var slot1Frame = BuildResolverFrame(frozen.ActionCatalog, afZeroMp, mp: 0, inCombat: true,
+            nowMs: 40_000, combatElapsedMs: 40_000, canSubmitGcd: false, canSubmitOgcd: true, actionOverride: ManafontOnCd);
+        frozen.Update?.Invoke(slot1Frame, lifecycleCtx);
+        var slot1 = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](slot1Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, slot1.Outcome);
+        Assert.Equal("swiftcast", slot1.Intent.ActionKey.Value);
+        Assert.False(slot1.Intent.AllowIdleOgcd);
+
+        var slot2Frame = BuildResolverFrame(frozen.ActionCatalog, afZeroMp, mp: 0, inCombat: true,
+            nowMs: 40_600, combatElapsedMs: 40_600, statuses: [new(1, 167, 1, 9_400, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true, actionOverride: ManafontOnCd);
+        frozen.Update?.Invoke(slot2Frame, lifecycleCtx);
+        var slot2 = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](slot2Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, slot2.Outcome);
+        Assert.Equal("transpose", slot2.Intent.ActionKey.Value);
+        Assert.False(slot2.Intent.AllowIdleOgcd);
+
+        // 2. UI1 持即刻：先打冰三升 UI3，不先打冰四。
+        var ui1Frame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 1, 0, 0, 0, 14_000, true, true, false, true),
+            mp: 0, inCombat: true, nowMs: 41_200, combatElapsedMs: 41_200,
+            statuses: [new(1, 167, 1, 8_800, 1)], canSubmitGcd: true, canSubmitOgcd: false, actionOverride: ManafontOnCd);
+        frozen.Update?.Invoke(ui1Frame, lifecycleCtx);
+        var ui1Gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](ui1Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, ui1Gcd.Outcome);
+        Assert.Equal("blizzard-iii", ui1Gcd.Intent.ActionKey.Value);
+
+        // 3. 硬守卫：即刻与三连均冷却时绝不星灵移位切 UI1 裸读 3.5s 冰三。
+        var noInstantFrame = BuildResolverFrame(frozen.ActionCatalog, afZeroMp, mp: 0, inCombat: true,
+            nowMs: 45_000, combatElapsedMs: 45_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: state => state.ActionKey.Value switch
+            {
+                "manafont" => state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = 50_000 },
+                "swiftcast" => state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 40_000, CooldownRemainingMs = 20_000 },
+                "triplecast" => state with { IsUsable = false, IsOffCooldown = false, CurrentCharges = 0, MaximumCharges = 2, CooldownRemainingMs = 30_000 },
+                _ => state
+            });
+        frozen.Update?.Invoke(noInstantFrame, lifecycleCtx);
+        var noInstantOgcd = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](noInstantFrame, resolverCtx);
+        AssertNotAction(noInstantOgcd, "transpose");
+    }
+
+    [Fact]
+    public void Ui3WithoutFirestarterTransposesToAf1ParadoxThenFirestarterFireIII()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ui3Ready = new BlackMageGauge(0, 3, 0, 3, 0, 15_000, false, true, false, true);
+
+        // 1. UI3 + 3 UH + 10k MP 且无火苗/无冰悖论：GCD 等待星灵移位，oGCD 交星灵移位切 AF1。
+        var gcdFrame = BuildResolverFrame(frozen.ActionCatalog, ui3Ready, mp: 10_000, inCombat: true,
+            nowMs: 50_000, combatElapsedMs: 50_000, canSubmitGcd: true, canSubmitOgcd: false);
+        frozen.Update?.Invoke(gcdFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:blackmage-gcd"](gcdFrame, resolverCtx).Outcome);
+
+        var ogcdFrame = BuildResolverFrame(frozen.ActionCatalog, ui3Ready, mp: 10_000, inCombat: true,
+            nowMs: 50_000, combatElapsedMs: 50_000, canSubmitGcd: false, canSubmitOgcd: true);
+        frozen.Update?.Invoke(ogcdFrame, lifecycleCtx);
+        var transposeDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](ogcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, transposeDecision.Outcome);
+        Assert.Equal("transpose", transposeDecision.Intent.ActionKey.Value);
+
+        // 2. AF1 + 3 UH + 10k MP + 火悖论（无火苗）：先打 AF1 悖论（赠火苗），再打瞬发 AF1 火苗爆炎进 AF3。
+        var af1ParadoxFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 15_000, true, false, true, true),
+            mp: 10_000, inCombat: true, nowMs: 50_600, combatElapsedMs: 50_600, canSubmitGcd: true, canSubmitOgcd: false);
+        frozen.Update?.Invoke(af1ParadoxFrame, lifecycleCtx);
+        var paradoxDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](af1ParadoxFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, paradoxDecision.Outcome);
+        Assert.Equal("paradox", paradoxDecision.Intent.ActionKey.Value);
+
+        var af1F3pFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 12_500, false, false, true, true),
+            mp: 8_400, inCombat: true, nowMs: 53_100, combatElapsedMs: 53_100,
+            statuses: [new(1, 165, 1, 30_000, 1)], canSubmitGcd: true, canSubmitOgcd: false);
+        frozen.Update?.Invoke(af1F3pFrame, lifecycleCtx);
+        var f3pDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](af1F3pFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, f3pDecision.Outcome);
+        Assert.Equal("fire-iii", f3pDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void BeforeManafontMiniIceSkipsBlizzardIIIAndIVWhenManafontIsImminent()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        static ActionStateSnapshot ManafontIn7500Ms(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = 7_500 }
+                : state;
+
+        // 1. 火末 0 MP、魔泉余 7.5s 且有填充瞬发：直接星灵移位进迷你冰，不交即刻。
+        var afFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(1, 0, 3, 0, 0, 15_000, false, false, true, true),
+            mp: 0, inCombat: true, nowMs: 112_000, combatElapsedMs: 112_000,
+            statuses: [new(1, 165, 1, 20_000, 1)], canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: ManafontIn7500Ms);
+        frozen.Update?.Invoke(afFrame, lifecycleCtx);
+        var ogcd = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](afFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcd.Outcome);
+        Assert.Equal("transpose", ogcd.Intent.ActionKey.Value);
+
+        // 2. UI1 迷你冰内先打冰悖论，跳过冰三与冰四。
+        var ui1MiniFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(1, 1, 0, 0, 0, 14_000, true, true, false, true),
+            mp: 0, inCombat: true, nowMs: 114_500, combatElapsedMs: 114_500,
+            statuses: [new(1, 165, 1, 18_000, 1)], canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: ManafontIn7500Ms);
+        frozen.Update?.Invoke(ui1MiniFrame, lifecycleCtx);
+        var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](ui1MiniFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, gcd.Outcome);
+        Assert.Equal("paradox", gcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void LeyLinesWeavesInUmbralIceThreeDuringRaidBuffAndExitsIceBeforePolyglotDump()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.BlackMage, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(2, 1004, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var ui3Burst = new BlackMageGauge(2, 3, 0, 3, 0, 20_000, true, true, false, true);
+
+        // 1. 团辅激活期间处于 UI3：允许铺黑魔纹打破 2m 冰相锁死。
+        var ogcdFrame = BuildResolverFrame(frozen.ActionCatalog, ui3Burst, mp: 10_000, inCombat: true,
+            nowMs: 126_000, combatElapsedMs: 126_000,
+            statuses: [new(1, 141, 1004, 18_000, 1), new(1, 165, 1, 20_000, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(ogcdFrame, lifecycleCtx);
+        var llDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](ogcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, llDecision.Outcome);
+        Assert.Equal("ley-lines", llDecision.Intent.ActionKey.Value);
+
+        // 2. UI3 已满资源且冰悖论待出：先打冰悖论出冰进火，不卡在 UI3 倾泻非溢层异言。
+        var gcdFrame = BuildResolverFrame(frozen.ActionCatalog, ui3Burst, mp: 10_000, inCombat: true,
+            nowMs: 126_600, combatElapsedMs: 126_600,
+            statuses: [new(1, 141, 1004, 17_400, 1), new(1, 737, 1, 19_400, 1), new(1, 165, 1, 19_400, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false) with { Party = partyWithBuffer };
+        frozen.Update?.Invoke(gcdFrame, lifecycleCtx);
+        var gcdDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](gcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, gcdDecision.Outcome);
+        Assert.Equal("paradox", gcdDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ExpiringMedicatedDumpsXenoglossyAndTwoTargetCleaveAvoidsClipAndThunderOverwrite()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. 强化药（Medicated 49）即将结束（1.2s）：倾泻异言吃进药水尾窗。
+        var medFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(1, 0, 3, 1, 2, 20_000, false, false, true, true),
+            mp: 6_000, inCombat: true, nowMs: 36_200, combatElapsedMs: 36_200,
+            statuses: [new(1, 49, 1, 1_200, 1)], canSubmitGcd: true, canSubmitOgcd: false);
+        frozen.Update?.Invoke(medFrame, lifecycleCtx);
+        var medDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](medFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, medDecision.Outcome);
+        Assert.Equal("xenoglossy", medDecision.Intent.ActionKey.Value);
+
+        // 2. 双目标 UI3 硬读 B4 后无插槽（CanSubmitOgcd=false）：IdleOgcd 让位，GCD 打冰悖论开 0 卡顿星灵移位槽。
+        var pair = BuildHostilePack(2, inCombat: true);
+        var ui3Pair = new BlackMageGauge(0, 3, 0, 3, 0, 15_000, true, true, false, true);
+        var cleaveIdleFrame = BuildResolverFrame(frozen.ActionCatalog, ui3Pair, mp: 10_000, inCombat: true,
+            nowMs: 60_000, combatElapsedMs: 60_000, canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: pair);
+        frozen.Update?.Invoke(cleaveIdleFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](cleaveIdleFrame, resolverCtx).Outcome);
+        var cleaveGcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](cleaveIdleFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, cleaveGcd.Outcome);
+        Assert.Equal("paradox", cleaveGcd.Intent.ActionKey.Value);
+
+        // 3. 双目标副目标仍持高残余单体高闪雷（24s）：对无雷主目标打单体高闪雷而非高震雷，避免 60/tick 被 40/tick 覆盖。
+        var thunderPairFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 3, 3, 0, 15_000, false, false, true, true),
+            mp: 10_000, inCombat: true, nowMs: 70_000, combatElapsedMs: 70_000,
+            statuses: [new(1, 3870, 1, 20_000, 1), new(pair[1].ObjectId, 3871, 1, 24_000, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false, entities: pair);
+        frozen.Update?.Invoke(thunderPairFrame, lifecycleCtx);
+        var thunderDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](thunderPairFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, thunderDecision.Outcome);
+        Assert.Equal("high-thunder", thunderDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void EndgameRolloutFixesCoverAf3FirestarterZeroMpParadoxAndLowMpUiTranspose()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. 终战余 5s、AF3 0 MP、持火苗无悖论：先打 AF3 火苗爆炎 (522p)，再切冰打 UI1 悖论 (540p)。
+        var af3F3pFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 3, 0, 0, 15_000, false, false, true, true),
+            mp: 0, inCombat: true, nowMs: 115_000, combatElapsedMs: 115_000,
+            statuses: [new(1, 165, 1, 20_000, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: s => s.ActionKey.Value == "manafont"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 }
+                : s) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 5_000 }
+        };
+        frozen.Update?.Invoke(af3F3pFrame, lifecycleCtx);
+        var f3pEnd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](af3F3pFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, f3pEnd.Outcome);
+        Assert.Equal("fire-iii", f3pEnd.Intent.ActionKey.Value);
+
+        // 2. 终战余 2.5s、AF3 0 MP 且持有无法释放的 AF3 悖论：星灵移位切 UI1 打 0 耗蓝 UI1 悖论 (540p)。
+        var af3ZeroMpParadoxFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 3, 0, 0, 15_000, true, false, true, true),
+            mp: 0, inCombat: true, nowMs: 117_500, combatElapsedMs: 117_500,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "manafont"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 }
+                : s) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 2_500 }
+        };
+        frozen.Update?.Invoke(af3ZeroMpParadoxFrame, lifecycleCtx);
+        var transposeZeroMp = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](af3ZeroMpParadoxFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, transposeZeroMp.Outcome);
+        Assert.Equal("transpose", transposeZeroMp.Intent.ActionKey.Value);
+    }
+
     private sealed class TestPanelContext : IAcrPanelContext
     {
         public bool IsPoppedOut => false;

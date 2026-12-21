@@ -17,14 +17,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("魅亡之音 (Raidwide/Magical/High) - 弃明投暗", "P4 Killer Voice (Magical Raidwide / High) - Dark Mind (personal magic mitigation)")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47048_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 铁壁", "P4 Attack (Magical Tankbuster / Low) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47048_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 暗影墙", "P4 Attack (Magical Tankbuster / Low) - Shadowed Vigil (major personal mitigation) [4 hits]")
-            .UseCommand("mit.self.shadow_wall")
-            .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_45933_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("全场杀伤 (Raidwide/Magical/High) - 弃明投暗", "P4 Crowd Kill (Magical Raidwide / High) - Dark Mind (personal magic mitigation)")
             .UseCommand("mit.self.dark_mind")
@@ -62,9 +54,5 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45987_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("爆炸 (TankBuster/Magical/High) - 至黑之夜", "P4 Explosion (Magical Tankbuster / High) - The Blackest Night (personal shield)")
             .UseCommand("mit.self.blackest_night");
-        plan.OnMechanic("p4_47048_10", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 献奉", "P4 Attack (Magical Tankbuster / Low) - Oblation (10% mitigation)")
-            .UseCommand("mit.self.oblation")
-            .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
     }
 }

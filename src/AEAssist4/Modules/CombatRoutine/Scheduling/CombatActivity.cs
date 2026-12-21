@@ -57,7 +57,6 @@ public enum CombatActivityKind : byte
     AcrMitigation,
     AcrTankBusterMitigation,
     AcrPlanStep,
-    AcrBurstStart,
     AcrPotion,
     AcrPullPrep,
 }

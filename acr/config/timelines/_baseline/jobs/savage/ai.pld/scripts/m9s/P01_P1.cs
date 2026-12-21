@@ -10,35 +10,16 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 20000);
 
-        plan.OnMechanic("p1_48039_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (高伤物理平A) - 圣盾阵", "P1 Attack (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("魅亡之音 (高伤魔法全屏) - 神圣幕帘", "P1 Killer Voice (Magical Raidwide / High) - Divine Veil (party shield)")
             .UseCommand("mit.party.divine_veil")
             .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_48039_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (物理平A) - 圣盾阵", "P1 Attack (Physical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p1_45951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("硬核之声 (致命魔法死刑) - 守护者", "P1 Hardcore (Magical Tankbuster / Lethal) - Guardian (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.sentinel")
             .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_45951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("硬核之声 (致命魔法死刑) - 圣盾阵叠减", "P1 Hardcore (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p1_48039_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (中伤物理平A) - 铁壁", "P1 Attack (Physical Tankbuster / Medium) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_48039_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (物理平A) - 圣盾阵", "P1 Attack (Physical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
-            .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p1_48039_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (物理平A) - 圣盾阵", "P1 Attack (Physical Tankbuster / Low) - Holy Sheltron (personal mitigation) [3 hits]")
-            .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p1_48039_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (物理平A) - 圣盾阵", "P1 Attack (Physical Tankbuster / Low) - Holy Sheltron (personal mitigation) [2 hits]")
             .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p1_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("施虐的尖啸 (高伤魔法全屏) - 雪仇", "P1 Sadistic Screech (Magical Raidwide / High) - Reprisal (party mitigation)")

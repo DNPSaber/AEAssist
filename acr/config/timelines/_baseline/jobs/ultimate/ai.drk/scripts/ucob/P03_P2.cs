@@ -38,7 +38,7 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_9910_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 凶鸟尖喙（死刑魔力充足时开启黑盾）", "P2 Ravensbeak (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p2_9920_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p2_9920_1", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
             .Note("P2 陨石流（连发AOE交雪仇覆盖后续光束）", "P2 Meteor Stream (Physical Multi-Hit / High) - Reprisal (party mitigation) [4 hits]")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

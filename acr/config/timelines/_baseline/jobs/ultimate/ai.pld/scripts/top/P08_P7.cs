@@ -36,23 +36,14 @@ public sealed class P08_P7Script : ITimelineJobScript
             .Note("P7 波动炮（一轮全团致命AOE交雪仇）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_32223_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 闪光风（死刑点名交圣盾阵）", "P7 Flash Gale (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p7_31658_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 波动炮（二轮全团致命AOE开武装戍卫）", "P7 Wave Cannon (Magical Raidwide / Lethal) - Passage of Arms (party mitigation)")
             .UseCommand("mit.party.passage_of_arms")
             .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_32223_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 闪光风（死刑点名交圣盾阵）", "P7 Flash Gale (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p7_31656_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 宇宙龙炎（第二轮分摊致命AOE交雪仇）", "P7 Cosmo Dive (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_32223_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 闪光风（宇宙流星前平A交圣盾阵）", "P7 Flash Gale (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p7_31670_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 魔数（第一发全屏致命AOE开神圣幕帘）", "P7 Magic Number (Magical Raidwide / Lethal) - Divine Veil (party shield)")
             .UseCommand("mit.party.divine_veil")

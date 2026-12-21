@@ -234,6 +234,39 @@ public sealed class FrameQueryTests
         Assert.False(FrameQuery.HasDispellableDebuff(frame, 0));
     }
 
+    [Fact]
+    public void CountNearTargetExcludesCenterHitboxRadius()
+    {
+        var boss = Entity(objectId: 1, dataId: 100) with
+        {
+            PositionYalms = new(0, 0, 0),
+            HitboxRadiusYalms = 10f,
+            IsTargetable = true,
+            IsHostile = true,
+            IsDead = false
+        };
+        var outside = Entity(objectId: 2, dataId: 101) with
+        {
+            PositionYalms = new(7f, 0, 0),
+            HitboxRadiusYalms = 1f,
+            IsTargetable = true,
+            IsHostile = true,
+            IsDead = false
+        };
+        var inside = Entity(objectId: 3, dataId: 102) with
+        {
+            PositionYalms = new(5.5f, 0, 0),
+            HitboxRadiusYalms = 1f,
+            IsTargetable = true,
+            IsHostile = true,
+            IsDead = false
+        };
+
+        var frame = FrameWithEntities([boss, outside, inside]);
+        // 仅 boss 自身（距离 0）与 inside（距离 5.5 <= 5 + 1）在 5y 目标圆内；outside（距离 7 > 5 + 1）不应被 centerRadius=10 误计。
+        Assert.Equal(2, FrameQuery.CountNearTarget(frame, 5f));
+    }
+
     private static C.CombatFrame FrameWith(C.PartyMemberSnapshot[] party, C.EntitySnapshot[] entities, C.StatusSnapshot[]? statuses = null)
         => default(C.CombatFrame) with { Party = party, Entities = entities, Statuses = statuses ?? [] };
 

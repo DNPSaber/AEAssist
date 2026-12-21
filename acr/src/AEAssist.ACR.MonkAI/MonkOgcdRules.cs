@@ -9,7 +9,6 @@ namespace AEAssist.ACR.MonkAI;
 /// <summary>武僧 oGCD 分层纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class MonkOgcdRules
 {
-    private const int BloodbathHpPercent = 60;
     private const int EarthsReplyHpPercent = 80;
 
     private static readonly PriorityRule<MonkOgcdContext>[] BurstAndChakraRules =
@@ -71,7 +70,7 @@ internal static class MonkOgcdRules
     public static ResolverResult Evaluate(in MonkOgcdContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<MonkOgcdContext>(Phases, in ctx, out matchedRuleId);
 
-    // 1. 自保与金刚周天
+    // 1. 金刚周天回血
     private static ResolverResult OgcdPersonalDefense(in MonkOgcdContext ctx)
     {
         if (!ctx.Frame.AutoMitigationEnabled || FrameQuery.HpPercent(ctx.Frame.Player) is not { } hp)
@@ -85,14 +84,6 @@ internal static class MonkOgcdRules
             var allyLow = MonkPolicy.HasAllyBelowHp(ctx.Frame, EarthsReplyHpPercent);
             if (hp <= EarthsReplyHpPercent || allyLow || (ruminationLeft <= 3_000 && MonkPolicy.HasAllyBelowHp(ctx.Frame, 95)))
                 return MonkPolicy.SelfOgcd(EarthsReply);
-        }
-
-        if (ctx.Level >= BloodbathLevel
-            && hp <= BloodbathHpPercent
-            && MonkPolicy.Ready(ctx.Frame, Bloodbath)
-            && ctx.Hits > 0)
-        {
-            return MonkPolicy.SelfOgcd(Bloodbath);
         }
 
         return ResolverResult.NoDecision;

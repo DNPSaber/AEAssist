@@ -23,14 +23,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("极限浪波中段「极限浪波」(Magical/Medium)：擢升减伤回血", "P4 Xtreme Wave (Magical Tankbuster / Medium) - Exaltation (single-target mitigation)")
             .UseCommand("mit.ally.exaltation")
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48639_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4中段平砍「攻击」(Physical/Low)：天星交错维持坦克护盾", "P4 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48639_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("极限阶段前平砍「攻击」(Physical/Low)：补天星交错护盾", "P4 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_46510_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致死级全屏大招「极限火蛇夺浪」(Magical/Lethal)：命运之轮覆盖减伤", "P4 Xtreme Firesnaking (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
@@ -51,5 +43,8 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("终盘收尾死刑「火浪急转」(Magical/Medium)：天星交错护盾收尾", "P4 Blasting Snap (Magical Tankbuster / Medium) - Celestial Intersection (single-target shield) [finale, 4 hits]")
             .UseCommand("mit.ally.celestial_intersection")
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
+        plan.OnMechanic("p4_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P4 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
+            .UseCommand("util.anti_kb");
     }
 }

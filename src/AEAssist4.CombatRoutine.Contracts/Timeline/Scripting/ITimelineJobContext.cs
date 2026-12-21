@@ -76,6 +76,12 @@ public interface ITimelineJobContext
     /// <summary>向宿主自动选敌仲裁槽提交受控独占目标请求（遵循存活/可选/无敌安全校验，默认 1500ms 过期且切阶段自动清零）。</summary>
     void RequestTarget(ulong entityObjectId, long ttlMs = 1500) { }
 
+    /// <summary>直接请求宿主在指定时间内背对当前目标（只写朝向、不提交动作；0 立即停止）。</summary>
+    void FaceAway(long durationMs = FrameworkHostCommands.FaceAwayDefaultDurationMs) { }
+
+    /// <summary>立即停止由时间轴发起的手动背对租约。</summary>
+    void StopFaceAway() { }
+
     /// <summary>发送限流受控的宿主原生界面提示（不经过游戏聊天命令解析器）。</summary>
     void Notify(string message, TimelineNotifyKind kind = TimelineNotifyKind.Toast) { }
 

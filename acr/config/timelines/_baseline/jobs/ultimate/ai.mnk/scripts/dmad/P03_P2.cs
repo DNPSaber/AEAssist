@@ -26,11 +26,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .UseCommand("mit.party.mantra")
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2_49746_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击 #5（高伤物理死刑交牵制）", "P2 Attack (Physical Tankbuster / High) - Feint (party physical mitigation) [tank swap]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P2 终末双腕 #2（尾段致命物理死刑开金刚极意自保）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Riddle of Earth (personal mitigation) [finale]")
             .UseCommand("mit.self.riddle_of_earth");

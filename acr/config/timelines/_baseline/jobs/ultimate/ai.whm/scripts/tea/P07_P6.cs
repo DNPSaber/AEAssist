@@ -13,10 +13,6 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 197913, 212913);
         plan.AllowBurstWindow("p6", 317913, 332913);
 
-        plan.OnMechanic("p6_19083_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 完美亚历山大开场平砍（坦克保护交神祝祷）", "P6 Attack (Physical Tankbuster / Medium) - Divine Benison (single-target shield) [opener, 2 hits]")
-            .UseCommand("mit.ally.benison")
-            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p6_18528_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 未来观测α污名神判（高伤死刑交神祝祷）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Divine Benison (single-target shield)")
             .UseCommand("mit.ally.benison");
@@ -45,8 +41,5 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 株连2（致命八人分摊AOE交全大赦）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
             .UseCommand("mit.party.plenary");
-        plan.OnMechanic("p6_19083_10", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 狂暴前平砍（坦克保护交水流幕）", "P6 Attack (Physical Tankbuster / Low) - Aquaveil (single-target mitigation) [2 hits]")
-            .UseCommand("mit.ally.aquaveil");
     }
 }

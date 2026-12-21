@@ -21,8 +21,5 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 倾泻#2（全团致命魔法AOE，交坦培拉扩散团盾）", "P1 Cascade (Magical Raidwide / Lethal) - Tempera Grassa (party shield)")
             .UseCommand("mit.party.tempera_grassa");
 
-        plan.OnMechanic("p1_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 阿尔法之剑（击退前开沉稳咏唱防击退）", "P1 Alpha Sword (Physical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
     }
 }

@@ -56,10 +56,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45955_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("粗暴之雨 (全场AOE/中等魔法) - 预铺野战治疗阵", "P4 Brutal Rain (Magical Raidwide / Medium) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");
-        plan.OnMechanic("p4_48039_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("终盘平A (单体物理) - 生命回生法补单保", "P4 Attack (Physical Tankbuster / Low) - Protraction (max HP & healing boost) [finale]")
-            .UseCommand("mit.ally.protraction")
-            .Confirm("protraction", timeoutMs: 4000, phaseBound: true);
     }
 
     private static void TryExcogitationIfAetherflow(in CombatFrame frame, ITimelineJobContext ctx)

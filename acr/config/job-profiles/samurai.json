@@ -38,7 +38,7 @@
       "actionKey": "arms-length",
       "cooldownMs": 120000,
       "durationMs": 6000,
-      "leadMs": 3000,
+      "leadMs": 2500,
       "scope": "self",
       "effectiveAgainst": ["Knockback"],
       "priority": 9

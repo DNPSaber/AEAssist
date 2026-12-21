@@ -343,6 +343,7 @@ public sealed class CombatRoutineHostAbilitiesFacade : ICombatRoutineHostAbiliti
         private static readonly HashSet<Type> AllowedServices =
         [
             typeof(ICombatTimeline),
+            typeof(IFaceAwayControl),
             typeof(ICombatRoutineClock),
             typeof(IDataManager),
             typeof(ITextureProvider),

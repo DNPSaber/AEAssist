@@ -22,8 +22,5 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2", "p2_26396_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 追魂炮（麻将后双T死刑交深谋远虑之策）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Excogitation (single-target heal) [2 hits]")
             .UseCommand("mit.ally.excogitation");
-        plan.OnMechanic("p2", "p2_26416_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 尾段平A（死刑交生命回生法）", "P2 attack (Magical Tankbuster / Low) - Protraction (max HP & healing boost) [finale]")
-            .UseCommand("mit.ally.protraction");
     }
 }

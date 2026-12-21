@@ -68,7 +68,7 @@ internal static class BeastmasterGcdRules
 
         return ctx.Target is { IsBoss: not true, IsDummy: not true } target
             && FrameQuery.HpPercent(target) is <= 30
-            && FrameQuery.Status(ctx.Frame, target.ObjectId, CapturableDebuffStatus) is null
+            && !StatusQuery.HasActiveStatus(ctx.Frame, target.ObjectId, CapturableDebuffStatus)
             && ReadyOnTarget(
                 ctx.Frame,
                 Capture,

@@ -22,16 +22,12 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("双体全屏AOE「斗志昂扬」(Magical/High)：命运之轮覆盖群体减伤", "P3 Divers' Dare (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48640_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3爆发期平砍「攻击」(Physical/Low)：天星交错稳住坦克血线", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_47390_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("连续死刑首段「腾火踏浪」(Magical/High)：天星交错护盾承伤", "P3 Hot Aerial (Magical Tankbuster / High) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection")
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("双体阶段击退「攻击」(Knockback/Medium)：开启沉稳咏唱防击退", "P3 Attack (Physical Knockback / Medium) - Surecast (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P3 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("双体全屏AOE「火浪回切」(Magical/High)：中间学派铺设长效群盾", "P3 Cutback Blaze (Magical Raidwide / High) - Neutral Sect (party shield & healing boost)")

@@ -15,14 +15,18 @@ internal static class MonkMitigation
         if (!RoutineGuard.TryActiveLevel(frame, JobId.Monk, MinLevel, MaxLevel, out var level))
             return null;
 
+        var feintPending = PendingEffectQuery.IsActionOnDebounce(frame, Feint.Key, 1_500, request.CasterObjectId);
         if (level >= FeintLevel
+            && !feintPending
             && MeleeMitigationQuery.TrySelectFeint(frame, in request, in Feint, FeintRange, FeintStatus, out var feintAction))
         {
             return feintAction;
         }
 
         var self = frame.Player.ObjectId;
-        if (!RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
+        var riddlePending = PendingEffectQuery.IsActionOnDebounce(frame, RiddleOfEarth.Key, 1_500);
+        if (feintPending
+            || !RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
             || remaining <= MeleeMitigationQuery.MitigationApplicationMs
             || RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, FeintStatus, remaining)
             || RangedMitigationQuery.IsStatusCoveringImpact(frame, self, RiddleOfEarthStatus, remaining)
@@ -33,13 +37,16 @@ internal static class MonkMitigation
 
         if (RangedMitigationQuery.TargetsLocalPlayer(frame, in request)
             && level >= RiddleOfEarthLevel
+            && !riddlePending
             && ActionReadyQuery.IsReady(frame, RiddleOfEarth))
         {
             return new(RiddleOfEarth.Key, ActionTarget.Self);
         }
 
-        if (level >= MantraLevel
+        if (!riddlePending
+            && level >= MantraLevel
             && remaining <= MantraLeadMs
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Mantra.Key, 1_500)
             && ActionReadyQuery.IsReady(frame, Mantra)
             && HasNearbyAlly(frame))
         {
@@ -51,12 +58,15 @@ internal static class MonkMitigation
 
     private static bool HasNearbyAlly(ICombatFrame frame)
     {
+        if (frame.Player.PositionYalms is not { } origin)
+            return false;
+        var circle = new AoeCircle(origin, MantraRadius);
         foreach (ref readonly var member in frame.Party.Span)
         {
             if (member.ObjectId != 0
                 && member.ObjectId != frame.Player.ObjectId
                 && member.IsDead != true
-                && FrameQuery.HitboxDistanceYalms(frame.Player, member) is <= MantraRadius)
+                && circle.Contains(member))
             {
                 return true;
             }

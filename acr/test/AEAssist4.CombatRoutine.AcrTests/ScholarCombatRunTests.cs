@@ -1193,7 +1193,7 @@ public sealed class ScholarCombatRunTests
             Assert.True(ui.ApplyPreset("preset.high_end"));
             ui.PublishFrame();
             Assert.False(ui.ContractSettings["heal"].Bool);
-            Assert.True(ui.ContractSettings["esuna"].Bool);
+            Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.True(ui.ContractSettings["auto_fairy"].Bool);
             Assert.False(ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.Equal("off", ui.ContractSettings["aetherflow-reserve"].Text);
@@ -1201,7 +1201,7 @@ public sealed class ScholarCombatRunTests
             Assert.True(ui.ApplyPreset("preset.dungeon"));
             ui.PublishFrame();
             Assert.True(ui.ContractSettings["heal"].Bool);
-            Assert.True(ui.ContractSettings["esuna"].Bool);
+            Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.True(ui.ContractSettings["auto_fairy"].Bool);
             Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.False(ui.ContractSettings["potion"].Bool);

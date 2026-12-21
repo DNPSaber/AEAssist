@@ -11,6 +11,73 @@ namespace AEAssist4.CombatRoutine.Tests;
 // `CombatSchedulerTests` 的 partial 另一半：结算与终态、计划中断、Update 诊断、步骤重试与预算、同帧再决策。
 public sealed partial class CombatSchedulerTests
 {
+    private sealed class SettlementAreaRotation(ActionIntent intent, ActionCatalog catalog) : TestRotation(intent), IRotationCallbackHost
+    {
+        ActionCatalog IRotationCallbackHost.ActionCatalog => catalog;
+    }
+
+    private sealed class SettlementAreaTargets(ulong animationTarget) : AEAssist4.Framework.MemApi.IActionEffectTargetSource
+    {
+        private readonly ulong[] _targets = [42, 20, 99];
+
+        public ReadOnlySpan<ulong> GetActionEffectTargets(in CombatEvent effect, out ulong animationTargetId)
+        {
+            animationTargetId = animationTarget;
+            return _targets;
+        }
+    }
+
+    [Theory]
+    [InlineData(0, true, 0UL, ActionAttemptState.Submitted)]
+    [InlineData(1, true, 0UL, ActionAttemptState.Confirmed)]
+    [InlineData(2, true, 0UL, ActionAttemptState.Confirmed)]
+    [InlineData(3, true, 0UL, ActionAttemptState.Confirmed)]
+    [InlineData(4, true, 0UL, ActionAttemptState.Submitted)]
+    [InlineData(1, false, 0UL, ActionAttemptState.Submitted)]
+    [InlineData(0, true, 20UL, ActionAttemptState.Confirmed)]
+    [InlineData(0, false, 20UL, ActionAttemptState.Submitted)]
+    [InlineData(0, true, 98UL, ActionAttemptState.Submitted)]
+    [InlineData(1, true, 98UL, ActionAttemptState.Confirmed)]
+    [InlineData(1, true, 99UL, ActionAttemptState.Submitted)]
+    public void AnimationTargetAndActualCatalogShapeControlSettlement(
+        int shape, bool isHostile, ulong animationTarget, ActionAttemptState expected)
+    {
+        const uint actionId = 24397;
+        var intent = Intent(actionId) with { Target = ActionTarget.ForObjectId(20) };
+        var entry = new ActionCatalogEntry(intent.ActionKey, ActionKind.Ogcd,
+            shape >= 3 ? 10u : actionId, ActionTargetCompatibility.Hostile, shape >= 3)
+        {
+            IsOffensiveAoe = shape == 1,
+            DealsAreaDamage = shape is 2 or 4,
+            AreaDamageReplacementId = shape == 3 ? actionId : 0u
+        };
+        var catalog = shape == 4
+            ? new ActionCatalog([entry, new(new("single-target-form"), ActionKind.Ogcd, actionId, ActionTargetCompatibility.Hostile, false)])
+            : new ActionCatalog([entry]);
+        var scheduler = new CombatScheduler { ActionEffectTargetSource = new SettlementAreaTargets(animationTarget) };
+        var host = new Host { Target = ResolvedActionTarget.ForObjectId(20) };
+        var rotation = new SettlementAreaRotation(intent, catalog);
+        var enemy = default(EntitySnapshot) with
+        {
+            ObjectId = 20,
+            IsHostile = isHostile,
+            IsDead = false,
+            IsTargetable = true
+        };
+
+        WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { Entities = new[] { enemy }, EntityIndex = default, Encounter = frame.Encounter with { InCombat = true } },
+            State(100), host, rotation, true, false));
+        Assert.Equal(1, host.Requests);
+        Assert.Equal(ActionAttemptState.Submitted, Assert.Single(scheduler.Attempts).State);
+
+        var hit = new CombatEvent(CombatEventKind.ActionEffect, 7, actionId, 110, 2, 1, 42);
+        WithFrame(frame => scheduler.ExecuteFrame(frame with { Encounter = frame.Encounter with { InCombat = true } },
+            State(110), host, rotation, true, false), [hit], 110);
+
+        Assert.Equal(expected, scheduler.Attempts[0].State);
+    }
+
     [Fact]
     public void RejectionTimeoutAndConflictingEvidenceReachOneTerminalState()
     {

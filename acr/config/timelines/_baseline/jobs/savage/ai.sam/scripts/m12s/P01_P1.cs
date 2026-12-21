@@ -29,10 +29,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("致命AOE · 补天之手 (Raidwide/Magical/Lethal) - 天眼通", "P1 The Fixer (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")
             .UseCommand("mit.self.tengentsu")
             .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46291_7", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("魔法死刑 · 攻击 (TankBuster/Magical/Medium) - 天眼通", "P1 Attack (Magical Tankbuster / Medium) - Tengentsu (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.tengentsu")
-            .Confirm("third-eye", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_46260_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("细胞爆炸 · 细胞爆炸 (TankBuster/Magical/High) - 天眼通", "P1 Dramatic Lysis (Magical Tankbuster / High) - Tengentsu (personal mitigation) [2 hits]")
             .UseCommand("mit.self.tengentsu")

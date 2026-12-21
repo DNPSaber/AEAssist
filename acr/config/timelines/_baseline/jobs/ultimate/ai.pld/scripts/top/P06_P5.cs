@@ -21,13 +21,6 @@ public sealed class P06_P5Script : ITimelineJobScript
             .Note("P5 太阳射线（德尔塔前第二发死刑开铁壁）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_31745_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 攻击（德尔塔前物理平A开壁垒）", "P5 Attack (Physical Tankbuster / High) - Bulwark (guaranteed block) [tank swap]")
-            .UseCommand("mit.self.bulwark")
-            .Confirm("bulwark", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_31745_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 攻击（德尔塔前物理平A叠圣盾阵）", "P5 Attack (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p5_31624_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 代码：＊能＊（德尔塔）（运动会读条前交雪仇）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
@@ -44,8 +37,5 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_31489_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 太阳射线（德尔塔后支援搭档交干预）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Intervention (co-tank mitigation) [tank swap]")
             .UseCommand("mit.ally.intervention");
-        plan.OnMechanic("p5_31745_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 攻击（西格玛前物理平A交圣盾阵）", "P5 Attack (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap, 2 hits]")
-            .UseCommand("mit.self.sheltron");
     }
 }

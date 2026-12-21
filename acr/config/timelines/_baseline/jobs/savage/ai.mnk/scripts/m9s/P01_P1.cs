@@ -10,10 +10,6 @@ public sealed class P01_P1Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p1", 5000, 25000);
 
-        plan.OnMechanic("p1_48039_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (物理死刑/高伤 · 牵制)", "P1 Attack (Physical Tankbuster / High) - Feint (party physical mitigation) [tank swap]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_45956_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("魅亡之音 (全屏AOE/高伤 · 真言)", "P1 Killer Voice (Magical Raidwide / High) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")

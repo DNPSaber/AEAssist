@@ -103,5 +103,8 @@
       "windowGameId": 19905,
       "transitions": []
     }
+  ],
+  "excludeActions": [
+    50016
   ]
 }

@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { collectNotes } from './commit-policy.mjs'
 
@@ -37,9 +37,37 @@ export function resolveTargetVersion(doc, options = {}) {
 }
 
 const categories = { feature: '新增功能', improvement: '功能优化', job: '职业调整', fix: '问题修复' }
+const markdownHeadings = {
+  feature: '### ✨ 新增功能',
+  improvement: '### ⚡ 功能优化',
+  job: '### ⚔️ 职业调整',
+  fix: '### 🐛 问题修复',
+}
 function ordered(notes) {
   const unique = [...new Map(notes.map(note => [note.zh, note])).values()]
   return Object.keys(categories).flatMap(category => unique.filter(note => note.category === category))
+}
+
+function formatMarkdownItem(text) {
+  const trimmed = String(text ?? '').trim()
+  const match = /^([^：:\r\n]{1,20})：([\s\S]+)$/.exec(trimmed)
+  return match ? `- **${match[1]}**：${match[2]}` : `- ${trimmed}`
+}
+
+export function formatMarkdown(version, notes = []) {
+  const orderedNotes = ordered(notes)
+  const lines = [`## AEAssist4 v${version} 更新日志`]
+  if (!orderedNotes.length) {
+    lines.push('', '本次为常规维护与内部优化更新。')
+    return lines.join('\n') + '\n'
+  }
+  for (const category of Object.keys(categories)) {
+    const group = orderedNotes.filter(note => note.category === category)
+    if (!group.length) continue
+    lines.push('', markdownHeadings[category])
+    for (const note of group) lines.push(formatMarkdownItem(note.zh))
+  }
+  return lines.join('\n') + '\n'
 }
 
 export function generate(repo, versionPath, seed, strict = false, options = {}) {
@@ -58,7 +86,7 @@ export function generate(repo, versionPath, seed, strict = false, options = {}) 
   const append = (version, end) => {
     // 发布期仅校验 Git 历史完整性；已合入主线的提交格式异常降级为警告，交由提交 Hook 与 PR 门禁把关。
     const notes = collectNotes(repo, start, end, false, strict && end === 'HEAD' ? warn : undefined)
-    releases[version] = ordered([...(seed.releases[version] ?? []), ...notes])
+    releases[version] = ordered([...(releases[version] ?? seed.releases[version] ?? []), ...notes])
     start = end
   }
   try {
@@ -73,20 +101,27 @@ export function generate(repo, versionPath, seed, strict = false, options = {}) 
       const d = JSON.parse(git('show', `${rev}:${path}`).replace(/^\uFEFF/, ''))
       return { schemaVersion: d.schemaVersion ?? 1, version: d.version }
     }
+    const historicalVersions = new Set()
     for (const bump of bumps.split('\n').filter(Boolean)) {
       if (!git('ls-tree', bump + '^', '--', path)) continue
       const previous = readDoc(bump + '^')
       const next = readDoc(bump)
       if (!versionPattern.test(previous.version) || !versionPattern.test(next.version)) throw new Error('Invalid historical version')
       if (previous.schemaVersion === 1 && next.schemaVersion === 1) {
-        if (previous.version !== next.version) append(previous.version, bump)
+        if (previous.version !== next.version) {
+          append(previous.version, bump)
+          historicalVersions.add(previous.version)
+        }
       } else if (previous.schemaVersion === 1 && next.schemaVersion === 2) {
         // 一次性从 v1 迁移到 v2 仅切换语义，不生成发布区间边界。
       } else if (previous.version !== next.version) {
         append(next.version, bump)
+        historicalVersions.add(next.version)
       }
     }
-    append(current, 'HEAD')
+    if (!historicalVersions.has(current) && !(options.explicitVersion && Object.hasOwn(releases, current))) {
+      append(current, 'HEAD')
+    }
   } catch (error) {
     if (strict) throw error
     console.warn('Release notes: incomplete Git history; using bundled notes only.')
@@ -99,6 +134,7 @@ function parseCliArgs(argv) {
   let check = false
   let bump = 'minor'
   let explicitVersion
+  let markdownPath
   const positional = []
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -115,9 +151,15 @@ function parseCliArgs(argv) {
       explicitVersion = value
       continue
     }
+    if (arg === '--markdown' || arg.startsWith('--markdown=')) {
+      const value = arg === '--markdown' ? argv[++i] : arg.slice('--markdown='.length)
+      if (!value) throw new Error('--markdown requires a file path or "-"')
+      markdownPath = value
+      continue
+    }
     positional.push(arg)
   }
-  return { check, bump, explicitVersion, versionPath: positional[0], output: positional[1], mode: positional[2] }
+  return { check, bump, explicitVersion, markdownPath, versionPath: positional[0], output: positional[1], mode: positional[2] }
 }
 
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -128,15 +170,29 @@ if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const options = { bump: cli.bump, explicitVersion: cli.explicitVersion }
     const current = resolveTargetVersion(json(resolvedVersionPath), options)
     const releases = generate(root, resolvedVersionPath, seed, cli.check || cli.mode === 'strict', options)
+    let resolvedMarkdownPath
+    if (cli.markdownPath) {
+      const markdown = formatMarkdown(current, releases[current] ?? [])
+      if (cli.markdownPath === '-') {
+        process.stdout.write(markdown)
+      } else {
+        resolvedMarkdownPath = resolve(cli.markdownPath)
+        mkdirSync(dirname(resolvedMarkdownPath), { recursive: true })
+        writeFileSync(resolvedMarkdownPath, markdown, 'utf8')
+      }
+    }
+    if (cli.output) {
+      const text = JSON.stringify(releases) + '\n'
+      if (!existsSync(cli.output) || readFileSync(cli.output, 'utf8') !== text) writeFileSync(cli.output, text)
+    }
     if (cli.check) {
       const notes = releases[current] ?? []
       console.log('v' + current + ' · ' + notes.length + ' 条更新说明')
       for (const note of notes) console.log('[' + categories[note.category] + '] ' + note.zh)
+      if (resolvedMarkdownPath) console.log('已导出更新日志（Markdown）：' + resolvedMarkdownPath)
       if (!notes.length) console.warn('本次没有公开条目，界面将显示维护提示。')
-    } else if (!cli.output) console.log(JSON.stringify(releases, null, 2))
-    else {
-      const text = JSON.stringify(releases) + '\n'
-      if (!existsSync(cli.output) || readFileSync(cli.output, 'utf8') !== text) writeFileSync(cli.output, text)
+    } else if (!cli.output && !cli.markdownPath) {
+      console.log(JSON.stringify(releases, null, 2))
     }
   } catch (error) {
     console.error(error.message)

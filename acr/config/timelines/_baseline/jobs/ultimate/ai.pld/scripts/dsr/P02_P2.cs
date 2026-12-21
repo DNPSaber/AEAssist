@@ -30,18 +30,12 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_26385_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 黑暗龙炎冲（二轮连线伤害交圣盾阵）", "P2 Darkdragon Dive (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p2_26416_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（四塔后平A交圣盾阵）", "P2 attack (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 追魂炮（致命双T分摊死刑开警戒）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Guardian (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.sentinel")
             .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 追魂炮（致命双T分摊死刑叠圣盾阵）", "P2 Soul Tether (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p2_26416_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（收尾平A交圣盾阵）", "P2 attack (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation) [finale]")
             .UseCommand("mit.self.sheltron");
     }
 }

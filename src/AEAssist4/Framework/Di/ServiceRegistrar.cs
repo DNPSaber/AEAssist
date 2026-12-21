@@ -1,5 +1,6 @@
 using AEAssist4.Config;
 using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using Dalamud.Interface;
@@ -52,6 +53,7 @@ public static partial class ServiceRegistrar
         services.AddSingleton<IComputeClock>(static sp => sp.GetRequiredService<Clock>());
 
         services.TryAddSingleton<ICombatRoutineService>(sp => sp.GetRequiredService<CombatRoutineService>());
+        services.TryAddSingleton<IFaceAwayControl>(sp => sp.GetRequiredService<CombatRoutineService>());
 
         // IFrameworkUpdate 的多接口注册由 ServiceRegistrationGenerator 自动补齐，避免手工漏注册导致每帧回调静默缺失。
 

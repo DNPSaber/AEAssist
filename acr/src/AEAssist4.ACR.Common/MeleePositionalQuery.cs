@@ -29,7 +29,7 @@ public static class MeleePositionalQuery
             || frame.Encounter.IsPvp == true
             || frame.Player.IsDead == true
             || (trueNorthStatusId != 0
-                && FrameQuery.Status(frame, frame.Player.ObjectId, trueNorthStatusId) is { RemainingMs: null or > 0 })
+                && StatusQuery.HasActiveStatus(frame, frame.Player.ObjectId, trueNorthStatusId))
             || !TargetQuery.TryAttackTarget(frame, out target, out _)
             || target.IsDead == true
             || target.IsOmnidirectional == true)
@@ -112,7 +112,7 @@ public static class MeleePositionalQuery
             return false;
         }
 
-        if (FrameQuery.Status(frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is { RemainingMs: null or > 0 }
+        if (StatusQuery.HasActiveStatus(frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId)
             || PendingEffectQuery.IsActionOnDebounce(frame, trueNorthAction.Key, debounceMs))
         {
             return false;

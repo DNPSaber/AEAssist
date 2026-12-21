@@ -28,9 +28,6 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_27945_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 神圣之羽（致命死刑交神祝祷）", "P6 Hallowed Plume (Magical Tankbuster / Lethal) - Divine Benison (single-target shield) [2 hits]")
             .UseCommand("mit.ally.benison");
-        plan.OnMechanic("p6_27946_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 真龙爪击（冰火俯冲前死刑交水流幕）", "P6 Wyrmclaw (Physical Tankbuster / Low) - Aquaveil (single-target mitigation)")
-            .UseCommand("mit.ally.aquaveil");
         plan.OnMechanic("p6_27967_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 圣力俯冲（双龙俯冲致命AOE交全大赦）", "P6 Cauterize (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
             .UseCommand("mit.party.plenary");

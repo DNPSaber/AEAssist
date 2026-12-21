@@ -74,14 +74,12 @@ internal static class SamuraiOgcdRules
     private static ResolverResult ChannelGuardRule(in SamuraiContext ctx) =>
         ChannelGuard.HoldIfChannelingOrStarting(ctx.Frame, ChannelGuard.SamuraiMeditateStatus, Meditate.Key) ?? ResolverResult.NoDecision;
 
-    // 0b. 个人生存自保（浴血 / 心眼与天眼通，无目标或脱离近战时仍可开启）。
+    // 0b. 个人生存自保（心眼与天眼通，无目标或脱离近战时仍可开启）。
     private static ResolverResult PersonalDefense(in SamuraiContext ctx)
     {
         if (!ctx.Frame.AutoMitigationEnabled || FrameQuery.HpPercent(ctx.Frame.Player) is not { } hp)
             return ResolverResult.NoDecision;
 
-        if (hp <= 55 && ctx.Level >= BloodbathLevel && !HasStatus(ctx.Frame, BloodbathStatus) && Ready(ctx.Frame, Bloodbath))
-            return SelfOgcd(Bloodbath);
         if (hp <= 35 && ctx.Level >= ThirdEyeLevel
             && !HasStatus(ctx.Frame, ThirdEyeStatus) && !HasStatus(ctx.Frame, TengentsuStatus)
             && Ready(ctx.Frame, ThirdEye))
@@ -402,6 +400,7 @@ internal static class SamuraiOgcdRules
     {
         var zanshinReserve = ctx.HasZanshinReady ? ZanshinCost : 0;
         var seneiSoon = !ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.Level >= GurenLevel
+            && (ctx.Level >= SeneiLevel || !ctx.Frame.AoeDisabled)
             && FrameQuery.Action(ctx.Frame, ctx.Level >= SeneiLevel ? Senei.Key : Guren.Key) is
                 { IsUnlocked: true, CooldownRemainingMs: >= 0 and <= 5_000 };
         var seneiReserve = seneiSoon ? SeneiGurenCost : 0;

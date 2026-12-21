@@ -46,7 +46,7 @@ public static class NinjaActions
     public static readonly ActionCatalogEntry FleetingRaiju = Gcd("fleeting-raiju", 25778, Hostile);
     public static readonly ActionCatalogEntry PhantomKamaitachi = Gcd("phantom-kamaitachi", 25774, Hostile) with { DealsAreaDamage = true };
 
-    public static readonly ActionCatalogEntry TrickAttack = Ogcd("trick-attack", 2258, Hostile, replace: true) with { StartsBurst = true };
+    public static readonly ActionCatalogEntry TrickAttack = Ogcd("trick-attack", 2258, Hostile, replace: true) with { StartsBurst = true, AreaDamageReplacementId = KunaisBaneId };
     public static readonly ActionCatalogEntry Mug = Ogcd("mug", 2248, Hostile, replace: true) with { StartsBurst = true, AreaDamageReplacementId = DokumoriId };
     public static readonly ActionCatalogEntry Assassinate = Ogcd("assassinate", 2246, Hostile, replace: true);
     public static readonly ActionCatalogEntry Kassatsu = Ogcd("kassatsu", 2264, Self) with { StartsBurst = true };

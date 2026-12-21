@@ -14,9 +14,17 @@ public static class AoeShapeExtensions
         => shape.Distance(point) <= 0f;
 
     /// <summary>实体的 hitbox 是否与形状相交（相切也算命中）。位置或 hitbox 读不到时返回 false。
-    /// 注意形状的半径从形状自身原点算起，<b>不含</b>这个实体自己的 hitbox——只有被判定方的 hitbox 参与外扩。</summary>
+    /// 注意形状的半径从形状自身原点算起，<b>不含</b>原点自己的 hitbox——只有被判定方的 hitbox 参与外扩。</summary>
     public static bool Contains<TShape>(this TShape shape, in EntitySnapshot entity) where TShape : struct, IAoeShape
         => shape.TryDistance(entity, out var distanceYalms) && distanceYalms <= 0f;
+
+    /// <summary>小队成员的 hitbox 是否与形状相交（相切也算命中）。位置读不到时返回 false；hitbox 缺失按 0 计。</summary>
+    public static bool Contains<TShape>(this TShape shape, in PartyMemberSnapshot member) where TShape : struct, IAoeShape
+        => member.PositionYalms is { } position
+           && Geometry.IsFinite(position)
+           && shape.Distance(position) is var shapeDistance
+           && float.IsFinite(shapeDistance)
+           && shapeDistance - (member.HitboxRadiusYalms is { } r && float.IsFinite(r) && r >= 0f ? r : 0f) <= 0f;
 
     /// <summary>实体 hitbox 到形状边界的有符号距离（= 点到边界的距离 − hitbox 半径）。
     /// 位置或 hitbox 读不到、或数值不合法时返回 false，调用方据此认为"判不了"，而不是当成 0。</summary>

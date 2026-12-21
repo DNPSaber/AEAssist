@@ -16,8 +16,8 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("斗志昂扬 · 魔法全屏高伤 → 治疗之华尔兹", "P3 Divers' Dare (Magical Raidwide / High) - Curing Waltz (party heal)")
             .UseCommand("mit.party.curing_waltz")
             .Confirm("curing-waltz", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("水火击退 · 击退机制 → 亲疏自行防击退", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 亲疏自行防击退", "P3 Sick Swell (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

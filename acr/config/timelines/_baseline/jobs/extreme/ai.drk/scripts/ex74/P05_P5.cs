@@ -32,10 +32,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("脱轨捶打 两段连击 (TankBuster/Physical/Lethal) · 提前覆盖奉献（10s 持续覆盖两段）", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_45716_9", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("后半普攻点名 (TankBuster/Magical/Low) · 覆盖铁壁", "P5 unknown_b294 (Magical Tankbuster / Low) - Rampart (20% personal mitigation)")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p5_45681_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
             .Note("雷转质射线 (TankBuster/Magical/High) · 覆盖暗影墙", "P5 Electray (Magical Tankbuster / High) - Shadowed Vigil (major personal mitigation)")
             .UseCommand("mit.self.shadow_wall")

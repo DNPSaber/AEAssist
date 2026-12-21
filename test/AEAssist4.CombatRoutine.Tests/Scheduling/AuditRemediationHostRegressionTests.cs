@@ -29,6 +29,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 public sealed class AuditRemediationHostRegressionTests
 {
     private const uint SecondWindId = 7541;
+    private const uint BloodbathId = 7542;
     private const uint LucidDreamingId = 7562;
     private const uint HeadGrazeId = 7551;
     private const uint InterjectId = 7538;
@@ -268,6 +269,7 @@ public sealed class AuditRemediationHostRegressionTests
     [Theory]
     [InlineData(JobId.WhiteMage, JobRole.Healer, 1_000u, 1_000u, 8_000u, 10_000u, LucidDreamingId)]
     [InlineData(JobId.Samurai, JobRole.MeleeDps, 300u, 1_000u, 0u, 0u, SecondWindId)]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, 500u, 1_000u, 0u, 0u, BloodbathId)]
     public void NonUrgentFrameworkUtilitiesYieldOgcdSlotWhenActivePlanHasPendingAction(
         JobId job, JobRole role, uint hp, uint maxHp, uint mp, uint maxMp, uint utilityActionId)
     {
@@ -300,8 +302,11 @@ public sealed class AuditRemediationHostRegressionTests
         ]);
         Assert.Equal(PlanRequestResult.Accepted, scheduler.RequestPlan(new("ogcd-priority-plan", "test")));
 
+        EntitySnapshot[] entities = utilityActionId == BloodbathId
+            ? [new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(3, 0, 0), 1f, 0f, null, false, null, null, true, true, false, true, 100_000, 100_000, null, null, null)]
+            : [];
         ActionStateSnapshot[] actionStates = [ItemState(planIntent.ActionKey, 0) with { ResolvedId = 10 }];
-        var frame = BuildFrame(100, world.ReadPlayer()!.Value, world.Encounter, [], [], [], actionStates);
+        var frame = BuildFrame(100, world.ReadPlayer()!.Value, world.Encounter, entities, [], [], actionStates);
         scheduler.ExecuteFrame(in frame, State(100, gcd: 1_500), host, rotation, true, false);
 
         var attempt = Assert.Single(scheduler.Attempts);
@@ -350,6 +355,7 @@ public sealed class AuditRemediationHostRegressionTests
         {
             IsEnabled = true,
             AutoInterrupt = true,
+            DisableAutoInterruptInHighEndDuty = false,
             AutoCleanse = true,
             AutoRaise = false
         };

@@ -349,12 +349,14 @@ internal static class SummonerOgcdRules
     {
         if (FrameQuery.HpPercent(frame.Player) is < 95)
             return true;
+        var origin = frame.Player.PositionYalms;
+        var circle = origin is { } pos ? new AoeCircle(pos, radius) : default;
         foreach (ref readonly var ally in frame.Party.Span)
         {
             if (ally.ObjectId == 0 || ally.IsDead == true)
                 continue;
             if (FrameQuery.HpPercent(ally) is < 95
-                && (ally.PositionYalms is null || FrameQuery.HitboxDistanceYalms(frame.Player, ally) <= radius))
+                && (ally.PositionYalms is null || (origin.HasValue && circle.Contains(ally))))
                 return true;
         }
         return false;

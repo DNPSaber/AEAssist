@@ -13,10 +13,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3384);
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
-        plan.OnMechanic("p1_31741_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（开场接怪平A开原初的血气）", "P1 Attack (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 冲击波（连线塔阶段致命死刑开铁壁）", "P1 Blaster (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
             .UseCommand("mit.self.rampart")

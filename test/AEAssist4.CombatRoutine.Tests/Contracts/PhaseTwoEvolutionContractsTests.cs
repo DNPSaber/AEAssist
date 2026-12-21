@@ -118,6 +118,7 @@ public sealed class PhaseTwoEvolutionContractsTests
         Assert.Contains("`aoe.off`", mdA);
         Assert.Contains("`host.sprint`", mdA);
         Assert.Contains("`host.potion`", mdA);
+        Assert.Contains("`host.face.away`", mdA);
         Assert.Contains("`hk.a`", mdA);
         Assert.Contains("- `alpha-shot`", mdA);
 
@@ -125,7 +126,7 @@ public sealed class PhaseTwoEvolutionContractsTests
         using var parsed = JsonDocument.Parse(jsonA);
         Assert.Equal("pkg.demo", parsed.RootElement.GetProperty("packageId").GetString());
         Assert.Equal("demo.brd", parsed.RootElement.GetProperty("rotationId").GetString());
-        Assert.Equal(5, parsed.RootElement.GetProperty("commands").GetArrayLength());
+        Assert.Equal(6, parsed.RootElement.GetProperty("commands").GetArrayLength());
         Assert.Equal(2, parsed.RootElement.GetProperty("facts").GetArrayLength());
         Assert.Equal(8, parsed.RootElement.GetProperty("mutations").GetArrayLength());
     }

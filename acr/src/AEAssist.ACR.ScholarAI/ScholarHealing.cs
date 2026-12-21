@@ -96,18 +96,23 @@ internal static class ScholarHealing
         if (heal && party.WalkingDead is { } walkingDead)
         {
             var wdTarget = walkingDead.Target(frame);
+            var excogPending = PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500, walkingDead.Id);
             if (!HasStatus(frame, walkingDead.Id, ExcogitationStatus))
             {
                 if (!recitationPending && canUseRecitationFreeFlow
+                    && !excogPending
                     && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500)
                     && Ready(frame, Excogitation))
                     return IntentBuild.Ogcd(Excogitation.Key, target: wdTarget);
-                if (CanPairRecitation(frame, self, Excogitation))
+                if (!excogPending && CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (hasAetherflow && Ready(frame, Lustrate))
+            if (!excogPending && hasAetherflow && Ready(frame, Lustrate)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Lustrate.Key, 1_500, walkingDead.Id))
                 return IntentBuild.Ogcd(Lustrate.Key, target: wdTarget);
-            if (mitigate && Ready(frame, Protraction) && !HasStatus(frame, walkingDead.Id, ProtractionStatus))
+            if (mitigate && Ready(frame, Protraction)
+                && !HasStatus(frame, walkingDead.Id, ProtractionStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Protraction.Key, 1_500, walkingDead.Id))
                 return IntentBuild.Ogcd(Protraction.Key, target: wdTarget);
             if (!seraphOrSeraphismActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500)
@@ -119,16 +124,19 @@ internal static class ScholarHealing
         var lowest = party.LowestWithoutLivingDead;
         if (heal && lowest is { Hp: <= EmergencyGcdHp } emergency)
         {
+            var excogPending = PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500, emergency.Id);
             if (!HasStatus(frame, emergency.Id, ExcogitationStatus))
             {
                 if (!recitationPending && canUseRecitationFreeFlow
+                    && !excogPending
                     && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500)
                     && Ready(frame, Excogitation))
                     return IntentBuild.Ogcd(Excogitation.Key, target: emergency.Target(frame));
-                if (CanPairRecitation(frame, self, Excogitation))
+                if (!excogPending && CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (hasAetherflow && Ready(frame, Lustrate))
+            if (!excogPending && hasAetherflow && Ready(frame, Lustrate)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Lustrate.Key, 1_500, emergency.Id))
                 return IntentBuild.Ogcd(Lustrate.Key, target: emergency.Target(frame));
         }
 
@@ -204,7 +212,9 @@ internal static class ScholarHealing
                 if (CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (mitigate && Ready(frame, Protraction) && !HasStatus(frame, tbTankId, ProtractionStatus))
+            if (mitigate && Ready(frame, Protraction)
+                && !HasStatus(frame, tbTankId, ProtractionStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Protraction.Key, 1_500, tbTankId))
                 return IntentBuild.Ogcd(Protraction.Key, target: tbTarget);
         }
 
@@ -219,7 +229,9 @@ internal static class ScholarHealing
                 if (CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (mitigate && tank.Hp <= SingleGcdHp && Ready(frame, Protraction) && !HasStatus(frame, tank.Id, ProtractionStatus))
+            if (mitigate && tank.Hp <= SingleGcdHp && Ready(frame, Protraction)
+                && !HasStatus(frame, tank.Id, ProtractionStatus)
+                && !PendingEffectQuery.IsActionOnDebounce(frame, Protraction.Key, 1_500, tank.Id))
                 return IntentBuild.Ogcd(Protraction.Key, target: tank.Target(frame));
             if (heal && !seraphOrSeraphismActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500)
@@ -228,7 +240,10 @@ internal static class ScholarHealing
                 return IntentBuild.Ogcd(Aetherpact.Key, target: tank.Target(frame));
         }
 
-        if (heal && lowest is { Hp: <= LustrateEmergencyHp } injured && hasAetherflow && Ready(frame, Lustrate))
+        if (heal && lowest is { Hp: <= LustrateEmergencyHp } injured
+            && hasAetherflow && Ready(frame, Lustrate)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500, injured.Id)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Lustrate.Key, 1_500, injured.Id))
             return IntentBuild.Ogcd(Lustrate.Key, target: injured.Target(frame));
 
         return null;

@@ -159,8 +159,10 @@ public sealed class TimelineV4Wave1ContractsTests
         Assert.False(FrameworkAoe.IsMutation("burst.on"));
         Assert.True(FrameworkHostCommands.IsCommand("host.sprint"));
         Assert.True(FrameworkHostCommands.IsCommand("host.potion"));
+        Assert.True(FrameworkHostCommands.IsCommand("host.face.away"));
         Assert.NotNull(FrameworkHostCommands.TryGetSpec(FrameworkHostCommands.Sprint));
         Assert.NotNull(FrameworkHostCommands.TryGetSpec(FrameworkHostCommands.Potion));
+        Assert.NotNull(FrameworkHostCommands.TryGetSpec(FrameworkHostCommands.FaceAway));
 
         var info = new RotationInfo(new("ai.demo"), "Demo", "Author", [JobId.Bard], 1, 100);
         var rotation = Rotation.Create()
@@ -173,12 +175,14 @@ public sealed class TimelineV4Wave1ContractsTests
         Assert.Contains(FrameworkAoe.Disable, manifest.MutationKeys);
         Assert.Contains(FrameworkHostCommands.Sprint, manifest.CommandNames);
         Assert.Contains(FrameworkHostCommands.Potion, manifest.CommandNames);
+        Assert.Contains(FrameworkHostCommands.FaceAway, manifest.CommandNames);
 
         var apiDoc = AcrTimelineApiDocument.FromRotation(new PackageId("AEAssist.ACR.Demo"), info, rotation);
         Assert.Contains(apiDoc.Mutations, m => m.Key == FrameworkAoe.Enable && m.SettingKey == "framework.aoe");
         Assert.Contains(apiDoc.Mutations, m => m.Key == FrameworkAoe.Disable && m.SettingKey == "framework.aoe");
         Assert.Contains(apiDoc.Commands, c => c.Name == FrameworkHostCommands.Sprint && c.Spec?.Category == "host");
         Assert.Contains(apiDoc.Commands, c => c.Name == FrameworkHostCommands.Potion && c.Spec?.Category == "host");
+        Assert.Contains(apiDoc.Commands, c => c.Name == FrameworkHostCommands.FaceAway && c.Spec?.Category == "host");
     }
 
     [Fact]

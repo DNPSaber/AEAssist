@@ -20,9 +20,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_19072_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 神罚射线（潜行落地致命死刑交白牛清汁）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Taurochole (single-target heal & 10% mitigation) [post-retarget]")
             .UseCommand("mit.ally.taurochole");
-        plan.OnMechanic("p4_18517_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P4 激光战轮（断绝击退前开沉稳咏唱）", "P4 Eye of the Chakram (Physical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
         plan.OnMechanic("p4_18506_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 超级跳跃（断绝跳人交输血）", "P4 Super Jump (Physical Tankbuster / Low) - Haima (multi-stack single-target shield)")
             .UseCommand("mit.ally.haima");

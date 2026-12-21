@@ -21,10 +21,5 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 黑暗破碎冲 #2（物理分摊冲锋交牵制）", "P2 Dark Spineshatter Dive (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2", "p2_26416_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击 #2（三穿塔后死刑前开神秘纹）", "P2 attack (Magical Tankbuster / Medium) - Arcane Crest (personal shield) [4 hits]")
-            .UseCommand("mit.self.arcane_crest")
-            .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
     }
 }

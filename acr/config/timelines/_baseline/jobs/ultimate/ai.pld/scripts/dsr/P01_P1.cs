@@ -14,9 +14,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 152528, 167528);
         plan.AllowBurstWindow("p1", 185000, 193000);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击（起手死刑，忠义就绪即交圣盾阵）", "P1 attack (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威（高伤顺劈死刑交圣盾阵）", "P1 Ascalon's Might (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.sheltron");
@@ -36,9 +33,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 古代爆震（全屏致命AOE交雪仇）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_25531_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击（双T死刑前平A交圣盾阵）", "P1 attack (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（致命物理死刑开警戒）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Guardian (major personal mitigation) [tank swap]")
             .UseCommand("mit.self.sentinel")
@@ -67,9 +61,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 灭绝之诗（转P2全屏致命AOE交雪仇）", "P1 Final Chorus (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_26416_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击（尼德霍格开场高伤平A交圣盾阵）", "P1 attack (Magical Tankbuster / High) - Holy Sheltron (personal mitigation) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.self.sheltron");
     }
 
     private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)

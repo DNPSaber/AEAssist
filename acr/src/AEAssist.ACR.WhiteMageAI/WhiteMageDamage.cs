@@ -593,10 +593,11 @@ internal static class WhiteMageDamage
         private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
         private bool BloodFull => Gauge is { BloodLily: >= LilyCap };
-        private StatusSnapshot? SacredSight => FrameQuery.Status(Frame, SelfId, SacredSightStatus);
+        private bool HasSacredSight(out int stacks, out long remainingMs) =>
+            StatusQuery.TryGetActive(Frame, SelfId, SacredSightStatus, out stacks, out remainingMs);
         private bool IsPresenceSacredSightPending =>
             Level >= SacredSightLevel
-            && SacredSight is null
+            && !HasSacredSight(out _, out _)
             && PendingEffectQuery.IsTransitionPending(Frame, Presence.Key, 1_500, GlareIVFollowUpIds);
         private SimulatedActionSpec? FillerSpec => WhiteMageActionTable.Resolve(Filler, Level);
 
@@ -625,7 +626,7 @@ internal static class WhiteMageDamage
         }
 
         private SimulatedActionSpec? GlareSpec =>
-            SacredSight is { Stacks: not 0 } && CanCastOnTarget(Frame, GlareIV, NativeTarget)
+            HasSacredSight(out var stacks, out _) && stacks != 0 && CanCastOnTarget(Frame, GlareIV, NativeTarget)
                 ? WhiteMageActionTable.Resolve(GlareIV, Level)
                 : null;
 
@@ -633,11 +634,10 @@ internal static class WhiteMageDamage
         {
             get
             {
-                var sacred = SacredSight;
-                if (sacred is not { Stacks: not 0, RemainingMs: { } remaining } || !GlareSpec.HasValue)
+                if (!HasSacredSight(out var stacks, out var remaining) || stacks == 0 || remaining == long.MaxValue || !GlareSpec.HasValue)
                     return false;
 
-                var glareStacks = Math.Max(1, (int)(sacred?.Stacks ?? 1));
+                var glareStacks = Math.Max(1, stacks);
                 return remaining <= Math.Max(SacredSightRescueMs, GcdMs * glareStacks + 1500);
             }
         }

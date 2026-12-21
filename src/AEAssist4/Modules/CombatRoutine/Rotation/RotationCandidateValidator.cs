@@ -71,7 +71,11 @@ internal static class RotationCandidateValidator
         if (definitions.Count == 0
             || actual.Any(string.IsNullOrWhiteSpace)
             || actual.Distinct(StringComparer.Ordinal).Count() != actual.Length
-            || definitions.Any(item => string.IsNullOrWhiteSpace(item.Name) || item.SupportedJobs is null || item.MinLevel < 1 || item.MaxLevel < item.MinLevel))
+            || definitions.Any(item => string.IsNullOrWhiteSpace(item.Name)
+                || item.SupportedJobs is null
+                || item.MinLevel < 1
+                || item.MaxLevel < item.MinLevel
+                || !Enum.IsDefined(item.ContentKind)))
         {
             throw new CandidateException(PackageResultReason.InvalidDefinition);
         }

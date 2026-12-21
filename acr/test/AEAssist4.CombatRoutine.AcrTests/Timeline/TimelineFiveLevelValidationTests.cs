@@ -407,6 +407,147 @@ public sealed class TimelineFiveLevelValidationTests
         }
     }
 
+    [Theory]
+    [InlineData("FrameworkHostCommands.FaceAway, FrameworkHostCommands.FaceAwayDurationArgument, TimelineValue.FromDurationMs(3000)", true)]
+    [InlineData("FrameworkHostCommands.FaceAway, \"duration\", TimelineValue.FromDurationMs(3000)", false)]
+    [InlineData("FrameworkHostCommands.FaceAway, FrameworkHostCommands.FaceAwayDurationArgument, TimelineValue.FromBool(true)", false)]
+    public void L3ValidatesFrameworkFaceAwayCommandArguments(string commandArguments, bool expectedPass)
+    {
+        var tempDir = CreateTempDir();
+        try
+        {
+            var (encPath, jobPath, jobDoc) = CreateValidPair(tempDir, "bard");
+            Directory.CreateDirectory(Path.Combine(tempDir, "scripts"));
+            File.WriteAllText(Path.Combine(tempDir, "scripts", "FaceAwayArgs.cs"), $$"""
+                using AEAssist4.CombatRoutine.Contracts;
+
+                namespace TimelineScripts;
+
+                public sealed class FaceAwayArgsScript : ITimelineJobScript
+                {
+                    public void Configure(ITimelineJobPlan plan)
+                    {
+                        plan.Phases("p1");
+                        plan.OnMechanic("p1", 1001, 1, TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+                            .UseCommand({{commandArguments}});
+                    }
+                }
+                """);
+            File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/FaceAwayArgs.cs"] }));
+
+            var report = TimelineValidatorRunner.Run(new ValidationRequest
+            {
+                EncounterPath = encPath,
+                JobPath = jobPath,
+                Level = "L3",
+            });
+
+            if (expectedPass)
+            {
+                Assert.True(report.Passed, string.Join("; ", report.Findings.Select(static f => $"{f.Code}:{f.Message}")));
+            }
+            else
+            {
+                Assert.False(report.Passed);
+                Assert.Contains(report.Findings, static f => f.Level == ValidationLevel.L3 && f.Code == "L3-INVALID-COMMAND-ARGS");
+            }
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void L3RejectsConfirmOnFrameworkFaceAway()
+    {
+        var tempDir = CreateTempDir();
+        try
+        {
+            var (encPath, jobPath, jobDoc) = CreateValidPair(tempDir, "bard");
+            Directory.CreateDirectory(Path.Combine(tempDir, "scripts"));
+            File.WriteAllText(Path.Combine(tempDir, "scripts", "FaceAwayConfirm.cs"), """
+                using AEAssist4.CombatRoutine.Contracts;
+
+                namespace TimelineScripts;
+
+                public sealed class FaceAwayConfirmScript : ITimelineJobScript
+                {
+                    public void Configure(ITimelineJobPlan plan)
+                    {
+                        plan.Phases("p1");
+                        plan.OnMechanic("p1", 1001, 1, TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+                            .UseCommand(
+                                FrameworkHostCommands.FaceAway,
+                                FrameworkHostCommands.FaceAwayDurationArgument,
+                                TimelineValue.FromDurationMs(3000))
+                            .Confirm("heavy-shot", phaseBound: false);
+                    }
+                }
+                """);
+            File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/FaceAwayConfirm.cs"] }));
+
+            var report = TimelineValidatorRunner.Run(new ValidationRequest
+            {
+                EncounterPath = encPath,
+                JobPath = jobPath,
+                Level = "L3",
+            });
+
+            Assert.False(report.Passed);
+            Assert.Contains(report.Findings, static f => f.Level == ValidationLevel.L3 && f.Code == "L3-HOST-COMMAND-CONFIRM");
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void L5AcceptsScheduledFrameworkFaceAwayCommand()
+    {
+        var tempDir = CreateTempDir();
+        try
+        {
+            var (encPath, jobPath, jobDoc) = CreateValidPair(tempDir, "bard");
+            Directory.CreateDirectory(Path.Combine(tempDir, "scripts"));
+            File.WriteAllText(Path.Combine(tempDir, "scripts", "FaceAwayL5.cs"), """
+                using AEAssist4.CombatRoutine.Contracts;
+
+                namespace TimelineScripts;
+
+                public sealed class FaceAwayL5Script : ITimelineJobScript
+                {
+                    public void Configure(ITimelineJobPlan plan)
+                    {
+                        plan.Phases("p1");
+                        plan.OnMechanic("p1", 1001, 1, TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
+                            .UseCommand(
+                                FrameworkHostCommands.FaceAway,
+                                FrameworkHostCommands.FaceAwayDurationArgument,
+                                TimelineValue.FromDurationMs(500));
+                    }
+                }
+                """);
+            File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/FaceAwayL5.cs"] }));
+
+            var report = TimelineValidatorRunner.Run(new ValidationRequest
+            {
+                EncounterPath = encPath,
+                JobPath = jobPath,
+                Level = "L5",
+                FastSimulation = true,
+            });
+
+            Assert.True(report.Passed, string.Join("; ", report.Findings.Select(static f => $"{f.Code}:{f.Message}")));
+            Assert.DoesNotContain(report.Findings, static f => f.Code == "L5-MITIGATION-NOT-FIRED");
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
     [Fact]
     public void L3BurstWarningsFollowTheRetirementPathRatherThanTheRecoveryShortcut()
     {

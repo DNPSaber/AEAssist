@@ -88,7 +88,6 @@ internal sealed class WhiteMagePolicy
         _party.Refresh(frame);
         var heal = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.Heal, true);
         var delayCaress = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.DelayCaress, false);
-        var esuna = SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.Esuna, true);
         var spendLily = FrameQuery.CannotHardcast(frame)
             ? SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.MovingLily, true)
             : SettingQuery.ReadBoolOrDefault(context, WhiteMageSettings.BuildBloodLily, true);
@@ -111,7 +110,6 @@ internal sealed class WhiteMagePolicy
             tracker,
             heal,
             delayCaress,
-            esuna,
             allowLilyForDamage,
             dungeonSaveBurst,
             potion,
@@ -147,7 +145,6 @@ internal sealed class WhiteMagePolicy
             tracker,
             heal,
             delayCaress,
-            esuna: false,
             allowLilyForDamage: false,
             dungeonSaveBurst,
             potion);
@@ -156,7 +153,7 @@ internal sealed class WhiteMagePolicy
     }
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
-        FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);
+        StatusQuery.HasActiveStatus(frame, target, id, afterMs);
 
     internal static bool Ready(ICombatFrame frame, ActionCatalogEntry entry) =>
         ActionReadyQuery.IsReady(frame, entry);

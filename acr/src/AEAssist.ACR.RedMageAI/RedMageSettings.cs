@@ -1,5 +1,6 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs.RedMage;
 
 namespace AEAssist.ACR.RedMageAI;
 
@@ -35,6 +36,10 @@ internal static class RedMageSettings
     public const string PresetDungeon = "preset.dungeon";
 
     public const string OverlayPaneControls = "controls";
+    public const string OverlayPaneHotkeys = "hotkeys";
+    public const string HotkeyAddle = "mit.party.addle";
+    public const string HotkeyMagickBarrier = "mit.party.magick_barrier";
+    public const string HotkeySurecast = "util.anti_kb";
 
     /// <summary>赤魔法师声明的完整 UI、更新日志与浮层窗格。</summary>
     public static readonly RotationUi Ui = BuildUi();
@@ -91,6 +96,21 @@ internal static class RedMageSettings
             .AddSliderSetting(HealThreshold, "ai.rdm.heal_threshold", DefaultHealThreshold,
                 minimum: 1, maximum: 100, step: 1,
                 sectionKey: "ai.rdm.section.healing", descriptionKey: "ai.rdm.heal_threshold_hint")
+            .AddOverlayHotkey(
+                HotkeyAddle,
+                "ai.rdm.hotkey.addle", // 昏乱
+                new HotkeyChord(VirtualKeys.VK_1, Control: true, Alt: true),
+                RedMageActions.Addle.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeyMagickBarrier,
+                "ai.rdm.hotkey.magick_barrier", // 魔障
+                new HotkeyChord(VirtualKeys.VK_2, Control: true, Alt: true),
+                RedMageActions.MagickBarrier.CanonicalId)
+            .AddOverlayHotkey(
+                HotkeySurecast,
+                "ai.rdm.hotkey.surecast", // 沉稳咏唱
+                new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
+                RedMageActions.Surecast.CanonicalId)
             .AddBoolMutations(
                 MutAutoPullOn,
                 MutAutoPullOff,

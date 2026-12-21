@@ -2,6 +2,13 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Framework.MemApi;
 
+// 宿主内部的效果目标列表。借用结果只能在当前框架线程同步消费。
+internal interface IActionEffectTargetSource
+{
+    // 动画目标须出现在本地多目标效果的有效命中列表中，缺失或不匹配时返回 0。
+    ReadOnlySpan<ulong> GetActionEffectTargets(in CombatEvent effect, out ulong animationTargetId);
+}
+
 /// <summary>宿主原生战斗事件采集器（从游戏回调采集帧间事件并以只读窥视/提交游标防跳帧丢事件）。</summary>
 public interface IMemApiCombatEventCapture
 {

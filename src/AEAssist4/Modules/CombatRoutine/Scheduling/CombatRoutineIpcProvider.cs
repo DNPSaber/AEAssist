@@ -11,12 +11,16 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
     internal const string DesiredPositionalChangedChannel = "AEAssist4.DesiredPositionalChanged";
     internal const string TriggerNoCastingChannel = "AEAssist4.TriggerNoCasting";
     internal const string EndNoCastingChannel = "AEAssist4.EndNoCasting";
+    internal const string TriggerFaceAwayChannel = "AEAssist4.TriggerFaceAway";
+    internal const string EndFaceAwayChannel = "AEAssist4.EndFaceAway";
 
     private readonly ICallGateProvider<bool>? _autorotationActive;
     private readonly ICallGateProvider<byte>? _getDesiredPositional;
     private readonly ICallGateProvider<byte, object?>? _desiredPositionalChanged;
     private readonly ICallGateProvider<float, object?>? _triggerNoCasting;
     private readonly ICallGateProvider<object?>? _endNoCasting;
+    private readonly ICallGateProvider<float, object?>? _triggerFaceAway;
+    private readonly ICallGateProvider<object?>? _endFaceAway;
     private byte _desiredPositional;
     private bool _disposed;
 
@@ -24,7 +28,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         IDalamudPluginInterface plugins,
         Func<bool> isAutorotationActive,
         Action<float> triggerNoCasting,
-        Action endNoCasting)
+        Action endNoCasting,
+        Action<float>? triggerFaceAway = null,
+        Action? endFaceAway = null)
     {
         ArgumentNullException.ThrowIfNull(plugins);
         ArgumentNullException.ThrowIfNull(isAutorotationActive);
@@ -79,6 +85,32 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         {
             _endNoCasting = null;
         }
+
+        if (triggerFaceAway is not null)
+        {
+            try
+            {
+                _triggerFaceAway = plugins.GetIpcProvider<float, object?>(TriggerFaceAwayChannel);
+                _triggerFaceAway.RegisterAction(triggerFaceAway);
+            }
+            catch (Exception)
+            {
+                _triggerFaceAway = null;
+            }
+        }
+
+        if (endFaceAway is not null)
+        {
+            try
+            {
+                _endFaceAway = plugins.GetIpcProvider<object?>(EndFaceAwayChannel);
+                _endFaceAway.RegisterAction(endFaceAway);
+            }
+            catch (Exception)
+            {
+                _endFaceAway = null;
+            }
+        }
     }
 
     public byte DesiredPositional => Volatile.Read(ref _desiredPositional);
@@ -123,6 +155,8 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         TryUnregisterFunc(_getDesiredPositional);
         TryUnregisterAction(_triggerNoCasting);
         TryUnregisterAction(_endNoCasting);
+        TryUnregisterAction(_triggerFaceAway);
+        TryUnregisterAction(_endFaceAway);
     }
 
     private static void TryUnregisterFunc<TRet>(ICallGateProvider<TRet>? provider)

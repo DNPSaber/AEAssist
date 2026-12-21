@@ -1009,6 +1009,27 @@ public sealed class TimelineScriptHost : IDisposable
             host._pendingRequestedTargetTtlMs = Math.Min(ttlMs, MaxRequestedTargetTtlMs);
         }
 
+        public void FaceAway(long durationMs)
+        {
+            if (durationMs < 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped FaceAway with negative duration {durationMs}ms.");
+                host.EmitActionDrop("FaceAway", "negative-duration");
+                return;
+            }
+
+            InvokeCommand(
+                FrameworkHostCommands.FaceAway,
+                FrameworkHostCommands.FaceAwayDurationArgument,
+                TimelineValue.FromDurationMs(Math.Min(durationMs, FrameworkHostCommands.FaceAwayMaxDurationMs)));
+        }
+
+        public void StopFaceAway() =>
+            InvokeCommand(
+                FrameworkHostCommands.FaceAway,
+                FrameworkHostCommands.FaceAwayDurationArgument,
+                TimelineValue.FromDurationMs(0));
+
         public void Notify(string message, TimelineNotifyKind kind = TimelineNotifyKind.Toast)
             => host.NotifyRateLimited(message, kind);
 

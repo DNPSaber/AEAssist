@@ -22,18 +22,10 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("两段魔法死刑「硬核之声」(Magical/Lethal)：对目标T施放擢升覆盖减伤", "P3 Hardcore (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
             .UseCommand("mit.ally.exaltation")
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48039_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3中段平砍「攻击」(Physical/Low)：天星交错维持坦克护盾", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield) [3 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45938_1", TimelineAnchor.Impact, leadMs: 8000, windowMs: 2000)
             .Note("P3大伤害「贪欲无厌」(Magical/High)：提前开中间学派并覆盖后续AOE", "P3 Insatiable Thirst (Magical Raidwide / High) - Neutral Sect (party shield & healing boost)")
             .UseCommand("mit.party.neutral_sect")
             .Confirm("neutral-sect", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48039_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3后段平砍「攻击」(Physical/Low)：天星交错护盾兜底", "P3 Attack (Physical Tankbuster / Low) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3末尾全屏AOE「施虐的尖啸」(Magical/High)：命运之轮覆盖减伤", "P3 Sadistic Screech (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")

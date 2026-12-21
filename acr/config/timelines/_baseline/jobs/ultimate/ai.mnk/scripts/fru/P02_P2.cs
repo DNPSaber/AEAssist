@@ -23,11 +23,6 @@ public sealed class P02_P2Script : ITimelineJobScript
             .UseCommand("mit.party.mantra")
             .Confirm("mantra", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2_40176_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击 #3（镜中奇遇物理死刑交牵制）", "P2 Attack (Physical Tankbuster / Medium) - Feint (party physical mitigation) [2 hits]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p2_40212_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 光之失控（光爆前致命AOE交真言增疗）", "P2 Light Rampant (Magical Raidwide / Lethal) - Mantra (party healing boost)")
             .UseCommand("mit.party.mantra")

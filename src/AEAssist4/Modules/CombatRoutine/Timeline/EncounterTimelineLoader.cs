@@ -992,6 +992,14 @@ public sealed class EncounterTimelineLoader
                         return false;
                     }
 
+                    if (watch.ConfirmActionKey is not null
+                        && FrameworkHostCommands.IsCommand(cmdName)
+                        && !FrameworkHostCommands.ProducesActionAttempt(cmdName))
+                    {
+                        diagnostic = $"Timeline host command '{cmdName}' does not produce an action attempt and cannot use Confirm.";
+                        return false;
+                    }
+
                     if (commandSpecs is not null
                         && commandSpecs.TryGetValue(cmdName, out var spec)
                         && !ValidateWatchCommandArgs(cmdName, spec, watch.CommandArgs, out diagnostic))

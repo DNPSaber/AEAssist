@@ -11,9 +11,10 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 62442, 77442);
         plan.AllowBurstWindow("p4", 182442, 197442);
 
-        plan.OnMechanic("p4", "p4_9950_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 八重奏百万核爆（击退前开沉稳咏唱防击退）", "P4 Megaflare (Magical Knockback / Lethal) - Surecast (knockback immunity)")
+        plan.OnMechanic("p4", "p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 旋风冲（八重奏击退前开沉稳咏唱）", "P4 Twisting Dive (Physical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");
+
         plan.OnMechanic("p4", "p4_9951_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 百万核爆（多段分摊交野战治疗阵）", "P4 Megaflare (Magical Multi-Hit / Medium) - Sacred Soil (party 10% mitigation & regen) [4 hits]")
             .UseCommand("mit.party.sacred_soil");

@@ -115,9 +115,9 @@ internal static class NinjaOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 个人应急自保（残影 / 浴血）。
+    // 个人应急自保（残影）。
     private static ResolverResult OgcdPersonalMitigation(in NinjaOgcdContext ctx) =>
-        NinjaMitigation.Personal(ctx.Frame, ctx.MeleeReachable) ?? ResolverResult.NoDecision;
+        NinjaMitigation.Personal(ctx.Frame) ?? ResolverResult.NoDecision;
 
     // 0. 身位真北补偿：目标非全向、下一发真实 GCD 需要背/侧身位（旋风刃/强甲破点突，排除 AoE/雷兽/忍术），
     //    且末段插槽玩家仍未站对身位时自动开启。

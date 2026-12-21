@@ -19,12 +19,20 @@ public sealed partial class CombatRoutineService
 
     public bool SetTimelineOptionValue(string key, string value) => _timelineCoordinator?.SetOptionValue(key, value) ?? false;
 
-    public void SelectTimeline(string? candidateName) => _timelineCoordinator?.SelectTimeline(candidateName);
+    public void SelectTimeline(string? candidateName)
+    {
+        FaceAwayController.Stop();
+        _timelineCoordinator?.SelectTimeline(candidateName);
+    }
 
     /// <summary>同步运行时解析得到的时间轴根目录，并在目录变化时标记重载。</summary>
     internal void SetTimelinesDirectory(string directory) => _timelineCoordinator?.SetTimelinesDirectory(directory);
 
-    public void ReloadTimeline() => _timelineCoordinator?.Reload();
+    public void ReloadTimeline()
+    {
+        FaceAwayController.Stop();
+        _timelineCoordinator?.Reload();
+    }
 
     public bool TryDebugJumpToPhase(string phaseId, long entryOffsetMs = 0)
     {
@@ -35,7 +43,10 @@ public sealed partial class CombatRoutineService
         var nowMs = _source.MonotonicTimeMs;
         var jumped = _timelineCoordinator.TryDebugJumpToPhase(_lastTimelineInterpreter, phaseId, nowMs, entryOffsetMs, isDebugOrSimulator);
         if (jumped)
+        {
+            FaceAwayController.Stop();
             _execution.CancelPriorityRequestsBySource(InvocationKind.Timeline, nowMs);
+        }
         return jumped;
     }
 

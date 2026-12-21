@@ -329,10 +329,7 @@ internal static class ViperMicroRollout
             && minBuffMs >= 10_000
             && !comboNearFinish
             && !ireReadyWithoutOvercap
-            && (state.RattlingCoilStacks >= 2
-                || state.ReawakenedMs > 0
-                || state.ReadyToReawakenMs > 0
-                || state.SerpentsIreCdMs >= 100_000))
+            && state.RattlingCoilStacks >= 2)
         {
             return true;
         }

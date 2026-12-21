@@ -16,11 +16,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.self.arcane_crest")
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1", "p1_40116_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击 #2（致命物理死刑交牵制）", "P1 Attack (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap, 2 hits]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1", "p1_40170_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 光焰圆光 #1（落地致命全屏AOE交神秘纹）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [post-retarget]")
             .UseCommand("mit.self.arcane_crest")
@@ -30,10 +25,5 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 光焰圆光 #2（二运后致命全屏AOE交神秘纹）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")
             .Confirm("arcane-crest", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p1", "p1_40116_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击 #6（高伤物理死刑交牵制）", "P1 Attack (Physical Tankbuster / High) - Feint (party physical mitigation) [tank swap]")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -27,10 +27,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2_49746_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (平A死刑/物理) · 至黑之夜", "P2 Attack (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap, 5 hits]")
-            .Poll(TryBlackestNight);
-
         plan.OnMechanic("p2_47809_1", TimelineAnchor.Impact, leadMs: 6000, windowMs: 2000)
             .Note("咏唱危机·散碎 (死刑/魔法) · 铁壁覆盖散碎与波动", "P2 Spellscatter (Magical Tankbuster / High) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
@@ -72,10 +68,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .Note("制裁之光 (全屏AOE/魔法) · 雪仇", "P2 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_49746_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (平A死刑/物理) · 至黑之夜", "P2 Attack (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
-            .Poll(TryBlackestNight);
 
         plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 6500, windowMs: 2000)
             .Note("破坏之翼 (死刑/魔法) · 奉献兼顾终末双腕", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")

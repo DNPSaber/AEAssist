@@ -10,9 +10,6 @@ public sealed class P03_P3Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p3", 64618, 84311);
 
-        plan.OnMechanic("p3_26811_1", TimelineAnchor.Impact, leadMs: 1114, windowMs: 2000)
-            .Note("P3 龙眼开场平砍（死刑交神祝祷）", "P3 attack (Physical Tankbuster / High) - Divine Benison (single-target shield) [opener, tank swap, 4 hits]")
-            .UseCommand("mit.ally.benison");
         plan.OnMechanic("p3_26810_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 苦闷怒嚎（开场全屏AOE交节制）", "P3 Resentment (Magical Raidwide / High) - Temperance (party mitigation & healing boost) [opener]")
             .UseCommand("mit.party.temperance");

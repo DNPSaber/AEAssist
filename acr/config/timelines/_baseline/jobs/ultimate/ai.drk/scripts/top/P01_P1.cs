@@ -15,9 +15,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3384);
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
-        plan.OnMechanic("p1_31741_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（开场平A魔力充足时开启黑盾）", "P1 Attack (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [opener, tank swap, 3 hits]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p1_31498_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 冲击波（连线死刑第1组开奉献）", "P1 Blaster (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")

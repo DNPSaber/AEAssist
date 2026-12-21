@@ -13,6 +13,10 @@ public sealed class P06_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 182_442, 190_442);
         plan.AllowBurstWindow("p4", 202_612, 222_612);
 
+        plan.OnMechanic("p4", "p4_9906_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P4 旋风冲（八重奏击退前开亲疏自行）", "P4 Twisting Dive (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
+            .UseCommand("util.anti_kb");
+
         plan.OnMechanic("p4", "p4_9917_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 热离子光束（双体高伤全屏分摊交神秘纹）", "P4 Thermionic Beam (Magical Raidwide / High) - Arcane Crest (personal shield)")
             .UseCommand("mit.self.arcane_crest")

@@ -10,9 +10,6 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 82362, 92170);
 
-        plan.OnMechanic("p5_25531_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 攻击（至天风枪前平A交圣盾阵）", "P5 attack (Physical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p5_29346_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 穿天（至天风枪运动会支援搭档交干预）", "P5 Skyward Leap (Magical Tankbuster / Medium) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");
@@ -50,9 +47,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 古代爆震（全屏致命AOE交雪仇）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_25531_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 攻击（天踵前高伤平A交圣盾阵）", "P5 attack (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap]")
-            .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 天踵（高伤物理死刑交圣盾阵）", "P5 Heavenly Heel (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap]")
             .UseCommand("mit.self.sheltron");

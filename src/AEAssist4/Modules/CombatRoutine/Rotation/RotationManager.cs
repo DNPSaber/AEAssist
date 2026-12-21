@@ -4,6 +4,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
+using AEAssist4.Framework.MemApi;
 using IMemApiClient = AEAssist4.Framework.MemApi.IMemApiClient;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Log;
@@ -28,6 +29,7 @@ public sealed class RotationManager : IDisposable
     private readonly ICombatRoutineService _combatRoutine;
     private readonly ICombatRoutineHost _combatRoutineHost;
     private readonly IMemApiClient _client;
+    private readonly IMemApiDuty? _duty;
     private readonly IRotationUiService _uiService;
     private readonly Configuration _configuration;
     private readonly IDalamudPluginInterface _pluginInterface;
@@ -50,13 +52,15 @@ public sealed class RotationManager : IDisposable
     private readonly IServiceProvider _services;
     private LoadedRotation? _currentRotation;
     private JobId? _observedJob;
+    private AcrDutyContext? _observedDutyContext;
     private bool _disposed;
 
-    public RotationManager(ICombatRoutineService combatRoutine, IMemApiClient client, IRotationUiService uiService, ILocalization localization, IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IChatGui chatGui, IToastGui toastGui, Configuration configuration, IServiceProvider services, TimelineInterpreter timeline, RuntimePathLayout? pathLayout = null)
+    public RotationManager(ICombatRoutineService combatRoutine, IMemApiClient client, IRotationUiService uiService, ILocalization localization, IDalamudPluginInterface pluginInterface, ICommandManager commandManager, IChatGui chatGui, IToastGui toastGui, Configuration configuration, IServiceProvider services, TimelineInterpreter timeline, RuntimePathLayout? pathLayout = null, IMemApiDuty? duty = null)
     {
         _combatRoutine = combatRoutine;
         _combatRoutineHost = (ICombatRoutineHost)combatRoutine;
         _client = client;
+        _duty = duty;
         _uiService = uiService;
         _localization = localization;
         _pluginInterface = pluginInterface;
@@ -82,6 +86,16 @@ public sealed class RotationManager : IDisposable
     }
     public WeakReference? LastFailedCandidateContext { get; private set; }
     internal JobId? CurrentJob => _client.CurrentJob;
+    internal AcrDutyContext CurrentDutyContext => _observedDutyContext ?? ResolveDutyContext();
+
+    // 界面与自动选择共用的“该职业当前场景记住的 ACR”：先看日常/高难首选，再看手选记忆。
+    internal string? GetRememberedRotationKey(JobId job)
+        => GetRememberedKeys(job, CurrentDutyContext).FirstOrDefault(static key => !string.IsNullOrWhiteSpace(key));
+
+    internal static bool SupportsContent(RotationContentKind kind, AcrDutyContext context)
+        => kind == RotationContentKind.Both
+            || context == AcrDutyContext.Normal && kind == RotationContentKind.Normal
+            || context == AcrDutyContext.HighEnd && kind == RotationContentKind.HighEnd;
 
     public RotationManagerSnapshot Snapshot
     {
@@ -122,8 +136,11 @@ public sealed class RotationManager : IDisposable
     private void UpdateRotationForJob()
     {
         var job = _client.CurrentJob;
+        var dutyContext = ResolveDutyContext();
         var jobChanged = job != _observedJob;
+        var contextChanged = dutyContext != _observedDutyContext;
         _observedJob = job;
+        _observedDutyContext = dutyContext;
         if (job is not { } current)
         {
             if (_currentRotation is not { } active)
@@ -144,6 +161,10 @@ public sealed class RotationManager : IDisposable
         {
             if (SupportsJob(rotation, current))
             {
+                // 跨职业共享的循环仍能运行，但新职业自己的记忆优先；切到高难/日常或强制副本模式变化时也应用场景记忆。
+                if ((jobChanged || contextChanged)
+                    && TrySwitchToRememberedPreference(rotation, current, dutyContext, jobChanged ? "job" : "duty-context"))
+                    return;
                 if (jobChanged)
                     _uiService.SetCurrent(rotation.Ui);
                 return;
@@ -152,12 +173,27 @@ public sealed class RotationManager : IDisposable
             InvokeLifecycle(rotation, PackageCallbackKind.Exit, rotation.Rotation.OnExit);
             SetCurrentRotation(null);
         }
-        else if (!jobChanged)
+        else if (!jobChanged && !contextChanged)
         {
             return;
         }
 
         RestoreOrSelectFallbackRotation(current);
+    }
+
+    // 当前内容场景：手动副本模式覆盖优先，自动模式读取当前副本是否高难；没有副本数据时按日常处理。
+    private AcrDutyContext ResolveDutyContext()
+    {
+        var mode = _configuration.CombatRoutine.EffectiveDutyMode;
+        if (mode == CombatDutyMode.HighEnd)
+            return AcrDutyContext.HighEnd;
+        if (mode == CombatDutyMode.Casual)
+            return AcrDutyContext.Normal;
+        if (_duty is not null)
+            return _duty.IsHighEndDuty() ? AcrDutyContext.HighEnd : AcrDutyContext.Normal;
+        return _combatRoutine.Snapshot?.LastFrame.Encounter.IsHighEndDuty == true
+            ? AcrDutyContext.HighEnd
+            : AcrDutyContext.Normal;
     }
 
     internal static bool SupportsJob(LoadedRotation rotation, JobId job)
@@ -173,7 +209,7 @@ public sealed class RotationManager : IDisposable
     public void ReloadAll(IEnumerable<string> scannedFolders)
     {
         HasLoadedOnce = true;
-        var preferred = _currentRotation?.Identity;
+        var previousRotation = _currentRotation?.Identity;
 
         // 第一段：先断。一次性把字典摘空再逐个关——避免原地清字典影响并发读取的旧快照。
         // Snapshot 现在读取预计算的 _rotations 数组，这里同步置空。
@@ -199,17 +235,27 @@ public sealed class RotationManager : IDisposable
         }
 
         PublishSessions(next);
-        RestoreOrSelectFallbackRotation(_client.CurrentJob, preferred);
+        RestoreOrSelectFallbackRotation(_client.CurrentJob, previousRotation);
     }
 
     public void Reload(string folderName)
     {
         if (string.IsNullOrWhiteSpace(folderName)) return;
         // 关旧之前先把身份记下来：ReloadFolder 第一段就会把 _currentRotation 清空。
-        var preferred = _currentRotation?.Identity;
-        var loaded = ReloadFolder(Path.Combine(AcrRootDirectory, folderName));
-        // 点谁重载就只认谁：这个目录没加载成功，那就是"没有当前 ACR"，不要悄悄跳到别的目录去。
-        RestoreOrSelectFallbackRotation(_client.CurrentJob, preferred, allowCrossFolderFallback: loaded);
+        var previous = _currentRotation?.Identity;
+        if (!ReloadFolder(Path.Combine(AcrRootDirectory, folderName)))
+        {
+            // 单目录重载失败不跨目录选用备用项，下一帧也不重新尝试。
+            if (_currentRotation == null)
+                _observedJob = _client.CurrentJob;
+            return;
+        }
+
+        var job = _client.CurrentJob;
+        if (_currentRotation == null)
+            RestoreOrSelectFallbackRotation(job, previous);
+        else if (job is { } current && _currentRotation is { } active)
+            TrySwitchToRememberedPreference(active, current, ResolveDutyContext(), "reload", Path.GetFileName(Path.TrimEndingDirectorySeparator(folderName)));
     }
 
     /// <summary>
@@ -405,7 +451,10 @@ public sealed class RotationManager : IDisposable
                 var factStore = new RotationFactStore(frozen.Facts, _timeline);
                 // 不把 frozen.CustomUiTabs 实例传进 RotationMetadata：自定义页签通过 registry 租约回调派发，
                 // 避免元数据长期持有旧包 ALC 中的 ICustomUiTab 实例引用阻塞卸载。
-                var metadata = new RotationMetadata(identity, definition.Name, definition.Author, definition.SupportedJobs.ToArray(), definition.MinLevel, definition.MaxLevel, definition.Kind, resolverRegistrations, plans, namedCommands, frozen.ActionCatalog);
+                var metadata = new RotationMetadata(identity, definition.Name, definition.Author, definition.SupportedJobs.ToArray(), definition.MinLevel, definition.MaxLevel, definition.Kind, resolverRegistrations, plans, namedCommands, frozen.ActionCatalog)
+                {
+                    ContentKind = definition.ContentKind,
+                };
                 // 构造时就把设置值塞进去：OnEnter 可能早于第一帧 RunFrame，那时候读设置不能是空的。
                 var actionsApi = _services.GetService(typeof(AEAssist4.Framework.MemApi.IMemApiAction)) as AEAssist4.Framework.MemApi.IMemApiAction;
                 var proxy = new PackageRotationProxy(_registry, sessionKey, metadata, callbacks, factStore, actionsApi) { SettingsValues = uiSession.ContractSettings };
@@ -523,9 +572,6 @@ public sealed class RotationManager : IDisposable
         var job = _client.CurrentJob;
         if (job is not { } current)
             return false;
-        if (ReferenceEquals(rotation, _currentRotation))
-            return true;
-
         // 选择校验：设置读取出错停用的 rotation 不允许再选中，必须重载才能恢复。
         if (rotation.Rotation.Faulted)
         {
@@ -538,6 +584,14 @@ public sealed class RotationManager : IDisposable
             CoreLogger.Warning($"Rotation {rotation.Key} does not support current job {current}; selection rejected.");
             return false;
         }
+        // 用户也可以直接确认正在使用的备用循环，无须再次进入它。
+        if (ReferenceEquals(rotation, _currentRotation))
+        {
+            if (persist)
+                SaveSelectedRotation(current, rotation);
+            return true;
+        }
+
         var previous = _currentRotation;
         // OnEnter 异常已在 PackageInvocationRegistry 边界转为结果；失败时须走 OnExitForFailedSelection 穿透 faulted 短路尝试一次补偿 Exit。
         var entered = rotation.Rotation.OnEnter();
@@ -551,33 +605,200 @@ public sealed class RotationManager : IDisposable
             InvokeLifecycle(previous, PackageCallbackKind.Exit, previous.Rotation.OnExit);
         SetCurrentRotation(rotation);
         if (persist)
-            SaveSelectedRotation(rotation.Key);
+            SaveSelectedRotation(current, rotation);
         CoreLogger.Info($"ACR rotation selected: key={rotation.Key} folder={rotation.FolderName} job={current} persisted={persist}");
         return true;
     }
-    // 挑一个 rotation 顶上（只在当前没有选中时动手）。
-    // preferred：关旧之前记下来的身份，重载完尽量选中同一个 rotation。
-    // allowCrossFolderFallback：false 表示"只认 preferred 和持久化的选择 key"，挑不到就干脆不选。
-    //   单目录重载传这个——点谁重载就只认谁，那个目录坏了就是没有当前 ACR，不该悄悄跳到别的目录去。
-    private void RestoreOrSelectFallbackRotation(JobId? job, RotationIdentity? preferred = null, bool allowCrossFolderFallback = true)
+
+    // 当前职业优先恢复手选项，其次使用重载前的活跃身份或可用备选。
+    private void RestoreOrSelectFallbackRotation(JobId? job, RotationIdentity? previous = null)
     {
         if (_currentRotation != null)
             return;
         // 重载已对这个职业做过选择；下一帧只在职业变化时重新尝试。
         _observedJob = job;
+        var context = ResolveDutyContext();
+        _observedDutyContext = context;
         // 未登录或本地角色尚未出现时，只加载包，不恢复上次选择，也不回退到首个职业。
         if (job is not { } current)
             return;
-        var candidates = Volatile.Read(ref _rotations).Where(rotation => SupportsJob(rotation, current)).ToArray();
-        var selected =
-            (preferred is { } identity ? candidates.FirstOrDefault(rotation => rotation.Identity == identity) : null)
-            ?? candidates.FirstOrDefault(rotation => string.Equals(rotation.Key, _configuration.CombatRoutine.SelectedRotationKey, StringComparison.OrdinalIgnoreCase))
-            ?? (allowCrossFolderFallback ? candidates.FirstOrDefault() : null);
-        if (selected != null)
-            SelectRotation(selected, false);
+        var candidates = Volatile.Read(ref _rotations)
+            .Where(rotation => SupportsJob(rotation, current) && !rotation.Rotation.Faulted)
+            .ToArray();
+        var settings = _configuration.CombatRoutine;
+        var rememberedKeys = GetRememberedKeys(current, context);
+        var attempted = new List<LoadedRotation>();
+
+        bool TrySelect(LoadedRotation? candidate)
+        {
+            if (candidate is null || attempted.Contains(candidate))
+                return false;
+            attempted.Add(candidate);
+            return SelectRotation(candidate, false);
+        }
+
+        foreach (var key in rememberedKeys)
+        {
+            if (!string.IsNullOrWhiteSpace(key) && TrySelect(FindByKey(candidates, key, context)))
+                return;
+        }
+
+        if (previous is { } identity)
+        {
+            if (TrySelect(candidates.FirstOrDefault(rotation =>
+                    rotation.Identity == identity && SupportsContent(rotation.ContentKind, context))))
+                return;
+        }
+
+        // 没有职业手选或场景首选时才使用旧全局键；旧键只恢复，不擅自迁移成职业记录。
+        if (rememberedKeys.All(static key => string.IsNullOrWhiteSpace(key))
+            && TrySelect(FindByKey(candidates, settings.SelectedRotationKey, context)))
+            return;
+
+        foreach (var candidate in candidates.Where(rotation => SupportsContent(rotation.ContentKind, context)))
+        {
+            if (TrySelect(candidate))
+                return;
+        }
+        foreach (var candidate in candidates)
+        {
+            if (TrySelect(candidate))
+                return;
+        }
     }
-    private void SetCurrentRotation(LoadedRotation? rotation) { _currentRotation = rotation; _combatRoutineHost.SetCurrentRotation(rotation); _uiService.SetCurrent(rotation?.Ui); }
-    private void SaveSelectedRotation(string key) { if (_configuration.CombatRoutine.SelectedRotationKey == key) return; _configuration.CombatRoutine.SelectedRotationKey = key; _configuration.Save(_pluginInterface); }
+
+    // 当前职业在本场景的候选记忆按优先级排列：高难固定首选优先；日常按策略在「上次使用」与「日常首选」间取舍。
+    private string?[] GetRememberedKeys(JobId job, AcrDutyContext context)
+    {
+        var settings = _configuration.CombatRoutine;
+        var manual = settings.GetSelectedRotationKey(job);
+        var preferred = settings.GetPreferredRotationKey(job, context);
+        if (context == AcrDutyContext.HighEnd)
+            return [preferred, manual];
+        return settings.EffectiveNormalAcrSelectionMode == AcrSelectionMode.LastUsed
+            ? [manual, preferred]
+            : [preferred, manual];
+    }
+
+    private static LoadedRotation? FindByKey(LoadedRotation[] candidates, string? key, AcrDutyContext context)
+        => string.IsNullOrWhiteSpace(key)
+            ? null
+            : candidates.FirstOrDefault(rotation => SupportsContent(rotation.ContentKind, context)
+                && string.Equals(rotation.Key, key, StringComparison.OrdinalIgnoreCase));
+
+    // 切到新职业/新内容场景、切换日常策略或单包重载时，按优先级检查该职业记住的 rotation；
+    // 命中可用项才切换。没有记录且当前兼容时保留当前循环；不兼容时才回退到同职业兼容候选。
+    private bool TrySwitchToRememberedPreference(LoadedRotation currentRotation, JobId job, AcrDutyContext context, string trigger, string? folderName = null)
+    {
+        foreach (var rememberedKey in GetRememberedKeys(job, context))
+        {
+            if (string.IsNullOrWhiteSpace(rememberedKey))
+                continue;
+            // 当前已是当前优先级的记忆项且兼容新场景，不再降级到下一优先级。
+            if (SupportsContent(currentRotation.ContentKind, context)
+                && string.Equals(currentRotation.Key, rememberedKey, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var remembered = Volatile.Read(ref _rotations).FirstOrDefault(rotation =>
+                SupportsJob(rotation, job)
+                && !rotation.Rotation.Faulted
+                && SupportsContent(rotation.ContentKind, context)
+                && (folderName is null || string.Equals(rotation.FolderName, folderName, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(rotation.Key, rememberedKey, StringComparison.OrdinalIgnoreCase));
+            if (remembered != null && SelectRotation(remembered, false))
+            {
+                CoreLogger.Info($"ACR preference applied: job={job} context={context} key={remembered.Key} trigger={trigger}");
+                return true;
+            }
+        }
+
+        if (folderName is not null || SupportsContent(currentRotation.ContentKind, context))
+            return false;
+        var fallback = Volatile.Read(ref _rotations).FirstOrDefault(rotation =>
+            SupportsJob(rotation, job)
+            && !rotation.Rotation.Faulted
+            && SupportsContent(rotation.ContentKind, context));
+        return fallback != null && SelectRotation(fallback, false);
+    }
+
+    // 界面保存首选偏向。当前职业/当前场景立即跟随新首选；清空首选则保留当前 rotation，等下次场景变化再回落。
+    internal bool SetPreferredRotation(JobId job, AcrDutyContext context, string? key)
+    {
+        var settings = _configuration.CombatRoutine;
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            if (!settings.SetPreferredRotationKey(job, context, null))
+                return false;
+            _configuration.Save(_pluginInterface);
+            return true;
+        }
+
+        var rotation = Volatile.Read(ref _rotations).FirstOrDefault(candidate =>
+            SupportsJob(candidate, job)
+            && !candidate.Rotation.Faulted
+            && SupportsContent(candidate.ContentKind, context)
+            && string.Equals(candidate.Key, key, StringComparison.OrdinalIgnoreCase));
+        if (rotation is null || !settings.SetPreferredRotationKey(job, context, rotation.Key))
+            return false;
+        _configuration.Save(_pluginInterface);
+        // 日常「上次使用」策略下，设置日常首选不会立刻覆盖当前循环，等下次切场景/切策略时再按优先级生效。
+        var appliesImmediately = context == AcrDutyContext.HighEnd
+            || settings.EffectiveNormalAcrSelectionMode == AcrSelectionMode.Preferred;
+        if (appliesImmediately && _client.CurrentJob == job && CurrentDutyContext == context)
+        {
+            if (_currentRotation is { } current)
+            {
+                if (!ReferenceEquals(current, rotation))
+                    SelectRotation(rotation, false);
+            }
+            else
+            {
+                RestoreOrSelectFallbackRotation(_client.CurrentJob);
+            }
+        }
+        return true;
+    }
+
+    // 切换日常选择策略：保存后若当前处于普通场景，立即按新策略应用。
+    internal bool SetNormalAcrSelectionMode(AcrSelectionMode mode)
+    {
+        var normalized = Enum.IsDefined(mode) ? mode : AcrSelectionMode.Preferred;
+        var settings = _configuration.CombatRoutine;
+        if (settings.NormalAcrSelectionMode == normalized)
+            return false;
+        settings.NormalAcrSelectionMode = normalized;
+        _configuration.Save(_pluginInterface);
+        if (_client.CurrentJob is { } job && CurrentDutyContext == AcrDutyContext.Normal)
+        {
+            if (_currentRotation is { } current)
+                TrySwitchToRememberedPreference(current, job, AcrDutyContext.Normal, "selection-mode");
+            else
+                RestoreOrSelectFallbackRotation(job);
+        }
+        return true;
+    }
+
+    private void SetCurrentRotation(LoadedRotation? rotation)
+    {
+        _currentRotation = rotation;
+        _combatRoutineHost.SetCurrentRotation(rotation);
+        _uiService.SetCurrent(rotation?.Ui);
+    }
+
+    // 手选成功后落盘：按职业记手选记录，并按当前日常/高难场景更新首选偏向；旧全局键只做兼容读取，不再改写。
+    private void SaveSelectedRotation(JobId job, LoadedRotation rotation)
+    {
+        var settings = _configuration.CombatRoutine;
+        var key = rotation.Key;
+        var changed = settings.SetSelectedRotationKey(job, key);
+        var context = ResolveDutyContext();
+        // 日常「上次使用」策略下不改写日常首选，保证用户配置的日常首选与「上次使用」两份偏好彼此独立。
+        var updatesContextPreference = context == AcrDutyContext.HighEnd
+            || settings.EffectiveNormalAcrSelectionMode == AcrSelectionMode.Preferred;
+        if (updatesContextPreference && SupportsContent(rotation.ContentKind, context))
+            changed |= settings.SetPreferredRotationKey(job, context, key);
+        if (changed)
+            _configuration.Save(_pluginInterface);
+    }
 
     // 生命周期通知统一投递点：异常已在 registry 边界转为结果，失败记 Warning 不抛，保持关闭清理顺序。
     private static void InvokeLifecycle(LoadedRotation rotation, PackageCallbackKind kind, Func<LifecycleNoticeResult> callback)

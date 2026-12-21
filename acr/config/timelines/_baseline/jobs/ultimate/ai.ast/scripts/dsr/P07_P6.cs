@@ -40,10 +40,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .UseCommand("mit.ally.celestial_intersection")
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_27946_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P6 双龙俯冲前平A死刑（交擢升）", "P6 Wyrmclaw (Physical Tankbuster / Low) - Exaltation (single-target mitigation)")
-            .Run(TryExaltation);
-
         plan.OnMechanic("p6_29752_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 异史终结（双龙收尾致命AOE交命运之轮）", "P6 Alternative End (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [finale]")
             .UseCommand("mit.party.collective_unconscious");

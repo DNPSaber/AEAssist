@@ -103,7 +103,8 @@ public static class AuditAcrCommand
         bool Ranged6y = false,
         bool MovingWindows = false,
         bool AllowLongRangeGap = false,
-        StressProfileKind StressProfile = StressProfileKind.None);
+        StressProfileKind StressProfile = StressProfileKind.None,
+        bool AoeDisabled = false);
 
     /// <summary>执行 <c>audit-acr</c> 审计流水线并输出 JSON/Markdown 与控制台摘要。</summary>
     public static (int ExitCode, AcrAuditReport? Report) Run(
@@ -354,7 +355,8 @@ public static class AuditAcrCommand
         IReadOnlyDictionary<string, string>? settingOverrides = null,
         bool useTracingProxy = true,
         Action<LoadedRotation>? preEnableHook = null,
-        StressProfileKind stressProfile = StressProfileKind.None)
+        StressProfileKind stressProfile = StressProfileKind.None,
+        bool aoeDisabled = false)
     {
         var tempConfigDir = Path.Combine(Path.GetTempPath(), $"ae-audit-{profile.Key}-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempConfigDir);
@@ -413,7 +415,7 @@ public static class AuditAcrCommand
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             combat.IsBurstEnabled = true;
-            combat.IsAoeEnabled = true;
+            combat.IsAoeEnabled = !aoeDisabled;
             host.MockFramework.TriggerFrame();
 
             var activeUi = manager.Snapshot.CurrentRotation?.Ui ?? App.Resolve<IRotationUiService>().Current;
@@ -1085,7 +1087,8 @@ public static class AuditAcrCommand
                 movingWindows: cell.MovingWindows,
                 settingOverrides: settingOverrides,
                 preEnableHook: preEnableHook,
-                stressProfile: cell.StressProfile);
+                stressProfile: cell.StressProfile,
+                aoeDisabled: cell.AoeDisabled);
 
             var violations = EvaluateGridCellInvariants(profile.JobId, cell, run);
             results.Add(new GridFalsifierCellResult(
@@ -1132,6 +1135,7 @@ public static class AuditAcrCommand
             new("aoe-3target-lv100", "free", "default", null, null, "in-combat", 0, "aoe-3target", null, capLevel, 120_000, 0.85, TargetCount: 3),
             new("free-lv60-default", "free", "default", null, null, "in-combat", 0, "none", null, ClampLevel(60), 90_000, 0.82),
             new("free-lv100-shifted-burst", "free", "default", null, null, "in-combat", 0, "untargetable-95s-130s", new FightSegment(95_000, 130_000, FightWindow.Untargetable), capLevel, 190_000, 0.72, AllowLongRangeGap: false),
+            new("free-lv100-aoe-disabled", "free", "default", null, null, "in-combat", 0, "aoe-disabled", null, capLevel, 150_000, 0.85, AoeDisabled: true),
         ];
     }
 

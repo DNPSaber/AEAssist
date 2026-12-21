@@ -32,10 +32,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("无尽狂奔 (Raidwide/Lethal) · 命运之轮团减", "P3 Runaway Train (Physical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")
             .Confirm("collective-unconscious", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45716_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("死刑平A (TankBuster/Medium) · 天星交错单保", "P3 unknown_b294 (Magical Tankbuster / Medium) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_45715_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("雷电爆发 (TankBuster/Lethal) · 耀星威光单保", "P3 Lightning Burst (Magical Tankbuster / Lethal) - Exaltation (single-target mitigation) [2 hits]")
             .UseCommand("mit.ally.exaltation")

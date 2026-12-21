@@ -20,20 +20,12 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("斗志昂扬 (双体高伤魔法AOE) · 雪仇团减", "P3 Divers' Dare (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48640_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("水蛇后平A · 原初的血气自持", "P3 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal) [2 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48639_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("空中旋火前平A · 原初的血气自持", "P3 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_47390_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("腾火踏浪连击 (高伤魔法死刑) · 复仇40%覆罩全段", "P3 Hot Aerial (Magical Tankbuster / High) - Damnation (major personal mitigation)")
             .UseCommand("mit.self.vengeance")
             .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("双体击退攻击 · 亲疏自行防击退", "P3 Attack (Physical Knockback / Medium) - Arm's Length (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46519_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 深海冲击（坦克击退死刑）· 亲疏自行防击退", "P3 Deep Impact (Physical Knockback / Medium) - Arm's Length (knockback immunity)")
             .UseCommand("util.anti_kb")
             .Confirm("arms-length", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

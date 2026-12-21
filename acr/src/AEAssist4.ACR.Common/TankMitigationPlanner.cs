@@ -334,13 +334,18 @@ public static class TankMitigationPlanner
             return null;
 
         var player = frame.Player.ObjectId;
-        var hasReprisal = request.CasterObjectId != 0
-            ? TankMitigationQuery.HasStatusCoveringImpact(frame, request.CasterObjectId, reprisalStatus, remaining)
-            : TankMitigationQuery.HasNearbyReprisalCoveringImpact(frame, reprisalStatus, remaining, reprisalRadiusYalms);
-        var hasPartyShield = TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, partyShieldStatuses, remaining);
-        var reprisalReady = FrameQuery.ActionReady(frame, reprisalAction.Key)
+        var reprisalPending = PendingEffectQuery.IsActionOnDebounce(frame, reprisalAction.Key, StatusLandingDebounceMs);
+        var shieldPending = PendingEffectQuery.IsActionOnDebounce(frame, partyShieldAction.Key, StatusLandingDebounceMs);
+        var hasReprisal = reprisalPending
+            || (request.CasterObjectId != 0
+                ? TankMitigationQuery.HasStatusCoveringImpact(frame, request.CasterObjectId, reprisalStatus, remaining)
+                : TankMitigationQuery.HasNearbyReprisalCoveringImpact(frame, reprisalStatus, remaining, reprisalRadiusYalms));
+        var hasPartyShield = shieldPending
+            || TankMitigationQuery.HasAnyStatusCoveringImpact(frame, player, partyShieldStatuses, remaining);
+        var reprisalReady = !reprisalPending
+            && FrameQuery.ActionReady(frame, reprisalAction.Key)
             && TankMitigationQuery.CanReprisalHit(frame, request.CasterObjectId, reprisalRadiusYalms);
-        var shieldReady = allowPartyShield && FrameQuery.ActionReady(frame, partyShieldAction.Key);
+        var shieldReady = allowPartyShield && !shieldPending && FrameQuery.ActionReady(frame, partyShieldAction.Key);
         var stack = TankMitigationQuery.ShouldStackPartyMitigation(request);
 
         if (!hasReprisal && !hasPartyShield)

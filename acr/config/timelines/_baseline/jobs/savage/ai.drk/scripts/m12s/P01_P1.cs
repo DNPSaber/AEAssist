@@ -17,9 +17,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("补天之手 (Raidwide/Magical/Lethal) - 雪仇", "P1 The Fixer (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46291_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 至黑之夜", "P1 Attack (Magical Tankbuster / Low) - The Blackest Night (personal shield) [2 hits]")
-            .UseCommand("mit.self.blackest_night");
         plan.OnMechanic("p1_46230_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("致命灾变 第一段 (TankBuster/Magical/High) - 铁壁", "P1 Mortal Slayer (Magical Tankbuster / High) - Rampart (20% personal mitigation) [2 hits]")
             .UseCommand("mit.self.rampart")

@@ -15,20 +15,9 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 太阳射线（支援搭档交干预）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");
-        plan.OnMechanic("p2_31742_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（双体高压平A开铁壁）", "P2 Attack (Physical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_31534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 能量放出（协同运动会点名交圣盾阵）", "P2 Discharger (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p2_31743_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（落地高伤平A交圣盾阵）", "P2 Attack (Magical Tankbuster / High) - Holy Sheltron (personal mitigation) [post-retarget, tank swap, 5 hits]")
-            .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p2_31742_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 攻击（落地高伤平A开警戒）", "P2 Attack (Physical Tankbuster / High) - Guardian (major personal mitigation) [post-retarget, tank swap]")
-            .UseCommand("mit.self.sentinel")
-            .Confirm("sentinel", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p2_31528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 盾连击S（二运物理冲锋点名交圣盾阵）", "P2 Beyond Defense (Physical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");

@@ -24,10 +24,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("P3 黑暗神圣（一运末尾分摊致命AOE交整体论）", "P3 Unholy Darkness (Magical Raidwide / Lethal) - Holos (party heal, shield & 10% mitigation)")
             .UseCommand("mit.party.holos")
             .Confirm("holos", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_40264_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 攻击（脉冲星前普攻死刑交输血）", "P3 Attack (Magical Tankbuster / Medium) - Haima (multi-stack single-target shield)")
-            .UseCommand("mit.ally.haima")
-            .Confirm("haima", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_40282_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 脉冲星震波（第1次脉冲星致命AOE交坚角清汁）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");

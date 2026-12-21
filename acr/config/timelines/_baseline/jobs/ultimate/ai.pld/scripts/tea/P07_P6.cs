@@ -15,9 +15,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.AllowBurstWindow("p6", 317913, 332913);
         plan.AllowBurstWindow("p6", 374579, 382579);
 
-        plan.OnMechanic("p6_19083_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 攻击（静止/行动期间物理平A交圣盾阵）", "P6 Attack (Physical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
+
         plan.OnMechanic("p6_18528_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 污名神判（未来观测α高伤死刑交圣盾阵）", "P6 Plaint of Obloquy (Magical Tankbuster / High) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
@@ -34,10 +32,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_18577_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 诛罚（第一轮致命魔法死刑叠圣盾阵）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p6_19083_5", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 攻击（物理平A开壁垒）", "P6 Attack (Physical Tankbuster / Low) - Bulwark (guaranteed block)")
-            .UseCommand("mit.self.bulwark")
-            .Confirm("bulwark", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p6_18530_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 连带神判（未来观测β全团分摊开武装戍卫，兼顾正义之跃）", "P6 Plaint of Solidarity (Magical Raidwide / High) - Passage of Arms (party mitigation)")
             .UseCommand("mit.party.passage_of_arms");
@@ -48,10 +43,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 加重诛罚（第二轮致命魔法死刑叠圣盾阵）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p6_19083_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 攻击（物理平A开壁垒）", "P6 Attack (Physical Tankbuster / Low) - Bulwark (guaranteed block) [3 hits]")
-            .UseCommand("mit.self.bulwark")
-            .Confirm("bulwark", timeoutMs: 4000, phaseBound: true);
+
         plan.OnMechanic("p6_18580_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 株连（第一轮大审判致命AOE交雪仇）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
@@ -73,8 +65,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .Note("P6 株连（第二轮大审判致命AOE开神圣幕帘）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Divine Veil (party shield)")
             .UseCommand("mit.party.divine_veil")
             .Confirm("divine-veil", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_19083_10", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 攻击（狂暴前物理平A交圣盾阵）", "P6 Attack (Physical Tankbuster / Low) - Holy Sheltron (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.sheltron");
+
     }
 }

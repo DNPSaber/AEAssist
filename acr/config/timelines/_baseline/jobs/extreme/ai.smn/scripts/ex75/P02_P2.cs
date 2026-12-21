@@ -10,5 +10,9 @@ public sealed class P02_P2Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p2", 15395, 23395);
         plan.AllowBurstWindow("p2", 75395, 82270);
+        plan.OnMechanic("p2_49982_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 1500)
+            .Note("虚无大冲击 (Knockback/Medium) · 沉稳咏唱防击退", "P2 Looming Emptiness (Magical Knockback / Medium) - Surecast (knockback immunity)")
+            .UseCommand("util.anti_kb")
+            .Confirm("surecast", timeoutMs: 4000, phaseBound: true);
     }
 }

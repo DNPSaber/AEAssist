@@ -13,10 +13,6 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 193898, 208898);
         plan.AllowBurstWindow("p4", 253898, 261898);
 
-        plan.OnMechanic("p4_49744_1", TimelineAnchor.Impact, leadMs: 1800, windowMs: 2000)
-            .Note("P4 双Boss开场平A（刚玉之心减伤）", "P4 Attack (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [opener, 4 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 开场AOE（雪仇群体减伤）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Reprisal (party mitigation) [opener]")
             .UseCommand("mit.party.reprisal")
@@ -33,10 +29,6 @@ public sealed class P05_P4Script : ITimelineJobScript
             .Note("P4 第一轮死刑双段后段（极光回血续航）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Aurora (regen)")
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_49746_8", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 无敌后物理平A（刚玉之心减伤）", "P4 Attack (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47864_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 多段AOE连击（雪仇团减）", "P4 _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [8 hits]")
             .UseCommand("mit.party.reprisal")
@@ -47,10 +39,6 @@ public sealed class P05_P4Script : ITimelineJobScript
             .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 1800, windowMs: 2000)
             .Note("P4 第二轮死刑双段（刚玉之心减伤）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_49744_10", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 中盘平A连段（刚玉之心减伤）", "P4 Attack (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [3 hits]")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47850_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

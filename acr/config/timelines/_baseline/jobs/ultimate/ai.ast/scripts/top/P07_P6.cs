@@ -35,11 +35,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .UseCommand("mit.ally.celestial_intersection")
             .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_31746_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 西格玛后·平A死刑（交天星交错第二层）", "P5 Attack (Magical Tankbuster / High) - Celestial Intersection (single-target shield) [tank swap, 2 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p6_32789_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 代码：＊能＊（欧米茄）（全屏致命AOE交命运之轮）", "P5 Run: ****mi* (Omega Version) (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious")

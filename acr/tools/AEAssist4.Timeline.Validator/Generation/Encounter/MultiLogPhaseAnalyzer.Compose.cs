@@ -235,6 +235,23 @@ public static partial class MultiLogPhaseAnalyzer
 
             var phaseFights = BuildPhaseFights(fights, anchors[p], ends[p], localEvents[p], presentIndices);
             var phaseEvents = AlignEventsAcrossLogs(phaseFights);
+            HashSet<uint>? excludeActions = null;
+            if (spec.ExcludeActions is { Length: > 0 } || specPhase.ExcludeActions is { Length: > 0 })
+            {
+                excludeActions = new HashSet<uint>();
+                if (spec.ExcludeActions is { Length: > 0 })
+                {
+                    foreach (var id in spec.ExcludeActions)
+                        excludeActions.Add(id);
+                }
+                if (specPhase.ExcludeActions is { Length: > 0 })
+                {
+                    foreach (var id in specPhase.ExcludeActions)
+                        excludeActions.Add(id);
+                }
+                phaseEvents = phaseEvents.Where(a => !excludeActions.Contains(a.Key.ActionId)).ToList();
+            }
+
             var minPresence = Math.Max(1, (int)Math.Ceiling(presentIndices.Count * 0.75));
             var backbone = phaseEvents.Where(a => a.Observations.Count >= minPresence).ToList();
             var selected = phaseEvents.Where(a => a.Observations.Count >= minPresence || IsTruncatedTail(a, phaseFights)).ToList();
@@ -250,7 +267,8 @@ public static partial class MultiLogPhaseAnalyzer
                 filterMode,
                 unresolved,
                 phaseLocal: true,
-                keepActions: keepActions);
+                keepActions: keepActions,
+                excludeActions: excludeActions);
 
             var expectedDurationMs = Math.Max(
                 1L,

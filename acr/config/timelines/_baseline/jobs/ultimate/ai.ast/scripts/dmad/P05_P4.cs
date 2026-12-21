@@ -11,11 +11,6 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 73398, 93398);
         plan.AllowBurstWindow("p4", 193398, 213398);
 
-        plan.OnMechanic("p4_49744_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P4 卡奥斯与艾克斯迪斯·开场平A死刑（交天星交错）", "P4 Attack (Physical Tankbuster / Medium) - Celestial Intersection (single-target shield) [opener, 4 hits]")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p4_47858_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 开场全屏AOE（交命运之轮）", "P4 _rsv_47858_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / High) - Collective Unconscious (party mitigation & regen) [opener]")
             .UseCommand("mit.party.collective_unconscious")

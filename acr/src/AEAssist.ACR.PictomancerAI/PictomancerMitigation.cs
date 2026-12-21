@@ -22,15 +22,22 @@ internal static class PictomancerMitigation
 
         var coatActive = FrameQuery.OwnedStatusRemaining(frame, self, TemperaCoatStatus) > 0;
         var canShieldParty = level >= TemperaGrassaLevel && HasNearbyAlly(frame);
-        if (coatActive && canShieldParty && PictomancerPolicy.Ready(frame, TemperaGrassa))
+        if (coatActive && canShieldParty
+            && !PendingEffectQuery.IsActionOnDebounce(frame, TemperaGrassa.Key, 1_500)
+            && PictomancerPolicy.Ready(frame, TemperaGrassa))
             return new(TemperaGrassa.Key, ActionTarget.Self);
 
+        var addlePending = PendingEffectQuery.IsActionOnDebounce(frame, Addle.Key, 1_500, request.CasterObjectId);
         if (level >= AddleLevel
+            && !addlePending
             && CasterMitigationQuery.TrySelectAddle(frame, in request, in Addle, AddleStatus, AttackRange, out var addle))
             return addle;
 
         var canPrepareGrassa = canShieldParty && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining);
-        if (coatActive || (!canPrepareGrassa && !RangedMitigationQuery.TargetsLocalPlayer(frame, in request))
+        if (addlePending
+            || coatActive
+            || PendingEffectQuery.IsActionOnDebounce(frame, TemperaCoat.Key, 1_500)
+            || (!canPrepareGrassa && !RangedMitigationQuery.TargetsLocalPlayer(frame, in request))
             || level < TemperaCoatLevel || !PictomancerPolicy.Ready(frame, TemperaCoat))
             return null;
 
@@ -42,9 +49,12 @@ internal static class PictomancerMitigation
 
     private static bool HasNearbyAlly(ICombatFrame frame)
     {
+        if (frame.Player.PositionYalms is not { } origin)
+            return false;
+        var circle = new AoeCircle(origin, TemperaGrassaRadius);
         foreach (ref readonly var ally in frame.Party.Span)
             if (ally.ObjectId != 0 && ally.ObjectId != frame.Player.ObjectId && ally.IsDead != true
-                && FrameQuery.HitboxDistanceYalms(frame.Player, ally) is <= TemperaGrassaRadius)
+                && circle.Contains(ally))
                 return true;
         return false;
     }

@@ -986,7 +986,13 @@ public sealed class PaladinCombatRunTests
         Assert.Contains("host.combat.burst", result.Item1);
         Assert.Contains("host.combat.aoe", result.Item1);
         Assert.Contains("host.combat.auto-interrupt", result.Item1);
-        Assert.Single(result.Item2);
+        Assert.Equal(6, result.Item2.Length);
+        Assert.Contains("shirk-other-tank", result.Item2);
+        Assert.Contains("mit.party.reprisal", result.Item2);
+        Assert.Contains("mit.party.divine_veil", result.Item2);
+        Assert.Contains("mit.self.rampart", result.Item2);
+        Assert.Contains("util.anti_kb", result.Item2);
+        Assert.Contains("mit.self.hallowed_ground", result.Item2);
     }
 
     [Fact]
@@ -1485,6 +1491,82 @@ public sealed class PaladinCombatRunTests
 
             var ogcd = rotation.Resolve(ogcdSpy, ogcdKey, 1);
             Assert.Equal(ResolverOutcome.NoDecision, ogcd.Outcome);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void PendingInterventionBlocksAllyProtectionForSameTarget()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var ally = new PartyMemberSnapshot(2, 20, JobId.WhiteMage, 100, 40, 100, 10_000, 10_000, false)
+            {
+                Role = JobRole.Healer,
+                PositionYalms = new Vector3(5, 0, 0),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true
+            };
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var states = BuildActionStates(catalog, entry =>
+                entry.CanonicalId == PaladinActions.Intervention.CanonicalId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 15_000L, false));
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AutoMitigationEnabled = true,
+                CurrentTarget = new(Enemy),
+                JobGauge = new(JobGaugeKind.Paladin, 1, null) { Paladin = new(100) },
+                Party = new[] { ally },
+                ActionStates = states
+            };
+            var request = new MitigationRequest(Enemy, 1_000, 4_000) { TargetObjectId = ally.ObjectId };
+            var first = Assert.IsType<MitigationAction>(rotation.ResolveTankBusterMitigation(baseFrame, request, 1));
+            Assert.Equal(PaladinActions.Intervention.Key, first.ActionKey);
+            var laneFirst = rotation.Resolve(baseFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, laneFirst.Outcome);
+            Assert.Equal(PaladinActions.Intervention.Key, laneFirst.Intent.ActionKey);
+
+            foreach (var state in new[] { ExecutionHistoryState.Submitted, ExecutionHistoryState.Confirmed })
+            {
+                var pending = default(ExecutionHistoryEntry) with
+                {
+                    Sequence = 1,
+                    ActorObjectId = 1,
+                    TargetObjectId = ally.ObjectId,
+                    ActionKey = PaladinActions.Intervention.Key,
+                    ActualId = PaladinActions.Intervention.CanonicalId,
+                    OccurredAtMs = 1_000,
+                    State = state
+                };
+                var pendingFrame = baseFrame with
+                {
+                    ExecutionHistory = new ExecutionHistory(new[] { pending })
+                };
+                Assert.Null(rotation.ResolveTankBusterMitigation(pendingFrame, request, 1));
+                Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(pendingFrame, ogcdKey, 1).Outcome);
+            }
+
+            var rejected = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 2,
+                ActorObjectId = 1,
+                TargetObjectId = ally.ObjectId,
+                ActionKey = PaladinActions.Intervention.Key,
+                ActualId = PaladinActions.Intervention.CanonicalId,
+                OccurredAtMs = 1_000,
+                State = ExecutionHistoryState.Rejected
+            };
+            var retryFrame = baseFrame with
+            {
+                ExecutionHistory = new ExecutionHistory(new[] { rejected })
+            };
+            var retry = rotation.Resolve(retryFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, retry.Outcome);
+            Assert.Equal(PaladinActions.Intervention.Key, retry.Intent.ActionKey);
             return true;
         });
     }

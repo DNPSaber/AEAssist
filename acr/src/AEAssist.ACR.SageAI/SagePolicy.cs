@@ -88,7 +88,6 @@ internal sealed class SagePolicy
         _party.Refresh(frame);
         var heal = SettingQuery.ReadBoolOrDefault(context, SageSettings.Heal, true);
         var autoKardia = SettingQuery.ReadBoolOrDefault(context, SageSettings.AutoKardia, true);
-        var esuna = SettingQuery.ReadBoolOrDefault(context, SageSettings.Esuna, true);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, SageSettings.DungeonSaveBurst, true);
         var potion = SettingQuery.ReadBoolOrDefault(context, SageSettings.Potion, false);
         var countdownPull = SettingQuery.ReadBoolOrDefault(context, SageSettings.CountdownPull, true);
@@ -103,7 +102,6 @@ internal sealed class SagePolicy
             _tracker.Snapshot,
             heal,
             autoKardia,
-            esuna,
             dungeonSaveBurst,
             potion,
             aimedAt,
@@ -162,7 +160,6 @@ internal sealed class SagePolicy
             _tracker.Snapshot,
             heal,
             autoKardia,
-            esuna: false,
             dungeonSaveBurst,
             potion,
             aimedAt);
@@ -266,7 +263,7 @@ internal sealed class SagePolicy
     }
 
     internal static bool HasStatus(ICombatFrame frame, ulong target, uint id, long afterMs = 0) =>
-        FrameQuery.Status(frame, target, id) is { } status && (status.RemainingMs is null || status.RemainingMs > afterMs);
+        StatusQuery.HasActiveStatus(frame, target, id, afterMs);
 
     internal static bool HasOwnedStatus(ICombatFrame frame, ulong targetObjectId, uint statusId)
     {

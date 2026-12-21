@@ -555,7 +555,8 @@ internal static class ReaperGcdRules
 
     private static ActionCatalogEntry? PickDeathsDesign(in ReaperGcdContext ctx)
     {
-        var twoTargetBurst = ctx.CircleHits == 2
+        var circleHits = ctx.CircleHits;
+        var twoTargetBurst = circleHits == 2
             && (ctx.InBurst
                 || ctx.ArcaneCircleCd <= 4_500
                 || ctx.NextAllowedBurst <= 5_000
@@ -563,7 +564,10 @@ internal static class ReaperGcdRules
                 || ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
                 || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
                 || ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus));
-        if ((ctx.CircleHits >= 3 || twoTargetBurst || (!ctx.WithinMelee && ctx.Distance is > MeleeRange && ctx.CircleHits >= 1))
+        // 给主目标补烙印时，自身圆必须覆盖它的碰撞圈，不能只看周围敌人的数量。
+        if ((circleHits >= 3 || twoTargetBurst || (!ctx.WithinMelee && ctx.Distance is > MeleeRange && circleHits >= 1))
+            && ctx.Frame.Player.PositionYalms is { } origin
+            && new AoeCircle(origin, CircleRadius).Contains(ctx.Target)
             && ReaperPolicy.Ready(ctx.Frame, WhorlOfDeath, forecast: ctx.Forecast))
         {
             return WhorlOfDeath;

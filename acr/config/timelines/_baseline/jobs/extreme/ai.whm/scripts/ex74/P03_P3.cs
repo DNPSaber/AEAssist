@@ -28,9 +28,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("无尽狂奔致命全屏：全大赦减伤接群抬", "P3 Runaway Train (Physical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")
             .UseCommand("mit.party.plenary")
             .Confirm("plenary-indulgence", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_45716_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("幽灵列车后段死刑：神赐之息单保", "P3 unknown_b294 (Magical Tankbuster / Medium) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison");
         plan.OnMechanic("p3_45699_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("冲击波高伤全屏：节制覆盖长窗口减伤", "P3 Shockwave (Magical Raidwide / High) - Temperance (party mitigation & healing boost)")
             .UseCommand("mit.party.temperance")

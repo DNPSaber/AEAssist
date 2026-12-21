@@ -22,14 +22,11 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_45953_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("火蛇夺浪/水蛇夺浪 (双Boss全场AOE/魔法·高伤) · 若礼仪之铃就绪则离体群抬覆盖", "P3 Firesnaking (Magical Raidwide / High) - Liturgy of the Bell fallback if ready")
             .Run(TryCastLiturgy);
-        plan.OnMechanic("p3_48640_3", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("攻击 (死刑/物理·低伤) · 神祝祷单体护盾", "P3 Attack (Physical Tankbuster / Low) - Divine Benison (single-target shield) [2 hits]")
-            .UseCommand("mit.ally.benison");
         plan.OnMechanic("p3_47390_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("腾火踏浪 (死刑连击/魔法·高伤) · 神祝祷 15s 护盾覆盖连续判定", "P3 Hot Aerial (Magical Tankbuster / High) - Divine Benison (single-target shield)")
             .UseCommand("mit.ally.benison");
-        plan.OnMechanic("p3_48639_8", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("攻击 (击退/物理·中伤) · 沉稳咏唱 6s 防击退", "P3 Attack (Physical Knockback / Medium) - Surecast (knockback immunity) [2 hits]")
+        plan.OnMechanic("p3_46540_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 1500)
+            .Note("P3 惊涛骇浪（全团击退）· 沉稳咏唱防击退", "P3 Sick Swell (Magical Knockback / Medium) - Surecast (knockback immunity)")
             .UseCommand("util.anti_kb");
         plan.OnMechanic("p3_46538_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("火浪回切 (全场AOE/魔法·高伤) · 节制 10% 团减+20% 增疗覆盖长窗口", "P3 Cutback Blaze (Magical Raidwide / High) - Temperance (party mitigation & healing boost)")

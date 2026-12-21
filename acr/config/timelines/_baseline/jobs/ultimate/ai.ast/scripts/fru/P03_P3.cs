@@ -35,11 +35,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .UseCommand("mit.ally.exaltation")
             .Confirm("exaltation", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p3_40264_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 脉冲星震波前平A死刑（交天星交错）", "P3 Attack (Magical Tankbuster / Medium) - Celestial Intersection (single-target shield)")
-            .UseCommand("mit.ally.celestial_intersection")
-            .Confirm("celestial-intersection", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p3_40335_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 记忆终结（转P4前致命AOE交命运之轮）", "P3 Memory's End (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")
             .UseCommand("mit.party.collective_unconscious");

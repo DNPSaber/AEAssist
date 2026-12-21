@@ -36,7 +36,7 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 寒风之啸（高伤魔法AOE交暗黑布道）", "P1 Mistral Shriek (Magical Raidwide / High) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p1_11093_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 大气爆发（觉醒致命AOE交雪仇）", "P1 Aerial Blast (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

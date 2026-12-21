@@ -69,7 +69,8 @@ public static class BardGcdRules
     private static bool CanMaintainSecondaryDot(in BardContext ctx) =>
         !ctx.SecondaryDotBlocked
         && ctx.Targets.HasSecondaryDotTarget
-        && (ctx.Targets.AoeCircleCount <= 2
+        && (ctx.Frame.AoeDisabled
+            || ctx.Targets.AoeCircleCount <= 2
             || (ctx.Targets.Primary.IsBoss == true && ctx.Targets.SecondaryDotTarget.IsBoss == true));
 
     // 1. 倒计时预拉守卫：仅在临近开怪窗口尾段提交带 PrePull 标志的首发战技，避免提前拉怪。

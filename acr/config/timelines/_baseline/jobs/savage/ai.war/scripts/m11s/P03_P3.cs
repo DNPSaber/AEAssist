@@ -40,18 +40,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("绝命分断击 (致死物理全屏AOE) · 摆脱团队护盾", "P3 Flatliner (Physical Raidwide / Lethal) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
             .Confirm("shake-it-off", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("绝命分断击后平A · 铁壁覆罩", "P3 Attack (Physical Tankbuster / Low) - Rampart (20% personal mitigation) [2 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_10", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("王者陨石震后七连平A · 原初的血气自持", "P3 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal) [7 hits]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_12", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("重陨石前平A · 原初的血气自持", "P3 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46153_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("重陨石 (致死多段魔法AOE) · 雪仇团减", "P3 Massive Meteor (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [8 hits]")
             .UseCommand("mit.party.reprisal")
@@ -68,10 +56,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("天顶的主宰二轮 (致死物理全屏AOE) · 雪仇团减", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_19", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("天顶后平A · 原初的血气自持", "P3 Attack (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_46164_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("融解轰击 (双段魔法死刑) · 战栗抬一击线", "P3 Atomic Impact (Magical Tankbuster / Medium) - Thrill of Battle (max HP & healing boost) [2 hits]")
             .UseCommand("mit.self.thrill")

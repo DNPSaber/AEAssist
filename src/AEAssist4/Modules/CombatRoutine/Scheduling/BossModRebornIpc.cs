@@ -69,6 +69,10 @@ internal sealed class BossModRebornIpc : IDisposable
     private const int DamageTypeTankbuster = 1;
     private const int DamageTypeRaidwide = 2;
     private const int DamageTypeShared = 3;
+    // 通过 BMR 预设接口驱动自动身位：GoToPositional 预设模块与身位轨道。
+    private const string PresetGoToPositionalModule = "BossMod.Autorotation.MiscAI.GoToPositional";
+    private const string PresetPositionalTrack = "Positional";
+    private const long PresetPositionalPollIntervalMs = 1_000;
     // 与 BMR 默认热病保护阈值（1.0s）对齐；<= 0 表示机制已生效，同样需持续停手。
     internal const float PyreticSuppressLeadSeconds = 1f;
     internal const long KnockbackLeadMs = 3_000;
@@ -113,6 +117,14 @@ internal sealed class BossModRebornIpc : IDisposable
     private ICallGateSubscriber<bool>? _hasActiveModule;
     private ICallGateSubscriber<string?>? _activeModuleName;
     private ICallGateSubscriber<string?>? _activeModuleType;
+    private ICallGateSubscriber<string?>? _activePresetName;
+    private ICallGateSubscriber<string, string, string, string, bool>? _addTransientStrategy;
+    private ICallGateSubscriber<string, string, string, bool>? _clearTransientStrategy;
+    private string? _presetPositionalPreset;
+    private byte _presetPositionalValue;
+    private bool _presetPositionalApplied;
+    private bool _presetBridgeEnabled;
+    private long _presetPositionalNextPollAtMs = long.MinValue;
     private long _lastWorldTimelineSampledAtMs = long.MinValue;
     private uint? _lastTimelineTerritoryId;
     private DutyState? _lastTimelineDutyState;
@@ -532,6 +544,111 @@ internal sealed class BossModRebornIpc : IDisposable
 
     internal void Reset() => ResetTimelineCache();
 
+    /// <summary>循环运行期间把 AE4 期望身位写入 BMR 当前预设的「移动至指定身位」模块；停手、关闭或卸载时清除瞬态身位。</summary>
+    internal void SyncPresetPositional(byte desiredPositional, bool loopActive, bool enabled, long nowMs)
+    {
+        if (_disposed)
+            return;
+
+        if (!enabled || !loopActive)
+        {
+            ReleasePresetPositional();
+            _presetPositionalValue = 0;
+            _presetBridgeEnabled = false;
+            return;
+        }
+
+        if (!IsLoaded())
+        {
+            _presetPositionalPreset = null;
+            _presetPositionalValue = 0;
+            _presetPositionalApplied = false;
+            _presetBridgeEnabled = false;
+            return;
+        }
+
+        // AE4 的 0/1/2/3 对应 无/背/侧/正；未知值按不绕位处理。
+        var wanted = desiredPositional is 1 or 2 or 3 ? desiredPositional : (byte)0;
+        var positionalChanged = wanted != _presetPositionalValue;
+        if (!positionalChanged && _presetBridgeEnabled && nowMs < _presetPositionalNextPollAtMs)
+            return;
+
+        _presetPositionalValue = wanted;
+        _presetBridgeEnabled = true;
+        _presetPositionalNextPollAtMs = nowMs + PresetPositionalPollIntervalMs;
+
+        var preset = ReadActivePresetName();
+        var presetChanged = !string.Equals(preset, _presetPositionalPreset, StringComparison.Ordinal);
+        if (presetChanged)
+        {
+            // 切换预设后清掉旧预设上由 AE4 写入的瞬态身位。
+            ReleasePresetPositional();
+            _presetPositionalPreset = preset;
+        }
+
+        if (string.IsNullOrEmpty(preset))
+            return;
+        if (!presetChanged && !positionalChanged && _presetPositionalApplied)
+            return;
+
+        _presetPositionalApplied = TryAddPresetPositional(preset!, wanted);
+    }
+
+    private void ReleasePresetPositional()
+    {
+        var preset = _presetPositionalPreset;
+        var applied = _presetPositionalApplied;
+        _presetPositionalApplied = false;
+        if (!applied || string.IsNullOrEmpty(preset))
+            return;
+
+        try
+        {
+            _clearTransientStrategy ??= _plugins.GetIpcSubscriber<string, string, string, bool>("BossMod.Presets.ClearTransientStrategy");
+            if (_clearTransientStrategy is { HasFunction: true })
+                _clearTransientStrategy.InvokeFunc(preset!, PresetGoToPositionalModule, PresetPositionalTrack);
+        }
+        catch (Exception)
+        {
+            // BMR 卸载或通道不可用时忽略清理失败。
+        }
+    }
+
+    private string? ReadActivePresetName()
+    {
+        try
+        {
+            _activePresetName ??= _plugins.GetIpcSubscriber<string?>("BossMod.Presets.GetActive");
+            return _activePresetName is { HasFunction: true } ? _activePresetName.InvokeFunc() : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private bool TryAddPresetPositional(string preset, byte positional)
+    {
+        var option = positional switch
+        {
+            1 => "Rear",
+            2 => "Flank",
+            3 => "Front",
+            _ => "Any",
+        };
+
+        try
+        {
+            _addTransientStrategy ??= _plugins.GetIpcSubscriber<string, string, string, string, bool>("BossMod.Presets.AddTransientStrategy");
+            return _addTransientStrategy is { HasFunction: true }
+                && _addTransientStrategy.InvokeFunc(preset, PresetGoToPositionalModule, PresetPositionalTrack, option);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     // 非热路径 UI 状态查询：按需读取当前活跃 Boss 模块名称与类型，避免在每帧热路径分配字符串。
     internal BossModStatusSnapshot ReadStatusSnapshot(bool integrationEnabled, long nowMs)
     {
@@ -593,6 +710,9 @@ internal sealed class BossModRebornIpc : IDisposable
     {
         if (_disposed)
             return;
+        ReleasePresetPositional();
+        _presetPositionalPreset = null;
+        _presetBridgeEnabled = false;
         _disposed = true;
         if (_subscribed)
         {
@@ -613,8 +733,14 @@ internal sealed class BossModRebornIpc : IDisposable
 
     private void OnActivePluginsChanged(IActivePluginsChangedEventArgs _)
     {
+        ReleasePresetPositional();
         Volatile.Write(ref _bmrLoadedState, StateUnknown);
         Volatile.Write(ref _unavailableChannels, 0);
+        _presetPositionalPreset = null;
+        _presetPositionalValue = 0;
+        _presetPositionalApplied = false;
+        _presetBridgeEnabled = false;
+        _presetPositionalNextPollAtMs = long.MinValue;
         ResetTimelineCache();
     }
 

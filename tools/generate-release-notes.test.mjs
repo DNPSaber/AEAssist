@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { collectNotes, parseCommit } from './commit-policy.mjs'
-import { generate } from './generate-release-notes.mjs'
+import { formatMarkdown, generate } from './generate-release-notes.mjs'
 
 // 临时 Git 操作不得使用调用方（如 Git Hook）的索引、工作树或分支。
 for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES'])
@@ -186,4 +186,45 @@ test('schemaVersion 2 migrates cleanly from v1 and tracks regular and small rele
 
   const explicit = generate(repo, path, seed, true, { explicitVersion: '2.0.0' })
   assert.deepEqual(explicit['2.0.0'].map(x => x.zh), ['插件设置：支持新选项。'])
+
+  // 重新按显式版本号导出已发布的 v2 版本时，不应被空的 start..HEAD 区间覆盖。
+  const reexported = generate(repo, path, seed, true, { explicitVersion: '1.1.1' })
+  assert.deepEqual(reexported['1.1.1'].map(x => x.zh), ['白魔法师：常规发布后的小改动。'])
+})
+
+test('formatMarkdown groups categories for Discord and --markdown exports cleanly', t => {
+  const md = formatMarkdown('1.3.0', [
+    { category: 'fix', zh: '自动选敌：修复延迟。', en: 'fix' },
+    { category: 'feature', zh: '战斗系统：新增开关。', en: 'feat' },
+    { category: 'feature', zh: '支持断点续传。', en: 'resume' },
+  ])
+  assert.equal(md, [
+    '## AEAssist4 v1.3.0 更新日志',
+    '',
+    '### ✨ 新增功能',
+    '- **战斗系统**：新增开关。',
+    '- 支持断点续传。',
+    '',
+    '### 🐛 问题修复',
+    '- **自动选敌**：修复延迟。',
+    '',
+  ].join('\n'))
+  assert.equal(formatMarkdown('1.3.1', []), '## AEAssist4 v1.3.1 更新日志\n\n本次为常规维护与内部优化更新。\n')
+
+  const tempDir = mkdtempSync(join(resolve(tmpdir()), 'aeassist-md-'))
+  t.after(() => rmSync(tempDir, { recursive: true, force: true }))
+  const outFile = join(tempDir, 'nested', 'ReleaseNotes-1.3.0.md')
+  const script = join(root, 'tools/generate-release-notes.mjs')
+  const checkOut = execFileSync(process.execPath, [script, join(root, 'version.json'), '--check', '--version', '1.3.0', '--markdown', outFile], {
+    cwd: root, encoding: 'utf8', stdio: 'pipe',
+  })
+  assert.match(checkOut, /v1\.3\.0 · \d+ 条更新说明/)
+  assert.match(checkOut, /已导出更新日志（Markdown）：/)
+  const fileContent = readFileSync(outFile, 'utf8')
+  assert.match(fileContent, /^## AEAssist4 v1\.3\.0 更新日志\n/)
+
+  const stdoutMd = execFileSync(process.execPath, [script, join(root, 'version.json'), '--version', '1.3.0', '--markdown', '-'], {
+    cwd: root, encoding: 'utf8', stdio: 'pipe',
+  })
+  assert.equal(stdoutMd, fileContent)
 })

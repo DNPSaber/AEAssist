@@ -13,10 +13,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1-end", 0, 3384);
         plan.AllowBurstWindow("p1-end", 3384, 4586);
 
-        plan.OnMechanic("p1_31741_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击（起手物理死刑开壁垒）", "P1 Attack (Physical Tankbuster / High) - Bulwark (guaranteed block) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.self.bulwark")
-            .Confirm("bulwark", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_31492_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 清除记忆污染S（死刑点名交圣盾阵）", "P1 Storage Violation (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [2 hits]")
             .UseCommand("mit.self.sheltron");

@@ -11,10 +11,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 125000, 140000);
 
-        plan.OnMechanic("p1_40116_1", TimelineAnchor.Impact, leadMs: 761, windowMs: 2000)
-            .Note("P1 攻击（开场接怪平A开战栗抬血线）", "P1 Attack (Physical Tankbuster / High) - Thrill of Battle (max HP & healing boost) [opener, tank swap, 3 hits]")
-            .UseCommand("mit.self.thrill")
-            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 罪雷（开场引导雷AOE交雪仇）", "P1 Sinsmite (Magical Multi-Hit / High) - Reprisal (party mitigation) [opener, 8 hits]")
             .UseCommand("mit.party.reprisal")
@@ -30,10 +26,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆印（爆印引爆接雾龙阶段开复仇）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.vengeance");
-        plan.OnMechanic("p1_40116_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（雾龙落地平A开原初的血气）", "P1 Attack (Physical Tankbuster / Medium) - Bloodwhetting (personal mitigation & heal) [post-retarget]")
-            .UseCommand("mit.self.bloodwhetting")
-            .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 光焰圆光（雾龙后致命AOE交雪仇）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

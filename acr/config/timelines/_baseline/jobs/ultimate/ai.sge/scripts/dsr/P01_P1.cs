@@ -12,9 +12,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.HoldBurstWindow("p1", 101891, 152528);
         plan.AllowBurstWindow("p1", 152528, 172528);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 攻击（起手高伤死刑交白牛清汁）", "P1 attack (Physical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.ally.taurochole");
         plan.OnMechanic("p1_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 阿斯卡隆之威（高伤死刑交输血）", "P1 Ascalon's Might (Physical Tankbuster / High) - Haima (multi-stack single-target shield) [tank swap, 3 hits]")
             .UseCommand("mit.ally.haima")
@@ -45,9 +42,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 灭绝之诗（P2转场落地致命AOE交泛输血）", "P1 Final Chorus (Magical Raidwide / Lethal) - Panhaima (party multi-stack shield) [post-retarget]")
             .UseCommand("mit.party.panhaima")
             .Confirm("panhaima", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_26416_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 攻击（进P2前死刑交白牛清汁）", "P1 attack (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [tank swap, 3 hits]")
-            .UseCommand("mit.ally.taurochole");
     }
 
     private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)

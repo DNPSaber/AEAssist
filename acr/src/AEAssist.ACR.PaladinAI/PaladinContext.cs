@@ -55,9 +55,14 @@ internal readonly ref struct PaladinGcdContext
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
     public long FightOrFlightRemainingMs => Remaining(Frame, FightOrFlightStatus);
 
-    private StatusSnapshot? RequiescatStatusSnapshot => FrameQuery.Status(Frame, Frame.Player.ObjectId, RequiescatStatus);
-    public long RequiescatRemainingMs => RequiescatStatusSnapshot?.RemainingMs ?? 0;
-    public int RequiescatStacks => RequiescatStatusSnapshot is { RemainingMs: null or > 0 } req ? req.Stacks ?? 1 : 0;
+    public long RequiescatRemainingMs =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, RequiescatStatus, out _, out var rem) && rem != long.MaxValue
+            ? rem
+            : 0;
+    public int RequiescatStacks =>
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, RequiescatStatus, out var stacks, out _)
+            ? stacks
+            : 0;
 
     public bool InOwnBurst => FightOrFlightRemainingMs > 0
         || RequiescatStacks > 0
@@ -133,8 +138,8 @@ internal readonly ref struct PaladinOgcdContext
     public long FightOrFlightRemainingMs => Remaining(Frame, FightOrFlightStatus);
 
     public int RequiescatStacks =>
-        FrameQuery.Status(Frame, Frame.Player.ObjectId, RequiescatStatus) is { RemainingMs: null or > 0 } rel
-            ? rel.Stacks ?? 1
+        StatusQuery.TryGetActive(Frame, Frame.Player.ObjectId, RequiescatStatus, out var stacks, out _)
+            ? stacks
             : 0;
 
     public bool InOwnBurst => FightOrFlightRemainingMs > 0

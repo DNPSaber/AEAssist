@@ -26,17 +26,9 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_40235_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 罪熔毁（一运后开原初的血气）", "P3 Sinbound Meltdown (Magical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting");
-        plan.OnMechanic("p3_40264_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 攻击（脉冲星前平A开战栗抬血线）", "P3 Attack (Magical Tankbuster / Medium) - Thrill of Battle (max HP & healing boost)")
-            .UseCommand("mit.self.thrill")
-            .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 黑色光环（二运前死刑开原初的血气）", "P3 Black Halo (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting");
-        plan.OnMechanic("p3_40264_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 攻击（碎灵一击前平A开复仇）", "P3 Attack (Magical Tankbuster / Medium) - Damnation (major personal mitigation)")
-            .UseCommand("mit.self.vengeance")
-            .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_40182_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 暗夜舞蹈（二运拉线致命死刑开铁壁）", "P3 Darkest Dance (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")

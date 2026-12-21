@@ -23,10 +23,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_40182_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 暗夜舞蹈（二运引导死刑交水流幕）", "P3 Darkest Dance (Physical Tankbuster / Lethal) - Aquaveil (single-target mitigation)")
             .UseCommand("mit.ally.aquaveil");
-        plan.OnMechanic("p3_40264_7", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P3 脉冲星前平砍（死刑交神祝祷）", "P3 Attack (Magical Tankbuster / Medium) - Divine Benison (single-target shield)")
-            .UseCommand("mit.ally.benison")
-            .Confirm("divine-benison", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 脉冲星震波2（致命全屏AOE交节制）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Temperance (party mitigation & healing boost)")
             .UseCommand("mit.party.temperance")

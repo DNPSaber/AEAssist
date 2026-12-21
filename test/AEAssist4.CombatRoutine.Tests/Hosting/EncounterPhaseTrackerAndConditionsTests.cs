@@ -489,7 +489,7 @@ public sealed class EncounterPhaseTrackerAndConditionsTests
         Assert.Equal("ai.test", manifest.AcrId);
         Assert.Equal(["heavy-shot", "troubadour"], manifest.ActionKeys);
         Assert.Equal(["aoe.off", "aoe.on", "burst.off", "burst.on", "custom.mut", "interrupt.off", "interrupt.on"], manifest.MutationKeys);
-        Assert.Equal(["host.potion", "host.sprint", "mit.party.troubadour", "util.anti_kb"], manifest.CommandNames);
+        Assert.Equal(["host.face.away", "host.potion", "host.sprint", "mit.party.troubadour", "util.anti_kb"], manifest.CommandNames);
         Assert.Equal(["hotkey.kb"], manifest.HotkeyKeys);
         Assert.Equal(["burst.ready"], manifest.FactNames);
         Assert.Equal(["ActiveSong", "CodaCount", "Repertoire", "SongRemainingMs", "SoulVoice"], manifest.JobGaugeFields);

@@ -22,8 +22,5 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.party.magick_barrier")
             .Confirm("magick-barrier", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_18484_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 麻将·阿尔法之剑（飞踢前击退开沉稳咏唱）", "P1 Alpha Sword (Physical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
     }
 }

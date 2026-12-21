@@ -12,9 +12,6 @@ public sealed class P05_P5Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p5", 82362, 92170);
 
-        plan.OnMechanic("p5_25531_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 攻击（至天前平A魔力充足时开启黑盾）", "P5 attack (Physical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [2 hits]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p5_27530_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 螺旋枪（风枪死刑开奉献）", "P5 Spiral Pierce (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation");
@@ -43,16 +40,10 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 古代爆震（死刻结束致命AOE交雪仇）", "P5 Ancient Quaga (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_25531_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 攻击（魔力充足时开启黑盾）", "P5 attack (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p5_25543_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 天踵（二轮死刑开奉献）", "P5 Heavenly Heel (Physical Tankbuster / High) - Oblation (10% mitigation) [tank swap]")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_25531_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 攻击（转场前魔力充足时开启黑盾）", "P5 attack (Physical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [pre-intermission]")
-            .Poll(TryBlackestNight);
     }
 
     private static bool TryBlackestNight(in CombatFrame frame, ITimelineJobContext ctx)

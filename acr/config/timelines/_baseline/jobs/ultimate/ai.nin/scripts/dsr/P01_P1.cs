@@ -17,11 +17,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 152_528, 167_528);
         plan.AllowBurstWindow("p1", 185_000, 193_000);
 
-        plan.OnMechanic("p1_25531_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 攻击（起手物理死刑交残影）", "P1 attack (Physical Tankbuster / High) - Shade Shift (personal shield) [opener, tank swap, 2 hits]")
-            .UseCommand("mit.self.shade_shift")
-            .Confirm("shade-shift", timeoutMs: 4000, phaseBound: true);
-
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（雷枪后物理死刑交牵制）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [tank swap]")
             .UseCommand("mit.party.feint")

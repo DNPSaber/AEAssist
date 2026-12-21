@@ -8,7 +8,6 @@ namespace AEAssist.ACR.WhiteMageAI;
 internal static class WhiteMageSettings
 {
     public const string Heal = "heal";
-    public const string Esuna = "esuna";
     public const string MovingLily = "moving_lily";
     public const string BuildBloodLily = "build_blood_lily";
     public const string DelayCaress = "delay_caress";
@@ -18,7 +17,6 @@ internal static class WhiteMageSettings
 
     public const string MutHealOn = "mut.heal.on";
     public const string MutHealOff = "mut.heal.off";
-    public const string MutEsunaOn = "mut.esuna.on";
     public const string MutMovingLilyOn = "mut.moving_lily.on";
     public const string MutMovingLilyOff = "mut.moving_lily.off";
     public const string MutBuildBloodLilyOn = "mut.build_blood_lily.on";
@@ -50,23 +48,15 @@ internal static class WhiteMageSettings
                 "ai.whm.heal", // 自动治疗
                 "ai.whm.short.heal", // 自动治疗
                 defaultValue: true,
-                sectionKey: "ai.whm.section.healing", // 治疗与驱散
+                sectionKey: "ai.whm.section.healing", // 治疗
                 descriptionKey: "ai.whm.heal_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Esuna,
-                "ai.whm.esuna", // 自动康复
-                "ai.whm.short.esuna", // 自动康复
-                defaultValue: true,
-                sectionKey: "ai.whm.section.healing", // 治疗与驱散
-                descriptionKey: "ai.whm.esuna_hint",
                 includeInOverlay: true)
             .AddToggle(
                 MovingLily,
                 "ai.whm.moving_lily", // 移动蓝花
                 "ai.whm.short.moving_lily", // 移动蓝花
                 defaultValue: true,
-                sectionKey: "ai.whm.section.healing", // 治疗与驱散
+                sectionKey: "ai.whm.section.healing", // 治疗
                 descriptionKey: "ai.whm.moving_lily_hint",
                 includeInOverlay: true)
             .AddToggle(
@@ -74,7 +64,7 @@ internal static class WhiteMageSettings
                 "ai.whm.build_blood_lily", // 主动攒红花
                 "ai.whm.short.build_blood_lily", // 主动攒红花
                 defaultValue: true,
-                sectionKey: "ai.whm.section.healing", // 治疗与驱散
+                sectionKey: "ai.whm.section.healing", // 治疗
                 descriptionKey: "ai.whm.build_blood_lily_hint", // 抬血压力小时开始
                 includeInOverlay: true)
             .AddToggle(
@@ -82,7 +72,7 @@ internal static class WhiteMageSettings
                 "ai.whm.delay_caress", // 神爱延迟
                 "ai.whm.short.delay_caress", // 神爱延迟
                 defaultValue: false,
-                sectionKey: "ai.whm.section.healing", // 治疗与驱散
+                sectionKey: "ai.whm.section.healing", // 治疗
                 descriptionKey: "ai.whm.delay_caress_hint",
                 includeInOverlay: true)
             .AddToggle(
@@ -135,7 +125,6 @@ internal static class WhiteMageSettings
                 Heal,
                 "Enable automatic single-target and AoE healing",
                 "Silence automatic healing for timeline-driven high-end duties")
-            .AddMutation(MutEsunaOn, Esuna, SettingValue.FromBool(true), "Enable automatic Esuna cleansing")
             .AddBoolMutations(
                 MutMovingLilyOn,
                 MutMovingLilyOff,
@@ -159,7 +148,6 @@ internal static class WhiteMageSettings
             .AddPreset(
                 PresetHighEnd,
                 MutHealOff,
-                MutEsunaOn,
                 MutMovingLilyOff,
                 MutBuildBloodLilyOn,
                 MutDungeonSaveBurstOff,
@@ -167,7 +155,6 @@ internal static class WhiteMageSettings
             .AddPreset(
                 PresetDungeon,
                 MutHealOn,
-                MutEsunaOn,
                 MutMovingLilyOff,
                 MutBuildBloodLilyOff,
                 MutDungeonSaveBurstOn,

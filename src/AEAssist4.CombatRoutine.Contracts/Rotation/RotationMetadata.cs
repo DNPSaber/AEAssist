@@ -46,4 +46,7 @@ public readonly record struct RotationMetadata(
 
     /// <summary>独立工具面板列表（默认为空集合）。</summary>
     public IReadOnlyList<IAcrStandalonePanel> StandalonePanels { get; init; } = [];
+
+    /// <summary>适用内容类型；默认 Both（日常与高难通用）。</summary>
+    public RotationContentKind ContentKind { get; init; } = RotationContentKind.Both;
 }

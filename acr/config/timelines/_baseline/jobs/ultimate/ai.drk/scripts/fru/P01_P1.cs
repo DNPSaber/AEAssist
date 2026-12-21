@@ -13,9 +13,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.AllowBurstWindow("p1", 5000, 20000);
         plan.AllowBurstWindow("p1", 125000, 140000);
 
-        plan.OnMechanic("p1_40116_1", TimelineAnchor.Impact, leadMs: 761, windowMs: 2000)
-            .Note("P1 攻击（开场平A魔力充足时开启黑盾）", "P1 Attack (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [opener, tank swap, 3 hits]")
-            .Poll(TryBlackestNight);
         plan.OnMechanic("p1_40149_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 罪雷（开场连续AoE交雪仇）", "P1 Sinsmite (Magical Multi-Hit / High) - Reprisal (party mitigation) [opener, 8 hits]")
             .UseCommand("mit.party.reprisal")
@@ -27,18 +24,11 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_40168_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（魔力充足时叠加黑盾）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p1_40116_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 攻击（物理平A与爆印前开铁壁）", "P1 Attack (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 2 hits]")
-            .UseCommand("mit.self.rampart")
-            .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆印（上天期间致命爆印开暗影墙）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.shadow_wall");
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 爆印（魔力充足时叠加黑盾）", "P1 Burn Mark (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [2 hits]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p1_40116_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（落地平A魔力充足时开启黑盾）", "P1 Attack (Physical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [post-retarget]")
             .Poll(TryBlackestNight);
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 光焰圆光（第1次致命AOE交雪仇）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
@@ -57,9 +47,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（魔力充足时叠加黑盾）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap]")
-            .Poll(TryBlackestNight);
-        plan.OnMechanic("p1_40116_8", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（狂暴前平A魔力充足时开启黑盾）", "P1 Attack (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
             .Poll(TryBlackestNight);
     }
 

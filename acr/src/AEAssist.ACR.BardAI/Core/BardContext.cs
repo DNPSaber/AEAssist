@@ -96,7 +96,7 @@ public readonly ref struct BardContext
     public bool HoldApex => Control.HoldApex;
     public bool DungeonSaveBurst => SettingQuery.ReadBoolOrDefault(ResolverContext, BardAiSettings.DungeonSaveBurst, _settings.DungeonSaveBurst);
     public bool SaveBurstOnDyingTrash => Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.IsDyingPack();
-    public bool SkipDotOnLargeTrashPack => Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.AliveCombatEnemies >= 4;
+    public bool SkipDotOnLargeTrashPack => !Frame.AoeDisabled && Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.AliveCombatEnemies >= 4;
     public long IronJawsSafetyMs => _settings.IronJawsSafetyMs;
     public byte BurstStartGcd => Control.OpenerOverride ?? _settings.BurstStartGcd;
     public bool IsCompress1GActive =>

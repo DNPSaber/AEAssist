@@ -57,9 +57,5 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("细胞爆炸 (死刑魔法/高伤) · 大星云减伤", "P1 Dramatic Lysis (Magical Tankbuster / High) - Great Nebula (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.nebula")
             .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46291_10", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (死刑魔法/中伤) · 刚玉之心", "P1 Attack (Magical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
-            .UseCommand("mit.self.heart_of_corundum")
-            .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
     }
 }

@@ -787,7 +787,11 @@ internal static class AstrologianDamage
 
         public bool ShouldPlayOffensiveCard => Ready(Frame, PlayI) && !HoldBurstCard;
         public ActionTarget OffensiveCardTarget => SelectPlayITarget(Frame, Gauge);
-        public bool ShouldLordOfCrowns => LordReady && !HoldBurstCard;
+        public bool ShouldLordOfCrowns =>
+            LordReady
+            && !HoldBurstCard
+            && Frame.Player.PositionYalms is { } origin
+            && AoeTargetingHelper.CountCircleHits(origin, MinorArcanaRadius, Frame.Entities.Span, requireCanBeHitByAoe: true) > 0;
 
         public ResolverResult? DetonateStarResult
         {

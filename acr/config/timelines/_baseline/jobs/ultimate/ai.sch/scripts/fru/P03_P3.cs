@@ -24,9 +24,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3", "p3_40277_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 黑暗神圣 #3（连续魔法AOE交异想的幻光）", "P3 Unholy Darkness (Magical Raidwide / Lethal) - Fey Illumination (party magic mitigation & heal boost)")
             .UseCommand("mit.party.fey_illumination");
-        plan.OnMechanic("p3", "p3_40264_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 破盾前后平A（死刑交生命回生法）", "P3 Attack (Magical Tankbuster / Medium) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction");
         plan.OnMechanic("p3", "p3_40282_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 脉冲星震波 #1（致命全屏AOE交野战治疗阵）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");
@@ -39,9 +36,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3", "p3_40182_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 暗夜舞蹈（引导死刑交深谋远虑之策）", "P3 Darkest Dance (Physical Tankbuster / Lethal) - Excogitation fallback if Aetherflow ready")
             .Run(TryExcogitation);
-        plan.OnMechanic("p3", "p3_40264_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 启示录后平A（死刑交生命回生法）", "P3 Attack (Magical Tankbuster / Medium) - Protraction (max HP & healing boost)")
-            .UseCommand("mit.ally.protraction");
         plan.OnMechanic("p3", "p3_40282_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 脉冲星震波 #2（致命全屏AOE交野战治疗阵）", "P3 Shockwave Pulsar (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");

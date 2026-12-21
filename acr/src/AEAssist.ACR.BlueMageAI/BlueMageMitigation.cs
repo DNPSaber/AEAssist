@@ -38,14 +38,17 @@ internal sealed class BlueMageMitigation
             return null;
         }
 
+        var addlePending = PendingEffectQuery.IsActionOnDebounce(frame, Addle.Key, 1_500, request.CasterObjectId);
         if (level >= AddleLevel
+            && !addlePending
             && CasterMitigationQuery.TrySelectAddle(frame, in request, in Addle, AddleStatus, AttackRange, out var addle))
         {
             return addle;
         }
 
         var available = remaining - (frame.ExecutionWindow.GcdRemainingMs ?? 0);
-        if (available <= CasterMitigationQuery.MitigationApplicationMs || request.MarkerKind == DamageMarkerKind.TankBuster
+        if (addlePending
+            || available <= CasterMitigationQuery.MitigationApplicationMs || request.MarkerKind == DamageMarkerKind.TankBuster
             || !BlueMagePolicy.Ready(frame, Gobskin, forecast: true)
             || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, GobskinStatus) is > 0)
             return null;

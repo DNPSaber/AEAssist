@@ -18,10 +18,5 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("P2 霜之篡位者·四剑斩（起手致命物理死刑连斩交牵制）", "P2 Quadruple Slap (Physical Tankbuster / Lethal) - Feint (party physical mitigation) [opener, tank swap]")
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
-
-        plan.OnMechanic("p2_40176_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 光之失控前物理平A（覆盖Boss平A与后续AOE前摇交牵制）", "P2 Attack (Physical Tankbuster / Medium) - Feint (party physical mitigation)")
-            .UseCommand("mit.party.feint")
-            .Confirm("feint", timeoutMs: 4000, phaseBound: true);
     }
 }

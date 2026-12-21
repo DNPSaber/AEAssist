@@ -489,11 +489,10 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     internal static long GcdDuration(ICombatFrame frame) =>
         frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2_000;
 
-    internal static byte ReadPerfectBalanceStacks(ICombatFrame frame)
-    {
-        var pb = FrameQuery.Status(frame, frame.Player.ObjectId, PerfectBalanceStatus);
-        return pb is { RemainingMs: null or > 0 } ? (pb.Value.Stacks ?? (byte)1) : (byte)0;
-    }
+    internal static byte ReadPerfectBalanceStacks(ICombatFrame frame) =>
+        StatusQuery.TryGetActive(frame, frame.Player.ObjectId, PerfectBalanceStatus, out var stacks, out _)
+            ? (byte)Math.Clamp(stacks, 0, byte.MaxValue)
+            : (byte)0;
 
     internal static bool IsPerfectBalanceRecentlyUsed(ICombatFrame frame) =>
         FrameQuery.RecentlyUsedAction(frame, PerfectBalance.Key, PerfectBalanceProtectGraceMs)

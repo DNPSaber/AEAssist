@@ -15,9 +15,12 @@ internal static class MachinistMitigation
             || remaining <= MeleeMitigationQuery.MitigationApplicationMs)
             return null;
 
-        var tacticianReady = FrameQuery.ActionReady(frame, MachinistActions.Tactician.Key);
-        var dismantleReady = FrameQuery.ActionReady(frame, MachinistActions.Dismantle.Key);
-        if ((!tacticianReady && !dismantleReady)
+        var tacticianPending = PendingEffectQuery.IsActionOnDebounce(frame, MachinistActions.Tactician.Key, 1_500);
+        var tacticianReady = !tacticianPending && FrameQuery.ActionReady(frame, MachinistActions.Tactician.Key);
+        var dismantleReady = !PendingEffectQuery.IsActionOnDebounce(frame, MachinistActions.Dismantle.Key, 1_500, request.CasterObjectId)
+            && FrameQuery.ActionReady(frame, MachinistActions.Dismantle.Key);
+        if (tacticianPending
+            || (!tacticianReady && !dismantleReady)
             || RangedMitigationQuery.IsCoveredByRangedPartyMitigation(frame, remaining)
             || RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, MachinistJobFacts.DismantledStatus, remaining))
             return null;
