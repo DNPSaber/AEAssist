@@ -169,7 +169,11 @@ internal static class GunbreakerDefense
             CircleRadius);
     }
 
-    public static MitigationAction? TankBusterMitigation(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
+    public static MitigationAction? TankBusterMitigation(
+        ICombatFrame frame,
+        ICallbackContext context,
+        MitigationRequest request,
+        AcrTimelineView? timeline = null)
     {
         if (!TryLevel(frame, out var level))
             return null;
@@ -213,6 +217,7 @@ internal static class GunbreakerDefense
                 InvulnAction = Superbolide,
                 InvulnStatuses = InvulnStatuses,
                 AllowInvuln = TankMitigationQuery.AutoInvulnEnabled(context)
+                    && !TankMitigationQuery.TimelineControlsInvulnerability(timeline)
             });
     }
 

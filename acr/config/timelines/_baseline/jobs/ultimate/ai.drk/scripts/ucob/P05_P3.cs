@@ -18,9 +18,6 @@ public sealed class P05_P3Script : ITimelineJobScript
             .Note("P3 夷为平地（致命物理死刑开铁壁）", "P3 Flatten (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_9943_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 风暴之翼（死刑交行尸走肉单吃）", "P3 Tempest Wing (Magical Tankbuster / High) - Living Dead (invuln)")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p3_9940_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 核爆吐息（进军后魔法死刑开弃明投暗）", "P3 Flare Breath (Magical Tankbuster / High) - Dark Mind (personal magic mitigation) [tank swap]")
             .UseCommand("mit.self.dark_mind")

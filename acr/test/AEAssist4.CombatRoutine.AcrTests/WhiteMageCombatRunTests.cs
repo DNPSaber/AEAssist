@@ -2283,6 +2283,7 @@ public sealed class WhiteMageCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
+            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，再直接加载构建产物单包。

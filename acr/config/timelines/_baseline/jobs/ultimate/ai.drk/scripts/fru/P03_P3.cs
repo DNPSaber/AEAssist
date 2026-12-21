@@ -31,9 +31,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_40235_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 罪熔毁（魔力充足时开启黑盾）", "P3 Sinbound Meltdown (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_40278_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 暗影之眼（必要时交行尸走肉）", "P3 Shadoweye (Magical Tankbuster / Low) - Living Dead (invuln)")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p3_40264_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
             .Note("P3 攻击（提前开铁壁覆盖二运前平A）", "P3 Attack (Magical Tankbuster / Medium) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")

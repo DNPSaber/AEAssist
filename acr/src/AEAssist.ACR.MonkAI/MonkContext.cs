@@ -140,10 +140,10 @@ internal readonly ref struct MonkGcdContext
             || (MonkPolicy.CountBeastChakras(in _gauge) < BeastChakraCount && MonkPolicy.IsPerfectBalanceRecentlyUsed(Frame))
             || (Level >= MasterfulBlitzLevel && _gauge.BlitzRemainingMs > 0));
     public bool HasFormless => MonkPolicy.HasStatus(Frame, FormlessFistStatus);
-    public bool AreaOnly => Hits > 0 && !MeleeReachable && !NativeMeleeBlocked;
-    public bool UseAoeCombo => Hits >= 3 || AreaOnly;
+    public bool AreaOnly => !Frame.AoeDisabled && Hits > 0 && !MeleeReachable && !NativeMeleeBlocked;
+    public bool UseAoeCombo => !Frame.AoeDisabled && (Hits >= 3 || AreaOnly);
     // 满级三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
-    public bool UseAoeFinishers => AreaOnly || Hits >= (Level >= MeleeMasteryIILevel ? 4 : 3);
+    public bool UseAoeFinishers => !Frame.AoeDisabled && (AreaOnly || Hits >= (Level >= MeleeMasteryIILevel ? 4 : 3));
     public bool PreferDoubleLunarOpener
     {
         get
@@ -291,7 +291,7 @@ internal readonly ref struct MonkOgcdContext
 
     public int Hits => Policy.ReadNearbyTargetsCached(Frame);
     public int ChakraLineHits => HasTarget ? Policy.ReadChakraLineHitsCached(Frame, in _target) : 0;
-    public bool HasUptime => MeleeReachable || (Hits > 0 && !NativeMeleeBlocked);
+    public bool HasUptime => MeleeReachable || (!Frame.AoeDisabled && Hits > 0 && !NativeMeleeBlocked);
     public long RangedChakraStallMs => _tracker.RangedChakraStallMs(Frame);
     public int SinglePotency => Level >= ForbiddenChakraLevel ? (Level >= MeleeMasteryLevel ? 400 : 310) : 180;
     public int AoePotency => Level >= EnlightenmentLevel ? 160 : 100;

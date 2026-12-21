@@ -65,6 +65,8 @@ public sealed class CombatRoutineSettings
     }
     // 控制职业循环的副本读条减伤和自动防护。
     public bool AutoMitigation { get; set; }
+    // 高难副本中默认禁用自动减伤（避免干扰团队减伤轴）；关闭后在高难副本内照常生效。
+    public bool DisableAutoMitigationInHighEndDuty { get; set; } = true;
     // 副本战斗模式覆盖：自动识别、强制日常或强制高难。
     public CombatDutyMode DutyMode { get; set; } = CombatDutyMode.Auto;
     // 未设置时使用宿主默认值，0 表示关闭自动内丹。
@@ -79,6 +81,8 @@ public sealed class CombatRoutineSettings
     public bool AutoPeloton { get; set; }
     // 在副本战斗中收到 BMR 击退预测时自动使用亲疏自行或沉稳咏唱。
     public bool AutoAntiKnockback { get; set; }
+    // 高难副本中默认禁用自动防击退（避免机制需要吃击退时误交防击退）；关闭后在高难副本内照常生效。
+    public bool DisableAutoAntiKnockbackInHighEndDuty { get; set; } = true;
     // 近战职业在非全向目标的身位技能前，仅在 GCD 末段插槽且当前站位未满足背/侧身位时自动使用真北。
     public bool AutoTrueNorth { get; set; } = true;
     // 在 PvE 战斗内外维持坦克盾姿。
@@ -159,6 +163,12 @@ public sealed class CombatRoutineSettings
     internal CombatDutyMode EffectiveDutyMode => Enum.IsDefined(DutyMode)
         ? DutyMode
         : CombatDutyMode.Auto;
+
+    internal bool IsAutoMitigationEffective(bool? isHighEndDuty) =>
+        AutoMitigation && !(DisableAutoMitigationInHighEndDuty && isHighEndDuty == true);
+
+    internal bool IsAutoAntiKnockbackEffective(bool? isHighEndDuty) =>
+        AutoAntiKnockback && !(DisableAutoAntiKnockbackInHighEndDuty && isHighEndDuty == true);
 
     internal bool IsDashSafetySkipped(uint actionId) => _bossModSkipDashSafetyActionIds.Contains(actionId);
 

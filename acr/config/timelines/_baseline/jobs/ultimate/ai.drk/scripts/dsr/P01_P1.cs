@@ -50,9 +50,9 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25553_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 龙眼之邪（圣杖期间魔力充足时开启黑盾）", "P1 the Dragon's Gaze (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p1_25577_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
-            .Note("P1 神圣彗星（延后开亲疏自行连续防击退）", "P1 Holy Comet (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（二运落地致命AOE交雪仇）", "P1 Ultimate End (Magical Raidwide / Lethal) - Reprisal (party mitigation) [post-retarget]")
             .UseCommand("mit.party.reprisal")
@@ -72,6 +72,15 @@ public sealed class P01_P1Script : ITimelineJobScript
             return false;
 
         ctx.InvokeCommand("mit.self.blackest_night");
+        return true;
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 1500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
         return true;
     }
 }

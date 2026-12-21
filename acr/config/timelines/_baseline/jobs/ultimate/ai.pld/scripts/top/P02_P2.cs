@@ -12,9 +12,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 3384, 18384);
         plan.AllowBurstWindow("p2", 123384, 138384);
 
-        plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P2 太阳射线（双T连发死刑开神圣领域无敌单吃）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Hallowed Ground (invuln)")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 太阳射线（支援搭档交干预）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");

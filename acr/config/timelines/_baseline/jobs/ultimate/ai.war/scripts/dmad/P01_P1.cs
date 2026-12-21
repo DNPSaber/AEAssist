@@ -25,9 +25,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 恶狠狠毁荡（首轮致命死刑补原初的血气）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50401_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 恶狠狠毁荡（二段致命死刑开死斗硬吃）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_47786_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆炸（多段致命AOE交雪仇）", "P1 Explosion (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [4 hits]")
             .UseCommand("mit.party.reprisal")

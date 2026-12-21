@@ -481,6 +481,22 @@ public sealed partial class CombatRoutineService
             };
         }
 
+        if (IsMovementActionHeldByWorldHints(_execution.LastFrame, actual))
+        {
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Sched,
+                    "sched.hold_movement.blocked",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("source", "manual"),
+                    CombatLog.Field("actionId", actual),
+                    CombatLog.Field("targetId", target.ObjectId));
+            }
+            return ContractErrorCode.CapabilityDenied;
+        }
+
         if (_configuration.CombatRoutine.BossModIntegrationEnabled && _configuration.CombatRoutine.BossModManualDashSafety)
         {
             var lastFrame = _execution.LastFrame;
@@ -677,6 +693,25 @@ public sealed partial class CombatRoutineService
                 if (recordDiagnostics)
                     _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
                 return ContractErrorCode.ActionUnavailable;
+            }
+            if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
+                && IsMovementActionHeldByWorldHints(in frame, actual))
+            {
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Sched,
+                        "sched.hold_movement.blocked",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("source", isCustomHotkey ? "hotkey" : "auto"),
+                        CombatLog.Field("actionId", actual),
+                        CombatLog.Field("targetId", target.ObjectId));
+                }
+                var blockedCode = isCustomHotkey ? ContractErrorCode.CapabilityDenied : ContractErrorCode.ActionUnavailable;
+                if (recordDiagnostics)
+                    _probe.ObserveBlocked(blockedCode, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                return blockedCode;
             }
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
                 && _configuration.CombatRoutine.BossModIntegrationEnabled

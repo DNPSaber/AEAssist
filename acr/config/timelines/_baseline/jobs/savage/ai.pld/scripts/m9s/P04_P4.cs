@@ -82,9 +82,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_45977_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("血棘鞭打 (魔法死刑) - 圣盾阵", "P4 Blood Lash (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation) [2 hits]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p4_45978_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("血棘鞭打 (魔法死刑) - 神圣领域无敌", "P4 Blood Lash (Magical Tankbuster / Low) - Hallowed Ground (invuln) [3 hits]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p4_45979_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("血棘鞭打 (魔法死刑) - 干预支援搭档", "P4 Blood Lash (Magical Tankbuster / Low) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");

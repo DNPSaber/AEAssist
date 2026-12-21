@@ -19,9 +19,6 @@ public sealed class P07_P5Script : ITimelineJobScript
             .UseCommand("mit.party.heart_of_light")
             .Confirm("heart-of-light", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5", "p5_9962_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 死亡轮回 #1（开超火流星无敌单吃）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p5", "p5_9962_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P5 死亡轮回 #1（叠石之心保血线）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation)")

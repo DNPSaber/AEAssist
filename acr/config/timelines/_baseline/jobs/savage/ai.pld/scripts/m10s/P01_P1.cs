@@ -31,9 +31,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_46525_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("浪顶炽火 (高伤魔法连击) - 圣盾阵", "P1 Flame Floater (Magical Tankbuster / High) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p1_46526_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("浪顶炽火 (中伤魔法连击) - 神圣领域无敌", "P1 Flame Floater (Magical Tankbuster / Medium) - Hallowed Ground (invuln)")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p1_48639_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("攻击 (高伤物理平A) - 壁垒", "P1 Attack (Physical Tankbuster / High) - Bulwark (guaranteed block) [tank swap, 2 hits]")
             .UseCommand("mit.self.bulwark")

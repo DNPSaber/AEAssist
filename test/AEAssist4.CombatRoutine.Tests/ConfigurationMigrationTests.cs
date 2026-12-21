@@ -34,6 +34,34 @@ public sealed class ConfigurationMigrationTests
         Assert.False(configuration.ShouldDisableInPvp(isInPvpArea: true));
     }
 
+    // 自动减伤与自动防击退默认在高难副本禁用，并按各开关与 isHighEndDuty 组合求值。
+    [Theory]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, null, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, false, null, true)]
+    public void HighEndDutyDisablesAutoMitigationAndAntiKnockbackByDefault(
+        bool featureEnabled, bool disableInHighEnd, bool? isHighEndDuty, bool expectedEffective)
+    {
+        var defaults = new Configuration().CombatRoutine;
+        Assert.True(defaults.DisableAutoMitigationInHighEndDuty);
+        Assert.True(defaults.DisableAutoAntiKnockbackInHighEndDuty);
+
+        var settings = new CombatRoutineSettings
+        {
+            AutoMitigation = featureEnabled,
+            DisableAutoMitigationInHighEndDuty = disableInHighEnd,
+            AutoAntiKnockback = featureEnabled,
+            DisableAutoAntiKnockbackInHighEndDuty = disableInHighEnd,
+        };
+        Assert.Equal(expectedEffective, settings.IsAutoMitigationEffective(isHighEndDuty));
+        Assert.Equal(expectedEffective, settings.IsAutoAntiKnockbackEffective(isHighEndDuty));
+    }
+
     [Fact]
     public void VersionZeroConfigurationAdoptsTheNewDefaultsExactlyOnce()
     {

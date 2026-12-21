@@ -60,9 +60,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("物理顺劈：干预支援副坦", "P1 Attack (Physical Tankbuster / High) - Intervention (co-tank mitigation) [tank swap, 4 hits]")
             .UseCommand("mit.ally.intervention");
         plan.OnMechanic("p1_49739_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("超驱动：神圣领域无敌吃死刑", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Hallowed Ground (invuln) [tank swap, 3 hits]")
-            .UseCommand("mit.self.hallowed_ground");
-        plan.OnMechanic("p1_49739_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("超驱动：圣盾阵兜底（接后续物理顺劈）", "P1 Hyperdrive (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p1_49746_8", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

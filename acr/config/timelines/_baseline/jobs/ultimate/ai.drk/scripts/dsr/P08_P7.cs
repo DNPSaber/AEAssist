@@ -35,9 +35,6 @@ public sealed class P08_P7Script : ITimelineJobScript
             .Note("P7 第1次三剑一体·魔法段（开弃明投暗）", "P7 Trinity (Magical Tankbuster / High) - Dark Mind (personal magic mitigation) [tank swap]")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p7_29454_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 第1次死亡轮回剑（交行尸走肉单吃）", "P7 Akh Morn's Edge (Magical Tankbuster / High) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p7_28063_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P7 第2次三剑一体（魔力充足时开启黑盾）", "P7 Trinity (Magical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
             .Poll(TryBlackestNight);

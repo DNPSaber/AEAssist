@@ -12,7 +12,9 @@
       "windowGameId": 12604,
       "keepActions": [
         25555,
-        25569
+        25569,
+        25577,
+        25308
       ],
       "transitions": [
         {

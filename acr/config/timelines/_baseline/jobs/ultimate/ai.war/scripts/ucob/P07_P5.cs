@@ -42,9 +42,6 @@ public sealed class P07_P5Script : ITimelineJobScript
             .Note("P5 无尽顿悟（四轮致命AOE交雪仇）", "P5 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_9962_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 死亡轮回（四轮死刑开死斗硬吃）", "P5 Akh Morn (Magical Tankbuster / Low) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p5_9963_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 死亡轮回（四轮二段补原初的直觉）", "P5 Akh Morn (Magical Tankbuster / Medium) - Bloodwhetting (personal mitigation & heal) [3 hits]")
             .UseCommand("mit.self.bloodwhetting")

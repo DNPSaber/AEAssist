@@ -52,8 +52,5 @@ public sealed class P06_P5Script : ITimelineJobScript
             .Note("P5 太阳射线 #3（德尔塔后致命魔法死刑叠石之心）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap]")
             .UseCommand("mit.self.heart_of_corundum");
 
-        plan.OnMechanic("p5", "p5_31489_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 太阳射线 #4（德尔塔后二段死刑开超火流星）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Superbolide (invuln) [tank swap]")
-            .UseCommand("mit.self.superbolide");
     }
 }

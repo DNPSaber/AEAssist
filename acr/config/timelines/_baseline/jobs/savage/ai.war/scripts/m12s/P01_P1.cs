@@ -33,9 +33,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("细胞轰炸 (致死魔法全屏AOE) · 雪仇团减", "P1 Fourth-wall Fusion (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46294_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("脏腑爆裂 (致死魔法死刑) · 死斗硬吃兜底", "P1 Visceral Burst (Magical Tankbuster / Lethal) - Holmgang (invuln) [2 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_46295_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("补天之手二轮 (致死魔法全屏AOE) · 摆脱团队护盾", "P1 The Fixer (Magical Raidwide / Lethal) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")

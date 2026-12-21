@@ -32,9 +32,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("火焰流 (TankBuster/Magical/Lethal) - 弃明投暗", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("Boss 物理重击 (TankBuster/Physical/High) - 行尸走肉", "P3 Attack (Physical Tankbuster / High) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("大火 (Raidwide/Magical/Lethal) - 暗黑布道", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")

@@ -427,6 +427,32 @@ public sealed class ViperCombatRunTests
         Assert.Contains(attempts, a => a.ActualId == TwinfangBiteId && a.TargetObjectId == Enemy);
     }
 
+    [Fact]
+    public void AoeDisabledStillUsesBloodbathWhenTargetOutsideMeleeButWithinFiveYalms()
+    {
+        var frozen = FreezeViperRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:viper-ogcd"];
+        var emptyCtx = new ResolverContext(1, default);
+        var bloodbathEntry = frozen.ActionCatalog.Entries.Single(e => e.CanonicalId == 7542u);
+        var baseFrame = BuildViperFrame(
+            frozen.ActionCatalog,
+            new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+            distance: 4f,
+            actionOverride: DisableViperProcs);
+        var frame = baseFrame with
+        {
+            AoeDisabled = true,
+            AutoMitigationEnabled = true,
+            Player = baseFrame.Player with { CurrentHp = 30_000, MaxHp = 100_000 },
+            ActionStates = new[] { ReadyState(bloodbathEntry) },
+            ActionIndex = default
+        };
+
+        var result = ogcd(frame, emptyCtx);
+        Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+        Assert.Equal(bloodbathEntry.Key, result.Intent.ActionKey);
+    }
+
     [Theory]
     [InlineData(5f, false, true)]
     [InlineData(12f, false, false)]

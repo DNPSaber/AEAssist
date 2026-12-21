@@ -221,7 +221,7 @@ internal static class ViperOgcdRules
         if (ctx.Frame.AutoMitigationEnabled
             && FrameQuery.HpPercent(ctx.Frame.Player) is <= 55
             && ctx.Level >= BloodbathLevel
-            && (ctx.MeleeReach || ctx.AoeHits > 0)
+            && (ctx.MeleeReach || ctx.HasNearbyHostile)
             && Ready(ctx.Frame, Bloodbath))
         {
             return SelfOgcd(Bloodbath);

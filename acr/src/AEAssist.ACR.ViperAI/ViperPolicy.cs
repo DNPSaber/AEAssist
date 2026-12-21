@@ -318,9 +318,13 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
             && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
     }
 
-    internal int CountAoeHits(ICombatFrame frame)
+    internal int CountAoeHits(ICombatFrame frame) =>
+        frame.AoeDisabled ? 0 : CountNearbyHostiles(frame);
+
+    // 与 CountAoeHits 共用同一份帧缓存；该计数始终按真实附近敌人计算，不受 AoeDisabled 影响。
+    internal int CountNearbyHostiles(ICombatFrame frame)
     {
-        if (frame.AoeDisabled || frame.Player.PositionYalms is not { } position)
+        if (frame.Player.PositionYalms is not { } position)
             return 0;
 
         var key1 = ((ulong)BitConverter.SingleToUInt32Bits(position.X) << 32) | BitConverter.SingleToUInt32Bits(position.Z);

@@ -887,6 +887,14 @@ internal sealed partial class RotationPanel
         UiLayout.SameLine(() => DrawFrameworkToggle(FrameworkCombatToggle.Burst));
         UiLayout.SameLine(() => DrawFrameworkToggle(FrameworkCombatToggle.Aoe));
         DrawFrameworkToggle(FrameworkCombatToggle.AutoInterrupt);
+
+        var disableAutoMitHighEnd = _configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty;
+        if (ConfigCheckbox.Draw(App.Loc("combat.disable_auto_mitigation_in_high_end"), ref disableAutoMitHighEnd)) // 高难副本内禁用自动减伤
+        {
+            _configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = disableAutoMitHighEnd;
+            SaveConfiguration();
+        }
+        UiTooltip.ForLast(App.Loc("combat.disable_auto_mitigation_in_high_end_hint")); // 高难副本中自动跳过自保、团减与死刑减伤，避免打乱团队减伤轴。
     }
 
     private void DrawDutyModeOptions()

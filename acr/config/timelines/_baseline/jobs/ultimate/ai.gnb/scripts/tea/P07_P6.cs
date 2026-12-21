@@ -82,9 +82,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6", "p6_18577_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 诛罚 #3（致命魔法死刑开超火流星无敌吃）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Superbolide (invuln) [tank swap]")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p6", "p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 株连 #2（终盘致命魔法AOE交光之心）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Heart of Light (party magic mitigation) [finale]")

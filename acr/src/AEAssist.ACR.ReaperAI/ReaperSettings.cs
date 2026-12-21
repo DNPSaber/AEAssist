@@ -37,6 +37,7 @@ internal static class ReaperSettings
     public const string HarvestMoonSmart = "smart";
     public const string HarvestMoonRangedAndCleave = "ranged-cleave";
     public const string HarvestMoonRangedOnly = "ranged";
+    public const string HarvestMoonBurstGap = "burst-gap";
 
     public const string DeathsDesignRefreshMs = "deaths-design-refresh-ms";
 
@@ -165,9 +166,10 @@ internal static class ReaperSettings
                 "ai.rpr.harvest_moon_mode", // 收获月施放策略
                 HarvestMoonSmart,
                 [
-                    new(HarvestMoonSmart, "ai.rpr.harvest_moon_mode.smart"), // 智能（安全爆发空档/顺劈/远离/终战）
+                    new(HarvestMoonSmart, "ai.rpr.harvest_moon_mode.smart"), // 智能（顺劈/远离/停手/终战，不提前消耗）
                     new(HarvestMoonRangedAndCleave, "ai.rpr.harvest_moon_mode.ranged_cleave"), // 远离与多目标优先
                     new(HarvestMoonRangedOnly, "ai.rpr.harvest_moon_mode.ranged"), // 仅远离/停手/终战
+                    new(HarvestMoonBurstGap, "ai.rpr.harvest_moon_mode.burst_gap"), // 爆发空档（附体后/爆发后提前消耗）
                 ],
                 sectionKey: "ai.rpr.section.combat", // 战斗控制
                 descriptionKey: "ai.rpr.harvest_moon_mode_hint",

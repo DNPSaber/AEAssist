@@ -23,9 +23,6 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_9943_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 风暴之翼（高伤死刑交圣盾阵）", "P3 Tempest Wing (Magical Tankbuster / High) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p3_9940_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P3 核爆吐息（连段死刑开神圣领域无敌，覆盖后续夷为平地）", "P3 Flare Breath (Magical Tankbuster / High) - Hallowed Ground (invuln) [tank swap]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 十亿核爆（全屏致命AOE交雪仇）", "P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal");

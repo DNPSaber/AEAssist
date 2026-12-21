@@ -41,7 +41,7 @@
     },
     {
       "kind": "action-confirmation",
-      "claim": "对全部单发直接减伤/防击退命令绑定经 acr-capabilities.ai.war.json 核验的 Confirm actionKey（dead-immunity 类 mit.self.holmgang 除外）。",
+      "claim": "对全部单发直接减伤/防击退命令绑定经 acr-capabilities.ai.war.json 核验的 Confirm actionKey。",
       "sources": [
         "Output/Release/ACR/WarriorAI/timeline-api.md",
         "Output/Release/TimelineSkills/capabilities/acr-capabilities.ai.war.json"

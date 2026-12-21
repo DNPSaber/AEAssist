@@ -34,9 +34,6 @@ public sealed class P07_P5Script : ITimelineJobScript
             .Note("P5 死亡轮回（第二轮死刑叠圣盾阵）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap]")
             .UseCommand("mit.self.sheltron")
             .Confirm("sheltron", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_9963_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 死亡轮回（第二轮死刑开神圣领域无敌单吃）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Hallowed Ground (invuln) [tank swap, 3 hits]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p5_9964_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 无尽顿悟（全屏致命AOE交雪仇）", "P5 Morn Afah (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

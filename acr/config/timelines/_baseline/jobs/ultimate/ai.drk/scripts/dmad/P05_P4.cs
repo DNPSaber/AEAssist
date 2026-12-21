@@ -61,9 +61,6 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("死刑3 (魔法) · 至黑之夜", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("死刑3 (魔法) · 行尸走肉", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Living Dead (invuln)")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p4_47884_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("死刑4 (魔法) · 奉献", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Oblation (10% mitigation)")
             .UseCommand("mit.self.oblation")

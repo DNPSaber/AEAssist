@@ -27,9 +27,6 @@ public sealed class P07_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_9962_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 第1次死亡轮回（魔力充足时叠加黑盾）", "P5 Akh Morn (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p5_9963_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 第1次死亡轮回·后段（开行尸走肉）", "P5 Akh Morn (Magical Tankbuster / High) - Living Dead (invuln) [tank swap, 2 hits]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p5_9962_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 第2次死亡轮回（魔法死刑开弃明投暗）", "P5 Akh Morn (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap]")
             .UseCommand("mit.self.dark_mind")

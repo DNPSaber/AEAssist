@@ -52,8 +52,5 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("水浪急转 (TankBuster/Magical/Medium) - 暗影墙", "P4 Plunging Snap (Magical Tankbuster / Medium) - Shadowed Vigil (major personal mitigation) [4 hits]")
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48640_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("Boss 物理普攻 (TankBuster/Physical/Medium) - 行尸走肉", "P4 Attack (Physical Tankbuster / Medium) - Living Dead (invuln)")
-            .UseCommand("mit.self.living_dead");
     }
 }

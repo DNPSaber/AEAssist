@@ -41,9 +41,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 第1次光与暗的孤翼·魔法段（开弃明投暗）", "P5 Wings Dark and Light (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap]")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_40314_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
-            .Note("P5 第1次光与暗的孤翼·尾段（交行尸走肉单吃）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Living Dead (invuln) [finale, tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p5_40115_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 光暗龙平A（魔力充足时开启黑盾）", "P5 unknown_9cb3 (Physical Tankbuster / Medium) - The Blackest Night (poll until MP ready) [2 hits]")
             .Poll(TryBlackestNight);

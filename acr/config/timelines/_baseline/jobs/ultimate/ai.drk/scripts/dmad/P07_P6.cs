@@ -41,9 +41,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p6_47958_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("终末死刑连段3 (魔法) · 行尸走肉", "P6 _rsv_47958_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
 
         plan.OnMechanic("p6_50771_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("魔击2 (死刑/魔法) · 补交第2层奉献", "P6 Fell Forces (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")

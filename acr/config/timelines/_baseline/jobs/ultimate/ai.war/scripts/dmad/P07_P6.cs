@@ -24,9 +24,6 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_47954_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 致命死刑（中段连续死刑开原初的血气）", "P6 _rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 2 hits]")
             .UseCommand("mit.self.bloodwhetting");
-        plan.OnMechanic("p6_47954_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 致命死刑（中段连续死刑开死斗硬吃）", "P6 _rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap, 2 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p6_50771_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 魔击（二轮致命坦克连击开复仇）", "P6 Fell Forces (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.vengeance")

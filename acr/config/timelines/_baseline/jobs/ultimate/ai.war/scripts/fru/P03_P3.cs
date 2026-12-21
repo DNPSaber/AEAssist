@@ -33,9 +33,6 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 黑色光环（二运前死刑开原初的血气）", "P3 Black Halo (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting");
-        plan.OnMechanic("p3_40290_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 黑色光环（二运前致命死刑开死斗硬吃）", "P3 Black Halo (Physical Tankbuster / Lethal) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p3_40264_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 攻击（碎灵一击前平A开复仇）", "P3 Attack (Magical Tankbuster / Medium) - Damnation (major personal mitigation)")
             .UseCommand("mit.self.vengeance")

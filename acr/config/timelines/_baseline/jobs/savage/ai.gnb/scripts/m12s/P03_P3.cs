@@ -25,9 +25,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("攻击 (死刑物理/高伤) · 刚玉之心", "P3 Attack (Physical Tankbuster / High) - Heart of Corundum (personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46367_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (死刑物理/高伤) · 超火流星", "P3 Attack (Physical Tankbuster / High) - Superbolide (invuln) [tank swap, 3 hits]")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p3_46367_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("攻击 (死刑物理/高伤) · 伪装减伤", "P3 Attack (Physical Tankbuster / High) - Camouflage (personal mitigation & parry) [tank swap, 4 hits]")
             .UseCommand("mit.self.camouflage")
@@ -164,9 +161,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("攻击 (死刑物理/高伤) · 极光续命", "P3 Attack (Physical Tankbuster / High) - Aurora (regen) [tank swap]")
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46367_38", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (死刑物理/高伤) · 超火流星", "P3 Attack (Physical Tankbuster / High) - Superbolide (invuln) [tank swap, 6 hits]")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p3_46367_39", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("攻击 (死刑物理/高伤) · 伪装减伤", "P3 Attack (Physical Tankbuster / High) - Camouflage (personal mitigation & parry) [tank swap]")
             .UseCommand("mit.self.camouflage")

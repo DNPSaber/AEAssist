@@ -36,9 +36,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("第一发强爆炸 (TankBuster/High) - 原初的血气减伤", "P1 Violent Burst (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50007_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("第二发强爆炸 (TankBuster/High) - 死斗无敌硬吃", "P1 Violent Burst (Magical Tankbuster / High) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_49937_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("攻击二连 (TankBuster/Low) - 原初的血气回血", "P1 Attack (Magical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal) [2 hits]")
             .UseCommand("mit.self.bloodwhetting")

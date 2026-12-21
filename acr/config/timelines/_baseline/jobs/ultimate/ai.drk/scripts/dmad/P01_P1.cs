@@ -66,9 +66,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("恶狠狠毁荡 (死刑/魔法) · 弃明投暗", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap]")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50401_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("恶狠狠毁荡 (死刑/魔法) · 行尸走肉", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
 
         plan.OnMechanic("p1_50722_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("制裁之光 (全屏AOE/魔法) · 雪仇", "P1 Light of Judgment (Magical Raidwide / Lethal) - Reprisal (party mitigation)")

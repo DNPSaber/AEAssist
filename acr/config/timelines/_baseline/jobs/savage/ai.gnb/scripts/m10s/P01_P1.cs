@@ -31,9 +31,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("浪顶炽火 (死刑魔法/高伤) · 极光续命", "P1 Flame Floater (Magical Tankbuster / High) - Aurora (regen)")
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46525_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("浪顶炽火 (死刑魔法/高伤) · 超火流星", "P1 Flame Floater (Magical Tankbuster / High) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p1_48639_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("攻击 (死刑物理/高伤) · 刚玉之心", "P1 Attack (Physical Tankbuster / High) - Heart of Corundum (personal mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.self.heart_of_corundum")

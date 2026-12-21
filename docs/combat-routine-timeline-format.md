@@ -79,6 +79,7 @@ public interface ITimelineJobScript
 
 - 回调上下文提供只读帧辅助（`PhaseState`、`Schedule`、`CombatElapsedMs`、`TryGetFact`）与受控读写接口（`GetFlag`/`SetFlag`、`GetInt`/`SetInt`、`InvokeCommand` 3 重载、`ApplyMutation`、`InvokeHotkey`、`HoldBurst`/`ReleaseBurst`、限流 `LogInfo`/`LogWarning`）。
 - `TimelineFrameQuery` 提供零分配只读扩展：`HasPlayerStatus`、`HasPartyStatus`、`HasBossStatus`、`HasTargetableEnemy`、`CountInjuredParty`。
+- `frame.GetDistantCastRemainingMs(casterDataId, actionId, minDistanceYalms)` 返回唯一匹配施法者的剩余读条毫秒数。玩家到施法者中心的三维距离减去施法者判定圈半径须达到指定距离。允许不可选中的施法者。读条不匹配、距离不足、来源不唯一或数据缺失时返回 `null`。
 
 ## 可选副本感知脚本契约（`ITimelineEncounterScript`）
 

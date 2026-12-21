@@ -17,7 +17,7 @@
 | `Bard/` | 诗人纯优先级规则（`BardPriorityRuleTests`）、策略基准（`BardStrategyBenchmarkTests`）、控制/防御/复活锁（`BardControlAndDefensiveTests`）、全链路战斗（`BardCombatRunTests`）、复唱推进检测（`RecastAdvanceDetectorTests`）、时间轴与 C# 脚本联动（`BardTimelineIntegrationTests`）、指纹与世界探针测试 |
 | `Hosting/` | 宿主服务目标准入与真实目录射程门禁测试（`CombatRoutineServiceTargetTests`、`RealCatalogRangeGateTests`） |
 | `Lifecycle/` | 包会话、ALC 可回收性、生产验收、作者 UI 门面与独占串行集合 `CoreLoggerSinkCollection` |
-| `Timeline/` | 副本/职业时间轴生成、阶段合成（`EncounterComposeTests`）、机制窗口绑定（`MechanicBindingTests`）、M10S 双轴策略回放（`M10StrategyTests`）、L1–L5 校验器、`export-api` 与参数化脚本 L4 校验（`ExportApiCommandTests`）、Studio 服务与 CLI 诊断测试 |
+| `Timeline/` | 副本/职业时间轴生成、阶段合成（`EncounterComposeTests`）、机制窗口绑定（`MechanicBindingTests`）、M10S 双轴策略回放（`M10StrategyTests`）、DSR 圣杖防击退（`DsrSanctityTests`）、L1–L5 校验器、`export-api` 与参数化脚本 L4 校验（`ExportApiCommandTests`）、Studio 服务与 CLI 诊断测试 |
 | `Ui/` | 覆层与模拟器接线测试（`OverlaySimulatorWiringTests`）；ACR 文案跟随界面语言且切换当场生效（`AcrLanguageSwitchTests`，用诗人包程序集的 `loc` 表当外部源） |
 | `World/` | 模拟世界内容、量谱规则与事件记录反例测试 |
 

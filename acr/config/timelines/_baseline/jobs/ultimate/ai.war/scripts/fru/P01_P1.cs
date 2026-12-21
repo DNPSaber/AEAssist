@@ -27,9 +27,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 连锁爆印铭刻（首轮爆印死刑补原初的血气）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40116_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（爆印易伤平A死刑开死斗硬吃）", "P1 Attack (Physical Tankbuster / Lethal) - Holmgang (invuln) [tank swap, 2 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 爆印（爆印引爆接雾龙阶段开复仇）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [2 hits]")
             .UseCommand("mit.self.vengeance");

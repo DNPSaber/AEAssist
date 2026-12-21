@@ -73,6 +73,68 @@ public sealed class FrameQueryTests
         Assert.Null(FrameQuery.CastRemainingMs(frame, 8));
     }
 
+    [Theory]
+    [InlineData(4.9f, false)]
+    [InlineData(5f, true)]
+    [InlineData(5.1f, true)]
+    public void DistantCastUsesThreeDimensionalDistanceToCasterHitbox(float centerDistance, bool expected)
+    {
+        var caster = CastingEntity() with { PositionYalms = new(0, centerDistance, 0) };
+        var frame = FrameWithEntities([caster]) with
+        {
+            Player = default(PlayerSnapshot) with { PositionYalms = new(0, 0, 0), HitboxRadiusYalms = 10f },
+        };
+
+        Assert.Equal(expected ? 800L : (long?)null, frame.GetDistantCastRemainingMs(1, 42, 4f));
+    }
+
+    [Fact]
+    public void DistantCastRequiresOneMatchingActiveCaster()
+    {
+        var caster = CastingEntity();
+        var frame = FrameWithEntities([caster]) with { Player = default(PlayerSnapshot) with { PositionYalms = new(0, 0, 0) } };
+
+        Assert.Null(frame.GetDistantCastRemainingMs(2, 42, 4f));
+        Assert.Null(frame.GetDistantCastRemainingMs(1, 43, 4f));
+        Assert.Null(frame.GetDistantCastRemainingMs(0, 42, 4f));
+        Assert.Null(frame.GetDistantCastRemainingMs(1, 0, 4f));
+        Assert.Null(frame.GetDistantCastRemainingMs(1, 42, -1f));
+        Assert.Null(frame.GetDistantCastRemainingMs(1, 42, float.NaN));
+
+        var invalidCasters = new[]
+        {
+            caster with { IsDead = true },
+            caster with { IsCasting = false },
+            caster with { IsCasting = null },
+            caster with { CastRemainingMs = null },
+            caster with { CastRemainingMs = 0 },
+            caster with { PositionYalms = null },
+            caster with { PositionYalms = new(float.PositiveInfinity, 0, 0) },
+            caster with { HitboxRadiusYalms = null },
+            caster with { HitboxRadiusYalms = -1f },
+            caster with { HitboxRadiusYalms = float.NaN },
+        };
+
+        foreach (var invalid in invalidCasters)
+            Assert.Null((frame with { Entities = new[] { invalid } }).GetDistantCastRemainingMs(1, 42, 4f));
+
+        var ambiguous = frame with { Entities = new[] { caster, caster with { ObjectId = 8, PositionYalms = new(0, 1, 0) } } };
+        Assert.Null(ambiguous.GetDistantCastRemainingMs(1, 42, 4f));
+
+        var unknownPlayer = frame with { Player = frame.Player with { PositionYalms = null } };
+        Assert.Null(unknownPlayer.GetDistantCastRemainingMs(1, 42, 4f));
+        var invalidPlayer = frame with { Player = frame.Player with { PositionYalms = new(float.NaN, 0, 0) } };
+        Assert.Null(invalidPlayer.GetDistantCastRemainingMs(1, 42, 4f));
+    }
+
+    private static EntitySnapshot CastingEntity()
+        => new()
+        {
+            ObjectId = 7, DataId = 1, PositionYalms = new(0, 5, 0), HitboxRadiusYalms = 1f,
+            IsCasting = true, CastActionId = 42, CastRemainingMs = 800,
+            IsTargetable = false, IsHostile = false,
+        };
+
     [Fact]
     public void ActionBlockedByNamesTheFirstReasonInsteadOfJustUnusable()
     {

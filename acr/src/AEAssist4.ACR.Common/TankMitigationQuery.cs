@@ -31,6 +31,10 @@ public static class TankMitigationQuery
     public static bool AutoInvulnEnabled(ICallbackContext? context) =>
         SettingQuery.ReadBoolOrDefault(context, AutoInvulnSettingKey, AutoInvulnDefault);
 
+    /// <summary>时间轴存在有效事实时，坦克无敌由时间轴脚本调度，自动减伤不再把它当作大减伤使用。</summary>
+    public static bool TimelineControlsInvulnerability(AcrTimelineView? timeline) =>
+        timeline?.HasFacts == true;
+
     /// <summary>判断状态是否持续覆盖到预计命中时刻之后。</summary>
     public static bool CoversImpact(StatusSnapshot? status, long untilImpactMs) =>
         status is { } active && (active.RemainingMs is null || active.RemainingMs > untilImpactMs);

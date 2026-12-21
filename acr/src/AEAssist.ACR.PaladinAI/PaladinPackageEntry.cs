@@ -66,7 +66,9 @@ public sealed class PaladinPackageEntry : IRoutinePackage, ICombatRoutinePackage
             .Command("util.anti_kb", PaladinCommands.UtilAntiKb, PaladinCommands.SpecUtilAntiKb)
             .Command("util.interrupt", PaladinCommands.UtilInterrupt, PaladinCommands.SpecUtilInterrupt)
             .Mitigation(PaladinDefense.Mitigation)
-            .TankBusterMitigation(PaladinDefense.TankBusterMitigation, includePartyTargets: true)
+            .TankBusterMitigation(
+                (frame, context, request) => PaladinDefense.TankBusterMitigation(frame, context, request, _timeline),
+                includePartyTargets: true)
             .OnEnter(_ =>
             {
                 _timeline.Refresh(_timelineSource);

@@ -548,14 +548,13 @@
 
 ## 战士（ai.war）
 
-- 减伤条目 53，爆发窗口 20
+- 减伤条目 50，爆发窗口 20
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
 | 0:00 | mit.self.bloodwhetting | 0.0s | 代码：＊能＊ |
 | 0:00 | mit.self.rampart | 0.0s | 代码：＊能＊ |
 | 0:38 | mit.self.thrill | 2.5s | 冲击波 |
-| 0:38 | mit.self.holmgang | 2.0s | 冲击波 |
 | 1:21 | mit.self.bloodwhetting | 2.0s | 跟踪导弹P |
 | 1:48 | mit.party.reprisal | 3.0s | 扩散波动炮P |
 | 1:50 | mit.self.rampart | 3.0s | 扩散波动炮P |
@@ -580,7 +579,6 @@
 | 8:25 | mit.party.reprisal | 3.0s | 蓝屏 |
 | 8:45 | mit.self.rampart | 3.0s | 太阳射线 |
 | 8:45 | mit.self.bloodwhetting | 2.0s | 太阳射线 |
-| 8:53 | mit.self.holmgang | 2.0s | 太阳射线 |
 | 9:00 | mit.self.vengeance | 3.0s | attack |
 | 9:35 | mit.self.bloodwhetting | 2.0s | 盾连击S |
 | 9:54 | mit.self.thrill | 2.5s | 你好，近处世界 |
@@ -594,7 +592,6 @@
 | 12:33 | mit.ally.nascent_flash | 2.0s | 你好，远处世界 |
 | 12:49 | mit.self.rampart | 3.0s | 冲击波 |
 | 13:00 | mit.self.vengeance | 3.0s | 太阳射线 |
-| 13:08 | mit.self.holmgang | 2.0s | 太阳射线 |
 | 13:26 | mit.party.reprisal | 3.0s | 盲信 |
 | 14:29 | mit.party.reprisal | 3.0s | 宇宙记忆 |
 | 15:07 | mit.self.rampart | 3.0s | 宇宙龙炎 |
@@ -612,7 +609,7 @@
 
 ## 骑士（ai.pld）
 
-- 减伤条目 79，爆发窗口 20
+- 减伤条目 77，爆发窗口 20
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -620,7 +617,6 @@
 | 0:00 | mit.self.sheltron | 0.0s | 代码：＊能＊ |
 | 0:03 | mit.ally.intervention | 3.0s | attack |
 | 0:29 | mit.self.rampart | 3.0s | 冲击波 |
-| 0:38 | mit.self.hallowed_ground | 3.0s | 冲击波 |
 | 0:38 | mit.self.sheltron | 3.0s | 冲击波 |
 | 0:47 | mit.ally.cover | 3.0s | 冲击波 |
 | 0:47 | mit.ally.intervention | 3.0s | 冲击波 |
@@ -666,7 +662,6 @@
 | 9:01 | mit.party.divine_veil | 3.0s | 代码：＊能＊（德尔塔） |
 | 9:35 | mit.self.sheltron | 3.0s | 盾连击S |
 | 9:55 | mit.party.passage_of_arms | 3.0s | 你好，近处世界 |
-| 10:07 | mit.self.hallowed_ground | 3.0s | 太阳射线 |
 | 10:07 | mit.self.sheltron | 3.0s | 太阳射线 |
 | 10:15 | mit.ally.cover | 3.0s | 太阳射线 |
 | 10:15 | mit.ally.intervention | 3.0s | 太阳射线 |

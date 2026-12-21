@@ -33,9 +33,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 攻击（双T死刑平A开铁壁）", "P1 Attack (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P1 爆印（激光引导后死刑开神圣领域无敌吃）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Hallowed Ground (invuln) [2 hits]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p1_40170_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 光焰圆光（第一轮全屏致命AOE开神圣幕帘）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Divine Veil (party shield)")
             .UseCommand("mit.party.divine_veil")

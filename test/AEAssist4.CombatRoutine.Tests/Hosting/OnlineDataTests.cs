@@ -288,10 +288,10 @@ public sealed class OnlineDataTests
     }
 
     private static OnlineJsonResource<NoCastingStatusTable> NoCastingResource(TemporaryDirectory directory) =>
-        new(new Uri("https://data.invalid/NoCastingStatus.json"),
+        new(new Uri("https://data.invalid/NoCastingStatusV2.json"),
             Path.Combine(directory.Path, OnlineDataCenter.NoCastingStatusFile),
             OnlineDataCenter.IsValidNoCastingStatusTable,
-            cacheFormatVersion: 2);
+            cacheFormatVersion: 3);
 
     private static OnlineJsonResource<ImmutableHashSet<uint>> Resource(TemporaryDirectory directory) =>
         new(new Uri("https://data.invalid/AoeActions.json"), Path.Combine(directory.Path, "AoeActions.json"),

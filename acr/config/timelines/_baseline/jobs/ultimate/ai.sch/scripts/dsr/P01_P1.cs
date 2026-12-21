@@ -41,9 +41,9 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_25571_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 圣杖神圣裂斩（叠加疾风怒涛之计跑位减伤）", "P1 Sacred Sever (Physical Multi-Hit / High) - Expedient (party mitigation & sprint) [4 hits]")
             .UseCommand("mit.party.expedient");
-        plan.OnMechanic("p1", "p1_25577_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("P1 圣杖神圣彗星（击退前开沉稳咏唱防击退）", "P1 Holy Comet (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1", "p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
         plan.OnMechanic("p1", "p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（致命全屏AOE交野战治疗阵）", "P1 Ultimate End (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")
             .UseCommand("mit.party.sacred_soil");
@@ -53,5 +53,14 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1", "p1_26416_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 尾段平A（死刑交深谋远虑之策）", "P1 attack (Magical Tankbuster / High) - Excogitation (single-target heal) [finale, tank swap, 3 hits]")
             .UseCommand("mit.ally.excogitation");
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 3500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
+        return true;
     }
 }

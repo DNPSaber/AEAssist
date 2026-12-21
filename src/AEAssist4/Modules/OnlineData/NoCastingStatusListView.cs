@@ -13,31 +13,53 @@ internal sealed class NoCastingStatusListView(Func<uint, string?> findName)
     private NoCastingStatusTable? _displayedTable;
     private string? _cachedFullTemplate;
     private string? _cachedOnExpireTemplate;
+    private string? _cachedConditionalTemplate;
+    private string? _cachedHoldMovementTemplate;
 
     public void Draw(string id, NoCastingStatusTable table)
     {
         var fullTemplate = App.Loc("online_data.stop_mode_full"); // 全程停手
         var onExpireTemplate = App.Loc("online_data.stop_mode_on_expire"); // 结束前 {0} 秒
+        var conditionalTemplate = App.Loc("online_data.stop_mode_conditional"); // 条件停手
+        var holdMovementTemplate = App.Loc("online_data.stop_mode_hold_movement"); // 移动保护
 
         if (!ReferenceEquals(_displayedTable, table)
             || !ReferenceEquals(_cachedFullTemplate, fullTemplate)
-            || !ReferenceEquals(_cachedOnExpireTemplate, onExpireTemplate))
+            || !ReferenceEquals(_cachedOnExpireTemplate, onExpireTemplate)
+            || !ReferenceEquals(_cachedConditionalTemplate, conditionalTemplate)
+            || !ReferenceEquals(_cachedHoldMovementTemplate, holdMovementTemplate))
         {
             _displayedTable = table;
             _cachedFullTemplate = fullTemplate;
             _cachedOnExpireTemplate = onExpireTemplate;
+            _cachedConditionalTemplate = conditionalTemplate;
+            _cachedHoldMovementTemplate = holdMovementTemplate;
 
-            var orderedRules = table.Rules.Values.OrderBy(static rule => rule.StatusId).ToArray();
-            var entries = new Entry[orderedRules.Length];
-            for (var i = 0; i < orderedRules.Length; i++)
+            var allIds = new HashSet<uint>(table.Rules.Keys);
+            allIds.UnionWith(table.HoldMovementStatusIds);
+            var orderedIds = allIds.OrderBy(static statusId => statusId).ToArray();
+            var entries = new Entry[orderedIds.Length];
+            for (var i = 0; i < orderedIds.Length; i++)
             {
-                var rule = orderedRules[i];
-                var modeLabel = rule.Mode == NoCastingStopMode.FullDuration
-                    ? fullTemplate
-                    : App.Loc("online_data.stop_mode_on_expire", FormatSeconds(rule.EffectiveLeadMs)); // 结束前 {0} 秒
+                var statusId = orderedIds[i];
+                string modeLabel;
+                if (table.TryGetRule(statusId, out var rule))
+                {
+                    modeLabel = rule.HasHazard
+                        ? conditionalTemplate
+                        : rule.Mode == NoCastingStopMode.FullDuration
+                            ? fullTemplate
+                            : App.Loc("online_data.stop_mode_on_expire", FormatSeconds(rule.EffectiveLeadMs)); // 结束前 {0} 秒
+                    if (rule.HoldMovement)
+                        modeLabel = $"{modeLabel} · {holdMovementTemplate}";
+                }
+                else
+                {
+                    modeLabel = holdMovementTemplate;
+                }
                 entries[i] = new Entry(
-                    rule.StatusId.ToString(CultureInfo.InvariantCulture),
-                    findName(rule.StatusId),
+                    statusId.ToString(CultureInfo.InvariantCulture),
+                    findName(statusId),
                     modeLabel);
             }
             SetOrderedEntries(entries);

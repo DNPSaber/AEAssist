@@ -63,8 +63,5 @@ public sealed class P03_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_47823_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 破坏之翼（致命死刑补原初的血气）", "P2 Wings of Destruction (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [2 hits]")
             .UseCommand("mit.self.bloodwhetting");
-        plan.OnMechanic("p2_49740_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 终末双腕（转场前致命死刑开死斗硬吃）", "P2 Ultimate Embrace (Physical Tankbuster / Lethal) - Holmgang (invuln) [pre-intermission]")
-            .UseCommand("mit.self.holmgang");
     }
 }

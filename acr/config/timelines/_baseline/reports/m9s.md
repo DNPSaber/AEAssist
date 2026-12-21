@@ -333,7 +333,7 @@
 
 ## 战士（ai.war）
 
-- 减伤条目 26，爆发窗口 9
+- 减伤条目 24，爆发窗口 9
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -346,7 +346,6 @@
 | 2:52 | mit.party.reprisal | 3.0s | 致命的闭幕曲 |
 | 2:54 | mit.self.bloodwhetting | 2.0s | Attack |
 | 3:12 | mit.self.vengeance | 3.0s | 以太流失 |
-| 3:22 | mit.self.holmgang | 2.0s | Attack |
 | 3:36 | mit.self.rampart | 3.0s | 硬核之声 |
 | 3:53 | mit.party.shake_it_off | 3.0s | 共振波 |
 | 4:31 | mit.party.reprisal | 3.0s | 贪欲无厌 |
@@ -358,7 +357,6 @@
 | 6:31 | mit.party.reprisal | 3.0s | 致命的闭幕曲 |
 | 6:32 | mit.ally.nascent_flash | 2.0s | Attack |
 | 6:50 | mit.self.rampart | 3.0s | 音速流散 |
-| 7:24 | mit.self.holmgang | 2.0s | Attack |
 | 7:36 | mit.self.vengeance | 3.0s | Attack |
 | 7:53 | mit.self.bloodwhetting | 2.0s | Attack |
 | 8:02 | mit.party.reprisal | 3.0s | 嗜血抓挠 |
@@ -370,7 +368,7 @@
 
 ## 骑士（ai.pld）
 
-- 减伤条目 39，爆发窗口 9
+- 减伤条目 38，爆发窗口 9
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -380,7 +378,6 @@
 | 1:01 | mit.party.divine_veil | 3.0s | 施虐的尖啸 |
 | 2:06 | mit.self.sheltron | 3.0s | Attack |
 | 2:19 | mit.party.reprisal | 3.0s | 施虐的尖啸 |
-| 2:20 | mit.self.hallowed_ground | 3.0s | Attack |
 | 2:33 | mit.party.passage_of_arms | 3.0s | 全场杀伤 |
 | 2:52 | mit.party.divine_veil | 3.0s | 致命的闭幕曲 |
 | 2:54 | mit.self.sheltron | 3.0s | Attack |

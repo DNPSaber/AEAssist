@@ -25,9 +25,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("Boss 魔法普攻 (TankBuster/Magical/Low) - 暗影墙", "P4 Attack (Magical Tankbuster / Low) - Shadowed Vigil (major personal mitigation) [4 hits]")
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48039_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("Boss 物理普攻 (TankBuster/Physical/Low) - 行尸走肉", "P4 Attack (Physical Tankbuster / Low) - Living Dead (invuln) [2 hits]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p4_45933_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("全场杀伤 (Raidwide/Magical/High) - 弃明投暗", "P4 Crowd Kill (Magical Raidwide / High) - Dark Mind (personal magic mitigation)")
             .UseCommand("mit.self.dark_mind")

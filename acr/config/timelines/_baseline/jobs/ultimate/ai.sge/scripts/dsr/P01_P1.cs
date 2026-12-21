@@ -35,9 +35,9 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25571_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 神圣裂斩（圣杖分摊连击交坚角清汁）", "P1 Sacred Sever (Physical Multi-Hit / High) - Kerachole (party 10% mitigation & regen) [4 hits]")
             .UseCommand("mit.party.kerachole");
-        plan.OnMechanic("p1_25577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 神圣彗星（圣杖陨石击退前开沉稳咏唱）", "P1 Holy Comet (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（托尔丹大招致命AOE交坚角清汁）", "P1 Ultimate End (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen)")
             .UseCommand("mit.party.kerachole");
@@ -48,5 +48,14 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_26416_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 攻击（进P2前死刑交白牛清汁）", "P1 attack (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.ally.taurochole");
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 2500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
+        return true;
     }
 }

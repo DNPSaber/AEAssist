@@ -20,9 +20,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("举世无双的霸王 (全屏物理/致死) · 雪仇团减", "P3 One and Only (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46085_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (死刑物理/低伤) · 超火流星", "P3 Attack (Physical Tankbuster / Low) - Superbolide (invuln) [2 hits]")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p3_46124_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("火焰流 (死刑魔法/致死) · 铁壁减伤", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.self.rampart")

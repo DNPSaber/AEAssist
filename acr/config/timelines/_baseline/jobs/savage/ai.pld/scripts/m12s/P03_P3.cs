@@ -233,8 +233,5 @@ public sealed class P03_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_46367_41", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("攻击 (高伤物理平A) - 圣盾阵", "P3 Attack (Physical Tankbuster / High) - Holy Sheltron (personal mitigation) [tank swap]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p3_46367_42", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (中伤物理平A) - 神圣领域无敌", "P3 Attack (Physical Tankbuster / Medium) - Hallowed Ground (invuln) [2 hits]")
-            .UseCommand("mit.self.hallowed_ground");
     }
 }

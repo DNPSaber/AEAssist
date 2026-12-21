@@ -41,7 +41,7 @@ FFLogs 限流：UCOB 只有合成集，TOP 检查集只有 6 份，TEA 调参后
 | [阿卡狄亚零式登天斗技场 重量级3（m11s）](../encounters/savage/m11s.encounter.json) | 7.4 | 10:22 | 3 | 70 / 1 | 14/18/6/32 | 22 |
 | [阿卡狄亚零式登天斗技场 重量级4（m12s）](../encounters/savage/m12s.encounter.json) | 7.4 | 15:11 | 3 | 122 / 6 | 20/44/21/37 | 35 |
 | [妖星乱舞绝境战（dmad）](../encounters/ultimate/dmad.encounter.json) | 7.51 | 18:28 | 8 | 234 / 0 | 59/45/80/50 | 81 |
-| [幻想龙诗绝境战（dsr）](../encounters/ultimate/dsr.encounter.json) | 6.1 | 18:41 | 9 | 187 / 10 | 30/82/20/55 | 14 |
+| [幻想龙诗绝境战（dsr）](../encounters/ultimate/dsr.encounter.json) | 6.1 | 18:41 | 9 | 188 / 10 | 30/82/19/57 | 14 |
 | [光暗未来绝境战（fru）](../encounters/ultimate/fru.encounter.json) | 7.1 | 18:45 | 7 | 161 / 0 | 48/43/44/26 | 19 |
 | [亚历山大绝境战（tea）](../encounters/ultimate/tea.encounter.json) | 5.1 | 16:47 | 7 | 166 / 6 | 18/53/23/72 | 57 |
 | [欧米茄绝境验证战（top）](../encounters/ultimate/top.encounter.json) | 6.3 | 19:03 | 10 | 120 / 3 | 30/38/26/26 | 13 |

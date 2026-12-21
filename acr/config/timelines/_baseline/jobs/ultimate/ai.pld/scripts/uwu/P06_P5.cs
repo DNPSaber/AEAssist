@@ -46,8 +46,5 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_11131_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 追踪射线（致命魔法死刑叠圣盾阵）", "P5 Homing Lasers (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p5_11130_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 引爆吸附式炸弹（致命魔法死刑开神圣领域无敌吃）", "P5 Viscous Aetheroplasm (Magical Tankbuster / Lethal) - Hallowed Ground (invuln) [tank swap]")
-            .UseCommand("mit.self.hallowed_ground");
     }
 }

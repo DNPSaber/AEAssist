@@ -143,7 +143,11 @@ internal static class WarriorDefense
             CircleRadius);
     }
 
-    public static MitigationAction? TankBusterMitigation(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
+    public static MitigationAction? TankBusterMitigation(
+        ICombatFrame frame,
+        ICallbackContext context,
+        MitigationRequest request,
+        AcrTimelineView? timeline = null)
     {
         if (!TryLevel(frame, out var level))
             return null;
@@ -176,6 +180,7 @@ internal static class WarriorDefense
             InvulnAction = Holmgang,
             InvulnStatuses = InvulnStatuses,
             AllowInvuln = TankMitigationQuery.AutoInvulnEnabled(context)
+                && !TankMitigationQuery.TimelineControlsInvulnerability(timeline)
         };
 
         return TankMitigationPlanner.SelectSelfTankBuster(frame, request, in selfSet);

@@ -10,7 +10,7 @@
   },
   "territoryId": 968,
   "encounterId": "dsr",
-  "encounterHash": "bfa1efdbb53578a8",
+  "encounterHash": "7b52839d016d651f",
   "scripts": [
     "scripts/dsr/P01_P1.cs",
     "scripts/dsr/P02_P2.cs",
@@ -43,12 +43,6 @@
     }
   ],
   "unresolved": [
-    {
-      "id": "uncovered-p1_25577_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '神圣彗星' (p1@137725ms).",
-      "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
-    },
     {
       "id": "uncovered-p7_28055_1",
       "kind": "uncovered-high-severity",

@@ -80,9 +80,6 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_18579_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 加重诛罚（魔力充足时叠加黑盾）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [tank swap, 3 hits]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p6_18577_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 诛罚（第3次死刑交行尸走肉）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p6_18580_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 株连（第2次大AOE交暗黑布道）", "P6 Irresistible Grace (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")

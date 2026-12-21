@@ -260,7 +260,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
 
     private FrameworkActionChoice? SelectAntiKnockback(in CombatFrame frame, long? knockbackAtMs, Func<uint, bool>? hasSubmittedAction)
     {
-        if (!settings.AutoAntiKnockback || knockbackAtMs is not { } impactAtMs)
+        if (!settings.IsAutoAntiKnockbackEffective(frame.Encounter.IsHighEndDuty) || knockbackAtMs is not { } impactAtMs)
             return null;
 
         var now = frame.Header.SampledAtMs;

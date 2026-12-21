@@ -549,12 +549,9 @@
               },
               "castMs": 0,
               "impactOffsetMs": 0,
-              "kind": "Knockback",
+              "kind": "Mechanic",
               "damageType": "Magical",
-              "severity": "Medium",
-              "tags": [
-                "knockback-immune-valid"
-              ]
+              "severity": "Low"
             },
             {
               "id": "p1_25577_2",
@@ -567,11 +564,28 @@
               },
               "castMs": 0,
               "impactOffsetMs": 0,
-              "kind": "Knockback",
+              "kind": "Mechanic",
               "damageType": "Magical",
+              "severity": "Low",
+              "tags": [
+                "hits:8"
+              ]
+            },
+            {
+              "id": "p1_25308_1",
+              "offsetMs": 141208,
+              "actionId": 25308,
+              "name": "坚定信仰",
+              "nameI18n": {
+                "zh-CN": "坚定信仰",
+                "en": "Faith Unmoving"
+              },
+              "castMs": 3983,
+              "impactOffsetMs": 3965,
+              "kind": "Knockback",
+              "damageType": "Physical",
               "severity": "Medium",
               "tags": [
-                "hits:8",
                 "knockback-immune-valid"
               ]
             },
@@ -733,6 +747,16 @@
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 28650
+              }
+            },
+            {
+              "expectedOffsetMs": 141208,
+              "windowBeforeMs": 3000,
+              "windowAfterMs": 3000,
+              "trigger": {
+                "kind": "ability-cast",
+                "actionId": 25308,
+                "stage": "start"
               }
             }
           ]

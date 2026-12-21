@@ -66,9 +66,6 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7_28064_15", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 三剑一体（八轮收尾致命平A开复仇）", "P7 Trinity (Magical Tankbuster / Lethal) - Damnation (major personal mitigation) [finale]")
             .UseCommand("mit.self.vengeance");
-        plan.OnMechanic("p7_28064_15", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P7 三剑一体（八轮收尾致命平A开死斗硬吃）", "P7 Trinity (Magical Tankbuster / Lethal) - Holmgang (invuln) [finale]")
-            .UseCommand("mit.self.holmgang");
     }
 
     private static readonly ActionCatalogKey NascentFlashKey = new("nascent-flash");

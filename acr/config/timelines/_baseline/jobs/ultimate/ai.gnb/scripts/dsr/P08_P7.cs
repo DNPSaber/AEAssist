@@ -110,9 +110,6 @@ public sealed class P08_P7Script : ITimelineJobScript
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p7", "p7_28064_16", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三剑一体 #16（终盘致命死刑开超火流星）", "P7 Trinity (Magical Tankbuster / Lethal) - Superbolide (invuln) [finale]")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p7", "p7_28064_16", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P7 三剑一体 #16（无敌后补极光抬血）", "P7 Trinity (Magical Tankbuster / Lethal) - Aurora (regen)")

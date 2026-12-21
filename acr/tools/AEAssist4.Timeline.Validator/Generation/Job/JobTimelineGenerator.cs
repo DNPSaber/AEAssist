@@ -53,6 +53,15 @@ public static class JobTimelineGenerator
         "mit.party.dismantle",
     };
 
+    // 固定时间轴无法判断无敌是否真的点名当前玩家，基线脚本统一不生成坦克无敌命令。
+    private static readonly HashSet<string> TimelineExcludedMitigationCommands = new(StringComparer.Ordinal)
+    {
+        "mit.self.hallowed_ground",
+        "mit.self.holmgang",
+        "mit.self.superbolide",
+        "mit.self.living_dead",
+    };
+
     /// <summary>从副本轴 JSON 文本生成精简清单与多 <c>.cs</c> 脚本内容（纯内存，不落盘）。</summary>
     public static (JobTimelineDocument Document, IReadOnlyList<(string RelativePath, string Content)> Scripts) GenerateScriptFilesFromEncounterJson(
         string encounterJson,
@@ -743,7 +752,10 @@ public static class JobTimelineGenerator
         var allEvents = CollectAllEvents(schedule);
         var phaseDowntime = BuildPhaseDowntimeMap(schedule);
 
-        if (allEvents.Count == 0 || profile.MitigationProfile.Count == 0)
+        var usableMitigation = profile.MitigationProfile
+            .Where(static skill => !TimelineExcludedMitigationCommands.Contains(skill.Command))
+            .ToList();
+        if (allEvents.Count == 0 || usableMitigation.Count == 0)
             return [];
 
         var scheduled = new List<ScheduledUse>();
@@ -753,7 +765,7 @@ public static class JobTimelineGenerator
         {
             TryScheduleSingleForEvent(
                 ev,
-                profile.MitigationProfile.Where(static s => s.EffectiveAgainst.Contains("Knockback", StringComparer.OrdinalIgnoreCase)),
+                usableMitigation.Where(static s => s.EffectiveAgainst.Contains("Knockback", StringComparer.OrdinalIgnoreCase)),
                 navigator,
                 allEvents,
                 phaseDowntime,
@@ -769,7 +781,7 @@ public static class JobTimelineGenerator
             .ThenBy(static e => e.PhaseOrder)
             .ThenBy(static e => e.Event.OffsetMs))
         {
-            var tankSkills = profile.MitigationProfile
+            var tankSkills = usableMitigation
                 .Where(static s => s.EffectiveAgainst.Contains("TankBuster", StringComparer.OrdinalIgnoreCase))
                 .ToList();
 
@@ -820,7 +832,7 @@ public static class JobTimelineGenerator
                 continue;
 
             var kindName = ev.Event.Kind.ToString();
-            var candidates = profile.MitigationProfile
+            var candidates = usableMitigation
                 .Where(s => s.Scope.Equals("party", StringComparison.OrdinalIgnoreCase)
                     && s.EffectiveAgainst.Contains(kindName, StringComparer.OrdinalIgnoreCase));
 

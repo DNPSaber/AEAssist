@@ -65,8 +65,5 @@ public sealed class P05_P5Script : ITimelineJobScript
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5", "p5_25541_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 阿斯卡隆之威 #2（尾段顺劈开超火流星）", "P5 Ascalon's Might (Physical Tankbuster / High) - Superbolide (invuln) [finale, tank swap, 3 hits]")
-            .UseCommand("mit.self.superbolide");
     }
 }

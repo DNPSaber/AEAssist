@@ -12,7 +12,7 @@
 - `PriorityRequestFacade` / `PriorityRequestQueue` — 按 lane 升序 → priority 降序 → FIFO → id 排队；`ResolverDirectory` / `ResolverLaneRunner` 稳定扫描并隔离异常。
 - `IActionExecutionHost` / `IManualActionExecutionHost` / `ExecutionHostState` / `FrozenSubmission`、`ExecutionWindowGates`（`CastSubmissionGate`）、`CombatActionToggleGate`（`BurstDisabled`/`AoeDisabled`）。
 - `ManualActionQueue` / `HotbarPressSequence` — 热栏插队（容量 4）；入 GCD 队列后每 `140ms` 续播热栏动画（`SimulateHotbarPress`，默认开启）。
-- `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/BossMod/时间轴减伤（兼读顶层 `Events` 与 `PhaseGraph.Phases[*].Events`，含别名与 `Medium` 团伤预减伤），`CombatRoutineService` 同步以阶段 `Knockback` 回填 `KnockbackAtMs`。
+- `DamageMarkerTracker` / `IncomingDamageMitigation` — 合并读条/BossMod/时间轴减伤（兼读顶层 `Events` 与 `PhaseGraph.Phases[*].Events`，含别名与 `Medium` 团伤预减伤），`CombatRoutineService` 同步以阶段 `Knockback` 回填 `KnockbackAtMs`。DSR 圣杖阶段由 `DsrSanctityKnockback` 识别机制时段，框架按实际读条和玩家站位复核防击退预测。
 - `AttemptLedger` / `GcdCycleTracker` / `ActionConfirmationRules` — attempt 生命周期、GCD 周期（`WrapThresholdMs = 250`，`GcdQueueMissGraceMs = 200`）与三段式确认豁免/变体兼容。
 - `BossModRebornIpc`（`BossModFrameHints`、`BossModStatusSnapshot`）/ `MovementActionCatalog` — 副本非 PvP 帧经 `ICallGateSubscriber` 读 `BossMod.Movement.IsMoving`、`Hints`（位掩码/伤害兜底/禁区/安全冲刺按需校验）/`Timeline`/`HasActiveModule`。
 - `CombatRoutineIpcProvider` / `MeleePositionalAdvisor` — `AEAssist4.*` IPC；`MeleePositionalAdvisor` 过滤 `IsOmnidirectional` 并前瞻身位。

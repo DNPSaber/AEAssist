@@ -47,9 +47,6 @@ public sealed class P03_P2Script : ITimelineJobScript
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p2", "p2_9921_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 月华冲（重击死刑开超火流星）", "P2 Dalamud Dive (Physical Tankbuster / High) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p2", "p2_9909_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 巴哈姆特之爪 #3（死刑交石之心）", "P2 Bahamut's Claw (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [5 hits]")

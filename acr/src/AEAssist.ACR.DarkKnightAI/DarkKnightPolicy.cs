@@ -58,8 +58,9 @@ internal sealed class DarkKnightPolicy
         _outOfMeleeDurationMs = 0;
     }
 
-    /// <summary>当前是否应暂缓自动无敌（强制 1 血机制后的抑制窗口）。</summary>
-    internal bool SuppressAutoInvuln(ICombatFrame frame) => _hpToOne.IsSuppressed(frame);
+    /// <summary>当前是否应暂缓自动无敌（强制 1 血抑制窗口，或时间轴接管无敌调度）。</summary>
+    internal bool SuppressAutoInvuln(ICombatFrame frame, AcrTimelineView? timeline = null) =>
+        _hpToOne.IsSuppressed(frame) || TankMitigationQuery.TimelineControlsInvulnerability(timeline);
 
     /// <summary>在每帧更新时观测战斗起止、脱战/近战距离时长与自身核心爆发节拍。</summary>
     public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
@@ -492,5 +493,20 @@ internal sealed class DarkKnightPolicy
         }
 
         return (hits, includesBoss && hits >= 3);
+    }
+
+    internal static bool HasHostileInCircle(ICombatFrame frame)
+    {
+        if (frame.Player.PositionYalms is not { } position)
+            return false;
+
+        var circle = new AoeCircle(position, CircleRadius);
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (TargetQuery.CanBeHitByAoe(entity) && circle.Contains(entity))
+                return true;
+        }
+
+        return false;
     }
 }

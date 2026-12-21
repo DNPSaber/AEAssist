@@ -77,9 +77,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("双重飞踢 (致死物理死刑换坦) · 原初的血气", "P3 Double Sobat (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46374_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("魔力连击 (致死二连魔法死刑换坦) · 死斗硬吃兜底", "P3 Esoteric Finisher (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap, 2 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p3_46345_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("境中奇梦一段 (致死魔法全屏AOE) · 摆脱团队护盾", "P3 Idyllic Dream (Magical Raidwide / Lethal) - Shake It Off (party shield)")
             .UseCommand("mit.party.shake_it_off")
@@ -136,9 +133,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("魔力连击二轮 (致死魔法死刑换坦) · 原初的血气", "P3 Esoteric Finisher (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 2 hits]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46367_40", TimelineAnchor.Impact, leadMs: 1000, windowMs: 2000)
-            .Note("终盘致死连击平A · 死斗硬吃兜底", "P3 Attack (Physical Tankbuster / Lethal) - Holmgang (invuln) [finale, 4 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p3_46367_41", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("狂暴前高伤换坦平A · 战栗抬一击线", "P3 Attack (Physical Tankbuster / High) - Thrill of Battle (max HP & healing boost) [tank swap]")
             .UseCommand("mit.self.thrill")

@@ -123,6 +123,13 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##combat-party-position-all").Click();
             session.Locate(MainWin, UiWidgetRole.Button, idContains: "##combat-party-position-reset-all").ExpectVisible();
 
+            Require(cr.DisableAutoMitigationInHighEndDuty, "DisableAutoMitigationInHighEndDuty should default to true");
+            var disableAutoMitHighEndCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("combat.disable_auto_mitigation_in_high_end"));
+            disableAutoMitHighEndCheckbox.Click();
+            Require(!cr.DisableAutoMitigationInHighEndDuty, "DisableAutoMitigationInHighEndDuty did not turn off after checkbox click");
+            disableAutoMitHighEndCheckbox.Click();
+            Require(cr.DisableAutoMitigationInHighEndDuty, "DisableAutoMitigationInHighEndDuty did not turn back on after second click");
+
             session.CaptureWindow(MainWin, "07_combat_overview.png");
         });
 

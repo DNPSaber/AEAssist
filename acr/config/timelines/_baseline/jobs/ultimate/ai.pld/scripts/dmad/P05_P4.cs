@@ -83,9 +83,6 @@ public sealed class P05_P4Script : ITimelineJobScript
             .UseCommand("mit.party.passage_of_arms")
             .Confirm("passage-of-arms", timeoutMs: 4000, phaseBound: true);
         plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("第二轮致命魔法死刑：神圣领域无敌单吃", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Hallowed Ground (invuln)")
-            .UseCommand("mit.self.hallowed_ground");
-        plan.OnMechanic("p4_47884_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("第二轮致命魔法死刑：圣盾阵兜底", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");
         plan.OnMechanic("p4_47884_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

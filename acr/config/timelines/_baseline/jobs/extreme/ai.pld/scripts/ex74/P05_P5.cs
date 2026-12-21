@@ -12,9 +12,6 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 74333, 82333);
         plan.AllowBurstWindow("p5", 136718, 151718);
 
-        plan.OnMechanic("p5_45706_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("脱轨捶打 (TankBuster/Physical/Lethal) · 神圣领域无敌单吃", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Hallowed Ground (invuln) [3 hits]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p5_45707_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("脱轨捶打 (TankBuster/Physical/Lethal) · 干预支援搭档", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");

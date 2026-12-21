@@ -46,9 +46,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .Note("P6 太阳射线（欧米茄后致命死刑开原初的血气）", "P6 Solar Ray (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_33197_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 太阳射线（欧米茄后致命死刑开死斗硬吃）", "P6 Solar Ray (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p6_32626_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 盲信（P6转场高伤AOE交摆脱护盾，避开不可选中雪仇）", "P6 Blind Faith (Magical Raidwide / High) - Shake It Off (party shield) [intermission]")
             .UseCommand("mit.party.shake_it_off");

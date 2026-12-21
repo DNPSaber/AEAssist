@@ -410,13 +410,12 @@
 
 ## 战士（ai.war）
 
-- 减伤条目 46，爆发窗口 17
+- 减伤条目 43，爆发窗口 17
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
 | 0:03 | mit.ally.nascent_flash | 2.0s | attack |
 | 0:06 | mit.party.reprisal | 3.0s | 株连 |
-| 0:06 | mit.self.holmgang | 2.0s | attack |
 | 0:20 | mit.self.thrill | 2.5s | attack |
 | 0:37 | mit.self.bloodwhetting | 2.0s | 流体摆动 |
 | 0:56 | mit.self.rampart | 3.0s | 流体摆动 |
@@ -434,7 +433,6 @@
 | 4:50 | mit.self.rampart | 3.0s | 双重火箭飞拳 |
 | 5:13 | mit.self.thrill | 2.5s | 重罚神判 |
 | 5:15 | mit.party.reprisal | 3.0s | 大火炎放射 |
-| 5:35 | mit.self.holmgang | 2.0s | 圣炎 |
 | 6:14 | mit.party.shake_it_off | 3.0s | 结晶破碎 |
 | 6:35 | mit.ally.nascent_flash | 2.0s | 超级跳跃 |
 | 6:46 | mit.party.reprisal | 3.0s | 阿尔法之剑 |
@@ -456,7 +454,6 @@
 | 14:06 | mit.self.bloodwhetting | 2.0s | attack |
 | 14:37 | mit.self.rampart | 3.0s | 加重诛罚 |
 | 14:37 | mit.self.bloodwhetting | 2.0s | 加重诛罚 |
-| 14:38 | mit.self.holmgang | 2.0s | 诛罚 |
 | 14:46 | mit.self.vengeance | 3.0s | attack |
 | 15:01 | mit.self.thrill | 2.5s | attack |
 | 15:05 | mit.party.reprisal | 3.0s | 株连 |
@@ -467,7 +464,7 @@
 
 ## 骑士（ai.pld）
 
-- 减伤条目 73，爆发窗口 17
+- 减伤条目 71，爆发窗口 17
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -506,7 +503,6 @@
 | 5:27 | mit.self.rampart | 3.0s | 神罚射线 |
 | 5:27 | mit.self.sheltron | 3.0s | 神罚射线 |
 | 5:34 | mit.ally.intervention | 3.0s | attack |
-| 5:35 | mit.self.hallowed_ground | 3.0s | 圣炎 |
 | 6:14 | mit.party.divine_veil | 3.0s | 结晶破碎 |
 | 6:35 | mit.ally.intervention | 3.0s | 超级跳跃 |
 | 6:46 | mit.party.reprisal | 3.0s | 阿尔法之剑 |
@@ -538,7 +534,6 @@
 | 14:34 | mit.ally.intervention | 3.0s | attack |
 | 14:37 | mit.self.rampart | 3.0s | 加重诛罚 |
 | 14:37 | mit.self.sheltron | 3.0s | 加重诛罚 |
-| 14:38 | mit.self.hallowed_ground | 3.0s | 诛罚 |
 | 15:05 | mit.party.reprisal | 3.0s | 株连 |
 | 15:29 | mit.self.sentinel | 3.0s | 加重诛罚 |
 | 15:29 | mit.self.sheltron | 3.0s | 加重诛罚 |

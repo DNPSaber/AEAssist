@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -35,6 +36,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private uint _cachedNoCastingNameStatusId;
     private string? _cachedNoCastingStatusName;
     private long? _lastWarnedKnockbackAtMs;
+    private readonly DsrSanctityKnockback _dsrSanctityKnockback = new();
     private long? _lastWarnedRaidwideAtMs;
     private long? _lastWarnedTankBusterAtMs;
     private bool _lastTimelineHoldsBurst;
@@ -764,7 +766,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             && selfEntity.IsTargetable != true;
         var executionEnabled = IsEnabled && !isDead && !betweenAreas && !occupied && !playerUntargetable;
         _damageMarkers?.Observe(frame, executionEnabled && !IsStopped && _onlineData?.HasDamageVfx == true
-            && (_configuration.CombatRoutine.AutoMitigation || _dutyActions.IsMitigationEnabled(frame)));
+            && (_configuration.CombatRoutine.IsAutoMitigationEffective(frame.Encounter.IsHighEndDuty) || _dutyActions.IsMitigationEnabled(frame)));
         BossModFrameHints bossMod = default;
         if (_configuration.CombatRoutine.BossModIntegrationEnabled && executionEnabled && !IsPaused && !IsStopped)
         {
@@ -792,6 +794,20 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             && (!bossMod.WorldHints.IsAvailable || effectiveMaxCastTimeMs != bossMod.WorldHints.MaxCastTimeMs)
             ? bossMod.WorldHints with { IsAvailable = true, MaxCastTimeMs = effectiveMaxCastTimeMs }
             : bossMod.WorldHints;
+        if (executionEnabled && !IsStopped
+            && effectiveWorldHints.ImminentSpecialMode == WorldSpecialMode.None
+            && HasHoldMovementStatus(in frame, noCastingRules))
+        {
+            // 状态驱动的移动保护：只禁 ACR 的突进/位移技能与排队位移，不锁玩家手动移动。
+            effectiveWorldHints = effectiveWorldHints with
+            {
+                IsAvailable = true,
+                ImminentSpecialMode = WorldSpecialMode.NoMovement,
+                IsDashSafe = false,
+                IsFixedDashSafe = false,
+                IsBackdashSafe = false
+            };
+        }
         if (frame.WorldHints != effectiveWorldHints)
             frame = frame with { WorldHints = effectiveWorldHints };
         var actionsSuppressed = _noCastingStatusId.HasValue || bossMod.SuppressActions || externalNoCasting;
@@ -891,6 +907,17 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             && ComputeTimelineKnockbackAtMs(in frame) is { } timelineKnockbackAtMs)
         {
             state = state with { KnockbackAtMs = timelineKnockbackAtMs };
+        }
+
+        var knockbackPhase = frame.Header.TerritoryId == DsrSanctityKnockback.TerritoryId
+            ? ReadTimelineMitigationContext().PhaseState
+            : default;
+        if (_dsrSanctityKnockback.Observe(in frame, knockbackPhase)
+            && state.KnockbackAtMs.HasValue)
+        {
+            var remaining = frame.GetDistantCastRemainingMs(
+                DsrSanctityKnockback.GrinnauxDataId, DsrSanctityKnockback.FaithUnmovingCastId, 4f);
+            state = state with { KnockbackAtMs = remaining is { } ms ? frame.Header.SampledAtMs + ms : null };
         }
 
         var activityNowMs = frame.Header.SampledAtMs;
@@ -1066,13 +1093,117 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             var leadMs = (long)rule.EffectiveLeadMs;
             // RemainingMs 缺失或已落入结束前停手窗（含 0ms 结算临界帧）时立即停手。
             if (status.RemainingMs is not { } remainingMs || remainingMs <= leadMs)
+            {
+                // 条件规则：危险区形状已知且剩余时间可读时，只有会波及队友才停手。
+                if (status.RemainingMs is not null && rule.HasHazard && IsHazardSafe(in frame, rule))
+                    continue;
                 return new(status.StatusId, null);
+            }
 
             var allowedCastMs = remainingMs - leadMs;
             minMaxCastTimeMs = minMaxCastTimeMs is { } current ? Math.Min(current, allowedCastMs) : allowedCastMs;
         }
 
         return new(null, minMaxCastTimeMs);
+    }
+
+    internal static bool HasHoldMovementStatus(in CombatFrame frame, NoCastingStatusTable? rules)
+    {
+        if (rules is null)
+            return false;
+        var holdMovementStatusIds = rules.HoldMovementStatusIds;
+        foreach (ref readonly var status in frame.Statuses.Span)
+        {
+            if (status.TargetObjectId != frame.Player.ObjectId)
+                continue;
+            if (holdMovementStatusIds.Contains(status.StatusId))
+                return true;
+            if (rules.TryGetRule(status.StatusId, out var rule) && rule.HoldMovement)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsMovementActionHeldByWorldHints(in CombatFrame frame, uint actionId)
+        => frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement
+            && MovementActionCatalog.TryGet(actionId, out _);
+
+    private static bool IsHazardSafe(in CombatFrame frame, NoCastingStatusRule rule)
+    {
+        if (frame.Player.PositionYalms is not { } origin || frame.Player.FacingRadians is not { } facing)
+            return false;
+
+        var targetFacing = TryResolveFacingTowardsTarget(in frame, origin, out var resolved) ? resolved : (float?)null;
+
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId == frame.Player.ObjectId || member.IsDead == true || member.PositionYalms is not { } pos)
+                continue;
+            if (HazardHits(in rule, origin, facing, targetFacing, pos, member.HitboxRadiusYalms ?? 0f))
+                return false;
+        }
+
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (entity.ObjectId == frame.Player.ObjectId || entity.IsPlayerCharacter != true || entity.IsDead == true
+                || entity.PositionYalms is not { } pos)
+                continue;
+            if (HazardHits(in rule, origin, facing, targetFacing, pos, entity.HitboxRadiusYalms ?? 0f))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryResolveFacingTowardsTarget(in CombatFrame frame, Vector3 origin, out float facing)
+    {
+        facing = 0f;
+        if (frame.CurrentTarget.ObjectId is not { } targetId
+            || !FrameQuery.TryFindEntity(in frame, targetId, out var target)
+            || target.PositionYalms is not { } targetPos)
+            return false;
+        var dx = targetPos.X - origin.X;
+        var dz = targetPos.Z - origin.Z;
+        if (dx * dx + dz * dz <= 0.0001f)
+            return false;
+        facing = MathF.Atan2(dx, dz);
+        return true;
+    }
+
+    private static bool HazardHits(
+        in NoCastingStatusRule rule,
+        Vector3 origin,
+        float facing,
+        float? targetFacing,
+        Vector3 point,
+        float pointHitboxRadius)
+    {
+        if (!float.IsFinite(pointHitboxRadius) || pointHitboxRadius < 0f)
+            return true;
+        return rule.HazardKind switch
+        {
+            NoCastingHazardKind.SelfCircle =>
+                HazardShapeHits(new AoeCircle(origin, rule.HazardRange), point, pointHitboxRadius),
+            NoCastingHazardKind.FacingCone =>
+                HazardShapeHits(
+                    new AoeCone(origin, facing, rule.HazardRange, rule.HazardHalfAngleDegrees * (MathF.PI / 180f)),
+                    point,
+                    pointHitboxRadius)
+                || (targetFacing is { } tf && HazardShapeHits(
+                    new AoeCone(origin, tf, rule.HazardRange, rule.HazardHalfAngleDegrees * (MathF.PI / 180f)),
+                    point,
+                    pointHitboxRadius)),
+            _ => true
+        };
+    }
+
+    private static bool HazardShapeHits<TShape>(TShape shape, Vector3 point, float pointHitboxRadius)
+        where TShape : struct, IAoeShape
+    {
+        var distance = shape.Distance(point);
+        // 坐标非法/非有限时 Distance 为 NaN：判不了按命中处理，保守停手。
+        return !float.IsFinite(distance) || distance <= pointHitboxRadius;
     }
 
     private static long? MinNullable(long? first, long? second) => (first, second) switch

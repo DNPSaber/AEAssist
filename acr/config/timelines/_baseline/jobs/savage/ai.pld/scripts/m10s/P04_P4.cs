@@ -104,9 +104,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_46577_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("火浪急转 (中伤魔法死刑) - 圣盾阵", "P4 Blasting Snap (Magical Tankbuster / Medium) - Holy Sheltron (personal mitigation) [4 hits]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p4_48640_6", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("攻击 (中伤物理平A) - 神圣领域无敌", "P4 Attack (Physical Tankbuster / Medium) - Hallowed Ground (invuln)")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p4_48639_8", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("攻击 (物理平A) - 干预支援搭档", "P4 Attack (Physical Tankbuster / Low) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");

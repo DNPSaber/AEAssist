@@ -46,9 +46,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_26396_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P2 追魂炮（魔力充足时叠加黑盾）", "P2 Soul Tether (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready) [2 hits]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p2_26416_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 攻击（拉线后平A交行尸走肉）", "P2 attack (Magical Tankbuster / Medium) - Living Dead (invuln) [4 hits]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p2_26416_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P2 攻击（狂暴前魔力充足时开启黑盾）", "P2 attack (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);

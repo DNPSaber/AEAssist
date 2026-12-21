@@ -39,9 +39,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_48039_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("Boss 普攻 (TankBuster/Physical/Low) - 至黑之夜", "P1 Attack (Physical Tankbuster / Low) - The Blackest Night (personal shield) [3 hits]")
             .UseCommand("mit.self.blackest_night");
-        plan.OnMechanic("p1_48039_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("Boss 普攻 (TankBuster/Physical/Low) - 行尸走肉", "P1 Attack (Physical Tankbuster / Low) - Living Dead (invuln) [2 hits]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p1_45926_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("施虐的尖啸 (Raidwide/Magical/High) - 暗黑布道", "P1 Sadistic Screech (Magical Raidwide / High) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")

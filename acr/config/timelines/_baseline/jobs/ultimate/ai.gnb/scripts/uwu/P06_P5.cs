@@ -36,9 +36,6 @@ public sealed class P06_P5Script : ITimelineJobScript
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p5", "p5_11129_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 吸附式以太炸弹 #2（连死刑前开超火流星）", "P5 Viscous Aetheroplasm (Magical Tankbuster / High) - Superbolide (invuln) [tank swap]")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p5", "p5_11092_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 寒风之啸（一运尾段致命AOE交雪仇）", "P5 Mistral Shriek (Magical Raidwide / Lethal) - Reprisal (party mitigation) [finale]")

@@ -364,7 +364,7 @@ internal static class ReaperGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 8. 收获月（800 威力瞬发）：按策略克制使用，智能模式下绝不挤占大丰收与双/三附体核心窗口；起手走近战位优先补烙印。
+    // 8. 收获月（800 威力瞬发）：按策略克制使用，仅在双目标顺劈、脱离近战、停手或终战时施放；不在爆发空档/爆发后提前消耗，保留给后续机制止损。
     private static ResolverResult GcdHarvestMoon(in ReaperGcdContext ctx)
     {
         var expiringEnhancedHarpeAtRange = !ctx.WithinMelee
@@ -374,38 +374,12 @@ internal static class ReaperGcdRules
             && ReaperPolicy.Remaining(ctx.Frame, EnhancedHarpeStatus) is > 0 and <= 3_000;
         if (ctx.IsPostComboLocked || ctx.PackDying
             || !ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus)
-            || ShouldHoldOpeningHarvestMoon(in ctx)
             || expiringEnhancedHarpeAtRange)
         {
             return ResolverResult.NoDecision;
         }
 
-        var plan = ctx.EvaluatePlan();
-        var waitingForBurstEnshroud = ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
-            || ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
-            || plan.PreBurstEnshroudReady
-            || (plan.TripleBurstActive && ctx.Gauge.Shroud >= ShroudCost);
-
-        var postBurstDump = !waitingForBurstEnshroud
-            && !ctx.InBurst
-            && plan.TimeToNextBurstMs > 90_000
-            && ctx.Gauge.Soul <= SoulCap - ComboSoulGain;
-
-        var allowNow = plan.HarvestMoonMode switch
-        {
-            ReaperHarvestMoonMode.RangedOnly => !ctx.WithinMelee || ctx.FightEnding || ctx.DowntimeSoon,
-            ReaperHarvestMoonMode.RangedAndCleave => !ctx.WithinMelee
-                || ctx.FightEnding
-                || ctx.DowntimeSoon
-                || (!waitingForBurstEnshroud && ctx.CircleHits >= 2),
-            _ => !ctx.WithinMelee
-                || ctx.FightEnding
-                || ctx.DowntimeSoon
-                || postBurstDump
-                || (!waitingForBurstEnshroud && (ctx.InBurst || ctx.CircleHits >= 2)),
-        };
-
-        if (allowNow
+        if (CanCastHarvestMoonNow(in ctx)
             && ReaperPolicy.IsHarvestMoonReady(ctx.Frame, ctx.Native, ctx.Forecast)
             && ReaperPolicy.CanReach(ctx.Frame, HarvestMoon, ctx.Target, ctx.WithinRanged))
         {
@@ -414,6 +388,42 @@ internal static class ReaperGcdRules
 
         return ResolverResult.NoDecision;
     }
+
+    private static bool CanCastHarvestMoonNow(in ReaperGcdContext ctx)
+    {
+        if (!ctx.WithinMelee)
+            return !ShouldHoldOpeningHarvestMoon(in ctx);
+
+        if (ctx.FightEnding || ctx.DowntimeSoon)
+            return true;
+
+        var mode = ReaperBudget.ParseHarvestMoonMode(SettingQuery.ReadOptionOrDefault(
+            ctx.CallbackContext, ReaperSettings.HarvestMoonMode, ReaperSettings.HarvestMoonSmart));
+        if (mode == ReaperHarvestMoonMode.RangedOnly)
+            return false;
+
+        if (ctx.CircleHits < 2 && mode != ReaperHarvestMoonMode.BurstGap)
+            return false;
+
+        var plan = ctx.EvaluatePlan();
+        if (IsWaitingForBurstEnshroud(in ctx, in plan))
+            return false;
+
+        return ctx.CircleHits >= 2
+            || (mode == ReaperHarvestMoonMode.BurstGap
+                && (ctx.InBurst || IsPostBurstDumpWindow(in ctx, in plan)));
+    }
+
+    private static bool IsPostBurstDumpWindow(in ReaperGcdContext ctx, in ReaperBudgetPlan plan) =>
+        !ctx.InBurst
+        && plan.TimeToNextBurstMs > 90_000
+        && ctx.Gauge.Soul <= SoulCap - ComboSoulGain;
+
+    private static bool IsWaitingForBurstEnshroud(in ReaperGcdContext ctx, in ReaperBudgetPlan plan) =>
+        ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
+        || ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+        || plan.PreBurstEnshroudReady
+        || (plan.TripleBurstActive && ctx.Gauge.Shroud >= ShroudCost);
 
     private static bool ShouldHoldOpeningHarvestMoon(in ReaperGcdContext ctx) =>
         !ctx.WithinMelee
@@ -494,7 +504,7 @@ internal static class ReaperGcdRules
         if (ctx.IsPostComboLocked)
             return ResolverResult.NoDecision;
 
-        return PickRangedFallback(in ctx, allowHardcastHarpe: true, allowHarvestMoon: !ctx.PackDying && !ShouldHoldOpeningHarvestMoon(in ctx));
+        return PickRangedFallback(in ctx, allowHardcastHarpe: true, allowHarvestMoon: !ctx.PackDying);
     }
 
     private static bool PreferRearWhenUnbuffed(in ReaperGcdContext ctx)
@@ -652,6 +662,7 @@ internal static class ReaperGcdRules
         }
 
         if (allowHarvestMoon && ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus)
+            && CanCastHarvestMoonNow(in ctx)
             && ReaperPolicy.IsHarvestMoonReady(ctx.Frame, ctx.Native, ctx.Forecast)
             && ReaperPolicy.CanReach(ctx.Frame, HarvestMoon, ctx.Target, ctx.WithinRanged))
         {

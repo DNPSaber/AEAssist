@@ -340,9 +340,13 @@ internal sealed class NinjaPolicy
     internal long ReadRaidBuffRemainingCached(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId, excludePlayerSource: true);
 
-    internal int GetSelfHitsCached(ICombatFrame frame)
+    internal int GetSelfHitsCached(ICombatFrame frame) =>
+        frame.AoeDisabled ? 0 : GetNearbyHostilesCached(frame);
+
+    // 自身中心真实近敌数，不受 AoeDisabled 影响；与 GetSelfHitsCached 共用帧缓存。
+    internal int GetNearbyHostilesCached(ICombatFrame frame)
     {
-        if (frame.AoeDisabled || frame.Player.PositionYalms is not { } position)
+        if (frame.Player.PositionYalms is not { } position)
             return 0;
 
         var key1 = PackPositionXZ(position);

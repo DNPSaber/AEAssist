@@ -45,9 +45,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("音速流散二轮 (致死魔法死刑) · 原初的血气", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47235_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("音速流散二轮 (致死魔法死刑) · 死斗硬吃兜底", "P4 Ultrasonic Spread (Magical Tankbuster / Lethal) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p4_47048_8", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("血锁牢狱后平A · 复仇覆罩", "P4 Attack (Magical Tankbuster / Low) - Damnation (major personal mitigation)")
             .UseCommand("mit.self.vengeance")

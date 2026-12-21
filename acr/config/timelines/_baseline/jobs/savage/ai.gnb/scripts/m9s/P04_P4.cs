@@ -37,9 +37,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("致命的闭幕曲 (全屏魔法/致死) · 雪仇团减", "P4 Finale Fatale (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_45979_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("血棘鞭打 (死刑魔法/低伤) · 超火流星", "P4 Blood Lash (Magical Tankbuster / Low) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p4_45982_1", TimelineAnchor.Impact, leadMs: 4500, windowMs: 2000)
             .Note("音速流散 (全屏魔法/高伤) · 光之心魔法团减", "P4 Ultrasonic Spread (Magical Raidwide / High) - Heart of Light (party magic mitigation) [2 hits]")
             .UseCommand("mit.party.heart_of_light")

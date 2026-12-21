@@ -951,6 +951,32 @@ public sealed class NinjaCombatRunTests
     }
 
     [Fact]
+    public void AoeDisabledStillUsesBunshinAtFiveYalms()
+    {
+        var frozen = LoadFrozenRotation();
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+        var target = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(4f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null);
+        var frame = BuildResolverFrame(
+            frozen.ActionCatalog,
+            new NinjaGauge(80, 0),
+            inCombat: true,
+            canSubmitGcd: false,
+            canSubmitOgcd: true,
+            entities: new[] { target },
+            actionOverride: state => state.ActionKey.Value == "bunshin"
+                ? state with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : state with { IsUsable = false, IsOffCooldown = false, CurrentCharges = 0, CooldownRemainingMs = 30_000 });
+        frame = frame with { AoeDisabled = true };
+
+        var decision = ogcd(frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("bunshin", decision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void NativeUnreachableBlocksMeleeAndMudraStartAndDyingDungeonTrashHoldsBurst()
     {
         var frozen = LoadFrozenRotation();

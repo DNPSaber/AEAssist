@@ -536,6 +536,35 @@ public sealed class DarkKnightCombatRunTests
     }
 
     [Fact]
+    public void AoeDisabledStillUsesSaltedEarthAtFiveYalms()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(4f, 0, 0), 100_000).Snapshot with
+            {
+                InCombat = true
+            };
+            var saltedEarth = DrkActions.SaltedEarth;
+            var frame = BuildFrame(catalog, hp: 100, mp: 6_000, inCombat: true, enemies: [enemy]) with
+            {
+                AoeDisabled = true,
+                CurrentTarget = new(Enemy),
+                ActionStates = BuildActionStates(catalog, entry => entry.CanonicalId == saltedEarth.CanonicalId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false))
+            };
+
+            var result = rotation.Resolve(frame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+            Assert.Equal(saltedEarth.Key, result.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
     public void OutsideMeleeUsesUnmendAndHoldsMeleeActions()
     {
         var world = World(distance: 12);
@@ -562,7 +591,11 @@ public sealed class DarkKnightCombatRunTests
         var enabled = RunWithFrames(World(hp: 10), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         }, ("auto-invuln", true));
         Assert.Single(enabled, a => a.ActualId == LivingDeadId && a.TargetObjectId == world.Player.ObjectId);
         Assert.Contains(enabled, a => a.ActualId == TheBlackestNightId);
@@ -573,7 +606,11 @@ public sealed class DarkKnightCombatRunTests
         var withoutAutoInvuln = RunWithFrames(World(hp: 10), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         }, ("auto-invuln", false));
         Assert.DoesNotContain(withoutAutoInvuln, a => a.ActualId == LivingDeadId);
         Assert.Contains(withoutAutoInvuln, a => a.ActualId == TheBlackestNightId);
@@ -582,7 +619,11 @@ public sealed class DarkKnightCombatRunTests
         var oneHpWithAutoInvuln = RunWithFrames(World(hp: 1), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         }, ("auto-invuln", true));
         Assert.DoesNotContain(oneHpWithAutoInvuln, a => a.ActualId == LivingDeadId);
         Assert.Contains(oneHpWithAutoInvuln, a => a.ActualId == TheBlackestNightId);
@@ -844,7 +885,11 @@ public sealed class DarkKnightCombatRunTests
         var moderateHp = RunWithFrames(World(hp: 70), 5_000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         });
         Assert.DoesNotContain(moderateHp,
             a => a.ActualId is TheBlackestNightId or OblationId or LivingDeadId or RampartId or ShadowedVigilId);
@@ -852,7 +897,11 @@ public sealed class DarkKnightCombatRunTests
         var criticalHp = RunWithFrames(World(hp: 10), 5_000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         }, ("auto-invuln", true));
         Assert.Single(criticalHp, a => a.ActualId == LivingDeadId);
         Assert.Contains(criticalHp, a => a.ActualId == TheBlackestNightId);

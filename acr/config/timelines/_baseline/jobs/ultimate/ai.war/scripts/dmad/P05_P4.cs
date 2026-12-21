@@ -73,9 +73,6 @@ public sealed class P05_P4Script : ITimelineJobScript
             .Note("P4 致命死刑（四轮死刑开原初的血气）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_47884_9", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 致命死刑（四轮死刑同步开死斗硬吃）", "P4 _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p4_49744_17", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 攻击（后段平A开战栗抬血线）", "P4 Attack (Physical Tankbuster / Medium) - Thrill of Battle (max HP & healing boost) [2 hits]")
             .UseCommand("mit.self.thrill")

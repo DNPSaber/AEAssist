@@ -48,9 +48,6 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.OnMechanic("p6_18579_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 加重诛罚（第二轮致命魔法死刑叠圣盾阵）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P6 诛罚（第二轮致命魔法死刑开神圣领域无敌单吃）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Hallowed Ground (invuln) [tank swap]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p6_19083_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 攻击（物理平A开壁垒）", "P6 Attack (Physical Tankbuster / Low) - Bulwark (guaranteed block) [3 hits]")
             .UseCommand("mit.self.bulwark")

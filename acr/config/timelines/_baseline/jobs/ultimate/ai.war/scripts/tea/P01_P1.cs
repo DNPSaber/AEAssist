@@ -24,9 +24,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 攻击（手部出现双T高压开复仇）", "P1 Attack (Physical Tankbuster / High) - Damnation (major personal mitigation) [tank swap]")
             .UseCommand("mit.self.vengeance")
             .Confirm("vengeance", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_18808_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（双目标平A死刑开死斗硬吃）", "P1 Attack (Physical Tankbuster / High) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_18809_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 攻击（均分后平A开原初的勇猛）", "P1 Attack (Physical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")

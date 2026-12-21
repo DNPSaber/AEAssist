@@ -22,12 +22,21 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 古代爆震（全团致命魔法AOE，交昏乱）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
 
-        plan.OnMechanic("p1_25577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 圣杖 神圣彗星（不可选中期间击退前开沉稳咏唱防击退）", "P1 Holy Comet (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
 
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（全团致命魔法AOE，交昏乱）", "P1 Ultimate End (Magical Raidwide / Lethal) - Addle (party magic mitigation)")
             .UseCommand("mit.party.addle");
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 2500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
+        return true;
     }
 }

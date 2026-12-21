@@ -661,7 +661,7 @@ internal static class ViperResidualOverride
                 return false;
             case 112:
                 if (ctx.Frame.AutoMitigationEnabled && ctx.Level >= BloodbathLevel
-                    && (ctx.MeleeReach || ctx.AoeHits > 0) && Ready(ctx.Frame, Bloodbath))
+                    && (ctx.MeleeReach || ctx.HasNearbyHostile) && Ready(ctx.Frame, Bloodbath))
                 {
                     result = SelfOgcd(Bloodbath);
                     return true;

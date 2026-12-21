@@ -41,9 +41,6 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_33040_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 你好，远处世界（德尔塔末尾支援搭档交干预）", "P5 Hello, Distant World (Magical Tankbuster / High) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");
-        plan.OnMechanic("p5_33196_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 太阳射线（德尔塔后双T死刑开神圣领域无敌单吃）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Hallowed Ground (invuln) [tank swap]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p5_31489_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 太阳射线（德尔塔后支援搭档交干预）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Intervention (co-tank mitigation) [tank swap]")
             .UseCommand("mit.ally.intervention");

@@ -29,9 +29,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 古代爆震（雷枪后致命全团AOE交雪仇）", "P1 Ancient Quaga (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_25531_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（天踵前平A死刑开死斗硬吃）", "P1 attack (Physical Tankbuster / High) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_25543_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 天踵（换T致命死刑开铁壁）", "P1 Heavenly Heel (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap]")
             .UseCommand("mit.self.rampart")
@@ -43,9 +40,9 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_25553_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 龙眼之邪（圣杖中段开原初的血气）", "P1 the Dragon's Gaze (Magical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting");
-        plan.OnMechanic("p1_25577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 神圣彗星（圣杖击退开亲疏自行防击退）", "P1 Holy Comet (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（托尔丹致命AOE交雪仇）", "P1 Ultimate End (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
@@ -53,5 +50,14 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_26416_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 攻击（尼德霍格现身平A开原初的血气）", "P1 attack (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal) [tank swap, 3 hits]")
             .UseCommand("mit.self.bloodwhetting");
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 2500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
+        return true;
     }
 }

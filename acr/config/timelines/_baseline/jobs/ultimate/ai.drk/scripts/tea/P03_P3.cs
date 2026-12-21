@@ -28,9 +28,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("P3 圣炎（叠加暗影墙减伤）", "P3 Divine Spear (Magical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_18812_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 攻击（死刑期平A交行尸走肉）", "P3 Attack (Physical Tankbuster / High) - Living Dead (invuln) [tank swap, 2 hits]")
-            .UseCommand("mit.self.living_dead");
     }
 
     private static bool TryBlackestNight(in CombatFrame frame, ITimelineJobContext ctx)

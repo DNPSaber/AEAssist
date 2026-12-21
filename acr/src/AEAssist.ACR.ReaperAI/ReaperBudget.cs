@@ -53,12 +53,14 @@ internal enum ReaperFirstPositional : byte
 /// <summary>收获月施放策略。</summary>
 internal enum ReaperHarvestMoonMode : byte
 {
-    /// <summary>智能模式：爆发期非双/三附体核心锁窗、双目标顺劈、脱离近战、停手或终战时施放，绝不挤占附体核心窗。</summary>
+    /// <summary>智能模式：双目标顺劈、脱离近战、停手或终战时施放；不在爆发空档或爆发结束后提前消耗，保留给后续机制止损。</summary>
     Smart = 0,
     /// <summary>远离/双目标优先模式：单体近战期保留至脱离近战、停手或终战。</summary>
     RangedAndCleave = 1,
     /// <summary>仅远离/停手/终战模式：严格保留给远离近战、停手前或终战收尾。</summary>
     RangedOnly = 2,
+    /// <summary>爆发空档模式：在夜游魂附体核心窗口结束后或爆发结束后提前消耗收获月，适合追求木桩峰值。</summary>
+    BurstGap = 3,
 }
 
 /// <summary>单帧解析后的钐镰客策略配置与魂衣数学预算结果（栈上值类型，零堆分配）。</summary>
@@ -479,6 +481,7 @@ internal static class ReaperBudget
     {
         ReaperSettings.HarvestMoonRangedAndCleave => ReaperHarvestMoonMode.RangedAndCleave,
         ReaperSettings.HarvestMoonRangedOnly => ReaperHarvestMoonMode.RangedOnly,
+        ReaperSettings.HarvestMoonBurstGap => ReaperHarvestMoonMode.BurstGap,
         _ => ReaperHarvestMoonMode.Smart,
     };
 }

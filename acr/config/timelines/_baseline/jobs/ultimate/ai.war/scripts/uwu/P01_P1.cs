@@ -16,9 +16,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 寒风之歌（开场致命AOE交雪仇）", "P1 Mistral Song (Magical Raidwide / Lethal) - Reprisal (party mitigation) [opener]")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_11088_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 下行突风（双重死刑开死斗硬吃）", "P1 Downburst (Physical Tankbuster / Medium) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_11077_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 气旋（高伤死刑开原初的直觉）", "P1 Cyclone (Magical Tankbuster / High) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")

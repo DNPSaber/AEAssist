@@ -57,9 +57,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("换T物理重击 (TankBuster/Physical/High) - 暗影墙", "P3 Attack (Physical Tankbuster / High) - Shadowed Vigil (major personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46367_15", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("换T物理重击 (TankBuster/Physical/High) - 行尸走肉", "P3 Attack (Physical Tankbuster / High) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p3_46376_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("境中奇焰 (Raidwide/Magical/Lethal) - 雪仇", "P3 Arcadia Aflame (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

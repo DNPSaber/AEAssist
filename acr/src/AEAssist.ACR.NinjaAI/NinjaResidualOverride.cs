@@ -651,7 +651,7 @@ internal static class NinjaResidualOverride
                     && ctx.Level >= BunshinLevel
                     && ctx.EffectiveNinki >= NinkiCost
                     && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Bunshin.Key, NinjaPolicy.TransitionGraceMs)
-                    && (ctx.MeleeReachable || ctx.SelfHits > 0)
+                    && (ctx.MeleeReachable || ctx.HasNearbyHostile)
                     && NinjaPolicy.Ready(ctx.Frame, Bunshin))
                 {
                     result = NinjaPolicy.SelfOgcd(Bunshin);

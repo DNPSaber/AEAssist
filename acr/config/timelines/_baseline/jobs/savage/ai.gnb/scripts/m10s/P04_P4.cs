@@ -72,8 +72,5 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("火浪急转 (死刑魔法/中伤) · 刚玉之心", "P4 Blasting Snap (Magical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [4 hits]")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_48640_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (死刑物理/中伤) · 超火流星", "P4 Attack (Physical Tankbuster / Medium) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
     }
 }

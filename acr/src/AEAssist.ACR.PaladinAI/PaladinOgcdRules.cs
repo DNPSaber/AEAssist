@@ -60,7 +60,7 @@ internal static class PaladinOgcdRules
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefensePersonal(in PaladinOgcdContext ctx) =>
-        PaladinDefense.Personal(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame))
+        PaladinDefense.Personal(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame, ctx.Timeline))
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefenseAlly(in PaladinOgcdContext ctx) =>
@@ -173,7 +173,7 @@ internal static class PaladinOgcdRules
 
     private static ResolverResult OgcdCircleOfScorn(in PaladinOgcdContext ctx)
     {
-        if ((!ctx.Melee && ctx.Hits == 0) || !Ready(ctx.Frame, CircleOfScorn))
+        if (!ctx.HasUptime || !Ready(ctx.Frame, CircleOfScorn))
             return ResolverResult.NoDecision;
 
         if (!ShouldHoldForFightOrFlight(in ctx))

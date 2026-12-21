@@ -51,9 +51,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1", "p1_25541_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 阿斯卡隆之威 #2（天踵后顺劈开超火流星）", "P1 Ascalon's Might (Physical Tankbuster / High) - Superbolide (invuln) [tank swap, 3 hits]")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p1", "p1_25554_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 邪龙目光（圣杖期间死刑交铁壁）", "P1 the Dragon's Glory (Magical Tankbuster / Low) - Rampart (20% personal mitigation)")
@@ -63,9 +60,9 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 龙眼之邪（圣杖期间死刑叠石之心）", "P1 the Dragon's Gaze (Magical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum");
 
-        plan.OnMechanic("p1", "p1_25577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 神圣彗星 #1/#2（陨石击退前开亲疏自行双覆盖）", "P1 Holy Comet (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1", "p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
 
         plan.OnMechanic("p1", "p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（致命全屏AOE交雪仇）", "P1 Ultimate End (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
@@ -81,5 +78,14 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 尾段攻击（死刑交石之心）", "P1 attack (Magical Tankbuster / High) - Heart of Corundum (personal mitigation) [finale, tank swap, 3 hits]")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 2500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
+        return true;
     }
 }

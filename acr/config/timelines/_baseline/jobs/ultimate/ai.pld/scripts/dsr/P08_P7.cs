@@ -126,9 +126,6 @@ public sealed class P08_P7Script : ITimelineJobScript
         plan.OnMechanic("p7_28065_15", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 三剑一体（狂暴前第一刀支援搭档交干预）", "P7 Trinity (Physical Tankbuster / High) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");
-        plan.OnMechanic("p7_28064_16", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P7 三剑一体（狂暴前第二刀致命死刑开神圣领域无敌吃）", "P7 Trinity (Magical Tankbuster / Lethal) - Hallowed Ground (invuln)")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p7_28065_16", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P7 三剑一体（狂暴前第二刀物理顺劈开壁垒）", "P7 Trinity (Physical Tankbuster / High) - Bulwark (guaranteed block)")
             .UseCommand("mit.self.bulwark")

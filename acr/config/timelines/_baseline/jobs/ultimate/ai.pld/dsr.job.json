@@ -10,7 +10,7 @@
   },
   "territoryId": 968,
   "encounterId": "dsr",
-  "encounterHash": "bfa1efdbb53578a8",
+  "encounterHash": "7b52839d016d651f",
   "scripts": [
     "scripts/dsr/P01_P1.cs",
     "scripts/dsr/P02_P2.cs",
@@ -46,12 +46,6 @@
       "kind": "uncovered-high-severity",
       "detail": "No available mitigation for High MultiHit '神圣裂斩' (p1@112403ms).",
       "currentDefault": "Left uncovered; co-healer/co-tank mitigation."
-    },
-    {
-      "id": "uncovered-p1_25577_2",
-      "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Medium Knockback '神圣彗星' (p1@137725ms); covered by Arm's Length from p1_25577_1 1.5s earlier.",
-      "currentDefault": "Covered in practice by Arm's Length from p1_25577_1."
     },
     {
       "id": "uncovered-p2_26388_2",

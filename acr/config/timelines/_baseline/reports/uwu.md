@@ -593,13 +593,12 @@
 
 ## 战士（ai.war）
 
-- 减伤条目 49，爆发窗口 14
+- 减伤条目 46，爆发窗口 14
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
 | 0:03 | mit.self.vengeance | 3.0s | 攻击 |
 | 0:11 | mit.party.reprisal | 3.0s | 寒风之歌 |
-| 0:13 | mit.self.holmgang | 2.0s | 攻击 |
 | 0:27 | mit.ally.nascent_flash | 2.0s | 下行突风 |
 | 0:36 | mit.self.rampart | 3.0s | 气旋 |
 | 0:44 | mit.self.thrill | 2.5s | 攻击 |
@@ -612,7 +611,6 @@
 | 2:50 | mit.self.vengeance | 3.0s | attack |
 | 3:09 | mit.ally.nascent_flash | 2.0s | attack |
 | 3:28 | mit.party.reprisal | 3.0s | 地狱之火炎 |
-| 4:18 | mit.self.holmgang | 2.0s | 攻击 |
 | 4:21 | mit.ally.nascent_flash | 2.0s | 碎岩 |
 | 4:24 | mit.self.rampart | 3.0s | 山崩 |
 | 4:35 | mit.party.reprisal | 3.0s | 大地粉碎 |
@@ -631,7 +629,6 @@
 | 8:38 | util.anti_kb | 2.5s | 地裂 |
 | 9:15 | mit.self.thrill | 2.5s | attack |
 | 9:24 | mit.party.reprisal | 3.0s | 寒风之啸 |
-| 9:31 | mit.self.holmgang | 2.0s | 引爆吸附式炸弹 |
 | 9:38 | mit.self.rampart | 3.0s | 飞翎雨 |
 | 9:53 | mit.party.shake_it_off | 3.0s | 烈焰碎击 |
 | 10:01 | mit.ally.nascent_flash | 2.0s | 中高压 |
@@ -653,13 +650,12 @@
 
 ## 骑士（ai.pld）
 
-- 减伤条目 81，爆发窗口 14
+- 减伤条目 79，爆发窗口 14
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
 | 0:03 | mit.self.bulwark | 3.0s | 攻击 |
 | 0:11 | mit.party.reprisal | 3.0s | 寒风之歌 |
-| 0:13 | mit.self.hallowed_ground | 3.0s | 攻击 |
 | 0:25 | mit.ally.intervention | 3.0s | 攻击 |
 | 0:27 | mit.self.rampart | 3.0s | 下行突风 |
 | 0:27 | mit.self.sheltron | 3.0s | 气旋 |
@@ -713,7 +709,6 @@
 | 8:45 | mit.self.sheltron | 3.0s | attack |
 | 8:53 | mit.ally.intervention | 3.0s | attack |
 | 9:24 | mit.party.divine_veil | 3.0s | 寒风之啸 |
-| 9:29 | mit.self.hallowed_ground | 3.0s | 追踪射线 |
 | 9:29 | mit.self.sheltron | 3.0s | 追踪射线 |
 | 9:31 | mit.ally.cover | 3.0s | 引爆吸附式炸弹 |
 | 9:31 | mit.ally.intervention | 3.0s | 引爆吸附式炸弹 |

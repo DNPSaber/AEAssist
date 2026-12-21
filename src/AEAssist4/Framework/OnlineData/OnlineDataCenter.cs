@@ -19,7 +19,7 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
     internal const string AoeActionsFile = "AoeActions.json";
     internal const string TankDeathSentenceFile = "TankDeathSentence.json";
     internal const string InvincibleStatusFile = "InvincibleStatus.json";
-    internal const string NoCastingStatusFile = "NoCastingStatus.json";
+    internal const string NoCastingStatusFile = "NoCastingStatusV2.json";
     internal const string MultiHitSharedVfxFile = "MultiHitSharedVfx.json";
     internal const string SharedDamageVfxFile = "SharedDamageVfx.json";
     internal const string SpreadDamageVfxFile = "SpreadDamageVfx.json";
@@ -347,9 +347,10 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
         new(new Uri(AeAssistResourcesRoot + NoCastingStatusFile),
             Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", NoCastingStatusFile),
             IsValidNoCastingStatusTable,
-            cacheFormatVersion: 2);
+            cacheFormatVersion: 3);
 
-    internal static bool IsValidNoCastingStatusTable(NoCastingStatusTable table) => table.Count is > 0 and <= 4096;
+    internal static bool IsValidNoCastingStatusTable(NoCastingStatusTable table)
+        => table.Count + table.HoldMovementStatusIds.Count is > 0 and <= 4096;
 
     private static OnlineJsonResource<ImmutableHashSet<string>> CreateVfxList(IDalamudPluginInterface pluginInterface, string fileName) =>
         new(new Uri(AeAssistResourcesRoot + fileName), Path.Combine(pluginInterface.GetPluginConfigDirectory(), "OnlineData", fileName),

@@ -12,9 +12,6 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.AllowBurstWindow("p3", 92347, 100976);
         plan.AllowBurstWindow("p3", 212347, 227347);
 
-        plan.OnMechanic("p3_9941_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P3 夷为平地（落地致命死刑开死斗硬吃）", "P3 Flatten (Physical Tankbuster / Lethal) - Holmgang (invuln) [post-retarget]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p3_9943_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 风暴之翼（高伤死刑开战栗抬血线）", "P3 Tempest Wing (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost)")
             .UseCommand("mit.self.thrill");

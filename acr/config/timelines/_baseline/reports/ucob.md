@@ -679,13 +679,12 @@ FFLogs 限流，未取得额外检查集。另做三折交叉验证：快、中�
 
 ## 战士（ai.war）
 
-- 减伤条目 55，爆发窗口 19
+- 减伤条目 51，爆发窗口 19
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
 | 0:00 | mit.ally.nascent_flash | 0.0s | Attack |
 | 0:03 | mit.party.reprisal | 3.0s | 无尽顿悟 |
-| 0:06 | mit.self.holmgang | 2.0s | 垂直下落 |
 | 0:11 | mit.self.rampart | 3.0s | 死亡轮回 |
 | 0:20 | mit.self.vengeance | 3.0s | 死刑 |
 | 0:55 | mit.self.bloodwhetting | 2.0s | 死刑 |
@@ -702,7 +701,6 @@ FFLogs 限流，未取得额外检查集。另做三折交叉验证：快、中�
 | 5:14 | mit.party.reprisal | 3.0s | 灵灾之焰 |
 | 5:17 | mit.self.thrill | 2.5s | Attack |
 | 5:27 | mit.self.rampart | 3.0s | 夷为平地 |
-| 5:59 | mit.self.holmgang | 2.0s | 风暴之翼 |
 | 6:38 | mit.party.reprisal | 3.0s | 十亿核爆 |
 | 6:38 | mit.ally.nascent_flash | 2.0s | Attack |
 | 7:26 | mit.self.vengeance | 3.0s | 风暴之翼 |
@@ -716,7 +714,6 @@ FFLogs 限流，未取得额外检查集。另做三折交叉验证：快、中�
 | 9:33 | mit.self.thrill | 2.5s | Attack |
 | 9:46 | mit.self.rampart | 3.0s | 夷为平地 |
 | 9:46 | mit.self.bloodwhetting | 2.0s | 夷为平地 |
-| 10:28 | mit.self.holmgang | 2.0s | Attack |
 | 10:33 | mit.party.reprisal | 3.0s | 百万核爆 |
 | 11:05 | mit.self.bloodwhetting | 2.0s | 垂直下落 |
 | 11:23 | mit.self.thrill | 2.5s | Attack |
@@ -731,7 +728,6 @@ FFLogs 限流，未取得额外检查集。另做三折交叉验证：快、中�
 | 13:57 | mit.self.rampart | 3.0s | 死亡轮回 |
 | 13:57 | mit.self.bloodwhetting | 2.0s | 死亡轮回 |
 | 14:16 | mit.self.thrill | 2.5s | Attack |
-| 14:35 | mit.self.holmgang | 2.0s | 死亡轮回 |
 | 14:44 | mit.party.reprisal | 3.0s | 无尽顿悟 |
 | 15:03 | mit.self.bloodwhetting | 2.0s | Attack |
 | 15:28 | mit.self.rampart | 3.0s | Attack |
@@ -745,7 +741,7 @@ FFLogs 限流，未取得额外检查集。另做三折交叉验证：快、中�
 
 ## 骑士（ai.pld）
 
-- 减伤条目 95，爆发窗口 19
+- 减伤条目 93，爆发窗口 19
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -792,7 +788,6 @@ FFLogs 限流，未取得额外检查集。另做三折交叉验证：快、中�
 | 6:38 | mit.ally.intervention | 3.0s | Attack |
 | 6:38 | mit.party.reprisal | 3.0s | 十亿核爆 |
 | 6:54 | mit.self.sheltron | 3.0s | 核爆吐息 |
-| 7:26 | mit.self.hallowed_ground | 3.0s | 风暴之翼 |
 | 7:29 | mit.party.divine_veil | 3.0s | 十亿核爆 |
 | 7:35 | mit.ally.intervention | 3.0s | Attack |
 | 7:41 | mit.self.rampart | 3.0s | 核爆吐息 |
@@ -834,7 +829,6 @@ FFLogs 限流，未取得额外检查集。另做三折交叉验证：快、中�
 | 14:16 | mit.ally.intervention | 3.0s | Attack |
 | 14:29 | mit.self.rampart | 3.0s | 死亡轮回 |
 | 14:29 | mit.self.sheltron | 3.0s | 死亡轮回 |
-| 14:35 | mit.self.hallowed_ground | 3.0s | 死亡轮回 |
 | 14:44 | mit.party.reprisal | 3.0s | 无尽顿悟 |
 | 14:53 | mit.ally.intervention | 3.0s | Attack |
 | 15:03 | mit.self.sheltron | 3.0s | Attack |

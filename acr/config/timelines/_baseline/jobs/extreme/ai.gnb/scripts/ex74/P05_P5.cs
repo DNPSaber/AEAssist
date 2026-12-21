@@ -27,9 +27,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("脱轨捶打第二段 (TankBuster/Physical/Lethal) - 极光", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Aurora (regen)")
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_45707_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("脱轨捶打第二段 (TankBuster/Physical/Lethal) - 超火流星无敌", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p5_45716_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("魔导平A死刑 (TankBuster/Magical/Low) - 刚玉之心", "P5 unknown_b294 (Magical Tankbuster / Low) - Heart of Corundum (personal mitigation) [3 hits]")
             .UseCommand("mit.self.heart_of_corundum")

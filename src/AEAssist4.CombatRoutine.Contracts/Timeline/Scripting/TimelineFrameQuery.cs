@@ -129,6 +129,34 @@ public static class TimelineFrameQuery
         return false;
     }
 
+    /// <summary>获取唯一匹配施法者的剩余读条时间。距离为玩家到施法者中心的三维距离减去施法者碰撞箱半径，达到阈值时计入。</summary>
+    public static long? GetDistantCastRemainingMs(this in CombatFrame frame, uint casterDataId, uint actionId, float minDistanceYalms)
+    {
+        if (casterDataId == 0 || actionId == 0 || !float.IsFinite(minDistanceYalms) || minDistanceYalms < 0f
+            || frame.Player.PositionYalms is not { } playerPosition || !Geometry.IsFinite(playerPosition))
+            return null;
+
+        EntitySnapshot? caster = null;
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (entity.DataId != casterDataId || entity.IsDead == true
+                || entity.IsCasting != true || entity.CastActionId != actionId)
+                continue;
+
+            if (caster.HasValue)
+                return null;
+
+            caster = entity;
+        }
+
+        if (caster is not { PositionYalms: { } casterPosition, HitboxRadiusYalms: { } radius, CastRemainingMs: > 0 }
+            || !Geometry.IsFinite(casterPosition) || !float.IsFinite(radius) || radius < 0f)
+            return null;
+
+        var distance = System.Numerics.Vector3.Distance(playerPosition, casterPosition) - radius;
+        return float.IsFinite(distance) && distance >= minDistanceYalms ? caster.Value.CastRemainingMs : null;
+    }
+
     /// <summary>获取指定 <c>ObjectId</c> 实体的当前血量百分比（0..100）；实体不存在或血量不可读时返回 null。</summary>
     public static double? GetEnemyHpPercent(this in CombatFrame frame, ulong objectId)
     {

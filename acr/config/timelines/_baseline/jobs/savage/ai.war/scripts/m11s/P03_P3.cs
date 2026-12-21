@@ -24,9 +24,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("火焰流 (致死魔法二连死刑换坦) · 铁壁覆罩并覆盖后续平A", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46124_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
-            .Note("火焰流 (致死魔法二连死刑换坦) · 死斗硬吃兜底", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap, 2 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p3_46138_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("大火 (致死全屏魔法AOE) · 雪仇团减", "P3 Fearsome Fireball (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
@@ -67,9 +64,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("火焰流二轮 (致死魔法二连死刑) · 铁壁覆罩", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation) [2 hits]")
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46124_2", TimelineAnchor.Impact, leadMs: 0, windowMs: 2000)
-            .Note("火焰流二轮 (致死魔法二连死刑) · 死斗硬吃兜底", "P3 Great Wall of Fire (Magical Tankbuster / Lethal) - Holmgang (invuln) [2 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p3_46086_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("天顶的主宰二轮 (致死物理全屏AOE) · 雪仇团减", "P3 Crown of Arcadia (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

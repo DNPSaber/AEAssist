@@ -4603,6 +4603,7 @@ public sealed class MachinistCombatRunTests
             var config = App.Resolve<Configuration>();
             config.CombatRoutine.SecondWindHpThresholdPercent = secondWindHp;
             config.CombatRoutine.AutoAntiKnockback = autoAntiKnockback;
+            config.CombatRoutine.DisableAutoAntiKnockbackInHighEndDuty = false;
             if (probeLog is not null)
             {
                 config.Probe.Enabled = true;
@@ -4692,6 +4693,7 @@ public sealed class MachinistCombatRunTests
             ui.SetSetting("wildfire-boss-only", SettingValue.FromBool(false));
             config.CombatRoutine.SecondWindHpThresholdPercent = null;
             config.CombatRoutine.AutoAntiKnockback = false;
+            config.CombatRoutine.DisableAutoAntiKnockbackInHighEndDuty = true;
             ui.SetControl("robot-battery", SettingValue.FromOptionKey("auto"));
             ui.SetControl("potion", SettingValue.FromBool(false));
             return trace.ToArray();

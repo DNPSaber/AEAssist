@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -484,7 +485,7 @@ public sealed class CombatRoutineServiceWindowTests
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = autoAntiKnockback }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = autoAntiKnockback, DisableAutoAntiKnockbackInHighEndDuty = false }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
@@ -515,6 +516,179 @@ public sealed class CombatRoutineServiceWindowTests
         {
             Assert.Empty(service.Snapshot.Attempts);
         }
+    }
+
+    [Theory]
+    [InlineData(968u, true, null, false, true, null, false)] // BMR 在真实读条前提前预测
+    [InlineData(968u, true, 2f, true, true, null, false)]
+    [InlineData(968u, true, null, true, true, null, false)]
+    [InlineData(968u, true, 8f, true, true, null, true)]
+    [InlineData(968u, true, 8f, true, false, null, false)] // 守卫不自行生成候选
+    [InlineData(968u, false, 2f, true, true, null, true)] // 同技能但不在圣杖窗口
+    [InlineData(1u, true, 2f, true, true, null, true)]
+    [InlineData(968u, false, 8f, false, false, "p1", false)]
+    [InlineData(968u, false, 2f, true, false, "p1", false)]
+    [InlineData(968u, false, 8f, true, false, "p1", true)]
+    [InlineData(968u, false, 2f, true, false, "p5", true)]
+    public void DsrSanctityChecksTheLiveCastAndDistanceForAutomaticKnockback(
+        uint territoryId, bool sanctityStarted, float? distance, bool faithCasting, bool predicted,
+        string? timelinePhase, bool expected)
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetHeader(territoryId, 1);
+        world.SetPlayer(world.Player with { Job = JobId.Monk, Role = JobRole.MeleeDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var caster = default(EntitySnapshot) with
+        {
+            ObjectId = 20,
+            DataId = 12602,
+            Category = CombatEntityCategory.Hostile,
+            IsHostile = true,
+            IsDead = false,
+            PositionYalms = distance is { } x && player.PositionYalms is { } position
+                ? position + new Vector3(x, 0, 0)
+                : null,
+            HitboxRadiusYalms = 1,
+        };
+        world.SetEntities([new(player, "Player"), new(caster, "Grinnaux")]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { TerritoryId = territoryId });
+        world.DeclareRange([SimulatedActionSpec.Ogcd(7548, recastMs: 120_000, rangeYalms: 0) with { Level = 32 }]);
+
+        var knockbackIn = float.MaxValue;
+        var plugins = CreateBmrPlugins(() => false, () => false, () => 0, () => float.MaxValue,
+            predictedKnockback: () => knockbackIn);
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true, DisableAutoAntiKnockbackInHighEndDuty = false }
+        };
+        var timelineService = new CombatTimelineService();
+        if (timelinePhase is { } phase)
+        {
+            timelineService.Set(new TimelineSchedule(200_000, [], [], [], [], [], new TimelinePhaseGraph(phase,
+            [
+                new(phase, phase, null, [],
+                [
+                    new("faith-unmoving", 141_208, 25308, "Faith Unmoving", 3_965, 3_965,
+                        TimelineEncounterEventKind.Knockback, TimelineDamageType.Unknown, TimelineEventSeverity.High, phase)
+                ], [], [])
+            ])));
+        }
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            new EncounterTimelineLoader(), timelineService, new WorldProbe(config, world, auras));
+        service.IsEnabled = true;
+
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+        if (sanctityStarted)
+            world.StartNpcCast(caster.ObjectId, 25569, 4_000);
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+
+        world.Advance(42_000);
+        if (faithCasting)
+            world.StartNpcCast(caster.ObjectId, 25308, 2_000);
+        if (timelinePhase is { } currentPhase)
+            timelineService.SetPhaseState(new TimelinePhaseState(currentPhase, 144_173, 0));
+        knockbackIn = predicted ? 1f : float.MaxValue;
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+
+        Assert.Equal(expected ? 1 : 0, world.ActionRequests);
+        Assert.Equal(expected, service.Snapshot.HostState.KnockbackAtMs.HasValue);
+        if (expected && territoryId == 968u && (sanctityStarted || timelinePhase == "p1"))
+            Assert.Equal(service.Snapshot.HostState.NowMs + 1_900, service.Snapshot.HostState.KnockbackAtMs);
+    }
+
+    [Theory]
+    [InlineData(25576u, CombatEventKind.CastStarted, 30_000)]
+    [InlineData(28650u, CombatEventKind.CastStarted, 15_000)]
+    [InlineData(25577u, CombatEventKind.ActionEffect, 15_000)]
+    public void DsrSanctityRecoversItsWindowAfterReloadAndClearsItOnCombatExit(
+        uint action, CombatEventKind kind, int durationMs)
+    {
+        const long now = 138_000;
+        var cast = default(EntitySnapshot) with { ObjectId = 20, IsCasting = true, CastActionId = action };
+        var frame = default(CombatFrame) with
+        {
+            Header = new(now, 968, 1),
+            Encounter = SimulatedCombatWorld.DefaultEncounter,
+            Entities = kind == CombatEventKind.CastStarted ? new[] { cast } : ReadOnlyMemory<EntitySnapshot>.Empty,
+            Events = kind == CombatEventKind.ActionEffect
+                ? new(now - 100, now, default, new CombatEvent[] { new(kind, 20, action, now, 0, 1) })
+                : default
+        };
+        var guard = new DsrSanctityKnockback();
+        Assert.True(guard.Observe(in frame, default));
+        var later = frame with { Header = frame.Header with { SampledAtMs = now + durationMs }, Events = default };
+        Assert.True(guard.Observe(in later, default));
+        var expired = later with
+        {
+            Header = later.Header with { SampledAtMs = now + durationMs + 1 },
+            Entities = new EntitySnapshot[]
+            {
+                default(EntitySnapshot) with { DataId = 12604, InCombat = true, IsTargetable = false, IsDead = false }
+            }
+        };
+        Assert.False(guard.Observe(in expired, default));
+        var p5 = new TimelinePhaseState("p5", 1_000, 4);
+        Assert.False(guard.Observe(in frame, p5));
+
+        guard = new();
+        Assert.True(guard.Observe(in frame, default));
+        var betweenPulls = frame with { Encounter = frame.Encounter with { InCombat = false }, Events = default };
+        Assert.False(guard.Observe(in betweenPulls, default));
+        var nextPull = frame with { Entities = default, Events = default };
+        Assert.False(guard.Observe(in nextPull, default));
+    }
+
+    [Theory]
+    [InlineData(12604u, true)]
+    [InlineData(12611u, false)]
+    public void DsrSanctityCanRecognizeTheLiveFaithCastWithoutPreviousFrames(uint thordanId, bool expected)
+    {
+        var frame = default(CombatFrame) with
+        {
+            Header = new(145_000, 968, 1),
+            Encounter = SimulatedCombatWorld.DefaultEncounter,
+            Entities = new EntitySnapshot[]
+            {
+                default(EntitySnapshot) with { DataId = thordanId, IsDead = false },
+                default(EntitySnapshot) with { DataId = 12602, IsCasting = true, CastActionId = 25308 }
+            }
+        };
+        var guard = new DsrSanctityKnockback();
+        Assert.Equal(expected, guard.Observe(in frame, default));
+    }
+
+    [Theory]
+    [InlineData(12604u, true, false, false, null, true)]
+    [InlineData(12604u, false, false, false, null, false)]
+    [InlineData(12604u, true, true, false, null, false)]
+    [InlineData(12604u, true, false, true, null, false)]
+    [InlineData(12604u, true, null, false, null, false)]
+    [InlineData(12604u, true, false, false, "p5", false)]
+    [InlineData(12604u, true, false, false, "p1", false)]
+    [InlineData(12611u, true, false, false, null, false)]
+    [InlineData(12602u, true, false, false, null, false)]
+    public void DsrSanctityGuardsBeforeTheCastWithAnActiveUntargetableKingThordan(
+        uint dataId, bool inCombat, bool? targetable, bool dead, string? phaseId, bool expected)
+    {
+        var king = default(EntitySnapshot) with
+        {
+            DataId = dataId, InCombat = inCombat, IsTargetable = targetable, IsDead = dead
+        };
+        var frame = default(CombatFrame) with
+        {
+            Header = new(138_000, 968, 1),
+            Encounter = SimulatedCombatWorld.DefaultEncounter,
+            Entities = new EntitySnapshot[] { king }
+        };
+        var guard = new DsrSanctityKnockback();
+        Assert.Equal(expected, guard.Observe(in frame, new TimelinePhaseState(phaseId, 60_000, 0)));
     }
 
     private static CombatRoutineHotkeys CreateHotkeys(RecordingDispatcher dispatcher) =>

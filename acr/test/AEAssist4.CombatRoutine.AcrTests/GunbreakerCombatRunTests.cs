@@ -270,10 +270,55 @@ public sealed class GunbreakerCombatRunTests
         });
 
         Assert.DoesNotContain(attempts, a => a.ActualId is DemonSliceId or DemonSlaughterId or FatedCircleId or FatedBrandId);
+        Assert.Contains(attempts, a => a.ActualId == DoubleDownId);
+        Assert.Contains(attempts, a => a.ActualId == BowShockId);
         Assert.Contains(attempts, a => a.ActualId == ReignOfBeastsId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == SolidBarrelId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == GnashingFangId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == BlastingZoneId && a.TargetObjectId == Enemy);
+    }
+
+    [Fact]
+    public void DisablingFrameworkAoeStillExecutesDoubleDownAndBowShockOnSingleTarget()
+    {
+        var attempts = RunWithFrames(World(enemies: 1), 32_000, (_, elapsed) =>
+        {
+            if (elapsed == 100)
+                App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
+        });
+
+        Assert.DoesNotContain(attempts, a => a.ActualId is DemonSliceId or DemonSlaughterId or FatedCircleId or FatedBrandId);
+        Assert.Contains(attempts, a => a.ActualId == DoubleDownId);
+        Assert.Contains(attempts, a => a.ActualId == BowShockId);
+    }
+
+    [Fact]
+    public void AoeDisabledStillUsesNoMercyAtFiveYalms()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(4f, 0, 0), 100_000).Snapshot with
+            {
+                InCombat = true
+            };
+            var noMercy = catalog.Entries.Single(e => e.CanonicalId == NoMercyId);
+            var frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy]) with
+            {
+                AoeDisabled = true,
+                CurrentTarget = new(Enemy),
+                ActionStates = BuildActionStates(catalog, entry => entry.CanonicalId == noMercy.CanonicalId
+                    ? ((byte)1, (byte)1, 0L, true)
+                    : ((byte)1, (byte)1, 30_000L, false))
+            };
+
+            var result = rotation.Resolve(frame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+            Assert.Equal(noMercy.Key, result.Intent.ActionKey);
+            return true;
+        });
     }
 
     [Fact]
@@ -871,7 +916,11 @@ public sealed class GunbreakerCombatRunTests
         var enabled = RunWithFrames(World(hp: 10), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         }, ("auto-invuln", true));
         Assert.Single(enabled, a => a.ActualId == SuperbolideId && a.TargetObjectId == world.Player.ObjectId);
         Assert.Contains(enabled, a => a.ActualId == AuroraId);
@@ -882,7 +931,11 @@ public sealed class GunbreakerCombatRunTests
         var withoutAutoInvuln = RunWithFrames(World(hp: 10), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         }, ("auto-invuln", false));
         Assert.DoesNotContain(withoutAutoInvuln, a => a.ActualId == SuperbolideId);
         Assert.Contains(withoutAutoInvuln, a => a.ActualId == AuroraId);
@@ -891,7 +944,11 @@ public sealed class GunbreakerCombatRunTests
         var oneHpWithAutoInvuln = RunWithFrames(World(hp: 1), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
+            {
+                var settings = App.Resolve<Configuration>().CombatRoutine;
+                settings.AutoMitigation = true;
+                settings.DisableAutoMitigationInHighEndDuty = false;
+            }
         }, ("auto-invuln", true));
         Assert.DoesNotContain(oneHpWithAutoInvuln, a => a.ActualId == SuperbolideId);
         Assert.Contains(oneHpWithAutoInvuln, a => a.ActualId == AuroraId);

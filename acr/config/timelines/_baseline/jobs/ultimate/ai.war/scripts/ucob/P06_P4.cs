@@ -29,9 +29,6 @@ public sealed class P06_P4Script : ITimelineJobScript
             .Note("P4 死刑（双体联动致命死刑补原初的直觉）", "P4 Death Sentence (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_9910_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 凶鸟尖喙（同步致命死刑开死斗硬吃）", "P4 Ravensbeak (Physical Tankbuster / Lethal) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p4_9918_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 凶鸟冲（二轮换T开原初的直觉）", "P4 Raven Dive (Physical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")

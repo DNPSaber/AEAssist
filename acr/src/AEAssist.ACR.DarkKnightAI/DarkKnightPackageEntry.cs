@@ -66,7 +66,9 @@ public sealed class DarkKnightPackageEntry : IRoutinePackage, ICombatRoutinePack
             .Command("util.anti_kb", DarkKnightCommands.UtilAntiKb, DarkKnightCommands.SpecUtilAntiKb)
             .Command("util.interrupt", DarkKnightCommands.UtilInterrupt, DarkKnightCommands.SpecUtilInterrupt)
             .Mitigation(DarkKnightDefense.Mitigation)
-            .TankBusterMitigation(DarkKnightDefense.TankBusterMitigation, includePartyTargets: true)
+            .TankBusterMitigation(
+                (frame, context, request) => DarkKnightDefense.TankBusterMitigation(frame, context, request, _timeline),
+                includePartyTargets: true)
             .OnEnter(_ =>
             {
                 _timeline.Refresh(_timelineSource);

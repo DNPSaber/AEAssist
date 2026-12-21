@@ -34,9 +34,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .Note("P6 第一轮组合死刑中段（极光自回续航）", "P6 _rsv_47955_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Aurora (regen) [tank swap]")
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_47958_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 第一轮组合死刑尾段（超火流星无敌单吃）", "P6 _rsv_47958_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / Lethal) - Superbolide (invuln) [finale, tank swap]")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p6_47939_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 中段连续魔法死刑（刚玉之心减伤）", "P6 _rsv_47939_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Tankbuster / High) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum")

@@ -15,9 +15,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("P4 结晶破碎（时空潜行上天期间交石之心）", "P4 Tetrashatter (Magical Tankbuster / Low) - Heart of Corundum (personal mitigation)")
             .UseCommand("mit.self.heart_of_corundum");
 
-        plan.OnMechanic("p4", "p4_18506_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P4 超级跳跃（落地踩点死刑开超火流星）", "P4 Super Jump (Physical Tankbuster / High) - Superbolide (invuln) [post-retarget]")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p4", "p4_19072_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 神罚射线（致命魔法死刑交极光抬血）", "P4 Chastening Heat (Magical Tankbuster / Lethal) - Aurora (regen)")

@@ -32,9 +32,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("致命灾变 终结 (TankBuster/Magical/Lethal) - 献奉", "P1 Mortal Slayer (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [2 hits]")
             .UseCommand("mit.self.oblation")
             .Confirm("oblation", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_46291_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("Boss 魔法普攻 (TankBuster/Magical/Medium) - 行尸走肉", "P1 Attack (Magical Tankbuster / Medium) - Living Dead (invuln) [2 hits]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p1_46254_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("细胞轰炸 (Raidwide/Magical/Lethal) - 雪仇", "P1 Fourth-wall Fusion (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

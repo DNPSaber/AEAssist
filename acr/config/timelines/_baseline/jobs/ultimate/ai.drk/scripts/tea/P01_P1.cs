@@ -43,9 +43,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_18864_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 流体摆动（魔力充足时开启黑盾）", "P1 Fluid Swing (Physical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p1_18809_3", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
-            .Note("P1 攻击（高压平A交行尸走肉）", "P1 Attack (Physical Tankbuster / High) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p1_18864_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P1 流体摆动（魔力充足时开启黑盾）", "P1 Fluid Swing (Physical Tankbuster / High) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);

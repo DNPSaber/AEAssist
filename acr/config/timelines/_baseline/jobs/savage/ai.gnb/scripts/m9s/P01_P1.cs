@@ -34,9 +34,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("攻击 (死刑物理/中伤) · 大星云减伤", "P1 Attack (Physical Tankbuster / Medium) - Great Nebula (major personal mitigation)")
             .UseCommand("mit.self.nebula")
             .Confirm("nebula", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_48039_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("攻击 (死刑物理/低伤) · 超火流星", "P1 Attack (Physical Tankbuster / Low) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p1_48039_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("攻击 (死刑物理/低伤) · 刚玉之心", "P1 Attack (Physical Tankbuster / Low) - Heart of Corundum (personal mitigation) [2 hits]")
             .UseCommand("mit.self.heart_of_corundum")

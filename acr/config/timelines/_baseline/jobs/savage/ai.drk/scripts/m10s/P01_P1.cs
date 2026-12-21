@@ -30,9 +30,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("浪顶炽火 (TankBuster/Magical/High) - 暗影墙", "P1 Flame Floater (Magical Tankbuster / High) - Shadowed Vigil (major personal mitigation)")
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_48639_3", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("换T连击普攻 (TankBuster/Physical/High) - 行尸走肉", "P1 Attack (Physical Tankbuster / High) - Living Dead (invuln) [tank swap, 2 hits]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p1_46529_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("空中旋火 (MultiHit/Magical/Medium) - 暗黑布道", "P1 Alley-oop Inferno (Magical Multi-Hit / Medium) - Dark Missionary (party magic mitigation) [8 hits]")
             .UseCommand("mit.party.dark_missionary")

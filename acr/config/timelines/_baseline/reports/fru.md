@@ -638,7 +638,7 @@
 
 ## 战士（ai.war）
 
-- 减伤条目 59，爆发窗口 20
+- 减伤条目 55，爆发窗口 20
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -646,7 +646,6 @@
 | 0:03 | mit.self.thrill | 2.5s | Attack |
 | 0:19 | mit.self.rampart | 3.0s | 连锁爆印铭刻 |
 | 0:19 | mit.self.bloodwhetting | 2.0s | 连锁爆印铭刻 |
-| 0:27 | mit.self.holmgang | 2.0s | Attack |
 | 0:40 | mit.self.vengeance | 3.0s | 爆印 |
 | 1:22 | mit.party.reprisal | 3.0s | 光焰圆光 |
 | 1:22 | mit.self.bloodwhetting | 2.0s | Attack |
@@ -658,7 +657,6 @@
 | 3:55 | mit.ally.nascent_flash | 2.0s | 攻撃 |
 | 4:13 | mit.self.thrill | 2.5s | 攻撃 |
 | 4:25 | mit.party.reprisal | 3.0s | 光之海啸 |
-| 4:28 | mit.self.holmgang | 2.0s | 攻撃 |
 | 4:42 | mit.self.rampart | 3.0s | 攻撃 |
 | 4:45 | mit.party.shake_it_off | 3.0s | 光之失控 |
 | 5:22 | mit.self.bloodwhetting | 2.0s | 攻撃 |
@@ -678,7 +676,6 @@
 | 10:28 | mit.self.bloodwhetting | 2.0s | 攻撃 |
 | 11:03 | mit.self.rampart | 3.0s | 真夜舞蹈 |
 | 11:03 | mit.self.bloodwhetting | 2.0s | 真夜舞蹈 |
-| 11:06 | mit.self.holmgang | 2.0s | 真夜舞蹈 |
 | 11:16 | mit.self.vengeance | 3.0s | 死亡轮回 |
 | 11:27 | mit.party.reprisal | 3.0s | 无尽顿悟 |
 | 12:09 | mit.self.thrill | 2.5s | 光之巨浪 |
@@ -691,7 +688,6 @@
 | 14:51 | mit.self.thrill | 2.5s | unknown_9cb3 |
 | 15:06 | mit.self.rampart | 3.0s | 光与暗的孤翼 |
 | 15:06 | mit.self.bloodwhetting | 2.0s | 光与暗的孤翼 |
-| 15:07 | mit.self.holmgang | 2.0s | 光与暗的孤翼 |
 | 15:27 | mit.party.shake_it_off | 3.0s | 光之波涛 |
 | 15:49 | mit.party.reprisal | 3.0s | 潘多拉魔盒 |
 | 16:20 | mit.self.bloodwhetting | 2.0s | unknown_9cb3 |
@@ -708,7 +704,7 @@
 
 ## 骑士（ai.pld）
 
-- 减伤条目 91，爆发窗口 20
+- 减伤条目 89，爆发窗口 20
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -719,7 +715,6 @@
 | 0:27 | mit.self.bulwark | 3.0s | Attack |
 | 0:27 | mit.self.rampart | 3.0s | Attack |
 | 0:40 | mit.ally.intervention | 3.0s | 爆印 |
-| 0:40 | mit.self.hallowed_ground | 3.0s | 爆印 |
 | 0:50 | mit.party.reprisal | 3.0s | 罪暴雷 |
 | 1:22 | mit.self.sheltron | 3.0s | Attack |
 | 1:22 | mit.party.divine_veil | 3.0s | 光焰圆光 |
@@ -775,7 +770,6 @@
 | 11:27 | mit.party.divine_veil | 3.0s | 无尽顿悟 |
 | 11:31 | mit.party.reprisal | 3.0s | 时间结晶 |
 | 11:56 | mit.ally.intervention | 3.0s | 黑暗冰封 |
-| 12:01 | mit.self.hallowed_ground | 3.0s | 圣龙气息 |
 | 12:01 | mit.self.sheltron | 3.0s | 圣龙气息 |
 | 12:39 | mit.self.sheltron | 3.0s | 死亡轮回 |
 | 12:41 | mit.party.passage_of_arms | 3.0s | 忘却的此岸 |

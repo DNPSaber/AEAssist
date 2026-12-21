@@ -40,9 +40,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 阿斯卡隆之威（二段致命物理死刑开壁垒）", "P5 Ascalon's Might (Physical Tankbuster / Lethal) - Bulwark (guaranteed block) [tank swap, 3 hits]")
             .UseCommand("mit.self.bulwark")
             .Confirm("bulwark", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_25541_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 阿斯卡隆之威（二段致命物理死刑开神圣领域无敌吃）", "P5 Ascalon's Might (Physical Tankbuster / Lethal) - Hallowed Ground (invuln) [tank swap, 3 hits]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p5_25553_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 龙眼之邪（死刻运动会点名伤害交圣盾阵）", "P5 the Dragon's Gaze (Magical Tankbuster / Low) - Holy Sheltron (personal mitigation)")
             .UseCommand("mit.self.sheltron");

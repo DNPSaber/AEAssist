@@ -29,9 +29,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 冲击波（二段连线致命死刑开战栗抬血线）", "P1 Blaster (Magical Tankbuster / Lethal) - Thrill of Battle (max HP & healing boost) [2 hits]")
             .UseCommand("mit.self.thrill")
             .Confirm("thrill-of-battle", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_31498_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 冲击波（二段连线致命死刑开死斗硬吃）", "P1 Blaster (Magical Tankbuster / Lethal) - Holmgang (invuln) [2 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p1_31503_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 大功率波动炮P（全团AOE交雪仇）", "P1 Condensed Wave Cannon Kyrios (Magical Raidwide / High) - Reprisal (party mitigation) [2 hits]")
             .UseCommand("mit.party.reprisal")

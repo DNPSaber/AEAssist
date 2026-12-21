@@ -119,6 +119,15 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var antiKnockbackCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_anti_knockback"));
             antiKnockbackCheckbox.Click();
             Require(cr.AutoAntiKnockback == !initialAntiKnockback, "AutoAntiKnockback did not flip after checkbox click");
+            Require(cr.DisableAutoAntiKnockbackInHighEndDuty, "DisableAutoAntiKnockbackInHighEndDuty should default to true");
+            if (cr.AutoAntiKnockback)
+            {
+                var disableAntiKbHighEndCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.disable_auto_anti_knockback_in_high_end"));
+                disableAntiKbHighEndCheckbox.Click();
+                Require(!cr.DisableAutoAntiKnockbackInHighEndDuty, "DisableAutoAntiKnockbackInHighEndDuty did not turn off after checkbox click");
+                disableAntiKbHighEndCheckbox.Click();
+                Require(cr.DisableAutoAntiKnockbackInHighEndDuty, "DisableAutoAntiKnockbackInHighEndDuty did not turn back on after second click");
+            }
             antiKnockbackCheckbox.Click();
             Require(cr.AutoAntiKnockback == initialAntiKnockback, "AutoAntiKnockback did not flip back after second click");
             var initialTrueNorth = cr.AutoTrueNorth;

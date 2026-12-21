@@ -976,7 +976,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     internal bool IsHotkeyActive(string key)
         => _hotkeyActiveUntilMs.TryGetValue(key, out var until) && _clock.ElapsedMs < until;
 
-    private static void ShowControlTooltip(IRotationUiSession session, OverlayItem item)
+    private void ShowControlTooltip(IRotationUiSession session, OverlayItem item)
     {
         if (!ImGui.IsItemHovered())
             return;
@@ -984,12 +984,21 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         var label = LocalizeLabel(item.LabelKey);
         var description = LocalizeLabel(item.DescriptionKey ?? string.Empty);
         var boundHotkeys = OverlayItemHelper.FormatBoundHotkeys(session, item.Key);
-        if (label.Length == 0 && description.Length == 0 && boundHotkeys is null)
+        var highEndMitigationDisabled = item.FrameworkToggle == FrameworkCombatToggle.AutoMitigation
+            && _combatRoutine.IsAutoMitigationEnabled
+            && (_configuration?.CombatRoutine.DisableAutoMitigationInHighEndDuty ?? true)
+            && _combatRoutine.Snapshot?.LastFrame.Encounter.IsHighEndDuty == true;
+        if (label.Length == 0 && description.Length == 0 && boundHotkeys is null && !highEndMitigationDisabled)
             return;
 
         var text = label;
         if (description.Length > 0)
             text = text.Length > 0 ? $"{text}\n{description}" : description;
+        if (highEndMitigationDisabled)
+        {
+            var disabledNote = App.Loc("combat.auto_mitigation_high_end_disabled"); // 当前位于高难副本，自动减伤已按设置禁用。
+            text = text.Length > 0 ? $"{text}\n{disabledNote}" : disabledNote;
+        }
         if (!string.IsNullOrEmpty(boundHotkeys))
             text = $"{text}\n{App.Loc("combat.overlay_bound_hotkey", boundHotkeys)}"; // 热键：{0}
         UiTooltip.ForLast(text);

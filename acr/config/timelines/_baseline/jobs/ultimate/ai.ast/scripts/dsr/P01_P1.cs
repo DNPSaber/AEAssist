@@ -56,9 +56,9 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 圣杖·龙眼之邪（陨石阶段死刑交天星交错）", "P1 the Dragon's Gaze (Magical Tankbuster / Low) - Celestial Intersection (single-target shield)")
             .UseCommand("mit.ally.celestial_intersection");
 
-        plan.OnMechanic("p1_25577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 圣杖·神圣彗星（击退前开沉稳咏唱）", "P1 Holy Comet (Magical Knockback / Medium) - Surecast (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
 
         plan.OnMechanic("p1_25534_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万物终结（托尔丹转场致命AOE交命运之轮）", "P1 Ultimate End (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen) [intermission]")
@@ -80,5 +80,14 @@ public sealed class P01_P1Script : ITimelineJobScript
     {
         ctx.ApplyMutation("mut.heal.off");
         ctx.ApplyMutation("mut.divination_star.off");
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 2500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
+        return true;
     }
 }

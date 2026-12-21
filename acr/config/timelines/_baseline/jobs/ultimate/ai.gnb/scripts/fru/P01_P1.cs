@@ -34,9 +34,6 @@ public sealed class P01_P1Script : ITimelineJobScript
         plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 爆印死刑（上天前极光自回）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Aurora (regen) [2 hits]")
             .UseCommand("mit.self.aurora");
-        plan.OnMechanic("p1_40169_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 爆印死刑（超火流星无敌单吃）", "P1 Burn Mark (Magical Tankbuster / Lethal) - Superbolide (invuln) [2 hits]")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p1_40116_3", TimelineAnchor.Impact, leadMs: 800, windowMs: 1000)
             .Note("P1 落地后物理攻击（可选目标后开刚玉之心）", "P1 Attack (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [post-retarget]")
             .UseCommand("mit.self.heart_of_corundum")

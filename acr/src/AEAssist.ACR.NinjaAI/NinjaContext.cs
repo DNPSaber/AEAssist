@@ -36,6 +36,7 @@ internal readonly ref struct NinjaGcdContext(
     public bool WithinMeleeRange => Distance is <= MeleeRange;
 
     public int SelfHits => Policy.GetSelfHitsCached(Frame);
+    public bool HasNearbyHostile => Policy.GetNearbyHostilesCached(Frame) > 0;
     public int TargetAoeHits => Policy.GetTargetAoeHitsCached(Frame, Target);
 
     public long? PrePullCountdown =>
@@ -134,6 +135,7 @@ internal readonly ref struct NinjaOgcdContext(
     public bool MeleeReachable => NinjaPolicy.CanReach(Frame, SpinningEdge, Target, WithinMeleeRange);
 
     public int SelfHits => Policy.GetSelfHitsCached(Frame);
+    public bool HasNearbyHostile => Policy.GetNearbyHostilesCached(Frame) > 0;
     public int TargetAoeHits => Policy.GetTargetAoeHitsCached(Frame, Target);
     public int FrogHits => Policy.GetFrogHitsCached(Frame, Target);
 

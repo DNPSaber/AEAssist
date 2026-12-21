@@ -29,9 +29,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("魔法普攻 (TankBuster/Magical/Low) · 覆盖弃暗投明", "P1 unknown_b294 (Magical Tankbuster / Low) - Dark Mind (personal magic mitigation)")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_45696_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("超增压抽雾 (TankBuster/Magical/Low) · 覆盖行尸走肉", "P1 Dead Man's Windpipe (Magical Tankbuster / Low) - Living Dead (invuln)")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p1_45680_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("无控急行 (Raidwide/Physical/Lethal) · 覆盖雪仇", "P1 Unlimited Express (Physical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

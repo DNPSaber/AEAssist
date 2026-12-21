@@ -12,9 +12,6 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.AllowBurstWindow("p5", 74333, 82333);
         plan.AllowBurstWindow("p5", 136718, 151718);
 
-        plan.OnMechanic("p5_45706_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("脱轨捶打三连段 (TankBuster/Lethal) - 死斗无敌硬吃", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Holmgang (invuln) [3 hits]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p5_45707_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("脱轨捶打终结击 (TankBuster/Lethal) - 战栗抬血保收尾", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Thrill of Battle (max HP & healing boost) [finale]")
             .UseCommand("mit.self.thrill")

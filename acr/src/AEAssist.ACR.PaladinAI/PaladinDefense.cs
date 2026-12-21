@@ -136,7 +136,11 @@ internal static class PaladinDefense
                 reprisalRadiusYalms: CircleRadius)
             : null;
 
-    public static MitigationAction? TankBusterMitigation(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
+    public static MitigationAction? TankBusterMitigation(
+        ICombatFrame frame,
+        ICallbackContext context,
+        MitigationRequest request,
+        AcrTimelineView? timeline = null)
     {
         if (ChannelGuard.IsChannelingOrStarting(frame, ChannelGuard.PaladinPassageOfArmsStatus, PassageOfArms.Key)
             || !TryLevel(frame, out var level))
@@ -170,6 +174,7 @@ internal static class PaladinDefense
             InvulnAction = HallowedGround,
             InvulnStatuses = InvulnStatuses,
             AllowInvuln = TankMitigationQuery.AutoInvulnEnabled(context)
+                && !TankMitigationQuery.TimelineControlsInvulnerability(timeline)
         };
         return TankMitigationPlanner.SelectSelfTankBuster(frame, request, in set);
     }

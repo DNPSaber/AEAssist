@@ -25,9 +25,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 光与暗的孤翼（首轮连击死刑补原初的血气）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_39880_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 光与暗的孤翼（二段致命死刑开死斗硬吃）", "P5 Wings Dark and Light (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p5_40115_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 普攻连段（踩塔前后高伤平A开复仇）", "P5 unknown_9cb3 (Physical Tankbuster / High) - Damnation (major personal mitigation) [tank swap, 2 hits]")
             .UseCommand("mit.self.vengeance")

@@ -53,9 +53,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 第二次恶狠狠毁荡前段（刚玉之心减伤）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Heart of Corundum (personal mitigation) [tank swap]")
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_50179_2", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
-            .Note("P1 第二次恶狠狠毁荡死刑（超火流星无敌承伤）", "P1 Revolting Ruin III (Magical Tankbuster / Lethal) - Superbolide (invuln) [tank swap]")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p1_49746_10", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 第二轮恶狠狠毁荡前后物理平A（伪装长效物理减伤）", "P1 Attack (Physical Tankbuster / High) - Camouflage (personal mitigation & parry) [tank swap, 4 hits]")
             .UseCommand("mit.self.camouflage")

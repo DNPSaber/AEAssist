@@ -542,7 +542,7 @@ internal static class WarriorResidualOverride
         switch (actionCode)
         {
             case 101:
-                if (ctx.Hits > 0 && HasStatus(ctx.Frame, WrathReadyStatus) && Ready(ctx.Frame, Wrath))
+                if (ctx.HasSplashTarget && HasStatus(ctx.Frame, WrathReadyStatus) && Ready(ctx.Frame, Wrath))
                 {
                     result = SelfOgcd(Wrath);
                     return true;

@@ -384,6 +384,7 @@ internal static class MonkGcdRules
         var frame = ctx.Frame;
         var target = ctx.Target;
         var forecast = ctx.Forecast;
+        var hasSelfBlitzTarget = ctx.Hits > 0 || ctx.MeleeReachable;
         var blitzState = FrameQuery.Action(frame, MasterfulBlitz.Key);
         var resolvedOk = ActionReadyQuery.TryReadyResolved(blitzState, MasterfulBlitz, frame.AoeDisabled, out var resolvedBlitzId)
             || (forecast && ActionReadyQuery.TryReadyByResolved(blitzState, MasterfulBlitz,
@@ -393,7 +394,7 @@ internal static class MonkGcdRules
             && resolvedBlitzId != MasterfulBlitzId)
         {
             var selfBlitz = resolvedBlitzId is ElixirFieldId or ElixirBurstId or FlintStrikeId or RisingPhoenixId;
-            if (selfBlitz ? ctx.Hits > 0 : MonkPolicy.CanReach(frame, MasterfulBlitz, target, ctx.WithinMeleeRange))
+            if (selfBlitz ? hasSelfBlitzTarget : MonkPolicy.CanReach(frame, MasterfulBlitz, target, ctx.WithinMeleeRange))
             {
                 action = MasterfulBlitz;
                 actionTarget = selfBlitz ? ActionTarget.Self : ActionTarget.ForObjectId(target!.Value.ObjectId);
@@ -428,14 +429,14 @@ internal static class MonkGcdRules
         if (MonkPolicy.IsAllSameBeastChakra(in gauge))
         {
             var elixir = ctx.Level >= BeastChakraMasteryLevel ? ElixirBurst : ElixirField;
-            if (ctx.Hits > 0 && MonkPolicy.Ready(frame, elixir, forecast))
+            if (hasSelfBlitzTarget && MonkPolicy.Ready(frame, elixir, forecast))
             {
                 action = elixir;
                 actionTarget = ActionTarget.Self;
                 return true;
             }
 
-            if (ctx.Level < BeastChakraMasteryLevel && ctx.Hits > 0 && MonkPolicy.Ready(frame, ElixirField, forecast))
+            if (ctx.Level < BeastChakraMasteryLevel && hasSelfBlitzTarget && MonkPolicy.Ready(frame, ElixirField, forecast))
             {
                 action = ElixirField;
                 actionTarget = ActionTarget.Self;
@@ -446,14 +447,14 @@ internal static class MonkGcdRules
         if (MonkPolicy.IsAllDistinctBeastChakra(in gauge))
         {
             var phoenix = ctx.Level >= RisingPhoenixLevel ? RisingPhoenix : FlintStrike;
-            if (ctx.Hits > 0 && MonkPolicy.Ready(frame, phoenix, forecast))
+            if (hasSelfBlitzTarget && MonkPolicy.Ready(frame, phoenix, forecast))
             {
                 action = phoenix;
                 actionTarget = ActionTarget.Self;
                 return true;
             }
 
-            if (ctx.Level < RisingPhoenixLevel && ctx.Hits > 0 && MonkPolicy.Ready(frame, FlintStrike, forecast))
+            if (ctx.Level < RisingPhoenixLevel && hasSelfBlitzTarget && MonkPolicy.Ready(frame, FlintStrike, forecast))
             {
                 action = FlintStrike;
                 actionTarget = ActionTarget.Self;

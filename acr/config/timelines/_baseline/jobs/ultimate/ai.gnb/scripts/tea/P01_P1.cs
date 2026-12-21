@@ -42,9 +42,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.self.heart_of_corundum")
             .Confirm("heart-of-stone", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1", "p1_18864_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 流体摆动 #2（双体同劈前开超火流星）", "P1 Fluid Swing (Physical Tankbuster / High) - Superbolide (invuln) [tank swap]")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p1", "p1_18870_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1 万变水波（致命连续扇形交雪仇）", "P1 Protean Wave (Magical Multi-Hit / Lethal) - Reprisal (party mitigation) [3 hits]")

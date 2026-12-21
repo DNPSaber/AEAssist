@@ -32,8 +32,5 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_11131_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("追踪射线 (TankBuster/Lethal)", "P5 Homing Lasers (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting");
-        plan.OnMechanic("p5_11131_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("追踪射线 (TankBuster/Lethal)", "P5 Homing Lasers (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
     }
 }

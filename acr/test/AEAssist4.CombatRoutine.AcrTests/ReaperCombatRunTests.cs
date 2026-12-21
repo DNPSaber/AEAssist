@@ -1674,6 +1674,107 @@ public sealed class ReaperCombatRunTests
     }
 
     [Fact]
+    public void SmartHarvestMoonHoldsInSingleTargetBurstAndPostBurstWindows()
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        static ActionStateSnapshot DisableCoreGcds(ActionStateSnapshot state) => state.CanonicalId switch
+        {
+            ArcaneCircleId => state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 100_000 },
+            PerfectioId or PlentifulHarvestId or CommunioId or SoulSliceId or SoulScytheId => state with { IsUsable = false },
+            _ => state
+        };
+
+        // 1. 爆发窗内单目标近战：默认 smart 不得把收获月当成爆发填充 GCD，应继续基础连击。
+        var inBurstFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            statuses:
+            [
+                new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new StatusSnapshot(1, ArcaneCircleStatus, 1, 15_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 28_000, 1)
+            ],
+            actionOverride: DisableCoreGcds);
+        var inBurstDecision = gcd(inBurstFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, inBurstDecision.Outcome);
+        Assert.Equal("slice", inBurstDecision.Intent.ActionKey.Value);
+
+        // 2. 爆发结束后（神秘环冷却约 100s）：即使满足旧 postBurstDump 的 >90s 条件，也不得提前丢收获月。
+        var postBurstFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            statuses:
+            [
+                new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 28_000, 1)
+            ],
+            actionOverride: DisableCoreGcds);
+        var postBurstDecision = gcd(postBurstFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, postBurstDecision.Outcome);
+        Assert.Equal("slice", postBurstDecision.Intent.ActionKey.Value);
+
+        // 3. 默认 smart 在双目标顺劈时仍应使用收获月。
+        var cleaveFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            extraHostileCount: 1,
+            statuses:
+            [
+                new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 28_000, 1)
+            ],
+            actionOverride: DisableCoreGcds);
+        var cleaveDecision = gcd(cleaveFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, cleaveDecision.Outcome);
+        Assert.Equal("harvest-moon", cleaveDecision.Intent.ActionKey.Value);
+
+        // 4. 单体近战爆发内即使近战 GCD 全部不可用，远程兜底也不得绕过策略提前消耗收获月。
+        var fallbackFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            moving: true,
+            statuses:
+            [
+                new StatusSnapshot(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new StatusSnapshot(1, ArcaneCircleStatus, 1, 15_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 28_000, 1)
+            ],
+            actionOverride: state => state.CanonicalId switch
+            {
+                ArcaneCircleId => state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 100_000 },
+                SliceId or WaxingSliceId or InfernalSliceId or SoulSliceId or SoulScytheId or HarpeId
+                    or PerfectioId or PlentifulHarvestId or CommunioId => state with { IsUsable = false },
+                _ => state
+            });
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(fallbackFrame, ctx).Outcome);
+
+        // 5. ranged 模式即使双目标也不主动顺劈，仍保持基础连击。
+        var rangedOnlyCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["harvest-moon-mode"] = SettingValue.FromOptionKey("ranged")
+        });
+        var rangedCleaveDecision = gcd(cleaveFrame, rangedOnlyCtx);
+        Assert.Equal(ResolverOutcome.Execute, rangedCleaveDecision.Outcome);
+        Assert.Equal("slice", rangedCleaveDecision.Intent.ActionKey.Value);
+
+        // 6. 可选 burst-gap 模式恢复旧的爆发空档行为：爆发内与非爆发期（距下波爆发 >90s）均提前施放。
+        var burstGapCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["harvest-moon-mode"] = SettingValue.FromOptionKey("burst-gap")
+        });
+        var burstGapInBurstDecision = gcd(inBurstFrame, burstGapCtx);
+        Assert.Equal(ResolverOutcome.Execute, burstGapInBurstDecision.Outcome);
+        Assert.Equal("harvest-moon", burstGapInBurstDecision.Intent.ActionKey.Value);
+
+        var burstGapPostBurstDecision = gcd(postBurstFrame, burstGapCtx);
+        Assert.Equal(ResolverOutcome.Execute, burstGapPostBurstDecision.Outcome);
+        Assert.Equal("harvest-moon", burstGapPostBurstDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void ArcaneCircleTakesPriorityOverEnshroudOgcdsAndSacrificiumPreservesLemuresSlots()
     {
         var frozen = FreezeReaperRotation();

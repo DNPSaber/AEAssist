@@ -346,7 +346,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
     internal int ReadNearbyTargetsCached(ICombatFrame frame)
     {
-        if (frame.AoeDisabled || frame.Player.PositionYalms is not { } position)
+        if (frame.Player.PositionYalms is not { } position)
             return 0;
 
         var key1 = ((ulong)BitConverter.SingleToUInt32Bits(position.X) << 32)

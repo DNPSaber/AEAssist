@@ -48,9 +48,6 @@ public sealed class P04_P4Script : ITimelineJobScript
             .Note("立式水浪 (致死魔法死刑) · 铁壁", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
             .UseCommand("mit.self.rampart")
             .Confirm("rampart", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p4_46585_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("立式火浪 (高伤魔法死刑) · 死斗硬吃兜底", "P4 Vertical Blast (Magical Tankbuster / High) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p4_46586_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("立式水浪 (致死魔法死刑) · 原初的血气", "P4 Vertical Plunge (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")

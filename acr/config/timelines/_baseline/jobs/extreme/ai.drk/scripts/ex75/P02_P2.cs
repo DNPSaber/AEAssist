@@ -27,8 +27,5 @@ public sealed class P02_P2Script : ITimelineJobScript
             .Note("暗影四连死刑 (TankBuster/Magical/Low) · 覆盖暗影墙", "P2 Enhanced Vitality III (Magical Tankbuster / Low) - Shadowed Vigil (major personal mitigation) [4 hits]")
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p2_50753_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("暗影连击普攻 (TankBuster/Magical/Low) · 覆盖行尸走肉", "P2 Attack (Magical Tankbuster / Low) - Living Dead (invuln) [2 hits]")
-            .UseCommand("mit.self.living_dead");
     }
 }

@@ -27,9 +27,6 @@ public sealed class P06_P5Script : ITimelineJobScript
             .Note("P5 德尔塔 太阳射线（魔法死刑叠加弃明投暗）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Dark Mind (personal magic mitigation) [tank swap]")
             .UseCommand("mit.self.dark_mind")
             .Confirm("dark-mind", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_31745_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 德尔塔 攻击（高压平A交行尸走肉）", "P5 Attack (Physical Tankbuster / High) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p5_31624_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 代码：＊能＊（德尔塔）（致命AOE交雪仇）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")

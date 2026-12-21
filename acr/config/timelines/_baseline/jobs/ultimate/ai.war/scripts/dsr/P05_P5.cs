@@ -24,9 +24,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 天踵（风枪后死刑开原初的血气）", "P5 Heavenly Heel (Physical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_25543_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P5 天踵（风枪后换T致命死刑开死斗硬吃）", "P5 Heavenly Heel (Physical Tankbuster / Lethal) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p5_25553_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 龙眼之邪（死刻前开原初的血气）", "P5 the Dragon's Gaze (Magical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting");

@@ -69,9 +69,6 @@ public sealed class P05_P5Script : ITimelineJobScript
         plan.OnMechanic("p5_40315_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 光与暗的孤翼（第二轮死刑叠圣盾阵）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Holy Sheltron (personal mitigation) [tank swap]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p5_39880_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
-            .Note("P5 光与暗的孤翼（第二轮开神圣领域无敌吃整段）", "P5 Wings Dark and Light (Magical Tankbuster / Lethal) - Hallowed Ground (invuln) [tank swap]")
-            .UseCommand("mit.self.hallowed_ground");
         plan.OnMechanic("p5_40314_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 光与暗的孤翼（第二轮支援搭档交干预）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Intervention (co-tank mitigation)")
             .UseCommand("mit.ally.intervention");

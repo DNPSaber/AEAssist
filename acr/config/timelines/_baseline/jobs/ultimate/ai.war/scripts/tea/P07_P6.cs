@@ -46,9 +46,6 @@ public sealed class P07_P6Script : ITimelineJobScript
             .Note("P6 加重诛罚（二轮致命死刑补原初的勇猛）", "P6 Ordained Capital Punishment (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal) [tank swap, 3 hits]")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p6_18577_2", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P6 诛罚（二轮二段致命死刑开死斗硬吃）", "P6 Ordained Punishment (Magical Tankbuster / Lethal) - Holmgang (invuln) [tank swap]")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p6_19083_7", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 攻击（二轮死刑后平A开复仇）", "P6 Attack (Physical Tankbuster / Low) - Damnation (major personal mitigation) [3 hits]")
             .UseCommand("mit.self.vengeance")

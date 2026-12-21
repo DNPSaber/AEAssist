@@ -214,6 +214,57 @@ public sealed class MonkCombatRunTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void DisablingFrameworkAoeExecutesAllBlitzesAndRepliesWithoutStalling(int enemies)
+    {
+        const uint HowlingFistId = 25763;
+        var attempts = RunWithFrames(World(100, enemies), 85_000, (_, elapsed) =>
+        {
+            if (elapsed == 100)
+                App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
+        });
+
+        var elixirIndex = Array.FindIndex(attempts, a => a.ActualId == ElixirBurstId);
+        var phoenixIndex = Array.FindIndex(attempts, a => a.ActualId == RisingPhoenixId);
+        var phantomIndex = Array.FindIndex(attempts, a => a.ActualId == PhantomRushId);
+
+        Assert.True(elixirIndex >= 0, "Expected Elixir Burst to execute while AoE is disabled.");
+        Assert.True(phoenixIndex > elixirIndex, "Expected Rising Phoenix after Elixir Burst while AoE is disabled.");
+        Assert.True(phantomIndex > phoenixIndex, "Expected Phantom Rush after Rising Phoenix while AoE is disabled.");
+        Assert.Contains(attempts, a => a.ActualId == FiresReplyId);
+        Assert.Contains(attempts, a => a.ActualId == WindsReplyId);
+
+        Assert.DoesNotContain(attempts, a => a.ActualId is ArmOfTheDestroyerId or ShadowOfTheDestroyerId
+            or FourPointFuryId or RockbreakerId or EnlightenmentId or HowlingFistId);
+
+        var gcds = attempts.Where(a => a.ActionKind == ActionKind.Gcd).ToArray();
+        var maxGapMs = 0L;
+        for (var i = 1; i < gcds.Length; i++)
+            maxGapMs = Math.Max(maxGapMs, gcds[i].SubmittedAtMs - gcds[i - 1].SubmittedAtMs);
+        Assert.True(maxGapMs < 3_000, $"Expected no GCD dead zone >= 3000ms, got {maxGapMs}ms.");
+    }
+
+    [Fact]
+    public void DisablingFrameworkAoeStillFiresSelfBlitzAtFiveYalmsWithoutAreaComboFallback()
+    {
+        var world = World(100, enemies: 1, distance: 4f);
+        world.SetGauge(new(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new(0, MonkBeastChakra.OpoOpo, MonkBeastChakra.OpoOpo, MonkBeastChakra.OpoOpo, MonkNadi.None, 0, 0, 0, 15_000)
+        });
+
+        var attempts = RunWithFrames(world, 3_000, (_, elapsed) =>
+        {
+            if (elapsed == 100)
+                App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
+        });
+
+        Assert.Contains(attempts, a => a.ActualId == ElixirBurstId);
+        Assert.DoesNotContain(attempts, a => a.ActualId is ArmOfTheDestroyerId or ShadowOfTheDestroyerId);
+    }
+
+    [Theory]
     [InlineData(true, 4, true)]
     [InlineData(false, 4, false)]
     [InlineData(true, 5, false)]

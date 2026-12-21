@@ -51,9 +51,6 @@ public sealed class P01_P1Script : ITimelineJobScript
             .Note("P1 光焰圆光（第2次致命AOE交暗黑布道）", "P1 Burnished Glory (Magical Raidwide / Lethal) - Dark Missionary (party magic mitigation)")
             .UseCommand("mit.party.dark_missionary")
             .Confirm("dark-missionary", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p1_40116_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P1 攻击（双T换T平A交行尸走肉）", "P1 Attack (Physical Tankbuster / High) - Living Dead (invuln) [tank swap]")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p1_40168_2", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 连锁爆印铭刻（第2次爆印死刑开奉献）", "P1 Powder Mark Trail (Magical Tankbuster / Lethal) - Oblation (10% mitigation) [tank swap]")
             .UseCommand("mit.self.oblation")

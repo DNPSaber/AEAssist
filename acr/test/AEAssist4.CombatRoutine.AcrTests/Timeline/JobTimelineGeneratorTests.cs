@@ -41,6 +41,32 @@ public sealed class JobTimelineGeneratorTests
     }
 
     [Theory]
+    [InlineData("paladin")]
+    [InlineData("warrior")]
+    [InlineData("darkknight")]
+    [InlineData("gunbreaker")]
+    public void TankProfilesNeverGenerateTimelineInvulnerabilityCommands(string profileName)
+    {
+        static TimelineEncounterEvent TankBuster(string id, long at) =>
+            new(id, at, 202, id, 3000, 3000, TimelineEncounterEventKind.TankBuster,
+                TimelineDamageType.Physical, TimelineEventSeverity.High, "a");
+
+        var events = Enumerable.Range(0, 8).Select(i => TankBuster($"tb{i}", 10_000 + i * 2_000)).ToArray();
+        var graph = new TimelinePhaseGraph("a", [
+            new("a", null, null, [], events, [], []),
+        ]);
+        var schedule = new TimelineSchedule(120_000, [], [], [], [], [], graph);
+        var (_, scripts) = JobTimelineGenerator.GenerateScriptFiles(
+            schedule, JobProfileLoader.Load(profileName), new JobGenerationOptions { EncounterId = "invuln" });
+
+        Assert.DoesNotContain(scripts, static script =>
+            script.Content.Contains("UseCommand(\"mit.self.hallowed_ground\")", StringComparison.Ordinal)
+            || script.Content.Contains("UseCommand(\"mit.self.holmgang\")", StringComparison.Ordinal)
+            || script.Content.Contains("UseCommand(\"mit.self.superbolide\")", StringComparison.Ordinal)
+            || script.Content.Contains("UseCommand(\"mit.self.living_dead\")", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("bard")]
     [InlineData("machinist")]
     [InlineData("warrior")]

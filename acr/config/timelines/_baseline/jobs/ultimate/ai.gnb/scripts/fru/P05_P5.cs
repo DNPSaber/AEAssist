@@ -45,9 +45,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("P5 光与暗的孤翼第一轮尾段（极光回血）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Aurora (regen) [finale, tank swap]")
             .UseCommand("mit.self.aurora")
             .Confirm("aurora", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_40314_1", TimelineAnchor.Impact, leadMs: 1200, windowMs: 2000)
-            .Note("P5 光与暗的孤翼第一轮尾段（超火流星无敌承伤）", "P5 Wings Dark and Light (Physical Tankbuster / Lethal) - Superbolide (invuln) [finale, tank swap]")
-            .UseCommand("mit.self.superbolide");
         plan.OnMechanic("p5_40115_6", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 星灵之剑后连击平A（刚玉之心减伤）", "P5 unknown_9cb3 (Physical Tankbuster / Medium) - Heart of Corundum (personal mitigation) [2 hits]")
             .UseCommand("mit.self.heart_of_corundum")

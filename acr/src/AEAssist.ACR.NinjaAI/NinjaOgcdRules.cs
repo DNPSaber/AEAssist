@@ -230,7 +230,7 @@ internal static class NinjaOgcdRules
             && ctx.ShadowWalker > 2 * ctx.GcdMs
             && ctx.FightRemainingMs > 2 * ctx.GcdMs
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Bunshin.Key, NinjaPolicy.TransitionGraceMs)
-            && (ctx.MeleeReachable || ctx.SelfHits > 0)
+            && (ctx.MeleeReachable || ctx.HasNearbyHostile)
             && NinjaPolicy.Ready(ctx.Frame, Bunshin))
         {
             return NinjaPolicy.SelfOgcd(Bunshin);
@@ -370,7 +370,7 @@ internal static class NinjaOgcdRules
             && ctx.Level >= BunshinLevel
             && ctx.EffectiveNinki >= NinkiCost
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Bunshin.Key, NinjaPolicy.TransitionGraceMs)
-            && (ctx.MeleeReachable || ctx.SelfHits > 0)
+            && (ctx.MeleeReachable || ctx.HasNearbyHostile)
             && (ctx.InBurst || ctx.KunaiCd > 8_000 || ctx.EffectiveNinki >= 80 || ctx.DumpBeforeFightEnd)
             && NinjaPolicy.Ready(ctx.Frame, Bunshin))
         {

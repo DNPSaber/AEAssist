@@ -20,9 +20,6 @@ public sealed class P05_P5Script : ITimelineJobScript
             .Note("脱轨捶打 第二段 (TankBuster/Physical/Lethal) · 覆盖暗影墙", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Shadowed Vigil (major personal mitigation)")
             .UseCommand("mit.self.shadow_wall")
             .Confirm("shadow-wall", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p5_45707_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("脱轨捶打 第二段 (TankBuster/Physical/Lethal) · 覆盖行尸走肉", "P5 Derailment Siege (Physical Tankbuster / Lethal) - Living Dead (invuln)")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p5_45669_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("掉落 (Raidwide/Physical/High) · 覆盖雪仇", "P5 Plummet (Physical Raidwide / High) - Reprisal (party mitigation) [2 hits]")
             .UseCommand("mit.party.reprisal")

@@ -61,10 +61,10 @@ internal static class WarriorOgcdRules
         PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
 
     private static bool CanEvaluateOffensiveOgcd(in WarriorOgcdContext ctx) =>
-        ctx.HasUptime || ctx.WithinRangedReach;
+        ctx.HasUptime || ctx.WithinRangedReach || ctx.HasSplashTarget;
 
     private static ResolverResult OgcdDefensePersonal(in WarriorOgcdContext ctx) =>
-        WarriorDefense.Personal(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame))
+        WarriorDefense.Personal(ctx.Frame, ctx.Context, ctx.Policy.SuppressAutoInvuln(ctx.Frame, ctx.Timeline))
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult OgcdDefenseAlly(in WarriorOgcdContext ctx) =>
@@ -83,7 +83,7 @@ internal static class WarriorOgcdRules
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 0)) != 0)
             return ResolverResult.NoDecision;
 
-        if (ctx.Hits > 0 && HasStatus(ctx.Frame, WrathReadyStatus) && Ready(ctx.Frame, Wrath)
+        if (ctx.HasSplashTarget && HasStatus(ctx.Frame, WrathReadyStatus) && Ready(ctx.Frame, Wrath)
             && (!ctx.ExpectedSoon || Remaining(ctx.Frame, WrathReadyStatus) <= ctx.GcdMs || Ready(ctx.Frame, Burst)
                 || ctx.DowntimeSoon && Remaining(ctx.Frame, WrathReadyStatus) <= 18_000))
         {

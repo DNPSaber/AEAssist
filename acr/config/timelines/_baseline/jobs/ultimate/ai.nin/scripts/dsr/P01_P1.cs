@@ -27,9 +27,9 @@ public sealed class P01_P1Script : ITimelineJobScript
             .UseCommand("mit.party.feint")
             .Confirm("feint", timeoutMs: 4000, phaseBound: true);
 
-        plan.OnMechanic("p1_25577_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
-            .Note("P1 神圣彗星（圣杖击退开亲疏自行）", "P1 Holy Comet (Magical Knockback / Medium) - Arm's Length (knockback immunity)")
-            .UseCommand("util.anti_kb");
+        plan.OnMechanic("p1_25308_1", TimelineAnchor.Start, leadMs: 0, windowMs: 6500)
+            .Note("P1 圣杖·坚定信仰（远离骑士时防击退）", "P1 Faith Unmoving (prevent knockback away from the knight)")
+            .Poll(TryPreventFaithUnmovingKnockback);
 
         plan.OnMechanic("p1_26377_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P1 灭绝之诗（尾段致命全屏AOE避开结印交残影）", "P1 Final Chorus (Magical Raidwide / Lethal) - Shade Shift (avoiding Mudra window) [finale, avoid Mudra]")
@@ -42,6 +42,15 @@ public sealed class P01_P1Script : ITimelineJobScript
             return false;
 
         ctx.InvokeCommand("mit.self.shade_shift");
+        return true;
+    }
+
+    private static bool TryPreventFaithUnmovingKnockback(in CombatFrame frame, ITimelineJobContext ctx)
+    {
+        if (frame.GetDistantCastRemainingMs(12602, 25308, 4f) is not (> 650 and <= 2500))
+            return false;
+
+        ctx.InvokeCommand("util.anti_kb");
         return true;
     }
 }

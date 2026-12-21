@@ -12,9 +12,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.AllowBurstWindow("p2", 3_384, 18_384);
         plan.AllowBurstWindow("p2", 123_384, 138_384);
 
-        plan.OnMechanic("p2", "p2_32362_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("P2 太阳射线 #1（双T死刑开超火流星无敌）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Superbolide (invuln)")
-            .UseCommand("mit.self.superbolide");
 
         plan.OnMechanic("p2", "p2_31742_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 攻击 #1（双BOSS平A死刑交铁壁）", "P2 Attack (Physical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap, 3 hits]")

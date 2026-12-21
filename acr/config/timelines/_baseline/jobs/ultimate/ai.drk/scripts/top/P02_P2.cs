@@ -25,9 +25,6 @@ public sealed class P02_P2Script : ITimelineJobScript
         plan.OnMechanic("p2_32362_1", TimelineAnchor.Impact, leadMs: 1500, windowMs: 2000)
             .Note("P2 太阳射线（魔力充足时叠加黑盾）", "P2 Solar Ray (Magical Tankbuster / Lethal) - The Blackest Night (poll until MP ready)")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p2_32363_1", TimelineAnchor.Impact, leadMs: 500, windowMs: 2000)
-            .Note("P2 太阳射线（必要时交行尸走肉）", "P2 Solar Ray (Magical Tankbuster / Lethal) - Living Dead (invuln)")
-            .UseCommand("mit.self.living_dead");
         plan.OnMechanic("p2_31742_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P2 攻击（双体平A开铁壁）", "P2 Attack (Physical Tankbuster / High) - Rampart (20% personal mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.self.rampart")

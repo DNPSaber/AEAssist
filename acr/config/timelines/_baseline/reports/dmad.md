@@ -581,13 +581,12 @@
 
 ## 战士（ai.war）
 
-- 减伤条目 53，爆发窗口 19
+- 减伤条目 49，爆发窗口 19
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
 | 0:10 | mit.self.rampart | 3.0s | 恶狠狠毁荡 |
 | 0:10 | mit.self.bloodwhetting | 2.0s | 恶狠狠毁荡 |
-| 0:19 | mit.self.holmgang | 2.0s | 恶狠狠毁荡 |
 | 0:20 | mit.self.vengeance | 3.0s | Attack |
 | 0:43 | mit.party.reprisal | 3.0s | 波动炮 |
 | 0:55 | mit.self.thrill | 2.5s | Attack |
@@ -602,7 +601,6 @@
 | 5:37 | mit.party.reprisal | 3.0s | 制裁之光 |
 | 5:44 | mit.self.bloodwhetting | 2.0s | Attack |
 | 6:11 | mit.self.rampart | 3.0s | 破坏之翼 |
-| 6:13 | mit.self.holmgang | 2.0s | 终末双腕 |
 | 7:15 | mit.self.bloodwhetting | 2.0s | Attack |
 | 7:24 | mit.self.thrill | 2.5s | Attack |
 | 7:42 | mit.ally.nascent_flash | 2.0s | Attack |
@@ -616,7 +614,6 @@
 | 9:56 | mit.self.bloodwhetting | 2.0s | _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 10:51 | mit.party.reprisal | 3.0s | _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 11:32 | mit.self.rampart | 3.0s | _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
-| 11:32 | mit.self.holmgang | 2.0s | _rsv_47868_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 11:35 | mit.self.thrill | 2.5s | Attack |
 | 11:46 | mit.self.vengeance | 3.0s | _rsv_47856_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 12:06 | mit.self.bloodwhetting | 2.0s | Attack |
@@ -631,7 +628,6 @@
 | 15:04 | mit.self.rampart | 3.0s | 魔击 |
 | 15:04 | mit.self.bloodwhetting | 2.0s | 魔击 |
 | 15:26 | mit.self.vengeance | 3.0s | _rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
-| 15:33 | mit.self.holmgang | 2.0s | _rsv_47957_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 16:23 | mit.party.reprisal | 3.0s | 魔击 |
 | 16:58 | mit.self.rampart | 3.0s | _rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 16:58 | mit.self.bloodwhetting | 2.0s | _rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
@@ -645,7 +641,7 @@
 
 ## 骑士（ai.pld）
 
-- 减伤条目 106，爆发窗口 19
+- 减伤条目 103，爆发窗口 19
 
 | 时间 | 减伤 | 提前量 | 触发机制 |
 |---|---|---|---|
@@ -657,7 +653,6 @@
 | 0:43 | mit.party.reprisal | 3.0s | 爆炸 |
 | 0:55 | mit.ally.intervention | 3.0s | Attack |
 | 0:58 | mit.party.passage_of_arms | 3.0s | 制裁之光 |
-| 1:06 | mit.self.hallowed_ground | 3.0s | 超驱动 |
 | 1:06 | mit.self.sheltron | 3.0s | 超驱动 |
 | 1:33 | mit.ally.cover | 3.0s | 恶狠狠毁荡 |
 | 1:33 | mit.ally.intervention | 3.0s | 恶狠狠毁荡 |
@@ -702,7 +697,6 @@
 | 8:19 | mit.ally.intervention | 3.0s | Attack |
 | 8:39 | mit.party.divine_veil | 3.0s | _rsv_47864_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 8:50 | mit.ally.intervention | 3.0s | Attack |
-| 8:58 | mit.self.hallowed_ground | 3.0s | _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 8:58 | mit.self.sheltron | 3.0s | _rsv_47884_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 9:26 | mit.ally.intervention | 3.0s | Attack |
 | 9:29 | mit.ally.cover | 3.0s | Attack |
@@ -749,7 +743,6 @@
 | 16:23 | mit.party.reprisal | 3.0s | 魔击 |
 | 16:58 | mit.self.rampart | 3.0s | _rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 16:58 | mit.self.sheltron | 3.0s | _rsv_47954_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
-| 17:02 | mit.self.hallowed_ground | 3.0s | _rsv_47955_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 17:05 | mit.ally.intervention | 3.0s | _rsv_47957_-1_4_0_0_SE2DC5B04_EE2DC5B04 |
 | 17:13 | mit.self.sentinel | 3.0s | 魔击 |
 | 17:17 | mit.party.divine_veil | 3.0s | _rsv_47925_-1_4_0_0_SE2DC5B04_EE2DC5B04 |

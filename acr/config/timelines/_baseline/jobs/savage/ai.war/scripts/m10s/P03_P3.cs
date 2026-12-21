@@ -16,9 +16,6 @@ public sealed class P03_P3Script : ITimelineJobScript
             .Note("立式水浪 (致死魔法死刑) · 原初的血气", "P3 Vertical Plunge (Magical Tankbuster / Lethal) - Bloodwhetting (personal mitigation & heal)")
             .UseCommand("mit.self.bloodwhetting")
             .Confirm("raw-intuition", timeoutMs: 4000, phaseBound: true);
-        plan.OnMechanic("p3_46586_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
-            .Note("立式水浪 (致死魔法死刑) · 死斗硬吃兜底", "P3 Vertical Plunge (Magical Tankbuster / Lethal) - Holmgang (invuln)")
-            .UseCommand("mit.self.holmgang");
         plan.OnMechanic("p3_46521_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("斗志昂扬 (双体高伤魔法AOE) · 雪仇团减", "P3 Divers' Dare (Magical Raidwide / High) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
