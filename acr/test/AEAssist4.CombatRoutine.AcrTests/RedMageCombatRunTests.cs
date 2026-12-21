@@ -235,7 +235,10 @@ public sealed class RedMageCombatRunTests
 
         var gcds = attempts.Where(x => x.ActionKind == ActionKind.Gcd).Select(x => x.ActualId).ToArray();
         Assert.NotEmpty(gcds);
-        Assert.Contains(gcds, id => id is JoltIIIId or VeraeroIIIId or VerthunderIIIId);
+        Assert.Contains(gcds, id => id is VerflareId or VerholyId);
+        Assert.Contains(gcds, id => id == ScorchId);
+        Assert.Contains(gcds, id => id == ResolutionId);
+        Assert.DoesNotContain(gcds, id => id is ScatterId or ImpactId or VerthunderIIId or EnchantedMoulinetId || id == RedMageActions.VeraeroII.CanonicalId);
     }
 
     [Fact]

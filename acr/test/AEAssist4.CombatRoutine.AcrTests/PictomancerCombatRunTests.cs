@@ -48,7 +48,7 @@ public sealed partial class PictomancerCombatRunTests
     [InlineData(15, 1, false, new uint[] { 34650, 34651, 34652 })]
     [InlineData(30, 1, false, new uint[] { 34650, 34651, 34652 })]
     [InlineData(30, 3, false, new uint[] { 34656, 34651, 34652 })]
-    [InlineData(100, 3, true, new uint[] { 34650, 34651, 34652 })]
+    [InlineData(100, 3, true, new uint[] { 34653, 34654, 34655 })]
     public void ColorFillerFollowsEffectiveLevelAndAoeSwitch(byte level, int enemyCount, bool disableAoe, uint[] expected)
     {
         var attempts = Run(level, enemyCount, duration: 17_000, disableAoe: disableAoe,

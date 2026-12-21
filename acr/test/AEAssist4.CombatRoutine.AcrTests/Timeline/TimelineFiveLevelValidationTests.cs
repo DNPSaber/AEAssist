@@ -524,6 +524,101 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Fact]
+    public void L3AllowsDisjointPartyPositionsAndFlagsOverlappingPositions()
+    {
+        var tempDir = CreateTempDir();
+        try
+        {
+            var phase = new TimelinePhase(
+                "p1",
+                "Phase 1",
+                null,
+                [],
+                [
+                    new TimelineEncounterEvent("ev1", 10_000, 1001, "AoE 1", 3000, 3000, TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High, "p1"),
+                    new TimelineEncounterEvent("ev2", 20_000, 1002, "AoE 2", 3000, 3000, TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High, "p1"),
+                ],
+                [],
+                []);
+            var enc = BuildEncounter("pos-cd", 40_000, new TimelinePhaseGraph("p1", [phase]));
+            var encJson = MultiLogPhaseAnalyzer.SerializeEncounterJson(enc);
+            var encPath = Path.Combine(tempDir, "pos-cd.encounter.json");
+            File.WriteAllText(encPath, encJson);
+
+            var profile = JobProfileLoader.Load("bard");
+            var jobPath = Path.Combine(tempDir, "pos-cd.job.json");
+            var (jobDoc, _) = JobTimelineGenerator.GenerateFiles(
+                encJson,
+                profile,
+                jobPath,
+                new JobGenerationOptions { EncounterId = "pos-cd" });
+
+            Directory.CreateDirectory(Path.Combine(tempDir, "scripts"));
+
+            // 1. 互斥位置（D3 vs D4）复用 90s 冷却团减：不报 L3-CD-CONFLICT。
+            File.WriteAllText(Path.Combine(tempDir, "scripts", "Positions.cs"), """
+                using AEAssist4.CombatRoutine.Contracts;
+
+                namespace TimelineScripts;
+
+                public sealed class DisjointPositionsScript : ITimelineJobScript
+                {
+                    public void Configure(ITimelineJobPlan plan)
+                    {
+                        plan.Phases("p1");
+                        plan.OnMechanic("p1", 1001, 1, TimelineAnchor.Impact, leadMs: 3_000, windowMs: 2_000)
+                            .ForPositions(PartyPosition.D3)
+                            .UseCommand("mit.party.troubadour");
+                        plan.OnMechanic("p1", 1002, 1, TimelineAnchor.Impact, leadMs: 3_000, windowMs: 2_000)
+                            .ForPositions(PartyPosition.D4)
+                            .UseCommand("mit.party.troubadour");
+                    }
+                }
+                """);
+            File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/Positions.cs"] }));
+            var disjointReport = TimelineValidatorRunner.Run(new ValidationRequest
+            {
+                EncounterPath = encPath,
+                JobPath = jobPath,
+                Level = "L3",
+            });
+            Assert.DoesNotContain(disjointReport.Findings, static f => f.Code == "L3-CD-CONFLICT");
+
+            // 2. 重叠位置（D3 vs Ranged）复用 90s 冷却团减：必须报 L3-CD-CONFLICT。
+            File.WriteAllText(Path.Combine(tempDir, "scripts", "Positions.cs"), """
+                using AEAssist4.CombatRoutine.Contracts;
+
+                namespace TimelineScripts;
+
+                public sealed class OverlappingPositionsScript : ITimelineJobScript
+                {
+                    public void Configure(ITimelineJobPlan plan)
+                    {
+                        plan.Phases("p1");
+                        plan.OnMechanic("p1", 1001, 1, TimelineAnchor.Impact, leadMs: 3_000, windowMs: 2_000)
+                            .ForPositions(PartyPosition.D3)
+                            .UseCommand("mit.party.troubadour");
+                        plan.OnMechanic("p1", 1002, 1, TimelineAnchor.Impact, leadMs: 3_000, windowMs: 2_000)
+                            .ForPositions(PartyPositionMask.Ranged)
+                            .UseCommand("mit.party.troubadour");
+                    }
+                }
+                """);
+            var overlapReport = TimelineValidatorRunner.Run(new ValidationRequest
+            {
+                EncounterPath = encPath,
+                JobPath = jobPath,
+                Level = "L3",
+            });
+            Assert.Contains(overlapReport.Findings, static f => f.Level == ValidationLevel.L3 && f.Code == "L3-CD-CONFLICT");
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
     public void L3SuppressesCooldownConflictForMonotonicOnceGuardInRandomPoolButFlagsUnguardedOrCleared()
     {
         var tempDir = CreateTempDir();

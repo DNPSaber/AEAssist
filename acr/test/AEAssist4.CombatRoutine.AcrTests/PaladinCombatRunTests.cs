@@ -487,7 +487,8 @@ public sealed class PaladinCombatRunTests
                 App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
         });
 
-        Assert.DoesNotContain(attempts, a => a.ActualId is 7381 or 16457 or 16458 or 23 or 25747 or 36921 or 16459 or 25748 or 25749 or 25750 or 36922);
+        Assert.DoesNotContain(attempts, a => a.ActualId is 7381 or 16457 or 16458);
+        Assert.Contains(attempts, a => a.ActualId == 16459 && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == 3539 && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == 3538 && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == 16460 && a.TargetObjectId == Enemy);

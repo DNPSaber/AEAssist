@@ -46,6 +46,7 @@ public sealed class CombatScheduler
     private readonly DutyActionAutomation? _dutyActions;
     private readonly Func<uint, bool> _hasSubmittedAction;
     private readonly Func<bool>? _isServerActionEffectAvailable;
+    private readonly Action<CommittedActionNotice>? _onActionCommitted;
     private long _epoch = 1;
     private long _executingFrame = long.MinValue;
     // 最后一次已知的帧时间戳（供帧外暂停/停止/卸载/换 scope 使用）；首帧前为 0。
@@ -73,6 +74,8 @@ public sealed class CombatScheduler
     private IRotationCallbackHost? _settleRotation;
     private CombatFrame? _settleFrame;
     private bool _settleDeliver;
+    private bool _settleHoldCasts;
+    private bool _acrDeclaresSwiftcast;
 
 
     public CombatScheduler(bool diagnosticsEnabled = true) : this(diagnosticsEnabled, null) { }
@@ -103,13 +106,15 @@ public sealed class CombatScheduler
         Func<IReadOnlyList<TimelineEncounterEvent>?>? timelineEvents = null,
         Action<ulong, long>? onLineOfSightBlocked = null,
         Func<(TimelineSchedule? Schedule, TimelinePhaseState PhaseState)>? timelineContext = null,
-        Func<bool>? isServerActionEffectAvailable = null)
+        Func<bool>? isServerActionEffectAvailable = null,
+        Action<CommittedActionNotice>? onActionCommitted = null)
         : this(diagnosticsEnabled, actions, onLineOfSightBlocked, isServerActionEffectAvailable: isServerActionEffectAvailable)
     {
         _settings = settings;
         _mitigation = new(aoeActions, tankBusterActions, damageMarkers, timelineEvents, timelineContext);
         _frameworkActionDecision = frameworkActionDecision;
         _dutyActions = dutyActions;
+        _onActionCommitted = onActionCommitted;
     }
 
     private bool IsServerActionEffectAvailable => _isServerActionEffectAvailable?.Invoke() ?? true;
@@ -163,6 +168,7 @@ public sealed class CombatScheduler
         _priority.Session = rotation.SessionKey;
         _plan.Install(plans);
         _priority.InstallCommands(namedCommands.Select(item => item.Name));
+        _acrDeclaresSwiftcast = AcrDeclaresSwiftcast(rotation);
     }
 
     public void UnloadPublication()
@@ -190,15 +196,16 @@ public sealed class CombatScheduler
         _rangeChecks.Clear();
         _diagnostics.SetCastSettleHoldOnly(false);
         _diagnostics.ResetGates();
+        _acrDeclaresSwiftcast = false;
         _epoch++;
     }
 
     public PriorityRequestResult SubmitPriorityRequest(PriorityRequestTemplate template, PackageSessionKey ownerSession, long epoch, InvocationIdentity source, CombatFrame frame, IActionExecutionHost host, IRotationCallbackHost rotation)
         => SubmitPriorityRequest(template, ownerSession, epoch, source, frame, host, rotation, allowIdleOgcd: false);
 
-    internal PriorityRequestResult SubmitPriorityRequest(PriorityRequestTemplate template, PackageSessionKey ownerSession, long epoch, InvocationIdentity source, CombatFrame frame, IActionExecutionHost host, IRotationCallbackHost rotation, bool allowIdleOgcd)
+    internal PriorityRequestResult SubmitPriorityRequest(PriorityRequestTemplate template, PackageSessionKey ownerSession, long epoch, InvocationIdentity source, CombatFrame frame, IActionExecutionHost host, IRotationCallbackHost rotation, bool allowIdleOgcd, bool prePull = false, bool allowExplicitBurst = false)
     {
-        var result = SubmitPriorityRequestCore(template, ownerSession, epoch, source, frame, host, rotation, allowIdleOgcd);
+        var result = SubmitPriorityRequestCore(template, ownerSession, epoch, source, frame, host, rotation, allowIdleOgcd, prePull, allowExplicitBurst);
         // 统一在此处记录被拒日志，覆盖全部请求入口（见 SchedulerDiagnostics.LogRequestRejected）。
         _diagnostics.LogRequestRejected(template.SourceKey, template.ActionKey.Value, result.Outcome, result.Reason, frame.Header.SampledAtMs);
 
@@ -206,14 +213,15 @@ public sealed class CombatScheduler
     }
 
     // 仅校验帧管线停机与 epoch 一致性；身份/模板/目录/容量校验在门面完成。
-    private PriorityRequestResult SubmitPriorityRequestCore(PriorityRequestTemplate template, PackageSessionKey ownerSession, long epoch, InvocationIdentity source, CombatFrame frame, IActionExecutionHost host, IRotationCallbackHost rotation, bool allowIdleOgcd)
+    private PriorityRequestResult SubmitPriorityRequestCore(PriorityRequestTemplate template, PackageSessionKey ownerSession, long epoch, InvocationIdentity source, CombatFrame frame, IActionExecutionHost host, IRotationCallbackHost rotation, bool allowIdleOgcd, bool prePull, bool allowExplicitBurst)
     {
         if (_stopped) return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Closing);
         if (!ReferenceEquals(rotation, _resolvers.Owner) && _priority.Session != rotation.SessionKey)
             _priority.Session = rotation.SessionKey;
         if (epoch != _epoch)
             return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.StaleSession);
-        return _priority.SubmitCore(template, ownerSession, epoch, source, ApplyActionToggles(frame), host, rotation, allowIdleOgcd);
+        var effectiveAllowExplicitBurst = allowExplicitBurst && _settings?.BurstEnabled != false;
+        return _priority.SubmitCore(template, ownerSession, epoch, source, ApplyActionToggles(frame), host, rotation, allowIdleOgcd, prePull, effectiveAllowExplicitBurst);
     }
 
     internal PriorityRequestResult SubmitCustomHotkeyAction(
@@ -253,8 +261,47 @@ public sealed class CombatScheduler
         return _priority.SubmitCustomAction(template, ownerSession, epoch, source, frame, rotation, intent, frozen, requiresDeadTarget, isFriendlyTarget);
     }
 
+    internal PriorityRequestResult SubmitHostAction(
+        PriorityRequestTemplate template,
+        PackageSessionKey ownerSession,
+        long epoch,
+        InvocationIdentity source,
+        CombatFrame frame,
+        IRotationCallbackHost rotation,
+        ActionIntent intent,
+        FrozenSubmission frozen,
+        bool allowExplicitBurst = false)
+    {
+        var result = SubmitHostActionCore(template, ownerSession, epoch, source, frame, rotation, intent, frozen, allowExplicitBurst);
+        _diagnostics.LogRequestRejected(template.SourceKey, template.ActionKey.Value, result.Outcome, result.Reason, frame.Header.SampledAtMs);
+        return result;
+    }
+
+    private PriorityRequestResult SubmitHostActionCore(
+        PriorityRequestTemplate template,
+        PackageSessionKey ownerSession,
+        long epoch,
+        InvocationIdentity source,
+        CombatFrame frame,
+        IRotationCallbackHost rotation,
+        ActionIntent intent,
+        FrozenSubmission frozen,
+        bool allowExplicitBurst)
+    {
+        if (_stopped) return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Closing);
+        if (!ReferenceEquals(rotation, _resolvers.Owner) && _priority.Session != rotation.SessionKey)
+            _priority.Session = rotation.SessionKey;
+        if (epoch != _epoch)
+            return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.StaleSession);
+        var effectiveAllowExplicitBurst = allowExplicitBurst && _settings?.BurstEnabled != false;
+        return _priority.SubmitHostAction(template, ownerSession, epoch, source, ApplyActionToggles(frame), rotation, intent, frozen, effectiveAllowExplicitBurst);
+    }
+
     internal PriorityRequestResult CancelPriorityRequest(RequestId requestId, PackageSessionKey ownerSession, long nowMs)
         => _priority.Cancel(requestId, ownerSession, nowMs);
+
+    internal int CancelPriorityRequestsBySource(InvocationKind sourceKind, long nowMs)
+        => _priority.CancelBySourceKind(sourceKind, nowMs);
 
     public NamedCommandResult InvokeNamedCommand(string name, CombatFrame frame, IRotationCallbackHost rotation)
         => InvokeNamedCommand(name, frame, rotation, null);
@@ -322,6 +369,7 @@ public sealed class CombatScheduler
         _observedInCombat = false;
         _plan.ClearActivation();
         _diagnostics.ResetGates();
+        _acrDeclaresSwiftcast = false;
         _epoch++;
     }
 
@@ -349,6 +397,7 @@ public sealed class CombatScheduler
         _settleRotation = rotation;
         _settleFrame = frame;
         _settleDeliver = true;
+        _settleHoldCasts = false;
         _attempts.CancelSubmitted(_onAttemptTransition, _settleAtMs);
         _priority.ClearQueue(PriorityRequestHistoryState.Cancelled, ContractErrorCode.CapabilityDenied, frame.Header.SampledAtMs);
         _plan.ActivePlan?.Observe(_attempts.Attempts, frame.Header.SampledAtMs);
@@ -370,6 +419,7 @@ public sealed class CombatScheduler
         _plan.ClearActivation();
         _attempts.Reset();
         _diagnostics.ResetGates();
+        _acrDeclaresSwiftcast = false;
         _epoch++;
         Enter(rotation);
     }
@@ -389,6 +439,7 @@ public sealed class CombatScheduler
         _settleRotation = rotation;
         _settleFrame = frame;
         _settleDeliver = deliver;
+        _settleHoldCasts = false;
         _attempts.CancelSubmittedForCast(actionId, targetObjectId, _onAttemptTransition, _settleAtMs);
         _plan.ActivePlan?.Observe(_attempts.Attempts, nowMs);
     }
@@ -399,6 +450,7 @@ public sealed class CombatScheduler
         _settleRotation = rotation;
         _settleFrame = frame;
         _settleDeliver = deliver;
+        _settleHoldCasts = false;
         var cancelled = _attempts.CancelAttempt(id, nowMs, _onAttemptTransition);
         if (cancelled)
             _plan.ActivePlan?.Observe(_attempts.Attempts, nowMs);
@@ -544,14 +596,19 @@ public sealed class CombatScheduler
         if (enabled && !paused && !_stopped)
             TryActivateOpener(in frame, rawPullWindowOpen);
         var pullWindowOpen = IsPullWindowOpenForFrame(in frame);
-        Settle(in frame, hostState.NowMs, rotation, enabled && !paused && !_stopped);
+        var holdCasts = hostState.HoldCasts || hostState.ForceCancelCast;
+        Settle(in frame, hostState.NowMs, rotation, enabled && !paused && !_stopped, holdCasts);
         _priority.Queue.Expire(hostState.NowMs);
         var effectiveHostState = WithEffectiveAnimationLock(in hostState);
         LastWindow = CalculateWindow(effectiveHostState, PrePullOpenMsOf(in frame, pullWindowOpen), pullWindowOpen);
         // 包侧回调统一看到补齐后的帧：发布帧 + 本帧执行窗口 + scheduler 持有的两份历史。每帧只构造一次并只装箱一次。
         if (frame.BurstDisabled || frame.AoeDisabled)
-            _priority.Queue.CancelDisabledActions(hostState.NowMs, frame.BurstDisabled, frame.AoeDisabled);
-        var packageFrame = PackageView(in frame, hostState.HoldCasts || hostState.ForceCancelCast);
+            _priority.Queue.CancelDisabledActions(
+                hostState.NowMs,
+                frame.BurstDisabled,
+                frame.AoeDisabled,
+                cancelForcedBurst: !hostState.BurstHeldByTimeline || _settings?.BurstEnabled == false);
+        var packageFrame = PackageView(in frame, holdCasts);
         LastFrame = packageFrame;
         LastHostState = hostState;
         // 帧时间轴的"最后一次已知时间"就在这一行定下来：它是帧外入口（Stop / UnloadPublication /
@@ -777,12 +834,38 @@ public sealed class CombatScheduler
         if (deferredPlanIntent is { } deferred)
             return new(deferred, DecisionSource.Plan, null, false);
 
+        // 宿主自动真北兜底：未声明 ManagesAutoTrueNorth() 的近战 ACR 在本帧未给出动作时，于末段插槽补发真北。
+        if (TryAfterRotationTrueNorth(in packageFrame, in hostState, rotation, out var afterRotationTrueNorth))
+            return afterRotationTrueNorth;
+
         // 特殊迷宫探索的锐眼追击只在这里补一个能力技：ACR 本帧没有可用动作时才轮到它，
         // 不抢占 ACR 的循环或能力技插槽，也不在激活中的 plan 里占用下一拍插槽。
         if (TryAfterRotationDuty(in packageFrame, in hostState, castGate, out var afterRotation))
             return afterRotation;
 
         return default;
+    }
+
+    private bool TryAfterRotationTrueNorth(in CombatFrame packageFrame, in ExecutionHostState hostState,
+        IRotationCallbackHost? rotation, out FrameDecision decision)
+    {
+        decision = default;
+        if (rotation is null || rotation.ManagesAutoTrueNorth
+            || _plan.State == PlanState.Active || _frameworkActionDecision is null
+            || !LastWindow.CanSubmitOgcd
+            || !ExecutionWindowGates.AllowsFrameworkOgcd(LastWindow, hostState))
+            return false;
+
+        // 必须传 resolvedGcdActionId: 0，避免拿上一发已打出的 GCD 误判下一发身位。
+        var desiredPositional = MeleePositionalAdvisor.Evaluate(
+            in packageFrame,
+            resolvedGcdActionId: 0,
+            acrForecastPositional: rotation.TryReadDesiredPositional());
+        if (_frameworkActionDecision.SelectTrueNorth(in packageFrame, desiredPositional, _hasSubmittedAction) is not { } choice)
+            return false;
+
+        decision = PrepareFrameworkAction(in packageFrame, choice);
+        return decision.Intent is not null;
     }
 
     private bool TryAfterRotationDuty(in CombatFrame packageFrame, in ExecutionHostState hostState,
@@ -855,7 +938,7 @@ public sealed class CombatScheduler
                 suppressInterrupt: hostState.HoldInterrupt || rotation?.HasDeclaredSetting("auto-interrupt") == true,
                 suppressCleanse: rotation?.HasDeclaredSetting("esuna") == true,
                 urgentOnly: _plan.State == PlanState.Active,
-                acrUsesSwiftcast: AcrDeclaresSwiftcast(rotation),
+                acrUsesSwiftcast: _acrDeclaresSwiftcast,
                 cleansePartyMask: hostState.CleansePartyMask);
             if (selection is { } action && !castGate.Blocks(action.Intent.Kind, action.CastTimeMs, action.Intent.ActionKey, action.ActionId)
                 && PrepareFrameworkAction(frame, action) is { Intent: not null } prepared)
@@ -1019,9 +1102,11 @@ public sealed class CombatScheduler
         _diagnostics.NoteCommitSuccess();
         if (decision.PrioritySource is { } priority)
             _priority.Queue.RecordSelected(priority, hostState.NowMs);
-        LastResult = Submit(intent, in packageFrame, hostState, host, rotation, decision, castGate, out var castDeferred);
+        LastResult = Submit(intent, in packageFrame, hostState, host, rotation, decision, castGate, out var castDeferred, out var submittedActionId);
         if (castDeferred)
             return LastResult;
+        if (LastResult.Succeeded)
+            NotifyCommittedAction(decision, intent, submittedActionId, hostState.NowMs, rotation);
         if (decision.Mitigation is { } mitigation)
             _mitigation?.Record(mitigation.Request, LastResult.AttemptId, hostState.NowMs, decision.MitigationPreparation);
         if (decision.Source == DecisionSource.FrameworkAction && !LastResult.Succeeded)
@@ -1063,15 +1148,162 @@ public sealed class CombatScheduler
         return LastResult;
     }
 
+    private void NotifyCommittedAction(
+        FrameDecision decision,
+        in ActionIntent intent,
+        uint actualActionId,
+        long nowMs,
+        IRotationCallbackHost? rotation)
+    {
+        if (_onActionCommitted is not { } sink)
+            return;
+
+        CombatActivitySource source;
+        CombatActivityTone tone;
+        CombatActivityKind kind;
+        long? countdownUntilMs = null;
+
+        switch (decision.Source)
+        {
+            case DecisionSource.FrameworkAction:
+                source = CombatActivitySource.Host;
+                if (FrameworkActionDecision.IsAntiKnockback(intent.ActionKey))
+                {
+                    kind = CombatActivityKind.HostAntiKnockback;
+                    tone = CombatActivityTone.Warning;
+                }
+                else if (FrameworkActionDecision.IsInterrupt(intent.ActionKey))
+                {
+                    kind = CombatActivityKind.HostInterrupt;
+                    tone = CombatActivityTone.Warning;
+                }
+                else if (FrameworkActionDecision.IsRaise(intent.ActionKey))
+                {
+                    kind = CombatActivityKind.HostRaise;
+                    tone = CombatActivityTone.Info;
+                }
+                else if (FrameworkActionDecision.IsCleanse(intent.ActionKey))
+                {
+                    kind = CombatActivityKind.HostCleanse;
+                    tone = CombatActivityTone.Info;
+                }
+                else if (FrameworkActionDecision.IsTrueNorth(intent.ActionKey))
+                {
+                    kind = CombatActivityKind.HostTrueNorth;
+                    tone = CombatActivityTone.Info;
+                }
+                else if (FrameworkActionDecision.IsTankStance(intent.ActionKey))
+                {
+                    kind = CombatActivityKind.HostTankStance;
+                    tone = CombatActivityTone.Info;
+                }
+                else
+                {
+                    kind = CombatActivityKind.HostFrameworkUtility;
+                    tone = CombatActivityTone.Info;
+                }
+                break;
+
+            case DecisionSource.DutyAction:
+                source = CombatActivitySource.Host;
+                tone = CombatActivityTone.Info;
+                kind = CombatActivityKind.HostDutyAction;
+                break;
+
+            case DecisionSource.Utility:
+                source = CombatActivitySource.Host;
+                tone = CombatActivityTone.Info;
+                kind = CombatActivityKind.HostUtilityAction;
+                break;
+
+            case DecisionSource.ManualAction:
+                source = CombatActivitySource.Host;
+                tone = CombatActivityTone.Info;
+                kind = CombatActivityKind.HostManualQueue;
+                break;
+
+            case DecisionSource.ForcedRequest:
+            case DecisionSource.HighRequest:
+                source = CombatActivitySource.Host;
+                if (decision.PrioritySource?.SourceKind == InvocationKind.Timeline)
+                {
+                    tone = CombatActivityTone.Info;
+                    kind = CombatActivityKind.HostTimelineCommand;
+                }
+                else
+                {
+                    tone = CombatActivityTone.Info;
+                    kind = CombatActivityKind.HostHotkeyQueue;
+                }
+                break;
+
+            case DecisionSource.Mitigation:
+                source = CombatActivitySource.Acr;
+                tone = CombatActivityTone.Accent;
+                kind = CombatActivityKind.AcrMitigation;
+                countdownUntilMs = decision.Mitigation?.Request.ImpactAtMs;
+                break;
+
+            case DecisionSource.TankBusterMitigation:
+                source = CombatActivitySource.Acr;
+                tone = CombatActivityTone.Warning;
+                kind = CombatActivityKind.AcrTankBusterMitigation;
+                countdownUntilMs = decision.Mitigation?.Request.ImpactAtMs;
+                break;
+
+            case DecisionSource.Plan:
+                source = CombatActivitySource.Acr;
+                tone = CombatActivityTone.Accent;
+                kind = CombatActivityKind.AcrPlanStep;
+                break;
+
+            case DecisionSource.Pull:
+                source = CombatActivitySource.Acr;
+                tone = CombatActivityTone.Accent;
+                kind = CombatActivityKind.AcrPullPrep;
+                break;
+
+            case DecisionSource.Resolver:
+                if (intent.Kind == ActionKind.Potion)
+                {
+                    source = CombatActivitySource.Acr;
+                    tone = CombatActivityTone.Accent;
+                    kind = CombatActivityKind.AcrPotion;
+                    break;
+                }
+                if (rotation is not null
+                    && rotation.ActionCatalog.TryGetEntry(intent.ActionKey, out var entry)
+                    && entry.StartsBurst)
+                {
+                    source = CombatActivitySource.Acr;
+                    tone = CombatActivityTone.Accent;
+                    kind = CombatActivityKind.AcrBurstStart;
+                    break;
+                }
+                return;
+
+            default:
+                return;
+        }
+
+        sink(new CommittedActionNotice(source, tone, kind, actualActionId, intent.ActionKey, nowMs, countdownUntilMs));
+    }
+
     private ContractExecutionResult Submit(ActionIntent intent, in CombatFrame frame, ExecutionHostState state, IActionExecutionHost host,
-        IRotationCallbackHost? rotation, FrameDecision decision, CastSubmissionGate castGate, out bool castDeferred)
+        IRotationCallbackHost? rotation, FrameDecision decision, CastSubmissionGate castGate, out bool castDeferred, out uint submittedActionId)
     {
         castDeferred = false;
+        submittedActionId = 0;
         // 请求门在调用前关闭，因此 host 重入也不能在同一 frame 发起第二次游戏请求。
         if (_executingFrame != frame.Header.SampledAtMs || _submittedThisFrame)
             return Fail(ContractErrorCode.WindowUnavailable, intent);
         var manual = decision.Source == DecisionSource.ManualAction || decision.PrioritySource?.IsCustomHotkey == true;
-        var toggleRejection = manual ? ContractErrorCode.None : CombatActionToggleGate.RejectionReason(frame, intent, rotation?.ActionCatalog);
+        var allowExplicitBurst = decision.Source == DecisionSource.ForcedRequest
+            && state.BurstHeldByTimeline
+            && _settings?.BurstEnabled != false;
+        var toggleRejection = manual
+            ? ContractErrorCode.None
+            : CombatActionToggleGate.RejectionReason(frame, intent, rotation?.ActionCatalog, allowExplicitBurst: allowExplicitBurst);
         if (toggleRejection != ContractErrorCode.None)
             return Fail(toggleRejection, intent);
 
@@ -1107,7 +1339,7 @@ public sealed class CombatScheduler
         var preparationOnly = decision.Source == DecisionSource.Pull && _settings?.ProactiveAttackEnabled != true;
         if (!manual && (frame.AoeDisabled || preparationOnly))
         {
-            var rejection = CombatActionToggleGate.RejectionReason(frame, intent, rotation?.ActionCatalog, frozen.ActualId, preparationOnly);
+            var rejection = CombatActionToggleGate.RejectionReason(frame, intent, rotation?.ActionCatalog, frozen.ActualId, preparationOnly, allowExplicitBurst);
             if (rejection != ContractErrorCode.None)
                 return Fail(rejection, intent);
         }
@@ -1128,6 +1360,7 @@ public sealed class CombatScheduler
             _settleRotation = rotation;
             _settleFrame = frame;
             _settleDeliver = true;
+            _settleHoldCasts = false;
             _attempts.CancelSubmittedGcds(_onAttemptTransition, _settleAtMs);
             _plan.ActivePlan?.Observe(_attempts.Attempts, state.NowMs);
             _lastGcdActionId = frozen.ActualId;
@@ -1217,6 +1450,7 @@ public sealed class CombatScheduler
             }
         }
         Deliver(rotation, in frame, attempt, true);
+        submittedActionId = frozen.ActualId;
         return ContractExecutionResult.Submitted(id);
     }
 
@@ -1245,12 +1479,13 @@ public sealed class CombatScheduler
     }
 
     // 结算：事件关联 + 超时（状态变化副作用经 OnAttemptTransition），plan 观察随后。
-    private void Settle(in CombatFrame frame, long nowMs, IRotationCallbackHost? rotation, bool deliver)
+    private void Settle(in CombatFrame frame, long nowMs, IRotationCallbackHost? rotation, bool deliver, bool holdCasts = false)
     {
         _settleAtMs = frame.Header.SampledAtMs;
         _settleRotation = rotation;
         _settleFrame = frame;
         _settleDeliver = deliver;
+        _settleHoldCasts = holdCasts;
         _attempts.Correlate(frame.Events, _epoch, _onAttemptTransition, IsServerActionEffectAvailable, _onAttemptLocallyDispatched);
         // 道具/药水没有动作事件，改看道具自己的复唱有没有起转——那是"喝下去了"的唯一证据。
         _attempts.ConfirmItems(frame, _onAttemptTransition);
@@ -1279,6 +1514,7 @@ public sealed class CombatScheduler
         _settleRotation = null;
         _settleFrame = null;
         _settleDeliver = false;
+        _settleHoldCasts = false;
     }
 
     private void OnAttemptLocallyDispatched(ActionAttempt attempt, long dispatchedAtMs)
@@ -1351,7 +1587,7 @@ public sealed class CombatScheduler
                     : CombatLog.FieldNull("targetId"));
         }
         if (_settleFrame is { } settleFrame)
-            Deliver(_settleRotation, settleFrame, attempt, _settleDeliver);
+            Deliver(_settleRotation, settleFrame, attempt, _settleDeliver, _settleHoldCasts);
     }
 
     // 超时/被拒诊断输出复唱状态：在复唱里（剩余 > 0）说明动作确实执行过但未关联到事件；不在复唱中说明动作未被服务端执行。
@@ -1478,6 +1714,7 @@ public sealed class CombatScheduler
             AoeDisabled = frame.AoeDisabled || _settings?.AoeEnabled == false,
             ExecutionWindow = LastWindow,
             AutoMitigationEnabled = _settings?.AutoMitigation ?? frame.AutoMitigationEnabled,
+            AutoTrueNorthEnabled = _settings?.AutoTrueNorth ?? frame.AutoTrueNorthEnabled,
             ExecutionHistory = _attempts.Snapshot(),
             PriorityRequestHistory = _priority.Queue.Snapshot(),
             HoldCasts = holdCasts || frame.HoldCasts
@@ -1516,11 +1753,11 @@ public sealed class CombatScheduler
         }
     }
 
-    private void Deliver(IRotationCallbackHost? rotation, in CombatFrame frame, ActionAttempt attempt, bool deliver)
+    private void Deliver(IRotationCallbackHost? rotation, in CombatFrame frame, ActionAttempt attempt, bool deliver, bool holdCasts = false)
     {
         if (!deliver || rotation == null) return;
         // 投递可能发生在本帧 PackageView 之前（Settle 阶段），所以要先把视图刷成这一帧的样子。
-        PackageView(in frame);
+        PackageView(in frame, holdCasts);
         try { rotation.OnExecutionEvent(new(ExecutionEventKind.AttemptTransition, attempt.Id, attempt.State, string.Empty, ContractErrorCode.None), _callbackFrame); }
         catch (Exception exception)
         {

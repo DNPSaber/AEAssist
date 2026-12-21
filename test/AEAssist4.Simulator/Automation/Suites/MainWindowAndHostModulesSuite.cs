@@ -121,6 +121,12 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(cr.AutoAntiKnockback == !initialAntiKnockback, "AutoAntiKnockback did not flip after checkbox click");
             antiKnockbackCheckbox.Click();
             Require(cr.AutoAntiKnockback == initialAntiKnockback, "AutoAntiKnockback did not flip back after second click");
+            var initialTrueNorth = cr.AutoTrueNorth;
+            var trueNorthCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_true_north"));
+            trueNorthCheckbox.Click();
+            Require(cr.AutoTrueNorth == !initialTrueNorth, "AutoTrueNorth did not flip after checkbox click");
+            trueNorthCheckbox.Click();
+            Require(cr.AutoTrueNorth == initialTrueNorth, "AutoTrueNorth did not flip back after second click");
             session.Locate(MainWin, UiWidgetRole.Checkbox, idContains: "##actions-bmr-skip-dash-112").ExpectCount(0);
 
             catAction.Click();
@@ -207,10 +213,16 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.CaptureWindow(MainWin, "02_actions_module.png");
         });
 
-        session.RecordStep("TargetSelectorModule checkboxes and priority combo", () =>
+        session.RecordStep("TargetSelectorModule tabs, settings, duty rules, and scenes", () =>
         {
             session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.target_selector")).Click();
+            session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
+            session.StepFrame(16);
             var ts = session.Configuration.TargetSelector;
+
+            // Tab 0：常规配置
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##target-selector-tabs-0").Click();
+            session.StepFrame(16);
 
             var initialEnabled = ts.Enabled;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("target_selector.enabled")).Click();
@@ -232,11 +244,72 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("target_selector.keep_current_target")).Click();
             Require(ts.KeepCurrentTarget == !initialKeep, "KeepCurrentTarget did not flip");
 
+            var initialDisableOnDeath = ts.DisableOnDeath;
+            var disableOnDeathBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("target_selector.disable_on_death"));
+            disableOnDeathBox.Click();
+            Require(ts.DisableOnDeath == !initialDisableOnDeath, "DisableOnDeath did not flip");
+            disableOnDeathBox.Click();
+            Require(ts.DisableOnDeath == initialDisableOnDeath, "DisableOnDeath did not flip back");
+
             session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("target_selector.priority"))
                 .SelectCombo(App.Loc("target_selector.lowest_current_hp"));
             Require(ts.Priority == TargetSelectorPriority.LowestCurrentHp, $"Expected LowestCurrentHp, got {ts.Priority}");
 
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
             session.CaptureWindow(MainWin, "03_target_selector.png");
+
+            // Tab 1：副本特殊规则
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##target-selector-tabs-1").Click();
+            session.StepFrame(16);
+
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.windurst_alexander.name")).ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.meso_terminal.name")).ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.pilgrims_traverse.name")).ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.mandragora_crew.name")).ExpectVisible();
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(MainWin, "03_target_selector_duty_rules.png");
+
+            // 若底部卡片超出首屏，滚动右窗格确认泰坦歼灭战规则也已渲染。
+            var mainWin = session.RequireWindow(MainWin);
+            session.Input.MoveMouse(mainWin.Pos + new System.Numerics.Vector2(mainWin.Size.X * 0.6f, mainWin.Size.Y * 0.5f));
+            session.StepFrame(2);
+            for (var i = 0; i < 6; i++)
+            {
+                session.Input.MouseWheel(-3f);
+                session.StepFrame(4);
+            }
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.titan_hard.name")).ExpectVisible();
+            for (var i = 0; i < 6; i++)
+            {
+                session.Input.MouseWheel(3f);
+                session.StepFrame(4);
+            }
+
+            session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##TargetSelectorDutySearch").Click();
+            session.Input.TypeText(App.Loc("target_selector.duty_rules.titan_hard.name"));
+            session.StepFrame(8);
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.titan_hard.name")).ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.meso_terminal.name")).ExpectNotVisible();
+
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##clear-##TargetSelectorDutySearch").Click();
+            session.StepFrame(8);
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.duty_rules.meso_terminal.name")).ExpectVisible();
+
+            // Tab 2：场景规则
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##target-selector-tabs-2").Click();
+            session.StepFrame(16);
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.scenes.title")).ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("target_selector.guardrails.card_title")).ExpectVisible();
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(MainWin, "03_target_selector_scenes.png");
+
+            session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##target-selector-tabs-0").Click();
+            session.StepFrame(4);
+            session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);
+            session.StepFrame(2);
         });
 
         session.RecordStep("AutomationModule master toggles, tree expansion, and action switches", () =>
@@ -536,6 +609,16 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             capsuleHideOverlays.Click();
             Require((session.Configuration.StatusCapsule?.CompactHidesOverlays ?? false) == initialCapsule.CompactHidesOverlays,
                 "StatusCapsule.CompactHidesOverlays did not restore");
+
+            var capsuleActivity = session.Locate(MainWin, UiWidgetRole.Checkbox,
+                label: App.Loc("interface.capsule_activity_visible"));
+            capsuleActivity.ExpectChecked(initialCapsule.ActivityCapsuleVisible);
+            capsuleActivity.Click();
+            Require((session.Configuration.StatusCapsule?.ActivityCapsuleVisible ?? true) == !initialCapsule.ActivityCapsuleVisible,
+                "StatusCapsule.ActivityCapsuleVisible did not flip");
+            capsuleActivity.Click();
+            Require((session.Configuration.StatusCapsule?.ActivityCapsuleVisible ?? true) == initialCapsule.ActivityCapsuleVisible,
+                "StatusCapsule.ActivityCapsuleVisible did not restore");
 
             session.Locate(MainWin, UiWidgetRole.Button, idContains: "##interface-capsule-reset").Click();
             Require(session.Configuration.StatusCapsule?.X is null && session.Configuration.StatusCapsule?.Y is null,

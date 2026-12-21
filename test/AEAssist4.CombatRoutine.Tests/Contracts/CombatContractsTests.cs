@@ -413,6 +413,33 @@ public sealed class CombatContractsTests
         new(Contracts.JobGaugeKind.Dancer, 1, BardGaugeAllZero) { Dancer = new Contracts.DancerGauge(50, 4, 1, true, 15_999) },
         GaugeDropReason.MultipleSlots);
 
+    // 联合体载荷同时填两个槽位后若只清空后写入的槽位，旧活跃槽位指针失效，发布器须按 SlotMismatch 丢弃；
+    // 若清空先写入的槽位，则后写入的活跃槽位保持有效并正常发布。
+    [Fact]
+    public void AGaugeWithTwoSlotsClearedOnSecondSlotDropsAsSlotMismatchWhileClearingFirstPublishes()
+    {
+        var warriorGauge = new Contracts.WarriorGauge(70);
+        var multi = new Contracts.JobGaugePayload(Contracts.JobGaugeKind.Warrior, 1, BardGaugeAllZero)
+        {
+            Warrior = warriorGauge
+        };
+
+        var clearedSecond = multi with { Warrior = null };
+        Assert.Null(clearedSecond.Warrior);
+        Assert.Null(clearedSecond.Bard);
+        AssertGaugePartitionDropped(clearedSecond, GaugeDropReason.SlotMismatch);
+
+        var clearedFirst = multi with { Bard = null };
+        Assert.Equal(warriorGauge, clearedFirst.Warrior);
+        Assert.Null(clearedFirst.Bard);
+        var source = new Source { Gauge = clearedFirst };
+        var publisher = new CombatFramePublisher(source, new TargetMemory());
+        CombatFrame published = default;
+        Assert.True(publisher.TryPublish(frame => published = frame));
+        Assert.Equal(Contracts.JobGaugeKind.Warrior, published.JobGauge?.Kind);
+        Assert.Equal(warriorGauge, published.JobGauge?.Warrior);
+    }
+
     // 青魔在游戏侧根本没有量谱分区，所以这个种类永远不该出现在载荷里——它的槽位无从填起。
     [Fact]
     public void TheBlueMageGaugeKindDropsOnlyThePartition() => AssertGaugePartitionDropped(

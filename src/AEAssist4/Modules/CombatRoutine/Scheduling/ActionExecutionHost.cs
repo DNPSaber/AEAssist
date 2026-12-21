@@ -55,6 +55,8 @@ public readonly record struct ExecutionHostState(
     internal bool ManualActionsEnabled { get; init; }
     // 时间轴本轮请求抑制自动打断。
     internal bool HoldInterrupt { get; init; }
+    // 本帧爆发禁用仅来自时间轴自动爆发暂缓（用户全局爆发开关仍为开启），显式 Forced 命令不受阻断。
+    internal bool BurstHeldByTimeline { get; init; }
     // BMR ShouldCleansePlayers 提供的队员槽位位掩码（bit i 对应 1-based 小队槽位 i+1）。
     internal ulong CleansePartyMask { get; init; }
     // BMR NextTankbusterDamagePlayers / PredictedDamagePlayers 提供的死刑目标槽位位掩码。

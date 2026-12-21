@@ -36,10 +36,21 @@ public sealed class NoPluginServiceAttributeAnalyzer : DiagnosticAnalyzer
     private static void Analyze(SyntaxNodeAnalysisContext context)
     {
         var attr = (AttributeSyntax)context.Node;
-        if (context.SemanticModel.GetSymbolInfo(attr).Symbol is not IMethodSymbol ctor) return;
+        var name = ExtractAttributeName(attr.Name);
+        if (name is null || (name != "PluginService" && name != "PluginServiceAttribute"))
+            return;
+        if (context.SemanticModel.GetSymbolInfo(attr, context.CancellationToken).Symbol is not IMethodSymbol ctor) return;
         var t = ctor.ContainingType;
         if (t is null || t.Name != "PluginServiceAttribute") return;
-        if (!t.ContainingNamespace.ToDisplayString().StartsWith("Dalamud", System.StringComparison.Ordinal)) return;
+        if (!AnalyzerHelpers.IsDalamudNamespace(t.ContainingNamespace)) return;
         context.ReportDiagnostic(Diagnostic.Create(Rule, attr.GetLocation()));
     }
+
+    private static string? ExtractAttributeName(NameSyntax name) => name switch
+    {
+        SimpleNameSyntax simple => simple.Identifier.ValueText,
+        QualifiedNameSyntax qualified => qualified.Right.Identifier.ValueText,
+        AliasQualifiedNameSyntax alias => alias.Name.Identifier.ValueText,
+        _ => null,
+    };
 }

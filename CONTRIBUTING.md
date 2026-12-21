@@ -11,7 +11,7 @@ git config --local core.hooksPath .githooks
 git config --local commit.template .gitmessage
 ```
 
-每个新克隆都需单独启用。Git 编辑器会载入模板；使用 `git commit -m` 也会检查。若 Git 客户端或 Windows 构建进程的 PATH 没有 Node，在能运行 Node 的终端执行 `git config --local aeassist.nodePath (node -p "process.execPath")`（PowerShell）。此路径只保存在本地，Node 移动后重新设置。使用非 Git 编辑器时，模板的 `#` 注释不用复制。
+每个新克隆都需单独启用。启用 `.githooks` 后会同时挂载 `commit-msg`（提交信息检查）与 `pre-commit`（UI 文案检查）。Git 编辑器会载入模板；使用 `git commit -m` 也会检查。若 Git 客户端或 Windows 构建进程的 PATH 没有 Node，在能运行 Node 的终端执行 `git config --local aeassist.nodePath (node -p "process.execPath")`（PowerShell）。此路径只保存在本地，Node 移动后重新设置。使用非 Git 编辑器时，模板的 `#` 注释不用复制。
 
 ## 标题格式
 
@@ -59,3 +59,13 @@ node --test tools/generate-release-notes.test.mjs
 `--range` 检查起点之后到终点的每个非合并提交，两个 SHA 均为 40 位。PR 工作流检查同一区间，合并提交本身跳过，分支内的提交仍检查；Git 自动生成的 `Revert "..."` 标题放行且默认不展示（如需展示可补 `Release-Note:`）；压缩合并时最终标题和说明也应遵守规范。不要使用 `--no-verify` 绕过检查。
 
 `--check` 预览当前待发布版本；只能看到已提交的改动。先提交功能，再运行发布脚本。发布预检要求完整 Git 历史，若待发布区间存在已合入的不规范提交会打印警告但不阻断发布，不要求重写过去版本。规则来源为 [commit-policy.mjs](tools/commit-policy.mjs)，版本边界和首次展示行为见[主窗口更新日志](docs/runtime-auto-update.md#主窗口更新日志)。
+
+## UI 文案规范
+
+新增或修改任何 `loc/*.json`（宿主、启动器、ACR 与模板）时，请一次写好简洁的玩家语言文案：
+
+- 标签只写名称（不带句号/分号，中文 ≤ 30 字）；提示写清「效果 + 前置/跳过条件」（中文 ≤ 75 字，英文 ≤ 220 字符）；
+- 禁用重复样板句、内部开发黑话及非统一术语（如「快捷键」「疾跑」「木人」「意念药」等）；
+- 中英文键集合与占位符（`{0}`/`{1}`）必须严格一致。
+
+提交前可手动运行 `node tools/check-ui-copy.mjs`（`.githooks/pre-commit` 与 PR CI 也会自动拦截）。完整规则、句式模板与正反例见 [docs/conventions/comments-and-i18n.md](docs/conventions/comments-and-i18n.md#ui-文案写作规范)。

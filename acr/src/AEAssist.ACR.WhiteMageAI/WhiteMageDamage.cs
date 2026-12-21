@@ -46,7 +46,6 @@ internal static class WhiteMageDamage
         new("whm.gcd.lily-blood-feed", static (in GcdContext ctx) =>
             ctx.AllowLilyForDamage
             && ctx.Frame.Encounter.InCombat == true
-            && !ctx.Frame.AoeDisabled
             && ctx.Level >= BloodLilyLevel
             && ctx.Gauge is { Lily: > 0, BloodLily: < LilyCap }
                 ? ctx.SelectLilySpell()
@@ -288,8 +287,7 @@ internal static class WhiteMageDamage
             && fightRemainingMs > BurstPotionGuard.DefaultMinRemainingMs
             && nextDowntimeInMs > BurstPotionGuard.DefaultMinRemainingMs)
         {
-            var inTwoMinutePhase = (!timeline.HasBurstWindows && !burstWindow.HasOpenedBurst)
-                || burstWindow.IsWithinBurstWindow(22_000, preStartMs: 3_000);
+            var inTwoMinutePhase = burstWindow.IsInTwoMinuteBurstPhase(timeline, tracker.BurstCadence.HasOwnBurst);
             if (inTwoMinutePhase)
                 return true;
         }
@@ -300,16 +298,14 @@ internal static class WhiteMageDamage
             return false;
 
         var hasPartySupport = raidBuffRem > 0;
-        var waitingForOpenerTimeline = timeline.HasBurstWindows
-            && !tracker.BurstCadence.HasOwnBurst
-            && burstWindow.IsTimelineAllowed
-            && burstWindow.TimelineWindowRemainingMs > 15_000
-            && timelineNowMs + gcdLeadMs < OpenerPresenceMs;
         var waitingForCycleSupport = hasPartyBuffer
             && !hasPartySupport
-            && (timeline.HasBurstWindows
-                ? (waitingForOpenerTimeline || (burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0 and <= OpenerPresenceMs))
-                : (!burstWindow.HasOpenedBurst && timelineNowMs + gcdLeadMs < OpenerPresenceMs));
+            && burstWindow.IsWaitingForOpenerBurst(
+                timeline,
+                timelineNowMs,
+                OpenerPresenceMs,
+                tracker.BurstCadence.HasOwnBurst,
+                leadMs: gcdLeadMs);
         var inTimelineBurst = burstWindow.IsTimelineAllowed
             && !waitingForCycleSupport
             && burstWindow.RemainingMs > 0;
@@ -317,7 +313,7 @@ internal static class WhiteMageDamage
         // 已处于己方神速咏唱或队友团辅窗内时立即打出。
         if (hasPresenceBuff || hasPartySupport)
             return false;
-        if (burstWindow.RemainingMs > 0)
+        if (burstWindow.RemainingMs > 0 && !waitingForCycleSupport)
         {
             // 已身处团辅窗内，若神速咏唱即将就绪且剩余窗长足以覆盖神速落齐后再打出苦难，则短暂等待先开神速；否则立即打出。
             var presenceWaitCapMs = burstWindow.RemainingMs >= presenceCd + 8_000 ? 5_500L : 3_500L;
@@ -767,9 +763,6 @@ internal static class WhiteMageDamage
                 if (CannotHardcast && !CanHoly && !CanCastFiller)
                     return true;
 
-                if (Frame.AoeDisabled)
-                    return false;
-
                 var target = Target;
                 var hasPresence = HasStatus(Frame, SelfId, PresenceStatus);
                 var presenceRem = FrameQuery.OwnedStatusRemaining(Frame, SelfId, PresenceStatus) ?? 0;
@@ -891,8 +884,7 @@ internal static class WhiteMageDamage
                     cachedRaidRemainingMs: RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true),
                     hasPresenceOverride: hasPresence,
                     presenceCdOverride: presenceCd is >= 0 and < long.MaxValue ? presenceCd : null);
-                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstWindow.HasOpenedBurst)
-                    || burstWindow.IsWithinBurstWindow(22_000, preStartMs: 3_000);
+                var inTwoMinutePhase = burstWindow.IsInTwoMinuteBurstPhase(Timeline, _tracker.BurstCadence.HasOwnBurst);
                 if (!inTwoMinutePhase)
                     return false;
 
@@ -914,25 +906,12 @@ internal static class WhiteMageDamage
                     return true;
 
                 var burstWindow = ReadBurstWindow(Frame, Target, Timeline, in _tracker, TimelineNowMs);
-                if (Timeline.HasBurstWindows)
-                {
-                    if (burstWindow.IsTimelineForbidden)
-                        return false;
-
-                    if (!_tracker.BurstCadence.HasOwnBurst
-                        && burstWindow.ActiveRaidBuffRemainingMs == 0
-                        && burstWindow.TimelineWindowRemainingMs > 15_000
-                        && TimelineNowMs < OpenerPresenceMs)
-                    {
-                        return false;
-                    }
-
-                    return burstWindow.RemainingMs > 0 || burstWindow.ExpectedInMs is not > 0;
-                }
-
-                return burstWindow.HasOpenedBurst
-                    || burstWindow.ActiveRaidBuffRemainingMs > 0
-                    || TimelineNowMs >= OpenerPresenceMs;
+                return !burstWindow.IsWaitingForOpenerBurst(
+                    Timeline,
+                    TimelineNowMs,
+                    OpenerPresenceMs,
+                    _tracker.BurstCadence.HasOwnBurst,
+                    treatForbiddenAsWaiting: true);
             }
         }
 

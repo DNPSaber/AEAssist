@@ -269,7 +269,8 @@ public sealed class GunbreakerCombatRunTests
                 App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
         });
 
-        Assert.DoesNotContain(attempts, a => a.ActualId is DemonSliceId or DemonSlaughterId or FatedCircleId or FatedBrandId or DoubleDownId or BowShockId or ReignOfBeastsId or NobleBloodId or LionHeartId);
+        Assert.DoesNotContain(attempts, a => a.ActualId is DemonSliceId or DemonSlaughterId or FatedCircleId or FatedBrandId);
+        Assert.Contains(attempts, a => a.ActualId == ReignOfBeastsId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == SolidBarrelId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == GnashingFangId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == BlastingZoneId && a.TargetObjectId == Enemy);

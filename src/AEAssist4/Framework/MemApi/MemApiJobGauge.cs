@@ -107,8 +107,9 @@ internal sealed class MemApiJobGauge : IMemApiJobGauge
         get
         {
             var g = _jobGauges.Get<BRDGauge>();
+            var coda = g.Coda;
             return new BardGauge(MapSong(g.Song), Ms(g.SongTimer), g.Repertoire, g.SoulVoice,
-                CodaAt(g.Coda, 0), CodaAt(g.Coda, 1), CodaAt(g.Coda, 2))
+                CodaAt(coda, 0), CodaAt(coda, 1), CodaAt(coda, 2))
             {
                 LastSong = MapSong(g.LastSong)
             };

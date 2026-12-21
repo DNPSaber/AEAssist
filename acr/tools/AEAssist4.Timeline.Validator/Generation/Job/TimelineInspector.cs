@@ -183,6 +183,21 @@ public static class TimelineInspector
             sb.AppendLine();
         }
 
+        if (projection is { Options.Count: > 0 })
+        {
+            sb.AppendLine(L("## 策略选项", "## Strategy Options"));
+            sb.AppendLine();
+            sb.AppendLine(L("| 键 | 标签 | 默认值 | 可选值 | 源码位置 |", "| Key | Label | Default | Allowed Values | Source |"));
+            sb.AppendLine("| --- | --- | --- | --- | --- |");
+            foreach (var opt in projection.Options)
+            {
+                var allowed = string.Join(", ", opt.AllowedValues.Select(static v => $"`{v}`"));
+                sb.AppendLine(CultureInfo.InvariantCulture,
+                    $"| `{opt.Key}` | {opt.Label} | `{opt.DefaultValue}` | {allowed} | `{opt.SourceSpan.FilePath}:L{opt.SourceSpan.StartLine}` |");
+            }
+            sb.AppendLine();
+        }
+
         if (projection is { BurstWindows.Count: > 0 })
         {
             sb.AppendLine(L("## 爆发窗口", "## Burst Windows"));

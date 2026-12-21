@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using System.Linq;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace AEAssist4.Analyzers;
@@ -44,28 +42,29 @@ public sealed class FrameworkUpdateServiceAnalyzer : DiagnosticAnalyzer
 
         var serviceAttrType = context.Compilation.GetTypeByMetadataName(ServiceAttributeFqn);
 
-        context.RegisterSyntaxNodeAction(
+        context.RegisterSymbolAction(
             ctx => Analyze(ctx, frameworkUpdateType, serviceAttrType),
-            SyntaxKind.ClassDeclaration,
-            SyntaxKind.RecordDeclaration);
+            SymbolKind.NamedType);
     }
 
     private static void Analyze(
-        SyntaxNodeAnalysisContext context,
+        SymbolAnalysisContext context,
         INamedTypeSymbol frameworkUpdateType,
         INamedTypeSymbol? serviceAttrType)
     {
-        var declaration = (TypeDeclarationSyntax)context.Node;
-        if (context.SemanticModel.GetDeclaredSymbol(declaration, context.CancellationToken) is not INamedTypeSymbol type)
+        if (context.Symbol is not INamedTypeSymbol type)
             return;
 
-        if (type.IsAbstract)
+        if (type.TypeKind is not (TypeKind.Class or TypeKind.Struct) || type.IsAbstract)
             return;
 
         if (!Implements(type, frameworkUpdateType) || HasAttribute(type, serviceAttrType))
             return;
 
-        context.ReportDiagnostic(Diagnostic.Create(Rule, declaration.Identifier.GetLocation()));
+        if (type.Locations.IsEmpty)
+            return;
+
+        context.ReportDiagnostic(Diagnostic.Create(Rule, type.Locations[0]));
     }
 
     private static bool Implements(INamedTypeSymbol type, INamedTypeSymbol interfaceType)

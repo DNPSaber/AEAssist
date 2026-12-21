@@ -85,9 +85,12 @@ public sealed partial class SimulatedCombatWorld
             target = now + countdown;
 
         if (target <= now)
+        {
             // 停在当下：这一毫秒还有事件或排队动作没处理（上一帧求值时挂上的 0 时长状态、
             // 刚排进队列又立刻到点的动作）。处理完再让宿主求值，绝不能把它当成"没有停点"跳过。
+            ResetPhaseEvalMemo();
             return ProcessDueBatch();
+        }
         AdvanceUntil(target);
         return true;
     }
@@ -102,6 +105,7 @@ public sealed partial class SimulatedCombatWorld
             throw new ArgumentOutOfRangeException(nameof(targetMs),
                 $"目标时刻 {targetMs} 早于当前时刻 {_clock.ElapsedMs}");
 
+        ResetPhaseEvalMemo();
         var consumedAtStart = ConsumedEvents;
         while (_clock.ElapsedMs < targetMs)
         {

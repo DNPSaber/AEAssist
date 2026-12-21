@@ -24,7 +24,7 @@
 
 ## 边界与数值校验
 
-- **架构与 ABI 约束**：由编译期机制保证——跨半方向靠 `ProjectReference`，纯值与密封性靠 `sealed` / `readonly` 与类型签名，编码规则靠分析器 `AEAS0001`–`AEAS0011`（`src/AEAssist4.Analyzers`）。
+- **架构与 ABI 约束**：由编译期机制保证——跨半方向靠 `ProjectReference`，纯值与密封性靠 `sealed` / `readonly` 与类型签名，编码规则靠分析器 `AEAS0001`–`AEAS0014`（已移除 `AEAS0005`，`src/AEAssist4.Analyzers`）。
 - **数据表校验**：挂在真实计算路径上，对输入动作或战斗推演断言伤害、状态、时长或复唱结果，不做逐字段字面量对账。
 - **性能预算**：每帧分配与单帧耗时走真实产品路径，属于业务回归断言。
 

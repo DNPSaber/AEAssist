@@ -40,6 +40,8 @@ public sealed class BardRuntimeState
     private long _lastSongSubmittedAtMs = NeverMs;
 
     private long _lastPotionSubmittedAtMs = NeverMs;
+    private long _lastIronJawsSubmittedAtMs = NeverMs;
+    private long _lastApexSubmittedAtMs = NeverMs;
     private bool _hasOpenedBurstOnce;
     private long _lastBurstAnchorMs = NeverMs;
     private SelfBurstCadenceTracker _burstCadence;
@@ -72,6 +74,12 @@ public sealed class BardRuntimeState
 
     /// <summary>累计复活次数。</summary>
     public int ResurrectionCount => _resurrectionCount;
+
+    /// <summary>最近一次提交伶牙俐齿的帧时刻。</summary>
+    public long LastIronJawsSubmittedAtMs => _lastIronJawsSubmittedAtMs;
+
+    /// <summary>最近一次提交绝峰箭的帧时刻。</summary>
+    public long LastApexSubmittedAtMs => _lastApexSubmittedAtMs;
 
     /// <summary>最近采样帧时刻（未观测时为 <see cref="long.MinValue"/>）。</summary>
     public long LastSampledAtMs => _lastSampledAtMs;
@@ -146,6 +154,8 @@ public sealed class BardRuntimeState
         _songCycleAnchorMs = NeverMs;
         _lastSongSubmittedAtMs = NeverMs;
         _lastPotionSubmittedAtMs = NeverMs;
+        _lastIronJawsSubmittedAtMs = NeverMs;
+        _lastApexSubmittedAtMs = NeverMs;
         _hasOpenedBurstOnce = false;
         _lastBurstAnchorMs = NeverMs;
         _burstCadence.Reset();
@@ -260,10 +270,10 @@ public sealed class BardRuntimeState
             cachedRaidRemainingMs: activeRaidRemainingMs);
     }
 
-    /// <summary>基于进战相对时钟与自身爆发节拍判定起手猛者延迟是否已就绪（不依赖绝对周期取模）。</summary>
+    /// <summary>基于进战相对时钟与自身爆发节拍判定起手猛者延迟是否已就绪（不依赖绝对周期取模或时间轴合成计数）。</summary>
     public bool IsOpenerDelayReady(ICombatFrame frame, long delayMs, in BurstWindowSnapshot burst)
     {
-        if (delayMs <= 0 || _hasOpenedBurstOnce || burst.HasOpenedBurst)
+        if (delayMs <= 0 || _hasOpenedBurstOnce || _burstCadence.Snapshot.OwnBurstCount > 0)
             return true;
 
         if (frame.Encounter.InCombat != true)
@@ -342,6 +352,32 @@ public sealed class BardRuntimeState
         return nowMs + SongCutWeaveLeadMs + extraLeadMs >= expectedCutAt;
     }
 
+    /// <summary>判断当前正在唱的战歌是否已到预定切歌点（支持自定义阶段战歌时长）。</summary>
+    public bool IsSongCutDue(
+        BardSong activeSong,
+        long songRemainingMs,
+        long nowMs,
+        BardControl control,
+        long extraLeadMs = 0)
+    {
+        if (!control.HasCustomSongDurations)
+            return IsSongCutDue(activeSong, songRemainingMs, nowMs, extraLeadMs);
+
+        if (activeSong == BardSong.None)
+            return false;
+
+        var targetDurationMs = activeSong switch
+        {
+            BardSong.WanderersMinuet => control.WanderersDurationMs,
+            BardSong.MagesBallad => control.MagesDurationMs,
+            BardSong.ArmysPaeon => control.ArmysDurationMs,
+            _ => control.WanderersDurationMs,
+        };
+        var cutLead = Math.Max(0L, BardJobFacts.SongDurationMs - targetDurationMs);
+        var effectiveLead = cutLead == 0 ? SongCutWeaveLeadMs : cutLead;
+        return songRemainingMs <= effectiveLead + extraLeadMs;
+    }
+
     /// <summary>记录一次规则匹配与提交结果（更新轨迹环及药水/切歌/爆发记忆）。</summary>
     public void RecordDecision(long sampledAtMs, ResolverLane lane, string? ruleId, in ResolverResult result)
     {
@@ -356,6 +392,10 @@ public sealed class BardRuntimeState
 
             if (key == BardActions.PotionKey)
                 _lastPotionSubmittedAtMs = sampledAtMs;
+            else if (key == BardActions.Of(BardAction.IronJaws).Key)
+                _lastIronJawsSubmittedAtMs = sampledAtMs;
+            else if (key == BardActions.Of(BardAction.ApexArrow).Key)
+                _lastApexSubmittedAtMs = sampledAtMs;
             else if (key == BardActions.Of(BardAction.WanderersMinuet).Key
                 || key == BardActions.Of(BardAction.MagesBallad).Key
                 || key == BardActions.Of(BardAction.ArmysPaeon).Key)

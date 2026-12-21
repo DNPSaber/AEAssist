@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Localization;
@@ -32,6 +33,7 @@ internal sealed class InterfaceModule : IModule
     private readonly ILocalization _localization;
     private readonly IOverlayStyleForceApplier _overlayStyleForceApplier;
     private readonly IRotationUiService? _rotationUiService;
+    private readonly ICombatRoutineService? _combatRoutine;
 
     private readonly string[] _tabLabels = new string[3];
     private readonly Action _drawLanguage;
@@ -42,6 +44,7 @@ internal sealed class InterfaceModule : IModule
     private readonly Action _drawPositionalRanges;
     private readonly Action _drawPositionalPoint;
     private readonly Action _drawPositionalModeOptions;
+    private readonly Action _drawLanguageOptions;
 
     private readonly Card _languageCard;
     private readonly Card _appearanceCard;
@@ -51,6 +54,15 @@ internal sealed class InterfaceModule : IModule
     private readonly Card _positionalRangesCard;
     private readonly Card _positionalPointCard;
 
+    private string? _cachedButtonLang;
+    private string _glassResetLabel = string.Empty;
+    private string _capsuleResetLabel = string.Empty;
+    private string _capsulePreviewLabel = string.Empty;
+    private string _overlayResetLabel = string.Empty;
+    private string _overlayForceAllLabel = string.Empty;
+    private string _languageChosen = string.Empty;
+    private bool _languageChanged;
+
     private bool _positionalSavePending;
 
     public InterfaceModule(
@@ -58,13 +70,15 @@ internal sealed class InterfaceModule : IModule
         IDalamudPluginInterface pluginInterface,
         ILocalization localization,
         IOverlayStyleForceApplier overlayStyleForceApplier,
-        IRotationUiService? rotationUiService = null)
+        IRotationUiService? rotationUiService = null,
+        ICombatRoutineService? combatRoutine = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
         _localization = localization;
         _overlayStyleForceApplier = overlayStyleForceApplier;
         _rotationUiService = rotationUiService;
+        _combatRoutine = combatRoutine;
 
         _drawLanguage = DrawLanguageSection;
         _drawAppearance = DrawAppearanceSection;
@@ -74,6 +88,7 @@ internal sealed class InterfaceModule : IModule
         _drawPositionalRanges = DrawPositionalRangesSection;
         _drawPositionalPoint = DrawPositionalPointSection;
         _drawPositionalModeOptions = DrawPositionalModeOptions;
+        _drawLanguageOptions = DrawLanguageOptions;
 
         _languageCard = new Card { Id = "interface-language", ContentsAction = _drawLanguage };
         _appearanceCard = new Card { Id = "interface-appearance", ContentsAction = _drawAppearance };
@@ -129,31 +144,45 @@ internal sealed class InterfaceModule : IModule
     //  页签 0：常规与效果
     // ════════════════════════════════════════════════════════════
 
+    private void EnsureButtonLabels()
+    {
+        var lang = _localization.CurrentLanguage;
+        if (string.Equals(_cachedButtonLang, lang, StringComparison.Ordinal))
+            return;
+
+        _cachedButtonLang = lang;
+        _glassResetLabel = $"{App.Loc("config.glass_reset")}##cfg-glass-reset"; // 恢复默认
+        _capsuleResetLabel = $"{App.Loc("interface.capsule_reset_position")}##interface-capsule-reset"; // 重置胶囊位置
+        _capsulePreviewLabel = $"{App.Loc("interface.capsule_activity_preview")}##interface-capsule-activity-preview"; // 预览决策提示
+        _overlayResetLabel = $"{App.Loc("config.overlay_style_reset")}##cfg-style-reset"; // 恢复内置默认
+        _overlayForceAllLabel = $"{App.Loc("config.overlay_style_force_all")}##cfg-style-force-all"; // 刷新全部 ACR 外观配置
+    }
+
     // 界面语言：只改插件自己的文案，不动游戏语言。默认跟随游戏客户端（Dalamud `UiLanguage`）；
     // 显式选过之后写进配置，此后游戏语言变化不再覆盖它。
     private void DrawLanguageSection()
     {
         UiText.Label(App.Loc("config.language_section")); // 界面语言
-        UiText.Wrapped(App.Loc("config.language_hint")); // 只影响插件界面文案，不改变游戏语言；默认跟随游戏客户端语言。
+        UiText.Wrapped(App.Loc("config.language_hint")); // 仅改变插件界面语言，默认跟随游戏客户端。
 
-        var chosen = _configuration.UiLanguage;
-        var changed = false;
+        _languageChosen = _configuration.UiLanguage;
+        _languageChanged = false;
         using (UiLayout.WithItemWidth(ComboWidth))
-        {
-            UiSelect.Combo(App.Loc("config.language_section"), LanguageLabel(chosen), () => // 界面语言
-            {
-                changed |= DrawLanguageOption(string.Empty, chosen); // 跟随系统
-                changed |= DrawLanguageOption("zh-CN", chosen); // 中文（简体）
-                changed |= DrawLanguageOption("en", chosen); // English
-            });
-        }
+            UiSelect.Combo(App.Loc("config.language_section"), LanguageLabel(_languageChosen), _drawLanguageOptions); // 界面语言
 
-        if (!changed)
+        if (!_languageChanged)
             return;
 
         // 语言是"看得见"的设置：改完立刻重载，等重启才生效会让人以为没生效。
         _configuration.Save(_pluginInterface);
         _localization.Reload();
+    }
+
+    private void DrawLanguageOptions()
+    {
+        _languageChanged |= DrawLanguageOption(string.Empty, _languageChosen); // 跟随系统
+        _languageChanged |= DrawLanguageOption("zh-CN", _languageChosen); // 中文（简体）
+        _languageChanged |= DrawLanguageOption("en", _languageChosen); // English
     }
 
     // 界面效果：悬浮图标大小、热键栏模拟按键效果、窗口视口限制、毛玻璃与鼠标背景光。
@@ -177,15 +206,17 @@ internal sealed class InterfaceModule : IModule
             UiWindow.KeepInViewport = keepWindowsInScreen;
             _configuration.Save(_pluginInterface);
         }
-        UiTooltip.ForLast(App.Loc("config.keep_windows_in_screen_hint")); // 开启后自动将插件窗口与浮层限制在游戏画面内，防止拖出屏幕或分辨率变化后丢失；关闭后可自由拖至屏幕外或副屏。
+        UiTooltip.ForLast(App.Loc("config.keep_windows_in_screen_hint")); // 将窗口与浮层限制在游戏画面内，防拖丢；关闭后可拖到副屏。
 
-        ConfigCheckbox.Draw(App.Loc("config.glass_effect"), _configuration.GlassEffect, enabled => // 毛玻璃背景与鼠标光
+        EnsureButtonLabels();
+        var glassEffect = _configuration.GlassEffect;
+        if (ConfigCheckbox.Draw(App.Loc("config.glass_effect"), ref glassEffect)) // 毛玻璃背景与鼠标光
         {
-            _configuration.GlassEffect = enabled;
-            UiGlass.Enabled = enabled;
+            _configuration.GlassEffect = glassEffect;
+            UiGlass.Enabled = glassEffect;
             _configuration.Save(_pluginInterface);
-        });
-        UiTooltip.ForLast(App.Loc("config.glass_effect_hint")); // 窗口和浮层后面的游戏画面会被模糊，鼠标停在窗口上时有一团淡光。关掉后恢复不透明底色。
+        }
+        UiTooltip.ForLast(App.Loc("config.glass_effect_hint")); // 启用毛玻璃背景与鼠标悬停微光；关闭则使用不透明纯色背景。
 
         if (!_configuration.GlassEffect)
             return;
@@ -221,9 +252,9 @@ internal sealed class InterfaceModule : IModule
 
         if (ImGui.IsItemDeactivatedAfterEdit())
             _configuration.Save(_pluginInterface);
-        UiTooltip.ForLast(App.Loc("config.glass_blur_hint")); // 0 是不模糊（只是半透明），越大后面的画面越糊。
+        UiTooltip.ForLast(App.Loc("config.glass_blur_hint")); // 0 为仅半透明不模糊；数值越大，背景扩散越明显。
 
-        if (ScaledButton.Draw($"{App.Loc("config.glass_reset")}##cfg-glass-reset")) // 恢复默认
+        if (ScaledButton.Draw(_glassResetLabel))
         {
             _configuration.GlassOpacity = UiGlass.WindowSurfaceAlpha;
             _configuration.GlassPanelOpacity = UiGlass.PanelSurfaceAlpha;
@@ -253,7 +284,7 @@ internal sealed class InterfaceModule : IModule
                 _configuration.DockIconSize = size;
             if (ImGui.IsItemDeactivatedAfterEdit())
                 _configuration.Save(_pluginInterface);
-            UiTooltip.ForLast(App.Loc("config.dock_icon_size_hint")); // 调整主窗口收起后的图标大小；按住 Ctrl 点击可输入数值。
+            UiTooltip.ForLast(App.Loc("config.dock_icon_size_hint")); // 主窗口收起后的悬浮图标大小（Ctrl + 左键可输入数值）。
         }
 
         if (width >= 100f)
@@ -274,7 +305,7 @@ internal sealed class InterfaceModule : IModule
             value = percent / 100f;
         if (ImGui.IsItemDeactivatedAfterEdit())
             _configuration.Save(_pluginInterface);
-        UiTooltip.ForLast(App.Loc("config.glass_opacity_hint")); // 越低越透，后面的画面越明显；字看不清时往高调。
+        UiTooltip.ForLast(App.Loc("config.glass_opacity_hint")); // 数值越低越透明；文字看不清时可适当调高。
         return changed;
     }
 
@@ -304,47 +335,66 @@ internal sealed class InterfaceModule : IModule
     private void DrawCapsuleSection()
     {
         UiText.Label(App.Loc("interface.capsule_section")); // 状态胶囊
-        UiText.Wrapped(App.Loc("interface.capsule_hint")); // 控制战斗常驻状态胶囊的显示、精简模式与位置。所有职业共用同一份设置。
+        UiText.Wrapped(App.Loc("interface.capsule_hint")); // 控制战斗状态胶囊的显示与位置（全职业共用）。
 
+        EnsureButtonLabels();
         var session = _rotationUiService?.Current;
         var shared = _configuration.StatusCapsule;
         var visible = session?.OverlayLayout.CapsuleVisible ?? shared?.Visible ?? true;
         var compact = session?.OverlayLayout.CapsuleCompact ?? shared?.Compact ?? false;
         var compactHidesOverlays = session?.OverlayLayout.CapsuleCompactHidesOverlays ?? shared?.CompactHidesOverlays ?? false;
+        var activityVisible = session?.OverlayLayout.CapsuleActivityVisible ?? shared?.ActivityCapsuleVisible ?? true;
 
-        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_visible"), visible, next => // 显示状态胶囊
+        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_visible"), ref visible)) // 显示状态胶囊
+        {
+            var next = visible;
             UpdateCapsule(
                 layout => OverlayLayoutEdit.SetCapsuleVisible(layout, next),
-                settings => settings with { Visible = next })))
-        {
-            visible = !visible;
+                settings => settings with { Visible = next });
         }
 
-        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_compact"), compact, next => // 精简模式
+        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_compact"), ref compact)) // 精简模式
+        {
+            var next = compact;
             UpdateCapsule(
                 layout => OverlayLayoutEdit.SetCapsuleCompact(layout, next),
-                settings => settings with { Compact = next })))
-        {
-            compact = !compact;
+                settings => settings with { Compact = next });
         }
         UiTooltip.ForLast(App.Loc("interface.capsule_compact_hint")); // 只保留状态、暂停 / 继续、停止与主动攻击。
 
-        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_compact_hide_overlays"), compactHidesOverlays, next => // 精简模式隐藏其他浮层
+        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_compact_hide_overlays"), ref compactHidesOverlays)) // 精简模式隐藏其他浮层
+        {
+            var next = compactHidesOverlays;
             UpdateCapsule(
                 layout => OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(layout, next),
-                settings => settings with { CompactHidesOverlays = next })))
-        {
-            compactHidesOverlays = !compactHidesOverlays;
+                settings => settings with { CompactHidesOverlays = next });
         }
-        UiTooltip.ForLast(App.Loc("combat.capsule_compact_hide_overlays_tip")); // 开启后，收成精简模式时同步隐藏热键、开关与独立弹出面板，只保留状态胶囊；展开后按原样恢复
+        UiTooltip.ForLast(App.Loc("combat.capsule_compact_hide_overlays_tip")); // 收成精简模式时一并隐藏其他浮层与独立面板，展开后恢复。
 
-        if (ScaledButton.Draw($"{App.Loc("interface.capsule_reset_position")}##interface-capsule-reset")) // 重置胶囊位置
+        if (ConfigCheckbox.Draw(App.Loc("interface.capsule_activity_visible"), ref activityVisible)) // 显示实时决策提示
+        {
+            var next = activityVisible;
+            UpdateCapsule(
+                layout => OverlayLayoutEdit.SetCapsuleActivityVisible(layout, next),
+                settings => settings with { ActivityCapsuleVisible = next });
+        }
+        UiTooltip.ForLast(App.Loc("interface.capsule_activity_visible_hint")); // 有宿主或 ACR 内部操作时，在状态胶囊下方短暂弹出提示（无操作时自动收起）。
+
+        if (ScaledButton.Draw(_capsuleResetLabel))
         {
             UpdateCapsule(
                 static layout => OverlayLayoutEdit.SetCapsulePosition(layout, float.NaN, float.NaN),
                 static settings => settings with { X = null, Y = null });
         }
-        UiTooltip.ForLast(App.Loc("interface.capsule_reset_position_hint")); // 将状态胶囊恢复到屏幕顶部居中位置。
+        UiTooltip.ForLast(App.Loc("interface.capsule_reset_position_hint")); // 恢复到屏幕顶部居中。
+
+        if (_combatRoutine is not null)
+        {
+            UiLayout.SameLine();
+            if (ScaledButton.Draw(_capsulePreviewLabel))
+                _combatRoutine.TriggerActivityPreview();
+            UiTooltip.ForLast(App.Loc("interface.capsule_activity_preview_hint")); // 触发一条示例提示，预览胶囊下方弹出效果。
+        }
     }
 
     private void UpdateCapsule(
@@ -370,7 +420,7 @@ internal sealed class InterfaceModule : IModule
         var defaults = _configuration.OverlayStyle ??= new OverlayStyleDefaults();
         defaults.Normalize(); // 钳回合法区间，坏值不进入绘制与比较。
         UiText.Label(App.Loc("config.overlay_style_section")); // ACR外观样式
-        UiText.Wrapped(App.Loc("config.overlay_style_hint")); // 外观页「恢复默认样式」时使用设置值；各 ACR 已单独配置的外观不受影响。
+        UiText.Wrapped(App.Loc("config.overlay_style_hint")); // 作为各 ACR「恢复默认样式」的基准值，不影响已单独修改的 ACR。
 
         // 默认主色：RGB 取色器，与浮层外观页的主色是同一个字段。
         var accent = defaults.AccentColor;
@@ -409,20 +459,31 @@ internal sealed class InterfaceModule : IModule
         if (ImGui.IsItemDeactivatedAfterEdit())
             _configuration.Save(_pluginInterface);
 
-        // 三个行为开关的默认值；与浮层外观页同名，首次加载的新 ACR 直接套用。
-        if (ConfigCheckbox.Draw(App.Loc("combat.hub_hide_title_when_locked"), defaults.HideTitleWhenLocked, enabled => // 锁定时隐藏标题栏
-                defaults.HideTitleWhenLocked = enabled))
+        EnsureButtonLabels();
+        var hideTitleWhenLocked = defaults.HideTitleWhenLocked;
+        if (ConfigCheckbox.Draw(App.Loc("combat.hub_hide_title_when_locked"), ref hideTitleWhenLocked)) // 锁定时隐藏标题栏
+        {
+            defaults.HideTitleWhenLocked = hideTitleWhenLocked;
             _configuration.Save(_pluginInterface);
-        if (ConfigCheckbox.Draw(App.Loc("combat.hub_pane_titles"), defaults.PaneTitles, enabled => // 显示浮层标题
-                defaults.PaneTitles = enabled))
-            _configuration.Save(_pluginInterface);
-        ImGui.SameLine(); // 显示浮层标题与鼠标穿透同一行
-        if (ConfigCheckbox.Draw(App.Loc("combat.overlay_clickthrough"), defaults.Clickthrough, enabled => // 鼠标穿透
-                defaults.Clickthrough = enabled))
-            _configuration.Save(_pluginInterface);
-        UiTooltip.ForLast(App.Loc("combat.overlay_clickthrough_hint")); // 穿透开着时浮层按钮点不动…
+        }
 
-        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_reset")}##cfg-style-reset")) // 恢复内置默认
+        var paneTitles = defaults.PaneTitles;
+        if (ConfigCheckbox.Draw(App.Loc("combat.hub_pane_titles"), ref paneTitles)) // 显示浮层标题
+        {
+            defaults.PaneTitles = paneTitles;
+            _configuration.Save(_pluginInterface);
+        }
+
+        UiLayout.SameLine(); // 显示浮层标题与鼠标穿透同一行
+        var clickthrough = defaults.Clickthrough;
+        if (ConfigCheckbox.Draw(App.Loc("combat.overlay_clickthrough"), ref clickthrough)) // 鼠标穿透
+        {
+            defaults.Clickthrough = clickthrough;
+            _configuration.Save(_pluginInterface);
+        }
+        UiTooltip.ForLast(App.Loc("combat.overlay_clickthrough_hint")); // 开启后鼠标直接穿透浮层，按钮无法点击、窗格无法拖动；调整位置前请先关闭。
+
+        if (ScaledButton.Draw(_overlayResetLabel))
         {
             defaults.AccentColor = OverlayLayoutLimits.DefaultAccentColor();
             defaults.IconSize = OverlayLayoutLimits.DefaultIconSize;
@@ -436,8 +497,8 @@ internal sealed class InterfaceModule : IModule
         }
 
         // 显式覆盖：把上面这套默认值回填到当前已加载的每个 ACR，走会话自己的落盘路径。
-        ImGui.SameLine(); // 与「恢复内置默认」同一行
-        if (ScaledButton.Draw($"{App.Loc("config.overlay_style_force_all")}##cfg-style-force-all")) // 刷新全部 ACR 外观配置
+        UiLayout.SameLine(); // 与「恢复内置默认」同一行
+        if (ScaledButton.Draw(_overlayForceAllLabel))
             _overlayStyleForceApplier.ForceApplyAll(defaults);
     }
 
@@ -452,12 +513,12 @@ internal sealed class InterfaceModule : IModule
         var style = PositionalStyle;
         UiText.Label(App.Loc(PositionalKey + "section_hint")); // 身位提示
 
-        ConfigCheckbox.Draw(App.Loc("combat.show_melee_positional_indicator"),
-            _configuration.CombatRoutine.ShowMeleePositionalIndicator, show => // 近战身位提示器
-            {
-                _configuration.CombatRoutine.ShowMeleePositionalIndicator = show;
-                _configuration.Save(_pluginInterface);
-            });
+        var showPositional = _configuration.CombatRoutine.ShowMeleePositionalIndicator;
+        if (ConfigCheckbox.Draw(App.Loc("combat.show_melee_positional_indicator"), ref showPositional)) // 近战身位提示器
+        {
+            _configuration.CombatRoutine.ShowMeleePositionalIndicator = showPositional;
+            _configuration.Save(_pluginInterface);
+        }
         UiTooltip.ForLast(App.Loc("combat.show_melee_positional_indicator_hint")); // 身位提示器的显示条件
 
         UiLayout.Divider();

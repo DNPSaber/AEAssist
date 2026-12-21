@@ -12,9 +12,11 @@ public sealed class ReleaseModulePublishingTests
         using var temp = new TemporaryDirectory();
         var baselineDir = Path.Combine(temp.Path, "timelines");
         Directory.CreateDirectory(Path.Combine(baselineDir, "encounters", "savage"));
+        Directory.CreateDirectory(Path.Combine(baselineDir, "i18n"));
         Directory.CreateDirectory(Path.Combine(baselineDir, "jobs", "savage", "ai.bard"));
         File.WriteAllText(Path.Combine(baselineDir, "timeline-repo.json"), "{}");
         File.WriteAllText(Path.Combine(baselineDir, "encounters", "savage", "m9s.encounter.json"), "{}");
+        File.WriteAllText(Path.Combine(baselineDir, "i18n", "game-dict.json"), "{}");
         File.WriteAllText(Path.Combine(baselineDir, "jobs", "savage", "ai.bard", "m9s.job.json"), "{}");
         File.WriteAllText(Path.Combine(baselineDir, "ignored-note.txt"), "ignore-me");
 
@@ -33,6 +35,7 @@ public sealed class ReleaseModulePublishingTests
         Assert.Equal(
             [
                 "Timelines/_baseline/encounters/savage/m9s.encounter.json",
+                "Timelines/_baseline/i18n/game-dict.json",
                 "Timelines/_baseline/jobs/savage/ai.bard/m9s.job.json",
                 "Timelines/_baseline/timeline-repo.json",
             ],
@@ -41,7 +44,7 @@ public sealed class ReleaseModulePublishingTests
         var opt = Assert.Single(result.Manifest.OptionalModules);
         Assert.Equal("timelines", opt.Id);
         Assert.True(opt.DefaultSelected);
-        Assert.Equal(3, opt.FileCount);
+        Assert.Equal(4, opt.FileCount);
     }
 
     [Fact]
@@ -62,6 +65,17 @@ public sealed class ReleaseModulePublishingTests
 
         File.WriteAllText(Path.Combine(dir, "timeline-repo.json"), "{}");
         Assert.Throws<InvalidDataException>(() => ReleaseManifestBuilder.BuildModule(
+            new ReleaseModuleBuildOptions
+            {
+                ModuleId = ReleaseModuleCatalog.TimelinesId,
+                SourceDirectory = dir,
+                ReleaseVersion = "1.0.8",
+            },
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        Directory.CreateDirectory(Path.Combine(dir, "encounters", "savage"));
+        File.WriteAllText(Path.Combine(dir, "encounters", "savage", "m9s.encounter.json"), "{}");
+        Assert.Throws<FileNotFoundException>(() => ReleaseManifestBuilder.BuildModule(
             new ReleaseModuleBuildOptions
             {
                 ModuleId = ReleaseModuleCatalog.TimelinesId,

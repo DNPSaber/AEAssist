@@ -234,7 +234,7 @@ internal static class DancerMicroRollout
     /// <summary>判断在终战/停手与时间轴约束下是否允许开启技巧舞步。</summary>
     public static bool CanStartTechnicalStep(in DancerMiniState state)
     {
-        if (state.BurstDisabled || state.AoeDisabled || state.TimelineDanceHold || state.SaveDying || !state.TargetInFinishRange)
+        if (state.BurstDisabled || state.TimelineDanceHold || state.SaveDying || !state.TargetInFinishRange)
             return false;
 
         ref readonly var tune = ref DancerTuning.Active;
@@ -249,7 +249,7 @@ internal static class DancerMicroRollout
     /// <summary>根据双色收尾的安全余量和技巧舞步复唱判断能否起舞。</summary>
     public static bool CanStartStandardStep(in DancerMiniState state, long comboRemainingMs)
     {
-        if (state.AoeDisabled || !state.TargetInFinishRange || state.SaveDying || state.FinishingMoveLeftMs > state.GcdRemainingMs)
+        if (!state.TargetInFinishRange || state.SaveDying || state.FinishingMoveLeftMs > state.GcdRemainingMs)
             return false;
 
         var windowAfter = WindowAfterNextGcdMs(in state);
@@ -278,7 +278,6 @@ internal static class DancerMicroRollout
     /// <summary>判断在当前战况下是否应为即将到来的技巧舞步保留爆发资源（百花/结束动作/落幕舞/扇舞·终）。</summary>
     public static bool ShouldHoldForImminentTech(in DancerMiniState state, int holdTechThresholdMs) =>
         !state.BurstDisabled
-        && !state.AoeDisabled
         && !state.TimelineDanceHold
         && !state.SaveDying
         && state.FightRemainingMs > (int)Math.Round(DancerTuning.Active.TechMinRemainingMs)
@@ -408,7 +407,6 @@ internal static class DancerMicroRollout
             || state.DowntimeImminent
             || noMoreTechBeforeEnd
             || state.BurstDisabled
-            || state.AoeDisabled
             || state.Level < TechnicalStepLevel;
     }
 

@@ -25,19 +25,19 @@ public static class PaladinActions
     public static readonly ActionCatalogEntry Sepulchre = Gcd("sepulchre", 36919);
     public static readonly ActionCatalogEntry HolySpirit = Gcd("holy-spirit", 7384);
     public static readonly ActionCatalogEntry HolyCircle = Gcd("holy-circle", 16458, Self) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Confiteor = Gcd("confiteor", 16459) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry BladeOfFaith = Gcd("blade-of-faith", 25748) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry BladeOfTruth = Gcd("blade-of-truth", 25749) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry BladeOfValor = Gcd("blade-of-valor", 25750) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Confiteor = Gcd("confiteor", 16459) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry BladeOfFaith = Gcd("blade-of-faith", 25748) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry BladeOfTruth = Gcd("blade-of-truth", 25749) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry BladeOfValor = Gcd("blade-of-valor", 25750) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry Clemency = Gcd("clemency", 3541, Friendly);
 
     public static readonly ActionCatalogEntry FightOrFlight = Ogcd("fight-or-flight", 20) with { StartsBurst = true };
     public static readonly ActionCatalogEntry Requiescat = Ogcd("requiescat", 7383, Hostile, replace: true)
-        with { StartsBurst = true, AoeReplacementId = ImperatorId };
-    public static readonly ActionCatalogEntry BladeOfHonor = Ogcd("blade-of-honor", 36922, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry CircleOfScorn = Ogcd("circle-of-scorn", 23) with { IsOffensiveAoe = true };
+        with { StartsBurst = true, AreaDamageReplacementId = ImperatorId };
+    public static readonly ActionCatalogEntry BladeOfHonor = Ogcd("blade-of-honor", 36922, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry CircleOfScorn = Ogcd("circle-of-scorn", 23) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry SpiritsWithin = Ogcd("spirits-within", 29, Hostile, replace: true)
-        with { AoeReplacementId = ExpiacionId };
+        with { AreaDamageReplacementId = ExpiacionId };
     public static readonly ActionCatalogEntry Intervene = Ogcd("intervene", 16461, Hostile);
 
     // 供职业定义提供钢铁信念事实；自动施放由宿主共通技能决定。

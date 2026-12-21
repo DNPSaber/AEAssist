@@ -31,25 +31,25 @@ public static class ReaperActions
     public static readonly ActionCatalogEntry VoidReaping = Gcd("void-reaping", VoidReapingId, Hostile);
     public static readonly ActionCatalogEntry CrossReaping = Gcd("cross-reaping", CrossReapingId, Hostile);
     public static readonly ActionCatalogEntry GrimReaping = Gcd("grim-reaping", GrimReapingId, Hostile, area: true);
-    public static readonly ActionCatalogEntry Communio = Gcd("communio", CommunioId, Hostile, replace: true, area: true);
-    public static readonly ActionCatalogEntry Perfectio = Gcd("perfectio", PerfectioId, Hostile, area: true);
+    public static readonly ActionCatalogEntry Communio = Gcd("communio", CommunioId, Hostile, replace: true, splash: true);
+    public static readonly ActionCatalogEntry Perfectio = Gcd("perfectio", PerfectioId, Hostile, splash: true);
 
-    public static readonly ActionCatalogEntry PlentifulHarvest = Gcd("plentiful-harvest", PlentifulHarvestId, Hostile, area: true);
+    public static readonly ActionCatalogEntry PlentifulHarvest = Gcd("plentiful-harvest", PlentifulHarvestId, Hostile, splash: true);
     public static readonly ActionCatalogEntry Harpe = Gcd("harpe", HarpeId, Hostile);
     public static readonly ActionCatalogEntry Soulsow = Gcd("soulsow", SoulsowId, Self, replace: true)
-        with { AoeReplacementId = HarvestMoonId };
-    public static readonly ActionCatalogEntry HarvestMoon = Gcd("harvest-moon", HarvestMoonId, Hostile, area: true);
+        with { AreaDamageReplacementId = HarvestMoonId };
+    public static readonly ActionCatalogEntry HarvestMoon = Gcd("harvest-moon", HarvestMoonId, Hostile, splash: true);
 
     public static readonly ActionCatalogEntry BloodStalk = Ogcd("blood-stalk", BloodStalkId, Hostile, replace: true);
     public static readonly ActionCatalogEntry UnveiledGibbet = Ogcd("unveiled-gibbet", UnveiledGibbetId, Hostile);
     public static readonly ActionCatalogEntry UnveiledGallows = Ogcd("unveiled-gallows", UnveiledGallowsId, Hostile);
     public static readonly ActionCatalogEntry GrimSwathe = Ogcd("grim-swathe", GrimSwatheId, Hostile, replace: true, area: true);
-    public static readonly ActionCatalogEntry Gluttony = Ogcd("gluttony", GluttonyId, Hostile, replace: true, area: true);
+    public static readonly ActionCatalogEntry Gluttony = Ogcd("gluttony", GluttonyId, Hostile, replace: true, splash: true);
 
     public static readonly ActionCatalogEntry Enshroud = Ogcd("enshroud", EnshroudId, Self);
     public static readonly ActionCatalogEntry LemuresSlice = Ogcd("lemures-slice", LemuresSliceId, Hostile);
     public static readonly ActionCatalogEntry LemuresScythe = Ogcd("lemures-scythe", LemuresScytheId, Hostile, area: true);
-    public static readonly ActionCatalogEntry Sacrificium = Ogcd("sacrificium", SacrificiumId, Hostile, area: true);
+    public static readonly ActionCatalogEntry Sacrificium = Ogcd("sacrificium", SacrificiumId, Hostile, splash: true);
 
     public static readonly ActionCatalogEntry ArcaneCircle = Ogcd("arcane-circle", ArcaneCircleId, Self)
         with { StartsBurst = true };
@@ -82,10 +82,10 @@ public static class ReaperActions
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
     private static ActionCatalogEntry Ogcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 }

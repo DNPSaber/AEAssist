@@ -19,7 +19,8 @@ internal readonly ref struct SageContext
         bool esuna,
         bool dungeonSaveBurst,
         bool potion = false,
-        EntitySnapshot? aimedAt = null)
+        EntitySnapshot? aimedAt = null,
+        bool countdownPull = true)
     {
         Frame = frame;
         Level = level;
@@ -33,6 +34,7 @@ internal readonly ref struct SageContext
         DungeonSaveBurst = dungeonSaveBurst;
         Potion = potion;
         AimedAt = aimedAt;
+        CountdownPull = countdownPull;
     }
 
     public ICombatFrame Frame { get; }
@@ -48,4 +50,5 @@ internal readonly ref struct SageContext
     public bool DungeonSaveBurst { get; }
     public bool Potion { get; }
     public EntitySnapshot? AimedAt { get; }
+    public bool CountdownPull { get; }
 }

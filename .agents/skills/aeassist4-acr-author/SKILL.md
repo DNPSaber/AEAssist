@@ -24,8 +24,8 @@ Copy `templates/ExternalAcr/StarterAcr/` into your own ACR repository and point 
    - `$(AEAssistRepoRoot)src\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj` -> `<Analyzer>` (`OutputItemType="Analyzer" ReferenceOutputAssembly="false"`)
    - **Never** copy `AEAssist4.CombatRoutine.Contracts.dll`, `AEAssist4.Jobs.dll`, `AEAssist4*.dll`, or `Dalamud.*.dll` into `ACR/<Name>/`. Duplicate or host assemblies cause type-identity mismatches and are blocked by the repository installer.
    - Optional references: `AEAssist4.ImGuiEx` (`Private="false"`) for `ICustomUiTab`, or `test\AEAssist4.HostTestKit` + `test\AEAssist4.Simulation` in your test project.
-3. **Compile-time rules (`AEAS0001`–`AEAS0011`)**:
-   - All 11 rules are compile errors (`AEAS0001` forbids Chinese characters in C# string literals—put UI text in `loc/zh-CN.json` and `loc/en.json` as `<EmbeddedResource Include="loc\zh-CN.json" WithCulture="false" LogicalName="$(AssemblyName).loc.zh-CN.json" />` and `<EmbeddedResource Include="loc\en.json" WithCulture="false" LogicalName="$(AssemblyName).loc.en.json" />`).
+3. **Compile-time rules (`AEAS0001`–`AEAS0004`, `AEAS0006`–`AEAS0014`)**:
+   - All 13 rules are compile errors (`AEAS0001` forbids Chinese characters in C# string literals—put UI text in `loc/zh-CN.json` and `loc/en.json` as `<EmbeddedResource Include="loc\zh-CN.json" WithCulture="false" LogicalName="$(AssemblyName).loc.zh-CN.json" />` and `<EmbeddedResource Include="loc\en.json" WithCulture="false" LogicalName="$(AssemblyName).loc.en.json" />`).
    - Production code is single-threaded (`AEAS0010`/`AEAS0011`): no `Task.Run`, `Thread`, `lock`, or `ConcurrentDictionary`.
    - Never read wall clocks (`AEAS0008`): use `frame.Header.SampledAtMs` inside callbacks.
 4. **Frame borrow lifetime rule**:
@@ -92,4 +92,4 @@ Register standardized named commands using `AcrCommonCommands` (`MitigationSpec`
 4. **Local in-game reload & diagnostics**:
    - Copy `.\out\ACR\<Name>\` into AEAssist4's `ACR\` directory (sibling of `AEAssist4.Loader.dll` or `Output\Release\ACR\`) and click **Reload All ACR** in **Combat Routine → Developer**.
 
-See [references/acr-contracts-cheatsheet.md](references/acr-contracts-cheatsheet.md) for `ICombatFrame` fields, `FrameQuery` helpers, `ExecutionWindow`, and `AEAS0001`–`AEAS0011` details.
+See [references/acr-contracts-cheatsheet.md](references/acr-contracts-cheatsheet.md) for `ICombatFrame` fields, `FrameQuery` helpers, `ExecutionWindow`, and `AEAS0001`–`AEAS0014` details.

@@ -149,10 +149,21 @@ public sealed record AcrTimelineApiDocument(
             .OrderBy(static j => (uint)j)
             .ToArray();
 
-        var commandDocs = commands
-            .Where(static c => !string.IsNullOrWhiteSpace(c.Name))
+        var commandMap = new Dictionary<string, AcrTimelineApiCommand>(StringComparer.Ordinal);
+        foreach (var c in commands)
+        {
+            if (!string.IsNullOrWhiteSpace(c.Name))
+                commandMap[c.Name] = new AcrTimelineApiCommand(c.Name, NormalizeSpec(c.Spec));
+        }
+        foreach (var hostCmd in FrameworkHostCommands.All)
+        {
+            commandMap.TryAdd(
+                hostCmd,
+                new AcrTimelineApiCommand(hostCmd, NormalizeSpec(FrameworkHostCommands.TryGetSpec(hostCmd))));
+        }
+
+        var commandDocs = commandMap.Values
             .OrderBy(static c => c.Name, StringComparer.Ordinal)
-            .Select(static c => new AcrTimelineApiCommand(c.Name, NormalizeSpec(c.Spec)))
             .ToArray();
 
         var factDocs = facts
@@ -208,6 +219,12 @@ public sealed record AcrTimelineApiDocument(
         mutationMap.TryAdd(
             FrameworkInterrupt.Disable,
             new AcrTimelineApiMutation(FrameworkInterrupt.Disable, "framework.interrupt", SettingValueKind.Bool, "false", "Suppress automatic interrupt actions."));
+        mutationMap.TryAdd(
+            FrameworkAoe.Enable,
+            new AcrTimelineApiMutation(FrameworkAoe.Enable, "framework.aoe", SettingValueKind.Bool, "true", "Enable automatic AoE actions."));
+        mutationMap.TryAdd(
+            FrameworkAoe.Disable,
+            new AcrTimelineApiMutation(FrameworkAoe.Disable, "framework.aoe", SettingValueKind.Bool, "false", "Suppress automatic AoE actions."));
 
         var mutationDocs = mutationMap.Values
             .OrderBy(static m => m.Key, StringComparer.Ordinal)

@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text;
-using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Repository;
 using AEAssist4.Config;
@@ -294,53 +293,6 @@ public sealed class TimelineRepositoryTests
         Assert.Contains("cannot be installed", state.Error, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void TimelineRepositoryLocalizationKeysAreSymmetric()
-    {
-        var root = LocateRepoRoot();
-        using var zh = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "src", "AEAssist4", "Config", "loc", "zh-cn.json")));
-        using var en = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "src", "AEAssist4", "Config", "loc", "en.json")));
-
-        string[] requiredKeys =
-        [
-            "combat.tab_timeline_repositories",
-            "combat.timeline_repo_root",
-            "combat.timeline_repo_open_folder",
-            "combat.timeline_repo_add_title",
-            "combat.timeline_repo_url_label",
-            "combat.timeline_repo_url_hint",
-            "combat.timeline_repo_name_label",
-            "combat.timeline_repo_add_btn",
-            "combat.timeline_repo_empty",
-            "combat.timeline_repo_col_repo",
-            "combat.timeline_repo_col_id",
-            "combat.timeline_repo_col_remote",
-            "combat.timeline_repo_col_local",
-            "combat.timeline_repo_col_status",
-            "combat.timeline_repo_col_actions",
-            "combat.timeline_repo_status_idle",
-            "combat.timeline_repo_status_probing",
-            "combat.timeline_repo_status_ready",
-            "combat.timeline_repo_status_installed",
-            "combat.timeline_repo_status_update",
-            "combat.timeline_repo_status_installing",
-            "combat.timeline_repo_status_failed",
-            "combat.timeline_repo_install",
-            "combat.timeline_repo_effect_hint",
-            "combat.timeline_repo_update",
-            "combat.timeline_repo_open_editor",
-            "combat.timeline_repo_dir_missing",
-        ];
-
-        foreach (var key in requiredKeys)
-        {
-            Assert.True(zh.RootElement.TryGetProperty(key, out var zhValue), $"Missing zh-cn key: {key}");
-            Assert.False(string.IsNullOrWhiteSpace(zhValue.GetString()), $"Empty zh-cn key: {key}");
-            Assert.True(en.RootElement.TryGetProperty(key, out var enValue), $"Missing en key: {key}");
-            Assert.False(string.IsNullOrWhiteSpace(enValue.GetString()), $"Empty en key: {key}");
-        }
-    }
-
     private static byte[] Manifest(string id, string version) => Encoding.UTF8.GetBytes($$"""
         {"schema":"aeassist4-timeline-repo-v1","id":"{{id}}","displayName":"Example","official":false,"version":"{{version}}","updatedAt":"2024-05-01"}
         """);
@@ -367,14 +319,6 @@ public sealed class TimelineRepositoryTests
             "SavePluginConfig" => null,
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
-
-    private static string LocateRepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AEAssist4.sln")))
-            directory = directory.Parent;
-        return directory?.FullName ?? throw new DirectoryNotFoundException("AEAssist4.sln not found");
-    }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {

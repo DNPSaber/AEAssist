@@ -37,7 +37,7 @@
 独立验收子 Agent 签收前必须逐项核对：
 
 1. **契约与错题集核对**：对照 OpenSpec 行为契约、任务验收标准及错题集（`acr/docs/ai-acr/acr-pitfalls.md`）逐项核验实现语义。
-2. **编译与分析器清零**：目标工程构建 **0 Error / 0 Warning**（含分析器 `AEAS0001`–`AEAS0011`）。
+2. **编译与分析器清零**：目标工程构建 **0 Error / 0 Warning**（含分析器 `AEAS0001`–`AEAS0014`，已移除 `AEAS0005`）。
 3. **双语本地化一致性**：核查受影响词条在 `src/AEAssist4/Config/loc/zh-cn.json` 与 `en.json` 中的键名与语义一致。
 4. **文档链与体积预算**：运行 `powershell -NoProfile -ExecutionPolicy Bypass -File docs/conventions/check-agents-chains.ps1`，退出码必须为 0。
 5. **独立测试复跑**：独立复跑受影响测试集（必要时使用 `.agents/scripts/run-tests.ps1` 或 `.agents/scripts/verify.ps1`），核实全部断言通过且无跳过或降级。

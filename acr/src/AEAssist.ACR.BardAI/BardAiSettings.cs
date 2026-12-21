@@ -26,6 +26,8 @@ public static class BardAiSettings
     public const string MutAutoPotionOn = "auto_potion.on";
     public const string MutAutoPotionOff = "auto_potion.off";
     public const string MutAutoMitigationOn = "auto_mitigation.on";
+    public const string MutAutoMitigationOff = "auto_mitigation.off";
+    public const string MutHoldApexOn = "hold_apex.on";
     public const string MutHoldApexOff = "hold_apex.off";
     public const string MutDungeonSaveBurstOn = "dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "dungeon_save_burst.off";
@@ -61,7 +63,7 @@ public static class BardAiSettings
     public const byte DefaultBurstStartGcd = 3;
 
     /// <summary>允许设置的最小团辅落点 GCD 序号。</summary>
-    public const byte MinBurstStartGcd = 2;
+    public const byte MinBurstStartGcd = 1;
 
     /// <summary>允许设置的最大团辅落点 GCD 序号。</summary>
     public const byte MaxBurstStartGcd = 4;
@@ -72,6 +74,7 @@ public static class BardAiSettings
 
     private static readonly IReadOnlyList<UiOption> OpenerOptions =
     [
+        new UiOption("1g100", "ai.bard.opener.1g100"),
         new UiOption("2g100", "ai.bard.opener.2g100"),
         new UiOption("3g100", "ai.bard.opener.3g100"),
         new UiOption("4g100", "ai.bard.opener.4g100"),
@@ -83,7 +86,7 @@ public static class BardAiSettings
             ? (long)Math.Round(Math.Clamp(seconds, 0d, 5d) * 1_000d)
             : 0L;
 
-    /// <summary>将起手团辅 GCD 序号夹紧到允许区间 [2, 4]。</summary>
+    /// <summary>将起手团辅 GCD 序号夹紧到允许区间 [1, 4]。</summary>
     public static byte ClampBurstStartGcd(long burstStartGcd) =>
         (byte)Math.Clamp(burstStartGcd, MinBurstStartGcd, MaxBurstStartGcd);
 
@@ -282,6 +285,8 @@ public static class BardAiSettings
             .AddMutation(MutAutoPotionOn, AutoPotion, SettingValue.FromBool(true), "Enable automatic burst potion")
             .AddMutation(MutAutoPotionOff, AutoPotion, SettingValue.FromBool(false), "Disable automatic burst potion")
             .AddMutation(MutAutoMitigationOn, AutoMitigation, SettingValue.FromBool(true), "Enable automatic Troubadour mitigation")
+            .AddMutation(MutAutoMitigationOff, AutoMitigation, SettingValue.FromBool(false), "Disable automatic Troubadour mitigation")
+            .AddMutation(MutHoldApexOn, HoldApex, SettingValue.FromBool(true), "Hold Apex Arrow")
             .AddMutation(MutHoldApexOff, HoldApex, SettingValue.FromBool(false), "Allow Apex Arrow spending")
             .AddMutation(MutDungeonSaveBurstOn, DungeonSaveBurst, SettingValue.FromBool(true), "Save burst on dying dungeon packs")
             .AddMutation(MutDungeonSaveBurstOff, DungeonSaveBurst, SettingValue.FromBool(false), "Spend burst normally without dungeon trash hold")

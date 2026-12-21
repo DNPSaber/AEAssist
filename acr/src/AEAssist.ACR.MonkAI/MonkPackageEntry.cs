@@ -39,6 +39,7 @@ public sealed class MonkPackageEntry : IRoutinePackage, ICombatRoutinePackageHos
             .Ui(MonkSettings.Ui)
             .StandalonePanels(debugPanel)
             .AoeTargeting(targeting.Select)
+            .ManagesAutoTrueNorth()
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command("mit.party.feint", MonkCommands.MitPartyFeint, MonkCommands.SpecFeint)
             .Command("mit.party.mantra", MonkCommands.MitPartyMantra, MonkCommands.SpecMantra)

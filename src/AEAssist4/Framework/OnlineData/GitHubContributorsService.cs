@@ -84,8 +84,27 @@ internal sealed class GitHubContributorsService : IDisposable
         if (Interlocked.CompareExchange(ref _initialized, 1, 0) != 0)
             return;
 
-        var token = _shutdown.Token;
-        _backgroundTask = Task.Run(() => InitializeAndRefreshAsync(token), token);
+        if (Interlocked.CompareExchange(ref _fetchInFlight, 1, 0) != 0)
+            return;
+
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            Interlocked.Exchange(ref _fetchInFlight, 0);
+            return;
+        }
+
+        CancellationToken token;
+        try
+        {
+            token = _shutdown.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref _fetchInFlight, 0);
+            return;
+        }
+
+        TrackBackgroundTask(Task.Run(() => InitializeAndRefreshAsync(token), token));
     }
 
     /// <summary>手动触发一次立即刷新；若已有刷新在进行中则直接忽略。</summary>
@@ -98,8 +117,24 @@ internal sealed class GitHubContributorsService : IDisposable
         if (Interlocked.CompareExchange(ref _fetchInFlight, 1, 0) != 0)
             return;
 
-        var token = _shutdown.Token;
-        _backgroundTask = Task.Run(async () =>
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            Interlocked.Exchange(ref _fetchInFlight, 0);
+            return;
+        }
+
+        CancellationToken token;
+        try
+        {
+            token = _shutdown.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            Interlocked.Exchange(ref _fetchInFlight, 0);
+            return;
+        }
+
+        TrackBackgroundTask(Task.Run(async () =>
         {
             try
             {
@@ -118,7 +153,7 @@ internal sealed class GitHubContributorsService : IDisposable
             {
                 Interlocked.Exchange(ref _fetchInFlight, 0);
             }
-        }, token);
+        }, token));
     }
 
     /// <summary>供离线模拟器/测试注入确定性快照，避免发起真实网络请求。</summary>
@@ -131,12 +166,12 @@ internal sealed class GitHubContributorsService : IDisposable
     internal async ContextFreeTask RestoreFromCacheAsync(CancellationToken cancellationToken)
     {
         var loaded = await _cacheStore.LoadAsync(cancellationToken);
-        _cacheRevision = loaded.Revision;
+        Volatile.Write(ref _cacheRevision, loaded.Revision);
         var doc = loaded.Payload;
         if (doc.Items.Count == 0)
             return;
 
-        _etag = EntityTagHeaderValue.TryParse(doc.ETag, out var parsedTag) ? parsedTag : null;
+        Volatile.Write(ref _etag, EntityTagHeaderValue.TryParse(doc.ETag, out var parsedTag) ? parsedTag : null);
         var restored = AttachCachedAvatars(doc.Items);
         var current = Snapshot;
         if (current.Contributors.IsDefaultOrEmpty)
@@ -176,7 +211,7 @@ internal sealed class GitHubContributorsService : IDisposable
             {
                 var updated = previous with { IsLoading = false, UpdatedAtUtc = now, Failure = null };
                 Publish(updated);
-                await PersistCacheAsync(previous.Contributors, _etag?.ToString(), now, cancellationToken);
+                await PersistCacheAsync(previous.Contributors, Volatile.Read(ref _etag)?.ToString(), now, cancellationToken);
                 await DownloadMissingAvatarsAsync(previous.Contributors, cancellationToken);
                 return false;
             }
@@ -192,9 +227,10 @@ internal sealed class GitHubContributorsService : IDisposable
             }
 
             var withAvatars = AttachCachedAvatars(outcome.Contributors);
-            _etag = outcome.ETag ?? _etag;
+            var nextEtag = outcome.ETag ?? Volatile.Read(ref _etag);
+            Volatile.Write(ref _etag, nextEtag);
             Publish(new GitHubContributorsSnapshot(withAvatars, IsLoading: false, UpdatedAtUtc: now, Failure: null));
-            await PersistCacheAsync(withAvatars, _etag?.ToString(), now, cancellationToken);
+            await PersistCacheAsync(withAvatars, nextEtag?.ToString(), now, cancellationToken);
             await DownloadMissingAvatarsAsync(withAvatars, cancellationToken);
             return true;
         }
@@ -229,8 +265,9 @@ internal sealed class GitHubContributorsService : IDisposable
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(acceptHeader));
                 if (includeXmlHttpHeader)
                     request.Headers.Add("X-Requested-With", "XMLHttpRequest");
-                if (_etag is not null && !previous.Contributors.IsDefaultOrEmpty)
-                    request.Headers.IfNoneMatch.Add(_etag);
+                var etag = Volatile.Read(ref _etag);
+                if (etag is not null && !previous.Contributors.IsDefaultOrEmpty)
+                    request.Headers.IfNoneMatch.Add(etag);
 
                 using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
@@ -430,17 +467,7 @@ internal sealed class GitHubContributorsService : IDisposable
 
             if (OnlineFetchEnabled && cacheExpired)
             {
-                if (Interlocked.CompareExchange(ref _fetchInFlight, 1, 0) == 0)
-                {
-                    try
-                    {
-                        await FetchAndCacheAsync(cancellationToken);
-                    }
-                    finally
-                    {
-                        Interlocked.Exchange(ref _fetchInFlight, 0);
-                    }
-                }
+                await FetchAndCacheAsync(cancellationToken);
             }
             else if (OnlineFetchEnabled && !current.Contributors.IsDefaultOrEmpty)
             {
@@ -453,6 +480,10 @@ internal sealed class GitHubContributorsService : IDisposable
         catch (Exception ex)
         {
             CoreLogger.Warning($"Contributors initialization failed: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _fetchInFlight, 0);
         }
     }
 
@@ -530,27 +561,31 @@ internal sealed class GitHubContributorsService : IDisposable
 
     private ImmutableArray<GitHubContributor> UpdateAvatarPath(long contributorId, string avatarPath)
     {
-        var current = Snapshot;
-        if (current.Contributors.IsDefaultOrEmpty)
-            return current.Contributors;
-
-        var builder = current.Contributors.ToBuilder();
-        var changed = false;
-        for (var i = 0; i < builder.Count; i++)
+        while (true)
         {
-            if (builder[i].Id == contributorId && !string.Equals(builder[i].AvatarFilePath, avatarPath, StringComparison.Ordinal))
+            var current = Snapshot;
+            if (current.Contributors.IsDefaultOrEmpty)
+                return current.Contributors;
+
+            var builder = current.Contributors.ToBuilder();
+            var changed = false;
+            for (var i = 0; i < builder.Count; i++)
             {
-                builder[i] = builder[i] with { AvatarFilePath = avatarPath };
-                changed = true;
+                if (builder[i].Id == contributorId && !string.Equals(builder[i].AvatarFilePath, avatarPath, StringComparison.Ordinal))
+                {
+                    builder[i] = builder[i] with { AvatarFilePath = avatarPath };
+                    changed = true;
+                }
             }
+
+            if (!changed)
+                return current.Contributors;
+
+            var updated = builder.ToImmutable();
+            var next = current with { Contributors = updated };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _snapshot, next, current), current))
+                return updated;
         }
-
-        if (!changed)
-            return current.Contributors;
-
-        var updated = builder.ToImmutable();
-        Publish(current with { Contributors = updated });
-        return updated;
     }
 
     private async ContextFreeTask PersistCacheAsync(
@@ -566,7 +601,7 @@ internal sealed class GitHubContributorsService : IDisposable
             records.Add(new CachedContributorRecord(c.Id, c.Login, c.Contributions, c.AvatarUrl, c.HtmlUrl));
         }
 
-        await _cacheStore.SaveAsync(new CachedContributorsDocument(records, etag, updatedAtUtc), ++_cacheRevision, cancellationToken);
+        await _cacheStore.SaveAsync(new CachedContributorsDocument(records, etag, updatedAtUtc), Interlocked.Increment(ref _cacheRevision), cancellationToken);
     }
 
     private ImmutableArray<GitHubContributor> AttachCachedAvatars(IReadOnlyList<CachedContributorRecord> items)
@@ -628,6 +663,17 @@ internal sealed class GitHubContributorsService : IDisposable
             && string.Equals(uri.Host, requiredHost, StringComparison.OrdinalIgnoreCase);
     }
 
+    private void TrackBackgroundTask(Task task)
+    {
+        while (true)
+        {
+            var existing = Volatile.Read(ref _backgroundTask);
+            var next = existing is null || existing.IsCompleted ? task : Task.WhenAll(existing, task);
+            if (Interlocked.CompareExchange(ref _backgroundTask, next, existing) == existing)
+                return;
+        }
+    }
+
     private void Publish(GitHubContributorsSnapshot snapshot) => Volatile.Write(ref _snapshot, snapshot);
 
     public void Dispose()
@@ -639,11 +685,16 @@ internal sealed class GitHubContributorsService : IDisposable
         var stopped = true;
         try
         {
-            if (_backgroundTask is { } task && !task.Wait(TimeSpan.FromMilliseconds(1500)))
+            if (Interlocked.Exchange(ref _backgroundTask, null) is { } task && !task.Wait(TimeSpan.FromMilliseconds(1500)))
             {
                 stopped = false;
                 _ = task.ContinueWith(
-                    _ => DisposeResources(),
+                    completed =>
+                    {
+                        if (completed.IsFaulted)
+                            CoreLogger.Warning($"Contributors background worker failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
+                        DisposeResources();
+                    },
                     CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously,
                     TaskScheduler.Default);

@@ -360,7 +360,7 @@ internal readonly ref struct MachinistContext
 
     public bool FreeHeat => FreeHeatRemainingMs > 0;
 
-    public bool OgcdFullMetal => !Frame.AoeDisabled && HasSelfStatus(Frame, MachinistJobFacts.FullMetalMachinist);
+    public bool OgcdFullMetal => HasSelfStatus(Frame, MachinistJobFacts.FullMetalMachinist);
 
     public bool ProtectReassemble =>
         ReassembleRemainingMs > Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0)

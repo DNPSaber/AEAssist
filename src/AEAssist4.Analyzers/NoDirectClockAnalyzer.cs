@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -39,6 +38,20 @@ public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
         "GetElapsedTime",
         "StartNew",
         "System");
+
+    private static readonly ImmutableHashSet<string> TimeProviderMemberNames = ImmutableHashSet.Create(
+        StringComparer.Ordinal,
+        "GetUtcNow",
+        "GetLocalNow",
+        "GetTimestamp",
+        "GetElapsedTime",
+        "CreateTimer",
+        "LocalTimeZone",
+        "TimestampFrequency",
+        "Equals",
+        "GetHashCode",
+        "GetType",
+        "ToString");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
         => ImmutableArray.Create(Rule);
@@ -81,9 +94,18 @@ public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeMemberAccess(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
         var node = (MemberAccessExpressionSyntax)context.Node;
-        if (!ForbiddenMemberNames.Contains(node.Name.Identifier.ValueText))
+        var memberName = node.Name.Identifier.ValueText;
+        if (memberName == "System")
+        {
+            if (!symbols.HasTimeProvider)
+                return;
+        }
+        else if (!ForbiddenMemberNames.Contains(memberName))
+        {
             return;
-        if (IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+        }
+
+        if (AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
             return;
 
         var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
@@ -93,8 +115,16 @@ public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeMemberBinding(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
         var node = (MemberBindingExpressionSyntax)context.Node;
-        if (!ForbiddenMemberNames.Contains(node.Name.Identifier.ValueText))
+        var memberName = node.Name.Identifier.ValueText;
+        if (memberName == "System")
+        {
+            if (!symbols.HasTimeProvider)
+                return;
+        }
+        else if (!ForbiddenMemberNames.Contains(memberName))
+        {
             return;
+        }
 
         var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
         ReportMember(context, info.Symbol ?? info.CandidateSymbols.FirstOrDefault(), node, symbols);
@@ -113,9 +143,26 @@ public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!ForbiddenMemberNames.Contains(node.Identifier.ValueText))
+        var name = node.Identifier.ValueText;
+        if (name == "System")
+        {
+            if (!symbols.HasTimeProvider)
+                return;
+            // `System.Collections.*`、`System.String` 等限定符不会是 `TimeProvider.System`。
+            if (node.Parent is QualifiedNameSyntax)
+                return;
+            if (node.Parent is MemberAccessExpressionSyntax ma && ma.Expression == node
+                && !TimeProviderMemberNames.Contains(ma.Name.Identifier.ValueText))
+            {
+                return;
+            }
+        }
+        else if (!ForbiddenMemberNames.Contains(name))
+        {
             return;
-        if (IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+        }
+
+        if (AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
             return;
 
         var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
@@ -163,23 +210,6 @@ public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
         return type is not null && symbols.IsAllowedClockOwner(type);
     }
 
-    private static bool IsInsideNameOf(SyntaxNode node, SemanticModel semanticModel, CancellationToken ct)
-    {
-        for (var current = node.Parent; current is not null; current = current.Parent)
-        {
-            if (current is InvocationExpressionSyntax
-                {
-                    Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
-                } inv
-                && semanticModel.GetConstantValue(inv, ct).HasValue)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     // 缓存一次编译内用于时钟检测的 BCL 与 Clock 类型符号。
     private sealed class WellKnownSymbols
     {
@@ -201,6 +231,8 @@ public sealed class NoDirectClockAnalyzer : DiagnosticAnalyzer
         }
 
         public bool HasStopwatch => _stopwatch is not null;
+
+        public bool HasTimeProvider => _timeProvider is not null;
 
         public bool IsStopwatch(INamedTypeSymbol type)
             => _stopwatch is not null && SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, _stopwatch);

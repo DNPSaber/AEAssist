@@ -5,6 +5,7 @@ using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
+using AEAssist4.Simulation.Melee;
 using AEAssist4.Simulator.Mocks;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -390,20 +391,23 @@ public sealed class ViperCombatRunTests
     }
 
     [Fact]
-    public void FullGaugesWithAoeDisabledDoNotLockOutSingleTargetVicewinder()
+    public void FullGaugesWithAoeDisabledSpendSingleTargetSplashWithoutPureAoe()
     {
         var world = World();
         world.SetGauge(new(JobGaugeKind.Viper, 1, null)
         {
             Viper = new(3, 100, 0, ViperDreadCombo.None, ViperSerpentCombo.None)
         });
-        var attempts = RunWithFrames(world, 1_500, (_, elapsed) =>
+        var attempts = RunWithFrames(world, 16_000, (_, elapsed) =>
         {
             if (elapsed == 100)
                 App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
         });
 
-        Assert.Equal(VicewinderId, attempts.First(a => a.ActionKind == ActionKind.Gcd).ActualId);
+        Assert.Contains(attempts, a => a.ActualId is ReawakenId or UncoiledFuryId);
+        Assert.DoesNotContain(attempts, a => a.ActualId is SteelMawId or ReavingMawId or HuntersBiteId or SwiftskinsBiteId
+            or JaggedMawId or BloodiedMawId or VicepitId or HuntersDenId or SwiftskinsDenId
+            or LastLashId or TwinfangThreshId or TwinbloodThreshId);
     }
 
     [Fact]
@@ -417,10 +421,8 @@ public sealed class ViperCombatRunTests
 
         Assert.DoesNotContain(attempts, a => a.ActualId is SteelMawId or ReavingMawId or HuntersBiteId or SwiftskinsBiteId
             or JaggedMawId or BloodiedMawId or VicepitId or HuntersDenId or SwiftskinsDenId
-            or LastLashId or TwinfangThreshId or TwinbloodThreshId
-            or ReawakenId or FirstGenerationId or SecondGenerationId or ThirdGenerationId or FourthGenerationId or OuroborosId
-            or FirstLegacyId or SecondLegacyId or ThirdLegacyId or FourthLegacyId
-            or UncoiledFuryId or UncoiledTwinfangId or UncoiledTwinbloodId);
+            or LastLashId or TwinfangThreshId or TwinbloodThreshId);
+        Assert.Contains(attempts, a => a.ActualId == ReawakenId);
         Assert.Contains(attempts, a => a.ActualId == VicewinderId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == TwinfangBiteId && a.TargetObjectId == Enemy);
     }
@@ -955,6 +957,7 @@ public sealed class ViperCombatRunTests
         public ReadOnlyMemory<BlockedTarget> BlockedTargets => inner.BlockedTargets;
         public AoeTargetingDecision AoeTargeting => inner.AoeTargeting;
         public bool AutoMitigationEnabled => inner.AutoMitigationEnabled;
+        public bool AutoTrueNorthEnabled => inner.AutoTrueNorthEnabled;
         public bool BurstDisabled => inner.BurstDisabled;
         public bool AoeDisabled => inner.AoeDisabled;
         public bool IsProactiveAttack => ((ICombatFrame)inner).IsProactiveAttack;
@@ -1456,6 +1459,74 @@ public sealed class ViperCombatRunTests
             Assert.Equal(potionEntry.Key, twoMinResult.Intent.ActionKey);
             return true;
         }, timeline: longSchedule);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ForcedFrontPositionalWindowUsesHostAutoTrueNorthFallbackWhenEnabled(bool autoTrueNorth)
+    {
+        var world = World(level: 100);
+        world.EnforcePositionals = true;
+        world.EffectLandDelayMs = 150;
+        var boss = new SimEntity(
+            new EntitySnapshot(
+                Enemy, (uint)Enemy, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 5f), 2.0f, 0f,
+                false, false, null, null, true, true, false, true,
+                10_000_000, 10_000_000, 0, 0, 1, IsDummy: false)
+            {
+                IsBoss = true,
+                IsOmnidirectional = false,
+            },
+            "Boss");
+        world.SetEntities([
+            new SimEntity(new(world.Player.ObjectId, (uint)world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f, 0f,
+                null, false, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null), "Self"),
+            boss
+        ]);
+
+        var scenario = new MeleeEncounterScenario("vpr-forced-front")
+        {
+            ChaseBoss = true,
+            FollowDesiredPositional = true,
+            ForcedSectors = [new ForcedSectorWindow(0, 45_000, JobActionPositional.Front)],
+            Imperfection = MovementImperfectionProfile.Ideal,
+            MovementSeed = 11,
+        };
+
+        var report = InRotation(world, (host, _) =>
+        {
+            App.Resolve<Configuration>().CombatRoutine.AutoTrueNorth = autoTrueNorth;
+            var combat = App.Resolve<ICombatRoutineService>();
+            combat.IsAoeEnabled = true;
+            combat.IsBurstEnabled = true;
+            combat.IsEnabled = true;
+            var driver = new MeleeEncounterDriver(world, scenario);
+            var service = Assert.IsType<CombatRoutineService>(combat);
+
+            for (var elapsed = 0; elapsed < 45_000; elapsed += 100)
+            {
+                world.Advance(100);
+                world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
+                driver.StepWithService(service, 100);
+                host.MockFramework.TriggerFrame();
+                Assert.Equal(0u, world.LastFailureActionId);
+            }
+
+            return driver.BuildReport();
+        });
+
+        Assert.True(report.PositionalAttempts >= 2);
+        if (autoTrueNorth)
+        {
+            Assert.True(report.TrueNorthCasts >= 1);
+            Assert.True(report.PositionalTrueNorthSaves >= 1);
+            Assert.Equal(0, report.TrueNorthWastedCasts);
+        }
+        else
+        {
+            Assert.Equal(0, report.TrueNorthCasts);
+        }
     }
 
     private static uint ResolveCommandActionId(LoadedRotation loaded, CombatFrame frame, string commandName)

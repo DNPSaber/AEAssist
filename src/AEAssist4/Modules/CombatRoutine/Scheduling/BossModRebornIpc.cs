@@ -217,6 +217,7 @@ internal sealed class BossModRebornIpc : IDisposable
         float? rawVulnerableIn;
         float? rawVulnerableEndIn;
         bool hasActiveModule;
+        // 仅在时间戳严格递增的帧间节流；同时间戳重读允许刷新（既有单测与显式同帧重采样依赖此语义）。
         if (sameScope && _lastWorldTimelineSampledAtMs != long.MinValue
             && now > _lastWorldTimelineSampledAtMs && now - _lastWorldTimelineSampledAtMs < TimelineThrottleMs)
         {

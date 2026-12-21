@@ -391,14 +391,16 @@ public sealed class BardTimelineIntegrationTests
                             && context.TryGetFact("bard.song_remaining_ms", out var remFact)
                             && context.TryGetFact("bard.soul_voice", out var svFact)
                             && context.TryGetFact("bard.repertoire", out var repFact)
-                            && context.TryGetFact("bard.in_burst", out var burstFact))
+                            && context.TryGetFact("bard.in_burst", out var burstFact)
+                            && context.TryGetFact("bard.coda_count", out var codaFact))
                         {
                             if (songFact.Kind == TimelineValueKind.Utf8String
                                 && songFact.Utf8String == "wm"
                                 && remFact.Int64 > 0
                                 && svFact.Int64 == 90
                                 && repFact.Int64 == 1
-                                && !burstFact.Bool)
+                                && !burstFact.Bool
+                                && codaFact.Int64 == 1)
                             {
                                 context.SetFlag("facts_verified", true);
                             }
@@ -501,7 +503,8 @@ public sealed class BardTimelineIntegrationTests
             Assert.Contains("bard.soul_voice", md);
             Assert.Contains("bard.repertoire", md);
             Assert.Contains("bard.in_burst", md);
-            Assert.Equal(5, doc.Facts.Count);
+            Assert.Contains("bard.coda_count", md);
+            Assert.Equal(6, doc.Facts.Count);
             Assert.Contains("\"bard.cut_song\"", json);
         }
         finally

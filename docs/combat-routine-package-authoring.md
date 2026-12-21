@@ -126,6 +126,7 @@ Forced 请求、High 请求、宿主 utility、`OnUpdate` 与 timeline 不受战
 Standard 是唯一作者 UI，运行期统一渲染为三大独立浮窗：**Popup 1（`hotkeys` 图标热键栏）**、**Popup 2（`controls` 无圆点胶囊开关栏，由 `UiControl.ShortLabelKey` 提供短标签）** 与 **Popup 3（ACR 总览窗：更新日志 `Changelog` + 分段设置 `SectionKey`/`DescriptionKey` + 自定义面板 + 样式 + 内嵌/可弹出独立面板）**。
 
 - 包可直接使用 `AEAssist4.ACR.Common` 的 `AcrStandardUiBuilder` 流式装配 `RotationUi`，并继承 `PriorityDebugPanelBase` 实现可弹出独立调试面板经 `rotation.StandalonePanels(...)` 注册。
+- 所有 `loc/*.json` 用户可见文案须遵守 [docs/conventions/comments-and-i18n.md](conventions/comments-and-i18n.md#ui-文案写作规范)（标签只写名称、提示简洁、术语统一、双语键与占位符一致），改动后通过 `node tools/check-ui-copy.mjs` 校验。
 - 回调经 `AEAssist4.CombatRoutine.Contracts.Authoring` 扩展方法读取本帧不可变设置快照：`ReadBool` / `ReadInt` / `ReadFloat` / `ReadString`（仅 Text）/ `ReadOption`（仅 Select）/ `ReadStringList` / `ReadSteps`。修改在下一帧 publication 生效。
 - 命名命令支持附加 `CommandSpec`（摘要、分类、参数声明与示例），供 C# 时间轴脚本参数校验与 `timeline-api.md` / `timeline-api.json` 文档自动导出；`rotation.Facts(...)` 声明 `Bool` / `Int64` / `FiniteDouble` / `Text` 实时命名事实，在 `OnUpdate` 中以静态常量无分配写入 `context.SetFact(...)`。
 

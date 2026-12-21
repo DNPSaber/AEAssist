@@ -153,8 +153,11 @@ public sealed class SageCombatRunTests
 
         var attempts = Run(world, 12_000, aoeEnabled: false, autoKardia: false);
 
-        Assert.DoesNotContain(attempts, a => a.ActualId is 24297u or 24315u or 37032u or 24289u or 24307u or 24313u or 24304u or 24316u or 24318u or 37033u);
-        Assert.Contains(attempts, a => a.ActualId == 24312u && a.TargetObjectId == Enemy);
+        Assert.DoesNotContain(attempts, a => a.ActualId is 24297u or 24315u or 37032u);
+        Assert.Contains(attempts, a => a.ActualId == 24318u && a.TargetObjectId == Enemy);
+        Assert.Contains(attempts, a => a.ActualId == 37033u && a.TargetObjectId == Enemy);
+        Assert.Contains(attempts, a => a.ActualId == 24314u && a.TargetObjectId == Enemy);
+        Assert.Contains(attempts, a => a.ActualId is 24289u or 24307u or 24313u && a.TargetObjectId == Enemy);
     }
 
     [Theory]

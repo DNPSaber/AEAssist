@@ -27,6 +27,7 @@ internal static class Program
     private static readonly HashSet<string> AuditAcrBooleanFlags = new(StringComparer.Ordinal) { "grid", "skip-oracle" };
     private static readonly HashSet<string> EncounterSampleBooleanFlags = new(StringComparer.Ordinal) { "resample" };
     private static readonly HashSet<string> SyncEncounterBooleanFlags = new(StringComparer.Ordinal) { "dry-run" };
+    private static readonly HashSet<string> EnrichEncounterBooleanFlags = new(StringComparer.Ordinal) { "write" };
 
     private const string Usage = """
         usage:
@@ -47,6 +48,7 @@ internal static class Program
           AEAssist4.Timeline.Validator generate-encounter [--encounter <id>] [--reports <url|code:fight,...>] [--cache-dir <dir>] [--resample] --out <out.encounter.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
           AEAssist4.Timeline.Validator analyze-encounter [--encounter <id>] [--reports <url|code:fight,...>] --cache-dir <dir> [--resample] --out <out.analysis.json> [--id <id>] [--title <title>] [--territory-id <uint>] [--lumina-json <path>] [--lumina-dir <dir>] [--credentials <path>] [--realm global|cn]
           AEAssist4.Timeline.Validator compose-encounter --analysis <in.analysis.json> (--phase-spec <phases.json|phases.cs> | --phase-script <phases.cs>) --out <out.encounter.json> [--emit-phase-json <phases.json>] [--id <id>] [--title <title>] [--territory-id <uint>] [--patch <p>]
+          AEAssist4.Timeline.Validator enrich-encounter --combat-log <file|dir> [--encounter <file.encounter.json>] [--json <report.json>] [--write]
           AEAssist4.Timeline.Validator sync-encounter --encounter <file.encounter.json> [--jobs-dir <dir>] [--capabilities <dir>] [--acr-dir <dir>] [--dry-run] [--json <report.json>]
           AEAssist4.Timeline.Validator generate-job --encounter-file <in.encounter.json> --profile <name|path> --out <out.job.json> [--job-casts <casts.json>]
           AEAssist4.Timeline.Validator parse-job --encounter <enc.json> --job <job.json> [--profile <name|path>] [--acr-dir <dir>] [--capabilities <dir>] [--out <plan.json>]
@@ -76,6 +78,7 @@ internal static class Program
                 "generate-encounter" => await RunGenerateEncounterAsync(args[1..]),
                 "analyze-encounter" => await RunAnalyzeEncounterAsync(args[1..]),
                 "compose-encounter" => RunComposeEncounter(args[1..]),
+                "enrich-encounter" => RunEnrichEncounter(args[1..]),
                 "sync-encounter" => RunSyncEncounter(args[1..]),
                 "generate-job" => RunGenerateJob(args[1..]),
                 "parse-job" => RunParseJob(args[1..]),
@@ -476,6 +479,68 @@ internal static class Program
                 + $"(phases={phases.Count}, events={phases.Sum(static phase => phase.Events.Count)}, "
                 + $"lengthMs={result.Schedule.LengthMs}, warnings={findings.Count - errors}, unresolved={result.Unresolved.Count})");
             return errors == 0 ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidOperationException or IOException or JsonException or ArgumentException)
+        {
+            Console.Error.WriteLine($"error: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static int RunEnrichEncounter(string[] args)
+    {
+        if (!TryParseOptions(args, out var opts, out var err, EnrichEncounterBooleanFlags))
+        {
+            Console.Error.WriteLine(err);
+            return 2;
+        }
+
+        if (!opts.TryGetValue("combat-log", out var combatLogPath) || string.IsNullOrWhiteSpace(combatLogPath))
+        {
+            Console.Error.WriteLine("error: enrich-encounter requires --combat-log <file|dir>.");
+            return 2;
+        }
+
+        opts.TryGetValue("encounter", out var encPath);
+        if (string.IsNullOrWhiteSpace(encPath))
+            opts.TryGetValue("encounter-file", out encPath);
+        opts.TryGetValue("json", out var jsonPath);
+        var write = opts.TryGetValue("write", out var writeVal)
+            && !string.Equals(writeVal, "false", StringComparison.OrdinalIgnoreCase);
+
+        if (write && string.IsNullOrWhiteSpace(encPath))
+        {
+            Console.Error.WriteLine("error: enrich-encounter --write requires --encounter <file.encounter.json>.");
+            return 2;
+        }
+
+        try
+        {
+            var (exitCode, report) = EnrichEncounterCommand.Run(new EnrichEncounterOptions
+            {
+                CombatLogPath = combatLogPath,
+                EncounterPath = encPath,
+                JsonReportPath = jsonPath,
+                Write = write,
+            });
+
+            Console.WriteLine($"OK   {report.Summary}");
+            if (report.InitialWeatherIds.Count > 0)
+                Console.WriteLine($"     initialWeatherIds=[{string.Join(", ", report.InitialWeatherIds)}]");
+            foreach (var edge in report.SuggestedWeatherEdges)
+            {
+                var status = edge.AlreadyPresentInEncounter ? "present" : "suggested";
+                Console.WriteLine($"     weather-edge [{status}] {edge.FromPhaseId} -> {edge.ToPhaseId} weatherId={edge.WeatherId} ({edge.SupportCount}/{edge.TotalTransitions}, delta={edge.MedianDeltaFromTransitionMs}ms)");
+            }
+            foreach (var target in report.ObservedTargets)
+            {
+                var match = report.EncounterPath is null
+                    ? "observed"
+                    : target.PresentInEncounter ? "matched" : "missing";
+                Console.WriteLine($"     target [{match}] dataId={target.DataId} bnpcNameId={target.BnpcNameId?.ToString(CultureInfo.InvariantCulture) ?? "-"} name={target.Name ?? "?"} fights={target.FightCount} firstSeen={target.MedianFirstSeenMs}ms phases=[{string.Join(",", target.Phases)}]");
+            }
+
+            return exitCode;
         }
         catch (Exception ex) when (ex is FormatException or InvalidOperationException or IOException or JsonException or ArgumentException)
         {

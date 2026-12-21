@@ -101,6 +101,28 @@ internal sealed class CombatRoutineMainPanelSuite : IUiTestSuite
             Require(session.CombatRoutine.DutyMode == CombatDutyMode.Auto && cr.DutyMode == CombatDutyMode.Auto,
                 $"Expected DutyMode=Auto after combo restore, got {session.CombatRoutine.DutyMode}");
 
+            // 当前队内位置（临时）与当前职业偏好（持久化）双向联动并恢复默认值。
+            var currentPosCombo = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##combat-party-position-current");
+            currentPosCombo.ExpectVisible();
+            currentPosCombo.SelectCombo("D4");
+            Require(session.CombatRoutine.PartyPositionOverride == PartyPosition.D4,
+                $"Expected PartyPositionOverride=D4 after combo select, got {session.CombatRoutine.PartyPositionOverride}");
+            currentPosCombo.SelectCombo(App.Loc("combat.party_position.default_option", "D3"));
+            Require(session.CombatRoutine.PartyPositionOverride is null && session.CombatRoutine.PartyPosition == PartyPosition.D3,
+                $"Expected PartyPositionOverride cleared, got {session.CombatRoutine.PartyPositionOverride} / {session.CombatRoutine.PartyPosition}");
+
+            var prefPosCombo = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##combat-party-position-pref");
+            prefPosCombo.ExpectVisible();
+            prefPosCombo.SelectCombo("D4");
+            Require(session.CombatRoutine.GetPreferredPartyPosition(JobId.Bard) == PartyPosition.D4,
+                $"Expected Bard preferred position=D4, got {session.CombatRoutine.GetPreferredPartyPosition(JobId.Bard)}");
+            prefPosCombo.SelectCombo(App.Loc("combat.party_position.pref_builtin", "D3"));
+            Require(!session.CombatRoutine.HasCustomPreferredPartyPosition(JobId.Bard) && session.CombatRoutine.GetPreferredPartyPosition(JobId.Bard) == PartyPosition.D3,
+                $"Expected Bard preferred position restored to built-in D3, got {session.CombatRoutine.GetPreferredPartyPosition(JobId.Bard)}");
+
+            session.Locate(MainWin, UiWidgetRole.TreeNode, idContains: "##combat-party-position-all").Click();
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##combat-party-position-reset-all").ExpectVisible();
+
             session.CaptureWindow(MainWin, "07_combat_overview.png");
         });
 

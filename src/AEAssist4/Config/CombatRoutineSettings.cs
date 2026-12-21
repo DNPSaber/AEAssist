@@ -79,6 +79,8 @@ public sealed class CombatRoutineSettings
     public bool AutoPeloton { get; set; }
     // 在副本战斗中收到 BMR 击退预测时自动使用亲疏自行或沉稳咏唱。
     public bool AutoAntiKnockback { get; set; }
+    // 近战职业在非全向目标的身位技能前，仅在 GCD 末段插槽且当前站位未满足背/侧身位时自动使用真北。
+    public bool AutoTrueNorth { get; set; } = true;
     // 在 PvE 战斗内外维持坦克盾姿。
     public bool AutoTankStance { get; set; }
     // 在 PvE 战斗中按当前职能自动使用伤头（远敏）或插言（坦克）打断敌人的可打断读条。
@@ -99,11 +101,33 @@ public sealed class CombatRoutineSettings
     // 具体职业该看哪一项由 PotionItemResolver 的职业表决定，作者侧不参与。
     public Dictionary<PotionStat, uint> PotionChoices { get; set; } = new();
 
+    // 用户为各职业配置的默认队内位置偏好（MT..D4）；缺失或 None 时回退到内置默认偏好。
+    public Dictionary<JobId, PartyPosition> JobPartyPositions { get; set; } = new();
+
     // 用户配置的外部 ACR 仓库地址列表（GitHub / Gitee / acr-repo.json 直链）。
     public List<ExternalAcrSourceEntry> ExternalAcrSources { get; set; } = [];
 
     // 用户配置的外部时间轴仓库地址列表（GitHub / Gitee / timeline-repo.json 直链）。
     public List<TimelineRepositorySourceEntry> TimelineRepositorySources { get; set; } = [];
+
+    // 是否启用时间轴脚本发出的受控原生界面提示（Toast/Warning）。
+    public bool TimelineNotificationsEnabled { get; set; } = true;
+
+    private Dictionary<string, string> _selectedTimelines = new(StringComparer.Ordinal);
+    // 按 "{territoryId}:{acrId}" 持久化的用户选中时间轴候选名。
+    public Dictionary<string, string> SelectedTimelines
+    {
+        get => _selectedTimelines;
+        set => _selectedTimelines = value is null ? new(StringComparer.Ordinal) : new(value, StringComparer.Ordinal);
+    }
+
+    private Dictionary<string, Dictionary<string, string>> _timelineOptions = new(StringComparer.Ordinal);
+    // 按 "{territoryId}:{acrId}:{timelineId}" 持久化的时间轴策略选项覆盖值。
+    public Dictionary<string, Dictionary<string, string>> TimelineOptions
+    {
+        get => _timelineOptions;
+        set => _timelineOptions = value is null ? new(StringComparer.Ordinal) : new(value, StringComparer.Ordinal);
+    }
 
     internal int EffectiveSecondWindHpThresholdPercent => Math.Clamp(
         SecondWindHpThresholdPercent ?? DefaultSecondWindHpThresholdPercent, 0, MaximumSecondWindHpThresholdPercent);
@@ -141,4 +165,90 @@ public sealed class CombatRoutineSettings
     internal bool SetDashSafetySkipped(uint actionId, bool skipped) => skipped
         ? _bossModSkipDashSafetyActionIds.Add(actionId)
         : _bossModSkipDashSafetyActionIds.Remove(actionId);
+
+    internal bool TryGetPreferredPartyPosition(JobId job, out PartyPosition position)
+    {
+        if (JobPartyPositions is { } map
+            && map.TryGetValue(job, out var configured)
+            && Enum.IsDefined(configured)
+            && configured != PartyPosition.None)
+        {
+            position = configured;
+            return true;
+        }
+
+        position = PartyPosition.None;
+        return false;
+    }
+
+    internal static string MakeTimelineSelectionKey(uint territoryId, string acrId)
+        => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{territoryId}:{acrId}");
+
+    internal static string MakeTimelineOptionsKey(uint territoryId, string acrId, string timelineId)
+        => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{territoryId}:{acrId}:{timelineId}");
+
+    internal string? GetSelectedTimeline(uint territoryId, string acrId)
+    {
+        if (territoryId == 0 || string.IsNullOrWhiteSpace(acrId))
+            return null;
+        var key = MakeTimelineSelectionKey(territoryId, acrId);
+        return _selectedTimelines.TryGetValue(key, out var name) && !string.IsNullOrWhiteSpace(name)
+            ? name
+            : null;
+    }
+
+    internal bool SetSelectedTimeline(uint territoryId, string acrId, string? candidateName)
+    {
+        if (territoryId == 0 || string.IsNullOrWhiteSpace(acrId))
+            return false;
+        var key = MakeTimelineSelectionKey(territoryId, acrId);
+        if (string.IsNullOrWhiteSpace(candidateName))
+            return _selectedTimelines.Remove(key);
+        if (_selectedTimelines.TryGetValue(key, out var existing)
+            && string.Equals(existing, candidateName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        _selectedTimelines[key] = candidateName;
+        return true;
+    }
+
+    internal IReadOnlyDictionary<string, string>? GetTimelineOptions(uint territoryId, string acrId, string timelineId)
+    {
+        if (territoryId == 0 || string.IsNullOrWhiteSpace(acrId) || string.IsNullOrWhiteSpace(timelineId))
+            return null;
+        var key = MakeTimelineOptionsKey(territoryId, acrId, timelineId);
+        return _timelineOptions.TryGetValue(key, out var map) ? map : null;
+    }
+
+    internal bool SetTimelineOption(uint territoryId, string acrId, string timelineId, string optionKey, string? value)
+    {
+        if (territoryId == 0
+            || string.IsNullOrWhiteSpace(acrId)
+            || string.IsNullOrWhiteSpace(timelineId)
+            || string.IsNullOrWhiteSpace(optionKey))
+        {
+            return false;
+        }
+
+        var key = MakeTimelineOptionsKey(territoryId, acrId, timelineId);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            if (!_timelineOptions.TryGetValue(key, out var existingMap) || !existingMap.Remove(optionKey))
+                return false;
+            if (existingMap.Count == 0)
+                _timelineOptions.Remove(key);
+            return true;
+        }
+
+        if (!_timelineOptions.TryGetValue(key, out var map) || map is null)
+        {
+            map = new Dictionary<string, string>(StringComparer.Ordinal);
+            _timelineOptions[key] = map;
+        }
+        if (map.TryGetValue(optionKey, out var existing) && string.Equals(existing, value, StringComparison.Ordinal))
+            return false;
+        map[optionKey] = value;
+        return true;
+    }
 }

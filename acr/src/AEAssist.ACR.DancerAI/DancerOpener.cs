@@ -56,7 +56,7 @@ internal static class DancerOpener
 
         if (context.StepKey == StandardStepStart)
         {
-            if (frame.AoeDisabled || gauge.IsDancing || level < StandardStepLevel
+            if (gauge.IsDancing || level < StandardStepLevel
                 || remaining < 4_500
                 || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, StandardFinishStatus) > 15_000
                 || !DancerPolicy.CanStartStandardStep(frame))
@@ -109,7 +109,7 @@ internal static class DancerOpener
                 : PlanStepResult.Wait;
         }
 
-        if (!gauge.IsDancing && !frame.BurstDisabled && !frame.AoeDisabled
+        if (!gauge.IsDancing && !frame.BurstDisabled
             && TargetQuery.TryAttackTarget(frame, out _, out _, FinishRadius)
             && DancerPolicy.CanStartTechnicalStep(frame))
         {

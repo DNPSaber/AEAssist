@@ -19,6 +19,10 @@ public static class UiLayout
         second();
     }
 
+    /// <summary>接在上一项同一行继续绘制后续控件（零闭包分配）。</summary>
+    public static void SameLine(float offsetFromStartX = 0f, float spacing = -1f)
+        => ImGui.SameLine(offsetFromStartX, spacing);
+
     /// <summary>接在上一项同一行绘制后续内容（用于第二项按条件出现、无法用 <see cref="Row"/> 表达的排版）。</summary>
     public static void SameLine(Action content)
     {
@@ -94,7 +98,7 @@ public static class UiLayout
 
     /// <summary>
     /// 换页过渡：同一个 <paramref name="id"/> 下 <paramref name="key"/> 变了（切了导航项或页签），
-    /// 之后画的内容就淡入并从下方 6 像素滑到位。在页面内容开始之前调用，作用域结束时恢复不透明度。
+    /// 之后画的内容就淡入并从下方 12 像素滑到位。在页面内容开始之前调用，作用域结束时恢复不透明度。
     /// </summary>
     public static StyleVarScope PageEnter(string id, int key)
     {

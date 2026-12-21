@@ -9,7 +9,7 @@ namespace AEAssist.ACR.BardAI;
 
 /// <summary>
 /// 诗人循环组合入口：挂载动作目录、纯优先级 GCD/oGCD 解析器、参数化控制命令、
-/// 五项实时命名事实、独立调试面板与宿主时间轴引用刷新。
+/// 六项实时命名事实、独立调试面板与宿主时间轴引用刷新。
 /// </summary>
 public sealed class BardAiRotationEntry
 {
@@ -30,6 +30,9 @@ public sealed class BardAiRotationEntry
 
     /// <summary>命名事实：当前是否处于爆发增伤窗内。</summary>
     public const string FactInBurst = "bard.in_burst";
+
+    /// <summary>命名事实：当前战歌尾音数（0-3）。</summary>
+    public const string FactCodaCount = "bard.coda_count";
 
     private const string SongNone = "none";
     private const string SongWm = "wm";
@@ -63,7 +66,7 @@ public sealed class BardAiRotationEntry
         _timeline.Refresh(_timelineSource);
         LogInitialTimelineState();
 
-        var commands = new BardAiCommands(control, host);
+        var commands = new BardAiCommands(control, host, _timeline, _runtime);
         var debugPanel = new BardDebugPanel(_runtime, control);
         var targeting = new BardTargeting(this, control);
 
@@ -89,6 +92,15 @@ public sealed class BardAiRotationEntry
             .Command(BardAiCommands.CommandArmsLength, commands.ArmsLength, BardAiCommands.SpecArmsLength)
             .Command(BardAiCommands.CommandInterrupt, commands.Interrupt, BardAiCommands.SpecInterrupt)
             .Command(BardAiCommands.CommandCutSong, commands.CutSong, BardAiCommands.SpecCutSong)
+            .Command(BardAiCommands.CommandSetSongMode, commands.SetSongMode, BardAiCommands.SpecSetSongMode)
+            .Command(BardAiCommands.CommandSetSongDurations, commands.SetSongDurations, BardAiCommands.SpecSetSongDurations)
+            .Command(BardAiCommands.CommandHoldAction, commands.HoldAction, BardAiCommands.SpecHoldAction)
+            .Command(BardAiCommands.CommandUseBuff, commands.UseBuff, BardAiCommands.SpecUseBuff)
+            .Command(BardAiCommands.CommandSetBurstMode, commands.SetBurstMode, BardAiCommands.SpecSetBurstMode)
+            .Command(BardAiCommands.CommandForceIronJaws, commands.ForceIronJaws, BardAiCommands.SpecForceIronJaws)
+            .Command(BardAiCommands.CommandDumpApex, commands.DumpApex, BardAiCommands.SpecDumpApex)
+            .Command(BardAiCommands.CommandPoolHeartbreak, commands.PoolHeartbreak, BardAiCommands.SpecPoolHeartbreak)
+            .Command(BardAiCommands.CommandSetOpener, commands.SetOpener, BardAiCommands.SpecSetOpener)
             .Command(BardAiCommands.CommandSetDotMode, commands.SetDotMode, BardAiCommands.SpecSetDotMode)
             .Command(BardAiCommands.CommandHoldApex, commands.HoldApex, BardAiCommands.SpecHoldApex)
             .Command(BardAiCommands.CommandEmergencyCeasefire, commands.EmergencyCeasefire, BardAiCommands.SpecEmergencyCeasefire)
@@ -114,6 +126,10 @@ public sealed class BardAiRotationEntry
                 new RotationFactDeclaration(FactInBurst, RotationFactKind.Bool)
                 {
                     Summary = "Whether Raging Strikes, Battle Voice, or Radiant Finale is active.",
+                },
+                new RotationFactDeclaration(FactCodaCount, RotationFactKind.Int64)
+                {
+                    Summary = "Current Coda count (0-3).",
                 })
             .Ui(BardAiSettings.Ui)
             .StandalonePanels(debugPanel)
@@ -271,6 +287,8 @@ public sealed class BardAiRotationEntry
         if (_runtime.ObserveFrame(frame, context?.ExecutionEpoch ?? 1, _timeline))
             control.ResetPull();
         control.ClearSongCutIfSatisfied(_runtime.ActiveSong);
+        control.ClearForceIronJawsIfSubmitted(_runtime.LastIronJawsSubmittedAtMs);
+        control.ClearApexDumpIfSubmitted(_runtime.LastApexSubmittedAtMs);
         if (_runtime.IsPotionOnHold(sampledAtMs)
             || (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BardJobStatusIds.Potion) ?? 0) > 0)
         {
@@ -297,6 +315,7 @@ public sealed class BardAiRotationEntry
         context.SetFact(FactSoulVoice, SettingValue.FromInt64(_runtime.SoulVoice));
         context.SetFact(FactRepertoire, SettingValue.FromInt64(_runtime.Repertoire));
         context.SetFact(FactInBurst, SettingValue.FromBool(_runtime.InBurst));
+        context.SetFact(FactCodaCount, SettingValue.FromInt64(_runtime.CodaCount));
     }
 
     private BardContext BuildContext(ICombatFrame frame, IResolverContext? context, BardControl control) =>

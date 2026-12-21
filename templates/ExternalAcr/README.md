@@ -16,7 +16,7 @@ AEAssist4 is open-source: external ACR authors reference the AEAssist4 source tr
    ```powershell
    dotnet build MyBardAcr\MyBardAcr.csproj -c Release -p:Platform=x64 -p:AEAssistAcrRoot=.\out\ACR
    ```
-   Compile-time analyzers `AEAS0001`–`AEAS0011` run automatically during build.
+   Compile-time analyzers `AEAS0001`–`AEAS0004`, `AEAS0006`–`AEAS0014` run automatically during build.
 4. **Optional extra host project references** (for custom ImGui tabs or offline simulation tests):
    - UI helpers: `<ProjectReference Include="$(AEAssistRepoRoot)src\AEAssist4.ImGuiEx\AEAssist4.ImGuiEx.csproj" Private="false" />`
    - Offline tests / harness: `test\AEAssist4.HostTestKit\AEAssist4.HostTestKit.csproj` and `test\AEAssist4.Simulation\AEAssist4.Simulation.csproj`

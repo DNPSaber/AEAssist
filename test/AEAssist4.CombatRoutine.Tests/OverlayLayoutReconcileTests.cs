@@ -557,23 +557,29 @@ public sealed class OverlayLayoutReconcileTests
         var fresh = OverlayLayoutReconcile.Apply(null, declared, Owner);
         Assert.False(fresh.CapsuleCompact);
         Assert.False(fresh.CapsuleCompactHidesOverlays);
+        Assert.True(fresh.CapsuleActivityVisible);
         Assert.True(fresh.PaneTitles);
 
         var chosen = OverlayLayoutEdit.SetPaneTitles(
-            OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(
-                OverlayLayoutEdit.SetCapsuleCompact(Layout(Pane("p1", order: ["a"])), true),
-                true),
+            OverlayLayoutEdit.SetCapsuleActivityVisible(
+                OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(
+                    OverlayLayoutEdit.SetCapsuleCompact(Layout(Pane("p1", order: ["a"])), true),
+                    true),
+                false),
             false);
         Assert.Same(chosen, OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(chosen, true));
+        Assert.Same(chosen, OverlayLayoutEdit.SetCapsuleActivityVisible(chosen, false));
         var kept = OverlayLayoutReconcile.Apply(chosen, declared, Owner);
         Assert.True(kept.CapsuleCompact);
         Assert.True(kept.CapsuleCompactHidesOverlays);
+        Assert.False(kept.CapsuleActivityVisible);
         Assert.False(kept.PaneTitles);
 
         var upgraded = OverlayLayoutReconcile.UpgradeIfNeeded(chosen with { SchemaVersion = OverlayLayoutLimits.SchemaVersion - 1 });
         Assert.NotNull(upgraded);
         Assert.True(upgraded.CapsuleCompact);
         Assert.True(upgraded.CapsuleCompactHidesOverlays);
+        Assert.False(upgraded.CapsuleActivityVisible);
         Assert.False(upgraded.PaneTitles);
     }
 

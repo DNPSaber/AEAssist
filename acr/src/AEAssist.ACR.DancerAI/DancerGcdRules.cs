@@ -184,7 +184,6 @@ internal static class DancerGcdRules
     private static ResolverResult PullStandardStepRule(in DancerGcdContext ctx) =>
         ctx.AutoPreDance
         && !ctx.Gauge.IsDancing
-        && !ctx.Frame.AoeDisabled
         && ctx.Level >= StandardStepLevel
         && Remaining(ctx.Frame, StandardFinishStatus) <= 15_000
         && ctx.Frame.ExecutionWindow.CanSubmitGcd
@@ -332,7 +331,7 @@ internal static class DancerGcdRules
     {
         matchedRuleId = null;
         var nextGcd = ctx.GcdRemainingMs;
-        if (ctx.Frame.Encounter.InCombat != true || ctx.Frame.AoeDisabled || ctx.LastDanceLeft > nextGcd
+        if (ctx.Frame.Encounter.InCombat != true || ctx.LastDanceLeft > nextGcd
             || !TrySharedRecast(in ctx, ctx.SharedDanceDeadlineMs, out var cooldown, out var resolved))
             return ResolverResult.NoDecision;
 
@@ -429,7 +428,7 @@ internal static class DancerGcdRules
 
     private static bool CanPlanFinishingMove(in DancerGcdContext ctx, long start)
     {
-        if (ctx.Frame.AoeDisabled || ctx.FinishingMoveLeft <= start)
+        if (ctx.FinishingMoveLeft <= start)
             return false;
 
         var mini = DancerMicroRollout.FromContext(in ctx, start);

@@ -27,6 +27,24 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
     private readonly OnlineDataListView _invincibleStatuses = new(gameData.GetStatusName, showStatuses: true);
     private readonly NoCastingStatusListView _noCastingStatuses = new(gameData.GetStatusName);
     private readonly OnlineDataListView _recordedActions = new(gameData.GetActionName);
+    private readonly string[] _topTabLabels = new string[4];
+    private readonly string[] _vfxTabLabels = new string[4];
+    private Action? _drawSourcePickerOptions;
+    private string _pickerFirst = string.Empty;
+    private string _pickerSecond = string.Empty;
+    private bool _pickerUseSecond;
+    private string? _cachedCopyText;
+    private string _cachedCopyButtonLabel = string.Empty;
+    private string? _cachedVfxCountTemplate;
+    private int _cachedVfxFilteredCount = -1;
+    private int _cachedVfxTotalCount = -1;
+    private string _cachedVfxCountText = string.Empty;
+    private string? _cachedDownloadedTemplate;
+    private DateTimeOffset? _cachedDownloadedAt;
+    private string _cachedDownloadedText = string.Empty;
+    private string? _cachedCheckedTemplate;
+    private DateTimeOffset? _cachedCheckedAt;
+    private string _cachedCheckedText = string.Empty;
     private bool _showTankActions;
     private bool _showNoCastingStatuses;
     private ImmutableHashSet<string>? _shownVfxPaths;
@@ -43,14 +61,11 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
 
     public void DrawContent()
     {
-        string[] labels =
-        [
-            App.Loc("online_data.actions"), // 技能
-            App.Loc("online_data.statuses"), // 状态
-            App.Loc("online_data.damage_vfx"), // 伤害标记
-            App.Loc("online_data.recordings") // 本地记录
-        ];
-        var activeTab = SegmentedTabs.Draw("##online-data-tabs", labels);
+        _topTabLabels[0] = App.Loc("online_data.actions"); // 技能
+        _topTabLabels[1] = App.Loc("online_data.statuses"); // 状态
+        _topTabLabels[2] = App.Loc("online_data.damage_vfx"); // 伤害标记
+        _topTabLabels[3] = App.Loc("online_data.recordings"); // 本地记录
+        var activeTab = SegmentedTabs.Draw("##online-data-tabs", _topTabLabels);
         // 切页签时下面的内容淡入并滑到位。
         using var page = UiLayout.PageEnter("##online-data-page", activeTab);
         switch (activeTab)
@@ -99,19 +114,22 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
             DrawOnlineList(OnlineDataCenter.InvincibleStatusFile, dataCenter.InvincibleStatusSnapshot, _invincibleStatuses);
     }
 
-    private static bool DrawSourcePicker(string id, string first, string second, bool useSecond)
+    private bool DrawSourcePicker(string id, string first, string second, bool useSecond)
     {
-        UiLayout.Width(160, () =>
-        {
-            UiSelect.Combo(id, useSecond ? second : first, () =>
-            {
-                if (UiSelect.Selectable(first, !useSecond))
-                    useSecond = false;
-                if (UiSelect.Selectable(second, useSecond))
-                    useSecond = true;
-            });
-        });
-        return useSecond;
+        _pickerFirst = first;
+        _pickerSecond = second;
+        _pickerUseSecond = useSecond;
+        using (UiLayout.WithItemWidth(160))
+            UiSelect.Combo(id, useSecond ? second : first, _drawSourcePickerOptions ??= DrawSourcePickerOptions);
+        return _pickerUseSecond;
+    }
+
+    private void DrawSourcePickerOptions()
+    {
+        if (UiSelect.Selectable(_pickerFirst, !_pickerUseSecond))
+            _pickerUseSecond = false;
+        if (UiSelect.Selectable(_pickerSecond, _pickerUseSecond))
+            _pickerUseSecond = true;
     }
 
     private void DrawOnlineList(string fileName, OnlineResourceSnapshot<ImmutableHashSet<uint>> snapshot, OnlineDataListView list)
@@ -123,14 +141,11 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
 
     private void DrawDamageVfx()
     {
-        string[] labels =
-        [
-            App.Loc("online_data.multi_hit_stack"), // 连续分摊
-            App.Loc("online_data.stack"), // 普通分摊
-            App.Loc("online_data.spread"), // 分散
-            App.Loc("online_data.tank_death_sentence") // 坦克死刑
-        ];
-        var (fileName, snapshot) = SegmentedTabs.Draw("##online-vfx-tabs", labels) switch
+        _vfxTabLabels[0] = App.Loc("online_data.multi_hit_stack"); // 连续分摊
+        _vfxTabLabels[1] = App.Loc("online_data.stack"); // 普通分摊
+        _vfxTabLabels[2] = App.Loc("online_data.spread"); // 分散
+        _vfxTabLabels[3] = App.Loc("online_data.tank_death_sentence"); // 坦克死刑
+        var (fileName, snapshot) = SegmentedTabs.Draw("##online-vfx-tabs", _vfxTabLabels) switch
         {
             1 => (OnlineDataCenter.SharedDamageVfxFile, dataCenter.SharedDamageVfxSnapshot),
             2 => (OnlineDataCenter.SpreadDamageVfxFile, dataCenter.SpreadDamageVfxSnapshot),
@@ -147,7 +162,7 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
 
         UiLayout.Divider();
         var nowMs = clock.ElapsedMs;
-        if (UiSearchInput.Draw("##OnlineVfxSearch", App.Loc("online_data.search_vfx_hint"), ref _vfxFilter, 128, logicalWidth: 240f)
+        if (UiSearchInput.Draw("##OnlineVfxSearch", App.Loc("online_data.search_vfx_hint"), ref _vfxFilter, 128, logicalWidth: 240f) // 搜索 VFX 路径
             || !ReferenceEquals(_filteredVfxSource, snapshot.Data)
             || !string.Equals(_appliedVfxFilter, _vfxFilter, StringComparison.Ordinal))
         {
@@ -159,7 +174,8 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
                 : [.. _sortedVfxPaths.Where(path => path.Contains(query, StringComparison.OrdinalIgnoreCase))];
         }
 
-        UiLayout.SameLine(() => UiText.Disabled(App.Loc("online_data.entry_count", _filteredVfxPaths.Length, _sortedVfxPaths.Length))); // 显示 {0} / {1} 条
+        UiLayout.SameLine();
+        UiText.Disabled(GetVfxCountText(_filteredVfxPaths.Length, _sortedVfxPaths.Length));
 
         using (UiLayout.Disabled(_filteredVfxPaths.Length == 0))
         {
@@ -185,7 +201,13 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
         ImGui.TableSetupColumn(App.Loc("online_data.vfx_actions"), ImGuiTableColumnFlags.WidthFixed); // 操作
         ImGui.TableHeadersRow();
 
-        var copyButtonLabel = $"{App.Loc("online_data.copy")}##vfx-copy"; // 复制
+        var copyText = App.Loc("online_data.copy"); // 复制
+        if (!string.Equals(_cachedCopyText, copyText, StringComparison.Ordinal))
+        {
+            _cachedCopyText = copyText;
+            _cachedCopyButtonLabel = $"{copyText}##vfx-copy";
+        }
+        var copyButtonLabel = _cachedCopyButtonLabel;
         var copiedToastText = App.Loc("combat.copied_toast"); // 已复制
         var clipper = ImGui.ImGuiListClipper();
         try
@@ -221,28 +243,70 @@ internal sealed class OnlineDataModule(OnlineDataCenter dataCenter, EnemyAoeReco
             Util.OpenLink(root + fileName);
         UiTooltip.ForLast(App.Loc("online_data.open_source")); // 在 GitHub 查看数据源
 
-        UiLayout.SameLine(() =>
+        UiLayout.SameLine();
+        using (UiLayout.Disabled(snapshot.IsRefreshing))
         {
-            using var disabled = UiLayout.Disabled(snapshot.IsRefreshing);
             if (ScaledButton.Small(App.Loc("online_data.refresh_now"))) // 立即刷新
                 dataCenter.RefreshNow();
-        });
+        }
 
         DrawSyncStatus(snapshot);
         if (snapshot.DownloadedAtUtc is { } downloaded)
-            UiText.Disabled(App.Loc("online_data.downloaded_at", FormatTime(downloaded))); // 数据下载于 {0}
+            UiText.Disabled(GetDownloadedText(downloaded));
         if (snapshot.CheckedAtUtc is { } checkedAt)
-            UiText.Disabled(App.Loc("online_data.checked_at", FormatTime(checkedAt))); // 最近检查 {0}
+            UiText.Disabled(GetCheckedText(checkedAt));
+    }
+
+    private string GetVfxCountText(int filtered, int total)
+    {
+        var template = App.Loc("online_data.entry_count"); // 显示 {0} / {1} 条
+        if (!string.Equals(_cachedVfxCountTemplate, template, StringComparison.Ordinal)
+            || _cachedVfxFilteredCount != filtered
+            || _cachedVfxTotalCount != total)
+        {
+            _cachedVfxCountTemplate = template;
+            _cachedVfxFilteredCount = filtered;
+            _cachedVfxTotalCount = total;
+            _cachedVfxCountText = App.Loc("online_data.entry_count", filtered, total); // 显示 {0} / {1} 条
+        }
+        return _cachedVfxCountText;
+    }
+
+    private string GetDownloadedText(DateTimeOffset downloaded)
+    {
+        var template = App.Loc("online_data.downloaded_at"); // 数据下载于 {0}
+        if (!string.Equals(_cachedDownloadedTemplate, template, StringComparison.Ordinal)
+            || _cachedDownloadedAt != downloaded)
+        {
+            _cachedDownloadedTemplate = template;
+            _cachedDownloadedAt = downloaded;
+            _cachedDownloadedText = App.Loc("online_data.downloaded_at", FormatTime(downloaded)); // 数据下载于 {0}
+        }
+        return _cachedDownloadedText;
+    }
+
+    private string GetCheckedText(DateTimeOffset checkedAt)
+    {
+        var template = App.Loc("online_data.checked_at"); // 最近检查 {0}
+        if (!string.Equals(_cachedCheckedTemplate, template, StringComparison.Ordinal)
+            || _cachedCheckedAt != checkedAt)
+        {
+            _cachedCheckedTemplate = template;
+            _cachedCheckedAt = checkedAt;
+            _cachedCheckedText = App.Loc("online_data.checked_at", FormatTime(checkedAt)); // 最近检查 {0}
+        }
+        return _cachedCheckedText;
     }
 
     private void DrawRecordings()
     {
-        ConfigCheckbox.Draw(App.Loc("online_data.record_enemy_aoes"), configuration.RecordEnemyAoes, enabled => // 记录敌方AoE
+        var recordEnemyAoes = configuration.RecordEnemyAoes;
+        if (ConfigCheckbox.Draw(App.Loc("online_data.record_enemy_aoes"), ref recordEnemyAoes)) // 记录敌方AoE
         {
-            configuration.RecordEnemyAoes = enabled;
+            configuration.RecordEnemyAoes = recordEnemyAoes;
             configuration.Save(pluginInterface);
-        });
-        UiTooltip.ForLast(App.Loc("online_data.record_hint")); // 记录至少四人小队全员受伤的未收录敌方读条。记录仅保存在本地。
+        }
+        UiTooltip.ForLast(App.Loc("online_data.record_hint")); // 副本中自动记录使 4 人及以上全员受伤的未收录读条（仅存本地，减伤仍按在线名单）。
         if (recorder.CaptureFailure is { } failure)
         {
             StatusBadge.Error(App.Loc("online_data.record_unavailable")); // AoE记录不可用

@@ -325,7 +325,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         TryReadLevel(frame, out _)
         && TargetQuery.TryAttackTarget(frame, out _, out _, MachinistJobFacts.WeaponRangeYalms)
         && frame.JobGauge?.Machinist is not { IsOverheated: true }
-        && (frame.AoeDisabled || !HasSelfStatus(frame, MachinistJobFacts.FullMetalMachinist));
+        && !HasSelfStatus(frame, MachinistJobFacts.FullMetalMachinist);
 
     /// <summary>记录倒计时归零首发时间戳以保护初始两拍不误插整备。</summary>
     public void BeginCountdownPull(ICombatFrame frame) =>

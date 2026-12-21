@@ -26,7 +26,7 @@ public static class CombatLog
         string ev,
         string? src,
         string? msg,
-        params CombatLogField[] fields)
+        params ReadOnlySpan<CombatLogField> fields)
     {
         if (_current is not { IsFightActive: true } session)
             return;
@@ -47,7 +47,7 @@ public static class CombatLog
         string ev,
         string? src,
         string? msg,
-        params CombatLogField[] fields)
+        params ReadOnlySpan<CombatLogField> fields)
     {
         if (_current is not { IsFightActive: true } session)
             return;
@@ -68,7 +68,7 @@ public static class CombatLog
         string ev,
         string? src,
         string? msg,
-        params CombatLogField[] fields)
+        params ReadOnlySpan<CombatLogField> fields)
     {
         if (_current is not { IsFightActive: true } session)
             return;
@@ -89,7 +89,7 @@ public static class CombatLog
         string ev,
         string? src,
         string? msg,
-        params CombatLogField[] fields)
+        params ReadOnlySpan<CombatLogField> fields)
     {
         if (_current is not { IsFightActive: true } session)
             return;
@@ -116,7 +116,7 @@ public static class CombatLog
         string ev,
         string? src,
         string? msg,
-        params CombatLogField[] fields)
+        params ReadOnlySpan<CombatLogField> fields)
     {
         if (_current is not { IsFightActive: true } session)
             return;

@@ -71,10 +71,12 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     int IFrameworkUpdate.Priority => UpdatePriorities.MemApiActionTracking;
 
     private long _removeAt;
-    private uint _accelerationOwner;
-    public void SchedulePrepullAccelerationRemoval(long delayMs)
+    private uint _pendingStatusOwner;
+    private uint _pendingStatusRemovalId;
+    public void ScheduleOwnedStatusRemoval(uint statusId, long delayMs)
     {
-        _accelerationOwner = _objectTable.LocalPlayer?.EntityId ?? 0;
+        _pendingStatusOwner = _objectTable.LocalPlayer?.EntityId ?? 0;
+        _pendingStatusRemovalId = statusId;
         _removeAt = _clock.ElapsedMs + delayMs;
     }
 
@@ -83,11 +85,13 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (_removeAt != 0 && _clock.ElapsedMs >= _removeAt)
         {
             var due = _removeAt;
+            var statusId = _pendingStatusRemovalId;
             _removeAt = 0;
-            if (_clock.ElapsedMs - due < 1000 && _objectTable.LocalPlayer is { } player
-                && player.EntityId == _accelerationOwner && player.Address != 0)
+            _pendingStatusRemovalId = 0;
+            if (statusId != 0 && _clock.ElapsedMs - due < 1000 && _objectTable.LocalPlayer is { } player
+                && player.EntityId == _pendingStatusOwner && player.Address != 0)
             {
-                StatusManager.ExecuteStatusOff(AEAssist4.Jobs.RedMage.RedMageJobFacts.AccelerationStatus, player.EntityId);
+                StatusManager.ExecuteStatusOff(statusId, player.EntityId);
             }
         }
         var am = ReadableInstance();
@@ -303,8 +307,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             }
         }
 
+        var meta = ReadActionMeta(resolved);
         var actionStatus = am != null ? am->GetActionStatus(ActionType.Action, resolved) : uint.MaxValue;
-        unlocked = am != null && actionStatus != 559 && IsLevelEnoughForLevel(resolved, effectiveLevel);
+        unlocked = am != null && actionStatus != 559 && meta.Found && effectiveLevel >= meta.ClassJobLevel;
         var ready = am != null && actionStatus == 0;
         var usable = unlocked && (ready
             || (entry.Kind == (byte)CombatRoutine.Contracts.ActionKind.Gcd
@@ -331,7 +336,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             castTimeMs,
             animationLockMs,
             recastGroup,
-            GetActionRange(resolved),
+            GetActionRange(resolved, meta),
             (ActionTargetCompatibility)entry.TargetCompatibility,
             IsOffCooldown: offCooldown,
             IsResourceSufficient: resourceSufficient);
@@ -584,9 +589,10 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     private const uint OutOfRangeCode = 566;
     private const uint LineOfSightBlockedCode = 562;
 
-    public float GetActionRange(uint spellId)
+    public float GetActionRange(uint spellId) => GetActionRange(spellId, ReadActionMeta(spellId));
+
+    private float GetActionRange(uint spellId, ActionMeta meta)
     {
-        var meta = ReadActionMeta(spellId);
         if (meta.ActionRange is { } range)
             return range;
         if (ActionManager.Addresses.GetActionRange.Value == 0)

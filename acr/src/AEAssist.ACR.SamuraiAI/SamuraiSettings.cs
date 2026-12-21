@@ -7,7 +7,6 @@ namespace AEAssist.ACR.SamuraiAI;
 /// <summary>武士面板声明：通过 <see cref="AcrStandardUiBuilder"/> 装配浮窗开关、热键、更新日志与窗格。</summary>
 internal static class SamuraiSettings
 {
-    public const string AutoTrueNorth = "auto-true-north";
     public const string Potion = "potion";
     public const string CountdownPull = "countdown-pull";
     public const string DungeonSaveBurst = "dungeon-save-burst";
@@ -23,7 +22,6 @@ internal static class SamuraiSettings
     public const string HotkeyTrueNorth = SamuraiCommands.CommandTrueNorth;
     public const string HotkeyArmsLength = SamuraiCommands.CommandAntiKb;
 
-    public const string MutAutoTrueNorthOn = "mut.auto_true_north.on";
     public const string MutPotionOff = "mut.potion.off";
     public const string MutCountdownPullOff = "mut.countdown_pull.off";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
@@ -42,14 +40,6 @@ internal static class SamuraiSettings
     private static RotationUi BuildUi() =>
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.sam")
-            .AddToggle(
-                AutoTrueNorth,
-                "ai.sam.auto_true_north", // 自动真北覆盖月光/花车身位
-                "ai.sam.short.auto_true_north", // 自动真北
-                defaultValue: true,
-                sectionKey: "ai.sam.section.combat", // 战斗控制
-                descriptionKey: "ai.sam.auto_true_north_hint",
-                includeInOverlay: true)
             .AddToggle(
                 Potion,
                 "ai.sam.potion", // 双数分钟爆发使用刚力药
@@ -109,7 +99,6 @@ internal static class SamuraiSettings
                 "ai.sam.hotkey.arms_length", // 亲疏自行
                 new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
                 ArmsLength.CanonicalId)
-            .AddMutation(MutAutoTrueNorthOn, AutoTrueNorth, SettingValue.FromBool(true), "Enable automatic True North for Gekko and Kasha positionals")
             .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddMutation(MutCountdownPullOff, CountdownPull, SettingValue.FromBool(false), "Disable automatic countdown Enpi pull")
             .AddBoolMutations(
@@ -121,12 +110,10 @@ internal static class SamuraiSettings
             .AddMutation(MutHoldGyotenMovingOn, HoldGyotenWhileMoving, SettingValue.FromBool(true), "Hold Gyoten while moving")
             .AddPreset(
                 PresetHighEnd,
-                MutAutoTrueNorthOn,
                 MutDungeonSaveBurstOff,
                 MutHoldGyotenMovingOn)
             .AddPreset(
                 PresetDungeon,
-                MutAutoTrueNorthOn,
                 MutDungeonSaveBurstOn,
                 MutHoldGyotenMovingOn,
                 MutPotionOff,

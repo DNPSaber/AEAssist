@@ -200,24 +200,22 @@ public sealed class ImGuiExTests
     }
 
     [Fact]
-    public void UiColorsDetectsLightVsDarkThemesSafelyWithoutImGuiContextAndExposesDesignTokens()
+    public void UiColorsExposesDarkThemePaletteAndDesignTokensWithoutImGuiContext()
     {
         Assert.False(UiColors.HasActiveContext());
-        Assert.False(UiColors.IsLightTheme());
 
-        Assert.False(UiColors.IsLightColor(new Vector4(0.06f, 0.06f, 0.08f, 1f)));
-        Assert.True(UiColors.IsLightColor(new Vector4(0.95f, 0.96f, 0.98f, 1f)));
-        Assert.InRange(UiColors.ComputeLuminance(new Vector4(1f, 1f, 1f, 1f)), 0.99f, 1.01f);
-        Assert.Equal(0f, UiColors.ComputeLuminance(new Vector4(0f, 0f, 0f, 1f)));
+        Assert.Equal(UiColors.TextPrimary, UiColors.TextDefault());
+        Assert.Equal(UiColors.IslandGrip, UiColors.TextMuted());
+        Assert.Equal(UiColors.TextPrimary, UiColors.KeyCapInk());
+        Assert.Equal(UiColors.ProgressTrack, UiColors.SurfaceSubtle());
+        Assert.Equal(UiColors.ProgressBorder, UiColors.BorderSubtle());
+        Assert.Equal(UiColors.ProgressBorder, UiColors.KeyCapEdge());
+        Assert.Equal(UiColors.MutedPillActive, UiColors.KeyCapFace());
 
-        Assert.NotEqual(UiColors.SurfaceCard(isLight: false), UiColors.SurfaceCard(isLight: true));
-        Assert.NotEqual(UiColors.TextDefault(isLight: false), UiColors.TextDefault(isLight: true));
-        Assert.NotEqual(UiColors.TextMuted(isLight: false), UiColors.TextMuted(isLight: true));
-        Assert.NotEqual(UiColors.BorderSubtle(isLight: false), UiColors.BorderSubtle(isLight: true));
-        Assert.NotEqual(UiColors.KeyCapFace(isLight: false), UiColors.KeyCapFace(isLight: true));
-
-        Assert.Equal(UiColors.TextOnAccent, UiColors.TextOnColor(new Vector4(0.16f, 0.44f, 0.84f, 1f)));
-        Assert.Equal(UiColors.TextDark, UiColors.TextOnColor(new Vector4(0.95f, 0.90f, 0.40f, 1f)));
+        Assert.InRange(UiColors.RelativeLuminance(new Vector4(1f, 1f, 1f, 1f)), 0.99f, 1.01f);
+        Assert.Equal(0f, UiColors.RelativeLuminance(new Vector4(0f, 0f, 0f, 1f)));
+        Assert.Equal(UiColors.TextOnAccent, UiColors.ReadableTextOn(new Vector4(0.10f, 0.16f, 0.45f, 1f)));
+        Assert.Equal(UiColors.TextDark, UiColors.ReadableTextOn(new Vector4(0.95f, 0.90f, 0.40f, 1f)));
 
         Assert.True(UiColors.SpaceXs < UiColors.SpaceSm);
         Assert.True(UiColors.SpaceSm < UiColors.SpaceMd);

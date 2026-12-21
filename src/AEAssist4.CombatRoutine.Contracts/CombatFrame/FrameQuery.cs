@@ -284,10 +284,7 @@ public static class FrameQuery
         }
 
         var entities = frame.Entities.Span;
-        // CombatFrame 是只读结构，通过接口读取索引时避免整帧防御性复制。
-        var index = typeof(TFrame) == typeof(CombatFrame)
-            ? System.Runtime.CompilerServices.Unsafe.AsRef(in frame).EntityIndex
-            : frame.EntityIndex;
+        var index = frame.EntityIndex;
         var slot = index.IndexOf(entities, objectId);
         if (slot >= 0)
         {

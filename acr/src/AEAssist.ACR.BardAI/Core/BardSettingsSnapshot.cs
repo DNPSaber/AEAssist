@@ -71,6 +71,7 @@ public readonly record struct BardSettingsSnapshot(
 
     private static byte OpenerToBurstStartGcd(string? opener) => opener switch
     {
+        "1g100" => 1,
         "2g100" => 2,
         "4g100" => 4,
         _ => BardAiSettings.DefaultBurstStartGcd,

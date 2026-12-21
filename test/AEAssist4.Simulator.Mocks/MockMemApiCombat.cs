@@ -14,31 +14,29 @@ public sealed class MockMemApiCombat(SimulatedCombatWorld world) : IMemApiCombat
     public float LastGcdRemainingMs() => world.GetRemainingGCDMs();
 
     public bool IsBehind(IBattleChara? target)
-    {
-        if (target == null || world.IsSourceLost)
-            return false;
-        var toTarget = target.Position - world.Player.PositionYalms;
-        if (toTarget.LengthSquared() < 0.000001f)
-            return false;
-        var forward = new Vector3(MathF.Sin(target.Rotation), 0f, MathF.Cos(target.Rotation));
-        var angle = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(toTarget), forward), -1f, 1f)) * 57.29578f;
-        return angle < 45f;
-    }
+        => TryComputePositionalAngle(target, out var angle) && angle < 45f;
 
     public bool IsFront(IBattleChara? target)
+        => TryComputePositionalAngle(target, out var angle) && angle > 135f;
+
+    public bool IsFlanking(IBattleChara? target)
+        => TryComputePositionalAngle(target, out var angle) && angle is >= 45f and <= 135f;
+
+    private bool TryComputePositionalAngle(IBattleChara? target, out float angleDeg)
     {
+        angleDeg = 0f;
         if (target == null || world.IsSourceLost)
             return false;
-        var toTarget = target.Position - world.Player.PositionYalms;
-        if (toTarget.LengthSquared() < 0.000001f)
-            return false;
-        var forward = new Vector3(MathF.Sin(target.Rotation), 0f, MathF.Cos(target.Rotation));
-        var angle = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(toTarget), forward), -1f, 1f)) * 57.29578f;
-        return angle > 135f;
-    }
 
-    public bool IsFlanking(IBattleChara? target) =>
-        target != null && !world.IsSourceLost && !IsBehind(target) && !IsFront(target);
+        var delta = target.Position - world.Player.PositionYalms;
+        var flat = new Vector3(delta.X, 0f, delta.Z);
+        if (flat.LengthSquared() < 0.000001f)
+            return false;
+
+        var forward = new Vector3(MathF.Sin(target.Rotation), 0f, MathF.Cos(target.Rotation));
+        angleDeg = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(flat), forward), -1f, 1f)) * 57.29578f;
+        return true;
+    }
 
     public bool? IsMoving() => world.IsSourceLost ? null : world.Player.IsMoving;
 

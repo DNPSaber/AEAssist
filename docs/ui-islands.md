@@ -17,6 +17,7 @@
 | 界面 | 职责 | 入口代码（`src/AEAssist4/`） |
 |---|---|---|
 | 状态胶囊 | 状态点 + 状态文字 + ACR 名 + 暂停/继续 + 停止 + 主动攻击 + 快捷 + 设置；精简模式保留状态、暂停/继续、停止与主动攻击，可选联动暂隐其他战斗浮层 | `Modules/CombatRoutine/Ui/StatusCapsule.cs` |
+| 实时决策提示胶囊 | 有宿主控制或 ACR 关键决策时，在状态胶囊正下方平滑弹出单行浮岛胶囊（图标 + 来源标签、依据 → 动作、可选倒计时与 `+N` 并发角标；不显示推理耗时），静默超时或展开快捷/设置面板时自动上收 | `Modules/CombatRoutine/Ui/ActivityCapsule.cs`、`Scheduling/CombatActivityFeed.cs` |
 | 快捷面板 | 起手选择、当前时间轴、副本模式、浮层显隐开关、「调整位置」开关与精简模式联动隐藏浮层开关 | `StatusCapsule.cs`（经 `IslandFlyout`） |
 | 设置面板 | 循环 / 热键 / 外观 / 日志四页；支持搜索、已修改标记与单项恢复；左下角提供主窗口与宿主设置开关 | `Modules/CombatRoutine/Ui/SettingsDrawer.cs`、`SettingRows.cs` |
 | 热键面板、开关面板 | 战斗浮层：44 像素热键格与 4×2 紧凑胶囊开关 | `Modules/CombatRoutine/Ui/RotationOverlayRenderer.cs` |
@@ -82,7 +83,7 @@
 # 宿主测试（增量构建 + 相关测试）
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Fast
 
-# 模拟器界面自动化：22 步，截图输出至 artifacts/ui-tests/zh-cn/screenshots/
+# 模拟器界面自动化：26 步，截图输出至 artifacts/ui-tests/zh-cn/screenshots/
 dotnet build test/AEAssist4.Simulator -c Debug -p:Platform=x64
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -Configuration Debug -NoBuild
 
@@ -92,5 +93,5 @@ dotnet build AEAssist4.sln -c Release -p:Platform=x64
 ```
 
 - 纯逻辑测试位于 `test/AEAssist4.CombatRoutine.Tests/Ui/`（`IslandFxTests`、`SettingsDrawerTests`、`UiAutomationTests`）与 `OverlayLayoutReconcileTests`。
-- 自动化步骤位于 `test/AEAssist4.Simulator/Automation/Suites/`（`MainWindowAndHostModulesSuite`、`CombatRoutineMainPanelSuite`、`BardThreePopupsSuite` 共 22 步，详见 [imgui-ui-automation.md](imgui-ui-automation.md)）。
+- 自动化步骤位于 `test/AEAssist4.Simulator/Automation/Suites/`（`MainWindowAndHostModulesSuite`、`CombatRoutineMainPanelSuite`、`BardThreePopupsSuite` 共 26 步，详见 [imgui-ui-automation.md](imgui-ui-automation.md)）。
 - 真机专属验证项（模拟器底色不透明、无游戏字体系统且点击均经 ImGui）：毛玻璃与鼠标光、字体清晰度、点游戏画面收起面板及实际动画手感。

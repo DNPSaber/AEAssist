@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Astrologian.AstrologianActions;
 using static AEAssist4.Jobs.Astrologian.AstrologianJobFacts;
@@ -10,8 +9,6 @@ namespace AEAssist4.Jobs.Astrologian;
 /// <summary>国服 7.58 占星术士等级同步动作表、复唱、直伤、DoT 与状态效果。</summary>
 public static class AstrologianActionTable
 {
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[101];
-
     private static readonly SimulatedActionSpec[] Rows =
     [
         // 凶星 -> 灾星 -> 祸星 -> 煞星 -> 落陷凶星
@@ -236,15 +233,9 @@ public static class AstrologianActionTable
         }
     ];
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        var clamped = Math.Min((int)level, 100);
-        if (Volatile.Read(ref ByLevelCache[clamped]) is { } cached)
-            return cached;
+    private static readonly SimulatedActionTable LevelCache = new(100, static level => SimulatedActionTable.FilterForLevel(Rows, level, ApplyTraits));
 
-        var built = BuildForLevel(clamped);
-        return Interlocked.CompareExchange(ref ByLevelCache[clamped], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     public static SimulatedActionSpec? Resolve(ActionCatalogEntry action, byte level)
     {
@@ -261,26 +252,6 @@ public static class AstrologianActionTable
         }
 
         return null;
-    }
-
-    private static IReadOnlyList<SimulatedActionSpec> BuildForLevel(int level)
-    {
-        var count = 0;
-        for (var index = 0; index < Rows.Length; index++)
-        {
-            if (Rows[index].Level <= level)
-                count++;
-        }
-
-        var result = new SimulatedActionSpec[count];
-        var cursor = 0;
-        for (var index = 0; index < Rows.Length; index++)
-        {
-            if (Rows[index].Level <= level)
-                result[cursor++] = ApplyTraits(Rows[index], level);
-        }
-
-        return Array.AsReadOnly(result);
     }
 
     private static SimulatedActionSpec ApplyTraits(SimulatedActionSpec row, int level)

@@ -1,0 +1,17 @@
+#!/bin/sh
+# 仅在暂存区涉及 UI 本地化文件或校验器时执行 check-ui-copy.mjs（及对应单测），避免影响无关提交。
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+hit=$(printf '%s\n' "$staged" | grep -E '^(src/AEAssist4/Config/loc/.*\.json|src/AEAssist4\.Loader/Updater/loader-loc\.json|acr/src/[^/]+/loc/.*\.json|templates/.*/loc/.*\.json|tools/check-ui-copy(\.test)?\.mjs)$' || true)
+if [ -z "$hit" ]; then exit 0; fi
+runtime=node
+if ! command -v node >/dev/null 2>&1; then
+    runtime=$(git config --local --get aeassist.nodePath)
+    if ! test -x "$runtime"; then
+        echo '需要 Node.js 20+，请检查 PATH 或 aeassist.nodePath，见 CONTRIBUTING.md。' >&2
+        exit 1
+    fi
+fi
+"$runtime" tools/check-ui-copy.mjs || exit $?
+if printf '%s\n' "$staged" | grep -qE '^tools/check-ui-copy\.test\.mjs$'; then
+    exec "$runtime" --test tools/check-ui-copy.test.mjs
+fi

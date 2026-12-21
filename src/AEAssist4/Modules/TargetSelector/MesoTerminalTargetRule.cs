@@ -15,7 +15,18 @@ internal sealed class MesoTerminalTargetRule : IDutyTargetRule
     private const uint FugitiveFromJustice = 4550;
     private const float HellmakerCellRangeYalms = 12f;
 
+    private static readonly DutyTargetRuleInfo RuleInfo = new(
+        "meso_terminal",
+        "target_selector.duty_rules.meso_terminal.name", // 永久幽界中央终端
+        "target_selector.duty_category.dungeon", // 4人迷宫
+        "target_selector.duty_rules.meso_terminal.scope", // 老二 · 处刑人
+        "target_selector.duty_rules.meso_terminal.desc", // 按「罪犯被捕」状态只打对应处刑人，优先击破牢狱旁焦热刑具
+        "target_selector.duty_rules.meso_terminal.detail_desc", // 开场未分配状态时跳过已带「捉拿罪犯」的处刑人
+        DisplayOrder: 20);
+
     public IReadOnlyCollection<uint> TerritoryIds { get; } = [TerritoryId];
+
+    public DutyTargetRuleInfo? Info => RuleInfo;
 
     public bool IsMechanicTarget(in CombatFrame frame, in EntitySnapshot candidate) =>
         candidate.DataId == HellmakerDataId && Applies(frame);

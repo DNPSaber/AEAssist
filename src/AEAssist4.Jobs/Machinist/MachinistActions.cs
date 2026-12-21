@@ -16,11 +16,11 @@ public static class MachinistActions
     /// <summary>空气锚。</summary>
     public static readonly ActionCatalogEntry Anchor = Gcd("air-anchor", MachinistJobFacts.HotShot, resolve: true);
     /// <summary>回转飞锯。</summary>
-    public static readonly ActionCatalogEntry ChainSaw = Gcd("chain-saw", MachinistJobFacts.ChainSaw, resolve: true) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry ChainSaw = Gcd("chain-saw", MachinistJobFacts.ChainSaw, resolve: true) with { DealsAreaDamage = true };
     /// <summary>掘地飞轮。</summary>
-    public static readonly ActionCatalogEntry Excavator = Gcd("excavator", MachinistJobFacts.Excavator) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Excavator = Gcd("excavator", MachinistJobFacts.Excavator) with { DealsAreaDamage = true };
     /// <summary>全金属爆发。</summary>
-    public static readonly ActionCatalogEntry FullMetal = Gcd("full-metal-field", MachinistJobFacts.FullMetalField) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry FullMetal = Gcd("full-metal-field", MachinistJobFacts.FullMetalField) with { DealsAreaDamage = true };
     /// <summary>烈焰弹。</summary>
     public static readonly ActionCatalogEntry HeatShot = Gcd("blazing-shot", MachinistJobFacts.HeatBlast, resolve: true);
     /// <summary>散射。</summary>
@@ -41,9 +41,9 @@ public static class MachinistActions
     public static readonly ActionCatalogEntry Robot = Ogcd("automaton-queen", MachinistJobFacts.RookAutoturret, self: true, resolve: true);
     /// <summary>双炎弹。</summary>
     public static readonly ActionCatalogEntry Gauss = Ogcd("double-check", MachinistJobFacts.GaussRound, resolve: true)
-        with { AoeReplacementId = MachinistJobFacts.DoubleCheck };
+        with { AreaDamageReplacementId = MachinistJobFacts.DoubleCheck };
     /// <summary>将死。</summary>
-    public static readonly ActionCatalogEntry Ricochet = Ogcd("checkmate", MachinistJobFacts.Ricochet, resolve: true) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Ricochet = Ogcd("checkmate", MachinistJobFacts.Ricochet, resolve: true) with { DealsAreaDamage = true };
     /// <summary>策动。</summary>
     public static readonly ActionCatalogEntry Tactician = Ogcd("tactician", MachinistJobFacts.Tactician, self: true);
     /// <summary>武装解除。</summary>

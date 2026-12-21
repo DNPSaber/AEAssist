@@ -83,6 +83,41 @@ public sealed class AuditRemediationHostRegressionTests
     }
 
     [Fact]
+    public void HoldCastsIsPreservedInSettleExecutionEventCallback()
+    {
+        var instant = Intent(11, ActionLane.Gcd);
+        var scheduler = new CombatScheduler();
+        var host = new Host();
+        var rotation = new HoldCastsSettleRotation(instant);
+        ActionStateSnapshot[] spells = [ItemState(instant.ActionKey, 0) with { CastTimeMs = 0, ResolvedId = 11 }];
+
+        ulong actorId = 0;
+        WithFrame(frame =>
+        {
+            actorId = frame.Player.ObjectId;
+            scheduler.ExecuteFrame(
+                frame with { ActionStates = spells },
+                State(100, gcd: 0) with { HoldCasts = false },
+                host,
+                rotation,
+                true,
+                false);
+        }, nowMs: 100);
+        Assert.Equal(ActionAttemptState.Submitted, Assert.Single(scheduler.Attempts).State);
+
+        var confirmEvent = new CombatEvent(CombatEventKind.ActionEffect, actorId, 11, 180, 2, 1);
+        WithFrame(frame => scheduler.ExecuteFrame(
+            frame with { ActionStates = spells },
+            State(200, gcd: 2_400, cycle: 2) with { HoldCasts = true },
+            host,
+            rotation,
+            true,
+            false), [confirmEvent], 200);
+
+        Assert.Equal([true], rotation.ExecutionEventHoldCasts);
+    }
+
+    [Fact]
     public void ActivePlanDoesNotTimeOutDuringContinuousFrameworkRaiseHoldPreemption()
     {
         var world = new SimulatedCombatWorld();
@@ -725,6 +760,31 @@ public sealed class AuditRemediationHostRegressionTests
         public void Dispose() { }
     }
 
+    private sealed class HoldCastsSettleRotation(ActionIntent instant) : IRotationCallbackHost
+    {
+        private bool _submitted;
+        public string Name => "hold-casts-settle-observer";
+        public string Author => "test";
+        public IReadOnlyList<ResolverRegistration> ResolverRegistrations { get; } = [new("instant", ResolverLane.Gcd)];
+        public List<bool> ExecutionEventHoldCasts { get; } = [];
+
+        public ResolverResult Resolve(ICombatFrame frame, string resolverKey, long epoch)
+        {
+            if (_submitted)
+                return ResolverResult.NoDecision;
+            _submitted = true;
+            return ResolverResult.Execute(instant);
+        }
+
+        public void OnExecutionEvent(ExecutionEvent executionEvent, ICombatFrame frame)
+        {
+            if (executionEvent.AttemptState == ActionAttemptState.Confirmed)
+                ExecutionEventHoldCasts.Add(frame.HoldCasts);
+        }
+
+        public void Dispose() { }
+    }
+
     private sealed class PreemptableMitigationPlanRotation(
         ActionIntent planIntent,
         ActionCatalogKey mitigationKey,
@@ -829,7 +889,7 @@ public sealed class AuditRemediationHostRegressionTests
         public void SuppressAutoAttack(ulong expectedPlayerId) => inner.SuppressAutoAttack(expectedPlayerId);
         public bool TryCancelCast(ulong expectedPlayerId) => inner.TryCancelCast(expectedPlayerId);
         public void PulseHotbarAction(uint actionId) => inner.PulseHotbarAction(actionId);
-        public void SchedulePrepullAccelerationRemoval(long delayMs) => inner.SchedulePrepullAccelerationRemoval(delayMs);
+        public void ScheduleOwnedStatusRemoval(uint statusId, long delayMs) => inner.ScheduleOwnedStatusRemoval(statusId, delayMs);
         public ActionUseResult TryUseAction(uint actionId, NativeActionKind actionKind, ResolvedActionTarget target)
             => inner.TryUseAction(actionId, actionKind, target);
 

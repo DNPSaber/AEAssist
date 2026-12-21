@@ -37,11 +37,21 @@ $ErrorActionPreference = 'Continue'
 # 所有相对路径以仓库根为基准（脚本位于 tools/gate/）。
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $repoRoot
-$log = 'artifacts/gate-run.log'
-New-Item -ItemType Directory -Force -Path artifacts, 'artifacts/codegen', 'artifacts/reports/kpi', 'artifacts/CombatRoutineBenchmarks' | Out-Null
+$log = Join-Path $repoRoot 'artifacts\gate-run.log'
+$parallelDir = Join-Path $repoRoot 'artifacts\gate-parallel'
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+New-Item -ItemType Directory -Force -Path artifacts, 'artifacts/CombatRoutineBenchmarks' | Out-Null
+if (Test-Path $parallelDir) {
+    Remove-Item -LiteralPath $parallelDir -Recurse -Force
+}
 Remove-Item $log -ErrorAction SilentlyContinue
 $results = New-Object System.Collections.ArrayList
 $script:failed = $false
+
+function Append-Log([string]$text) {
+    if ($null -eq $text) { return }
+    [System.IO.File]::AppendAllText($log, $text + [Environment]::NewLine, $utf8NoBom)
+}
 
 # 本机 %TEMP% 对测试进程可能存在 ACL 限制，重定向到仓内临时目录。
 $env:TEMP = Join-Path $repoRoot '.tmp\ae4test'
@@ -49,16 +59,32 @@ $env:TMP = $env:TEMP
 New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 
 function Record([string]$name, [int]$code, [int]$seconds) {
-    Add-Content $log "=== END $name exit=$code seconds=$seconds ==="
+    Append-Log "=== END $name exit=$code seconds=$seconds ==="
     [void]$results.Add([pscustomobject]@{ Step = $name; Exit = $code; Seconds = $seconds })
     if ($code -ne 0) { $script:failed = $true }
 }
 
 function Step([string]$name, [scriptblock]$body) {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    Add-Content $log "=== BEGIN $name ==="
-    & $body 2>&1 | Tee-Object -FilePath $log -Append | Out-Null
-    $code = $LASTEXITCODE
+    Append-Log "=== BEGIN $name ==="
+    $global:LASTEXITCODE = 0
+    $code = 0
+    try {
+        $output = & $body 2>&1
+        $cmdOk = $?
+        foreach ($item in $output) {
+            Append-Log ([string]$item)
+        }
+        $nativeCode = if ($null -ne $global:LASTEXITCODE) { [int]$global:LASTEXITCODE } else { 0 }
+        if ($nativeCode -ne 0) {
+            $code = $nativeCode
+        } elseif (-not $cmdOk) {
+            $code = 1
+        }
+    } catch {
+        Append-Log ([string]$_)
+        $code = 1
+    }
     $sw.Stop()
     $secs = [int]$sw.Elapsed.TotalSeconds
     Record $name $code $secs
@@ -67,6 +93,9 @@ function Step([string]$name, [scriptblock]$body) {
 
 # 第 0 条：PowerShell AST 静态门禁（毫秒级，在编译之前拦下语法与作用域陷阱）。
 Step 'PowerShell AST gate' { powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check-powershell.ps1') }
+
+# 第 0.5 条：UI 文案规范门禁（毫秒级，拦截缺键、占位符不一致、禁用术语、冗余套话与超长文本）。
+Step 'UI copy gate' { node (Join-Path $repoRoot 'tools\check-ui-copy.mjs') }
 
 # **用真进程而不是 `Start-Job` 做并行。**
 #
@@ -111,15 +140,15 @@ function WaitGateProcesses([object[]]$handles) {
         $h.Process.WaitForExit()
         $h.OutTask.Wait()
         $h.ErrTask.Wait()
-        [System.IO.File]::WriteAllText((Join-Path (Get-Location) $h.Stdout), $h.OutTask.Result)
-        [System.IO.File]::WriteAllText((Join-Path (Get-Location) $h.Stderr), $h.ErrTask.Result)
+        [System.IO.File]::WriteAllText((Join-Path (Get-Location) $h.Stdout), $h.OutTask.Result, $utf8NoBom)
+        [System.IO.File]::WriteAllText((Join-Path (Get-Location) $h.Stderr), $h.ErrTask.Result, $utf8NoBom)
         $code = $h.Process.ExitCode
         # `ExitTime` 在部分启动方式下会抛（进程已回收），回退 0 不影响判定，只影响秒列。
         $secs = try { [int]($h.Process.ExitTime - $h.Process.StartTime).TotalSeconds } catch { 0 }
         $h.Process.Dispose()
-        Add-Content $log "=== BEGIN $($h.Name) ==="
-        Add-Content $log (Get-Content $h.Stdout -Raw)
-        if ((Get-Item $h.Stderr).Length -gt 0) { Add-Content $log (Get-Content $h.Stderr -Raw) }
+        Append-Log "=== BEGIN $($h.Name) ==="
+        if ($h.OutTask.Result) { Append-Log $h.OutTask.Result }
+        if ($h.ErrTask.Result) { Append-Log $h.ErrTask.Result }
         Record $h.Name $code $secs
         Write-Host ("{0,-32} exit={1} {2}s" -f $h.Name, $code, $secs)
     }
@@ -134,6 +163,36 @@ function WaitGateProcesses([object[]]$handles) {
 # resolver 的异常隔离吞成 `NoDecision`，读数长成"删掉固定起手后一发 GCD 都不出"。
 # 同一个坑 `gate.yml` 的 Test 步骤也点名过（"bin/ 下同时有两份产物"）。
 Step 'Build host' { dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild }
+
+# 第 1.5 条：插件打包输出目录布局与卫生门禁（核对 Core 嵌套、资源清单，禁扁平 Core DLL 与残留日志）。
+Step 'Plugin output layout gate' {
+    $pluginDir = Join-Path $repoRoot 'Output\Release\AEAssist4'
+    if (-not (Test-Path -LiteralPath $pluginDir -PathType Container)) {
+        throw "Plugin output directory missing: Output/Release/AEAssist4"
+    }
+    $layoutViolations = New-Object System.Collections.Generic.List[string]
+    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'Core\AEAssist4.dll') -PathType Leaf)) {
+        $layoutViolations.Add('Output/Release/AEAssist4: missing Core/AEAssist4.dll')
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'images\icon.png') -PathType Leaf)) {
+        $layoutViolations.Add('Output/Release/AEAssist4: missing images/icon.png')
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.Loader.json') -PathType Leaf)) {
+        $layoutViolations.Add('Output/Release/AEAssist4: missing AEAssist4.Loader.json')
+    }
+    if (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.dll') -PathType Leaf) {
+        $layoutViolations.Add('Output/Release/AEAssist4: flat AEAssist4.dll must not exist in plugin root')
+    }
+    $logFiles = Get-ChildItem -LiteralPath $pluginDir -Filter '*.log' -File -Recurse
+    foreach ($logFile in $logFiles) {
+        $rel = $logFile.FullName.Substring($repoRoot.Length).TrimStart('\', '/').Replace('\', '/')
+        $layoutViolations.Add("${rel}: unexpected log file in plugin output directory")
+    }
+    if ($layoutViolations.Count -gt 0) {
+        throw ("Plugin output packaging layout hygiene violations:`n" + ($layoutViolations -join "`n"))
+    }
+    'Output/Release/AEAssist4 layout OK (Core/AEAssist4.dll, images/icon.png, AEAssist4.Loader.json; no flat AEAssist4.dll or *.log).'
+}
 
 $runHost = $Subset -in @('host', 'all')
 $runAcr = $Subset -in @('acr', 'all')
@@ -152,16 +211,9 @@ if ($script:failed) {
     exit 1
 }
 
-New-Item -ItemType Directory -Force -Path artifacts/gate-parallel | Out-Null
+New-Item -ItemType Directory -Force -Path $parallelDir | Out-Null
 
-# ── 第一组：只依赖 Build 的六个判据，全部互不依赖 ──────────────────────────
-#
-# 串行时它们是 0 + 0 + 13 + 53 + 1 + 39 + 1 = 107 秒；并行后是其中最慢那一步（53 秒）。
-# 为什么可以并行：每个都是独立进程、读 `Build` 产出的 DLL，彼此没有共享可写状态
-# （`KPI read-only` 只写 `artifacts/reports/kpi/ci.json`、`Facts export` 只写
-# `artifacts/codegen/facts.json`、测试工程各写自己的临时目录）。
-# `Facts export` 与 `Codegen verify` 之间有数据依赖（后者读前者写出的 facts.json），
-# 所以合成**一个**进程顺序跑，而不是当两个并行项。
+# ── 第一组：只依赖 Build 的并行判据，彼此无共享可写状态 ─────────────────────
 $group = @()
 
 if ($Tier -ne 'perf') {
@@ -169,7 +221,7 @@ if ($Tier -ne 'perf') {
         $group += StartGateProcess 'Timeline schema verify' 'dotnet' @(
             'Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll', '--dir', 'test/AEAssist4.Simulation/Schedules')
 
-        # 分片跑：run-tests.ps1 用 xunit v3 进程内 runner 按类/方法切多进程（1277 例 ~19 分钟 -> ~3 分钟）。
+        # 分片跑：run-tests.ps1 用 xunit v3 进程内 runner 按类/方法切多进程。
         # 单进程 `-automated` 串行是旧路径，只在排查分片问题时用 -Shards 1。
         $acrTestArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $repoRoot '.agents/scripts/run-tests.ps1'),
             '-Dll', 'acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll')
@@ -205,7 +257,7 @@ if ($Tier -in @('perf', 'std', 'full') -and $runHost) {
     Step 'Perf & GC gate' { dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.RuntimePerfGateTests -automated -noColor }
 } elseif ($runHost) {
     Write-Host ("{0,-32} skipped (Tier={1})" -f 'Perf & GC gate', $Tier)
-    Add-Content $log "=== END Perf & GC gate exit=0 seconds=0 (skipped, Tier=$Tier) ==="
+    Append-Log "=== END Perf & GC gate exit=0 seconds=0 (skipped, Tier=$Tier) ==="
 }
 
 # ── Benchmark：perf/std/full 均跑权威全量档（10k/100k 帧）；仅 quick 跳过 ────
@@ -213,11 +265,11 @@ if ($Tier -in @('perf', 'std', 'full') -and $runAcr) {
     Step 'Benchmark gate' { dotnet acr/test/AEAssist4.CombatRoutine.Benchmarks/bin/x64/Release/AEAssist4.CombatRoutine.Benchmarks.dll --output artifacts/CombatRoutineBenchmarks }
 } else {
     Write-Host ("{0,-32} skipped (Tier={1})" -f 'Benchmark gate', $Tier)
-    Add-Content $log "=== END Benchmark gate exit=0 seconds=0 (skipped, Tier=$Tier) ==="
+    Append-Log "=== END Benchmark gate exit=0 seconds=0 (skipped, Tier=$Tier) ==="
 }
 
 Write-Host ''
 $results | Format-Table -AutoSize | Out-String | Write-Host
-$results | Format-Table -AutoSize | Out-String | Add-Content $log
+Append-Log ($results | Format-Table -AutoSize | Out-String)
 
 exit ($(if ($script:failed) { 1 } else { 0 }))

@@ -44,6 +44,12 @@ internal sealed class IntegrationsModule : IModule
     private string? _cachedMovementLanguage;
     private uint[] _cachedMovementActionIds = [];
     private string[] _cachedMovementLabels = [];
+    private bool _hasCachedBmrStatus;
+    private string? _cachedBmrLang;
+    private BossModStatusSnapshot _cachedBmrStatus;
+    private string _cachedBmrConnectedText = string.Empty;
+    private string _cachedBmrFlagsText = string.Empty;
+    private string _cachedBmrTimersText = string.Empty;
     private bool _changed;
 
     public IntegrationsModule(
@@ -123,15 +129,13 @@ internal sealed class IntegrationsModule : IModule
         var status = _combatRoutine?.BossModStatus ?? default;
 
         UiText.Label(App.Loc("integrations.bmr_config_card")); // BossModReborn 联动设置
-        UiLayout.SameLine(() =>
-        {
-            if (!settings.BossModIntegrationEnabled)
-                StatusBadge.Info(App.Loc("integrations.bmr_badge_disabled")); // 已关闭
-            else if (status.PluginLoaded)
-                StatusBadge.Success(App.Loc("integrations.bmr_badge_connected")); // 已连接
-            else
-                StatusBadge.Warning(App.Loc("integrations.bmr_badge_not_loaded")); // 未检测到插件
-        });
+        UiLayout.SameLine();
+        if (!settings.BossModIntegrationEnabled)
+            StatusBadge.Info(App.Loc("integrations.bmr_badge_disabled")); // 已关闭
+        else if (status.PluginLoaded)
+            StatusBadge.Success(App.Loc("integrations.bmr_badge_connected")); // 已连接
+        else
+            StatusBadge.Warning(App.Loc("integrations.bmr_badge_not_loaded")); // 未检测到插件
         UiLayout.Divider();
 
         var bmrEnabled = settings.BossModIntegrationEnabled;
@@ -248,12 +252,31 @@ internal sealed class IntegrationsModule : IModule
             return;
         }
 
+        EnsureBmrStatusText(status);
+        UiText.Wrapped(_cachedBmrConnectedText);
+        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+        {
+            UiText.Wrapped(_cachedBmrFlagsText);
+            UiText.Wrapped(_cachedBmrTimersText);
+        }
+    }
+
+    private void EnsureBmrStatusText(BossModStatusSnapshot status)
+    {
+        var lang = _localization?.CurrentLanguage ?? string.Empty;
+        if (_hasCachedBmrStatus && _cachedBmrStatus == status && string.Equals(_cachedBmrLang, lang, StringComparison.Ordinal))
+            return;
+
+        _hasCachedBmrStatus = true;
+        _cachedBmrStatus = status;
+        _cachedBmrLang = lang;
+
         var moduleLabel = status.HasActiveModule
             ? (!string.IsNullOrWhiteSpace(status.ActiveModuleName)
                 ? status.ActiveModuleName!
                 : (status.ActiveModuleType ?? App.Loc("actions.bmr_status_module_none")))
             : App.Loc("actions.bmr_status_module_none"); // 无活跃模块
-        UiText.Wrapped(App.Loc("actions.bmr_status_connected", moduleLabel)); // 联动状态与活跃模块
+        _cachedBmrConnectedText = App.Loc("actions.bmr_status_connected", moduleLabel); // 联动状态与活跃模块
 
         var yes = App.Loc("actions.bmr_val_yes"); // 是
         var no = App.Loc("actions.bmr_val_no"); // 否
@@ -262,30 +285,27 @@ internal sealed class IntegrationsModule : IModule
         var castLimit = status.MaxCastTimeMs is { } maxCast
             ? string.Create(CultureInfo.InvariantCulture, $"{maxCast}ms")
             : none;
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-        {
-            UiText.Wrapped(App.Loc(
-                "actions.bmr_status_flags",
-                status.HoldCasts ? yes : no,
-                status.ForceCancelCast ? yes : no,
-                status.SuppressActions ? yes : no,
-                status.SuppressTargetFacingActions ? yes : no,
-                FormatOptionalBool(status.IsPositionSafe, yes, no, unknown),
-                FormatOptionalBool(status.IsDashSafe, yes, no, unknown),
-                status.ShouldCleansePlayers ? yes : no,
-                castLimit)); // 机制限制摘要
+        _cachedBmrFlagsText = App.Loc(
+            "actions.bmr_status_flags",
+            status.HoldCasts ? yes : no,
+            status.ForceCancelCast ? yes : no,
+            status.SuppressActions ? yes : no,
+            status.SuppressTargetFacingActions ? yes : no,
+            FormatOptionalBool(status.IsPositionSafe, yes, no, unknown),
+            FormatOptionalBool(status.IsDashSafe, yes, no, unknown),
+            status.ShouldCleansePlayers ? yes : no,
+            castLimit); // 机制限制摘要
 
-            var vulnerableText = status.NextVulnerableInMs == 0 && status.NextVulnerableEndInMs is > 0 and var vulnEnd
-                ? string.Create(CultureInfo.InvariantCulture, $"0.0s ({vulnEnd / 1000.0:F1}s)")
-                : FormatOptionalSeconds(status.NextVulnerableInMs, none);
-            UiText.Wrapped(App.Loc(
-                "actions.bmr_status_timers",
-                FormatOptionalSeconds(status.RaidwideInMs, none),
-                FormatOptionalSeconds(status.TankBusterInMs, none),
-                FormatOptionalSeconds(status.KnockbackInMs, none),
-                FormatOptionalSeconds(status.NextDowntimeInMs, none),
-                vulnerableText)); // 机制预测倒计时
-        }
+        var vulnerableText = status.NextVulnerableInMs == 0 && status.NextVulnerableEndInMs is > 0 and var vulnEnd
+            ? string.Create(CultureInfo.InvariantCulture, $"0.0s ({vulnEnd / 1000.0:F1}s)")
+            : FormatOptionalSeconds(status.NextVulnerableInMs, none);
+        _cachedBmrTimersText = App.Loc(
+            "actions.bmr_status_timers",
+            FormatOptionalSeconds(status.RaidwideInMs, none),
+            FormatOptionalSeconds(status.TankBusterInMs, none),
+            FormatOptionalSeconds(status.KnockbackInMs, none),
+            FormatOptionalSeconds(status.NextDowntimeInMs, none),
+            vulnerableText); // 机制预测倒计时
     }
 
     private void DrawBmrAutoContent()
@@ -311,7 +331,8 @@ internal sealed class IntegrationsModule : IModule
     private void DrawHostIpcContent()
     {
         UiText.Label(App.Loc("integrations.host_ipc_card")); // 对外提供的插件 IPC 接口
-        UiLayout.SameLine(() => StatusBadge.Success(App.Loc("integrations.host_ipc_badge"))); // 自动注册（无需配置）
+        UiLayout.SameLine();
+        StatusBadge.Success(App.Loc("integrations.host_ipc_badge")); // 自动注册（无需配置）
         UiLayout.Divider();
         using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
             UiText.Wrapped(App.Loc("integrations.host_ipc_hint")); // 启动后自动注册说明
@@ -326,7 +347,8 @@ internal sealed class IntegrationsModule : IModule
     private void DrawAcrIpcContent()
     {
         UiText.Label(App.Loc("integrations.acr_ipc_card")); // ACR 插件通信桥接
-        UiLayout.SameLine(() => StatusBadge.Info(App.Loc("integrations.acr_ipc_badge"))); // 宿主内置（无需配置）
+        UiLayout.SameLine();
+        StatusBadge.Info(App.Loc("integrations.acr_ipc_badge")); // 宿主内置（无需配置）
         UiLayout.Divider();
         UiText.Wrapped(App.Loc("integrations.acr_ipc_desc")); // IHostIpc 能力说明
     }

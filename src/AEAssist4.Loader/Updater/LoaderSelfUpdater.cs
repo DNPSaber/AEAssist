@@ -224,7 +224,7 @@ internal sealed class LoaderSelfUpdater
                     var written = Interlocked.Add(ref completedBytes, delta);
                     progress?.Report(new UpdateProgress(
                         UpdateOperationPhase.Downloading,
-                        completedFiles,
+                        Volatile.Read(ref completedFiles),
                         totalFiles,
                         written,
                         totalBytes,
@@ -400,8 +400,7 @@ internal sealed class LoaderSelfUpdater
         {
             Directory.CreateDirectory(loaderDirectory);
             var probe = Path.Combine(loaderDirectory, $".write-probe-{Guid.NewGuid():N}{TempFileMarker}probe");
-            File.WriteAllBytes(probe, []);
-            File.Delete(probe);
+            using var _ = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

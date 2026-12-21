@@ -35,30 +35,29 @@ if (-not [string]::IsNullOrWhiteSpace($env:AEAssistReleaseVersion)) {
     }
     $Version = $env:AEAssistReleaseVersion.Trim()
 } elseif (Test-Path $VersionFile) {
-    try {
-        $parsed = Get-Content -Path $VersionFile -Raw -Encoding UTF8 | ConvertFrom-Json
-        $verProp = $parsed.PSObject.Properties['version']
-        if ($verProp -and -not [string]::IsNullOrWhiteSpace([string]$verProp.Value)) {
-            $rawVer = ([string]$verProp.Value).Trim()
-            $schemaProp = $parsed.PSObject.Properties['schemaVersion']
-            $schemaVersion = if ($schemaProp) { [int]$schemaProp.Value } else { 1 }
-            if ($schemaVersion -eq 2 -and $rawVer -match '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
-                $bump = if ([string]::IsNullOrWhiteSpace($env:AEAssistReleaseBump)) { "minor" } else { $env:AEAssistReleaseBump.Trim().ToLowerInvariant() }
-                $major = [int]$Matches[1]
-                $minor = [int]$Matches[2]
-                $patch = [int]$Matches[3]
-                $Version = switch ($bump) {
-                    "major" { "{0}.0.0" -f ($major + 1) }
-                    "minor" { "{0}.{1}.0" -f $major, ($minor + 1) }
-                    "patch" { "{0}.{1}.{2}" -f $major, $minor, ($patch + 1) }
-                    default { throw "Invalid AEAssistReleaseBump: '$bump'." }
-                }
-            } else {
-                $Version = $rawVer
-            }
+    $parsed = Get-Content -Path $VersionFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $verProp = $parsed.PSObject.Properties['version']
+    if (-not $verProp -or [string]::IsNullOrWhiteSpace([string]$verProp.Value)) {
+        throw "Invalid version file '$VersionFile': missing non-empty 'version'."
+    }
+    $rawVer = ([string]$verProp.Value).Trim()
+    $schemaProp = $parsed.PSObject.Properties['schemaVersion']
+    $schemaVersion = if ($schemaProp) { [int]$schemaProp.Value } else { 1 }
+    if ($schemaVersion -eq 2 -and $rawVer -match '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
+        $bump = if ([string]::IsNullOrWhiteSpace($env:AEAssistReleaseBump)) { "minor" } else { $env:AEAssistReleaseBump.Trim().ToLowerInvariant() }
+        $major = [int]$Matches[1]
+        $minor = [int]$Matches[2]
+        $patch = [int]$Matches[3]
+        $Version = switch ($bump) {
+            "major" { "{0}.0.0" -f ($major + 1) }
+            "minor" { "{0}.{1}.0" -f $major, ($minor + 1) }
+            "patch" { "{0}.{1}.{2}" -f $major, $minor, ($patch + 1) }
+            default { throw "Invalid AEAssistReleaseBump: '$bump'." }
         }
-    } catch {
-        Write-Warning "Could not read version.json; using 'dev'."
+    } elseif ($rawVer -match '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
+        $Version = $rawVer
+    } else {
+        throw "Invalid version '$rawVer' in '$VersionFile'."
     }
 }
 $VersionTag = ($Version -replace '[^0-9A-Za-z._-]', '-')
@@ -94,18 +93,32 @@ foreach ($name in @("Core", "TimelineSkills", "Timelines")) {
 }
 Copy-Item -Path (Join-Path $OssDir "Core\pack-combat-logs.bat") -Destination (Join-Path $PluginRoot "pack-combat-logs.bat") -Force
 
-# 3. ACR 包：只带运行时 dll/json，跳过 pdb、md、开发用配置。
+# 3. ACR 包：跳过外部仓库托管包（.acr-source.json），递归保留子目录结构，只带运行时 dll/json。
 $AcrRoot = Join-Path $PluginRoot "ACR"
 New-Item -ItemType Directory -Force -Path $AcrRoot | Out-Null
-$packages = Get-ChildItem -Path $AcrDir -Directory | Where-Object {
-    Test-Path (Join-Path $_.FullName "$($_.Name).dll")
-}
+$packages = @(Get-ChildItem -Path $AcrDir -Directory | Where-Object {
+    (Test-Path (Join-Path $_.FullName "$($_.Name).dll")) -and
+    -not (Test-Path (Join-Path $_.FullName ".acr-source.json"))
+})
 foreach ($package in $packages) {
     $dest = Join-Path $AcrRoot $package.Name
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    Get-ChildItem -Path $package.FullName -File |
-        Where-Object { $_.Extension -in @(".dll", ".json") -and $_.Name -notlike "*.pdb" } |
-        Copy-Item -Destination $dest -Force
+    $pkgRoot = $package.FullName.TrimEnd('\', '/')
+    Get-ChildItem -Path $pkgRoot -Recurse -File |
+        Where-Object {
+            $_.Name -ne ".acr-source.json" -and
+            $_.Extension -in @(".dll", ".json") -and
+            $_.Name -notlike "*.pdb"
+        } |
+        ForEach-Object {
+            $rel = $_.FullName.Substring($pkgRoot.Length).TrimStart('\', '/')
+            $targetPath = Join-Path $dest $rel
+            $targetDir = Split-Path -Parent $targetPath
+            if (-not (Test-Path $targetDir)) {
+                New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
+            }
+            Copy-Item -Path $_.FullName -Destination $targetPath -Force
+        }
 }
 
 # 4. 去掉任何误入的运行日志/临时文件。

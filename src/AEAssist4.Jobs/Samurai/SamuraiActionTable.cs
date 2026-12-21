@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Samurai.SamuraiActions;
 using static AEAssist4.Jobs.Samurai.SamuraiJobFacts;
@@ -10,17 +9,9 @@ namespace AEAssist4.Jobs.Samurai;
 public static class SamuraiActionTable
 {
     private const ushort SharedSeneiGurenRecast = 22;
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        var clamped = Math.Min((int)level, MaxLevel);
-        if (Volatile.Read(ref ByLevelCache[clamped]) is { } cached)
-            return cached;
-
-        var built = Create((byte)clamped);
-        return Interlocked.CompareExchange(ref ByLevelCache[clamped], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -237,7 +228,7 @@ public static class SamuraiActionTable
             }
         };
 
-        return Array.AsReadOnly(specs.Where(spec => spec.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(specs, level);
     }
 
     public static int JinpuShifuBasePotency(byte level) =>

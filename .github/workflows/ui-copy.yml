@@ -1,0 +1,26 @@
+name: UI copy
+on:
+  pull_request:
+    paths:
+      - 'src/AEAssist4/Config/loc/**'
+      - 'src/AEAssist4.Loader/Updater/loader-loc.json'
+      - 'acr/src/**/loc/**'
+      - 'templates/**/loc/**'
+      - 'tools/check-ui-copy*.mjs'
+permissions:
+  contents: read
+jobs:
+  ui-copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate UI copy
+        run: node tools/check-ui-copy.mjs
+      - name: Test UI copy validator
+        run: node --test tools/check-ui-copy.test.mjs

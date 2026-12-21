@@ -98,14 +98,27 @@ public readonly record struct ActionCatalogEntry(
 {
     /// <summary>开启爆发的动作。关闭框架爆发开关时，宿主会跳过该动作；爆发药自动受控。</summary>
     public bool StartsBurst { get; init; }
-    /// <summary>动作会造成范围伤害，包括附带溅射伤害的动作。</summary>
+    /// <summary>纯多目标替换/顺劈技能。关闭框架群攻开关（AoeDisabled / aoe.off）时，宿主会跳过该动作。</summary>
     public bool IsOffensiveAoe { get; init; }
-    /// <summary>基础动作是单体、只有指定替换形态造成范围伤害时，填替换后的动作 ID。</summary>
+    /// <summary>单体循环必打但附带范围/溅射伤害的技能（如终结技、核心爆发与带伤害的群疗）。不受 AoeDisabled 拦截，但脱战准备阶段仍受防误开怪保护。</summary>
+    public bool DealsAreaDamage { get; init; }
+    /// <summary>基础动作不是纯 AoE、仅指定替换形态为纯多目标 AoE 时，填替换后的动作 ID。</summary>
     public uint AoeReplacementId { get; init; }
+    /// <summary>基础动作无范围伤害、仅指定替换形态附带范围/溅射伤害（且属单体必打）时，填替换后的动作 ID。</summary>
+    public uint AreaDamageReplacementId { get; init; }
 
-    /// <summary>按当前的动作形态判定是否会造成范围伤害。</summary>
+    /// <summary>静态判定动作是否会造成范围/溅射伤害（纯 AoE 或单体带溅射）。</summary>
+    public bool HasAreaDamage => IsOffensiveAoe || DealsAreaDamage;
+
+    /// <summary>按当前的动作形态判定是否属于受 AoeDisabled 约束的纯多目标 AoE。</summary>
     public bool HasOffensiveAoe(uint? resolvedId = null) =>
         IsOffensiveAoe || AoeReplacementId != 0 && AoeReplacementId == resolvedId;
+
+    /// <summary>按当前的动作形态判定是否会造成任何范围/溅射伤害（用于脱战防误开怪及替换形态校验）。</summary>
+    public bool HasAreaDamageAt(uint? resolvedId = null) =>
+        HasAreaDamage
+        || AoeReplacementId != 0 && AoeReplacementId == resolvedId
+        || AreaDamageReplacementId != 0 && AreaDamageReplacementId == resolvedId;
 }
 
 /// <summary>不可变动作目录。</summary>

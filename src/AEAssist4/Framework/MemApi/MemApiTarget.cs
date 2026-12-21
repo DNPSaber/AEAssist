@@ -147,7 +147,7 @@ public sealed class MemApiTarget : IMemApiTarget
         var d = (self - tar).Length();
         var ce1 = new Vector3(tar.X - d * MathF.Sin(r - MathF.PI / 4 - 0.05f), tar.Y, tar.Z - d * MathF.Cos(r - MathF.PI / 4 - 0.05f));
         var ce2 = new Vector3(tar.X - d * MathF.Sin(r + MathF.PI / 4 + 0.05f), tar.Y, tar.Z - d * MathF.Cos(r + MathF.PI / 4 + 0.05f));
-        return (self - ce1).Length() < (self - ce2).Length() ? ce1 : ce2;
+        return (self - ce1).LengthSquared() < (self - ce2).LengthSquared() ? ce1 : ce2;
     }
 
     public List<IGameObject> FindByDataId(uint dataId)

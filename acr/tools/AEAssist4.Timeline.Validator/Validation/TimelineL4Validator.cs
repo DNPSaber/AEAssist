@@ -333,12 +333,36 @@ public static class TimelineL4Validator
             var mutationKeys = manifest is not null
                 ? new HashSet<string>(manifest.MutationKeys, StringComparer.Ordinal)
                 : new HashSet<string>(StringComparer.Ordinal);
+            mutationKeys.Add(FrameworkBurst.Enable);
+            mutationKeys.Add(FrameworkBurst.Disable);
+            mutationKeys.Add(FrameworkInterrupt.Enable);
+            mutationKeys.Add(FrameworkInterrupt.Disable);
+            mutationKeys.Add(FrameworkAoe.Enable);
+            mutationKeys.Add(FrameworkAoe.Disable);
             var commandNames = manifest is not null
                 ? new HashSet<string>(manifest.CommandNames, StringComparer.Ordinal)
                 : new HashSet<string>(StringComparer.Ordinal);
+            foreach (var hostCmd in FrameworkHostCommands.All)
+                commandNames.Add(hostCmd);
             var hotkeyKeys = manifest is not null
                 ? new HashSet<string>(manifest.HotkeyKeys, StringComparer.Ordinal)
                 : new HashSet<string>(StringComparer.Ordinal);
+
+            IReadOnlyDictionary<string, CommandSpec>? effectiveCommandSpecs = commandSpecs;
+            if (commandSpecs is not null)
+            {
+                Dictionary<string, CommandSpec>? merged = null;
+                foreach (var hostCmd in FrameworkHostCommands.All)
+                {
+                    if (!commandSpecs.ContainsKey(hostCmd) && FrameworkHostCommands.TryGetSpec(hostCmd) is { } hostSpec)
+                    {
+                        merged ??= new Dictionary<string, CommandSpec>(commandSpecs, StringComparer.Ordinal);
+                        merged[hostCmd] = hostSpec;
+                    }
+                }
+                if (merged is not null)
+                    effectiveCommandSpecs = merged;
+            }
 
             var hostWarnings = new List<string>();
             using var host = new TimelineScriptHost(
@@ -349,7 +373,7 @@ public static class TimelineL4Validator
                 hotkeyKeys,
                 logInfo: static _ => { },
                 logWarning: msg => hostWarnings.Add(msg),
-                commandSpecs: commandSpecs);
+                commandSpecs: effectiveCommandSpecs);
 
             metrics["l4ScriptCount"] = compiled.Scripts.Count;
 
@@ -371,8 +395,22 @@ public static class TimelineL4Validator
             var phases = CollectSyntheticPhases(jobPlan, schedule);
             var actionCallbacks = new List<TimelineActionCallback>();
             var pollingCallbacks = new List<TimelinePollingCallback>();
+            var prePullActionCallbacks = new List<TimelineActionCallback>();
+            var prePullPollingCallbacks = new List<TimelinePollingCallback>();
+            long sampleCountdownMs = 1_000L;
             foreach (var w in jobPlan.Watches)
             {
+                if (w.Kind is TimelineWatchKind.Countdown or TimelineWatchKind.PullInit)
+                {
+                    if (w.Kind == TimelineWatchKind.Countdown && w.CountdownRemainingMs > 0)
+                        sampleCountdownMs = w.CountdownRemainingMs;
+                    if (w.ActionCallback is not null)
+                        prePullActionCallbacks.Add(w.ActionCallback);
+                    if (w.PollingCallback is not null)
+                        prePullPollingCallbacks.Add(w.PollingCallback);
+                    continue;
+                }
+
                 if (w.ActionCallback is not null)
                     actionCallbacks.Add(w.ActionCallback);
                 if (w.PollingCallback is not null)
@@ -380,13 +418,13 @@ public static class TimelineL4Validator
             }
 
             // 预热 JIT，防止冷启动编译影响单帧平均耗时门禁。
-            ExecuteSyntheticBurst(host, WarmupFrames, phases, party, entities, statuses, actionCallbacks, pollingCallbacks);
+            ExecuteSyntheticBurst(host, WarmupFrames, phases, party, entities, statuses, actionCallbacks, pollingCallbacks, prePullActionCallbacks, prePullPollingCallbacks, sampleCountdownMs);
             host.ClearBufferedOutputs();
             host.ResetRun();
             hostWarnings.Clear();
 
             var startTicks = Stopwatch.GetTimestamp();
-            ExecuteSyntheticBurst(host, MeasuredFrames, phases, party, entities, statuses, actionCallbacks, pollingCallbacks);
+            ExecuteSyntheticBurst(host, MeasuredFrames, phases, party, entities, statuses, actionCallbacks, pollingCallbacks, prePullActionCallbacks, prePullPollingCallbacks, sampleCountdownMs);
             var elapsedTicks = Stopwatch.GetTimestamp() - startTicks;
             var avgFrameMs = (elapsedTicks * 1000.0 / Stopwatch.Frequency) / MeasuredFrames;
             metrics["l4AvgFrameMs"] = avgFrameMs;
@@ -470,7 +508,10 @@ public static class TimelineL4Validator
         EntitySnapshot[] entities,
         StatusSnapshot[] statuses,
         List<TimelineActionCallback> actionCallbacks,
-        List<TimelinePollingCallback> pollingCallbacks)
+        List<TimelinePollingCallback> pollingCallbacks,
+        List<TimelineActionCallback> prePullActionCallbacks,
+        List<TimelinePollingCallback> prePullPollingCallbacks,
+        long sampleCountdownMs)
     {
         var baseFrame = default(CombatFrame) with
         {
@@ -480,6 +521,22 @@ public static class TimelineL4Validator
             Entities = entities,
             Statuses = statuses,
         };
+
+        if (prePullActionCallbacks.Count > 0 || prePullPollingCallbacks.Count > 0)
+        {
+            var prePullFrame = baseFrame with
+            {
+                Header = new CombatFrameHeader(9_000, 1, 1),
+                Encounter = new EncounterSnapshot(false, null, sampleCountdownMs, 1, 1, DutyState.InProgress, 1, false, true, false, 100),
+            };
+            host.BeginFrame(in prePullFrame, default, null);
+            for (var a = 0; a < prePullActionCallbacks.Count; a++)
+                host.InvokeActionCallback(prePullActionCallbacks[a], in prePullFrame);
+            for (var p = 0; p < prePullPollingCallbacks.Count; p++)
+                _ = host.InvokePollingCallback(prePullPollingCallbacks[p], in prePullFrame);
+            host.EndFrame();
+            host.ClearBufferedOutputs();
+        }
 
         for (var i = 0; i < frameCount; i++)
         {

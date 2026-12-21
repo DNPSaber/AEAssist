@@ -55,6 +55,8 @@ public sealed class BindingDispatcher(ICombatRoutineService combatRoutine, IRota
                 SetBurstEnabled(binding.Name == FrameworkBurst.Enable),
             BindingKind.Mutation when FrameworkInterrupt.IsMutation(binding.Name) =>
                 SetAutoInterruptEnabled(binding.Name == FrameworkInterrupt.Enable),
+            BindingKind.Mutation when FrameworkAoe.IsMutation(binding.Name) =>
+                SetAoeEnabled(binding.Name == FrameworkAoe.Enable),
             // 偏好：写一个已声明的设置值。哪一步做什么由 ACR 读设置后自己决定，派发方不再往下管。
             BindingKind.Mutation => current.ApplyMutation(binding.Name),
             // 预设：写一组已声明的设置值。和偏好档走同一条写入路径，只是逐条应用。
@@ -73,6 +75,12 @@ public sealed class BindingDispatcher(ICombatRoutineService combatRoutine, IRota
     private bool SetAutoInterruptEnabled(bool enabled)
     {
         combatRoutine.IsAutoInterruptEnabled = enabled;
+        return true;
+    }
+
+    private bool SetAoeEnabled(bool enabled)
+    {
+        combatRoutine.IsAoeEnabled = enabled;
         return true;
     }
 

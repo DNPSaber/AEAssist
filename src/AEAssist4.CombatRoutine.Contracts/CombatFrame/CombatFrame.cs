@@ -49,6 +49,8 @@ public readonly record struct CombatFrame(
 
     /// <summary>宿主发布的全局自动减伤开关。</summary>
     public bool AutoMitigationEnabled { get; init; }
+    /// <summary>宿主发布的全局自动真北开关。</summary>
+    public bool AutoTrueNorthEnabled { get; init; }
     /// <summary>框架当前禁止 ACR 开启爆发或使用爆发药。</summary>
     public bool BurstDisabled { get; init; }
     /// <summary>框架当前禁止有范围伤害的动作和AoE目标推荐。</summary>

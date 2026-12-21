@@ -616,15 +616,20 @@ public static class TimelineScriptCompiler
         byte[] pdbBytes,
         byte[] metaBytes)
     {
+        string? tmpDll = null;
+        string? tmpPdb = null;
+        string? tmpSha = null;
+        string? tmpMeta = null;
+        string? tmpMetaSha = null;
         try
         {
             Directory.CreateDirectory(cacheDirectory);
             var suffix = "." + Guid.NewGuid().ToString("N") + ".tmp";
-            var tmpDll = cacheDllPath + suffix;
-            var tmpPdb = cachePdbPath + suffix;
-            var tmpSha = cacheShaPath + suffix;
-            var tmpMeta = cacheMetaPath + suffix;
-            var tmpMetaSha = cacheMetaShaPath + suffix;
+            tmpDll = cacheDllPath + suffix;
+            tmpPdb = cachePdbPath + suffix;
+            tmpSha = cacheShaPath + suffix;
+            tmpMeta = cacheMetaPath + suffix;
+            tmpMetaSha = cacheMetaShaPath + suffix;
             var dllSha256Hex = Convert.ToHexStringLower(SHA256.HashData(dllBytes));
             var metaSha256Hex = Convert.ToHexStringLower(SHA256.HashData(metaBytes));
 
@@ -634,15 +639,29 @@ public static class TimelineScriptCompiler
             File.WriteAllBytes(tmpMeta, metaBytes);
             File.WriteAllText(tmpMetaSha, metaSha256Hex, Encoding.ASCII);
 
+            // .dll.sha256 作为最终提交标记，确保 .meta.json 及其校验先于缓存被命中前落盘。
             File.Move(tmpDll, cacheDllPath, overwrite: true);
+            tmpDll = null;
             File.Move(tmpPdb, cachePdbPath, overwrite: true);
-            File.Move(tmpSha, cacheShaPath, overwrite: true);
+            tmpPdb = null;
             File.Move(tmpMeta, cacheMetaPath, overwrite: true);
+            tmpMeta = null;
             File.Move(tmpMetaSha, cacheMetaShaPath, overwrite: true);
+            tmpMetaSha = null;
+            File.Move(tmpSha, cacheShaPath, overwrite: true);
+            tmpSha = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // 缓存落盘失败不影响内存中的编译产物执行。
+        }
+        finally
+        {
+            TryDeleteTempFile(tmpDll);
+            TryDeleteTempFile(tmpPdb);
+            TryDeleteTempFile(tmpMeta);
+            TryDeleteTempFile(tmpMetaSha);
+            TryDeleteTempFile(tmpSha);
         }
     }
 
@@ -652,23 +671,47 @@ public static class TimelineScriptCompiler
         string cacheMetaShaPath,
         byte[] metaBytes)
     {
+        string? tmpMeta = null;
+        string? tmpMetaSha = null;
         try
         {
             Directory.CreateDirectory(cacheDirectory);
             var suffix = "." + Guid.NewGuid().ToString("N") + ".tmp";
-            var tmpMeta = cacheMetaPath + suffix;
-            var tmpMetaSha = cacheMetaShaPath + suffix;
+            tmpMeta = cacheMetaPath + suffix;
+            tmpMetaSha = cacheMetaShaPath + suffix;
             var metaSha256Hex = Convert.ToHexStringLower(SHA256.HashData(metaBytes));
 
             File.WriteAllBytes(tmpMeta, metaBytes);
             File.WriteAllText(tmpMetaSha, metaSha256Hex, Encoding.ASCII);
 
             File.Move(tmpMeta, cacheMetaPath, overwrite: true);
+            tmpMeta = null;
             File.Move(tmpMetaSha, cacheMetaShaPath, overwrite: true);
+            tmpMetaSha = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // 缓存回写失败不影响当前装载结果。
+        }
+        finally
+        {
+            TryDeleteTempFile(tmpMeta);
+            TryDeleteTempFile(tmpMetaSha);
+        }
+    }
+
+    private static void TryDeleteTempFile(string? path)
+    {
+        if (path is null)
+            return;
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 清理临时文件失败不影响主流程。
         }
     }
 

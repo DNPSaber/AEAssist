@@ -17,10 +17,10 @@ internal static class MonkOgcdRules
         new("mnk.ogcd.brotherhood", OgcdBrotherhood),
         new("mnk.ogcd.riddle-of-fire", OgcdRiddleOfFire),
         new("mnk.ogcd.potion", OgcdPotion),
-        new("mnk.ogcd.chakra-spender", OgcdChakraSpender),
-        new("mnk.ogcd.riddle-of-wind", OgcdRiddleOfWind),
         new("mnk.ogcd.perfect-balance", OgcdPerfectBalance),
         new("mnk.ogcd.true-north", OgcdTrueNorth),
+        new("mnk.ogcd.chakra-spender", OgcdChakraSpender),
+        new("mnk.ogcd.riddle-of-wind", OgcdRiddleOfWind),
     ];
 
     /// <summary>分层路由求值的静态 oGCD 优先级阶段表。</summary>
@@ -325,19 +325,18 @@ internal static class MonkOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. 可选自动真北（目标非全向且下一发真实 GCD 需要背/侧身位）
+    // 7. 可选自动真北（目标非全向、下一发真实 GCD 需要背/侧身位，且末段插槽玩家仍未站对身位时开启）
     private static ResolverResult OgcdTrueNorth(in MonkOgcdContext ctx)
     {
-        if (SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.AutoTrueNorth, false)
-            && ctx.MeleeReachable
-            && ctx.Target is not { IsOmnidirectional: true }
+        if (ctx.MeleeReachable
+            && ctx.Target is { } target
             && ctx.Level >= TrueNorthLevel
-            && !MonkPolicy.HasStatus(ctx.Frame, TrueNorthStatus)
-            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TrueNorth.Key, MonkPolicy.TrueNorthDebounceMs)
-            && ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 1
-            && MonkPolicy.Ready(ctx.Frame, TrueNorth)
+            && MeleePositionalQuery.CanWeaveTrueNorth(ctx.Frame, in TrueNorth, in target, debounceMs: MonkPolicy.TrueNorthDebounceMs)
             && ctx.Policy.ForecastGcd(ctx.Frame, ctx.Context, GcdEvalMode.ForecastConstrained, out _) is { Outcome: ResolverOutcome.Execute, Intent.Kind: ActionKind.Gcd } nextGcd
-            && MeleePositionalQuery.FromPredictedGcd(ctx.Frame, TrueNorthStatus, in nextGcd) is JobActionPositional.Rear or JobActionPositional.Flank)
+            && MeleePositionalQuery.NeedsTrueNorth(
+                ctx.Frame.Player,
+                in target,
+                MeleePositionalQuery.FromPredictedGcd(ctx.Frame, TrueNorthStatus, in nextGcd)))
         {
             return MonkPolicy.SelfOgcd(TrueNorth);
         }

@@ -447,6 +447,76 @@ public sealed class EnemyTargetRankerTests
         Assert.Equal(11UL, ranker.Pick(frame, settings, false)?.ObjectId);
     }
 
+    [Fact]
+    public void TimelineFocusTargetRespectsSpawnDespawnAndTargetableIntervals()
+    {
+        // 敌人 11 更近（普通目标），敌人 12 更远（仅在声明的存活期与可选中区间内享有 Focus 提权）。
+        var baseFrame = Frame([Enemy(11, 2) with { DataId = 17827 }, Enemy(12, 10) with { DataId = 17829 }], 11, 12);
+        var ranker = new EnemyTargetRanker([]);
+        var settings = new TargetSelectorSettings { Priority = TargetSelectorPriority.Nearest };
+
+        TimelineTarget[] timedTargets =
+        [
+            new(
+                "ice_veil",
+                17829,
+                TimelineTargetRole.Focus,
+                spawnMs: 20_000,
+                despawnMs: 80_000,
+                targetable: [new TimelineInterval(20_000, 40_000), new TimelineInterval(60_000, 80_000)])
+        ];
+
+        CombatFrame AtCombatMs(long? combatMs) => baseFrame with
+        {
+            Encounter = baseFrame.Encounter with { InCombat = true, CombatElapsedMs = combatMs }
+        };
+
+        // 1) 未到出现时刻（超出 2s 漂移容差）：不提权，选更近的 11。
+        Assert.Equal(11UL, ranker.Pick(AtCombatMs(10_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+
+        // 2) 落入第一个可选中区间 [20s, 40s]（含 ±2s 漂移容差）：提权，选 12。
+        Assert.Equal(12UL, ranker.Pick(AtCombatMs(18_500), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(AtCombatMs(30_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+
+        // 3) 两个可选中区间之间的空档（40s+2s < 50s < 60s-2s）：不提权，选更近的 11。
+        Assert.Equal(11UL, ranker.Pick(AtCombatMs(50_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+
+        // 4) 第二个可选中区间 [60s, 80s]：再次提权，选 12。
+        Assert.Equal(12UL, ranker.Pick(AtCombatMs(70_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+
+        // 5) 超过退场时刻 + 容差（> 82s）：不提权，选 11。
+        Assert.Equal(11UL, ranker.Pick(AtCombatMs(90_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+
+        // 6) 缺失 CombatElapsedMs 时，带时间边界的条目不提权；无边界条目保持原有常驻提权。
+        Assert.Equal(11UL, ranker.Pick(AtCombatMs(null), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        TimelineTarget[] unboundedTargets = [new("boss", 17829, TimelineTargetRole.Focus, 0, null, [])];
+        Assert.Equal(12UL, ranker.Pick(AtCombatMs(null), settings, false, out _, timelineTargets: unboundedTargets)?.ObjectId);
+    }
+
+    [Fact]
+    public void TimelineFocusTargetLifetimeCheckIsZeroAllocOnHotPath()
+    {
+        var frame = Frame([Enemy(11, 2) with { DataId = 17827 }, Enemy(12, 10) with { DataId = 17829 }], 11, 12);
+        frame = frame with { Encounter = frame.Encounter with { InCombat = true, CombatElapsedMs = 30_000 } };
+        TimelineTarget[] targets =
+        [
+            new("ice_veil", 17829, TimelineTargetRole.Focus, 20_000, 80_000, [new TimelineInterval(20_000, 40_000), new TimelineInterval(60_000, 80_000)])
+        ];
+        var settings = new TargetSelectorSettings { Priority = TargetSelectorPriority.Nearest };
+        var ranker = new EnemyTargetRanker([]);
+
+        for (var i = 0; i < 256; i++)
+            _ = ranker.Pick(frame, settings, false, out _, timelineTargets: targets);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1_024; i++)
+            _ = ranker.Pick(frame, settings, false, out _, timelineTargets: targets);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.Equal(12UL, ranker.Pick(frame, settings, false, out _, timelineTargets: targets)?.ObjectId);
+    }
+
     private static CombatFrame Frame(EntitySnapshot[] entities, params ulong[] listed) => new()
     {
         Header = new CombatFrameHeader(1_000, 70, 1),

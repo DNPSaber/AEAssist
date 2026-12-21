@@ -201,6 +201,7 @@ public static class JobTimelineGenerator
         // 3. 分组阶段：将紧随 Boss 阶段后的空微阶段（如 wind-end / fire-end / earth-end）折叠进前驱阶段组。
         var groups = BuildPhaseGroups(schedule);
         var localBursts = SplitBurstsToPhaseLocal(schedule, slices, scheduledBursts);
+        var dualFocusPhases = DetectDualFocusPhases(schedule, slices);
 
         var scripts = new List<(string RelativePath, string Content)>(groups.Count);
         var scriptPaths = new List<string>(groups.Count);
@@ -210,6 +211,7 @@ public static class JobTimelineGenerator
             ? "scripts"
             : $"scripts/{SanitizePathSegment(options.ScriptsSubdir!)}";
 
+        var targetBalanceOptionEmitted = false;
         for (var i = 0; i < groups.Count; i++)
         {
             var group = groups[i];
@@ -223,12 +225,21 @@ public static class JobTimelineGenerator
                 suffix++;
             }
 
+            var groupDualPhases = group.PhaseIds
+                .Where(dualFocusPhases.Contains)
+                .ToList();
+            var emitTargetBalanceOption = groupDualPhases.Count > 0 && !targetBalanceOptionEmitted;
+            if (emitTargetBalanceOption)
+                targetBalanceOptionEmitted = true;
+
             var className = Path.GetFileNameWithoutExtension(relPath) + "Script";
             var content = RenderPhaseGroupScript(
                 className,
                 group,
                 localBursts,
-                scheduledMitigations);
+                scheduledMitigations,
+                groupDualPhases,
+                emitTargetBalanceOption);
 
             scriptPaths.Add(relPath);
             scripts.Add((relPath, content));
@@ -357,11 +368,96 @@ public static class JobTimelineGenerator
         return result;
     }
 
+    private static HashSet<string> DetectDualFocusPhases(TimelineSchedule schedule, List<PhaseSlice> slices)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        var focusTargets = schedule.Targets.Where(static t => t.Role == TimelineTargetRole.Focus).ToList();
+        if (focusTargets.Count < 2)
+            return result;
+
+        var phaseWindows = new List<(string PhaseId, long StartMs, long EndMs)>();
+        if (schedule.PhaseGraph is { } graph)
+        {
+            var nominalStarts = ComputeNominalPhaseStarts(graph, schedule.LengthMs);
+            var byId = graph.Phases.ToDictionary(static p => p.Id, StringComparer.Ordinal);
+            foreach (var phase in graph.Phases)
+            {
+                if (!nominalStarts.TryGetValue(phase.Id, out var start))
+                    continue;
+                var duration = EstimatePhaseDurationForBfs(phase);
+                var end = Math.Min(schedule.LengthMs, start + duration);
+                if (end > start)
+                    phaseWindows.Add((phase.Id, start, end));
+            }
+        }
+        else if (slices.Count > 0)
+        {
+            foreach (var s in slices)
+                phaseWindows.Add((s.PhaseId, s.StartMs, s.EndMs));
+        }
+        else
+        {
+            phaseWindows.Add(("global", 0L, schedule.LengthMs));
+        }
+
+        // 对每个阶段窗口执行焦点目标并发扫描，存在 >=5000ms 双焦点并存即判定为双 Boss 阶段。
+        foreach (var (phaseId, pStart, pEnd) in phaseWindows)
+        {
+            var sweep = new List<(long TimeMs, int Delta)>();
+            foreach (var target in focusTargets)
+            {
+                var intervals = target.Targetable.Count > 0
+                    ? target.Targetable
+                    : [new TimelineInterval(target.SpawnMs, target.DespawnMs ?? schedule.LengthMs)];
+                foreach (var iv in intervals)
+                {
+                    var s = Math.Max(iv.StartMs, pStart);
+                    var e = Math.Min(iv.EndMs, pEnd);
+                    if (e > s)
+                    {
+                        sweep.Add((s, 1));
+                        sweep.Add((e, -1));
+                    }
+                }
+            }
+
+            if (sweep.Count < 4)
+                continue;
+
+            sweep.Sort(static (a, b) => a.TimeMs != b.TimeMs ? a.TimeMs.CompareTo(b.TimeMs) : a.Delta.CompareTo(b.Delta));
+            var active = 0;
+            long? dualStart = null;
+            long dualDuration = 0;
+            foreach (var (timeMs, delta) in sweep)
+            {
+                var prevActive = active;
+                active += delta;
+                if (prevActive < 2 && active >= 2)
+                {
+                    dualStart = timeMs;
+                }
+                else if (prevActive >= 2 && active < 2 && dualStart is { } ds)
+                {
+                    dualDuration += timeMs - ds;
+                    dualStart = null;
+                }
+            }
+
+            var phaseDuration = pEnd - pStart;
+            if (dualDuration >= Math.Max(15_000L, phaseDuration / 4))
+                result.Add(phaseId);
+        }
+
+        return result;
+    }
+
     private static string RenderPhaseGroupScript(
         string className,
         PhaseGroup group,
         List<LocalBurstEntry> localBursts,
-        List<ScheduledUse> scheduledMitigations)
+        List<ScheduledUse> scheduledMitigations,
+        List<string> groupDualFocusPhases,
+        bool emitTargetBalanceOption)
     {
         var ownedSet = group.PhaseIds.ToHashSet(StringComparer.Ordinal);
         var groupBursts = localBursts
@@ -386,6 +482,23 @@ public static class JobTimelineGenerator
 
         var phaseArgs = string.Join(", ", group.PhaseIds.Select(QuoteCSharpString));
         sb.AppendLine(CultureInfo.InvariantCulture, $"        plan.Phases({phaseArgs});");
+
+        if (emitTargetBalanceOption)
+        {
+            sb.AppendLine();
+            sb.AppendLine("        plan.DeclareOption(\"target_balance\", \"Dual-Target Balance\", \"highest_hp\", \"highest_hp\", \"default\");");
+        }
+
+        if (groupDualFocusPhases.Count > 0)
+        {
+            sb.AppendLine();
+            foreach (var phaseId in groupDualFocusPhases)
+            {
+                sb.AppendLine(CultureInfo.InvariantCulture, $"        plan.OnPhaseEnter({QuoteCSharpString(phaseId)})");
+                sb.AppendLine("            .Note(\"Dual-focus target balance (HighestCurrentHp)\", \"Dual-focus target balance (HighestCurrentHp)\")");
+                sb.AppendLine("            .Run(ApplyTargetBalance);");
+            }
+        }
 
         if (groupBursts.Count > 0)
         {
@@ -419,11 +532,23 @@ public static class JobTimelineGenerator
                 sb.AppendLine(CultureInfo.InvariantCulture,
                     $"            .Note({QuoteCSharpString(zhNote)}, {QuoteCSharpString(enNote)})");
                 sb.AppendLine(CultureInfo.InvariantCulture,
-                    $"            .UseCommand({QuoteCSharpString(m.Skill.Command)});");
+                    $"            .UseCommand({QuoteCSharpString(m.Skill.Command)})");
+                sb.AppendLine("            .RetryUntilWindowEnd();");
             }
         }
 
         sb.AppendLine("    }");
+
+        if (groupDualFocusPhases.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("    private static void ApplyTargetBalance(in CombatFrame frame, ITimelineJobContext ctx)");
+            sb.AppendLine("    {");
+            sb.AppendLine("        if (ctx.GetOptionEquals(\"target_balance\", \"highest_hp\"))");
+            sb.AppendLine("            ctx.SetTargetSelectorPriority(TimelineTargetPriority.HighestCurrentHp, phaseBound: true);");
+            sb.AppendLine("    }");
+        }
+
         sb.AppendLine("}");
         return sb.ToString();
     }

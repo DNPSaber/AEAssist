@@ -2,7 +2,7 @@
 
 世界探针把运行期 ACR 实际看到的帧数据、动作提交与事件按固定键值格式写入主日志，用于将真机读数与离线模拟环境（`test/AEAssist4.Simulation`）逐字段对照。
 
-实现入口为 `WorldProbe`（`src/AEAssist4/Modules/CombatRoutine/Diagnostics/WorldProbe.cs`）；职业中立行骨架位于 `JobProbeLines`（`src/AEAssist4.Jobs/JobProbeLines.cs`），职业专属行由职业定义提供（如诗人 `src/AEAssist4.Jobs/Bard/BardProbeTracker.cs`、机工 `src/AEAssist4.Jobs/Machinist/MachinistProbeTracker.cs`）。
+实现入口为 `WorldProbe`（`src/AEAssist4/Modules/CombatRoutine/Diagnostics/WorldProbe.cs`）；职业中立行骨架位于 `JobProbeLines`（`src/AEAssist4.Jobs/Client/JobProbeLines.cs`），职业专属行由职业定义提供（如诗人 `src/AEAssist4.Jobs/Bard/BardProbeTracker.cs`、机工 `src/AEAssist4.Jobs/Machinist/MachinistProbeTracker.cs`）。
 
 ## 开关、输出与工具
 
@@ -78,7 +78,7 @@ GCD 输入属性（技能速度、咏唱速度、暴击、直击、信念）与�
 
 字段分两层维护：
 
-1. 职业中立骨架：`src/AEAssist4.Jobs/JobProbeLines.cs` 与转发层 `src/AEAssist4/Modules/CombatRoutine/Diagnostics/WorldProbeLines.cs`；
+1. 职业中立骨架：`src/AEAssist4.Jobs/Client/JobProbeLines.cs` 与转发层 `src/AEAssist4/Modules/CombatRoutine/Diagnostics/WorldProbeLines.cs`；
 2. 职业专属行：`src/AEAssist4.Jobs/Bard/BardProbeLines.cs` / `BardProbeTracker.cs`、`src/AEAssist4.Jobs/Machinist/MachinistProbeTracker.cs`。
 
 修改既有 token 名须同步更新 `tools/probe-report.ps1`、本文件及对应单元测试；增加字段须同步更新本文件与测试。

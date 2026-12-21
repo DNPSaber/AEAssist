@@ -19,7 +19,7 @@ internal sealed record UpdateOutcome(bool Applied, string RuntimeRoot, string? R
 // 这是 Core 启动前的后台 IO 接缝，因此集中豁免 AEAS0010（线程/取消源）与 AEAS0011（互斥/并发原语）。
 [SuppressMessage("AEAssist4", "AEAS0010", Justification = "Loader updates Core content before Core starts; HTTP and file IO run on a background task.")]
 [SuppressMessage("AEAssist4", "AEAS0011", Justification = "The update service serializes background operations via workflowGate and publishes immutable snapshots.")]
-internal sealed class RuntimeUpdateService : IDisposable
+internal sealed partial class RuntimeUpdateService : IDisposable
 {
     private const string LockFileName = "update.lock";
     private static readonly TimeSpan LockAcquireTimeout = TimeSpan.FromSeconds(10);
@@ -40,8 +40,10 @@ internal sealed class RuntimeUpdateService : IDisposable
     private readonly ConcurrentDictionary<string, CachedManifest> _manifestCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, UpdateManifest> _moduleManifestCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _snapshotSync = new();
+    private readonly object _configSync = new();
 
     private UpdateSnapshot _snapshot;
+    private Task? _backgroundTasks;
     private CancellationTokenSource? _opCts;
     private FileStream? _lockStream;
     private DateTimeOffset _startedUtc = UpdateClock.UtcNow;
@@ -115,9 +117,9 @@ internal sealed class RuntimeUpdateService : IDisposable
     // 仅在线更新进入检查阶段；本地加载期间保持窗口隐藏，失败仍可显示诊断。
     public void Start() => BeginFetchCatalog(clearCache: true, recoverUnconfirmedCore: true);
 
-    public void Refresh() => BeginFetchCatalog(clearCache: true, recoverUnconfirmedCore: !_coreAppliedInSession);
+    public void Refresh() => BeginFetchCatalog(clearCache: true, recoverUnconfirmedCore: !IsCoreAppliedInSession());
 
-    public void Retry() => BeginFetchCatalog(clearCache: true, recoverUnconfirmedCore: !_coreAppliedInSession);
+    public void Retry() => BeginFetchCatalog(clearCache: true, recoverUnconfirmedCore: !IsCoreAppliedInSession());
 
     // 切换目标版本：立即发布选中状态并排入后台线程保存配置与按需拉取清单，期间不自动下载任何文件。
     public void SelectVersion(string version)
@@ -313,13 +315,14 @@ internal sealed class RuntimeUpdateService : IDisposable
     }
 
     // Core 加载失败（刚应用过更新）时由 Plugin 调用：恢复备份后重新加载。
+    // onDone 与 onAborted 均通过 IFramework.RunOnFrameworkThread 在框架线程派发（仅派发失败时就地回退）。
     public void RollbackAndRetry(Action<string?> onDone, Action<string>? onAborted = null, string? failureReason = null)
     {
         if (_disposed)
             return;
 
         var opId = BeginOperationScope();
-        _coreAppliedInSession = false;
+        SetCoreAppliedInSession(false);
         _ = RunRollbackSerializedAsync(opId, onDone, onAborted, failureReason);
     }
 
@@ -330,6 +333,7 @@ internal sealed class RuntimeUpdateService : IDisposable
         string? failureReason)
     {
         var dispatched = 0;
+        var dispatchFailed = false;
         string? abortReason = null;
 
         try
@@ -422,6 +426,7 @@ internal sealed class RuntimeUpdateService : IDisposable
                 }
                 catch (Exception ex)
                 {
+                    Volatile.Write(ref dispatchFailed, true);
                     abortReason = ex.Message;
                     _updateLog.Error($"Rollback reload dispatch failed: {ex}");
                 }
@@ -444,28 +449,84 @@ internal sealed class RuntimeUpdateService : IDisposable
                 var err = string.IsNullOrWhiteSpace(abortReason)
                     ? "Core rollback was aborted before reload."
                     : $"Core rollback failed: {abortReason}";
-                if (onAborted is not null)
-                    onAborted(err);
-                else
-                    ReportCoreLoadFailure(err);
+                DispatchRollbackAborted(onAborted, err, skipFrameworkDispatch: Volatile.Read(ref dispatchFailed));
             }
+        }
+    }
+
+    private void DispatchRollbackAborted(Action<string>? onAborted, string err, bool skipFrameworkDispatch)
+    {
+        if (_disposed)
+            return;
+
+        if (onAborted is null)
+        {
+            ReportCoreLoadFailure(err);
+            return;
+        }
+
+        if (skipFrameworkDispatch)
+        {
+            InvokeRollbackAbortedFallback(onAborted, err);
+            return;
+        }
+
+        try
+        {
+            _ = _framework.RunOnFrameworkThread(() =>
+            {
+                if (_disposed)
+                    return;
+
+                try
+                {
+                    onAborted(err);
+                }
+                catch (Exception ex)
+                {
+                    _log.Error($"Rollback abort callback failed: {ex}");
+                    ReportCoreLoadFailure(err);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _updateLog.Error($"Rollback abort dispatch failed: {ex}");
+            InvokeRollbackAbortedFallback(onAborted, err);
+        }
+    }
+
+    private void InvokeRollbackAbortedFallback(Action<string> onAborted, string err)
+    {
+        try
+        {
+            onAborted(err);
+        }
+        catch (Exception inner)
+        {
+            _log.Error($"Rollback abort fallback callback failed: {inner}");
+            ReportCoreLoadFailure(err);
         }
     }
 
     public void ReportCoreLoadFailure(string message)
     {
-        var opId = Interlocked.Increment(ref _activeOperationId);
-        _updateLog.Error($"Core load failed: {message}");
-
+        long opId;
         bool hasCatalog;
         lock (_snapshotSync)
         {
+            if (_disposed)
+                return;
+
+            opId = Interlocked.Increment(ref _activeOperationId);
             _activeOperation = null;
             _coreAppliedInSession = false;
             _lastProgressPhase = null;
             hasCatalog = _catalog is not null;
             _errorMessage = hasCatalog ? message : null;
         }
+
+        _updateLog.Error($"Core load failed: {message}");
 
         if (hasCatalog)
             PublishReady(ResolveLayout(), expectedOpId: opId);
@@ -476,6 +537,7 @@ internal sealed class RuntimeUpdateService : IDisposable
     public void Dispose()
     {
         FileStream? lockStream;
+        Task? pending;
         lock (_snapshotSync)
         {
             if (_disposed)
@@ -485,6 +547,8 @@ internal sealed class RuntimeUpdateService : IDisposable
             Interlocked.Increment(ref _activeOperationId);
             lockStream = _lockStream;
             _lockStream = null;
+            pending = _backgroundTasks;
+            _backgroundTasks = null;
         }
 
         try
@@ -507,20 +571,44 @@ internal sealed class RuntimeUpdateService : IDisposable
             // 文件锁释放失败不影响关闭流程。
         }
 
-        _client.Dispose();
-
-        var gateAcquired = false;
+        var allStopped = true;
         try
         {
-            gateAcquired = _workflowGate.Wait(TimeSpan.FromMilliseconds(200));
+            if (pending is not null && !pending.Wait(TimeSpan.FromMilliseconds(200)))
+            {
+                allStopped = false;
+                _updateLog.Warn("Background update task did not stop within 200 ms; deferring client disposal until completion.");
+                _ = pending.ContinueWith(
+                    completed =>
+                    {
+                        if (completed.IsFaulted)
+                            _updateLog.Error($"Deferred update workflow faulted: {completed.Exception?.GetBaseException().Message}");
+                        DisposeTransport();
+                    },
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+        }
+        catch (Exception ex)
+        {
+            _updateLog.Warn($"Background update task stopped with error during dispose: {ex.Message}");
+        }
+
+        if (allStopped)
+            DisposeTransport();
+    }
+
+    private void DisposeTransport()
+    {
+        try
+        {
+            _client.Dispose();
         }
         catch (ObjectDisposedException)
         {
-            return;
+            // 忽略已释放的客户端。
         }
-
-        if (!gateAcquired)
-            return;
 
         try
         {
@@ -539,6 +627,18 @@ internal sealed class RuntimeUpdateService : IDisposable
         {
             // 忽略已释放的令牌源。
         }
+    }
+
+    private bool IsCoreAppliedInSession()
+    {
+        lock (_snapshotSync)
+            return _coreAppliedInSession;
+    }
+
+    private void SetCoreAppliedInSession(bool value)
+    {
+        lock (_snapshotSync)
+            _coreAppliedInSession = value;
     }
 
     private void BeginFetchCatalog(bool clearCache, bool recoverUnconfirmedCore)
@@ -667,7 +767,22 @@ internal sealed class RuntimeUpdateService : IDisposable
         }
     }
 
-    private Task RunSerializedAsync(long opId, Func<CancellationToken, Task> work) =>
+    private Task RunSerializedAsync(long opId, Func<CancellationToken, Task> work)
+    {
+        lock (_snapshotSync)
+        {
+            if (_disposed)
+                return Task.CompletedTask;
+
+            var task = ExecuteSerializedAsync(opId, work);
+            _backgroundTasks = _backgroundTasks is null || _backgroundTasks.IsCompleted
+                ? task
+                : Task.WhenAll(_backgroundTasks, task);
+            return task;
+        }
+    }
+
+    private Task ExecuteSerializedAsync(long opId, Func<CancellationToken, Task> work) =>
         Task.Run(async () =>
         {
             if (_disposed)
@@ -758,1510 +873,6 @@ internal sealed class RuntimeUpdateService : IDisposable
             }
         });
 
-    private Task LoadLocalOnlyAsync(long opId, CancellationToken cancellationToken)
-    {
-        if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-            return Task.CompletedTask;
-
-        cancellationToken.ThrowIfCancellationRequested();
-        var layout = ResolveLayout();
-        _updateLog.Info("Version selection is disabled; loading the installed content.");
-#if DEBUG
-        string? localVersion = null;
-#else
-        var localVersion = ResolveInstalledVersion(_stateStore.Load(), layout);
-#endif
-        Complete(opId, new UpdateOutcome(false, layout.RuntimeRoot, localVersion, Localization.Get("updater.disabled")));
-        return Task.CompletedTask;
-    }
-
-    private async Task FetchCatalogAndInspectAsync(long opId, bool recoverUnconfirmedCore, CancellationToken cancellationToken)
-    {
-        var layout = ResolveLayout();
-
-        if (!_config.TryGetIndexUri(out var indexUri, out var uriError) || indexUri is null)
-        {
-            Fail(new UpdateException(uriError ?? "Invalid version index URL."), layout, expectedOpId: opId);
-            return;
-        }
-
-        if (!await AcquireLockAsync(cancellationToken).ConfigureAwait(false))
-        {
-            Fail(new UpdateException(Localization.Get("updater.busy")), layout, expectedOpId: opId);
-            return;
-        }
-
-        try
-        {
-            var state = _stateStore.Load();
-            if (!TryRecoverPendingTransactions(opId, state, layout, forCoreCheck: recoverUnconfirmedCore))
-                return;
-
-            _installedVersion = ResolveEffectiveInstalledVersion(state, layout);
-
-            var fetch = await _client.GetManifestAsync(indexUri, null, cancellationToken).ConfigureAwait(false);
-            if (fetch.Body is null)
-            {
-                Fail(new UpdateException("Version index response did not include a body."), layout, expectedOpId: opId);
-                return;
-            }
-
-            if (!UpdateVersionCatalog.TryParse(fetch.Body, out var catalog, out var catalogError) || catalog is null)
-            {
-                Fail(new UpdateException(catalogError ?? "Invalid versions.json."), layout, expectedOpId: opId);
-                return;
-            }
-
-            string preferred;
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _catalog = catalog;
-                preferred = !string.IsNullOrWhiteSpace(_selectedVersion) && catalog.TryGet(_selectedVersion, out _)
-                    ? _selectedVersion
-                    : catalog.Latest;
-                _selectedVersion = preferred;
-            }
-
-            await LoadAndValidateManifestAsync(indexUri, preferred, cancellationToken).ConfigureAwait(false);
-            if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                return;
-
-            var latestCached = await EnsureManifestAsync(indexUri, catalog.Latest, cancellationToken).ConfigureAwait(false);
-            if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                return;
-
-            await PreloadIndependentModuleManifestsAsync(opId, indexUri, catalog, cancellationToken).ConfigureAwait(false);
-            if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                return;
-
-            await TryAutoUpdateLoaderAsync(opId, indexUri, catalog.Latest, latestCached, layout, cancellationToken).ConfigureAwait(false);
-            if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                return;
-
-            PublishReady(layout, expectedOpId: opId);
-        }
-        finally
-        {
-            ReleaseLock();
-        }
-    }
-
-    private async Task TryAutoUpdateLoaderAsync(
-        long opId,
-        Uri indexUri,
-        string latestVersion,
-        CachedManifest latestCached,
-        RuntimeLayoutSnapshot layout,
-        CancellationToken cancellationToken)
-    {
-        if (!_config.AutoUpdateLoader || latestCached.Manifest.Loader is not { } loaderPackage)
-            return;
-
-        var loaderDir = ResolveLoaderDirectory();
-        var status = LoaderSelfUpdater.Inspect(loaderPackage, loaderDir, _runningLoaderVersion, requiresReloadForSelectedCore: false);
-        if (status.State != LoaderUpdateState.UpdateAvailable)
-            return;
-
-        PublishStage(UpdateStage.Checking, Localization.Get("updater.loader.autoUpdating"), CoreExists(layout), expectedOpId: opId);
-        try
-        {
-            var fileBaseUri = new Uri(new Uri(indexUri, "./"), latestVersion + "/");
-            await _loaderUpdater
-                .ApplyAsync(loaderPackage, loaderDir, _config, fileBaseUri, progress: null, cancellationToken)
-                .ConfigureAwait(false);
-            lock (_snapshotSync)
-            {
-                if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-                    _loaderError = null;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex) when (!_disposed && !_shutdown.IsCancellationRequested && Volatile.Read(ref _activeOperationId) == opId)
-        {
-            _updateLog.Error($"Loader auto-update failed: {ex}");
-            lock (_snapshotSync)
-            {
-                if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-                    _loaderError = ex.Message;
-            }
-        }
-    }
-
-    private async Task SelectVersionAsync(long opId, string version, CancellationToken cancellationToken)
-    {
-        if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-            return;
-
-        var layout = ResolveLayout();
-        _config.SelectedVersion = version;
-        _config.Save(_configDirectory);
-
-        if (_manifestCache.ContainsKey(version))
-        {
-            if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-                PublishReady(layout, expectedOpId: opId);
-            return;
-        }
-
-        if (!_config.TryGetIndexUri(out var indexUri, out var uriError) || indexUri is null)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _errorMessage = uriError ?? "Invalid version index URL.";
-            }
-
-            PublishReady(layout, expectedOpId: opId);
-            return;
-        }
-
-        try
-        {
-            await LoadAndValidateManifestAsync(indexUri, version, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex) when (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-        {
-            _updateLog.Error(ex.ToString());
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _errorMessage = ex.Message;
-            }
-        }
-
-        if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-            PublishReady(layout, expectedOpId: opId);
-    }
-
-    private async Task ApplyCoreAsync(long opId, string version, bool launchAfter, CancellationToken cancellationToken)
-    {
-        var layout = ResolveLayout();
-        var targetName = Localization.Get("updater.core.title");
-
-        if (!TryGetIndexAndVersion(version, out var indexUri, out var error))
-        {
-            Fail(new UpdateException(error), layout, expectedOpId: opId);
-            return;
-        }
-
-        if (!await AcquireLockAsync(cancellationToken).ConfigureAwait(false))
-        {
-            Fail(new UpdateException(Localization.Get("updater.busy")), layout, expectedOpId: opId);
-            return;
-        }
-
-        try
-        {
-            var state = _stateStore.Load();
-            if (!TryRecoverPendingTransactions(opId, state, layout, forCoreCheck: !_coreAppliedInSession))
-                return;
-
-            var cached = await EnsureManifestAsync(indexUri, version, cancellationToken).ConfigureAwait(false);
-            if (cached.RequiresNewerLoader)
-            {
-                Fail(new UpdateException(BuildLoaderReloadRequiredError(cached.RequiredLoaderVersion)), layout, expectedOpId: opId);
-                return;
-            }
-
-            var plan = UpdatePlanner.CreateCorePlan(cached.Manifest, layout, state, GetCatalogModuleIds());
-            plan.ManifestETag = cached.ETag;
-
-            foreach (var skipped in plan.SkippedExternalAcrPackages)
-                _updateLog.Info($"Skipping externally managed ACR package '{skipped}'.");
-
-            if (plan.IsEmpty)
-            {
-                ApplyCoreNoOpMetadata(cached, state, layout);
-                bool coreApplied;
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _installedVersion = version;
-                    coreApplied = _coreAppliedInSession;
-                    if (!launchAfter)
-                    {
-                        _activeOperation = null;
-                        _statusNotice = Localization.Get("updater.notice.coreUpToDate");
-                    }
-                }
-
-                if (launchAfter)
-                    BeginCoreLaunchOutcome(opId, version, coreApplied, layout);
-                else
-                    PublishReady(layout, expectedOpId: opId);
-
-                return;
-            }
-
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = new UpdateActiveOperation(
-                    "core",
-                    targetName,
-                    UpdateOperationPhase.Preparing,
-                    0,
-                    plan.ToDownload.Count,
-                    0,
-                    plan.DownloadBytes,
-                    null,
-                    CanCancel: true);
-            }
-            PublishReady(layout, expectedOpId: opId);
-
-            _updateLog.Info(
-                $"Updating Core to release {version}: " +
-                $"{plan.ToDownload.Count} download(s), {plan.StaleManagedFiles.Count} stale file(s), " +
-                $"{plan.DownloadBytes} byte(s).");
-
-            var fileBaseUri = new Uri(new Uri(indexUri, "./"), version + "/");
-            var progress = new SyncProgress<UpdateProgress>(p => OnOperationProgress(opId, "core", targetName, p));
-            ApplyResult result;
-            try
-            {
-                result = await _installer
-                    .ApplyAsync(plan, state, _config, fileBaseUri, progress, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                ResetCoreAppliedIfPendingCleared(opId);
-                throw;
-            }
-
-            _updateLog.Info($"Applied Core {version}: {result.DownloadedFiles} downloaded, {result.DeletedFiles} deleted.");
-
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _coreAppliedInSession = true;
-                _installedVersion = version;
-                if (!launchAfter)
-                {
-                    _activeOperation = null;
-                    _statusNotice = string.Format(Localization.Get("updater.notice.coreUpdated"), version);
-                }
-            }
-
-            if (launchAfter)
-                BeginCoreLaunchOutcome(opId, version, applied: true, layout);
-            else
-                PublishReady(layout, expectedOpId: opId);
-        }
-        catch (OperationCanceledException) when (!_disposed && !_shutdown.IsCancellationRequested && Volatile.Read(ref _activeOperationId) == opId)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _statusNotice = Localization.Get("updater.notice.cancelled");
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        finally
-        {
-            ReleaseLock();
-        }
-    }
-
-    private async Task ApplyOptionalModuleAsync(
-        long opId,
-        string version,
-        string moduleId,
-        bool uninstall,
-        CancellationToken cancellationToken)
-    {
-        var layout = ResolveLayout();
-
-        if (!TryGetIndexAndVersion(version, out var indexUri, out var error))
-        {
-            Fail(new UpdateException(error), layout, expectedOpId: opId);
-            return;
-        }
-
-        if (!await AcquireLockAsync(cancellationToken).ConfigureAwait(false))
-        {
-            Fail(new UpdateException(Localization.Get("updater.busy")), layout, expectedOpId: opId);
-            return;
-        }
-
-        try
-        {
-            var state = _stateStore.Load();
-            if (state.PendingModuleApply is not null)
-                _installer.RollbackModule(state, layout);
-
-            UpdateManifest targetManifest;
-            string targetVersion;
-            string displayName;
-            Uri fileBaseUri;
-
-            if (_catalog is not null && _catalog.TryGetModule(moduleId, out var catalogModule) && catalogModule is not null)
-            {
-                targetManifest = await EnsureModuleManifestAsync(indexUri, catalogModule, cancellationToken).ConfigureAwait(false);
-                targetVersion = catalogModule.Version;
-                displayName = Localization.Get(catalogModule.DisplayKey);
-                fileBaseUri = BuildModuleFileBaseUri(indexUri, catalogModule.Id, catalogModule.Version);
-            }
-            else
-            {
-                var cached = await EnsureManifestAsync(indexUri, version, cancellationToken).ConfigureAwait(false);
-                var moduleEntry = cached.Manifest.OptionalModules?
-                    .FirstOrDefault(entry => string.Equals(entry.Id, moduleId, StringComparison.OrdinalIgnoreCase));
-                targetManifest = cached.Manifest;
-                targetVersion = version;
-                displayName = moduleEntry is not null ? Localization.Get(moduleEntry.DisplayKey) : moduleId;
-                fileBaseUri = new Uri(new Uri(indexUri, "./"), version + "/");
-            }
-
-            var plan = uninstall
-                ? UpdatePlanner.CreateOptionalModuleUninstallPlan(targetManifest, layout, state, moduleId)
-                : UpdatePlanner.CreateOptionalModulePlan(targetManifest, layout, state, moduleId);
-
-            if (plan.IsEmpty)
-            {
-                string notice;
-                if (uninstall)
-                {
-                    CleanOptionalModuleMetadata(state, moduleId);
-                    notice = string.Format(Localization.Get("updater.notice.moduleUninstalled"), displayName);
-                }
-                else
-                {
-                    EnsureOptionalModuleMetadata(state, moduleId, targetVersion);
-                    notice = string.Format(Localization.Get("updater.notice.moduleUpToDate"), displayName);
-                }
-
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _statusNotice = notice;
-                    _activeOperation = null;
-                }
-                PublishReady(layout, expectedOpId: opId);
-                return;
-            }
-
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = new UpdateActiveOperation(
-                    moduleId,
-                    displayName,
-                    uninstall ? UpdateOperationPhase.Cleaning : UpdateOperationPhase.Preparing,
-                    0,
-                    uninstall ? plan.StaleManagedFiles.Count : plan.ToDownload.Count,
-                    0,
-                    plan.DownloadBytes,
-                    null,
-                    CanCancel: !uninstall);
-            }
-            PublishReady(layout, expectedOpId: opId);
-
-            _updateLog.Info(
-                uninstall
-                    ? $"Uninstalling optional module '{moduleId}': {plan.StaleManagedFiles.Count} file(s)."
-                    : $"Updating optional module '{moduleId}' ({targetVersion}): {plan.ToDownload.Count} download(s), {plan.StaleManagedFiles.Count} stale file(s), {plan.DownloadBytes} byte(s).");
-
-            var progress = new SyncProgress<UpdateProgress>(p => OnOperationProgress(opId, moduleId, displayName, p));
-            var result = await _installer
-                .ApplyAsync(plan, state, _config, fileBaseUri, progress, cancellationToken)
-                .ConfigureAwait(false);
-
-            _updateLog.Info(
-                $"Completed optional module '{moduleId}': {result.DownloadedFiles} downloaded, {result.DeletedFiles} deleted.");
-
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _statusNotice = uninstall
-                    ? string.Format(Localization.Get("updater.notice.moduleUninstalled"), displayName)
-                    : string.Format(Localization.Get("updater.notice.moduleUpdated"), displayName, targetVersion);
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        catch (OperationCanceledException) when (!_disposed && !_shutdown.IsCancellationRequested && Volatile.Read(ref _activeOperationId) == opId)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _statusNotice = Localization.Get("updater.notice.cancelled");
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        finally
-        {
-            ReleaseLock();
-        }
-    }
-
-    private async Task UpdateAllInstalledAsync(long opId, string version, CancellationToken cancellationToken)
-    {
-        var layout = ResolveLayout();
-
-        if (!TryGetIndexAndVersion(version, out var indexUri, out var error))
-        {
-            Fail(new UpdateException(error), layout, expectedOpId: opId);
-            return;
-        }
-
-        if (!await AcquireLockAsync(cancellationToken).ConfigureAwait(false))
-        {
-            Fail(new UpdateException(Localization.Get("updater.busy")), layout, expectedOpId: opId);
-            return;
-        }
-
-        try
-        {
-            var state = _stateStore.Load();
-            if (!TryRecoverPendingTransactions(opId, state, layout, forCoreCheck: !_coreAppliedInSession))
-                return;
-
-            var cached = await EnsureManifestAsync(indexUri, version, cancellationToken).ConfigureAwait(false);
-            var fileBaseUri = new Uri(new Uri(indexUri, "./"), version + "/");
-            var updatedCount = 0;
-
-            var corePlan = UpdatePlanner.CreateCorePlan(cached.Manifest, layout, state, GetCatalogModuleIds());
-            corePlan.ManifestETag = cached.ETag;
-            var coreBlockedByLoader = !corePlan.IsEmpty && cached.RequiresNewerLoader;
-
-            if (!corePlan.IsEmpty && !coreBlockedByLoader)
-            {
-                var coreName = Localization.Get("updater.core.title");
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _activeOperation = new UpdateActiveOperation(
-                        "core",
-                        coreName,
-                        UpdateOperationPhase.Preparing,
-                        0,
-                        corePlan.ToDownload.Count,
-                        0,
-                        corePlan.DownloadBytes,
-                        null,
-                        CanCancel: true);
-                }
-                PublishReady(layout, expectedOpId: opId);
-
-                var coreProgress = new SyncProgress<UpdateProgress>(p => OnOperationProgress(opId, "core", coreName, p));
-                try
-                {
-                    await _installer.ApplyAsync(corePlan, state, _config, fileBaseUri, coreProgress, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    ResetCoreAppliedIfPendingCleared(opId);
-                    throw;
-                }
-
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _coreAppliedInSession = true;
-                    _installedVersion = version;
-                }
-                updatedCount++;
-            }
-
-            var updatedIndependentDistinct = false;
-            if (_catalog is not null)
-            {
-                foreach (var catMod in _catalog.Modules)
-                    await EnsureModuleManifestAsync(indexUri, catMod, cancellationToken).ConfigureAwait(false);
-            }
-
-            var independentSources = CollectIndependentModuleSources(_catalog);
-            var inspection = UpdatePlanner.Inspect(cached.Manifest, layout, state, _installedVersion, _coreAppliedInSession, independentSources);
-            foreach (var mod in inspection.OptionalModules)
-            {
-                if (mod.State is not (OptionalModuleState.UpdateAvailable or OptionalModuleState.NeedsRepair))
-                    continue;
-
-                cancellationToken.ThrowIfCancellationRequested();
-                UpdateManifest modSourceManifest;
-                Uri modFileBaseUri;
-                string modTargetVersion;
-
-                if (_catalog is not null && _catalog.TryGetModule(mod.Id, out var catMod) && catMod is not null)
-                {
-                    modSourceManifest = await EnsureModuleManifestAsync(indexUri, catMod, cancellationToken).ConfigureAwait(false);
-                    modFileBaseUri = BuildModuleFileBaseUri(indexUri, catMod.Id, catMod.Version);
-                    modTargetVersion = catMod.Version;
-                }
-                else
-                {
-                    modSourceManifest = cached.Manifest;
-                    modFileBaseUri = fileBaseUri;
-                    modTargetVersion = version;
-                }
-
-                var modPlan = UpdatePlanner.CreateOptionalModulePlan(modSourceManifest, layout, state, mod.Id);
-                if (modPlan.IsEmpty)
-                    continue;
-
-                var modName = Localization.Get(mod.DisplayKey);
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _activeOperation = new UpdateActiveOperation(
-                        mod.Id,
-                        modName,
-                        UpdateOperationPhase.Preparing,
-                        0,
-                        modPlan.ToDownload.Count,
-                        0,
-                        modPlan.DownloadBytes,
-                        null,
-                        CanCancel: true);
-                }
-                PublishReady(layout, expectedOpId: opId);
-
-                var modProgress = new SyncProgress<UpdateProgress>(p => OnOperationProgress(opId, mod.Id, modName, p));
-                await _installer.ApplyAsync(modPlan, state, _config, modFileBaseUri, modProgress, cancellationToken).ConfigureAwait(false);
-                if (!string.Equals(modTargetVersion, version, StringComparison.Ordinal))
-                    updatedIndependentDistinct = true;
-                updatedCount++;
-            }
-
-            if (coreBlockedByLoader && updatedCount == 0)
-            {
-                Fail(new UpdateException(BuildLoaderReloadRequiredError(cached.RequiredLoaderVersion)), layout, expectedOpId: opId);
-                return;
-            }
-
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                if (coreBlockedByLoader)
-                {
-                    _statusNotice =
-                        $"{string.Format(Localization.Get("updater.notice.optionalUpdatedCoreBlocked"), updatedCount)} " +
-                        $"{BuildLoaderReloadRequiredError(cached.RequiredLoaderVersion)}";
-                }
-                else if (updatedCount > 0)
-                {
-                    _statusNotice = updatedIndependentDistinct
-                        ? Localization.Get("updater.notice.allUpdatedIndependent")
-                        : string.Format(Localization.Get("updater.notice.allUpdated"), version);
-                }
-                else
-                {
-                    _statusNotice = Localization.Get("updater.notice.coreUpToDate");
-                }
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        catch (OperationCanceledException) when (!_disposed && !_shutdown.IsCancellationRequested && Volatile.Read(ref _activeOperationId) == opId)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _statusNotice = Localization.Get("updater.notice.cancelled");
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        finally
-        {
-            ReleaseLock();
-        }
-    }
-
-    private async Task ApplyLoaderOnlyAsync(long opId, CancellationToken cancellationToken)
-    {
-        var layout = ResolveLayout();
-        if (_catalog is null)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _loaderError = "Version catalog is not loaded.";
-            }
-            PublishReady(layout, expectedOpId: opId);
-            return;
-        }
-
-        if (!_config.TryGetIndexUri(out var indexUri, out var uriError) || indexUri is null)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _loaderError = uriError ?? "Invalid version index URL.";
-            }
-            PublishReady(layout, expectedOpId: opId);
-            return;
-        }
-
-        if (!await AcquireLockAsync(cancellationToken).ConfigureAwait(false))
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _loaderError = Localization.Get("updater.busy");
-            }
-            PublishReady(layout, expectedOpId: opId);
-            return;
-        }
-
-        var loaderName = Localization.Get("updater.loader.title");
-        try
-        {
-            var latestVersion = _catalog.Latest;
-            var latestCached = await EnsureManifestAsync(indexUri, latestVersion, cancellationToken).ConfigureAwait(false);
-            if (latestCached.Manifest.Loader is not { } loaderPackage)
-            {
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _activeOperation = null;
-                    _statusNotice = Localization.Get("updater.notice.loaderUpToDate");
-                }
-                PublishReady(layout, expectedOpId: opId);
-                return;
-            }
-
-            var loaderDir = ResolveLoaderDirectory();
-            var status = LoaderSelfUpdater.Inspect(loaderPackage, loaderDir, _runningLoaderVersion, requiresReloadForSelectedCore: false);
-            if (status.State == LoaderUpdateState.UpToDate)
-            {
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _activeOperation = null;
-                    _statusNotice = Localization.Get("updater.notice.loaderUpToDate");
-                }
-                PublishReady(layout, expectedOpId: opId);
-                return;
-            }
-
-            if (status.State == LoaderUpdateState.PendingReload)
-            {
-                lock (_snapshotSync)
-                {
-                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                        return;
-
-                    _activeOperation = null;
-                    _statusNotice = string.Format(Localization.Get("updater.notice.loaderUpdated"), loaderPackage.Version);
-                }
-                PublishReady(layout, expectedOpId: opId);
-                return;
-            }
-
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = new UpdateActiveOperation(
-                    "loader",
-                    loaderName,
-                    UpdateOperationPhase.Preparing,
-                    0,
-                    status.PendingFiles,
-                    0,
-                    status.PendingBytes,
-                    null,
-                    CanCancel: true);
-            }
-            PublishReady(layout, expectedOpId: opId);
-
-            var fileBaseUri = new Uri(new Uri(indexUri, "./"), latestVersion + "/");
-            var progress = new SyncProgress<UpdateProgress>(p => OnOperationProgress(opId, "loader", loaderName, p));
-            await _loaderUpdater
-                .ApplyAsync(loaderPackage, loaderDir, _config, fileBaseUri, progress, cancellationToken)
-                .ConfigureAwait(false);
-
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _loaderError = null;
-                _statusNotice = string.Format(Localization.Get("updater.notice.loaderUpdated"), loaderPackage.Version);
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        catch (OperationCanceledException) when (!_disposed && !_shutdown.IsCancellationRequested && Volatile.Read(ref _activeOperationId) == opId)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _statusNotice = Localization.Get("updater.notice.cancelled");
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        catch (Exception ex) when (!_disposed && !_shutdown.IsCancellationRequested && ex is not OperationCanceledException && Volatile.Read(ref _activeOperationId) == opId)
-        {
-            _updateLog.Error($"Loader self-update failed: {ex}");
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = null;
-                _loaderError = ex.Message;
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-        finally
-        {
-            ReleaseLock();
-        }
-    }
-
-    private async Task LaunchLocalAsync(long opId, CancellationToken cancellationToken)
-    {
-        var layout = ResolveLayout();
-        string? localVersion = null;
-
-        if (await AcquireLockAsync(cancellationToken).ConfigureAwait(false))
-        {
-            try
-            {
-                var state = _stateStore.Load();
-                if (state.PendingModuleApply is not null)
-                    _installer.RollbackModule(state, layout);
-
-                if (state.PendingApply is { } pending && !_coreAppliedInSession)
-                {
-                    if (pending.ApplyCompleted && !pending.LaunchAttempted)
-                    {
-                        _coreAppliedInSession = true;
-                    }
-                    else
-                    {
-                        if (_catalog is not null)
-                        {
-                            lock (_snapshotSync)
-                            {
-                                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                                    return;
-
-                                _activeOperation = new UpdateActiveOperation(
-                                    "core",
-                                    Localization.Get("updater.core.title"),
-                                    UpdateOperationPhase.RollingBack,
-                                    0,
-                                    0,
-                                    0,
-                                    0,
-                                    null,
-                                    CanCancel: false);
-                            }
-
-                            PublishReady(layout, expectedOpId: opId);
-                        }
-                        else
-                        {
-                            PublishStage(UpdateStage.Checking, Localization.Get("updater.rollback"), expectedOpId: opId);
-                        }
-
-                        _installer.Rollback(state, layout);
-                    }
-                }
-
-                localVersion = ResolveEffectiveInstalledVersion(state, layout);
-                if (!_disposed
-                    && Volatile.Read(ref _activeOperationId) == opId
-                    && state.PendingApply is { LaunchAttempted: false } launchPending)
-                {
-                    launchPending.LaunchAttempted = true;
-                    _stateStore.Save(state);
-                }
-            }
-            catch (Exception ex)
-            {
-                _updateLog.Warn($"Cleanup before launching local content failed: {ex.Message}");
-            }
-            finally
-            {
-                ReleaseLock();
-            }
-        }
-        else
-        {
-            localVersion = ResolveEffectiveInstalledVersion(_stateStore.Load(), layout);
-        }
-
-        if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-            return;
-
-        if (_catalog is not null)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                    return;
-
-                _activeOperation = new UpdateActiveOperation(
-                    "core",
-                    Localization.Get("updater.core.title"),
-                    UpdateOperationPhase.LoadingCore,
-                    0,
-                    0,
-                    0,
-                    0,
-                    null,
-                    CanCancel: false);
-            }
-            PublishReady(layout, expectedOpId: opId);
-        }
-
-        if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-            return;
-
-        Complete(opId, new UpdateOutcome(_coreAppliedInSession, layout.RuntimeRoot, localVersion, Localization.Get("updater.cancelled")));
-    }
-
-    private void BeginCoreLaunchOutcome(long opId, string version, bool applied, RuntimeLayoutSnapshot layout)
-    {
-        MarkPendingCoreLaunchAttempted();
-        lock (_snapshotSync)
-        {
-            if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                return;
-
-            _activeOperation = new UpdateActiveOperation(
-                "core",
-                Localization.Get("updater.core.title"),
-                UpdateOperationPhase.LoadingCore,
-                0,
-                0,
-                0,
-                0,
-                null,
-                CanCancel: false);
-        }
-
-        PublishReady(layout, expectedOpId: opId);
-        if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-            return;
-
-        Complete(opId, new UpdateOutcome(applied, layout.RuntimeRoot, version, null));
-    }
-
-    private void MarkPendingCoreLaunchAttempted()
-    {
-        try
-        {
-            var state = _stateStore.Load();
-            if (state.PendingApply is { LaunchAttempted: false } pending)
-            {
-                pending.LaunchAttempted = true;
-                _stateStore.Save(state);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            _updateLog.Warn($"Could not mark pending core launch attempted: {ex.Message}");
-        }
-    }
-
-    private void ResetCoreAppliedIfPendingCleared(long opId)
-    {
-        if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-            return;
-
-        if (_stateStore.Load().PendingApply is null)
-        {
-            lock (_snapshotSync)
-            {
-                if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-                    _coreAppliedInSession = false;
-            }
-        }
-    }
-
-    private bool TryRecoverPendingTransactions(long opId, UpdateState state, RuntimeLayoutSnapshot layout, bool forCoreCheck)
-    {
-        if (state.PendingModuleApply is not null)
-        {
-            _updateLog.Warn("Found an interrupted optional-module apply; rolling back.");
-            if (!_installer.RollbackModule(state, layout))
-                _updateLog.Warn("Optional-module rollback did not complete cleanly; continuing.");
-        }
-
-        if (forCoreCheck && state.PendingApply is { } pending)
-        {
-            if (pending.ApplyCompleted && !pending.LaunchAttempted)
-            {
-                _updateLog.Info("Found a completed Core update awaiting launch; preserving pending launch state.");
-                lock (_snapshotSync)
-                {
-                    if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-                        _coreAppliedInSession = true;
-                }
-                return true;
-            }
-
-            _updateLog.Warn("Found an interrupted or failed Core apply; rolling back.");
-            PublishStage(UpdateStage.Checking, Localization.Get("updater.rollback"), CoreExists(layout), expectedOpId: opId);
-            if (!_installer.Rollback(state, layout))
-            {
-                Fail(new UpdateException(Localization.Get("updater.rollbackFailed")), layout, expectedOpId: opId);
-                return false;
-            }
-
-            lock (_snapshotSync)
-            {
-                if (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-                    _coreAppliedInSession = false;
-            }
-        }
-
-        return true;
-    }
-
-    private async Task PreloadIndependentModuleManifestsAsync(
-        long opId,
-        Uri indexUri,
-        UpdateVersionCatalog catalog,
-        CancellationToken cancellationToken)
-    {
-        foreach (var moduleInfo in catalog.Modules)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                await EnsureModuleManifestAsync(indexUri, moduleInfo, cancellationToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (Exception ex) when (!_disposed && Volatile.Read(ref _activeOperationId) == opId)
-            {
-                _updateLog.Error($"Failed to load independent module manifest '{moduleInfo.Id}@{moduleInfo.Version}': {ex.Message}");
-                lock (_snapshotSync)
-                {
-                    if (!_disposed && Volatile.Read(ref _activeOperationId) == opId && string.IsNullOrWhiteSpace(_errorMessage))
-                        _errorMessage = ex.Message;
-                }
-            }
-        }
-    }
-
-    private async Task<UpdateManifest> EnsureModuleManifestAsync(
-        Uri indexUri,
-        UpdateCatalogModuleInfo moduleInfo,
-        CancellationToken cancellationToken)
-    {
-        var cacheKey = $"{moduleInfo.Id}@{moduleInfo.Version}";
-        if (_moduleManifestCache.TryGetValue(cacheKey, out var cached))
-            return cached;
-
-        var manifestUri = BuildModuleManifestUri(indexUri, moduleInfo.Id, moduleInfo.Version);
-        var fetch = await _client.GetManifestAsync(manifestUri, null, cancellationToken).ConfigureAwait(false);
-        if (fetch.Body is null)
-            throw new UpdateException($"Module '{moduleInfo.Id}' manifest response did not include a body.");
-
-        if (!UpdateManifestParser.TryParse(fetch.Body, out var manifest, out var manifestError) || manifest is null)
-            throw new UpdateException(manifestError ?? $"Invalid module '{moduleInfo.Id}' manifest.");
-
-        if (!UpdateManifestParser.TryValidateIndependentModule(manifest, moduleInfo.Id, moduleInfo.Version, out var scopeError))
-            throw new UpdateException(scopeError ?? $"Invalid module '{moduleInfo.Id}' scope.");
-
-        _moduleManifestCache[cacheKey] = manifest;
-        return manifest;
-    }
-
-    private IReadOnlyList<UpdateIndependentModuleSource> CollectIndependentModuleSources(UpdateVersionCatalog? catalog)
-    {
-        if (catalog is null || catalog.Modules.Count == 0)
-            return [];
-
-        var list = new List<UpdateIndependentModuleSource>(catalog.Modules.Count);
-        foreach (var moduleInfo in catalog.Modules)
-        {
-            var cacheKey = $"{moduleInfo.Id}@{moduleInfo.Version}";
-            if (_moduleManifestCache.TryGetValue(cacheKey, out var manifest))
-                list.Add(new UpdateIndependentModuleSource(moduleInfo, manifest));
-        }
-
-        return list;
-    }
-
-    private IEnumerable<string>? GetCatalogModuleIds()
-        => _catalog?.Modules.Select(static module => module.Id);
-
-    private static Uri BuildModuleManifestUri(Uri indexUri, string moduleId, string version)
-        => new(new Uri(indexUri, "./"), $"modules/{moduleId}/{version}/manifest.json");
-
-    private static Uri BuildModuleFileBaseUri(Uri indexUri, string moduleId, string version)
-        => new(new Uri(indexUri, "./"), $"modules/{moduleId}/{version}/");
-
-    private async Task<CachedManifest> EnsureManifestAsync(Uri indexUri, string version, CancellationToken cancellationToken)
-    {
-        if (_manifestCache.TryGetValue(version, out var cached))
-            return cached;
-
-        return await LoadAndValidateManifestAsync(indexUri, version, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<CachedManifest> LoadAndValidateManifestAsync(
-        Uri indexUri,
-        string version,
-        CancellationToken cancellationToken)
-    {
-        var manifestUri = new Uri(new Uri(indexUri, "./"), version + "/manifest.json");
-        var fetch = await _client.GetManifestAsync(manifestUri, null, cancellationToken).ConfigureAwait(false);
-        if (fetch.Body is null)
-            throw new UpdateException("Version manifest response did not include a body.");
-
-        if (!UpdateManifestParser.TryParse(fetch.Body, out var manifest, out var manifestError) || manifest is null)
-            throw new UpdateException(manifestError ?? "Invalid manifest.");
-
-        if (!string.Equals(manifest.ReleaseVersion, version, StringComparison.Ordinal))
-            throw new UpdateException($"Version manifest declares '{manifest.ReleaseVersion}', expected '{version}'.");
-
-        var versionError = UpdateManifestParser.ValidateMinLoaderVersion(manifest.MinLoaderVersion);
-        if (versionError is not null)
-            _updateLog.Warn(versionError);
-
-        var currentVersion = typeof(Plugin).Assembly.GetName().Version ?? new Version(0, 0, 0, 0);
-        Version? minimumVersion = null;
-        var requiresNewerLoader = Version.TryParse(manifest.MinLoaderVersion, out minimumVersion)
-            && minimumVersion.CompareTo(currentVersion) > 0;
-
-        var entry = new CachedManifest(manifest, fetch.ETag, requiresNewerLoader, minimumVersion);
-        _manifestCache[version] = entry;
-        return entry;
-    }
-
-    private string BuildLoaderReloadRequiredError(Version? requiredLoaderVersion)
-    {
-        var currentVersion = typeof(Plugin).Assembly.GetName().Version ?? new Version(0, 0, 0, 0);
-        return requiredLoaderVersion is not null
-            ? $"{Localization.Get("updater.minLoader")} {requiredLoaderVersion} (current {currentVersion})."
-            : Localization.Get("updater.minLoader");
-    }
-
-    private bool TryGetIndexAndVersion(string version, out Uri indexUri, out string error)
-    {
-        indexUri = null!;
-        error = string.Empty;
-
-        if (_catalog is null || !_catalog.TryGet(version, out _))
-        {
-            error = $"Version '{version}' is not in versions.json.";
-            return false;
-        }
-
-        if (!_config.TryGetIndexUri(out var parsed, out var uriError) || parsed is null)
-        {
-            error = uriError ?? "Invalid version index URL.";
-            return false;
-        }
-
-        indexUri = parsed;
-        return true;
-    }
-
-    private void ApplyCoreNoOpMetadata(CachedManifest cached, UpdateState state, RuntimeLayoutSnapshot layout)
-    {
-        if (string.Equals(state.ReleaseVersion, cached.Manifest.ReleaseVersion, StringComparison.Ordinal)
-            && string.Equals(state.RuntimeRoot, layout.RuntimeRoot, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        var extraIds = GetCatalogModuleIds();
-        var plan = UpdatePlanner.CreateCorePlan(cached.Manifest, layout, state, extraIds);
-        foreach (var pair in plan.LocalFiles)
-            state.LocalFiles[pair.Key] = pair.Value;
-
-        var optionalIds = UpdatePathRules.CollectOptionalModuleIds(cached.Manifest, state, extraIds);
-
-        var nextManaged = state.ManagedFiles
-            .Where(path =>
-            {
-                var module = UpdatePathRules.GetModuleForPath(path);
-                return module is not null && optionalIds.Contains(module);
-            })
-            .ToList();
-
-        var seen = new HashSet<string>(nextManaged, StringComparer.OrdinalIgnoreCase);
-        foreach (var path in plan.EffectivePaths)
-        {
-            if (seen.Add(path))
-                nextManaged.Add(path);
-        }
-
-        state.ReleaseVersion = cached.Manifest.ReleaseVersion ?? state.ReleaseVersion;
-        state.ReleaseId = cached.Manifest.ReleaseId ?? state.ReleaseId;
-        state.ManifestETag = cached.ETag;
-        state.RuntimeRoot = layout.RuntimeRoot;
-        state.ManagedFiles = nextManaged;
-        state.LastUpdatedUtc = UpdateClock.UtcNow;
-        _stateStore.Save(state);
-    }
-
-    private void EnsureOptionalModuleMetadata(UpdateState state, string moduleId, string version)
-    {
-        var changed = false;
-        if (!state.ModuleVersions.TryGetValue(moduleId, out var current)
-            || !string.Equals(current, version, StringComparison.Ordinal))
-        {
-            state.ModuleVersions[moduleId] = version;
-            changed = true;
-        }
-
-        if (state.EnabledOptionalModules is not null
-            && !state.EnabledOptionalModules.Contains(moduleId, StringComparer.OrdinalIgnoreCase))
-        {
-            state.EnabledOptionalModules.Add(moduleId);
-            changed = true;
-        }
-
-        if (changed)
-            _stateStore.Save(state);
-    }
-
-    private void CleanOptionalModuleMetadata(UpdateState state, string moduleId)
-    {
-        var removed = state.ModuleVersions.Remove(moduleId);
-        if (state.EnabledOptionalModules is not null)
-        {
-            removed |= state.EnabledOptionalModules.RemoveAll(id => string.Equals(id, moduleId, StringComparison.OrdinalIgnoreCase)) > 0;
-        }
-
-        if (removed)
-            _stateStore.Save(state);
-    }
-
-    internal void OnOperationProgress(long opId, string targetId, string targetDisplayName, UpdateProgress progress)
-    {
-        lock (_snapshotSync)
-        {
-            if (_disposed || Volatile.Read(ref _activeOperationId) != opId)
-                return;
-
-            var isThrottledPhase = progress.Phase is UpdateOperationPhase.Downloading
-                or UpdateOperationPhase.BackingUp
-                or UpdateOperationPhase.Applying
-                or UpdateOperationPhase.Cleaning;
-            if (isThrottledPhase)
-            {
-                var now = UpdateClock.UtcDateTime.Ticks;
-                var phaseChanged = progress.Phase != _lastProgressPhase;
-                var isBoundary = (progress.CompletedFiles == 0 && progress.CompletedBytes == 0)
-                    || (progress.TotalFiles > 0 && progress.CompletedFiles >= progress.TotalFiles);
-                if (!phaseChanged && !isBoundary && now - _lastProgressTicks < TimeSpan.FromMilliseconds(80).Ticks)
-                    return;
-
-                _lastProgressTicks = now;
-            }
-
-            _lastProgressPhase = progress.Phase;
-
-            var canCancel = progress.Phase is UpdateOperationPhase.Preparing
-                or UpdateOperationPhase.BackingUp
-                or UpdateOperationPhase.Downloading;
-
-            var activeOp = new UpdateActiveOperation(
-                targetId,
-                targetDisplayName,
-                progress.Phase,
-                progress.CompletedFiles,
-                progress.TotalFiles,
-                progress.CompletedBytes,
-                progress.TotalBytes,
-                progress.CurrentFile,
-                canCancel);
-
-            _activeOperation = activeOp;
-            var current = Volatile.Read(ref _snapshot);
-            if (current.Stage == UpdateStage.Ready)
-                Volatile.Write(ref _snapshot, current with { ActiveOperation = activeOp });
-        }
-    }
-
-    private void PublishReady(RuntimeLayoutSnapshot layout, bool isLoadingManifest = false, long? expectedOpId = null)
-    {
-        UpdateVersionCatalog? catalog;
-        string? selectedVersion;
-        UpdateActiveOperation? activeOperation;
-        string? statusNotice;
-        string? errorMessage;
-        string? loaderError;
-        bool coreAppliedInSession;
-
-        lock (_snapshotSync)
-        {
-            if (_disposed || (expectedOpId.HasValue && Volatile.Read(ref _activeOperationId) != expectedOpId.Value))
-                return;
-
-            catalog = _catalog;
-            selectedVersion = _selectedVersion;
-            activeOperation = _activeOperation;
-            statusNotice = _statusNotice;
-            errorMessage = _errorMessage;
-            loaderError = _loaderError;
-            coreAppliedInSession = _coreAppliedInSession;
-        }
-
-        if (catalog is null || selectedVersion is null)
-            return;
-
-        var state = _stateStore.Load();
-        if (state.PendingApply is null)
-        {
-            lock (_snapshotSync)
-            {
-                if (_disposed || (expectedOpId.HasValue && Volatile.Read(ref _activeOperationId) != expectedOpId.Value))
-                    return;
-
-                _coreAppliedInSession = false;
-            }
-
-            coreAppliedInSession = false;
-        }
-
-        if (_disposed || (expectedOpId.HasValue && Volatile.Read(ref _activeOperationId) != expectedOpId.Value))
-            return;
-
-        var installedVersion = ResolveEffectiveInstalledVersion(state, layout, coreAppliedInSession);
-
-        var options = catalog.Versions
-            .Select(item => new UpdateVersionOption(
-                item.Version,
-                string.Equals(item.Version, catalog.Latest, StringComparison.Ordinal),
-                string.Equals(item.Version, installedVersion, StringComparison.Ordinal),
-                item.FileCount,
-                item.TotalBytes))
-            .ToList();
-
-        UpdateCoreStatus? coreStatus = null;
-        IReadOnlyList<UpdateOptionalModuleStatus> optionalStatuses = [];
-        var requiresReloadForSelectedCore = false;
-
-        if (_manifestCache.TryGetValue(selectedVersion, out var cached))
-        {
-            var inspection = UpdatePlanner.Inspect(
-                cached.Manifest,
-                layout,
-                state,
-                installedVersion,
-                coreAppliedInSession,
-                CollectIndependentModuleSources(catalog));
-            coreStatus = inspection.Core;
-            optionalStatuses = inspection.OptionalModules;
-            requiresReloadForSelectedCore = cached.RequiresNewerLoader;
-        }
-
-        UpdateLoaderPackage? latestLoaderPackage = null;
-        if (_manifestCache.TryGetValue(catalog.Latest, out var latestCached))
-            latestLoaderPackage = latestCached.Manifest.Loader;
-        else if (cached is not null)
-            latestLoaderPackage = cached.Manifest.Loader;
-
-        var loaderStatus = LoaderSelfUpdater.Inspect(
-            latestLoaderPackage,
-            ResolveLoaderDirectory(),
-            _runningLoaderVersion,
-            requiresReloadForSelectedCore);
-
-        var coreNeedsAction = !requiresReloadForSelectedCore
-            && coreStatus is not null
-            && coreStatus.State is CoreModuleState.NotInstalled
-                or CoreModuleState.UpdateAvailable
-                or CoreModuleState.RollbackAvailable
-                or CoreModuleState.NeedsRepair;
-        var installedOptionalUpdates = optionalStatuses.Count(static mod =>
-            mod.State is OptionalModuleState.UpdateAvailable or OptionalModuleState.NeedsRepair);
-        var pendingItemCount = (coreNeedsAction ? 1 : 0) + installedOptionalUpdates;
-
-        lock (_snapshotSync)
-        {
-            if (_disposed || (expectedOpId.HasValue && Volatile.Read(ref _activeOperationId) != expectedOpId.Value))
-                return;
-
-            _installedVersion = installedVersion;
-        }
-
-        Publish(
-            new UpdateSnapshot
-            {
-                Stage = UpdateStage.Ready,
-                ReleaseVersion = installedVersion,
-                SelectedVersion = selectedVersion,
-                Versions = options,
-                Loader = loaderStatus,
-                LoaderVersion = _runningLoaderVersion,
-                LoaderError = loaderError,
-                Core = coreStatus,
-                OptionalModules = optionalStatuses,
-                IsLoadingManifest = isLoadingManifest,
-                ActiveOperation = activeOperation,
-                HasPendingCoreLaunch = coreAppliedInSession || coreStatus?.State == CoreModuleState.PendingLaunch,
-                HasBatchUpdates = pendingItemCount >= 2,
-                StatusNotice = statusNotice,
-                Error = errorMessage,
-                CanContinueWithLocal = CoreExists(layout),
-                CanRetry = true,
-                StartedUtc = _startedUtc,
-                LogPath = _updateLog.LogPath,
-            },
-            expectedOpId);
-    }
-
-    private async Task<bool> AcquireLockAsync(CancellationToken cancellationToken)
-    {
-        var lockPath = Path.Combine(_configDirectory, LockFileName);
-        var deadline = UpdateClock.UtcDateTime.Add(LockAcquireTimeout);
-
-        while (UpdateClock.UtcDateTime < deadline)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                var stream = new FileStream(
-                    lockPath,
-                    FileMode.OpenOrCreate,
-                    FileAccess.ReadWrite,
-                    FileShare.None,
-                    bufferSize: 1,
-                    options: FileOptions.DeleteOnClose);
-
-                lock (_snapshotSync)
-                {
-                    if (_disposed)
-                    {
-                        stream.Dispose();
-                        return false;
-                    }
-
-                    _lockStream = stream;
-                }
-
-                return true;
-            }
-            catch (IOException)
-            {
-                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return false;
-            }
-        }
-
-        return false;
-    }
-
-    private void ReleaseLock()
-    {
-        FileStream? stream;
-        lock (_snapshotSync)
-        {
-            stream = _lockStream;
-            _lockStream = null;
-        }
-
-        try
-        {
-            stream?.Dispose();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
-        {
-            // 文件锁释放失败不影响后续启动。
-        }
-    }
-
-    private string? ResolveEffectiveInstalledVersion(UpdateState state, RuntimeLayoutSnapshot layout) =>
-        ResolveEffectiveInstalledVersion(state, layout, _coreAppliedInSession);
-
-    private static string? ResolveEffectiveInstalledVersion(
-        UpdateState state,
-        RuntimeLayoutSnapshot layout,
-        bool coreAppliedInSession) =>
-        ResolveInstalledVersion(state, layout) ?? (coreAppliedInSession ? state.ReleaseVersion : null);
-
-    // 本地包与在线安装可能共用配置目录；仅当实际 Core 匹配安装记录时才采用其版本。
-    internal static string? ResolveInstalledVersion(UpdateState state, RuntimeLayoutSnapshot layout)
-    {
-        if (!UpdateVersionNumber.TryParse(state.ReleaseVersion, out _) || state.PendingApply is not null
-            || !string.Equals(state.RuntimeRoot, layout.RuntimeRoot, StringComparison.OrdinalIgnoreCase)
-            || !state.LocalFiles.TryGetValue("Core/AEAssist4.dll", out var stamp) || stamp is null)
-            return null;
-
-        var path = Path.Combine(layout.CoreDirectory, "AEAssist4.dll");
-        return FileHashing.Matches(path, stamp.Size, stamp.Sha256) ? state.ReleaseVersion : null;
-    }
-
-    private string ResolveLoaderDirectory() =>
-        _pluginInterface.AssemblyLocation.Directory?.FullName ?? AppContext.BaseDirectory;
-
-    private RuntimeLayoutSnapshot ResolveLayout()
-    {
-        var loaderDirectory = _pluginInterface.AssemblyLocation.Directory?.FullName;
-        return RuntimeLayout.Resolve(loaderDirectory, _configDirectory);
-    }
-
-    private static bool CoreExists(RuntimeLayoutSnapshot layout) =>
-        RuntimeLayout.HasInstalledCore(layout.RuntimeRoot);
 
     private void PublishStage(
         UpdateStage stage,
@@ -2269,6 +880,10 @@ internal sealed class RuntimeUpdateService : IDisposable
         bool canContinueWithLocal = false,
         long? expectedOpId = null)
     {
+        DateTimeOffset startedUtc;
+        lock (_snapshotSync)
+            startedUtc = _startedUtc;
+
         Publish(
             new UpdateSnapshot
             {
@@ -2276,7 +891,7 @@ internal sealed class RuntimeUpdateService : IDisposable
                 LoaderVersion = _runningLoaderVersion,
                 Message = message,
                 CanContinueWithLocal = canContinueWithLocal,
-                StartedUtc = _startedUtc,
+                StartedUtc = startedUtc,
                 LogPath = _updateLog.LogPath,
             },
             expectedOpId);
@@ -2284,12 +899,16 @@ internal sealed class RuntimeUpdateService : IDisposable
 
     private void PublishCompleted(string? releaseVersion)
     {
+        DateTimeOffset startedUtc;
+        lock (_snapshotSync)
+            startedUtc = _startedUtc;
+
         Publish(new UpdateSnapshot
         {
             Stage = UpdateStage.Completed,
             ReleaseVersion = releaseVersion,
             LoaderVersion = _runningLoaderVersion,
-            StartedUtc = _startedUtc,
+            StartedUtc = startedUtc,
             LogPath = _updateLog.LogPath,
         });
     }
@@ -2343,6 +962,7 @@ internal sealed class RuntimeUpdateService : IDisposable
         UpdateVersionCatalog? catalog;
         string? installedVersion;
         string? selectedVersion;
+        DateTimeOffset startedUtc;
         lock (_snapshotSync)
         {
             if (_disposed || (expectedOpId.HasValue && Volatile.Read(ref _activeOperationId) != expectedOpId.Value))
@@ -2351,6 +971,7 @@ internal sealed class RuntimeUpdateService : IDisposable
             catalog = _catalog;
             installedVersion = _installedVersion;
             selectedVersion = _selectedVersion;
+            startedUtc = _startedUtc;
         }
 
         var versions = catalog is null
@@ -2375,7 +996,7 @@ internal sealed class RuntimeUpdateService : IDisposable
                 Error = message,
                 CanContinueWithLocal = canContinueWithLocal,
                 CanRetry = true,
-                StartedUtc = _startedUtc,
+                StartedUtc = startedUtc,
                 LogPath = _updateLog.LogPath,
             },
             expectedOpId);
@@ -2383,20 +1004,27 @@ internal sealed class RuntimeUpdateService : IDisposable
 
     private void Complete(long opId, UpdateOutcome outcome)
     {
-        _framework.RunOnFrameworkThread(() =>
+        _ = _framework.RunOnFrameworkThread(() =>
         {
-            lock (_snapshotSync)
+            try
             {
-                // 排队期间可能已经重试或卸载，只有当前操作可以发布一次完成结果。
-                if (_disposed || Volatile.Read(ref _activeOperationId) != opId || _completedOperationId == opId)
-                    return;
+                lock (_snapshotSync)
+                {
+                    // 排队期间可能已经重试或卸载，只有当前操作可以发布一次完成结果。
+                    if (_disposed || Volatile.Read(ref _activeOperationId) != opId || _completedOperationId == opId)
+                        return;
 
-                _completedOperationId = opId;
-                _activeOperation = null;
-                PublishCompleted(outcome.ReleaseVersion);
+                    _completedOperationId = opId;
+                    _activeOperation = null;
+                    PublishCompleted(outcome.ReleaseVersion);
+                }
+
+                Completed?.Invoke(outcome);
             }
-
-            Completed?.Invoke(outcome);
+            catch (Exception ex)
+            {
+                _log.Error($"Update completion callback failed: {ex}");
+            }
         });
     }
 

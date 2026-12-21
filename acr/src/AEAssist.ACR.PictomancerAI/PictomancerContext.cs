@@ -237,8 +237,7 @@ internal readonly ref struct PictomancerContext
 
     public bool OverwritesPortrait => HasPortrait && (CreatureMuse == WingMuse || CreatureMuse == MawMuse);
     public bool OpeningNeedsWing =>
-        !Frame.AoeDisabled
-        && IsOpening
+        IsOpening
         && Level >= RainbowLevel
         && RawStarryCd == 0
         && (CreatureMuse == PomMuse || PictomancerPolicy.CreatureMotif(Gauge, Level) == WingMotif);

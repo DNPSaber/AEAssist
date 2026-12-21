@@ -32,6 +32,11 @@ internal sealed class ConfigWindow
     private readonly WaymarkPeerDiscoveryService _waymarkPeers;
     private readonly CombatLogToolsLauncher _logTools;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly Card _debugRpcCard;
+    private readonly Card _probeCard;
+    private readonly Card _waymarkPeersCard;
+    private readonly Card _combatLogCard;
+    private string? _combatLogActionStatus;
 
     public ConfigWindow(
         Configuration configuration,
@@ -55,6 +60,11 @@ internal sealed class ConfigWindow
         _waymarkPeers = waymarkPeers;
         _logTools = logTools ?? new CombatLogToolsLauncher();
         _pathLayout = pathLayout;
+
+        _debugRpcCard = new Card { Id = "##cfg-debug-rpc", ContentsAction = DrawDebugRpcSection };
+        _probeCard = new Card { Id = "##cfg-probe", ContentsAction = DrawProbeSection };
+        _waymarkPeersCard = new Card { Id = "##cfg-waymark-peers", ContentsAction = DrawWaymarkPeersSection };
+        _combatLogCard = new Card { Id = "##cfg-combat-log", ContentsAction = DrawCombatLogSection };
     }
 
     /// <summary>画在主窗口右侧内容区里；滚动、毛玻璃由外层容器负责。</summary>
@@ -63,21 +73,11 @@ internal sealed class ConfigWindow
         UiText.Label(_localization.Translate("config.window_title")); // AEAssist4 设置
         UiLayout.Placeholder(new Vector2(1f, 4f * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale));
         // 一节一张卡片，和其余页面同一套排版。
-        Section("##cfg-debug-rpc", _drawDebugRpc ??= DrawDebugRpcSection);
-        Section("##cfg-probe", _drawProbe ??= DrawProbeSection);
-        Section("##cfg-waymark-peers", _drawWaymarkPeers ??= DrawWaymarkPeersSection);
-        Section("##cfg-combat-log", _drawCombatLog ??= DrawCombatLogSection);
+        _debugRpcCard.Draw();
+        _probeCard.Draw();
+        _waymarkPeersCard.Draw();
+        _combatLogCard.Draw();
     }
-
-    private Action? _drawDebugRpc;
-    private Action? _drawProbe;
-    private Action? _drawWaymarkPeers;
-    private Action? _drawCombatLog;
-    private Action? _drawPackCombatLogsButton;
-    private string? _combatLogActionStatus;
-
-    private static void Section(string id, Action content)
-        => new Card { Id = id, ContentsAction = content }.Draw();
 
     // 世界探针：把 ACR 每帧看到的世界写进日志，用来对照/修正离线模拟环境。
     //
@@ -88,13 +88,14 @@ internal sealed class ConfigWindow
         // 配置文件可能没有这一段（或被人手动改成 null）：渲染路径不许因此崩，补一份默认值。
         _configuration.Probe ??= new ProbeSettings();
         UiText.Label(App.Loc("config.probe_section")); // 世界探针
-        UiText.Wrapped(App.Loc("config.probe_hint")); // 把战斗循环每帧实际看到的复唱、动画锁、射程、量谱与状态写进日志（每行以 WORLD 开头），用于对照离线模拟环境。默认开启。
+        UiText.Wrapped(App.Loc("config.probe_hint")); // 将每帧战斗状态（WORLD 行）写入日志，仅排障时开启（默认关闭）。
 
-        ConfigCheckbox.Draw(App.Loc("config.probe_enabled"), _configuration.Probe.Enabled, enabled => // 记录世界探针日志
+        var probeEnabled = _configuration.Probe.Enabled;
+        if (ConfigCheckbox.Draw(App.Loc("config.probe_enabled"), ref probeEnabled)) // 记录世界探针日志
         {
-            _configuration.Probe.Enabled = enabled;
+            _configuration.Probe.Enabled = probeEnabled;
             _configuration.Save(_pluginInterface);
-        });
+        }
     }
 
     // 标点侧信道查同款：默认关闭，开启后支持查询与自动应答、标点自动还原及进本开圈自动查询。
@@ -103,22 +104,24 @@ internal sealed class ConfigWindow
         _configuration.WaymarkPeerDiscovery ??= new WaymarkPeerDiscoverySettings();
         var settings = _configuration.WaymarkPeerDiscovery;
 
-        UiText.Label(_localization.Translate("config.waymark_peers_section")); // 标点侧信道查同款（实验性）
-        UiText.Wrapped(_localization.Translate("config.waymark_peers_hint")); // 仅在脱战副本内使用公开场地标点千分位坐标查询队内同款插件用户
+        UiText.Label(_localization.Translate("config.waymark_peers_section")); // 查询同队AE用户
+        UiText.Wrapped(_localization.Translate("config.waymark_peers_hint")); // 默认关闭。仅副本脱战时可用，关闭后既不发起也不应答他人查询；结果仅显示在本地聊天栏。
 
-        ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_enabled"), settings.Enabled, enabled => // 启用查询与自动应答
+        var discoveryEnabled = settings.Enabled;
+        if (ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_enabled"), ref discoveryEnabled)) // 启用查询与自动应答
         {
-            settings.Enabled = enabled;
+            settings.Enabled = discoveryEnabled;
             _configuration.Save(_pluginInterface);
-        });
+        }
 
         using (UiLayout.Disabled(!settings.Enabled))
         {
-            ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_auto_query_on_duty_start"), settings.AutoQueryOnDutyStart, enabled => // 进本限制圈解除时自动查询
+            var autoQuery = settings.AutoQueryOnDutyStart;
+            if (ConfigCheckbox.Draw(_localization.Translate("config.waymark_peers_auto_query_on_duty_start"), ref autoQuery)) // 进本限制圈解除时自动查询
             {
-                settings.AutoQueryOnDutyStart = enabled;
+                settings.AutoQueryOnDutyStart = autoQuery;
                 _configuration.Save(_pluginInterface);
-            });
+            }
         }
 
         if (_waymarkPeers.LastResult is { } last)
@@ -134,7 +137,11 @@ internal sealed class ConfigWindow
                 {
                     var peer = last.Peers[i];
                     if (TryGetJobIconHandle(peer.JobRowId) is { } handle && !string.IsNullOrWhiteSpace(peer.Name))
-                        UiLayout.Row(() => UiImage.Scaled(handle, IconSize), () => UiText.Label(peer.Name));
+                    {
+                        UiImage.Scaled(handle, IconSize);
+                        UiLayout.SameLine();
+                        UiText.Label(peer.Name);
+                    }
                     else
                         UiText.Wrapped(peer.DisplayName);
                 }
@@ -150,7 +157,7 @@ internal sealed class ConfigWindow
     private void DrawCombatLogSection()
     {
         UiText.Label(App.Loc("config.combat_log_section")); // 战斗日志
-        UiText.Wrapped(App.Loc("config.combat_log_hint")); // 战斗日志按场次保存在 Log/combats 目录。反馈问题时可打开目录，或一键打包最近 10 场战斗日志。
+        UiText.Wrapped(App.Loc("config.combat_log_hint")); // 按场次保存在 Log/combats，反馈问题时可一键打包最近 10 场。
 
         if (ScaledButton.Draw(App.Loc("config.combat_log_open_dir"))) // 打开日志目录
         {
@@ -160,7 +167,8 @@ internal sealed class ConfigWindow
                 : App.Loc("config.combat_log_action_failed", result.Error ?? string.Empty); // 日志操作失败：{0}
         }
 
-        UiLayout.SameLine(_drawPackCombatLogsButton ??= DrawPackCombatLogsButton);
+        UiLayout.SameLine();
+        DrawPackCombatLogsButton();
 
         if (!string.IsNullOrWhiteSpace(_combatLogActionStatus))
             UiBanner.Error(_combatLogActionStatus);
@@ -206,17 +214,18 @@ internal sealed class ConfigWindow
     private void DrawDebugRpcSection()
     {
         UiText.Label(App.Loc("config.debug_rpc_section")); // 调试接口
-        UiText.Wrapped(App.Loc("config.debug_rpc_hint")); // 在回环地址上开一个只读的取数端点，供排障使用。默认关闭；端口与令牌写在日志目录的 debug-rpc.json 里。
+        UiText.Wrapped(App.Loc("config.debug_rpc_hint")); // 在本地开启只读调试接口供排障用（默认关闭；端口与令牌见日志目录 debug-rpc.json）。
 
-        ConfigCheckbox.Draw(App.Loc("config.debug_rpc_enabled"), _configuration.DebugRpc.Enabled, enabled => // 启用调试接口
+        var rpcEnabled = _configuration.DebugRpc.Enabled;
+        if (ConfigCheckbox.Draw(App.Loc("config.debug_rpc_enabled"), ref rpcEnabled)) // 启用调试接口
         {
-            _configuration.DebugRpc.Enabled = enabled;
+            _configuration.DebugRpc.Enabled = rpcEnabled;
             _configuration.Save(_pluginInterface);
-            if (enabled)
+            if (rpcEnabled)
                 _debugRpc.Start();
             else
                 _debugRpc.Stop();
-        });
+        }
 
         // 三态：绑失败（有原因）→ 开着且绑上了（给地址）→ 其余（关着）。
         // 绑失败排在前面：那时 `Bound` 也是 false，但它不是"关着"，读的人需要看到原因。

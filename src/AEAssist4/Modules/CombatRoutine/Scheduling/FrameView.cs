@@ -60,6 +60,7 @@ internal sealed class FrameView(
     public ReadOnlyMemory<BlockedTarget> BlockedTargets { get; private set; }
     public AoeTargetingDecision AoeTargeting { get; private set; }
     public bool AutoMitigationEnabled { get; private set; }
+    public bool AutoTrueNorthEnabled { get; private set; }
     private bool _burstDisabled;
     public bool BurstDisabled => _burstDisabled || IsProactiveAttack;
     public bool IsProactiveAttack { get; internal set; }
@@ -114,6 +115,7 @@ internal sealed class FrameView(
         BlockedTargets = default;
         AoeTargeting = default;
         AutoMitigationEnabled = false;
+        AutoTrueNorthEnabled = false;
         _burstDisabled = false;
         IsProactiveAttack = false;
         AoeDisabled = false;
@@ -148,6 +150,7 @@ internal sealed class FrameView(
         BlockedTargets = frame.BlockedTargets;
         AoeTargeting = frame.AoeTargeting;
         AutoMitigationEnabled = frame.AutoMitigationEnabled;
+        AutoTrueNorthEnabled = frame.AutoTrueNorthEnabled;
         _burstDisabled = frame.BurstDisabled;
         AoeDisabled = frame.AoeDisabled;
         WorldHints = frame.WorldHints;

@@ -52,6 +52,7 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             .Ui(NinjaSettings.Ui)
             .StandalonePanels(debugPanel)
             .AoeTargeting(targeting.Select)
+            .ManagesAutoTrueNorth()
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command(NinjaCommands.CommandFeint, NinjaCommands.MitPartyFeint, NinjaCommands.SpecFeint)
             .Command(NinjaCommands.CommandShadeShift, NinjaCommands.MitSelfShadeShift, NinjaCommands.SpecShadeShift)

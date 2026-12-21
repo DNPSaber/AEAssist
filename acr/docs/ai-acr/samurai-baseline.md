@@ -28,13 +28,13 @@
   - `util.anti_kb`（`亲疏自行`）
 - **自动减伤（`SamuraiMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.SamuraiMeditateStatus)` 守卫「默想」引导不被自动减伤打断；响应宿主识别的团队伤害事件时，施法者 10y 可达且未被 `牵制` 覆盖时优先使用 `牵制`，否则在 4s 窗口内开启 `心眼` / `天眼通`；个人紧急自保在开启宿主「自动减伤」后按血线触发 `浴血`（<= 55%）与 `心眼`/`天眼通`（<= 35%）。
 - **面板控件、私有设置、双预设与调试面板（`SamuraiSettings` + `SamuraiDebugPanel`）**：
-  - `auto-true-north`（公开开关，默认开启）：在明镜止水或阵风/士风后准备打身位终结技且不阻塞高优爆发能力技时自动开启 `真北`。
+  - 自动真北（统一由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 控制；本包通过 `ManagesAutoTrueNorth()` 保留规则优先级与 `SuppressedOgcdMask`）：在明镜止水或阵风/士风后准备打身位终结技且不阻塞高优爆发能力技时自动开启 `真北`。
   - `potion`（公开开关，默认关闭）：在偶数分钟团辅或意气冲天窗口使用刚力爆发药。
   - `countdown-pull`（公开开关，默认关闭）：预拉倒计时最后 500ms 使用 `燕飞` 开怪。
   - `dungeon-save-burst`（公开开关，默认开启）：四人本道中残血波次保留长冷却爆发、双充能明镜留 1 层给 Boss，并跳过厚血小怪的残血 `彼岸花`；普通小怪的 `彼岸花` 门槛不受该开关影响。
   - `trash-higanbana-hp-multiple`（设置，默认 5，范围 2–20）：非 Boss 小怪的彼岸花厚血阈值（玩家最大生命倍数）；时间轴明确给出目标离场且剩余 `>= 24s` 时不使用该阈值。
   - `hold-gyoten-moving`（私有开关，默认开启）：移动中禁止自动释放 `必杀剑·晓天`，防止机制跑位期间误突进；静止或高难训练假人（`IsMoving` 为 `false`/`null`）零退化。
-  - 双预设：`preset.high_end`（关闭 `dungeon-save-burst`、开启 `auto-true-north` 与 `hold-gyoten-moving`）与 `preset.dungeon`（开启 `dungeon-save-burst`、`auto-true-north`、`hold-gyoten-moving`，关闭 `potion` 与 `countdown-pull`）。
+  - 双预设：`preset.high_end`（关闭 `dungeon-save-burst`、开启 `hold-gyoten-moving`）与 `preset.dungeon`（开启 `dungeon-save-burst`、`hold-gyoten-moving`，关闭 `potion` 与 `countdown-pull`）。
   - 独立调试面板 `sam.debug` 展示剑气/剑压进度条、雪月花闪、燕回返、风月/风花、明镜/意气冲天冷却及最近 24 条决策轨迹。
 
 ## 仅必暴计分与回归门槛

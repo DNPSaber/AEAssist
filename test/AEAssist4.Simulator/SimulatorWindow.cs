@@ -35,6 +35,7 @@ public class SimulatorWindow : GameWindow
     private SimulatedCombatWorld _world = null!;
     private MockKeyboardPanel _keyboardPanel = null!;
     private readonly HashSet<Keys> _pressedKeys = new();
+    private readonly bool[] _mouseDown = new bool[5];
     private float _pendingWheelX;
     private float _pendingWheelY;
     private int _frameCount;
@@ -251,9 +252,8 @@ public class SimulatorWindow : GameWindow
         try
         {
             var mousePos = MousePosition;
-            var mouseDown = new bool[5];
             for (var i = 0; i < 5; i++)
-                mouseDown[i] = MouseState.IsButtonDown((MouseButton)i);
+                _mouseDown[i] = MouseState.IsButtonDown((MouseButton)i);
 
             var wheelX = _pendingWheelX;
             var wheelY = _pendingWheelY;
@@ -262,7 +262,7 @@ public class SimulatorWindow : GameWindow
             var deltaSeconds = args.Time > 0d ? (float)args.Time : 1f / 60f;
 
             _imGuiRenderer.UpdateInput(
-                ClientSize, FramebufferSize, mousePos, mouseDown, wheelY,
+                ClientSize, FramebufferSize, mousePos, _mouseDown, wheelY,
                 _pressedKeys.Contains(Keys.LeftControl) || _pressedKeys.Contains(Keys.RightControl),
                 _pressedKeys.Contains(Keys.LeftShift) || _pressedKeys.Contains(Keys.RightShift),
                 _pressedKeys.Contains(Keys.LeftAlt) || _pressedKeys.Contains(Keys.RightAlt),

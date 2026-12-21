@@ -92,7 +92,6 @@ internal static class ReaperOgcdRules
             && ctx.Gauge.EnshroudedRemainingMs > 4_000;
         if (ctx.Enshrouded
             && !holdForArcaneCircle
-            && !ctx.Frame.AoeDisabled
             && ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
             && ReaperPolicy.PickReplacement(ctx.Frame, Sacrificium, Gluttony, ctx.Native) is { } sacrificium
             && ReaperPolicy.CanReach(ctx.Frame, sacrificium, ctx.Target, ctx.WithinRanged))
@@ -180,7 +179,6 @@ internal static class ReaperOgcdRules
         if (burstMode == ReaperBurstMode.StandardGluttony
             && !ctx.Enshrouded
             && ctx.Level >= GluttonyLevel
-            && !ctx.Frame.AoeDisabled
             && ctx.GluttonyCd is > 0 and <= 2_500
             && ctx.Gauge.Soul >= SoulCost)
         {
@@ -235,8 +233,7 @@ internal static class ReaperOgcdRules
 
         // 三附体 Order B 顺序保护：大丰收已解锁（死亡祭祀已结束）时，常规/三附体窗先打大丰收 → 免费二附体 → 完人再接 50 魂衣附体；
         // 终战最后 23s 内（非三附体）改用 Order A（50 魂衣附体 → 大丰收 → 免费附体 → 瞬发完人收尾），省去完人后 2.5s GCD 拖尾避免末轮附体被截断。
-        if (!ctx.Frame.AoeDisabled
-            && ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+        if (ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
             && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus)
             && (plan.TripleBurstActive || ctx.FightRemainingMs > 23_000))
         {
@@ -268,7 +265,6 @@ internal static class ReaperOgcdRules
         if (ctx.Enshrouded
             || ctx.PackDying
             || ctx.Level < GluttonyLevel
-            || ctx.Frame.AoeDisabled
             || ctx.HasReaverOrExecutioner
             || ctx.HasPerfectio
             || ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
@@ -309,7 +305,7 @@ internal static class ReaperOgcdRules
             return ResolverResult.NoDecision;
 
         var holdForBurstFinisher = (ctx.Level >= EnshroudLevel && ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus))
-            || (ctx.Level >= PlentifulHarvestLevel && !ctx.Frame.AoeDisabled
+            || (ctx.Level >= PlentifulHarvestLevel
                 && ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
                 && ReaperPolicy.Remaining(ctx.Frame, BloodsownCircleStatus) <= 2_500);
         if (ctx.Enshrouded
@@ -327,12 +323,11 @@ internal static class ReaperOgcdRules
         var mini = ctx.BuildMiniState();
         var dumpWindow = ReaperMicroRollout.IsEndOrDowntimeDumpWindow(in mini);
         var gluttonyCd = ctx.GluttonyCd;
-        var gluttonySoon = ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled && gluttonyCd <= 4_500;
+        var gluttonySoon = ctx.Level >= GluttonyLevel && gluttonyCd <= 4_500;
         var soulAction = FrameQuery.Action(ctx.Frame, SoulSlice.Key);
         var soulSliceBeforeGluttony = soulAction is { CurrentCharges: >= 1 }
             || (soulAction?.NextChargeRemainingMs is { } nextSoulMs && nextSoulMs <= gluttonyCd);
         var gluttonyNeedsCurrentSoul = ctx.Level >= GluttonyLevel
-            && !ctx.Frame.AoeDisabled
             && gluttonyCd <= 14_000
             && !soulSliceBeforeGluttony
             && ctx.Gauge.Soul < 90;
@@ -394,7 +389,6 @@ internal static class ReaperOgcdRules
     {
         if (ctx.Level >= TrueNorthLevel
             && ctx.WithinMelee
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, ReaperSettings.AutoTrueNorth, true)
             && ReaperPositional.CanWeaveTrueNorth(ctx.Frame, TrueNorth, in ctx.Target, ctx.DowntimeInMs)
             && ReaperPositional.NeedsTrueNorth(
                 ctx.Frame.Player,

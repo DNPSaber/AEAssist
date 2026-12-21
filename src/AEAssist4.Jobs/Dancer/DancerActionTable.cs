@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Dancer.DancerJobFacts;
 using static AEAssist4.Jobs.SimulatedActionCondition;
@@ -9,17 +8,9 @@ namespace AEAssist4.Jobs.Dancer;
 /// <summary>国服 7.58 舞者 1–100 级等级同步动作表、复唱、射程、威力与状态效果。</summary>
 public static class DancerActionTable
 {
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Build);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        level = Math.Min(level, MaxLevel);
-        if (Volatile.Read(ref ByLevelCache[level]) is { } cached)
-            return cached;
-
-        var built = Build(level);
-        return Interlocked.CompareExchange(ref ByLevelCache[level], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Build(byte level)
     {
@@ -325,7 +316,7 @@ public static class DancerActionTable
             Ogcd(PelotonId, recastMs: PelotonRecastMs, rangeYalms: 0) with { Level = PelotonLevel }
         ];
 
-        return Array.AsReadOnly(rows.Where(row => row.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(rows, level);
     }
 
     private static SimulatedAppliedStatus[] BuildFlourishStatuses(byte level)

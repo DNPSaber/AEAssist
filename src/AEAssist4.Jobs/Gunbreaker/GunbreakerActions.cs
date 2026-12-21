@@ -23,20 +23,20 @@ public static class GunbreakerActions
     public static readonly ActionCatalogEntry BurstStrike = Gcd("burst-strike", 16162);
     public static readonly ActionCatalogEntry FatedCircle = Gcd("fated-circle", 16163, Self) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry SonicBreak = Gcd("sonic-break", 16153);
-    public static readonly ActionCatalogEntry DoubleDown = Gcd("double-down", 25760, Self) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry DoubleDown = Gcd("double-down", 25760, Self) with { DealsAreaDamage = true };
 
     public static readonly ActionCatalogEntry GnashingFang = Gcd("gnashing-fang", 16146);
     public static readonly ActionCatalogEntry SavageClaw = Gcd("savage-claw", 16147);
     public static readonly ActionCatalogEntry WickedTalon = Gcd("wicked-talon", 16150);
 
-    public static readonly ActionCatalogEntry ReignOfBeasts = Gcd("reign-of-beasts", 36937) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry NobleBlood = Gcd("noble-blood", 36938) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry LionHeart = Gcd("lion-heart", 36939) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry ReignOfBeasts = Gcd("reign-of-beasts", 36937) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry NobleBlood = Gcd("noble-blood", 36938) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry LionHeart = Gcd("lion-heart", 36939) with { DealsAreaDamage = true };
 
     // ── 爆发、能力技与续剑 ──
     public static readonly ActionCatalogEntry NoMercy = Ogcd("no-mercy", 16138) with { StartsBurst = true };
     public static readonly ActionCatalogEntry Bloodfest = Ogcd("bloodfest", 16164, Hostile);
-    public static readonly ActionCatalogEntry BowShock = Ogcd("bow-shock", 16159) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry BowShock = Ogcd("bow-shock", 16159) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry DangerZone = Ogcd("danger-zone", 16144, Hostile, replace: true);
     public static readonly ActionCatalogEntry Trajectory = Ogcd("trajectory", 36934, Hostile);
 

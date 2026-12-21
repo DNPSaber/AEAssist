@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Monk.MonkActions;
 using static AEAssist4.Jobs.Monk.MonkJobFacts;
@@ -11,17 +10,9 @@ public static class MonkActionTable
 {
     private const ushort ChakraSingleRecastGroup = 1;
     private const ushort ChakraAoeRecastGroup = 3;
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        level = Math.Min(level, MaxLevel);
-        if (Volatile.Read(ref ByLevelCache[level]) is { } cached)
-            return cached;
-
-        var built = Create(level);
-        return Interlocked.CompareExchange(ref ByLevelCache[level], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -190,7 +181,7 @@ public static class MonkActionTable
             Ability(LegSweep, LegSweepLevel, 40_000, MeleeRange)
         ];
 
-        return Array.AsReadOnly(actions.Where(a => a.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(actions, level);
     }
 
     private static SimulatedActionSpec Weapon(

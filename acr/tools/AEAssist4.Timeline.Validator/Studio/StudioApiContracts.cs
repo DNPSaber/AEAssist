@@ -180,8 +180,21 @@ internal sealed record StudioGameDictionary
         new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
 
     [JsonPropertyName("targets")]
-    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Targets { get; init; } =
-        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+    public IReadOnlyDictionary<string, StudioGameTargetEntry> Targets { get; init; } =
+        new Dictionary<string, StudioGameTargetEntry>(StringComparer.Ordinal);
+}
+
+/// <summary>多语言游戏词典中的目标实体条目。</summary>
+internal sealed record StudioGameTargetEntry
+{
+    [JsonPropertyName("zh-CN")]
+    public string? ZhCn { get; init; }
+
+    [JsonPropertyName("en")]
+    public string? En { get; init; }
+
+    [JsonPropertyName("bnpcNameId")]
+    public uint? BnpcNameId { get; init; }
 }
 
 /// <summary>多语言游戏词典中的职业条目。</summary>

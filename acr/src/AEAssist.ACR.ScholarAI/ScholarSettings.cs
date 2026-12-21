@@ -11,6 +11,7 @@ internal static class ScholarSettings
     public const string Esuna = "esuna";
     public const string AutoFairy = "auto_fairy";
     public const string Potion = "potion";
+    public const string CountdownPull = "countdown-pull";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string AetherflowReserve = "aetherflow-reserve";
     public const string AetherflowReserveAuto = "auto";
@@ -107,6 +108,14 @@ internal static class ScholarSettings
                 defaultValue: false,
                 sectionKey: "ai.sch.section.combat", // 战斗与爆发
                 descriptionKey: "ai.sch.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
+                CountdownPull,
+                "ai.sch.countdown_pull", // 倒计时预读极炎法
+                "ai.sch.short.countdown_pull", // 倒计时预读
+                defaultValue: true,
+                sectionKey: "ai.sch.section.combat", // 战斗与爆发
+                descriptionKey: "ai.sch.countdown_pull_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,

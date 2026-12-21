@@ -29,6 +29,10 @@ internal sealed class MainWindow : Window
     private ActiveView _activeView;
     private readonly string _versionText;
     private readonly string _stackedVersionText;
+    private string? _cachedSettingsOpenLabel;
+    private string _cachedSettingsOpenButtonLabel = string.Empty;
+    private string? _cachedSettingsCloseLabel;
+    private string _cachedSettingsCloseButtonLabel = string.Empty;
     private IslandTheme.Scope _theme;
     private bool _openedForSettings;
     private uint _windowId;
@@ -183,10 +187,28 @@ internal sealed class MainWindow : Window
 
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() + gap);
 
-        var settingsLabel = SettingsOpen
-            ? App.Loc("home.action_close_settings") // 关闭宿主设置
-            : App.Loc("main.open_settings");        // 宿主设置
-        if (ScaledButton.Draw($"{settingsLabel}##main-footer-settings", widthLogical: MathF.Max(1f, availW / scale)))
+        string settingsButtonLabel;
+        if (SettingsOpen)
+        {
+            var settingsLabel = App.Loc("home.action_close_settings"); // 关闭宿主设置
+            if (!string.Equals(_cachedSettingsCloseLabel, settingsLabel, StringComparison.Ordinal))
+            {
+                _cachedSettingsCloseLabel = settingsLabel;
+                _cachedSettingsCloseButtonLabel = $"{settingsLabel}##main-footer-settings";
+            }
+            settingsButtonLabel = _cachedSettingsCloseButtonLabel;
+        }
+        else
+        {
+            var settingsLabel = App.Loc("main.open_settings"); // 宿主设置
+            if (!string.Equals(_cachedSettingsOpenLabel, settingsLabel, StringComparison.Ordinal))
+            {
+                _cachedSettingsOpenLabel = settingsLabel;
+                _cachedSettingsOpenButtonLabel = $"{settingsLabel}##main-footer-settings";
+            }
+            settingsButtonLabel = _cachedSettingsOpenButtonLabel;
+        }
+        if (ScaledButton.Draw(settingsButtonLabel, widthLogical: MathF.Max(1f, availW / scale)))
         {
             _activeView = SettingsOpen ? ActiveView.Module : ActiveView.Settings;
             _openedForSettings = false;

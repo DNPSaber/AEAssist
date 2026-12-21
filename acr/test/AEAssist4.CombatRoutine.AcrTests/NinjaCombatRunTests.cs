@@ -1131,31 +1131,83 @@ public sealed class NinjaCombatRunTests
             loaded.Ui.PublishFrame();
             var highEndCountdown = loaded.Ui.ContractSettings["countdown-pull"].Bool;
             var highEndAutoHide = loaded.Ui.ContractSettings["auto-hide"].Bool;
-            var highEndTrueNorth = loaded.Ui.ContractSettings["auto-true-north"].Bool;
             var highEndSaveBurst = loaded.Ui.ContractSettings["dungeon-save-burst"].Bool;
 
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
             var dungeonAutoHide = loaded.Ui.ContractSettings["auto-hide"].Bool;
-            var dungeonTrueNorth = loaded.Ui.ContractSettings["auto-true-north"].Bool;
             var dungeonSaveBurst = loaded.Ui.ContractSettings["dungeon-save-burst"].Bool;
             var dungeonPotion = loaded.Ui.ContractSettings["potion"].Bool;
 
             var hotkeysPane = Assert.Single(loaded.Ui.Panes, p => p.Kind == OverlayPaneKind.Hotkeys);
-            return (highEndCountdown, highEndAutoHide, highEndTrueNorth, highEndSaveBurst,
-                dungeonAutoHide, dungeonTrueNorth, dungeonSaveBurst, dungeonPotion, hotkeysPane.ItemKeys.Count);
+            Assert.DoesNotContain(loaded.Ui.Definition.Controls, c => c.Key == "auto-true-north");
+            Assert.DoesNotContain(loaded.Ui.Definition.Settings, s => s.Key == "auto-true-north");
+            return (highEndCountdown, highEndAutoHide, highEndSaveBurst,
+                dungeonAutoHide, dungeonSaveBurst, dungeonPotion, hotkeysPane.ItemKeys.Count);
         });
 
         Assert.True(result.highEndCountdown);
         Assert.True(result.highEndAutoHide);
-        Assert.True(result.highEndTrueNorth);
         Assert.False(result.highEndSaveBurst);
 
         Assert.True(result.dungeonAutoHide);
-        Assert.True(result.dungeonTrueNorth);
         Assert.True(result.dungeonSaveBurst);
         Assert.False(result.dungeonPotion);
         Assert.Equal(4, result.Count);
+    }
+
+    [Fact]
+    public void AutoTrueNorthChecksPlayerSectorAndLateWeaveWindow()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+        // 风缠 1 层 + 绝风连击：下一发为强甲破点突（侧面身位）。
+        var gauge = new NinjaGauge(20, 1);
+
+        CombatFrame BuildSectorFrame(float enemyFacingRadians, long gcdRemainingMs)
+        {
+            var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+                nowMs: 10_000, combatElapsedMs: 10_000, canSubmitGcd: false, canSubmitOgcd: true,
+                entities:
+                [
+                    new EntitySnapshot(
+                        7, 7, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, enemyFacingRadians,
+                        false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null)
+                ],
+                actionOverride: s => s.ActionKey.Value switch
+                {
+                    "ten" or "mug" or "trick-attack" or "kassatsu" or "ten-chi-jin" or "bunshin" or "assassinate" or "meisui"
+                        => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 },
+                    "true-north" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 30_000, IsUsable = true, IsOffCooldown = true },
+                    _ => s
+                });
+            return frame with
+            {
+                Player = frame.Player with { Combo = new ComboSnapshot(GustSlashId, 20_000) },
+                ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = gcdRemainingMs }
+            };
+        }
+
+        // 玩家位于 (0,0,0)，目标位于 (+2,0,0)：0 -> 侧面；-pi/2 -> 正面。
+        var flankCorrect = BuildSectorFrame(0f, 700);
+        frozen.Update?.Invoke(flankCorrect, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(flankCorrect, resolverCtx).Outcome);
+
+        var frontEarly = BuildSectorFrame(-MathF.PI * 0.5f, 1_500);
+        frozen.Update?.Invoke(frontEarly, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(frontEarly, resolverCtx).Outcome);
+
+        var frontLate = BuildSectorFrame(-MathF.PI * 0.5f, 700);
+        frozen.Update?.Invoke(frontLate, lifecycleCtx);
+        var tn = ogcd(frontLate, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, tn.Outcome);
+        Assert.Equal("true-north", tn.Intent.ActionKey.Value);
+
+        var hostDisabled = frontLate with { AutoTrueNorthEnabled = false };
+        frozen.Update?.Invoke(hostDisabled, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(hostDisabled, resolverCtx).Outcome);
     }
 
     [Fact]
@@ -1557,6 +1609,7 @@ public sealed class NinjaCombatRunTests
 
         return captured with
         {
+            AutoTrueNorthEnabled = true,
             ExecutionWindow = new ExecutionWindow(
                 GcdCycle: 1,
                 GcdDurationMs: 2_120,
@@ -1608,6 +1661,7 @@ public sealed class NinjaCombatRunTests
         public ReadOnlyMemory<BlockedTarget> BlockedTargets => inner.BlockedTargets;
         public AoeTargetingDecision AoeTargeting => inner.AoeTargeting;
         public bool AutoMitigationEnabled => inner.AutoMitigationEnabled;
+        public bool AutoTrueNorthEnabled => inner.AutoTrueNorthEnabled;
         public bool BurstDisabled => inner.BurstDisabled;
         public bool AoeDisabled => inner.AoeDisabled;
         public bool IsProactiveAttack => ((ICombatFrame)inner).IsProactiveAttack;

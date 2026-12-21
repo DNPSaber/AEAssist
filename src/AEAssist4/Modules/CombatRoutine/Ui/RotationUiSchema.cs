@@ -119,10 +119,12 @@ public sealed partial class RotationUiService
     private static bool Resolve(Binding binding, IReadOnlySet<string> commands, IReadOnlySet<string> mutations, IReadOnlySet<string> requests, IReadOnlySet<string> presets)
         => !string.IsNullOrWhiteSpace(binding.Name) && binding.Kind switch
         {
-            BindingKind.Command => commands.Contains(binding.Name),
+            BindingKind.Command => commands.Contains(binding.Name)
+                || FrameworkHostCommands.IsCommand(binding.Name),
             BindingKind.Mutation => mutations.Contains(binding.Name)
                 || FrameworkBurst.IsMutation(binding.Name)
-                || FrameworkInterrupt.IsMutation(binding.Name),
+                || FrameworkInterrupt.IsMutation(binding.Name)
+                || FrameworkAoe.IsMutation(binding.Name),
             BindingKind.Preset => presets.Contains(binding.Name),
             BindingKind.PriorityRequest => requests.Contains(binding.Name),
             // 未知档一律 false：新枚举值忘了在这里加一支，就会在 CreateSession 抛而不是静默放行。

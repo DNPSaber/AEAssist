@@ -259,20 +259,28 @@ public sealed class CosReleasePublisher
         CancellationToken cancellationToken)
     {
         progress.Report(new ReleaseProgress("cleanup", startMessage, 0));
+        var failedKeys = new List<string>();
         for (var i = 0; i < delete.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var key = resolveKey(delete[i].Path);
             try
             {
-                _cos.DeleteObject(new DeleteObjectRequest(_bucket, key));
+                DeleteObjectWithRetry(key, cancellationToken);
             }
-            catch (CosServerException ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                failedKeys.Add(key);
                 FileLog.Write($"Delete failed {key}: {ex.Message}");
             }
 
             progress.Report(new ReleaseProgress("cleanup", $"{i + 1}/{delete.Count} {delete[i].Path}", (double)(i + 1) / delete.Count));
+        }
+
+        if (failedKeys.Count > 0)
+        {
+            var sample = string.Join(", ", failedKeys.Take(5));
+            throw new InvalidOperationException($"Failed to delete {failedKeys.Count} stale object(s): {sample}");
         }
     }
 
@@ -353,10 +361,80 @@ public sealed class CosReleasePublisher
         {
             cancellationToken.ThrowIfCancellationRequested();
             var batch = keys.GetRange(offset, Math.Min(1000, keys.Count - offset));
-            var request = new DeleteMultiObjectRequest(_bucket);
-            request.SetObjectKeys(batch);
-            _cos.DeleteMultiObjects(request);
+            DeleteMultiObjectsWithRetry(batch, cancellationToken);
         }
+    }
+
+    private void DeleteObjectWithRetry(string key, CancellationToken cancellationToken)
+    {
+        Exception? last = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var result = _cos.DeleteObject(new DeleteObjectRequest(_bucket, key));
+                if (result.IsSuccessful())
+                    return;
+
+                last = new InvalidOperationException($"COS delete failed for {key}: HTTP {result.httpCode} {result.RawContentBodyString}");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                last = ex;
+            }
+
+            if (attempt < 3)
+                Thread.Sleep(TimeSpan.FromMilliseconds(500 * attempt));
+        }
+
+        throw new InvalidOperationException($"Delete failed for {key}: {last?.Message}", last);
+    }
+
+    private void DeleteMultiObjectsWithRetry(List<string> keys, CancellationToken cancellationToken)
+    {
+        var remaining = new List<string>(keys);
+        Exception? last = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                var request = new DeleteMultiObjectRequest(_bucket);
+                request.SetObjectKeys(remaining);
+                var result = _cos.DeleteMultiObjects(request);
+                if (!result.IsSuccessful())
+                {
+                    last = new InvalidOperationException($"COS multi-delete failed ({remaining.Count} key(s)): HTTP {result.httpCode} {result.RawContentBodyString}");
+                }
+                else
+                {
+                    var errors = result.deleteResult?.errorList;
+                    if (errors is null || errors.Count == 0)
+                        return;
+
+                    var failedKeys = errors
+                        .Where(static e => !string.IsNullOrWhiteSpace(e.key))
+                        .Select(static e => e.key)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList();
+                    var detail = string.Join("; ", errors.Take(5).Select(static e => $"{e.key} ({e.code}: {e.message})"));
+                    last = new InvalidOperationException($"COS multi-delete reported {errors.Count} error(s): {detail}");
+                    if (failedKeys.Count > 0)
+                        remaining = failedKeys;
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                last = ex;
+            }
+
+            if (attempt < 3)
+                Thread.Sleep(TimeSpan.FromMilliseconds(500 * attempt));
+        }
+
+        var sample = string.Join(", ", remaining.Take(5));
+        throw new InvalidOperationException($"Multi-delete failed for {remaining.Count} key(s) [{sample}]: {last?.Message}", last);
     }
 
     private List<string> ListKeys(string prefix, CancellationToken cancellationToken)

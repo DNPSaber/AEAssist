@@ -11,6 +11,7 @@ internal static class SageSettings
     public const string Esuna = "esuna";
     public const string AutoKardia = "auto_kardia";
     public const string Potion = "potion";
+    public const string CountdownPull = "countdown-pull";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutHealOn = "mut.heal.on";
@@ -69,6 +70,14 @@ internal static class SageSettings
                 defaultValue: false,
                 sectionKey: "ai.sge.section.combat", // 战斗控制
                 descriptionKey: "ai.sge.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
+                CountdownPull,
+                "ai.sge.countdown_pull", // 倒计时预读注药
+                "ai.sge.short.countdown_pull", // 倒计时预读
+                defaultValue: true,
+                sectionKey: "ai.sge.section.combat", // 战斗控制
+                descriptionKey: "ai.sge.countdown_pull_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,

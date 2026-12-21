@@ -47,6 +47,9 @@ internal sealed class PriorityRequestFacade
     public void ClearQueue(PriorityRequestHistoryState state, ContractErrorCode code, long nowMs)
         => _priority.Clear(state, code, nowMs);
 
+    public int CancelBySourceKind(InvocationKind sourceKind, long nowMs)
+        => _priority.CancelBySourceKind(sourceKind, nowMs);
+
     // 卸载 publication：队列、命令名、待提交的 utility 一起清——旧包的东西一个都不留。
     public void UnloadPublication(PriorityRequestHistoryState state, ContractErrorCode code, long nowMs)
     {
@@ -56,7 +59,7 @@ internal sealed class PriorityRequestFacade
     }
 
     // 提交核心：会话/模板/目录/容量校验，全部过了才入队。返回结构化结果，日志由调用方记。
-    public PriorityRequestResult SubmitCore(PriorityRequestTemplate template, PackageSessionKey ownerSession, long epoch, InvocationIdentity source, CombatFrame frame, IActionExecutionHost host, IRotationCallbackHost rotation, bool allowIdleOgcd)
+    public PriorityRequestResult SubmitCore(PriorityRequestTemplate template, PackageSessionKey ownerSession, long epoch, InvocationIdentity source, CombatFrame frame, IActionExecutionHost host, IRotationCallbackHost rotation, bool allowIdleOgcd, bool prePull = false, bool allowExplicitBurst = false)
     {
         // 调用方（CombatScheduler）已在进来前判过 `_stopped` 与 epoch；这里只管会话与模板。
         if (ownerSession != rotation.SessionKey || ownerSession != Session || source.Rotation.PackageId.Value is null || source.Kind is not (InvocationKind.Resolver or InvocationKind.NamedCommand or InvocationKind.Hotkey or InvocationKind.Timeline or InvocationKind.PriorityRequestSource))
@@ -76,13 +79,17 @@ internal sealed class PriorityRequestFacade
         if (string.IsNullOrWhiteSpace(catalog.Key.Value))
             return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.UnknownAction);
         var requiresBurst = CombatActionToggleGate.RequiresBurst(catalog);
-        if (frame.BurstDisabled && requiresBurst)
+        var bypassBurstHold = allowExplicitBurst && template.PriorityClass == PriorityClass.Forced;
+        if (frame.BurstDisabled && !bypassBurstHold && requiresBurst)
             return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.BurstDisabled);
         if (frame.AoeDisabled && catalog.HasOffensiveAoe(FrameQuery.Action(frame, catalog.Key)?.ResolvedId))
             return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.AoeDisabled);
         var intent = new ActionIntent(template.ActionKey, catalog.Kind, template.Lane, template.Target, template.Weave, template.DeadlineMs, Source: template.SourceKey, ConfirmPolicy: template.ConfirmPolicy)
         {
-            AllowIdleOgcd = allowIdleOgcd && source.Kind == InvocationKind.NamedCommand && catalog.Kind == ActionKind.Ogcd,
+            AllowIdleOgcd = allowIdleOgcd
+                && source.Kind is InvocationKind.NamedCommand or InvocationKind.Timeline
+                && template.Lane == ActionLane.Ogcd,
+            PrePull = prePull,
         };
         var frozen = host.Freeze(intent, frame);
         if (frozen.ErrorCode != ContractErrorCode.None || frozen.Target is null)
@@ -103,7 +110,7 @@ internal sealed class PriorityRequestFacade
         if (_priority.IsFull)
             return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Capacity);
         _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, checked(nowMs + template.TtlMs))
-        { RequiresBurst = requiresBurst, IsOffensiveAoe = offensiveAoe });
+        { RequiresBurst = requiresBurst, IsOffensiveAoe = offensiveAoe, SourceKind = source.Kind });
         return new(PriorityRequestSubmitOutcome.Accepted, id, PriorityRequestReason.None);
     }
 
@@ -146,6 +153,53 @@ internal sealed class PriorityRequestFacade
             IsCustomHotkey = true,
             RequiresDeadTarget = requiresDeadTarget,
             IsFriendlyCustomTarget = isFriendlyTarget,
+            SourceKind = source.Kind,
+        });
+        return new(PriorityRequestSubmitOutcome.Accepted, id, PriorityRequestReason.None);
+    }
+
+    // 宿主共通动作直通提交（如 host.potion）：跳过 ACR 目录校验，但仍保留爆发门控与实时道具校验。
+    public PriorityRequestResult SubmitHostAction(
+        PriorityRequestTemplate template,
+        PackageSessionKey ownerSession,
+        long epoch,
+        InvocationIdentity source,
+        CombatFrame frame,
+        IRotationCallbackHost rotation,
+        ActionIntent intent,
+        FrozenSubmission frozen,
+        bool allowExplicitBurst = false)
+    {
+        if (ownerSession != rotation.SessionKey || ownerSession != Session || source.Rotation.PackageId.Value is null
+            || source.Kind is not (InvocationKind.Timeline or InvocationKind.NamedCommand or InvocationKind.Hotkey))
+            return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.StaleSession);
+        if (string.IsNullOrWhiteSpace(template.SourceKey) || template.TtlMs <= 0 || template.DeadlineMs is < 0
+            || !Enum.IsDefined(template.Lane) || !Enum.IsDefined(template.Weave)
+            || !Enum.IsDefined(template.PriorityClass) || !Enum.IsDefined(template.InterruptionPolicy))
+            return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.InvalidTemplate);
+        var requiresBurst = intent.Kind == ActionKind.Potion;
+        var bypassBurstHold = allowExplicitBurst && template.PriorityClass == PriorityClass.Forced;
+        if (frame.BurstDisabled && !bypassBurstHold && requiresBurst)
+            return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.BurstDisabled);
+        if (frozen.ErrorCode != ContractErrorCode.None || frozen.Target is null || frozen.ActualId == 0)
+            return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.InvalidTarget);
+        if (_priority.IsFull && string.IsNullOrEmpty(template.ReplacementKey))
+            return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Capacity);
+
+        var nowMs = frame.Header.SampledAtMs;
+        var id = new RequestId(_priority.NextRequestSequence());
+        if (!string.IsNullOrEmpty(template.ReplacementKey))
+        {
+            var replaced = _priority.FindReplacement(ownerSession, template.ReplacementKey);
+            if (replaced >= 0) _priority.TerminalAt(replaced, PriorityRequestHistoryState.Replaced, ContractErrorCode.None, nowMs);
+        }
+        if (_priority.IsFull)
+            return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Capacity);
+
+        _priority.Enqueue(new(id, ownerSession, epoch, _priority.NextCreationSequence(), template, intent, frozen, nowMs, checked(nowMs + template.TtlMs))
+        {
+            RequiresBurst = requiresBurst,
+            SourceKind = source.Kind,
         });
         return new(PriorityRequestSubmitOutcome.Accepted, id, PriorityRequestReason.None);
     }

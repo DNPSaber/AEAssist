@@ -18,7 +18,7 @@ internal sealed class WhiteMageHealing
     private const int CriticalGroupHp = 45;
     private const int SingleSupportHp = 55;
     private const int GroupGcdHp = 65;
-    private const int GroupAbilityHp = 80;
+    internal const int GroupAbilityHp = 80;
     internal const int GroupSize = 3;
     private const long BellExpiringMs = 2_500;
     private const byte CaressLevel = 100;
@@ -194,7 +194,8 @@ internal sealed class WhiteMageHealing
                 || HasStatus(frame, self, BellStatus)
                 || PendingEffectQuery.IsActionOnDebounce(frame, Bell.Key, 1_500);
 
-            if (hurt >= GroupSize && (heavyHurt >= GroupSize || !hasActiveHot)
+            // 本人告解期间优先用可触发全大赦的群疗，普通分摊的预放仍由 Mitigation 独立处理。
+            if (!StackPlenary.Active && hurt >= GroupSize && (heavyHurt >= GroupSize || !hasActiveHot)
                 && CanPlaceAsylum(frame) && party.BestCenter(AsylumRadius, GroupAbilityHp, GroupSize) is { Position: { } asylum }
                 && Geometry.IsFinite(asylum))
             {

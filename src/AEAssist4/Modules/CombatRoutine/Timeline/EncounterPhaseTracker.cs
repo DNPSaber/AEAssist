@@ -31,6 +31,8 @@ public sealed class EncounterPhaseTracker
     private bool[] _syncFired = [];
 
     private readonly HashSet<(ulong Actor, uint Action)> _activeCasts = new(InitialEntityCacheCapacity);
+    private readonly HashSet<(ulong Actor, uint Action)> _frameCastStarted = new(32);
+    private bool _frameCastStartedBuilt;
     private readonly HashSet<ulong> _knownActors = new(InitialEntityCacheCapacity);
     private readonly Dictionary<ulong, bool> _targetability = new(InitialEntityCacheCapacity);
     private readonly Dictionary<ulong, (uint DataId, uint? BattleNpcNameId)> _phaseSeenActors = new(InitialEntityCacheCapacity);
@@ -38,6 +40,14 @@ public sealed class EncounterPhaseTracker
     private Dictionary<(ulong TargetObjectId, uint StatusId), uint> _currStatuses = new(InitialEntityCacheCapacity);
     private readonly HashSet<ulong> _statusDiffDedup = new(64);
     private readonly List<string> _voiceLines = new(8);
+    private byte? _lastWeatherId;
+
+    // 阶段图触发器能力标记（SetGraph 预计算，避免每帧无意义重建未使用的实体/状态缓存）。
+    private bool _graphUsesStatusChanged;
+    private bool _graphUsesActorSpawn;
+    private bool _graphUsesActorDespawn;
+    private bool _graphUsesTargetableChanged;
+    private bool _graphUsesAbilityCast;
 
     /// <summary>当前阶段状态快照。</summary>
     public TimelinePhaseState CurrentState { get; private set; }
@@ -53,6 +63,11 @@ public sealed class EncounterPhaseTracker
             _doneVariablePhaseIndex.Clear();
             _initialPhaseIndex = -1;
             _syncFired = [];
+            _graphUsesStatusChanged = false;
+            _graphUsesActorSpawn = false;
+            _graphUsesActorDespawn = false;
+            _graphUsesTargetableChanged = false;
+            _graphUsesAbilityCast = false;
             Reset();
             return;
         }
@@ -70,6 +85,11 @@ public sealed class EncounterPhaseTracker
         _initialPhaseIndex = indexById[graph.InitialPhaseId];
         var compiled = new CompiledPhase[count];
         var maxSyncPoints = 0;
+        var usesStatusChanged = false;
+        var usesActorSpawn = false;
+        var usesActorDespawn = false;
+        var usesTargetableChanged = false;
+        var usesAbilityCast = false;
 
         for (var index = 0; index < count; index++)
         {
@@ -114,6 +134,24 @@ public sealed class EncounterPhaseTracker
 
             void Register(TimelinePhaseTrigger trigger)
             {
+                switch (trigger.Kind)
+                {
+                    case TimelinePhaseTriggerKind.StatusChanged:
+                        usesStatusChanged = true;
+                        break;
+                    case TimelinePhaseTriggerKind.ActorSpawn:
+                        usesActorSpawn = true;
+                        break;
+                    case TimelinePhaseTriggerKind.ActorDespawn:
+                        usesActorDespawn = true;
+                        break;
+                    case TimelinePhaseTriggerKind.TargetableChanged:
+                        usesTargetableChanged = true;
+                        break;
+                    case TimelinePhaseTriggerKind.AbilityCast:
+                        usesAbilityCast = true;
+                        break;
+                }
                 if (IsCountedKind(trigger.Kind) && trigger.Occurrence > 1)
                     counted.TryAdd(trigger, 0);
                 foreach (var child in trigger.Children)
@@ -125,6 +163,11 @@ public sealed class EncounterPhaseTracker
         _visitedPhases = new bool[count];
         _doneVariablePhaseIndex = doneMap;
         _syncFired = maxSyncPoints > 0 ? new bool[maxSyncPoints] : [];
+        _graphUsesStatusChanged = usesStatusChanged;
+        _graphUsesActorSpawn = usesActorSpawn;
+        _graphUsesActorDespawn = usesActorDespawn;
+        _graphUsesTargetableChanged = usesTargetableChanged;
+        _graphUsesAbilityCast = usesAbilityCast;
         Reset();
     }
 
@@ -133,6 +176,56 @@ public sealed class EncounterPhaseTracker
     {
         if (!string.IsNullOrWhiteSpace(text) && _voiceLines.Count < MaxVoiceLines)
             _voiceLines.Add(text);
+    }
+
+    /// <summary>仅限调试或模拟器使用的手动阶段跳转；阶段不存在或未装载阶段图时返回 false。</summary>
+    public bool TryJumpToPhase(string phaseId, long nowMs, long entryOffsetMs = 0)
+    {
+        if (_graph is null || _phases.Length == 0 || string.IsNullOrWhiteSpace(phaseId))
+            return false;
+
+        var targetIndex = -1;
+        for (var i = 0; i < _phases.Length; i++)
+        {
+            if (string.Equals(_phases[i].Id, phaseId, StringComparison.Ordinal))
+            {
+                targetIndex = i;
+                break;
+            }
+        }
+        if (targetIndex < 0)
+            return false;
+
+        var fromPhase = (uint)_phaseIndex < (uint)_phases.Length ? _phases[_phaseIndex].Id : null;
+        var clampedOffset = Math.Max(0L, entryOffsetMs);
+        _running = true;
+        _phaseIndex = targetIndex;
+        _phaseStartMs = nowMs;
+        _clockOffsetMs = clampedOffset;
+        _transitionCount++;
+        if ((uint)targetIndex < (uint)_visitedPhases.Length)
+            _visitedPhases[targetIndex] = true;
+        if (_syncFired.Length > 0)
+            Array.Clear(_syncFired);
+        _phases[targetIndex].ClearCounts();
+        _phaseSeenActors.Clear();
+
+        var state = new TimelinePhaseState(_phases[targetIndex].Id, clampedOffset, _transitionCount);
+        CurrentState = state;
+
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Enc,
+                "enc.phase.jump",
+                nameof(EncounterPhaseTracker),
+                null,
+                fromPhase is null ? CombatLog.FieldNull("fromPhase") : CombatLog.Field("fromPhase", fromPhase),
+                CombatLog.Field("toPhase", _phases[targetIndex].Id),
+                CombatLog.Field("entryOffsetMs", clampedOffset),
+                CombatLog.Field("transitionCount", (long)_transitionCount));
+        }
+        return true;
     }
 
     /// <summary>复位状态机回到初始阶段（脱战或运行时会话切换时调用）。</summary>
@@ -155,6 +248,8 @@ public sealed class EncounterPhaseTracker
         if (_visitedPhases.Length > 0)
             Array.Clear(_visitedPhases);
         _activeCasts.Clear();
+        _frameCastStarted.Clear();
+        _frameCastStartedBuilt = false;
         if (_phaseIndex >= 0)
             _phases[_phaseIndex].ClearCounts();
         _knownActors.Clear();
@@ -164,6 +259,7 @@ public sealed class EncounterPhaseTracker
         _currStatuses.Clear();
         _statusDiffDedup.Clear();
         _voiceLines.Clear();
+        _lastWeatherId = null;
         CurrentState = _phaseIndex >= 0 && _phaseIndex < _phases.Length
             ? new TimelinePhaseState(_phases[_phaseIndex].Id, 0, 0)
             : default;
@@ -236,7 +332,9 @@ public sealed class EncounterPhaseTracker
             }
         }
 
-        PopulateCurrentStatuses(in frame);
+        _frameCastStartedBuilt = false;
+        if (_graphUsesStatusChanged)
+            PopulateCurrentStatuses(in frame);
 
         var rawElapsed = Math.Max(0L, (nowMs - _phaseStartMs) + _clockOffsetMs);
 
@@ -401,6 +499,7 @@ public sealed class EncounterPhaseTracker
             case TimelinePhaseTriggerKind.MapEffect:
             case TimelinePhaseTriggerKind.DirectorUpdate:
             case TimelinePhaseTriggerKind.ActionTimeline:
+            case TimelinePhaseTriggerKind.WeatherChanged:
                 return trigger.Occurrence > 1
                     ? _phases[_phaseIndex].Counts[trigger] >= trigger.Occurrence
                     : ObserveCountedTrigger(trigger, in frame) > 0;
@@ -657,7 +756,8 @@ public sealed class EncounterPhaseTracker
         or TimelinePhaseTriggerKind.Tether
         or TimelinePhaseTriggerKind.MapEffect
         or TimelinePhaseTriggerKind.DirectorUpdate
-        or TimelinePhaseTriggerKind.ActionTimeline;
+        or TimelinePhaseTriggerKind.ActionTimeline
+        or TimelinePhaseTriggerKind.WeatherChanged;
 
     private int ObserveCountedTrigger(TimelinePhaseTrigger trigger, in CombatFrame frame) => trigger.Kind switch
     {
@@ -669,6 +769,7 @@ public sealed class EncounterPhaseTracker
         TimelinePhaseTriggerKind.MapEffect => ObserveMapEffect(trigger, in frame),
         TimelinePhaseTriggerKind.DirectorUpdate => ObserveDirectorUpdate(trigger, in frame),
         TimelinePhaseTriggerKind.ActionTimeline => ObserveActionTimeline(trigger, in frame),
+        TimelinePhaseTriggerKind.WeatherChanged => ObserveWeatherChanged(trigger, in frame),
         _ => 0,
     };
 
@@ -686,9 +787,11 @@ public sealed class EncounterPhaseTracker
             return finished;
         }
 
+        var events = frame.Events.Events.Span;
         var observed = 0;
-        foreach (ref readonly var ev in frame.Events.Events.Span)
+        for (var i = 0; i < events.Length; i++)
         {
+            ref readonly var ev = ref events[i];
             if (ev.Kind == CombatEventKind.CastStarted && ev.ActionId == trigger.ActionId
                 && MatchesActorFilter(in frame, ev.ActorObjectId, trigger.EntityDataId, trigger.BnpcNameId))
                 observed++;
@@ -701,19 +804,29 @@ public sealed class EncounterPhaseTracker
                 continue;
             if (_activeCasts.Contains((entity.ObjectId, trigger.ActionId)))
                 continue;
-            var seenInEvents = false;
-            foreach (ref readonly var ev in frame.Events.Events.Span)
+            if (!events.IsEmpty)
             {
-                if (ev.Kind == CombatEventKind.CastStarted && ev.ActorObjectId == entity.ObjectId && ev.ActionId == trigger.ActionId)
-                {
-                    seenInEvents = true;
-                    break;
-                }
+                EnsureFrameCastStarted(events);
+                if (_frameCastStarted.Contains((entity.ObjectId, trigger.ActionId)))
+                    continue;
             }
-            if (!seenInEvents)
-                observed++;
+            observed++;
         }
         return observed;
+    }
+
+    private void EnsureFrameCastStarted(ReadOnlySpan<CombatEvent> events)
+    {
+        if (_frameCastStartedBuilt)
+            return;
+        _frameCastStartedBuilt = true;
+        _frameCastStarted.Clear();
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var ev = ref events[i];
+            if (ev.Kind == CombatEventKind.CastStarted)
+                _frameCastStarted.Add((ev.ActorObjectId, ev.ActionId));
+        }
     }
 
     private static int ObserveActionEffect(TimelinePhaseTrigger trigger, in CombatFrame frame)
@@ -847,6 +960,19 @@ public sealed class EncounterPhaseTracker
         return observed;
     }
 
+    private int ObserveWeatherChanged(TimelinePhaseTrigger trigger, in CombatFrame frame)
+    {
+        if (trigger.WeatherId is not { } expectedWeather || expectedWeather == 0)
+            return 0;
+        if (frame.Encounter.WeatherId is not { } currentWeather || currentWeather == 0)
+            return 0;
+        return _lastWeatherId is { } prevWeather
+            && prevWeather != currentWeather
+            && currentWeather == expectedWeather
+            ? 1
+            : 0;
+    }
+
     private static bool MatchesEntityFilter(
         in EntitySnapshot entity,
         uint? entityDataId,
@@ -876,24 +1002,39 @@ public sealed class EncounterPhaseTracker
 
     private void RefreshEntityCaches(in CombatFrame frame)
     {
-        var entities = frame.Entities.Span;
+        var trackActors = _graphUsesActorSpawn;
+        var trackCasts = _graphUsesAbilityCast;
+        var trackTargetability = _graphUsesTargetableChanged;
+        var trackPhaseSeen = _graphUsesActorDespawn || _graphUsesStatusChanged;
 
-        _knownActors.Clear();
-        _activeCasts.Clear();
-        _targetability.Clear();
-        for (var index = 0; index < entities.Length; index++)
+        if (trackActors || trackCasts || trackTargetability || trackPhaseSeen)
         {
-            ref readonly var entity = ref entities[index];
-            _knownActors.Add(entity.ObjectId);
-            if (entity.IsCasting == true && entity.CastActionId is { } action)
-                _activeCasts.Add((entity.ObjectId, action));
-            if (entity.IsTargetable is { } targetable)
-                _targetability[entity.ObjectId] = targetable;
-            if (entity.IsDead != true)
-                _phaseSeenActors[entity.ObjectId] = (entity.DataId, entity.BattleNpcNameId);
+            var entities = frame.Entities.Span;
+            if (trackActors)
+                _knownActors.Clear();
+            if (trackCasts)
+                _activeCasts.Clear();
+            if (trackTargetability)
+                _targetability.Clear();
+
+            for (var index = 0; index < entities.Length; index++)
+            {
+                ref readonly var entity = ref entities[index];
+                if (trackActors)
+                    _knownActors.Add(entity.ObjectId);
+                if (trackCasts && entity.IsCasting == true && entity.CastActionId is { } action)
+                    _activeCasts.Add((entity.ObjectId, action));
+                if (trackTargetability && entity.IsTargetable is { } targetable)
+                    _targetability[entity.ObjectId] = targetable;
+                if (trackPhaseSeen && entity.IsDead != true)
+                    _phaseSeenActors[entity.ObjectId] = (entity.DataId, entity.BattleNpcNameId);
+            }
         }
 
-        (_prevStatuses, _currStatuses) = (_currStatuses, _prevStatuses);
+        if (_graphUsesStatusChanged)
+            (_prevStatuses, _currStatuses) = (_currStatuses, _prevStatuses);
+        if (frame.Encounter.WeatherId is { } weatherId)
+            _lastWeatherId = weatherId;
         _voiceLines.Clear();
     }
 

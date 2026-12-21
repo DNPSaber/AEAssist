@@ -593,7 +593,7 @@ internal static class DarkKnightResidualOverride
                 }
                 return false;
             case 108:
-                if (!ctx.Frame.BurstDisabled && !ctx.Frame.AoeDisabled && ctx.DarksideMs > 0
+                if (!ctx.Frame.BurstDisabled && ctx.DarksideMs > 0
                     && ReadyOnTarget(ctx.Frame, Shadowbringer, ctx.Target, ctx.WithinLineLength))
                 {
                     result = IntentBuild.Ogcd(Shadowbringer.Key, target: ctx.Hostile);

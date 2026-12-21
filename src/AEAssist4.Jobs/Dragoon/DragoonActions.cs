@@ -32,14 +32,14 @@ public static class DragoonActions
     public static readonly ActionCatalogEntry MirageDive = Ogcd("mirage-dive", MirageDiveId, Hostile);
     public static readonly ActionCatalogEntry ElusiveJump = Ogcd("elusive-jump", ElusiveJumpId, Self);
     public static readonly ActionCatalogEntry WingedGlide = Ogcd("winged-glide", WingedGlideId, Hostile);
-    public static readonly ActionCatalogEntry DragonfireDive = Ogcd("dragonfire-dive", DragonfireDiveId, Hostile, area: true);
-    public static readonly ActionCatalogEntry RiseOfTheDragon = Ogcd("rise-of-the-dragon", RiseOfTheDragonId, Hostile, area: true);
-    public static readonly ActionCatalogEntry Geirskogul = Ogcd("geirskogul", GeirskogulId, Hostile, area: true)
+    public static readonly ActionCatalogEntry DragonfireDive = Ogcd("dragonfire-dive", DragonfireDiveId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry RiseOfTheDragon = Ogcd("rise-of-the-dragon", RiseOfTheDragonId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry Geirskogul = Ogcd("geirskogul", GeirskogulId, Hostile, splash: true)
         with { StartsBurst = true };
-    public static readonly ActionCatalogEntry Nastrond = Ogcd("nastrond", NastrondId, Hostile, area: true);
-    public static readonly ActionCatalogEntry Stardiver = Ogcd("stardiver", StardiverId, Hostile, area: true);
-    public static readonly ActionCatalogEntry Starcross = Ogcd("starcross", StarcrossId, Hostile, area: true);
-    public static readonly ActionCatalogEntry WyrmwindThrust = Ogcd("wyrmwind-thrust", WyrmwindThrustId, Hostile, area: true);
+    public static readonly ActionCatalogEntry Nastrond = Ogcd("nastrond", NastrondId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry Stardiver = Ogcd("stardiver", StardiverId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry Starcross = Ogcd("starcross", StarcrossId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry WyrmwindThrust = Ogcd("wyrmwind-thrust", WyrmwindThrustId, Hostile, splash: true);
 
     public static readonly ActionCatalogEntry SecondWind = Ogcd("second-wind", SecondWindId, Self);
     public static readonly ActionCatalogEntry Bloodbath = Ogcd("bloodbath", BloodbathId, Self);
@@ -67,10 +67,10 @@ public static class DragoonActions
             or (ChaosThrustId, ChaoticSpringId)
             or (JumpId, HighJumpId);
 
-    private static ActionCatalogEntry Gcd(string key, uint id, bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Gcd, id, Hostile, replace) { IsOffensiveAoe = area };
+    private static ActionCatalogEntry Gcd(string key, uint id, bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Gcd, id, Hostile, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
     private static ActionCatalogEntry Ogcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 }

@@ -18,7 +18,7 @@
   - 生产：`IMemApiAura`/`IMemApiClient`/`IMemApiTextures`/`IMemApiTexture`。
   - 窄口子：`IMemApiTarget` 跑生产实现，3 处内存/表读由 `ITargetFacts` (`MockTargetFacts`) 回答。
   - 整体替身：`IMemApiAction`（世界接管并抑制真 `MemApiAction` 每帧槽）, `IMemApiCombat`/`IMemApiCombatEventCapture`/`IMemApiData`/`IMemApiIcon`/`IMemApiJobGauge`/`IMemApiDuty`。
-  - 无替身：`IMemApiTargetOutline` (`Address==0` 跳过), `IMemApiEnemyActionEffects`/`IMemApiDamageVfx`/`IMemApiCountdown`。
+  - 无替身：`IMemApiTargetOutline` (`Address==0` 跳过), `IMemApiEnemyActionEffects`/`IMemApiDamageVfx`/`IMemApiCountdown`/`IMemApiFieldMarkers`。
   - `IMemApiWorldProjection` 使用生产实现，模拟角色的 `Address == 0`，因此返回 false 并跳过原生相机读取。
 - `IKeyState` 由 `MockDalamudHost.MockKeyState` 单例替换。
 

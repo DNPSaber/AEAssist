@@ -6,7 +6,7 @@ using static AEAssist4.Jobs.WhiteMage.WhiteMageJobFacts;
 
 namespace AEAssist.ACR.WhiteMageAI;
 
-/// <summary>连续分摊的全大赦窗口。仅保存队员 ID 和血量，不保留跨帧快照。</summary>
+/// <summary>本人全大赦的群疗窗口。连续分摊按每段掉血判断，其他场景沿用群体能力技血线。</summary>
 internal sealed class WhiteMageStackPlenary
 {
     private readonly (ulong Id, int Hp)[] _peaks = new (ulong, int)[8];
@@ -41,22 +41,27 @@ internal sealed class WhiteMageStackPlenary
 
     public void Observe(ICombatFrame frame)
     {
-        if (_impactMs is not { } impact)
-            return;
-
-        var now = frame.Header.SampledAtMs;
-        var remaining = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, ConfessionStatus);
-        if (!frame.AutoMitigationEnabled || frame.Player.IsDead == true || now < _sinceMs
-            || now > impact + 10_000 || (remaining is not > 0 && (Active || now > impact + 1_000)))
+        if (frame.Player.IsDead == true)
         {
             Reset();
             return;
         }
+        var now = frame.Header.SampledAtMs;
+        var remaining = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, ConfessionStatus);
+        if (now < _sinceMs
+            || (_impactMs is { } impact && (!frame.AutoMitigationEnabled || now > impact + 10_000)))
+            Reset();
+        if (remaining is not > 0)
+        {
+            if (Active || (_impactMs is { } pending && now > pending + 1_000))
+                Reset();
+            return;
+        }
 
         // 只在本人全大赦实际生效后提高群疗优先级。确认治疗后，以当前血量重新等下一段。
-        _remainingMs = remaining ?? 0;
-        if (!Active)
-            return;
+        if (!Active && _impactMs is null)
+            _sinceMs = now;
+        _remainingMs = remaining.Value;
 
         foreach (ref readonly var entry in frame.ExecutionHistory.Entries.Span)
         {
@@ -72,6 +77,8 @@ internal sealed class WhiteMageStackPlenary
         }
         SampleParty(frame);
     }
+
+    private int InjuryThreshold => _impactMs.HasValue ? 99 : WhiteMageHealing.GroupAbilityHp;
 
     private void SampleParty(ICombatFrame frame)
     {
@@ -90,6 +97,14 @@ internal sealed class WhiteMageStackPlenary
 
     private void Sample(ICombatFrame frame, in HealerAlly ally)
     {
+        // 普通全大赦可能在掉血后才开启。首个群疗确认前，每帧按当前血线判断。
+        if (_impactMs is null && _lastHealSequence == 0)
+        {
+            if (HealerPartySnapshot.Covered(in ally, frame.Player.PositionYalms, frame.Player.ObjectId,
+                    GroupHealRadius, InjuryThreshold))
+                _injured++;
+            return;
+        }
         for (var i = 0; i < _count; i++)
         {
             ref var peak = ref _peaks[i];
@@ -97,7 +112,7 @@ internal sealed class WhiteMageStackPlenary
                 continue;
             peak.Hp = Math.Max(peak.Hp, ally.Hp);
             if (ally.Hp < peak.Hp && HealerPartySnapshot.Covered(in ally, frame.Player.PositionYalms,
-                    frame.Player.ObjectId, GroupHealRadius, 99))
+                    frame.Player.ObjectId, GroupHealRadius, InjuryThreshold))
                 _injured++;
             return;
         }
@@ -112,7 +127,7 @@ internal sealed class WhiteMageStackPlenary
 
         if (frame.JobGauge?.WhiteMage is { Lily: > 0 } && Fits(frame, Rapture))
             return IntentBuild.Gcd(Rapture.Key, ActionTarget.Self);
-        if (Fits(frame, CureIII) && party.BestCenter(CureIIIRadius, 99, WhiteMageHealing.GroupSize) is { } center)
+        if (Fits(frame, CureIII) && party.BestCenter(CureIIIRadius, InjuryThreshold, WhiteMageHealing.GroupSize) is { } center)
             return IntentBuild.Gcd(CureIII.Key, center.Target(frame));
 
         var self = frame.Player.ObjectId;

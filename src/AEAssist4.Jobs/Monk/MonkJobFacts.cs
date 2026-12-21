@@ -6,7 +6,7 @@ public static class MonkJobFacts
     /// <summary>
     /// 这份武僧事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "fb902071a3af3e75554aebc0c8afb010a942837ccf3dd6faab4a34a81c6e1ebe";
+    public const string FactsHash = "d12220cec6d8b24a7c70f00195c0e339599f6e0fc47701daa78805a82298f8a3";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;

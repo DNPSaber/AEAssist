@@ -52,9 +52,12 @@ public sealed partial class CombatRoutineService
     private long? _lastLoggedCountdownBucket;
     private EventLossKind _lastEventLossKind = EventLossKind.Complete;
     private long _lastEventLossLoggedMs = long.MinValue;
+    private byte? _lastObservedWeatherId;
+    private readonly HashSet<uint> _seenTargetDataIds = new(16);
 
     private void OnDutyWiped(IDutyStateEventArgs args)
     {
+        ClearActivityState();
         if (CombatLog.IsActive)
             _wipeObserved = true;
     }
@@ -103,6 +106,8 @@ public sealed partial class CombatRoutineService
             _lastLoggedCountdownBucket = null;
             _lastEventLossKind = EventLossKind.Complete;
             _lastEventLossLoggedMs = long.MinValue;
+            _lastObservedWeatherId = frame.Encounter.WeatherId is > 0 and var initialWeather ? initialWeather : null;
+            _seenTargetDataIds.Clear();
             _combatHeartbeatGate.Reset();
 
             var startInfo = new CombatLogStartInfo(
@@ -130,22 +135,15 @@ public sealed partial class CombatRoutineService
                 AutoMitigationEnabled: IsAutoMitigationEnabled,
                 AutoInterruptEnabled: IsAutoInterruptEnabled,
                 ProactiveAttackEnabled: IsProactiveAttackEnabled,
-                DutyMode: DutyMode.ToString());
+                DutyMode: DutyMode.ToString(),
+                PartyPosition: PartyPosition != PartyPosition.None ? PartyPosition.ToShortCode() : null,
+                WeatherId: frame.Encounter.WeatherId);
             session.BeginFight(in startInfo);
             return;
         }
 
         if (frame.Encounter.InCombat == true)
             _fightEnteredCombat = true;
-
-        session.UpdateContext(
-            sampledAtMs,
-            frame.Encounter.CombatElapsedMs,
-            frame.Encounter.CountdownRemainingMs,
-            frameSeq,
-            phaseState.PhaseId,
-            phaseState.PhaseElapsedMs,
-            frame.Encounter.InCombat == true);
     }
 
     private void UpdateCombatLogTimelineAndPhase(in CombatFrame frame)
@@ -211,6 +209,8 @@ public sealed partial class CombatRoutineService
         _lastLoggedCountdownBucket = null;
         _lastEventLossKind = EventLossKind.Complete;
         _lastEventLossLoggedMs = long.MinValue;
+        _lastObservedWeatherId = null;
+        _seenTargetDataIds.Clear();
     }
 
     private bool IsCombatLogStartRelevant(in CombatFrame frame, bool pullWindowOpen) =>
@@ -371,6 +371,64 @@ public sealed partial class CombatRoutineService
                 return true;
         }
         return false;
+    }
+
+    private void ObserveEncounterTelemetry(in CombatFrame frame)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        var inCombat = frame.Encounter.InCombat == true;
+
+        if (frame.Encounter.WeatherId is > 0 and var currentWeather)
+        {
+            if (inCombat && _lastObservedWeatherId is { } prevWeather && prevWeather != currentWeather)
+            {
+                CombatLog.Info(
+                    CombatLogCategory.Enc,
+                    "enc.weather",
+                    nameof(CombatRoutineService),
+                    null,
+                    CombatLog.Field("prev", (long)prevWeather),
+                    CombatLog.Field("next", (long)currentWeather));
+            }
+            _lastObservedWeatherId = currentWeather;
+        }
+
+        if (!inCombat)
+            return;
+
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.DataId == 0
+                || entity.IsTargetable != true
+                || entity.Category != CombatEntityCategory.Hostile
+                || entity.IsHostile == false)
+            {
+                continue;
+            }
+            if (!_seenTargetDataIds.Add(entity.DataId))
+                continue;
+
+            string? name = null;
+            if (_source.TryReadEntityName(entity.ObjectId, out var liveName) && !string.IsNullOrWhiteSpace(liveName))
+                name = liveName;
+            else if (entity.BattleNpcNameId is > 0 and var nameId)
+                name = _data?.GetBnpcName(nameId);
+
+            CombatLog.Info(
+                CombatLogCategory.Enc,
+                "enc.target_seen",
+                nameof(CombatRoutineService),
+                null,
+                CombatLog.Field("dataId", (long)entity.DataId),
+                entity.BattleNpcNameId is { } bnpcNameId
+                    ? CombatLog.Field("bnpcNameId", (long)bnpcNameId)
+                    : CombatLog.FieldNull("bnpcNameId"),
+                CombatLog.Field("name", string.IsNullOrWhiteSpace(name) ? null : name));
+        }
     }
 
     private void ObserveCountdownLog(in CombatFrame frame)
@@ -623,7 +681,7 @@ public sealed partial class CombatRoutineService
 
         CoreLogger.Info(
             $"ACR heartbeat: frames=+{published}pub/+{skipped}skip attempts=+{attemptDelta}{drift} skipReason={skipReason} "
-            + $"enabled={IsEnabled} paused={IsPaused} stopped={IsStopped} aoe={IsAoeEnabled} burst={IsBurstEnabled} autoMit={IsAutoMitigationEnabled} dutyMode={DutyMode} suppressed={_execution.LastHostState.ActionsSuppressed} dead={_client.IsDead} betweenAreas={_auras.IsBetweenAreas()} inCombat={_auras.IsInCombat()} "
+            + $"enabled={IsEnabled} paused={IsPaused} stopped={IsStopped} aoe={IsAoeEnabled} burst={IsBurstEnabled} autoMit={IsAutoMitigationEnabled} dutyMode={DutyMode} partyPos={PartyPosition} suppressed={_execution.LastHostState.ActionsSuppressed} dead={_client.IsDead} betweenAreas={_auras.IsBetweenAreas()} inCombat={_auras.IsInCombat()} "
             + $"rotation={_rotation?.Key ?? "<none>"} epoch={_execution.Epoch} "
             + $"plan={plan?.State.ToString() ?? "Idle"}/{plan?.PlanKey ?? "-"} step={plan?.StepKey ?? "-"}#{plan?.StepIndex ?? -1} abort={plan?.AbortReason.ToString() ?? "-"} "
             + $"window[{windowText}] last={lastText} lastError={_execution.LastResult.ErrorCode} "

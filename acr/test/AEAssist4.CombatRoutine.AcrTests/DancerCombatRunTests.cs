@@ -240,6 +240,23 @@ public sealed class DancerCombatRunTests
             Assert.Contains(run, a => a.ActualId is CascadeId or FountainId);
     }
 
+    [Fact]
+    public void DisablingAoeSuppressesPureAoeWhileAllowingSingleTargetSplashDances()
+    {
+        var world = World(100);
+        var enemies = Enumerable.Range(0, 3).Select(i => Hostile(Enemy + (ulong)i, 3f + i * 0.5f)).ToArray();
+        world.SetEntities([Self(), .. enemies]);
+        world.SetEnemyList(enemies.Select(e => e.Snapshot.ObjectId).ToArray());
+
+        var run = Run(world, 35_000, burstEnabled: true, aoeEnabled: false);
+
+        Assert.DoesNotContain(run, a => a.ActualId is WindmillId or BladeshowerId
+            or DancerJobFacts.RisingWindmillId or DancerJobFacts.BloodshowerId or FanDanceIIId);
+        Assert.Contains(run, a => a.ActualId is TechnicalStepId);
+        Assert.Contains(run, a => a.ActualId is QuadrupleTechnicalFinishId);
+        Assert.Contains(run, a => a.ActualId is FinishingMoveId);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -284,7 +301,7 @@ public sealed class DancerCombatRunTests
     [InlineData(2_500, 0, 1_000, false, "cascade", 5_999)]
     [InlineData(2_500, 0, 800, false, "cascade", 60_000, 4_000)]
     [InlineData(2_500, 0, 800, true, "tillana", 60_000, 2_000)]
-    [InlineData(2_500, 0, 800, false, "cascade", 60_000, 60_000, true)]
+    [InlineData(2_500, 0, 800, false, null, 60_000, 60_000, true)]
     [InlineData(2_500, 0, 800, false, "cascade", 60_000, 60_000, false, 21f)]
     [InlineData(2_500, 400, 700, false, null, 60_000, 60_000, false, 3f, 100)]
     [InlineData(2_500, 400, 700, false, "fountain", 60_000, 60_000, false, 3f, 401)]
@@ -2261,7 +2278,7 @@ public sealed class DancerCombatRunTests
     [InlineData(2_500, 400, 1_901, 0, "cascade")]
     [InlineData(2_000, 400, 1_600, 0, null)]
     [InlineData(2_000, 400, 1_601, 0, "cascade")]
-    [InlineData(2_500, 0, 1_000, 0, "cascade", true)]
+    [InlineData(2_500, 0, 1_000, 0, null, true)]
     [InlineData(2_500, 0, 1_000, 0, "cascade", false, 21f)]
     public void StrongAlignmentRespectsQueueTimingUrgentProcsAndTechnicalStepGuards(
         int duration, int remaining, int techRemaining, uint statusId, string? expected,

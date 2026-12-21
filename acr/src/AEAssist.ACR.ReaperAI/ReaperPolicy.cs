@@ -478,7 +478,6 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         out ResolverResult result)
     {
         if (level < SoulsowLevel
-            || frame.AoeDisabled
             || frame.Player.IsDead == true
             || !SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true)
             || HasStatus(frame, SoulsowStatus)

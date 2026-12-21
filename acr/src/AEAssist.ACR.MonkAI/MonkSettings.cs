@@ -11,7 +11,6 @@ internal static class MonkSettings
     public const string AutoFormShift = "auto-form-shift";
     public const string CountdownPull = "countdown-pull";
     public const string Potion = "potion";
-    public const string AutoTrueNorth = "auto-true-north";
     public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string HoldThunderclapWhileMoving = "hold-thunderclap-moving";
 
@@ -71,14 +70,6 @@ internal static class MonkSettings
                 defaultValue: false,
                 sectionKey: "ai.mnk.section.combat", // 战斗控制
                 descriptionKey: "ai.mnk.potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                AutoTrueNorth,
-                "ai.mnk.auto_true_north", // 自动使用真北补身位
-                "ai.mnk.short.auto_true_north", // 自动真北
-                defaultValue: false,
-                sectionKey: "ai.mnk.section.combat", // 战斗控制
-                descriptionKey: "ai.mnk.auto_true_north_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,

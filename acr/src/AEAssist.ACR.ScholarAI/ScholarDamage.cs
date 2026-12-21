@@ -608,8 +608,7 @@ internal static class ScholarDamage
                     hasChainOverride: true,
                     chainCdOverride: chainCd is >= 0 and < long.MaxValue ? chainCd : null,
                     cachedRaidRemainingMs: RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true));
-                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstWindow.HasOpenedBurst)
-                    || burstWindow.IsWithinBurstWindow(22_000, preStartMs: 3_000);
+                var inTwoMinutePhase = burstWindow.IsInTwoMinuteBurstPhase(Timeline, Tracker.BurstCadence.HasOwnBurst);
                 return inTwoMinutePhase && CanCastOnTarget(Frame, RuinII, NativeTarget);
             }
         }
@@ -723,8 +722,7 @@ internal static class ScholarDamage
                     hasChainOverride: hasChain,
                     chainCdOverride: chainCd is >= 0 and < long.MaxValue ? chainCd : null,
                     cachedRaidRemainingMs: RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true));
-                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstWindow.HasOpenedBurst)
-                    || burstWindow.IsWithinBurstWindow(22_000, preStartMs: 3_000);
+                var inTwoMinutePhase = burstWindow.IsInTwoMinuteBurstPhase(Timeline, Tracker.BurstCadence.HasOwnBurst);
                 if (!inTwoMinutePhase)
                     return false;
 
@@ -740,16 +738,16 @@ internal static class ScholarDamage
                 if (!TargetQuery.IsBossOrHighEndTarget(Frame, Target))
                     return false;
 
-                if (Timeline.HasBurstWindows)
-                {
-                    var burst = BurstWindow;
-                    return burst.RemainingMs <= 0 && burst.ExpectedInMs is > 0;
-                }
+                if (!Timeline.HasBurstWindows && !RaidBuffQuery.HasPartyBuffer(Frame))
+                    return false;
 
-                return RaidBuffQuery.HasPartyBuffer(Frame)
-                    && !Tracker.BurstCadence.HasOwnBurst
-                    && RaidBuffQuery.ActiveRemainingMs(Frame, Target.ObjectId, excludePlayerSource: true) == 0
-                    && TimelineNowMs < OpenerChainMs;
+                var burst = BurstWindow;
+                return burst.IsWaitingForOpenerBurst(
+                    Timeline,
+                    TimelineNowMs,
+                    OpenerChainMs,
+                    Tracker.BurstCadence.HasOwnBurst,
+                    treatForbiddenAsWaiting: true);
             }
         }
 

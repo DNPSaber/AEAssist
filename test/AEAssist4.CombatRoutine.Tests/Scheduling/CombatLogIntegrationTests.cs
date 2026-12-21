@@ -655,6 +655,135 @@ public sealed class CombatLogIntegrationTests : IDisposable
         Assert.Equal("HighEnd", heartbeats[^1].GetProperty("d").GetProperty("dutyMode").GetString());
     }
 
+    [Fact]
+    public void WeatherAndTargetSightingTelemetryEmitsOnEdgeAndResetsAcrossPulls()
+    {
+        var clock = new FakeClock(2_000);
+        using var session = new CombatLogSession(_tempDir, "1.0.0-test", clock);
+        CombatLog.SetCurrent(session);
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Bard, Role = JobRole.RangedDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+
+        var bossUntargetable = new EntitySnapshot(
+            200, 17819, CombatEntityCategory.Hostile, new(0, 0, 5), 2f, 0f,
+            null, false, null, null, false, true, false, false, 100_000, 100_000, 0, 0, null)
+        {
+            BattleNpcNameId = 13501
+        };
+        var bossTargetable = bossUntargetable with { IsTargetable = true };
+        var bossCloneSameDataId = bossTargetable with { ObjectId = 201 };
+        var addTargetable = new EntitySnapshot(
+            202, 17829, CombatEntityCategory.Hostile, new(4, 0, 5), 1f, 0f,
+            null, false, null, null, true, true, false, false, 20_000, 20_000, 0, 0, null)
+        {
+            BattleNpcNameId = 13510
+        };
+
+        var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world,
+            auras,
+            CombatRoutineServiceStubs.Client(),
+            world,
+            config,
+            CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(),
+            null,
+            new WorldProbe(config, world, auras));
+
+        var dispatcher = DispatchProxyStub.Create<IBindingDispatcher>((_, _) => null);
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // Pull 1: start with WeatherId=149, boss untargetable on first frame.
+        world.SetEntities([new(player, "Player"), new(bossUntargetable, "Fatebreaker")]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
+        {
+            TerritoryId = 1238,
+            InCombat = true,
+            CombatElapsedMs = 0,
+            WeatherId = 149,
+            IsPvp = false,
+            DutyState = DutyState.InProgress
+        });
+        Step(world, clock, 100, service, hotkeys, timeline, dispatcher);
+        var pull1Path = session.ActiveFilePath!;
+
+        // Same weather (149) -> no enc.weather; boss becomes targetable -> 1 enc.target_seen.
+        world.SetEntities([new(player, "Player"), new(bossTargetable, "Fatebreaker")]);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 500, WeatherId = 149 });
+        Step(world, clock, 500, service, hotkeys, timeline, dispatcher);
+
+        // Weather transitions 149 -> 151, second entity with same DataId appears, and a new add DataId appears.
+        world.SetEntities([
+            new(player, "Player"),
+            new(bossTargetable, "Fatebreaker"),
+            new(bossCloneSameDataId, "Fatebreaker"),
+            new(addTargetable, "Ice Veil")
+        ]);
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 1_500, WeatherId = 151 });
+        Step(world, clock, 1_000, service, hotkeys, timeline, dispatcher);
+
+        // Steady frame at WeatherId=151 with same entities -> no duplicate enc.weather or enc.target_seen.
+        world.SetEncounter(world.Encounter with { CombatElapsedMs = 2_000, WeatherId = 151 });
+        Step(world, clock, 500, service, hotkeys, timeline, dispatcher);
+
+        // End pull 1.
+        world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null });
+        Step(world, clock, 200, service, hotkeys, timeline, dispatcher);
+        Assert.False(session.IsFightActive);
+
+        // Pull 2: start with WeatherId=149 and boss immediately targetable -> target_seen resets for new pull!
+        world.SetEntities([new(player, "Player"), new(bossTargetable, "Fatebreaker")]);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
+        {
+            TerritoryId = 1238,
+            InCombat = true,
+            CombatElapsedMs = 0,
+            WeatherId = 149,
+            IsPvp = false,
+            DutyState = DutyState.InProgress
+        });
+        Step(world, clock, 200, service, hotkeys, timeline, dispatcher);
+        var pull2Path = session.ActiveFilePath!;
+        Assert.NotEqual(pull1Path, pull2Path);
+
+        world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null });
+        Step(world, clock, 200, service, hotkeys, timeline, dispatcher);
+
+        // Verify pull 1 records.
+        var pull1 = ReadAllRecords(pull1Path);
+        var start1 = pull1.Single(r => r.GetProperty("ev").GetString() == "combat.start").GetProperty("d");
+        Assert.Equal(149, start1.GetProperty("weatherId").GetInt32());
+
+        var weathers1 = pull1.Where(r => r.GetProperty("ev").GetString() == "enc.weather").ToArray();
+        Assert.Single(weathers1);
+        Assert.Equal("enc", weathers1[0].GetProperty("cat").GetString());
+        Assert.Equal(149, weathers1[0].GetProperty("d").GetProperty("prev").GetInt32());
+        Assert.Equal(151, weathers1[0].GetProperty("d").GetProperty("next").GetInt32());
+
+        var targets1 = pull1.Where(r => r.GetProperty("ev").GetString() == "enc.target_seen").ToArray();
+        Assert.Equal(2, targets1.Length);
+        Assert.Equal(17819, targets1[0].GetProperty("d").GetProperty("dataId").GetInt32());
+        Assert.Equal(13501, targets1[0].GetProperty("d").GetProperty("bnpcNameId").GetInt32());
+        Assert.Equal("Fatebreaker", targets1[0].GetProperty("d").GetProperty("name").GetString());
+        Assert.Equal(17829, targets1[1].GetProperty("d").GetProperty("dataId").GetInt32());
+        Assert.Equal(13510, targets1[1].GetProperty("d").GetProperty("bnpcNameId").GetInt32());
+        Assert.Equal("Ice Veil", targets1[1].GetProperty("d").GetProperty("name").GetString());
+
+        // Verify pull 2 resets seen targets and emits Fatebreaker again without false weather edges.
+        var pull2 = ReadAllRecords(pull2Path);
+        var start2 = pull2.Single(r => r.GetProperty("ev").GetString() == "combat.start").GetProperty("d");
+        Assert.Equal(149, start2.GetProperty("weatherId").GetInt32());
+        Assert.DoesNotContain(pull2, r => r.GetProperty("ev").GetString() == "enc.weather");
+        var targets2 = pull2.Where(r => r.GetProperty("ev").GetString() == "enc.target_seen").ToArray();
+        Assert.Single(targets2);
+        Assert.Equal(17819, targets2[0].GetProperty("d").GetProperty("dataId").GetInt32());
+    }
+
     private static void Step(
         SimulatedCombatWorld world,
         FakeClock clock,

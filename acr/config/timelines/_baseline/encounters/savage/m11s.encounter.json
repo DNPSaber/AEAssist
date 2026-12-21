@@ -20,13 +20,21 @@
       {
         "id": "boss",
         "dataId": 19180,
+        "bnpcNameId": 14305,
         "name": "The Tyrant",
         "nameI18n": {
           "zh-CN": "霸王",
           "en": "The Tyrant"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 0,
+        "despawnMs": 618202,
+        "targetable": [
+          [
+            0,
+            618202
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -1567,7 +1575,8 @@
                 "actionId": 46173
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

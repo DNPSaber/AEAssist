@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const serverPath = join(here, 'server.mjs')
-const repoRoot = resolve(process.argv[2] ?? join(here, '..', '..'))
+const repoRoot = resolve(process.argv[2] ?? join(here, '..', '..', '..', '..'))
 
 const assert = (condition, message) => {
   if (!condition) throw new Error(message)

@@ -230,6 +230,12 @@ public static class TimelineScheduleHash
                 if (trigger.Occurrence > 1)
                     builder.Append(':').Append(trigger.Occurrence.ToString(CultureInfo.InvariantCulture));
                 break;
+            case TimelinePhaseTriggerKind.WeatherChanged:
+                if (trigger.WeatherId is { } weatherId)
+                    builder.Append(weatherId.ToString(CultureInfo.InvariantCulture));
+                if (trigger.Occurrence > 1)
+                    builder.Append(':').Append(trigger.Occurrence.ToString(CultureInfo.InvariantCulture));
+                break;
         }
     }
 }

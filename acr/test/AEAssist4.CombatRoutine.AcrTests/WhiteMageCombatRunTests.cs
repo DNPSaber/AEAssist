@@ -104,8 +104,10 @@ public sealed class WhiteMageCombatRunTests
 
         var attempts = Run(world, 12_000, aoeEnabled: false);
 
-        Assert.DoesNotContain(attempts, a => a.ActualId is 139 or 25860 or 37009 or 16535 or 3571);
-        Assert.Contains(attempts, a => a.ActualId == 25859 && a.TargetObjectId == Enemy);
+        Assert.DoesNotContain(attempts, a => a.ActualId is 139 or 25860);
+        Assert.Contains(attempts, a => a.ActualId == 16535 && a.TargetObjectId == Enemy);
+        Assert.Contains(attempts, a => a.ActualId == 3571);
+        Assert.Contains(attempts, a => a.ActualId == 37009 && a.TargetObjectId == Enemy);
     }
 
     [Theory]
@@ -515,6 +517,45 @@ public sealed class WhiteMageCombatRunTests
     private static PartyMemberSnapshot[] PlenaryParty(uint hp1, uint hp2, uint hp3, bool spread = false) =>
         [Ally(20, 2, hp1, 3), Ally(21, 3, hp2, spread ? -16 : 5), Ally(22, 4, hp3, spread ? 16 : 6)];
 
+    [Theory]
+    [InlineData(true, "afflatus-rapture")]
+    [InlineData(false, "cure-iii")]
+    public void OrdinaryPlenaryPrioritizesTriggeringSpellsAndDefersReactiveAsylum(bool lily, string expected)
+    {
+        InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var epoch = combat.Snapshot.Epoch;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var frame = PlenaryFrame(rotation) with
+            {
+                Party = PlenaryParty(78, 79, 80),
+                JobGauge = new JobGaugePayload(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = new((byte)(lily ? 1 : 0), 0, 15_000) },
+                Statuses = new[] { new StatusSnapshot(1, WhiteMageJobFacts.ConfessionStatus, 1, 8_000, 1) }
+            };
+            Assert.NotEqual(ResolverOutcome.Execute, rotation.Resolve(frame, ogcd, epoch).Outcome);
+            frame = frame with { Header = new(1_000, 1, 1) };
+            var heal = rotation.Resolve(frame, gcd, epoch);
+            Assert.Equal(expected, heal.Intent.ActionKey.Value);
+            Assert.NotEqual(ResolverOutcome.Execute, rotation.Resolve(frame, ogcd, epoch).Outcome);
+
+            var confirmed = default(ExecutionHistoryEntry) with
+            {
+                Sequence = 1, ActorObjectId = 1, ActionKey = heal.Intent.ActionKey,
+                OccurredAtMs = 3_000, State = ExecutionHistoryState.Confirmed
+            };
+            frame = frame with { Header = new(3_300, 1, 1), ExecutionHistory = new(new[] { confirmed }) };
+            Assert.NotEqual(ResolverOutcome.Execute, rotation.Resolve(frame, ogcd, epoch).Outcome);
+            Assert.NotEqual(ResolverOutcome.Execute, rotation.Resolve(frame, gcd, epoch).Outcome);
+
+            var stack = new MitigationRequest(0, 0, 5_000) { MarkerKind = DamageMarkerKind.Stack, MarkerTargetObjectId = 1 };
+            Assert.Equal("asylum", Assert.IsType<MitigationAction>(rotation.ResolveMitigation(frame, stack, epoch)).ActionKey.Value);
+            frame = frame with { Header = new(9_000, 1, 1), Statuses = Array.Empty<StatusSnapshot>() };
+            Assert.Equal("asylum", rotation.Resolve(frame, ogcd, epoch).Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
     [Fact]
     public void StackPlenaryWaitsForDamageAndRearmsAfterConfirmedHeal()
     {
@@ -897,7 +938,7 @@ public sealed class WhiteMageCombatRunTests
     [InlineData(74, true, false, 1, 0, 0)]
     [InlineData(100, false, true, 2, 0, 0)]
     [InlineData(100, false, true, 3, 3, 0)]
-    [InlineData(100, true, false, 3, 3, 0)]
+    [InlineData(100, true, false, 3, 3, 1)]
     public void MovingLilyOffOnlySpendsAtCapWithBloodLilySpace(
         byte level, bool hasTarget, bool aoeEnabled, byte lily, byte bloodLily, int expectedSpent)
     {

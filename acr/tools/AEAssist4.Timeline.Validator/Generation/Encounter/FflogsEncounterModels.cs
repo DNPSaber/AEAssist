@@ -82,6 +82,9 @@ public sealed record FflogsEncounterEvent
     [JsonPropertyName("targetable")]
     public long? Targetable { get; init; }
 
+    [JsonPropertyName("weatherID")]
+    public byte? WeatherId { get; init; }
+
     [JsonPropertyName("tick")]
     public bool? Tick { get; init; }
 

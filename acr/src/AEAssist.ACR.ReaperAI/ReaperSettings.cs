@@ -11,7 +11,6 @@ internal static class ReaperSettings
     public const string AutoSoulsow = "auto-soulsow";
     public const string Potion = "potion";
     public const string AutoEnshroud = "auto-enshroud";
-    public const string AutoTrueNorth = "auto-true-north";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string BurstMode = "burst-mode";
@@ -51,7 +50,6 @@ internal static class ReaperSettings
     public const string MutAutoSoulsowOn = "mut.auto_soulsow.on";
     public const string MutAutoEnshroudOn = "mut.auto_enshroud.on";
     public const string MutAutoEnshroudOff = "mut.auto_enshroud.off";
-    public const string MutAutoTrueNorthOn = "mut.auto_true_north.on";
     public const string MutPotionOff = "mut.potion.off";
     public const string MutBurstAuto = "mut.burst_mode.auto";
     public const string MutBurstDouble = "mut.burst_mode.double";
@@ -105,14 +103,6 @@ internal static class ReaperSettings
                 defaultValue: true,
                 sectionKey: "ai.rpr.section.combat", // 战斗控制
                 descriptionKey: "ai.rpr.auto_enshroud_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                AutoTrueNorth,
-                "ai.rpr.auto_true_north", // 自动使用真北补身位
-                "ai.rpr.short.auto_true_north", // 自动真北
-                defaultValue: true,
-                sectionKey: "ai.rpr.section.combat", // 战斗控制
-                descriptionKey: "ai.rpr.auto_true_north_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,
@@ -225,7 +215,6 @@ internal static class ReaperSettings
                 AutoEnshroud,
                 "Enable automatic Enshroud entry",
                 "Hold Enshroud for phase pushes or manual control")
-            .AddMutation(MutAutoTrueNorthOn, AutoTrueNorth, SettingValue.FromBool(true), "Enable facing-aware automatic True North positional guard")
             .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddMutation(MutBurstAuto, BurstMode, SettingValue.FromOptionKey(BurstModeAuto), "Auto double Enshroud (0-6) and triple Enshroud on 2-8 potion windows")
             .AddMutation(MutBurstDouble, BurstMode, SettingValue.FromOptionKey(BurstModeDouble), "Always hold 50 Shroud for double Enshroud")
@@ -244,7 +233,6 @@ internal static class ReaperSettings
                 MutCountdownPullOn,
                 MutAutoSoulsowOn,
                 MutAutoEnshroudOn,
-                MutAutoTrueNorthOn,
                 MutBurstAuto,
                 MutDungeonSaveBurstOff)
             .AddPreset(
@@ -252,7 +240,6 @@ internal static class ReaperSettings
                 MutCountdownPullOff,
                 MutAutoSoulsowOn,
                 MutAutoEnshroudOn,
-                MutAutoTrueNorthOn,
                 MutBurstAuto,
                 MutDungeonSaveBurstOn,
                 MutPotionOff)

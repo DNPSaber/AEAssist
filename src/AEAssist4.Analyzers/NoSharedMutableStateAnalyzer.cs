@@ -22,8 +22,6 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 {
     public const string DiagnosticId = "AEAS0011";
 
-    private const string ImGuiExNamespacePrefix = "AEAssist4.ImGuiEx";
-
     private static readonly ImmutableHashSet<string> PureCollectionReadMembers = ImmutableHashSet.Create(
         StringComparer.Ordinal,
         "TryGetValue",
@@ -110,22 +108,31 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             ctx => AnalyzeObjectCreation(ctx, symbols),
             SyntaxKind.ObjectCreationExpression,
             SyntaxKind.ImplicitObjectCreationExpression);
-        context.RegisterSyntaxNodeAction(
-            ctx => AnalyzeInvocation(ctx, symbols),
-            SyntaxKind.InvocationExpression);
-        context.RegisterSyntaxNodeAction(
-            ctx => AnalyzeMemberAccess(ctx, symbols),
-            SyntaxKind.SimpleMemberAccessExpression);
-        context.RegisterSyntaxNodeAction(
-            ctx => AnalyzeMemberBinding(ctx, symbols),
-            SyntaxKind.MemberBindingExpression);
+        if (symbols.HasAnyForbiddenMemberOwner)
+        {
+            context.RegisterSyntaxNodeAction(
+                ctx => AnalyzeInvocation(ctx, symbols),
+                SyntaxKind.InvocationExpression);
+            context.RegisterSyntaxNodeAction(
+                ctx => AnalyzeMemberAccess(ctx, symbols),
+                SyntaxKind.SimpleMemberAccessExpression);
+            context.RegisterSyntaxNodeAction(
+                ctx => AnalyzeMemberBinding(ctx, symbols),
+                SyntaxKind.MemberBindingExpression);
+        }
     }
 
     private static void AnalyzeLock(SyntaxNodeAnalysisContext context)
-        => context.ReportDiagnostic(Diagnostic.Create(Rule, context.Node.GetLocation(), "lock 语句"));
+    {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
+        context.ReportDiagnostic(Diagnostic.Create(Rule, context.Node.GetLocation(), "lock 语句"));
+    }
 
     private static void AnalyzeAttribute(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (AttributeSyntax)context.Node;
         var attrType = context.SemanticModel.GetTypeInfo(node, context.CancellationToken).Type as INamedTypeSymbol
             ?? context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol?.ContainingType;
@@ -136,6 +143,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeFieldDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (FieldDeclarationSyntax)context.Node;
         if (ReportIfForbiddenType(context, node.Declaration.Type, symbols))
             return;
@@ -176,6 +185,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeEventFieldDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (EventFieldDeclarationSyntax)context.Node;
         if (ReportIfForbiddenType(context, node.Declaration.Type, symbols))
             return;
@@ -198,6 +209,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeEventDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (EventDeclarationSyntax)context.Node;
         if (ReportIfForbiddenType(context, node.Type, symbols))
             return;
@@ -217,6 +230,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzePropertyDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (PropertyDeclarationSyntax)context.Node;
         if (ReportIfForbiddenType(context, node.Type, symbols))
             return;
@@ -254,12 +269,16 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeLocalDeclaration(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (LocalDeclarationStatementSyntax)context.Node;
         ReportIfForbiddenType(context, node.Declaration.Type, symbols);
     }
 
     private static void AnalyzeParameter(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (ParameterSyntax)context.Node;
         if (node.Type is not null)
             ReportIfForbiddenType(context, node.Type, symbols);
@@ -267,6 +286,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeObjectCreation(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (BaseObjectCreationExpressionSyntax)context.Node;
         var createdType = context.SemanticModel.GetTypeInfo(node, context.CancellationToken).Type;
         if (createdType is null || !symbols.ContainsForbiddenStateType(createdType))
@@ -281,7 +302,11 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeInvocation(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (InvocationExpressionSyntax)context.Node;
+        if (node.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" })
+            return;
         if (context.SemanticModel.GetSymbolInfo(node, context.CancellationToken).Symbol is not IMethodSymbol method)
             return;
 
@@ -295,12 +320,18 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeMemberAccess(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (MemberAccessExpressionSyntax)context.Node;
+        if (AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+            return;
         ReportForbiddenMember(context, node, symbols);
     }
 
     private static void AnalyzeMemberBinding(SyntaxNodeAnalysisContext context, WellKnownSymbols symbols)
     {
+        if (AnalyzerHelpers.IsGeneratedSyntaxTree(context.Node.SyntaxTree))
+            return;
         var node = (MemberBindingExpressionSyntax)context.Node;
         ReportForbiddenMember(context, node, symbols);
     }
@@ -380,24 +411,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool IsExemptFromStaticStateRule(ISymbol? symbol)
-    {
-        for (var container = symbol; container is not null; container = container.ContainingSymbol)
-        {
-            if (container is INamespaceSymbol ns)
-            {
-                var display = ns.ToDisplayString();
-                if (display == ImGuiExNamespacePrefix
-                    || (display.Length > ImGuiExNamespacePrefix.Length
-                        && display.StartsWith(ImGuiExNamespacePrefix, StringComparison.Ordinal)
-                        && display[ImGuiExNamespacePrefix.Length] == '.'))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        => AnalyzerHelpers.IsInImGuiExNamespace(symbol);
 
     // 每个类型只观察其私有静态候选项，先筛名称再用当前语法树的语义模型排除同名遮蔽。
     private static void AnalyzeStaticMemberUses(SymbolStartAnalysisContext context, WellKnownSymbols symbols)
@@ -458,6 +472,8 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         {
             if (!tracked.TryGetValue(id.Identifier.ValueText, out var use) || use.Invalid)
                 return;
+            if (AnalyzerHelpers.IsInsideNameOf(id, model, ct))
+                return;
 
             if (!SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id, ct).Symbol?.OriginalDefinition, use.Member))
                 return;
@@ -488,10 +504,14 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
                     continue;
 
                 var member = use.Member;
+                var location = member.Locations[0];
+                if (AnalyzerHelpers.IsGeneratedLocation(location))
+                    continue;
+
                 var label = use.Atomic ? $"{type.Name}.{member.Name}"
                     : member is IFieldSymbol field ? field.Type.ToDisplayString()
                     : ((IPropertySymbol)member).Type.ToDisplayString();
-                ctx.ReportDiagnostic(Diagnostic.Create(Rule, member.Locations[0], label));
+                ctx.ReportDiagnostic(Diagnostic.Create(Rule, location, label));
             }
         });
     }
@@ -598,6 +618,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
         private readonly INamedTypeSymbol? _interlocked;
         private readonly INamedTypeSymbol? _volatile;
         private readonly INamedTypeSymbol? _threadStaticAttribute;
+        private readonly bool _hasConcurrentNamespace;
         private readonly ImmutableHashSet<INamedTypeSymbol> _forbiddenStateTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _alwaysMutableCollectionTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _lookupMutableCollectionTypes;
@@ -609,6 +630,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             _interlocked = compilation.GetTypeByMetadataName("System.Threading.Interlocked");
             _volatile = compilation.GetTypeByMetadataName("System.Threading.Volatile");
             _threadStaticAttribute = compilation.GetTypeByMetadataName("System.ThreadStaticAttribute");
+            _hasConcurrentNamespace = AnalyzerHelpers.ContainsNamespace(compilation.GlobalNamespace, "System", "Collections", "Concurrent");
 
             var stateBuilder = ImmutableHashSet.CreateBuilder<INamedTypeSymbol>(SymbolEqualityComparer.Default);
             AddIfPresent(stateBuilder, compilation, "System.Threading.AsyncLocal`1");
@@ -641,6 +663,9 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
             AddIfPresent(mutableInterfaceBuilder, compilation, "System.Collections.IList");
             _mutableCollectionInterfaceTypes = mutableInterfaceBuilder.ToImmutable();
         }
+
+        public bool HasAnyForbiddenMemberOwner
+            => _monitor is not null || !_forbiddenStateTypes.IsEmpty || _hasConcurrentNamespace;
 
         public bool IsThreadStaticAttribute(INamedTypeSymbol type)
             => _threadStaticAttribute is not null
@@ -706,7 +731,7 @@ public sealed class NoSharedMutableStateAnalyzer : DiagnosticAnalyzer
                 || IsMutableCollectionInterface(type);
 
         private static bool IsConcurrentCollectionNamespace(INamespaceSymbol? ns)
-            => ns is { Name: "Concurrent", ContainingNamespace: { Name: "Collections", ContainingNamespace: { Name: "System", ContainingNamespace.IsGlobalNamespace: true } } };
+            => AnalyzerHelpers.IsExactNamespace(ns, "System", "Collections", "Concurrent");
 
         private static void AddIfPresent(
             ImmutableHashSet<INamedTypeSymbol>.Builder builder,

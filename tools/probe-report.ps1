@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     把 `WORLD` 探针日志汇总成"真机 vs 离线模拟"的对照表。
 
@@ -24,7 +24,7 @@
     每张表最多显示多少行，默认 40。
 
 .PARAMETER Json
-    可选：把摘要另存为 JSON（默认写到第一份日志旁边的 probe-report.json）。
+    可选：把摘要另存为 JSON（默认写到第一份日志旁边的 `<firstLog>.probe.json`）。
 
 .EXAMPLE
     pwsh tools/probe-report.ps1 -LogPath 'Output/Release/Log/Simulator/Log-20261018*.log'
@@ -277,11 +277,13 @@ if ($accepts.Count -gt 0) {
     $matched = @($accepts | Where-Object { (Get-Field $_ 'pending') -eq '1' }).Count
     Write-Host ''
     Write-Host '--- Accepts ---' -ForegroundColor Green
-    Write-Host ("n={0} matchedToOurSubmit={1} lag min={2}ms avg={3:F0}ms max={4}ms" -f `
-        $accepts.Count, $matched,
-        (($lags | Measure-Object -Minimum).Minimum),
-        (($lags | Measure-Object -Average).Average),
-        (($lags | Measure-Object -Maximum).Maximum))
+    if ($lags.Count -gt 0) {
+        $lagStats = $lags | Measure-Object -Minimum -Average -Maximum
+        Write-Host ("n={0} matchedToOurSubmit={1} lag min={2}ms avg={3:F0}ms max={4}ms" -f `
+            $accepts.Count, $matched, $lagStats.Minimum, $lagStats.Average, $lagStats.Maximum)
+    } else {
+        Write-Host ("n={0} matchedToOurSubmit={1} lag n/a" -f $accepts.Count, $matched)
+    }
 }
 if ($flags.Count -gt 0) {
     Write-Host ''

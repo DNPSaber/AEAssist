@@ -6,7 +6,7 @@ public static class AstrologianJobFacts
     /// <summary>
     /// 这份占星术士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "641c551dc2219940ae05f25416e920941f3f36c3a01c3ac1fab569e7992c69cd";
+    public const string FactsHash = "d341793f71dbd7f35da7e71440724e554197b2203d0ab606c37eb54b921fdcd9";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;

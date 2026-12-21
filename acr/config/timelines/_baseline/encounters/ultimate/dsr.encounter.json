@@ -18,15 +18,226 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
-        "dataId": 12612,
-        "name": "尼德霍格",
+        "id": "king_thordan",
+        "dataId": 12604,
+        "bnpcNameId": 3632,
+        "name": "King Thordan",
+        "nameI18n": {
+          "zh-CN": "骑神托尔丹",
+          "en": "King Thordan"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 178324,
+        "targetable": [
+          [
+            0,
+            33762
+          ],
+          [
+            64946,
+            101891
+          ],
+          [
+            152528,
+            178324
+          ]
+        ]
+      },
+      {
+        "id": "ser_charibert",
+        "dataId": 12603,
+        "bnpcNameId": 3642,
+        "name": "Ser Charibert",
+        "nameI18n": {
+          "zh-CN": "圣骑士沙里贝尔",
+          "en": "Ser Charibert"
+        },
+        "role": "focus",
+        "spawnMs": 406006,
+        "despawnMs": 443662,
+        "targetable": [
+          [
+            406006,
+            443662
+          ]
+        ]
+      },
+      {
+        "id": "nidhogg",
+        "dataId": 12605,
+        "bnpcNameId": 3458,
+        "name": "Nidhogg",
         "nameI18n": {
           "zh-CN": "尼德霍格",
           "en": "Nidhogg"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 185452,
+        "despawnMs": 299324,
+        "targetable": [
+          [
+            185452,
+            299324
+          ]
+        ]
+      },
+      {
+        "id": "left_eye",
+        "dataId": 12609,
+        "bnpcNameId": 11317,
+        "name": "Left Eye",
+        "nameI18n": {
+          "zh-CN": "邪龙的左眼",
+          "en": "Left Eye"
+        },
+        "role": "focus",
+        "spawnMs": 311707,
+        "despawnMs": 385838,
+        "targetable": [
+          [
+            311707,
+            385838
+          ]
+        ]
+      },
+      {
+        "id": "right_eye",
+        "dataId": 12610,
+        "bnpcNameId": 11318,
+        "name": "Right Eye",
+        "nameI18n": {
+          "zh-CN": "邪龙的右眼",
+          "en": "Right Eye"
+        },
+        "role": "focus",
+        "spawnMs": 314651,
+        "despawnMs": 385838,
+        "targetable": [
+          [
+            314651,
+            385838
+          ]
+        ]
+      },
+      {
+        "id": "spear_of_the_fury",
+        "dataId": 11810,
+        "bnpcNameId": 11320,
+        "name": "Spear of the Fury",
+        "nameI18n": {
+          "zh-CN": "战女神之枪",
+          "en": "Spear of the Fury"
+        },
+        "role": "focus",
+        "spawnMs": 443572,
+        "despawnMs": 457023,
+        "targetable": [
+          [
+            443572,
+            457023
+          ]
+        ]
+      },
+      {
+        "id": "king_thordan_12611",
+        "dataId": 12611,
+        "bnpcNameId": 3632,
+        "name": "King Thordan",
+        "nameI18n": {
+          "zh-CN": "骑神托尔丹",
+          "en": "King Thordan"
+        },
+        "role": "focus",
+        "spawnMs": 470640,
+        "despawnMs": 645000,
+        "targetable": [
+          [
+            470640,
+            645000
+          ]
+        ]
+      },
+      {
+        "id": "nidhogg_12612",
+        "dataId": 12612,
+        "bnpcNameId": 3458,
+        "name": "Nidhogg",
+        "nameI18n": {
+          "zh-CN": "尼德霍格",
+          "en": "Nidhogg"
+        },
+        "role": "focus",
+        "spawnMs": 653013,
+        "despawnMs": 815392,
+        "targetable": [
+          [
+            653013,
+            694061
+          ],
+          [
+            695268,
+            705063
+          ],
+          [
+            708154,
+            797213
+          ],
+          [
+            811750,
+            815392
+          ]
+        ]
+      },
+      {
+        "id": "hraesvelgr",
+        "dataId": 12613,
+        "bnpcNameId": 4954,
+        "name": "Hraesvelgr",
+        "nameI18n": {
+          "zh-CN": "赫拉斯瓦尔格",
+          "en": "Hraesvelgr"
+        },
+        "role": "focus",
+        "spawnMs": 653013,
+        "despawnMs": 815392,
+        "targetable": [
+          [
+            653013,
+            719003
+          ],
+          [
+            720164,
+            729954
+          ],
+          [
+            735192,
+            797213
+          ],
+          [
+            811750,
+            815392
+          ]
+        ]
+      },
+      {
+        "id": "dragon_king_thordan",
+        "dataId": 12616,
+        "bnpcNameId": 11319,
+        "name": "Dragon-king Thordan",
+        "nameI18n": {
+          "zh-CN": "龙威骑神托尔丹",
+          "en": "Dragon-king Thordan"
+        },
+        "role": "focus",
+        "spawnMs": 867546,
+        "despawnMs": 1077297,
+        "targetable": [
+          [
+            867546,
+            1077297
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -1081,6 +1292,16 @@
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 25316
+              }
+            },
+            {
+              "targetPhaseId": "p4",
+              "priority": -10,
+              "entryOffsetMs": 446,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 12603
               }
             }
           ],
@@ -4031,7 +4252,8 @@
                 "actionId": 28051
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

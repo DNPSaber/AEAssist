@@ -160,7 +160,8 @@ public sealed class ScholarCombatRunTests
 
         var run = Run(world, 8_000, aoeEnabled: false);
 
-        Assert.DoesNotContain(run, a => a.ActualId is 16539u or 25866u or 37012u);
+        Assert.DoesNotContain(run, a => a.ActualId is 16539u or 25866u);
+        Assert.Contains(run, a => a.ActualId == 37012u && a.TargetObjectId == Enemy);
         Assert.Contains(run, a => a.ActualId == 25865u && a.TargetObjectId == Enemy);
     }
 

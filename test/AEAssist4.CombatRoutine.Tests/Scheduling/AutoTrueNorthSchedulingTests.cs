@@ -1,0 +1,323 @@
+using System.Numerics;
+using AEAssist4.Actions;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
+using AEAssist4.Jobs.Samurai;
+using Xunit;
+
+namespace AEAssist4.CombatRoutine.Tests;
+
+/// <summary>验证方案 C 下宿主自动真北总开关广播、post-ACR 兜底及自管近战 ACR 让权行为。</summary>
+public sealed class AutoTrueNorthSchedulingTests
+{
+    private const ulong PlayerId = 1;
+    private const ulong EnemyId = 10;
+
+    [Fact]
+    public void UnmanagedMeleeRotationReceivesHostTrueNorthInLateWeaveWhenOutsideRequiredSector()
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = true };
+        var scheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var executor = new HarnessExecutionHost();
+        var rotation = new StubMeleeRotation(managesAutoTrueNorth: false, desiredPositional: JobActionPositional.Rear);
+
+        scheduler.ExecuteFrame(
+            BuildFrame(enemyFacingRadians: -MathF.PI * 0.5f),
+            State(nowMs: 10_000, gcdRemainingMs: 800),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+
+        Assert.True(rotation.LastAutoTrueNorthEnabled);
+        var attempt = Assert.Single(scheduler.Attempts);
+        Assert.Equal(JobActionPositional.TrueNorthActionId, attempt.ActualId);
+        Assert.Equal(1, executor.Requests);
+    }
+
+    [Fact]
+    public void UnmanagedExternalMeleeRotationWithoutFactUsesHostLayer3Lookahead()
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = true };
+        var scheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var executor = new HarnessExecutionHost();
+        // 不发布 melee.desired_positional，仅靠宿主 Layer 3 前瞻（武士阵风后下一发月光为背面）。
+        var rotation = new StubMeleeRotation(managesAutoTrueNorth: false, desiredPositional: null);
+
+        var frame = BuildFrame(
+            jobId: JobId.Samurai,
+            enemyFacingRadians: -MathF.PI * 0.5f,
+            comboLastActionId: SamuraiActions.Jinpu.CanonicalId);
+
+        scheduler.ExecuteFrame(
+            frame,
+            State(nowMs: 10_000, gcdRemainingMs: 800),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+
+        var attempt = Assert.Single(scheduler.Attempts);
+        Assert.Equal(JobActionPositional.TrueNorthActionId, attempt.ActualId);
+        Assert.Equal(1, executor.Requests);
+    }
+
+    [Fact]
+    public void HostFallbackYieldsWhenRotationManagesAutoTrueNorthOrReturnsAnOgcd()
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = true };
+        var managedScheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var managedExecutor = new HarnessExecutionHost();
+        var managedRotation = new StubMeleeRotation(managesAutoTrueNorth: true, desiredPositional: JobActionPositional.Rear);
+
+        managedScheduler.ExecuteFrame(
+            BuildFrame(enemyFacingRadians: -MathF.PI * 0.5f),
+            State(nowMs: 10_000, gcdRemainingMs: 800),
+            managedExecutor,
+            managedRotation,
+            enabled: true,
+            paused: false);
+
+        Assert.True(managedRotation.LastAutoTrueNorthEnabled);
+        Assert.Empty(managedScheduler.Attempts);
+        Assert.Equal(0, managedExecutor.Requests);
+
+        var busyScheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var busyExecutor = new HarnessExecutionHost();
+        var busyRotation = new StubMeleeRotation(
+            managesAutoTrueNorth: false,
+            desiredPositional: JobActionPositional.Rear,
+            ogcdDecision: ResolverResult.Execute(new ActionIntent(
+                new ActionCatalogKey("custom-ogcd"),
+                ActionKind.Ogcd,
+                ActionLane.Ogcd,
+                ActionTarget.Self)));
+
+        busyScheduler.ExecuteFrame(
+            BuildFrame(enemyFacingRadians: -MathF.PI * 0.5f),
+            State(nowMs: 10_000, gcdRemainingMs: 800),
+            busyExecutor,
+            busyRotation,
+            enabled: true,
+            paused: false);
+
+        Assert.DoesNotContain(busyScheduler.Attempts, a => a.ActualId == JobActionPositional.TrueNorthActionId);
+    }
+
+    [Theory]
+    [InlineData(false, -MathF.PI * 0.5f, 800, 2.5f, false, false, null)]   // 总开关关闭
+    [InlineData(true, MathF.PI * 0.5f, 800, 2.5f, false, false, null)]     // 已站背面（正确扇区）
+    [InlineData(true, -MathF.PI * 0.5f, 1_500, 2.5f, false, false, null)]  // 早段 GCD
+    [InlineData(true, -MathF.PI * 0.5f, 800, 6.0f, false, false, null)]    // 超出近战射程
+    [InlineData(true, -MathF.PI * 0.5f, 800, 2.5f, true, false, null)]     // 全向目标
+    [InlineData(true, -MathF.PI * 0.5f, 800, 2.5f, false, true, null)]     // 已持有真北状态
+    [InlineData(true, -MathF.PI * 0.5f, 800, 2.5f, false, false, 1_000L)]  // 停手临近 (< 1500ms)
+    public void HostFallbackSkipsTrueNorthWhenGuardsBlock(
+        bool autoTrueNorth,
+        float enemyFacingRadians,
+        float gcdRemainingMs,
+        float enemyDistanceX,
+        bool isOmnidirectional,
+        bool hasTrueNorthStatus,
+        long? nextDowntimeInMs)
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = autoTrueNorth };
+        var scheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var executor = new HarnessExecutionHost();
+        var rotation = new StubMeleeRotation(managesAutoTrueNorth: false, desiredPositional: JobActionPositional.Rear);
+
+        var frame = BuildFrame(
+            enemyFacingRadians: enemyFacingRadians,
+            enemyDistanceX: enemyDistanceX,
+            isOmnidirectional: isOmnidirectional,
+            hasTrueNorthStatus: hasTrueNorthStatus,
+            nextDowntimeInMs: nextDowntimeInMs);
+
+        scheduler.ExecuteFrame(
+            frame,
+            State(nowMs: 10_000, gcdRemainingMs: gcdRemainingMs),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+
+        Assert.Equal(autoTrueNorth, rotation.LastAutoTrueNorthEnabled);
+        Assert.Empty(scheduler.Attempts);
+        Assert.Equal(0, executor.Requests);
+    }
+
+    [Fact]
+    public void HostFallbackRespectsInFlightSubmissionAnd1500msHistoryDebounce()
+    {
+        var settings = new CombatRoutineSettings { AutoTrueNorth = true };
+        var scheduler = CreateScheduler(settings, trueNorthReady: true, out var frameworkActions);
+        var executor = new HarnessExecutionHost();
+        var rotation = new StubMeleeRotation(managesAutoTrueNorth: false, desiredPositional: JobActionPositional.Rear);
+
+        // 1. 在途提交期间不重发第二发真北。
+        scheduler.ExecuteFrame(
+            BuildFrame(nowMs: 10_000, enemyFacingRadians: -MathF.PI * 0.5f),
+            State(nowMs: 10_000, gcdRemainingMs: 800),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+        Assert.Single(scheduler.Attempts);
+
+        scheduler.ExecuteFrame(
+            BuildFrame(nowMs: 10_300, enemyFacingRadians: -MathF.PI * 0.5f),
+            State(nowMs: 10_300, gcdRemainingMs: 800),
+            executor,
+            rotation,
+            enabled: true,
+            paused: false);
+        Assert.Single(scheduler.Attempts);
+
+        // 2. 服务端确认但状态尚未落地时：800ms 后仍在 1500ms 防抖期内拒发；1600ms 后放行。
+        var confirmedHistory = new ExecutionHistory(new ExecutionHistoryEntry[]
+        {
+            new(
+                1,
+                new AttemptId(1, 1),
+                null,
+                new ActionCatalogKey("host.action.true-north"),
+                JobActionPositional.TrueNorthActionId,
+                PlayerId,
+                null,
+                null,
+                10_000,
+                ExecutionHistoryState.Confirmed,
+                ExecutionEvidenceKind.RequestAccepted)
+        });
+        var lateWindow = new ExecutionWindow(
+            GcdCycle: 1,
+            GcdDurationMs: 2_500,
+            GcdRemainingMs: 700,
+            GcdQueueOpenMs: 500,
+            AnimationLockRemainingMs: 0,
+            EstimatedLatencyMs: 50,
+            SafetyMarginMs: 100,
+            WeaveLockBudgetMs: 600,
+            WeavesThatFit: 1,
+            AllowedWeaves: 2,
+            ConfirmedWeaveCount: 0,
+            SubmittedWeaveReservations: 0,
+            SubmittedReservations: 0,
+            RemainingWeaveCapacity: 1,
+            CanSubmitGcd: false,
+            OgcdQueueOpen: true,
+            CanSubmitOgcd: true,
+            SecondHalfOpen: false,
+            ClosedForCycle: false);
+
+        var debouncedFrame = BuildFrame(nowMs: 10_800, enemyFacingRadians: -MathF.PI * 0.5f) with
+        {
+            ExecutionWindow = lateWindow,
+            ExecutionHistory = confirmedHistory
+        };
+        Assert.Null(frameworkActions.SelectTrueNorth(in debouncedFrame, JobActionPositional.Rear));
+
+        var expiredDebounceFrame = BuildFrame(nowMs: 11_600, enemyFacingRadians: -MathF.PI * 0.5f) with
+        {
+            ExecutionWindow = lateWindow,
+            ExecutionHistory = confirmedHistory
+        };
+        var choice = frameworkActions.SelectTrueNorth(in expiredDebounceFrame, JobActionPositional.Rear);
+        Assert.NotNull(choice);
+        Assert.Equal(JobActionPositional.TrueNorthActionId, choice.Value.ActionId);
+    }
+
+    private static CombatScheduler CreateScheduler(
+        CombatRoutineSettings settings,
+        bool trueNorthReady,
+        out FrameworkActionDecision frameworkActions)
+    {
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.IsUnlocked) => (uint)args![0]! == JobActionPositional.TrueNorthActionId,
+            nameof(IMemApiAction.IsLevelEnough) => (uint)args![0]! == JobActionPositional.TrueNorthActionId,
+            nameof(IMemApiAction.IsReady) => trueNorthReady && (uint)args![0]! == JobActionPositional.TrueNorthActionId,
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        frameworkActions = new FrameworkActionDecision(settings, actions);
+        return new CombatScheduler(settings, aoeActions: null, diagnosticsEnabled: false,
+            frameworkActionDecision: frameworkActions, actions: actions);
+    }
+
+    private static ExecutionHostState State(long nowMs, float gcdRemainingMs) =>
+        new(nowMs, PlayerId, gcdRemainingMs, 2_500, 0, false,
+            LatencyMs: 50, SafetyMarginMs: 100, WeaveLockBudgetMs: 600);
+
+    private static CombatFrame BuildFrame(
+        long nowMs = 10_000,
+        JobId jobId = JobId.Dragoon,
+        float enemyFacingRadians = 0f,
+        float enemyDistanceX = 2.5f,
+        bool isOmnidirectional = false,
+        bool hasTrueNorthStatus = false,
+        long? nextDowntimeInMs = null,
+        uint comboLastActionId = 0)
+    {
+        StatusSnapshot[] statuses = hasTrueNorthStatus
+            ? [new StatusSnapshot(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, 5_000, 1)]
+            : [];
+        return new CombatFrame
+        {
+            Header = new(nowMs, 1, 1),
+            Player = new(PlayerId, jobId, 100, Vector3.Zero, 0f, 100_000, 100_000, 10_000, 10_000,
+                IsMoving: false, IsDead: false, InCombat: true)
+            {
+                Role = JobRole.MeleeDps,
+                HitboxRadiusYalms = 0.5f,
+                Combo = comboLastActionId != 0 ? new ComboSnapshot(comboLastActionId, 15_000) : null,
+            },
+            CurrentTarget = new(EnemyId),
+            Encounter = new() { InCombat = true, IsPvp = false },
+            Statuses = statuses,
+            WorldHints = nextDowntimeInMs is { } dt
+                ? new WorldHints { IsAvailable = true, NextDowntimeInMs = dt }
+                : default,
+            Entities = new[]
+            {
+                CombatRoutineServiceFixture.Friendly(PlayerId, 0) with { PositionYalms = Vector3.Zero, HitboxRadiusYalms = 0.5f },
+                CombatRoutineServiceFixture.Enemy(EnemyId, 100) with
+                {
+                    PositionYalms = new Vector3(enemyDistanceX, 0f, 0f),
+                    FacingRadians = enemyFacingRadians,
+                    HitboxRadiusYalms = 0.5f,
+                    InCombat = true,
+                    IsOmnidirectional = isOmnidirectional,
+                }
+            },
+        };
+    }
+
+    private sealed class StubMeleeRotation(
+        bool managesAutoTrueNorth,
+        byte? desiredPositional,
+        ResolverResult? ogcdDecision = null) : IRotationCallbackHost
+    {
+        private readonly ResolverRegistration[] _registrations =
+            ogcdDecision is null ? [] : [new("Ogcd:stub-ogcd", ResolverLane.Ogcd)];
+
+        public string Name => "StubMelee";
+        public string Author => "Tests";
+        public bool ManagesAutoTrueNorth => managesAutoTrueNorth;
+        public bool LastAutoTrueNorthEnabled { get; private set; }
+        public IReadOnlyList<ResolverRegistration> ResolverRegistrations => _registrations;
+
+        public void OnUpdate(ICombatFrame frame, long epoch) => LastAutoTrueNorthEnabled = frame.AutoTrueNorthEnabled;
+        public byte? TryReadDesiredPositional() => desiredPositional;
+        public ResolverResult Resolve(ICombatFrame frame, string resolverKey, long epoch)
+        {
+            LastAutoTrueNorthEnabled = frame.AutoTrueNorthEnabled;
+            return ogcdDecision ?? ResolverResult.NoDecision;
+        }
+
+        public void Dispose() { }
+    }
+}

@@ -67,14 +67,15 @@ public static class ScaledButton
         var hover = UiAnim.Peek(id);
         var press = UiAnim.Peek(id ^ PressSalt);
         var squash = MathF.Round((UiAnim.Bounce(id) * 2.5f - press) * scale);
+        var styleColors = style.Colors;
         var fill = UiColors.Mix(
-            UiColors.Mix(ImGui.ColorConvertU32ToFloat4(ImGui.GetColorU32(ImGuiCol.Button)), ImGui.ColorConvertU32ToFloat4(ImGui.GetColorU32(ImGuiCol.ButtonHovered)), hover),
-            ImGui.ColorConvertU32ToFloat4(ImGui.GetColorU32(ImGuiCol.ButtonActive)),
+            UiColors.Mix(styleColors[(int)ImGuiCol.Button], styleColors[(int)ImGuiCol.ButtonHovered], hover),
+            styleColors[(int)ImGuiCol.ButtonActive],
             press);
         ImGui.GetWindowDrawList().AddRectFilled(
             min - new Vector2(squash, squash),
             min + itemSize + new Vector2(squash, squash),
-            ImGui.ColorConvertFloat4ToU32(fill),
+            ImGui.GetColorU32(fill),
             small ? MathF.Min(style.FrameRounding, itemSize.Y * 0.35f) : style.FrameRounding);
 
         bool clicked;

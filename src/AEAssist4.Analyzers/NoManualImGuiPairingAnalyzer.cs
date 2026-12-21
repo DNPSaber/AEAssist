@@ -22,9 +22,6 @@ public sealed class NoManualImGuiPairingAnalyzer : DiagnosticAnalyzer
     private const string ImDrawListPtrType = "Dalamud.Bindings.ImGui.ImDrawListPtr";
     private const string ImPlotType = "Dalamud.Bindings.ImPlot.ImPlot";
 
-    /// <summary>允许手写底层成对 ImGui 原语的命名空间前缀。</summary>
-    private const string ExemptNamespacePrefix = "AEAssist4.ImGuiEx";
-
     private static readonly ImmutableHashSet<string> ImGuiPairedCalls = ImmutableHashSet.Create(
         StringComparer.Ordinal,
         // 窗口、容器与分栏
@@ -110,8 +107,6 @@ public sealed class NoManualImGuiPairingAnalyzer : DiagnosticAnalyzer
         "BeginViewportSideBar",
         "PushColumnsBackground",
         "PopColumnsBackground",
-        "PushItemFlag",
-        "PopItemFlag",
         "PushFocusScope",
         "PopFocusScope",
         "PushMultiItemsWidths",
@@ -216,24 +211,7 @@ public sealed class NoManualImGuiPairingAnalyzer : DiagnosticAnalyzer
     }
 
     private static bool IsExemptNamespace(ISymbol? symbol)
-    {
-        for (var container = symbol; container is not null; container = container.ContainingSymbol)
-        {
-            if (container is INamespaceSymbol ns)
-            {
-                var display = ns.ToDisplayString();
-                if (display == ExemptNamespacePrefix
-                    || (display.Length > ExemptNamespacePrefix.Length
-                        && display.StartsWith(ExemptNamespacePrefix, StringComparison.Ordinal)
-                        && display[ExemptNamespacePrefix.Length] == '.'))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
+        => AnalyzerHelpers.IsInImGuiExNamespace(symbol);
 
     private sealed class WellKnownSymbols
     {

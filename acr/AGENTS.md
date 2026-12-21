@@ -36,6 +36,7 @@ ACR 包半边仓库根，包含独立解决方案 `AEAssist.ACR.sln`、`Director
 - 职业事实（动作表、公共动作目录如 `MachinistActions`、量谱模型与钳位上界、`IJobWorld` / `IJobClient`、`WORLD` 探针）不在本半边：它们是与 ACR 无关的静态客观事实，位于宿主 `src/AEAssist4.Jobs/<Job>/`（其中 `MachinistActions` 已迁入 `AEAssist4.Jobs.Machinist`），入口包只 `Private=false` 引用 `AEAssist4.Jobs` 并直接取用 `JobCatalog` 与对应动作目录。
 - 可执行工程（`Benchmarks`、`AcrTests`、`Timeline.Validator`）复制宿主运行时 DLL 至输出目录（`Private=true`）。
 - 生产包输出落点：`Output/<配置>/ACR/<文件夹名>/<文件夹名>.dll`；工具输出在 `Output/Tools/`。
+- UI 文案：各包 `loc/{zh-CN,en}.json` 须遵守 `docs/conventions/comments-and-i18n.md`「UI 文案写作规范」并通过 `node tools/check-ui-copy.mjs`。
 
 ## 验证
 

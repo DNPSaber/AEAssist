@@ -11,7 +11,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 11_808, 31_808);
         plan.HoldBurstWindow("p4", 104_891, 153_733);
         plan.AllowBurstWindow("p4", 153_733, 160_516);
-        plan.AllowBurstWindow("p4-end", 0, 10_605);
 
         plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 光与暗的龙诗（一运开场致命AOE交大地神增疗）", "P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Nature's Minne (party healing boost) [opener]")

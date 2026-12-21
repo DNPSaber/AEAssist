@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.BlackMage.BlackMageActions;
 using static AEAssist4.Jobs.BlackMage.BlackMageJobFacts;
@@ -8,16 +7,9 @@ namespace AEAssist4.Jobs.BlackMage;
 /// <summary>国服 7.58 黑魔法师 1–100 级动作规格表：涵盖威力、复唱、咏唱、充能与状态施加。</summary>
 public static class BlackMageActionTable
 {
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevel = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        level = Math.Min(level, MaxLevel);
-        if (Volatile.Read(ref ByLevel[level]) is { } cached)
-            return cached;
-        var actions = Create(level);
-        return Interlocked.CompareExchange(ref ByLevel[level], actions, null) ?? actions;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -91,7 +83,7 @@ public static class BlackMageActionTable
             AreaSpell(FlareStar, FlareStarLevel, 500, castMs: 2000, secondary: FlareStarSecondaryMultiplier)
         ];
 
-        return Array.AsReadOnly(actions.Where(action => action.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(actions, level);
     }
 
     private static SimulatedActionSpec Spell(ActionCatalogEntry entry, byte level, float potency, long castMs,

@@ -1650,7 +1650,7 @@ public static class AuditAcrCommand
 
             if (catalog is not null && catalog.TryGetEntry(new ActionCatalogKey(decisionKey), out var decEntry))
             {
-                if (decEntry.CanonicalId == actionId || decEntry.AoeReplacementId == actionId)
+                if (decEntry.CanonicalId == actionId || decEntry.AoeReplacementId == actionId || decEntry.AreaDamageReplacementId == actionId)
                     return true;
                 if (setup.SpecById.TryGetValue(actionId, out var spec) && spec.CanonicalId == decEntry.CanonicalId)
                     return true;
@@ -1716,7 +1716,7 @@ public static class AuditAcrCommand
 
             foreach (var candidate in catalog.Entries)
             {
-                if (actionId != 0 && (candidate.CanonicalId == actionId || candidate.AoeReplacementId == actionId))
+                if (actionId != 0 && (candidate.CanonicalId == actionId || candidate.AoeReplacementId == actionId || candidate.AreaDamageReplacementId == actionId))
                 {
                     entry = candidate;
                     return true;

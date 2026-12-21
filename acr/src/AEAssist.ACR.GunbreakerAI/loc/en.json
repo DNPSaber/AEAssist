@@ -9,11 +9,11 @@
   "ai.gnb.countdown_pull": "Pull with Lightning Shot at the end of a countdown",
   "ai.gnb.countdown_pull_hint": "Automatically fire Lightning Shot right before countdown ends.",
   "ai.gnb.short.countdown_pull": "CD Pull",
-  "ai.gnb.potion": "Use strength potion in even-minute burst windows",
-  "ai.gnb.potion_hint": "Automatically use strength potions during even-minute No Mercy windows (gated by framework burst toggle).",
+  "ai.gnb.potion": "Auto Potion",
+  "ai.gnb.potion_hint": "Uses the configured potion during even-minute No Mercy burst windows.",
   "ai.gnb.short.potion": "Potion",
   "ai.gnb.dungeon_save_burst": "Save burst on dying dungeon packs",
-  "ai.gnb.dungeon_save_burst_hint": "Hold No Mercy and Bloodfest when a dungeon trash pack is nearly dead (automatically bypassed for bosses, dummies, and high-end duties).",
+  "ai.gnb.dungeon_save_burst_hint": "Holds No Mercy and Bloodfest on dying dungeon trash (inactive on bosses, high-end, and training dummies).",
   "ai.gnb.short.dungeon_save_burst": "Save Burst",
   "ai.gnb.hotkey.shirk_other_tank": "Shirk to another tank",
   "ai.gnb.changelog.4_2_0.title": "Auto-Interrupt, Settled Trash Mitigation, Ally Anti-Double-Spend & Dual Presets",
@@ -47,7 +47,7 @@
   "ai.gnb.debug.switch_trace": "Trace Capture",
   "ai.gnb.auto_invuln": "Allow invulnerability in auto-mitigation",
   "ai.gnb.short.auto_invuln": "Auto Invuln",
-  "ai.gnb.auto_invuln_hint": "On by default. Allows auto-mitigation to use Superbolide at critical HP or when no tank-buster mitigation is available. Auto-invulnerability is paused after forced HP-to-1 mechanics until HP recovers; other personal mitigations remain available.",
+  "ai.gnb.auto_invuln_hint": "With Auto Mitigation on, uses Superbolide in emergencies or unmitigated tankbusters; pauses after forced-1-HP mechanics to avoid misfires.",
   "ai.gnb.changelog.4_2_1.title": "Auto-Mitigation Invulnerability Toggle",
   "ai.gnb.changelog.4_2_1.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available."
 }

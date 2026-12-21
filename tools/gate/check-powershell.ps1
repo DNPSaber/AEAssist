@@ -1,4 +1,4 @@
-﻿# PowerShell AST 静态门禁：校验仓库内 tools/ 与 .agents/scripts/ 下的所有 .ps1 脚本。
+﻿# PowerShell AST 静态门禁：校验仓库内 tools/、.agents/scripts/ 与 .agents/skills/ 下的所有 .ps1 脚本。
 # 规则：
 #   (a) 无语法错误（Parser.ParseFile errors == 0）；
 #   (b) 无 `return switch` / `return if` 语法陷阱；
@@ -9,7 +9,7 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $repoRoot
 
 $ErrorActionPreference = 'Continue'
-$tracked = @(git ls-files -- '*.ps1' 2>$null | Where-Object { $_ -match '^(tools/|\.agents/scripts/)' })
+$tracked = @(git ls-files -- '*.ps1' 2>$null | Where-Object { $_ -match '^(tools/|\.agents/scripts/|\.agents/skills/)' })
 $ErrorActionPreference = 'Stop'
 
 $fileList = New-Object System.Collections.Generic.List[string]

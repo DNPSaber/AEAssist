@@ -167,7 +167,7 @@ internal static class GunbreakerGcdRules
         if (ctx.BurstTransitionPending || ctx.Ammo < 1 || ctx.Spender is not { } spender)
             return ResolverResult.NoDecision;
 
-        var holdForDoubleDown = ctx.Level >= DoubleDownLevel && !ctx.Frame.AoeDisabled
+        var holdForDoubleDown = ctx.Level >= DoubleDownLevel
             && !ctx.Frame.BurstDisabled && ctx.NoMercyCdMs <= 3 * ctx.GcdMs && ctx.Ammo <= 2;
         var expiringAmmo = ctx.Ammo > ctx.BaseCap && ctx.BloodfestLeftMs <= (ctx.Ammo - ctx.BaseCap) * ctx.GcdMs + ProcMarginMs;
         var inExternalBuff = ctx.BurstClock.RemainingMs > ProcMarginMs && !ctx.NoMercySoon;

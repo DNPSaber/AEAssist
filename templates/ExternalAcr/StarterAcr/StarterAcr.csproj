@@ -25,7 +25,7 @@
     <ProjectReference Include="$(AEAssistRepoRoot)acr\src\AEAssist4.ACR.Common\AEAssist4.ACR.Common.csproj" Private="true" />
   </ItemGroup>
 
-  <!-- AEAssist4 compile-time analyzers (AEAS0001-AEAS0011). -->
+  <!-- AEAssist4 compile-time analyzers (AEAS0001-AEAS0004, AEAS0006-AEAS0014). -->
   <ItemGroup>
     <ProjectReference Include="$(AEAssistRepoRoot)src\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
@@ -52,8 +52,8 @@
   <Target Name="GenerateTimelineApiDocs" AfterTargets="DeployToAEAssist"
           Condition="'$(AEAssistAcrRoot)' != '' And Exists('$(AEAssistRepoRoot)Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll')">
     <PropertyGroup>
-      <_ApiDeployDir>$([MSBuild]::EnsureTrailingSlash('$(AEAssistAcrRoot)'))$(AssemblyName)</_ApiDeployDir>
+      <_ApiAcrRoot>$([MSBuild]::EnsureTrailingSlash('$(AEAssistAcrRoot)').TrimEnd('\', '/'))</_ApiAcrRoot>
     </PropertyGroup>
-    <Exec Command="dotnet exec &quot;$(AEAssistRepoRoot)Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll&quot; export-api --acr-dir &quot;$(_ApiDeployDir)&quot; --acr &quot;$(AssemblyName)&quot;" />
+    <Exec Command="dotnet exec &quot;$(AEAssistRepoRoot)Output\Tools\Timeline.Validator\AEAssist4.Timeline.Validator.dll&quot; export-api --acr-dir &quot;$(_ApiAcrRoot)&quot; --acr &quot;$(AssemblyName)&quot;" />
   </Target>
 </Project>

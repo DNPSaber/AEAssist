@@ -364,11 +364,11 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
 
     internal static bool ShortCooldownSoon(ICombatFrame frame, long horizon) =>
         (FrameQuery.Action(frame, Fleche.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var f } && f <= horizon)
-        || (!frame.AoeDisabled && FrameQuery.Action(frame, ContreSixte.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var c } && c <= horizon);
+        || (FrameQuery.Action(frame, ContreSixte.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var c } && c <= horizon);
 
     internal static bool ShortCooldownSoonOrReady(ICombatFrame frame, long horizon) =>
         (FrameQuery.Action(frame, Fleche.Key) is { IsUnlocked: true, CooldownRemainingMs: >= 0 and var f } && f <= horizon)
-        || (!frame.AoeDisabled && FrameQuery.Action(frame, ContreSixte.Key) is { IsUnlocked: true, CooldownRemainingMs: >= 0 and var c } && c <= horizon);
+        || (FrameQuery.Action(frame, ContreSixte.Key) is { IsUnlocked: true, CooldownRemainingMs: >= 0 and var c } && c <= horizon);
 
     internal static long ThirdBladeWeaveLeadMs(ICombatFrame frame)
     {

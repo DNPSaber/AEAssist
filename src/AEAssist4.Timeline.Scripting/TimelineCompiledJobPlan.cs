@@ -47,6 +47,15 @@ public enum TimelineWatchKind : byte
 
     /// <summary>阶段每帧监听（<c>OnPhaseFrame</c>）。</summary>
     PhaseFrame = 6,
+
+    /// <summary>开怪倒计时监听（<c>OnCountdown</c>）。</summary>
+    Countdown = 7,
+
+    /// <summary>开怪前导初始化监听（<c>OnPullInit</c>）。</summary>
+    PullInit = 8,
+
+    /// <summary>状态移除监听（<c>OnStatusRemoved</c>）。</summary>
+    StatusRemoved = 9,
 }
 
 /// <summary>脚本监听链的终端动作种类。</summary>
@@ -88,6 +97,27 @@ public sealed record TimelineDeclaredInt(
     string Name,
     long DefaultValue,
     TimelineSourceSpan SourceSpan);
+
+/// <summary>脚本声明的用户可配受控策略选项及其源码位置。</summary>
+public sealed record TimelineDeclaredOption(
+    TimelineOptionDefinition Definition,
+    TimelineSourceSpan SourceSpan)
+{
+    /// <summary>参数唯一键。</summary>
+    public string Key => Definition.Key;
+
+    /// <summary>参数展示标签。</summary>
+    public string Label => Definition.Label;
+
+    /// <summary>默认选项值。</summary>
+    public string DefaultValue => Definition.DefaultValue;
+
+    /// <summary>允许的可选值有序列表。</summary>
+    public IReadOnlyList<string> AllowedValues => Definition.AllowedValues;
+
+    /// <summary>可选参数说明文本。</summary>
+    public string? Description => Definition.Description;
+}
 
 /// <summary>脚本声明的阶段本地爆发允许/禁止窗口。</summary>
 public sealed record TimelineDeclaredBurstWindow(
@@ -148,6 +178,15 @@ public sealed record TimelineCompiledWatch(
     /// <summary>可选多语言作者说明映射（键为语言标识，如 <c>zh-CN</c>、<c>en</c>）。</summary>
     public IReadOnlyDictionary<string, string>? NoteI18n { get; init; }
 
+    /// <summary>允许触发该监听的队内位置位掩码（默认 <see cref="PartyPositionMask.All"/> 表示不限位置）。</summary>
+    public PartyPositionMask AllowedPositions { get; init; } = PartyPositionMask.All;
+
+    /// <summary>命令首次派发被拒绝时，是否在触发窗口结束前节流重试直至接受（最多成功一次）。</summary>
+    public bool RetryUntilWindowEnd { get; init; }
+
+    /// <summary>当 <see cref="Kind"/> 为 <see cref="TimelineWatchKind.Countdown"/> 时对应的倒计时剩余毫秒阈值。</summary>
+    public long CountdownRemainingMs => Kind == TimelineWatchKind.Countdown ? OffsetMs : 0L;
+
     /// <summary>按指定语言解析监听说明文本，缺失时依次回退 <c>en</c>、<c>zh-CN</c> 与 <see cref="Note"/>。</summary>
     public string GetDisplayNote(string? lang)
         => TimelineLocale.Resolve(NoteI18n, Note, lang);
@@ -165,11 +204,13 @@ public sealed class TimelineCompiledJobPlan
         IReadOnlyList<TimelineDeclaredBurstWindow> phaseBurstWindows,
         IReadOnlyList<TimelineBurstWindow> projectedBurstWindows,
         IReadOnlyList<TimelineCompiledWatch> watches,
-        TimelineScriptStaticMetadata staticMetadata)
+        TimelineScriptStaticMetadata staticMetadata,
+        IReadOnlyList<TimelineDeclaredOption>? options = null)
     {
         DeclaredPhases = declaredPhases;
         Flags = flags;
         Ints = ints;
+        Options = options ?? [];
         PhaseBurstWindows = phaseBurstWindows;
         ProjectedBurstWindows = projectedBurstWindows;
         Watches = watches;
@@ -184,6 +225,9 @@ public sealed class TimelineCompiledJobPlan
 
     /// <summary>全部已声明的运行期整数状态。</summary>
     public IReadOnlyList<TimelineDeclaredInt> Ints { get; }
+
+    /// <summary>全部已声明的用户可配受控策略选项。</summary>
+    public IReadOnlyList<TimelineDeclaredOption> Options { get; }
 
     /// <summary>阶段本地坐标系的爆发允许/禁止窗口。</summary>
     public IReadOnlyList<TimelineDeclaredBurstWindow> PhaseBurstWindows { get; }

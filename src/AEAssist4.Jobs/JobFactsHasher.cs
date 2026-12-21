@@ -43,7 +43,10 @@ public static class JobFactsHasher
             foreach (var entry in catalog.Entries)
             {
                 text.Append(CultureInfo.InvariantCulture,
-                    $"cat:{entry.Key.Value}|{entry.Kind}|{entry.CanonicalId}|{entry.TargetCompatibility}|{entry.RequiresReplacementResolution}|{entry.StartsBurst}|{entry.IsOffensiveAoe}|{entry.AoeReplacementId}\n");
+                    $"cat:{entry.Key.Value}|{entry.Kind}|{entry.CanonicalId}|{entry.TargetCompatibility}|{entry.RequiresReplacementResolution}|{entry.StartsBurst}|{entry.IsOffensiveAoe}|{entry.AoeReplacementId}");
+                if (entry.DealsAreaDamage || entry.AreaDamageReplacementId != 0)
+                    text.Append(CultureInfo.InvariantCulture, $"|{entry.DealsAreaDamage}|{entry.AreaDamageReplacementId}");
+                text.Append('\n');
             }
         }
 

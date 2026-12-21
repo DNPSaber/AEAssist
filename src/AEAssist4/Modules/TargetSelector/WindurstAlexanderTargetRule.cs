@@ -14,7 +14,17 @@ internal sealed class WindurstAlexanderTargetRule : IDutyTargetRule
     internal const uint AlexanderPerfectDefenseStatusId = 5376;
     internal const uint GordiusPerfectDefenseStatusId = 5377;
 
+    private static readonly DutyTargetRuleInfo RuleInfo = new(
+        "windurst_alexander",
+        "target_selector.duty_rules.windurst_alexander.name", // 温达斯第三巡行
+        "target_selector.duty_category.alliance_raid", // 24人团队任务
+        "target_selector.duty_rules.windurst_alexander.scope", // 亚历山大与戈耳狄系统
+        "target_selector.duty_rules.windurst_alexander.desc", // 排除带「绝对防御」的目标，优先击破无防护的戈耳狄系统
+        DisplayOrder: 10);
+
     public IReadOnlyCollection<uint> TerritoryIds { get; } = [TerritoryType];
+
+    public DutyTargetRuleInfo? Info => RuleInfo;
 
     public int? GetPriority(in CombatFrame frame, in EntitySnapshot candidate)
     {

@@ -681,9 +681,12 @@ internal static class SageDamage
         private bool IsWaitingForCycleSupport(in BurstWindowSnapshot burstWindow) =>
             HasPartyBuffer
             && !HasPartySupport
-            && (Timeline.HasBurstWindows
-                ? (burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0 and <= OpenerBurstMs)
-                : (!burstWindow.HasOpenedBurst && TimelineNowMs + GcdLeadMs < OpenerBurstMs));
+            && burstWindow.IsWaitingForOpenerBurst(
+                Timeline,
+                TimelineNowMs,
+                OpenerBurstMs,
+                Tracker.BurstCadence.HasOwnBurst,
+                leadMs: GcdLeadMs);
 
         private static bool IsInTimelineBurst(in BurstWindowSnapshot burstWindow, bool waitingForCycleSupport) =>
             burstWindow.IsTimelineAllowed
@@ -698,7 +701,7 @@ internal static class SageDamage
                     return true;
                 var burstWindow = BurstWindow;
                 var waiting = IsWaitingForCycleSupport(in burstWindow);
-                return IsInTimelineBurst(in burstWindow, waiting) || burstWindow.InActiveBurst;
+                return !waiting && (IsInTimelineBurst(in burstWindow, waiting) || burstWindow.InActiveBurst);
             }
         }
 
@@ -724,7 +727,7 @@ internal static class SageDamage
         {
             get
             {
-                if (Eukrasia || Frame.AoeDisabled)
+                if (Eukrasia)
                     return false;
 
                 var target = Target;
@@ -876,8 +879,7 @@ internal static class SageDamage
                     Level,
                     cachedRaidRemainingMs: activeRaidRem);
                 var hasPartySupport = burstWindow.ActiveRaidBuffRemainingMs > 0;
-                var inTwoMinutePhase = (!Timeline.HasBurstWindows && !burstWindow.HasOpenedBurst)
-                    || burstWindow.IsWithinBurstWindow(22_000, preStartMs: 3_000);
+                var inTwoMinutePhase = burstWindow.IsInTwoMinuteBurstPhase(Timeline, Tracker.BurstCadence.HasOwnBurst);
                 if (!inTwoMinutePhase)
                     return false;
 
@@ -934,13 +936,15 @@ internal static class SageDamage
                     cachedRaidRemainingMs: activeRaidRem);
                 var waitingForCycleSupport = hasPartyBuffer
                     && !hasPartySupport
-                    && (Timeline.HasBurstWindows
-                        ? (burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0 and <= OpenerBurstMs)
-                        : (!burstWindow.HasOpenedBurst && TimelineNowMs < OpenerBurstMs));
+                    && burstWindow.IsWaitingForOpenerBurst(
+                        Timeline,
+                        TimelineNowMs,
+                        OpenerBurstMs,
+                        Tracker.BurstCadence.HasOwnBurst);
                 var inTimelineBurst = burstWindow.IsTimelineAllowed
                     && !waitingForCycleSupport
                     && burstWindow.RemainingMs > 0;
-                var inBurstNow = hasPartySupport || inTimelineBurst || burstWindow.InActiveBurst;
+                var inBurstNow = hasPartySupport || (!waitingForCycleSupport && (inTimelineBurst || burstWindow.InActiveBurst));
                 if (!inBurstNow && (hasPartyBuffer || Timeline.HasBurstWindows))
                 {
                     var nextBurstInMs = EstimateNextBurstInMs(

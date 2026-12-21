@@ -11,7 +11,7 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
     {
         plan.Phases("p3", "p4");
 
-        plan.DeclareFlag("delayPrison", true);
+        plan.DeclareOption("delayPrison", "水牢延后爆发", "on", "on", "off");
         plan.DeclareFlag("burstObserved", false);
         plan.DeclareFlag("prisonHoldArmed", false);
         plan.DeclareInt("prisonHoldStartMs", 0);
@@ -60,7 +60,7 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
 
     private static bool WaitForJobBurstStatus(in CombatFrame frame, ITimelineJobContext ctx)
     {
-        if (!ctx.GetFlag("delayPrison"))
+        if (!ctx.GetOptionEquals("delayPrison", "on"))
             return true;
 
         if (frame.HasPlayerStatus(HyperchargedStatusId))
@@ -74,7 +74,7 @@ public sealed class P03_p3_p4Script : ITimelineJobScript
 
     private static bool HoldBurstWhenPrisonVisible(in CombatFrame frame, ITimelineJobContext ctx)
     {
-        if (!ctx.GetFlag("delayPrison"))
+        if (!ctx.GetOptionEquals("delayPrison", "on"))
             return true;
 
         if (ctx.GetFlag("burstObserved") && frame.HasTargetableEnemy(WaterPrisonDataId))

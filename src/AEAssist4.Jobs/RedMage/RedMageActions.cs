@@ -19,7 +19,7 @@ public static class RedMageActions
     public static readonly ActionCatalogEntry Impact = Spell("impact", 16526, area: true);
     public static readonly ActionCatalogEntry VerthunderII = Spell("verthunder-ii", 16524, area: true);
     public static readonly ActionCatalogEntry VeraeroII = Spell("veraero-ii", 16525, area: true);
-    public static readonly ActionCatalogEntry GrandImpact = Spell("grand-impact", 37006, area: true);
+    public static readonly ActionCatalogEntry GrandImpact = Spell("grand-impact", 37006, splash: true);
 
     public static readonly ActionCatalogEntry Riposte = Spell("riposte", 7504);
     public static readonly ActionCatalogEntry EnchantedRiposte = Spell("enchanted-riposte", 7527);
@@ -45,10 +45,10 @@ public static class RedMageActions
     public static readonly ActionCatalogEntry Reprise = Spell("reprise", 16529);
     public static readonly ActionCatalogEntry EnchantedReprise = Spell("enchanted-reprise", 16528);
 
-    public static readonly ActionCatalogEntry Verflare = Spell("verflare", 7525, area: true);
-    public static readonly ActionCatalogEntry Verholy = Spell("verholy", 7526, area: true);
-    public static readonly ActionCatalogEntry Scorch = Spell("scorch", 16530, area: true);
-    public static readonly ActionCatalogEntry Resolution = Spell("resolution", 25858, area: true);
+    public static readonly ActionCatalogEntry Verflare = Spell("verflare", 7525, splash: true);
+    public static readonly ActionCatalogEntry Verholy = Spell("verholy", 7526, splash: true);
+    public static readonly ActionCatalogEntry Scorch = Spell("scorch", 16530, splash: true);
+    public static readonly ActionCatalogEntry Resolution = Spell("resolution", 25858, splash: true);
 
     public static readonly ActionCatalogEntry Vercure = new(new("vercure"), ActionKind.Gcd, 7514, ActionTargetCompatibility.Friendly, false);
     public static readonly ActionCatalogEntry Verraise = new(new("verraise"), ActionKind.Gcd, 7523, ActionTargetCompatibility.DeadPartyMember, false);
@@ -57,13 +57,13 @@ public static class RedMageActions
     public static readonly ActionCatalogEntry Engagement = Ability("engagement", 16527);
     public static readonly ActionCatalogEntry Displacement = Ability("displacement", 7515);
     public static readonly ActionCatalogEntry Fleche = Ability("fleche", 7517);
-    public static readonly ActionCatalogEntry ContreSixte = Ability("contre-sixte", 7519, area: true);
+    public static readonly ActionCatalogEntry ContreSixte = Ability("contre-sixte", 7519, splash: true);
     public static readonly ActionCatalogEntry Acceleration = Ability("acceleration", 7518, self: true);
     public static readonly ActionCatalogEntry Embolden = Ability("embolden", 7520, self: true) with { StartsBurst = true };
     public static readonly ActionCatalogEntry Manafication = Ability("manafication", 7521, self: true);
     public static readonly ActionCatalogEntry MagickBarrier = Ability("magick-barrier", 25857, self: true);
-    public static readonly ActionCatalogEntry ViceOfThorns = Ability("vice-of-thorns", 37005, area: true);
-    public static readonly ActionCatalogEntry Prefulgence = Ability("prefulgence", 37007, area: true);
+    public static readonly ActionCatalogEntry ViceOfThorns = Ability("vice-of-thorns", 37005, splash: true);
+    public static readonly ActionCatalogEntry Prefulgence = Ability("prefulgence", 37007, splash: true);
 
     public static readonly ActionCatalogEntry Addle = Ability("addle", 7560);
     public static readonly ActionCatalogEntry Swiftcast = Ability("swiftcast", 7561, self: true);
@@ -84,11 +84,11 @@ public static class RedMageActions
         Addle, Swiftcast, LucidDreaming, Surecast, Potion
     ]);
 
-    private static ActionCatalogEntry Spell(string key, uint id, bool self = false, bool area = false) =>
+    private static ActionCatalogEntry Spell(string key, uint id, bool self = false, bool area = false, bool splash = false) =>
         new(new(key), ActionKind.Gcd, id, self ? ActionTargetCompatibility.Self : ActionTargetCompatibility.Hostile, false)
-        { IsOffensiveAoe = area };
+        { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
-    private static ActionCatalogEntry Ability(string key, uint id, bool self = false, bool area = false) =>
+    private static ActionCatalogEntry Ability(string key, uint id, bool self = false, bool area = false, bool splash = false) =>
         new(new(key), ActionKind.Ogcd, id, self ? ActionTargetCompatibility.Self : ActionTargetCompatibility.Hostile, false)
-        { IsOffensiveAoe = area };
+        { IsOffensiveAoe = area, DealsAreaDamage = splash };
 }

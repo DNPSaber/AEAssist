@@ -26,6 +26,7 @@ internal sealed record PendingPriorityRequest(
     public bool IsCustomHotkey { get; init; }
     public bool RequiresDeadTarget { get; init; }
     public bool IsFriendlyCustomTarget { get; init; }
+    public InvocationKind SourceKind { get; init; }
 }
 
 // 优先级请求队列：有界存储、选择与过期，历史有界保留。
@@ -154,16 +155,31 @@ internal sealed class PriorityRequestQueue
         }
     }
 
-    public void CancelDisabledActions(long nowMs, bool burstDisabled, bool aoeDisabled)
+    public void CancelDisabledActions(long nowMs, bool burstDisabled, bool aoeDisabled, bool cancelForcedBurst = true)
     {
         for (var index = _requests.Count - 1; index >= 0; index--)
         {
             var request = _requests[index];
-            if (burstDisabled && request.RequiresBurst)
+            if (burstDisabled && request.RequiresBurst
+                && (cancelForcedBurst || request.Template.PriorityClass != PriorityClass.Forced))
                 TerminalAt(index, PriorityRequestHistoryState.Cancelled, ContractErrorCode.BurstDisabled, nowMs);
             else if (aoeDisabled && request.IsOffensiveAoe)
                 TerminalAt(index, PriorityRequestHistoryState.Cancelled, ContractErrorCode.AoeDisabled, nowMs);
         }
+    }
+
+    public int CancelBySourceKind(InvocationKind sourceKind, long nowMs)
+    {
+        var cancelled = 0;
+        for (var index = _requests.Count - 1; index >= 0; index--)
+        {
+            if (_requests[index].SourceKind == sourceKind)
+            {
+                TerminalAt(index, PriorityRequestHistoryState.Cancelled, ContractErrorCode.DeadlineExpired, nowMs);
+                cancelled++;
+            }
+        }
+        return cancelled;
     }
 
     public void Clear(PriorityRequestHistoryState state, ContractErrorCode error, long nowMs)

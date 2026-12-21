@@ -10,7 +10,6 @@ internal static class NinjaSettings
     public const string CountdownPull = "countdown-pull";
     public const string AutoHide = "auto-hide";
     public const string Potion = "potion";
-    public const string AutoTrueNorth = "auto-true-north";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string HotkeyFeint = "mit.party.feint";
@@ -20,7 +19,6 @@ internal static class NinjaSettings
 
     public const string MutCountdownPullOn = "mut.countdown_pull.on";
     public const string MutAutoHideOn = "mut.auto_hide.on";
-    public const string MutAutoTrueNorthOn = "mut.auto_true_north.on";
     public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
     public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
     public const string MutPotionOff = "mut.potion.off";
@@ -61,12 +59,6 @@ internal static class NinjaSettings
                 sectionKey: "ai.nin.section.combat", // 战斗控制
                 descriptionKey: "ai.nin.potion_hint",
                 includeInOverlay: true)
-            .AddToggleSetting(
-                AutoTrueNorth,
-                "ai.nin.auto_true_north", // 自动真北身位补偿
-                defaultValue: true,
-                sectionKey: "ai.nin.section.combat", // 战斗控制
-                descriptionKey: "ai.nin.auto_true_north_hint")
             .AddToggle(
                 DungeonSaveBurst,
                 "ai.nin.dungeon_save_burst", // 副本道中保留爆发
@@ -97,7 +89,6 @@ internal static class NinjaSettings
                 NinjaActions.ArmsLength.CanonicalId)
             .AddMutation(MutCountdownPullOn, CountdownPull, SettingValue.FromBool(true), "Enable pre-pull Suiton countdown opener")
             .AddMutation(MutAutoHideOn, AutoHide, SettingValue.FromBool(true), "Enable out-of-combat Hide mudra refresh")
-            .AddMutation(MutAutoTrueNorthOn, AutoTrueNorth, SettingValue.FromBool(true), "Enable automatic True North positional guard")
             .AddBoolMutations(
                 MutDungeonSaveBurstOn,
                 MutDungeonSaveBurstOff,
@@ -109,12 +100,10 @@ internal static class NinjaSettings
                 PresetHighEnd,
                 MutCountdownPullOn,
                 MutAutoHideOn,
-                MutAutoTrueNorthOn,
                 MutDungeonSaveBurstOff)
             .AddPreset(
                 PresetDungeon,
                 MutAutoHideOn,
-                MutAutoTrueNorthOn,
                 MutDungeonSaveBurstOn,
                 MutPotionOff)
             .AddChangelog(

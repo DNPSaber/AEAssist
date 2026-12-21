@@ -598,7 +598,7 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
     {
         if (Ready(frame, FinishingMove, forecast: forecast))
             return FinishingMove;
-        return !frame.AoeDisabled && FrameQuery.Action(frame, StandardStep.Key)?.ResolvedId == FinishingMoveId
+        return FrameQuery.Action(frame, StandardStep.Key)?.ResolvedId == FinishingMoveId
             && Ready(frame, StandardStep, forecast: forecast)
             ? StandardStep
             : null;

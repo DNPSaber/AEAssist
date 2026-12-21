@@ -36,7 +36,7 @@ public static class ScholarActions
     public static readonly ActionCatalogEntry Consolation = Ogcd("consolation", 16546, Self);
     public static readonly ActionCatalogEntry Protraction = Ogcd("protraction", 25867, Friendly);
     public static readonly ActionCatalogEntry Expedient = Ogcd("expedient", 25868, Self);
-    public static readonly ActionCatalogEntry BanefulImpaction = Ogcd("baneful-impaction", 37012, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry BanefulImpaction = Ogcd("baneful-impaction", 37012, Hostile) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry Seraphism = Ogcd("seraphism", 37014, Self);
     public static readonly ActionCatalogEntry Surecast = Ogcd("surecast", 7559, Self);
     public static readonly ActionCatalogEntry Rescue = Ogcd("rescue", 7571, Friendly);

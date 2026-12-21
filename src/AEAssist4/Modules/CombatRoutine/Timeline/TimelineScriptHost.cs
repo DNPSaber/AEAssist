@@ -26,6 +26,12 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>触发性能熔断的连续超时帧数上限。</summary>
     public const int MaxConsecutiveSlowFrames = 5;
 
+    /// <summary>受控原生界面提示的最小节流间隔（毫秒）。</summary>
+    public const long NotifyCooldownMs = 2_000;
+
+    /// <summary>受控目标请求允许的最大 TTL 上限（毫秒）。</summary>
+    public const long MaxRequestedTargetTtlMs = 10_000;
+
     private const double LogMaxTokens = 5.0;
     private const double LogRefillPerMs = 1.0 / 1000.0;
 
@@ -40,6 +46,7 @@ public sealed class TimelineScriptHost : IDisposable
     private readonly IReadOnlySet<string> _hotkeyKeys;
     private readonly Action<string> _logInfo;
     private readonly Action<string> _logWarning;
+    private readonly Action<string, TimelineNotifyKind>? _notifySink;
 
     private readonly Dictionary<string, int> _flagIndexByName;
     private readonly string[] _flagNames;
@@ -50,6 +57,9 @@ public sealed class TimelineScriptHost : IDisposable
     private readonly string[] _intNames;
     private readonly long[] _intDefaults;
     private readonly long[] _intValues;
+
+    private readonly Dictionary<string, TimelineDeclaredOption> _optionDefs;
+    private readonly Dictionary<string, string> _optionValues;
 
     private readonly Dictionary<string, TimelineValue> _variablesMirror;
 
@@ -62,17 +72,25 @@ public sealed class TimelineScriptHost : IDisposable
     private bool? _pendingBurstHold;
     private long _pendingBurstMaxDurationMs;
     private bool _pendingBurstPhaseBound;
+    private bool? _pendingAutoTargetSuspend;
+    private bool _pendingAutoTargetSuspendPhaseBound;
+    private TimelineTargetPriority? _pendingTargetPriority;
+    private bool _pendingTargetPriorityPhaseBound;
+    private ulong _pendingRequestedTargetId;
+    private long _pendingRequestedTargetTtlMs;
 
     private TimelinePhaseState _currentPhaseState;
     private ITimelineFactSource? _currentFacts;
     private Dictionary<string, TimelineValue>? _externalVariablesMirror;
     private long _currentSampledAtMs;
     private long _currentCombatElapsedMs;
+    private PartyPosition _currentPartyPosition;
 
     private double _infoLogTokens = LogMaxTokens;
     private long _lastInfoLogRefillMs = long.MinValue;
     private double _warnLogTokens = LogMaxTokens;
     private long _lastWarnLogRefillMs = long.MinValue;
+    private long _lastNotifyAtMs = long.MinValue;
 
     private long _syncedRunGeneration = -1;
     private int _consecutiveExceptions;
@@ -93,7 +111,9 @@ public sealed class TimelineScriptHost : IDisposable
         IReadOnlySet<string> hotkeyKeys,
         Action<string>? logInfo = null,
         Action<string>? logWarning = null,
-        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
+        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null,
+        IReadOnlyDictionary<string, string>? optionOverrides = null,
+        Action<string, TimelineNotifyKind>? notifySink = null)
         : this(
             compiled ?? throw new ArgumentNullException(nameof(compiled)),
             [],
@@ -104,7 +124,9 @@ public sealed class TimelineScriptHost : IDisposable
             hotkeyKeys,
             logInfo,
             logWarning,
-            commandSpecs)
+            commandSpecs,
+            optionOverrides,
+            notifySink)
     {
     }
 
@@ -117,7 +139,9 @@ public sealed class TimelineScriptHost : IDisposable
         IReadOnlySet<string> hotkeyKeys,
         Action<string>? logInfo = null,
         Action<string>? logWarning = null,
-        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
+        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null,
+        IReadOnlyDictionary<string, string>? optionOverrides = null,
+        Action<string, TimelineNotifyKind>? notifySink = null)
         : this(
             null,
             [],
@@ -128,7 +152,9 @@ public sealed class TimelineScriptHost : IDisposable
             hotkeyKeys,
             logInfo,
             logWarning,
-            commandSpecs)
+            commandSpecs,
+            optionOverrides,
+            notifySink)
     {
     }
 
@@ -142,7 +168,9 @@ public sealed class TimelineScriptHost : IDisposable
         IReadOnlySet<string> hotkeyKeys,
         Action<string>? logInfo,
         Action<string>? logWarning,
-        IReadOnlyDictionary<string, CommandSpec>? commandSpecs)
+        IReadOnlyDictionary<string, CommandSpec>? commandSpecs,
+        IReadOnlyDictionary<string, string>? optionOverrides = null,
+        Action<string, TimelineNotifyKind>? notifySink = null)
     {
         _compiled = compiled;
         _directScripts = directScripts;
@@ -154,6 +182,7 @@ public sealed class TimelineScriptHost : IDisposable
         _hotkeyKeys = hotkeyKeys ?? throw new ArgumentNullException(nameof(hotkeyKeys));
         _logInfo = logInfo ?? CoreLogger.Info;
         _logWarning = logWarning ?? CoreLogger.Warning;
+        _notifySink = notifySink;
         _context = new JobContext(this);
 
         var flagCount = jobPlan?.Flags.Count ?? 0;
@@ -167,6 +196,10 @@ public sealed class TimelineScriptHost : IDisposable
         _intNames = intCount > 0 ? new string[intCount] : [];
         _intDefaults = intCount > 0 ? new long[intCount] : [];
         _intValues = intCount > 0 ? new long[intCount] : [];
+
+        var optionCount = jobPlan?.Options.Count ?? 0;
+        _optionDefs = new Dictionary<string, TimelineDeclaredOption>(optionCount, StringComparer.Ordinal);
+        _optionValues = new Dictionary<string, string>(optionCount, StringComparer.Ordinal);
 
         _variablesMirror = new Dictionary<string, TimelineValue>(flagCount + intCount, StringComparer.Ordinal);
 
@@ -190,6 +223,20 @@ public sealed class TimelineScriptHost : IDisposable
                 _intDefaults[i] = intState.DefaultValue;
                 _intValues[i] = intState.DefaultValue;
                 _variablesMirror[intState.Name] = TimelineValue.FromInt64(intState.DefaultValue);
+            }
+
+            for (var i = 0; i < optionCount; i++)
+            {
+                var option = jobPlan.Options[i];
+                _optionDefs[option.Key] = option;
+                var resolved = option.DefaultValue;
+                if (optionOverrides is not null
+                    && optionOverrides.TryGetValue(option.Key, out var persisted)
+                    && IsAllowedOptionValue(option.AllowedValues, persisted))
+                {
+                    resolved = persisted;
+                }
+                _optionValues[option.Key] = resolved;
             }
         }
     }
@@ -282,6 +329,54 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>当前缓冲爆发暂缓是否绑定阶段边界。</summary>
     public bool PendingBurstPhaseBound => _pendingBurstPhaseBound;
 
+    /// <summary>当前缓冲待更新的自动选敌暂缓状态（null 表示本帧未请求更改）。</summary>
+    public bool? PendingAutoTargetSuspend => _pendingAutoTargetSuspend;
+
+    /// <summary>当前缓冲自动选敌暂缓是否绑定阶段边界。</summary>
+    public bool PendingAutoTargetSuspendPhaseBound => _pendingAutoTargetSuspendPhaseBound;
+
+    /// <summary>当前缓冲待更新的选敌优先级覆写（null 表示本帧未请求更改）。</summary>
+    public TimelineTargetPriority? PendingTargetPriority => _pendingTargetPriority;
+
+    /// <summary>当前缓冲选敌优先级覆写是否绑定阶段边界。</summary>
+    public bool PendingTargetPriorityPhaseBound => _pendingTargetPriorityPhaseBound;
+
+    /// <summary>当前缓冲待请求的独占目标 ObjectId（0 表示本帧未请求）。</summary>
+    public ulong PendingRequestedTargetId => _pendingRequestedTargetId;
+
+    /// <summary>当前缓冲独占目标请求的 TTL（毫秒）。</summary>
+    public long PendingRequestedTargetTtlMs => _pendingRequestedTargetTtlMs;
+
+    /// <summary>更新指定已声明策略选项的运行时取值（校验在允许值列表内）。</summary>
+    public bool SetOptionValue(string key, string value)
+    {
+        if (string.IsNullOrEmpty(key)
+            || !_optionDefs.TryGetValue(key, out var def)
+            || !IsAllowedOptionValue(def.AllowedValues, value))
+        {
+            return false;
+        }
+
+        _optionValues[key] = value;
+        return true;
+    }
+
+    /// <summary>读取指定策略选项当前生效值（未声明返回空字符串）。</summary>
+    public string GetOptionValue(string key)
+        => !string.IsNullOrEmpty(key) && _optionValues.TryGetValue(key, out var val) ? val : string.Empty;
+
+    private static bool IsAllowedOptionValue(IReadOnlyList<string> allowedValues, string? candidate)
+    {
+        if (string.IsNullOrEmpty(candidate))
+            return false;
+        for (var i = 0; i < allowedValues.Count; i++)
+        {
+            if (string.Equals(allowedValues[i], candidate, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>当前帧上下文实例（仅供受控回调与单元测试只读/写入）。</summary>
     internal ITimelineJobContext Context => _context;
 
@@ -316,6 +411,8 @@ public sealed class TimelineScriptHost : IDisposable
             _variablesMirror[_intNames[i]] = TimelineValue.FromInt64(value);
         }
 
+        _currentPartyPosition = PartyPosition.None;
+        _lastNotifyAtMs = long.MinValue;
         ClearBufferedOutputs();
     }
 
@@ -331,6 +428,7 @@ public sealed class TimelineScriptHost : IDisposable
         _externalVariablesMirror = variableMirror;
         _currentSampledAtMs = frame.Header.SampledAtMs;
         _currentCombatElapsedMs = frame.Encounter.CombatElapsedMs ?? 0L;
+        _currentPartyPosition = frame.Player.PartyPosition;
         _currentFrameTicks = 0;
         _inFrame = true;
     }
@@ -356,6 +454,7 @@ public sealed class TimelineScriptHost : IDisposable
         {
             _currentSampledAtMs = frame.Header.SampledAtMs;
             _currentCombatElapsedMs = frame.Encounter.CombatElapsedMs ?? 0L;
+            _currentPartyPosition = frame.Player.PartyPosition;
             _currentFrameTicks = 0;
         }
 
@@ -389,6 +488,7 @@ public sealed class TimelineScriptHost : IDisposable
         {
             _currentSampledAtMs = frame.Header.SampledAtMs;
             _currentCombatElapsedMs = frame.Encounter.CombatElapsedMs ?? 0L;
+            _currentPartyPosition = frame.Player.PartyPosition;
             _currentFrameTicks = 0;
         }
 
@@ -446,6 +546,12 @@ public sealed class TimelineScriptHost : IDisposable
         _pendingBurstHold = null;
         _pendingBurstMaxDurationMs = 0;
         _pendingBurstPhaseBound = false;
+        _pendingAutoTargetSuspend = null;
+        _pendingAutoTargetSuspendPhaseBound = false;
+        _pendingTargetPriority = null;
+        _pendingTargetPriorityPhaseBound = false;
+        _pendingRequestedTargetId = 0;
+        _pendingRequestedTargetTtlMs = 0;
     }
 
     /// <inheritdoc />
@@ -455,6 +561,7 @@ public sealed class TimelineScriptHost : IDisposable
             return;
 
         _disposed = true;
+        _currentPartyPosition = PartyPosition.None;
         ClearBufferedOutputs();
         _currentFacts = null;
         _externalVariablesMirror = null;
@@ -529,6 +636,7 @@ public sealed class TimelineScriptHost : IDisposable
             return;
         _tripped = true;
         _tripReason = reason;
+        _currentPartyPosition = PartyPosition.None;
         ClearBufferedOutputs();
         _logWarning($"Timeline script circuit breaker tripped ({reason}); script disabled while declarative timeline continues.");
         if (CombatLog.IsActive)
@@ -584,6 +692,37 @@ public sealed class TimelineScriptHost : IDisposable
         }
     }
 
+    private void NotifyRateLimited(string message, TimelineNotifyKind kind)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return;
+
+        var normalizedKind = Enum.IsDefined(kind) ? kind : TimelineNotifyKind.Toast;
+        var nowMs = _currentSampledAtMs;
+        if (_lastNotifyAtMs != long.MinValue && nowMs >= _lastNotifyAtMs && nowMs - _lastNotifyAtMs < NotifyCooldownMs)
+            return;
+
+        _lastNotifyAtMs = nowMs;
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Job,
+                "job.script.notify",
+                nameof(TimelineScriptHost),
+                message,
+                CombatLog.Field("kind", normalizedKind.ToString()));
+        }
+
+        try
+        {
+            _notifySink?.Invoke(message, normalizedKind);
+        }
+        catch (Exception ex)
+        {
+            _logWarning($"Timeline script notify sink failed ({ex.GetType().Name}: {ex.Message}).");
+        }
+    }
+
     private static bool TryConsumeToken(ref double tokens, ref long lastRefillMs, long nowMs)
     {
         if (lastRefillMs == long.MinValue)
@@ -609,6 +748,7 @@ public sealed class TimelineScriptHost : IDisposable
         public TimelinePhaseState PhaseState => host._currentPhaseState;
         public TimelineSchedule? Schedule => host._schedule;
         public long CombatElapsedMs => host._currentCombatElapsedMs;
+        public PartyPosition PartyPosition => host._currentPartyPosition;
 
         public bool GetFlag(string name)
         {
@@ -627,6 +767,18 @@ public sealed class TimelineScriptHost : IDisposable
             host.LogRateLimited(warning: true, $"Dropped undeclared int read '{name}'.");
             return 0L;
         }
+
+        public string GetOption(string key)
+        {
+            if (!string.IsNullOrEmpty(key) && host._optionValues.TryGetValue(key, out var value))
+                return value;
+
+            host.LogRateLimited(warning: true, $"Dropped undeclared option read '{key}'.");
+            return string.Empty;
+        }
+
+        public bool GetOptionEquals(string key, string value)
+            => string.Equals(GetOption(key), value, StringComparison.Ordinal);
 
         public bool TryGetFact(string name, out TimelineValue value)
         {
@@ -814,6 +966,51 @@ public sealed class TimelineScriptHost : IDisposable
             host._pendingBurstMaxDurationMs = 0;
             host._pendingBurstPhaseBound = false;
         }
+
+        public void SuspendAutoTarget(bool phaseBound = true)
+        {
+            host._pendingAutoTargetSuspend = true;
+            host._pendingAutoTargetSuspendPhaseBound = phaseBound;
+        }
+
+        public void ResumeAutoTarget()
+        {
+            host._pendingAutoTargetSuspend = false;
+            host._pendingAutoTargetSuspendPhaseBound = false;
+        }
+
+        public void SetTargetSelectorPriority(TimelineTargetPriority priority, bool phaseBound = true)
+        {
+            if (!Enum.IsDefined(priority))
+            {
+                host.LogRateLimited(warning: true, $"Dropped invalid target priority '{priority}'.");
+                host.EmitActionDrop("SetTargetSelectorPriority", "invalid-priority");
+                return;
+            }
+            host._pendingTargetPriority = priority;
+            host._pendingTargetPriorityPhaseBound = phaseBound;
+        }
+
+        public void RequestTarget(ulong entityObjectId, long ttlMs = 1500)
+        {
+            if (entityObjectId == 0)
+            {
+                host.LogRateLimited(warning: true, "Dropped RequestTarget with zero ObjectId.");
+                host.EmitActionDrop("RequestTarget", "zero-object-id");
+                return;
+            }
+            if (ttlMs <= 0)
+            {
+                host.LogRateLimited(warning: true, $"Dropped RequestTarget with non-positive TTL {ttlMs}ms.");
+                host.EmitActionDrop("RequestTarget", "non-positive-ttl");
+                return;
+            }
+            host._pendingRequestedTargetId = entityObjectId;
+            host._pendingRequestedTargetTtlMs = Math.Min(ttlMs, MaxRequestedTargetTtlMs);
+        }
+
+        public void Notify(string message, TimelineNotifyKind kind = TimelineNotifyKind.Toast)
+            => host.NotifyRateLimited(message, kind);
 
         public void LogInfo(string message) => host.LogRateLimited(warning: false, message);
 

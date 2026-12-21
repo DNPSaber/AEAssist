@@ -10,10 +10,10 @@ public static class SageActions
     public static readonly ActionCatalogEntry EukrasianDosis = Gcd("eukrasian-dosis", 24293, Hostile, replace: true);
     public static readonly ActionCatalogEntry Dyskrasia = Gcd("dyskrasia", 24297, Self, replace: true) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry EukrasianDyskrasia = Gcd("eukrasian-dyskrasia", 37032, Self) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Phlegma = Gcd("phlegma", 24289, Hostile, replace: true) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Toxikon = Gcd("toxikon", 24304, Hostile, replace: true) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Pneuma = Gcd("pneuma", 24318, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Psyche = Ogcd("psyche", 37033, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Phlegma = Gcd("phlegma", 24289, Hostile, replace: true) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry Toxikon = Gcd("toxikon", 24304, Hostile, replace: true) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry Pneuma = Gcd("pneuma", 24318, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry Psyche = Ogcd("psyche", 37033, Hostile) with { DealsAreaDamage = true };
 
     public static readonly ActionCatalogEntry Eukrasia = Gcd("eukrasia", 24290, Self);
     public static readonly ActionCatalogEntry Diagnosis = Gcd("diagnosis", 24284, Friendly, replace: true);

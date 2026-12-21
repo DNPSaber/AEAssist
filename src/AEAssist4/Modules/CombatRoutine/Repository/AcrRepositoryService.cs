@@ -563,7 +563,12 @@ public sealed class AcrRepositoryService : IDisposable
                 allStopped = false;
                 CoreLogger.Warning("ACR repository background tasks did not stop within 2 s; deferring transport disposal until completion.");
                 _ = Task.WhenAll(pending).ContinueWith(
-                    static (_, state) => ((AcrRepositoryService)state!).DisposeTransport(),
+                    static (completed, state) =>
+                    {
+                        if (completed.IsFaulted)
+                            CoreLogger.Warning($"ACR repository background task failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
+                        ((AcrRepositoryService)state!).DisposeTransport();
+                    },
                     this,
                     CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously,
@@ -616,7 +621,12 @@ public sealed class AcrRepositoryService : IDisposable
         var task = Task.Run(() => work(token));
         _inFlightTasks.Add(task);
         _ = task.ContinueWith(
-            static (completed, state) => ((AcrRepositoryService)state!).UntrackTask(completed),
+            static (completed, state) =>
+            {
+                if (completed.IsFaulted)
+                    CoreLogger.Warning($"ACR repository background task failed: {completed.Exception?.GetBaseException().Message}");
+                ((AcrRepositoryService)state!).UntrackTask(completed);
+            },
             this,
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,

@@ -336,6 +336,7 @@ public sealed partial class RotationUiService
                     CapsuleX = shared.X, CapsuleY = shared.Y,
                     CapsuleVisible = shared.Visible, CapsuleCompact = shared.Compact,
                     CapsuleCompactHidesOverlays = shared.CompactHidesOverlays,
+                    CapsuleActivityVisible = shared.ActivityCapsuleVisible,
                 };
             }
             else if (_overlayRecovered || _overlayDirty)
@@ -359,6 +360,7 @@ public sealed partial class RotationUiService
                 CapsuleX = null, CapsuleY = null,
                 CapsuleVisible = OverlayLayoutLimits.DefaultCapsuleVisible, CapsuleCompact = false,
                 CapsuleCompactHidesOverlays = false,
+                CapsuleActivityVisible = OverlayLayoutLimits.DefaultCapsuleActivityVisible,
             }, revision);
             return true;
         }

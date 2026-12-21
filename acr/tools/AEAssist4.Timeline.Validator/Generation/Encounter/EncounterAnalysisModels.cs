@@ -198,6 +198,7 @@ public sealed record EncounterTriggerSpec(
     public uint? UpdateId { get; init; }
     public uint? Param1 { get; init; }
     public ushort? TimelineId { get; init; }
+    public byte? WeatherId { get; init; }
 }
 
 /// <summary>

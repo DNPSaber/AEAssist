@@ -25,6 +25,7 @@
 - **自动减伤与标准化命令（`DragoonMitigation` / `DragoonCommands`）**：
   - 响应宿主团伤请求，对 10 米内施法者施放 `牵制`（`mit.party.feint`），施放前检查目标是否已被其他 `牵制` 覆盖至伤害落地。
   - 注册带 `CommandSpec` 的标准化命名命令：`mit.party.feint`（牵制）、`util.true_north`（真北）、`util.anti_kb`（亲疏自行）。
+  - 自动真北：本包未声明 `ManagesAutoTrueNorth()`，在 `OnUpdate` 发布 `melee.desired_positional` 后由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 在 post-ACR 末段插槽兜底补发。
 - **面板控件、预设与调试面板（`DragoonSettings` / `DragoonDebugPanel`）**：
   - `countdown-pull`（默认启用）：倒计时最后 0.5 秒内自动对首领或训练假人使用 `精准刺` / `贯穿尖` 开怪。无倒计时且双方均未进战时，仅选中目标不会开怪。
   - `potion`（默认关闭）：双数分钟 `战斗连祷` 爆发窗口内使用宿主配置的力量爆发药，排在 `猛枪` / `战斗连祷` 之后以免延后团辅头，受 `OpenerWaitingPowerSurge` / `StardiverSingleWeaveBusy` 保护，并经 `BurstPotionGuard` 校验 800ms 织入窗、2s 防重交与 >15s 战斗/停手余量。

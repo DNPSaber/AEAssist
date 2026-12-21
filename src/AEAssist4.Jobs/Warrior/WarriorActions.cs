@@ -24,13 +24,13 @@ public static class WarriorActions
     public static readonly ActionCatalogEntry AreaSpender = Gcd("steel-cyclone", 51, Self, replace: true) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry InnerChaos = Gcd("inner-chaos", 16465);
     public static readonly ActionCatalogEntry ChaoticCyclone = Gcd("chaotic-cyclone", 16463, Self) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Rend = Gcd("primal-rend", 25753) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Ruination = Gcd("primal-ruination", 36925) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Rend = Gcd("primal-rend", 25753) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry Ruination = Gcd("primal-ruination", 36925) with { DealsAreaDamage = true };
 
     public static readonly ActionCatalogEntry Burst = Ogcd("berserk", 38, replace: true)
-        with { StartsBurst = true, AoeReplacementId = PrimalWrathId };
+        with { StartsBurst = true, AreaDamageReplacementId = PrimalWrathId };
     public static readonly ActionCatalogEntry Infuriate = Ogcd("infuriate", 52);
-    public static readonly ActionCatalogEntry Wrath = Ogcd("primal-wrath", PrimalWrathId) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Wrath = Ogcd("primal-wrath", PrimalWrathId) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry Upheaval = Ogcd("upheaval", 7387, Hostile);
     public static readonly ActionCatalogEntry Orogeny = Ogcd("orogeny", 25752) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry Onslaught = Ogcd("onslaught", 7386, Hostile);

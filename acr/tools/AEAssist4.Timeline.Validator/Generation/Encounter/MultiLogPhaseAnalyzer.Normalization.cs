@@ -92,6 +92,7 @@ public static partial class MultiLogPhaseAnalyzer
 
         // 停手窗口提取：优先 targetabilityupdate；缺省时合并全队玩家的攻击/伤害时间戳。
         var downtime = ExtractDowntimeWindows(fight, start, durationMs, playerIds, primaryBossId, gapThresholdMs, out var inferred);
+        var targetObservations = ExtractFightTargetObservations(fight, start, durationMs, enemyActors);
 
         // 事件配对、多段聚合与玩家防御响应匹配。
         var playerDefensiveCasts = ExtractPlayerDefensiveCasts(fight, start, durationMs, playerIds);
@@ -115,7 +116,239 @@ public static partial class MultiLogPhaseAnalyzer
             HasPlayerResponseTelemetry = hasTelemetry,
             Events = events,
             HpSamples = hpSamples,
+            TargetObservations = targetObservations,
         };
+    }
+
+    private static IReadOnlyDictionary<long, FightTargetObservation> ExtractFightTargetObservations(
+        FflogsCachedFightBundle fight,
+        long startTime,
+        long durationMs,
+        Dictionary<long, FflogsEncounterActor> enemyActors)
+    {
+        if (enemyActors.Count == 0)
+            return new Dictionary<long, FightTargetObservation>();
+
+        var byGameId = new Dictionary<long, MutableTargetObservation>();
+        foreach (var actor in enemyActors.Values)
+        {
+            if (actor.GameId <= 0 || actor.GameId >= 1_000_000)
+                continue;
+            if (!byGameId.TryGetValue(actor.GameId, out var acc))
+            {
+                acc = new MutableTargetObservation(actor.GameId, actor.Name);
+                byGameId[actor.GameId] = acc;
+            }
+            if (string.Equals(actor.SubType, "Boss", StringComparison.OrdinalIgnoreCase))
+                acc.IsBossSubType = true;
+            if (string.IsNullOrWhiteSpace(acc.Name) && !string.IsNullOrWhiteSpace(actor.Name))
+                acc.Name = actor.Name;
+        }
+
+        if (byGameId.Count == 0)
+            return new Dictionary<long, FightTargetObservation>();
+
+        foreach (var ev in fight.Events.OrderBy(static e => e.Timestamp))
+        {
+            var rel = ev.Timestamp - startTime;
+            if (rel < 0 || rel > durationMs)
+                continue;
+
+            if (ev.SourceId is { } sid && enemyActors.TryGetValue(sid, out var srcActor)
+                && byGameId.TryGetValue(srcActor.GameId, out var srcAcc))
+            {
+                srcAcc.EventCount++;
+                if (ev.Type is "cast" or "begincast" && ev.ResolvedAbilityId > 0
+                    && !IsAutoAttackAction(ev.ResolvedAbilityId, ev.ResolvedAbilityName))
+                {
+                    srcAcc.CastCount++;
+                    srcAcc.RecordActive(rel);
+                }
+                if (ev.ResolvedSourceHp is { } shp && ev.ResolvedSourceMaxHp is > 0 and var smax)
+                {
+                    srcAcc.HasHpSamples = true;
+                    var pct = Math.Clamp(shp * 100.0 / smax, 0.0, 100.0);
+                    if (pct < 99.5)
+                        srcAcc.HasDamageTaken = true;
+                    srcAcc.RecordActive(rel);
+                }
+            }
+
+            if (ev.TargetId is { } tid && enemyActors.TryGetValue(tid, out var tgtActor)
+                && byGameId.TryGetValue(tgtActor.GameId, out var tgtAcc))
+            {
+                var instKey = (tid, ev.TargetInstance ?? 1L);
+                if (ev.ResolvedTargetHp is { } thp && ev.ResolvedTargetMaxHp is > 0 and var tmax)
+                {
+                    tgtAcc.HasHpSamples = true;
+                    var pct = Math.Clamp(thp * 100.0 / tmax, 0.0, 100.0);
+                    if (pct < 99.5)
+                        tgtAcc.HasDamageTaken = true;
+                    tgtAcc.RecordActive(rel);
+                }
+
+                if (string.Equals(ev.Type, "targetabilityupdate", StringComparison.OrdinalIgnoreCase) && ev.Targetable is { } tv)
+                {
+                    tgtAcc.HasTargetabilityAny = true;
+                    var isOn = tv != 0;
+                    if (isOn)
+                        tgtAcc.HasTargetabilityTrue = true;
+                    if (!tgtAcc.EdgesByInstance.TryGetValue(instKey, out var edges))
+                    {
+                        edges = [];
+                        tgtAcc.EdgesByInstance[instKey] = edges;
+                    }
+                    edges.Add((rel, isOn));
+                }
+                else if (string.Equals(ev.Type, "death", StringComparison.OrdinalIgnoreCase))
+                {
+                    tgtAcc.HasDeath = true;
+                    tgtAcc.DeathByInstance[instKey] = rel;
+                    tgtAcc.RecordActive(rel);
+                }
+            }
+        }
+
+        var result = new Dictionary<long, FightTargetObservation>(byGameId.Count);
+        foreach (var (gameId, acc) in byGameId)
+        {
+            var (intervals, maxConcurrent) = BuildFightTargetIntervals(acc, durationMs);
+            result[gameId] = new FightTargetObservation(
+                gameId,
+                acc.Name,
+                acc.IsBossSubType,
+                acc.HasTargetabilityTrue,
+                acc.HasTargetabilityAny,
+                acc.HasHpSamples,
+                acc.HasDamageTaken,
+                acc.HasDeath,
+                maxConcurrent,
+                acc.EventCount,
+                acc.CastCount,
+                intervals);
+        }
+
+        return result;
+    }
+
+    private static (IReadOnlyList<TimelineInterval> Intervals, int MaxConcurrent) BuildFightTargetIntervals(
+        MutableTargetObservation acc,
+        long durationMs)
+    {
+        var perInstance = new List<TimelineInterval>();
+        if (acc.EdgesByInstance.Count > 0)
+        {
+            foreach (var (instKey, edges) in acc.EdgesByInstance)
+            {
+                if (edges.Count == 0)
+                    continue;
+
+                var hasDeath = acc.DeathByInstance.TryGetValue(instKey, out var deathMs);
+                long? openStart = null;
+                if (!edges[0].Targetable)
+                {
+                    // 首次边沿为 false，说明此前已可选中；若开场即存在则从 0 起算。
+                    openStart = acc.FirstActiveMs < long.MaxValue && acc.FirstActiveMs > 5_000 && edges[0].OffsetMs > 5_000
+                        ? Math.Min(acc.FirstActiveMs, edges[0].OffsetMs)
+                        : 0L;
+                }
+
+                foreach (var (offsetMs, targetable) in edges)
+                {
+                    if (targetable)
+                    {
+                        openStart ??= offsetMs;
+                    }
+                    else if (openStart is { } s)
+                    {
+                        var end = Math.Clamp(offsetMs, s, durationMs);
+                        if (end > s)
+                            perInstance.Add(new TimelineInterval(s, end));
+                        openStart = null;
+                    }
+                }
+
+                if (openStart is { } tailStart)
+                {
+                    long tailEnd;
+                    if (hasDeath && deathMs > tailStart)
+                        tailEnd = Math.Min(deathMs, durationMs);
+                    else if (acc.LastActiveMs > tailStart && acc.LastActiveMs < durationMs - 10_000L)
+                        tailEnd = Math.Min(acc.LastActiveMs + 2_000L, durationMs);
+                    else
+                        tailEnd = durationMs;
+
+                    if (tailEnd > tailStart)
+                        perInstance.Add(new TimelineInterval(tailStart, tailEnd));
+                }
+            }
+        }
+        else if (acc.FirstActiveMs < long.MaxValue && acc.LastActiveMs >= acc.FirstActiveMs)
+        {
+            var start = acc.IsBossSubType && acc.FirstActiveMs <= 5_000 ? 0L : acc.FirstActiveMs;
+            var end = acc.LastActiveMs > start ? Math.Min(acc.LastActiveMs, durationMs) : Math.Min(start + 1_000L, durationMs);
+            if (end > start)
+                perInstance.Add(new TimelineInterval(start, end));
+        }
+
+        if (perInstance.Count == 0)
+            return ([], Math.Max(1, Math.Max(acc.EdgesByInstance.Count, acc.DeathByInstance.Count)));
+
+        var maxConcurrent = ComputePeakConcurrency(perInstance);
+        if (acc.DeathByInstance.Count > maxConcurrent && acc.EdgesByInstance.Count == 0)
+            maxConcurrent = acc.DeathByInstance.Count;
+        var merged = MergeIntervals(perInstance);
+        return (merged, Math.Max(1, maxConcurrent));
+    }
+
+    private static int ComputePeakConcurrency(List<TimelineInterval> intervals)
+    {
+        if (intervals.Count <= 1)
+            return intervals.Count;
+        var sweep = new List<(long TimeMs, int Delta)>(intervals.Count * 2);
+        foreach (var interval in intervals)
+        {
+            sweep.Add((interval.StartMs, 1));
+            sweep.Add((interval.EndMs, -1));
+        }
+        sweep.Sort(static (left, right) =>
+            left.TimeMs != right.TimeMs ? left.TimeMs.CompareTo(right.TimeMs) : left.Delta.CompareTo(right.Delta));
+
+        var current = 0;
+        var peak = 0;
+        foreach (var (_, delta) in sweep)
+        {
+            current += delta;
+            if (current > peak)
+                peak = current;
+        }
+        return peak;
+    }
+
+    private sealed class MutableTargetObservation(long gameId, string? name)
+    {
+        public long GameId { get; } = gameId;
+        public string? Name { get; set; } = name;
+        public bool IsBossSubType { get; set; }
+        public bool HasTargetabilityTrue { get; set; }
+        public bool HasTargetabilityAny { get; set; }
+        public bool HasHpSamples { get; set; }
+        public bool HasDamageTaken { get; set; }
+        public bool HasDeath { get; set; }
+        public int EventCount { get; set; }
+        public int CastCount { get; set; }
+        public long FirstActiveMs { get; set; } = long.MaxValue;
+        public long LastActiveMs { get; set; } = long.MinValue;
+        public Dictionary<(long ActorId, long Instance), List<(long OffsetMs, bool Targetable)>> EdgesByInstance { get; } = [];
+        public Dictionary<(long ActorId, long Instance), long> DeathByInstance { get; } = [];
+
+        public void RecordActive(long relMs)
+        {
+            if (relMs < FirstActiveMs)
+                FirstActiveMs = relMs;
+            if (relMs > LastActiveMs)
+                LastActiveMs = relMs;
+        }
     }
 
     private static List<(long OffsetMs, DefensiveActionInfo Info)> ExtractPlayerDefensiveCasts(

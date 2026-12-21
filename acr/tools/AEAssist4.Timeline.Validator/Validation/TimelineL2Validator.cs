@@ -46,6 +46,7 @@ public static class TimelineL2Validator
                     ValidateDuplicateTransitions(graph, findings);
                     ValidateOverlappingSyncPoints(graph, findings);
                     ValidatePacketOnlyTriggerFallbacks(graph, findings);
+                    ValidateWeatherChangedTriggers(graph, findings);
                     if (effectiveContext.EncounterPlan is { } encPlan)
                         ValidateEncounterVariables(graph, encPlan, findings);
                 }
@@ -500,6 +501,37 @@ public static class TimelineL2Validator
         return false;
     }
 
+    private static void ValidateWeatherChangedTriggers(TimelinePhaseGraph graph, List<ValidationFinding> findings)
+    {
+        foreach (var phase in graph.Phases)
+        {
+            if (phase.EntryTrigger is not null)
+                ValidateWeatherTrigger(phase.Id, phase.EntryTrigger, findings);
+
+            foreach (var tr in phase.Transitions)
+                ValidateWeatherTrigger(phase.Id, tr.Trigger, findings);
+
+            foreach (var sp in phase.SyncPoints)
+                ValidateWeatherTrigger(phase.Id, sp.Trigger, findings);
+        }
+    }
+
+    private static void ValidateWeatherTrigger(string phaseId, TimelinePhaseTrigger trigger, List<ValidationFinding> findings)
+    {
+        if (trigger.Kind == TimelinePhaseTriggerKind.WeatherChanged && trigger.WeatherId is null or 0)
+        {
+            findings.Add(new ValidationFinding(
+                ValidationLevel.L2,
+                ValidationSeverity.Error,
+                "L2-INVALID-WEATHER-TRIGGER",
+                $"Phase '{phaseId}' has a weather-changed trigger without a positive weatherId.",
+                phaseId));
+        }
+
+        foreach (var child in trigger.Children)
+            ValidateWeatherTrigger(phaseId, child, findings);
+    }
+
     private static void ValidateEncounterVariables(
         TimelinePhaseGraph graph,
         TimelineCompiledEncounterPlan encounterPlan,
@@ -595,6 +627,7 @@ public static class TimelineL2Validator
             TimelinePhaseTriggerKind.DirectorUpdate => string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"director {trigger.DirectorUpdateId:X8}{(trigger.DirectorParam1 is { } p1 ? $":{p1:X8}" : string.Empty)}x{trigger.Occurrence}"),
             TimelinePhaseTriggerKind.ActionTimeline => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"action-timeline {trigger.ActionTimelineId}x{trigger.Occurrence}{entityTag}"),
+            TimelinePhaseTriggerKind.WeatherChanged => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"weather {trigger.WeatherId ?? 0}x{trigger.Occurrence}"),
             TimelinePhaseTriggerKind.Variable => $"var {trigger.VariableName}={trigger.VariableValue}",
             TimelinePhaseTriggerKind.Any => $"any({string.Join(",", trigger.Children.Select(BuildTriggerIdentityKey))})",
             TimelinePhaseTriggerKind.All => $"all({string.Join(",", trigger.Children.Select(BuildTriggerIdentityKey))})",

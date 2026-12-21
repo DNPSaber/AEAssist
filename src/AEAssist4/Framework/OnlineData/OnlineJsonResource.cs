@@ -29,7 +29,16 @@ internal sealed class OnlineJsonResource<T>(Uri source, string cachePath, Func<T
     public OnlineResourceSnapshot<T> Snapshot => Volatile.Read(ref _snapshot);
     public T? Current => Snapshot.Data;
 
-    internal void Wake() => Interlocked.Exchange(ref _delayCts, null)?.Cancel();
+    internal void Wake()
+    {
+        try
+        {
+            Interlocked.Exchange(ref _delayCts, null)?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
 
     internal async ContextFreeTask RestoreAsync(CancellationToken cancellationToken)
     {

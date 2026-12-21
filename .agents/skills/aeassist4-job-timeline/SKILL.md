@@ -77,9 +77,20 @@ dotnet $CliDll generate-job `
 ### 3. Customize C# Scripts (`ITimelineJobScript`)
 
 Edit or author `scripts/*.cs` using `ITimelineJobPlan`:
-- Keep `Configure(ITimelineJobPlan plan)` flat and statically analyzable (top-level method calls only; **no lambdas, anonymous methods, or closures** — use named `private static` method groups for `.Run(Handler)` / `.Poll(Handler)`).
-- Use `OnMechanic(...)` with `TimelineAnchor.Impact` or `TimelineAnchor.Start` for encounter-bound mitigations, and `OnPhaseEnter` / `AtPhaseTime` / `OnStatusApplied` / `OnBossCast` / `OnCombatEvent` / `OnPhaseFrame` for reactive triggers.
-- Use `parse-job` to verify extraction and inspect the `JobPlanProjection` JSON (`burstWindows`, `mechanicWatches`, `reactiveWatches`, `uncoveredEvents`, and `diagnostics`):
+- Keep `Configure(ITimelineJobPlan plan)` flat and statically analyzable (top-level method calls only; **no lambdas, anonymous methods, or closures** — use named `private static` method groups for `.Run(Handler)` / `.Poll(Handler)`). All identifiers, option keys/values, and command/mutation names must be compile-time constants (`TLSC004`).
+- **User-configurable strategy options**: call `plan.DeclareOption(key, label, defaultValue, params allowedValues)` (or the 5-param `description` overload; max 32 options/plan, max 16 values/option) to expose persistent UI selectors (e.g. route / mitigation presets) and read them in callbacks via `ctx.GetOption(key)` / `ctx.GetOptionEquals(key, value)` (undeclared reads fail `TLPL016`).
+- **Pre-pull & reactive watches**:
+  - Use `OnMechanic(...)` with `TimelineAnchor.Impact` or `TimelineAnchor.Start` for encounter-bound mitigations. Chain `.RetryUntilWindowEnd()` after `.UseCommand(...)` when a cooldown may come ready slightly inside the trigger window (throttled retry until accepted or window expires, at most once).
+  - Use `OnCountdown(remainingMs, windowMs = 500)` for pre-pull actions (e.g. `-1000ms` potion) and `OnPullInit()` for once-per-pull initialization (fires at countdown start or first combat frame without advancing the combat phase clock).
+  - Use `OnPhaseEnter`, `AtPhaseTime`, `OnStatusApplied`, `OnStatusRemoved(statusId, scope)` (or phase-scoped `OnStatusRemoved(phaseId, statusId, scope)`), `OnBossCast`, `OnCombatEvent`, and `OnPhaseFrame` for reactive triggers.
+- **Framework commands & mutations**: alongside ACR-declared commands/mutations, every job timeline can invoke the host command `"host.sprint"` (cooldown-checked Sprint) and framework mutations `"burst.on"` / `"burst.off"`, `"interrupt.on"` / `"interrupt.off"`, and `"aoe.on"` / `"aoe.off"` (auto-restored on phase exit / combat end).
+- **Controlled TargetSelector & UI notifications (`ITimelineJobContext`)**:
+  - `ctx.SuspendAutoTarget(phaseBound = true)` / `ctx.ResumeAutoTarget()` to pause/resume host auto-targeting for mechanic phases.
+  - `ctx.SetTargetSelectorPriority(TimelineTargetPriority priority, bool phaseBound = true)` (`Default`, `Nearest`, `HighestMaxHp`, `LowestMaxHp`, `HighestCurrentHp`, `LowestCurrentHp`).
+  - `ctx.RequestTarget(ulong entityObjectId, long ttlMs = 1500)` to submit an exclusive target arbitration request (respects alive/targetable/invulnerable checks, auto-clears on phase change).
+  - `ctx.Notify(string message, TimelineNotifyKind kind = TimelineNotifyKind.Toast)` (`Toast` / `Warning`) for rate-limited native UI alerts (never slash commands).
+- **Zero-allocation `TimelineFrameQuery` helpers**: `IsPartyPosition`, `IsPartyPositionIn`, `HasPlayerStatus`, `GetPlayerStatusRemainingMs`, `GetEntityStatusRemainingMs`, `HasPartyStatus`, `HasBossStatus`, `HasTargetableEnemy`, `TryFindEnemyByDataId`, `GetEnemyHpPercent`, and `CountInjuredParty`.
+- Use `parse-job` to verify extraction and inspect the `JobPlanProjection` JSON (`options`, `burstWindows`, `mechanicWatches`, `reactiveWatches`, `uncoveredEvents`, and `diagnostics`):
 
 ```powershell
 dotnet $CliDll parse-job `

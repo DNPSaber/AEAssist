@@ -22,16 +22,16 @@ public static class MonkActions
     public static readonly ActionCatalogEntry FormShift = Gcd("form-shift", FormShiftId, Self);
     public static readonly ActionCatalogEntry SteeledMeditation = Gcd("steeled-meditation", SteeledMeditationId, Self, replace: true);
     public static readonly ActionCatalogEntry InspiritedMeditation = Gcd("inspirited-meditation", InspiritedMeditationId, Self, replace: true);
-    public static readonly ActionCatalogEntry MasterfulBlitz = Gcd("masterful-blitz", MasterfulBlitzId, Any, replace: true, area: true);
-    public static readonly ActionCatalogEntry ElixirField = Gcd("elixir-field", ElixirFieldId, Self, area: true);
-    public static readonly ActionCatalogEntry ElixirBurst = Gcd("elixir-burst", ElixirBurstId, Self, area: true);
-    public static readonly ActionCatalogEntry FlintStrike = Gcd("flint-strike", FlintStrikeId, Self, area: true);
-    public static readonly ActionCatalogEntry RisingPhoenix = Gcd("rising-phoenix", RisingPhoenixId, Self, area: true);
+    public static readonly ActionCatalogEntry MasterfulBlitz = Gcd("masterful-blitz", MasterfulBlitzId, Any, replace: true, splash: true);
+    public static readonly ActionCatalogEntry ElixirField = Gcd("elixir-field", ElixirFieldId, Self, splash: true);
+    public static readonly ActionCatalogEntry ElixirBurst = Gcd("elixir-burst", ElixirBurstId, Self, splash: true);
+    public static readonly ActionCatalogEntry FlintStrike = Gcd("flint-strike", FlintStrikeId, Self, splash: true);
+    public static readonly ActionCatalogEntry RisingPhoenix = Gcd("rising-phoenix", RisingPhoenixId, Self, splash: true);
     public static readonly ActionCatalogEntry CelestialRevolution = Gcd("celestial-revolution", CelestialRevolutionId, Hostile);
-    public static readonly ActionCatalogEntry TornadoKick = Gcd("tornado-kick", TornadoKickId, Hostile, area: true);
-    public static readonly ActionCatalogEntry PhantomRush = Gcd("phantom-rush", PhantomRushId, Hostile, area: true);
-    public static readonly ActionCatalogEntry WindsReply = Gcd("winds-reply", WindsReplyId, Hostile, area: true);
-    public static readonly ActionCatalogEntry FiresReply = Gcd("fires-reply", FiresReplyId, Hostile, area: true);
+    public static readonly ActionCatalogEntry TornadoKick = Gcd("tornado-kick", TornadoKickId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry PhantomRush = Gcd("phantom-rush", PhantomRushId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry WindsReply = Gcd("winds-reply", WindsReplyId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry FiresReply = Gcd("fires-reply", FiresReplyId, Hostile, splash: true);
 
     public static readonly ActionCatalogEntry SteelPeak = Ogcd("steel-peak", SteelPeakId, Hostile, replace: true);
     public static readonly ActionCatalogEntry HowlingFist = Ogcd("howling-fist", HowlingFistId, Hostile, replace: true, area: true);
@@ -84,10 +84,10 @@ public static class MonkActions
         };
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
     private static ActionCatalogEntry Ogcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 }

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -187,7 +186,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         // 方法组转换（如 items.Select(Task.Run)、Action<int> s = Thread.Sleep）；直接调用处由 AnalyzeInvocation 处理。
         if (CandidateMethodNames.Contains(memberName)
             && !(node.Parent is InvocationExpressionSyntax inv && inv.Expression == node)
-            && !IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+            && !AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
         {
             var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
             if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is IMethodSymbol method)
@@ -230,7 +229,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
 
         if (!CandidateMethodNames.Contains(node.Identifier.ValueText))
             return;
-        if (IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
+        if (AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
             return;
 
         var info = context.SemanticModel.GetSymbolInfo(node, context.CancellationToken);
@@ -310,23 +309,6 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
         _ => null,
     };
-
-    private static bool IsInsideNameOf(SyntaxNode node, SemanticModel semanticModel, CancellationToken ct)
-    {
-        for (var current = node.Parent; current is not null; current = current.Parent)
-        {
-            if (current is InvocationExpressionSyntax
-                {
-                    Expression: IdentifierNameSyntax { Identifier.ValueText: "nameof" }
-                } inv
-                && semanticModel.GetConstantValue(inv, ct).HasValue)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
 
     // 缓存一次编译内用于符号比对的 BCL 与 Core 类型，避免逐节点 ToDisplayString()。
     private sealed class WellKnownSymbols

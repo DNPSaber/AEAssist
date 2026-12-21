@@ -9,6 +9,7 @@ public sealed record StatusCapsuleSettings
     public bool Visible { get; init; } = true;
     public bool Compact { get; init; }
     public bool CompactHidesOverlays { get; init; }
+    public bool ActivityCapsuleVisible { get; init; } = true;
 
     internal StatusCapsuleSettings Normalize() =>
         (X is null && Y is null) || (X is { } x && Y is { } y && float.IsFinite(x) && float.IsFinite(y))

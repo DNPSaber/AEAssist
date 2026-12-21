@@ -34,7 +34,7 @@ internal readonly record struct AstrologianStar(bool Linked, long? GiantRemainin
     public static ResolverResult? Preplace(ICombatFrame frame, AcrTimelineView timeline, long nowMs,
         long earliestDivinationMs, long countdownMs = 0)
     {
-        if (frame.BurstDisabled || frame.AoeDisabled || earliestDivinationMs > LeadMs
+        if (frame.BurstDisabled || earliestDivinationMs > LeadMs
             || HasStatus(frame, frame.Player.ObjectId, DivinationStatus)
             || IsDivinationInFlight(frame)
             || FrameQuery.Action(frame, Divination.Key) is not { IsUnlocked: true }

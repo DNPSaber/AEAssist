@@ -18,15 +18,141 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
+        "id": "vamp_fatale",
         "dataId": 19167,
+        "bnpcNameId": 14300,
         "name": "Vamp Fatale",
         "nameI18n": {
           "zh-CN": "致命美人",
           "en": "Vamp Fatale"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 0,
+        "despawnMs": 501376,
+        "targetable": [
+          [
+            0,
+            68547
+          ],
+          [
+            115422,
+            501376
+          ]
+        ]
+      },
+      {
+        "id": "coffinmaker",
+        "dataId": 19168,
+        "bnpcNameId": 14301,
+        "name": "Coffinmaker",
+        "nameI18n": {
+          "zh-CN": "致命刑锯",
+          "en": "Coffinmaker"
+        },
+        "role": "focus",
+        "spawnMs": 68769,
+        "despawnMs": 117292,
+        "targetable": [
+          [
+            68769,
+            117292
+          ]
+        ]
+      },
+      {
+        "id": "fatal_flail",
+        "dataId": 19169,
+        "bnpcNameId": 14302,
+        "name": "Fatal Flail",
+        "nameI18n": {
+          "zh-CN": "致命刺锤",
+          "en": "Fatal Flail"
+        },
+        "role": "aoe",
+        "spawnMs": 297493,
+        "despawnMs": 347569,
+        "targetable": [
+          [
+            297493,
+            347569
+          ]
+        ]
+      },
+      {
+        "id": "deadly_doornail",
+        "dataId": 19170,
+        "bnpcNameId": 14303,
+        "name": "Deadly Doornail",
+        "nameI18n": {
+          "zh-CN": "致命电杖",
+          "en": "Deadly Doornail"
+        },
+        "role": "aoe",
+        "spawnMs": 298385,
+        "despawnMs": 350935,
+        "targetable": [
+          [
+            298385,
+            350935
+          ]
+        ]
+      },
+      {
+        "id": "charnel_cell",
+        "dataId": 19171,
+        "bnpcNameId": 14304,
+        "name": "Charnel Cell",
+        "nameI18n": {
+          "zh-CN": "致命棘狱",
+          "en": "Charnel Cell"
+        },
+        "role": "aoe",
+        "spawnMs": 403538,
+        "despawnMs": 436755,
+        "targetable": [
+          [
+            403538,
+            436755
+          ]
+        ]
+      },
+      {
+        "id": "charnel_cell_19187",
+        "dataId": 19187,
+        "bnpcNameId": 14304,
+        "name": "Charnel Cell",
+        "nameI18n": {
+          "zh-CN": "致命棘狱",
+          "en": "Charnel Cell"
+        },
+        "role": "aoe",
+        "spawnMs": 403538,
+        "despawnMs": 435261,
+        "targetable": [
+          [
+            403538,
+            435261
+          ]
+        ]
+      },
+      {
+        "id": "charnel_cell_19188",
+        "dataId": 19188,
+        "bnpcNameId": 14304,
+        "name": "Charnel Cell",
+        "nameI18n": {
+          "zh-CN": "致命棘狱",
+          "en": "Charnel Cell"
+        },
+        "role": "aoe",
+        "spawnMs": 403538,
+        "despawnMs": 438917,
+        "targetable": [
+          [
+            403538,
+            438917
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -241,6 +367,16 @@
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 46854
+              }
+            },
+            {
+              "targetPhaseId": "p2",
+              "priority": -10,
+              "entryOffsetMs": 4678,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 19168
               }
             }
           ],
@@ -1683,7 +1819,8 @@
                 "actionId": 45994
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

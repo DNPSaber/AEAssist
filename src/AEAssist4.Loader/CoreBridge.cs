@@ -90,6 +90,8 @@ public class CoreBridge
     {
         var loaded = false;
         LastError = null;
+        if (_loadContext is not null)
+            ReleaseLoadContext();
         try
         {
             if (!TryResolveCorePaths(runtimeRoot, out var resolvedRuntimeRoot, out var coreDir, out var corePath))
@@ -302,10 +304,12 @@ public class CoreBridge
         var assemblyBytes = File.ReadAllBytes(path);
         var pdbPath = Path.ChangeExtension(path, ".pdb");
 
+        using var assemblyStream = new MemoryStream(assemblyBytes);
         if (!File.Exists(pdbPath))
-            return context.LoadFromStream(new MemoryStream(assemblyBytes));
+            return context.LoadFromStream(assemblyStream);
 
         var symbolBytes = File.ReadAllBytes(pdbPath);
-        return context.LoadFromStream(new MemoryStream(assemblyBytes), new MemoryStream(symbolBytes));
+        using var symbolStream = new MemoryStream(symbolBytes);
+        return context.LoadFromStream(assemblyStream, symbolStream);
     }
 }

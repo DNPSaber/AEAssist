@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Dragoon.DragoonActions;
 using static AEAssist4.Jobs.Dragoon.DragoonJobFacts;
@@ -9,17 +8,9 @@ namespace AEAssist4.Jobs.Dragoon;
 /// <summary>国服 7.58 龙骑士 1–100 级等级同步动作表、复唱、射程、威力与状态效果。</summary>
 public static class DragoonActionTable
 {
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        level = Math.Min(level, MaxLevel);
-        if (Volatile.Read(ref ByLevelCache[level]) is { } cached)
-            return cached;
-
-        var built = Create(level);
-        return Interlocked.CompareExchange(ref ByLevelCache[level], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -250,16 +241,14 @@ public static class DragoonActionTable
             }
         ];
 
-        return Array.AsReadOnly(actions
-            .Where(a => a.Level <= level)
-            .Select(a => a.Kind == SimulatedActionKind.Gcd
+        return SimulatedActionTable.FilterForLevel(actions, level, static (a, _) =>
+            a.Kind == SimulatedActionKind.Gcd
                 ? a with
                 {
                     GuaranteedCriticalHitStatus = LifeSurgeStatus,
                     ConsumedStatusStack = LifeSurgeStatus
                 }
-                : a)
-            .ToArray());
+                : a);
     }
 
     public static int VorpalComboPotency(byte level) => level >= MeleeMasteryLevel ? 280 : 250;

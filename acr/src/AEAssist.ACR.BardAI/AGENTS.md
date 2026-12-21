@@ -5,17 +5,17 @@
 ## 直属类型
 
 - `BardAiPackageEntry`：`IRoutinePackage` / `ICombatRoutinePackageHost` 入口，跨重建持有 `BardControl`。
-- `BardAiRotationEntry`：唯一循环组合入口，每帧一次刷新时间轴投影与运行态、发布 5 项 `bard.*` 实时命名事实、注册 `BardDebugPanel` 并驱动 GCD / oGCD 两条纯优先级链。
-- `BardAiSettings`：通过 `AcrStandardUiBuilder` 装配三大浮窗（Popup 1 图标/宏热键栏、Popup 2 无圆点胶囊开关栏、Popup 3 更新日志与分段设置），含 `AutoInterrupt`、`DungeonSaveBurst` 开关及 `PresetHighEnd` / `PresetDungeon` 预设，并与 `loc/*.json` 键集严格对称。
-- `BardAiCommands`：参数化/宏控制命令（`bard.cut_song` / `bard.suppress_burst` / `bard.suppress_dot` / `bard.set_dot_mode` / `bard.hold_apex` / `bard.emergency_ceasefire` / `bard.restore_defaults` / `bard.potion` 及旧别名）与防御/辅助命令（`mit.party.*` / `util.interrupt` / `util.*`）。
-- `BardActions`（`BardActions.cs`，含 `BardAction`、`BardActionTag`、`BardActionDef`）：位于本包内的 100 级动作目录、键反查与标签定义（无估值算术）。
+- `BardAiRotationEntry`：唯一循环组合入口，每帧一次刷新时间轴投影与运行态、发布 6 项 `bard.*` 实时命名事实（含 `bard.coda_count`）、注册 `BardDebugPanel` 并驱动 GCD / oGCD 两条纯优先级链。
+- `BardAiSettings`：通过 `AcrStandardUiBuilder` 装配三大浮窗（Popup 1 图标/宏热键栏、Popup 2 无圆点胶囊开关栏、Popup 3 更新日志与分段设置），含 `DungeonSaveBurst`、`opener`（`1g100`/`2g100`/`3g100`/`4g100`）开关/选项、对称变更键（含 `auto_mitigation.off` / `hold_apex.on`）及 `PresetHighEnd` / `PresetDungeon` 预设，并与 `loc/*.json` 键集严格对称（自动打断由宿主框架统一管理，本包仅提供 `util.interrupt` 命令）。
+- `BardAiCommands`：参数化/宏控制命令（`bard.cut_song` / `bard.set_song_mode` / `bard.set_song_durations` / `bard.hold_action` / `bard.use_buff` / `bard.set_burst_mode` / `bard.force_iron_jaws` / `bard.dump_apex` / `bard.pool_heartbreak` / `bard.set_opener` / `bard.suppress_burst` / `bard.suppress_dot` / `bard.set_dot_mode` / `bard.hold_apex` / `bard.emergency_ceasefire` / `bard.restore_defaults` / `bard.potion` 及旧别名）与防御/辅助命令（`mit.party.*` / `util.cleanse.wardens_paean`（支持 `target`/`slot`）/ `util.anti_kb` / `util.interrupt`）。
+- `BardActions`（`BardActions.cs`，含 `BardAction`、`BardActionTag`、`BardActionDef`）：位于本包内的 100 级动作目录、键反查与标签定义（无估值算术；仅 `ladonsbite`/`shadowbite`/`rain-of-death` 标为 `IsOffensiveAoe`）。
 
 ## 目录
 
 | 目录 | 职责 |
 |---|---|
-| `Core/` | `BardControl`（开关、`BardDotMode`、留绝峰、限时抑制与切歌/药水/防御请求窗口）、`BardRuntimeState`（战歌 43/43/34 周期锚点、2s 爆发药防重交、死亡恢复爆发锁、轻量标量快照、`DecisionTraceRing`）、`BardTargetAnalyzer`（主目标、第二焦点 DoT、5y 圆 / 12y 扇形群怪计数）、`BardContext`（`readonly ref struct` 栈上帧快照，时间轴视图复用 `AEAssist4.ACR.Common.AcrTimelineView`） |
-| `Rules/` | `BardGcdRules`（8 条自顶向下 GCD 静态规则）、`BardOgcdRules`（11 条自顶向下 oGCD 静态规则，含 `ogcd.auto-interrupt`）、`BardDefensiveRules`（`SelectMitigation`、`TryAutoInterrupt` 与防御请求解析） |
+| `Core/` | `BardControl`（开关、`BardDotMode`、`BardSongMode`、`BardBurstMode`、自定义战歌时长、单技能暂缓、起手/留绝峰/攒碎心覆盖、限时抑制与切歌/药水/强制续毒/泻绝峰请求窗口）、`BardRuntimeState`（战歌 43/43/34 与自定义周期切点、2s 爆发药防重交、死亡恢复爆发锁、轻量标量快照、`DecisionTraceRing`）、`BardTargetAnalyzer`（主目标、第二焦点 DoT 含双 Boss 免疫小怪干扰、5y 圆 / 12y 扇形群怪计数）、`BardContext`（`readonly ref struct` 栈上帧快照，时间轴视图复用 `AEAssist4.ACR.Common.AcrTimelineView`） |
+| `Rules/` | `BardGcdRules`（8 条自顶向下 GCD 静态规则）、`BardOgcdRules`（9 条自顶向下 oGCD 静态规则，含倒计时预喝药、停手期战歌保护、1G 压缩与 2 层诗心防九天溢出）、`BardDefensiveRules`（`SelectMitigation` 与光阴神多目标模式选择） |
 | `Ui/` | `BardDebugPanel`（继承 `PriorityDebugPanelBase`，可在 ACR 总览内嵌展示或弹出独立浮窗，显示战歌进度、爆发/CD、灵魂之声/诗心/尾音、双目标 DoT 计时与近期决策轨迹） |
 | `loc/` | 内嵌 `zh-CN.json` / `en.json`，两份键集合必须一致 |
 

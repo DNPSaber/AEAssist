@@ -18,15 +18,142 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
-        "dataId": 15720,
+        "id": "omega",
+        "dataId": 15708,
+        "bnpcNameId": 7635,
+        "name": "Omega",
+        "nameI18n": {
+          "zh-CN": "欧米茄",
+          "en": "Omega"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 123710,
+        "targetable": [
+          [
+            0,
+            123710
+          ]
+        ]
+      },
+      {
+        "id": "omega_m",
+        "dataId": 15712,
+        "bnpcNameId": 12257,
         "name": "Omega-M",
         "nameI18n": {
           "zh-CN": "欧米茄M",
           "en": "Omega-M"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 127087,
+        "despawnMs": 268233,
+        "targetable": [
+          [
+            127087,
+            158829
+          ],
+          [
+            187448,
+            268233
+          ]
+        ]
+      },
+      {
+        "id": "omega_f",
+        "dataId": 15713,
+        "bnpcNameId": 12258,
+        "name": "Omega-F",
+        "nameI18n": {
+          "zh-CN": "欧米茄F",
+          "en": "Omega-F"
+        },
+        "role": "focus",
+        "spawnMs": 127087,
+        "despawnMs": 232946,
+        "targetable": [
+          [
+            127087,
+            158873
+          ],
+          [
+            187448,
+            232946
+          ]
+        ]
+      },
+      {
+        "id": "omega_15717",
+        "dataId": 15717,
+        "bnpcNameId": 7695,
+        "name": "Omega",
+        "nameI18n": {
+          "zh-CN": "欧米茄",
+          "en": "Omega"
+        },
+        "role": "focus",
+        "spawnMs": 300669,
+        "despawnMs": 505563,
+        "targetable": [
+          [
+            300669,
+            443340
+          ],
+          [
+            450552,
+            505563
+          ]
+        ]
+      },
+      {
+        "id": "omega_m_15720",
+        "dataId": 15720,
+        "bnpcNameId": 12257,
+        "name": "Omega-M",
+        "nameI18n": {
+          "zh-CN": "欧米茄M",
+          "en": "Omega-M"
+        },
+        "role": "focus",
+        "spawnMs": 522073,
+        "despawnMs": 806790,
+        "targetable": [
+          [
+            522073,
+            549957
+          ],
+          [
+            598231,
+            632173
+          ],
+          [
+            692731,
+            743879
+          ],
+          [
+            775917,
+            806790
+          ]
+        ]
+      },
+      {
+        "id": "alpha_omega",
+        "dataId": 15725,
+        "bnpcNameId": 12256,
+        "name": "Alpha Omega",
+        "nameI18n": {
+          "zh-CN": "阿尔法欧米茄",
+          "en": "Alpha Omega"
+        },
+        "role": "focus",
+        "spawnMs": 862748,
+        "despawnMs": 1119020,
+        "targetable": [
+          [
+            862748,
+            1119020
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -2958,7 +3085,8 @@
                 "actionId": 31648
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

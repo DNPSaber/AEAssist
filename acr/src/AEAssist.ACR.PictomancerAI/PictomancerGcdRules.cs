@@ -259,7 +259,7 @@ internal static class PictomancerGcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult CapCreaturePaint(in PictomancerContext ctx) =>
-        ctx.CanPaint && !ctx.Frame.AoeDisabled && !ctx.FightEnding && !ctx.HoldDungeonBurst && !ctx.CannotHardcast && !ctx.HammerUrgent
+        ctx.CanPaint && !ctx.FightEnding && !ctx.HoldDungeonBurst && !ctx.CannotHardcast && !ctx.HammerUrgent
         && ctx.CreatureMotif is { } capCreature
         && ctx.FightRemainingMs >= 5_000 && Ready(ctx.Frame, capCreature, forecast: ctx.Forecast)
         && PictomancerMicroRollout.CanPaintCreatureCapSafely(in ctx)
@@ -280,7 +280,7 @@ internal static class PictomancerGcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult PaintCreature(in PictomancerContext ctx) =>
-        ctx.CanPaint && !ctx.Frame.AoeDisabled && !ctx.FightEnding && !ctx.HoldDungeonBurst
+        ctx.CanPaint && !ctx.FightEnding && !ctx.HoldDungeonBurst
         && ctx.CreatureMotif is { } creature && ctx.FightRemainingMs >= 5_000
         && Ready(ctx.Frame, creature, forecast: ctx.Forecast)
         && ShouldPaintCreature(ctx.Frame, ctx.Gauge, ctx.Level, ctx.RawStarryCd, ctx.StarryCd, ctx.Aoe, ctx.HasSubtracting, ctx.IsOpening)
@@ -288,7 +288,7 @@ internal static class PictomancerGcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult PaintWeapon(in PictomancerContext ctx) =>
-        ctx.CanPaint && !ctx.Frame.AoeDisabled && !ctx.FightEnding && !ctx.HoldDungeonBurst
+        ctx.CanPaint && !ctx.FightEnding && !ctx.HoldDungeonBurst
         && ctx.WeaponMissing && ctx.HammerLeft == 0 && ctx.FightRemainingMs >= 8_000
         && Ready(ctx.Frame, HammerMotif, forecast: ctx.Forecast)
         && (ctx.ReserveWeapon || ctx.WaitForAllyStarry || ctx.Aoe || ctx.FillerHammer

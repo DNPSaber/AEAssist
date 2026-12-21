@@ -96,6 +96,9 @@ internal static class OverlayLayoutEdit
     internal static OverlayLayout SetCapsuleCompactHidesOverlays(OverlayLayout layout, bool hide)
         => layout.CapsuleCompactHidesOverlays == hide ? layout : layout with { CapsuleCompactHidesOverlays = hide };
 
+    internal static OverlayLayout SetCapsuleActivityVisible(OverlayLayout layout, bool visible)
+        => layout.CapsuleActivityVisible == visible ? layout : layout with { CapsuleActivityVisible = visible };
+
     internal static OverlayLayout SetPaneTitles(OverlayLayout layout, bool show)
         => layout.PaneTitles == show ? layout : layout with { PaneTitles = show };
 

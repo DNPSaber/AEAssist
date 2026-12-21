@@ -67,13 +67,11 @@ public static partial class MultiLogPhaseAnalyzer
                 "Modelled merged party gaps as untargetable segments."));
         }
 
-        // 3. Boss DataId 与 Target 校验（缺省时诚实记录 unresolved）。
-        var targets = BuildTargets(normalized, lumina, unresolved);
-
-        // 4. 跨日志事件对齐与阶段图切分。
+        // 3. 跨日志事件对齐、共识长度与多目标生命周期提取。
         var hasTelemetry = normalized.Any(static f => f.HasPlayerResponseTelemetry);
         var filterMode = PlayerResponseEventFilter.ResolveMode(options.EventFilterMode, hasTelemetry);
         var lengthMs = ComputeConsensusLengthMs(normalized);
+        var targets = BuildTargets(normalized, lengthMs, lumina, unresolved, options.AllowUnverifiedGameIdFallback);
         var (globalEvents, phaseGraph, globalSegments) = BuildScheduleStructure(
             normalized, lengthMs, options, filterMode, evidence, unresolved);
 
@@ -124,7 +122,23 @@ public static partial class MultiLogPhaseAnalyzer
         public bool HasPlayerResponseTelemetry { get; init; }
         public List<NormalizedEvent> Events { get; init; } = [];
         public List<(long OffsetMs, double HpPercent)> HpSamples { get; init; } = [];
+        public IReadOnlyDictionary<long, FightTargetObservation> TargetObservations { get; init; } =
+            new Dictionary<long, FightTargetObservation>();
     }
+
+    private sealed record FightTargetObservation(
+        long GameId,
+        string? Name,
+        bool IsBossSubType,
+        bool HasTargetabilityTrue,
+        bool HasTargetabilityAny,
+        bool HasHpSamples,
+        bool HasDamageTaken,
+        bool HasDeath,
+        int MaxConcurrentInstances,
+        int EventCount,
+        int CastCount,
+        IReadOnlyList<TimelineInterval> TargetableIntervals);
 
     private sealed record NormalizedEvent(
         uint ActionId,

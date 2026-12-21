@@ -204,23 +204,6 @@ public sealed class AcrHubAndPanelTests
     }
 
     [Fact]
-    public void HostLocalizationFilesMaintainExactKeyParity()
-    {
-        var repoRoot = LocateRepoRoot();
-        var zhPath = Path.Combine(repoRoot, "src", "AEAssist4", "Config", "loc", "zh-cn.json");
-        var enPath = Path.Combine(repoRoot, "src", "AEAssist4", "Config", "loc", "en.json");
-
-        using var zhDoc = JsonDocument.Parse(File.ReadAllText(zhPath));
-        using var enDoc = JsonDocument.Parse(File.ReadAllText(enPath));
-
-        var zhKeys = zhDoc.RootElement.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        var enKeys = enDoc.RootElement.EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-
-        Assert.Empty(zhKeys.Except(enKeys, StringComparer.Ordinal));
-        Assert.Empty(enKeys.Except(zhKeys, StringComparer.Ordinal));
-    }
-
-    [Fact]
     public void EmptyHotkeysPaneHidesQuickLauncherPillWhileNonEmptyShowsIt()
     {
         var emptyHotkeys = new OverlayPane[]

@@ -96,6 +96,7 @@ public sealed class GcdForecastFrame : ICombatFrame
     public ReadOnlyMemory<BlockedTarget> BlockedTargets => _source!.BlockedTargets;
     public AoeTargetingDecision AoeTargeting => default;
     public bool AutoMitigationEnabled => _source!.AutoMitigationEnabled;
+    public bool AutoTrueNorthEnabled => _source!.AutoTrueNorthEnabled;
     public bool BurstDisabled => _source!.BurstDisabled;
     public bool AoeDisabled => _source!.AoeDisabled;
     public bool IsProactiveAttack => _source!.IsProactiveAttack;

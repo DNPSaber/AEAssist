@@ -533,6 +533,7 @@ export function parseCombatLogContent(content, sourceName, mtimeMs = 0) {
     autoInterrupt: typeof startD.autoInterrupt === 'boolean' ? startD.autoInterrupt : null,
     proactiveAttack: typeof startD.proactiveAttack === 'boolean' ? startD.proactiveAttack : null,
     dutyMode: typeof startD.dutyMode === 'string' ? startD.dutyMode : null,
+    weatherId: typeof startD.weatherId === 'number' ? startD.weatherId : null,
     endReason: endD.endReason ?? (endEv ? 'unknown' : 'incomplete'),
     hadCombat: typeof endD.hadCombat === 'boolean'
       ? endD.hadCombat
@@ -1209,12 +1210,40 @@ export function buildTimelineView(fight, phaseFilter = null) {
       return false
     return true
   })
+  const weatherTransitions = []
+  const targetsSeen = []
+  for (const e of timelineEvents) {
+    const d = e.d ?? {}
+    if (e.ev === 'enc.weather') {
+      weatherTransitions.push({
+        seq: e.seq ?? null,
+        t: e.t ?? 0,
+        phase: e.phase ?? null,
+        pt: e.pt ?? null,
+        prev: d.prev ?? null,
+        next: d.next ?? null,
+      })
+    } else if (e.ev === 'enc.target_seen') {
+      targetsSeen.push({
+        seq: e.seq ?? null,
+        t: e.t ?? 0,
+        phase: e.phase ?? null,
+        pt: e.pt ?? null,
+        dataId: d.dataId ?? null,
+        bnpcNameId: d.bnpcNameId ?? null,
+        name: d.name ?? null,
+      })
+    }
+  }
 
   return {
     fightId: fight.meta.fightId,
     encounterTimeline: fight.meta.encounterTimeline,
     jobTimeline: fight.meta.jobTimeline,
+    initialWeatherId: fight.meta.weatherId ?? null,
     phases,
+    weatherTransitions,
+    targetsSeen,
     events: timelineEvents,
   }
 }
@@ -2305,11 +2334,40 @@ export function runCli(argv) {
       console.log(JSON.stringify(view, null, 2))
       return 0
     }
-    console.log(`=== Timeline: ${view.fightId} | enc=${view.encounterTimeline ?? '-'} | job=${view.jobTimeline ?? '-'} ===`)
+    const weatherTag = view.initialWeatherId != null ? ` | weather=${view.initialWeatherId}` : ''
+    console.log(`=== Timeline: ${view.fightId} | enc=${view.encounterTimeline ?? '-'} | job=${view.jobTimeline ?? '-'}${weatherTag} ===`)
     if (view.phases.length > 0) {
       console.log(renderTable(
         ['Phase', 'Enter', 'Exit', 'Duration', 'Trigger'],
         view.phases.map(p => [p.phaseId, formatTimeMs(p.enterT), formatTimeMs(p.exitT), formatDuration(p.durationMs), p.trigger ?? '-']),
+      ))
+      console.log('')
+    }
+    if (view.weatherTransitions.length > 0) {
+      console.log('Weather Transitions:')
+      console.log(renderTable(
+        ['Time', 'Phase', 'PhaseT', 'Prev', 'Next'],
+        view.weatherTransitions.map(w => [
+          formatTimeMs(w.t),
+          w.phase ?? '-',
+          w.phase ? formatTimeMs(w.pt ?? 0) : '-',
+          w.prev ?? '-',
+          w.next ?? '-',
+        ]),
+      ))
+      console.log('')
+    }
+    if (view.targetsSeen.length > 0) {
+      console.log('Targets Seen:')
+      console.log(renderTable(
+        ['Time', 'Phase', 'DataId', 'BNpcNameId', 'Name'],
+        view.targetsSeen.map(t => [
+          formatTimeMs(t.t),
+          t.phase ?? '-',
+          t.dataId ?? '-',
+          t.bnpcNameId ?? '-',
+          t.name ?? '-',
+        ]),
       ))
       console.log('')
     }

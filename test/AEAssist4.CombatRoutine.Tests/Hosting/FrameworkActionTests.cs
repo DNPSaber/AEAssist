@@ -1284,6 +1284,34 @@ public sealed class FrameworkActionTests
         Assert.False(duty.IsOver());
     }
 
+    [Fact]
+    public void MemApiDutyMembersNumberFallbackTreatsFourPartyMembersAsFullParty()
+    {
+        var world = new SimulatedCombatWorld();
+        using var duty = new MemApiDuty(
+            new StubDutyCondition(),
+            new StubDutyClientState { TerritoryType = 0 },
+            new MockDataManager(),
+            new MockPartyList(world),
+            new StubDutyState());
+
+        // IPartyList.Length 不含自己：3 名队友 -> 4 人本；4 名队友 -> 8 人本。
+        world.SetParty([
+            new PartyMemberSnapshot(0, 10, null, 100, 100, 100, 100, 100, false),
+            new PartyMemberSnapshot(1, 11, null, 100, 100, 100, 100, 100, false),
+            new PartyMemberSnapshot(2, 12, null, 100, 100, 100, 100, 100, false),
+        ]);
+        Assert.Equal(4, duty.DutyMembersNumber());
+
+        world.SetParty([
+            new PartyMemberSnapshot(0, 10, null, 100, 100, 100, 100, 100, false),
+            new PartyMemberSnapshot(1, 11, null, 100, 100, 100, 100, 100, false),
+            new PartyMemberSnapshot(2, 12, null, 100, 100, 100, 100, 100, false),
+            new PartyMemberSnapshot(3, 13, null, 100, 100, 100, 100, 100, false),
+        ]);
+        Assert.Equal(8, duty.DutyMembersNumber());
+    }
+
     private sealed class StubDutyCondition : ICondition
     {
         private readonly HashSet<ConditionFlag> _flags = [];

@@ -46,6 +46,7 @@ public sealed class SamuraiPackageEntry : IRoutinePackage, ICombatRoutinePackage
             .Ui(SamuraiSettings.Ui)
             .StandalonePanels(debugPanel)
             .AoeTargeting(targeting.Select)
+            .ManagesAutoTrueNorth()
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command(SamuraiCommands.CommandFeint, SamuraiCommands.MitPartyFeint, SamuraiCommands.SpecFeint)
             .Command(SamuraiCommands.CommandTengentsu, SamuraiCommands.MitSelfTengentsu, SamuraiCommands.SpecTengentsu)

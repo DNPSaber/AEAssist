@@ -162,11 +162,13 @@ internal static class ViperGcdRules
         var readyToReawakenExpiring = ctx.ReadyToReawakenMs is > 0 and <= 2 * NormalRecastMs
             && !ctx.NeedHuntersInstinct && !ctx.NeedSwiftscaled;
         var ireCd = FrameQuery.Action(ctx.Frame, SerpentsIre.Key)?.CooldownRemainingMs ?? long.MaxValue;
-        var waitingForPartyOpenerOrPreBurstBuff = !ctx.Timeline.HasBurstWindows
-            && RaidBuffQuery.HasPartyBuffer(ctx.Frame)
-            && burst.ActiveRaidBuffRemainingMs == 0
-            && ctx.NowMs < 5_000
-            && ctx.ReadyToReawakenMs > 24_000;
+        var waitingForPartyOpenerOrPreBurstBuff = RaidBuffQuery.HasPartyBuffer(ctx.Frame)
+            && ctx.ReadyToReawakenMs > 24_000
+            && burst.IsWaitingForOpenerBurst(
+                ctx.Timeline,
+                ctx.NowMs,
+                openerDelayMs: 5_000,
+                hasOpenedOwnBurst: false);
         var reawakenUrgent = ctx.ReadyToReawakenMs is > 0 and <= 10_000
             || ctx.Gauge.SerpentOffering >= (ctx.HasPartyOrTimelineBurst && ireCd <= 12_000 ? SerpentOfferingCap : SerpentOfferingCap - 10);
         var reawakenBurstWindow = !waitingForPartyOpenerOrPreBurstBuff && burst.RemainingMs > 0;

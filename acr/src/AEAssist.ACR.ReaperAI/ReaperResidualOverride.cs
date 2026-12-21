@@ -612,7 +612,6 @@ internal static class ReaperResidualOverride
             case 19:
                 if (ctx.Enshrouded
                     && ctx.Level >= CommunioLevel
-                    && !ctx.Frame.AoeDisabled
                     && !ctx.Moving
                     && ReaperPolicy.PickReplacement(ctx.Frame, Communio, Communio, ctx.Native, ctx.Forecast) is { } communio
                     && ReaperPolicy.CanReach(ctx.Frame, communio, ctx.Target, ctx.WithinRanged))
@@ -624,7 +623,6 @@ internal static class ReaperResidualOverride
             case 20:
                 if (!ctx.IsPostComboLocked
                     && ctx.Level >= PerfectioLevel
-                    && !ctx.Frame.AoeDisabled
                     && ctx.PerfectioLeft > ctx.NextGcdMs
                     && ReaperPolicy.PickReplacement(ctx.Frame, Perfectio, Communio, ctx.Native, ctx.Forecast) is { } perfectio
                     && ReaperPolicy.CanReach(ctx.Frame, perfectio, ctx.Target, ctx.WithinRanged))
@@ -637,7 +635,6 @@ internal static class ReaperResidualOverride
                 if (!ctx.IsPostComboLocked
                     && ctx.HasImmortalSacrifice
                     && ctx.BloodsownRemaining <= 0
-                    && !ctx.Frame.AoeDisabled
                     && ReaperPolicy.ReadyOnTarget(ctx.Frame, PlentifulHarvest, ctx.Target, ctx.Distance is <= PlentifulLineRange, ctx.Native, ctx.Forecast))
                 {
                     result = ReaperPolicy.GcdIntent(PlentifulHarvest, ctx.Hostile);
@@ -657,7 +654,6 @@ internal static class ReaperResidualOverride
             case 23:
                 if (!ctx.IsPostComboLocked
                     && ctx.HasSoulsow
-                    && !ctx.Frame.AoeDisabled
                     && ReaperPolicy.IsHarvestMoonReady(ctx.Frame, ctx.Native, ctx.Forecast)
                     && ReaperPolicy.CanReach(ctx.Frame, HarvestMoon, ctx.Target, ctx.WithinRanged))
                 {
@@ -714,7 +710,6 @@ internal static class ReaperResidualOverride
                     && !ctx.HasReaverOrExecutioner
                     && !ctx.HasPerfectio
                     && ctx.Level >= GluttonyLevel
-                    && !ctx.Frame.AoeDisabled
                     && !ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
                     && (ctx.WithinMelee || ctx.ConeHits >= 3)
                     && ctx.Gauge.Soul >= SoulCost
@@ -781,7 +776,6 @@ internal static class ReaperResidualOverride
                 return false;
             case 109:
                 if (ctx.Enshrouded
-                    && !ctx.Frame.AoeDisabled
                     && ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
                     && ReaperPolicy.PickReplacement(ctx.Frame, Sacrificium, Gluttony, ctx.Native) is { } sacrificium
                     && ReaperPolicy.CanReach(ctx.Frame, sacrificium, ctx.Target, ctx.WithinRanged))

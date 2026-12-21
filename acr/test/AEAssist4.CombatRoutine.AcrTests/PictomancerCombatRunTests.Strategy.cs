@@ -134,6 +134,8 @@ public sealed partial class PictomancerCombatRunTests
 
         var firstGcd = attempts.First(x => x.ActionKind == ActionKind.Gcd);
         Assert.Equal(expectedFirstGcd, firstGcd.ActualId);
+        if (disableAoe)
+            Assert.DoesNotContain(attempts, x => x.ActualId is >= 34656 and <= 34661);
     }
 
     [Fact]

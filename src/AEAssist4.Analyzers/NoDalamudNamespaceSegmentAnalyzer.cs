@@ -35,18 +35,22 @@ public sealed class NoDalamudNamespaceSegmentAnalyzer : DiagnosticAnalyzer
 
     private static void Analyze(SyntaxNodeAnalysisContext context)
     {
-        if (context.SemanticModel.GetDeclaredSymbol(context.Node) is not INamespaceSymbol ns) return;
-        var fqn = ns.ToDisplayString();
-        if (fqn != "AEAssist4" && !fqn.StartsWith("AEAssist4.", System.StringComparison.Ordinal)) return;
+        if (context.SemanticModel.GetDeclaredSymbol(context.Node, context.CancellationToken) is not INamespaceSymbol ns) return;
+        if (ns.IsGlobalNamespace) return;
 
-        foreach (var seg in fqn.Split('.'))
+        var hasDalamud = false;
+        var outermost = ns;
+        for (var curr = ns; !curr.IsGlobalNamespace; curr = curr.ContainingNamespace)
         {
-            if (seg == "Dalamud")
-            {
-                var loc = ((BaseNamespaceDeclarationSyntax)context.Node).Name.GetLocation();
-                context.ReportDiagnostic(Diagnostic.Create(Rule, loc));
-                return;
-            }
+            if (curr.Name == "Dalamud")
+                hasDalamud = true;
+            outermost = curr;
         }
+
+        if (outermost.Name != "AEAssist4" || !hasDalamud)
+            return;
+
+        var loc = ((BaseNamespaceDeclarationSyntax)context.Node).Name.GetLocation();
+        context.ReportDiagnostic(Diagnostic.Create(Rule, loc));
     }
 }

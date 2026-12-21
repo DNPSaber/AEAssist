@@ -56,11 +56,11 @@ public static class UiEmptyState
             var btnOffset = ComputeCenterOffset(availW, btnW);
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + btnOffset);
 
-            var accent = UiColors.Accent();
+            var accent = UiColors.ReadableFill(UiColors.Accent(), out var textColor);
             using var cBtn = UiColors.Push(ImGuiCol.Button, accent);
             using var cHov = UiColors.Push(ImGuiCol.ButtonHovered, UiColors.ScaleRgb(accent, 1.12f));
             using var cAct = UiColors.Push(ImGuiCol.ButtonActive, UiColors.ScaleRgb(accent, 0.88f));
-            using var cTxt = UiColors.Push(ImGuiCol.Text, UiColors.TextOnColor(accent));
+            using var cTxt = UiColors.Push(ImGuiCol.Text, textColor);
 
             clicked = ScaledButton.Draw(actionLabel, btnW / scale);
         }

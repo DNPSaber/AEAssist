@@ -9,7 +9,7 @@ namespace AEAssist4.Timeline.Validator.Validation;
 public sealed record ReplayOracle(int EncounterId, string[] Fights, Dictionary<long, uint> DataIds, ReplayBoundary[] Boundaries,
     string[]? Holdout = null, string[]? Confirmation = null);
 
-/// <summary>开场、指定读条/效果，或该边界前某个演员最后一次不可选中；支持 <c>Pool</c> 乱序池组与 <c>Optional</c> 快杀可选跳过。</summary>
+/// <summary>开场、指定读条/效果/天气，或该边界前某个演员最后一次不可选中；支持 <c>Pool</c> 乱序池组与 <c>Optional</c> 快杀可选跳过。</summary>
 public sealed record ReplayBoundary(
     string Phase,
     uint Cast = 0,
@@ -17,7 +17,8 @@ public sealed record ReplayBoundary(
     uint? Recovery = null,
     string? Pool = null,
     uint Effect = 0,
-    bool Optional = false);
+    bool Optional = false,
+    byte? Weather = null);
 
 /// <summary>首次进入时刻和当时的阶段时钟（恢复路径可以非零）。</summary>
 public sealed record ReplayVisit(string Phase, long AtMs, long ElapsedMs);
@@ -71,7 +72,7 @@ public static class EncounterReplay
     public static ReplayResult Replay(TimelinePhaseGraph graph, ReplayOracle oracle, FflogsCachedFightBundle fight, uint drop = 0)
     {
         if (fight.EncounterId != oracle.EncounterId || !fight.Kill || fight.DurationMs <= 0
-            || oracle.Boundaries is not { Length: > 1 } || (oracle.Boundaries[0].Cast != 0 || oracle.Boundaries[0].Effect != 0)
+            || oracle.Boundaries is not { Length: > 1 } || (oracle.Boundaries[0].Cast != 0 || oracle.Boundaries[0].Effect != 0 || oracle.Boundaries[0].Weather is > 0)
             || oracle.DataIds is null)
             throw new FormatException("Invalid replay oracle or kill.");
         var actors = fight.Actors.Where(a => a.Type is "NPC" or "Boss" && a.Id > 0).ToDictionary(a => a.Id, a => a.GameId);
@@ -79,6 +80,7 @@ public static class EncounterReplay
             .OrderBy(e => e.Timestamp).ToArray();
         var casts = events.Where(e => e.Type == "begincast" && actors.ContainsKey(e.SourceId ?? 0)).ToArray();
         var effects = events.Where(e => e.Type == "cast" && actors.ContainsKey(e.SourceId ?? 0)).ToArray();
+        var weathers = events.Where(e => e.WeatherId is > 0 || string.Equals(e.Type, "weatherchange", StringComparison.OrdinalIgnoreCase) || string.Equals(e.Type, "weather", StringComparison.OrdinalIgnoreCase)).ToArray();
         var suppressed = drop == 0 ? null : casts.First(e => e.ResolvedAbilityId == drop);
         var expected = new List<ReplayVisit>();
         long previous = -1;
@@ -136,7 +138,17 @@ public static class EncounterReplay
             atMs = 0;
             elapsedMs = 0;
             FflogsEncounterEvent? anchor = null;
-            if (boundary.Effect != 0)
+            if (boundary.Weather is > 0 and var weatherId)
+            {
+                anchor = weathers.FirstOrDefault(e => e.WeatherId == weatherId && e.Timestamp - fight.StartTime > afterRelMs);
+                if (anchor is null)
+                {
+                    if (boundary.Optional)
+                        return false;
+                    throw new FormatException($"Missing boundary '{boundary.Phase}' weather {weatherId} after {afterRelMs}ms.");
+                }
+            }
+            else if (boundary.Effect != 0)
             {
                 anchor = effects.FirstOrDefault(e => e.ResolvedAbilityId == boundary.Effect && e.Timestamp - fight.StartTime > afterRelMs);
                 if (anchor is null)
@@ -196,6 +208,7 @@ public static class EncounterReplay
         var activeStatuses = new Dictionary<(ulong TargetObjectId, uint StatusId), StatusSnapshot>();
         var frameEvents = new List<CombatEvent>();
         ulong seqCounter = 0;
+        byte currentWeatherId = 1;
 
         Tick(0);
         long lastMs = 0;
@@ -208,6 +221,12 @@ public static class EncounterReplay
             var changed = false;
             foreach (var e in group)
             {
+                if (e.WeatherId is > 0 and var nextWeather && nextWeather != currentWeatherId)
+                {
+                    currentWeatherId = nextWeather;
+                    changed = true;
+                }
+
                 var cast = e.Type == "begincast" && !ReferenceEquals(e, suppressed) ? e.ResolvedAbilityId : 0;
                 changed |= Update(e.SourceId, e.SourceInstance, e.ResolvedSourceHp, e.ResolvedSourceMaxHp, null, cast);
                 changed |= Update(e.TargetId, e.TargetInstance, e.ResolvedTargetHp, e.ResolvedTargetMaxHp,
@@ -312,7 +331,7 @@ public static class EncounterReplay
             var frame = default(CombatFrame) with
             {
                 Header = new CombatFrameHeader(ms + 1000, 1, 1),
-                Encounter = new EncounterSnapshot(true, ms, null, 1, 1, DutyState.InProgress, 1, false, true, false, 100),
+                Encounter = new EncounterSnapshot(true, ms, null, 1, 1, DutyState.InProgress, currentWeatherId, false, true, false, 100),
                 Entities = entities.Values.ToArray(),
                 Statuses = activeStatuses.Values.ToArray(),
                 Events = new CombatEventBatch(

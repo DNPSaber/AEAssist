@@ -45,7 +45,7 @@ flowchart TB
         G3["AddGeneratedModules<br/>按 [Module] 生成"]
     end
 
-    GEN["AEAssist4.Analyzers<br/>三个源生成器 + 11 条编码诊断分析器<br/>(AEAS0001–AEAS0011)"]
+    GEN["AEAssist4.Analyzers<br/>三个源生成器 + 13 条编码诊断分析器<br/>(AEAS0001–AEAS0004, AEAS0006–AEAS0014)"]
 
     subgraph FRAME["每帧入口"]
         direction TB
@@ -59,7 +59,7 @@ flowchart TB
         MIF["MemApiInterface<br/>IMemApiClient / Action / Aura<br/>Target / Data / Duty / JobGauge / Textures ..."]
         MIMPL["MemApi<br/>真实适配器 + MemApiCombatFrameSnapshotSource"]
         FACE["环境面清单<br/>读世界 / 动作机制 / 帧外标量 / 时钟<br/>其余 IMemApiXxx 不在里面"]
-        LEDGER["逐适配器归属表<br/>15 个适配器逐个记判据与降级形态<br/>跑真代码 5 · 整体替换 6 · 仍存活 4"]
+        LEDGER["逐适配器归属表<br/>18 个适配器逐个记判据与降级形态<br/>跑真代码 4 · 窄口子 1 · 整体替换 7 · 仍存活 6"]
         PORT["ITargetFacts · 窄口子<br/>只装原始事实（3 个标量）<br/>判定与身位几何留在 MemApiTarget 里"]
         OBJ["世界支撑的 Dalamud 对象层<br/>假 IGameObject / ICharacter / IBattleChara<br/>对象表 / 队伍表 / 目标管理器都是世界的视图"]
         FFXIV["Dalamud · FFXIVClientStructs"]

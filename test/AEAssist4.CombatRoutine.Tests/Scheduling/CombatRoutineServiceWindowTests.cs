@@ -51,8 +51,10 @@ public sealed class CombatRoutineServiceWindowTests
         Assert.Equal((actionId, 430f, CombatRoutineServiceFixture.Slot), Assert.Single(queueChecks));
     }
 
-    [Fact]
-    public void ValidateLiveRejectsNonAoeSelfActionThatMorphedIntoOffensiveAoeReplacement()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ValidateLiveRejectsNonAoeSelfActionThatMorphedIntoOffensiveAoeReplacement(bool useAreaDamageReplacement)
     {
         const uint soulsowId = 24387;
         const uint harvestMoonId = 24388;
@@ -61,7 +63,8 @@ public sealed class CombatRoutineServiceWindowTests
         var catalog = new ActionCatalog([
             new ActionCatalogEntry(soulsowKey, ContractActionKind.Gcd, soulsowId, ActionTargetCompatibility.Self, true)
             {
-                AoeReplacementId = harvestMoonId
+                AoeReplacementId = useAreaDamageReplacement ? 0u : harvestMoonId,
+                AreaDamageReplacementId = useAreaDamageReplacement ? harvestMoonId : 0u
             }
         ]);
         var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch

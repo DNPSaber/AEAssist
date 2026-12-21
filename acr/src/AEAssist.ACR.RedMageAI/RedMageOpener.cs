@@ -33,7 +33,7 @@ internal static class RedMageOpener
         var custom = RedMagePolicy.ReadBoolSetting(context, RedMageSettings.CustomOpener);
         if (context.StepKey == "burst-potion")
         {
-            if (!custom || level < 100 || frame.BurstDisabled || frame.AoeDisabled
+            if (!custom || level < 100 || frame.BurstDisabled
                 || !RedMagePolicy.ReadBoolSetting(context, AutoPull))
                 return PlanStepResult.Complete;
             if (frame.Encounter.InCombat != true)
@@ -46,7 +46,7 @@ internal static class RedMageOpener
         }
         if (context.StepKey.StartsWith("burst-", StringComparison.Ordinal))
         {
-            if (!custom || level < 100 || frame.BurstDisabled || frame.AoeDisabled
+            if (!custom || level < 100 || frame.BurstDisabled
                 || !RedMagePolicy.ReadBoolSetting(context, AutoPull))
                 return PlanStepResult.Complete;
             if (frame.Encounter.InCombat != true) return PlanStepResult.Wait;
@@ -114,7 +114,7 @@ internal static class RedMageOpener
 
         if (context.StepKey == "prepare-acceleration")
         {
-            if (!custom || level < 100 || frame.AoeDisabled || frame.BurstDisabled
+            if (!custom || level < 100 || frame.BurstDisabled
                 || frame.Encounter.CountdownRemainingMs is not (> 11_000 and <= 15_000)
                 || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, AccelerationStatus) > 0
                 || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, GrandImpactReadyStatus) > 0
@@ -124,7 +124,7 @@ internal static class RedMageOpener
                 ActionTarget.Self, PrePull: true));
         }
 
-        var opener = custom && level >= 100 && !frame.BurstDisabled && !frame.AoeDisabled ? VerthunderIII : PickOpenerSpell(frame, level, target);
+        var opener = custom && level >= 100 && !frame.BurstDisabled ? VerthunderIII : PickOpenerSpell(frame, level, target);
         if (opener is not { } spell)
             return PlanStepResult.Skip;
 

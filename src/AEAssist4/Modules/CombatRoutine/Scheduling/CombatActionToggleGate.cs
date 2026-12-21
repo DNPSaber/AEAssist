@@ -9,22 +9,28 @@ internal static class CombatActionToggleGate
         entry.StartsBurst || entry.Kind == ActionKind.Potion;
 
     public static ErrorCode RejectionReason<TFrame>(in TFrame frame, in ActionIntent intent,
-        ActionCatalog? catalog, uint? resolvedId = null, bool preparationOnly = false) where TFrame : ICombatFrame
+        ActionCatalog? catalog, uint? resolvedId = null, bool preparationOnly = false, bool allowExplicitBurst = false) where TFrame : ICombatFrame
     {
-        if (!preparationOnly && !frame.BurstDisabled && !frame.AoeDisabled)
+        var checkBurst = frame.BurstDisabled && !allowExplicitBurst;
+        if (!preparationOnly && !checkBurst && !frame.AoeDisabled)
             return ErrorCode.None;
-        if (frame.BurstDisabled && intent.Kind == ActionKind.Potion)
+        if (checkBurst && intent.Kind == ActionKind.Potion)
             return ErrorCode.BurstDisabled;
         if (catalog is not null && catalog.TryGetEntry(intent.ActionKey, out var entry))
         {
-            if (frame.BurstDisabled && RequiresBurst(entry))
+            if (checkBurst && RequiresBurst(entry))
                 return ErrorCode.BurstDisabled;
             // 坦克迷宫自动拉怪由职业开关独立授权，不放宽爆发、AoE 或目标准入限制。
             var restrictAttack = preparationOnly && !(intent.DungeonTrash && frame.Player.Role == JobRole.Tank
                 && TargetSelection.IsDungeonTrashPhase(frame.Encounter));
-            if ((frame.AoeDisabled || restrictAttack) && entry.HasOffensiveAoe(resolvedId
-                ?? (entry.AoeReplacementId == 0 ? null : FrameQuery.Action(frame, entry.Key)?.ResolvedId)))
-                return frame.AoeDisabled ? ErrorCode.AoeDisabled : ErrorCode.CapabilityDenied;
+            var effectiveResolvedId = resolvedId
+                ?? (entry.AoeReplacementId == 0 && entry.AreaDamageReplacementId == 0
+                    ? null
+                    : FrameQuery.Action(frame, entry.Key)?.ResolvedId);
+            if (frame.AoeDisabled && entry.HasOffensiveAoe(effectiveResolvedId))
+                return ErrorCode.AoeDisabled;
+            if (restrictAttack && entry.HasAreaDamageAt(effectiveResolvedId))
+                return ErrorCode.CapabilityDenied;
             if (restrictAttack && !IsPreparationTarget(entry.TargetCompatibility, intent.Target, frame.Player.ObjectId))
                 return ErrorCode.CapabilityDenied;
             return ErrorCode.None;

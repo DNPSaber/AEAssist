@@ -20,7 +20,10 @@ public static class TimelineScriptMetadataReferences
     private const string CoreAssemblySimpleName = "AEAssist4";
 
     private static readonly FrozenDictionary<string, string> TrustedPlatformAssemblyPaths = BuildTrustedPlatformAssemblyPaths();
+    private static readonly Lazy<TpaReferenceEntry[]> CachedTrustedPlatformReferences = new(BuildTrustedPlatformReferences);
     private static readonly HashDomainAssemblyEntry? CoreTpaFallbackEntry = TryBuildCoreTpaFallbackEntry();
+
+    private readonly record struct TpaReferenceEntry(string SimpleName, PortableExecutableReference Reference);
 
     internal readonly record struct HashDomainAssemblyEntry(
         Assembly? Assembly,
@@ -208,6 +211,19 @@ public static class TimelineScriptMetadataReferences
         List<MetadataReference> references,
         HashSet<string> seenAssemblyNames)
     {
+        var entries = CachedTrustedPlatformReferences.Value;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            if (!seenAssemblyNames.Add(entry.SimpleName))
+                continue;
+
+            references.Add(entry.Reference);
+        }
+    }
+
+    private static TpaReferenceEntry[] BuildTrustedPlatformReferences()
+    {
         var tpa = AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES") as string;
         if (string.IsNullOrWhiteSpace(tpa))
             throw new InvalidOperationException("TRUSTED_PLATFORM_ASSEMBLIES is unavailable in current AppContext.");
@@ -215,6 +231,8 @@ public static class TimelineScriptMetadataReferences
         var resolvedCoreLib = false;
         var resolvedRuntime = false;
         var paths = tpa.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var cached = new List<TpaReferenceEntry>(paths.Length);
         for (var i = 0; i < paths.Length; i++)
         {
             var path = paths[i];
@@ -227,14 +245,17 @@ public static class TimelineScriptMetadataReferences
             else if (string.Equals(simpleName, "System.Runtime", StringComparison.OrdinalIgnoreCase))
                 resolvedRuntime = true;
 
-            if (!seenAssemblyNames.Add(simpleName))
+            if (!seen.Add(simpleName))
                 continue;
 
-            references.Add(MetadataReference.CreateFromFile(path));
+            // TPA 程序集为进程生命周期内不可变平台库，缓存引用安全且不影响可回收 ALC 卸载。
+            cached.Add(new TpaReferenceEntry(simpleName, MetadataReference.CreateFromFile(path)));
         }
 
         if (!resolvedCoreLib || !resolvedRuntime)
             throw new InvalidOperationException("Failed to resolve required BCL metadata references from TRUSTED_PLATFORM_ASSEMBLIES.");
+
+        return cached.ToArray();
     }
 
     private static void ResolveLoadedDomainAssemblies(

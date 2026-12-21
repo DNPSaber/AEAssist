@@ -18,15 +18,118 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
+        "id": "kefka",
         "dataId": 19504,
+        "bnpcNameId": 7131,
         "name": "Kefka",
         "nameI18n": {
           "zh-CN": "凯夫卡",
           "en": "Kefka"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 0,
+        "despawnMs": 198583,
+        "targetable": [
+          [
+            0,
+            198583
+          ]
+        ]
+      },
+      {
+        "id": "kefka_19506",
+        "dataId": 19506,
+        "bnpcNameId": 7131,
+        "name": "Kefka",
+        "nameI18n": {
+          "zh-CN": "凯夫卡",
+          "en": "Kefka"
+        },
+        "role": "focus",
+        "spawnMs": 208910,
+        "despawnMs": 384894,
+        "targetable": [
+          [
+            208910,
+            384894
+          ]
+        ]
+      },
+      {
+        "id": "chaos",
+        "dataId": 19508,
+        "bnpcNameId": 7691,
+        "name": "Chaos",
+        "nameI18n": {
+          "zh-CN": "卡奥斯",
+          "en": "Chaos"
+        },
+        "role": "focus",
+        "spawnMs": 428624,
+        "despawnMs": 719784,
+        "targetable": [
+          [
+            428624,
+            719784
+          ]
+        ]
+      },
+      {
+        "id": "exdeath",
+        "dataId": 19509,
+        "bnpcNameId": 6052,
+        "name": "Exdeath",
+        "nameI18n": {
+          "zh-CN": "艾克斯迪司",
+          "en": "Exdeath"
+        },
+        "role": "focus",
+        "spawnMs": 428624,
+        "despawnMs": 720588,
+        "targetable": [
+          [
+            428624,
+            720588
+          ]
+        ]
+      },
+      {
+        "id": "kefka_18475",
+        "dataId": 18475,
+        "bnpcNameId": 7131,
+        "name": "Kefka",
+        "nameI18n": {
+          "zh-CN": "凯夫卡",
+          "en": "Kefka"
+        },
+        "role": "focus",
+        "spawnMs": 725042,
+        "despawnMs": 857212,
+        "targetable": [
+          [
+            725042,
+            857212
+          ]
+        ]
+      },
+      {
+        "id": "kefka_19511",
+        "dataId": 19511,
+        "bnpcNameId": 7131,
+        "name": "Kefka",
+        "nameI18n": {
+          "zh-CN": "凯夫卡",
+          "en": "Kefka"
+        },
+        "role": "focus",
+        "spawnMs": 888191,
+        "despawnMs": 1105633,
+        "targetable": [
+          [
+            888191,
+            1105633
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -4578,7 +4681,8 @@
                 "actionId": 47930
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

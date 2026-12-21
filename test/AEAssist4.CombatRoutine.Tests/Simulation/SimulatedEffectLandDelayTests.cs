@@ -322,6 +322,48 @@ public sealed class SimulatedEffectLandDelayTests
         Assert.Equal((byte)50, war.Beast);
     }
 
+    [Fact]
+    public void ResetClearsPhaseStateAndPhaseWindowsMergeOverlappingIntervals()
+    {
+        var graph = new TimelinePhaseGraph(
+            "p1",
+            [
+                new TimelinePhase(
+                    "p1",
+                    "Phase 1",
+                    null,
+                    [
+                        new TimelinePhaseScript(0, 5_000, TimelineWindowFlags.Untargetable),
+                        new TimelinePhaseScript(2_000, 5_000, TimelineWindowFlags.ActionLocked),
+                    ],
+                    [],
+                    [new TimelinePhaseTransition("p2", TimelinePhaseTrigger.Time(7_000))],
+                    []),
+                new TimelinePhase("p2", "Phase 2", null, [], [], [], []),
+            ]);
+        var schedule = new FightSchedule(new TimelineSchedule(10_000, [], [], [], [], [], graph));
+
+        var world = new SimulatedCombatWorld();
+        world.SetSchedule(schedule);
+        Assert.Equal("p1", world.CurrentPhaseId);
+
+        // 重叠全局窗口 [0, 5000) Untargetable 与 [2000, 7000) ActionLocked 并集应为 7000ms（而非 10000ms）。
+        world.Advance(7_000);
+        Assert.Equal(7_000L, world.ForcedIdleMs);
+        Assert.Equal(5_000L, world.UntargetableMs);
+        Assert.Equal(0L, world.ActiveMs);
+        Assert.Equal("p2", world.CurrentPhaseId);
+        Assert.Equal(1, world.PhaseTransitionCount);
+
+        // Reset 须清理阶段图状态与阶段窗口，后续推进不再残留旧窗口统计。
+        world.Reset();
+        Assert.Null(world.CurrentPhaseId);
+        Assert.Equal(0, world.PhaseTransitionCount);
+        world.Advance(2_000);
+        Assert.Equal(0L, world.ForcedIdleMs);
+        Assert.Equal(0L, world.UntargetableMs);
+    }
+
     private static void SeedDefaultTarget(SimulatedCombatWorld world, ulong targetId)
     {
         var enemy = CombatRoutineServiceFixture.Enemy(targetId, 100) with { InCombat = true, PositionYalms = new(1, 0, 0) };

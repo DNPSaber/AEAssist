@@ -122,6 +122,48 @@ public sealed class OutOfCombatGateTests
     }
 
     [Fact]
+    public void DealsAreaDamageBlocksOutOfCombatPreparationButAllowsInCombatWhenAoeDisabled()
+    {
+        var pureAoe = new ActionCatalogEntry(new("fire-ii-in-red"), ActionKind.Gcd, 34656, ActionTargetCompatibility.Hostile, false)
+        {
+            IsOffensiveAoe = true
+        };
+        var selfSplash = new ActionCatalogEntry(new("standard-finish"), ActionKind.Gcd, 16003, ActionTargetCompatibility.Self, false)
+        {
+            DealsAreaDamage = true
+        };
+        var selfMorph = new ActionCatalogEntry(new("soulsow"), ActionKind.Gcd, 24387, ActionTargetCompatibility.Self, true)
+        {
+            AreaDamageReplacementId = 24388
+        };
+        var catalog = new ActionCatalog([pureAoe, selfSplash, selfMorph]);
+        Assert.True(pureAoe.HasAreaDamage);
+        Assert.True(selfSplash.HasAreaDamage);
+        Assert.False(selfSplash.HasOffensiveAoe());
+        Assert.False(selfMorph.HasAreaDamage);
+        Assert.True(selfMorph.HasAreaDamageAt(24388));
+        Assert.False(selfMorph.HasOffensiveAoe(24388));
+
+        var pureIntent = new ActionIntent(pureAoe.Key, ActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test");
+        var splashIntent = new ActionIntent(selfSplash.Key, ActionKind.Gcd, ActionLane.Gcd, ActionTarget.Self, Source: "test");
+        var morphIntent = new ActionIntent(selfMorph.Key, ActionKind.Gcd, ActionLane.Gcd, ActionTarget.Self, Source: "test");
+
+        WithOutOfCombatFrame(baseFrame =>
+        {
+            var aoeOffCombat = baseFrame with { AoeDisabled = true };
+            // 战中 AoeDisabled：拦截纯多目标 AoE，放行单体必打带溅射技能及替换形态。
+            Assert.Equal(ErrorCode.AoeDisabled, CombatActionToggleGate.RejectionReason(aoeOffCombat, pureIntent, catalog, 34656, preparationOnly: false));
+            Assert.Equal(ErrorCode.None, CombatActionToggleGate.RejectionReason(aoeOffCombat, splashIntent, catalog, 16003, preparationOnly: false));
+            Assert.Equal(ErrorCode.None, CombatActionToggleGate.RejectionReason(aoeOffCombat, morphIntent, catalog, 24388, preparationOnly: false));
+
+            // 脱战 preparationOnly：仍拦截自身中心 DealsAreaDamage 技能与变形为范围伤害的替换形态，防误开怪。
+            Assert.Equal(ErrorCode.CapabilityDenied, CombatActionToggleGate.RejectionReason(baseFrame, splashIntent, catalog, 16003, preparationOnly: true));
+            Assert.Equal(ErrorCode.CapabilityDenied, CombatActionToggleGate.RejectionReason(baseFrame, morphIntent, catalog, 24388, preparationOnly: true));
+            Assert.Equal(ErrorCode.None, CombatActionToggleGate.RejectionReason(baseFrame, morphIntent, catalog, 24387, preparationOnly: true));
+        });
+    }
+
+    [Fact]
     public void ProactiveAttackDoesNotBypassDisabledPausedOrStoppedStates()
     {
         var scheduler = new CombatScheduler(new CombatRoutineSettings { ProactiveAttackEnabled = true }, null);

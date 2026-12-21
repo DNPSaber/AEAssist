@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Timeline.Validator.Studio;
 
 namespace AEAssist4.Timeline.Validator.Generation.Encounter;
 
@@ -284,43 +286,430 @@ public static partial class MultiLogPhaseAnalyzer
 
     private static IReadOnlyList<TimelineTarget> BuildTargets(
         List<NormalizedFight> fights,
+        long lengthMs,
         LuminaLookupAdapter lumina,
+        List<EncounterUnresolvedEntry> unresolved,
+        bool allowUnverifiedGameIdFallback = false,
+        IReadOnlySet<long>? priorityGameIds = null)
+    {
+        if (fights.Count == 0)
+            return [];
+
+        var dict = StudioGameDictionaryLoader.Load();
+        var minSupport = Math.Max(1, (int)Math.Ceiling(fights.Count * 0.70));
+        var gameIds = new HashSet<long>();
+        foreach (var fight in fights)
+        {
+            foreach (var gameId in fight.TargetObservations.Keys)
+                gameIds.Add(gameId);
+        }
+
+        if (gameIds.Count == 0)
+        {
+            var boss = fights.Select(static f => f.PrimaryBoss).FirstOrDefault(static b => b is not null);
+            if (boss is null)
+            {
+                unresolved.Add(new EncounterUnresolvedEntry(
+                    "missing-boss-actor",
+                    "missing-data-id",
+                    "No primary Boss actor was identified in the sample logs.",
+                    "Omitted schedule.targets; runtime uses default primary target."));
+                return [];
+            }
+            gameIds.Add(boss.GameId);
+        }
+
+        var candidates = new List<TargetCandidate>();
+        foreach (var gameId in gameIds.OrderBy(static id => id))
+        {
+            if (gameId <= 0 || gameId >= 1_000_000)
+                continue;
+
+            var isPriority = priorityGameIds?.Contains(gameId) == true;
+            var matchedFights = new List<(int FightIndex, FightTargetObservation Obs)>();
+            var isBossSubType = false;
+            var totalEvents = 0;
+            var totalCasts = 0;
+            var maxConcurrent = 1;
+            string? bestName = null;
+
+            for (var i = 0; i < fights.Count; i++)
+            {
+                if (!fights[i].TargetObservations.TryGetValue(gameId, out var obs))
+                    continue;
+
+                var hasValidEvidence = obs.HasTargetabilityTrue
+                    || obs.HasDamageTaken
+                    || obs.HasDeath
+                    || (obs.IsBossSubType && (obs.HasTargetabilityAny || obs.HasHpSamples || obs.EventCount > 0))
+                    || isPriority;
+
+                // 过滤仅出现 targetable=false 且从未吃伤/死亡的场地装饰 NPC（如外场龙/机制替身）。
+                if (!isPriority && !obs.IsBossSubType && !obs.HasTargetabilityTrue && !obs.HasDamageTaken && !obs.HasDeath)
+                    continue;
+                if (!hasValidEvidence)
+                    continue;
+
+                matchedFights.Add((i, obs));
+                isBossSubType |= obs.IsBossSubType;
+                totalEvents += obs.EventCount;
+                totalCasts += obs.CastCount;
+                if (obs.MaxConcurrentInstances > maxConcurrent)
+                    maxConcurrent = obs.MaxConcurrentInstances;
+                if (string.IsNullOrWhiteSpace(bestName) && !string.IsNullOrWhiteSpace(obs.Name))
+                    bestName = obs.Name;
+            }
+
+            if (matchedFights.Count < minSupport && !isPriority)
+                continue;
+            if (matchedFights.Count == 0)
+                continue;
+
+            // 解析 DataId / BnpcNameId / Name：优先 Lumina，其次内置 game-dict.json；均缺且未开回退则诚实记录 unresolved。
+            uint dataId;
+            uint? bnpcNameId;
+            string? resolvedName;
+            IReadOnlyDictionary<string, string>? nameI18n;
+
+            if (lumina.TryGetBnpc(gameId, bestName, out var bnpcInfo) && bnpcInfo.DataId > 0)
+            {
+                dataId = bnpcInfo.DataId;
+                bnpcNameId = bnpcInfo.BnpcNameId ?? StudioGameDictionaryLoader.TryGetTargetBnpcNameId(dict, dataId);
+                resolvedName = !string.IsNullOrWhiteSpace(bnpcInfo.Name) ? bnpcInfo.Name : bestName;
+                nameI18n = StudioGameDictionaryLoader.TryGetTargetI18n(dict, dataId);
+            }
+            else if (gameId <= uint.MaxValue && StudioGameDictionaryLoader.TryGetTargetI18n(dict, (uint)gameId) is { } dictI18n)
+            {
+                dataId = (uint)gameId;
+                bnpcNameId = StudioGameDictionaryLoader.TryGetTargetBnpcNameId(dict, dataId);
+                resolvedName = StudioGameDictionaryLoader.TryGetTargetName(dict, dataId) ?? bestName;
+                nameI18n = dictI18n;
+            }
+            else if (allowUnverifiedGameIdFallback && gameId <= uint.MaxValue)
+            {
+                dataId = (uint)gameId;
+                bnpcNameId = null;
+                resolvedName = bestName;
+                nameI18n = null;
+                unresolved.Add(new EncounterUnresolvedEntry(
+                    $"unverified-data-id-{gameId}",
+                    "unverified-data-id",
+                    $"Target '{bestName ?? "Unknown"}' (gameID={gameId}) has no Lumina or game-dict entry; used actor.gameID as DataId.",
+                    $"Emitted dataId={dataId}; verify BNpcBase.DataId and bnpcNameId."));
+            }
+            else
+            {
+                unresolved.Add(new EncounterUnresolvedEntry(
+                    $"missing-data-id-{gameId}",
+                    "missing-data-id",
+                    $"Boss '{bestName ?? "Unknown"}' (gameID={gameId}) has no Lumina DataId mapping.",
+                    "Omitted from schedule.targets rather than guessing DataId=0."));
+                continue;
+            }
+
+            var consensusIntervals = ComputeConsensusTargetIntervals(
+                matchedFights.Select(static x => (x.FightIndex, x.Obs.TargetableIntervals)).ToList(),
+                lengthMs);
+
+            long spawnMs;
+            long? despawnMs;
+            IReadOnlyList<TimelineInterval> targetableIntervals;
+            if (consensusIntervals.Count > 0)
+            {
+                spawnMs = Math.Clamp(consensusIntervals[0].StartMs, 0L, Math.Max(0L, lengthMs - 1));
+                var lastEnd = Math.Clamp(consensusIntervals[^1].EndMs, spawnMs + 1, lengthMs);
+                var reachesFightEnd = lastEnd >= lengthMs - 2_000L;
+                despawnMs = reachesFightEnd ? null : lastEnd;
+                targetableIntervals = consensusIntervals
+                    .Select(iv => new TimelineInterval(
+                        Math.Clamp(iv.StartMs, spawnMs, Math.Max(spawnMs, (despawnMs ?? lengthMs) - 1)),
+                        Math.Clamp(iv.EndMs, Math.Min(spawnMs + 1, despawnMs ?? lengthMs), despawnMs ?? lengthMs)))
+                    .Where(static iv => iv.EndMs > iv.StartMs)
+                    .ToArray();
+            }
+            else
+            {
+                spawnMs = 0L;
+                despawnMs = null;
+                targetableIntervals = [];
+            }
+
+            var totalDurationMs = targetableIntervals.Count > 0
+                ? targetableIntervals.Sum(static iv => iv.EndMs - iv.StartMs)
+                : (despawnMs ?? lengthMs) - spawnMs;
+
+            var initialRole = isBossSubType || isPriority || (maxConcurrent <= 1 && totalDurationMs >= 10_000)
+                ? TimelineTargetRole.Focus
+                : TimelineTargetRole.Aoe;
+
+            candidates.Add(new TargetCandidate(
+                gameId,
+                dataId,
+                bnpcNameId,
+                resolvedName,
+                nameI18n,
+                initialRole,
+                spawnMs,
+                despawnMs,
+                targetableIntervals,
+                isPriority,
+                isBossSubType,
+                totalEvents,
+                totalCasts,
+                totalDurationMs));
+        }
+
+        if (candidates.Count == 0)
+            return [];
+
+        ResolveFocusConcurrencyConflicts(candidates, lengthMs, unresolved);
+
+        // 按 spawnMs 升序、Focus 优先、DataId 升序稳定排序，并生成唯一 ASCII ID。
+        candidates.Sort(static (left, right) =>
+        {
+            var cmp = left.SpawnMs.CompareTo(right.SpawnMs);
+            if (cmp != 0) return cmp;
+            cmp = left.Role.CompareTo(right.Role);
+            if (cmp != 0) return cmp;
+            return left.DataId.CompareTo(right.DataId);
+        });
+
+        var result = new List<TimelineTarget>(candidates.Count);
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var c = candidates[i];
+            var id = candidates.Count == 1
+                ? "boss"
+                : BuildTargetSlug(c.Name, c.DataId, usedIds);
+            usedIds.Add(id);
+
+            result.Add(new TimelineTarget(
+                id,
+                c.DataId,
+                c.Role,
+                c.SpawnMs,
+                c.DespawnMs,
+                c.TargetableIntervals,
+                c.BnpcNameId,
+                c.Name)
+            {
+                NameI18n = c.NameI18n,
+            });
+        }
+
+        return result;
+    }
+
+    private static List<TimelineInterval> ComputeConsensusTargetIntervals(
+        List<(int FightIndex, IReadOnlyList<TimelineInterval> Intervals)> perFight,
+        long lengthMs)
+    {
+        if (perFight.Count == 0 || lengthMs <= 0)
+            return [];
+
+        var nonEmptyFights = perFight.Where(static x => x.Intervals.Count > 0).ToList();
+        if (nonEmptyFights.Count == 0)
+            return [];
+
+        // 若绝大多数场次均仅观测到 1 段活跃区间（如单阶段 Boss 或中场小怪），直接取跨场中位起止，避免快慢杀漂移超过 4s 拆散聚类。
+        var singleIntervalFights = nonEmptyFights.Where(static x => x.Intervals.Count == 1).ToList();
+        var minSingleSupport = Math.Max(1, (int)Math.Ceiling(perFight.Count * 0.70));
+        if (singleIntervalFights.Count >= minSingleSupport && singleIntervalFights.Count == nonEmptyFights.Count)
+        {
+            var startMs = Math.Clamp((long)Math.Round(Median(singleIntervalFights.Select(static x => (double)x.Intervals[0].StartMs))), 0L, Math.Max(0L, lengthMs - 1));
+            var endMs = Math.Clamp((long)Math.Round(Median(singleIntervalFights.Select(static x => (double)x.Intervals[0].EndMs))), startMs + 1, lengthMs);
+            return endMs > startMs ? [new TimelineInterval(startMs, endMs)] : [];
+        }
+
+        var allWithFight = new List<(int FightIndex, TimelineInterval Interval)>();
+        foreach (var (fightIdx, intervals) in nonEmptyFights)
+        {
+            foreach (var iv in intervals)
+            {
+                if (iv.EndMs > iv.StartMs)
+                    allWithFight.Add((fightIdx, iv));
+            }
+        }
+
+        if (allWithFight.Count == 0)
+            return [];
+
+        allWithFight.Sort(static (a, b) => a.Interval.StartMs.CompareTo(b.Interval.StartMs));
+        var clusters = new List<(List<TimelineInterval> Intervals, HashSet<int> Fights)>();
+
+        foreach (var (fightIdx, interval) in allWithFight)
+        {
+            var matchedIndex = -1;
+            for (var c = 0; c < clusters.Count; c++)
+            {
+                if (clusters[c].Fights.Contains(fightIdx))
+                    continue;
+                if (clusters[c].Intervals.Any(existing =>
+                    Math.Min(existing.EndMs, interval.EndMs) > Math.Max(existing.StartMs, interval.StartMs)
+                    || Math.Abs(existing.StartMs - interval.StartMs) <= 8_000))
+                {
+                    matchedIndex = c;
+                    break;
+                }
+            }
+
+            if (matchedIndex < 0)
+                clusters.Add(([interval], [fightIdx]));
+            else
+            {
+                clusters[matchedIndex].Intervals.Add(interval);
+                clusters[matchedIndex].Fights.Add(fightIdx);
+            }
+        }
+
+        var minClusterSupport = Math.Max(1, (int)Math.Ceiling(perFight.Count * 0.70));
+        var consensus = new List<TimelineInterval>();
+        foreach (var (group, fightsCovered) in clusters)
+        {
+            if (fightsCovered.Count < minClusterSupport)
+                continue;
+            var startMs = Math.Clamp((long)Math.Round(Median(group.Select(static iv => (double)iv.StartMs))), 0L, Math.Max(0L, lengthMs - 1));
+            var endMs = Math.Clamp((long)Math.Round(Median(group.Select(static iv => (double)iv.EndMs))), startMs + 1, lengthMs);
+            if (endMs > startMs)
+                consensus.Add(new TimelineInterval(startMs, endMs));
+        }
+
+        if (consensus.Count == 0)
+        {
+            // 多段区间因快慢杀漂移未聚出 70% 簇时，退化为总生命周期包络中位数，避免回落为 [0, lengthMs]。
+            var startMs = Math.Clamp((long)Math.Round(Median(nonEmptyFights.Select(static x => (double)x.Intervals[0].StartMs))), 0L, Math.Max(0L, lengthMs - 1));
+            var endMs = Math.Clamp((long)Math.Round(Median(nonEmptyFights.Select(static x => (double)x.Intervals[^1].EndMs))), startMs + 1, lengthMs);
+            if (endMs > startMs)
+                consensus.Add(new TimelineInterval(startMs, endMs));
+        }
+
+        return MergeIntervals(consensus)
+            .Where(iv => iv.EndMs <= lengthMs && iv.EndMs > iv.StartMs)
+            .ToList();
+    }
+
+    private static void ResolveFocusConcurrencyConflicts(
+        List<TargetCandidate> candidates,
+        long lengthMs,
         List<EncounterUnresolvedEntry> unresolved)
     {
-        var boss = fights.Select(static f => f.PrimaryBoss).FirstOrDefault(static b => b is not null);
-        if (boss is null)
+        // 与 TimelineScheduleReader.ValidateFocusConcurrency 完全一致的扫描线，确保任意时刻并发 focus <= 2。
+        for (var guard = 0; guard < candidates.Count; guard++)
         {
-            unresolved.Add(new EncounterUnresolvedEntry(
-                "missing-boss-actor",
-                "missing-data-id",
-                "No primary Boss actor was identified in the sample logs.",
-                "Omitted schedule.targets; runtime uses default primary target."));
-            return [];
-        }
+            var events = new List<(long TimeMs, int Delta, int Index)>();
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                var c = candidates[i];
+                if (c.Role != TimelineTargetRole.Focus)
+                    continue;
 
-        if (!lumina.TryGetBnpc(boss.GameId, boss.Name, out var bnpcInfo))
-        {
-            unresolved.Add(new EncounterUnresolvedEntry(
-                $"missing-data-id-{boss.GameId}",
-                "missing-data-id",
-                $"Boss '{boss.Name ?? "Unknown"}' (gameID={boss.GameId}) has no Lumina DataId mapping.",
-                "Omitted from schedule.targets rather than guessing DataId=0."));
-            return [];
-        }
+                var intervals = c.TargetableIntervals.Count > 0
+                    ? c.TargetableIntervals
+                    : [new TimelineInterval(c.SpawnMs, c.DespawnMs ?? lengthMs)];
+                foreach (var iv in intervals)
+                {
+                    if (iv.EndMs <= iv.StartMs)
+                        continue;
+                    events.Add((iv.StartMs, 1, i));
+                    events.Add((iv.EndMs, -1, i));
+                }
+            }
 
-        return
-        [
-            new TimelineTarget(
-                "boss",
-                bnpcInfo.DataId,
-                TimelineTargetRole.Focus,
-                0,
-                null,
-                [],
-                bnpcInfo.BnpcNameId,
-                bnpcInfo.Name ?? boss.Name),
-        ];
+            events.Sort(static (left, right) =>
+                left.TimeMs != right.TimeMs ? left.TimeMs.CompareTo(right.TimeMs) : left.Delta.CompareTo(right.Delta));
+
+            var active = new HashSet<int>();
+            long overflowTime = -1;
+            foreach (var (timeMs, delta, index) in events)
+            {
+                if (delta > 0)
+                    active.Add(index);
+                else
+                    active.Remove(index);
+
+                if (active.Count > 2)
+                {
+                    overflowTime = timeMs;
+                    break;
+                }
+            }
+
+            if (overflowTime < 0)
+                return;
+
+            // 按 (是否在 spec windowGameIds, 是否 Boss, 事件数, 总可选中时长) 降序保留前 2 个，最低者降级为 aoe。
+            var toDemote = active
+                .OrderBy(i => candidates[i].IsPriorityInSpec ? 1 : 0)
+                .ThenBy(i => candidates[i].IsBossSubType ? 1 : 0)
+                .ThenBy(i => candidates[i].TotalEvents)
+                .ThenBy(i => candidates[i].TotalDurationMs)
+                .ThenByDescending(i => candidates[i].DataId)
+                .First();
+
+            var demoted = candidates[toDemote];
+            candidates[toDemote] = demoted with { Role = TimelineTargetRole.Aoe };
+            unresolved.Add(new EncounterUnresolvedEntry(
+                $"focus-concurrency-demoted-{demoted.DataId}",
+                "target-role-demoted",
+                $"Target '{demoted.Name ?? demoted.DataId.ToString(CultureInfo.InvariantCulture)}' (dataId={demoted.DataId}) overlapped >2 concurrent focus targets at {overflowTime}ms.",
+                "Demoted role from focus to aoe to satisfy ValidateFocusConcurrency <= 2."));
+        }
     }
+
+    private static string BuildTargetSlug(string? name, uint dataId, HashSet<string> usedIds)
+    {
+        var sb = new StringBuilder();
+        var prevUnderscore = false;
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            foreach (var ch in name.Trim())
+            {
+                if (char.IsAsciiLetterOrDigit(ch))
+                {
+                    sb.Append(char.ToLowerInvariant(ch));
+                    prevUnderscore = false;
+                }
+                else if (sb.Length > 0 && !prevUnderscore)
+                {
+                    sb.Append('_');
+                    prevUnderscore = true;
+                }
+            }
+        }
+
+        var stem = sb.ToString().Trim('_');
+        if (string.IsNullOrEmpty(stem))
+            stem = $"target_{dataId}";
+
+        if (!usedIds.Contains(stem))
+            return stem;
+
+        var withId = $"{stem}_{dataId}";
+        if (!usedIds.Contains(withId))
+            return withId;
+
+        var suffix = 2;
+        while (usedIds.Contains($"{withId}_{suffix}"))
+            suffix++;
+        return $"{withId}_{suffix}";
+    }
+
+    private sealed record TargetCandidate(
+        long GameId,
+        uint DataId,
+        uint? BnpcNameId,
+        string? Name,
+        IReadOnlyDictionary<string, string>? NameI18n,
+        TimelineTargetRole Role,
+        long SpawnMs,
+        long? DespawnMs,
+        IReadOnlyList<TimelineInterval> TargetableIntervals,
+        bool IsPriorityInSpec,
+        bool IsBossSubType,
+        int TotalEvents,
+        int TotalCasts,
+        long TotalDurationMs);
 
     private static void CollectUnknownDamageUnresolved(
         IReadOnlyList<TimelineEncounterEvent> globalEvents,

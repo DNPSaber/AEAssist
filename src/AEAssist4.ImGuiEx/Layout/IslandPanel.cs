@@ -96,7 +96,7 @@ public static class IslandPanel
     public static Scope Begin(in IslandPanelStyle style)
     {
         if (_open)
-            return default;
+            throw new InvalidOperationException("IslandPanel.Begin cannot be nested.");
 
         _drawList = ImGui.GetWindowDrawList();
         _ownsLayer = !UiFx.LayerActive;

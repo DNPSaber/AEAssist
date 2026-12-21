@@ -94,7 +94,7 @@ internal static class PictomancerOgcdRules
         var imminent = !ctx.Frame.BurstDisabled && ctx.StarryCd <= (ctx.Cleave2 ? 12_000 : paletteReserveMs);
 
         return !ctx.StarryPending && !ctx.PalettePending
-            && !ctx.HasSubtracting && (!ctx.HasInverted || ctx.Frame.AoeDisabled) && (freePalette || ctx.Gauge.Palette >= PaletteCost)
+            && !ctx.HasSubtracting && !ctx.HasInverted && (freePalette || ctx.Gauge.Palette >= PaletteCost)
             && (!imminent || freePalette || spendBeforeStarry || ctx.Gauge.Palette == PaletteCap || ctx.SpendBurst)
             && (!ctx.FightEnding || ctx.FightRemainingMs >= 5_000 || ctx.Gauge.Paint > 0)
             && Ready(ctx.Frame, Palette)
@@ -119,7 +119,7 @@ internal static class PictomancerOgcdRules
             : ResolverResult.NoDecision;
 
     private static ResolverResult HammerMuseRule(in PictomancerContext ctx) =>
-        !ctx.Frame.AoeDisabled && !ctx.HoldDungeonBurst
+        !ctx.HoldDungeonBurst
         && (ctx.Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) != 0 && ctx.HammerLeft == 0 && !ctx.HammerPending
         && (!ctx.DowntimeImminent || ctx.Moving || ctx.FightEnding)
         && (ctx.SpendBurst || !ctx.Frame.BurstDisabled && ctx.StarryCd <= (long)Math.Round(PictomancerTuning.Active.HammerHoldBeforeStarryMs) || ctx.Aoe
@@ -134,9 +134,9 @@ internal static class PictomancerOgcdRules
         var paintLimit = ctx.HasSubtracting && !ctx.HasInverted
             ? (int)Math.Round(PictomancerTuning.Active.SwiftMoveMaxPaintWithSubtractive)
             : 0;
-        var movingWithoutInstant = ctx.Moving && (ctx.Frame.AoeDisabled
-            || ctx.Gauge.Paint <= paintLimit && !ctx.IsCometReady
-            && ctx.HammerLeft == 0 && !ctx.HammerPending && Remaining(ctx.Frame, RainbowReady) == 0 && Remaining(ctx.Frame, PrismReady) == 0);
+        var movingWithoutInstant = ctx.Moving
+            && ctx.Gauge.Paint <= paintLimit && !ctx.IsCometReady
+            && ctx.HammerLeft == 0 && !ctx.HammerPending && Remaining(ctx.Frame, RainbowReady) == 0 && Remaining(ctx.Frame, PrismReady) == 0;
         return !ctx.HoldDungeonBurst
             && movingWithoutInstant
             && Remaining(ctx.Frame, Swift) == 0

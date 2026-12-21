@@ -118,25 +118,25 @@ public static class CoreLogger
 
     public static void Debug(string message)
     {
-        _logger?.Debug(message);
+        _logger?.Debug("{Message:l}", message);
         _dalamudLog?.Debug(message);
     }
 
     public static void Info(string message)
     {
-        _logger?.Information(message);
+        _logger?.Information("{Message:l}", message);
         _dalamudLog?.Information(message);
     }
 
     public static void Warning(string message)
     {
-        _logger?.Warning(message);
+        _logger?.Warning("{Message:l}", message);
         _dalamudLog?.Warning(message);
     }
 
     public static void Error(string message)
     {
-        _logger?.Error(message);
+        _logger?.Error("{Message:l}", message);
         _dalamudLog?.Error(message);
     }
 

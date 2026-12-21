@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.Jobs;
 using static AEAssist4.Jobs.Machinist.MachinistJobFacts;
 
@@ -11,17 +10,9 @@ public static class MachinistActionSpecs
     private static readonly IReadOnlyList<SimulatedGaugeEffect> HeatGain = [SimulatedGaugeEffect.Add(SimulatedGaugeField.Heat, ComboHeat)];
     private static readonly IReadOnlyList<SimulatedGaugeEffect> BatteryGain = [SimulatedGaugeEffect.Add(SimulatedGaugeField.Battery, ToolBattery)];
 
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[101];
+    private static readonly SimulatedActionTable LevelCache = new(100, BuildForLevel);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        var clamped = Math.Min((int)level, 100);
-        if (Volatile.Read(ref ByLevelCache[clamped]) is { } cached)
-            return cached;
-
-        var built = BuildForLevel((byte)clamped);
-        return Interlocked.CompareExchange(ref ByLevelCache[clamped], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> BuildForLevel(byte level)
     {
@@ -186,22 +177,7 @@ public static class MachinistActionSpecs
             }, Ricochet)
         ];
 
-        var count = 0;
-        for (var index = 0; index < all.Length; index++)
-        {
-            if (all[index].Level <= level)
-                count++;
-        }
-
-        var filtered = new SimulatedActionSpec[count];
-        var cursor = 0;
-        for (var index = 0; index < all.Length; index++)
-        {
-            if (all[index].Level <= level)
-                filtered[cursor++] = all[index];
-        }
-
-        return Array.AsReadOnly(filtered);
+        return SimulatedActionTable.FilterForLevel(all, level);
     }
 
     private static SimulatedActionSpec Upgrade(SimulatedActionSpec spec, uint baseId)

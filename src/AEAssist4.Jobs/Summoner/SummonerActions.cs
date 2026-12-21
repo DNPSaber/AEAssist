@@ -8,7 +8,7 @@ public static class SummonerActions
 {
     public static readonly ActionCatalogEntry Ruin = Gcd("ruin", 163, Hostile, replace: true);
     public static readonly ActionCatalogEntry Outburst = Gcd("outburst", 16511, Hostile, replace: true, area: true);
-    public static readonly ActionCatalogEntry RuinIV = Gcd("ruin-iv", 7426, Hostile, area: true);
+    public static readonly ActionCatalogEntry RuinIV = Gcd("ruin-iv", 7426, Hostile, splash: true);
     public static readonly ActionCatalogEntry SummonCarbuncle = Gcd("summon-carbuncle", 25798, Self);
     public static readonly ActionCatalogEntry Physick = Gcd("physick", 16230, Friendly);
     public static readonly ActionCatalogEntry Resurrection = Gcd("resurrection", 173, DeadPartyMember);
@@ -28,15 +28,15 @@ public static class SummonerActions
 
     public static readonly ActionCatalogEntry SummonRuby = Gcd("summon-ruby", 25802, Hostile, replace: true) with
     {
-        AoeReplacementId = 25838
+        AreaDamageReplacementId = 25838
     };
     public static readonly ActionCatalogEntry SummonTopaz = Gcd("summon-topaz", 25803, Hostile, replace: true) with
     {
-        AoeReplacementId = 25839
+        AreaDamageReplacementId = 25839
     };
     public static readonly ActionCatalogEntry SummonEmerald = Gcd("summon-emerald", 25804, Hostile, replace: true) with
     {
-        AoeReplacementId = 25840
+        AreaDamageReplacementId = 25840
     };
 
     public static readonly ActionCatalogEntry RubyRuin = Gcd("ruby-ruin", 25808, Hostile);
@@ -66,17 +66,17 @@ public static class SummonerActions
     public static readonly ActionCatalogEntry EmeraldDisaster = Gcd("emerald-disaster", 25829, Hostile, area: true);
     public static readonly ActionCatalogEntry EmeraldCatastrophe = Gcd("emerald-catastrophe", 25834, Hostile, area: true);
 
-    public static readonly ActionCatalogEntry CrimsonCyclone = Gcd("crimson-cyclone", 25835, Hostile, area: true);
-    public static readonly ActionCatalogEntry CrimsonStrike = Gcd("crimson-strike", 25885, Hostile, area: true);
-    public static readonly ActionCatalogEntry Slipstream = Gcd("slipstream", 25837, Hostile, area: true);
+    public static readonly ActionCatalogEntry CrimsonCyclone = Gcd("crimson-cyclone", 25835, Hostile, splash: true);
+    public static readonly ActionCatalogEntry CrimsonStrike = Gcd("crimson-strike", 25885, Hostile, splash: true);
+    public static readonly ActionCatalogEntry Slipstream = Gcd("slipstream", 25837, Hostile, splash: true);
 
-    public static readonly ActionCatalogEntry MountainBuster = Ogcd("mountain-buster", 25836, Hostile, area: true);
-    public static readonly ActionCatalogEntry Deathflare = Ogcd("deathflare", 3582, Hostile, area: true);
+    public static readonly ActionCatalogEntry MountainBuster = Ogcd("mountain-buster", 25836, Hostile, splash: true);
+    public static readonly ActionCatalogEntry Deathflare = Ogcd("deathflare", 3582, Hostile, splash: true);
     public static readonly ActionCatalogEntry Rekindle = Ogcd("rekindle", 25830, Friendly);
-    public static readonly ActionCatalogEntry Sunflare = Ogcd("sunflare", 36996, Hostile, area: true);
-    public static readonly ActionCatalogEntry EnkindleBahamut = Ogcd("enkindle-bahamut", 7429, Hostile, area: true);
-    public static readonly ActionCatalogEntry EnkindlePhoenix = Ogcd("enkindle-phoenix", 16516, Hostile, area: true);
-    public static readonly ActionCatalogEntry EnkindleSolarBahamut = Ogcd("enkindle-solar-bahamut", 36998, Hostile, area: true);
+    public static readonly ActionCatalogEntry Sunflare = Ogcd("sunflare", 36996, Hostile, splash: true);
+    public static readonly ActionCatalogEntry EnkindleBahamut = Ogcd("enkindle-bahamut", 7429, Hostile, splash: true);
+    public static readonly ActionCatalogEntry EnkindlePhoenix = Ogcd("enkindle-phoenix", 16516, Hostile, splash: true);
+    public static readonly ActionCatalogEntry EnkindleSolarBahamut = Ogcd("enkindle-solar-bahamut", 36998, Hostile, splash: true);
 
     public static readonly ActionCatalogEntry EnergyDrain = Ogcd("energy-drain", 16508, Hostile);
     public static readonly ActionCatalogEntry EnergySiphon = Ogcd("energy-siphon", 16510, Hostile, area: true);
@@ -84,7 +84,7 @@ public static class SummonerActions
     public static readonly ActionCatalogEntry Painflare = Ogcd("painflare", 3578, Hostile, area: true);
 
     public static readonly ActionCatalogEntry SearingLight = Ogcd("searing-light", 25801, Self) with { StartsBurst = true };
-    public static readonly ActionCatalogEntry SearingFlash = Ogcd("searing-flash", 36991, Hostile, area: true);
+    public static readonly ActionCatalogEntry SearingFlash = Ogcd("searing-flash", 36991, Hostile, splash: true);
     public static readonly ActionCatalogEntry RadiantAegis = Ogcd("radiant-aegis", 25799, Self);
     public static readonly ActionCatalogEntry LuxSolaris = Ogcd("lux-solaris", 36997, Self);
 
@@ -114,10 +114,10 @@ public static class SummonerActions
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
     private static ActionCatalogEntry Ogcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 }

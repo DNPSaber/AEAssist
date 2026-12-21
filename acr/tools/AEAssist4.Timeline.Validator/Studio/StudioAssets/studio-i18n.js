@@ -31,6 +31,7 @@
         'targetable-changed': '可选中变化 (targetable-changed)', 'voice-line': '台词触发 (voice-line)',
         'status-changed': '状态变化 (status-changed)', headmarker: '点名图标 (headmarker)', tether: '连线触发 (tether)',
         'map-effect': '场地变化 (map-effect)', 'director-update': '导演事件 (director-update)', 'action-timeline': '动作动画 (action-timeline)',
+        'weather-changed': '天气切换 (weather-changed)',
         variable: '变量匹配 (variable)', all: '全部满足 AND (all)', any: '任一满足 OR (any)'
       },
       burstMode: { forbidden: '延后爆发 / 停手留资源 (forbidden)', allowed: '允许爆发 (allowed)' },
@@ -39,7 +40,8 @@
         UseCommand: 'ACR 技能指令', SetMutation: '策略开关', TriggerHotkey: '快捷键触发', HoldBurst: '延后爆发', Run: '条件回调 (Run)', Poll: '轮询回调 (Poll)', Custom: '自定义动作'
       },
       reactiveKind: {
-        OnPhaseEnter: '进入阶段', AtPhaseTime: '阶段定时', OnStatusApplied: '状态施加',
+        OnPhaseEnter: '进入阶段', AtPhaseTime: '阶段定时', OnStatusApplied: '状态施加', OnStatusRemoved: '状态移除',
+        OnCountdown: '倒计时', OnPullInit: '开怪初始化', Countdown: '倒计时', PullInit: '开怪初始化', StatusRemoved: '状态移除',
         OnBossCast: 'Boss 读条', OnCombatEvent: '战斗事件', OnPhaseFrame: '阶段每帧', Reactive: '反应监听'
       },
       anchor: { Impact: '判定时刻', CastStart: '读条开始', Start: '开始时刻', End: '结束时刻' },
@@ -63,6 +65,7 @@
         'targetable-changed': 'Targetable Changed', 'voice-line': 'Voice Line (voice-line)',
         'status-changed': 'Status Changed (status-changed)', headmarker: 'Headmarker (headmarker)', tether: 'Tether (tether)',
         'map-effect': 'Map Effect (map-effect)', 'director-update': 'Director Update (director-update)', 'action-timeline': 'Action Timeline (action-timeline)',
+        'weather-changed': 'Weather Changed (weather-changed)',
         variable: 'Variable Match (variable)', all: 'All Conditions AND (all)', any: 'Any Condition OR (any)'
       },
       burstMode: { forbidden: 'Hold Burst (forbidden)', allowed: 'Allow Burst (allowed)' },
@@ -71,7 +74,8 @@
         UseCommand: 'ACR Command', SetMutation: 'Setting Mutation', TriggerHotkey: 'Hotkey', HoldBurst: 'Hold Burst', Run: 'Conditional Handler (Run)', Poll: 'Polling Handler (Poll)', Custom: 'Custom Action'
       },
       reactiveKind: {
-        OnPhaseEnter: 'Phase Enter', AtPhaseTime: 'Phase Time', OnStatusApplied: 'Status Applied',
+        OnPhaseEnter: 'Phase Enter', AtPhaseTime: 'Phase Time', OnStatusApplied: 'Status Applied', OnStatusRemoved: 'Status Removed',
+        OnCountdown: 'Countdown', OnPullInit: 'Pull Init', Countdown: 'Countdown', PullInit: 'Pull Init', StatusRemoved: 'Status Removed',
         OnBossCast: 'Boss Cast', OnCombatEvent: 'Combat Event', OnPhaseFrame: 'Phase Frame', Reactive: 'Reactive'
       },
       anchor: { Impact: 'Impact', CastStart: 'Cast Start', Start: 'Start', End: 'End' },
@@ -95,6 +99,7 @@
         'targetable-changed': 'ターゲット可否変化', 'voice-line': 'セリフ (voice-line)',
         'status-changed': 'ステータス変化 (status-changed)', headmarker: 'マーカー (headmarker)', tether: '線 (tether)',
         'map-effect': 'マップ変化 (map-effect)', 'director-update': '演出イベント (director-update)', 'action-timeline': 'モーション (action-timeline)',
+        'weather-changed': '天候変化 (weather-changed)',
         variable: '変数一致 (variable)', all: 'すべて満たす AND (all)', any: 'いずれか満たす OR (any)'
       },
       burstMode: { forbidden: 'バースト温存 (forbidden)', allowed: 'バースト許可 (allowed)' },
@@ -103,7 +108,8 @@
         UseCommand: 'ACR スキル指令', SetMutation: '設定トグル', TriggerHotkey: 'ホットキー', HoldBurst: 'バースト温存', Run: '条件ハンドラ (Run)', Poll: '監視ハンドラ (Poll)', Custom: 'カスタム'
       },
       reactiveKind: {
-        OnPhaseEnter: 'フェーズ突入', AtPhaseTime: 'フェーズ時刻', OnStatusApplied: 'ステータス付与',
+        OnPhaseEnter: 'フェーズ突入', AtPhaseTime: 'フェーズ時刻', OnStatusApplied: 'ステータス付与', OnStatusRemoved: 'ステータス解除',
+        OnCountdown: 'カウントダウン', OnPullInit: '開幕初期化', Countdown: 'カウントダウン', PullInit: '開幕初期化', StatusRemoved: 'ステータス解除',
         OnBossCast: 'ボス詠唱', OnCombatEvent: '戦闘イベント', OnPhaseFrame: '毎フレーム', Reactive: 'リアクティブ'
       },
       anchor: { Impact: '着弾', CastStart: '詠唱開始', Start: '開始', End: '終了' },
@@ -648,6 +654,9 @@
       'react.onPhaseEnter': '进入阶段 {0}',
       'react.atPhaseTime': '阶段 {0} @ {1}',
       'react.onStatusApplied': '状态 #{0}{1}',
+      'react.onStatusRemoved': '状态移除 #{0}{1}',
+      'react.onCountdown': '倒计时 -{0}',
+      'react.onPullInit': '开怪前导初始化',
       'react.onStatusStacks': ' ≥{0}层',
       'react.onBossCast': 'Boss 读条 {0}',
       'react.onCombatEvent': '战斗事件 {0}',
@@ -931,6 +940,9 @@
       'react.onPhaseEnter': 'Enter phase {0}',
       'react.atPhaseTime': 'Phase {0} @ {1}',
       'react.onStatusApplied': 'Status #{0}{1}',
+      'react.onStatusRemoved': 'Status removed #{0}{1}',
+      'react.onCountdown': 'Countdown -{0}',
+      'react.onPullInit': 'Pull init',
       'react.onStatusStacks': ' ≥{0} stacks',
       'react.onBossCast': 'Boss cast {0}',
       'react.onCombatEvent': 'Combat event {0}',
@@ -1214,6 +1226,9 @@
       'react.onPhaseEnter': 'フェーズ突入 {0}',
       'react.atPhaseTime': 'フェーズ {0} @ {1}',
       'react.onStatusApplied': 'ステータス #{0}{1}',
+      'react.onStatusRemoved': 'ステータス解除 #{0}{1}',
+      'react.onCountdown': 'カウントダウン -{0}',
+      'react.onPullInit': '開幕初期化',
       'react.onStatusStacks': ' ≥{0}スタック',
       'react.onBossCast': 'ボス詠唱 {0}',
       'react.onCombatEvent': '戦闘イベント {0}',
@@ -1850,10 +1865,20 @@
     if (k === 'AtPhaseTime') {
       return S.tLang(lang, 'react.atPhaseTime', p.phaseId || w.phaseId || '*', S.fmtMs(p.offsetMs ?? w.offsetMs ?? 0));
     }
-    if (k === 'OnStatusApplied') {
+    if (k === 'OnStatusApplied' || k === 'StatusApplied') {
       const stacks = Number(p.minStacks || 0) > 1 ? S.tLang(lang, 'react.onStatusStacks', p.minStacks) : '';
       const scope = p.statusScope ? ` (${p.statusScope})` : '';
       return S.tLang(lang, 'react.onStatusApplied', p.statusId ?? '?', `${stacks}${scope}`);
+    }
+    if (k === 'OnStatusRemoved' || k === 'StatusRemoved') {
+      const scope = p.statusScope ? ` (${p.statusScope})` : '';
+      return S.tLang(lang, 'react.onStatusRemoved', p.statusId ?? '?', scope);
+    }
+    if (k === 'OnCountdown' || k === 'Countdown') {
+      return S.tLang(lang, 'react.onCountdown', S.fmtMs(p.offsetMs ?? w.offsetMs ?? 0));
+    }
+    if (k === 'OnPullInit' || k === 'PullInit') {
+      return S.tLang(lang, 'react.onPullInit');
     }
     if (k === 'OnBossCast') {
       const actName = Number(p.castActionId || 0) > 0 ? (S.locActionById(p.castActionId, lang) || `#${p.castActionId}`) : '';

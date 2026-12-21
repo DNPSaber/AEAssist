@@ -155,7 +155,7 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
     private int PartyCountFallback()
     {
         var count = _partyList.Length;
-        return count > 4 ? 8 : 4;
+        return count >= 4 ? 8 : 4;
     }
 
     public unsafe byte? LevelSyncLevel()

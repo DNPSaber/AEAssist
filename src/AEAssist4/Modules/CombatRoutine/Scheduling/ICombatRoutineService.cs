@@ -27,6 +27,16 @@ public interface ICombatRoutineService
     bool IsProactiveAttackEnabled { get; set; }
     /// <summary>副本战斗模式覆盖：自动识别、强制日常或强制高难。</summary>
     CombatDutyMode DutyMode { get; set; }
+    /// <summary>当前生效的本地玩家队内位置标记（临时覆盖优先于职业偏好与内置默认）。</summary>
+    PartyPosition PartyPosition => PartyPosition.None;
+    /// <summary>本场战斗临时覆盖的队内位置（允许战斗中切换，不落盘，换职业/切图自动清空；null 表示跟随职业偏好）。</summary>
+    PartyPosition? PartyPositionOverride { get => null; set { } }
+    /// <summary>读取指定职业的长期偏好位置（优先用户持久化设置，缺失时回退内置默认）。</summary>
+    PartyPosition GetPreferredPartyPosition(JobId job) => PartyPosition.None;
+    /// <summary>判断指定职业是否存在用户自定义的持久化偏好位置。</summary>
+    bool HasCustomPreferredPartyPosition(JobId job) => false;
+    /// <summary>设置并持久化指定职业的偏好位置（传入 null 或 None 时恢复内置默认）。</summary>
+    void SetPreferredPartyPosition(JobId job, PartyPosition? position) { }
     /// <summary>当前生效的禁咏唱/临时停手状态 id；无停手状态时为 null（供用户面轻量查询，避免构造全量 Snapshot）。</summary>
     uint? NoCastingStatusId => null;
     /// <summary>最近一帧是否处于 PVP 区域（供浮层轻量查询，避免构造全量 Snapshot）。</summary>
@@ -49,8 +59,18 @@ public interface ICombatRoutineService
     IReadOnlyList<TimelineCandidate> TimelineCandidateEntries => [];
     /// <summary>当前生效的时间轴显示名；null 表示这个场景没有可用时间轴。</summary>
     string? ActiveTimelineName => null;
-    /// <summary>临时指定本会话使用哪一份候选（null 或空串 = 回到自动挑第一份）。不落盘，换 rotation 或重载即失效。</summary>
+    /// <summary>当前生效时间轴声明的用户可配策略选项列表。</summary>
+    IReadOnlyList<TimelineOptionDefinition> ActiveTimelineOptions => [];
+    /// <summary>当前生效时间轴的阶段 ID 列表。</summary>
+    IReadOnlyList<string> ActiveTimelinePhaseIds => [];
+    /// <summary>读取当前生效时间轴指定策略选项的值。</summary>
+    string GetTimelineOptionValue(string key) => string.Empty;
+    /// <summary>设置并持久化当前生效时间轴指定策略选项的值。</summary>
+    bool SetTimelineOptionValue(string key, string value) => false;
+    /// <summary>选择当前场景与 ACR 使用的候选时间轴并持久化（null 或空串 = 回到自动挑第一份）。</summary>
     void SelectTimeline(string? candidateName) { }
+    /// <summary>仅限调试模式或模拟器的手动阶段跳转入口。</summary>
+    bool TryDebugJumpToPhase(string phaseId, long entryOffsetMs = 0) => false;
     /// <summary>请求下一帧强制从磁盘重新加载当前场景时间轴。</summary>
     void ReloadTimeline() { }
     /// <summary>当前时间轴运行时状态快照（含加载结果、阶段、脚本状态与复盘事件数）。</summary>
@@ -62,6 +82,10 @@ public interface ICombatRoutineService
         => BuildTimelineRecapMarkdown();
     /// <summary>读取 BossModReborn 实时联动状态快照（供宿主界面展示）。</summary>
     BossModStatusSnapshot BossModStatus => default;
+    /// <summary>读取状态胶囊下方实时决策提示的零堆分配快照。</summary>
+    CombatActivitySnapshot ReadActivitySnapshot() => default;
+    /// <summary>触发一条轮播示例提示，便于设置页预览与界面自动化校验。</summary>
+    void TriggerActivityPreview() { }
 }
 
 // 调度服务反向调用的宿主接口（设置当前 rotation）。

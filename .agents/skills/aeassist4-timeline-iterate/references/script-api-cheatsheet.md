@@ -21,6 +21,8 @@ public interface ITimelineJobPlan
     ITimelineJobPlan Phases(params string[] phaseIds); // e.g. "p1", "p2", or "*" / "global"
     ITimelineJobPlan DeclareFlag(string name, bool defaultValue = false);
     ITimelineJobPlan DeclareInt(string name, long defaultValue = 0);
+    ITimelineJobPlan DeclareOption(string key, string label, string defaultValue, params string[] allowedValues);
+    ITimelineJobPlan DeclareOption(string key, string label, string description, string defaultValue, string[] allowedValues);
     ITimelineJobPlan AllowBurstWindow(string phaseId, long startMs, long endMs);
     ITimelineJobPlan HoldBurstWindow(string phaseId, long startMs, long endMs);
 
@@ -32,7 +34,11 @@ public interface ITimelineJobPlan
     // Reactive watches
     ITimelineWatchBuilder OnPhaseEnter(string phaseId);
     ITimelineWatchBuilder AtPhaseTime(string phaseId, long offsetMs, long windowMs = 2000);
+    ITimelineWatchBuilder OnCountdown(long remainingMs, long windowMs = 500);
+    ITimelineWatchBuilder OnPullInit();
     ITimelineWatchBuilder OnStatusApplied(string phaseId, uint statusId, TimelineStatusScope scope = TimelineStatusScope.Player, int minStacks = 1, long minRemainingMs = 0);
+    ITimelineWatchBuilder OnStatusRemoved(uint statusId, TimelineStatusScope scope = TimelineStatusScope.Player);
+    ITimelineWatchBuilder OnStatusRemoved(string phaseId, uint statusId, TimelineStatusScope scope = TimelineStatusScope.Player);
     ITimelineWatchBuilder OnBossCast(string phaseId, uint actionId, TimelineCastStage stage = TimelineCastStage.Start, int occurrence = 0);
     ITimelineWatchBuilder OnCombatEvent(string phaseId, CombatEventKind kind, uint actionId = 0, uint? actorDataId = null, int occurrence = 0);
     ITimelineWatchBuilder OnPhaseFrame(string phaseId);
@@ -45,6 +51,9 @@ public interface ITimelineJobPlan
 public interface ITimelineWatchBuilder
 {
     ITimelineWatchBuilder Note(string text);
+    ITimelineWatchBuilder Note(string zhCn, string en);
+    ITimelineWatchBuilder ForPositions(params PartyPosition[] positions);
+    ITimelineWatchBuilder ForPositions(PartyPositionMask positions);
     ITimelineCommandConfirmBuilder UseCommand(string commandName);
     ITimelineCommandConfirmBuilder UseCommand(string commandName, string argName, TimelineValue argValue);
     ITimelineCommandConfirmBuilder UseCommand(string commandName, params (string Name, TimelineValue Value)[] args);
@@ -58,6 +67,7 @@ public interface ITimelineWatchBuilder
 
 public interface ITimelineCommandConfirmBuilder
 {
+    ITimelineCommandConfirmBuilder RetryUntilWindowEnd();
     void Confirm(string actionKey, long timeoutMs = 4000, bool phaseBound = true);
 }
 ```
@@ -66,7 +76,7 @@ Enums:
 - `TimelineAnchor`: `Start` (`OffsetMs`), `Impact` (`ImpactAtMs`)
 - `TimelineStatusScope`: `Player`, `CurrentTarget`, `Boss`, `AnyParty`
 - `TimelineCastStage`: `Start`, `Finish`
-- `CombatEventKind`: `RequestAccepted`, `ActionEffect`, `CastStarted`, `CastCancelled`, `ActionRejected`, `StatusApplied`, `StatusRemoved`, `CastFinished`, `Headmarker`, `Tether`, `TetherBroken`, `MapEffect`
+- `CombatEventKind` (17 values): `RequestAccepted`, `ActionEffect`, `CastStarted`, `CastCancelled`, `ActionRejected`, `StatusApplied`, `StatusRemoved`, `CastFinished`, `Headmarker`, `Tether`, `TetherBroken`, `MapEffect`, `DirectorUpdate`, `PlayActionTimeline`, `EventObjectState`, `EventObjectAnimation`, `NpcYell`
 
 ---
 
@@ -78,9 +88,12 @@ public interface ITimelineJobContext
     TimelinePhaseState PhaseState { get; }
     TimelineSchedule? Schedule { get; }
     long CombatElapsedMs { get; }
+    PartyPosition PartyPosition { get; }
 
     bool GetFlag(string name);
     long GetInt(string name);
+    string GetOption(string key);
+    bool GetOptionEquals(string key, string value);
     bool TryGetFact(string name, out TimelineValue value);
 
     void SetFlag(string name, bool value);
@@ -93,6 +106,11 @@ public interface ITimelineJobContext
     void InvokeHotkey(string hotkeyKey);
     void HoldBurst(long maxDurationMs = 60_000, bool phaseBound = false);
     void ReleaseBurst();
+    void SuspendAutoTarget(bool phaseBound = true);
+    void ResumeAutoTarget();
+    void SetTargetSelectorPriority(TimelineTargetPriority priority, bool phaseBound = true);
+    void RequestTarget(ulong entityObjectId, long ttlMs = 1500);
+    void Notify(string message, TimelineNotifyKind kind = TimelineNotifyKind.Toast);
     void LogInfo(string message);
     void LogWarning(string message);
 }
@@ -100,10 +118,15 @@ public interface ITimelineJobContext
 
 Zero-allocation `in CombatFrame` helpers (`TimelineFrameQuery`):
 - `frame.HasPlayerStatus(uint statusId, long minRemainingMs = 0)`
+- `frame.GetPlayerStatusRemainingMs(uint statusId)`
+- `frame.GetEntityStatusRemainingMs(ulong objectId, uint statusId)`
 - `frame.HasPartyStatus(uint statusId, long minRemainingMs = 0)`
 - `frame.HasBossStatus(uint statusId, long minRemainingMs = 0)`
 - `frame.HasTargetableEnemy(uint dataId)`
+- `frame.TryFindEnemyByDataId(uint dataId, out EntitySnapshot enemy)`
+- `frame.GetEnemyHpPercent(ulong objectId)`
 - `frame.CountInjuredParty(double ratioThreshold, out double hpSpread)`
+- `frame.IsPartyPosition(PartyPosition position)` / `frame.IsPartyPositionIn(PartyPositionMask mask)` (also `frame.Player.PartyPosition` & `ctx.PartyPosition`)
 
 ---
 

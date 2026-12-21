@@ -41,36 +41,29 @@ public sealed class MemApiCombat : IMemApiCombat
 
     // ── 身位 ───────────────────────────────────────────────────
 
-    public bool IsBehind(IBattleChara? target)
-    {
-        if (target == null) return false;
-        var local = _objectTable.LocalPlayer;
-        if (local == null) return false;
+    public bool IsBehind(IBattleChara? target) =>
+        TryGetTargetAngleDegrees(target, out var angle) && angle < 45f;
 
-        var toTarget = target.Position - local.Position;
-        if (toTarget.LengthSquared() < 0.000001f) return false;
-
-        var forward = new Vector3(MathF.Sin(target.Rotation), 0f, MathF.Cos(target.Rotation));
-        var angle = MathF.Acos(Vector3.Dot(Vector3.Normalize(toTarget), forward)) * 57.29578f;
-        return angle < 45f;
-    }
-
-    public bool IsFront(IBattleChara? target)
-    {
-        if (target == null) return false;
-        var local = _objectTable.LocalPlayer;
-        if (local == null) return false;
-
-        var toTarget = target.Position - local.Position;
-        if (toTarget.LengthSquared() < 0.000001f) return false;
-
-        var forward = new Vector3(MathF.Sin(target.Rotation), 0f, MathF.Cos(target.Rotation));
-        var angle = MathF.Acos(Vector3.Dot(Vector3.Normalize(toTarget), forward)) * 57.29578f;
-        return angle > 135f;
-    }
+    public bool IsFront(IBattleChara? target) =>
+        TryGetTargetAngleDegrees(target, out var angle) && angle > 135f;
 
     public bool IsFlanking(IBattleChara? target) =>
-        !IsBehind(target) && !IsFront(target);
+        !TryGetTargetAngleDegrees(target, out var angle) || (angle >= 45f && angle <= 135f);
+
+    private bool TryGetTargetAngleDegrees(IBattleChara? target, out float angle)
+    {
+        angle = 0f;
+        if (target == null) return false;
+        var local = _objectTable.LocalPlayer;
+        if (local == null) return false;
+
+        var toTarget = target.Position - local.Position;
+        if (toTarget.LengthSquared() < 0.000001f) return false;
+
+        var forward = new Vector3(MathF.Sin(target.Rotation), 0f, MathF.Cos(target.Rotation));
+        angle = MathF.Acos(Vector3.Dot(Vector3.Normalize(toTarget), forward)) * 57.29578f;
+        return true;
+    }
 
     // ── 移动 ─────────────────────────────────────────────────────
 

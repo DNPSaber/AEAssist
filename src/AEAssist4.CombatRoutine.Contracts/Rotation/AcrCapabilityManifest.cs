@@ -63,9 +63,11 @@ public sealed record AcrCapabilityManifest(
         mutationList.Add(FrameworkBurst.Disable);
         mutationList.Add(FrameworkInterrupt.Enable);
         mutationList.Add(FrameworkInterrupt.Disable);
+        mutationList.Add(FrameworkAoe.Enable);
+        mutationList.Add(FrameworkAoe.Disable);
         var mutationKeys = DistinctSorted(mutationList);
 
-        var commandNames = DistinctSorted(commands.Select(static c => c.Name));
+        var commandNames = DistinctSorted(commands.Select(static c => c.Name).Concat(FrameworkHostCommands.All));
         var hotkeyKeys = DistinctSorted(ui?.Hotkeys.Select(static h => h.Key));
         var factNames = DistinctSorted(facts.Select(static f => f.Name));
         var gaugeFields = DistinctSorted(jobGaugeFields);

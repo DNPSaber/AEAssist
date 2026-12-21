@@ -42,7 +42,7 @@ public static class BlackMageActions
     public static readonly ActionCatalogEntry HighThunder = Spell("high-thunder", 36986);
     public static readonly ActionCatalogEntry HighThunderII = Spell("high-thunder-ii", 36987, area: true);
     public static readonly ActionCatalogEntry Retrace = Ability("retrace", 36988, self: true);
-    public static readonly ActionCatalogEntry FlareStar = Spell("flare-star", 36989, area: true);
+    public static readonly ActionCatalogEntry FlareStar = Spell("flare-star", 36989, splash: true);
     public static readonly ActionCatalogEntry Potion = new(new("potion"), ActionKind.Potion, 0, ActionTargetCompatibility.Self, false);
 
     public static readonly ActionCatalog Catalog = new([
@@ -53,9 +53,9 @@ public static class BlackMageActions
         Retrace, FlareStar, Potion
     ]);
 
-    private static ActionCatalogEntry Spell(string key, uint id, bool self = false, bool area = false) =>
+    private static ActionCatalogEntry Spell(string key, uint id, bool self = false, bool area = false, bool splash = false) =>
         new(new(key), ActionKind.Gcd, id, self ? ActionTargetCompatibility.Self : ActionTargetCompatibility.Hostile, false)
-        { IsOffensiveAoe = area };
+        { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
     private static ActionCatalogEntry Ability(string key, uint id, bool self = false) =>
         new(new(key), ActionKind.Ogcd, id, self ? ActionTargetCompatibility.Self : ActionTargetCompatibility.Hostile, false);

@@ -145,6 +145,10 @@ public sealed partial class SimulatedCombatWorld
         _untargetableMs = 0;
         _timelineTargetCount = 0;
         _dotBlacklistCount = 0;
+        ResetPhaseState();
+        _hookActionTargetObjectId = 0;
+        _hasHookCastGauge = false;
+        _hookCastGauge = default;
         LastResurrectionAtMs = 0;
         ResurrectionCount = 0;
         PostResurrectionPotency = 0;
@@ -316,6 +320,10 @@ public sealed partial class SimulatedCombatWorld
         if (_gaugeModel is { TimersRequireCombat: true })
             RefreshGaugeEvents();
     }
+
+    /// <summary>设置模拟区域当前天气 ID（供 WeatherChanged 阶段触发端到端测试使用）。</summary>
+    public void SetWeather(byte? weatherId)
+        => _encounter = _encounter with { WeatherId = weatherId };
 
     /// <summary>声明"用户选中了哪个目标"。观测时刻不在这里给——它是读的时候从虚拟时钟取的，
     /// 否则一次 setup 之后时间往前走，这个时刻就永远停在过去。</summary>

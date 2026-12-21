@@ -46,11 +46,12 @@ public sealed class NoChineseInStringLiteralsAnalyzer : DiagnosticAnalyzer
 
     private static void AnalyzeInterpolatedString(SyntaxNodeAnalysisContext context)
     {
-        // 插值字符串 $"...文本{x}..."：检查每段文本 token
-        foreach (var token in context.Node.DescendantTokens())
+        // 插值字符串 $"...文本{x}..."：仅检查文本段，不下降进入 {x} 表达式子树（嵌套字面量会独立触发）。
+        var interpolated = (InterpolatedStringExpressionSyntax)context.Node;
+        foreach (var content in interpolated.Contents)
         {
-            if (token.IsKind(SyntaxKind.InterpolatedStringTextToken))
-                ReportIfChinese(token.ValueText, token.GetLocation(), context);
+            if (content is InterpolatedStringTextSyntax text)
+                ReportIfChinese(text.TextToken.ValueText, text.TextToken.GetLocation(), context);
         }
     }
 

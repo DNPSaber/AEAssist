@@ -184,6 +184,10 @@ public static partial class MultiLogPhaseAnalyzer
         var totalEvents = 0;
         var totalSyncPoints = 0;
 
+        var phaseIndexById = new Dictionary<string, int>(phaseCount, StringComparer.Ordinal);
+        for (var p = 0; p < phaseCount; p++)
+            phaseIndexById[spec.Phases[p].Id] = p;
+
         for (var p = 0; p < phaseCount; p++)
         {
             var specPhase = spec.Phases[p];
@@ -191,7 +195,14 @@ public static partial class MultiLogPhaseAnalyzer
                 .Where(i => anchorPresent[p][i])
                 .ToList();
 
-            var transitions = ResolveTransitions(specPhase, phaseIds, analysis);
+            var transitions = AppendTargetableFallbackTransitions(
+                ResolveTransitions(specPhase, phaseIds, analysis),
+                p,
+                spec,
+                phaseIndexById,
+                analysis,
+                anchors,
+                anchorPresent);
             if (presentIndices.Count == 0)
             {
                 phases.Add(new TimelinePhase(
@@ -310,11 +321,12 @@ public static partial class MultiLogPhaseAnalyzer
             metrics));
 
         var graph = new TimelinePhaseGraph(spec.Phases[0].Id, phases);
+        var composedTargets = ComposeTargetsWithSpec(analysis, spec, lengthMs, unresolved);
         var schedule = new TimelineSchedule(
             lengthMs,
             spec.Phases.Any(static p => p.WindowGameId.HasValue || p.WindowGameIds is not null) ? [] : analysis.Segments,
             [],
-            analysis.Targets.ToArray(),
+            composedTargets,
             [],
             [],
             graph);
@@ -820,6 +832,326 @@ public static partial class MultiLogPhaseAnalyzer
         return result;
     }
 
+    private static IReadOnlyList<TimelinePhaseTransition> AppendTargetableFallbackTransitions(
+        IReadOnlyList<TimelinePhaseTransition> authored,
+        int sourcePhaseIndex,
+        EncounterPhaseSpecDocument spec,
+        Dictionary<string, int> phaseIndexById,
+        EncounterAnalysisDocument analysis,
+        long[][] anchors,
+        bool[][] anchorPresent)
+    {
+        if (authored.Count == 0 || analysis.Fights.Count == 0)
+            return authored;
+
+        var sourceSpec = spec.Phases[sourcePhaseIndex];
+        var sourceGameIds = CollectPhaseWindowGameIds(sourceSpec);
+        List<TimelinePhaseTransition>? augmented = null;
+
+        foreach (var targetPhaseId in authored.Select(static t => t.TargetPhaseId).Distinct(StringComparer.Ordinal))
+        {
+            if (!phaseIndexById.TryGetValue(targetPhaseId, out var targetPhaseIndex))
+                continue;
+
+            var existingToTarget = authored
+                .Where(t => string.Equals(t.TargetPhaseId, targetPhaseId, StringComparison.Ordinal))
+                .ToList();
+            if (existingToTarget.Any(static t => ContainsTargetableTrigger(t.Trigger)))
+                continue;
+
+            var targetSpec = spec.Phases[targetPhaseIndex];
+            var targetGameIds = CollectPhaseWindowGameIds(targetSpec);
+            var candidateGameIds = targetGameIds
+                .Where(id => id > 0 && id < 1_000_000 && !sourceGameIds.Contains(id))
+                .OrderBy(static id => id)
+                .ToList();
+            if (candidateGameIds.Count == 0)
+                continue;
+
+            var commonFights = Enumerable.Range(0, analysis.Fights.Count)
+                .Where(i => anchorPresent[sourcePhaseIndex][i] && anchorPresent[targetPhaseIndex][i]
+                    && analysis.Fights[i].Targetability is { Count: > 0 })
+                .ToList();
+            if (commonFights.Count == 0)
+                continue;
+
+            var minSupport = Math.Max(1, (int)Math.Ceiling(commonFights.Count * 0.90));
+            foreach (var gameId in candidateGameIds)
+            {
+                var deltas = new List<double>();
+                var hasPrematureEdge = false;
+                foreach (var fightIdx in commonFights)
+                {
+                    var srcAnchor = anchors[sourcePhaseIndex][fightIdx];
+                    var dstAnchor = anchors[targetPhaseIndex][fightIdx];
+                    var edges = analysis.Fights[fightIdx].Targetability!;
+
+                    // 若该目标在源阶段更早时刻就已出现过上升沿，说明它不是新阶段独占信号，跳过以避免误切。
+                    if (edges.Any(e => e.GameId == gameId && e.Targetable
+                        && e.OffsetMs > srcAnchor + 1_000L && e.OffsetMs < dstAnchor - 1_500L))
+                    {
+                        hasPrematureEdge = true;
+                        break;
+                    }
+
+                    var rising = edges
+                        .Where(e => e.GameId == gameId && e.Targetable
+                            && e.OffsetMs >= dstAnchor - 1_500L && e.OffsetMs <= dstAnchor + 30_000L)
+                        .OrderBy(static e => e.OffsetMs)
+                        .FirstOrDefault();
+                    if (rising is not null)
+                        deltas.Add(rising.OffsetMs - dstAnchor);
+                }
+
+                if (hasPrematureEdge || deltas.Count < minSupport)
+                    continue;
+
+                var sigma = deltas.Count >= 2 ? StdDev(deltas) : 0.0;
+                var medianDelta = (long)Math.Round(Median(deltas));
+                if (sigma >= 500.0 || medianDelta < 0 || medianDelta > int.MaxValue)
+                    continue;
+
+                var minPriority = existingToTarget.Min(static t => t.Priority);
+                augmented ??= [.. authored];
+                augmented.Add(new TimelinePhaseTransition(
+                    targetPhaseId,
+                    TimelinePhaseTrigger.TargetableChanged(true, (uint)gameId),
+                    minPriority - 10)
+                {
+                    EntryOffsetMs = medianDelta,
+                });
+                break;
+            }
+        }
+
+        return augmented ?? authored;
+    }
+
+    private static bool ContainsTargetableTrigger(TimelinePhaseTrigger trigger)
+    {
+        if (trigger.Kind == TimelinePhaseTriggerKind.TargetableChanged)
+            return true;
+        foreach (var child in trigger.Children)
+        {
+            if (ContainsTargetableTrigger(child))
+                return true;
+        }
+        return false;
+    }
+
+    private static HashSet<long> CollectPhaseWindowGameIds(EncounterPhaseSpecPhase phase)
+    {
+        var ids = new HashSet<long>();
+        if (phase.WindowGameId is > 0 and var single)
+            ids.Add(single);
+        if (phase.WindowGameIds is { Count: > 0 })
+        {
+            foreach (var id in phase.WindowGameIds)
+            {
+                if (id > 0)
+                    ids.Add(id);
+            }
+        }
+        return ids;
+    }
+
+    private static TimelineTarget[] ComposeTargetsWithSpec(
+        EncounterAnalysisDocument analysis,
+        EncounterPhaseSpecDocument spec,
+        long lengthMs,
+        List<EncounterUnresolvedEntry> unresolved)
+    {
+        var specGameIds = new HashSet<long>();
+        foreach (var phase in spec.Phases)
+        {
+            foreach (var id in CollectPhaseWindowGameIds(phase))
+                specGameIds.Add(id);
+            if (phase.Start?.EntityDataId is > 0 and var startEntity)
+                specGameIds.Add(startEntity);
+            if (phase.Transitions is not null)
+            {
+                foreach (var tr in phase.Transitions)
+                    CollectTriggerEntityDataIds(tr.Trigger, specGameIds);
+            }
+        }
+
+        var existingByDataId = new Dictionary<uint, TimelineTarget>();
+        foreach (var t in analysis.Targets)
+            existingByDataId[t.DataId] = t;
+
+        var dict = Studio.StudioGameDictionaryLoader.Load();
+        var bossByGameId = analysis.Bosses
+            .GroupBy(static b => (long)b.GameId)
+            .ToDictionary(static g => g.Key, static g => g.First());
+        var candidates = new List<TargetCandidate>();
+        foreach (var t in analysis.Targets)
+        {
+            var isPriority = specGameIds.Contains(t.DataId);
+            var clamped = ClampIntervalsToLength(t.Targetable, t.SpawnMs, t.DespawnMs, lengthMs);
+            var dur = clamped.Count > 0 ? clamped.Sum(static iv => iv.EndMs - iv.StartMs) : (t.DespawnMs ?? lengthMs) - t.SpawnMs;
+            bossByGameId.TryGetValue(t.DataId, out var bossInfo);
+            candidates.Add(new TargetCandidate(
+                t.DataId,
+                t.DataId,
+                t.BnpcNameId ?? Studio.StudioGameDictionaryLoader.TryGetTargetBnpcNameId(dict, t.DataId),
+                t.Name ?? Studio.StudioGameDictionaryLoader.TryGetTargetName(dict, t.DataId),
+                t.NameI18n ?? Studio.StudioGameDictionaryLoader.TryGetTargetI18n(dict, t.DataId),
+                isPriority ? TimelineTargetRole.Focus : t.Role,
+                Math.Clamp(t.SpawnMs, 0L, Math.Max(0L, lengthMs - 1)),
+                t.DespawnMs is { } dm ? Math.Clamp(dm, Math.Min(t.SpawnMs + 1, lengthMs), lengthMs) : null,
+                clamped,
+                isPriority,
+                t.Role == TimelineTargetRole.Focus,
+                bossInfo?.EventCount ?? 0,
+                bossInfo?.CastCount ?? 0,
+                dur));
+        }
+
+        // 若 spec 显式引用的目标尚未在 analysis.Targets 中，从 analysis.Fights.Targetability / Bosses 补齐。
+        foreach (var gameId in specGameIds.OrderBy(static id => id))
+        {
+            if (gameId <= 0 || gameId >= 1_000_000 || existingByDataId.ContainsKey((uint)gameId))
+                continue;
+            var perFight = new List<(int FightIndex, IReadOnlyList<TimelineInterval> Intervals)>();
+            for (var i = 0; i < analysis.Fights.Count; i++)
+            {
+                var fight = analysis.Fights[i];
+                var edges = fight.Targetability?.Where(e => e.GameId == gameId).OrderBy(static e => e.OffsetMs).ToList();
+                if (edges is not { Count: > 0 })
+                    continue;
+                var fightIntervals = BuildTargetableIntervalsFromEdges(edges, fight.DurationMs);
+                if (fightIntervals.Count > 0)
+                    perFight.Add((i, fightIntervals));
+            }
+            if (perFight.Count == 0)
+                continue;
+            var dataId = (uint)gameId;
+            var i18n = Studio.StudioGameDictionaryLoader.TryGetTargetI18n(dict, dataId);
+            var bnpcNameId = Studio.StudioGameDictionaryLoader.TryGetTargetBnpcNameId(dict, dataId);
+            var bossSummary = analysis.Bosses.FirstOrDefault(b => b.GameId == gameId);
+            var name = Studio.StudioGameDictionaryLoader.TryGetTargetName(dict, dataId) ?? bossSummary?.Name;
+            var consensus = ComputeConsensusTargetIntervals(perFight, lengthMs);
+            if (consensus.Count == 0)
+                continue;
+            var spawnMs = Math.Clamp(consensus[0].StartMs, 0L, Math.Max(0L, lengthMs - 1));
+            var lastEnd = Math.Clamp(consensus[^1].EndMs, spawnMs + 1, lengthMs);
+            long? despawnMs = lastEnd >= lengthMs - 2_000L ? null : lastEnd;
+            var clamped = ClampIntervalsToLength(consensus, spawnMs, despawnMs, lengthMs);
+            candidates.Add(new TargetCandidate(
+                gameId,
+                dataId,
+                bnpcNameId,
+                name,
+                i18n,
+                TimelineTargetRole.Focus,
+                spawnMs,
+                despawnMs,
+                clamped,
+                IsPriorityInSpec: true,
+                IsBossSubType: true,
+                bossSummary?.EventCount ?? 0,
+                bossSummary?.CastCount ?? 0,
+                clamped.Sum(static iv => iv.EndMs - iv.StartMs)));
+        }
+
+        if (candidates.Count == 0)
+            return [];
+
+        ResolveFocusConcurrencyConflicts(candidates, lengthMs, unresolved);
+        candidates.Sort(static (left, right) =>
+        {
+            var cmp = left.SpawnMs.CompareTo(right.SpawnMs);
+            if (cmp != 0) return cmp;
+            cmp = left.Role.CompareTo(right.Role);
+            if (cmp != 0) return cmp;
+            return left.DataId.CompareTo(right.DataId);
+        });
+
+        var result = new TimelineTarget[candidates.Count];
+        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var c = candidates[i];
+            var id = candidates.Count == 1 ? "boss" : BuildTargetSlug(c.Name, c.DataId, usedIds);
+            usedIds.Add(id);
+            result[i] = new TimelineTarget(
+                id,
+                c.DataId,
+                c.Role,
+                c.SpawnMs,
+                c.DespawnMs,
+                c.TargetableIntervals,
+                c.BnpcNameId,
+                c.Name)
+            {
+                NameI18n = c.NameI18n,
+            };
+        }
+
+        return result;
+    }
+
+    private static void CollectTriggerEntityDataIds(EncounterTriggerSpec trigger, HashSet<long> target)
+    {
+        if (trigger.EntityDataId is > 0 and var id)
+            target.Add(id);
+        if (trigger.Children is not null)
+        {
+            foreach (var child in trigger.Children)
+                CollectTriggerEntityDataIds(child, target);
+        }
+    }
+
+    private static IReadOnlyList<TimelineInterval> BuildTargetableIntervalsFromEdges(
+        List<EncounterTargetability> edges,
+        long durationMs)
+    {
+        var raw = new List<TimelineInterval>();
+        foreach (var group in edges.GroupBy(static e => (e.ActorId, e.Instance)))
+        {
+            var ordered = group.OrderBy(static e => e.OffsetMs).ToList();
+            if (ordered.Count == 0)
+                continue;
+            long? open = ordered[0].Targetable ? null : 0L;
+            foreach (var edge in ordered)
+            {
+                if (edge.Targetable)
+                    open ??= edge.OffsetMs;
+                else if (open is { } s)
+                {
+                    var end = Math.Clamp(edge.OffsetMs, s, durationMs);
+                    if (end > s)
+                        raw.Add(new TimelineInterval(s, end));
+                    open = null;
+                }
+            }
+            if (open is { } tail && durationMs > tail)
+                raw.Add(new TimelineInterval(tail, durationMs));
+        }
+
+        return MergeIntervals(raw);
+    }
+
+    private static IReadOnlyList<TimelineInterval> ClampIntervalsToLength(
+        IReadOnlyList<TimelineInterval> intervals,
+        long spawnMs,
+        long? despawnMs,
+        long lengthMs)
+    {
+        if (intervals.Count == 0)
+            return [];
+        var maxEnd = Math.Min(despawnMs ?? lengthMs, lengthMs);
+        var clamped = new List<TimelineInterval>(intervals.Count);
+        foreach (var iv in intervals)
+        {
+            var s = Math.Max(iv.StartMs, spawnMs);
+            var e = Math.Min(iv.EndMs, maxEnd);
+            if (e > s)
+                clamped.Add(new TimelineInterval(s, e));
+        }
+        return MergeIntervals(clamped);
+    }
+
     private static IReadOnlyList<TimelinePhaseTransition> ResolveTransitions(
         EncounterPhaseSpecPhase phase,
         HashSet<string> phaseIds,
@@ -946,6 +1278,10 @@ public static partial class MultiLogPhaseAnalyzer
                     spec.TimelineId ?? throw new InvalidOperationException($"Phase '{phaseId}' has an 'action-timeline' trigger without timelineId."),
                     spec.EntityDataId,
                     spec.BnpcNameId,
+                    spec.Occurrence ?? 1);
+            case "weather-changed" or "WeatherChanged" or "weatherChanged":
+                return TimelinePhaseTrigger.WeatherChanged(
+                    spec.WeatherId ?? throw new InvalidOperationException($"Phase '{phaseId}' has a 'weather-changed' trigger without weatherId."),
                     spec.Occurrence ?? 1);
             case "variable":
                 return TimelinePhaseTrigger.Variable(

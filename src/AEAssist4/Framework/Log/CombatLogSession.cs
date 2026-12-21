@@ -173,7 +173,7 @@ public sealed class CombatLogSession : IDisposable
             ? info.CoreVersion
             : _defaultCoreVersion ?? CoreVersionInfo.Create(null).DisplayText;
 
-        var startFields = new List<CombatLogField>(22)
+        var startFields = new List<CombatLogField>(24)
         {
             CombatLogField.Int("schemaVersion", 1),
             CombatLogField.Str("fightId", fightId),
@@ -206,6 +206,10 @@ public sealed class CombatLogSession : IDisposable
             startFields.Add(CombatLogField.Bool("proactiveAttack", info.ProactiveAttackEnabled.Value));
         if (!string.IsNullOrWhiteSpace(info.DutyMode))
             startFields.Add(CombatLogField.Str("dutyMode", info.DutyMode));
+        if (!string.IsNullOrWhiteSpace(info.PartyPosition))
+            startFields.Add(CombatLogField.Str("partyPosition", info.PartyPosition));
+        if (info.WeatherId is > 0 and var weatherId)
+            startFields.Add(CombatLogField.Int("weatherId", weatherId));
 
         writer.WriteStartRecord(
             seq: 1,
@@ -282,9 +286,12 @@ public sealed class CombatLogSession : IDisposable
         string ev,
         string? src,
         string? msg,
-        params CombatLogField[] fields)
+        params ReadOnlySpan<CombatLogField> fields)
     {
-        WriteCore(level, category, ev, src, msg, fields);
+        if (!_isFightActive || Volatile.Read(ref _writer) is null)
+            return;
+
+        WriteCore(level, category, ev, src, msg, fields.IsEmpty ? null : fields.ToArray());
     }
 
     public void EndFight(CombatEndReason reason)

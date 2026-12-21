@@ -51,6 +51,7 @@ public sealed class CombatLogWriter : IDisposable
     private readonly Channel<CombatLogWriteItem> _channel;
     private readonly CancellationTokenSource _abortCts = new();
     private readonly ArrayBufferWriter<byte> _buffer = new(4096);
+    private readonly Utf8JsonWriter _writer;
     private readonly Task _consumerTask;
 
     private CombatLogWriteItem? _fallbackEndItem;
@@ -86,6 +87,7 @@ public sealed class CombatLogWriter : IDisposable
             FullMode = BoundedChannelFullMode.Wait,
         });
 
+        _writer = new Utf8JsonWriter(_buffer, JsonOptions);
         _consumerTask = Task.Run(ConsumeLoopAsync);
     }
 
@@ -355,6 +357,7 @@ public sealed class CombatLogWriter : IDisposable
             }
 
             _stream.Dispose();
+            _writer.Dispose();
         }
     }
 
@@ -420,39 +423,38 @@ public sealed class CombatLogWriter : IDisposable
         IReadOnlyList<CombatLogField>? fields)
     {
         _buffer.Clear();
-        using (var writer = new Utf8JsonWriter(_buffer, JsonOptions))
+        _writer.Reset(_buffer);
+        _writer.WriteStartObject();
+        _writer.WriteNumber("seq", seq);
+        _writer.WriteNumber("t", t);
+        _writer.WriteNumber("m", m);
+        if (f != 0)
+            _writer.WriteNumber("f", f);
+
+        _writer.WriteString("lvl", level.ToJsonValue());
+        _writer.WriteString("cat", category.ToJsonValue());
+        _writer.WriteString("ev", ev);
+
+        if (!string.IsNullOrEmpty(phase))
         {
-            writer.WriteStartObject();
-            writer.WriteNumber("seq", seq);
-            writer.WriteNumber("t", t);
-            writer.WriteNumber("m", m);
-            if (f != 0)
-                writer.WriteNumber("f", f);
-
-            writer.WriteString("lvl", level.ToJsonValue());
-            writer.WriteString("cat", category.ToJsonValue());
-            writer.WriteString("ev", ev);
-
-            if (!string.IsNullOrEmpty(phase))
-            {
-                writer.WriteString("phase", phase);
-                writer.WriteNumber("pt", pt);
-            }
-
-            if (!string.IsNullOrEmpty(src))
-                writer.WriteString("src", src);
-
-            if (!string.IsNullOrEmpty(msg))
-                writer.WriteString("msg", msg);
-
-            if (fields is { Count: > 0 })
-            {
-                writer.WritePropertyName("d");
-                WriteFieldsObject(writer, fields);
-            }
-
-            writer.WriteEndObject();
+            _writer.WriteString("phase", phase);
+            _writer.WriteNumber("pt", pt);
         }
+
+        if (!string.IsNullOrEmpty(src))
+            _writer.WriteString("src", src);
+
+        if (!string.IsNullOrEmpty(msg))
+            _writer.WriteString("msg", msg);
+
+        if (fields is { Count: > 0 })
+        {
+            _writer.WritePropertyName("d");
+            WriteFieldsObject(_writer, fields);
+        }
+
+        _writer.WriteEndObject();
+        _writer.Flush();
 
         var newlineSpan = _buffer.GetSpan(1);
         newlineSpan[0] = (byte)'\n';

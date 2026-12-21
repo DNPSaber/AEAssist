@@ -200,7 +200,15 @@ public static class TimelineL3Validator
         List<ValidationFinding> findings)
     {
         var mutationKeys = new HashSet<string>(manifest.MutationKeys, StringComparer.Ordinal);
+        mutationKeys.Add(FrameworkBurst.Enable);
+        mutationKeys.Add(FrameworkBurst.Disable);
+        mutationKeys.Add(FrameworkInterrupt.Enable);
+        mutationKeys.Add(FrameworkInterrupt.Disable);
+        mutationKeys.Add(FrameworkAoe.Enable);
+        mutationKeys.Add(FrameworkAoe.Disable);
         var commandNames = new HashSet<string>(manifest.CommandNames, StringComparer.Ordinal);
+        foreach (var hostCmd in FrameworkHostCommands.All)
+            commandNames.Add(hostCmd);
         var hotkeyKeys = new HashSet<string>(manifest.HotkeyKeys, StringComparer.Ordinal);
         var actionKeys = new HashSet<string>(manifest.ActionKeys, StringComparer.Ordinal);
         var factNames = new HashSet<string>(manifest.FactNames, StringComparer.Ordinal);
@@ -224,7 +232,7 @@ public static class TimelineL3Validator
                             watchLoc,
                             new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = cmdName }));
                     }
-                    else if (commandSpecs is not null && commandSpecs.TryGetValue(cmdName, out var spec))
+                    else if (ResolveCommandSpec(cmdName, commandSpecs) is { } spec)
                     {
                         ValidateDirectCommandArgs(cmdName, spec, watch.CommandArgs, watchLoc, findings);
                     }
@@ -291,7 +299,7 @@ public static class TimelineL3Validator
                             handlerLoc,
                             new Dictionary<string, string>(StringComparer.Ordinal) { ["acrId"] = manifest.AcrId, ["key"] = cmd.CommandName }));
                     }
-                    else if (commandSpecs is not null && commandSpecs.TryGetValue(cmd.CommandName, out var spec))
+                    else if (ResolveCommandSpec(cmd.CommandName, commandSpecs) is { } spec)
                     {
                         ValidateExtractedCommandArgs(cmd.CommandName, spec, cmd.Args, handlerLoc, findings);
                     }
@@ -339,6 +347,15 @@ public static class TimelineL3Validator
                 }
             }
         }
+    }
+
+    private static CommandSpec? ResolveCommandSpec(
+        string commandName,
+        IReadOnlyDictionary<string, CommandSpec>? commandSpecs)
+    {
+        if (commandSpecs is not null && commandSpecs.TryGetValue(commandName, out var spec))
+            return spec;
+        return FrameworkHostCommands.TryGetSpec(commandName);
     }
 
     private static void ValidateDirectCommandArgs(
@@ -571,7 +588,7 @@ public static class TimelineL3Validator
                     if (matchedEvent is not null)
                         ValidateMitigationAgainstEvent(cmd!, meta, matchedEvent, eventId, loc, isConditional: false, findings);
                     if (meta is not null)
-                        entries.Add(new ResolvedMitigationUse(entries.Count, eventId, phaseId, triggerOffsetMs, cmd!, meta, loc, IsConditional: false, []));
+                        entries.Add(new ResolvedMitigationUse(entries.Count, eventId, phaseId, triggerOffsetMs, cmd!, meta, loc, IsConditional: false, [], watch.AllowedPositions));
                 }
             }
             else if (watch.ActionKind is TimelineWatchActionKind.Run or TimelineWatchActionKind.Poll
@@ -597,7 +614,8 @@ public static class TimelineL3Validator
                         meta,
                         loc,
                         IsConditional: true,
-                        guardFlags));
+                        guardFlags,
+                        watch.AllowedPositions));
                 }
             }
         }
@@ -620,6 +638,7 @@ public static class TimelineL3Validator
                 if (b.Meta is null
                     || !string.Equals(a.Meta.ExclusivityGroup, b.Meta.ExclusivityGroup, StringComparison.Ordinal)
                     || string.Equals(a.Command, b.Command, StringComparison.Ordinal)
+                    || (a.AllowedPositions & b.AllowedPositions) == PartyPositionMask.None
                     || SharesMonotonicOnceGuard(a.MonotonicOnceGuardFlags, b.MonotonicOnceGuardFlags))
                 {
                     continue;
@@ -671,6 +690,8 @@ public static class TimelineL3Validator
                         if (i == j)
                             continue;
                         var b = group[j];
+                        if ((a.AllowedPositions & b.AllowedPositions) == PartyPositionMask.None)
+                            continue;
                         if (SharesMonotonicOnceGuard(a.MonotonicOnceGuardFlags, b.MonotonicOnceGuardFlags))
                             continue;
                         if (navigator.TryMinElapsedMs(a.PhaseId, a.TriggerOffsetMs, b.PhaseId, b.TriggerOffsetMs, out var gapMs)
@@ -723,7 +744,7 @@ public static class TimelineL3Validator
             visited[i] = true;
             foreach (var gf in group[i].MonotonicOnceGuardFlags)
                 activeOnceFlags.Add(gf);
-            Dfs(i, i, 0, 0L, ref visits);
+            Dfs(i, i, 0, 0L, group[i].AllowedPositions, ref visits);
             foreach (var gf in group[i].MonotonicOnceGuardFlags)
                 activeOnceFlags.Remove(gf);
             visited[i] = false;
@@ -731,7 +752,7 @@ public static class TimelineL3Validator
                 break;
         }
 
-        void Dfs(int startIdx, int currentIdx, int steps, long accumulatedMs, ref int visits)
+        void Dfs(int startIdx, int currentIdx, int steps, long accumulatedMs, PartyPositionMask activeMask, ref int visits)
         {
             if (++visits > MaxVisitsPerStart)
                 return;
@@ -779,6 +800,9 @@ public static class TimelineL3Validator
                 if (visited[nextIdx])
                     continue;
                 var next = group[nextIdx];
+                var nextMask = activeMask & next.AllowedPositions;
+                if (nextMask == PartyPositionMask.None)
+                    continue;
                 if (next.MonotonicOnceGuardFlags.Any(activeOnceFlags.Contains))
                     continue;
                 if (!navigator.TryMinElapsedMs(cur.PhaseId, cur.TriggerOffsetMs, next.PhaseId, next.TriggerOffsetMs, out var stepGap))
@@ -799,7 +823,7 @@ public static class TimelineL3Validator
                     if (activeOnceFlags.Add(gf))
                         addedFlags.Add(gf);
                 }
-                Dfs(startIdx, nextIdx, nextSteps, nextElapsed, ref visits);
+                Dfs(startIdx, nextIdx, nextSteps, nextElapsed, nextMask, ref visits);
                 foreach (var gf in addedFlags)
                     activeOnceFlags.Remove(gf);
                 visited[nextIdx] = false;
@@ -858,17 +882,26 @@ public static class TimelineL3Validator
     {
         var potionCdMs = profile?.BurstProfile.PotionCooldownMs ?? DefaultPotionCooldownMs;
         var monotonicFalseFlags = ComputeMonotonicFalseFlags(plan);
-        var potionUses = new List<(string? PhaseId, long OffsetMs, string Source, bool IsConditional, IReadOnlyList<string> MonotonicOnceGuardFlags)>();
+        var initialPhaseId = schedule.PhaseGraph?.InitialPhaseId;
+        var potionUses = new List<(string? PhaseId, long OffsetMs, long PrePullLeadMs, bool IsCountdown, string Source, bool IsConditional, IReadOnlyList<string> MonotonicOnceGuardFlags)>();
 
         foreach (var watch in plan.Watches)
         {
-            if (watch.Kind is not (TimelineWatchKind.Mechanic or TimelineWatchKind.PhaseTime))
+            if (watch.Kind is not (TimelineWatchKind.Mechanic or TimelineWatchKind.PhaseTime or TimelineWatchKind.Countdown))
                 continue;
 
-            var phaseId = NormalizePhaseForNavigator(watch.ResolvedPhaseId ?? watch.PhaseId, schedule);
-            var offsetMs = watch.Kind == TimelineWatchKind.Mechanic
-                ? (watch.TriggerOffsetMs ?? -1L)
-                : watch.OffsetMs;
+            var isCountdown = watch.Kind == TimelineWatchKind.Countdown;
+            var phaseId = isCountdown
+                ? initialPhaseId
+                : NormalizePhaseForNavigator(watch.ResolvedPhaseId ?? watch.PhaseId, schedule);
+            var offsetMs = watch.Kind switch
+            {
+                TimelineWatchKind.Mechanic => watch.TriggerOffsetMs ?? -1L,
+                TimelineWatchKind.PhaseTime => watch.OffsetMs,
+                TimelineWatchKind.Countdown => 0L,
+                _ => -1L,
+            };
+            var prePullLeadMs = isCountdown ? Math.Max(0L, watch.CountdownRemainingMs) : 0L;
             if (offsetMs < 0)
                 continue;
 
@@ -882,7 +915,7 @@ public static class TimelineL3Validator
 
             if (!string.IsNullOrWhiteSpace(directKey) && directKey!.Contains("potion", StringComparison.OrdinalIgnoreCase))
             {
-                potionUses.Add((phaseId, offsetMs, FormatLocation(watch.SourceSpan), IsConditional: false, []));
+                potionUses.Add((phaseId, offsetMs, prePullLeadMs, isCountdown, FormatLocation(watch.SourceSpan), IsConditional: false, []));
                 continue;
             }
 
@@ -897,6 +930,8 @@ public static class TimelineL3Validator
                     potionUses.Add((
                         phaseId,
                         offsetMs,
+                        prePullLeadMs,
+                        isCountdown,
                         FormatLocation(watch.HandlerMethodSpan ?? watch.SourceSpan),
                         IsConditional: true,
                         FilterMonotonicOnceFlags(fx.OnceGuardFlags, monotonicFalseFlags)));
@@ -919,8 +954,30 @@ public static class TimelineL3Validator
                 var b = potionUses[j];
                 if (SharesMonotonicOnceGuard(a.MonotonicOnceGuardFlags, b.MonotonicOnceGuardFlags))
                     continue;
-                if (navigator.TryMinElapsedMs(a.PhaseId, a.OffsetMs, b.PhaseId, b.OffsetMs, out var gapMs)
-                    && gapMs < potionCdMs)
+
+                long gapMs;
+                if (a.IsCountdown && b.IsCountdown)
+                {
+                    if (i > j)
+                        continue;
+                    gapMs = Math.Abs(a.PrePullLeadMs - b.PrePullLeadMs);
+                }
+                else if (a.IsCountdown)
+                {
+                    if (!navigator.TryMinElapsedMs(initialPhaseId, 0L, b.PhaseId, b.OffsetMs, out var postPullMs))
+                        continue;
+                    gapMs = a.PrePullLeadMs + postPullMs;
+                }
+                else if (b.IsCountdown)
+                {
+                    continue;
+                }
+                else if (!navigator.TryMinElapsedMs(a.PhaseId, a.OffsetMs, b.PhaseId, b.OffsetMs, out gapMs))
+                {
+                    continue;
+                }
+
+                if (gapMs < potionCdMs)
                 {
                     var severity = (a.IsConditional || b.IsConditional)
                         ? ValidationSeverity.Warning
@@ -1201,5 +1258,6 @@ public static class TimelineL3Validator
         MitigationSkillMeta? Meta,
         string SourceOrigin,
         bool IsConditional,
-        IReadOnlyList<string> MonotonicOnceGuardFlags);
+        IReadOnlyList<string> MonotonicOnceGuardFlags,
+        PartyPositionMask AllowedPositions = PartyPositionMask.All);
 }

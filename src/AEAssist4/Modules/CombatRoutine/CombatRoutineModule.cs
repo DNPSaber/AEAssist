@@ -9,6 +9,7 @@ using AEAssist4.Framework.Services;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
+using Dalamud.Game.Text;
 using Dalamud.Plugin;
 
 namespace AEAssist4.CombatRoutine;
@@ -19,6 +20,7 @@ public sealed class CombatRoutineModule : IModule
 {
     private readonly ICombatRoutineService _combatRoutine;
     private readonly RotationPanel _rotationPanel;
+    private readonly TimelineInterpreter? _timeline;
     private readonly string[] _tabLabels = new string[RotationPanel.MainTabKeys.Length];
 
     public CombatRoutineModule(ICombatRoutineService combatRoutine, RotationManager rotationManager,
@@ -26,9 +28,10 @@ public sealed class CombatRoutineModule : IModule
         Configuration configuration, IDalamudPluginInterface pluginInterface, HotkeyCapture hotkeyCapture,
         IMemApiIcon icons, AcrRepositoryService repositoryService, IClock? clock = null,
         RuntimePathLayout? pathLayout = null, TimelineRepositoryService? timelineRepositoryService = null,
-        ILocalization? localization = null)
+        ILocalization? localization = null, TimelineInterpreter? timeline = null)
     {
         _combatRoutine = combatRoutine;
+        _timeline = timeline;
         _rotationPanel = new RotationPanel(combatRoutine, rotationManager, bindingDispatcher,
             configuration, pluginInterface, hotkeyCapture, icons, repositoryService, uiService, clock, pathLayout,
             timelineRepositoryService, localization);
@@ -65,4 +68,16 @@ public sealed class CombatRoutineModule : IModule
     public void OnSelected() { }
 
     public void OnDeselected() { }
+
+    /// <summary>接收 NPC 对话与播报频道台词并转发给时间轴阶段追踪器（驱动 <c>VoiceLine.Text</c> 触发）。</summary>
+    public void OnChatMessage(int chatType, string message)
+    {
+        if (_timeline is null || string.IsNullOrWhiteSpace(message))
+            return;
+        if (IsNpcDialogueChatType(chatType))
+            _timeline.NotifyVoiceLine(message);
+    }
+
+    internal static bool IsNpcDialogueChatType(int chatType)
+        => (XivChatType)chatType is XivChatType.NPCDialogue or XivChatType.NPCDialogueAnnouncements;
 }

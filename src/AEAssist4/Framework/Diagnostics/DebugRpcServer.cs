@@ -177,7 +177,8 @@ public sealed class DebugRpcServer(
                 // 每个连接一个任务，不 await：接受循环必须立刻回去接下一个；并发读取连接数由 _connections 封顶。
                 _ = HandleConnectionAsync(client, cancellationToken);
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException
+                || (ex is SocketException && (!_running || cancellationToken.IsCancellationRequested)))
             {
                 if (connectionAcquired)
                 {
@@ -186,6 +187,18 @@ public sealed class DebugRpcServer(
                 }
 
                 // 取消或监听器被关掉：这是正常的收工路径，不是故障。
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (connectionAcquired)
+                {
+                    try { _connections.Release(); }
+                    catch (ObjectDisposedException) { }
+                }
+
+                if (_running && !cancellationToken.IsCancellationRequested)
+                    CoreLogger.Warning($"DebugRpcServer accept loop stopped unexpectedly: {ex.Message}");
                 return;
             }
         }

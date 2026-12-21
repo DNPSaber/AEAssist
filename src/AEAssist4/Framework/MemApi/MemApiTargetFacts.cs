@@ -13,6 +13,7 @@ namespace AEAssist4.Framework.MemApi;
 internal sealed class MemApiTargetFacts : ITargetFacts
 {
     private readonly IDataManager _dataManager;
+    private readonly Dictionary<uint, bool> _omnidirectionalByBaseId = new();
 
     public MemApiTargetFacts(IDataManager dataManager)
     {
@@ -38,8 +39,16 @@ internal sealed class MemApiTargetFacts : ITargetFacts
     // `HasPositional` 原先写的是 `row is not { IsOmnidirectional: true }`，也就是"查不到行 → 有身位"。
     // 这里给的是那个**列的原始值**，取反留在适配器里：查不到行意味着 `IsOmnidirectional` 为 false，
     // 于是适配器算出来的结论与搬动之前逐字一致。
-    public bool IsOmnidirectional(uint baseId) =>
-        _dataManager.GetExcelSheet<BNpcBase>() is { } sheet
-        && sheet.TryGetRow(baseId, out var row)
-        && row.IsOmnidirectional;
+    public bool IsOmnidirectional(uint baseId)
+    {
+        if (baseId == 0)
+            return false;
+        if (_omnidirectionalByBaseId.TryGetValue(baseId, out var cached))
+            return cached;
+        if (_dataManager.GetExcelSheet<BNpcBase>() is not { } sheet)
+            return false;
+        var value = sheet.TryGetRow(baseId, out var row) && row.IsOmnidirectional;
+        _omnidirectionalByBaseId[baseId] = value;
+        return value;
+    }
 }

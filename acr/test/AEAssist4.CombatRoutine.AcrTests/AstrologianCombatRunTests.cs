@@ -135,11 +135,14 @@ public sealed class AstrologianCombatRunTests
             new StatusSnapshot(world.Player.ObjectId, DiviningStatus, world.Player.ObjectId, 20_000, 1)
         ]);
 
-        var run = Run(world, 8_000, aoeEnabled: false);
+        var run = Run(world, 12_000, aoeEnabled: false);
 
-        Assert.DoesNotContain(run, a => a.ActualId is 3615u or GravityIIId or OracleId or MinorArcanaId or EarthlyStarId or StellarDetonationId);
+        Assert.DoesNotContain(run, a => a.ActualId is 3615u or GravityIIId);
         Assert.Contains(run, a => a.ActualId == FallMaleficId && a.TargetObjectId == Enemy);
         Assert.Contains(run, a => a.ActualId == PlayIId);
+        Assert.Contains(run, a => a.ActualId == OracleId && a.TargetObjectId == Enemy);
+        Assert.Contains(run, a => a.ActualId == MinorArcanaId);
+        Assert.Contains(run, a => a.ActualId == EarthlyStarId);
     }
 
     [Fact]

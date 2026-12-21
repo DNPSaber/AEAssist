@@ -68,6 +68,8 @@ public readonly record struct PlayerSnapshot(
     public float? HitboxRadiusYalms { get; init; }
     /// <summary>当前连击状态；null 表示不可读，空快照表示无连击。</summary>
     public ComboSnapshot? Combo { get; init; }
+    /// <summary>宿主解析的本地玩家队内位置标记（MT/ST/H1/H2/D1/D2/D3/D4，未指定时为 <see cref="PartyPosition.None"/>）。</summary>
+    public PartyPosition PartyPosition { get; init; }
 }
 
 /// <summary>当前有效连击的前一段动作 id 与剩余毫秒；没有连击时两个值均为 0。</summary>

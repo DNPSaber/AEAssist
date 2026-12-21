@@ -39,8 +39,9 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
     };
     private readonly CancellationTokenSource _shutdown = new();
     private Task? _worker;
+    private Task? _manualWorker;
     private int _manualRefreshInFlight;
-    private bool _disposed;
+    private int _disposed;
 
     /// <summary>来自在线资源或其有效缓存的AoE动作 ID。尚无有效名单时为 null。</summary>
     public IReadOnlySet<uint>? AoeActions => _aoeActions.Current;
@@ -220,11 +221,20 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
 
     internal void Start()
     {
-        if (_worker is not null || _disposed)
+        if (Volatile.Read(ref _worker) is not null || Volatile.Read(ref _disposed) != 0)
             return;
 
-        var cancellationToken = _shutdown.Token;
-        _worker = Task.Run(() => Task.WhenAll(
+        CancellationToken cancellationToken;
+        try
+        {
+            cancellationToken = _shutdown.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        Volatile.Write(ref _worker, Task.Run(() => Task.WhenAll(
             _aoeActions.RunAsync(_client, cancellationToken).AsTask(),
             _tankDeathSentence.RunAsync(_client, cancellationToken).AsTask(),
             _invincibleStatus.RunAsync(_client, cancellationToken).AsTask(),
@@ -232,15 +242,15 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
             _multiHitSharedVfx.RunAsync(_client, cancellationToken).AsTask(),
             _sharedDamageVfx.RunAsync(_client, cancellationToken).AsTask(),
             _spreadDamageVfx.RunAsync(_client, cancellationToken).AsTask(),
-            _tankBusterVfx.RunAsync(_client, cancellationToken).AsTask()));
+            _tankBusterVfx.RunAsync(_client, cancellationToken).AsTask())));
     }
 
     internal void RefreshNow()
     {
-        if (_disposed)
+        if (Volatile.Read(ref _disposed) != 0)
             return;
 
-        if (_worker is not null)
+        if (Volatile.Read(ref _worker) is not null)
         {
             _aoeActions.Wake();
             _tankDeathSentence.Wake();
@@ -256,8 +266,24 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
         if (Interlocked.CompareExchange(ref _manualRefreshInFlight, 1, 0) != 0)
             return;
 
-        var cancellationToken = _shutdown.Token;
-        _ = Task.Run(async () =>
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            Volatile.Write(ref _manualRefreshInFlight, 0);
+            return;
+        }
+
+        CancellationToken cancellationToken;
+        try
+        {
+            cancellationToken = _shutdown.Token;
+        }
+        catch (ObjectDisposedException)
+        {
+            Volatile.Write(ref _manualRefreshInFlight, 0);
+            return;
+        }
+
+        var refreshTask = Task.Run(async () =>
         {
             try
             {
@@ -271,11 +297,28 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
                     RefreshSafeAsync(_spreadDamageVfx, cancellationToken),
                     RefreshSafeAsync(_tankBusterVfx, cancellationToken)).ConfigureAwait(false);
             }
+            catch (Exception exception)
+            {
+                if (exception is not (OperationCanceledException or ObjectDisposedException))
+                    CoreLogger.Warning($"Manual online data refresh failed: {exception.Message}");
+            }
             finally
             {
                 Volatile.Write(ref _manualRefreshInFlight, 0);
             }
         });
+        TrackManualWorker(refreshTask);
+    }
+
+    private void TrackManualWorker(Task task)
+    {
+        while (true)
+        {
+            var existing = Volatile.Read(ref _manualWorker);
+            var next = existing is null || existing.IsCompleted ? task : Task.WhenAll(existing, task);
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _manualWorker, next, existing), existing))
+                return;
+        }
     }
 
     private async Task RefreshSafeAsync<T>(OnlineJsonResource<T> resource, CancellationToken cancellationToken) where T : class
@@ -284,7 +327,13 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
         {
             await resource.RefreshAsync(_client, cancellationToken);
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (Exception exception)
         {
             CoreLogger.Warning($"Manual online data refresh failed: {exception.Message}");
         }
@@ -314,22 +363,38 @@ public sealed class OnlineDataCenter(IDalamudPluginInterface pluginInterface) : 
 
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _disposed = true;
-        _shutdown.Cancel();
+        try { _shutdown.Cancel(); }
+        catch (ObjectDisposedException) { }
+
+        var worker = Interlocked.Exchange(ref _worker, null);
+        var manualWorker = Interlocked.Exchange(ref _manualWorker, null);
+        var pending = (worker, manualWorker) switch
+        {
+            (not null, not null) => Task.WhenAll(worker, manualWorker),
+            (not null, null) => worker,
+            (null, not null) => manualWorker,
+            _ => null,
+        };
+
         var workerStopped = true;
         try
         {
             // 卸载路径：在线资源的 HTTP 请求最长可能挂几十秒，这里最多等 2 秒就放手，
             // 让取消中的请求在后台自行收尾——不能在框架线程上无限期等。
-            if (_worker is { } worker && !worker.Wait(TimeSpan.FromSeconds(2)))
+            if (pending is not null && !pending.Wait(TimeSpan.FromSeconds(2)))
             {
                 workerStopped = false;
                 CoreLogger.Warning("Online data worker did not stop within 2 s; deferring transport and cache disposal until worker completion");
-                _ = worker.ContinueWith(
-                    _ => DisposeCachesAndTransport(),
+                _ = pending.ContinueWith(
+                    completed =>
+                    {
+                        if (completed.IsFaulted)
+                            CoreLogger.Warning($"Online data worker failed: {completed.Exception?.GetBaseException().Message}");
+                        DisposeCachesAndTransport();
+                    },
                     CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously,
                     TaskScheduler.Default);

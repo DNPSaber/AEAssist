@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.WhiteMage.WhiteMageActions;
 using static AEAssist4.Jobs.WhiteMage.WhiteMageJobFacts;
@@ -98,38 +97,9 @@ public static class WhiteMageActionTable
         }
     ];
 
-    // 按需懒加载各等级动作表缓存：避免真机启动主线程一次性构建 101 份全量表，同时无锁保证并发读取安全。
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[101];
+    private static readonly SimulatedActionTable LevelCache = new(100, static level => SimulatedActionTable.FilterForLevel(Rows, level, ApplyTraits));
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        var clamped = Math.Min((int)level, 100);
-        if (Volatile.Read(ref ByLevelCache[clamped]) is { } cached)
-            return cached;
-
-        var built = BuildForLevel(clamped);
-        return Interlocked.CompareExchange(ref ByLevelCache[clamped], built, null) ?? built;
-    }
-
-    private static IReadOnlyList<SimulatedActionSpec> BuildForLevel(int level)
-    {
-        var count = 0;
-        for (var index = 0; index < Rows.Length; index++)
-        {
-            if (Rows[index].Level <= level)
-                count++;
-        }
-
-        var result = new SimulatedActionSpec[count];
-        var cursor = 0;
-        for (var index = 0; index < Rows.Length; index++)
-        {
-            if (Rows[index].Level <= level)
-                result[cursor++] = ApplyTraits(Rows[index], level);
-        }
-
-        return Array.AsReadOnly(result);
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     // 目录与模拟器沿同一条等级替换链走。保留基础行是为了模拟从热键栏原始 id 出发的替换。
     public static SimulatedActionSpec? Resolve(ActionCatalogEntry action, byte level)

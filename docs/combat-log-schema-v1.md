@@ -31,7 +31,7 @@
 
 ## 生命周期事件
 
-- **首行 `combat.start`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `schemaVersion`（`1`）、`fightId`、`startedAtUtc`、`coreVersion`、`territoryId`、`contentId`、`dutyName`、`jobId`、`jobCode`、`rotationKey`、`rotationName`、`runtimeSessionId`、`trigger`（`"in_combat"` \| `"countdown"` \| `"pull_window"`）、`encounterTimeline`、`jobTimeline`、`verboseLog`，以及可选宿主开关与模式快照（`aoeEnabled`、`burstEnabled`、`autoMitigation`、`autoInterrupt`、`proactiveAttack`、`dutyMode`）。
+- **首行 `combat.start`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `schemaVersion`（`1`）、`fightId`、`startedAtUtc`、`coreVersion`、`territoryId`、`contentId`、`dutyName`、`jobId`、`jobCode`、`rotationKey`、`rotationName`、`runtimeSessionId`、`trigger`（`"in_combat"` \| `"countdown"` \| `"pull_window"`）、`encounterTimeline`、`jobTimeline`、`verboseLog`，以及可选宿主开关与模式快照（`aoeEnabled`、`burstEnabled`、`autoMitigation`、`autoInterrupt`、`proactiveAttack`、`dutyMode`、`partyPosition`、`weatherId`〔初始天气 ID，`> 0` 时输出〕）。
 - **末行 `combat.end`**（`cat: "combat"`, `lvl: "inf"`）：`d` 含 `endedAtUtc`、`endReason`（`"combat_ended"` \| `"wipe"` \| `"countdown_cancelled"` \| `"scope_changed"` \| `"rotation_unloaded"` \| `"shutdown"`）、`hadCombat`、`durationMs`、`totalEvents`、`droppedEvents`、`countsByLevel`（`dbg`/`inf`/`wrn`/`err`）、`countsByCategory`、`finalPhaseId`、`finalPhaseElapsedMs`、`encounterTimeline`、`jobTimeline`。Channel 满时由 `CombatLogWriter._fallbackEndItem` 保底写出。
 - **心跳 `combat.heartbeat`**（`cat: "combat"`, `lvl: "inf"`）：每 3 秒输出帧发布/跳过/提交统计、`enabled`/`paused`/`stopped`/`aoeEnabled`/`burstEnabled`/`autoMitigation`/`dutyMode`、`suppressed`、`inCombat`、`rotation`、`epoch`、`planState`/`planKey`/`stepKey`、`gcdCycle`/`gcdRemainMs`/`pullRemainMs`/`timeline`。
 - **丢行标记 `log.dropped`**（`cat: "combat"`, `lvl: "wrn"`）：`d` 为 `{ "dropped": <long> }`。
@@ -46,7 +46,7 @@
 | `req` | `req.manual.enqueue`, `req.manual.drop`, `req.accept`, `req.reject`, `req.expire`, `req.cmd.fault`, `req.mit.trigger`, `req.mit.skip`, `req.kb.trigger` |
 | `target` | `target.reject`, `target.resolve_fail`, `target.override`, `target.enemy_list_unavailable`, `target.switch` |
 | `frame` | `frame.skip`, `frame.event_loss`, `frame.gauge.drop`, `frame.gauge.anomaly` |
-| `enc` | `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.bmr.hint`, `enc.bmr.unavailable` |
+| `enc` | `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.weather`（战中天气切换边沿 `{ prev, next }`，无条件记录）, `enc.target_seen`（战中敌对目标首次可选中记录 `{ dataId, bnpcNameId, name }`，单场每 `dataId` 一次）, `enc.bmr.hint`, `enc.bmr.unavailable` |
 | `job` | `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip` |
 | `acr` | `acr.log`（汇总 ACR 的 `Log.Debug/Info/Warning/Error`，`src` 为 `<acrFolder>`） |
 

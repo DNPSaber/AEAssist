@@ -23,19 +23,19 @@ public static class DarkKnightActions
     public static readonly ActionCatalogEntry Comeuppance = Gcd("comeuppance", 36929);
     public static readonly ActionCatalogEntry Torcleaver = Gcd("torcleaver", 36930);
     public static readonly ActionCatalogEntry Impalement = Gcd("impalement", 36931, Self) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Disesteem = Gcd("disesteem", 36932) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Disesteem = Gcd("disesteem", 36932) with { DealsAreaDamage = true };
 
     public static readonly ActionCatalogEntry FloodOfDarkness = Ogcd("flood-of-darkness", 16466, Hostile, replace: true)
         with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry EdgeOfDarkness = Ogcd("edge-of-darkness", 16467, Hostile, replace: true);
     public static readonly ActionCatalogEntry BloodWeapon = Ogcd("blood-weapon", 3625, Self, replace: true)
         with { StartsBurst = true };
-    public static readonly ActionCatalogEntry SaltedEarth = Ogcd("salted-earth", 3639, Self) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry SaltAndDarkness = Ogcd("salt-and-darkness", 25755, Self) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry SaltedEarth = Ogcd("salted-earth", 3639, Self) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry SaltAndDarkness = Ogcd("salt-and-darkness", 25755, Self) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry AbyssalDrain = Ogcd("abyssal-drain", 3641, Hostile) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry CarveAndSpit = Ogcd("carve-and-spit", 3643, Hostile);
     public static readonly ActionCatalogEntry LivingShadow = Ogcd("living-shadow", 16472, Self) with { StartsBurst = true };
-    public static readonly ActionCatalogEntry Shadowbringer = Ogcd("shadowbringer", 25757, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Shadowbringer = Ogcd("shadowbringer", 25757, Hostile) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry Shadowstride = Ogcd("shadowstride", 36926, Hostile);
 
     // 供职业定义提供深恶痛绝事实；自动施放由宿主共通技能决定。

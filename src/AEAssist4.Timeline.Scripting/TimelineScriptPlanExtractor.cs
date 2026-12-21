@@ -45,6 +45,8 @@ public static class TimelineScriptPlanExtractor
         var allDeclaredPhaseSet = new HashSet<string>(StringComparer.Ordinal);
         var allFlags = new List<TimelineDeclaredFlag>();
         var allInts = new List<TimelineDeclaredInt>();
+        var allOptions = new List<TimelineDeclaredOption>();
+        var allOptionKeys = new HashSet<string>(StringComparer.Ordinal);
         var allStateNames = new HashSet<string>(StringComparer.Ordinal);
         var allBurstWindows = new List<TimelineDeclaredBurstWindow>();
         var allWatches = new List<TimelineCompiledWatch>();
@@ -169,6 +171,105 @@ public static class TimelineScriptPlanExtractor
                 allInts.Add(new TimelineDeclaredInt(name, defaultVal, span));
             }
 
+            // 2b. 收集与校验 DeclareOption（唯一键、非空标签与允许值、默认值在允许值内、上限检查）。
+            var optionSpans = classMeta?.OptionDeclarationSpans;
+            for (var o = 0; o < builder.OptionsList.Count; o++)
+            {
+                var (optKey, optLabel, optDescription, optDefault, optAllowed) = builder.OptionsList[o];
+                var span = optionSpans is not null && o < optionSpans.Count
+                    ? optionSpans[o]
+                    : scriptPhasesSpan;
+
+                if (string.IsNullOrWhiteSpace(optKey))
+                {
+                    AddError(diagnostics, "TLPL015", "Option key must not be empty.", span);
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(optLabel))
+                {
+                    AddError(diagnostics, "TLPL015", $"Option '{optKey}' label must not be empty.", span);
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(optDefault))
+                {
+                    AddError(diagnostics, "TLPL015", $"Option '{optKey}' defaultValue must not be empty.", span);
+                    continue;
+                }
+
+                if (!allOptionKeys.Add(optKey))
+                {
+                    AddError(diagnostics, "TLPL015", $"Duplicate timeline option key '{optKey}'.", span);
+                    continue;
+                }
+
+                if (optAllowed is null || optAllowed.Length == 0)
+                {
+                    AddError(diagnostics, "TLPL015", $"Option '{optKey}' must declare at least one allowed value.", span);
+                    continue;
+                }
+
+                if (optAllowed.Length > TimelineOptionDefinition.MaxAllowedValues)
+                {
+                    AddError(
+                        diagnostics,
+                        "TLPL015",
+                        $"Option '{optKey}' declares {optAllowed.Length} allowed values, exceeding the maximum of {TimelineOptionDefinition.MaxAllowedValues}.",
+                        span);
+                    continue;
+                }
+
+                var allowedValid = true;
+                var seenAllowed = new HashSet<string>(StringComparer.Ordinal);
+                var cleanedAllowed = new List<string>(optAllowed.Length);
+                for (var av = 0; av < optAllowed.Length; av++)
+                {
+                    var val = optAllowed[av];
+                    if (string.IsNullOrWhiteSpace(val))
+                    {
+                        AddError(diagnostics, "TLPL015", $"Option '{optKey}' contains an empty allowed value.", span);
+                        allowedValid = false;
+                        break;
+                    }
+
+                    if (!seenAllowed.Add(val))
+                    {
+                        AddError(diagnostics, "TLPL015", $"Option '{optKey}' declares duplicate allowed value '{val}'.", span);
+                        allowedValid = false;
+                        break;
+                    }
+
+                    cleanedAllowed.Add(val);
+                }
+
+                if (!allowedValid)
+                    continue;
+
+                if (!seenAllowed.Contains(optDefault))
+                {
+                    AddError(
+                        diagnostics,
+                        "TLPL015",
+                        $"Option '{optKey}' defaultValue '{optDefault}' must be one of its declared allowedValues.",
+                        span);
+                    continue;
+                }
+
+                if (allOptions.Count >= TimelineOptionDefinition.MaxOptionsPerPlan)
+                {
+                    AddError(
+                        diagnostics,
+                        "TLPL015",
+                        $"Timeline plan declares more than {TimelineOptionDefinition.MaxOptionsPerPlan} options.",
+                        span);
+                    continue;
+                }
+
+                var def = new TimelineOptionDefinition(optKey, optLabel, optDefault, cleanedAllowed, optDescription);
+                allOptions.Add(new TimelineDeclaredOption(def, span));
+            }
+
             // 3. 校验并记录阶段本地爆发窗。
             for (var b = 0; b < builder.BurstWindowsList.Count; b++)
             {
@@ -223,7 +324,9 @@ public static class TimelineScriptPlanExtractor
                 }
 
                 // 验证 phaseId 归属与参数基础合法性。
-                if (recorded.Kind != TimelineWatchKind.Mechanic || recorded.PhaseId.Length > 0)
+                var requiresPhaseScope = recorded.Kind is not (TimelineWatchKind.Countdown or TimelineWatchKind.PullInit)
+                    && (recorded.Kind is not (TimelineWatchKind.Mechanic or TimelineWatchKind.StatusRemoved) || recorded.PhaseId.Length > 0);
+                if (requiresPhaseScope)
                 {
                     if (!IsPhaseInDeclaredScope(recorded.PhaseId, scriptDeclaredPhases, scriptAllowsWildcard))
                     {
@@ -311,6 +414,8 @@ public static class TimelineScriptPlanExtractor
                     handlerEffects)
                 {
                     NoteI18n = recorded.NoteI18n,
+                    AllowedPositions = recorded.AllowedPositions,
+                    RetryUntilWindowEnd = recorded.RetryUntilWindowEnd,
                 });
             }
         }
@@ -345,6 +450,14 @@ public static class TimelineScriptPlanExtractor
                 if (!declaredIntNames.Contains(i))
                     AddError(diagnostics, "TLPL012", $"Handler writes undeclared int '{i}'. Call plan.DeclareInt(\"{i}\") in Configure.", diagSpan);
             }
+            if (fx.OptionsRead is { Count: > 0 } optionsRead)
+            {
+                foreach (var opt in optionsRead)
+                {
+                    if (!allOptionKeys.Contains(opt))
+                        AddError(diagnostics, "TLPL016", $"Handler reads undeclared option '{opt}'. Call plan.DeclareOption(\"{opt}\", ...) in Configure.", diagSpan);
+                }
+            }
         }
 
         var projectedBursts = ProjectBurstWindows(allBurstWindows, encounterSchedule);
@@ -359,7 +472,8 @@ public static class TimelineScriptPlanExtractor
             allBurstWindows,
             projectedBursts,
             allWatches,
-            compiled.StaticMetadata);
+            compiled.StaticMetadata,
+            allOptions);
 
         return new TimelineScriptPlanExtractionResult(true, plan, diagnostics);
     }
@@ -407,6 +521,19 @@ public static class TimelineScriptPlanExtractor
             if (watch.Occurrence < 0)
                 AddError(diagnostics, "TLPL013", $"OnCombatEvent occurrence ({watch.Occurrence}) must be >= 0.", span);
         }
+        else if (watch.Kind == TimelineWatchKind.Countdown)
+        {
+            if (watch.OffsetMs < 0 || watch.WindowMs <= 0)
+                AddError(diagnostics, "TLPL013", $"OnCountdown remainingMs ({watch.OffsetMs}) must be >= 0 and windowMs ({watch.WindowMs}) must be > 0.", span);
+        }
+        else if (watch.Kind == TimelineWatchKind.StatusRemoved)
+        {
+            if (watch.StatusId == 0)
+                AddError(diagnostics, "TLPL013", "OnStatusRemoved statusId must be non-zero.", span);
+        }
+
+        if (watch.HasInvalidPositionFilter)
+            AddError(diagnostics, "TLPL013", "ForPositions(...) requires at least one valid non-None PartyPosition (MT..D4).", span);
 
         if (watch.ActionKind == TimelineWatchActionKind.Command && watch.ConfirmActionKey is not null)
         {
@@ -804,6 +931,7 @@ public static class TimelineScriptPlanExtractor
         public List<string> PhasesList { get; } = [];
         public List<(string Name, bool DefaultValue)> FlagsList { get; } = [];
         public List<(string Name, long DefaultValue)> IntsList { get; } = [];
+        public List<(string Key, string Label, string? Description, string DefaultValue, string[] AllowedValues)> OptionsList { get; } = [];
         public List<(string PhaseId, long StartMs, long EndMs, TimelineBurstMode Mode)> BurstWindowsList { get; } = [];
         public List<RecordedWatch> WatchesList { get; } = [];
 
@@ -823,6 +951,18 @@ public static class TimelineScriptPlanExtractor
         public ITimelineJobPlan DeclareInt(string name, long defaultValue = 0)
         {
             IntsList.Add((name, defaultValue));
+            return this;
+        }
+
+        public ITimelineJobPlan DeclareOption(string key, string label, string defaultValue, params string[] allowedValues)
+        {
+            OptionsList.Add((key, label, null, defaultValue, allowedValues));
+            return this;
+        }
+
+        public ITimelineJobPlan DeclareOption(string key, string label, string description, string defaultValue, string[] allowedValues)
+        {
+            OptionsList.Add((key, label, description, defaultValue, allowedValues));
             return this;
         }
 
@@ -903,6 +1043,22 @@ public static class TimelineScriptPlanExtractor
                 WindowMs = windowMs,
             });
 
+        public ITimelineWatchBuilder OnCountdown(long remainingMs, long windowMs = 500)
+            => AddWatch(new RecordedWatch
+            {
+                Kind = TimelineWatchKind.Countdown,
+                PhaseId = string.Empty,
+                OffsetMs = remainingMs,
+                WindowMs = windowMs,
+            });
+
+        public ITimelineWatchBuilder OnPullInit()
+            => AddWatch(new RecordedWatch
+            {
+                Kind = TimelineWatchKind.PullInit,
+                PhaseId = string.Empty,
+            });
+
         public ITimelineWatchBuilder OnStatusApplied(
             string phaseId,
             uint statusId,
@@ -917,6 +1073,29 @@ public static class TimelineScriptPlanExtractor
                 StatusScope = scope,
                 MinStacks = minStacks,
                 MinRemainingMs = minRemainingMs,
+            });
+
+        public ITimelineWatchBuilder OnStatusRemoved(
+            uint statusId,
+            TimelineStatusScope scope = TimelineStatusScope.Player)
+            => AddWatch(new RecordedWatch
+            {
+                Kind = TimelineWatchKind.StatusRemoved,
+                PhaseId = string.Empty,
+                StatusId = statusId,
+                StatusScope = scope,
+            });
+
+        public ITimelineWatchBuilder OnStatusRemoved(
+            string phaseId,
+            uint statusId,
+            TimelineStatusScope scope = TimelineStatusScope.Player)
+            => AddWatch(new RecordedWatch
+            {
+                Kind = TimelineWatchKind.StatusRemoved,
+                PhaseId = phaseId,
+                StatusId = statusId,
+                StatusScope = scope,
             });
 
         public ITimelineWatchBuilder OnBossCast(
@@ -979,6 +1158,27 @@ public static class TimelineScriptPlanExtractor
             return this;
         }
 
+        public ITimelineWatchBuilder ForPositions(params PartyPosition[] positions)
+        {
+            var mask = positions is { Length: > 0 }
+                ? PartyPositionExtensions.Combine(positions)
+                : PartyPositionMask.None;
+            if (mask == PartyPositionMask.None)
+                watch.HasInvalidPositionFilter = true;
+            else
+                watch.AllowedPositions = mask;
+            return this;
+        }
+
+        public ITimelineWatchBuilder ForPositions(PartyPositionMask positions)
+        {
+            if (positions == PartyPositionMask.None)
+                watch.HasInvalidPositionFilter = true;
+            else
+                watch.AllowedPositions = positions;
+            return this;
+        }
+
         public ITimelineCommandConfirmBuilder UseCommand(string commandName)
         {
             watch.ActionKind = TimelineWatchActionKind.Command;
@@ -1003,6 +1203,12 @@ public static class TimelineScriptPlanExtractor
             for (var i = 0; i < copied.Length; i++)
                 copied[i] = new TimelineCommandArg(args![i].Name, args[i].Value);
             watch.CommandArgs = copied;
+            return this;
+        }
+
+        public ITimelineCommandConfirmBuilder RetryUntilWindowEnd()
+        {
+            watch.RetryUntilWindowEnd = true;
             return this;
         }
 
@@ -1083,5 +1289,8 @@ public static class TimelineScriptPlanExtractor
         public bool HoldBurstPhaseBound { get; set; }
         public TimelineActionCallback? ActionCallback { get; set; }
         public TimelinePollingCallback? PollingCallback { get; set; }
+        public PartyPositionMask AllowedPositions { get; set; } = PartyPositionMask.All;
+        public bool HasInvalidPositionFilter { get; set; }
+        public bool RetryUntilWindowEnd { get; set; }
     }
 }

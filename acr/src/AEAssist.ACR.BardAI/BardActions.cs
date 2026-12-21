@@ -127,7 +127,8 @@ public static class BardActions
             def.Key, def.Kind, def.CanonicalId, def.Target, RequiresReplacementResolution: false)
         {
             StartsBurst = (def.Tags & BardActionTag.BurstCooldown) != 0,
-            IsOffensiveAoe = DealsAreaDamage(def),
+            IsOffensiveAoe = IsPureAoeAction(def),
+            DealsAreaDamage = IsSplashAreaAction(def),
         }),
         PotionEntry,
     ];
@@ -179,9 +180,12 @@ public static class BardActions
         return false;
     }
 
-    private static bool DealsAreaDamage(BardActionDef def) => (def.Tags & BardActionTag.Aoe) != 0
-        || def.Id is BardAction.ApexArrow or BardAction.BlastArrow or BardAction.ResonantArrow
-            or BardAction.RadiantEncore or BardAction.PitchPerfect;
+    private static bool IsPureAoeAction(BardActionDef def) => (def.Tags & BardActionTag.Aoe) != 0;
+
+    private static bool IsSplashAreaAction(BardActionDef def) => def.Id is BardAction.ApexArrow
+        or BardAction.BlastArrow
+        or BardAction.ResonantArrow
+        or BardAction.RadiantEncore;
 
     private static ActionCatalogEntry[] BuildCatalogByAction()
     {
@@ -193,7 +197,8 @@ public static class BardActions
                 def.Key, def.Kind, def.CanonicalId, def.Target, RequiresReplacementResolution: false)
             {
                 StartsBurst = (def.Tags & BardActionTag.BurstCooldown) != 0,
-                IsOffensiveAoe = DealsAreaDamage(def),
+                IsOffensiveAoe = IsPureAoeAction(def),
+                DealsAreaDamage = IsSplashAreaAction(def),
             };
         }
 

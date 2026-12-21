@@ -109,6 +109,8 @@ internal sealed class SettingsDrawer
 
     public bool IsOpen => _open;
 
+    public float Progress => _progress;
+
     public void Toggle() => SetOpen(!_open);
 
     public void Open() => SetOpen(true);

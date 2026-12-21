@@ -13,7 +13,7 @@ Minimal external Bard (`JobId.Bard`) ACR template referencing AEAssist4 source p
 
 ## 3-Step Quickstart
 
-1. **Build** (analyzers `AEAS0001`–`AEAS0011` run automatically; also deploys if `-p:AEAssistAcrRoot=...` is passed):
+1. **Build** (analyzers `AEAS0001`–`AEAS0004`, `AEAS0006`–`AEAS0014` run automatically; also deploys if `-p:AEAssistAcrRoot=...` is passed):
 
    ```powershell
    dotnet build StarterAcr.csproj -c Release -p:Platform=x64 -p:AEAssistAcrRoot=.\out\ACR

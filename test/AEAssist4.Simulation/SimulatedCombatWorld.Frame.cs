@@ -58,6 +58,25 @@ public sealed partial class SimulatedCombatWorld
         return true;
     }
 
+    public bool TryReadEntityName(ulong objectId, out string? name)
+    {
+        if (!_sourceLost && objectId != 0)
+        {
+            for (var index = 0; index < _entityCount; index++)
+            {
+                if (_entities[index].Snapshot.ObjectId == objectId
+                    && !string.IsNullOrWhiteSpace(_entities[index].Name))
+                {
+                    name = _entities[index].Name;
+                    return true;
+                }
+            }
+        }
+
+        name = null;
+        return false;
+    }
+
     public bool TryCopyParty(Span<PartyMemberSnapshot> destination, out int count)
     {
         var required = _partyCount > 0 ? _partyCount : 1;

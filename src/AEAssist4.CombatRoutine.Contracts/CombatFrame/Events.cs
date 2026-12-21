@@ -59,7 +59,14 @@ public readonly record struct CombatEvent(
     // 拒绝/错误码；无错误为 None。
     ErrorCode ErrorCode = ErrorCode.None,
     // 附加参数值（如状态层数/参数、MapEffect 索引或 DirectorUpdate 参数 1）。
-    uint AuxiliaryValue = 0);
+    uint AuxiliaryValue = 0)
+{
+    /// <summary>技能效果施放坐标（雅尔姆，部分多目标/地面 AoE 效果由客户端提供）；不可用时为 null。</summary>
+    public Vector3? EffectPositionYalms { get; init; }
+
+    /// <summary>本事件的作用目标列表是否命中本地玩家（多目标 ActionEffect 扫描全部目标位）。</summary>
+    public bool TargetsLocalPlayer { get; init; }
+}
 
 /// <summary>事件批的完整性。</summary>
 public enum EventLossKind : byte

@@ -87,9 +87,11 @@ internal sealed class UpdateInstaller
                 totalBytes,
                 null));
 
+            var tasks = new Task[totalFiles];
+            var started = 0;
+            var allCompleted = false;
             try
             {
-                var tasks = new Task[totalFiles];
                 for (var i = 0; i < totalFiles; i++)
                 {
                     var index = i;
@@ -148,7 +150,8 @@ internal sealed class UpdateInstaller
                             }
                             catch
                             {
-                                downloadCts.Cancel();
+                                try { downloadCts.Cancel(); }
+                                catch (ObjectDisposedException) { }
                                 throw;
                             }
                             finally
@@ -157,13 +160,40 @@ internal sealed class UpdateInstaller
                             }
                         },
                         downloadCts.Token);
+                    started = i + 1;
                 }
 
                 await Task.WhenAll(tasks).ConfigureAwait(false);
+                allCompleted = true;
                 cancellationToken.ThrowIfCancellationRequested();
             }
             catch
             {
+                if (!allCompleted && started > 0)
+                {
+                    try { downloadCts.Cancel(); }
+                    catch (ObjectDisposedException) { }
+
+                    var running = new List<Task>(started);
+                    for (var i = 0; i < started; i++)
+                    {
+                        if (tasks[i] is { } task)
+                            running.Add(task);
+                    }
+
+                    if (running.Count > 0)
+                    {
+                        try
+                        {
+                            await Task.WhenAll(running).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            // Preserve the original failure while draining started workers before releasing shared primitives.
+                        }
+                    }
+                }
+
                 DeleteTemporaryFiles(results);
                 SetPendingSlot(state, isModuleScope, previousPending);
                 _stateStore.Save(state);

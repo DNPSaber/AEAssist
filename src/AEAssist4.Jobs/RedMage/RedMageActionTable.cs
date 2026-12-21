@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.RedMage.RedMageActions;
 using static AEAssist4.Jobs.RedMage.RedMageJobFacts;
@@ -17,17 +16,9 @@ public static class RedMageActionTable
     private const ushort LucidDreamingGroup = 45;
     private const ushort SurecastGroup = 49;
 
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevel = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        level = Math.Min(level, MaxLevel);
-        if (Volatile.Read(ref ByLevel[level]) is { } cached)
-            return cached;
-
-        var built = Create(level);
-        return Interlocked.CompareExchange(ref ByLevel[level], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -321,22 +312,7 @@ public static class RedMageActionTable
             }
         ];
 
-        var count = 0;
-        for (var i = 0; i < actions.Length; i++)
-        {
-            if (actions[i].Level <= level)
-                count++;
-        }
-
-        var filtered = new SimulatedActionSpec[count];
-        var cursor = 0;
-        for (var i = 0; i < actions.Length; i++)
-        {
-            if (actions[i].Level <= level)
-                filtered[cursor++] = actions[i];
-        }
-
-        return Array.AsReadOnly(filtered);
+        return SimulatedActionTable.FilterForLevel(actions, level);
     }
 
     private static SimulatedActionSpec Spell(ActionCatalogEntry action, byte level, float potency, uint mp, long castMs) =>

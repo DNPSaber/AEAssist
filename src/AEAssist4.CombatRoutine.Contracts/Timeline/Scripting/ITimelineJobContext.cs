@@ -16,11 +16,21 @@ public interface ITimelineJobContext
     /// <summary>当前战斗已流逝毫秒数（不可用时为 0）。</summary>
     long CombatElapsedMs { get; }
 
+    /// <summary>当前生效的本地玩家队内位置标记（允许战斗中临时切换，下一帧生效）。</summary>
+    PartyPosition PartyPosition => PartyPosition.None;
+
     /// <summary>读取当前 run 中通过 <c>DeclareFlag</c> 声明的布尔标志值。</summary>
     bool GetFlag(string name);
 
     /// <summary>读取当前 run 中通过 <c>DeclareInt</c> 声明的整数状态值。</summary>
     long GetInt(string name);
+
+    /// <summary>读取当前生效的用户可配时间轴策略选项值（未声明时返回空字符串）。</summary>
+    string GetOption(string key) => string.Empty;
+
+    /// <summary>检查当前生效的用户可配时间轴策略选项值是否等于指定值（序号比较）。</summary>
+    bool GetOptionEquals(string key, string value)
+        => string.Equals(GetOption(key), value, StringComparison.Ordinal);
 
     /// <summary>读取当前 Rotation 写入的命名事实。</summary>
     bool TryGetFact(string name, out TimelineValue value);
@@ -53,6 +63,21 @@ public interface ITimelineJobContext
 
     /// <summary>缓冲释放由脚本或时间轴持有的爆发暂缓。</summary>
     void ReleaseBurst();
+
+    /// <summary>暂缓宿主自动选敌（默认绑定当前阶段边界，切阶段自动恢复）。</summary>
+    void SuspendAutoTarget(bool phaseBound = true) { }
+
+    /// <summary>立即恢复被时间轴暂缓的宿主自动选敌。</summary>
+    void ResumeAutoTarget() { }
+
+    /// <summary>临时覆写宿主自动选敌优先级（传 <see cref="TimelineTargetPriority.Default"/> 恢复默认；默认绑定当前阶段边界）。</summary>
+    void SetTargetSelectorPriority(TimelineTargetPriority priority, bool phaseBound = true) { }
+
+    /// <summary>向宿主自动选敌仲裁槽提交受控独占目标请求（遵循存活/可选/无敌安全校验，默认 1500ms 过期且切阶段自动清零）。</summary>
+    void RequestTarget(ulong entityObjectId, long ttlMs = 1500) { }
+
+    /// <summary>发送限流受控的宿主原生界面提示（不经过游戏聊天命令解析器）。</summary>
+    void Notify(string message, TimelineNotifyKind kind = TimelineNotifyKind.Toast) { }
 
     /// <summary>记录限流的信息日志。</summary>
     void LogInfo(string message);

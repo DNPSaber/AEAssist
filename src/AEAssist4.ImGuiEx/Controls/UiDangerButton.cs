@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
 
@@ -53,10 +54,20 @@ public static class UiDangerButton
     {
         var armed = state.IsArmed(nowMs);
         var activeLabel = armed ? confirmLabel : label;
-        var baseColor = armed ? UiColors.StateStopped : UiColors.Error with { W = 0.25f };
-        var hoverColor = armed ? UiColors.ScaleRgb(UiColors.StateStopped, 1.15f) : UiColors.Error with { W = 0.42f };
-        var activeColor = armed ? UiColors.ScaleRgb(UiColors.StateStopped, 0.85f) : UiColors.Error with { W = 0.55f };
-        var textColor = armed ? UiColors.TextOnAccent : UiColors.TextDefault();
+        Vector4 baseColor, hoverColor, activeColor, textColor;
+        if (armed)
+        {
+            baseColor = UiColors.ReadableFill(UiColors.Error, out textColor);
+            hoverColor = UiColors.ScaleRgb(baseColor, 1.12f);
+            activeColor = UiColors.ScaleRgb(baseColor, 0.92f);
+        }
+        else
+        {
+            baseColor = UiColors.Error with { W = 0.25f };
+            hoverColor = UiColors.Error with { W = 0.42f };
+            activeColor = UiColors.Error with { W = 0.55f };
+            textColor = UiColors.TextDefault();
+        }
 
         using var cBtn = UiColors.Push(ImGuiCol.Button, baseColor);
         using var cHov = UiColors.Push(ImGuiCol.ButtonHovered, hoverColor);

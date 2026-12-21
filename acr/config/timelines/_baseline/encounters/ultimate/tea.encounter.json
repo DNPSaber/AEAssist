@@ -15,18 +15,196 @@
   "schedule": {
     "lengthMs": 1007000,
     "segments": [],
-    "dotBlacklist": [],
+    "dotBlacklist": [
+      {
+        "dataId": 11338,
+        "name": "Jagd Doll",
+        "nameI18n": {
+          "zh-CN": "狩猎人偶",
+          "en": "Jagd Doll"
+        }
+      }
+    ],
     "targets": [
       {
-        "id": "boss",
+        "id": "living_liquid",
+        "dataId": 11335,
+        "bnpcNameId": 9211,
+        "name": "Living Liquid",
+        "nameI18n": {
+          "zh-CN": "有生命活水",
+          "en": "Living Liquid"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 112334,
+        "targetable": [
+          [
+            0,
+            112334
+          ]
+        ]
+      },
+      {
+        "id": "liquid_hand",
+        "dataId": 11336,
+        "bnpcNameId": 9212,
+        "name": "Liquid Hand",
+        "nameI18n": {
+          "zh-CN": "活水之手",
+          "en": "Liquid Hand"
+        },
+        "role": "focus",
+        "spawnMs": 21414,
+        "despawnMs": 113762,
+        "targetable": [
+          [
+            21414,
+            113762
+          ]
+        ]
+      },
+      {
+        "id": "jagd_doll",
+        "dataId": 11338,
+        "bnpcNameId": 9214,
+        "name": "Jagd Doll",
+        "nameI18n": {
+          "zh-CN": "狩猎人偶",
+          "en": "Jagd Doll"
+        },
+        "role": "aoe",
+        "spawnMs": 34276,
+        "despawnMs": 53206,
+        "targetable": [
+          [
+            34276,
+            53206
+          ]
+        ]
+      },
+      {
+        "id": "brute_justice",
+        "dataId": 11340,
+        "bnpcNameId": 9216,
+        "name": "Brute Justice",
+        "nameI18n": {
+          "zh-CN": "残暴正义号",
+          "en": "Brute Justice"
+        },
+        "role": "focus",
+        "spawnMs": 147043,
+        "despawnMs": 551309,
+        "targetable": [
+          [
+            147043,
+            295248
+          ],
+          [
+            518863,
+            551309
+          ]
+        ]
+      },
+      {
+        "id": "cruise_chaser",
+        "dataId": 11342,
+        "bnpcNameId": 9218,
+        "name": "Cruise Chaser",
+        "nameI18n": {
+          "zh-CN": "巡航驱逐者",
+          "en": "Cruise Chaser"
+        },
+        "role": "focus",
+        "spawnMs": 147087,
+        "despawnMs": 536978,
+        "targetable": [
+          [
+            147087,
+            295026
+          ],
+          [
+            517970,
+            536978
+          ]
+        ]
+      },
+      {
+        "id": "plasma_shield",
+        "dataId": 11343,
+        "bnpcNameId": 3647,
+        "name": "Plasma Shield",
+        "nameI18n": {
+          "zh-CN": "等离子护盾",
+          "en": "Plasma Shield"
+        },
+        "role": "aoe",
+        "spawnMs": 232976,
+        "despawnMs": 234595,
+        "targetable": [
+          [
+            232976,
+            234595
+          ]
+        ]
+      },
+      {
+        "id": "alexander_prime",
+        "dataId": 11347,
+        "bnpcNameId": 9220,
+        "name": "Alexander Prime",
+        "nameI18n": {
+          "zh-CN": "至尊亚历山大",
+          "en": "Alexander Prime"
+        },
+        "role": "focus",
+        "spawnMs": 321973,
+        "despawnMs": 588820,
+        "targetable": [
+          [
+            321973,
+            351846
+          ],
+          [
+            411451,
+            443298
+          ],
+          [
+            485266,
+            516767
+          ],
+          [
+            551310,
+            588820
+          ]
+        ]
+      },
+      {
+        "id": "perfect_alexander",
         "dataId": 11349,
+        "bnpcNameId": 9042,
         "name": "Perfect Alexander",
         "nameI18n": {
           "zh-CN": "完美亚历山大",
           "en": "Perfect Alexander"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 660063,
+        "despawnMs": 974766,
+        "targetable": [
+          [
+            660063,
+            752130
+          ],
+          [
+            766309,
+            840072
+          ],
+          [
+            866239,
+            974766
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -1510,6 +1688,16 @@
                 "kind": "ability-cast",
                 "actionId": 19072
               }
+            },
+            {
+              "targetPhaseId": "p3",
+              "priority": -10,
+              "entryOffsetMs": 19220,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 11347
+              }
             }
           ],
           "syncPoints": [
@@ -2464,6 +2652,16 @@
                 "kind": "ability-cast",
                 "actionId": 18552
               }
+            },
+            {
+              "targetPhaseId": "p5",
+              "priority": -10,
+              "entryOffsetMs": 11291,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 11340
+              }
             }
           ],
           "syncPoints": [
@@ -3398,7 +3596,8 @@
                 "actionId": 18578
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

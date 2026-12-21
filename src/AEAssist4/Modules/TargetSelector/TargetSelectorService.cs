@@ -1,3 +1,4 @@
+using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
@@ -14,10 +15,12 @@ internal sealed class TargetSelectorService(
     Configuration configuration,
     IMemApiTarget targets,
     IEnumerable<IDutyTargetRule> dutyRules,
-    OnlineDataCenter? onlineData = null) : ICombatFrameTargetSelector
+    OnlineDataCenter? onlineData = null,
+    CombatTimelineService? timeline = null) : ICombatFrameTargetSelector
 {
     private const long EvaluationIntervalMs = 150;
     private const long ManualSelectionHoldMs = 1_200;
+    private const float RequestedTargetMaxRangeYalms = 30f;
 
     private readonly EnemyTargetRanker _ranker = new(dutyRules, targets.CanAttackUnflaggedBattleNpc);
     private readonly Func<IReadOnlySet<uint>?>? _invincibleStatus = onlineData is null ? null : () => onlineData.InvincibleStatus;
@@ -29,7 +32,8 @@ internal sealed class TargetSelectorService(
     private ulong? _observedTarget;
     private (ulong ObjectId, uint DataId)? _automaticTarget;
     private (bool AutoSelectEnabled, bool PrioritizeAttackMarkers, TargetSelectorPriority Priority,
-        ushort? ActiveFateId, bool InDeepDungeon, bool WaitingForDuty) _strategy;
+        ushort? ActiveFateId, bool InDeepDungeon, bool WaitingForDuty,
+        bool TimelineSuspended, TimelineTargetPriority TimelinePriority) _strategy;
     private long _nextEvaluationAtMs;
     private long _preserveCurrentUntilMs;
     // AoE提供者是否在场。它在启用/暂停/停止/计划切换时会变，而"没有提供者"的那一帧
@@ -39,9 +43,78 @@ internal sealed class TargetSelectorService(
     private AoeTargetingDecision _aoeDecision;
     private int _aoeHostileCount;
 
+    // 时间轴受控选敌覆写状态（阶段切换清理 phaseBound，脱战/卸载全部清零）。
+    private TimelineSchedule? _explicitTimelineSchedule;
+    private bool _timelineAutoTargetSuspended;
+    private bool _timelineAutoTargetSuspendPhaseBound;
+    private TimelineTargetPriority _timelinePriorityOverride = TimelineTargetPriority.Default;
+    private bool _timelinePriorityPhaseBound;
+    private ulong _timelineRequestedTargetId;
+    private long _timelineRequestedTargetExpiresAtMs;
+    private bool _lastSwitchTriggeredByDutyRule;
+    private string? _lastSwitchDutyRuleNameKey;
+
+    public bool LastSwitchTriggeredByDutyRule => _lastSwitchTriggeredByDutyRule;
+    public string? LastSwitchDutyRuleNameKey => _lastSwitchDutyRuleNameKey;
+
     internal TargetSelectorService(Configuration configuration, IMemApiTarget targets, IEnumerable<IDutyTargetRule> dutyRules,
         Func<IReadOnlySet<uint>?> invincibleStatus) : this(configuration, targets, dutyRules)
         => _invincibleStatus = invincibleStatus;
+
+    public void SetTimelineAutoTargetSuspended(bool suspended, bool phaseBound)
+    {
+        _timelineAutoTargetSuspended = suspended;
+        _timelineAutoTargetSuspendPhaseBound = suspended && phaseBound;
+        _nextEvaluationAtMs = 0;
+    }
+
+    public void SetTimelinePriorityOverride(TimelineTargetPriority priority, bool phaseBound)
+    {
+        _timelinePriorityOverride = Enum.IsDefined(priority) ? priority : TimelineTargetPriority.Default;
+        _timelinePriorityPhaseBound = _timelinePriorityOverride != TimelineTargetPriority.Default && phaseBound;
+        _nextEvaluationAtMs = 0;
+    }
+
+    public void SetTimelineRequestedTarget(ulong entityObjectId, long expiresAtMs)
+    {
+        _timelineRequestedTargetId = entityObjectId;
+        _timelineRequestedTargetExpiresAtMs = expiresAtMs;
+        _nextEvaluationAtMs = 0;
+    }
+
+    public void ClearTimelinePhaseBoundOverrides()
+    {
+        if (_timelineAutoTargetSuspendPhaseBound)
+        {
+            _timelineAutoTargetSuspended = false;
+            _timelineAutoTargetSuspendPhaseBound = false;
+        }
+        if (_timelinePriorityPhaseBound)
+        {
+            _timelinePriorityOverride = TimelineTargetPriority.Default;
+            _timelinePriorityPhaseBound = false;
+        }
+        _timelineRequestedTargetId = 0;
+        _timelineRequestedTargetExpiresAtMs = 0;
+        _nextEvaluationAtMs = 0;
+    }
+
+    public void ClearAllTimelineOverrides()
+    {
+        _timelineAutoTargetSuspended = false;
+        _timelineAutoTargetSuspendPhaseBound = false;
+        _timelinePriorityOverride = TimelineTargetPriority.Default;
+        _timelinePriorityPhaseBound = false;
+        _timelineRequestedTargetId = 0;
+        _timelineRequestedTargetExpiresAtMs = 0;
+        _nextEvaluationAtMs = 0;
+    }
+
+    public void SetTimelineSchedule(TimelineSchedule? schedule)
+    {
+        _explicitTimelineSchedule = schedule;
+        _nextEvaluationAtMs = 0;
+    }
 
     public bool TrySelectTarget(in CombatFrame frame, out ulong selectedObjectId) =>
         TrySelectTarget(frame, null, 0, out selectedObjectId, out _);
@@ -51,6 +124,8 @@ internal sealed class TargetSelectorService(
     {
         selectedObjectId = 0;
         aoeDecision = default;
+        _lastSwitchTriggeredByDutyRule = false;
+        _lastSwitchDutyRuleNameKey = null;
         var inDeepDungeon = frame.Encounter.InDeepDungeon == true;
         // 通用副本等待起始圈解开。深层迷宫检查敌人自身的进战状态。
         var waitingForDuty = frame.Encounter.IsDutyStarted == false && !inDeepDungeon;
@@ -74,6 +149,10 @@ internal sealed class TargetSelectorService(
         if (_scope != scope)
         {
             _scope = scope;
+            _excludedTargets.Clear();
+            _blockedTargets.Clear();
+            _timelineRequestedTargetId = 0;
+            _timelineRequestedTargetExpiresAtMs = 0;
             _observedTarget = current;
             _automaticTarget = null;
             _nextEvaluationAtMs = now;
@@ -104,7 +183,8 @@ internal sealed class TargetSelectorService(
 
         var provider = (canScoreAoe, canScoreAoe ? epoch : 0);
         var strategy = (settings.Enabled, settings.PrioritizeAttackMarkers, settings.Priority,
-            frame.Encounter.ActiveFateId, inDeepDungeon, waitingForDuty);
+            frame.Encounter.ActiveFateId, inDeepDungeon, waitingForDuty,
+            _timelineAutoTargetSuspended, _timelinePriorityOverride);
         if (provider != _aoeProvider || strategy != _strategy)
         {
             _aoeProvider = provider;
@@ -114,7 +194,14 @@ internal sealed class TargetSelectorService(
             _aoeHostileCount = 0;
         }
 
-        if (settings.KeepCurrentTarget && current is > 0 && !canScoreAoe)
+        var hasActiveRequestedTarget = _timelineRequestedTargetId != 0 && now < _timelineRequestedTargetExpiresAtMs;
+        if (_timelineRequestedTargetId != 0 && !hasActiveRequestedTarget)
+        {
+            _timelineRequestedTargetId = 0;
+            _timelineRequestedTargetExpiresAtMs = 0;
+        }
+
+        if (settings.KeepCurrentTarget && current is > 0 && !canScoreAoe && !hasActiveRequestedTarget)
             return false;
 
         // 脱战且视野内没有任何敌对实体时，跳过全量 512 状态与 256 实体的排除扫描。
@@ -131,6 +218,21 @@ internal sealed class TargetSelectorService(
             exclusionsChanged = true;
         }
         var blockedChanged = RefreshBlockedTargets(frame, now);
+
+        // 时间轴显式目标仲裁槽：尊重无敌/不可选/视线阻挡/手动宽限期，独立于自动选敌暂缓生效。
+        if (hasActiveRequestedTarget && settings.Enabled && now >= _preserveCurrentUntilMs)
+        {
+            if (current == _timelineRequestedTargetId)
+            {
+                if (!canScoreAoe)
+                    return false;
+            }
+            else if (TryApplyTimelineRequestedTarget(in frame, current, now, out selectedObjectId))
+            {
+                return true;
+            }
+        }
+
         var currentBlocked = !settings.KeepCurrentTarget && current is > 0 and var currentId && _blockedTargets.Contains(currentId);
         var aoeTargetBlocked = _aoeDecision.IsValid && _blockedTargets.Contains(_aoeDecision.ObjectId);
         var automaticTargetDisengaged = inDeepDungeon && !settings.KeepCurrentTarget
@@ -155,12 +257,19 @@ internal sealed class TargetSelectorService(
         _aoeDecision = default;
         _aoeHostileCount = 0;
         var context = SmartTargetContext.Resolve(frame);
+        var timelineTargets = (_explicitTimelineSchedule ?? timeline?.Current)?.Targets;
+        var priorityOverride = MapTimelinePriority(_timelinePriorityOverride);
         var ranked = _ranker.Pick(frame, settings, preserveCurrent: now < _preserveCurrentUntilMs,
-            out aoeDecision, canScoreAoe ? aoe : null, epoch, _excludedTargets, context, treasureHuntOnly: waitingForDuty,
-            automaticTargetId: _automaticTarget?.ObjectId);
+            out aoeDecision, out var triggeredDutyRule, canScoreAoe ? aoe : null, epoch, _excludedTargets, context, treasureHuntOnly: waitingForDuty,
+            automaticTargetId: _automaticTarget?.ObjectId,
+            timelineTargets: timelineTargets,
+            priorityOverride: priorityOverride,
+            blockedTargets: _blockedTargets);
         _aoeDecision = aoeDecision;
         _aoeHostileCount = aoeDecision.IsValid ? liveHostileCount : 0;
-        if (!settings.Enabled)
+        if (!settings.Enabled || _timelineAutoTargetSuspended)
+            return false;
+        if (hasActiveRequestedTarget && current == _timelineRequestedTargetId)
             return false;
 
         if (ranked is not { } candidate)
@@ -206,6 +315,8 @@ internal sealed class TargetSelectorService(
         _observedTarget = selectedObjectId = candidate.ObjectId;
         _automaticTarget = (candidate.ObjectId, candidate.DataId);
         _preserveCurrentUntilMs = now;
+        _lastSwitchTriggeredByDutyRule = triggeredDutyRule is not null;
+        _lastSwitchDutyRuleNameKey = triggeredDutyRule?.Info?.NameKey;
         if (CombatLog.IsActive)
         {
             CombatLog.Info(
@@ -221,6 +332,56 @@ internal sealed class TargetSelectorService(
         }
         return true;
     }
+
+    private bool TryApplyTimelineRequestedTarget(in CombatFrame frame, ulong? current, long now, out ulong selectedObjectId)
+    {
+        selectedObjectId = 0;
+        var requestedId = _timelineRequestedTargetId;
+        if (requestedId == 0 || requestedId == frame.Player.ObjectId)
+            return false;
+        if (!TargetSelection.TryFindEntity(frame, requestedId, out var entity))
+            return false;
+        if (entity.IsDead != false || entity.CurrentHp == 0 || entity.CurrentHp == 1 || entity.IsTargetable != true)
+            return false;
+        if (_excludedTargets.Contains(requestedId) || _blockedTargets.Contains(requestedId))
+            return false;
+        if (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is { } distance
+            && (!float.IsFinite(distance) || distance > RequestedTargetMaxRangeYalms))
+            return false;
+
+        var selected = entity is { Category: CombatEntityCategory.Hostile, IsHostile: true }
+            ? targets.TrySetHostileTarget(entity.ObjectId, entity.DataId, current)
+            : targets.TrySetMechanicTarget(entity.ObjectId, entity.DataId, current);
+        if (!selected)
+            return false;
+
+        _observedTarget = selectedObjectId = entity.ObjectId;
+        _automaticTarget = (entity.ObjectId, entity.DataId);
+        _preserveCurrentUntilMs = now;
+        if (CombatLog.IsActive)
+        {
+            CombatLog.Info(
+                CombatLogCategory.Target,
+                "target.switch",
+                nameof(TargetSelectorService),
+                null,
+                CombatLog.Field("kind", "timeline_request"),
+                CombatLog.Field("previousId", current ?? 0UL),
+                CombatLog.Field("selectedId", entity.ObjectId),
+                CombatLog.Field("dataId", entity.DataId));
+        }
+        return true;
+    }
+
+    private static TargetSelectorPriority? MapTimelinePriority(TimelineTargetPriority priority) => priority switch
+    {
+        TimelineTargetPriority.Nearest => TargetSelectorPriority.Nearest,
+        TimelineTargetPriority.HighestMaxHp => TargetSelectorPriority.HighestMaxHp,
+        TimelineTargetPriority.LowestMaxHp => TargetSelectorPriority.LowestMaxHp,
+        TimelineTargetPriority.HighestCurrentHp => TargetSelectorPriority.HighestCurrentHp,
+        TimelineTargetPriority.LowestCurrentHp => TargetSelectorPriority.LowestCurrentHp,
+        _ => null,
+    };
 
     private static bool IsEngaged(in CombatFrame frame, ulong objectId) =>
         TargetSelection.TryFindEntity(frame, objectId, out var entity) && entity.InCombat == true;

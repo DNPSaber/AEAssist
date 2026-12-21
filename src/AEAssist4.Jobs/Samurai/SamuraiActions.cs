@@ -34,8 +34,8 @@ public static class SamuraiActions
     public static readonly ActionCatalogEntry KaeshiSetsugekka = Gcd("kaeshi-setsugekka", 16486, Hostile);
     public static readonly ActionCatalogEntry TendoKaeshiGoken = Gcd("tendo-kaeshi-goken", 36967, Self, area: true);
     public static readonly ActionCatalogEntry TendoKaeshiSetsugekka = Gcd("tendo-kaeshi-setsugekka", 36968, Hostile);
-    public static readonly ActionCatalogEntry OgiNamikiri = Gcd("ogi-namikiri", 25781, Hostile, area: true);
-    public static readonly ActionCatalogEntry KaeshiNamikiri = Gcd("kaeshi-namikiri", 25782, Hostile, area: true);
+    public static readonly ActionCatalogEntry OgiNamikiri = Gcd("ogi-namikiri", 25781, Hostile, splash: true);
+    public static readonly ActionCatalogEntry KaeshiNamikiri = Gcd("kaeshi-namikiri", 25782, Hostile, splash: true);
 
     // ── 剑气、剑压与爆发能力技 ──
     public static readonly ActionCatalogEntry Shinten = Ogcd("shinten", 7490, Hostile);
@@ -48,8 +48,8 @@ public static class SamuraiActions
     public static readonly ActionCatalogEntry Meditate = Ogcd("meditate", 7497, Self);
     public static readonly ActionCatalogEntry MeikyoShisui = Ogcd("meikyo-shisui", 7499, Self) with { StartsBurst = true };
     public static readonly ActionCatalogEntry Ikishoten = Ogcd("ikishoten", 16482, Self) with { StartsBurst = true };
-    public static readonly ActionCatalogEntry Shoha = Ogcd("shoha", 16487, Hostile, area: true);
-    public static readonly ActionCatalogEntry Zanshin = Ogcd("zanshin", 36964, Hostile, area: true);
+    public static readonly ActionCatalogEntry Shoha = Ogcd("shoha", 16487, Hostile, splash: true);
+    public static readonly ActionCatalogEntry Zanshin = Ogcd("zanshin", 36964, Hostile, splash: true);
 
     // ── 个人减伤与近战职能技能 ──
     public static readonly ActionCatalogEntry ThirdEye = Ogcd("third-eye", 7498, Self, replace: true);
@@ -77,10 +77,10 @@ public static class SamuraiActions
         || (entry.CanonicalId, id) is (7477, GyofuId) or (7498, TengentsuId);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target = Hostile,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
     private static ActionCatalogEntry Ogcd(string key, uint id, ActionTargetCompatibility target = Self,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 }

@@ -18,15 +18,46 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
+        "id": "lindwurm_p1",
         "dataId": 19195,
+        "bnpcNameId": 14378,
         "name": "Lindwurm",
         "nameI18n": {
           "zh-CN": "林德布鲁姆",
           "en": "Lindwurm"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 0,
+        "despawnMs": 393740,
+        "targetable": [
+          [
+            0,
+            210062
+          ],
+          [
+            222415,
+            393740
+          ]
+        ]
+      },
+      {
+        "id": "lindwurm_p2",
+        "dataId": 19202,
+        "bnpcNameId": 14379,
+        "name": "Lindwurm",
+        "nameI18n": {
+          "zh-CN": "林德布鲁姆",
+          "en": "Lindwurm"
+        },
+        "role": "focus",
+        "spawnMs": 398000,
+        "despawnMs": 905927,
+        "targetable": [
+          [
+            398000,
+            905927
+          ]
+        ]
       }
     ],
     "phaseGraph": {

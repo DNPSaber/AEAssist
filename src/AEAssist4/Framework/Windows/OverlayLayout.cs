@@ -80,6 +80,9 @@ public sealed record OverlayLayout(
     /// <summary>精简模式是否同步隐藏其他战斗浮层（热键、开关与独立弹出面板），只保留状态胶囊（默认 false）。</summary>
     public bool CapsuleCompactHidesOverlays { get; init; }
 
+    /// <summary>状态胶囊下方是否显示实时决策提示胶囊（默认 true）。</summary>
+    public bool CapsuleActivityVisible { get; init; } = OverlayLayoutLimits.DefaultCapsuleActivityVisible;
+
     /// <summary>热键 / 开关两块浮层是否在左上角显示自己的标题（默认 true）。</summary>
     public bool PaneTitles { get; init; } = OverlayLayoutLimits.DefaultPaneTitles;
 
@@ -153,6 +156,9 @@ internal static class OverlayLayoutLimits
 
     // 状态胶囊默认显示。
     internal const bool DefaultCapsuleVisible = true;
+
+    // 实时决策提示胶囊默认显示（新字段：旧存档读出来就是默认值，无需升版本号）。
+    internal const bool DefaultCapsuleActivityVisible = true;
 
     // 浮层标题默认显示（新字段：旧存档里没有它，读出来就是这个默认值，不需要迁移）。
     internal const bool DefaultPaneTitles = true;

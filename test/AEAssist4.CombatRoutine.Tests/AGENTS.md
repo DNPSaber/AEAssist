@@ -8,10 +8,11 @@
 
 | 子目录 | 职责 |
 |---|---|
-| `Analyzers/` | Roslyn 诊断规则（`AEAS0001`–`AEAS0011`）与 3 个增量源生成器测试（`AnalyzerTestHarness`、`HostRulesAnalyzerTests`、`ConcurrencyAndSharedStateAnalyzerTests`、`IncrementalGeneratorsTests`） |
+| `Analyzers/` | Roslyn 诊断规则（`AEAS0001`–`AEAS0004`、`AEAS0006`–`AEAS0012`、`AEAS0014`）与 3 个增量源生成器测试（`AnalyzerTestHarness`、`HostRulesAnalyzerTests`、`HostBoundaryInvariantsAnalyzerTests`、`ConcurrencyAndSharedStateAnalyzerTests`、`IncrementalGeneratorsTests`） |
 | `Assets/` | 嵌入式测试夹具：`windurst-alexander-adds.json`（供 `WindurstAlexanderTargetRuleTests` 回放） |
 | `Authoring/` | 帧查询、索引差分、AoE 几何与选靶回调、生命周期回调、热键输入、resolver 命名派生 |
 | `Contracts/` | 契约 ABI 冻结、版本握手、v5 构建器校验、时间轴文档 schema v4 校验、23 个内置职业的双向查询与 22 个量谱分区的映射、目标选择 |
+| `Framework/` | 战斗日志写入与打包回归测试（`CombatLogTests`、`CombatLogPackerTests`） |
 | `Hosting/` | 框架线程与每帧管线、时间轴加载与解释、目标准入与排序、副本目标规则与 AoE 描边控制（`DutyTargetRuleAndOutlineTests`）、玩家占用门控、药水解析、在线数据与敌人 AoE 记录 |
 | `Loader/` | Loader 自动更新纯逻辑：运行目录规则与 Core `RuntimePathLayout` 对齐、清单解析、可选内容包计划、自举更新器（`LoaderSelfUpdater`）、状态、安装器备份/回滚、路径安全 |
 | `ReleaseTool/` | 发布工具纯逻辑：清单构建（OSS staging + ACR 选择/哈希）、差异/清理计划、JSON 读写与路径规则 |

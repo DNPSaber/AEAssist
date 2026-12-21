@@ -921,7 +921,8 @@ public sealed class WarriorCombatRunTests
                 App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
         });
 
-        Assert.DoesNotContain(attempts, a => a.ActualId is 41 or 16462 or 51 or 3550 or 16463 or 25753 or 36925 or 36924 or 25752);
+        Assert.DoesNotContain(attempts, a => a.ActualId is 41 or 16462 or 51 or 3550 or 16463 or 25752);
+        Assert.Contains(attempts, a => a.ActualId == 25753 && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == 45 && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == 3549 && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == 7387 && a.TargetObjectId == Enemy);

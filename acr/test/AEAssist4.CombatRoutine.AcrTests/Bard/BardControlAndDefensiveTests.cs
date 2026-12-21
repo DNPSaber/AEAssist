@@ -625,16 +625,15 @@ public sealed class BardControlAndDefensiveTests
             Assert.Equal(ActionTarget.ForObjectId(TargetId), cmdRes.Intent.Target);
         }));
 
-        // 有光阴神防御请求时优先执行光阴神。
-        control.ApplySettings(burstDisabled: false, dotDisabled: false, bannedMask: 0);
-        control.RequestDefensive(BardAction.WardensPaean, 3_000, world.MonotonicTimeMs);
+        // 光阴神命令默认选择可达可驱散队友或自身，并返回带 AllowIdleOgcd 的执行意图。
         world.Advance(100);
-        ResolverResult ogcdWardens = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
         {
-            ogcdWardens = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, null, control);
+            var wardensRes = commands.WardensPaean(frame, CommandContext(0f));
+            Assert.Equal(NamedCommandOutcome.Execute, wardensRes.Outcome);
+            Assert.Equal(BardActions.Of(BardAction.WardensPaean).Key, wardensRes.Intent.ActionKey);
+            Assert.True(wardensRes.Intent.AllowIdleOgcd);
         }));
-        Assert.Equal(BardActions.Of(BardAction.WardensPaean).Key, ogcdWardens.Intent.ActionKey);
 
         // 4. 不可打断或超出 25m 射程时 util.interrupt 拒绝执行。
         world.SetEntities(new[]

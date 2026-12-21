@@ -158,6 +158,7 @@ public sealed class PackageRotationProxy : IRotationCallbackHost
     public bool SupportsMitigation => !Faulted && _callbacks.Mitigation is not null;
     public bool SupportsTankBusterMitigation => !Faulted && _callbacks.TankBusterMitigation is not null;
     public bool IncludePartyTankBusterTargets => _callbacks.IncludePartyTankBusterTargets;
+    public bool ManagesAutoTrueNorth => _callbacks.ManagesAutoTrueNorth;
 
     public MitigationAction? ResolveMitigation(ICombatFrame frame, MitigationRequest request, long epoch)
         => ResolveMitigation(frame, request, epoch, _callbacks.Mitigation, _mitigationInvocation);
@@ -396,6 +397,7 @@ public sealed class PackageCallbackMap
     public CallbackId? Mitigation { get; init; }
     public CallbackId? TankBusterMitigation { get; init; }
     public bool IncludePartyTankBusterTargets { get; init; }
+    public bool ManagesAutoTrueNorth { get; init; }
     public required Dictionary<string, CallbackId> Resolvers { get; init; }
     public required Dictionary<string, CallbackId> Commands { get; init; }
     public required Dictionary<string, CallbackId> Plans { get; init; }

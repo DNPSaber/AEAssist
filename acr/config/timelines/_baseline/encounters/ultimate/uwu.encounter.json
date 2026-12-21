@@ -14,18 +14,265 @@
   "schedule": {
     "lengthMs": 834000,
     "segments": [],
-    "dotBlacklist": [],
+    "dotBlacklist": [
+      {
+        "dataId": 8726,
+        "name": "Spiny Plume",
+        "nameI18n": {
+          "zh-CN": "刺羽",
+          "en": "Spiny Plume"
+        }
+      }
+    ],
     "targets": [
       {
-        "id": "boss",
+        "id": "garuda",
+        "dataId": 8722,
+        "bnpcNameId": 1644,
+        "name": "Garuda",
+        "nameI18n": {
+          "zh-CN": "迦楼罗",
+          "en": "Garuda"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 132344,
+        "targetable": [
+          [
+            0,
+            34618
+          ],
+          [
+            38914,
+            69546
+          ],
+          [
+            73839,
+            132344
+          ]
+        ]
+      },
+      {
+        "id": "spiny_plume",
+        "dataId": 8726,
+        "bnpcNameId": 2091,
+        "name": "Spiny Plume",
+        "nameI18n": {
+          "zh-CN": "刺羽",
+          "en": "Spiny Plume"
+        },
+        "role": "aoe",
+        "spawnMs": 22052,
+        "despawnMs": 45876,
+        "targetable": [
+          [
+            22052,
+            45876
+          ]
+        ]
+      },
+      {
+        "id": "satin_plume",
+        "dataId": 8725,
+        "bnpcNameId": 1648,
+        "name": "Satin Plume",
+        "nameI18n": {
+          "zh-CN": "柔羽",
+          "en": "Satin Plume"
+        },
+        "role": "aoe",
+        "spawnMs": 32964,
+        "despawnMs": 128326,
+        "targetable": [
+          [
+            32964,
+            128326
+          ]
+        ]
+      },
+      {
+        "id": "ifrit",
+        "dataId": 8730,
+        "bnpcNameId": 1185,
+        "name": "Ifrit",
+        "nameI18n": {
+          "zh-CN": "伊弗利特",
+          "en": "Ifrit"
+        },
+        "role": "focus",
+        "spawnMs": 145862,
+        "despawnMs": 242950,
+        "targetable": [
+          [
+            145862,
+            204510
+          ],
+          [
+            208823,
+            242950
+          ]
+        ]
+      },
+      {
+        "id": "infernal_nail",
+        "dataId": 8731,
+        "bnpcNameId": 1186,
+        "name": "Infernal Nail",
+        "nameI18n": {
+          "zh-CN": "火狱之楔",
+          "en": "Infernal Nail"
+        },
+        "role": "focus",
+        "spawnMs": 174317,
+        "despawnMs": 199354,
+        "targetable": [
+          [
+            174317,
+            199354
+          ]
+        ]
+      },
+      {
+        "id": "titan",
+        "dataId": 8727,
+        "bnpcNameId": 1801,
+        "name": "Titan",
+        "nameI18n": {
+          "zh-CN": "泰坦",
+          "en": "Titan"
+        },
+        "role": "focus",
+        "spawnMs": 250538,
+        "despawnMs": 382688,
+        "targetable": [
+          [
+            250538,
+            273072
+          ],
+          [
+            280674,
+            327346
+          ],
+          [
+            334941,
+            382688
+          ]
+        ]
+      },
+      {
+        "id": "granite_gaol",
+        "dataId": 8729,
+        "bnpcNameId": 1804,
+        "name": "Granite Gaol",
+        "nameI18n": {
+          "zh-CN": "花岗石牢",
+          "en": "Granite Gaol"
+        },
+        "role": "focus",
+        "spawnMs": 292614,
+        "despawnMs": 346870,
+        "targetable": [
+          [
+            292614,
+            298102
+          ],
+          [
+            338585,
+            346870
+          ]
+        ]
+      },
+      {
+        "id": "magitek_bit",
+        "dataId": 8733,
+        "bnpcNameId": 2142,
+        "name": "Magitek Bit",
+        "nameI18n": {
+          "zh-CN": "魔导浮游炮",
+          "en": "Magitek Bit"
+        },
+        "role": "aoe",
+        "spawnMs": 394455,
+        "despawnMs": 403365,
+        "targetable": [
+          [
+            394455,
+            403365
+          ]
+        ]
+      },
+      {
+        "id": "lahabrea",
+        "dataId": 8732,
+        "bnpcNameId": 2143,
+        "name": "Lahabrea",
+        "nameI18n": {
+          "zh-CN": "拉哈布雷亚",
+          "en": "Lahabrea"
+        },
+        "role": "focus",
+        "spawnMs": 414502,
+        "despawnMs": 427556,
+        "targetable": [
+          [
+            414502,
+            427556
+          ]
+        ]
+      },
+      {
+        "id": "the_ultima_weapon",
         "dataId": 8734,
-        "name": "究极神兵",
+        "bnpcNameId": 2137,
+        "name": "The Ultima Weapon",
         "nameI18n": {
           "zh-CN": "究极神兵",
           "en": "The Ultima Weapon"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 477355,
+        "despawnMs": 780978,
+        "targetable": [
+          [
+            477355,
+            505557
+          ],
+          [
+            525237,
+            584014
+          ],
+          [
+            588293,
+            620800
+          ],
+          [
+            625074,
+            641818
+          ],
+          [
+            682037,
+            780978
+          ]
+        ]
+      },
+      {
+        "id": "razor_plume",
+        "dataId": 8724,
+        "bnpcNameId": 1647,
+        "name": "Razor Plume",
+        "nameI18n": {
+          "zh-CN": "刚羽",
+          "en": "Razor Plume"
+        },
+        "role": "aoe",
+        "spawnMs": 672733,
+        "despawnMs": 676789,
+        "targetable": [
+          [
+            672733,
+            676789
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -355,6 +602,16 @@
                 "kind": "ability-cast",
                 "actionId": 11102
               }
+            },
+            {
+              "targetPhaseId": "p2",
+              "priority": -10,
+              "entryOffsetMs": 7194,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 8730
+              }
             }
           ],
           "syncPoints": [
@@ -463,6 +720,16 @@
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 11102
+              }
+            },
+            {
+              "targetPhaseId": "p2",
+              "priority": -10,
+              "entryOffsetMs": 7194,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 8730
               }
             }
           ]
@@ -688,6 +955,16 @@
                 "kind": "ability-cast",
                 "actionId": 11152
               }
+            },
+            {
+              "targetPhaseId": "p3",
+              "priority": -10,
+              "entryOffsetMs": 5357,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 8727
+              }
             }
           ],
           "syncPoints": [
@@ -778,6 +1055,16 @@
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 11152
+              }
+            },
+            {
+              "targetPhaseId": "p3",
+              "priority": -10,
+              "entryOffsetMs": 5357,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 8727
               }
             }
           ]
@@ -2394,7 +2681,8 @@
               "severity": "Low",
               "skippable": true
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

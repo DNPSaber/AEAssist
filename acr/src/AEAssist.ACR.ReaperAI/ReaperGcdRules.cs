@@ -88,7 +88,6 @@ internal static class ReaperGcdRules
             && !(ctx.Moving && ctx.Gauge.EnshroudedRemainingMs <= 1_800);
         var hasPerfectioOcculta = ctx.Level >= PerfectioLevel && ctx.HasPerfectioOcculta;
         var delayUrgentForOblatio = ctx.Gauge.LemureShroud >= 2
-            && !ctx.Frame.AoeDisabled
             && ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
             && !hasPerfectioOcculta;
         var urgentThresholdMs = hasPerfectioOcculta
@@ -99,7 +98,7 @@ internal static class ReaperGcdRules
         var communioUrgent = ctx.Gauge.EnshroudedRemainingMs <= (delayUrgentForOblatio ? 1_800 : 2_500)
             || ctx.FightRemainingMs <= urgentThresholdMs
             || (ctx.DowntimeInMs > 0 && ctx.DowntimeInMs <= urgentThresholdMs);
-        if (ctx.Level >= CommunioLevel && !ctx.Frame.AoeDisabled
+        if (ctx.Level >= CommunioLevel
             && canFinishCommunioCast
             && (ctx.Gauge.LemureShroud == 1 || communioUrgent)
             && !ctx.Moving
@@ -110,7 +109,6 @@ internal static class ReaperGcdRules
         }
 
         var reserveLastStackForCommunio = ctx.Level >= CommunioLevel
-            && !ctx.Frame.AoeDisabled
             && canFinishCommunioCast
             && ctx.Gauge.LemureShroud <= 1
             && !ReaperMicroRollout.ShouldBreakCommunioHoldWhileMoving(in mini, communioUrgent);
@@ -271,7 +269,7 @@ internal static class ReaperGcdRules
         if (ctx.IsPostComboLocked)
             return ResolverResult.NoDecision;
 
-        if (ctx.PerfectioLeft > ctx.NextGcdMs && !ctx.Frame.AoeDisabled
+        if (ctx.PerfectioLeft > ctx.NextGcdMs
             && (ctx.DdRemaining > ctx.GcdLeadMs + 200 || ctx.RecentlyAppliedDd || ctx.PackDying || ctx.FightRemainingMs <= 4_000
                 || ctx.PerfectioLeft <= UrgentProcMs
                 || PickDeathsDesign(in ctx) is null)
@@ -334,7 +332,6 @@ internal static class ReaperGcdRules
 
         if (ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
             && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus)
-            && !ctx.Frame.AoeDisabled
             && ReaperPolicy.ReadyOnTarget(ctx.Frame, PlentifulHarvest, ctx.Target, ctx.Distance is <= PlentifulLineRange, ctx.Native, ctx.Forecast))
         {
             return ReaperPolicy.GcdIntent(PlentifulHarvest, ctx.Hostile);
@@ -358,7 +355,7 @@ internal static class ReaperGcdRules
             && ctx.DowntimeInMs > 12_000
             && ((burstApproach && ctx.DdRemaining <= preBurstDdThreshold)
                 || (ctx.Level >= EnshroudLevel && (ctx.Gauge.Shroud >= ShroudCost || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)) && ctx.DdRemaining <= 12_000)
-                || (ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled && ctx.GluttonyCd <= 2_500 && ctx.Gauge.Soul >= SoulCost && ctx.DdRemaining <= 8_000))
+                || (ctx.Level >= GluttonyLevel && ctx.GluttonyCd <= 2_500 && ctx.Gauge.Soul >= SoulCost && ctx.DdRemaining <= 8_000))
             && PickDeathsDesign(in ctx) is { } preBurstDd)
         {
             return ReaperPolicy.GcdIntent(preBurstDd, ctx.Hostile);
@@ -375,7 +372,7 @@ internal static class ReaperGcdRules
             && !ctx.DowntimeSoon
             && !ctx.InBurst
             && ReaperPolicy.Remaining(ctx.Frame, EnhancedHarpeStatus) is > 0 and <= 3_000;
-        if (ctx.IsPostComboLocked || ctx.PackDying || ctx.Frame.AoeDisabled
+        if (ctx.IsPostComboLocked || ctx.PackDying
             || !ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus)
             || ShouldHoldOpeningHarvestMoon(in ctx)
             || expiringEnhancedHarpeAtRange)
@@ -458,7 +455,7 @@ internal static class ReaperGcdRules
         var soulAction = FrameQuery.Action(ctx.Frame, useSoulScythe ? SoulScythe.Key : SoulSlice.Key);
         var mini = ctx.BuildMiniState(soulAction);
         var nearCap = ReaperPolicy.NearChargeCap(soulAction, 6_000);
-        var gluttonyNeedsSoul = ctx.Level >= GluttonyLevel && !ctx.Frame.AoeDisabled
+        var gluttonyNeedsSoul = ctx.Level >= GluttonyLevel
             && FrameQuery.ActionReadySoon(ctx.Frame, Gluttony.Key, 2_500)
             && ctx.Gauge.Soul < SoulCost;
         var plan = ctx.EvaluatePlan();
@@ -596,7 +593,7 @@ internal static class ReaperGcdRules
 
     private static ResolverResult PickReaverOutOfMeleeFallback(in ReaperGcdContext ctx)
     {
-        if (ctx.PerfectioLeft > ctx.NextGcdMs && !ctx.Frame.AoeDisabled
+        if (ctx.PerfectioLeft > ctx.NextGcdMs
             && (ctx.DdRemaining > 0 || ctx.RecentlyAppliedDd || ctx.PackDying || ctx.FightRemainingMs <= 4_000 || ctx.PerfectioLeft <= UrgentProcMs)
             && ReaperPolicy.PickReplacement(ctx.Frame, Perfectio, Communio, ctx.Native, ctx.Forecast) is { } perfectio
             && ReaperPolicy.CanReach(ctx.Frame, perfectio, ctx.Target, ctx.WithinRanged))
@@ -606,7 +603,6 @@ internal static class ReaperGcdRules
 
         if (ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
             && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus)
-            && !ctx.Frame.AoeDisabled
             && ReaperPolicy.ReadyOnTarget(ctx.Frame, PlentifulHarvest, ctx.Target, ctx.Distance is <= PlentifulLineRange, ctx.Native, ctx.Forecast))
         {
             return ReaperPolicy.GcdIntent(PlentifulHarvest, ctx.Hostile);
@@ -655,7 +651,7 @@ internal static class ReaperGcdRules
             return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);
         }
 
-        if (allowHarvestMoon && ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus) && !ctx.Frame.AoeDisabled
+        if (allowHarvestMoon && ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus)
             && ReaperPolicy.IsHarvestMoonReady(ctx.Frame, ctx.Native, ctx.Forecast)
             && ReaperPolicy.CanReach(ctx.Frame, HarvestMoon, ctx.Target, ctx.WithinRanged))
         {

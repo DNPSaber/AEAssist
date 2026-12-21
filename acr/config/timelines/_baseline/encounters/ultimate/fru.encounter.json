@@ -18,15 +18,195 @@
     "dotBlacklist": [],
     "targets": [
       {
+        "id": "p1_fatebreaker",
+        "dataId": 17819,
+        "bnpcNameId": 9707,
+        "name": "Fatebreaker",
+        "nameI18n": {
+          "zh-CN": "绝命战士",
+          "en": "Fatebreaker"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 159530,
+        "targetable": [
+          [
+            0,
+            35698
+          ],
+          [
+            80888,
+            159530
+          ]
+        ]
+      },
+      {
+        "id": "p2_usurper_of_frost",
+        "dataId": 17823,
+        "bnpcNameId": 12809,
+        "name": "Usurper of Frost",
+        "nameI18n": {
+          "zh-CN": "希瓦·米特隆",
+          "en": "Usurper of Frost"
+        },
+        "role": "focus",
+        "spawnMs": 161714,
+        "despawnMs": 347040,
+        "targetable": [
+          [
+            161714,
+            196832
+          ],
+          [
+            233804,
+            293705
+          ],
+          [
+            322660,
+            347040
+          ]
+        ]
+      },
+      {
+        "id": "p25_crystal_of_light",
+        "dataId": 17827,
+        "bnpcNameId": 13555,
+        "name": "Crystal of Light",
+        "nameI18n": {
+          "zh-CN": "光水晶",
+          "en": "Crystal of Light"
+        },
+        "role": "aoe",
+        "spawnMs": 369127,
+        "despawnMs": 393158,
+        "targetable": [
+          [
+            369127,
+            393158
+          ]
+        ]
+      },
+      {
+        "id": "p25_ice_veil",
+        "dataId": 17829,
+        "bnpcNameId": 9358,
+        "name": "Ice Veil",
+        "nameI18n": {
+          "zh-CN": "永久冰晶",
+          "en": "Ice Veil"
+        },
+        "role": "focus",
+        "spawnMs": 372826,
+        "despawnMs": 414075,
+        "targetable": [
+          [
+            372826,
+            414075
+          ]
+        ]
+      },
+      {
+        "id": "p25_crystal_of_darkness",
+        "dataId": 17828,
+        "bnpcNameId": 13556,
+        "name": "Crystal of Darkness",
+        "nameI18n": {
+          "zh-CN": "暗水晶",
+          "en": "Crystal of Darkness"
+        },
+        "role": "aoe",
+        "spawnMs": 378926,
+        "despawnMs": 409931,
+        "targetable": [
+          [
+            378926,
+            409931
+          ]
+        ]
+      },
+      {
+        "id": "p3_oracle_of_darkness",
+        "dataId": 17831,
+        "bnpcNameId": 9832,
+        "name": "Oracle of Darkness",
+        "nameI18n": {
+          "zh-CN": "暗之巫女",
+          "en": "Oracle of Darkness"
+        },
+        "role": "focus",
+        "spawnMs": 439606,
+        "despawnMs": 601068,
+        "targetable": [
+          [
+            439606,
+            601068
+          ]
+        ]
+      },
+      {
+        "id": "p4_usurper_of_frost",
+        "dataId": 17833,
+        "bnpcNameId": 12809,
+        "name": "Usurper of Frost",
+        "nameI18n": {
+          "zh-CN": "希瓦·米特隆",
+          "en": "Usurper of Frost"
+        },
+        "role": "focus",
+        "spawnMs": 606466,
+        "despawnMs": 772007,
+        "targetable": [
+          [
+            606466,
+            704864
+          ],
+          [
+            754659,
+            772007
+          ]
+        ]
+      },
+      {
+        "id": "p4_oracle_of_darkness",
+        "dataId": 17835,
+        "bnpcNameId": 9832,
+        "name": "Oracle of Darkness",
+        "nameI18n": {
+          "zh-CN": "暗之巫女",
+          "en": "Oracle of Darkness"
+        },
+        "role": "focus",
+        "spawnMs": 631876,
+        "despawnMs": 772257,
+        "targetable": [
+          [
+            631876,
+            705936
+          ],
+          [
+            754659,
+            772257
+          ]
+        ]
+      },
+      {
         "id": "boss",
         "dataId": 17839,
+        "bnpcNameId": 13561,
         "name": "Pandora",
         "nameI18n": {
           "zh-CN": "潘多拉·米特隆",
           "en": "Pandora"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 849355,
+        "despawnMs": 1115550,
+        "targetable": [
+          [
+            849355,
+            1115550
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -1504,6 +1684,16 @@
                 "kind": "ability-cast",
                 "actionId": 40237
               }
+            },
+            {
+              "targetPhaseId": "p4",
+              "priority": -10,
+              "entryOffsetMs": 20191,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 17835
+              }
             }
           ],
           "syncPoints": [
@@ -1630,6 +1820,16 @@
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 40237
+              }
+            },
+            {
+              "targetPhaseId": "p4",
+              "priority": -10,
+              "entryOffsetMs": 20191,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 17835
               }
             }
           ]
@@ -3443,7 +3643,8 @@
                 "actionId": 40327
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

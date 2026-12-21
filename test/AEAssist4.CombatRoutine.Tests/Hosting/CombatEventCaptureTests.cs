@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Runtime.InteropServices;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
@@ -14,6 +15,7 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
+using GameObjectId = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectId;
 using NativeCharacter = FFXIVClientStructs.FFXIV.Client.Game.Character.Character;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -408,6 +410,58 @@ public sealed unsafe class CombatEventCaptureTests
         capture.Enqueue(CombatEventKind.ActionEffect, 99, 7, 300, targetObjectId: 20);
         Assert.Equal(1, source.CopyEvents(200, 300, batch, out _));
         Assert.Equal(1, source.IdentityMissCount);
+    }
+
+    [Fact]
+    public void TryDecodeActionEffectCapturesPositionAndScansAllTargetsForLocalPlayer()
+    {
+        var header = new ActionEffectHandler.Header
+        {
+            ActionType = (byte)ActionType.Action,
+            ActionId = 40235,
+            NumTargets = 4,
+        };
+        var pos = new Vector3(105.5f, 0.0f, 92.25f);
+        Span<GameObjectId> targets = stackalloc GameObjectId[4];
+        targets[0] = new GameObjectId { Id = 1001UL };
+        targets[1] = new GameObjectId { Id = 1002UL };
+        targets[2] = new GameObjectId { Id = 42UL };
+        targets[3] = new GameObjectId { Id = 1004UL };
+
+        fixed (GameObjectId* targetPtr = targets)
+        {
+            Assert.True(MemApiCombatEventCapture.TryDecodeActionEffect(
+                source: 500,
+                position: &pos,
+                header: &header,
+                targets: targetPtr,
+                localPlayerObjectId: 42UL,
+                out var actionId,
+                out var firstTarget,
+                out var effectPos,
+                out var targetsLocalPlayer));
+
+            Assert.Equal(40235u, actionId);
+            Assert.Equal(1001UL, firstTarget);
+            Assert.Equal(pos, effectPos);
+            Assert.True(targetsLocalPlayer);
+
+            // 本地玩家不在任何目标槽时 TargetsLocalPlayer 为 false，且位置指针为空时 EffectPositionYalms 为 null。
+            Assert.True(MemApiCombatEventCapture.TryDecodeActionEffect(
+                source: 500,
+                position: null,
+                header: &header,
+                targets: targetPtr,
+                localPlayerObjectId: 999UL,
+                out _,
+                out var firstTarget2,
+                out var effectPos2,
+                out var targetsLocalPlayer2));
+
+            Assert.Equal(1001UL, firstTarget2);
+            Assert.Null(effectPos2);
+            Assert.False(targetsLocalPlayer2);
+        }
     }
 
     private static MemApiCombatEventCapture CreateCapture(out FakeClock clock)

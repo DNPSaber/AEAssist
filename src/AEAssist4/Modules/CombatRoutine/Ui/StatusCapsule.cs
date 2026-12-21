@@ -28,7 +28,19 @@ internal sealed class StatusCapsule
     private const string OpenerPopupId = "##aeassist-quick-opener";
     private const string TimelinePopupId = "##aeassist-quick-timeline";
     private const string DutyModePopupId = "##aeassist-quick-duty-mode";
+    private const string PartyPositionPopupId = "##aeassist-quick-party-position";
     private static readonly CombatDutyMode[] DutyModes = [CombatDutyMode.Auto, CombatDutyMode.Casual, CombatDutyMode.HighEnd];
+    internal static readonly PartyPosition[] AllPartyPositions =
+    [
+        PartyPosition.MT,
+        PartyPosition.ST,
+        PartyPosition.H1,
+        PartyPosition.H2,
+        PartyPosition.D1,
+        PartyPosition.D2,
+        PartyPosition.D3,
+        PartyPosition.D4,
+    ];
 
     // 以下尺寸取自设计稿（逻辑像素）：高 48 = 行高 32 + 上下各 8；左内边距 18 = 10 + 8；元素间距 12。
     private const float RowHeight = 32f;
@@ -60,7 +72,13 @@ internal sealed class StatusCapsule
     private readonly Action _drawOpenerOptions;
     private readonly Action _drawTimelineOptions;
     private readonly Action _drawDutyModeOptions;
+    private readonly Action _drawPartyPositionOptions;
+    private PartyPosition _cachedQuickPosition;
+    private bool _cachedQuickPositionIsOverride;
+    private string? _cachedQuickPositionLang;
+    private string? _cachedQuickPositionLabel;
     private readonly IslandFlyout _quick = new(QuickWindowId);
+    private readonly ActivityCapsule _activity;
     private IRotationUiSession? _session;
     private Vector4 _accent;
     private bool _dragging;
@@ -78,6 +96,8 @@ internal sealed class StatusCapsule
         _drawOpenerOptions = DrawOpenerOptions;
         _drawTimelineOptions = DrawTimelineOptions;
         _drawDutyModeOptions = DrawDutyModeOptions;
+        _drawPartyPositionOptions = DrawPartyPositionOptions;
+        _activity = new ActivityCapsule(combatRoutine, localization);
     }
 
     private string? CurrentUiLanguage =>
@@ -113,6 +133,7 @@ internal sealed class StatusCapsule
         {
             _dragging = false;
             _quick.Reset();
+            _activity.Reset();
             return;
         }
 
@@ -120,9 +141,14 @@ internal sealed class StatusCapsule
         _accent = OverlayItemHelper.ToVector4(layout.AccentColor);
         if (DrawCapsule(layout, acrName, out var quickX))
         {
+            // 先拷贝垫底矩形：后续绘制快捷面板或实时提示胶囊都会改写 IslandPanel 的静态 LastBacking*。
+            var capsuleMin = IslandPanel.LastBackingMin;
+            var capsuleMax = IslandPanel.LastBackingMax;
             // 快捷面板与设置面板都贴着胶囊展开：下方放得下就往下，放不下而上方更宽敞就往上。
-            _drawer.SetAnchor(IslandPanel.LastBackingMin, IslandPanel.LastBackingMax);
-            _quick.Draw(quickX, IslandPanel.LastBackingMin, IslandPanel.LastBackingMax, QuickWidth, _accent, _drawQuick, PopupGap);
+            _drawer.SetAnchor(capsuleMin, capsuleMax);
+            _quick.Draw(quickX, capsuleMin, capsuleMax, QuickWidth, _accent, _drawQuick, PopupGap);
+            var suppressedByFlyout = _quick.IsOpen || _quick.Progress > 0.01f || _drawer.IsOpen || _drawer.Progress > 0.01f;
+            _activity.Draw(layout, capsuleMin, capsuleMax, _accent, suppressedByFlyout);
         }
     }
 
@@ -415,6 +441,22 @@ internal sealed class StatusCapsule
             scale,
             App.Loc("combat.duty_mode.tip")); // 自动：根据当前副本自动识别高难或日常（含木人讨伐歼灭战）。日常 / 高难：强制覆盖副本战斗模式。
 
+        var partyPos = _combatRoutine.PartyPosition;
+        var partyPosIsOverride = _combatRoutine.PartyPositionOverride.HasValue;
+        ImGui.SetCursorPosX(left);
+        RowText(drawList, App.Loc("combat.party_position.label"), UiColors.IslandText, row); // 队内位置
+        DrawSelectButton(
+            "##quick-party-position",
+            CachedPartyPositionQuickLabel(partyPos, partyPosIsOverride, CurrentUiLanguage),
+            PartyPositionPopupId,
+            _drawPartyPositionOptions,
+            right,
+            row,
+            buttonHeight,
+            enabled: true,
+            scale,
+            App.Loc("combat.party_position.tip")); // 为当前场次指定队内站位（MT..D4），允许战斗中临时切换。
+
         // 浮层一行：先量出右侧整组按钮的宽度，再靠右排。
         var hotkeysLabel = App.Loc("combat.capsule_pane_hotkeys"); // 热键面板
         var controlsLabel = App.Loc("combat.launcher_controls"); // 开关面板
@@ -453,7 +495,7 @@ internal sealed class StatusCapsule
 
         if (IslandButton.Draw("##quick-lock", lockLabel, IslandButtonKind.Check, _accent, isOn: anyUnlocked, rowHeight: row))
             _apply(OverlayLayoutEdit.SetAllLocked(_current(), anyUnlocked));
-        UiTooltip.ForLast(App.Loc("combat.capsule_adjust_tip")); // 打开后按住浮层空白处或边缘即可拖动摆位置；浮层内的开关和热键仍可正常点击，摆好后关掉
+        UiTooltip.ForLast(App.Loc("combat.capsule_adjust_tip")); // 开启后拖动浮层空白处或边缘即可移动位置，摆好后关闭。
 
         var compactHideLabel = App.Loc("combat.capsule_compact_hide_overlays"); // 隐藏其他浮层
         var compactHideWidth = IslandButton.Measure(compactHideLabel, IslandButtonKind.Check).X;
@@ -462,7 +504,7 @@ internal sealed class StatusCapsule
         ImGui.SameLine(right - compactHideWidth, 0f);
         if (IslandButton.Draw("##quick-compact-hide", compactHideLabel, IslandButtonKind.Check, _accent, isOn: view.CapsuleCompactHidesOverlays, rowHeight: row))
             _apply(OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(_current(), !view.CapsuleCompactHidesOverlays));
-        UiTooltip.ForLast(App.Loc("combat.capsule_compact_hide_overlays_tip")); // 开启后，收成精简模式时同步隐藏热键、开关与独立弹出面板，只保留状态胶囊；展开后按原样恢复
+        UiTooltip.ForLast(App.Loc("combat.capsule_compact_hide_overlays_tip")); // 收成精简模式时一并隐藏其他浮层与独立面板，展开后恢复。
 
         // 页脚：左边是"隐藏状态胶囊"，右边是进入全部设置的主按钮。
         UiLayout.Placeholder(new Vector2(1f, QuickFooterGap * scale));
@@ -587,6 +629,62 @@ internal sealed class StatusCapsule
             var mode = DutyModes[index];
             if (UiSelect.Selectable(DutyModeOptionLabel(mode), mode == current))
                 _combatRoutine.DutyMode = mode;
+        }
+    }
+
+    internal static string PartyPositionCodeLabel(PartyPosition position)
+        => position != PartyPosition.None
+            ? position.ToShortCode()
+            : App.Loc("combat.party_position.none"); // 未指定
+
+    internal static string PartyPositionQuickLabel(PartyPosition effective, bool isOverride)
+    {
+        var code = PartyPositionCodeLabel(effective);
+        return isOverride
+            ? App.Loc("combat.party_position.override_quick", code) // {0} (临时)
+            : App.Loc("combat.party_position.default_quick", code); // 默认 ({0})
+    }
+
+    internal static string PartyPositionDefaultOptionLabel(PartyPosition preferred)
+        => App.Loc("combat.party_position.default_option", PartyPositionCodeLabel(preferred)); // 跟随职业偏好 ({0})
+
+    private string CachedPartyPositionQuickLabel(PartyPosition effective, bool isOverride, string? lang)
+    {
+        if (_cachedQuickPositionLabel is not null
+            && _cachedQuickPosition == effective
+            && _cachedQuickPositionIsOverride == isOverride
+            && string.Equals(_cachedQuickPositionLang, lang, StringComparison.Ordinal))
+        {
+            return _cachedQuickPositionLabel;
+        }
+
+        _cachedQuickPosition = effective;
+        _cachedQuickPositionIsOverride = isOverride;
+        _cachedQuickPositionLang = lang;
+        _cachedQuickPositionLabel = PartyPositionQuickLabel(effective, isOverride);
+        return _cachedQuickPositionLabel;
+    }
+
+    private void DrawPartyPositionOptions()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        using var spacing = UiLayout.WithItemSpacing(new Vector2(8f * scale, 4f * scale));
+        var currentOverride = _combatRoutine.PartyPositionOverride;
+        var currentJob = _combatRoutine.Snapshot?.LastFrame.Player.JobId;
+        var preferred = currentJob is { } job
+            ? _combatRoutine.GetPreferredPartyPosition(job)
+            : _combatRoutine.PartyPosition;
+
+        if (UiSelect.Selectable(PartyPositionDefaultOptionLabel(preferred), currentOverride is null))
+            _combatRoutine.PartyPositionOverride = null;
+
+        UiLayout.Divider();
+        for (var index = 0; index < AllPartyPositions.Length; index++)
+        {
+            var position = AllPartyPositions[index];
+            using var id = ImRaii.PushId(index);
+            if (UiSelect.Selectable(position.ToShortCode(), currentOverride == position))
+                _combatRoutine.PartyPositionOverride = position;
         }
     }
 

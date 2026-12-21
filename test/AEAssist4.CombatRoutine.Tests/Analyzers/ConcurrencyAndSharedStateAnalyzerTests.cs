@@ -421,4 +421,40 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
         Assert.Equal(2, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoSharedMutableStateAnalyzer.DiagnosticId, d.Id));
     }
+
+    [Fact]
+    public async Task Aeas0011_IgnoresNameOfReferencesToConcurrentTypesAndPrivateStaticFields()
+    {
+        const string source = """
+            using System.Collections.Concurrent;
+            using System.Collections.Generic;
+            using System.Threading;
+
+            public sealed class Sample
+            {
+                private static int _atomicCounter;
+                private static readonly Dictionary<int, int> Lookup = new() { [1] = 2 };
+
+                public static string[] Describe()
+                {
+                    _ = Interlocked.Increment(ref _atomicCounter);
+                    _ = Lookup.TryGetValue(1, out _);
+                    return
+                    [
+                        nameof(ConcurrentQueue<int>.Count),
+                        nameof(AsyncLocal<int>.Value),
+                        nameof(_atomicCounter),
+                        nameof(Lookup),
+                    ];
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoSharedMutableStateAnalyzer(),
+            source,
+            TestContext.Current.CancellationToken);
+
+        Assert.Empty(diagnostics);
+    }
 }

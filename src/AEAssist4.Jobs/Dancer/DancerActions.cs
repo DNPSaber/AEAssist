@@ -26,33 +26,33 @@ public static class DancerActions
     public static readonly ActionCatalogEntry Jete = Gcd("jete", JeteId, Self);
     public static readonly ActionCatalogEntry Pirouette = Gcd("pirouette", PirouetteId, Self);
 
-    public static readonly ActionCatalogEntry StandardFinish = Gcd("standard-finish", StandardFinishId, Self, area: true);
-    public static readonly ActionCatalogEntry SingleStandardFinish = Gcd("single-standard-finish", SingleStandardFinishId, Self, area: true);
-    public static readonly ActionCatalogEntry DoubleStandardFinish = Gcd("double-standard-finish", DoubleStandardFinishId, Self, area: true);
+    public static readonly ActionCatalogEntry StandardFinish = Gcd("standard-finish", StandardFinishId, Self, splash: true);
+    public static readonly ActionCatalogEntry SingleStandardFinish = Gcd("single-standard-finish", SingleStandardFinishId, Self, splash: true);
+    public static readonly ActionCatalogEntry DoubleStandardFinish = Gcd("double-standard-finish", DoubleStandardFinishId, Self, splash: true);
 
-    public static readonly ActionCatalogEntry TechnicalFinish = Gcd("technical-finish", TechnicalFinishId, Self, area: true)
+    public static readonly ActionCatalogEntry TechnicalFinish = Gcd("technical-finish", TechnicalFinishId, Self, splash: true)
         with { StartsBurst = true };
-    public static readonly ActionCatalogEntry SingleTechnicalFinish = Gcd("single-technical-finish", SingleTechnicalFinishId, Self, area: true)
+    public static readonly ActionCatalogEntry SingleTechnicalFinish = Gcd("single-technical-finish", SingleTechnicalFinishId, Self, splash: true)
         with { StartsBurst = true };
-    public static readonly ActionCatalogEntry DoubleTechnicalFinish = Gcd("double-technical-finish", DoubleTechnicalFinishId, Self, area: true)
+    public static readonly ActionCatalogEntry DoubleTechnicalFinish = Gcd("double-technical-finish", DoubleTechnicalFinishId, Self, splash: true)
         with { StartsBurst = true };
-    public static readonly ActionCatalogEntry TripleTechnicalFinish = Gcd("triple-technical-finish", TripleTechnicalFinishId, Self, area: true)
+    public static readonly ActionCatalogEntry TripleTechnicalFinish = Gcd("triple-technical-finish", TripleTechnicalFinishId, Self, splash: true)
         with { StartsBurst = true };
-    public static readonly ActionCatalogEntry QuadrupleTechnicalFinish = Gcd("quadruple-technical-finish", QuadrupleTechnicalFinishId, Self, area: true)
+    public static readonly ActionCatalogEntry QuadrupleTechnicalFinish = Gcd("quadruple-technical-finish", QuadrupleTechnicalFinishId, Self, splash: true)
         with { StartsBurst = true };
 
-    public static readonly ActionCatalogEntry Tillana = Gcd("tillana", TillanaId, Self, area: true);
-    public static readonly ActionCatalogEntry FinishingMove = Gcd("finishing-move", FinishingMoveId, Self, area: true);
-    public static readonly ActionCatalogEntry SaberDance = Gcd("saber-dance", SaberDanceId, Hostile, replace: true, area: true);
-    public static readonly ActionCatalogEntry DanceOfTheDawn = Gcd("dance-of-the-dawn", DanceOfTheDawnId, Hostile, area: true);
-    public static readonly ActionCatalogEntry StarfallDance = Gcd("starfall-dance", StarfallDanceId, Hostile, area: true);
-    public static readonly ActionCatalogEntry LastDance = Gcd("last-dance", LastDanceId, Hostile, area: true);
+    public static readonly ActionCatalogEntry Tillana = Gcd("tillana", TillanaId, Self, splash: true);
+    public static readonly ActionCatalogEntry FinishingMove = Gcd("finishing-move", FinishingMoveId, Self, splash: true);
+    public static readonly ActionCatalogEntry SaberDance = Gcd("saber-dance", SaberDanceId, Hostile, replace: true, splash: true);
+    public static readonly ActionCatalogEntry DanceOfTheDawn = Gcd("dance-of-the-dawn", DanceOfTheDawnId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry StarfallDance = Gcd("starfall-dance", StarfallDanceId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry LastDance = Gcd("last-dance", LastDanceId, Hostile, splash: true);
 
     public static readonly ActionCatalogEntry ClosedPosition = Ogcd("closed-position", ClosedPositionId, Friendly);
     public static readonly ActionCatalogEntry FanDance = Ogcd("fan-dance", FanDanceId, Hostile);
     public static readonly ActionCatalogEntry FanDanceII = Ogcd("fan-dance-ii", FanDanceIIId, Self, area: true);
-    public static readonly ActionCatalogEntry FanDanceIII = Ogcd("fan-dance-iii", FanDanceIIIId, Hostile, area: true);
-    public static readonly ActionCatalogEntry FanDanceIV = Ogcd("fan-dance-iv", FanDanceIVId, Hostile, area: true);
+    public static readonly ActionCatalogEntry FanDanceIII = Ogcd("fan-dance-iii", FanDanceIIIId, Hostile, splash: true);
+    public static readonly ActionCatalogEntry FanDanceIV = Ogcd("fan-dance-iv", FanDanceIVId, Hostile, splash: true);
     public static readonly ActionCatalogEntry EnAvant = Ogcd("en-avant", EnAvantId, Self);
     public static readonly ActionCatalogEntry Devilment = Ogcd("devilment", DevilmentId, Self)
         with { StartsBurst = true };
@@ -85,10 +85,10 @@ public static class DancerActions
     ]);
 
     private static ActionCatalogEntry Gcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Gcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 
     private static ActionCatalogEntry Ogcd(string key, uint id, ActionTargetCompatibility target,
-        bool replace = false, bool area = false) =>
-        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area };
+        bool replace = false, bool area = false, bool splash = false) =>
+        new(new(key), ActionKind.Ogcd, id, target, replace) { IsOffensiveAoe = area, DealsAreaDamage = splash };
 }

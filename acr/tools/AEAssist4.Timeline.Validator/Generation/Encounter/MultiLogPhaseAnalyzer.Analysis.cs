@@ -40,12 +40,20 @@ public static partial class MultiLogPhaseAnalyzer
         var lengthMs = ComputeConsensusLengthMs(fights);
         var segments = ComputeConsensusDowntime(fights, lengthMs);
         var unresolved = new List<EncounterUnresolvedEntry>();
-        var targets = BuildTargets(fights, lumina, unresolved);
+        var targets = BuildTargets(fights, lengthMs, lumina, unresolved, options.AllowUnverifiedGameIdFallback);
 
         var aligned = AlignEventsAcrossLogs(fights);
         var events = ApplyNameOverrides(BuildAnalysisEvents(aligned, fights.Count), options.NameOverrides);
         var bosses = BuildBossSummaries(entries);
-        var candidates = BuildAnalysisCandidates(bosses, segments);
+        var analysisFights = fights.Select((f, index) => new EncounterAnalysisFight(
+            f.ReportCode,
+            f.FightId,
+            f.DurationMs,
+            f.Bucket.ToString(),
+            f.DowntimeWindows,
+            ExtractTargetability(entries[index].Bundle),
+            ExtractStatusObservations(entries[index].Bundle, lumina))).ToArray();
+        var candidates = BuildAnalysisCandidates(bosses, segments, analysisFights);
         var hasTelemetry = fights.Any(static f => f.HasPlayerResponseTelemetry);
 
         var first = fights[0];
@@ -66,14 +74,7 @@ public static partial class MultiLogPhaseAnalyzer
             options.DivergentTimeStdDevMs,
             segments,
             targets,
-            fights.Select((f, index) => new EncounterAnalysisFight(
-                f.ReportCode,
-                f.FightId,
-                f.DurationMs,
-                f.Bucket.ToString(),
-                f.DowntimeWindows,
-                ExtractTargetability(entries[index].Bundle),
-                ExtractStatusObservations(entries[index].Bundle, lumina))).ToArray(),
+            analysisFights,
             bosses,
             candidates,
             events,
@@ -423,9 +424,13 @@ public static partial class MultiLogPhaseAnalyzer
 
     private static List<EncounterAnalysisCandidate> BuildAnalysisCandidates(
         List<EncounterAnalysisBoss> bosses,
-        IReadOnlyList<TimelineSegment> segments)
+        IReadOnlyList<TimelineSegment> segments,
+        IReadOnlyList<EncounterAnalysisFight> fights)
     {
         var candidates = new List<EncounterAnalysisCandidate>();
+        var bossNameByGameId = bosses
+            .GroupBy(static b => (long)b.GameId)
+            .ToDictionary(static g => g.Key, static g => g.First().Name);
 
         foreach (var boss in bosses)
         {
@@ -470,6 +475,50 @@ public static partial class MultiLogPhaseAnalyzer
                         null,
                         $"{depletionPerFight.Count}/{fightCount} fights saw this boss drop to <=1%, median {FormatMs(offsetMs)} (sample resolution 2s)."));
                 }
+            }
+        }
+
+        // 统计 >=90% 日志中出现的新目标可选中上升沿，供作者作为 TargetableChanged(true) 兜底边参考。
+        if (fights.Count > 0)
+        {
+            var minRisingSupport = Math.Max(1, (int)Math.Ceiling(fights.Count * 0.90));
+            var risingByGameId = new Dictionary<long, List<double>>();
+            foreach (var fight in fights)
+            {
+                if (fight.Targetability is not { Count: > 0 })
+                    continue;
+                var seenInFight = new HashSet<long>();
+                foreach (var edge in fight.Targetability.OrderBy(static e => e.OffsetMs))
+                {
+                    if (!edge.Targetable || edge.GameId <= 0 || edge.GameId >= 1_000_000 || edge.OffsetMs < 1_000)
+                        continue;
+                    if (!seenInFight.Add(edge.GameId))
+                        continue;
+                    if (!risingByGameId.TryGetValue(edge.GameId, out var list))
+                    {
+                        list = [];
+                        risingByGameId[edge.GameId] = list;
+                    }
+                    list.Add(edge.OffsetMs);
+                }
+            }
+
+            foreach (var (gameId, offsets) in risingByGameId.OrderBy(static kv => kv.Key))
+            {
+                if (offsets.Count < minRisingSupport)
+                    continue;
+                var medianMs = (long)Math.Round(Median(offsets));
+                var sigmaMs = offsets.Count >= 2 ? StdDev(offsets) : 0.0;
+                var label = bossNameByGameId.TryGetValue(gameId, out var nm) && !string.IsNullOrWhiteSpace(nm)
+                    ? nm!
+                    : gameId.ToString(CultureInfo.InvariantCulture);
+                candidates.Add(new EncounterAnalysisCandidate(
+                    "target-targetable",
+                    label,
+                    medianMs,
+                    null,
+                    null,
+                    $"Targetable rising edge for dataId={gameId} observed in {offsets.Count}/{fights.Count} fights, median {FormatMs(medianMs)} (sigma={sigmaMs:0}ms)."));
             }
         }
 

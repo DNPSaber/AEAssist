@@ -138,7 +138,7 @@ internal readonly ref struct MonkGcdContext
         && !DumpSoon
         && (PbStacks > 0
             || (MonkPolicy.CountBeastChakras(in _gauge) < BeastChakraCount && MonkPolicy.IsPerfectBalanceRecentlyUsed(Frame))
-            || (Level >= MasterfulBlitzLevel && _gauge.BlitzRemainingMs > 0 && !Frame.AoeDisabled));
+            || (Level >= MasterfulBlitzLevel && _gauge.BlitzRemainingMs > 0));
     public bool HasFormless => MonkPolicy.HasStatus(Frame, FormlessFistStatus);
     public bool AreaOnly => Hits > 0 && !MeleeReachable && !NativeMeleeBlocked;
     public bool UseAoeCombo => Hits >= 3 || AreaOnly;

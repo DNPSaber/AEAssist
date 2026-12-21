@@ -34,7 +34,7 @@
 
 - **标准化命名命令（含 `CommandSpec`）**：
   - `mit.party.feint`：对 10 码内当前目标施放 `牵制`（7549）。
-  - `util.true_north`：施放 `真北`（7546）。
+  - `util.true_north`：施放 `真北`（7546）；自动真北由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 在本包未返回动作的末段插槽兜底补发（依据 `melee.desired_positional` 事实与几何扇区）。
   - `util.anti_kb`：施放 `亲疏自行`（7548）。
 - **自动减伤**：`ViperMitigation` 响应宿主团伤请求，在未覆盖且目标位于 10 码内时自动施放 `牵制`；低血量且开启自动减伤时自动使用 `浴血`。
 - **设置、预设与调试面板（`ViperSettings` / `ViperDebugPanel`）**：提供 `countdown-pull`（默认关闭；开启后，倒计时最后 0.5 秒内仅对射程内的首领或训练假人使用 `飞蛇之牙`，无倒计时不主动开怪）、`potion`（双数分钟灵巧爆发药）、`dungeon-save-burst`（默认开启；4 人本残血小怪留爆发）、`Ctrl+Alt+N` 真北热键；声明高难预设 `preset.high_end`（关闭 `dungeon-save-burst`）与四人本预设 `preset.dungeon`（开启 `dungeon-save-burst` 并关闭 `potion` 与 `countdown-pull`），以及独立调试面板 `vpr.debug`（灵力值/飞蛇之魂进度条、猛袭/疾速、祖灵降临/蛇灵气与决策轨迹）。

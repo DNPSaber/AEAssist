@@ -35,6 +35,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     private static readonly ActionCatalogKey TankStanceKey = new("host.action.tank-stance");
     private static readonly ActionCatalogKey ArmsLengthKey = new("host.action.arms-length");
     private static readonly ActionCatalogKey SurecastKey = new("host.action.surecast");
+    private static readonly ActionCatalogKey TrueNorthKey = new("host.action.true-north");
     private readonly FrameworkRaiseDecision _raise = new(settings, actions, dutyActions, duty);
     private readonly FrameworkInterruptDecision _interrupt = new(settings, actions);
     private long _secondWindRetryAtMs = long.MinValue;
@@ -43,13 +44,18 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     private long _pelotonRetryAtMs = long.MinValue;
     private long _tankStanceRetryAtMs = long.MinValue;
     private long _antiKnockbackRetryAtMs = long.MinValue;
+    private long _trueNorthRetryAtMs = long.MinValue;
 
     public static bool OwnsKey(ActionCatalogKey key) =>
         key == SecondWindKey || key == LucidDreamingKey || key == EsunaKey || key == PelotonKey || IsTankStance(key)
-        || key == ArmsLengthKey || key == SurecastKey
+        || key == ArmsLengthKey || key == SurecastKey || key == TrueNorthKey
         || FrameworkRaiseDecision.OwnsKey(key) || FrameworkInterruptDecision.OwnsKey(key);
 
     public static bool IsRaise(ActionCatalogKey key) => FrameworkRaiseDecision.IsRaise(key);
+    public static bool IsInterrupt(ActionCatalogKey key) => FrameworkInterruptDecision.OwnsKey(key);
+    public static bool IsAntiKnockback(ActionCatalogKey key) => key == ArmsLengthKey || key == SurecastKey;
+    public static bool IsCleanse(ActionCatalogKey key) => key == EsunaKey;
+    public static bool IsTrueNorth(ActionCatalogKey key) => key == TrueNorthKey;
     public static bool IsTankStance(ActionCatalogKey key) => key == TankStanceKey;
 
     public void NoteFailure(ActionCatalogKey key, long nowMs)
@@ -66,6 +72,8 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             _tankStanceRetryAtMs = nowMs + RetryDelayMs;
         else if (key == ArmsLengthKey || key == SurecastKey)
             _antiKnockbackRetryAtMs = nowMs + RetryDelayMs;
+        else if (key == TrueNorthKey)
+            _trueNorthRetryAtMs = nowMs + RetryDelayMs;
         else if (FrameworkRaiseDecision.OwnsKey(key))
             _raise.DelayRetryUntil(nowMs + RetryDelayMs);
         else if (FrameworkInterruptDecision.OwnsKey(key))
@@ -80,6 +88,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         _pelotonRetryAtMs = long.MinValue;
         _tankStanceRetryAtMs = long.MinValue;
         _antiKnockbackRetryAtMs = long.MinValue;
+        _trueNorthRetryAtMs = long.MinValue;
         _raise.DelayRetryUntil(long.MinValue);
         _interrupt.DelayRetryUntil(long.MinValue);
     }
@@ -109,6 +118,81 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
 
     public FrameworkActionChoice? SelectDeferredUtility(in CombatFrame frame, bool canUseOgcd)
         => !canUseOgcd ? null : SelectSecondWind(frame) ?? SelectLucidDreaming(frame) ?? SelectPeloton(frame);
+
+    public FrameworkActionChoice? SelectTrueNorth(in CombatFrame frame, byte desiredPositional,
+        Func<uint, bool>? hasSubmittedAction = null)
+    {
+        if (!settings.AutoTrueNorth
+            || frame.Header.SampledAtMs < _trueNorthRetryAtMs
+            || frame.Encounter.InCombat != true
+            || frame.Encounter.IsPvp == true
+            || frame.Player is not { Role: JobRole.MeleeDps, IsDead: false, Level: >= JobActionPositional.TrueNorthLevel }
+            || desiredPositional is not (JobActionPositional.Rear or JobActionPositional.Flank))
+        {
+            return null;
+        }
+
+        if (frame.CurrentTarget.ObjectId is not (> 0 and var targetId)
+            || !FrameQuery.TryFindEntity(in frame, targetId, out var target)
+            || target.IsHostile == false
+            || target.IsTargetable == false
+            || target.IsDead == true
+            || target.IsOmnidirectional == true)
+        {
+            return null;
+        }
+
+        if (FrameQuery.HitboxDistanceYalms(frame.Player, target) is not { } distance
+            || distance > JobRangeFacts.MeleeAttackRange)
+        {
+            return null;
+        }
+
+        if (frame.WorldHints.IsAvailable
+            && frame.WorldHints.NextDowntimeInMs is >= 0 and < JobActionPositional.DefaultTrueNorthMinDowntimeMs)
+        {
+            return null;
+        }
+
+        var window = frame.ExecutionWindow;
+        if (window.RemainingWeaveCapacity < 1
+            || (window.GcdRemainingMs ?? 0) > JobActionPositional.ComputeTrueNorthWeaveWindowMs(in window))
+        {
+            return null;
+        }
+
+        if (FrameQuery.Status(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is { RemainingMs: null or > 0 }
+            || hasSubmittedAction?.Invoke(JobActionPositional.TrueNorthActionId) == true
+            || IsRecentActiveTrueNorth(in frame)
+            || !JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional)
+            || !CanUse(JobActionPositional.TrueNorthActionId))
+        {
+            return null;
+        }
+
+        return SelfAbility(TrueNorthKey, JobActionPositional.TrueNorthActionId);
+    }
+
+    private static bool IsRecentActiveTrueNorth(in CombatFrame frame)
+    {
+        var entries = frame.ExecutionHistory.Entries.Span;
+        var sinceMs = frame.Header.SampledAtMs - JobActionPositional.DefaultTrueNorthDebounceMs;
+        var found = false;
+        ExecutionHistoryEntry latest = default;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            ref readonly var candidate = ref entries[i];
+            if (candidate.ActualId != JobActionPositional.TrueNorthActionId || candidate.OccurredAtMs < sinceMs)
+                continue;
+            if (!found || candidate.Sequence > latest.Sequence)
+            {
+                latest = candidate;
+                found = true;
+            }
+        }
+
+        return found && latest.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed;
+    }
 
     public FrameworkActionChoice? SelectTankStance(in CombatFrame frame)
     {

@@ -1,12 +1,15 @@
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.WhiteMage.WhiteMageActions;
+using static AEAssist4.Jobs.WhiteMage.WhiteMageJobFacts;
 
 namespace AEAssist.ACR.WhiteMageAI;
 
 /// <summary>白魔法师 GCD 顶层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class WhiteMageGcdRules
 {
+    private const long PrePullLeadMs = 1_500;
+    private const string PrePullRuleId = "whm.gcd.pre-pull";
     private const string PlenaryHealRuleId = "whm.gcd.plenary-heal";
     private const string IdleHealRuleId = "whm.gcd.idle-heal";
     private const string DamageFallbackRuleId = "whm.gcd.damage";
@@ -22,6 +25,7 @@ internal static class WhiteMageGcdRules
     /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
     public static readonly PriorityPhase<WhiteMageContext>[] Phases =
     [
+        PriorityPhase<WhiteMageContext>.Rule(PrePullRuleId, PrePull, guard: CanEvaluatePrePull),
         PriorityPhase<WhiteMageContext>.Table(guard: null, HealAndCleanseRules),
         PriorityPhase<WhiteMageContext>.SubChain(guard: null, DamageGcd, DamageFallbackRuleId),
         PriorityPhase<WhiteMageContext>.Rule(IdleHealRuleId, IdleHealOgcd, guard: CanSubmitIdleOgcd),
@@ -30,6 +34,9 @@ internal static class WhiteMageGcdRules
 
     public static ResolverResult Evaluate(in WhiteMageContext ctx, out string? matchedRuleId)
     {
+        if (CanEvaluatePrePull(in ctx))
+            return PriorityChain.EvaluatePhases<WhiteMageContext>(Phases, in ctx, out matchedRuleId);
+
         // 空闲时只为濒死急救提前交天赐，不为普通群体能力技推迟已就绪的 GCD。
         if (ctx.Heal && ctx.Frame.Encounter.InCombat == true && CanSubmitIdleOgcd(in ctx)
             && WhiteMageHealing.EmergencyBenediction(ctx.Frame, ctx.Allies) is { } rescue)
@@ -70,6 +77,40 @@ internal static class WhiteMageGcdRules
         }
 
         return PriorityChain.EvaluatePhases<WhiteMageContext>(Phases, in ctx, out matchedRuleId);
+    }
+
+    private static bool CanEvaluatePrePull(in WhiteMageContext ctx) =>
+        ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0 && ctx.Frame.Encounter.InCombat != true;
+
+    private static ResolverResult PrePull(in WhiteMageContext ctx)
+    {
+        if (ctx.Frame.ExecutionWindow.PrePullOpenMs is not (> 0 and var countdown))
+            return ResolverResult.NoDecision;
+
+        if (FrameQuery.IsCurrentTargetInCombat(ctx.Frame))
+            return ResolverResult.NoDecision;
+
+        if (!ctx.CountdownPull
+            || countdown > PrePullLeadMs
+            || ctx.Frame.Player.IsMoving == true
+            || ctx.Frame.Player.IsCasting == true
+            || FrameQuery.CannotHardcast(ctx.Frame))
+        {
+            return ResolverResult.StopLane;
+        }
+
+        if (!TargetQuery.TryAttackTarget(ctx.Frame, out var target, out var nativeTarget, AttackRange))
+            return ResolverResult.StopLane;
+
+        var fillerState = FrameQuery.Action(ctx.Frame, Filler.Key);
+        if (fillerState is { CastTimeMs: 0 }
+            || !ActionReadyQuery.TryReadyResolved(fillerState, Filler, ctx.Frame.AoeDisabled, out _)
+            || !ActionReadyQuery.AcceptsNativeTarget(fillerState, nativeTarget))
+        {
+            return ResolverResult.StopLane;
+        }
+
+        return IntentBuild.Gcd(Filler.Key, ActionTarget.ForObjectId(target.ObjectId), prePull: true);
     }
 
     private static bool CanSubmitIdleOgcd(in WhiteMageContext ctx) =>

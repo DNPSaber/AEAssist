@@ -400,9 +400,10 @@ public sealed class TimelineI18nContractsTests
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(jobCompile.Success, string.Join(" | ", jobCompile.Diagnostics));
 
-        using (jobCompile.Compiled!)
+        var jobCompiled = jobCompile.Compiled!;
+        using (jobCompiled)
         {
-            var extracted = TimelineScriptPlanExtractor.Extract(jobCompile.Compiled, schedule);
+            var extracted = TimelineScriptPlanExtractor.Extract(jobCompiled, schedule);
             Assert.True(extracted.Success, string.Join(" | ", extracted.Diagnostics));
             Assert.Equal(2, extracted.Plan!.Watches.Count);
 
@@ -426,9 +427,10 @@ public sealed class TimelineI18nContractsTests
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(encCompile.Success, string.Join(" | ", encCompile.Diagnostics));
 
-        using (encCompile.Compiled!)
+        var encCompiled = encCompile.Compiled!;
+        using (encCompiled)
         {
-            var extracted = TimelineEncounterPlanExtractor.Extract(encCompile.Compiled, schedule);
+            var extracted = TimelineEncounterPlanExtractor.Extract(encCompiled, schedule);
             Assert.True(extracted.Success, string.Join(" | ", extracted.Diagnostics));
             var sensor = Assert.Single(extracted.Plan!.Sensors);
             Assert.Equal("\u91CD\u7F6E\u72B6\u6001", sensor.Note);

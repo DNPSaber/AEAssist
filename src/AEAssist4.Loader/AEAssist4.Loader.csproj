@@ -10,10 +10,11 @@
     <AEAssistVersionFile Condition="'$(AEAssistVersionFile)' == ''">$(RepoRoot)version.json</AEAssistVersionFile>
     <AEAssistReleaseBump Condition="'$(AEAssistReleaseBump)' == ''">minor</AEAssistReleaseBump>
     <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(AEAssistReleaseVersion)', '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$').Value)</LoaderReleaseVersion>
-    <_VersionFileSchema Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;schemaVersion&quot;\s*:\s*([0-9]+)').Groups[1].Value)</_VersionFileSchema>
-    <_VersionBaseMajor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[1].Value)</_VersionBaseMajor>
-    <_VersionBaseMinor Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[2].Value)</_VersionBaseMinor>
-    <_VersionBasePatch Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(AEAssistVersionFile)')), '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[3].Value)</_VersionBasePatch>
+    <_VersionFileContent Condition="'$(AEAssistReleaseVersion)' == '' And Exists('$(AEAssistVersionFile)')">$([System.IO.File]::ReadAllText('$(AEAssistVersionFile)'))</_VersionFileContent>
+    <_VersionFileSchema Condition="'$(_VersionFileContent)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_VersionFileContent)', '&quot;schemaVersion&quot;\s*:\s*([0-9]+)').Groups[1].Value)</_VersionFileSchema>
+    <_VersionBaseMajor Condition="'$(_VersionFileContent)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_VersionFileContent)', '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[1].Value)</_VersionBaseMajor>
+    <_VersionBaseMinor Condition="'$(_VersionFileContent)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_VersionFileContent)', '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[2].Value)</_VersionBaseMinor>
+    <_VersionBasePatch Condition="'$(_VersionFileContent)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_VersionFileContent)', '&quot;version&quot;\s*:\s*&quot;(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})&quot;').Groups[3].Value)</_VersionBasePatch>
     <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And ('$(_VersionFileSchema)' == '' Or '$(_VersionFileSchema)' == '1')">$(_VersionBaseMajor).$(_VersionBaseMinor).$(_VersionBasePatch)</LoaderReleaseVersion>
     <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'minor'">$(_VersionBaseMajor).$([MSBuild]::Add($(_VersionBaseMinor), 1)).0</LoaderReleaseVersion>
     <LoaderReleaseVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'patch'">$(_VersionBaseMajor).$(_VersionBaseMinor).$([MSBuild]::Add($(_VersionBasePatch), 1))</LoaderReleaseVersion>
@@ -32,8 +33,8 @@
            Text="Failed to parse 'version' (expected major.minor.patch) from '$(AEAssistVersionFile)'." />
   </Target>
 
-  <!-- AEAS 分析器接入（AEAS0001-0008）：8 条规则全部是 Error，命中即编译失败，没有"先当 warning 放着"的中间态。
-       此前全仓只有 Core 挂了它（src/AEAssist4/AEAssist4.csproj:24-25），本工程一条都不查。 -->
+  <!-- AEAS 分析器接入（AEAS0001-0004、AEAS0006-0014）：13 条规则全部是 Error，命中即编译失败，没有"先当 warning 放着"的中间态。
+       此前全仓只有 Core 挂了它（src/AEAssist4/AEAssist4.csproj），本工程一条都不查。 -->
   <ItemGroup>
     <ProjectReference Include="..\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj"
                        OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

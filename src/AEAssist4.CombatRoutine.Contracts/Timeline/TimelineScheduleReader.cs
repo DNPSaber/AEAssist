@@ -652,6 +652,15 @@ public static class TimelineScheduleReader
                     OptionalUInt(trigger, "bnpcNameId", origin),
                     ReadOccurrence(trigger, origin, phaseId));
 
+            case "weather-changed" or "WeatherChanged" or "weatherChanged":
+                EnsureOnlyProperties(trigger, origin, "kind", "weatherId", "occurrence");
+                var weatherId = RequiredByte(trigger, "weatherId", origin);
+                if (weatherId == 0)
+                    throw new FormatException($"Timeline schedule {origin} phase '{phaseId}' weather-changed weatherId must be positive.");
+                return TimelinePhaseTrigger.WeatherChanged(
+                    weatherId,
+                    ReadOccurrence(trigger, origin, phaseId));
+
             case "variable" or "Variable":
                 EnsureOnlyProperties(trigger, origin, "kind", "variableName", "variableValue");
                 return TimelinePhaseTrigger.Variable(

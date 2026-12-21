@@ -3,7 +3,7 @@
   xunit v3 in-process runner 的分片包装：把测试类按时长贪心装箱，起 N 个进程并行跑，汇总结果。
 
 .DESCRIPTION
-  ACR 套件 1277 个用例在一个进程里串行要 ~19 分钟，根因是本工程唯一允许改进程静态的独占集合
+  ACR 套件在大规模用例下于单进程串行耗时过长，根因是本工程唯一允许改进程静态的独占集合
   （`CoreLoggerSinkCollection`，`DisableParallelization = true`）— 全部职业端到端用例都挂在里面。
   进程隔离天然切断静态共享，所以按类/方法切片起多个进程即可并行加速（本机 20 核实测 8 片 202s，
   16 片 223s；进程内加线程没有收益，见 -MaxThreads 注释）。
@@ -95,19 +95,19 @@ function Invoke-Runner([string[]]$argv) {
     return [pscustomobject]@{ Lines = $lines; ExitCode = $p.ExitCode }
 }
 
-function MethodOf([string]$display) {
-    $parts = $display -split '\.'
-    if ($parts.Length -ge 2) { return ($parts[-2] + '.' + $parts[-1]) }
-    return $display
-}
-
 # ── 定向模式：-Class / -Method 直接用 runner 的过滤器，不分片 ─────────────
 # powershell -File 传 -Class 'A','B' 或 -Class 'A,B' 时会绑定为单个逗号分隔字符串，这里统一拆分。
 $Class = @($Class | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($Class.Count -gt 0 -or $Method -or $NoShard) {
     $argv = @('-noColor', '-xml', (Join-Path $runDir 'single.xml'))
-    foreach ($c in $Class) { $argv += @('-class', $c) }
-    if ($Method) { $argv = @('-noColor', '-xml', (Join-Path $runDir 'single.xml'), '-method', $Method) }
+    if ($Method) {
+        if ($Class.Count -gt 0) {
+            Write-Warning "Both -Class and -Method specified; xUnit filters intersect unexpectedly, using -Method only."
+        }
+        $argv += @('-method', $Method)
+    } else {
+        foreach ($c in $Class) { $argv += @('-class', $c) }
+    }
     foreach ($t in $Trait) { $argv += @('-trait', $t) }
     foreach ($t in $TraitNot) { $argv += @('-trait-', $t) }
     if ($MaxThreads -gt 0) { $argv += @('-maxThreads', "$MaxThreads") }
@@ -167,9 +167,15 @@ $psi.Arguments = (@($Dll) + $listArgs | ForEach-Object { if ($_ -match '\s') { '
 $psi.WorkingDirectory = $repoRoot
 $psi.UseShellExecute = $false
 $psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
 $p = [System.Diagnostics.Process]::Start($psi)
-$listOut = @($p.StandardOutput.ReadToEnd() -split "`r?`n" | Where-Object { $_ -ne '' -and $_ -notmatch '^(test|Total|  )' })
+$listOutTask = $p.StandardOutput.ReadToEndAsync()
+$listErrTask = $p.StandardError.ReadToEndAsync()
 $p.WaitForExit()
+$listOut = @($listOutTask.Result -split "`r?`n" | Where-Object { $_ -ne '' -and $_ -notmatch '^(test|Total|  )' })
+if ($p.ExitCode -ne 0 -and $listErrTask.Result) {
+    Write-Warning ("-list classes stderr: {0}" -f $listErrTask.Result.Trim())
+}
 
 $classes = New-Object System.Collections.Generic.List[string]
 foreach ($l in $listOut) {
@@ -223,9 +229,15 @@ if ($dedicated.Count -gt 0) {
     $mPsi.WorkingDirectory = $repoRoot
     $mPsi.UseShellExecute = $false
     $mPsi.RedirectStandardOutput = $true
+    $mPsi.RedirectStandardError = $true
     $mp = [System.Diagnostics.Process]::Start($mPsi)
-    $mLines = @($mp.StandardOutput.ReadToEnd() -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z_][\w\.\+]*\.[A-Za-z_][\w]*$' })
+    $mOutTask = $mp.StandardOutput.ReadToEndAsync()
+    $mErrTask = $mp.StandardError.ReadToEndAsync()
     $mp.WaitForExit()
+    $mLines = @($mOutTask.Result -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z_][\w\.\+]*\.[A-Za-z_][\w]*$' })
+    if ($mp.ExitCode -ne 0 -and $mErrTask.Result) {
+        Write-Warning ("-list methods stderr: {0}" -f $mErrTask.Result.Trim())
+    }
 
     $dedicatedMethodItems = New-Object System.Collections.Generic.List[object]
     $dedicatedLoad = 0.0
@@ -440,8 +452,11 @@ if (-not $NoTimingUpdate) {
             }
             $keys[$m] = [ordered]@{ class = $cls; method = $m; name = $m; time = $byMethod[$m] }
         }
-        $keys | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $TimingsPath -Encoding utf8
-    } catch { }
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [IO.File]::WriteAllText($TimingsPath, ($keys | ConvertTo-Json -Depth 4), $utf8NoBom)
+    } catch {
+        Write-Warning ("Failed to write timings cache '{0}': {1}" -f $TimingsPath, $_.Exception.Message)
+    }
 }
 
 $shardCount = $bins.Count
@@ -449,17 +464,15 @@ $wall = [int]$swAll.Elapsed.TotalSeconds
 $failsTotal = $failed
 if ($retryRan) { $failsTotal = $retryStill }
 $retried = ""
-if ($failedNames.Count -gt 0 -and $retryStill -eq 0) { $retried = ", $($failedNames.Count) retried on isolated rerun" -replace '^, ', ', ' }
+if ($failedNames.Count -gt 0 -and $retryStill -eq 0) { $retried = ", $($failedNames.Count) retried on isolated rerun" }
 if ($broken.Count -gt 0) {
     Write-Host ("test  {0}  BROKEN  {1} shard(s) without report" -f $asm, $broken.Count)
     exit 1
 }
 if ($failsTotal -gt 0 -or ($retryRan -and $retryStill -gt 0)) {
-    Write-Host ("test  {0}  FAILED  {1}s  Total: {2}, Failed: {3}, Skipped: {4}" -f $asm, $wall, $total, $failed, $skipped)
+    Write-Host ("test  {0}  FAILED  {1}s  Total: {2}, Failed: {3}, Skipped: {4}" -f $asm, $wall, $total, $failsTotal, $skipped)
     exit 1
 }
-$cpuWork = 0.0
-foreach ($e in $newTimings.Values) { $cpuWork += $e.time }
 if ($skipped -gt 0) {
     Write-Host ("test  {0}  ok  {1}s  Total: {2}, Failed: 0, Skipped: {3}{4} ({5} shards)" -f $asm, $wall, $total, $skipped, $retried, $shardCount)
 } else {

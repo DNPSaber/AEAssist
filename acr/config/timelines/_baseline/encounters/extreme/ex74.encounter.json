@@ -18,15 +18,54 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
+        "id": "doomtrain",
         "dataId": 18999,
+        "bnpcNameId": 14284,
         "name": "Doomtrain",
         "nameI18n": {
           "zh-CN": "格莱杨拉波尔",
           "en": "Doomtrain"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 0,
+        "despawnMs": 495129,
+        "targetable": [
+          [
+            0,
+            53155
+          ],
+          [
+            58992,
+            121551
+          ],
+          [
+            127379,
+            153361
+          ],
+          [
+            227568,
+            495129
+          ]
+        ]
+      },
+      {
+        "id": "aether",
+        "dataId": 19002,
+        "bnpcNameId": 14287,
+        "name": "Aether",
+        "nameI18n": {
+          "zh-CN": "以太晶球",
+          "en": "Aether"
+        },
+        "role": "focus",
+        "spawnMs": 160354,
+        "despawnMs": 208493,
+        "targetable": [
+          [
+            160354,
+            208493
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -1575,7 +1614,8 @@
                 "actionId": 45628
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

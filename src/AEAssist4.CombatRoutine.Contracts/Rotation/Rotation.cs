@@ -20,6 +20,7 @@ public sealed class Rotation
     private MitigationCallback? _mitigation;
     private MitigationCallback? _tankBusterMitigation;
     private bool _includePartyTankBusterTargets;
+    private bool _managesAutoTrueNorth;
     private Action? _dispose;
     private ActionCatalog? _catalog;
     private IReadOnlyList<ICustomUiTab>? _customUiTabs;
@@ -128,6 +129,8 @@ public sealed class Rotation
         _includePartyTankBusterTargets = includePartyTargets;
         return this;
     }
+    /// <summary>声明本循环在自身能力技规则中精细管理自动真北，宿主不再执行 post-ACR 真北兜底（仍须遵守 <see cref="ICombatFrame.AutoTrueNorthEnabled"/> 总开关）。</summary>
+    public Rotation ManagesAutoTrueNorth() { EnsureMutable(); _managesAutoTrueNorth = true; return this; }
     /// <summary>设置释放回调。</summary>
     public Rotation OnDispose(Action callback) { SetOnce(ref _dispose, callback, nameof(OnDispose)); return this; }
     /// <summary>声明自定义 ImGui tab 集合。每个 tab 必须有非空唯一的 TabNameKey。宿主在 Standard 页面之后渲染。</summary>
@@ -189,6 +192,7 @@ public sealed class Rotation
             Mitigation = _mitigation,
             TankBusterMitigation = _tankBusterMitigation,
             IncludePartyTankBusterTargets = _includePartyTankBusterTargets,
+            ManagesAutoTrueNorth = _managesAutoTrueNorth,
             StandalonePanels = standalonePanels
         };
     }
@@ -263,10 +267,12 @@ public sealed class Rotation
                 var name = hotkey.Binding.Name;
                 var valid = hotkey.Binding.Kind switch
                 {
-                    BindingKind.Command => commandNames.Contains(name),
+                    BindingKind.Command => commandNames.Contains(name)
+                        || FrameworkHostCommands.IsCommand(name),
                     BindingKind.Mutation => mutationKeys.Contains(name)
                         || FrameworkBurst.IsMutation(name)
-                        || FrameworkInterrupt.IsMutation(name),
+                        || FrameworkInterrupt.IsMutation(name)
+                        || FrameworkAoe.IsMutation(name),
                     BindingKind.Preset => presetKeys.Contains(name),
                     BindingKind.PriorityRequest => templateSourceKeys.Contains(name),
                     _ => false,
@@ -342,6 +348,8 @@ public sealed class FrozenRotation(IReadOnlyList<ResolverRegistration> resolvers
     public MitigationCallback? TankBusterMitigation { get; internal set; }
     /// <summary>是否同时处理指向其他小队成员的死刑。</summary>
     public bool IncludePartyTankBusterTargets { get; init; }
+    /// <summary>是否在自身能力技规则中精细管理自动真北（为真时宿主跳过 post-ACR 真北兜底）。</summary>
+    public bool ManagesAutoTrueNorth { get; init; }
     public Action? Dispose { get; private set; } = dispose;
     public ActionCatalog ActionCatalog { get; } = catalog;
     /// <summary>自定义 ImGui tab 集合；可能为空。</summary>

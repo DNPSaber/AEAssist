@@ -6,7 +6,7 @@ public static class ScholarJobFacts
     /// <summary>
     /// 这份学者事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "7bf1f46c806ff737773b2410800ca421908b79e5e9c9a6e839eec3fb955afe78";
+    public const string FactsHash = "1838a9dd6db229c5318736b99dda7d0e40c89add33e4c0b038675a702bb59fe0";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;

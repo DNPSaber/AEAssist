@@ -369,6 +369,36 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             Require(session.TryFindWindow(Popup2Win) is { Visible: true }, "Controls pane should restore after expanding");
             Require(session.TryFindWindow(DebugPopoutWin) is { Visible: true }, "Standalone panel should restore after expanding");
 
+            // 实时决策提示胶囊：触发示例后应出现在状态胶囊下方，快捷面板展开时避让隐藏，关闭开关后立即收起。
+            const string ActivityWin = "###aeassist-activity-capsule";
+            var activityUi = CurrentBardSession(session);
+            activityUi.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleActivityVisible(activityUi.OverlayLayout, true));
+            session.CombatRoutine.TriggerActivityPreview();
+            session.StepFrame(20);
+            var activityWindow = session.RequireWindow(ActivityWin);
+            var anchorWindow = session.RequireWindow(CapsuleWin);
+            Require(activityWindow.Visible && activityWindow.Pos.Y > anchorWindow.Pos.Y,
+                "Activity capsule should appear below the status capsule after triggering preview");
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(4);
+            session.CaptureFullViewport("19f_capsule_activity.png", auditLayout: false);
+
+            // 打开快捷面板时提示胶囊应自动避让收起，关闭快捷面板后仍在 TTL 内恢复可见。
+            session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-quick").Click();
+            session.StepFrame(20);
+            Require(session.TryFindWindow(ActivityWin) is not { Visible: true },
+                "Activity capsule should hide while the quick panel is open");
+            session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-quick").Click();
+            session.StepFrame(20);
+
+            // 关闭显示开关后隐藏，再恢复默认开启。
+            activityUi.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleActivityVisible(CurrentBardSession(session).OverlayLayout, false));
+            session.StepFrame(20);
+            Require(session.TryFindWindow(ActivityWin) is not { Visible: true },
+                "Activity capsule should stay hidden when CapsuleActivityVisible is false");
+            activityUi.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleActivityVisible(CurrentBardSession(session).OverlayLayout, true));
+            session.StepFrame(2);
+
             var cleanupUi = CurrentBardSession(session);
             var cleaned = OverlayLayoutEdit.SetCapsuleCompactHidesOverlays(cleanupUi.OverlayLayout, false);
             cleaned = OverlayLayoutEdit.UpdateStandalonePanel(cleaned, "bard.debug", static p => p with { PoppedOut = false, Visible = false });
@@ -435,6 +465,25 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.StepFrame(3);
             Require(session.CombatRoutine.DutyMode == CombatDutyMode.Auto, $"Expected DutyMode=Auto, got {session.CombatRoutine.DutyMode}");
             session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.duty_mode.auto_high_end"), idContains: "##quick-duty-mode").ExpectVisible();
+
+            // 快捷面板切换队内位置：默认 (D3) -> D4 (临时) -> 跟随职业偏好 (D3)。
+            var initialPosLabel = App.Loc("combat.party_position.default_quick", "D3");
+            session.Locate(null, UiWidgetRole.Button, label: initialPosLabel, idContains: "##quick-party-position").ExpectVisible();
+            session.Locate(null, UiWidgetRole.Button, idContains: "##quick-party-position").Click();
+            session.StepFrame(4);
+            session.Locate(null, UiWidgetRole.Selectable, label: "D4").InPopup().Click();
+            session.StepFrame(3);
+            Require(session.CombatRoutine.PartyPositionOverride == PartyPosition.D4 && session.CombatRoutine.PartyPosition == PartyPosition.D4,
+                $"Expected PartyPositionOverride=D4, got {session.CombatRoutine.PartyPositionOverride} / {session.CombatRoutine.PartyPosition}");
+            session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.party_position.override_quick", "D4"), idContains: "##quick-party-position").ExpectVisible();
+
+            session.Locate(null, UiWidgetRole.Button, idContains: "##quick-party-position").Click();
+            session.StepFrame(4);
+            session.Locate(null, UiWidgetRole.Selectable, label: App.Loc("combat.party_position.default_option", "D3")).InPopup().Click();
+            session.StepFrame(3);
+            Require(session.CombatRoutine.PartyPositionOverride is null && session.CombatRoutine.PartyPosition == PartyPosition.D3,
+                $"Expected PartyPosition restored to D3 preference, got {session.CombatRoutine.PartyPositionOverride} / {session.CombatRoutine.PartyPosition}");
+            session.Locate(null, UiWidgetRole.Button, label: initialPosLabel, idContains: "##quick-party-position").ExpectVisible();
 
             session.Locate(null, UiWidgetRole.Button, idContains: "##quick-opener").Click();
             session.StepFrame(4);

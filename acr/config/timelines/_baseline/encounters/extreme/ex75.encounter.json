@@ -18,15 +18,103 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
+        "id": "enuo",
         "dataId": 19905,
+        "bnpcNameId": 14749,
         "name": "Enuo",
         "nameI18n": {
           "zh-CN": "恩欧",
           "en": "Enuo"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 0,
+        "despawnMs": 498834,
+        "targetable": [
+          [
+            0,
+            155478
+          ],
+          [
+            251789,
+            498834
+          ]
+        ]
+      },
+      {
+        "id": "looming_shadow",
+        "dataId": 19911,
+        "bnpcNameId": 14752,
+        "name": "Looming Shadow",
+        "nameI18n": {
+          "zh-CN": "虚无巨影",
+          "en": "Looming Shadow"
+        },
+        "role": "focus",
+        "spawnMs": 175704,
+        "despawnMs": 235507,
+        "targetable": [
+          [
+            175704,
+            235507
+          ]
+        ]
+      },
+      {
+        "id": "aggressive_shadow",
+        "dataId": 19913,
+        "bnpcNameId": 14756,
+        "name": "Aggressive Shadow",
+        "nameI18n": {
+          "zh-CN": "虚无之攻影",
+          "en": "Aggressive Shadow"
+        },
+        "role": "focus",
+        "spawnMs": 186564,
+        "despawnMs": 208040,
+        "targetable": [
+          [
+            186564,
+            208040
+          ]
+        ]
+      },
+      {
+        "id": "protective_shadow",
+        "dataId": 19912,
+        "bnpcNameId": 14755,
+        "name": "Protective Shadow",
+        "nameI18n": {
+          "zh-CN": "虚无之防影",
+          "en": "Protective Shadow"
+        },
+        "role": "aoe",
+        "spawnMs": 207889,
+        "despawnMs": 218401,
+        "targetable": [
+          [
+            207889,
+            218401
+          ]
+        ]
+      },
+      {
+        "id": "soothing_shadow",
+        "dataId": 19914,
+        "bnpcNameId": 14757,
+        "name": "Soothing Shadow",
+        "nameI18n": {
+          "zh-CN": "虚无之疗影",
+          "en": "Soothing Shadow"
+        },
+        "role": "aoe",
+        "spawnMs": 207889,
+        "despawnMs": 221972,
+        "targetable": [
+          [
+            207889,
+            221972
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -372,6 +460,16 @@
               "trigger": {
                 "kind": "ability-cast",
                 "actionId": 50013
+              }
+            },
+            {
+              "targetPhaseId": "p2",
+              "priority": -10,
+              "entryOffsetMs": 6102,
+              "trigger": {
+                "kind": "targetable-changed",
+                "targetable": true,
+                "entityDataId": 19911
               }
             }
           ],
@@ -1420,7 +1518,8 @@
                 "actionId": 49992
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

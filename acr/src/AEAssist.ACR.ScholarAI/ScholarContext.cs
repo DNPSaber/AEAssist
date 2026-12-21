@@ -21,7 +21,8 @@ internal readonly ref struct ScholarContext
         ScholarAetherflowReserveMode aetherflowReserveMode,
         ScholarRuntimeCounters? counters,
         bool potion = false,
-        EntitySnapshot? aimedAt = null)
+        EntitySnapshot? aimedAt = null,
+        bool countdownPull = true)
     {
         Frame = frame;
         Level = level;
@@ -37,6 +38,7 @@ internal readonly ref struct ScholarContext
         Counters = counters;
         Potion = potion;
         AimedAt = aimedAt;
+        CountdownPull = countdownPull;
     }
 
     public ICombatFrame Frame { get; }
@@ -55,4 +57,5 @@ internal readonly ref struct ScholarContext
     public ScholarRuntimeCounters? Counters { get; }
     public bool Potion { get; }
     public EntitySnapshot? AimedAt { get; }
+    public bool CountdownPull { get; }
 }

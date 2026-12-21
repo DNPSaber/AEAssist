@@ -61,11 +61,11 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     private readonly List<IBattleChara> _frameBattleCharas = new(64);
     private readonly Dictionary<ulong, uint> _gameObjectToEntityId = new(256);
     private readonly Dictionary<uint, IBattleChara> _entityIdToBattleChara = new(64);
-    private readonly Dictionary<ulong, TrackedCastState> _previousCasts = new(64);
-    private readonly Dictionary<ulong, TrackedCastState> _currentCasts = new(64);
+    private Dictionary<ulong, TrackedCastState> _previousCasts = new(64);
+    private Dictionary<ulong, TrackedCastState> _currentCasts = new(64);
     private readonly Dictionary<(ulong ActorId, uint ActionId), long> _recentCancelledCasts = new(16);
-    private readonly Dictionary<StatusTrackKey, uint> _previousStatuses = new(256);
-    private readonly Dictionary<StatusTrackKey, uint> _currentStatuses = new(256);
+    private Dictionary<StatusTrackKey, uint> _previousStatuses = new(256);
+    private Dictionary<StatusTrackKey, uint> _currentStatuses = new(256);
     private readonly List<CombatEvent> _pendingDiffEvents = new(64);
     private readonly CombatEvent[] _captureScratch = new CombatEvent[MemApiCombatEventCapture.RingCapacity];
     private readonly CombatEvent[] _mergeScratch = new CombatEvent[1 + MemApiCombatEventCapture.RingCapacity + MaxPendingDiffEvents];
@@ -258,6 +258,23 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         }
 
         position = default;
+        return false;
+    }
+
+    public bool TryReadEntityName(ulong objectId, out string? name)
+    {
+        if (objectId is > 0 and <= uint.MaxValue
+            && objectTable.SearchByEntityId((uint)objectId) is { } gameObject)
+        {
+            var text = gameObject.Name.TextValue;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                name = text;
+                return true;
+            }
+        }
+
+        name = null;
         return false;
     }
 
@@ -630,9 +647,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
                 EmitDisappearedCast(actorId, prev, nowMs);
         }
 
-        _previousCasts.Clear();
-        foreach (var (actorId, current) in _currentCasts)
-            _previousCasts[actorId] = current;
+        (_previousCasts, _currentCasts) = (_currentCasts, _previousCasts);
         _currentCasts.Clear();
     }
 
@@ -689,9 +704,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             }
         }
 
-        _previousStatuses.Clear();
-        foreach (var (key, stacks) in _currentStatuses)
-            _previousStatuses[key] = stacks;
+        (_previousStatuses, _currentStatuses) = (_currentStatuses, _previousStatuses);
         _currentStatuses.Clear();
     }
 

@@ -114,6 +114,8 @@ public sealed class GameFactsSnapshotTests
                     actionIds.Add(entry.CanonicalId);
                 if (entry.AoeReplacementId is > 0 and var aoeId)
                     actionIds.Add(aoeId);
+                if (entry.AreaDamageReplacementId is > 0 and var areaDamageId)
+                    actionIds.Add(areaDamageId);
             }
 
             var hasHooks = jobDef.World.SimulationHooks is not null;
@@ -313,6 +315,8 @@ public sealed class GameFactsSnapshotTests
                 CheckCatalogActionCategory(snapshot, jobDef.Job, entry.Key.Value, entry.CanonicalId, "CanonicalId", violations);
                 if (entry.AoeReplacementId is > 0 and var aoeId)
                     CheckCatalogActionCategory(snapshot, jobDef.Job, entry.Key.Value, aoeId, "AoeReplacementId", violations);
+                if (entry.AreaDamageReplacementId is > 0 and var areaDamageId)
+                    CheckCatalogActionCategory(snapshot, jobDef.Job, entry.Key.Value, areaDamageId, "AreaDamageReplacementId", violations);
             }
 
             var modeledStatuses = new HashSet<uint>();

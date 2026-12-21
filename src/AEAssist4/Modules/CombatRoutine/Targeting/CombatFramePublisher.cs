@@ -54,6 +54,13 @@ public interface ICombatFrameSnapshotSource
         position = default;
         return false;
     }
+
+    // 按 ObjectId 读取实体当前显示名称（仅用于战斗日志首次 sighting 记录，不在常规热路径调用）。
+    bool TryReadEntityName(ulong objectId, out string? name)
+    {
+        name = null;
+        return false;
+    }
 }
 
 // 战斗帧发布回调委托：按只读引用传入帧体，避免大结构体按值拷贝。
@@ -365,10 +372,10 @@ public sealed class CombatFramePublisher
             return GaugeDropReason.SchemaVersion;
         if (!Enum.IsDefined(value.Kind))
             return GaugeDropReason.UndefinedKind;
+        if (value.FilledSlotCount > 1)
+            return GaugeDropReason.MultipleSlots;
         if (!SlotFilledForKind(value))
             return GaugeDropReason.SlotMismatch;
-        if (!SingleSlot(value))
-            return GaugeDropReason.MultipleSlots;
         return GaugeDropReason.None;
     }
 

@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.ImGuiEx.Automation;
+using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -59,10 +60,9 @@ public static class UiBanner
 
         var min = ImGui.GetCursorScreenPos();
         var max = new Vector2(min.X + availW, min.Y + boxH);
-        var isLight = UiColors.IsLightTheme();
         var accent = AccentFor(kind);
-        var bg = accent with { W = isLight ? 0.12f : 0.14f };
-        var border = accent with { W = isLight ? 0.45f : 0.40f };
+        var bg = accent with { W = 0.14f };
+        var border = accent with { W = 0.40f };
 
         var drawList = ImGui.GetWindowDrawList();
         drawList.AddRectFilled(min, max, ImGui.GetColorU32(bg), rounding);
@@ -72,8 +72,8 @@ public static class UiBanner
         // 先用 Dummy 占满矩形布局空间，再使用 DrawList 绘制换行文本，避免无 ItemSize 断言。
         ImGui.Dummy(new Vector2(availW, boxH));
         var visible = ImGui.IsItemVisible();
-        var textPos = new Vector2(min.X + barW + padX, min.Y + padY);
-        drawList.AddText(ImGui.GetFont(), ImGui.GetFontSize(), textPos, ImGui.GetColorU32(UiColors.TextDefault(isLight)), text, textWrapW);
+        var textPos = UiFont.Snap(new Vector2(min.X + barW + padX, min.Y + padY));
+        drawList.AddText(ImGui.GetFont(), ImGui.GetFontSize(), textPos, ImGui.GetColorU32(UiColors.TextDefault()), text, textWrapW);
 
         if (UiAutomationProbe.Enabled)
             UiAutomationProbe.RecordCustom(UiWidgetRole.Text, text, min, max, visible: visible, valueText: text, stripId: false);

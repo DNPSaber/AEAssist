@@ -466,7 +466,7 @@ internal static class RedMageOgcdRules
             && cd > l - wClose && nWeave - cd > minDriftMs;
 
         return (level >= FlecheLevel && WouldDrift(frame, left, weaveClose, nextWeave, driftMs, Fleche))
-            || (!frame.AoeDisabled && level >= ContreSixteLevel && WouldDrift(frame, left, weaveClose, nextWeave, driftMs, ContreSixte));
+            || (level >= ContreSixteLevel && WouldDrift(frame, left, weaveClose, nextWeave, driftMs, ContreSixte));
     }
 
     private static bool IsForecastGcdInstant(ICombatFrame frame, in ResolverResult nextGcd)

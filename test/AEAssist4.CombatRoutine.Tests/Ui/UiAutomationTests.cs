@@ -457,6 +457,50 @@ public sealed class UiAutomationTests
         }
     }
 
+    [Fact]
+    public void HostCommandServicePosCommandOverridesQueriesResetsAndRejectsInvalidArgs()
+    {
+        using var dir = new TemporaryDirectory();
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Bard, Role = JobRole.RangedDps });
+        var host = new MockDalamudHost(world, dir.Path);
+        var chatGui = new RecordingChatGui();
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(host);
+        ServiceRegistrar.Register(services);
+        services.AddSingleton<IChatGui>(chatGui);
+
+        using var provider = services.BuildServiceProvider();
+        var commands = (MockCommandManager)provider.GetRequiredService<ICommandManager>();
+        var loc = provider.GetRequiredService<ILocalization>();
+        var combat = provider.GetRequiredService<ICombatRoutineService>();
+        var hostCommands = provider.GetRequiredService<HostCommandService>();
+
+        hostCommands.Register();
+        try
+        {
+            Assert.True(commands.ProcessCommand("/ae pos st"));
+            Assert.Equal(PartyPosition.ST, combat.PartyPositionOverride);
+            Assert.Equal(PartyPosition.ST, combat.PartyPosition);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.pos_set", "ST")}", chatGui.Messages[^1]);
+
+            Assert.True(commands.ProcessCommand("/ae pos"));
+            var expectedCurrent = loc.Translate("combat.party_position.override_quick", "ST");
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.pos_current", expectedCurrent)}", chatGui.Messages[^1]);
+
+            Assert.True(commands.ProcessCommand("/ae pos reset"));
+            Assert.Null(combat.PartyPositionOverride);
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.pos_reset", combat.PartyPosition.ToShortCode())}", chatGui.Messages[^1]);
+
+            Assert.True(commands.ProcessCommand("/ae pos invalid"));
+            Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {loc.Translate("command.pos_usage")}", chatGui.Messages[^1]);
+        }
+        finally
+        {
+            hostCommands.Dispose();
+        }
+    }
+
     private sealed class RecordingChatGui : MockChatGui, IChatGui
     {
         public List<string> Messages { get; } = [];

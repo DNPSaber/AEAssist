@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
@@ -27,13 +28,14 @@ public sealed class DalamudHostServiceGenerator : IIncrementalGenerator
                 transform: static (ctx, ct) => ExtractProperties(ctx, ct))
             .Where(static props => !props.IsEmpty)
             .Collect()
-            .Select(static (batches, _) => MergeBatches(batches));
+            .Select(static (batches, ct) => MergeBatches(batches, ct));
 
         context.RegisterSourceOutput(hostProperties, static (sp, properties) => Emit(sp, properties));
     }
 
     private static EquatableArray<HostProperty> ExtractProperties(GeneratorSyntaxContext ctx, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         var iface = (InterfaceDeclarationSyntax)ctx.Node;
         if (ctx.SemanticModel.GetDeclaredSymbol(iface, ct) is not INamedTypeSymbol hostType)
             return EquatableArray<HostProperty>.Empty;
@@ -59,11 +61,15 @@ public sealed class DalamudHostServiceGenerator : IIncrementalGenerator
             }
         }
 
+        builder.Sort(CompareHostProperty);
         return new EquatableArray<HostProperty>(builder.ToImmutable());
     }
 
-    private static EquatableArray<HostProperty> MergeBatches(ImmutableArray<EquatableArray<HostProperty>> batches)
+    private static EquatableArray<HostProperty> MergeBatches(
+        ImmutableArray<EquatableArray<HostProperty>> batches,
+        CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         if (batches.IsDefaultOrEmpty)
             return EquatableArray<HostProperty>.Empty;
 
@@ -81,7 +87,14 @@ public sealed class DalamudHostServiceGenerator : IIncrementalGenerator
             }
         }
 
+        builder.Sort(CompareHostProperty);
         return new EquatableArray<HostProperty>(builder.ToImmutable());
+    }
+
+    private static int CompareHostProperty(HostProperty a, HostProperty b)
+    {
+        var cmp = string.Compare(a.PropertyName, b.PropertyName, StringComparison.Ordinal);
+        return cmp != 0 ? cmp : string.Compare(a.Type.Fqn, b.Type.Fqn, StringComparison.Ordinal);
     }
 
     private static void Emit(SourceProductionContext sp, EquatableArray<HostProperty> properties)
@@ -103,7 +116,7 @@ public sealed class DalamudHostServiceGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
 
         foreach (var property in items)
-            sb.AppendLine($"        services.AddSingleton<{property.Type.Fqn}>(sp => sp.GetRequiredService<{HostGlobalFqn}>().{property.PropertyName});");
+            sb.AppendLine($"        services.AddSingleton<{property.Type.Fqn}>(static sp => sp.GetRequiredService<{HostGlobalFqn}>().{property.PropertyName});");
 
         sb.AppendLine("    }");
         sb.AppendLine("}");

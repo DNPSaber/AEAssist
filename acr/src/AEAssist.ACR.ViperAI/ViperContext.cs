@@ -162,7 +162,6 @@ internal readonly ref struct ViperContext
 
     public bool CanGainCoilSafely => Gauge.RattlingCoilStacks < CoilCap
         || BurstClock.RemainingMs > 0
-        || Frame.AoeDisabled
         || FightRemainingMs <= 15_000;
 
     // 追击仍显示就绪，不代表宿主还有插槽。GCD 已转好时即使 0/0 空闲窗允许能力技，也要先推进战技。

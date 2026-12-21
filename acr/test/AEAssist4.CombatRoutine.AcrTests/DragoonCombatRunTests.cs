@@ -6,6 +6,7 @@ using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
+using AEAssist4.Simulation.Melee;
 using AEAssist4.Simulator.Mocks;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -1484,6 +1485,69 @@ public sealed class DragoonCombatRunTests
         Assert.False(world.TryGetStatus(StarcrossReadyStatus, (uint)world.Player.ObjectId, out _));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ForcedFrontPositionalWindowUsesHostAutoTrueNorthFallbackWhenEnabled(bool autoTrueNorth)
+    {
+        var world = World(level: 100);
+        world.EnforcePositionals = true;
+        world.EffectLandDelayMs = 150;
+        var boss = new SimEntity(
+            new EntitySnapshot(
+                Enemy, (uint)Enemy, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 5f), 2.0f, 0f,
+                false, false, null, null, true, true, false, true,
+                10_000_000, 10_000_000, 0, 0, 1, IsDummy: false)
+            {
+                IsBoss = true,
+                IsOmnidirectional = false,
+            },
+            "Boss");
+        world.SetEntities([Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100_000), boss]);
+
+        var scenario = new MeleeEncounterScenario("drg-forced-front")
+        {
+            ChaseBoss = true,
+            FollowDesiredPositional = true,
+            ForcedSectors = [new ForcedSectorWindow(0, 45_000, JobActionPositional.Front)],
+            Imperfection = MovementImperfectionProfile.Ideal,
+            MovementSeed = 11,
+        };
+
+        var report = InRotation(world, mitigate: false, (host, combat, _) =>
+        {
+            App.Resolve<Configuration>().CombatRoutine.AutoTrueNorth = autoTrueNorth;
+            combat.IsAoeEnabled = true;
+            combat.IsBurstEnabled = true;
+            combat.IsEnabled = true;
+            var driver = new MeleeEncounterDriver(world, scenario);
+            var service = Assert.IsType<CombatRoutineService>(combat);
+
+            for (var elapsed = 0; elapsed < 45_000; elapsed += 100)
+            {
+                world.Advance(100);
+                world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
+                driver.StepWithService(service, 100);
+                host.MockFramework.TriggerFrame();
+                Assert.Equal(0u, world.LastFailureActionId);
+            }
+
+            return driver.BuildReport();
+        });
+
+        Assert.True(report.PositionalAttempts >= 2);
+        if (autoTrueNorth)
+        {
+            Assert.True(report.TrueNorthCasts >= 1);
+            Assert.True(report.PositionalTrueNorthSaves >= 1);
+            Assert.Equal(0, report.TrueNorthWastedCasts);
+        }
+        else
+        {
+            Assert.Equal(0, report.TrueNorthCasts);
+        }
+    }
+
     private static FrozenRotation LoadFrozenRotation()
     {
         var assemblyPath = Path.Combine(PackageDirectory(), "DragoonAI.dll");
@@ -1612,6 +1676,7 @@ public sealed class DragoonCombatRunTests
         public ReadOnlyMemory<BlockedTarget> BlockedTargets => inner.BlockedTargets;
         public AoeTargetingDecision AoeTargeting => inner.AoeTargeting;
         public bool AutoMitigationEnabled => inner.AutoMitigationEnabled;
+        public bool AutoTrueNorthEnabled => inner.AutoTrueNorthEnabled;
         public bool BurstDisabled => inner.BurstDisabled;
         public bool AoeDisabled => inner.AoeDisabled;
         public bool IsProactiveAttack => ((ICombatFrame)inner).IsProactiveAttack;

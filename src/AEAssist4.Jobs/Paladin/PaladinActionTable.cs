@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Paladin.PaladinActions;
 using static AEAssist4.Jobs.Paladin.PaladinJobFacts;
@@ -17,17 +16,9 @@ public static class PaladinActionTable
     private const ushort SharedSentinelGroup = 20;
 
     // 按需懒加载各等级动作表缓存：避免真机启动主线程一次性构建 101 份全量表，同时无锁保证并发读取安全。
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[101];
+    private static readonly SimulatedActionTable LevelCache = new(100, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        var clamped = Math.Min((int)level, 100);
-        if (Volatile.Read(ref ByLevelCache[clamped]) is { } cached)
-            return cached;
-
-        var built = Create((byte)clamped);
-        return Interlocked.CompareExchange(ref ByLevelCache[clamped], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -196,7 +187,7 @@ public static class PaladinActionTable
             }
         ];
 
-        return Array.AsReadOnly(actions.Where(a => a.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(actions, level);
     }
 
     public static int AtonementPotency(byte level) => level >= 94 ? 460 : level >= 84 ? 400 : 360;

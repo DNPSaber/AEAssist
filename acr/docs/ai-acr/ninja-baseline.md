@@ -34,9 +34,9 @@
   - `countdown-pull`（默认开启，仅首领或训练假人）：倒计时最后 3.5 秒内开始结印，最后 1.3 秒内释放水遁。取消倒计时且双方均未进战时，即使已结印也不再续印或释放水遁。
   - `auto-hide`（默认开启）：脱战非倒计时且结印充能 < 2 层时以 `AllowIdleOgcd` 施放隐遁刷满忍术。
   - `potion`（双数分钟爆发使用巧力药，默认关闭；已前置至 `介毒之术`/`百雷铳` 之前，并经 `BurstPotionGuard` 校验 800ms 织入窗、防重交与 >15s 余量）
-  - `auto-true-north`（自动真北身位补偿，默认开启）
+  - 自动真北统一由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 控制（本包通过 `ManagesAutoTrueNorth()` 保留 `SuppressedOgcdMask` 与规则优先级）
   - `dungeon-save-burst`（副本道中保留爆发，默认开启）
-  - **双预设隔离与通用查询**：`preset.high_end`（关闭 `dungeon-save-burst`，开启 `countdown-pull`/`auto-hide`/`auto-true-north`）与 `preset.dungeon`（开启 `dungeon-save-burst`/`auto-hide`/`auto-true-north`，关闭 `potion`）；全部设置经 `SettingQuery` 安全读取，射程与可达性经 `TargetQuery.CanReach` 校验。
+  - **双预设隔离与通用查询**：`preset.high_end`（关闭 `dungeon-save-burst`，开启 `countdown-pull`/`auto-hide`）与 `preset.dungeon`（开启 `dungeon-save-burst`/`auto-hide`，关闭 `potion`）；全部设置经 `SettingQuery` 安全读取，射程与可达性经 `TargetQuery.CanReach` 校验。
   - **独立调试面板（`NinjaDebugPanel` / `nin.debug`）**：展示忍气与风缠进度条、忍隐剩余时间、百雷铳/介毒之术冷却、结印充能、近期 24 条决策轨迹与采集开关。
 
 ## 多轴基准门禁（`NinjaStrategyBenchmarkTests`，Seed=1）

@@ -10,7 +10,7 @@ import { ensureIndex, lastStats, DEFAULT_CACHE } from './indexer.js'
 import { exportCodeMap } from './export.js'
 
 /** 与 indexer 的忽略名单一致；另外把临时文件后缀挡掉。 */
-const IGNORED = /(^|[\\/])(\.git|\.vs|\.idea|bin|obj|node_modules|Output|artifacts|\.superpowers|\.dsh|\.agents|\.claude|\.tmp|packages)([\\/]|$)/i
+const IGNORED = /(^|[\\/])(\.git|\.github|\.vs|\.idea|bin|obj|node_modules|Output|artifacts|\.superpowers|\.dsh|\.agents|\.claude|\.tmp|packages)([\\/]|$)/i
 const TEMP_SUFFIX = /(\.tmp|\.swp|~|\.crswap|\.#)/i
 
 /**

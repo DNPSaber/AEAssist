@@ -75,15 +75,23 @@ function maskCSharp(text) {
     }
     if (c === '"' || c === "'") {
       const raw = chars[i + 1] === '"' && chars[i + 2] === '"'
-      const verbatim = i > 0 && chars[i - 1] === '@'
+      const verbatim = !raw && c === '"' && i > 0 && (
+        chars[i - 1] === '@' || (chars[i - 1] === '$' && i > 1 && chars[i - 2] === '@')
+      )
       const start = i
       i++
       if (raw) {
         while (i < n && !(chars[i] === '"' && chars[i + 1] === '"' && chars[i + 2] === '"')) i++
         i = Math.min(n, i + 3)
       } else if (verbatim) {
-        while (i < n && chars[i] !== '"') i++
-        i = Math.min(n, i + 1)
+        while (i < n) {
+          if (chars[i] === '"') {
+            if (chars[i + 1] === '"') { i += 2; continue }
+            i++
+            break
+          }
+          i++
+        }
       } else if (c === "'") {
         while (i < n && chars[i] !== "'" && chars[i] !== '\n') {
           if (chars[i] === '\\') i++

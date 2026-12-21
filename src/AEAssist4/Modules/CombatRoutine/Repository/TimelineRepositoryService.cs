@@ -90,18 +90,21 @@ public sealed class TimelineRepositoryService : IDisposable
             return false;
 
         var normalizedUrl = location!.NormalizedInputUrl;
-        var entries = _configuration.CombatRoutine.TimelineRepositorySources;
-        if (entries.Any(e => string.Equals(e.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase)))
+        lock (_gate)
         {
-            error = "Repository URL is already configured.";
-            return false;
-        }
+            var entries = _configuration.CombatRoutine.TimelineRepositorySources;
+            if (entries.Any(e => string.Equals(e.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase)))
+            {
+                error = "Repository URL is already configured.";
+                return false;
+            }
 
-        entries.Add(new TimelineRepositorySourceEntry
-        {
-            Url = normalizedUrl,
-            Label = string.IsNullOrWhiteSpace(label) ? BuildDefaultLabel(location) : label.Trim(),
-        });
+            entries.Add(new TimelineRepositorySourceEntry
+            {
+                Url = normalizedUrl,
+                Label = string.IsNullOrWhiteSpace(label) ? BuildDefaultLabel(location) : label.Trim(),
+            });
+        }
         _configuration.Save(_pluginInterface);
 
         RebuildSnapshot();
@@ -116,13 +119,13 @@ public sealed class TimelineRepositoryService : IDisposable
         if (string.IsNullOrWhiteSpace(url))
             return false;
 
-        var entries = _configuration.CombatRoutine.TimelineRepositorySources;
-        var removed = entries.RemoveAll(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase));
-        if (removed == 0)
-            return false;
-
         lock (_gate)
         {
+            var entries = _configuration.CombatRoutine.TimelineRepositorySources;
+            var removed = entries.RemoveAll(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase));
+            if (removed == 0)
+                return false;
+
             _states.Remove(url);
             _probes.Remove(url);
         }
@@ -135,8 +138,12 @@ public sealed class TimelineRepositoryService : IDisposable
     /// <summary>刷新全部仓库源。</summary>
     public void ProbeAllSources()
     {
-        foreach (var entry in _configuration.CombatRoutine.TimelineRepositorySources.ToArray())
-            ProbeSource(entry.Url);
+        string[] urls;
+        lock (_gate)
+            urls = [.. _configuration.CombatRoutine.TimelineRepositorySources.Select(static e => e.Url)];
+
+        foreach (var url in urls)
+            ProbeSource(url);
     }
 
     /// <summary>在后台探测单条仓库源的清单与版本。</summary>
@@ -410,11 +417,15 @@ public sealed class TimelineRepositoryService : IDisposable
 
     private void RefreshLocalVersions()
     {
-        foreach (var entry in _configuration.CombatRoutine.TimelineRepositorySources.ToArray())
+        string[] urls;
+        lock (_gate)
+            urls = [.. _configuration.CombatRoutine.TimelineRepositorySources.Select(static e => e.Url)];
+
+        foreach (var url in urls)
         {
             TimelineProbeResult? probe;
             lock (_gate)
-                _probes.TryGetValue(entry.Url, out probe);
+                _probes.TryGetValue(url, out probe);
 
             if (probe is null)
                 continue;
@@ -427,7 +438,7 @@ public sealed class TimelineRepositoryService : IDisposable
             var state = local.Installed
                 ? hasUpdate ? TimelineRepositoryState.UpdateAvailable : TimelineRepositoryState.Installed
                 : TimelineRepositoryState.Ready;
-            SetState(entry.Url, state, probe.Manifest,
+            SetState(url, state, probe.Manifest,
                 localVersion: local.Version, installed: local.Installed, hasUpdate: hasUpdate, error: null);
         }
     }
@@ -441,11 +452,11 @@ public sealed class TimelineRepositoryService : IDisposable
         bool hasUpdate = false,
         string? error = null)
     {
-        var label = _configuration.CombatRoutine.TimelineRepositorySources
-            .FirstOrDefault(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase))?.Label ?? url;
-
         lock (_gate)
         {
+            var label = _configuration.CombatRoutine.TimelineRepositorySources
+                .FirstOrDefault(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase))?.Label ?? url;
+
             _states.TryGetValue(url, out var previous);
             _states[url] = new TimelineRepositorySourceState(
                 url,
@@ -599,7 +610,12 @@ public sealed class TimelineRepositoryService : IDisposable
                 allStopped = false;
                 CoreLogger.Warning("Timeline repository background tasks did not stop within 2 s; deferring transport disposal until completion.");
                 _ = Task.WhenAll(pending).ContinueWith(
-                    static (_, state) => ((TimelineRepositoryService)state!).DisposeTransport(),
+                    static (completed, state) =>
+                    {
+                        if (completed.IsFaulted)
+                            CoreLogger.Warning($"Timeline repository background task failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
+                        ((TimelineRepositoryService)state!).DisposeTransport();
+                    },
                     this,
                     CancellationToken.None,
                     TaskContinuationOptions.ExecuteSynchronously,

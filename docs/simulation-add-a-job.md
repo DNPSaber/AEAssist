@@ -31,14 +31,14 @@ src/AEAssist4.Jobs/<Job>/
 
 ### 2. 实现 `IJobWorld`
 
-实现 `src/AEAssist4.Jobs/IJobWorld.cs`：
+实现 `src/AEAssist4.Jobs/Simulation/IJobWorld.cs`：
 - 提供 `Actions`、`ActionsForLevel`、`Potion`、`Timing`（`JobWorldTiming` 含 `GcdRecastMs`、`GcdRecastGroup`、`DotTickMs`、`DefaultAnimationLockMs`、`HasteStatusId`、`HasteMultiplier`）、`GaugeRules`、`DamageModifiers`、`RateModifiers`、`PotencyScalings`、`LinearPotencyScalings`、`HitScalings`、`TryReadGaugeField`、`TryGetActionId`。
 - 若通用动作表无法表达特殊职业机制，覆写 `SimulationHooks`（`IJobSimulationHooks`）；若需自定义量谱槽位，声明 `CustomGaugeFields`（`CustomGaugeFieldMetadata`）并在 `JobGaugeModel` 中实现 `TryReadCustomField` / `TryWriteCustomField`。
 - `CreateGaugeModel()` 每次调用必须返回独立新实例，禁止返回共享实例。
 
 ### 3. 实现 `IJobClient`
 
-实现 `src/AEAssist4.Jobs/IJobClient.cs`：
+实现 `src/AEAssist4.Jobs/Client/IJobClient.cs`：
 - `TryReadGauge(IJobGaugeSource, out JobGaugePayload)`：从宿主原始量谱构造本职业 `JobGaugePayload`。
 - `GaugeBounds`：按官方技能表声明 `JobGaugeBound(FieldId, Field, Max)` 供钳位诊断使用。
 - `CreateProbeTracker()`：返回本职业 `IJobProbeTracker`（每个探针独立实例）；使用 `JobProbeLines` 拼装行首与通用字段，不自造分隔符；`gauge` 行若已由 tracker 输出则宿主不重复补打。

@@ -94,6 +94,7 @@ public class Configuration : IPluginConfiguration
         CombatRoutine.SelectedRotationKey ??= string.Empty;
         CombatRoutine.LastReloadFolder ??= string.Empty;
         CombatRoutine.PotionChoices ??= new();
+        CombatRoutine.JobPartyPositions ??= new();
         CombatRoutine.ExternalAcrSources ??= [];
         CombatRoutine.TimelineRepositorySources ??= [];
         TargetSelector ??= new();

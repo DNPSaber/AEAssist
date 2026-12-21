@@ -18,15 +18,93 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
+        "id": "red_hot",
         "dataId": 19287,
+        "bnpcNameId": 14370,
         "name": "Red Hot",
         "nameI18n": {
           "zh-CN": "炽红",
           "en": "Red Hot"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 0,
+        "despawnMs": 521791,
+        "targetable": [
+          [
+            0,
+            89487
+          ],
+          [
+            152861,
+            162757
+          ],
+          [
+            178230,
+            339713
+          ],
+          [
+            392725,
+            521791
+          ]
+        ]
+      },
+      {
+        "id": "deep_blue",
+        "dataId": 19288,
+        "bnpcNameId": 14369,
+        "name": "Deep Blue",
+        "nameI18n": {
+          "zh-CN": "深蓝",
+          "en": "Deep Blue"
+        },
+        "role": "focus",
+        "spawnMs": 91364,
+        "despawnMs": 521791,
+        "targetable": [
+          [
+            91364,
+            106770
+          ],
+          [
+            117938,
+            162757
+          ],
+          [
+            178230,
+            293472
+          ],
+          [
+            304657,
+            339713
+          ],
+          [
+            392725,
+            438095
+          ],
+          [
+            449293,
+            521791
+          ]
+        ]
+      },
+      {
+        "id": "watery_grave",
+        "dataId": 19292,
+        "bnpcNameId": 14373,
+        "name": "Watery Grave",
+        "nameI18n": {
+          "zh-CN": "水牢",
+          "en": "Watery Grave"
+        },
+        "role": "focus",
+        "spawnMs": 339713,
+        "despawnMs": 391826,
+        "targetable": [
+          [
+            339713,
+            391826
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -2583,7 +2661,8 @@
                 "actionId": 46568
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

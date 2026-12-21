@@ -5,7 +5,7 @@ namespace AEAssist4.Framework.MemApi;
 // 动作执行 MemApi 接口及伴生纯值类型（动作类别、失败类别、道具状态、动作序号、使用结果）。
 public interface IMemApiAction
 {
-    void SchedulePrepullAccelerationRemoval(long delayMs) { }
+    void ScheduleOwnedStatusRemoval(uint statusId, long delayMs) { }
     // ── 技能释放追踪 ────────────────────────────────────────────────
 
     /// <summary>当前动画锁剩余时间 (ms)</summary>

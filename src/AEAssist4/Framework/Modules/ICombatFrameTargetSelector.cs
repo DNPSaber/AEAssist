@@ -14,4 +14,28 @@ public interface ICombatFrameTargetSelector
         aoeDecision = default;
         return TrySelectTarget(frame, out selectedObjectId);
     }
+
+    /// <summary>由时间轴设置或恢复自动选敌暂缓（可绑定阶段边界）。</summary>
+    void SetTimelineAutoTargetSuspended(bool suspended, bool phaseBound) { }
+
+    /// <summary>由时间轴覆写自动选敌优先级（传 <see cref="TimelineTargetPriority.Default"/> 恢复默认，可绑定阶段边界）。</summary>
+    void SetTimelinePriorityOverride(TimelineTargetPriority priority, bool phaseBound) { }
+
+    /// <summary>由时间轴向选敌仲裁槽提交受控独占目标请求（按绝对单调毫秒过期，切阶段自动清零）。</summary>
+    void SetTimelineRequestedTarget(ulong entityObjectId, long expiresAtMs) { }
+
+    /// <summary>阶段切换时清空全部阶段绑定的时间轴选敌覆写与在途目标请求。</summary>
+    void ClearTimelinePhaseBoundOverrides() { }
+
+    /// <summary>脱战、重置或卸载时间轴时清空全部时间轴选敌覆写与在途目标请求。</summary>
+    void ClearAllTimelineOverrides() { }
+
+    /// <summary>注入当前生效的时间轴日程（供无头测试或显式覆盖使用；默认读取宿主 <c>CombatTimelineService</c>）。</summary>
+    void SetTimelineSchedule(TimelineSchedule? schedule) { }
+
+    /// <summary>最近一次目标切换是否由副本专属选敌规则（<c>IDutyTargetRule</c>）介入触发。</summary>
+    bool LastSwitchTriggeredByDutyRule => false;
+
+    /// <summary>最近一次由副本专属选敌规则触发切换时对应的规则名称本地化键。</summary>
+    string? LastSwitchDutyRuleNameKey => null;
 }

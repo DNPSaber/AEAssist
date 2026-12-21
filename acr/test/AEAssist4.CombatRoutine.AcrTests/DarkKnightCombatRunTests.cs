@@ -527,7 +527,8 @@ public sealed class DarkKnightCombatRunTests
                 App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
         });
 
-        Assert.DoesNotContain(attempts, a => a.ActualId is UnleashId or StalwartSoulId or QuietusId or ImpalementId or FloodOfShadowId or AbyssalDrainId or SaltedEarthId or SaltAndDarknessId or ShadowbringerId or DisesteemId);
+        Assert.DoesNotContain(attempts, a => a.ActualId is UnleashId or StalwartSoulId or QuietusId or ImpalementId or FloodOfShadowId or AbyssalDrainId);
+        Assert.Contains(attempts, a => a.ActualId == DisesteemId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == SouleaterId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == ScarletDeliriumId && a.TargetObjectId == Enemy);
         Assert.Contains(attempts, a => a.ActualId == EdgeOfShadowId && a.TargetObjectId == Enemy);

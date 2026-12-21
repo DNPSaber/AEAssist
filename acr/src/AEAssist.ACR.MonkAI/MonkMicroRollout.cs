@@ -44,7 +44,6 @@ internal readonly struct MonkEndWindowInput
         int bhRemainingMs,
         byte level,
         byte hits,
-        bool allowAoeActions,
         bool preferDoubleLunarOpener,
         bool continuesAfterWindow)
     {
@@ -54,7 +53,6 @@ internal readonly struct MonkEndWindowInput
         BhRemainingMs = Math.Max(0, bhRemainingMs);
         Level = level;
         Hits = Math.Max((byte)1, hits);
-        AllowAoeActions = allowAoeActions;
         PreferDoubleLunarOpener = preferDoubleLunarOpener;
         ContinuesAfterWindow = continuesAfterWindow;
     }
@@ -65,7 +63,6 @@ internal readonly struct MonkEndWindowInput
     public int BhRemainingMs { get; }
     public byte Level { get; }
     public byte Hits { get; }
-    public bool AllowAoeActions { get; }
     public bool PreferDoubleLunarOpener { get; }
     public bool ContinuesAfterWindow { get; }
 }
@@ -322,7 +319,6 @@ internal static class MonkMicroRollout
             bhRemainingMs: bhRemMs,
             level: ctx.Level,
             hits: (byte)Math.Clamp(ctx.Hits, 1, 2),
-            allowAoeActions: !ctx.Frame.AoeDisabled,
             preferDoubleLunarOpener: ctx.PreferDoubleLunarOpener,
             continuesAfterWindow: ctx.DowntimeInMs < ctx.FightRemainingMs);
 
@@ -374,7 +370,6 @@ internal static class MonkMicroRollout
 
         // 1. 必杀技（三枚兽形查克拉集齐时）
         if (state.BeastCount >= BeastChakraCount
-            && input.AllowAoeActions
             && input.Level >= MasterfulBlitzLevel
             && state.ElapsedMs < state.BlitzLeftMs)
         {
@@ -387,14 +382,12 @@ internal static class MonkMicroRollout
         }
 
         // 2. 100/96 级高威爆发回应战技（乾坤未覆盖无相且绝空非更临期时优先乾坤，消除无关排列冗余）
-        var firesReady = input.AllowAoeActions
-            && input.Level >= FiresReplyLevel
+        var firesReady = input.Level >= FiresReplyLevel
             && state.FiresReplyLeftMs > state.ElapsedMs;
         if (firesReady)
             ConsiderEndAction(in input, state, MonkEndAction.FiresReply, depth, ref nodesVisited, ref bestScore, ref bestAction);
 
-        if (input.AllowAoeActions
-            && input.Level >= WindsReplyLevel
+        if (input.Level >= WindsReplyLevel
             && state.WindsReplyLeftMs > state.ElapsedMs
             && (!firesReady || state.HasFormless || state.WindsReplyLeftMs <= state.ElapsedMs + input.GcdMs + 250))
         {

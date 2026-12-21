@@ -312,9 +312,33 @@ public static partial class ReleaseManifestBuilder
             new("timeline-repo.json", repoJson),
         };
 
+        var i18nDir = Path.Combine(sourceDirectory, "i18n");
+        var gameDictJson = Path.Combine(i18nDir, "game-dict.json");
+        if (!File.Exists(gameDictJson))
+            throw new FileNotFoundException($"Official baseline timeline i18n dictionary missing: {gameDictJson}", gameDictJson);
+
+        static bool ShouldSkipTimelineFile(string rel, string file)
+        {
+            var segments = rel.Split('/');
+            if (segments.Any(static s => string.Equals(s, "Log", StringComparison.OrdinalIgnoreCase)))
+                return true;
+
+            return Path.GetExtension(file).Equals(".log", StringComparison.OrdinalIgnoreCase);
+        }
+
         foreach (var file in Directory.EnumerateFiles(encountersDir, "*", SearchOption.AllDirectories).OrderBy(static f => f, StringComparer.Ordinal))
         {
             var rel = Path.GetRelativePath(sourceDirectory, file).Replace('\\', '/');
+            if (ShouldSkipTimelineFile(rel, file))
+                continue;
+            result.Add(new ModuleSourceFile(rel, file));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(i18nDir, "*", SearchOption.AllDirectories).OrderBy(static f => f, StringComparer.Ordinal))
+        {
+            var rel = Path.GetRelativePath(sourceDirectory, file).Replace('\\', '/');
+            if (ShouldSkipTimelineFile(rel, file))
+                continue;
             result.Add(new ModuleSourceFile(rel, file));
         }
 
@@ -325,6 +349,8 @@ public static partial class ReleaseManifestBuilder
             foreach (var file in Directory.EnumerateFiles(jobsDir, "*", SearchOption.AllDirectories).OrderBy(static f => f, StringComparer.Ordinal))
             {
                 var rel = Path.GetRelativePath(sourceDirectory, file).Replace('\\', '/');
+                if (ShouldSkipTimelineFile(rel, file))
+                    continue;
                 result.Add(new ModuleSourceFile(rel, file));
                 if (file.EndsWith(".job.json", StringComparison.OrdinalIgnoreCase))
                     jobCount++;

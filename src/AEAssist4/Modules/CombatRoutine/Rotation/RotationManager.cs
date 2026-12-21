@@ -175,8 +175,8 @@ public sealed class RotationManager : IDisposable
         HasLoadedOnce = true;
         var preferred = _currentRotation?.Identity;
 
-        // 第一段：先断。一次性把字典摘空再逐个关——不能原地清字典，Snapshot 属性里
-        // sessions.Values.SelectMany(...) 会枚举它，原地改会抛 InvalidOperationException。
+        // 第一段：先断。一次性把字典摘空再逐个关——避免原地清字典影响并发读取的旧快照。
+        // Snapshot 现在读取预计算的 _rotations 数组，这里同步置空。
         var previous = Interlocked.Exchange(ref _sessions, EmptySessions);
         Volatile.Write(ref _rotations, []);
         foreach (var session in previous.Values)
@@ -235,7 +235,6 @@ public sealed class RotationManager : IDisposable
             return false;
         }
 
-        var folderPath = Path.Combine(AcrRootDirectory, folderName);
         var previousSnapshot = Volatile.Read(ref _sessions);
         if (previousSnapshot.TryGetValue(folderName, out var previous))
         {
@@ -502,6 +501,7 @@ public sealed class RotationManager : IDisposable
         return new PackageCallbackMap { Resolvers = resolvers, Commands = commands, Plans = plans, Enter = enter, Exit = exit, Update = update,
             ExecutionEvent = executionEvent, AoeTargeting = targeting, Mitigation = mitigation, TankBusterMitigation = tankBusterMitigation,
             IncludePartyTankBusterTargets = rotation.IncludePartyTankBusterTargets,
+            ManagesAutoTrueNorth = rotation.ManagesAutoTrueNorth,
             CustomUiTabKeys = customUiTabKeys, CustomUiTabs = customUiTabs,
             StandalonePanels = standalonePanels, StandalonePanelCallbacks = standalonePanelCallbacks };
     }

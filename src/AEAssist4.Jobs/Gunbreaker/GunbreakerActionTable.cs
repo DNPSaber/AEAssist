@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Gunbreaker.GunbreakerActions;
 using static AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts;
@@ -16,17 +15,9 @@ public static class GunbreakerActionTable
     private const ushort NebulaRecastGroup = 22;
 
     // 按需懒加载各等级动作表缓存：避免启动主线程一次性构建 101 份全量表。
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        var clamped = Math.Min((int)level, MaxLevel);
-        if (Volatile.Read(ref ByLevelCache[clamped]) is { } cached)
-            return cached;
-
-        var built = Create((byte)clamped);
-        return Interlocked.CompareExchange(ref ByLevelCache[clamped], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -259,7 +250,7 @@ public static class GunbreakerActionTable
             Ability(Shirk, ShirkLevel, 120, ShirkRange)
         ];
 
-        return Array.AsReadOnly(actions.Where(a => a.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(actions, level);
     }
 
     private static SimulatedActionSpec Weapon(ActionCatalogEntry action, byte level, int potency,

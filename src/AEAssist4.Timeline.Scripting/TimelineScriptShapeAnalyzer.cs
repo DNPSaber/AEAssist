@@ -19,14 +19,17 @@ namespace AEAssist4.Timeline.Scripting;
 public static class TimelineScriptShapeAnalyzer
 {
     /// <summary>形状规则版本（参与编译缓存哈希键计算）。</summary>
-    public const string ShapeRuleVersion = "shape-v2";
+    public const string ShapeRuleVersion = "shape-v4";
 
     private static readonly HashSet<string> WatchStarterMethods = new(StringComparer.Ordinal)
     {
         nameof(ITimelineJobPlan.OnMechanic),
         nameof(ITimelineJobPlan.OnPhaseEnter),
         nameof(ITimelineJobPlan.AtPhaseTime),
+        nameof(ITimelineJobPlan.OnCountdown),
+        nameof(ITimelineJobPlan.OnPullInit),
         nameof(ITimelineJobPlan.OnStatusApplied),
+        nameof(ITimelineJobPlan.OnStatusRemoved),
         nameof(ITimelineJobPlan.OnBossCast),
         nameof(ITimelineJobPlan.OnCombatEvent),
         nameof(ITimelineJobPlan.OnPhaseFrame),
@@ -41,6 +44,7 @@ public static class TimelineScriptShapeAnalyzer
         nameof(ITimelineWatchBuilder.ReleaseBurst),
         nameof(ITimelineWatchBuilder.Run),
         nameof(ITimelineWatchBuilder.Poll),
+        nameof(ITimelineCommandConfirmBuilder.RetryUntilWindowEnd),
         nameof(ITimelineCommandConfirmBuilder.Confirm),
     };
 
@@ -211,11 +215,11 @@ public static class TimelineScriptShapeAnalyzer
                 && SymbolEqualityComparer.Default.Equals(m.Parameters[0].Type, targetPlanInterface));
 
         if (configureImpl is null || configureImpl.DeclaringSyntaxReferences.Length == 0)
-            return new TimelineScriptClassStaticMetadata(className, null, [], [], [], [], kind == TimelineScriptKind.Encounter ? [] : null);
+            return new TimelineScriptClassStaticMetadata(className, null, [], [], [], [], kind == TimelineScriptKind.Encounter ? [] : null, kind == TimelineScriptKind.Job ? [] : null);
 
         var syntaxRef = configureImpl.DeclaringSyntaxReferences[0];
         if (syntaxRef.GetSyntax(cancellationToken) is not MethodDeclarationSyntax methodDecl)
-            return new TimelineScriptClassStaticMetadata(className, null, [], [], [], [], kind == TimelineScriptKind.Encounter ? [] : null);
+            return new TimelineScriptClassStaticMetadata(className, null, [], [], [], [], kind == TimelineScriptKind.Encounter ? [] : null, kind == TimelineScriptKind.Job ? [] : null);
 
         var semanticModel = compilation.GetSemanticModel(methodDecl.SyntaxTree);
         var planParamSymbol = configureImpl.Parameters[0];
@@ -226,6 +230,7 @@ public static class TimelineScriptShapeAnalyzer
         var burstSpans = new List<TimelineSourceSpan>();
         var registrationSpans = new List<TimelineSourceSpan>();
         var variableSpans = kind == TimelineScriptKind.Encounter ? new List<TimelineSourceSpan>() : null;
+        var optionSpans = kind == TimelineScriptKind.Job ? new List<TimelineSourceSpan>() : null;
 
         if (methodDecl.ExpressionBody is { } exprBody)
         {
@@ -244,6 +249,7 @@ public static class TimelineScriptShapeAnalyzer
                 burstSpans,
                 registrationSpans,
                 variableSpans,
+                optionSpans,
                 diagnostics,
                 seenLocations);
         }
@@ -274,6 +280,7 @@ public static class TimelineScriptShapeAnalyzer
                             burstSpans,
                             registrationSpans,
                             variableSpans,
+                            optionSpans,
                             diagnostics,
                             seenLocations);
                         break;
@@ -297,7 +304,8 @@ public static class TimelineScriptShapeAnalyzer
             intSpans,
             burstSpans,
             registrationSpans,
-            variableSpans);
+            variableSpans,
+            optionSpans);
     }
 
     private static void ValidateConstDeclaration(
@@ -353,6 +361,7 @@ public static class TimelineScriptShapeAnalyzer
         List<TimelineSourceSpan> burstSpans,
         List<TimelineSourceSpan> registrationSpans,
         List<TimelineSourceSpan>? variableSpans,
+        List<TimelineSourceSpan>? optionSpans,
         List<TimelineScriptDiagnostic> diagnostics,
         HashSet<(string FilePath, int Start, string Code)> seenLocations)
     {
@@ -423,6 +432,9 @@ public static class TimelineScriptShapeAnalyzer
                         break;
                     case nameof(ITimelineJobPlan.DeclareInt):
                         intSpans.Add(invSpan);
+                        break;
+                    case nameof(ITimelineJobPlan.DeclareOption):
+                        optionSpans?.Add(invSpan);
                         break;
                     case nameof(ITimelineJobPlan.AllowBurstWindow):
                     case nameof(ITimelineJobPlan.HoldBurstWindow):
@@ -672,6 +684,14 @@ public static class TimelineScriptShapeAnalyzer
                     ValidateConstantStringParameter(invocation, method, "name", semanticModel, diagnostics, seenLocations);
                     break;
 
+                case nameof(ITimelineJobPlan.DeclareOption):
+                    ValidateConstantStringParameter(invocation, method, "key", semanticModel, diagnostics, seenLocations);
+                    ValidateConstantStringParameter(invocation, method, "label", semanticModel, diagnostics, seenLocations);
+                    ValidateConstantStringParameterIfPresent(invocation, method, "description", semanticModel, diagnostics, seenLocations);
+                    ValidateConstantStringParameter(invocation, method, "defaultValue", semanticModel, diagnostics, seenLocations);
+                    ValidateStringParamsArray(invocation, method, "allowedValues", semanticModel, diagnostics, seenLocations);
+                    break;
+
                 case nameof(ITimelineJobPlan.AllowBurstWindow):
                 case nameof(ITimelineJobPlan.HoldBurstWindow):
                 case nameof(ITimelineJobPlan.OnPhaseEnter):
@@ -681,6 +701,10 @@ public static class TimelineScriptShapeAnalyzer
                 case nameof(ITimelineJobPlan.OnCombatEvent):
                 case nameof(ITimelineJobPlan.OnPhaseFrame):
                     ValidateConstantStringParameter(invocation, method, "phaseId", semanticModel, diagnostics, seenLocations);
+                    break;
+
+                case nameof(ITimelineJobPlan.OnStatusRemoved):
+                    ValidateConstantStringParameterIfPresent(invocation, method, "phaseId", semanticModel, diagnostics, seenLocations);
                     break;
 
                 case nameof(ITimelineJobPlan.OnMechanic):
@@ -732,6 +756,15 @@ public static class TimelineScriptShapeAnalyzer
                 case nameof(ITimelineJobContext.GetInt):
                 case nameof(ITimelineJobContext.SetInt):
                     ValidateConstantStringParameter(invocation, method, "name", semanticModel, diagnostics, seenLocations);
+                    break;
+
+                case nameof(ITimelineJobContext.GetOption):
+                    ValidateConstantStringParameter(invocation, method, "key", semanticModel, diagnostics, seenLocations);
+                    break;
+
+                case nameof(ITimelineJobContext.GetOptionEquals):
+                    ValidateConstantStringParameter(invocation, method, "key", semanticModel, diagnostics, seenLocations);
+                    ValidateConstantStringParameter(invocation, method, "value", semanticModel, diagnostics, seenLocations);
                     break;
             }
         }
@@ -932,6 +965,7 @@ public static class TimelineScriptShapeAnalyzer
         var flagsCleared = new HashSet<string>(StringComparer.Ordinal);
         var variablesRead = new HashSet<string>(StringComparer.Ordinal);
         var variablesWritten = new HashSet<ExtractedVariableWrite>();
+        var optionsRead = new HashSet<string>(StringComparer.Ordinal);
         var callsHoldBurst = false;
         var callsReleaseBurst = false;
 
@@ -975,6 +1009,7 @@ public static class TimelineScriptShapeAnalyzer
                             intsWritten,
                             variablesRead,
                             variablesWritten,
+                            optionsRead,
                             ref callsHoldBurst,
                             ref callsReleaseBurst);
                     }
@@ -1020,7 +1055,8 @@ public static class TimelineScriptShapeAnalyzer
             SortSet(onceGuardFlags),
             SortSet(flagsCleared),
             SortSet(variablesRead),
-            variableWriteList);
+            variableWriteList,
+            SortSet(optionsRead));
 
         return new TimelineHandlerStaticMetadata(handlerKey, handlerSpan, effects);
     }
@@ -1064,6 +1100,7 @@ public static class TimelineScriptShapeAnalyzer
         HashSet<string> intsWritten,
         HashSet<string> variablesRead,
         HashSet<ExtractedVariableWrite> variablesWritten,
+        HashSet<string> optionsRead,
         ref bool callsHoldBurst,
         ref bool callsReleaseBurst)
     {
@@ -1196,6 +1233,12 @@ public static class TimelineScriptShapeAnalyzer
             case nameof(ITimelineJobContext.ReleaseBurst):
                 callsReleaseBurst = true;
                 break;
+
+            case nameof(ITimelineJobContext.GetOption):
+            case nameof(ITimelineJobContext.GetOptionEquals):
+                if (TryGetConstantStringParam(invocation, called, "key", semanticModel, out var optKey))
+                    optionsRead.Add(optKey);
+                break;
         }
     }
 
@@ -1307,7 +1350,12 @@ public static class TimelineScriptShapeAnalyzer
                     or nameof(ITimelineJobContext.ApplyMutation)
                     or nameof(ITimelineJobContext.InvokeHotkey)
                     or nameof(ITimelineJobContext.HoldBurst)
-                    or nameof(ITimelineJobContext.ReleaseBurst))
+                    or nameof(ITimelineJobContext.ReleaseBurst)
+                    or nameof(ITimelineJobContext.SuspendAutoTarget)
+                    or nameof(ITimelineJobContext.ResumeAutoTarget)
+                    or nameof(ITimelineJobContext.SetTargetSelectorPriority)
+                    or nameof(ITimelineJobContext.RequestTarget)
+                    or nameof(ITimelineJobContext.Notify))
                 {
                     return true;
                 }

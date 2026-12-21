@@ -19,7 +19,7 @@ description: 下载/分析国服 FFLogs (cn.fflogs.com) v2 数据时使用——
 - 事件查询：`events(fightIDs: [N], startTime, endTime, limit: 10000, includeResources: true, useAbilityIDs: false)`
   → `{data, nextPageTimestamp}`；按 2 分钟切窗、`nextPageTimestamp` 翻页，重叠窗事件要去重。
 - v2 提供 `cast` / `damage` / `calculateddamage` / `applybuff` / `gaugeupdate` / `death` 等事件；
-  `combatantInfo` 只在开场快照。报告级 actor 表有 `id` / `gameID` / `subType`，**没有 game DataId**。
+  `combatantInfo` 只在开场快照。报告级 actor 表有 `id` / `gameID` / `subType`，其中 `actor.gameID` 即 FFXIV `BNpcBase.DataId`（**不是 `BNpcNameId`**，需经 Lumina 或 `game-dict.json` 补齐 `bnpcNameId` 与双语显示名）。
 - 整站返回 HTTP 503（body `Temporarily offline for maintenance.`）表示服务端维护，不是本机网络问题；无需换凭据或按块重试。
 
 ## CLI 凭据配置与时间轴生成

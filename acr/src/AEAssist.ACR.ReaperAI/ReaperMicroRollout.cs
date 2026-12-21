@@ -289,7 +289,7 @@ internal static class ReaperMicroRollout
         if (state.WithinMelee || state.Moving || !state.WithinRanged)
             return false;
 
-        if (state.LemureShroud <= 1 && !aoeDisabled && state.Level >= CommunioLevel)
+        if (state.LemureShroud <= 1 && state.Level >= CommunioLevel)
             return false;
 
         if (distance is <= ConeRange && !aoeDisabled && aoeHits >= 2)

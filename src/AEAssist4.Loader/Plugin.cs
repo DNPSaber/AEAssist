@@ -79,10 +79,19 @@ public sealed class Plugin : IDalamudPlugin
         try
         {
             // Core 初始化与 Dalamud 服务交互必须在宿主框架线程；更新流程本身在后台。
-            _framework.RunOnFrameworkThread(() =>
+            _ = _framework.RunOnFrameworkThread(() =>
             {
-                if (!_disposed)
+                if (_disposed)
+                    return;
+
+                try
+                {
                     LoadCore(outcome);
+                }
+                catch (Exception ex)
+                {
+                    _updater.ReportCoreLoadFailure($"Core load failed unexpectedly: {ex.Message}");
+                }
             });
         }
         catch (Exception ex)

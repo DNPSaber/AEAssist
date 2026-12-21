@@ -2,14 +2,18 @@ using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist.ACR.ScholarAI.ScholarPolicy;
 using static AEAssist4.Jobs.Scholar.ScholarActions;
+using static AEAssist4.Jobs.Scholar.ScholarJobFacts;
 
 namespace AEAssist.ACR.ScholarAI;
 
 /// <summary>学者 GCD 顶层分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class ScholarGcdRules
 {
+    private const long PrePullLeadMs = 1_500;
+
     public static readonly PriorityPhase<ScholarContext>[] Phases =
     [
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.pre-pull", PrePull, CanEvaluatePrePull),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.urgent-idle-heal", UrgentIdleHeal, CanEvaluateUrgentIdleHeal),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.heal-emergency", HealEmergency, CanHeal),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.esuna", Cleanse, CanEsuna),
@@ -23,6 +27,9 @@ internal static class ScholarGcdRules
 
     public static ResolverResult Evaluate(in ScholarContext ctx, out string? matchedRuleId)
     {
+        if (CanEvaluatePrePull(in ctx))
+            return PriorityChain.EvaluatePhases<ScholarContext>(Phases, in ctx, out matchedRuleId);
+
         if (ctx.Frame.ExecutionWindow.CanSubmitOgcd
             && ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.IsSoilSettled) is not null)
         {
@@ -31,6 +38,40 @@ internal static class ScholarGcdRules
         }
 
         return PriorityChain.EvaluatePhases<ScholarContext>(Phases, in ctx, out matchedRuleId);
+    }
+
+    private static bool CanEvaluatePrePull(in ScholarContext ctx) =>
+        ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0 && ctx.Frame.Encounter.InCombat != true;
+
+    private static ResolverResult PrePull(in ScholarContext ctx)
+    {
+        if (ctx.Frame.ExecutionWindow.PrePullOpenMs is not (> 0 and var countdown))
+            return ResolverResult.NoDecision;
+
+        if (FrameQuery.IsCurrentTargetInCombat(ctx.Frame))
+            return ResolverResult.NoDecision;
+
+        if (!ctx.CountdownPull
+            || countdown > PrePullLeadMs
+            || ctx.Frame.Player.IsMoving == true
+            || ctx.Frame.Player.IsCasting == true
+            || FrameQuery.CannotHardcast(ctx.Frame))
+        {
+            return ResolverResult.StopLane;
+        }
+
+        if (!TargetQuery.TryAttackTarget(ctx.Frame, out var target, out var nativeTarget, AttackRange))
+            return ResolverResult.StopLane;
+
+        var fillerState = FrameQuery.Action(ctx.Frame, Filler.Key);
+        if (fillerState is { CastTimeMs: 0 }
+            || !ActionReadyQuery.TryReadyResolved(fillerState, Filler, ctx.Frame.AoeDisabled, out _)
+            || !ActionReadyQuery.AcceptsNativeTarget(fillerState, nativeTarget))
+        {
+            return ResolverResult.StopLane;
+        }
+
+        return IntentBuild.Gcd(Filler.Key, ActionTarget.ForObjectId(target.ObjectId), prePull: true);
     }
 
     private static bool CanHeal(in ScholarContext ctx) => ctx.Heal;

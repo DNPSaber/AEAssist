@@ -6,7 +6,7 @@ public static class GunbreakerJobFacts
     /// <summary>
     /// 绝枪战士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "feef595ad6f727b68a4c3e2eb0b1330ba28279daff4a1053a0415d1dbd21ed07";
+    public const string FactsHash = "4fc0e9cd413ed95dfe8d3a6441a5a222d451bb4fdb66263768326103e6fb870a";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;

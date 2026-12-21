@@ -61,11 +61,18 @@ public sealed class EnemyAoeRecorder : IDisposable
     // 免得以后有人把这道门往前挪时留下一条裸 long 的读写。
     private async Task RestoreAsync()
     {
-        var cached = await _store.LoadAsync();
-        // 严格 Release-Acquire 序：先写 _revision 再写 _recorded，确保框架线程看到非空 _recorded 时，
-        // 紧随其后的 Interlocked.Increment(ref _revision) 一定基于恢复后的修订号。
-        Volatile.Write(ref _revision, cached.Revision);
-        Volatile.Write(ref _recorded, cached.Payload ?? ImmutableSortedSet<uint>.Empty);
+        try
+        {
+            var cached = await _store.LoadAsync();
+            // 严格 Release-Acquire 序：先写 _revision 再写 _recorded，确保框架线程看到非空 _recorded 时，
+            // 紧随其后的 Interlocked.Increment(ref _revision) 一定基于恢复后的修订号。
+            Volatile.Write(ref _revision, cached.Revision);
+            Volatile.Write(ref _recorded, cached.Payload ?? ImmutableSortedSet<uint>.Empty);
+        }
+        catch (Exception ex)
+        {
+            CoreLogger.Warning($"Enemy AoE recorder restore failed: {ex.Message}");
+        }
     }
 
     internal void UpdateSetting()

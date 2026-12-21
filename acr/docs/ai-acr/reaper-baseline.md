@@ -13,7 +13,7 @@
 - **死亡烙印维护（`Death's Design`，+10% 目标易伤）**：单体用 `死亡之影`、3+ 目标（或 2 目标爆发/顺劈窗口、脱离 3 码近战但在 5 码圆圈内）用 `死亡之涡` 保持目标 10% 易伤（单次 30s、上限 60s），并在双目标高威力顺劈前自动补齐副目标缺失的死亡烙印。常规续期阈值默认 `4.5s`（爆发期内自动收紧至 `2.6s` 避免 300 威力技能挤占团辅末拍，可在 `deaths-design-refresh-ms` 中按 `2.0s–8.0s` 调整）；在 `神秘环`/时间轴爆发窗临近 `<= 6.5s` 时按双/三附体目标提前垫至 `>= 24s / >= 30s`（进 `夜游魂衣` 前 `<= 12s` 提前补齐），杜绝长附体连段中途断档；`完人` 校验死亡烙印剩余须超过队列前瞻窗再出手防断档；停手（含 `WorldHints.NextDowntimeInMs`）与终战前按后续价值分级截断（无高价值后续 `< 6.0s`、有高价值后续 `< 3.5s`）不再浪费补烙印。
 - **单体、AoE、中距机制兜底与智能身位切换（`ReaperPositional`）**：
   - 单体连击 `切割 -> 增盈切割 -> 地狱切割`；Lv94+ 围绕 `4+` 目标门槛切换 `旋转钐割 -> 噩梦钐割`（30 级以下 2 目标即可，Lv94+ 双目标近战连击段避免继续打 `噩梦钐割`；脱离 3 码近战但处于 5 码圆圈内时允许双目标 `旋转/噩梦钐割` 与 `灵魂钐割` 兜底）。
-  - 无强化绞决/缢杀时按 `first-positional`（默认 `auto`）依据当前玩家相对目标扇区直接选侧或选背，减少无谓走位；搭配基于目标朝向与末段插槽（`GcdRemainingMs <= 950ms`）且含 `1500ms` 高延迟防抖与停手止损的 `auto-true-north`，站对身位或全向目标零浪费真北。
+  - 无强化绞决/缢杀时按 `first-positional`（默认 `auto`）依据当前玩家相对目标扇区直接选侧或选背，减少无谓走位；搭配基于目标朝向与末段插槽（`GcdRemainingMs <= 950ms`）且含 `1500ms` 高延迟防抖与停手止损的自动真北（统一由宿主 `CombatRoutineSettings.AutoTrueNorth` 总开关控制，本包声明 `ManagesAutoTrueNorth()` 保留停手感知与规则优先级），站对身位或全向目标零浪费真北。
   - `灵魂切割` / `灵魂钐割`（30s 充能，Lv78+ 两层）：灵魂 `<= 50` 时防满层溢出并在下波爆发前 15s 短暂蓄 1 层（不饿死 50 魂衣门槛），终战最后 1 GCD 允许 520 威力 `灵魂切割` 覆盖 `切割`/`增盈切割`；支持 `opener-arcane-gcd`（`1g`/`2g`/`3g`）匹配不同团队团辅拍数。
   - `暴食`（60s，Lv96+ 授予 2 层 `处刑人`）与 `隐匿挥割` / `绞决爪` / `缢杀爪` / `束缚挥割`（授予 `妖异之镰`）：严格打完 `绞决`/`缢杀`/`断首`（及其处刑人强化形态）后才切回常规战技；在爆发前 `<= 20s` 且魂衣低于目标阈值（50/100）时主动补齐魂衣，爆发前 18s 富余灵魂蓄至 `>= 90` 进团辅；1–2 目标下仅在 `死亡祭祀 <= 2.5s` 时让位 `大丰收`（3+ 目标群攻下提前至 `<= 4.5s` 让位以最大化顺劈团辅覆盖）；被迫离开 3 码近战但在 8 码扇形内时，支持 `夜游魂钐割`、`束缚挥割` 与双目标/满灵魂 `暴食` 兜底不空转。
 - **神秘环、双/三夜游魂衣与爆发药节奏（Lv80–100，`PartyBuffOverlapQuery` + `AcrTimelineView`）**：
@@ -26,7 +26,7 @@
 
 - **自动减伤（`ReaperMitigation` + 个人自保）**：响应宿主团伤请求时优先对 10 码内施法者施放 `牵制`（Lv98+ 持续 15s），目标已覆盖或不可达时在命中前 `5s` 内补 `神秘纹`（守护纹 10% 护盾，Lv84+ 破盾转全队 `活性纹`）。开启宿主自动减伤时，血量 `<= 65%` 且附近有敌人时使用 `浴血`。
 - **标准化命名命令（含 `CommandSpec`）**：`mit.party.feint`、`mit.self.arcane_crest`、`util.true_north`、`util.anti_kb` 及显式位移命令 `util.hells_ingress`、`util.hells_egress`、`util.regress`（仅在玩家/时间轴显式触发且 `util.regress` 具备阈值状态时执行，绝不在常规循环中自动乱冲）。
-- **UI 与设置（`ReaperSettings` + `ReaperDebugPanel`）**：`AcrStandardUiBuilder` 注册 6 个浮窗开关（`countdown-pull`、`auto-soulsow`、`potion`、`auto-enshroud`、`auto-true-north`、`dungeon-save-burst`）、策略设置项（`burst-mode`、`potion-cadence`、`opener-arcane-gcd`、`first-positional`、`harvest-moon-mode`、`deaths-design-refresh-ms`）、4 个控制面热键及 `preset.high_end` / `preset.dungeon` 双预设；独立 `ReaperDebugPanel` 实时展示灵魂/魂衣进度条、夜游魂/虚空魂、死亡烙印、神秘环、暴食与最近 24 条决策轨迹。
+- **UI 与设置（`ReaperSettings` + `ReaperDebugPanel`）**：`AcrStandardUiBuilder` 注册 5 个浮窗开关（`countdown-pull`、`auto-soulsow`、`potion`、`auto-enshroud`、`dungeon-save-burst`；自动真北收归宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 统一管理）、策略设置项（`burst-mode`、`potion-cadence`、`opener-arcane-gcd`、`first-positional`、`harvest-moon-mode`、`deaths-design-refresh-ms`）、4 个控制面热键及 `preset.high_end` / `preset.dungeon` 双预设；独立 `ReaperDebugPanel` 实时展示灵魂/魂衣进度条、夜游魂/虚空魂、死亡烙印、神秘环、暴食与最近 24 条决策轨迹。
 
 ## 六场景与基准快照（`eval-acr v3`，Seeds 1,2,3）
 

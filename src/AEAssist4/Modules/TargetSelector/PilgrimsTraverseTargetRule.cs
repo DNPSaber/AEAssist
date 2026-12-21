@@ -21,7 +21,17 @@ internal sealed class PilgrimsTraverseTargetRule : IDutyTargetRule
     private const uint LightVengeanceStatusId = 4560;
     private const uint DarkVengeanceStatusId = 4559;
 
+    private static readonly DutyTargetRuleInfo RuleInfo = new(
+        "pilgrims_traverse",
+        "target_selector.duty_rules.pilgrims_traverse.name", // 朝圣交错路与卓异的悲寂
+        "target_selector.duty_category.deep_dungeon_trial", // 深层迷宫 / 讨伐战
+        "target_selector.duty_rules.pilgrims_traverse.scope", // 91–100 层 / 歼灭战 / 深想战
+        "target_selector.duty_rules.pilgrims_traverse.desc", // 带「光之回音」打卓异的悲寂，带「暗之回音」打被侵蚀的食罪灵
+        DisplayOrder: 30);
+
     public IReadOnlyCollection<uint> TerritoryIds => ContentIdsByTerritory.Keys;
+
+    public DutyTargetRuleInfo? Info => RuleInfo;
 
     public int? GetPriority(in CombatFrame frame, in EntitySnapshot candidate)
     {

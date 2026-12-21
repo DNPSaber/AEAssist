@@ -6,7 +6,7 @@ public static class ViperJobFacts
     /// <summary>
     /// 这份蝰蛇剑士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// </summary>
-    public const string FactsHash = "b8dfe920d40843a77e6bfd2cb5a4be913fb366f31d33ed222d4bd5ede9ab121b";
+    public const string FactsHash = "6c3b829319c5065937570cbb39cda44d8de6712d83e52840c6ea950330a0fad1";
 
     public const byte MinLevel = 1;
     public const byte MaxLevel = 100;

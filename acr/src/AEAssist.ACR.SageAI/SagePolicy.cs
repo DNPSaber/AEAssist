@@ -91,6 +91,7 @@ internal sealed class SagePolicy
         var esuna = SettingQuery.ReadBoolOrDefault(context, SageSettings.Esuna, true);
         var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, SageSettings.DungeonSaveBurst, true);
         var potion = SettingQuery.ReadBoolOrDefault(context, SageSettings.Potion, false);
+        var countdownPull = SettingQuery.ReadBoolOrDefault(context, SageSettings.CountdownPull, true);
         var gauge = frame.JobGauge?.Sage;
 
         var ctx = new SageContext(
@@ -105,7 +106,8 @@ internal sealed class SagePolicy
             esuna,
             dungeonSaveBurst,
             potion,
-            aimedAt);
+            aimedAt,
+            countdownPull);
 
         return SageGcdRules.Evaluate(in ctx, out ruleId);
     }

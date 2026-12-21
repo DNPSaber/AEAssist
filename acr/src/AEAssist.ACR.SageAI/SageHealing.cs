@@ -108,7 +108,7 @@ internal static class SageHealing
             || PendingEffectQuery.IsActionOnDebounce(frame, Kerachole.Key, 1_500)
             || PendingEffectQuery.IsActionOnDebounce(frame, Philosophia.Key, 1_500);
 
-        if (hurtGroup >= GroupSize && !eukrasia && level >= PneumaLevel && !frame.AoeDisabled
+        if (hurtGroup >= GroupSize && !eukrasia && level >= PneumaLevel
             && CanCast(frame, Pneuma))
         {
             var hasPneumaTarget = aimedAt is { } explicitPneuma
@@ -222,7 +222,6 @@ internal static class SageHealing
                 }
 
                 if (heavyHurt >= GroupSize
-                    && !frame.AoeDisabled
                     && level >= PneumaLevel
                     && Ready(frame, Zoe)
                     && !HasStatus(frame, self, ZoeStatus)

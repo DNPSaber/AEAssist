@@ -33,16 +33,16 @@ public static class ViperActions
     public static readonly ActionCatalogEntry SwiftskinsDen = Gcd("swiftskins-den", 34625, Self) with { IsOffensiveAoe = true };
 
     // 祖灵降临与灵牙/大蛇牙连段
-    public static readonly ActionCatalogEntry Reawaken = Gcd("reawaken", 34626, Self) with { StartsBurst = true, IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry FirstGeneration = Gcd("first-generation", 34627) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry SecondGeneration = Gcd("second-generation", 34628) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry ThirdGeneration = Gcd("third-generation", 34629) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry FourthGeneration = Gcd("fourth-generation", 34630) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Ouroboros = Gcd("ouroboros", 34631) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Reawaken = Gcd("reawaken", 34626, Self) with { StartsBurst = true, DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry FirstGeneration = Gcd("first-generation", 34627) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry SecondGeneration = Gcd("second-generation", 34628) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry ThirdGeneration = Gcd("third-generation", 34629) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry FourthGeneration = Gcd("fourth-generation", 34630) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry Ouroboros = Gcd("ouroboros", 34631) with { DealsAreaDamage = true };
 
     // 远程飞蛇战技
     public static readonly ActionCatalogEntry WrithingSnap = Gcd("writhing-snap", 34632);
-    public static readonly ActionCatalogEntry UncoiledFury = Gcd("uncoiled-fury", 34633) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry UncoiledFury = Gcd("uncoiled-fury", 34633) with { DealsAreaDamage = true };
 
     // 蛇尾术 / 双牙连术 / 双牙乱术 / 祖灵传承能力技
     public static readonly ActionCatalogEntry DeathRattle = Ogcd("death-rattle", 34634, Hostile);
@@ -51,12 +51,12 @@ public static class ViperActions
     public static readonly ActionCatalogEntry TwinbloodBite = Ogcd("twinblood-bite", 34637, Hostile);
     public static readonly ActionCatalogEntry TwinfangThresh = Ogcd("twinfang-thresh", 34638, Self) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry TwinbloodThresh = Ogcd("twinblood-thresh", 34639, Self) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry FirstLegacy = Ogcd("first-legacy", 34640, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry SecondLegacy = Ogcd("second-legacy", 34641, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry ThirdLegacy = Ogcd("third-legacy", 34642, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry FourthLegacy = Ogcd("fourth-legacy", 34643, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry UncoiledTwinfang = Ogcd("uncoiled-twinfang", 34644, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry UncoiledTwinblood = Ogcd("uncoiled-twinblood", 34645, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry FirstLegacy = Ogcd("first-legacy", 34640, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry SecondLegacy = Ogcd("second-legacy", 34641, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry ThirdLegacy = Ogcd("third-legacy", 34642, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry FourthLegacy = Ogcd("fourth-legacy", 34643, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry UncoiledTwinfang = Ogcd("uncoiled-twinfang", 34644, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry UncoiledTwinblood = Ogcd("uncoiled-twinblood", 34645, Hostile) with { DealsAreaDamage = true };
 
     // 突进与爆发增益
     public static readonly ActionCatalogEntry Slither = Ogcd("slither", 34646, Hostile);

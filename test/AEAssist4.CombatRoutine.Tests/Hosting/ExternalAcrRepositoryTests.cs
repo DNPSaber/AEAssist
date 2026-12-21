@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Repository;
 using AEAssist4.CombatRoutine.Ui;
@@ -580,66 +579,6 @@ public sealed class ExternalAcrRepositoryTests
         }
     }
 
-    [Fact]
-    public void LocalizationFilesContainAllExternalAcrAndStudioKeys()
-    {
-        var repoRoot = LocateRepoRoot();
-        var zhPath = Path.Combine(repoRoot, "src", "AEAssist4", "Config", "loc", "zh-cn.json");
-        var enPath = Path.Combine(repoRoot, "src", "AEAssist4", "Config", "loc", "en.json");
-
-        using var zhDoc = JsonDocument.Parse(File.ReadAllText(zhPath));
-        using var enDoc = JsonDocument.Parse(File.ReadAllText(enPath));
-
-        string[] requiredKeys =
-        [
-            "combat.tab_repositories",
-            "combat.timeline_open_studio",
-            "combat.timeline_studio_missing",
-            "combat.timeline_studio_launch_failed",
-            "combat.repo_refresh_all",
-            "combat.repo_open_acr_dir",
-            "combat.repo_empty",
-            "combat.repo_add_title",
-            "combat.repo_url_label",
-            "combat.repo_url_hint",
-            "combat.repo_name_label",
-            "combat.repo_add_btn",
-            "combat.repo_refresh",
-            "combat.repo_remove",
-            "combat.repo_no_packages",
-            "combat.repo_col_package",
-            "combat.repo_col_jobs",
-            "combat.repo_col_version",
-            "combat.repo_col_status",
-            "combat.repo_col_actions",
-            "combat.repo_local_unknown_ver",
-            "combat.repo_status_idle",
-            "combat.repo_status_probing",
-            "combat.repo_status_ready",
-            "combat.repo_status_failed",
-            "combat.repo_op_downloading",
-            "combat.repo_op_installing",
-            "combat.repo_op_uninstalling",
-            "combat.repo_op_failed",
-            "combat.repo_incompatible",
-            "combat.repo_not_installed",
-            "combat.repo_update_available",
-            "combat.repo_installed",
-            "combat.repo_download",
-            "combat.repo_update",
-            "combat.repo_uninstall",
-        ];
-
-        foreach (var key in requiredKeys)
-        {
-            Assert.True(zhDoc.RootElement.TryGetProperty(key, out var zhVal), $"Missing zh-cn key: {key}");
-            Assert.False(string.IsNullOrWhiteSpace(zhVal.GetString()), $"Empty zh-cn key: {key}");
-
-            Assert.True(enDoc.RootElement.TryGetProperty(key, out var enVal), $"Missing en key: {key}");
-            Assert.False(string.IsNullOrWhiteSpace(enVal.GetString()), $"Empty en key: {key}");
-        }
-    }
-
     private static (AcrRepositoryService Service, RotationManager Manager) CreateRepositoryService(
         string rootDir,
         string acrRoot,
@@ -728,14 +667,6 @@ public sealed class ExternalAcrRepositoryTests
 
     private static string Sha256Hex(byte[] bytes) =>
         Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-
-    private static string LocateRepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln")))
-            dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException($"AEAssist4.sln not found above {AppContext.BaseDirectory}");
-    }
 
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {

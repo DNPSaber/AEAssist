@@ -66,6 +66,12 @@ public static class BardGcdRules
     private static bool CanMaintainDots(in BardContext ctx) =>
         !ctx.DotBlocked && !ctx.SaveBurstOnDyingTrash && !ctx.SkipDotOnLargeTrashPack;
 
+    private static bool CanMaintainSecondaryDot(in BardContext ctx) =>
+        !ctx.SecondaryDotBlocked
+        && ctx.Targets.HasSecondaryDotTarget
+        && (ctx.Targets.AoeCircleCount <= 2
+            || (ctx.Targets.Primary.IsBoss == true && ctx.Targets.SecondaryDotTarget.IsBoss == true));
+
     // 1. 倒计时预拉守卫：仅在临近开怪窗口尾段提交带 PrePull 标志的首发战技，避免提前拉怪。
     private static ResolverResult PrePullGuard(in BardContext ctx)
     {
@@ -86,9 +92,18 @@ public static class BardGcdRules
             : ResolverResult.StopLane;
     }
 
-    // 2. 紧急 DoT 安全续期：主/副目标双 DoT 在身且即将掉线，或猛者尾段对齐高倍率快照、军神尾段防断时强制续期。
+    // 2. 紧急 DoT 安全续期：优先响应显式强制续毒命令；主/副目标双 DoT 临期或猛者尾段对齐高倍率快照、军神尾段防断时强制续期。
     private static ResolverResult EmergencyDotSafety(in BardContext ctx)
     {
+        if (ctx.Control.HasRequestedForceIronJaws(ctx.SampledAtMs)
+            && !ctx.Targets.PrimaryDotBlacklisted
+            && ctx.Targets.PrimaryCausticRemainingMs > 0
+            && ctx.Targets.PrimaryStormRemainingMs > 0
+            && ctx.IsReady(BardAction.IronJaws))
+        {
+            return ctx.Gcd(BardAction.IronJaws, ctx.Targets.Primary.ObjectId);
+        }
+
         if (!CanMaintainDots(in ctx) || !ctx.IsReady(BardAction.IronJaws))
             return ResolverResult.NoDecision;
 
@@ -110,7 +125,7 @@ public static class BardGcdRules
             }
         }
 
-        if (!ctx.SecondaryDotBlocked && ctx.Targets.HasSecondaryDotTarget && ctx.Targets.AoeCircleCount <= 2)
+        if (CanMaintainSecondaryDot(in ctx))
         {
             var secCaustic = ctx.Targets.SecondaryCausticRemainingMs;
             var secStorm = ctx.Targets.SecondaryStormRemainingMs;
@@ -118,7 +133,7 @@ public static class BardGcdRules
             {
                 var secId = ctx.Targets.SecondaryDotTarget.ObjectId;
                 var secLow = Math.Min(secCaustic, secStorm);
-                if (secLow <= minSafetyMs
+                if (ShouldEmergencyRefreshDots(in ctx, secLow, minSafetyMs, fightRemainingMs)
                     && ctx.IsReady(BardAction.IronJaws, secId))
                 {
                     return ctx.Gcd(BardAction.IronJaws, secId);
@@ -217,16 +232,32 @@ public static class BardGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 绝峰箭：受留绝峰开关约束；满 100 防溢出（临近爆发极短暂缓），>=80 对齐猛者/团辅尾段或停手/收尾泄尽。
+    // 6. 绝峰箭：优先响应显式泻绝峰命令；受留绝峰开关约束，满 100 防溢出（临近爆发极短暂缓），>=80 对齐猛者/团辅尾段，停手 <6s 支持 >=60 保底泄尽。
     private static ResolverResult ApexArrow(in BardContext ctx)
     {
         var soulVoice = ctx.SoulVoice;
+        if (ctx.Control.TryGetRequestedApexDumpThreshold(ctx.SampledAtMs, out var forcedDumpMinSv)
+            && soulVoice >= forcedDumpMinSv
+            && ctx.IsReady(BardAction.ApexArrow))
+        {
+            return ctx.Gcd(BardAction.ApexArrow, ctx.Targets.Primary.ObjectId);
+        }
+
         if (ctx.HoldApex || soulVoice < 40 || !ctx.IsReady(BardAction.ApexArrow))
             return ResolverResult.NoDecision;
 
         var fightRemainingMs = ctx.FightRemainingMs;
+        var ragingMs = ctx.RagingRemainingMs;
+        var timeToNextBurstMs = ctx.TimeToNextBurstMs;
+        var burstWillOpen = !ctx.BurstBlocked
+            && !ctx.Runtime.IsBurstLockedForRecovery(ctx.SampledAtMs)
+            && !ctx.IsBlocked(BardAction.RagingStrikes);
+
         var lastGcdDump = fightRemainingMs < 3_000;
-        if (!lastGcdDump && soulVoice < 80)
+        var downtimeLowDump = ctx.NextDowntimeInMs < 6_000
+            && soulVoice >= 60
+            && (!burstWillOpen || ragingMs > 0 || timeToNextBurstMs > 30_000);
+        if (!lastGcdDump && !downtimeLowDump && soulVoice < 80)
             return ResolverResult.NoDecision;
 
         if (fightRemainingMs < 8_000 || ctx.NextDowntimeInMs < 6_000)
@@ -234,12 +265,6 @@ public static class BardGcdRules
 
         if (ctx.BurstHeadPending)
             return ResolverResult.NoDecision;
-
-        var ragingMs = ctx.RagingRemainingMs;
-        var timeToNextBurstMs = ctx.TimeToNextBurstMs;
-        var burstWillOpen = !ctx.BurstBlocked
-            && !ctx.Runtime.IsBurstLockedForRecovery(ctx.SampledAtMs)
-            && !ctx.IsBlocked(BardAction.RagingStrikes);
 
         if (burstWillOpen)
         {
@@ -286,7 +311,7 @@ public static class BardGcdRules
                 return primaryResult;
         }
 
-        if (!ctx.SecondaryDotBlocked && ctx.Targets.HasSecondaryDotTarget && ctx.Targets.AoeCircleCount <= 2)
+        if (CanMaintainSecondaryDot(in ctx))
         {
             var secondaryId = ctx.Targets.SecondaryDotTarget.ObjectId;
             var secondaryResult = TryMaintainDots(

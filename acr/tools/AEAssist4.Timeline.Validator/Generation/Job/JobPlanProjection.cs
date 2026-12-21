@@ -31,6 +31,15 @@ public sealed record JobPlanIntProjection(
     [property: JsonPropertyName("defaultValue")] long DefaultValue,
     [property: JsonPropertyName("sourceSpan")] JobPlanSourceSpan SourceSpan);
 
+/// <summary>声明的用户可配策略选项投影。</summary>
+public sealed record JobPlanOptionProjection(
+    [property: JsonPropertyName("key")] string Key,
+    [property: JsonPropertyName("label")] string Label,
+    [property: JsonPropertyName("defaultValue")] string DefaultValue,
+    [property: JsonPropertyName("allowedValues")] IReadOnlyList<string> AllowedValues,
+    [property: JsonPropertyName("sourceSpan")] JobPlanSourceSpan SourceSpan,
+    [property: JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null);
+
 /// <summary>阶段爆发窗口投影（含阶段本地坐标与全局推算参考坐标）。</summary>
 public sealed record JobPlanBurstWindowProjection(
     [property: JsonPropertyName("phaseId")] string PhaseId,
@@ -91,7 +100,9 @@ public sealed record JobPlanMechanicWatchProjection(
     [property: JsonPropertyName("sourceSpan")] JobPlanSourceSpan SourceSpan,
     [property: JsonPropertyName("handlerMethodSpan")] JobPlanSourceSpan? HandlerMethodSpan,
     [property: JsonPropertyName("eventNameI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? EventNameI18n = null,
-    [property: JsonPropertyName("noteI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? NoteI18n = null);
+    [property: JsonPropertyName("noteI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? NoteI18n = null,
+    [property: JsonPropertyName("allowedPositions"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AllowedPositions = null,
+    [property: JsonPropertyName("retryUntilWindowEnd"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RetryUntilWindowEnd = false);
 
 /// <summary>反应式监听的结构化触发参数（供前端多语言渲染触发摘要）。</summary>
 public sealed record JobPlanReactiveTriggerParams
@@ -145,7 +156,7 @@ public sealed record JobPlanReactiveTriggerParams
     public int? Occurrence { get; init; }
 }
 
-/// <summary>反应式监听项（<c>OnPhaseEnter</c>/<c>AtPhaseTime</c>/<c>OnStatusApplied</c>/<c>OnBossCast</c>/<c>OnCombatEvent</c>/<c>OnPhaseFrame</c>）投影。</summary>
+/// <summary>反应式监听项（<c>OnPhaseEnter</c>/<c>AtPhaseTime</c>/<c>OnCountdown</c>/<c>OnPullInit</c>/<c>OnStatusApplied</c>/<c>OnStatusRemoved</c>/<c>OnBossCast</c>/<c>OnCombatEvent</c>/<c>OnPhaseFrame</c>）投影。</summary>
 public sealed record JobPlanReactiveWatchProjection(
     [property: JsonPropertyName("index")] int Index,
     [property: JsonPropertyName("kind")] string Kind,
@@ -165,7 +176,9 @@ public sealed record JobPlanReactiveWatchProjection(
     [property: JsonPropertyName("sourceSpan")] JobPlanSourceSpan SourceSpan,
     [property: JsonPropertyName("handlerMethodSpan")] JobPlanSourceSpan? HandlerMethodSpan,
     [property: JsonPropertyName("noteI18n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? NoteI18n = null,
-    [property: JsonPropertyName("triggerParams"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JobPlanReactiveTriggerParams? TriggerParams = null);
+    [property: JsonPropertyName("triggerParams"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JobPlanReactiveTriggerParams? TriggerParams = null,
+    [property: JsonPropertyName("allowedPositions"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AllowedPositions = null,
+    [property: JsonPropertyName("retryUntilWindowEnd"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RetryUntilWindowEnd = false);
 
 /// <summary>未被任何机制监听覆盖的高危/致死/击退副本事件。</summary>
 public sealed record JobPlanUncoveredEventProjection(
@@ -206,6 +219,9 @@ public sealed record JobPlanProjection
 
     [JsonPropertyName("ints")]
     public IReadOnlyList<JobPlanIntProjection> Ints { get; init; } = [];
+
+    [JsonPropertyName("options")]
+    public IReadOnlyList<JobPlanOptionProjection> Options { get; init; } = [];
 
     [JsonPropertyName("burstWindows")]
     public IReadOnlyList<JobPlanBurstWindowProjection> BurstWindows { get; init; } = [];
@@ -280,6 +296,16 @@ public static class JobPlanProjector
                 i.Name,
                 i.DefaultValue,
                 ToSpan(i.SourceSpan)))
+            .ToArray();
+
+        var options = plan.Options
+            .Select(static o => new JobPlanOptionProjection(
+                o.Key,
+                o.Label,
+                o.DefaultValue,
+                o.AllowedValues,
+                ToSpan(o.SourceSpan),
+                o.Description))
             .ToArray();
 
         var burstWindows = new List<JobPlanBurstWindowProjection>(plan.PhaseBurstWindows.Count);
@@ -376,7 +402,9 @@ public static class JobPlanProjector
                     ToSpan(watch.SourceSpan),
                     watch.HandlerMethodSpan is { } hs ? ToSpan(hs) : null,
                     matchedEvent?.NameI18n,
-                    watch.NoteI18n));
+                    watch.NoteI18n,
+                    watch.AllowedPositions == PartyPositionMask.All ? null : watch.AllowedPositions.ToShortCodes(),
+                    watch.RetryUntilWindowEnd));
             }
             else
             {
@@ -399,7 +427,9 @@ public static class JobPlanProjector
                     ToSpan(watch.SourceSpan),
                     watch.HandlerMethodSpan is { } hs ? ToSpan(hs) : null,
                     watch.NoteI18n,
-                    BuildReactiveTriggerParams(watch)));
+                    BuildReactiveTriggerParams(watch),
+                    watch.AllowedPositions == PartyPositionMask.All ? null : watch.AllowedPositions.ToShortCodes(),
+                    watch.RetryUntilWindowEnd));
             }
         }
 
@@ -414,6 +444,7 @@ public static class JobPlanProjector
             Scripts = scripts,
             Flags = flags,
             Ints = ints,
+            Options = options,
             BurstWindows = burstWindows,
             MechanicWatches = mechanicWatches,
             ReactiveWatches = reactiveWatches,
@@ -627,6 +658,14 @@ public static class JobPlanProjector
                 Occurrence = watch.Occurrence,
             },
             TimelineWatchKind.PhaseFrame => new() { PhaseId = watch.PhaseId },
+            TimelineWatchKind.Countdown => new() { PhaseId = watch.PhaseId, OffsetMs = watch.OffsetMs, WindowMs = watch.WindowMs },
+            TimelineWatchKind.PullInit => new() { PhaseId = watch.PhaseId },
+            TimelineWatchKind.StatusRemoved => new()
+            {
+                PhaseId = watch.PhaseId,
+                StatusId = watch.StatusId,
+                StatusScope = watch.StatusScope.ToString(),
+            },
             _ => new() { PhaseId = watch.PhaseId },
         };
 
@@ -639,6 +678,9 @@ public static class JobPlanProjector
             TimelineWatchKind.BossCast => string.Create(CultureInfo.InvariantCulture, $"OnBossCast({watch.PhaseId}, {watch.CastActionId}, {watch.CastStage}, #{watch.Occurrence})"),
             TimelineWatchKind.CombatEvent => string.Create(CultureInfo.InvariantCulture, $"OnCombatEvent({watch.PhaseId}, {watch.EventKind}, {watch.CombatEventActionId}, #{watch.Occurrence})"),
             TimelineWatchKind.PhaseFrame => $"OnPhaseFrame({watch.PhaseId})",
+            TimelineWatchKind.Countdown => string.Create(CultureInfo.InvariantCulture, $"OnCountdown({watch.OffsetMs}ms, {watch.WindowMs}ms)"),
+            TimelineWatchKind.PullInit => "OnPullInit()",
+            TimelineWatchKind.StatusRemoved => string.Create(CultureInfo.InvariantCulture, $"OnStatusRemoved({(string.IsNullOrEmpty(watch.PhaseId) ? "*" : watch.PhaseId)}, {watch.StatusId}, {watch.StatusScope})"),
             _ => watch.Kind.ToString(),
         };
 
@@ -698,6 +740,8 @@ public static class JobPlanProjector
 
         public ITimelineJobPlan DeclareFlag(string name, bool defaultValue = false) => this;
         public ITimelineJobPlan DeclareInt(string name, long defaultValue = 0) => this;
+        public ITimelineJobPlan DeclareOption(string key, string label, string defaultValue, params string[] allowedValues) => this;
+        public ITimelineJobPlan DeclareOption(string key, string label, string description, string defaultValue, string[] allowedValues) => this;
         public ITimelineJobPlan AllowBurstWindow(string phaseId, long startMs, long endMs) => this;
         public ITimelineJobPlan HoldBurstWindow(string phaseId, long startMs, long endMs) => this;
         public ITimelineWatchBuilder OnMechanic(string eventId, TimelineAnchor anchor = TimelineAnchor.Start, long leadMs = 0, long windowMs = 2000) => Dummy;
@@ -705,7 +749,11 @@ public static class JobPlanProjector
         public ITimelineWatchBuilder OnMechanic(string phaseId, uint actionId, int occurrence = 1, TimelineAnchor anchor = TimelineAnchor.Start, long leadMs = 0, long windowMs = 2000) => Dummy;
         public ITimelineWatchBuilder OnPhaseEnter(string phaseId) => Dummy;
         public ITimelineWatchBuilder AtPhaseTime(string phaseId, long offsetMs, long windowMs = 2000) => Dummy;
+        public ITimelineWatchBuilder OnCountdown(long remainingMs, long windowMs = 500) => Dummy;
+        public ITimelineWatchBuilder OnPullInit() => Dummy;
         public ITimelineWatchBuilder OnStatusApplied(string phaseId, uint statusId, TimelineStatusScope scope = TimelineStatusScope.Player, int minStacks = 1, long minRemainingMs = 0) => Dummy;
+        public ITimelineWatchBuilder OnStatusRemoved(uint statusId, TimelineStatusScope scope = TimelineStatusScope.Player) => Dummy;
+        public ITimelineWatchBuilder OnStatusRemoved(string phaseId, uint statusId, TimelineStatusScope scope = TimelineStatusScope.Player) => Dummy;
         public ITimelineWatchBuilder OnBossCast(string phaseId, uint actionId, TimelineCastStage stage = TimelineCastStage.Start, int occurrence = 0) => Dummy;
         public ITimelineWatchBuilder OnCombatEvent(string phaseId, CombatEventKind kind, uint actionId = 0, uint? actorDataId = null, int occurrence = 0) => Dummy;
         public ITimelineWatchBuilder OnPhaseFrame(string phaseId) => Dummy;
@@ -722,6 +770,7 @@ public static class JobPlanProjector
             public void ReleaseBurst() { }
             public void Run(TimelineActionCallback handler) { }
             public void Poll(TimelinePollingCallback handler) { }
+            public ITimelineCommandConfirmBuilder RetryUntilWindowEnd() => this;
             public void Confirm(string actionKey, long timeoutMs = 4000, bool phaseBound = true) { }
         }
     }

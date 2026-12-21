@@ -9,8 +9,8 @@ public static class WhiteMageActions
     public static readonly ActionCatalogEntry Filler = Gcd("stone", 119, Hostile, replace: true);
     public static readonly ActionCatalogEntry Dot = Gcd("aero", 121, Hostile, replace: true);
     public static readonly ActionCatalogEntry Holy = Gcd("holy", 139, Self, replace: true) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry GlareIV = Gcd("glare-iv", 37009, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry Misery = Gcd("afflatus-misery", 16535, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry GlareIV = Gcd("glare-iv", 37009, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry Misery = Gcd("afflatus-misery", 16535, Hostile) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry Cure = Gcd("cure", 120, Friendly);
     public static readonly ActionCatalogEntry CureII = Gcd("cure-ii", 135, Friendly);
     public static readonly ActionCatalogEntry CureIII = Gcd("cure-iii", 131, Friendly);
@@ -21,7 +21,7 @@ public static class WhiteMageActions
     public static readonly ActionCatalogEntry Rapture = Gcd("afflatus-rapture", 16534, Self);
     public static readonly ActionCatalogEntry Esuna = Gcd("esuna", 7568, Friendly);
     public static readonly ActionCatalogEntry Presence = Ogcd("presence-of-mind", 136, Self) with { StartsBurst = true };
-    public static readonly ActionCatalogEntry Assize = Ogcd("assize", 3571, Self) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Assize = Ogcd("assize", 3571, Self) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry Benediction = Ogcd("benediction", 140, Friendly);
     public static readonly ActionCatalogEntry Tetra = Ogcd("tetragrammaton", 3570, Friendly);
     public static readonly ActionCatalogEntry Benison = Ogcd("divine-benison", 7432, Friendly);

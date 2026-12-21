@@ -7,7 +7,7 @@ public static class WarriorJobFacts
     /// 这份战士事实与动作表的稳定哈希：等于 <see cref="ComputeFactsHash"/> 的输出，以编译期常量提交。
     /// Fidelity 的 <c>EveryJobDefinitionExposesAFactsHashMatchingItsOwnFacts</c> 负责离线对账。
     /// </summary>
-    public const string FactsHash = "0269449acd98984294361ec633d8a2453d3494c01449eb091695b76deda0271f";
+    public const string FactsHash = "6a4dc0655e46f46d8f74328a41d1509f628acba6091f542dc21572fcf94fcf32";
 
     public const byte BeastCap = 100;
     public const byte BeastCost = 50;

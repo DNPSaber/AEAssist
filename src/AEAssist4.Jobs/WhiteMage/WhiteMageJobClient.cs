@@ -37,9 +37,13 @@ internal sealed class WhiteMageJobClient : IJobClient
 
     public bool TryReadTimelineField(in JobGaugePayload gauge, string field, out long value)
     {
-        var fieldId = field == HealingLilyField.Name ? HealingLilyField.Id
-            : field == BloodLilyField.Name ? BloodLilyField.Id
-            : field == LilyRemainingField.Name ? LilyRemainingField.Id : SimulatedGaugeFieldId.None;
+        var fieldId = field switch
+        {
+            _ when field == HealingLilyField.Name => HealingLilyField.Id,
+            _ when field == BloodLilyField.Name => BloodLilyField.Id,
+            _ when field == LilyRemainingField.Name => LilyRemainingField.Id,
+            _ => SimulatedGaugeFieldId.None
+        };
         var found = WhiteMageGaugeModel.TryReadFieldOf(gauge.Kind == JobGaugeKind.WhiteMage ? gauge.WhiteMage : null, fieldId, out var reading);
         value = reading;
         return found;

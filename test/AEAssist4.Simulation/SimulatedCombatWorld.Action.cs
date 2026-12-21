@@ -147,9 +147,9 @@ public sealed partial class SimulatedCombatWorld
             : ActionRangeCheck.Ok;
     }
 
-    // 提交动作时促进尚未落地，等到实际取消时刻再查找状态。
-    public void SchedulePrepullAccelerationRemoval(long delayMs) =>
-        Enqueue(WorldEventKind.RemoveOwnedStatus, _clock.ElapsedMs + delayMs, (int)AEAssist4.Jobs.RedMage.RedMageJobFacts.AccelerationStatus);
+    // 提交动作时状态可能尚未落地，等到实际取消时刻再按 statusId 移除。
+    public void ScheduleOwnedStatusRemoval(uint statusId, long delayMs) =>
+        Enqueue(WorldEventKind.RemoveOwnedStatus, _clock.ElapsedMs + delayMs, (int)statusId);
 
     public float GetActionRange(uint spellId) => TryFindSpec(spellId, out var spec) ? spec.RangeYalms : 0f;
 

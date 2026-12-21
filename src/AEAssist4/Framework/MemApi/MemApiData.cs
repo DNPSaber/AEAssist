@@ -95,6 +95,13 @@ internal sealed class MemApiData : IMemApiData
         return value;
     }
 
+    public string? GetBnpcName(uint bnpcNameId)
+    {
+        if (bnpcNameId == 0 || _dataManager.GameData?.GetExcelSheet<BNpcName>() is not { } sheet)
+            return null;
+        return sheet.TryGetRow(bnpcNameId, out var row) ? row.Singular.ToString() : null;
+    }
+
     public bool TryGetActionText(uint actionId, out string name, out string description, out string macro)
     {
         name = string.Empty;

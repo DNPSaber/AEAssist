@@ -154,6 +154,7 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             X = layout.CapsuleX, Y = layout.CapsuleY,
             Visible = layout.CapsuleVisible, Compact = layout.CapsuleCompact,
             CompactHidesOverlays = layout.CapsuleCompactHidesOverlays,
+            ActivityCapsuleVisible = layout.CapsuleActivityVisible,
         }.Normalize();
         if (_configuration.StatusCapsule == settings)
             return;
@@ -547,39 +548,42 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
         public async ValueTask DisposeAsync()
         {
             Close();
-            // 并发等待已取消的异步读取收尾（确保释放文件句柄）；随后仅在存在脏数据时等待并发落盘排空。
-            if (!_controlLoad.IsCompleted || !_settingsLoad.IsCompleted || !_preferenceLoad.IsCompleted
-                || !_hotkeyLoad.IsCompleted || !_overlayLoad.IsCompleted)
+            try
             {
-                try
+                // 并发等待已取消的异步读取收尾（确保释放文件句柄）；随后仅在存在脏数据时等待并发落盘排空。
+                if (!_controlLoad.IsCompleted || !_settingsLoad.IsCompleted || !_preferenceLoad.IsCompleted
+                    || !_hotkeyLoad.IsCompleted || !_overlayLoad.IsCompleted)
                 {
                     await Task.WhenAll(_controlLoad, _settingsLoad, _preferenceLoad, _hotkeyLoad, _overlayLoad).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            finally
+            {
+                if (!_loadCtsDisposed)
                 {
+                    _loadCtsDisposed = true;
+                    _loadCts.Dispose();
                 }
-            }
-            if (!_loadCtsDisposed)
-            {
-                _loadCtsDisposed = true;
-                _loadCts.Dispose();
-            }
-            if (_controlDirty || _settingsDirty || _preferencesDirty || _hotkeysDirty || _overlayDirty)
-            {
-                await Task.WhenAll(
-                    _controlStore.DisposeAsync().AsTask(),
-                    _settingsStore.DisposeAsync().AsTask(),
-                    _preferenceStore.DisposeAsync().AsTask(),
-                    _hotkeyStore.DisposeAsync().AsTask(),
-                    _overlayStore.DisposeAsync().AsTask()).ConfigureAwait(false);
-            }
-            else
-            {
-                await _controlStore.DisposeAsync().ConfigureAwait(false);
-                await _settingsStore.DisposeAsync().ConfigureAwait(false);
-                await _preferenceStore.DisposeAsync().ConfigureAwait(false);
-                await _hotkeyStore.DisposeAsync().ConfigureAwait(false);
-                await _overlayStore.DisposeAsync().ConfigureAwait(false);
+                if (_controlDirty || _settingsDirty || _preferencesDirty || _hotkeysDirty || _overlayDirty)
+                {
+                    await Task.WhenAll(
+                        _controlStore.DisposeAsync().AsTask(),
+                        _settingsStore.DisposeAsync().AsTask(),
+                        _preferenceStore.DisposeAsync().AsTask(),
+                        _hotkeyStore.DisposeAsync().AsTask(),
+                        _overlayStore.DisposeAsync().AsTask()).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _controlStore.DisposeAsync().ConfigureAwait(false);
+                    await _settingsStore.DisposeAsync().ConfigureAwait(false);
+                    await _preferenceStore.DisposeAsync().ConfigureAwait(false);
+                    await _hotkeyStore.DisposeAsync().ConfigureAwait(false);
+                    await _overlayStore.DisposeAsync().ConfigureAwait(false);
+                }
             }
         }
 

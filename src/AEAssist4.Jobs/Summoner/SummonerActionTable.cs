@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Summoner.SummonerActions;
 using static AEAssist4.Jobs.Summoner.SummonerJobFacts;
@@ -17,16 +16,9 @@ public static class SummonerActionTable
     private static readonly SimulatedGaugeField DemiTriggerField = new((SimulatedGaugeFieldId)201, "demiAction");
     private static readonly SimulatedGaugeField DemiAbilityConsumeField = new((SimulatedGaugeFieldId)202, "consumeDemiAbility");
 
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevel = new IReadOnlyList<SimulatedActionSpec>?[MaxLevel + 1];
+    private static readonly SimulatedActionTable LevelCache = new(MaxLevel, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        level = Math.Min(level, MaxLevel);
-        if (Volatile.Read(ref ByLevel[level]) is { } cached)
-            return cached;
-        var actions = Create(level);
-        return Interlocked.CompareExchange(ref ByLevel[level], actions, null) ?? actions;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -261,7 +253,7 @@ public static class SummonerActionTable
             }
         ];
 
-        return Array.AsReadOnly(actions.Where(action => action.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(actions, level);
     }
 
     private static SimulatedActionSpec Spell(

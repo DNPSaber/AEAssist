@@ -11,7 +11,7 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 - `/ae target`（或 `/ae target toggle`）：切换「自动选择敌人」总开关；`/ae target on` / `/ae target off` 显式开启或关闭。
 - `/ae target priority`（或 `/ae target priority next` / `prev`）：按枚举顺序循环切换「固定选敌优先级」；`/ae target priority <nearest|highest_max_hp|lowest_max_hp|highest_current_hp|lowest_current_hp>` 显式指定模式。
 
-主窗口左侧「目标选择器」提供以下配置项（默认按场景自动选敌，无单独的智能开关）：
+主窗口左侧「目标选择器」采用浮岛三页签结构（「常规配置」/「副本特殊规则」/「场景规则」）。「副本特殊规则」会自动列出所有提供 `Info` 元数据的内置 `IDutyTargetRule` 规则（支持按名称、类型、适用范围与关键词检索），并在玩家身处对应副本时高亮置顶显示。「常规配置」提供以下配置项（默认按场景自动选敌，无单独的智能开关）：
 
 | 设置项 | 属性名 | 默认值 | 说明 |
 |---|---|---|---|
@@ -49,6 +49,7 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 2. `GetPriority` 只读当前帧，返回 `null` 排除、`0` 无偏好、正数提高优先级、负数降低优先级；同地图多条规则的优先级相加，任一返回 `null` 即排除。
 3. `GetExclusiveTarget` 可返回当前机制要求唯一考虑的目标 ID（目标暂时不可选时等待）。
 4. `IsMechanicTarget` 可显式确认特殊机制单位的选敌资格。战斗帧使用客户端对热分裂弹（动作 7411）的目标兼容性判断敌对，训练假人保留单独识别。写入机制目标时经 `IMemApiTarget.TrySetMechanicTarget` 复核战斗 NPC 类型与身份。
+5. 实现 `Info`（`DutyTargetRuleInfo`）并提供对应的中英文词条（名称、类型、适用范围、核心规则与可选补充说明），目标选择器界面会自动将其列入「副本特殊规则」页签。
 
 规则按 `TerritoryId` 预分组，单帧线性遍历复用工作表，通用排序无堆分配。
 

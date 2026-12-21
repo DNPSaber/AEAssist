@@ -99,7 +99,7 @@ node .agents/scripts/codemap.mjs index --force
 node .agents/plugins/aeassist-dev/codemap-mcp/selftest.mjs
 ```
 
-它会在临时目录里真起两个服务，覆盖 `server/discover` 回退、`initialize`、`tools/list`、`find`/`stats`/`config`、以及“改文件后不调工具、只靠 watcher 重建索引（含删除）”。
+它会在真实仓库和临时目录里分别启动服务，覆盖 `server/discover` 回退、`initialize`、`tools/list`、`find`/`stats`/`config`、以及“改文件后不调工具、只靠 watcher 重建索引（含删除）”。
 
 > 改 `.agents/plugins/aeassist-dev/codemap-mcp/` 自己的代码不会热更新：MCP 进程已经加载了旧模块。改完先跑自检，再在客户端里停用/启用 `aeassist-dev` 插件（或开新会话）让进程重连。
 

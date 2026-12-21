@@ -28,9 +28,10 @@ if ($List -or $Path.Count -eq 0) {
 
 $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $ordered = New-Object System.Collections.Generic.List[string]
+$rootPrefix = $root.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
 foreach ($p in $Path) {
     $full = [IO.Path]::GetFullPath((Join-Path $root $p))
-    if (-not $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw "outside repo: $p" }
+    if (-not ($full.Equals($root, [StringComparison]::OrdinalIgnoreCase) -or $full.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase))) { throw "outside repo: $p" }
     $dir = if (Test-Path $full -PathType Leaf) { Split-Path $full -Parent } elseif (Test-Path $full) { $full } else { Split-Path $full -Parent }
     $chain = New-Object System.Collections.Generic.List[string]
     while ($dir.Length -gt $root.Length) {

@@ -24,7 +24,18 @@ internal sealed class MandragoraCrewTargetRule : IDutyTargetRule
         [1279] = 14016, // 巡梦金库
     };
 
+    private static readonly DutyTargetRuleInfo RuleInfo = new(
+        "mandragora_crew",
+        "target_selector.duty_rules.mandragora_crew.name", // 挖宝副本 · 蔓德拉战队
+        "target_selector.duty_category.treasure_dungeon", // 寻宝迷宫
+        "target_selector.duty_rules.mandragora_crew.scope", // 10 个宝物库
+        "target_selector.duty_rules.mandragora_crew.desc", // 按洋葱 → 茄子 → 蒜头 → 番茄 → 王后顺序独占锁定
+        "target_selector.duty_rules.mandragora_crew.detail_desc", // 覆盖 10 个寻宝迷宫清单
+        DisplayOrder: 40);
+
     public IReadOnlyCollection<uint> TerritoryIds => FirstNameIdByTerritory.Keys;
+
+    public DutyTargetRuleInfo? Info => RuleInfo;
 
     public bool IsMechanicTarget(in CombatFrame frame, in EntitySnapshot candidate) =>
         FirstNameIdByTerritory.TryGetValue(frame.Header.TerritoryId, out var firstNameId)

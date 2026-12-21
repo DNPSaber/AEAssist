@@ -1,5 +1,6 @@
 using System.Globalization;
 using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
@@ -155,6 +156,13 @@ internal sealed class HostCommandService : IDisposable
             return;
         }
 
+        if (string.Equals(subcommand, "pos", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subcommand, "position", StringComparison.OrdinalIgnoreCase))
+        {
+            HandlePartyPositionCommand(tokens.AsSpan(1));
+            return;
+        }
+
         HostChatFormatter.Print(_chatGui, _localization.Translate("command.ae_usage")); // 命令行用法提示
     }
 
@@ -199,6 +207,52 @@ internal sealed class HostCommandService : IDisposable
 
     private void PrintLogUsage() =>
         HostChatFormatter.Print(_chatGui, _localization.Translate("command.log_usage")); // 战斗日志打包命令用法提示
+
+    private void HandlePartyPositionCommand(ReadOnlySpan<string> args)
+    {
+        if (args.Length == 0)
+        {
+            var effective = _combatRoutine.PartyPosition;
+            var posLabel = effective != PartyPosition.None
+                ? effective.ToShortCode()
+                : _localization.Translate("combat.party_position.none"); // 未指定
+            var modeLabel = _combatRoutine.PartyPositionOverride.HasValue
+                ? _localization.Translate("combat.party_position.override_quick", posLabel) // {0} (临时)
+                : _localization.Translate("combat.party_position.default_quick", posLabel); // 默认 ({0})
+            HostChatFormatter.Print(_chatGui, _localization.Translate("command.pos_current", modeLabel)); // 当前队内位置：{0}
+            return;
+        }
+
+        if (args.Length != 1)
+        {
+            HostChatFormatter.Print(_chatGui, _localization.Translate("command.pos_usage")); // 队内位置命令用法提示
+            return;
+        }
+
+        var token = args[0];
+        if (string.Equals(token, "reset", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(token, "auto", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(token, "default", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(token, "clear", StringComparison.OrdinalIgnoreCase))
+        {
+            _combatRoutine.PartyPositionOverride = null;
+            var restored = _combatRoutine.PartyPosition;
+            var restoredLabel = restored != PartyPosition.None
+                ? restored.ToShortCode()
+                : _localization.Translate("combat.party_position.none"); // 未指定
+            HostChatFormatter.Print(_chatGui, _localization.Translate("command.pos_reset", restoredLabel)); // 已恢复跟随职业偏好位置：{0}
+            return;
+        }
+
+        if (PartyPositionExtensions.TryParse(token, out var parsed))
+        {
+            _combatRoutine.PartyPositionOverride = parsed;
+            HostChatFormatter.Print(_chatGui, _localization.Translate("command.pos_set", parsed.ToShortCode())); // 已临时切换队内位置为：{0}
+            return;
+        }
+
+        HostChatFormatter.Print(_chatGui, _localization.Translate("command.pos_usage")); // 队内位置命令用法提示
+    }
 
     private string ResolveLogDirectory()
         => !string.IsNullOrWhiteSpace(_pathLayout?.LogDirectory)

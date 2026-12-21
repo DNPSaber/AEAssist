@@ -54,23 +54,183 @@ public static class BardDefensiveRules
         return ActionTarget.Self;
     }
 
-    /// <summary>尝试认领时间轴下发的有效防御请求（排除由框架「技能」页接管的内丹）。</summary>
-    public static bool TryResolveRequestedDefensive(in BardContext ctx, out BardAction action)
+    /// <summary>按指定目标模式为光阴神的礼赞凯歌解析友方目标（支持 auto/self/target_of_target/mt/st/slot）。</summary>
+    public static bool TrySelectWardensPaeanTarget(
+        ICombatFrame frame,
+        string targetMode,
+        int? slot,
+        out ActionTarget target)
     {
-        if (!ctx.Control.TryPeekRequestedDefensive(ctx.SampledAtMs, out action))
-            return false;
-
-        if (action is not (BardAction.Troubadour or BardAction.NaturesMinne or BardAction.WardensPaean or BardAction.ArmsLength))
+        switch (targetMode)
         {
-            ctx.Control.ClearDefensiveRequest();
-            action = default;
+            case "auto":
+                target = SelectWardensPaeanTarget(frame);
+                return true;
+
+            case "self":
+                target = ActionTarget.Self;
+                return true;
+
+            case "target_of_target":
+                return TrySelectTargetOfTarget(frame, out target);
+
+            case "mt":
+                return TrySelectTankTarget(frame, wantSecondTank: false, out target);
+
+            case "st":
+                return TrySelectTankTarget(frame, wantSecondTank: true, out target);
+
+            case "slot":
+                return TrySelectPartySlotTarget(frame, slot, out target);
+
+            default:
+                target = default;
+                return false;
+        }
+    }
+
+    private static bool TrySelectTargetOfTarget(ICombatFrame frame, out ActionTarget target)
+    {
+        if (!FrameQuery.TryCurrentEntity(frame, out var currentTarget)
+            || currentTarget.CurrentTargetObjectId is not { } totId
+            || totId == 0)
+        {
+            target = default;
             return false;
         }
 
-        if (!ctx.IsReady(action))
-            return false;
+        if (totId == frame.Player.ObjectId)
+        {
+            target = ActionTarget.Self;
+            return true;
+        }
 
-        ctx.Control.ClearDefensiveRequest();
-        return true;
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId != totId)
+                continue;
+
+            if (PartyQuery.IsAllyReachable(frame, member, 30f))
+            {
+                target = ActionTarget.ForObjectId(totId);
+                return true;
+            }
+
+            target = default;
+            return false;
+        }
+
+        if (FrameQuery.TryFindEntity(frame, totId, out var entity)
+            && entity.IsHostile != true
+            && entity.IsDead == false
+            && entity.IsTargetable == true
+            && !PartyQuery.IsBlocked(frame, totId)
+            && FrameQuery.HitboxDistanceYalms(frame.Player, entity) is { } distance
+            && distance <= 30f)
+        {
+            target = ActionTarget.ForObjectId(totId);
+            return true;
+        }
+
+        target = default;
+        return false;
     }
+
+    private static bool TrySelectTankTarget(ICombatFrame frame, bool wantSecondTank, out ActionTarget target)
+    {
+        var hasFirst = false;
+        var hasSecond = false;
+        PartyMemberSnapshot first = default;
+        PartyMemberSnapshot second = default;
+
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (!IsTankMember(in member))
+                continue;
+
+            if (!hasFirst || member.Slot < first.Slot)
+            {
+                if (hasFirst)
+                {
+                    second = first;
+                    hasSecond = true;
+                }
+
+                first = member;
+                hasFirst = true;
+            }
+            else if (!hasSecond || member.Slot < second.Slot)
+            {
+                second = member;
+                hasSecond = true;
+            }
+        }
+
+        if (wantSecondTank ? !hasSecond : !hasFirst)
+        {
+            target = default;
+            return false;
+        }
+
+        var chosen = wantSecondTank ? second : first;
+        if (chosen.ObjectId == frame.Player.ObjectId)
+        {
+            target = ActionTarget.Self;
+            return true;
+        }
+
+        if (PartyQuery.IsAllyReachable(frame, chosen, 30f))
+        {
+            target = ActionTarget.ForObjectId(chosen.ObjectId);
+            return true;
+        }
+
+        target = default;
+        return false;
+    }
+
+    private static bool TrySelectPartySlotTarget(ICombatFrame frame, int? slot, out ActionTarget target)
+    {
+        if (slot is not (>= 1 and <= 8))
+        {
+            target = default;
+            return false;
+        }
+
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.Slot != slot.Value)
+                continue;
+
+            if (member.ObjectId == frame.Player.ObjectId)
+            {
+                target = ActionTarget.Self;
+                return true;
+            }
+
+            if (PartyQuery.IsAllyReachable(frame, member, 30f))
+            {
+                target = ActionTarget.ForObjectId(member.ObjectId);
+                return true;
+            }
+
+            target = default;
+            return false;
+        }
+
+        if (slot.Value == 1)
+        {
+            target = ActionTarget.Self;
+            return true;
+        }
+
+        target = default;
+        return false;
+    }
+
+    private static bool IsTankMember(in PartyMemberSnapshot member) =>
+        member.Role == JobRole.Tank
+        || (member.Role is null
+            && member.JobId is JobId.Paladin or JobId.Warrior or JobId.DarkKnight or JobId.Gunbreaker
+                or JobId.Gladiator or JobId.Marauder);
 }

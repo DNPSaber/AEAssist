@@ -30,28 +30,44 @@ public sealed class NoFrameworkUpdateSubscriptionAnalyzer : DiagnosticAnalyzer
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
-        context.RegisterSyntaxNodeAction(Analyze, SyntaxKind.AddAssignmentExpression);
+        context.RegisterCompilationStartAction(static context =>
+        {
+            var allowedOwner = context.Compilation.GetTypeByMetadataName("AEAssist4.App");
+            context.RegisterSyntaxNodeAction(
+                ctx => Analyze(ctx, allowedOwner),
+                SyntaxKind.AddAssignmentExpression);
+        });
     }
 
-    private static void Analyze(SyntaxNodeAnalysisContext context)
+    private static void Analyze(SyntaxNodeAnalysisContext context, INamedTypeSymbol? allowedOwner)
     {
         var assign = (AssignmentExpressionSyntax)context.Node;
-        if (context.SemanticModel.GetSymbolInfo(assign.Left).Symbol is not IEventSymbol ev) return;
+        var leftName = assign.Left switch
+        {
+            MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+            SimpleNameSyntax simple => simple.Identifier.ValueText,
+            _ => null,
+        };
+        if (leftName != "Update")
+            return;
+
+        if (context.SemanticModel.GetSymbolInfo(assign.Left, context.CancellationToken).Symbol is not IEventSymbol ev) return;
         if (ev.Name != "Update") return;
 
         var owner = ev.ContainingType;
         if (owner is null || owner.Name != "IFramework"
-            || !owner.ContainingNamespace.ToDisplayString().StartsWith("Dalamud", System.StringComparison.Ordinal))
+            || !AnalyzerHelpers.IsDalamudNamespace(owner.ContainingNamespace))
             return;
 
         // App 是唯一允许的 Update 入口。
         var containingType = context.ContainingSymbol as INamedTypeSymbol ?? context.ContainingSymbol?.ContainingType;
-        if (IsAllowedFrameworkUpdateOwner(containingType))
+        if (containingType is not null
+            && allowedOwner is not null
+            && SymbolEqualityComparer.Default.Equals(containingType.OriginalDefinition, allowedOwner))
+        {
             return;
+        }
 
         context.ReportDiagnostic(Diagnostic.Create(Rule, assign.GetLocation()));
     }
-
-    private static bool IsAllowedFrameworkUpdateOwner(INamedTypeSymbol? type) =>
-        type?.ToDisplayString() == "AEAssist4.App";
 }

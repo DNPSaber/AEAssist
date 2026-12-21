@@ -107,13 +107,16 @@ public sealed class ActionSettingsTests
         var defaults = new CombatRoutineSettings();
         Assert.False(defaults.AutoCleanse);
         Assert.False(defaults.AutoAutos);
+        Assert.True(defaults.AutoTrueNorth);
 
         string[] requiredKeys =
         [
             "actions.auto_cleanse",
             "actions.auto_cleanse_hint",
             "actions.auto_autos",
-            "actions.auto_autos_hint"
+            "actions.auto_autos_hint",
+            "actions.auto_true_north",
+            "actions.auto_true_north_hint"
         ];
         var assembly = typeof(CombatRoutineSettings).Assembly;
         using var zhStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.zh-cn.json")!;

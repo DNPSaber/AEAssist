@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Log;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
@@ -95,6 +96,16 @@ internal sealed unsafe class MemApiTargetOutline(IObjectTable objects, IFramewor
         if (framework.IsInFrameworkUpdateThread)
             Clear();
         else
-            _ = framework.RunOnFrameworkThread(Clear);
+            _ = framework.RunOnFrameworkThread(() =>
+            {
+                try
+                {
+                    Clear();
+                }
+                catch (Exception ex)
+                {
+                    CoreLogger.Debug($"Target outline cleanup failed on framework thread: {ex.Message}");
+                }
+            });
     }
 }

@@ -137,9 +137,36 @@ internal sealed class UpdateStateStore
         Directory.CreateDirectory(ConfigDirectory);
 
         var bytes = JsonSerializer.SerializeToUtf8Bytes(state, JsonOptions);
-        var tempPath = _statePath + ".tmp";
-        File.WriteAllBytes(tempPath, bytes);
-        File.Move(tempPath, _statePath, overwrite: true);
+        var tempPath = _statePath + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
+        try
+        {
+            using (var stream = new FileStream(
+                tempPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                FileOptions.WriteThrough))
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(tempPath, _statePath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Best-effort cleanup of temp file.
+            }
+            throw;
+        }
     }
 
     public void SavePendingApply(PendingApply? pendingApply, UpdateState state)

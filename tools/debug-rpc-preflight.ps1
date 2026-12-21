@@ -72,140 +72,157 @@ function Restore-SelfTest {
     }
 }
 
-if (-not $discovery -and $SelfTest) {
-    # 自己起一个靶子：模拟器的配置在 %TEMP%\AEAssist4Sim\config.json，要把 DebugRpc.Enabled 打开。
-    $simDir = Join-Path $PSScriptRoot '..\Output\Debug\Simulator'
-    $simDll = Join-Path $simDir 'AEAssist4.Simulator.dll'
-    if (-not (Test-Path $simDll)) { Write-Output "SELFTEST: 找不到 $simDll，先 dotnet build AEAssist4.sln"; exit 3 }
-    $configPath = Join-Path $env:TEMP 'AEAssist4Sim\config.json'
-    New-Item -ItemType Directory -Force -Path (Split-Path $configPath) | Out-Null
-    if (Test-Path $configPath) {
-        $configBackup = Get-Content $configPath -Raw
-        $raw = $configBackup | ConvertFrom-Json
-    } else {
-        $configCreated = $true
-        $raw = [pscustomobject]@{ Version = 0; CombatRoutine = [pscustomobject]@{}; DebugRpc = [pscustomobject]@{ Enabled = $false; Port = 27183 }; Probe = [pscustomobject]@{ Enabled = $true } }
-    }
-    if (-not $raw.PSObject.Properties['DebugRpc']) { $raw | Add-Member -NotePropertyName DebugRpc -NotePropertyValue ([pscustomobject]@{ Enabled = $false; Port = 27183 }) }
-    $raw.DebugRpc.Enabled = $true
-    $raw | ConvertTo-Json -Depth 8 | Set-Content $configPath -Encoding UTF8
-    $spawned = Start-Process -FilePath 'dotnet' -ArgumentList $simDll, '--combat-run' -PassThru -WindowStyle Hidden
-    for ($i = 0; $i -lt 120; $i++) {
-        Start-Sleep -Milliseconds 250
-        $candidate = Join-Path $simDir '..\Log\Simulator\debug-rpc.json'
-        if (Test-Path $candidate) { $discovery = $candidate; break }
-    }
-}
-
-if (-not $discovery) {
-    Write-Output 'NO DISCOVERY FILE'
-    Write-Output '=> 端点没在跑。真机上先去设置窗口勾「调试接口」；模拟器要 %TEMP%\AEAssist4Sim\config.json 里 DebugRpc.Enabled = true。'
-    Write-Output '=> 不要扫端口：扫到的可能是别人的端口。'
-    Restore-SelfTest
-    exit 3
-}
-
-# 发现文件是宿主写的，刚写出来时可能还读不全（半截 JSON 会让 token 变成前缀 -> 401）。
-Start-Sleep -Milliseconds 800
-$d = Get-Content $discovery -Raw | ConvertFrom-Json
-Write-Output "discovery : $discovery"
-Write-Output "url       : $($d.url)"
-Write-Output "pid       : $($d.pid)   startedAtMs=$($d.startedAtMs)"
-
-$auth = @{ Authorization = "Bearer $($d.token)" }
-
-# 发现文件先于监听就绪是可能的（写文件与起 accept 循环在同一段里，但另一台机器上端口可能还要几百毫秒），
-# 所以先探一次 /where，连不上就重试；连不上 5 秒才算真的不对。
-$ready = $false
-for ($i = 0; $i -lt 25; $i++) {
-    try {
-        $r = Invoke-WebRequest "$($d.url)/where" -Headers $auth -TimeoutSec 2 -UseBasicParsing
-        if ([int] $r.StatusCode -eq 200) { $ready = $true; break }
-    } catch { }
-    Start-Sleep -Milliseconds 200
-}
-if (-not $ready) {
-    Write-Output "UNREACHABLE: $($d.url) 5 秒内没有应答。"
-    Write-Output '=> 发现文件在、端口不通：插件可能刚崩/正在退出，或那份文件是别的进程留下的。'
-    Restore-SelfTest
-    exit 3
-}
-Write-Output ''
-
-function Invoke-Probe {
-    param(
-        [string] $Label,
-        [string] $Url,
-        [hashtable] $Headers = @{},
-        [string] $Method = 'GET',
-        [string] $Body = $null,
-        [int] $Expect
-    )
-    $code = 0
-    $payload = ''
-    try {
-        if ([string]::IsNullOrEmpty($Body)) {
-            $r = Invoke-WebRequest $Url -Headers $Headers -Method $Method -TimeoutSec 5 -UseBasicParsing
-        } else {
-            $r = Invoke-WebRequest $Url -Headers $Headers -Method $Method -Body $Body -TimeoutSec 5 -UseBasicParsing
-        }
-        $code = [int] $r.StatusCode
-        $payload = $r.Content
-    } catch {
-        $resp = $_.Exception.Response
-        if ($resp) { $code = [int] $resp.StatusCode }
-        $payload = $_.ErrorDetails.Message
-        if (-not $payload) { $payload = $_.Exception.Message }
-    }
-    $verdict = if ($code -eq $Expect) { 'ok  ' } else { $script:failures++; 'FAIL' }
-    if ($payload.Length -gt 400) { $payload = $payload.Substring(0, 400) + '…' }
-    Write-Output ("[{0}] {1,-44} HTTP {2} (want {3})  {4}" -f $verdict, $Label, $code, $Expect, $payload)
-}
-
-Invoke-Probe 'where without token'        "$($d.url)/where" @{} 'GET' $null 401
-Invoke-Probe 'where with header'          "$($d.url)/where" $auth 'GET' $null 200
-Invoke-Probe 'where with ?token='         "$($d.url)/where?token=$($d.token)" @{} 'GET' $null 200
-Invoke-Probe 'POST /where (method wrong)' "$($d.url)/where" $auth 'POST' $null 405
-Invoke-Probe 'query identity'             "$($d.url)/query?path=identity" $auth 'GET' $null 200
-Invoke-Probe 'query identity.diagnosticsEnabled' "$($d.url)/query?path=identity.diagnosticsEnabled" $auth 'GET' $null 200
-Invoke-Probe 'query verdicts'             "$($d.url)/query?path=verdicts" $auth 'GET' $null 200
-Invoke-Probe 'query stats'                "$($d.url)/query?path=stats" $auth 'GET' $null 200
-Invoke-Probe 'query frame'                "$($d.url)/query?path=frame" $auth 'GET' $null 200
-Invoke-Probe 'query miss -> availableKeys' "$($d.url)/query?path=frame.noSuchField" $auth 'GET' $null 404
-Invoke-Probe 'snapshot'                   "$($d.url)/snapshot" $auth 'GET' $null 200
-
-# /loglevel 是唯一写端点：读出现在是什么，改到 debug，再改回去。
-$levelNow = $null
+$exitCode = 0
+$proceed = $true
 try {
-    $snap = Invoke-RestMethod "$($d.url)/query?path=runtime" -Headers $auth -TimeoutSec 5
-    $levelNow = $snap.value.logLevel
-} catch { }
-Write-Output "log level before : $levelNow"
-Invoke-Probe 'POST /loglevel debug' "$($d.url)/loglevel?token=$($d.token)" @{} 'POST' 'debug' 200
-if ($levelNow -and $levelNow -notmatch '^(Debug|debug)$') {
-    $restore = switch -Regex ($levelNow) { 'Warn' { 'warning' } 'Error' { 'error' } default { 'info' } }
-    Invoke-Probe "POST /loglevel $restore (restore)" "$($d.url)/loglevel?token=$($d.token)" @{} 'POST' $restore 200
+    if (-not $discovery -and $SelfTest) {
+        # 自己起一个靶子：模拟器的配置在 %TEMP%\AEAssist4Sim\config.json，要把 DebugRpc.Enabled 打开。
+        $simDir = Join-Path $PSScriptRoot '..\Output\Debug\Simulator'
+        $simDll = Join-Path $simDir 'AEAssist4.Simulator.dll'
+        if (-not (Test-Path $simDll)) {
+            Write-Output "SELFTEST: 找不到 $simDll，先 dotnet build AEAssist4.sln"
+            $exitCode = 3
+            $proceed = $false
+        } else {
+            $configPath = Join-Path $env:TEMP 'AEAssist4Sim\config.json'
+            New-Item -ItemType Directory -Force -Path (Split-Path $configPath) | Out-Null
+            if (Test-Path $configPath) {
+                $configBackup = Get-Content $configPath -Raw
+                $raw = $configBackup | ConvertFrom-Json
+            } else {
+                $configCreated = $true
+                $raw = [pscustomobject]@{ Version = 0; CombatRoutine = [pscustomobject]@{}; DebugRpc = [pscustomobject]@{ Enabled = $false; Port = 27183 }; Probe = [pscustomobject]@{ Enabled = $true } }
+            }
+            if (-not $raw.PSObject.Properties['DebugRpc']) { $raw | Add-Member -NotePropertyName DebugRpc -NotePropertyValue ([pscustomobject]@{ Enabled = $false; Port = 27183 }) }
+            $raw.DebugRpc.Enabled = $true
+            $raw | ConvertTo-Json -Depth 8 | Set-Content $configPath -Encoding UTF8
+            $quotedSimDll = '"' + ($simDll -replace '"', '\"') + '"'
+            $spawned = Start-Process -FilePath 'dotnet' -ArgumentList @($quotedSimDll, '--combat-run') -PassThru -WindowStyle Hidden
+            for ($i = 0; $i -lt 120; $i++) {
+                Start-Sleep -Milliseconds 250
+                $candidate = Join-Path $simDir '..\Log\Simulator\debug-rpc.json'
+                if (Test-Path $candidate) { $discovery = $candidate; break }
+            }
+        }
+    }
+
+    if ($proceed -and -not $discovery) {
+        Write-Output 'NO DISCOVERY FILE'
+        Write-Output '=> 端点没在跑。真机上先去设置窗口勾「调试接口」；模拟器要 %TEMP%\AEAssist4Sim\config.json 里 DebugRpc.Enabled = true。'
+        Write-Output '=> 不要扫端口：扫到的可能是别人的端口。'
+        $exitCode = 3
+        $proceed = $false
+    }
+
+    if ($proceed) {
+        # 发现文件是宿主写的，刚写出来时可能还读不全（半截 JSON 会让 token 变成前缀 -> 401）。
+        Start-Sleep -Milliseconds 800
+        $d = Get-Content $discovery -Raw | ConvertFrom-Json
+        Write-Output "discovery : $discovery"
+        Write-Output "url       : $($d.url)"
+        Write-Output "pid       : $($d.pid)   startedAtMs=$($d.startedAtMs)"
+
+        $auth = @{ Authorization = "Bearer $($d.token)" }
+
+        # 发现文件先于监听就绪是可能的（写文件与起 accept 循环在同一段里，但另一台机器上端口可能还要几百毫秒），
+        # 所以先探一次 /where，连不上就重试；连不上 5 秒才算真的不对。
+        $ready = $false
+        for ($i = 0; $i -lt 25; $i++) {
+            try {
+                $r = Invoke-WebRequest "$($d.url)/where" -Headers $auth -TimeoutSec 2 -UseBasicParsing
+                if ([int] $r.StatusCode -eq 200) { $ready = $true; break }
+            } catch { }
+            Start-Sleep -Milliseconds 200
+        }
+        if (-not $ready) {
+            Write-Output "UNREACHABLE: $($d.url) 5 秒内没有应答。"
+            Write-Output '=> 发现文件在、端口不通：插件可能刚崩/正在退出，或那份文件是别的进程留下的。'
+            $exitCode = 3
+            $proceed = $false
+        }
+    }
+
+    if ($proceed) {
+        Write-Output ''
+
+        function Invoke-Probe {
+            param(
+                [string] $Label,
+                [string] $Url,
+                [hashtable] $Headers = @{},
+                [string] $Method = 'GET',
+                [string] $Body = $null,
+                [int] $Expect
+            )
+            $code = 0
+            $payload = ''
+            try {
+                if ([string]::IsNullOrEmpty($Body)) {
+                    $r = Invoke-WebRequest $Url -Headers $Headers -Method $Method -TimeoutSec 5 -UseBasicParsing
+                } else {
+                    $r = Invoke-WebRequest $Url -Headers $Headers -Method $Method -Body $Body -TimeoutSec 5 -UseBasicParsing
+                }
+                $code = [int] $r.StatusCode
+                $payload = $r.Content
+            } catch {
+                $resp = $_.Exception.Response
+                if ($resp) { $code = [int] $resp.StatusCode }
+                $payload = $_.ErrorDetails.Message
+                if (-not $payload) { $payload = $_.Exception.Message }
+            }
+            $verdict = if ($code -eq $Expect) { 'ok  ' } else { $script:failures++; 'FAIL' }
+            if ($payload.Length -gt 400) { $payload = $payload.Substring(0, 400) + '…' }
+            Write-Output ("[{0}] {1,-44} HTTP {2} (want {3})  {4}" -f $verdict, $Label, $code, $Expect, $payload)
+        }
+
+        Invoke-Probe 'where without token'        "$($d.url)/where" @{} 'GET' $null 401
+        Invoke-Probe 'where with header'          "$($d.url)/where" $auth 'GET' $null 200
+        Invoke-Probe 'where with ?token='         "$($d.url)/where?token=$($d.token)" @{} 'GET' $null 200
+        Invoke-Probe 'POST /where (method wrong)' "$($d.url)/where" $auth 'POST' $null 405
+        Invoke-Probe 'query identity'             "$($d.url)/query?path=identity" $auth 'GET' $null 200
+        Invoke-Probe 'query identity.diagnosticsEnabled' "$($d.url)/query?path=identity.diagnosticsEnabled" $auth 'GET' $null 200
+        Invoke-Probe 'query verdicts'             "$($d.url)/query?path=verdicts" $auth 'GET' $null 200
+        Invoke-Probe 'query stats'                "$($d.url)/query?path=stats" $auth 'GET' $null 200
+        Invoke-Probe 'query frame'                "$($d.url)/query?path=frame" $auth 'GET' $null 200
+        Invoke-Probe 'query miss -> availableKeys' "$($d.url)/query?path=frame.noSuchField" $auth 'GET' $null 404
+        Invoke-Probe 'snapshot'                   "$($d.url)/snapshot" $auth 'GET' $null 200
+
+        # /loglevel 是唯一写端点：读出现在是什么，改到 debug，再改回去。
+        $levelNow = $null
+        try {
+            $snap = Invoke-RestMethod "$($d.url)/query?path=runtime" -Headers $auth -TimeoutSec 5
+            $levelNow = $snap.value.logLevel
+        } catch { }
+        Write-Output "log level before : $levelNow"
+        Invoke-Probe 'POST /loglevel debug' "$($d.url)/loglevel?token=$($d.token)" @{} 'POST' 'debug' 200
+        if ($levelNow -and $levelNow -notmatch '^(Debug|debug)$') {
+            $restore = switch -Regex ($levelNow) { 'Warn' { 'warning' } 'Error' { 'error' } default { 'info' } }
+            Invoke-Probe "POST /loglevel $restore (restore)" "$($d.url)/loglevel?token=$($d.token)" @{} 'POST' $restore 200
+        }
+
+        # 403 forbidden-host：Host 头不是回环（挡 DNS rebinding）。只有 curl 能这么构造。
+        if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+            $out = & curl.exe -s -w '|%{http_code}' -H 'Host: evil.example' "$($d.url)/where?token=$($d.token)" 2>&1
+            $ok = $out -match '\|403$'
+            if (-not $ok) { $script:failures++ }
+            $verdict = 'FAIL'
+            if ($ok) { $verdict = 'ok  ' }
+            Write-Output ("[{0}] {1,-44} {2}" -f $verdict, 'Host: evil.example -> 403', $out)
+        } else {
+            Write-Output '[skip] 没有 curl.exe，略过 forbidden-host 检查（http.sys 之外的路径不受影响）'
+        }
+
+        Write-Output ''
+        if ($script:failures -eq 0) {
+            Write-Output 'ALL OK：发现文件、令牌、四个端点、错误码、级别切换都符合预期。'
+        } else {
+            Write-Output "$script:failures 项不符合预期（见上面的 FAIL 行）。"
+        }
+
+        $exitCode = [int]($script:failures -gt 0)
+    }
+} finally {
+    Restore-SelfTest
 }
 
-# 403 forbidden-host：Host 头不是回环（挡 DNS rebinding）。只有 curl 能这么构造。
-if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
-    $out = & curl.exe -s -w '|%{http_code}' -H 'Host: evil.example' "$($d.url)/where?token=$($d.token)" 2>&1
-    $ok = $out -match '\|403$'
-    if (-not $ok) { $script:failures++ }
-    $verdict = 'FAIL'
-    if ($ok) { $verdict = 'ok  ' }
-    Write-Output ("[{0}] {1,-44} {2}" -f $verdict, 'Host: evil.example -> 403', $out)
-} else {
-    Write-Output '[skip] 没有 curl.exe，略过 forbidden-host 检查（http.sys 之外的路径不受影响）'
-}
-
-Write-Output ''
-if ($script:failures -eq 0) {
-    Write-Output 'ALL OK：发现文件、令牌、四个端点、错误码、级别切换都符合预期。'
-} else {
-    Write-Output "$script:failures 项不符合预期（见上面的 FAIL 行）。"
-}
-
-Restore-SelfTest
-
-exit ([int]($script:failures -gt 0))
+exit $exitCode

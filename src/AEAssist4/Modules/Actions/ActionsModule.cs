@@ -36,6 +36,17 @@ internal sealed class ActionsModule : IModule
     private readonly Action _drawRecoveryHealing;
     private readonly Action _drawRaiseControl;
     private readonly Action _drawRaiseScopeOptions;
+    private readonly Action _drawPotionOptions;
+    private readonly string[] _potionComboLabels;
+    private readonly string[] _potionComboCurrentLabels;
+    private readonly Dictionary<uint, (string Name, uint ItemLevel, string Label)> _potionItemLabels = [];
+
+    private string? _cachedPotionCurrentJobMarker;
+    private string? _cachedPotionEntryTemplate;
+    private CombatRoutineSettings? _activePotionSettings;
+    private PotionStat _activePotionStat;
+    private IReadOnlyList<PotionItemInfo>? _activePotionItems;
+    private uint _activePotionChosen;
 
     private bool _actionControlExpanded;
     private bool _itemControlExpanded;
@@ -70,6 +81,9 @@ internal sealed class ActionsModule : IModule
         _drawRecoveryHealing = DrawRecoveryHealingContent;
         _drawRaiseControl = DrawRaiseControlContent;
         _drawRaiseScopeOptions = DrawRaiseScopeOptions;
+        _drawPotionOptions = DrawPotionOptions;
+        _potionComboLabels = new string[PotionStats.Length];
+        _potionComboCurrentLabels = new string[PotionStats.Length];
     }
 
     public ModuleInfo Info { get; } = new("actions", "module.actions", ModuleOrder.Actions); // 共通技能
@@ -163,6 +177,14 @@ internal sealed class ActionsModule : IModule
             _changed = true;
         }
         UiTooltip.ForLast(App.Loc("actions.auto_anti_knockback_hint")); // 自动防击退说明
+
+        var autoTrueNorth = settings.AutoTrueNorth;
+        if (ConfigCheckbox.Draw(App.Loc("actions.auto_true_north"), ref autoTrueNorth)) // 自动真北
+        {
+            settings.AutoTrueNorth = autoTrueNorth;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.auto_true_north_hint")); // 自动真北说明
     }
 
     private void DrawItemControlContent()
@@ -181,10 +203,34 @@ internal sealed class ActionsModule : IModule
 
         var currentJobStat = _potions.StatForJob(_client.CurrentJob);
         var settings = _configuration.CombatRoutine;
+        EnsurePotionComboLabels();
         for (var i = 0; i < PotionStats.Length; i++)
         {
             var stat = PotionStats[i];
-            DrawPotionCombo(settings, stat, items, stat == currentJobStat);
+            DrawPotionCombo(settings, i, stat, items, stat == currentJobStat);
+        }
+    }
+
+    private void EnsurePotionComboLabels()
+    {
+        var currentJobMarker = App.Loc("config.potion_current_job"); // （当前职业）
+        var firstRaw = App.Loc(StatLabelKey(PotionStats[0]));
+        if (string.Equals(_cachedPotionCurrentJobMarker, currentJobMarker, StringComparison.Ordinal)
+            && _potionComboLabels[0] is { } existing
+            && existing.StartsWith(firstRaw, StringComparison.Ordinal)
+            && existing.Length == firstRaw.Length + StatComboSuffix(PotionStats[0]).Length)
+        {
+            return;
+        }
+
+        _cachedPotionCurrentJobMarker = currentJobMarker;
+        for (var i = 0; i < PotionStats.Length; i++)
+        {
+            var stat = PotionStats[i];
+            var raw = App.Loc(StatLabelKey(stat));
+            var suffix = StatComboSuffix(stat);
+            _potionComboLabels[i] = string.Concat(raw, suffix);
+            _potionComboCurrentLabels[i] = string.Concat(raw, currentJobMarker, suffix);
         }
     }
 
@@ -315,48 +361,74 @@ internal sealed class ActionsModule : IModule
         }
     }
 
-    private void DrawPotionCombo(CombatRoutineSettings settings, PotionStat stat, IReadOnlyList<PotionItemInfo> items, bool isCurrentJobStat)
+    private void DrawPotionCombo(CombatRoutineSettings settings, int statIndex, PotionStat stat, IReadOnlyList<PotionItemInfo> items, bool isCurrentJobStat)
     {
-        var label = App.Loc(StatLabelKey(stat)); // 力量 / 敏捷 / 智力 / 意力
-        if (isCurrentJobStat)
-            label += App.Loc("config.potion_current_job"); // （当前职业）
-        label += StatComboSuffix(stat);
-
+        var label = isCurrentJobStat ? _potionComboCurrentLabels[statIndex] : _potionComboLabels[statIndex];
         var chosen = settings.PotionChoices.TryGetValue(stat, out var picked) ? picked : 0u;
+        _activePotionSettings = settings;
+        _activePotionStat = stat;
+        _activePotionItems = items;
+        _activePotionChosen = chosen;
         using (UiLayout.WithItemWidth(PotionComboWidth))
+            UiSelect.Combo(label, PreviewOf(items, chosen), _drawPotionOptions);
+    }
+
+    private void DrawPotionOptions()
+    {
+        var settings = _activePotionSettings;
+        var items = _activePotionItems;
+        if (settings is null || items is null)
+            return;
+
+        var stat = _activePotionStat;
+        var chosen = _activePotionChosen;
+        for (var i = 0; i < items.Count; i++)
         {
-            UiSelect.Combo(label, PreviewOf(items, chosen), () =>
+            var item = items[i];
+            if (item.Stat != stat)
+                continue;
+            if (DrawPotionRow(item, chosen))
             {
-                for (var i = 0; i < items.Count; i++)
-                {
-                    var item = items[i];
-                    if (item.Stat != stat)
-                        continue;
-                    if (DrawPotionRow(item, chosen))
-                    {
-                        settings.PotionChoices[stat] = item.ItemId;
-                        _changed = true;
-                    }
-                }
-            });
+                settings.PotionChoices[stat] = item.ItemId;
+                _changed = true;
+            }
         }
     }
 
     private bool DrawPotionRow(PotionItemInfo item, uint chosen)
     {
         var picked = item.ItemId == chosen;
-        var label = $"{ItemLabel(item)}##{item.ItemId}";
+        var label = ResolvePotionItemLabel(item);
 
         if (TryGetPotionIconHandle(item.ItemId) is { } handle)
         {
-            var clicked = false;
-            UiLayout.Row(
-                () => UiImage.Scaled(handle, PotionIconSize),
-                () => clicked = UiSelect.Selectable(label, picked));
-            return clicked;
+            UiImage.Scaled(handle, PotionIconSize);
+            UiLayout.SameLine();
+            return UiSelect.Selectable(label, picked);
         }
 
         return UiSelect.Selectable(label, picked);
+    }
+
+    private string ResolvePotionItemLabel(PotionItemInfo item)
+    {
+        var template = App.Loc("config.potion_entry"); // {0}（品级 {1}）
+        if (!string.Equals(_cachedPotionEntryTemplate, template, StringComparison.Ordinal))
+        {
+            _cachedPotionEntryTemplate = template;
+            _potionItemLabels.Clear();
+        }
+
+        if (_potionItemLabels.TryGetValue(item.ItemId, out var cached)
+            && string.Equals(cached.Name, item.Name, StringComparison.Ordinal)
+            && cached.ItemLevel == item.ItemLevel)
+        {
+            return cached.Label;
+        }
+
+        var label = $"{App.Loc("config.potion_entry", item.Name, item.ItemLevel)}##{item.ItemId}"; // {0}（品级 {1}）
+        _potionItemLabels[item.ItemId] = (item.Name, item.ItemLevel, label);
+        return label;
     }
 
     private ImTextureID? TryGetPotionIconHandle(uint itemId)
@@ -402,9 +474,6 @@ internal sealed class ActionsModule : IModule
 
         return App.Loc("config.potion_unknown"); // （已失效，请重新选择）
     }
-
-    private static string ItemLabel(PotionItemInfo item)
-        => App.Loc("config.potion_entry", item.Name, item.ItemLevel); // {0}（品级 {1}）
 
     private static string StatLabelKey(PotionStat stat) => stat switch
     {

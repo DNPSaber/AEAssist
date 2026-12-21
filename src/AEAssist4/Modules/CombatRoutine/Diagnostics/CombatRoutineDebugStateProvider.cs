@@ -107,7 +107,8 @@ internal sealed class CombatRoutineDebugStateProvider(ICombatRoutineService serv
             ["castRemainingMs"] = player.CastRemainingMs,
             ["isDead"] = player.IsDead,
             ["inCombat"] = player.InCombat,
-            ["currentTargetObjectId"] = player.CurrentTargetObjectId
+            ["currentTargetObjectId"] = player.CurrentTargetObjectId,
+            ["partyPosition"] = player.PartyPosition.ToString()
         };
         target["currentTargetObjectId"] = frame.CurrentTarget.ObjectId;
         target["encounter"] = new JsonObject
@@ -379,6 +380,8 @@ internal sealed class CombatRoutineDebugStateProvider(ICombatRoutineService serv
         target["simulateHotbarPress"] = settings.SimulateHotbarPress;
         target["castSettleHoldMs"] = settings.EffectiveCastSettleHoldMs;
         target["cancelCastOnDeadTarget"] = settings.CancelCastOnDeadTarget;
+        target["partyPosition"] = service.PartyPosition.ToString();
+        target["partyPositionOverride"] = Name(service.PartyPositionOverride);
     }
 
     private static JsonObject? Block(PlanBlockVerdict? verdict) => verdict is { } value

@@ -6174,57 +6174,390 @@
     }
   },
   "targets": {
+    "8159": {
+      "zh-CN": "双塔尼亚",
+      "en": "Twintania",
+      "bnpcNameId": 1482
+    },
+    "8161": {
+      "zh-CN": "奈尔·神·达纳斯",
+      "en": "Nael deus Darnus",
+      "bnpcNameId": 2612
+    },
     "8168": {
       "zh-CN": "至尊巴哈姆特",
-      "en": "Bahamut Prime"
+      "en": "Bahamut Prime",
+      "bnpcNameId": 3210
+    },
+    "8722": {
+      "zh-CN": "迦楼罗",
+      "en": "Garuda",
+      "bnpcNameId": 1644
+    },
+    "8723": {
+      "zh-CN": "妙翅",
+      "en": "Chirada",
+      "bnpcNameId": 1646
+    },
+    "8724": {
+      "zh-CN": "刚羽",
+      "en": "Razor Plume",
+      "bnpcNameId": 1647
+    },
+    "8725": {
+      "zh-CN": "柔羽",
+      "en": "Satin Plume",
+      "bnpcNameId": 1648
+    },
+    "8726": {
+      "zh-CN": "刺羽",
+      "en": "Spiny Plume",
+      "bnpcNameId": 2091
+    },
+    "8727": {
+      "zh-CN": "泰坦",
+      "en": "Titan",
+      "bnpcNameId": 1801
+    },
+    "8728": {
+      "zh-CN": "爆破岩石",
+      "en": "Bomb Boulder",
+      "bnpcNameId": 1803
+    },
+    "8729": {
+      "zh-CN": "花岗石牢",
+      "en": "Granite Gaol",
+      "bnpcNameId": 1804
+    },
+    "8730": {
+      "zh-CN": "伊弗利特",
+      "en": "Ifrit",
+      "bnpcNameId": 1185
+    },
+    "8731": {
+      "zh-CN": "火狱之楔",
+      "en": "Infernal Nail",
+      "bnpcNameId": 1186
+    },
+    "8732": {
+      "zh-CN": "拉哈布雷亚",
+      "en": "Lahabrea",
+      "bnpcNameId": 2143
+    },
+    "8733": {
+      "zh-CN": "魔导浮游炮",
+      "en": "Magitek Bit",
+      "bnpcNameId": 2142
     },
     "8734": {
       "zh-CN": "究极神兵",
-      "en": "The Ultima Weapon"
+      "en": "The Ultima Weapon",
+      "bnpcNameId": 2137
+    },
+    "11335": {
+      "zh-CN": "有生命活水",
+      "en": "Living Liquid",
+      "bnpcNameId": 9211
+    },
+    "11336": {
+      "zh-CN": "活水之手",
+      "en": "Liquid Hand",
+      "bnpcNameId": 9212
+    },
+    "11338": {
+      "zh-CN": "狩猎人偶",
+      "en": "Jagd Doll",
+      "bnpcNameId": 9214
+    },
+    "11340": {
+      "zh-CN": "残暴正义号",
+      "en": "Brute Justice",
+      "bnpcNameId": 9216
+    },
+    "11342": {
+      "zh-CN": "巡航驱逐者",
+      "en": "Cruise Chaser",
+      "bnpcNameId": 9218
+    },
+    "11343": {
+      "zh-CN": "等离子护盾",
+      "en": "Plasma Shield",
+      "bnpcNameId": 3647
+    },
+    "11347": {
+      "zh-CN": "至尊亚历山大",
+      "en": "Alexander Prime",
+      "bnpcNameId": 9220
     },
     "11349": {
       "zh-CN": "完美亚历山大",
-      "en": "Perfect Alexander"
+      "en": "Perfect Alexander",
+      "bnpcNameId": 9042
+    },
+    "11810": {
+      "zh-CN": "战女神之枪",
+      "en": "Spear of the Fury",
+      "bnpcNameId": 11320
+    },
+    "12601": {
+      "zh-CN": "圣骑士阿代尔斐尔",
+      "en": "Ser Adelphel",
+      "bnpcNameId": 3634
+    },
+    "12602": {
+      "zh-CN": "圣骑士格里诺",
+      "en": "Ser Grinnaux",
+      "bnpcNameId": 3639
+    },
+    "12603": {
+      "zh-CN": "圣骑士沙里贝尔",
+      "en": "Ser Charibert",
+      "bnpcNameId": 3642
+    },
+    "12604": {
+      "zh-CN": "骑神托尔丹",
+      "en": "King Thordan",
+      "bnpcNameId": 3632
+    },
+    "12605": {
+      "zh-CN": "尼德霍格",
+      "en": "Nidhogg",
+      "bnpcNameId": 3458
+    },
+    "12609": {
+      "zh-CN": "邪龙的左眼",
+      "en": "Left Eye",
+      "bnpcNameId": 11317
+    },
+    "12610": {
+      "zh-CN": "邪龙的右眼",
+      "en": "Right Eye",
+      "bnpcNameId": 11318
+    },
+    "12611": {
+      "zh-CN": "骑神托尔丹",
+      "en": "King Thordan",
+      "bnpcNameId": 3632
     },
     "12612": {
       "zh-CN": "尼德霍格",
-      "en": "Nidhogg"
+      "en": "Nidhogg",
+      "bnpcNameId": 3458
+    },
+    "12613": {
+      "zh-CN": "赫拉斯瓦尔格",
+      "en": "Hraesvelgr",
+      "bnpcNameId": 4954
+    },
+    "12616": {
+      "zh-CN": "龙威骑神托尔丹",
+      "en": "Dragon-king Thordan",
+      "bnpcNameId": 11319
+    },
+    "15708": {
+      "zh-CN": "欧米茄",
+      "en": "Omega",
+      "bnpcNameId": 7635
+    },
+    "15712": {
+      "zh-CN": "欧米茄M",
+      "en": "Omega-M",
+      "bnpcNameId": 12257
+    },
+    "15713": {
+      "zh-CN": "欧米茄F",
+      "en": "Omega-F",
+      "bnpcNameId": 12258
+    },
+    "15717": {
+      "zh-CN": "欧米茄",
+      "en": "Omega",
+      "bnpcNameId": 7695
     },
     "15720": {
       "zh-CN": "欧米茄M",
-      "en": "Omega-M"
+      "en": "Omega-M",
+      "bnpcNameId": 12257
+    },
+    "15725": {
+      "zh-CN": "阿尔法欧米茄",
+      "en": "Alpha Omega",
+      "bnpcNameId": 12256
+    },
+    "17819": {
+      "zh-CN": "绝命战士",
+      "en": "Fatebreaker",
+      "bnpcNameId": 9707
+    },
+    "17823": {
+      "zh-CN": "希瓦·米特隆",
+      "en": "Usurper of Frost",
+      "bnpcNameId": 12809
+    },
+    "17827": {
+      "zh-CN": "光水晶",
+      "en": "Crystal of Light",
+      "bnpcNameId": 13555
+    },
+    "17828": {
+      "zh-CN": "暗水晶",
+      "en": "Crystal of Darkness",
+      "bnpcNameId": 13556
+    },
+    "17829": {
+      "zh-CN": "永久冰晶",
+      "en": "Ice Veil",
+      "bnpcNameId": 9358
+    },
+    "17831": {
+      "zh-CN": "暗之巫女",
+      "en": "Oracle of Darkness",
+      "bnpcNameId": 9832
+    },
+    "17833": {
+      "zh-CN": "希瓦·米特隆",
+      "en": "Usurper of Frost",
+      "bnpcNameId": 12809
+    },
+    "17835": {
+      "zh-CN": "暗之巫女",
+      "en": "Oracle of Darkness",
+      "bnpcNameId": 9832
     },
     "17839": {
       "zh-CN": "潘多拉·米特隆",
-      "en": "Pandora"
+      "en": "Pandora",
+      "bnpcNameId": 13561
+    },
+    "18475": {
+      "zh-CN": "凯夫卡",
+      "en": "Kefka",
+      "bnpcNameId": 7131
     },
     "18999": {
       "zh-CN": "格莱杨拉波尔",
-      "en": "Doomtrain"
+      "en": "Doomtrain",
+      "bnpcNameId": 14284
+    },
+    "19002": {
+      "zh-CN": "以太晶球",
+      "en": "Aether",
+      "bnpcNameId": 14287
     },
     "19167": {
       "zh-CN": "致命美人",
-      "en": "Vamp Fatale"
+      "en": "Vamp Fatale",
+      "bnpcNameId": 14300
+    },
+    "19168": {
+      "zh-CN": "致命刑锯",
+      "en": "Coffinmaker",
+      "bnpcNameId": 14301
+    },
+    "19169": {
+      "zh-CN": "致命刺锤",
+      "en": "Fatal Flail",
+      "bnpcNameId": 14302
+    },
+    "19170": {
+      "zh-CN": "致命电杖",
+      "en": "Deadly Doornail",
+      "bnpcNameId": 14303
+    },
+    "19171": {
+      "zh-CN": "致命棘狱",
+      "en": "Charnel Cell",
+      "bnpcNameId": 14304
     },
     "19180": {
       "zh-CN": "霸王",
-      "en": "The Tyrant"
+      "en": "The Tyrant",
+      "bnpcNameId": 14305
+    },
+    "19187": {
+      "zh-CN": "致命棘狱",
+      "en": "Charnel Cell",
+      "bnpcNameId": 14304
+    },
+    "19188": {
+      "zh-CN": "致命棘狱",
+      "en": "Charnel Cell",
+      "bnpcNameId": 14304
     },
     "19195": {
       "zh-CN": "林德布鲁姆",
-      "en": "Lindwurm"
+      "en": "Lindwurm",
+      "bnpcNameId": 14378
+    },
+    "19202": {
+      "zh-CN": "林德布鲁姆",
+      "en": "Lindwurm",
+      "bnpcNameId": 14379
     },
     "19287": {
       "zh-CN": "炽红",
-      "en": "Red Hot"
+      "en": "Red Hot",
+      "bnpcNameId": 14370
+    },
+    "19288": {
+      "zh-CN": "深蓝",
+      "en": "Deep Blue",
+      "bnpcNameId": 14369
+    },
+    "19292": {
+      "zh-CN": "水牢",
+      "en": "Watery Grave",
+      "bnpcNameId": 14373
     },
     "19504": {
       "zh-CN": "凯夫卡",
-      "en": "Kefka"
+      "en": "Kefka",
+      "bnpcNameId": 7131
+    },
+    "19506": {
+      "zh-CN": "凯夫卡",
+      "en": "Kefka",
+      "bnpcNameId": 7131
+    },
+    "19508": {
+      "zh-CN": "卡奥斯",
+      "en": "Chaos",
+      "bnpcNameId": 7691
+    },
+    "19509": {
+      "zh-CN": "艾克斯迪司",
+      "en": "Exdeath",
+      "bnpcNameId": 6052
+    },
+    "19511": {
+      "zh-CN": "凯夫卡",
+      "en": "Kefka",
+      "bnpcNameId": 7131
     },
     "19905": {
       "zh-CN": "恩欧",
-      "en": "Enuo"
+      "en": "Enuo",
+      "bnpcNameId": 14749
+    },
+    "19911": {
+      "zh-CN": "虚无巨影",
+      "en": "Looming Shadow",
+      "bnpcNameId": 14752
+    },
+    "19912": {
+      "zh-CN": "虚无之防影",
+      "en": "Protective Shadow",
+      "bnpcNameId": 14755
+    },
+    "19913": {
+      "zh-CN": "虚无之攻影",
+      "en": "Aggressive Shadow",
+      "bnpcNameId": 14756
+    },
+    "19914": {
+      "zh-CN": "虚无之疗影",
+      "en": "Soothing Shadow",
+      "bnpcNameId": 14757
     }
   }
 }

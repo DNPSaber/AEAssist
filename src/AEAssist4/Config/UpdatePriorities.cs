@@ -7,7 +7,7 @@ public static class UpdatePriorities
     public const int SyncContextDrain = 0;
     public const int Timer = 1;
     // 槽位 2 与 4 是历史空槽。**编号不复用**：把别的服务塞进去会让已经写进文档与架构图的编号
-    // 变成另一个意思；新增的任何服务都往 7 之后排。
+    // 变成另一个意思；新增的任何服务都往现有最大值之后排。
     public const int MemApiActionTracking = 3;
     public const int CombatRoutine = 5;
     public const int ModuleUpdate = 6;

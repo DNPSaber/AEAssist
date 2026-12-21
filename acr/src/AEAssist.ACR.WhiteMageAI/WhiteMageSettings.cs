@@ -13,6 +13,7 @@ internal static class WhiteMageSettings
     public const string BuildBloodLily = "build_blood_lily";
     public const string DelayCaress = "delay_caress";
     public const string Potion = "potion";
+    public const string CountdownPull = "countdown-pull";
     public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutHealOn = "mut.heal.on";
@@ -91,6 +92,14 @@ internal static class WhiteMageSettings
                 defaultValue: false,
                 sectionKey: "ai.whm.section.combat", // 战斗与道中控制
                 descriptionKey: "ai.whm.potion_hint",
+                includeInOverlay: true)
+            .AddToggle(
+                CountdownPull,
+                "ai.whm.countdown_pull", // 倒计时预读闪耀
+                "ai.whm.short.countdown_pull", // 倒计时预读
+                defaultValue: true,
+                sectionKey: "ai.whm.section.combat", // 战斗与道中控制
+                descriptionKey: "ai.whm.countdown_pull_hint",
                 includeInOverlay: true)
             .AddToggle(
                 DungeonSaveBurst,

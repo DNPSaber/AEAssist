@@ -11,6 +11,7 @@ public class MockFramework(IClock clock) : IFramework
 {
     private readonly ConcurrentQueue<Action> _posted = new();
     private readonly List<MockDebouncer> _debouncers = [];
+    private readonly List<MockDebouncer> _debouncerScratch = [];
     private readonly object _debouncerSync = new();
     private readonly int _frameworkThreadId = Environment.CurrentManagedThreadId;
     private long _lastUpdateMs;
@@ -59,16 +60,17 @@ public class MockFramework(IClock clock) : IFramework
 
     private void FlushDueDebouncers(long elapsedMs)
     {
-        MockDebouncer[] snapshot;
+        _debouncerScratch.Clear();
         lock (_debouncerSync)
         {
             if (_debouncers.Count == 0)
                 return;
-            snapshot = [.. _debouncers];
+            _debouncerScratch.AddRange(_debouncers);
         }
 
-        foreach (var debouncer in snapshot)
-            debouncer.FlushIfDue(elapsedMs);
+        for (var i = 0; i < _debouncerScratch.Count; i++)
+            _debouncerScratch[i].FlushIfDue(elapsedMs);
+        _debouncerScratch.Clear();
     }
 
     public Task DelayTicks(long numTicks, CancellationToken cancellationToken) => Task.Delay(TimeSpan.FromMilliseconds(numTicks * 16), cancellationToken);

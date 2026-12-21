@@ -118,9 +118,41 @@ internal static class StudioGameDictionaryLoader
         if (dict is null || dataId == 0)
             return null;
 
-        return dict.Targets.TryGetValue(dataId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var map) && map.Count > 0
-            ? map
+        if (!dict.Targets.TryGetValue(dataId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var entry))
+            return null;
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(entry.ZhCn))
+            map[TimelineLocale.ZhCn] = entry.ZhCn!;
+        if (!string.IsNullOrWhiteSpace(entry.En))
+            map[TimelineLocale.En] = entry.En!;
+        return map.Count > 0 ? map : null;
+    }
+
+    /// <summary>尝试从词典查询目标实体（<paramref name="dataId"/>）的 <c>BNpcNameId</c>。</summary>
+    public static uint? TryGetTargetBnpcNameId(StudioGameDictionary? dict, uint dataId)
+    {
+        if (dict is null || dataId == 0)
+            return null;
+
+        return dict.Targets.TryGetValue(dataId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var entry)
+            && entry.BnpcNameId is > 0
+            ? entry.BnpcNameId
             : null;
+    }
+
+    /// <summary>尝试从词典查询目标实体（<paramref name="dataId"/>）的规范英文或中文名。</summary>
+    public static string? TryGetTargetName(StudioGameDictionary? dict, uint dataId)
+    {
+        if (dict is null || dataId == 0)
+            return null;
+
+        if (!dict.Targets.TryGetValue(dataId.ToString(System.Globalization.CultureInfo.InvariantCulture), out var entry))
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(entry.En))
+            return entry.En;
+        return !string.IsNullOrWhiteSpace(entry.ZhCn) ? entry.ZhCn : null;
     }
 
     /// <summary>尝试从词典查询职业（<paramref name="acrId"/>）的中文与英文名称。</summary>

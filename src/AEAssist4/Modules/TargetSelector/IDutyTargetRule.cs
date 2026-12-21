@@ -7,6 +7,9 @@ internal interface IDutyTargetRule
 {
     IReadOnlyCollection<uint> TerritoryIds { get; }
 
+    /// <summary>界面展示用的副本规则元数据；内置副本规则均须提供，测试桩可省略。</summary>
+    DutyTargetRuleInfo? Info => null;
+
     /// <summary>识别允许脱离敌对标志与敌对列表参与筛选的副本机制目标。</summary>
     bool IsMechanicTarget(in CombatFrame frame, in EntitySnapshot candidate) => false;
 

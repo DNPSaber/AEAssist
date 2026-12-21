@@ -39,7 +39,8 @@ public sealed record ExtractedHandlerEffects(
     IReadOnlyList<string>? OnceGuardFlags = null,
     IReadOnlyList<string>? FlagsCleared = null,
     IReadOnlyList<string>? VariablesRead = null,
-    IReadOnlyList<ExtractedVariableWrite>? VariablesWritten = null)
+    IReadOnlyList<ExtractedVariableWrite>? VariablesWritten = null,
+    IReadOnlyList<string>? OptionsRead = null)
 {
     /// <summary>无副作用的空摘要实例。</summary>
     public static ExtractedHandlerEffects Empty { get; } = new(
@@ -56,7 +57,8 @@ public sealed record ExtractedHandlerEffects(
         OnceGuardFlags: [],
         FlagsCleared: [],
         VariablesRead: [],
-        VariablesWritten: []);
+        VariablesWritten: [],
+        OptionsRead: []);
 }
 
 /// <summary>单个回调处理方法的源码范围与传递副作用元数据。</summary>
@@ -73,7 +75,8 @@ public sealed record TimelineScriptClassStaticMetadata(
     IReadOnlyList<TimelineSourceSpan> IntDeclarationSpans,
     IReadOnlyList<TimelineSourceSpan> BurstWindowSpans,
     IReadOnlyList<TimelineSourceSpan> RegistrationSpans,
-    IReadOnlyList<TimelineSourceSpan>? VariableDeclarationSpans = null);
+    IReadOnlyList<TimelineSourceSpan>? VariableDeclarationSpans = null,
+    IReadOnlyList<TimelineSourceSpan>? OptionDeclarationSpans = null);
 
 /// <summary>整组脚本编译产物的静态形状分析元数据（可序列化为 <c>{hash}.meta.json</c> 缓存）。</summary>
 public sealed record TimelineScriptStaticMetadata(

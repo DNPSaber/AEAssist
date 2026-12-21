@@ -3,6 +3,7 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.ImGuiEx.Effects;
+using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
@@ -21,6 +22,7 @@ internal sealed class MainWindowDock : Window
     private readonly IMemApiIcon _icons;
     private bool _dragged;
     private bool _placed;
+    private IslandTheme.Scope _theme;
     private uint _windowId;
 
     public MainWindowDock(MainWindow mainWindow, IMemApiIcon icons, Configuration configuration)
@@ -59,7 +61,10 @@ internal sealed class MainWindowDock : Window
     {
         ForceMainWindow = UiWindow.KeepInViewport;
         UiWindow.ClampWindowToViewport(_windowId);
+        _theme = IslandTheme.Push();
     }
+
+    public override void PostDraw() => _theme.Dispose();
 
     public override void Draw()
     {
@@ -118,13 +123,13 @@ internal sealed class MainWindowDock : Window
     {
         var drawList = ImGui.GetWindowDrawList();
         var rounding = ImGui.GetStyle().WindowRounding;
-        drawList.AddRectFilled(topLeft, topLeft + size, ImGui.GetColorU32(new Vector4(0.10f, 0.10f, 0.12f, 0.85f)), rounding);
+        drawList.AddRectFilled(topLeft, topLeft + size, ImGui.GetColorU32(UiColors.IslandSurface with { W = 0.85f }), rounding);
 
         var text = "AE2";
         var textSize = ImGui.CalcTextSize(text);
         drawList.AddText(
             UiFont.Snap(topLeft + (size - textSize) * 0.5f),
-            ImGui.GetColorU32(new Vector4(0.95f, 0.35f, 0.55f, 1f)),
+            ImGui.GetColorU32(UiColors.Accent()),
             text);
     }
 }

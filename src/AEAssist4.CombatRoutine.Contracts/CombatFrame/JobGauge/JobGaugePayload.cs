@@ -295,7 +295,7 @@ public readonly record struct JobGaugePayload
     /// <summary>已填充槽位数（O(1) POPCNT）。</summary>
     internal int FilledSlotCount => BitOperations.PopCount(_filledMask);
 
-    /// <summary>与 <see cref="Kind"/> 对应的槽位是否已填充；青魔永远无槽位返回 false。</summary>
+    /// <summary>与 <see cref="Kind"/> 对应的槽位是否已填充且为当前联合体活跃槽位；青魔永远无槽位返回 false。</summary>
     internal bool HasSlotForKind => Kind != JobGaugeKind.BlueMage && HasSlot(Kind);
 
     public bool Equals(JobGaugePayload other)
@@ -378,7 +378,7 @@ public readonly record struct JobGaugePayload
         return true;
     }
 
-    private bool HasSlot(JobGaugeKind kind) => (_filledMask & Bit(kind)) != 0;
+    private bool HasSlot(JobGaugeKind kind) => (_filledMask & Bit(kind)) != 0 && _activeSlot == kind;
 
     private static uint Bit(JobGaugeKind kind) => 1u << (int)kind;
 

@@ -10,7 +10,7 @@ Portable user-facing skill bundle for creating, customizing, iterating on, visua
 | `aeassist4-encounter-timeline` | Create or update boss encounter timelines (`.encounter.json`) from FFLogs, Lumina data, or manual phase-graph authoring. |
 | `aeassist4-job-timeline` | Export ACR capability manifests and scaffold phase-scoped C# job timelines (`.job.json` + `scripts/*.cs`). |
 | `aeassist4-timeline-iterate` | Inspect, visualize (HTML Gantt), customize phase-scoped `ITimelineJobScript` C# files, and re-parse/audit across encounter updates. |
-| `aeassist4-timeline-verify` | Run the 5-level verification gate (`L1`–`L5`: schema, phase graph, capability/CD deduction, C# script sandbox/perf, multi-path offline simulation) before deploying to AEAssist4. |
+| `aeassist4-timeline-verify` | Run the 5-level verification gate (`L1`–`L5`: schema, phase graph, capability/CD deduction, C# script entry/perf/ALC unload, multi-path offline simulation) before deploying to AEAssist4. |
 
 ## Bundle Layout
 

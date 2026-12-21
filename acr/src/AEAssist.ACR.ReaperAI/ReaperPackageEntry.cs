@@ -34,6 +34,7 @@ public sealed class ReaperPackageEntry : IRoutinePackage, ICombatRoutinePackageH
             .ActionCatalog(ReaperActions.Catalog)
             .Ui(ReaperSettings.Ui)
             .StandalonePanels(debugPanel)
+            .ManagesAutoTrueNorth()
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
             .Command(ReaperCommands.CommandMitPartyFeint, ReaperCommands.MitPartyFeint, ReaperCommands.SpecMitPartyFeint)
             .Command(ReaperCommands.CommandMitSelfArcaneCrest, ReaperCommands.MitSelfArcaneCrest, ReaperCommands.SpecMitSelfArcaneCrest)

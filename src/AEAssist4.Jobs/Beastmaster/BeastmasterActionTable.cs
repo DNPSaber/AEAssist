@@ -1,4 +1,3 @@
-using System.Threading;
 using AEAssist4.CombatRoutine.Contracts;
 using static AEAssist4.Jobs.Beastmaster.BeastmasterActions;
 using static AEAssist4.Jobs.Beastmaster.BeastmasterJobFacts;
@@ -9,17 +8,9 @@ namespace AEAssist4.Jobs.Beastmaster;
 /// <summary>驯兽师（Lv 1–50）模拟动作表：包含 24 个职业动作（含 50 级升级斧）的复唱、咏唱、射程与前提效果。</summary>
 public static class BeastmasterActionTable
 {
-    private static readonly IReadOnlyList<SimulatedActionSpec>?[] ByLevelCache = new IReadOnlyList<SimulatedActionSpec>?[101];
+    private static readonly SimulatedActionTable LevelCache = new(100, Create);
 
-    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level)
-    {
-        var clamped = Math.Min((int)level, 100);
-        if (Volatile.Read(ref ByLevelCache[clamped]) is { } cached)
-            return cached;
-
-        var built = Create((byte)clamped);
-        return Interlocked.CompareExchange(ref ByLevelCache[clamped], built, null) ?? built;
-    }
+    public static IReadOnlyList<SimulatedActionSpec> ForLevel(byte level) => LevelCache.ForLevel(level);
 
     private static IReadOnlyList<SimulatedActionSpec> Create(byte level)
     {
@@ -85,7 +76,7 @@ public static class BeastmasterActionTable
             Ogcd(Inspect, MinLevel, InspectRecastMs, InspectRange)
         ];
 
-        return Array.AsReadOnly(actions.Where(a => a.Level <= level).ToArray());
+        return SimulatedActionTable.FilterForLevel(actions, level);
     }
 
     private static SimulatedActionSpec Gcd(ActionCatalogEntry action, byte unlockLevel, int potency, float range) =>

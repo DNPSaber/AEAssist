@@ -44,6 +44,9 @@ public sealed record EncounterAnalysisOptions
 
     /// <summary>机制事件蒸馏模式（默认 Auto：v2 缓存或有玩家防御施法时启用 4 信号玩家响应锚定蒸馏）。</summary>
     public EncounterEventFilterMode EventFilterMode { get; init; } = EncounterEventFilterMode.Auto;
+
+    /// <summary>是否在 Lumina 与内置词典均缺失时，回退使用 FFLogs <c>actor.gameID</c> 作为 <c>DataId</c>（并写 unresolved 提醒复核）。</summary>
+    public bool AllowUnverifiedGameIdFallback { get; init; }
 }
 
 /// <summary>副本轴证据条目。</summary>

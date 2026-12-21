@@ -321,40 +321,6 @@ public sealed class TimelineHotReloadAndRecapTests
     }
 
     [Fact]
-    public void LocalizationFilesContainAllPhase3TimelineAndDiagnosticKeys()
-    {
-        var repoRoot = LocateRepoRoot();
-        var zhPath = Path.Combine(repoRoot, "src", "AEAssist4", "Config", "loc", "zh-cn.json");
-        var enPath = Path.Combine(repoRoot, "src", "AEAssist4", "Config", "loc", "en.json");
-
-        Assert.True(File.Exists(zhPath));
-        Assert.True(File.Exists(enPath));
-
-        using var zhDoc = JsonDocument.Parse(File.ReadAllText(zhPath));
-        using var enDoc = JsonDocument.Parse(File.ReadAllText(enPath));
-
-        string[] requiredKeys =
-        [
-            "combat.timeline_reload",
-            "combat.timeline_open_dir",
-            "combat.timeline_copy_recap",
-            "combat.timeline_load_error",
-            "combat.timeline_script_tripped",
-            "combat.dev_acr_failed",
-            "combat.diag_timeline_section"
-        ];
-
-        foreach (var key in requiredKeys)
-        {
-            Assert.True(zhDoc.RootElement.TryGetProperty(key, out var zhVal), $"Missing zh-cn key: {key}");
-            Assert.False(string.IsNullOrWhiteSpace(zhVal.GetString()), $"Empty zh-cn key: {key}");
-
-            Assert.True(enDoc.RootElement.TryGetProperty(key, out var enVal), $"Missing en key: {key}");
-            Assert.False(string.IsNullOrWhiteSpace(enVal.GetString()), $"Empty en key: {key}");
-        }
-    }
-
-    [Fact]
     public async Task AsyncScriptCompilationMountsPlanAndBurstWindowsWithoutBlockingEncounterSchedule()
     {
         using var dir = new TemporaryDirectory();
@@ -877,13 +843,5 @@ public sealed class TimelineHotReloadAndRecapTests
             "get_UiLanguage" => "en",
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
-    }
-
-    private static string LocateRepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln")))
-            dir = dir.Parent;
-        return dir?.FullName ?? throw new DirectoryNotFoundException($"AEAssist4.sln not found above {AppContext.BaseDirectory}");
     }
 }

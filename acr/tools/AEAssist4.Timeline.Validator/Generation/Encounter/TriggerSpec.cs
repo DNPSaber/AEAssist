@@ -3,7 +3,7 @@ using AEAssist4.CombatRoutine.Contracts;
 namespace AEAssist4.Timeline.Validator.Generation.Encounter;
 
 /// <summary>
-/// 离线阶段规格 DSL 的强类型触发器工厂：完整覆盖 schema v4 的 17 类原子/组合触发器，
+/// 离线阶段规格 DSL 的强类型触发器工厂：完整覆盖 schema v4 的 18 类原子/组合触发器，
 /// 并提供 <see cref="Retire"/>、<see cref="RetireByName"/>、<see cref="GuardedRetire"/> 与
 /// <see cref="PacketWithFallback"/> 等语义辅助器以消除手写 JSON 错漏。
 /// </summary>
@@ -266,6 +266,19 @@ public static class TriggerSpec
             EntityDataId: entityDataId)
         {
             TimelineId = timelineId,
+        };
+    }
+
+    /// <summary>构造场地天气切换触发器（<c>weather-changed</c>）。</summary>
+    public static EncounterTriggerSpec WeatherChanged(byte weatherId, int occurrence = 1)
+    {
+        if (weatherId == 0)
+            throw new ArgumentOutOfRangeException(nameof(weatherId), weatherId, "WeatherId must be positive.");
+        var occ = ValidateOccurrence(occurrence);
+
+        return new EncounterTriggerSpec("weather-changed", Occurrence: occ > 1 ? occ : null)
+        {
+            WeatherId = weatherId,
         };
     }
 

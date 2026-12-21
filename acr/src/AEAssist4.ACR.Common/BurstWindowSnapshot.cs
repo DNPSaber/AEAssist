@@ -89,6 +89,113 @@ public readonly record struct BurstWindowSnapshot(
         ExpectedInMs is { } until && durationMs > until + marginMs;
 
     /// <summary>
+    /// 判断当前是否仍处于起手爆发铺垫延迟期（含时间轴已声明爆发窗的场景，消除 <c>!timeline.HasBurstWindows</c> 旁路）：
+    /// 仅当尚未开启过自身核心爆发且当前无生效团辅时生效；
+    /// 时间轴存在爆发窗时，即使开场即允许爆发（如 0–20s），只要未到 <paramref name="openerDelayMs"/> 且允许窗未被压短（剩余窗长超过 <paramref name="minSettledWindowMs"/>），
+    /// 或处于未进窗的短临近/入窗沉降等待期，仍返回 <c>true</c>。
+    /// </summary>
+    public bool IsWaitingForOpenerBurst(
+        AcrTimelineView timeline,
+        long timelineNowMs,
+        long openerDelayMs,
+        bool hasOpenedOwnBurst,
+        long leadMs = 0,
+        long minSettledWindowMs = 15_000,
+        bool treatForbiddenAsWaiting = false)
+    {
+        var effectiveNowMs = timelineNowMs + Math.Max(0L, leadMs);
+        if (timeline.HasBurstWindows)
+        {
+            if (IsTimelineForbidden)
+                return treatForbiddenAsWaiting
+                    || (ExpectedInMs is > 0 and var nextIn && (openerDelayMs <= 0 || nextIn <= openerDelayMs));
+
+            if (hasOpenedOwnBurst || ActiveRaidBuffRemainingMs > 0)
+                return false;
+
+            if (IsTimelineAllowed
+                && openerDelayMs > 0
+                && effectiveNowMs < openerDelayMs
+                && (TimelineWindowRemainingMs > minSettledWindowMs || TimelineWindowRemainingMs <= 0))
+            {
+                return true;
+            }
+
+            return RemainingMs <= 0
+                && ExpectedInMs is > 0 and var settleIn
+                && (openerDelayMs <= 0 || settleIn <= openerDelayMs);
+        }
+
+        return !hasOpenedOwnBurst
+            && ActiveRaidBuffRemainingMs == 0
+            && openerDelayMs > 0
+            && effectiveNowMs < openerDelayMs;
+    }
+
+    /// <summary>计算当前仍需等待的起手爆发铺垫剩余毫秒数；不在起手等待期时返回 <c>0</c>。</summary>
+    public long RemainingOpenerDelayMs(
+        AcrTimelineView timeline,
+        long timelineNowMs,
+        long openerDelayMs,
+        bool hasOpenedOwnBurst,
+        long leadMs = 0,
+        long minSettledWindowMs = 15_000)
+    {
+        var effectiveNowMs = timelineNowMs + Math.Max(0L, leadMs);
+        if (timeline.HasBurstWindows)
+        {
+            if (IsTimelineForbidden)
+                return ExpectedInMs ?? timeline.NextAllowedBurstInMs(effectiveNowMs);
+
+            if (hasOpenedOwnBurst || ActiveRaidBuffRemainingMs > 0)
+                return 0L;
+
+            var settleWait = RemainingMs <= 0 ? (ExpectedInMs ?? 0L) : 0L;
+            if (IsTimelineAllowed
+                && openerDelayMs > 0
+                && effectiveNowMs < openerDelayMs
+                && (TimelineWindowRemainingMs > minSettledWindowMs || TimelineWindowRemainingMs <= 0))
+            {
+                return Math.Max(openerDelayMs - effectiveNowMs, settleWait);
+            }
+
+            return settleWait;
+        }
+
+        if (hasOpenedOwnBurst || ActiveRaidBuffRemainingMs > 0 || openerDelayMs <= 0)
+            return 0L;
+
+        return Math.Max(0L, openerDelayMs - effectiveNowMs);
+    }
+
+    /// <summary>
+    /// 判断当前是否处于首轮 2 分钟起手爆发阶段（含已加载时间轴爆发窗的场景，避免起手窗前夕或刚入窗沉降期产生假阴性）。
+    /// </summary>
+    public bool IsInOpenerTwoMinutePhase(
+        AcrTimelineView timeline,
+        bool hasOpenedOwnBurst,
+        long preStartMs = 3_000)
+    {
+        if (hasOpenedOwnBurst)
+            return false;
+
+        if (!timeline.HasBurstWindows)
+            return !HasOpenedBurst;
+
+        return IsTimelineAllowed
+            || (IsTimelineForbidden && preStartMs > 0 && NextTimelineBurstInMs <= preStartMs);
+    }
+
+    /// <summary>判断当前是否处于任意一轮 2 分钟爆发阶段（含首轮起手期与后续 2 分钟窗口）。</summary>
+    public bool IsInTwoMinuteBurstPhase(
+        AcrTimelineView timeline,
+        bool hasOpenedOwnBurst,
+        long postStartMs = 22_000,
+        long preStartMs = 3_000) =>
+        IsInOpenerTwoMinutePhase(timeline, hasOpenedOwnBurst, preStartMs)
+        || IsWithinBurstWindow(postStartMs, preStartMs);
+
+    /// <summary>
     /// 无环单一求值入口：结合实时阶段时间轴、当前帧瞬时团辅/易伤、世界提示与自身节拍构建当前帧爆发快照。
     /// </summary>
     public static BurstWindowSnapshot Read(

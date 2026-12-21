@@ -625,6 +625,41 @@ public sealed class RotationUiTests
         Assert.Equal("combat.duty_mode.high_end", StatusCapsule.DutyModeQuickKey(CombatDutyMode.HighEnd, isHighEndDuty: true));
     }
 
+    [Fact]
+    public void PartyPositionLocalizationKeysExistInBothLanguages()
+    {
+        string[] requiredKeys =
+        [
+            "combat.party_position.label",
+            "combat.party_position.tip",
+            "combat.party_position.default_option",
+            "combat.party_position.default_quick",
+            "combat.party_position.override_quick",
+            "combat.party_position.none",
+            "combat.party_position.pref_label",
+            "combat.party_position.pref_tip",
+            "combat.party_position.pref_builtin",
+            "combat.party_position.all_jobs_header",
+            "combat.party_position.reset_all",
+            "command.pos_usage",
+            "command.pos_current",
+            "command.pos_set",
+            "command.pos_reset",
+        ];
+
+        var assembly = typeof(CombatRoutineSettings).Assembly;
+        using var zhStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.zh-cn.json")!;
+        using var enStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.en.json")!;
+        var zh = JsonSerializer.Deserialize<Dictionary<string, string>>(zhStream)!;
+        var en = JsonSerializer.Deserialize<Dictionary<string, string>>(enStream)!;
+
+        foreach (var key in requiredKeys)
+        {
+            Assert.True(zh.TryGetValue(key, out var zhValue) && !string.IsNullOrWhiteSpace(zhValue), $"Missing zh-cn loc key: {key}");
+            Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing en loc key: {key}");
+        }
+    }
+
     private static RotationUi Definition() => new([new("enabled", "demo.enabled", UiControlKind.Toggle, SettingValue.FromBool(true)), new("run", "demo.run", UiControlKind.Button, Binding: new(BindingKind.Mutation, "mutation"))], [new("mode", "demo.mode", UiControlKind.Select, SettingValue.FromOptionKey("a"), [new("a", "demo.a")])], [new("command", "demo.command", new(65, Control: true), new(BindingKind.Command, "command"), Priority: 5)], Mutations: [new("mutation", "mode", SettingValue.FromOptionKey("a"))]);
     // now 有默认值只是省事；同一个热键 key 只要被派发过两次，第二次就得让它跨过 1 秒保底。
     private static HostInputState Input(int keyCode, bool typing = false, bool control = false, bool shift = false, long now = 1_000) => new(true, typing, false, true, keyCode > 0 ? new HashSet<int> { keyCode } : new HashSet<int>(), control, shift, false, now);

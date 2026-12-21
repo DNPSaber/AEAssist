@@ -26,6 +26,38 @@ public enum TimelineStatusScope : byte
     AnyParty = 3,
 }
 
+/// <summary>时间轴脚本向宿主自动选敌下发的选敌优先级覆写模式。</summary>
+public enum TimelineTargetPriority : byte
+{
+    /// <summary>恢复使用宿主用户配置的默认选敌优先级。</summary>
+    Default = 0,
+
+    /// <summary>优先选择最近敌对目标。</summary>
+    Nearest = 1,
+
+    /// <summary>优先选择最大血量最高目标。</summary>
+    HighestMaxHp = 2,
+
+    /// <summary>优先选择最大血量最低目标。</summary>
+    LowestMaxHp = 3,
+
+    /// <summary>优先选择当前血量最高目标（适用于双目标修血/高血转火）。</summary>
+    HighestCurrentHp = 4,
+
+    /// <summary>优先选择当前血量最低目标（适用于残血斩杀）。</summary>
+    LowestCurrentHp = 5,
+}
+
+/// <summary>受控时间轴原生界面提示级别。</summary>
+public enum TimelineNotifyKind : byte
+{
+    /// <summary>常规原生浮层/Toast 提示。</summary>
+    Toast = 0,
+
+    /// <summary>高优先级告警提示。</summary>
+    Warning = 1,
+}
+
 /// <summary>受控职业时间轴脚本的一次性动作/判定回调委托（稳态热路径应避免托管堆分配）。</summary>
 public delegate void TimelineActionCallback(in CombatFrame frame, ITimelineJobContext context);
 

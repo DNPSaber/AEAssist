@@ -177,7 +177,6 @@ internal readonly ref struct DancerOgcdContext
     public bool TechReadySoon =>
         Level >= TechnicalStepLevel
         && !Frame.BurstDisabled
-        && !Frame.AoeDisabled
         && !TimelineDanceHold
         && !DowntimeBurstHold
         && !SaveDying
@@ -192,7 +191,7 @@ internal readonly ref struct DancerOgcdContext
 
     public bool SpendFeathersFreely =>
         InBurst || FightEnding || DowntimeImminent
-        || Frame.BurstDisabled || Frame.AoeDisabled || Level < TechnicalStepLevel;
+        || Frame.BurstDisabled || Level < TechnicalStepLevel;
 
     // 单体和群体产羽战技共用两组触发。下个 GCD 前就会消失的预备不会造成溢出。
     public bool HasFeatherProc
@@ -217,7 +216,7 @@ internal readonly ref struct DancerOgcdContext
     {
         get
         {
-            if (!CanRunCombatTargetOgcd || FourfoldLeft <= 0 || Frame.AoeDisabled)
+            if (!CanRunCombatTargetOgcd || FourfoldLeft <= 0)
                 return false;
 
             ref readonly var tune = ref DancerTuning.Active;

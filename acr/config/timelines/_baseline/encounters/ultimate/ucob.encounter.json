@@ -18,15 +18,89 @@
     "dotBlacklist": [],
     "targets": [
       {
-        "id": "boss",
+        "id": "twintania",
+        "dataId": 8159,
+        "bnpcNameId": 1482,
+        "name": "Twintania",
+        "nameI18n": {
+          "zh-CN": "双塔尼亚",
+          "en": "Twintania"
+        },
+        "role": "focus",
+        "spawnMs": 0,
+        "despawnMs": 767462,
+        "targetable": [
+          [
+            0,
+            135645
+          ],
+          [
+            657684,
+            767462
+          ]
+        ]
+      },
+      {
+        "id": "nael_deus_darnus",
+        "dataId": 8161,
+        "bnpcNameId": 2612,
+        "name": "Nael deus Darnus",
+        "nameI18n": {
+          "zh-CN": "奈尔·神·达纳斯",
+          "en": "Nael deus Darnus"
+        },
+        "role": "focus",
+        "spawnMs": 157600,
+        "despawnMs": 769421,
+        "targetable": [
+          [
+            157600,
+            301121
+          ],
+          [
+            657684,
+            769421
+          ]
+        ]
+      },
+      {
+        "id": "bahamut_prime",
         "dataId": 8168,
+        "bnpcNameId": 3210,
         "name": "Bahamut Prime",
         "nameI18n": {
           "zh-CN": "至尊巴哈姆特",
           "en": "Bahamut Prime"
         },
         "role": "focus",
-        "spawnMs": 0
+        "spawnMs": 319217,
+        "despawnMs": 989000,
+        "targetable": [
+          [
+            319217,
+            346774
+          ],
+          [
+            357331,
+            386845
+          ],
+          [
+            403484,
+            438148
+          ],
+          [
+            454708,
+            490569
+          ],
+          [
+            518210,
+            551868
+          ],
+          [
+            829595,
+            989000
+          ]
+        ]
       }
     ],
     "phaseGraph": {
@@ -2656,7 +2730,8 @@
                 "actionId": 9962
               }
             }
-          ]
+          ],
+          "transitions": []
         }
       ]
     }

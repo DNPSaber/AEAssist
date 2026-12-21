@@ -10,7 +10,7 @@
   },
   "territoryId": 733,
   "encounterId": "ucob",
-  "encounterHash": "1695d37d086f9199",
+  "encounterHash": "3b5e907ff160fbf3",
   "scripts": [
     "scripts/ucob/P01_P1.cs",
     "scripts/ucob/P02_P1End.cs",

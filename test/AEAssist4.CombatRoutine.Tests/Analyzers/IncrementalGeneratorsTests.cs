@@ -33,7 +33,7 @@ public sealed class IncrementalGeneratorsTests
 
         Assert.Empty(result.Diagnostics);
         var generated = Assert.Single(result.GeneratedTrees).GetText(TestContext.Current.CancellationToken).ToString();
-        Assert.Contains("services.AddSingleton<global::Sample.Services.IChat>(sp => sp.GetRequiredService<global::AEAssist4.IDalamudHost>().Chat);", generated);
+        Assert.Contains("services.AddSingleton<global::Sample.Services.IChat>(static sp => sp.GetRequiredService<global::AEAssist4.IDalamudHost>().Chat);", generated);
         Assert.DoesNotContain("IgnoredArray", generated);
 
         AnalyzerTestHarness.AssertOutputCachedOnUnrelatedEdit(
