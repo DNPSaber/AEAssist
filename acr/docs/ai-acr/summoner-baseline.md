@@ -24,25 +24,28 @@
 - **双召唤灼热之光错峰**：检查小队其他召唤师施加在自身或队友身上的「灼热之光（2703）」剩余时间，避免互相覆盖 20 秒 +5% 团辅。
 - **精确 AoE 阈值**：3+ 目标启用「灵极核爆 / 星极核爆 / 炼狱之炎」、「能量抽取」、「痛苦核爆（Lv92+，Lv40–91 为 2+）」及蛮神灾祸/灾变；基础填充「三重灾祸（120p）」在 4+ 目标下优于「毁荡（400p）」。
 
-## 无头基准快照（`eval-acr --job smn --seeds 1,2,3`，`v3`）
+## 无头基准快照（`eval-acr --job smn --seeds 1,2,3`，Release x64）
 
-- **Phase 3 栈上微前瞻与 14 维 Route B（`SummonerMicroRollout` / `SummonerMiniState` ≤ 64 B + `SummonerTuning`）**：新增 `SummonerMiniState`（52 B）与 `SummonerMicroRollout`（融合团辅漂移等待、终战 6×GCD 搜索、毁绝团辅尾优先及高难 `null-IsBoss` 兼容 `AllowNullBossInHighEndDuty`）及 14 维调参结构体 `SummonerTuning`（标注 `[SuppressMessage("AEAssist4", "AEAS0011", ...)]`，`Batch2OptimizationRegressionTests` 与 `0.00 B/frame`）。`eval-acr --suite default --seeds 1` **`400.06 rPPS`**、`--suite stress --seeds 1` **`368.68 rPPS`**（Phase 2 `368.28`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+- **Phase 3 栈上微前瞻与 14 维 Route B（`SummonerMicroRollout` / `SummonerMiniState` 52 B ≤ 64 B + `SummonerTuning`）**：
+  - 修复 `SummonerMicroRollout.TryPickEndgameAction` 在 `Attunement > 0` 时提前返回导致的死代码缺陷，打通终战最后 1–2 GCD 允许 800p 蛮神覆写 280p 绿宝石之仪的分支，并补充风神 12s 内螺旋气流折算与 `BuffRemainingMs`（含 `Medicated`）搜索加权；
+  - 团辅/爆发药/双目标且站定突进近战安全时在 `SummonerContext.PreferIfritFirst` 中启用火神优先调度（其余常规与走位高压保持泰坦优先）；
+  - 站定窗口末尾与团辅/药水尾段启用 `Swiftcast` 抢救/锁快照（含火神残窗 `windowRem <= RubyCastMs + 150` 瞬发 620p 红宝石之仪抢救），并将 `BuffDriftWaitMaxMs` 接入 `SearingLightRule`、`Medicated` 残窗接入 `AetherflowSpend` / `RuinIVRule` / `ShouldPrioritizeRuinIVInBuff`（`<= 3.0s`）。
+  - `eval-acr --suite default --seeds 1,2,3`：**`401.10 rPPS`**（较基线 `400.02` **`+1.08` / `+0.27%`**，`contrib=179255.0` [`+549.0` / `+0.31%`]，`supp=32.98%`，`failed=0`）；
+  - `eval-acr --suite stress --seeds 1,2,3`：**`368.62 rPPS`**（较基线 `368.49` **`+0.13` / `+0.04%`**，`contrib=113602.6` [`+33.4`]，`failed=0`）；
+  - `audit-acr --scenario free-390 --horizon-sec 150 --beam-width 96 --potion true --grid`：**`406.45 rPPS`**（Oracle `397.53`，`gap=-2.44%`），**`20/20 PASS`**（`minUptime=100.0%`，`failed=0`）；`AcrTests` `45+4 PASS`、`verify-acr` 0 警告。
 
 | Scenario | Mode | rPPS | Contrib | Support Window Share | GcdCpm | Failed |
 |---|---|---:|---:|---:|---:|---:|
-| free-390 | reactive | `374.46` | `162471` | `37.0%` | `24.8` | `0` |
-| lindwurm | timeline | `379.69` | `159921` | `36.5%` | `25.1` | `0` |
-| m1s | timeline | `370.24` | `212204` | `35.4%` | `24.8` | `0` |
-| m2s | timeline | `338.68` | `204325` | `23.0%` | `22.4` | `0` |
-| m3s | timeline | `369.73` | `257807` | `33.5%` | `24.8` | `0` |
-| aoe-3target | reactive | `563.70` | `74180` | `32.1%` | `25.0` | `0` |
-
-> `eval-acr --job smn --seeds 1,2,3` 6 场景均值：`rPPS=399.42`（vs 基线 `+5.80` / `+1.47%`），`contrib=178484.6`（`+2363.9` / `+1.34%`），`supp=32.91%`（`+6.75pp`），`failed=0`。
-> `JobSimDump`（`m1s` + `preset.high_end` + `potion=true`）：`rPPS=377.14`（vs 基线 `373.29`），`contrib=216040.2`（vs `213809.8`），`supp=35.44%`（vs `30.78%`），`failed=0`。
+| free-390 | reactive | `374.65` | `162549` | `37.2%` | `24.8` | `0` |
+| lindwurm | timeline | `382.12` | `160912` | `37.2%` | `24.7` | `0` |
+| m1s | timeline | `371.81` | `212938` | `35.5%` | `25.0` | `0` |
+| m2s | timeline | `344.86` | `207985` | `22.2%` | `22.6` | `0` |
+| m3s | timeline | `369.30` | `256943` | `33.2%` | `24.8` | `0` |
+| aoe-3target | reactive | `563.87` | `74203` | `32.7%` | `25.0` | `0` |
 
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.SummonerAI/AEAssist.ACR.SummonerAI.csproj -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.SummonerCombatRunTests -class AEAssist4.CombatRoutine.Tests.SummonerStrategyBenchmarkTests
+dotnet build acr/src/AEAssist.ACR.SummonerAI/AEAssist.ACR.SummonerAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.SummonerCombatRunTests -class AEAssist4.CombatRoutine.Tests.SummonerStrategyBenchmarkTests
 ```

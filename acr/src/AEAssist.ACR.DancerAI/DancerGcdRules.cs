@@ -289,11 +289,12 @@ internal static class DancerGcdRules
                 : resolved == entry.CanonicalId);
     }
 
-    // 大舞后仅在后续确实有机会重新获得落幕舞时，才提前消耗旧预备。
+    // 大舞后仅在后续确实有机会重新获得落幕舞时，才提前消耗旧预备；若灵光 >= 80 且拂晓舞就绪，先打拂晓舞泄 50 灵光避免落幕舞产灵光溢出。
     private static ResolverResult PostTechnicalLastDance(in DancerGcdContext ctx)
     {
         var nextGcd = ctx.GcdRemainingMs;
         return ctx.LastDanceLeft > nextGcd && Remaining(ctx.Frame, TechnicalFinishStatus) > nextGcd
+            && !(ctx.Level >= DanceOfTheDawnLevel && ctx.DawnLeft > nextGcd && ctx.Gauge.Esprit >= 80)
             && TrySharedRecast(in ctx, nextGcd + ctx.WeaponskillGcdMs * 14 / 10, out var cooldown, out var resolved)
             && CanSpendLastDanceFirst(in ctx, resolved, cooldown)
             ? Hit(LastDance)

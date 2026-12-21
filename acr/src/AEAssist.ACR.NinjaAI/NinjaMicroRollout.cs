@@ -222,11 +222,11 @@ internal static class NinjaMicroRollout
         return state.EffectiveKunaiWaitMs < nextAfterSpendMs + 4_000L;
     }
 
-    /// <summary>推演在即将打出的介毒之术/夺取前，当前忍气是否会在下次 GCD 或介毒 +40 后突破 100 上限。</summary>
+    /// <summary>推演在即将打出的介毒之术/夺取前，当前忍气是否会被 +40 忍气顶满溢出。</summary>
     public static bool WillDokumoriOvercapNinki(in NinjaMiniState state)
     {
         if (state.DokumoriCdMs <= state.GcdMs)
-            return state.EffectiveNinki > NinkiCap - 40;
+            return state.EffectiveNinki + 40 > NinkiCap;
 
         return false;
     }
@@ -282,6 +282,9 @@ internal static class NinjaMicroRollout
             return 0;
 
         var bunshinBonus = hasBunshin ? 5 : 0;
+        if (NinjaPolicy.Remaining(ctx.Frame, PhantomKamaitachiReadyStatus) > 0 && ctx.InBurst)
+            return (byte)(10 + bunshinBonus);
+
         if (ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var lastComboId }
             && lastComboId == GustSlash.CanonicalId)
         {

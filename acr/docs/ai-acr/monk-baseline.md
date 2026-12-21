@@ -21,12 +21,12 @@
 - **团辅、回应战技与斗气（`BurstCycleAnchor` + `PartyBurstWindow` + `PartyBuffOverlapQuery` + `AcrTimelineView`）**：
   - 起手在相对进战 3 GCD / 爆发锚点铺垫后开启 `义结金兰`（120s，全队 +5% 伤害与斗气获取；开启前经 `PartyBuffOverlapQuery.HasOtherPartyMemberBuff` 避让同队其他武僧已施放的 `义结金兰`）与 `红莲极意`（60s，自身 +15% 伤害），并在接近 `PartyBurstWindow` 预期团辅窗或时间轴 `BurstWindows` 前做短停留（`<= 2.5s`）以使两者完整落入爆发窗；偶数分钟爆发药通过 `ctx.BurstClock.IsWithinBurstWindow(25_000, preBurstLead)` 与 2 分钟 `义结金兰`/团辅锚点守卫在 `红莲极意`/`义结金兰` 或团辅窗极临近（`<= 3s`）且具备有效输出接触（`HasUptime`）时提前 1 拍顺插，完整覆盖双必杀技与 `乾坤斗气弹`/`绝空拳`，并经 `BurstPotionGuard` 校验 800ms 织入窗、防重交、>15s 战斗/停手余量及道中留爆发保护。
   - `疾风极意`（90s）若距离下轮 `红莲极意` `<= 6s`（含红莲已就绪待团辅落齐且非道中扣留）且战斗与停手余量充足则短等对齐红莲，否则卡 CD 释放；100 级 `乾坤斗气弹`（20 码，附加 `无相身形`）与 96 级 `绝空拳`（10 码直线）在爆发期优先打出或临期抢救（红莲即将开启时 `绝空拳` 短等），同时不覆盖未消费的 `无相身形` 与震脚必杀链。
-  - 斗气达到 5 档后在 `义结金兰` / `红莲极意` 之后、先于 `疾风极意` / `震脚` 倾泻 `铁山靠`/`阴阳斗气斩` 或 `空鸣拳`/`万象斗气圈`（按命中数与射程自动切换）；当 `红莲极意`、`义结金兰` 或预期团辅极临近（`<= 1s`）且当前斗气未达硬防溢出阈值（`< 9`）时让路高优爆发。
+  - 斗气防溢出与常规消费分离：在爆发药/震脚/真北之上设 `mnk.ogcd.chakra-overcap`（义结金兰期间 ≥ 8 斗气、常态 ≥ 9 斗气立即倾泻防溢出），常规 5 档斗气保持在震脚之后以免延迟震脚落地；当 `红莲极意`、`义结金兰` 或预期团辅极临近（`<= 1s`）且当前斗气未达防溢出阈值时让路高优爆发。太阳震脚（`PickPerfectBalanceGcd`）在红莲极意开启前优先消耗无功力生成器，开启后优先消耗高威力功力战技；原生 `< 4 * GcdMs` 停手前震脚屏蔽（融合 `frame.WorldHints.NextDowntimeInMs`）覆盖双目标/群体与 60–99 级；高难环境兼容空 `IsBoss` 目标（`AllowNullBossInHighEndDuty` / `IsBossOrHighEndTarget`）。
   - **远距空闲斗气接入 `ResolverLane.Always`（`IdleOgcd`）**：注册 `monk-idle-ogcd` 经 `AcrResolverRouter.FilterIdleOgcd` 仅放行带 `AllowIdleOgcd = true` 的远程 `空鸣拳`/`万象斗气圈`（绝不放行常规爆发/真北）；当离开近战且无 5 码范围命中（`!HasUptime`）而目标处于 10 码直线内时，若满足直线多目标净收益、高斗气防溢出（`>= 9`）、终战/停手前倾泻，或开启 `auto-meditation` 且远距满斗气持续达到 `3_000ms` 防抖窗（避免短时拉扯把 `400` 威力 `阴阳斗气斩` 贱卖给单目标 `160` 威力并触发跨边界 `冥想` 延迟），则主动通过 `IdleOgcd` 倾泻 `万象斗气圈` 并衔接 `1s` `冥想` 回充斗气。
 - **战前准备、副本留爆发与停手/终战（`AcrTimelineView` + `DungeonTrashQuery`）**：
   - 脱战时即使没有目标或倒计时，也可按 `auto-meditation` 开关用 `铁山斗气`/`万象斗气` 补满 5 斗气。战前 `演武` 限倒计时剩余时间大于 0.5 秒且不超过 15 秒，或选中训练假人/迷宫副本，且需缺少 `无相身形`、无剩余震脚层数、无三枚兽形查克拉且 `BlitzRemainingMs <= 0`。倒计时自动突进受私有开关 `hold-thunderclap-moving`（默认 `true`）及宿主 `frame.WorldHints` 安全门控（`IsDashSafe != false` 且 `ImminentSpecialMode != WorldSpecialMode.NoMovement`）保护，移动中或危险机制窗口暂缓 `轻身步法`。
   - 开启 `dungeon-save-burst`（默认 `true`）时，四人本小怪残血波次与无时间轴四人本 Boss 极残血（`<= 5%`）保留 `义结金兰`、`红莲极意`、`疾风极意` 与双充能 `震脚`；高难、团本、带时间轴战斗与训练假人自动放行。
-  - 停手前或终战前 `<= 6 * GcdMs` 窗口内激活零分配栈上精确微搜索（`MonkMicroRollout.TryPickEndWindowAction`，深度 ≤ 6、节点上限 128、`0.00 B/frame`），统筹 `Masterful Blitz`、`Fire's Reply` / `Wind's Reply`、残余 `Perfect Balance` 与 `Six-Sided Star` 收尾；近战远离 8y–15y 时按 10y/20y 射程优先级优先使用 `Wind's Reply` / `Fire's Reply`，红莲/金兰尾 `<= 2s` 提前放行 10y `Enlightenment`。
+  - 停手前或终战前 `<= 6 * GcdMs` 窗口内激活零分配栈上精确微搜索（`MonkMicroRollout.TryPickEndWindowAction`，深度 ≤ 6、节点上限 128、`0.00 B/frame`），纳入准确必暴相对倍率（`1.3925`）、爆发药/团辅剩余窗口与义结金兰 10 斗气上限（Lv88+ 战技额外斗气），并在剩余步数无法完成必杀技时仍选择最高威力震脚战技，统筹 `Masterful Blitz`、`Fire's Reply` / `Wind's Reply`、残余 `Perfect Balance` 与 `Six-Sided Star` 收尾；近战远离 8y–15y 时按 10y/20y 射程优先级优先使用 `Wind's Reply` / `Fire's Reply`，红莲/金兰尾 `<= 2s` 提前放行 10y `Enlightenment`。
 
 ## 减伤、控制面与面板
 
@@ -34,18 +34,18 @@
 - **标准化控制命令（`MonkCommands`）**：注册 `mit.party.feint`、`mit.party.mantra`、`mit.self.riddle_of_earth`（若 `金刚周天预备` 生效中则转为施放 `金刚周天`）、`util.true_north` 与 `util.anti_kb`，均附带 `CommandSpec` 元数据供时间轴脚本与 `export-api` 导出。
 - **面板、双预设与调试视图（`MonkSettings` + `MonkDebugPanel`）**：提供 `auto-meditation`、`auto-form-shift`、`countdown-pull`、`potion` 与 `dungeon-save-burst` 开关（自动真北统一由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 控制，本包通过 `ManagesAutoTrueNorth()` 保留在 `MonkOgcdRules` 中的精细优先级）、私有设置 `hold-thunderclap-moving`、高难（`preset.high_end`）与四人本（`preset.dungeon`）双预设、5 组对应标准热键（保持 5 槽浮窗锁点）及独立调试面板（斗气/兽形查克拉进度条、命轮、三系功力、当前身形、红莲/金兰/疾风/震脚冷却与决策轨迹）。
 
-## 模拟基准快照（`eval-acr` 三种子均值）
+## 模拟基准快照（`eval-acr` 三种子均值，Release x64）
 
-以下为当前默认配置（含 Route A 2 条残差规则与 Layer 2++ 终战栈上微搜索）在离线模拟六类标准场景（`eval-acr --job mnk --seeds 1,2,3`，含 `free-390` / `lindwurm` / `m1s` / `m2s` / `m3s` / `aoe-3target`）中的实测读数（均分 **`430.20 rPPS`**, `m2s 266.43`, 压力 `--suite stress` **`412.51 rPPS`**, `--grid-suite all` **`23/23 PASS`**, `failedActions=0`；`Benchmarks` 实测 `monk decisions` 为 **`0.00 B/frame`**（0/0/0 GC）。
+以下为当前默认配置（含 Route A 2 条残差规则与 Layer 2++ 终战栈上微搜索）在离线模拟六类标准场景（`eval-acr --job mnk --seeds 1,2,3`，含 `free-390` / `lindwurm` / `m1s` / `m2s` / `m3s` / `aoe-3target`）中的实测读数（均分 **`429.46 rPPS`** vs baseline `+0.14`, `contrib 192386.5` `+77.6`, `supp 26.05%` `+0.04pp`, 压力 `--suite stress` **`412.69 rPPS`** `+0.18`, `audit-acr` 150s+药 **`467.63 rPPS`** `gap -2.40%` **`20/20 PASS`**, `failedActions=0`；`Benchmarks` 实测 `monk decisions` 为 **`0.00 B/frame`**）。
 
 | Scenario | Mode | rPPS | Contrib | Supp% | Failed |
 |---|---|---:|---:|---:|---:|
-| `free-390` | reactive | `435.31` | `188051.6` | `29.82%` | `0` |
-| `lindwurm` | timeline | `444.73` | `186451.3` | `30.09%` | `0` |
-| `m1s` | timeline | `432.26` | `246698.0` | `28.08%` | `0` |
-| `m2s` | timeline | `265.14` | `161068.4` | `17.64%` | `0` |
-| `m3s` | timeline | `430.15` | `298856.0` | `25.97%` | `0` |
-| `aoe-3target` | reactive | `572.31` | `75294.0` | `31.99%` | `0` |
+| `free-390` | reactive | `435.42` | `188100` | `29.8%` | `0` |
+| `lindwurm` | timeline | `442.49` | `185537` | `28.7%` | `0` |
+| `m1s` | timeline | `430.65` | `245802` | `25.4%` | `0` |
+| `m2s` | timeline | `268.65` | `163134` | `16.9%` | `0` |
+| `m3s` | timeline | `427.22` | `296453` | `23.5%` | `0` |
+| `aoe-3target` | reactive | `572.31` | `75294` | `32.0%` | `0` |
 
 ## 验证
 

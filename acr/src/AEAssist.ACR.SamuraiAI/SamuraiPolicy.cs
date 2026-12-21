@@ -15,6 +15,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     internal const long KenkiGuardMs = 1_500;
     private const long HiganbanaRefreshMs = 5_000;
     private const long HiganbanaBurstRefreshMs = 8_000;
+    private const long HiganbanaMedicatedBurstRefreshMs = 10_000;
     internal const long HiganbanaMinHorizonMs = 24_000;
 
     internal static readonly uint[] MeikyoFinisherIds =
@@ -35,19 +36,28 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
     private static readonly GcdForecastEvaluator<ForecastEvalState> ForecastEvaluator = EvaluateGcdForecast;
 
     private static readonly BurstWindowOptions BurstOptions = new(
-        OpenerDelayMs: 9_000,
+        OpenerDelayMs: 5_000,
         AllowNullBossInHighEndDuty: true,
         CarryHorizonMs: 15_000,
         TimelineSettleDelayMs: 4_000,
-        MinSettledWindowMs: 15_000);
+        MinSettledWindowMs: 15_000,
+        OwnBurstLeadDelayMs: 4_300);
 
     private static readonly BurstWindowOptions ReburstOptions = new(
-        OpenerDelayMs: 9_000,
+        OpenerDelayMs: 5_000,
         AllowNullBossInHighEndDuty: true,
         CarryHorizonMs: 15_000,
         TimelineSettleDelayMs: 2_000,
-        MinSettledWindowMs: 15_000);
+        MinSettledWindowMs: 15_000,
+        OwnBurstLeadDelayMs: 4_300);
 
+    private static readonly BurstWindowOptions ShiftedReburstOptions = new(
+        OpenerDelayMs: 5_000,
+        AllowNullBossInHighEndDuty: true,
+        CarryHorizonMs: 15_000,
+        TimelineSettleDelayMs: 2_000,
+        MinSettledWindowMs: 15_000,
+        OwnBurstLeadDelayMs: 0);
     private readonly AcrTimelineView _timeline = new();
     private readonly SamuraiTracker _tracker = new();
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _trashMemo;
@@ -265,13 +275,20 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         bool inOwnBurst,
         long? ownMajorCdRemainingMs)
     {
-        ref readonly var options = ref (timelineNowMs < 25_000 ? ref BurstOptions : ref ReburstOptions);
+        var trackerSnap = _tracker.Snapshot;
+        var fightRemainingMs = _timeline.FightRemainingMs(timelineNowMs);
+        var sinceLastOwn = trackerSnap.BurstCadence.SinceLastOwnBurstMs(frame);
+        var shiftedOrEnding = trackerSnap.LastOwnBurstIntervalMs > 124_000
+            || sinceLastOwn is > 124_000
+            || fightRemainingMs <= 25_000;
+        ref readonly var reburstOpts = ref (shiftedOrEnding ? ref ShiftedReburstOptions : ref ReburstOptions);
+        ref readonly var options = ref (timelineNowMs < 25_000 ? ref BurstOptions : ref reburstOpts);
         return BurstWindowSnapshot.Read(
             frame,
             target,
             _timeline,
             timelineNowMs,
-            _tracker.Snapshot.BurstCadence,
+            trackerSnap.BurstCadence,
             inOwnBurst,
             ownMajorCdRemainingMs,
             in options,
@@ -305,8 +322,38 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
             return false;
 
         var dotRemaining = FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, HiganbanaStatus) ?? 0;
-        var threshold = raidRemainingMs > 0 && raidRemainingMs <= gcdMs + 500 ? HiganbanaBurstRefreshMs : HiganbanaRefreshMs;
+        var threshold = raidRemainingMs > 0 && raidRemainingMs <= gcdMs + 500
+            ? (HasStatus(frame, BurstPotionGuard.MedicatedStatusId) ? HiganbanaMedicatedBurstRefreshMs : HiganbanaBurstRefreshMs)
+            : HiganbanaRefreshMs;
         return dotRemaining <= threshold;
+    }
+
+    internal static bool NeedsHiganbanaPrep(
+        ICombatFrame frame,
+        EntitySnapshot target,
+        byte level,
+        AcrTimelineView? timeline,
+        long timelineNowMs,
+        long fightRemainingMs,
+        long downtimeInMs,
+        long gcdMs,
+        long raidRemainingMs,
+        bool useAoeIaijutsu)
+    {
+        if (level < HiganbanaLevel || useAoeIaijutsu)
+            return false;
+        if (timeline is not null && target.DataId != 0 && timeline.IsDotBlacklisted(target.DataId))
+            return false;
+
+        var despawnMs = timeline is not null && target.DataId != 0 ? timeline.TargetDespawnMs(target.DataId) : null;
+        var targetRemainingMs = despawnMs is { } despawn ? Math.Max(0, despawn - timelineNowMs) : long.MaxValue;
+        var horizonMs = Math.Min(fightRemainingMs, Math.Min(downtimeInMs, targetRemainingMs));
+        if (horizonMs < HiganbanaMinHorizonMs)
+            return false;
+
+        var dotRemaining = FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, HiganbanaStatus) ?? 0;
+        var prepThreshold = Math.Max(2L * gcdMs + 1_000L, raidRemainingMs > 0 && raidRemainingMs <= 2L * gcdMs + 500L ? HiganbanaBurstRefreshMs : HiganbanaRefreshMs);
+        return dotRemaining <= prepThreshold;
     }
 
     internal static bool NearChargeCap(ActionStateSnapshot? action, long horizon) =>

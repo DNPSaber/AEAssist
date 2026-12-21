@@ -23,23 +23,28 @@
 - **前瞻移动瞬发、位移安全门控与防卡顿**：`RedMageOgcdRules` 在 `AccelerationRule` 与 `SwiftcastRule` 中通过 `RedMagePolicy.PickGcd(..., forecast: true)` 与 `HasReadyInstantForMovement` 前瞻已有瞬发 GCD（连续咏唱、即刻、促进、显贵冲击、收尾连击、近战连击与进近战窗口），手持可用瞬发时不抢交「促进」「即刻咏唱」；站定施放「即刻咏唱」前前瞻确认下一发确需读条，同时解除「促进」临近满层防溢出被 12 秒短冷却长窗误锁的问题（站定持续战对常规读条强开「即刻咏唱」在 M2S 易引发 `GrandImpactReady` 过期，故保留原爆发/低级触发条件）。`CorpsACorpsRule`（及 `RedMageOpener`）与 `DisplacementRule` 分别检查 `WorldHints.IsDashSafe != false`、`WorldHints.IsBackdashSafe != false` 及 `WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement`，在机制禁位移或突进/后跳危险时阻断强制位移。近战与短程能力技统一经 `TargetQuery.CanReach` 校验原生可达性，设置读取统一走 `SettingQuery`。
 - **零分配热路径与编译期检查**：`RedMagePolicy`、`RedMageGcdRules`、`RedMageOgcdRules`、`RedMageTargeting`、`RedMageMitigation` 与 `RedMageCommands` 热路径零堆分配；全包通过 `AEAS0001`、`AEAS0010`、`AEAS0011` 与 `CA2007` 编译期检查，中文文案与 `loc/zh-CN.json`、`loc/en.json` 完全对称。
 
-## 模拟器无头基准快照（`seed=1`）
+## 模拟器无头基准快照（`eval-acr --job rdm --seeds 1,2,3`，Release x64）
 
-- **Phase 3 栈上微前瞻与 16 维 Route B（`RedMageMicroRollout` / `RedMageMiniState` ≤ 64 B + `RedMageTuning`）**：新增 `RedMageMiniState`（48 B）与 `RedMageMicroRollout`（双决断前多余魔元连击泄放 `CanSpendExtraMeleeBeforeBurst` 与停手/终战魔续斩裁决）及 16 维只读调参结构体 `RedMageTuning`；同时将 `MeleeEntry` 进近战前对 `GrandImpactReady` 的安全保护统一收紧为 `GrandImpactLeftMs <= 13_500`，消除长魔剑+终结连击期间显贵冲击过期（`Free390` `ExpiredProcs = 0`）。`eval-acr` 6 场景均值 **`384.74 rPPS`**（Phase 2 `384.56`，`contrib=172927.3`，`supp=28.71%`，`failed=0`）、`--suite stress` **`359.40 rPPS`**（Phase 2 `359.36`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**（`free-390` `390.46` vs Oracle `382.51`，`gap=-2.07%`）。
+- **Phase 3 栈上微前瞻与 16 维 Route B（`RedMageMicroRollout` / `RedMageMiniState` 48 B ≤ 64 B + `RedMageTuning`）**：
+  - 将 `SwiftUpgradeJoltMinEmboldenCdMs` 由 `42_000` 调整至 `30_000` 并附加 `!IsNextGcdEnteringMelee` 与 `MaxMana <= 92` 护栏，解锁 2m 周期内 `t≈80s` 的站定「即刻咏唱 -> 赤暴雷/赤暴风」，同步增加窗口末尾站定读条抢救；
+  - 团辅尾窗（`<= 2.5s`）在 `SustainedShortCd` 中将 `Prefulgence`（1200p）与 `ViceOfThorns`（950p）排在 `Fleche`/`ContreSixte` 之前；将 `MedicatedLeftMs`（残余 `<= 4.0s` 倾泻）接入 `InBurst`；
+  - 修正 `ShouldCutHardcastForReprise`（计入 `gcdRem` 与 `150ms` 读条余量），补充终战魔续斩奇偶精确判定 `ShouldSpendFightEndReprise`（残余 `<= 5*GcdMs` 且无法凑齐近战时，仅在残余 GCD 为奇数或魔续斩数覆盖全部残余 GCD 时出手），并修正走位空闲帧优先交「促进」而不提前破魔元或误打「魔续斩」。
+  - `eval-acr --suite default --seeds 1,2,3`：**`384.88 rPPS`**（较基线 `384.74` **`+0.14` / `+0.04%`**，`contrib=172988.5` [`+61.2`]，`supp=28.74%` [`+0.03pp`]，`failed=0`）；
+  - `eval-acr --suite stress --seeds 1,2,3`：**`358.23 rPPS`**（`--fail-below-baseline` PASS，`supp=+0.50pp`，`failed=0`）；
+  - `audit-acr --scenario free-390 --horizon-sec 150 --beam-width 96 --potion true --grid`：**`390.46 rPPS`**（Oracle `382.51`，`gap=-2.07%`，Top-5 分歧均为 `0.00/s`），**`20/20 PASS`**（`free-lv70` `238.86 -> 243.82` [`+4.96`]、`free-lv100-nopotion` `377.21 -> 379.83` [`+2.62`]，`minUptime=100.0%`，`failed=0`）；`AcrTests` `62+4 PASS`、`verify-acr` 0 警告。
 
-| Scenario | Mode | rPPS | SupportBuffShare | EmboldenCount | ExpiredProcs | Failed |
+| Scenario | Mode | rPPS | Contrib | Support Window Share | GcdCpm | Failed |
 |---|---|---:|---:|---:|---:|---:|
-| free-390 | reactive | `334.06` | `26.76%` | `4` | `0` | `0` |
-| lindwurm | timeline | `347.94` | `29.53%` | `4` | `0` | `0` |
-| m1s | timeline | `324.81` | `28.45%` | `5` | `0` | `0` |
-| m2s | timeline | `281.23` | `17.32%` | `5` | `0` | `0` |
-| m3s | timeline | `311.15` | `25.88%` | `5` | `0` | `0` |
-
-> 已结合 `GrandImpact` 400 MP、自然回蓝 `200 MP/3s` 及自身「鼓励」（1239）1.10x 验证：`eval-acr --job rdm --seeds 1,2,3` 6 场景均值 `rPPS=384.69`（对比基线 `0.00`），`contrib=173003.1`（`+0.0` / `0.00%`），`supp=28.26%`（`+0.00pp`），`failed=0`，`M2S` 零过期 proc；无倒计时起手 `Pot1` 对齐至 GCD 2。
+| free-390 | reactive | `365.65` | `158478` | `32.0%` | `25.6` | `0` |
+| lindwurm | timeline | `372.01` | `156666` | `32.8%` | `25.9` | `0` |
+| m1s | timeline | `363.51` | `208036` | `30.4%` | `25.7` | `0` |
+| m2s | timeline | `329.26` | `198337` | `19.2%` | `23.2` | `0` |
+| m3s | timeline | `356.64` | `247747` | `27.8%` | `25.6` | `0` |
+| aoe-3target | reactive | `522.21` | `68668` | `30.4%` | `25.5` | `0` |
 
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.RedMageAI/AEAssist.ACR.RedMageAI.csproj -c Debug -p:Platform=x64
 dotnet build acr/src/AEAssist.ACR.RedMageAI/AEAssist.ACR.RedMageAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.RedMageCombatRunTests -class AEAssist4.CombatRoutine.Tests.RedMageStrategyBenchmarkTests
 ```

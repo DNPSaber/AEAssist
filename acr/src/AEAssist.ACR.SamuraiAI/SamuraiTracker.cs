@@ -8,7 +8,8 @@ namespace AEAssist.ACR.SamuraiAI;
 /// <summary>武士跨帧追踪器只读快照：提供进战时间轴参考与自身爆发节拍快照读取（零堆分配）。</summary>
 internal readonly record struct SamuraiTrackerSnapshot(
     long CombatStartSampledAtMs,
-    SelfBurstCadenceSnapshot BurstCadence)
+    SelfBurstCadenceSnapshot BurstCadence,
+    long LastOwnBurstIntervalMs)
 {
     /// <summary>计算当前时间轴参考时刻（毫秒）；无战斗经过时长时回退本地进战采样差。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -38,6 +39,9 @@ internal sealed class SamuraiTracker
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
     private SelfBurstCadenceTracker _burstCadence;
+    private long _lastBurstStartSampledAtMs = long.MinValue;
+    private long _lastOwnBurstIntervalMs;
+    private bool _lastOwnBurstActive;
 
     private uint _castingActionId;
     private long _castingStartedAtMs;
@@ -54,7 +58,7 @@ internal sealed class SamuraiTracker
     private bool _postCastBaselineOgiReady;
 
     /// <summary>获取当前帧跨帧追踪器只读快照。</summary>
-    public SamuraiTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstCadence.Snapshot);
+    public SamuraiTrackerSnapshot Snapshot => new(_combatStartSampledAtMs, _burstCadence.Snapshot, _lastOwnBurstIntervalMs);
 
     /// <summary>重置跨帧读条追踪、防重入状态与自身爆发节拍。</summary>
     public void Reset()
@@ -69,6 +73,9 @@ internal sealed class SamuraiTracker
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
         _burstCadence.Reset();
+        _lastBurstStartSampledAtMs = long.MinValue;
+        _lastOwnBurstIntervalMs = 0;
+        _lastOwnBurstActive = false;
         ClearCasting();
         ClearPostCast();
     }
@@ -115,11 +122,22 @@ internal sealed class SamuraiTracker
         if (inCombat)
         {
             var ownBurstActive = FrameQuery.RecentlyUsedAction(frame, Ikishoten.Key, 20_000)
-                || SamuraiPolicy.HasStatus(frame, OgiNamikiriReadyStatus);
+                || SamuraiPolicy.HasStatus(frame, OgiNamikiriReadyStatus)
+                || SamuraiPolicy.HasStatus(frame, ZanshinReadyStatus);
+            if (ownBurstActive && !_lastOwnBurstActive)
+            {
+                var nowMs = frame.Header.SampledAtMs;
+                _lastOwnBurstIntervalMs = _lastBurstStartSampledAtMs != long.MinValue
+                    ? Math.Max(0, nowMs - _lastBurstStartSampledAtMs)
+                    : 0;
+                _lastBurstStartSampledAtMs = nowMs;
+            }
+            _lastOwnBurstActive = ownBurstActive;
             _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
         }
         else
         {
+            _lastOwnBurstActive = false;
             _burstCadence.ObserveOwnBurst(frame, false);
         }
 

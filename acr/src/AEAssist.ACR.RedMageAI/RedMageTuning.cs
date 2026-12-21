@@ -100,7 +100,7 @@ internal readonly struct RedMageTuning
         openerShortCdMode: 1.0,
         accelCapGuardMs: 5_000.0,
         accelEmboldenHoldMs: 8_000.0,
-        swiftUpgradeJoltMinEmboldenCdMs: 42_000.0,
+        swiftUpgradeJoltMinEmboldenCdMs: 30_000.0,
         chargeOvercapBufferMs: 5_000.0,
         fightEndDumpMs: 12_000.0,
         moveInstantMode: 1.0);

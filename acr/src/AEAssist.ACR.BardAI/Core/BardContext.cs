@@ -74,9 +74,14 @@ public readonly ref struct BardContext
     public long BlastArrowRemainingMs => OwnedStatusMs(BardJobStatusIds.BlastArrowReady);
     public long ResonantArrowRemainingMs => OwnedStatusMs(BardJobStatusIds.ResonantArrowReady);
     public long RadiantEncoreRemainingMs => OwnedStatusMs(BardJobStatusIds.RadiantEncoreReady);
-    public byte RadiantEncoreStacks =>
-        FrameQuery.Status(Frame, Frame.Player.ObjectId, BardJobStatusIds.RadiantEncoreReady)?.Stacks
-        ?? (byte)(RadiantEncoreRemainingMs > 0 ? 1 : 0);
+    public byte RadiantEncoreStacks
+    {
+        get
+        {
+            var stacks = StatusQuery.OwnedStacks(Frame, Frame.Player.ObjectId, BardJobStatusIds.RadiantEncoreReady);
+            return stacks > 0 ? (byte)stacks : (byte)(RadiantEncoreRemainingMs > 0 ? 1 : 0);
+        }
+    }
     public long BarrageRemainingMs => OwnedStatusMs(BardJobStatusIds.Barrage);
     public bool HasBarrage => BarrageRemainingMs > 0;
     public bool IsBarragePending =>

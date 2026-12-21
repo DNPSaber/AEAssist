@@ -2673,6 +2673,97 @@ public sealed class MachinistCombatRunTests
         Assert.Contains(unknownTrace, x => x.Id == Hypercharge);
     }
 
+    [Fact]
+    public void TwoTargetReassembledPrioritizesChainSawAndThreeTargetPrefersMaxChargeBioblaster()
+    {
+        // 1. 双目标携带整备且空气锚与回转飞锯同就绪时，优先整备群体回转飞锯（1155p > 660p）。
+        var twoTargetTrace = Run(3_000, enableBurst: true, enableAoe: true,
+            prepare: w =>
+            {
+                w.SetEntities([
+                    PlayerEntity(),
+                    EnemyEntity(DummyId, new Vector3(0, 0, 3)),
+                    EnemyEntity(DummyId + 1, new Vector3(0, 0, 5)),
+                ]);
+                w.SetStatuses([new StatusSnapshot(w.Player.ObjectId, Reassembled, w.Player.ObjectId, 5_000, 1)]);
+                w.PutOnRecast(BarrelStabilizer, 10_000);
+                w.PutOnRecast(Wildfire, 10_000);
+            });
+        Assert.Equal(ChainSaw, twoTargetTrace.First(x => x.Kind == SimulatedActionKind.Gcd).Id);
+
+        // 2. 三目标毒菌冲击满 2/2 层时优先于空气锚出手，立即起转充能计时器。
+        var threeTargetTrace = Run(3_000, enableBurst: true, enableAoe: true,
+            prepare: w =>
+            {
+                w.SetEntities(Pack(3));
+                w.PutOnRecast(ChainSaw, 10_000);
+                w.PutOnRecast(BarrelStabilizer, 10_000);
+                w.PutOnRecast(Wildfire, 10_000);
+                w.PutOnRecast(Reassemble, 5_000);
+            });
+        Assert.Equal(Bioblaster, threeTargetTrace.First(x => x.Kind == SimulatedActionKind.Gcd).Id);
+    }
+
+    [Fact]
+    public void FullMetalFieldSqueezesIntoMedicatedTailAndCountdownUsesPrePullPotion()
+    {
+        // 1. 强化药剩余 <= 2 个 GCD 时，全金属爆发（900p 必暴直）抢先于满层钻头/空气锚打出吃满药效。
+        var tailTrace = Run(3_000, enableBurst: true,
+            prepare: w =>
+            {
+                w.SetStatuses([
+                    new StatusSnapshot(w.Player.ObjectId, FullMetalMachinist, w.Player.ObjectId, 20_000, 1),
+                    new StatusSnapshot(w.Player.ObjectId, SimulatedPotions.MedicatedStatusId, w.Player.ObjectId, 3_500, 1),
+                ]);
+                w.PutOnRecast(ChainSaw, 10_000);
+                w.PutOnRecast(BarrelStabilizer, 10_000);
+                w.PutOnRecast(Wildfire, 10_000);
+                w.PutOnRecast(Reassemble, 5_000);
+            });
+        Assert.Equal(FullMetalField, tailTrace.First(x => x.Kind == SimulatedActionKind.Gcd).Id);
+
+        // 2. 倒计时开启爆发药时在 -4.5s 整备之后、开怪之前自动预喝巧力药。
+        var countdownTrace = Run(5_500, enableBurst: true, potion: true,
+            prepare: w =>
+            {
+                w.Declare(SimulatedPotions.Dexterity);
+                w.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+                PrepareCountdown(w, 5_000);
+            },
+            onFrame: (w, elapsed) =>
+            {
+                var rem = 5_000 - elapsed;
+                if (rem > 0)
+                    w.SetEncounter(w.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = rem });
+                else if (w.Encounter.InCombat != true)
+                    w.SetEncounter(w.Encounter with { InCombat = true, CombatElapsedMs = 0, CountdownRemainingMs = null });
+            });
+        var potIndex = Array.FindIndex(countdownTrace, x => x.Id == SimulatedPotions.DexterityPotionItemId);
+        var pullIndex = Array.FindIndex(countdownTrace, x => x.Id == AirAnchor);
+        Assert.True(potIndex >= 0, "Expected pre-pull Dexterity Potion during countdown.");
+        Assert.True(pullIndex > potIndex, "Expected Air Anchor pull after pre-pull potion.");
+
+        // 3. 终战剩余不足 2.5s 时放弃召唤 0 收益人偶，把插槽留给双虹/将军令。
+        var fightEndShortSchedule = new TimelineSchedule(2_000, [], [], [], []);
+        var shortEndTrace = Run(1_800, enableBurst: true, timeline: fightEndShortSchedule,
+            prepare: w =>
+            {
+                w.SetGauge(new JobGaugePayload(JobGaugeKind.Machinist, 1, null)
+                {
+                    Machinist = new MachinistGauge { Battery = 100, Heat = 0 }
+                });
+                w.PutOnRecast(AirAnchor, 30_000);
+                w.PutOnRecast(Drill, 15_000);
+                w.PutOnRecast(ChainSaw, 50_000);
+                w.PutOnRecast(BarrelStabilizer, 100_000);
+                w.PutOnRecast(Wildfire, 100_000);
+                w.PutOnRecast(Reassemble, 50_000);
+            },
+            onFrame: (w, _) => w.SetEncounter(w.Encounter with { CombatElapsedMs = w.MonotonicTimeMs }));
+        Assert.DoesNotContain(shortEndTrace, x => x.Id == AutomatonQueen);
+        Assert.Contains(shortEndTrace, x => x.Id == DoubleCheck || x.Id == Checkmate);
+    }
+
     // 无团辅、无野火时仍须区分暂离与终战。单层即使马上回一层也不会满，双层则看距满层是否在 15s 内。
     [Theory]
     [InlineData(true, GaussRound, (byte)1, 1_000, false)]

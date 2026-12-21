@@ -16,7 +16,8 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     internal const long OpenerLitanyMinElapsedMs = 4_500;
     private const long PowerSurgeRefreshThresholdMs = 16_000;
     private const long DotRefreshThresholdMs = 11_000;
-    private const long SecondaryDotRefreshThresholdMs = 8_000;
+    private const long SecondaryDotRefreshThresholdMs = 11_000;
+    internal const long DotBreakEvenThresholdMs = 14_500;
     internal const long CoreBuffWaitMs = 2_500;
     // 实机坠星冲长动画锁（ms）；仅供 ACR 严格单插模式与防抖使用，宿主动作表保持上游 800ms 模型。
     internal const long StardiverExpectedLockMs = 1_500;
@@ -24,7 +25,8 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     internal static readonly BurstWindowOptions BurstOptions = new(
         OpenerDelayMs: 5_000,
         ExcludePlayerSource: true,
-        CarryHorizonMs: 15_000);
+        CarryHorizonMs: 15_000,
+        AllowNullBossInHighEndDuty: true);
 
     private readonly struct AdviceEvalState(DragoonPolicy policy, ICallbackContext? context, ActionKind kind)
     {
@@ -324,21 +326,23 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             return false;
 
         var powerSurgeLeft = Remaining(frame, PowerSurgeStatus);
+        var powerSurgeCoversFight = fightRemainingMs != long.MaxValue && powerSurgeLeft >= fightRemainingMs;
         if (level < ChaosThrustLevel)
-            return powerSurgeLeft <= 4 * gcdMs;
+            return !powerSurgeCoversFight && powerSurgeLeft <= 4 * gcdMs;
 
-        if (powerSurgeLeft <= PowerSurgeRefreshThresholdMs)
+        if (!powerSurgeCoversFight && powerSurgeLeft <= PowerSurgeRefreshThresholdMs)
             return true;
 
-        if (fightRemainingMs > 12_000 && powerSurgeLeft <= 20_000
+        if (fightRemainingMs > DotBreakEvenThresholdMs && powerSurgeLeft <= 20_000
             && (downtimeInMs is > 0 and <= 6_000 || AllTargetsUntargetableSoon(nowMs, 6_000)))
             return true;
 
-        if (fightRemainingMs < 12_000 || downtimeInMs < 10_000)
+        if (fightRemainingMs < DotBreakEvenThresholdMs || downtimeInMs < DotBreakEvenThresholdMs)
             return false;
 
         var dotStatusId = level >= ChaoticSpringLevel ? ChaoticSpringStatus : ChaosThrustStatus;
-        if (!_timeline.IsDotBlacklisted(target.DataId))
+        if (!_timeline.IsDotBlacklisted(target.DataId)
+            && !IsTargetUntargetableSoon(target.DataId, nowMs, DotBreakEvenThresholdMs))
         {
             var dotRemaining = FrameQuery.OwnedStatusRemaining(frame, target.ObjectId, dotStatusId) ?? 0;
             if (dotRemaining <= DotRefreshThresholdMs)
@@ -519,6 +523,15 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         if (key == Geirskogul.Key || key == Nastrond.Key || key == WyrmwindThrust.Key)
             return DragonLineLength;
         return DiveRange;
+    }
+
+    internal static long EffectiveDowntimeInMs(ICombatFrame frame, AcrTimelineView timeline, long nowMs)
+    {
+        var timelineDowntime = timeline.NextDowntimeInMs(nowMs);
+        var hintDowntime = frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
+            ? hintMs
+            : long.MaxValue;
+        return Math.Min(timelineDowntime, hintDowntime);
     }
 
     internal static long GcdDuration(ICombatFrame frame) =>

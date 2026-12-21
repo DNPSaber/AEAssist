@@ -50,8 +50,10 @@ internal static class SummonerOgcdRules
         if (partyOrHighEnd && ctx.Level >= AetherchargeLevel && ctx.Gauge.SummonRemainingMs <= 0 && DemiCooldown(ctx.Frame) <= 3_500)
             return ResolverResult.NoDecision;
 
+        var buffDriftMaxMs = (long)Math.Round(SummonerTuning.Active.BuffDriftWaitMaxMs);
         if (partyOrHighEnd && !ctx.Pack.IsDungeonTrash && ctx.Gauge.SummonRemainingMs > 4_000
-            && ShouldHoldSearingForOpenerOrSupport(in ctx))
+            && (ShouldHoldSearingForOpenerOrSupport(in ctx)
+                || ShouldHoldForPartySupport(in ctx, maxHoldMs: buffDriftMaxMs)))
             return ResolverResult.NoDecision;
 
         return ctx.Gauge.SummonRemainingMs > 0 || DemiCooldown(ctx.Frame) <= 2_500 || ctx.RawSearingCd == 0
@@ -201,7 +203,7 @@ internal static class SummonerOgcdRules
         if (waitForSearingInRaidBuff)
             return ResolverResult.NoDecision;
 
-        var inBuff = searingLeft > 0 || raidBuffLeft > 0;
+        var inBuff = searingLeft > 0 || raidBuffLeft > 0 || ctx.MedicatedRemainingMs is > 0 and <= 3_500;
         var canReachNextBurst = ctx.FightRemainingMs != long.MaxValue
             ? ctx.FightRemainingMs > ctx.SearingCd + 5_000
             : ctx.Hits5 < 3;
@@ -293,14 +295,64 @@ internal static class SummonerOgcdRules
             && unconstrained.Intent.ActionKey == Slipstream.Key
             && (FrameQuery.Action(ctx.Frame, Slipstream.Key)?.CastTimeMs ?? SlipstreamCastMs) > 0;
 
+        var stationaryRescueOrBuffTail = false;
+        if (!ctx.Moving && !ctx.Frame.HoldCasts)
+        {
+            var gcdRem = Math.Max(0L, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L);
+            var rawWindow = Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
+            var windowRem = rawWindow < long.MaxValue / 2 ? Math.Max(0L, rawWindow - gcdRem) : long.MaxValue;
+
+            if (unconstrained.Outcome == ResolverOutcome.Execute)
+            {
+                var nextKey = unconstrained.Intent.ActionKey;
+                var nextCastMs = FrameQuery.Action(ctx.Frame, nextKey)?.CastTimeMs ?? 0;
+                if (nextCastMs > 0)
+                {
+                    var windowRescue = windowRem > 150 && windowRem <= nextCastMs + 150;
+
+                    var isHighValueCast = nextKey == RubyRite.Key || nextKey == Slipstream.Key;
+                    var searingLeft = Remaining(ctx.Frame, SearingLightStatus);
+                    var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
+                    var effBuffLeft = Math.Max(0L, Math.Max(Math.Max(searingLeft, raidBuffLeft), ctx.MedicatedRemainingMs) - gcdRem);
+                    var buffTailSnapshot = isHighValueCast && effBuffLeft > 150 && effBuffLeft <= nextCastMs + 150;
+
+                    stationaryRescueOrBuffTail = windowRescue || buffTailSnapshot;
+                }
+            }
+
+            // 火神同调残窗内（windowRem <= RubyCastMs + 150）：常规前瞻因未读完而退回毁荡/毁绝或空转，
+            // 若未排入更高威力的蛮神/亚灵神召唤，直接以即刻咏唱将下一发抢救为瞬发 620p 红宝石之仪。
+            if (!stationaryRescueOrBuffTail
+                && ctx.Gauge.SummonRemainingMs <= 0
+                && ctx.Gauge.Attunement > 0
+                && ctx.Gauge.AttunementType == SummonerAttunement.Ifrit
+                && !ctx.CanSpendCrimsonStrikeNow
+                && !HasStatus(ctx.Frame, IfritsFavorStatus))
+            {
+                var rubyCastMs = FrameQuery.Action(ctx.Frame, RubyRite.Key)?.CastTimeMs ?? RubyCastMs;
+                if (rubyCastMs > 0 && windowRem > 150 && windowRem <= rubyCastMs + 150)
+                {
+                    var nextKey = unconstrained.Outcome == ResolverOutcome.Execute ? unconstrained.Intent.ActionKey : default;
+                    if (unconstrained.Outcome != ResolverOutcome.Execute
+                        || nextKey == Ruin.Key
+                        || nextKey == Outburst.Key
+                        || nextKey == RuinIV.Key
+                        || nextKey == RubyRite.Key)
+                    {
+                        stationaryRescueOrBuffTail = true;
+                    }
+                }
+            }
+        }
+
         var movingWithoutInstant = ctx.Moving
             && losslessInstant.Outcome == ResolverOutcome.NoDecision
             && unconstrained.Outcome == ResolverOutcome.Execute
             && !(ctx.Pack.IsDungeonTrash && ctx.SaveBurst && ctx.Pack.IsDyingPack())
             && !ctx.HoldDyingBossBurst;
 
-        return swiftForGaruda || movingWithoutInstant
-            ? SelfOgcd(Swiftcast, allowIdle: movingWithoutInstant)
+        return swiftForGaruda || stationaryRescueOrBuffTail || movingWithoutInstant
+            ? SelfOgcd(Swiftcast, allowIdle: movingWithoutInstant || stationaryRescueOrBuffTail)
             : ResolverResult.NoDecision;
     }
 

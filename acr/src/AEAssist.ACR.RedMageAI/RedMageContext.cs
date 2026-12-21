@@ -212,7 +212,8 @@ internal readonly ref struct RedMageContext
     public long EmboldenLeftMs => IsPrecombatGcd ? 0L : RedMagePolicy.Remaining(Frame, EmboldenSelfStatus);
     public long EmboldenCdMs => IsPrecombatGcd ? EmboldenRecastMs : RedMagePolicy.EmboldenCooldown(Frame);
     public long RaidBuffLeftMs => IsPrecombatGcd ? 0L : Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId);
-    public bool InBurst => !IsPrecombatGcd && (EmboldenLeftMs > 0 || RaidBuffLeftMs > 0 || (IsOgcd && FightEnding));
+    public long MedicatedLeftMs => IsPrecombatGcd ? 0L : RedMagePolicy.Remaining(Frame, BurstPotionGuard.MedicatedStatusId);
+    public bool InBurst => !IsPrecombatGcd && (EmboldenLeftMs > 0 || RaidBuffLeftMs > 0 || MedicatedLeftMs is > 0 and <= 4_000 || (IsOgcd && FightEnding));
 
     public bool DualcastPending =>
         !Dualcast

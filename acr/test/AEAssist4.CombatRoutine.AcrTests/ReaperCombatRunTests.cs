@@ -3146,6 +3146,61 @@ public sealed class ReaperCombatRunTests
         Assert.Equal("gluttony", gluttonyDecision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void PreDowntimeDeathsDesignShiftedBurstEnshroudFirstAndCommunioGcdLeadWork()
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. WorldHints 指示 3s 后停手、死亡烙印尚余 2s 且无高价值后续时，跳过 300p 死亡之影不浪费末拍。
+        var preDowntimeDdFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(20, 10, 0, 0, 0),
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 2_000, 1)],
+            actionOverride: s => s.CanonicalId is ArcaneCircleId or EnshroudId or GluttonyId or BloodStalkId or SoulSliceId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+                : s) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 3_000 }
+        };
+        var preDowntimeGcd = gcd(preDowntimeDdFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, preDowntimeGcd.Outcome);
+        Assert.NotEqual("shadow-of-death", preDowntimeGcd.Intent.ActionKey.Value);
+
+        // 2. 错峰停手复工后神秘环已就绪（CD=0）、魂衣 >= 50 且烙印充足时，神秘环先让位给夜游魂衣开启一附体以保全双附体 + 完人。
+        var shiftedBurstFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 50, 0, 0, 0),
+            combatElapsedMs: 130_000,
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 25_000, 1)],
+            actionOverride: s => s.CanonicalId is GluttonyId or BloodStalkId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+                : s);
+        var shiftedOgcd = ogcd(shiftedBurstFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, shiftedOgcd.Outcome);
+        Assert.Equal("enshroud", shiftedOgcd.Intent.ActionKey.Value);
+
+        // 3. 团契读条判定计入 GcdLeadMs：队列余量 500ms + 1350ms 读条 > 1500ms 停手余量时改用瞬发收割防断条。
+        var scheduler = new CombatScheduler();
+        var communioLeadFrame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 1, 8_000),
+            statuses:
+            [
+                new StatusSnapshot(1, EnshroudedStatus, 1, 8_000, 1),
+                new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
+            ]) with
+        {
+            ExecutionWindow = scheduler.CalculateWindow(new ExecutionHostState(5_000, 1, 500, 1_500, 0, false)),
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 1_500 }
+        };
+        var communioFallback = gcd(communioLeadFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, communioFallback.Outcome);
+        Assert.NotEqual("communio", communioFallback.Intent.ActionKey.Value);
+    }
+
     private static SimulatedCombatWorld World(byte level = 100, int enemies = 1, float distance = 2.5f)
     {
         var pack = JobCatalog.For(JobId.Reaper)!;

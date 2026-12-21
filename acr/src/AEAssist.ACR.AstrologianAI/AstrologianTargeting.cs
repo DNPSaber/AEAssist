@@ -33,7 +33,7 @@ internal sealed class AstrologianTargeting(
             return ogcd;
         }
 
-        if (targets.Enemies.Length < 3 || level < 45)
+        if (targets.Enemies.Length < 2 || level < 45)
             return default;
 
         var evalFrame = _forecastFrame.Prepare(frame, AstrologianActions.Catalog);
@@ -60,7 +60,7 @@ internal sealed class AstrologianTargeting(
         var queryFrame = evalFrame ?? frame;
         var motion = motionProvider?.Invoke();
         var radius = weave ? OracleRadius : GravityRadius;
-        var minHits = weave ? 2 : 3;
+        var minHits = 2;
         var best = default(AoeTargetingDecision);
         var priority = double.NegativeInfinity;
         var enemies = targets.Enemies.Span;

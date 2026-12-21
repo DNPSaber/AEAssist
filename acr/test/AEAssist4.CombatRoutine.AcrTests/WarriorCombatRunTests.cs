@@ -821,6 +821,78 @@ public sealed class WarriorCombatRunTests
             Assert.Equal("heavy-swing", rendBlocked.Intent.ActionKey.Value);
             var rendAllowed = rotation.Resolve(baseFrame, gcdKey, 5);
             Assert.Equal("primal-rend", rendAllowed.Intent.ActionKey.Value);
+
+            // 临期蛮荒崩裂（<= 1 GCD）与停手前倾泻同样必须严格遵守 IsDashSafe == false / NoMovement 硬门控。
+            var expiringRendFrame = baseFrame with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 20_000, 1),
+                    new StatusSnapshot(1, WarriorJobFacts.RendReadyStatus, 1, 1_000, 1),
+                    new StatusSnapshot(Enemy, 141, 2, 15_000, 1)
+                }
+            };
+            var expiringBlockedDash = rotation.Resolve(
+                expiringRendFrame with { WorldHints = new WorldHints { IsAvailable = true, IsDashSafe = false, NextDowntimeInMs = 2_000 } },
+                gcdKey,
+                6);
+            Assert.Equal("heavy-swing", expiringBlockedDash.Intent.ActionKey.Value);
+
+            var expiringBlockedNoMove = rotation.Resolve(
+                expiringRendFrame with { WorldHints = new WorldHints { IsAvailable = true, ImminentSpecialMode = WorldSpecialMode.NoMovement, NextDowntimeInMs = 2_000 } },
+                gcdKey,
+                7);
+            Assert.Equal("heavy-swing", expiringBlockedNoMove.Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void UpheavalPrioritizedOverOnslaughtCapAndInnerReleaseHoldsForDowntime()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+
+            var boss = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot with
+            {
+                IsBoss = true,
+                IsDummy = false
+            };
+
+            // 即将停手（<= 2 GCD）时暂缓原初的解放，且群山隆起（420p/30s）优先于满层猛攻（150p）。
+            var ogcdFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, inBossBattle: true, enemies: [boss]) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = new[] { new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 20_000, 1) },
+                WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 3_000 },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == WarriorActions.Burst.CanonicalId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(ogcdFrame, ogcdKey, 1).Outcome);
+
+            var upheavalVsOnslaught = ogcdFrame with
+            {
+                WorldHints = default,
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, WarriorJobFacts.TempestStatus, 1, 20_000, 1),
+                    new StatusSnapshot(1, 141, 2, 15_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == WarriorActions.Upheaval.CanonicalId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : entry.CanonicalId == WarriorActions.Onslaught.CanonicalId
+                            ? ((byte)3, (byte)3, 0L, true)
+                            : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var ogcdChoice = rotation.Resolve(upheavalVsOnslaught, ogcdKey, 2);
+            Assert.Equal(ResolverOutcome.Execute, ogcdChoice.Outcome);
+            Assert.Equal("upheaval", ogcdChoice.Intent.ActionKey.Value);
             return true;
         });
     }

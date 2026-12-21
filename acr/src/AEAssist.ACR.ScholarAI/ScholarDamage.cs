@@ -14,9 +14,10 @@ internal static class ScholarDamage
 {
     private const long DotRefreshMs = 2400;
     private const long DotMovementRefreshMs = 7500;
+    private const long DotMovementBeatsRuinIIMs = 5000;
     private const long OpenerChainMs = 5000;
     private const long MinDotLifeFightEndMs = 12_000;
-    private const long MinDotLifeDowntimeMs = 9_000;
+    private const long MinDotLifeDowntimeMs = 12_000;
     private const int DyingTrashHpPercent = 5;
     private const int DyingSaveBurstTrashHpPercent = 25;
     private const int DissipationHealthyHp = 85;
@@ -83,12 +84,12 @@ internal static class ScholarDamage
 
     private static readonly PriorityRule<DamageContext>[] TargetMovementGcdRules =
     [
-        new("sch.gcd.ruin2-movement", static (in ctx) =>
-            ctx.CanCastRuinII ? IntentBuild.Gcd(RuinII.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
         new("sch.gcd.dot-movement", static (in ctx) =>
             ctx.ShouldRefreshMovementDot
                 ? IntentBuild.Gcd(Dot.Key, ctx.PrimaryTarget)
                 : ResolverResult.NoDecision),
+        new("sch.gcd.ruin2-movement", static (in ctx) =>
+            ctx.CanCastRuinII ? IntentBuild.Gcd(RuinII.Key, ctx.PrimaryTarget) : ResolverResult.NoDecision),
     ];
 
     private static readonly PriorityPhase<DamageContext>[] GcdPhases =
@@ -260,7 +261,8 @@ internal static class ScholarDamage
 
         var aetherflowCd = ctx.AetherflowCooldownMs;
         var reserve = ctx.ReserveStackForHeal(aetherflowCd);
-        var dumpBeforeEnd = ScholarAetherflowReserve.ShouldDumpBeforeEnd(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
+        var gcdMs = ctx.Frame.ExecutionWindow.GcdDurationMs is > 0 and var duration ? duration : 2_500L;
+        var dumpBeforeEnd = ScholarAetherflowReserve.ShouldDumpBeforeEnd(ctx.FightRemainingMs, ctx.NextDowntimeInMs, ctx.Aetherflow, gcdMs);
         var dumpBeforeRefresh = !ctx.HoldOpenerAetherflowForDissipation && aetherflowCd <= Math.Max(5_000L, ctx.Aetherflow * 3_000L);
         var waitForOpenerChain = !ctx.Frame.BurstDisabled
             && !ctx.HoldBurstForDyingTrash
@@ -343,6 +345,7 @@ internal static class ScholarDamage
         ICombatFrame frame,
         ulong primaryId,
         uint dotStatusId,
+        long gcdLeadMs,
         AcrTimelineView timeline,
         long timelineNowMs,
         long fightRemainingMs,
@@ -369,7 +372,7 @@ internal static class ScholarDamage
                 continue;
 
             var remaining = FrameQuery.OwnedStatusRemaining(frame, candidate.ObjectId, dotStatusId) ?? 0;
-            if (remaining > DotRefreshMs)
+            if (remaining > DotRefreshMs + gcdLeadMs)
                 continue;
             if (!ShouldApplyDot(frame, in candidate, remaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, minDotLife, holdLowHpTrashDot))
                 continue;
@@ -426,6 +429,7 @@ internal static class ScholarDamage
         }
 
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
         public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
         public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
@@ -462,7 +466,7 @@ internal static class ScholarDamage
             artPotency = artOfWar?.Potency * artHits ?? 0f;
         }
 
-        // 同步后按本级每跳威力计算回本时间。满级 3/4 目标分别需 7/9 跳，5 目标直接裂阵。
+        // 同步后按本级每跳威力计算回本时间。满级 2/3/4 目标分别需 5/7/9 跳，5 目标直接裂阵。
         private void ComputeDotWindow(
             in SimulatedActionSpec dot,
             out uint dotStatusId,
@@ -473,7 +477,7 @@ internal static class ScholarDamage
             ComputeArtOfWar(out var artHits, out var artPotency);
             minDotLife = MinDotLifeFightEndMs;
             dotWorthwhile = artHits < AoeDotCutoverCount;
-            if (artHits >= 3 && dot.AppliedStatuses is { Count: > 0 } effects && effects[0].Potency > 0)
+            if (artHits >= 2 && dot.AppliedStatuses is { Count: > 0 } effects && effects[0].Potency > 0)
             {
                 minDotLife = Math.Max(minDotLife, ((long)(artPotency / effects[0].Potency) + 1) * 3_000);
                 dotWorthwhile &= minDotLife <= effects[0].DurationMs;
@@ -526,7 +530,7 @@ internal static class ScholarDamage
         public bool ShouldRefreshPrimaryDot =>
             TryComputeDotTargetState(out _, out _, out _, out var dotRemaining, out var maintain)
             && maintain
-            && dotRemaining <= DotRefreshMs
+            && dotRemaining <= DotRefreshMs + GcdLeadMs
             && CanCastOnTarget(Frame, Dot, NativeTarget);
 
         public ulong FindSecondaryDotTargetId()
@@ -548,6 +552,7 @@ internal static class ScholarDamage
                 Frame,
                 Target.ObjectId,
                 dotStatusId,
+                GcdLeadMs,
                 Timeline,
                 TimelineNowMs,
                 FightRemainingMs,
@@ -618,11 +623,10 @@ internal static class ScholarDamage
 
         public bool ShouldRefreshMovementDot =>
             CannotHardcast
-            && !CanCastRuinII
             && !CanArtOfWar
             && TryComputeDotTargetState(out _, out _, out _, out var dotRemaining, out var maintain)
             && maintain
-            && dotRemaining <= DotMovementRefreshMs
+            && dotRemaining <= (CanCastRuinII ? DotMovementBeatsRuinIIMs : DotMovementRefreshMs) + GcdLeadMs
             && CanCastOnTarget(Frame, Dot, NativeTarget);
     }
 
@@ -681,6 +685,7 @@ internal static class ScholarDamage
         public byte RawAetherflow => Gauge?.Aetherflow ?? 0;
         public byte Aetherflow => EffectiveAetherflow(Frame, Gauge);
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
         public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
 
@@ -709,7 +714,7 @@ internal static class ScholarDamage
                     ? 0L
                     : (FrameQuery.Action(Frame, ChainStratagem.Key)?.CooldownRemainingMs ?? long.MaxValue);
                 var chainReadyOrSoon = hasChain
-                    || (FrameQuery.Action(Frame, ChainStratagem.Key) is { IsUnlocked: true } && chainCd <= 5_000);
+                    || (FrameQuery.Action(Frame, ChainStratagem.Key) is { IsUnlocked: true } && chainCd <= 9_000);
                 if (!chainReadyOrSoon)
                     return false;
 
@@ -761,7 +766,6 @@ internal static class ScholarDamage
             && (!Tracker.BurstCadence.HasOwnBurst || Tracker.BurstCadence.OwnBurstCount <= 1)
             && TimelineNowMs < 15_000
             && (Frame.Player.CurrentMp ?? 10_000u) >= 8_000u
-            && CountHits(Frame, Frame.Player.PositionYalms, 10f) <= 1
             && (Timeline.IsBurstAllowed(TimelineNowMs) || !Timeline.HasBurstWindows)
             && FightRemainingMs > 10_000
             && NextDowntimeInMs > 6_000

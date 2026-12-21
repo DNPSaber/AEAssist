@@ -17,7 +17,7 @@ FF7.4 起全部高难（零式 + 极神）与全版本绝本：
 | 极神 `extreme/` | 7.4 / 7.5 讨伐战 | 格莱杨拉波尔歼殛战 `ex74`、恩欧歼殛战 `ex75` |
 | 绝本 `ultimate/` | 4.1–7.5 | 巴哈姆特绝境战 `ucob`、究极神兵绝境战 `uwu`、亚历山大绝境战 `tea`、幻想龙诗绝境战 `dsr`、欧米茄绝境验证战 `top`、光暗未来绝境战 `fru`、妖星乱舞绝境战 `dmad` |
 
-职业对策轴覆盖全部 21 个高难标准战斗职业 ACR：坦克 `ai.war` / `ai.pld` / `ai.drk` / `ai.gnb`、治疗 `ai.whm` / `ai.sch` / `ai.ast` / `ai.sge`、近战 `ai.mnk` / `ai.drg` / `ai.nin` / `ai.sam` / `ai.rpr` / `ai.vpr`、远敏 `ai.bard` / `ai.mch` / `ai.dnc`、法系 `ai.blm` / `ai.smn` / `ai.rdm` / `ai.pct`（青魔 `ai.blu` 与驯兽师 `ai.bst` 为限职不入高难基线）。基线仓库包含 **13 份 v2 蒸馏副本轴 + 273 份职业对策轴（13 × 21）+ 8 份职业攻略 + 13 份可读报告**；职业对策轴采用精简 `.job.json` + `scripts/<slug>/P*.cs`（`uwu/ai.bard` 保留首创试点 `scripts/P*.cs` 布局，`ITimelineJobScript`）按「`generate-job` 脚手架 / `audit-mechanics` + 人工/AI 精修脚本 + `parse-job` / L1–L5 校验」流程维护。
+职业对策轴覆盖全部 21 个高难标准战斗职业 ACR：坦克 `ai.war` / `ai.pld` / `ai.drk` / `ai.gnb`、治疗 `ai.whm` / `ai.sch` / `ai.ast` / `ai.sge`、近战 `ai.mnk` / `ai.drg` / `ai.nin` / `ai.sam` / `ai.rpr` / `ai.vpr`、远敏 `ai.bard` / `ai.mch` / `ai.dnc`、法系 `ai.blm` / `ai.smn` / `ai.rdm` / `ai.pct`（青魔 `ai.blu` 与驯兽师 `ai.bst` 为限职不入高难基线）。基线仓库包含 **13 份 v2 蒸馏副本轴 + 273 份职业对策轴（13 × 21）+ 8 份职业攻略 + 13 份可读报告**；职业对策轴统一采用精简 `.job.json` + `scripts/<slug>/P*.cs`（`ITimelineJobScript`）按「`generate-job` 脚手架 / `audit-mechanics` + 人工/AI 精修脚本 + `parse-job` / L1–L5 校验」流程维护。
 
 ## 文件命名与布局
 
@@ -26,7 +26,7 @@ acr/config/timelines/_baseline/
   timeline-repo.json     # 仓库清单（schema v1，official: true）
   encounters/<savage|extreme|ultimate>/<slug>.encounter.json
   jobs/<savage|extreme|ultimate>/<acrId>/<slug>.job.json
-  jobs/<savage|extreme|ultimate>/<acrId>/scripts/<slug>/P*.cs   # uwu/ai.bard 保留试点 scripts/P*.cs
+  jobs/<savage|extreme|ultimate>/<acrId>/scripts/<slug>/P*.cs
   guides/ai.<job>.md
   reports/<slug>.md      # 每个副本一份可读报告（回放轨迹与事件规模）
   reports/summary.md     # 全量回放与事件统计汇总

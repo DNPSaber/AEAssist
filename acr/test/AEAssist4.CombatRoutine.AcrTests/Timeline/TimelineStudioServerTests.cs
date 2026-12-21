@@ -201,6 +201,9 @@ public sealed class TimelineStudioServerTests
             Assert.DoesNotContain("promptPreview", allAssetText);
             Assert.DoesNotContain("impactOffsetMs'", allAssetText);
             Assert.DoesNotContain("splitResizer", allAssetText);
+            Assert.Contains("jobMatchesEncounter", allAssetText);
+            Assert.Contains("populateJobDropdown", allAssetText);
+            Assert.Contains("file.noMatchingJobs", allAssetText);
 
             // 2. GET /api/state 返回发现的副本轴与职业轴列表。
             var stateJson = await http.GetStringAsync("/api/state", ct);
@@ -626,7 +629,91 @@ public sealed class TimelineStudioServerTests
         }
     }
 
-    private static (string EncounterJson, JobTimelineDocument JobDoc, EncounterGenerationResult Encounter) CreateRichEncounterAndJob(string profileName)
+    [Fact]
+    public async Task SwitchingEncounterViaLoadClearsIncompatibleJobAndPreservesCompatibleJob()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = CreateTempDir();
+        try
+        {
+            var timelinesDir = Path.Combine(tempDir, "Timelines");
+            var encDirA = Path.Combine(timelinesDir, "_baseline", "encounters", "savage");
+            var encDirB = Path.Combine(timelinesDir, "_baseline", "encounters", "extreme");
+            var jobDirA = Path.Combine(timelinesDir, "_baseline", "jobs", "savage", "ai.bard");
+            var jobDirB = Path.Combine(timelinesDir, "_baseline", "jobs", "extreme", "ai.bard");
+            Directory.CreateDirectory(encDirA);
+            Directory.CreateDirectory(encDirB);
+            Directory.CreateDirectory(jobDirA);
+            Directory.CreateDirectory(jobDirB);
+
+            var (encAJson, _, _) = CreateRichEncounterAndJob("bard", "enc-alpha", "Alpha Test", 1321);
+            var (encBJson, _, _) = CreateRichEncounterAndJob("bard", "enc-beta", "Beta Test", 1308);
+            var encAPath = Path.Combine(encDirA, "enc-alpha.encounter.json");
+            var encBPath = Path.Combine(encDirB, "enc-beta.encounter.json");
+            var jobAPath = Path.Combine(jobDirA, "enc-alpha.job.json");
+            var jobBPath = Path.Combine(jobDirB, "enc-beta.job.json");
+
+            File.WriteAllText(encAPath, encAJson);
+            File.WriteAllText(encBPath, encBJson);
+            var profile = JobProfileLoader.Load("bard");
+            JobTimelineGenerator.GenerateFiles(encAJson, profile, jobAPath, new JobGenerationOptions { EncounterId = "enc-alpha", ScriptsSubdir = "enc-alpha" });
+            JobTimelineGenerator.GenerateFiles(encBJson, profile, jobBPath, new JobGenerationOptions { EncounterId = "enc-beta", ScriptsSubdir = "enc-beta" });
+
+            await using var server = new TimelineStudioServer(new TimelineStudioOptions
+            {
+                TimelinesDir = timelinesDir,
+                Port = 0,
+                OpenBrowser = false,
+            });
+            server.Start();
+
+            using var http = new HttpClient { BaseAddress = server.BaseUri };
+            http.DefaultRequestHeaders.Add("X-Studio-Token", server.AuthToken);
+
+            // 1. 先加载 encA + jobA，断言发现列表包含两个职业轴。
+            var loadAResp = await http.PostAsJsonAsync("/api/load", new { encounterPath = encAPath, jobPath = jobAPath }, ct);
+            Assert.Equal(HttpStatusCode.OK, loadAResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await loadAResp.Content.ReadAsStringAsync(ct)))
+            {
+                var root = doc.RootElement;
+                Assert.Equal(Path.GetFullPath(encAPath), root.GetProperty("encounter").GetProperty("path").GetString());
+                Assert.Equal(Path.GetFullPath(jobAPath), root.GetProperty("job").GetProperty("path").GetString());
+                Assert.Equal(2, root.GetProperty("discoveredJobs").GetArrayLength());
+            }
+
+            // 2. 切换至 encB（不传 jobPath）时，不兼容的 jobA 必须被清空。
+            var switchResp = await http.PostAsJsonAsync("/api/load", new { encounterPath = encBPath }, ct);
+            Assert.Equal(HttpStatusCode.OK, switchResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await switchResp.Content.ReadAsStringAsync(ct)))
+            {
+                var root = doc.RootElement;
+                Assert.Equal(Path.GetFullPath(encBPath), root.GetProperty("encounter").GetProperty("path").GetString());
+                Assert.True(
+                    !root.TryGetProperty("job", out var jobProp) || jobProp.ValueKind == JsonValueKind.Null,
+                    root.GetRawText());
+            }
+
+            // 3. 加载匹配的 encB + jobB 时，两者均保持已加载。
+            var loadBResp = await http.PostAsJsonAsync("/api/load", new { encounterPath = encBPath, jobPath = jobBPath }, ct);
+            Assert.Equal(HttpStatusCode.OK, loadBResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await loadBResp.Content.ReadAsStringAsync(ct)))
+            {
+                var root = doc.RootElement;
+                Assert.Equal(Path.GetFullPath(encBPath), root.GetProperty("encounter").GetProperty("path").GetString());
+                Assert.Equal(Path.GetFullPath(jobBPath), root.GetProperty("job").GetProperty("path").GetString());
+            }
+        }
+        finally
+        {
+            DeleteTempDir(tempDir);
+        }
+    }
+
+    private static (string EncounterJson, JobTimelineDocument JobDoc, EncounterGenerationResult Encounter) CreateRichEncounterAndJob(
+        string profileName,
+        string encounterId = "studio-test",
+        string title = "Studio Test",
+        uint territoryId = 1228)
     {
         var p1 = new TimelinePhase(
             "p1",
@@ -658,10 +745,10 @@ public sealed class TimelineStudioServerTests
             [],
             new TimelinePhaseGraph("p1", [p1, p2]));
 
-        var enc = new EncounterGenerationResult("studio-test", "Studio Test", 1228, 992, 101, 73, "7.5", schedule, [], []);
+        var enc = new EncounterGenerationResult(encounterId, title, territoryId, 992, 101, 73, "7.5", schedule, [], []);
         var encJson = MultiLogPhaseAnalyzer.SerializeEncounterJson(enc);
         var profile = JobProfileLoader.Load(profileName);
-        var (jobDoc, _) = JobTimelineGenerator.GenerateScriptFilesFromEncounterJson(encJson, profile, new JobGenerationOptions { EncounterId = "studio-test" });
+        var (jobDoc, _) = JobTimelineGenerator.GenerateScriptFilesFromEncounterJson(encJson, profile, new JobGenerationOptions { EncounterId = encounterId });
         return (encJson, jobDoc, enc);
     }
 

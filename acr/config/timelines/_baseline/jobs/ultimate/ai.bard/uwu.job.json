@@ -2,21 +2,21 @@
   "schemaVersion": 4,
   "kind": "job",
   "acrId": "ai.bard",
-  "id": "uwu-bard",
-  "title": "绝神兵 · 诗人 (ai.bard)",
+  "id": "bard-uwu",
+  "title": "究极神兵绝境战 · 吟游诗人 (ai.bard)",
   "titleI18n": {
-    "zh-CN": "绝神兵 · 诗人 (ai.bard)",
+    "zh-CN": "究极神兵绝境战 · 吟游诗人 (ai.bard)",
     "en": "The Weapon's Refrain (Ultimate) · Bard (ai.bard)"
   },
   "territoryId": 777,
   "encounterId": "uwu",
   "encounterHash": "2e3c0b69ca333932",
   "scripts": [
-    "scripts/P1_Garuda.cs",
-    "scripts/P2_Ifrit.cs",
-    "scripts/P3_Titan.cs",
-    "scripts/P4_P6_UltimaEarly.cs",
-    "scripts/P7_P9_UltimaFinale.cs"
+    "scripts/uwu/P1_Garuda.cs",
+    "scripts/uwu/P2_Ifrit.cs",
+    "scripts/uwu/P3_Titan.cs",
+    "scripts/uwu/P4_P6_UltimaEarly.cs",
+    "scripts/uwu/P7_P9_UltimaFinale.cs"
   ],
   "evidence": [
     {

@@ -27,11 +27,12 @@ internal static class DragoonOgcdRules
     internal static readonly PriorityRule<DragoonOgcdContext>[] WeaveSpendRules =
     [
         new("drg.ogcd.life-surge", LifeSurgeBuff),
-        new("drg.ogcd.wyrmwind-thrust", WyrmwindThrustSpend),
         new("drg.ogcd.starcross", StarcrossBurst),
-        new("drg.ogcd.nastrond", NastrondBurst),
+        new("drg.ogcd.wyrmwind-overcap", WyrmwindThrustOvercap),
         new("drg.ogcd.stardiver", StardiverBurst),
         new("drg.ogcd.jump", HighJump),
+        new("drg.ogcd.nastrond", NastrondBurst),
+        new("drg.ogcd.wyrmwind-thrust", WyrmwindThrustSpend),
         new("drg.ogcd.dragonfire-dive", DragonfireDiveBurst),
         new("drg.ogcd.rise-of-the-dragon", RiseOfTheDragonBurst),
         new("drg.ogcd.mirage-dive", MirageDiveProc),
@@ -98,16 +99,21 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 4. 爆发药（可选开关，双数分钟战斗连祷窗开启，不抢占团辅头与坠星冲单插）。
+    // 4. 爆发药（可选开关，双数分钟战斗连祷窗开启；6m 起提前最多 2 GCD 预喝以免与连祷/猛枪/武神枪争槽）。
     private static ResolverResult BurstPotion(in DragoonOgcdContext ctx)
     {
+        var postOpener = ctx.NowMs >= OpenerWindowMs || ctx.BurstClock.OwnBurstCount >= 1;
+        var prePotLeadMs = postOpener ? 2L * GcdDuration(ctx.Frame) : 2_500L;
         if (SettingQuery.ReadBoolOrDefault(ctx.Context, DragoonSettings.Potion, false)
             && !ctx.HoldLongTrashBurst
             && !ctx.OpenerWaitingPowerSurge
             && !ctx.LitanyBurstHold
             && !ctx.DowntimeBurstHold
             && !ctx.StardiverSingleWeaveBusy
-            && (ctx.BattleLitanyLeft > 0 || (ctx.Level >= BattleLitanyLevel && !ctx.OpenerEarlyForLitany && ctx.BattleLitanyCd <= 2_500))
+            && (ctx.BattleLitanyLeft > 0
+                || (ctx.Level >= BattleLitanyLevel
+                    && !ctx.OpenerEarlyForLitany
+                    && ctx.BattleLitanyCd <= prePotLeadMs))
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
             return IntentBuild.Potion(Potion.Key);
 
@@ -178,17 +184,41 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. 天龙点睛防溢出：2 层时在下一发龙眼雷电/龙眼苍穹前必泄，或在爆发/终战/停手前打出；四人本残血小怪不溢出时留层。
-    private static ResolverResult WyrmwindThrustSpend(in DragoonOgcdContext ctx)
+    // 7a. 天龙点睛防溢出（仅在下一发龙眼雷电/龙眼苍穹将产天龙眼时抢占坠星冲前泄出）。
+    private static ResolverResult WyrmwindThrustOvercap(in DragoonOgcdContext ctx)
     {
         var nextGrantsFocus = ctx.ComboAction is DrakesbaneId or CoerthanTormentId
             || (ctx.ComboAction == 0 && Remaining(ctx.Frame, DraconianFireStatus) > 0);
-        if (ctx.Level >= WyrmwindThrustLevel && ctx.Gauge.FirstmindsFocus >= WyrmwindFocusCost
+        if (nextGrantsFocus
+            && ctx.Level >= WyrmwindThrustLevel
+            && ctx.Gauge.FirstmindsFocus >= WyrmwindFocusCost
             && !ctx.StardiverSingleWeaveBusy
-            && (!ctx.HoldShortTrashBurst || nextGrantsFocus)
-            && (nextGrantsFocus
-                || (!ctx.WaitForCoreBuffs
-                    && (ctx.InHighBuff || ctx.FightEnding || ctx.DowntimeImminent || ctx.LanceChargeCd > 12_500 || ctx.Frame.BurstDisabled)))
+            && ReadyOnTarget(ctx.Frame, WyrmwindThrust, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
+            return HostileOgcd(WyrmwindThrust, in ctx.Target);
+
+        return ResolverResult.NoDecision;
+    }
+
+    // 7b. 天龙点睛常规倾泻：2 层时按连击相位前瞻对齐即将到来的猛枪/武神枪/团辅爆发窗（零溢出）。
+    private static ResolverResult WyrmwindThrustSpend(in DragoonOgcdContext ctx)
+    {
+        if (ctx.Level < WyrmwindThrustLevel
+            || ctx.Gauge.FirstmindsFocus < WyrmwindFocusCost
+            || ctx.StardiverSingleWeaveBusy)
+            return ResolverResult.NoDecision;
+
+        var nextGrantsFocus = ctx.ComboAction is DrakesbaneId or CoerthanTormentId
+            || (ctx.ComboAction == 0 && Remaining(ctx.Frame, DraconianFireStatus) > 0);
+        if (ctx.HoldShortTrashBurst && !nextGrantsFocus)
+            return ResolverResult.NoDecision;
+
+        var mini = DragoonMicroRollout.FromOgcdContext(in ctx, lifeSurgeState: null);
+        var hasTimelineBurst = ctx.Timeline.HasBurstWindows;
+        var timelineAllowed = !hasTimelineBurst || ctx.Timeline.IsBurstAllowed(ctx.NowMs);
+        var timelineNextIn = hasTimelineBurst && !timelineAllowed ? ctx.Timeline.NextAllowedBurstInMs(ctx.NowMs) : 0L;
+        var holdForBurst = DragoonMicroRollout.ShouldHoldWyrmwindForBurst(in mini, timelineNextIn, hasTimelineBurst, timelineAllowed);
+
+        if ((nextGrantsFocus || (!ctx.WaitForCoreBuffs && !holdForBurst))
             && ReadyOnTarget(ctx.Frame, WyrmwindThrust, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
             return HostileOgcd(WyrmwindThrust, in ctx.Target);
 
@@ -220,10 +250,12 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 10. 坠星冲（高动画锁单插）。
+    // 10. 坠星冲（高动画锁单插；保留 <= 6s 龙血临期抢救，终战抢救收紧至 <= 4.5s 避免末段 12s 双插顶 GCD）。
     private static ResolverResult StardiverBurst(in DragoonOgcdContext ctx)
     {
-        var stardiverUrgent = ctx.LifeLeft <= 6_000 || ctx.FightEnding || ctx.DowntimeImminent;
+        var stardiverUrgent = ctx.LifeLeft <= 6_000
+            || ctx.FightRemainingMs <= UrgentProcMs
+            || (ctx.DowntimeInMs is > 0 and <= UrgentProcMs);
         if (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0
             && (stardiverUrgent || (!ctx.WaitForCoreBuffs && !ctx.HoldJumpMoving && IsStardiverCleanWeave(in ctx)))
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
@@ -235,11 +267,12 @@ internal static class DragoonOgcdRules
     // 11. 龙炎冲。
     private static ResolverResult DragonfireDiveBurst(in DragoonOgcdContext ctx)
     {
+        var raidSoon = ctx.BurstClock.ExpectedInMs is > 0 and <= 15_000;
         if (ctx.DashSafe && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.HoldLongTrashBurst
             && !ctx.OpenerWaitingPowerSurge && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold
             && !ctx.WaitForCoreBuffs && !ctx.StardiverSingleWeaveBusy
             && (!ctx.HoldJumpMoving || ctx.FightEnding || ctx.DowntimeImminent)
-            && (ctx.InHighBuff || ctx.FightEnding || (ctx.BattleLitanyCd > 15_000 && ctx.LanceChargeCd > 15_000))
+            && (ctx.InHighBuff || ctx.FightEnding || (!raidSoon && ctx.BattleLitanyCd > 15_000 && ctx.LanceChargeCd > 15_000))
             && ReadyOnTarget(ctx.Frame, DragonfireDive, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(DragonfireDive, in ctx.Target);
 
@@ -258,16 +291,17 @@ internal static class DragoonOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 13. 高跳 / 跳跃（30s CD 对齐循环）。
+    // 13. 高跳 / 跳跃（30s CD 对齐循环；停手前留足 800ms 动画落地即可倾泻，不再被 DowntimeImminent 误阻断）。
     private static ResolverResult HighJump(in DragoonOgcdContext ctx)
     {
         var holdJumpForBurst = !ctx.Frame.BurstDisabled && !ctx.FightEnding && !ctx.DowntimeImminent
             && ((ctx.LanceChargeCd is > 0 and <= 3_000 && ctx.LanceChargeLeft == 0 && !ctx.ShortBurstHold)
                 || (ctx.BattleLitanyWaitUntilReadyMs is > 0 and <= 3_000 && ctx.BattleLitanyLeft == 0 && !ctx.LitanyBurstHold && !ctx.HasPartyLitany && !ctx.HoldLongTrashBurst)
-                || (ctx.Level >= GeirskogulLevel && !ctx.HoldShortTrashBurst && ctx.LifeLeft == 0 && ctx.GeirskogulCd is > 0 and <= 3_000));
+                || (ctx.Level >= GeirskogulLevel && !ctx.HoldShortTrashBurst && ctx.LifeLeft == 0 && ctx.GeirskogulCd is > 0 and <= 3_000)
+                || (ctx.BurstClock.ExpectedInMs is > 0 and <= 2_500 && ctx.RaidBuffLeft == 0));
         if (ctx.Level >= JumpLevel && !ctx.OpenerWaitingPowerSurge && !holdJumpForBurst && !ctx.StardiverSingleWeaveBusy
             && (!ctx.HoldJumpMoving || ctx.FightEnding || ctx.DowntimeImminent)
-            && !ctx.DowntimeImminent
+            && (ctx.DowntimeInMs == long.MaxValue || ctx.DowntimeInMs > 800)
             && ReadyOnTarget(ctx.Frame, Jump, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Jump, in ctx.Target);
 
@@ -297,38 +331,14 @@ internal static class DragoonOgcdRules
 
     private static bool ShouldHoldLifeSurgeForBurst(in DragoonOgcdContext ctx, ActionStateSnapshot? lifeSurgeState)
     {
-        if (ctx.Level < EnhancedLifeSurgeLevel
-            || lifeSurgeState is not { CurrentCharges: { } charges, MaximumCharges: >= 2 and { } max }
-            || charges >= max
-            || ctx.Frame.BurstDisabled
-            || ctx.InHighBuff
-            || ctx.FightEnding
-            || ctx.DowntimeImminent)
-        {
-            return false;
-        }
-
-        var nextBurstCd = Math.Min(
-            ctx.Level >= LanceChargeLevel ? ctx.LanceChargeCd : long.MaxValue,
-            ctx.Level >= GeirskogulLevel ? ctx.GeirskogulCd : long.MaxValue);
-        if (ctx.Timeline.HasBurstWindows && !ctx.Timeline.IsBurstAllowed(ctx.NowMs))
-            nextBurstCd = Math.Max(nextBurstCd, ctx.Timeline.NextAllowedBurstInMs(ctx.NowMs));
-
-        if (nextBurstCd == long.MaxValue)
+        if (ctx.Level < EnhancedLifeSurgeLevel)
             return false;
 
-        if (ctx.DowntimeInMs > 0 && nextBurstCd >= ctx.DowntimeInMs)
-            return false;
-
-        if (ctx.FightRemainingMs < long.MaxValue && ctx.FightRemainingMs <= nextBurstCd + 5_000)
-            return false;
-
-        var nextChargeMs = Math.Max(0, lifeSurgeState.Value.NextChargeRemainingMs ?? 0);
-        var nearCapHorizon = 3 * GcdDuration(ctx.Frame);
-        if (nextChargeMs > 0 && nextChargeMs <= nearCapHorizon && nextBurstCd > nextChargeMs)
-            return false;
-
-        return nextBurstCd <= 20_000 || (nextChargeMs > 0 && nextChargeMs + 5_000 >= nextBurstCd);
+        var mini = DragoonMicroRollout.FromOgcdContext(in ctx, lifeSurgeState);
+        var hasTimelineBurst = ctx.Timeline.HasBurstWindows;
+        var timelineAllowed = !hasTimelineBurst || ctx.Timeline.IsBurstAllowed(ctx.NowMs);
+        var timelineNextIn = hasTimelineBurst && !timelineAllowed ? ctx.Timeline.NextAllowedBurstInMs(ctx.NowMs) : 0L;
+        return DragoonMicroRollout.ShouldHoldLifeSurgeForBurst(in mini, timelineNextIn, hasTimelineBurst, timelineAllowed);
     }
 
     private static bool ShouldUseLifeSurge(byte level, bool aoe, uint comboAction,

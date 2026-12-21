@@ -60,8 +60,6 @@ internal readonly ref struct GunbreakerGcdContext(
 
     public bool InOwnBurst => InNoMercy
         || ReadyToBreakMs > 0
-        || ReadyToReignMs > 0
-        || AmmoStep > 0
         || FrameQuery.RecentlyUsedAction(Frame, NoMercy.Key, 20_000);
 
     public bool NoMercyPending => !InNoMercy
@@ -76,7 +74,11 @@ internal readonly ref struct GunbreakerGcdContext(
     public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
     public bool ExpectedSoon => !DumpBeforeFightEnd && BurstClock.ExpectedSoon(GcdMs);
 
+    public bool IsDotBlacklisted => Target is { } t && Timeline is { } tl && tl.IsDotBlacklisted(t.DataId);
+    public long TargetUptimeMs => Math.Min(FightRemainingMs, DowntimeInMs);
+
     public bool SonicBreakReady => ReadyToBreakMs > 0
+        && !IsDotBlacklisted
         && Hits < (Level >= FatedCircleLevel ? 6 : 7)
         && ReadyOnTarget(Frame, SonicBreak, Target, WithinMeleeRange);
 
@@ -181,8 +183,6 @@ internal readonly ref struct GunbreakerOgcdContext(
 
     public bool InOwnBurst => InNoMercy
         || HasStatus(Frame, ReadyToBreakStatus)
-        || ReadyToReign
-        || AmmoStep > 0
         || FrameQuery.RecentlyUsedAction(Frame, NoMercy.Key, 20_000);
 
     public bool NoMercyPending => !InNoMercy

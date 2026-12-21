@@ -105,7 +105,16 @@ internal readonly ref struct ViperContext
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long EffectiveNowMs => NowMs + GcdLeadMs;
     public long FightRemainingMs => Timeline.FightRemainingMs(EffectiveNowMs);
-    public long DowntimeInMs => Timeline.NextDowntimeInMs(EffectiveNowMs);
+    public long DowntimeInMs
+    {
+        get
+        {
+            var timelineDowntime = Timeline.NextDowntimeInMs(EffectiveNowMs);
+            if (Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
+                return Math.Min(timelineDowntime, hintDowntime);
+            return timelineDowntime;
+        }
+    }
     public bool DumpBeforeFightEnd => FightRemainingMs <= 6L * BaseGcdMs;
     public bool DowntimeSoon => DowntimeInMs <= DowntimeDumpMs;
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(EffectiveNowMs, FightRemainingMs);
@@ -142,7 +151,9 @@ internal readonly ref struct ViperContext
             long? ownCycleCd = ireState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var cd }
                 ? cd
                 : null;
-            return Policy.ReadBurstWindow(Frame, targetOpt, NowMs, Own120BurstActive, GcdLeadMs, ownCycleCd);
+            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(Frame);
+            var inOwnBurst = !hasPartyBuffer && Own120BurstActive;
+            return Policy.ReadBurstWindow(Frame, targetOpt, NowMs, inOwnBurst, GcdLeadMs, ownCycleCd);
         }
     }
 
@@ -191,7 +202,7 @@ internal readonly ref struct ViperContext
 
     public bool AllowCountdownZeroPull => HasTarget
         && SettingQuery.ReadBoolOrDefault(CallbackContext, ViperSettings.CountdownPull, false)
-        && (Target.IsBoss == true || Target.IsDummy == true)
+        && TargetQuery.IsBossOrHighEndTarget(Frame, in Target)
         && Frame.Encounter.CountdownRemainingMs is >= 0 and <= CountdownLeadMs;
 
     public bool AllowPullWindowFallback => Frame.ExecutionWindow.PullWindowOpen

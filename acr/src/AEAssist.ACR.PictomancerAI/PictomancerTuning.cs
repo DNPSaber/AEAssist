@@ -113,7 +113,7 @@ internal readonly struct PictomancerTuning
     /// <summary>默认基线参数向量（Route B 参数寻优 + 微前瞻调优收敛值）。</summary>
     public static readonly PictomancerTuning Default = new(
         creatureCapGuardMs: 11_000.0,
-        creatureOgcdCapGuardMs: 4_500.0,
+        creatureOgcdCapGuardMs: 6_500.0,
         creatureReserveMs: 28_000.0,
         portraitReserveMs: 48_000.0,
         madeenReserveMs: 72_000.0,

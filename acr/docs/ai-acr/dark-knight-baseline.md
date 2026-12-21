@@ -40,7 +40,17 @@
 | `m1s`（515.9s timeline） | `98.5%` | `335.0` | `25.0%` | `0` |
 | `m2s`（573.3s 双目标） | `80.0%` | `180.0` | `12.0%` | `0` |
 
-- **Phase 4 栈上微前瞻与 Route A 接缝（`DarkKnightMiniState` 60 B + `DarkKnightMicroRollout` + `DarkKnightResidualOverride` 30/35 特征）**：开启高难 `AllowNullBossInHighEndDuty` 并追踪近战离身时长（`>= 5s` 启用 20y 吸血深渊补刀与拉远防断档），优先暗影锋蓄蓝防暗影波动空耗、收紧双目标噬魂波防误用，并补齐 `<= 6*GcdMs` 终战倾泻（完整保留黑盾/行尸走肉与坦克减伤规则，`0.00 B/frame`）。`eval-acr` 6 场景均值 **`355.01 -> 356.22 rPPS`**（`m2s` `226.26 -> 233.51`）、`--suite stress` **`341.60 -> 342.12 rPPS`**（`stress-melee-disengage` `310.95 -> 313.05`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+- **7.58 策略与微前瞻迭代（快技速起手保护 + 停手/时间轴门控 + 蔑视团辅前置 + `WillMpOvercap` 接线）**：
+  - 新增 `OpenerWaitingForBurst`（覆盖 `Max(2 * GcdMs, OpenerDelayMs)`），修复 `< 2.50s` 快技速下掠影示现/血乱/腐秽大地抢跑团辅问题；为 `LivingShadow` 接入 `IsTimelineForbidden` 与 `DowntimeInMs > 3 * GcdMs`，为 `Delirium`/`SaltedEarth`/`CarveAndSpit` 补齐有界时间轴等待（`<= 15s`）及 `SaltedEarth` 停手与 `> 3s` 终战门控。
+  - 将 `NearMpCap` 正式接入 `DarkKnightMicroRollout.WillMpOvercap`（纳入下一拍回蓝、200 MP 自然跳蓝与嗜血/精雕裕度，同时团辅前避免提早泄暗影锋）；奇数分钟血乱前将 `NeedsBloodRoomBeforeDelirium` 放宽至 `2 * GcdMs` 消除 80 暗血溢出，团辅窗口内血乱余量充足时将 1000p/2T 1750p「蔑视」置于血乱三连之前；`FromOgcdContext` 全面迁移至 `StatusQuery.TryGetActive`（消除槽位遮蔽）并修正终战 `ShouldUseBloodSpenderInEndWindow` 凑双血溅逻辑。
+
+| 指标 | 优化前基线 | 当前实测（Release x64） | 变化 |
+|---|---:|---:|---:|
+| `eval-acr` 默认 6 场景均值 `rPPS` | `355.95` | `355.95` | `0.00` (`+0.07pp supp`) |
+| `eval-acr --suite stress` 4 场景均值 `rPPS` | `342.72` | `343.89` | `+1.17` (`+0.34%`, `stress-add-execute +4.90`) |
+| `audit-acr` (`free-390`, 150s, potion) `rPPS` / Gap | `397.73` (`-1.29%`) | `397.73` (`-1.29%`) | `m2s-timeline +2.48` |
+| `audit-acr --grid` 20 格五维证伪 | `20/20 PASS` | `20/20 PASS` | `0 failed` |
+| `DarkKnightCombatRunTests` + `DarkKnightStrategyBenchmarkTests` | — | `88 + 4 PASS` | `0 failed` |
 
 ## 验证
 

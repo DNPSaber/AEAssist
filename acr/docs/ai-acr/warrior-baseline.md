@@ -23,20 +23,22 @@
 - **标准命令（附 `CommandSpec`）**：`ShirkOtherTank`、`mit.party.reprisal`、`mit.party.shake_it_off`、`mit.self.rampart`、`mit.self.vengeance`、`mit.self.bloodwhetting`、`mit.self.thrill`、`mit.self.holmgang`、`mit.ally.nascent_flash`、`util.anti_kb`、`util.interrupt`。
 - **面板控件与预设（`WarriorSettings`）**：公开开关 `auto-pull`（关）、`countdown-pull`（关，倒计时 ≤ 500ms 对 Boss/训练假人飞斧）、`potion`（关，经 `BurstPotionGuard` 统一门控 `>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交及 `> 15s` 终战/停手保护）、`auto-interrupt`（开）、`dungeon-save-burst`（开）；私有开关 `hold-onslaught-moving`（开）；双预设 `preset.high_end`（`auto-pull=false, dungeon-save-burst=false, auto-interrupt=true, hold-onslaught-moving=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）；热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`）。
 
-## 多轴基准快照（`eval-acr --job war --seeds 1,2,3`）
+## 多轴基准快照（Release x64，`eval-acr --job war --seeds 1,2,3` + `stress` + `audit-acr --grid`）
 
-| 指标 | 当前基线 |
-|---|---:|
-| Mean rPPS | `372.74` |
-| Mean Contribution | `165629.3` |
-| Support Window Share | `27.24%` |
-| `IcInSuppPct` | `60.83%` |
-| `OnslaughtInSuppPct` | `65.37%` |
-| `RendWrathInSuppPct` | `49.44%` |
-| `SurgeUptimePct` | `99.61%` |
-| Failed Actions | `0` |
+- **7.58 安全加固与爆发能力技调度迭代**：
+  - **P0 位移安全硬门控**：将 `IsRendDashUnsafe`（`WorldHints.IsDashSafe == false || ImminentSpecialMode == NoMovement`）从移动偏好拆出并下沉至 `RendReady`，彻底堵住临期与终战倾泻分支绕过危险位移门控的隐患。
+  - **停手防空开与能力技排序**：为 `OgcdInnerRelease` 补齐 `!DowntimeSoon` 保护；开启 `AllowNullBossInHighEndDuty: true`；支持在 `Maim` 后或解放前 1 GCD 预喝爆发药；将 30s `Upheaval / Orogeny`（420p）置于 `OgcdOnslaughtCap`（150p）之前并补齐猛攻 `800ms` 动画锁织入余量检查；停手前对临近溢出的战嚎（`<= 20s`）提前释放防充能停转（`InfuriateOvercapMs` 由 `9,183.33ms` 降至 `2,400.00ms`，降幅 `-73.9%`）。
 
-- **Phase 4 栈上微前瞻与 Route A 接缝（`WarriorMiniState` 60 B + `WarriorMicroRollout` + `WarriorResidualOverride` 34/34 特征）**：新增战姿/远距命中边界区分以改善双目标近战范围覆写与猛攻防溢出，优先在团辅内对齐蛮荒崩裂与尽毁并打断战嚎满层死锁，新增 `<= 6*GcdMs` 终战倾泻与飞斧拉远兜底（完整保留坦克减伤/死斗/仇恨防线，`0.00 B/frame`）。`eval-acr` 6 场景均值 **`372.74 -> 373.23 rPPS`**（`OnslaughtOvercapMs` `53,883.33ms -> 24,383.33ms`）、`--suite stress` **`369.07 -> 369.46 rPPS`**（`RendWrathInSuppPct` `46.43% -> 51.78%`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**。
+| 指标 | 优化前基线 | 当前实测（Release x64） | 变化 |
+|---|---:|---:|---:|
+| `eval-acr` 默认 6 场景均值 `rPPS` | `388.19` | `388.49` | `+0.30` (`+0.08%`) |
+| `eval-acr` 默认 6 场景均值 `Contrib` | `172534.6` | `172752.7` | `+218.1` (`+0.13%`) |
+| `InfuriateOvercapMs` / `OnslaughtInSuppPct` | `9183.33ms` / `65.51%` | `2400.00ms` / `71.85%` | `-6783.33ms` / `+6.34pp` |
+| `RendWrathInSuppPct` / `SurgeUptimePct` | `49.90%` / `99.52%` | `50.73%` / `99.67%` | `+0.83pp` / `+0.15pp` |
+| `eval-acr --suite stress` 4 场景均值 `rPPS` | `384.26` | `384.26` | `0.00` (`0.00%`) |
+| `audit-acr` (`free-390`, 150s, potion) `rPPS` / Gap | `434.29` (`-5.42%`) | `434.45` (`-5.47%`) | `+0.16` |
+| `audit-acr --grid` 20 格五维证伪 | `20/20 PASS` | `20/20 PASS` | `0 failed` |
+| `WarriorCombatRunTests` + `WarriorStrategyBenchmarkTests` | — | `128 + 4 PASS` | `0 failed` |
 
 ## 验证
 

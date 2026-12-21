@@ -39,11 +39,27 @@
 - **自动减伤**：`ViperMitigation` 响应宿主团伤请求，在未覆盖且目标位于 10 码内时自动施放 `牵制`（`浴血` 由宿主共通技能统一管理）。
 - **设置、预设与调试面板（`ViperSettings` / `ViperDebugPanel`）**：提供 `countdown-pull`（默认关闭；开启后，倒计时最后 0.5 秒内仅对射程内的首领或训练假人使用 `飞蛇之牙`，无倒计时不主动开怪）、`potion`（双数分钟灵巧爆发药）、`dungeon-save-burst`（默认开启；4 人本残血小怪留爆发）、`Ctrl+Alt+N` 真北热键；声明高难预设 `preset.high_end`（关闭 `dungeon-save-burst`）与四人本预设 `preset.dungeon`（开启 `dungeon-save-burst` 并关闭 `potion` 与 `countdown-pull`），以及独立调试面板 `vpr.debug`（灵力值/飞蛇之魂进度条、猛袭/疾速、祖灵降临/蛇灵气与决策轨迹）。
 
-## 离线基准快照（`eval-acr` 6 场景 3 种子 + `JobSimDump` M1S）
+## 离线基准快照（Release x64，`eval-acr` Seeds=`1,2,3` + `audit-acr --grid`）
 
-- **Phase 3 栈上微前瞻与 Route A 接缝（`ViperMicroRollout` / `ViperMiniState` ≤ 64 B + `ViperResidualOverride`）**：新增 `ViperMiniState`（60 B）与 `ViperMicroRollout` 推演双持连击与停手/终战蛇灵资源倾泻，并在 `ViperGcdRules` / `ViperOgcdRules` / `ViperContext` 接入 `ViperResidualOverride`（30 GCD / 24 oGCD 特征与动作映射，满足 `Batch2OptimizationRegressionTests` 与 `0.00 B/frame`）。`eval-acr` 6 场景均值 **`485.16 rPPS`**（Phase 2 `483.92`）、`--suite stress` **`475.91 rPPS`**（Phase 2 `474.22`）、`audit-acr --grid --grid-suite all` **`23/23 PASS`**（`free-390` `502.62`）。
-- **`eval-acr`（`seeds=1,2,3`, `preset.high_end`）**：Mean rPPS `479.97`（基线 `478.73`，`+1.24` / `+0.26%`）| Mean Contribution `209878.5`（基线 `209290.6`，`+587.9` / `+0.28%`）| Support Share `24.19%` | Failed `0`。
-  - `free-390`：`488.24` rPPS（+4.72 vs 基线 `483.52`），`lindwurm`：`503.60`，`m1s`：`487.55`（+2.49 vs 基线 `485.06`），`m2s`：`288.36`，`m3s`：`481.58`（+0.23 vs 基线 `481.35`），`aoe-3target`：`630.49`。
+- **本轮核心策略优化（2026-12）**：
+  - **消除 `Own120BurstActive` 抢跑与双祖灵提前进窗（`ViperPolicy` / `ViperTracker` / `ViperContext` / `ViperGcdRules`）**：`BurstClock` 在存在团辅队友时不以自身 `Own120BurstActive` 短路开窗，配置 `OwnBurstLeadDelayMs = 4.3s`（长停手错位 `> 124s` 或终战 `<= 25s` 自动切 `0ms` 恢复），彻底消除 `蛇灵气` 后提前 5–7s 泄 `飞蛇之尾` / 双 `祖灵降临` 的问题；新增 `1.9s` 双祖灵提前入窗前导使第二发 `祖灵大蛇牙`（1150p）稳落 20s 团辅内，同时将 `ReawakenBurstBuffMinMs` 由 `9.5s` 升至 `11.5s` 并在距团辅 `<= 12s` 时预续 `猛袭`/`疾速` 至 `>= 24s` 防止祖灵连中途断 buff。
+  - **蛇灵气首拍插槽、停手/终战微操与三祖灵蓄力（`ViperOgcdRules` / `ViperGcdRules` / `ViperMicroRollout`）**：允许在 `祖灵降临` 首拍空窗（`AnguineTribute == MaxTribute && SerpentCombo == None`）直接织入 `蛇灵气`，消除 11.2s 冷却漂移；合并 `Frame.WorldHints.NextDowntimeInMs` 到停手余量，停手前仍放行临期 `ReadyToReawakenMs <= 12s`；终战不足 1 GCD 时让位 `飞蛇之尾`（1020p > 750p `祖灵降临`）；爆发药窗口允许蓄满 `100` 灵力支持三祖灵，长轴跳起手药门槛微调至 `505s`；`ShouldUseViceBeforeReawaken` 增补团辅临窗前瞻守卫，目标判定统一走 `TargetQuery.IsBossOrHighEndTarget`。
+- **`eval-acr` 默认 6 场景（Seeds=`1,2,3`）**：Mean rPPS **`484.29`**（vs 基线 `481.38`，**`+2.91` / `+0.60%`**，6 场景零退化）| Mean Contribution `212431.2`（`+1135.5` / `+0.54%`）| Support Share `25.70%`（`+0.89pp`）| Failed `0`
+- **`eval-acr --suite stress`（4 场景，Seeds=`1,2,3`）**：Mean rPPS **`474.20`**（vs 基线 `471.80`，**`+2.40` / `+0.51%`**）| Mean Contribution `142734.2`（`+945.1` / `+0.67%`）| Support Share `25.38%`（`+1.12pp`）| Failed `0`（`stress-long-move 469.90`、`stress-buff-drift 495.97` `+8.01`、`stress-add-execute 481.94`、`stress-melee-disengage 448.99`）
+- **`audit-acr --grid`（`free-390`, `horizon=150s`, `beam=96`, `potion=true`）**：`acr_rpps=504.60`（vs 基线 `504.34`；Oracle `520.76`，`gap=3.10%`，Top-5 反向分歧全部降至 `0.00/s`）| **Grid `20/20 PASS`**（`minRpps=205.80`、`minUptime=100.0%`、`failedActions=0`；`ranged6y +6.03`、`lv90 +2.09`、`nopotion +1.67`）| 热路径零分配 `0.00 B/frame`（`ViperMiniState` 60 B ≤ 64 B）。
+
+| 场景 | 模式 | rPPS | 贡献 | 团辅窗占比 | GCD CPM | 失败动作 |
+|---|---|---:|---:|---:|---:|---:|
+| `free-390` | reactive | `486.93` | `204714` | `26.4%` | `28.1` | `0` |
+| `lindwurm` | timeline | `499.58` | `203787` | `30.1%` | `28.5` | `0` |
+| `m1s` | timeline | `490.03` | `272526` | `27.7%` | `28.1` | `0` |
+| `m2s` | timeline | `317.26` | `186702` | `19.6%` | `24.6` | `0` |
+| `m3s` | timeline | `480.01` | `325112` | `25.4%` | `28.0` | `0` |
+| `aoe-3target` | reactive | `631.92` | `81746` | `25.0%` | `28.0` | `0` |
+
+### 历史快照参考
+
+- **Phase 3 栈上微前瞻与 Route A 接缝（`ViperMicroRollout` / `ViperMiniState` ≤ 64 B + `ViperResidualOverride`）**：新增 `ViperMiniState`（60 B）与 `ViperMicroRollout` 推演双持连击与停手/终战蛇灵资源倾泻，并在 `ViperGcdRules` / `ViperOgcdRules` / `ViperContext` 接入 `ViperResidualOverride`（30 GCD / 24 oGCD 特征与动作映射，满足 `Batch2OptimizationRegressionTests` 与 `0.00 B/frame`）。
 - **`JobSimDump`（`m1s`, 515.9s, `potion=true`）**：rPPS `495.14`（基线 `491.39`，`+3.75`）| TotalContrib `275364.6`（基线 `273280.3`，`+2084.3`）| SuppShare `26.63%` | `serpents-ire` `5/5`（对齐 FFLogs Top-10 `5` 次）| `reawaken` `14/14`（对齐 FFLogs `14` 次）| Pot1 `GCD 57`（对齐 FFLogs `GCD 57`）。
 
 ## 历史无头单测快照（`ViperStrategyBenchmarkTests`, seed=1）

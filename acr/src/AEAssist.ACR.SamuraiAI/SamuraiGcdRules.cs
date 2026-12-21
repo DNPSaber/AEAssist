@@ -152,15 +152,25 @@ internal static class SamuraiGcdRules
             return ResolverResult.NoDecision;
 
         var mini = ctx.BuildMiniState();
-        if (SamuraiMicroRollout.ShouldPreferTendoOverOgiAtFightEnd(in mini)
+        var burst = ctx.BurstClock;
+        var preferTendoOverOgi = ctx.HasTendo
+            && ctx.SenCount == 3
+            && ogiRemaining > 3L * ctx.GcdMs
+            && (SamuraiMicroRollout.ShouldPreferTendoOverOgiAtFightEnd(in mini)
+                || (burst.RemainingMs > 1_100 && burst.RemainingMs <= 3L * ctx.GcdMs)
+                || (burst.RemainingMs > ProcMarginMs && mini.MeikyoCharges >= 1));
+        if (preferTendoOverOgi
             && ReadyOnTarget(ctx.Frame, TendoSetsugekka, ctx.Target, ctx.Distance is <= IaijutsuRange, ctx.Forecast))
         {
             return ResolverResult.NoDecision;
         }
 
+        var holdOgiForBurst = burst.RemainingMs <= ProcMarginMs
+            && (ctx.ExpectedSoon
+                || (burst.ExpectedWithin(14_000) && burst.CanCarry(ogiRemaining, 2L * ctx.GcdMs)));
         if (ogiRemaining <= ctx.GcdMs + 1_500 || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon
             || SamuraiMicroRollout.ShouldUseOgiDuringDisengage(in mini)
-            || (ctx.HasFugetsu && ctx.HasFuka && (ctx.BurstClock.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ogiRemaining <= 10_000)))
+            || (ctx.HasFugetsu && ctx.HasFuka && (!holdOgiForBurst || ogiRemaining <= 10_000)))
         {
             return IntentBuild.Gcd(OgiNamikiri.Key, ctx.Hostile);
         }
@@ -231,7 +241,62 @@ internal static class SamuraiGcdRules
             return IntentBuild.Gcd(Higanbana.Key, ctx.Hostile);
         }
 
+        // 双 Boss / 高难多目标（<= 2 目标范围内不切五剑）：主目标已挂彼岸花且非明镜止水连击时，给 6 码内副首领补 1200 威力彼岸花。
+        if (!ctx.Moving
+            && ctx.SenCount == 1
+            && !ctx.HasMeikyo
+            && !ctx.IsMeikyoPending
+            && ctx.HasFugetsu
+            && ctx.Level >= HiganbanaLevel
+            && !ctx.PackDying
+            && ctx.GokenHits < 3
+            && TryFindOffTargetForHiganbana(in ctx, out var offTarget))
+        {
+            return IntentBuild.Gcd(Higanbana.Key, ActionTarget.ForObjectId(offTarget.ObjectId));
+        }
+
         return ResolverResult.NoDecision;
+    }
+
+    private static bool TryFindOffTargetForHiganbana(in SamuraiContext ctx, out EntitySnapshot offTarget)
+    {
+        var primaryId = ctx.Target?.ObjectId ?? 0UL;
+        var raidRem = ctx.BurstClock.RemainingMs;
+        foreach (ref readonly var entity in ctx.Frame.Entities.Span)
+        {
+            if (entity.ObjectId == primaryId
+                || entity.IsHostile != true
+                || entity.IsDead == true
+                || entity.IsTargetable == false
+                || !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in entity))
+            {
+                continue;
+            }
+
+            var dist = FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, entity);
+            if (dist is not <= IaijutsuRange)
+                continue;
+
+            if (NeedsHiganbana(
+                    ctx.Frame,
+                    entity,
+                    ctx.Level,
+                    ctx.Timeline,
+                    ctx.TimelineNowMs,
+                    ctx.FightRemainingMs,
+                    ctx.DowntimeInMs,
+                    ctx.GcdMs,
+                    raidRem,
+                    useAoeIaijutsu: false)
+                && ReadyOnTarget(ctx.Frame, Higanbana, entity, withinRange: true, ctx.Forecast))
+            {
+                offTarget = entity;
+                return true;
+            }
+        }
+
+        offTarget = default;
+        return false;
     }
 
     // 6. 明镜止水期间直接按缺闪优先级打出高威结尾战技，同时补齐风月/风花；近战不可达时降级 2+ 目标群体收尾。
@@ -254,7 +319,7 @@ internal static class SamuraiGcdRules
         }
 
         var comboSkill = PickNormalCombo(ctx.Frame, ctx.Target, ctx.Level, ctx.Distance, ctx.WithinMelee,
-            ctx.Sen, ctx.SenCount, ctx.NeedsHiganbana, ctx.UseAoeRotation, ctx.CircleHits, ctx.Forecast);
+            ctx.Sen, ctx.SenCount, ctx.NeedsHiganbanaPrep, ctx.UseAoeRotation, ctx.CircleHits, ctx.Forecast);
         return comboSkill is { } selectedCombo
             ? WeaponSkill(selectedCombo, ctx.Hostile)
             : ResolverResult.NoDecision;

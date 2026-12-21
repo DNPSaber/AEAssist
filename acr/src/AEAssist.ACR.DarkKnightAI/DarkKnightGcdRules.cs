@@ -93,9 +93,13 @@ internal static class DarkKnightGcdRules
         if (ctx.DisesteemReady)
         {
             var burstRemaining = ctx.BurstClock.RemainingMs;
+            var canLeadDeliriumInBurst = burstRemaining > ProcMarginMs
+                && (ctx.DeliriumNewStacks == 0
+                    || ctx.DeliriumNewRemainingMs is null
+                    || ctx.DeliriumNewRemainingMs > (ctx.DeliriumNewStacks + 1) * ctx.GcdMs + ProcMarginMs);
             if (ctx.DumpBeforeFightEnd
                 || ctx.DowntimeSoon && ctx.ScornRemainingMs <= 18_000
-                || burstRemaining > ProcMarginMs && burstRemaining <= 2 * ctx.GcdMs + ProcMarginMs)
+                || canLeadDeliriumInBurst)
             {
                 return IntentBuild.Gcd(Disesteem.Key, ctx.Hostile);
             }

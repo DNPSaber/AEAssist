@@ -70,7 +70,16 @@ internal readonly ref struct SamuraiContext
     public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2_500;
     public long TimelineNowMs => Policy.TrackerSnapshot.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-    public long DowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+    public long DowntimeInMs
+    {
+        get
+        {
+            var timelineDowntime = Timeline.NextDowntimeInMs(TimelineNowMs);
+            if (Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
+                return Math.Min(timelineDowntime, hintDowntime);
+            return timelineDowntime;
+        }
+    }
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
@@ -178,11 +187,16 @@ internal readonly ref struct SamuraiContext
             long? ownCycleCd = ikiState is { IsUnlocked: true, CooldownRemainingMs: >= 0 and < long.MaxValue and var cd }
                 ? cd
                 : null;
+            var hasPartyBuffer = RaidBuffQuery.HasPartyBuffer(Frame);
+            var inOwnBurst = !hasPartyBuffer
+                && (HasZanshinReady
+                    || HasStatus(Frame, OgiNamikiriReadyStatus)
+                    || FrameQuery.RecentlyUsedAction(Frame, Ikishoten.Key, 20_000));
             return Policy.ReadBurstWindow(
                 Frame,
                 Target,
                 TimelineNowMs,
-                HasZanshinReady || FrameQuery.RecentlyUsedAction(Frame, Ikishoten.Key, 20_000),
+                inOwnBurst,
                 ownCycleCd);
         }
     }
@@ -209,7 +223,21 @@ internal readonly ref struct SamuraiContext
     public bool UseAoeIaijutsu => !Frame.AoeDisabled
         && (GokenHits >= 3
             || (Level is >= TenkaGokenLevel and < YukikazeLevel && GokenHits > 0)
-            || (!NativeMeleeBlocked && !MeleeReach && GokenHits > 0 && (Sen & SamuraiSen.Setsu) == 0 && !HasMeikyo));
+            || (!NativeMeleeBlocked && !MeleeReach && GokenHits >= 2 && !HasTendo && (Sen & SamuraiSen.Setsu) == 0 && !HasMeikyo));
+
+    public bool NeedsHiganbanaPrep => !SkipTrashHiganbana
+        && HasTarget
+        && SamuraiPolicy.NeedsHiganbanaPrep(
+            Frame,
+            _target,
+            Level,
+            Timeline,
+            TimelineNowMs,
+            FightRemainingMs,
+            DowntimeInMs,
+            GcdMs,
+            BurstClock.RemainingMs,
+            !Frame.AoeDisabled && GokenHits >= 3);
 
     public bool NeedsHiganbana => !SkipTrashHiganbana
         && HasTarget

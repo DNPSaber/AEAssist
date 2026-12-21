@@ -59,8 +59,7 @@ internal sealed class SageTracker
                 _combatStartSampledAtMs = sampledAtMs;
 
             var psycheActive = FrameQuery.RecentlyUsedAction(frame, Psyche.Key, 15_000);
-            var medicated = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) is > 0;
-            _burstCadence.ObserveOwnBurst(frame, psycheActive || medicated);
+            _burstCadence.ObserveOwnBurst(frame, psycheActive);
         }
         else
         {

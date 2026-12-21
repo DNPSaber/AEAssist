@@ -35,16 +35,21 @@
   - 双预设：`preset.high_end`（`auto-pull=false, auto-clemency=false, dungeon-save-burst=false, auto-interrupt=true, hold-intervene-moving=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）。
   - 热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`）：退避给另一名坦克（`hotkeys` 浮层仅此 1 项）。
 
-## 离线基准快照（`eval-acr` 6 场景 3 种子 & `m1s` 爆发药对照）
+## 离线基准快照（Release x64，`eval-acr` 6 场景 + `stress` 4 场景 + `audit-acr --grid`）
 
-| 指标 | 优化前基线 | 当前实测 (`v5b`) |
-|---|---:|---:|
-| `eval-acr` 均值 `rPPS` | `411.56` | `413.48` (`+1.92`) |
-| `eval-acr` 均值 `TotalContribution` | `177198.0` | `178185.7` (`+987.7`) |
-| `eval-acr` 均值 `SupportWindowShare` | `23.72%` | `26.96%` (`+3.24pp`) |
-| `m1s` (`preset.high_end` + 爆发药) `rPPS` | `394.29` | `398.10` (`+3.81`) |
-| `m1s` (`preset.high_end` + 爆发药) `SuppShare` | `23.72%` | `30.10%` (`+6.38pp`) |
-| Failed Actions | `0` | `0` |
+- **7.58 策略迭代（`PaladinMicroRollout` 48 B 栈上微前瞻 + 战逃预备蓄池与起手防截断）**：
+  - 放宽战逃前预备蓄池窗口至 `5 * GcdMs`（不覆盖王权剑/日珥斩预备时保留葬送剑/祈告剑/神圣魔法效果提高进战逃），在握有暴乱剑连击且无预备可覆盖时于悔罪前保连击交王权剑；起手将暴乱剑晚等门限调整至 `6_500ms` 消除无倒计时起手战逃抢跑截断；接入有界时间轴爆发等待（`<= 5_000ms`）与 `ShouldHoldForFightOrFlight` 2 GCD 对齐窗。
+  - 为「调停」补充 `800ms` 动画锁织入余量检查与 2m 团辅前段避让；3 目标跳过单体赎罪链、4+ 目标跳过单体沥血剑，76–93 级双目标放开群体连击；新增 `PaladinMicroRollout`（48 B ≤ 64 B，`0.00 B/frame`）处理 `<= 6 * GcdMs` 终战倾泻与无待插能力技时站定读条圣灵（400p）替代先锋剑/暴乱剑。
+
+| 指标 | 优化前基线 | 当前实测（Release x64） | 变化 |
+|---|---:|---:|---:|
+| `eval-acr` 默认 6 场景均值 `rPPS` | `412.24` | `412.76` | `+0.52` (`+0.13%`) |
+| `eval-acr` 默认 6 场景均值 `Contrib` | `177622.2` | `177904.6` | `+282.4` (`+0.16%`) |
+| `eval-acr` 默认 6 场景 `SuppShare` | `25.30%` | `26.41%` | `+1.11pp` |
+| `eval-acr --suite stress` 4 场景均值 `rPPS` | `391.01` | `392.14` | `+1.13` (`+0.29%`) |
+| `audit-acr` (`free-390`, 150s, potion) `rPPS` / Gap | `428.50` (`-13.26%`) | `428.50` (`-13.26%`) | `0.00` |
+| `audit-acr --grid` 20 格五维证伪 | `20/20 PASS` | `20/20 PASS` | `0 failed` |
+| `PaladinCombatRunTests` + `PaladinStrategyBenchmarkTests` | — | `72 + 4 PASS` | `0 failed` |
 
 ## 验证
 

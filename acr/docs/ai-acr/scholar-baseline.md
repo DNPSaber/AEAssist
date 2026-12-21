@@ -9,7 +9,7 @@
 | 包入口与时间轴 | `ScholarPackageEntry` 实现 `ICombatRoutinePackageHost`，将宿主 `ICombatTimeline` 注入 `ScholarPolicy` 并在 `OnEnter` / `OnUpdate` 零分配刷新 `AcrTimelineView` 与 `MotionStateTracker`，注册 8 条带 `CommandSpec` 的标准减伤/职能命令 |
 | 规则调度 | `ScholarPolicy` 维护 `HealerPartySnapshot` 并构建单帧栈上下文 `ScholarContext`，通过 `PriorityChain` 调度 `ScholarGcdRules` 与 `ScholarOgcdRules` |
 | 职业事实与模拟 | 宿主 `AEAssist4.Jobs.Scholar`（`ScholarActionTable`、`ScholarGaugeModel`、`ScholarSimulationHooks`、`ScholarJobWorld`）提供 1–100 级动作规格、自定义量谱槽位（`aetherflow` 0..3 / `fairyGauge` 0..100 / `seraphTimerMs` 0..22000）、连环计全队 +10% 暴击（`RateModifiers`）、以太超流 +3 层 & +20% MP、能量吸收 -1 层 & +10 异想以太、蛊毒法与埋伏之毒 DoT |
-| 输出与时机 | `ScholarDamage` 以 `PriorityChain` + `readonly ref struct` 零分配求值：连环计 120s 团辅对齐 + 埋伏之毒、高难满蓝起手先转化后以太超流（对齐奇数分钟以太超流进偶数分钟团辅窗，低蓝仍先以太超流）、奇数分钟错峰转化与近爆发窗池化能量吸收、**`ScholarAetherflowReserve` 按独立设置「能量吸收保留以太」（`auto` / `one` / `off`）守住治疗储备：自动模式健康 1 颗，团队掉血/坦克低血/单人低血/小仙女缺席或魔力 ≤40%/预警 High 团伤或死刑（且以太超流赶不上命中）2 颗，濒危 3 颗；压力储备满时可提前重开以太超流续到 3 层，终战/转场/刷新前 5 秒放行；高难预设关、日常预设自动；`ScholarRuntimeCounters` 统计能量吸收/以太治疗决策与被储备拦下的倾泻片段**、爆发药就绪且连环计覆盖时借毁坏开出 2.5s 喝药窗口、蛊毒法双目标维护及时间轴黑名单/停手跳过、2+ 目标裂阵法、极炎法填充与移动毁坏；接入 `DungeonTrashQuery` 在 4 人本残血收尾波次保留连环计、转化与低余量 DoT |
+| 输出与时机 | `ScholarDamage` 以 `PriorityChain` + `readonly ref struct` 零分配求值：连环计 120s 团辅对齐 + 埋伏之毒、高难满蓝起手先转化后以太超流（解除 2T/3T 禁用限制，低蓝仍先以太超流）、奇数分钟错峰转化与近爆发窗池化能量吸收、**`ScholarAetherflowReserve` 按独立设置「能量吸收保留以太」（`auto` / `one` / `off`）守住治疗储备：健康/无迫近高压威胁且以太超流进入刷新放行窗（按当前层数×当前 GCD + 1s 动态缩放，含起手转化后 CD=0）时优先放行泄豆，避免顶掉 2 层转化豆；非刷新期仍按团队掉血/坦克低血/单人低血/小仙女缺席或魔力 ≤40%/预警 High 团伤或死刑保留 2 颗、濒危保留 3 颗；终战/停手倾泻窗按层数×GCD 动态预留**、爆发药连环计前 9s 即可借瞬发蛊毒法/裂阵法无损织入（连环计内未喝药仍保留毁坏兜底）、蛊毒法主/副目标 `2400ms + GcdLeadMs` 续跳与 2T 15s / 单体停手 12s 回本线、移动且蛊毒法 <=5s 时优先补 DoT 再退回毁坏、2+ 目标裂阵法、极炎法填充；`ResolverLane.Pull` 脱战预召朝日小仙女；接入 `DungeonTrashQuery` 在 4 人本残血收尾波次保留连环计、转化与低余量 DoT |
 | 治疗与减伤 | `ScholarHealing` 消费 `HealerPartySnapshot` 按血线、妖精与以太超流窗口分层选招：接入 `HealerStatusQuery` 避免单/群盾顶刷贤者均衡盾（保留应急/秘策穿透），优先急救 `WalkingDead` 并暂缓 `LivingDead` 核心单奶；小仙女连线目标恢复至 `≥ 95%` 血量（或阵亡）时自动释放融光解除 `DissolveUnion`（`7869`），受 `heal` 开关、1.5s 防抖、`WalkingDead` 与 5s 内死刑保护约束，且不抢占已就绪的 GCD（空闲窗口通过 `AllowIdleOgcd` 释放）；`HasSacredSoil` 合并检查 `SacredSoilStatus`（299）/ `SacredSoilAuraStatus`（298）/ `SacredSoilCasterStatus`（1944），防止重复下阵或顶刷 HoT；4 人本小怪自动放置野战治疗阵受 `MotionStateTracker.IsSettled(frame, 1_000)` 停稳门控；`Mitigation` 响应团伤与连续分摊（多段分摊分支及总互斥检查均校验 `SeraphicIlluminationStatus`，避免在炽天使幻光或异想幻光覆盖下重复开启 `FeyIllumination`）并在残血小怪波次保留炽天召唤/炽天附体 |
 | 驱散与召唤 | 自动康复已收归宿主「共通技能 → 自动康复」统一管理（默认开启，H1 从上到下、H2 从下到上）；`ScholarPolicy` 在非转化且非炽天使期间检测到妖精缺席时自动施放朝日召唤 |
 | 玩家控制与调试 | `ScholarSettings` 通过 `AcrStandardUiBuilder` 声明 `heal` / `auto_fairy` / `aetherflow-reserve` 下拉 / `potion`（双数分钟意念药，默认关）/ `dungeon-save-burst` 开关、减伤热键与 `preset.high_end`（`heal=false`、`aetherflow-reserve=off`）/ `preset.dungeon`（`potion=false`、`aetherflow-reserve=auto`）双预设，全部通过 `SettingQuery.ReadBoolOrDefault` / `ReadOptionOrDefault` 安全读取；`ScholarDebugPanel`（`sch.debug`）展示量谱条、连环计/埋伏之毒/炽天附体/MP、当前治疗储备与触发原因、储备拦下倾泻次数、本场能量吸收/以太治疗决策次数及决策轨迹 |
@@ -18,19 +18,20 @@
 - **决策优先级（`ScholarPolicy` / `ScholarGcdRules` / `ScholarOgcdRules`）**：紧急空闲 oGCD（`AllowIdleOgcd`）→ 紧急治疗 GCD → 自动朝日召唤 → 常规治疗 GCD → 输出 GCD（`dot-primary` → `dot-secondary` → `art-of-war` → `ruin2-potion-weave` → `filler` → `ruin2-movement` → `dot-movement`）→ 空闲 oGCD；自动康复由宿主「共通技能 → 自动康复」统一调度；oGCD lane 优先治疗能力技，空余插槽交以太超流（高难满蓝起手先转化再续以太超流） / `potion`（经 `BurstPotionGuard` 对齐连环计 2 分钟爆发窗）/ 连环计 / 埋伏之毒 / 能量吸收 / 转化。
 - **时间轴字段**：`jobGauge` 公开 `aetherflow`（0..3）、`fairyGauge`（0..100）、`seraphTimerMs`（0..22000）。
 
-## 无头基准快照（Release `eval-acr`，seeds=1,2,3；`v9` vs `baseline`）
+## 无头基准快照（Release x64 `eval-acr`，seeds=1,2,3）
 
 | 场景 | Mode | rPPS | Contrib | Supp% | GcdCpm | Failed |
 |---|---|---:|---:|---:|---:|---:|
-| `free-390` | reactive | `206.84` (base `206.54`) | `92928` (base `92803`) | `28.1%` (base `27.5%`) | `24.0` | `0` |
-| `lindwurm` | timeline | `207.13` (base `207.06`) | `90459` (base `90432`) | `27.3%` (base `27.3%`) | `23.9` | `0` |
-| `m1s` | timeline | `205.59` (base `205.36`) | `121796` (base `121670`) | `26.7%` (base `26.2%`) | `24.0` | `0` |
-| `m2s` | timeline | `207.77` (base `207.77`) | `128178` (base `128178`) | `19.6%` (base `19.6%`) | `21.6` | `0` |
-| `m3s` | timeline | `204.96` (base `204.96`) | `147684` (base `147684`) | `25.1%` (base `25.1%`) | `24.0` | `0` |
-| `aoe-3target` | reactive | `344.86` (base `344.86`) | `46103` (base `46103`) | `24.0%` (base `24.0%`) | `24.0` | `0` |
-| **Aggregate Mean** | — | **`229.52`** (`+0.09`) | **`104524.8`** (`+46.5`) | **`25.14%`** (`+0.19pp`) | — | **`0`** |
+| `free-390` | reactive | `205.44` (base `204.67`) | `92339` (base `92016`) | `28.1%` (base `27.9%`) | `24.0` | `0` |
+| `lindwurm` | timeline | `205.96` (base `205.24`) | `89982` (base `89687`) | `27.1%` (base `27.0%`) | `23.9` | `0` |
+| `m1s` | timeline | `204.04` (base `203.46`) | `120933` (base `120610`) | `26.7%` (base `26.5%`) | `24.0` | `0` |
+| `m2s` | timeline | `205.15` (base `205.51`) | `126687` (base `126900`) | `19.0%` (base `18.5%`) | `21.6` | `0` |
+| `m3s` | timeline | `202.72` (base `202.72`) | `146165` (base `146165`) | `23.9%` (base `23.9%`) | `24.0` | `0` |
+| `aoe-3target` | reactive | `341.33` (base `340.90`) | `45647` (base `45591`) | `23.6%` (base `22.9%`) | `24.0` | `0` |
+| **Default Mean** | — | **`227.44`** (`+0.36` / `+0.16%`) | **`103625.5`** (`+130.7` / `+0.13%`) | **`24.74%`** (`+0.27pp`) | — | **`0`** |
+| **Stress Mean (4 场景)** | reactive | **`200.52`** (`+1.49` / `+0.75%`) | **`63902.6`** (`+413.4` / `+0.65%`) | **`23.72%`** (`+0.11pp`) | — | **`0`** |
 
-- **`m1s`（`preset.high_end` + 爆发药模拟，`JobSimDump`）**：rPPS `208.30`（基线 `206.91`，`+1.39`），TotalContrib `123301.4`（基线 `122532.9`，`+768.5`），SuppShare `26.56%`（基线 `26.16%`，`+0.40pp`），爆发药 `2/2`（基线 `1/2`），`energy-drain` 爆发窗占比 `69.4%`（FFLogs Top-10 `70.3%`），`aetherflow` 爆发窗占比 `55.6%`（FFLogs Top-10 `55.1%`），`Failed = 0`。
+- **`audit-acr --scenario free-390 --horizon-sec 150 --potion true --grid`**：`rPPS 216.29`（base `214.10`，`+2.19`），`GRID 20/20 PASS`（`minUptime 99.1%`，`Failed = 0`）。
 
 ## 验证
 

@@ -2202,6 +2202,90 @@ public sealed class MonkCombatRunTests
         Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:monk-ogcd"](preDowntimeFrame, resolverCtx).Outcome);
     }
 
+    [Fact]
+    public void SolarPerfectBalanceOrdersGeneratorsPreRofAndHighFurySpendersInRof()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:monk-gcd"];
+
+        // 持有太阴命轮 + 魔猿功力=1 + 盗龙功力=0 + 猛豹功力=1，准备太阳震脚（3 异形）。
+        var solarGauge = new MonkGauge(
+            0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None,
+            MonkNadi.Lunar, OpoOpoFury: 1, RaptorFury: 0, CoeurlFury: 1, BlitzRemainingMs: 0);
+
+        // 1. 红莲前（预开震脚）：优先消耗无功力低威铺垫技（双掌打 420），将必暴猿舞连击（640.55）留进红莲。
+        var preRofFrame = BuildResolverFrame(frozen.ActionCatalog, solarGauge, inCombat: true,
+            nowMs: 56_000, combatElapsedMs: 56_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new(1, PerfectBalanceStatus, 3, 20_000, 1)]);
+        frozen.Update?.Invoke(preRofFrame, lifecycleCtx);
+        var preRofDecision = gcd(preRofFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, preRofDecision.Outcome);
+        Assert.Equal("twin-snakes", preRofDecision.Intent.ActionKey.Value);
+
+        // 2. 红莲极意生效中：优先前置最高威魔猿功力技（连击/猿舞连击）。
+        var inRofFrame = BuildResolverFrame(frozen.ActionCatalog, solarGauge, inCombat: true,
+            nowMs: 60_000, combatElapsedMs: 60_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new(1, PerfectBalanceStatus, 3, 20_000, 1), new(1, RiddleOfFireStatus, 1, 18_000, 1)]);
+        frozen.Update?.Invoke(inRofFrame, lifecycleCtx);
+        var inRofDecision = gcd(inRofFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, inRofDecision.Outcome);
+        Assert.Equal("bootshine", inRofDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void BrotherhoodHighChakraPreemptsPerfectBalanceAndWorldHintsDowntimeBlocksTwoTargetPb()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:monk-ogcd"];
+
+        // 1. 义结金兰期间斗气 >= 8 时，防溢出斗气技优先于震脚释放，防止 10 斗气溢出。
+        var highChakraGauge = new MonkGauge(
+            8, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None,
+            MonkNadi.None, 0, 0, 0, 0);
+        var highChakraFrame = BuildResolverFrame(frozen.ActionCatalog, highChakraGauge, inCombat: true,
+            nowMs: 125_000, combatElapsedMs: 125_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, RiddleOfFireStatus, 1, 15_000, 1), new(1, AEAssist4.Jobs.Monk.MonkJobFacts.BrotherhoodStatus, 1, 15_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "perfect-balance" => s with { CurrentCharges = 2, MaximumCharges = 2, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+                "riddle-of-fire" or "brotherhood" or "riddle-of-wind" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 },
+                _ => s
+            });
+        frozen.Update?.Invoke(highChakraFrame, lifecycleCtx);
+        var chakraDecision = ogcd(highChakraFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, chakraDecision.Outcome);
+        Assert.Equal("steel-peak", chakraDecision.Intent.ActionKey.Value);
+
+        // 2. 双目标无时间轴场景收到 WorldHints 停手预告（<= 4 GCD）时，原生震脚守卫阻止误开震脚。
+        var twoTargets = new[]
+        {
+            new EntitySnapshot(10, 10, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 2f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null),
+            new EntitySnapshot(11, 11, CombatEntityCategory.Hostile, new Vector3(1f, 0f, 2f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null)
+        };
+        var emptyGauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var worldHintDtFrame = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: true,
+            nowMs: 63_000, combatElapsedMs: 63_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: twoTargets,
+            statuses: [new(1, RiddleOfFireStatus, 1, 15_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "perfect-balance" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 5_000, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+                "riddle-of-fire" or "brotherhood" or "riddle-of-wind" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 },
+                _ => s
+            }) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 5_000 }
+        };
+        frozen.Update?.Invoke(worldHintDtFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(worldHintDtFrame, resolverCtx).Outcome);
+    }
+
     private static DecisionTraceEntry[] CaptureTraces(FrozenRotation frozen)
     {
         var panel = Assert.IsAssignableFrom<PriorityDebugPanelBase>(

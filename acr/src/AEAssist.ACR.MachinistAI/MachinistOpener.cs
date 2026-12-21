@@ -1,18 +1,22 @@
+using AEAssist4.ACR.Common;
 using AEAssist4.Jobs.Machinist;
 using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist.ACR.MachinistAI;
 
-/// <summary>倒计时预备整备、归零后提交首发，再交回同一套工具技与超荷循环。</summary>
+/// <summary>倒计时预备整备与可选爆发药、归零后提交首发，再交回同一套工具技与超荷循环。</summary>
 internal sealed class MachinistOpener(MachinistPolicy policy)
 {
     private const string ReassembleStep = "prepull-reassemble";
+    private const string PotionStep = "prepull-potion";
     // 攻略约提前五秒整备；为五秒状态留出半秒，避免归零边界先过期再命中。
     private const long ReassembleLeadMs = MachinistJobFacts.ReassembleDurationMs - 500;
+    private const long PotionLeadMs = 1_500;
 
     public PlanDefinition Build() => PlanDefinition.Create("machinist-countdown", PlanKind.Opener, PlanActivationPolicy.Countdown)
         .WithSteps([
             new(ReassembleStep, CountdownOffsetMs: ReassembleLeadMs),
+            new(PotionStep, CountdownOffsetMs: PotionLeadMs),
             new("pull", CountdownOffsetMs: 0)
         ])
         .WithCallback(Advance);
@@ -46,6 +50,27 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
                 return PlanStepResult.Skip;
             return PlanStepResult.Execute(new(MachinistActions.Reassemble.Key, ActionKind.Ogcd, ActionLane.Ogcd,
                 ActionTarget.Self, PrePull: true));
+        }
+
+        if (context.StepKey == PotionStep)
+        {
+            if (frame.BurstDisabled
+                || !SettingQuery.ReadBoolOrDefault(context, MachinistSettings.Potion, false)
+                || !policy.CanPreparePull(frame)
+                || !TargetQuery.TryAttackTarget(frame, out var target, out _, MachinistJobFacts.WeaponRangeYalms)
+                || !BurstPotionGuard.CanUse(frame, MachinistActions.Potion.Key, in target, long.MaxValue, long.MaxValue))
+            {
+                return PlanStepResult.Skip;
+            }
+
+            var remainingMs = frame.Encounter.CountdownRemainingMs;
+            var lockMs = Math.Max(BurstPotionGuard.AnimationLockMs, frame.ExecutionWindow.WeaveLockBudgetMs ?? 600);
+            var minimumLeadMs = lockMs + (frame.ExecutionWindow.EstimatedLatencyMs ?? 0)
+                + (frame.ExecutionWindow.SafetyMarginMs ?? 0);
+            if (remainingMs is null || remainingMs <= minimumLeadMs)
+                return PlanStepResult.Skip;
+
+            return PlanStepResult.Execute(IntentBuild.Potion(MachinistActions.Potion.Key).Intent with { PrePull = true });
         }
 
         var decision = policy.PreviewGcd(frame);

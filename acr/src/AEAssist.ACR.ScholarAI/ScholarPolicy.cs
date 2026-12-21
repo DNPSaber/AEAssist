@@ -87,6 +87,31 @@ internal sealed class ScholarPolicy
         static (ICombatFrame frame, in EntitySnapshot candidate, in AdviceEvalState state, out string? ruleId) =>
             state.Policy.EvaluateOgcdCore(frame, state.Context, observe: false, recordCounters: false, candidate, out ruleId);
 
+    public ResolverResult Pull(ICombatFrame frame, ICallbackContext context, out string? ruleId)
+    {
+        ObserveFrame(frame);
+        ruleId = null;
+        if (!TryLevel(frame, out var level)
+            || frame.Encounter.InCombat == true
+            || frame.Player.IsDead == true
+            || frame.Encounter.DutyState == DutyState.Complete
+            || frame.ExecutionWindow.PrePullOpenMs is > 0 and <= 3_500
+            || frame.Encounter.CountdownRemainingMs is > 0 and <= 3_500
+            || FrameQuery.CannotHardcast(frame)
+            || !SettingQuery.ReadBoolOrDefault(context, ScholarSettings.AutoFairy, true))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (IsFairyMissing(frame, level, frame.JobGauge?.Scholar) && CanCast(frame, SummonEos))
+        {
+            ruleId = "sch.pull.summon-eos";
+            return IntentBuild.Gcd(SummonEos.Key, ActionTarget.Self);
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)
     {
         ObserveFrame(frame);

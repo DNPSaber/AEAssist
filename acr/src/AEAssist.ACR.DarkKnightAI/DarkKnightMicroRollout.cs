@@ -208,14 +208,14 @@ internal static class DarkKnightMicroRollout
         var sbState = FrameQuery.Action(ctx.Frame, Shadowbringer.Key);
         var burst = ctx.BurstClock;
         var gauge = ctx.Gauge;
-        var deliriumNew = DarkKnightPolicy.HasStatus(ctx.Frame, Delirium3836Status)
-            ? (FrameQuery.Status(ctx.Frame, ctx.Frame.Player.ObjectId, Delirium3836Status)?.Stacks ?? 1)
+        var deliriumNew = StatusQuery.TryGetActive(ctx.Frame, ctx.Frame.Player.ObjectId, Delirium3836Status, out var newStacks, out _)
+            ? Math.Max(1, newStacks)
             : 0;
-        var deliriumOld = DarkKnightPolicy.HasStatus(ctx.Frame, Delirium1972Status)
-            ? (FrameQuery.Status(ctx.Frame, ctx.Frame.Player.ObjectId, Delirium1972Status)?.Stacks ?? 1)
+        var deliriumOld = StatusQuery.TryGetActive(ctx.Frame, ctx.Frame.Player.ObjectId, Delirium1972Status, out var oldStacks, out _)
+            ? Math.Max(1, oldStacks)
             : 0;
-        var bwStacks = DarkKnightPolicy.HasStatus(ctx.Frame, BloodWeaponStatus)
-            ? (FrameQuery.Status(ctx.Frame, ctx.Frame.Player.ObjectId, BloodWeaponStatus)?.Stacks ?? 1)
+        var bwStacks = StatusQuery.TryGetActive(ctx.Frame, ctx.Frame.Player.ObjectId, BloodWeaponStatus, out var activeBwStacks, out _)
+            ? Math.Max(1, activeBwStacks)
             : 0;
 
         return new DarkKnightMiniState(
@@ -271,21 +271,30 @@ internal static class DarkKnightMicroRollout
         return comboGain + bwGain;
     }
 
-    /// <summary>判断当前是否处于魔力临近溢出状态（常规保留至 9400，嗜血/血乱期按单步增量防溢）。</summary>
+    /// <summary>判断当前是否处于魔力临近溢出状态（纳入下一发 GCD 回复量与 200 MP 自然跳蓝裕度）。</summary>
     public static bool WillMpOvercap(in DarkKnightMiniState state)
     {
         if (state.HasDarkArts)
             return true;
 
-        if (state.BloodWeaponStacks > 0 || state.DeliriumStacks > 0)
-            return state.Mp >= 7_800;
+        var nextMp = EstimateNextGcdMpGain(in state);
+        const int passiveTickMargin = 200;
 
-        var capThreshold = state.Level >= MaxLevel && state.Hits < 3 ? 9_400 : 8_800;
-        if (state.Mp >= capThreshold)
+        if (state.BloodWeaponStacks > 0 || state.DeliriumStacks > 0)
+        {
+            var carveMargin = state.CarveCdMs <= state.GcdMs ? ComboMpGain : 0;
+            return state.Mp + nextMp + passiveTickMargin + carveMargin > MpCap || state.Mp >= 8_800;
+        }
+
+        // 团辅即将到来时，为避免提早 1 GCD 把 460p 暗影锋打出团辅（损失 70–90p > 少量溢蓝 15–30p），仅在必然大幅溢蓝时提前泄蓝。
+        if (state.ExpectedSoon && state.Level >= MaxLevel && state.Hits < 3)
+            return state.Mp >= (nextMp > 0 ? 9_400 : 9_600);
+
+        if (state.Mp + nextMp + passiveTickMargin > MpCap)
             return true;
 
-        var nextMp = EstimateNextGcdMpGain(in state);
-        return nextMp > 0 && state.Mp + nextMp > MpCap;
+        var capThreshold = state.Level >= MaxLevel && state.Hits < 3 ? 9_400 : 8_800;
+        return state.Mp >= capThreshold;
     }
 
     /// <summary>判断脱离近战且非 3+ 目标时是否应保留暗影波动的魔力给近战暗影锋。</summary>
@@ -331,13 +340,21 @@ internal static class DarkKnightMicroRollout
         if (!noBurstBeforeEnd)
             return false;
 
-        // 仅剩 1–2 个 GCD 时 600 威力血溅稳定胜过无法打完的 1-2-3 连击；3–6 GCD 时仅在足以吃下剩余暗血而不丢灵魂噬前倾泻。
+        // 仅剩 1–2 个 GCD 时 600 威力血溅稳定胜过无法打完的 1-2-3 连击；
+        // 剩 3–6 GCD 且当前正握吸收斩连击并差 20 暗血凑够下一次血溅时，先打噬魂斩凑双血溅，其余直接倾泻。
         var remainingGcds = (int)Math.Max(1L, (state.FightRemainingMs - state.GcdRemainingMs) / state.GcdMs + 1);
         if (remainingGcds <= 2)
             return true;
 
-        var futureComboFinishers = remainingGcds / 3;
-        return state.Blood + futureComboFinishers * BloodComboGain >= BloodCost;
+        if (state.ComboStep == 2
+            && state.Blood < BloodCap
+            && state.Blood % BloodCost >= BloodCost - BloodComboGain
+            && remainingGcds >= 3)
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>判断当前是否应开启血乱/嗜血：支持在下一个 GCD 落地即进团辅窗时提前 1 GCD 织入。</summary>

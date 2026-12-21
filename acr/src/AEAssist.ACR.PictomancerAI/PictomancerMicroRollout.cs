@@ -151,7 +151,7 @@ internal static class PictomancerMicroRollout
             nextDowntimeInMs: ClampMs(ctx.NextDowntimeInMs),
             starryCdMs: ClampMs(ctx.StarryCd),
             starryLeftMs: ClampMs(ctx.StarryLeft),
-            raidBuffLeftMs: ClampMs(ctx.RaidBuffLeft),
+            raidBuffLeftMs: ClampMs(Math.Max(ctx.RaidBuffLeft, ctx.MedicatedEnding ? ctx.MedicatedLeft : 0L)),
             hammerLeftMs: ClampMs(ctx.HammerLeft),
             hasPortrait: ctx.HasPortrait,
             isMadeen: ctx.Portrait == Madeen,
@@ -239,11 +239,7 @@ internal static class PictomancerMicroRollout
         if (mode >= 1.5)
             return true;
 
-        var potionReady = SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.Potion, false)
-            && !ctx.HoldDungeonBurst
-            && !ctx.TimelineBurstHold
-            && !ctx.DowntimeBurstHold
-            && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.NextDowntimeInMs);
+        var potionReady = ctx.IsPotionAvailableForBurst;
 
         return potionReady
             || (ctx.RaidBuffLeft is > 0 and <= 5_000 && !ctx.IsFinishingSubtractive);
@@ -252,7 +248,7 @@ internal static class PictomancerMicroRollout
     /// <summary>判断当前是否应为避免生物构想溢出而立即补绘动物彩绘（规避停机前无效长读条）。</summary>
     public static bool CanPaintCreatureCapSafely(in PictomancerContext ctx)
     {
-        if (ctx.NextDowntimeInMs > 0 && ctx.NextDowntimeInMs <= MotifRecastMs + 500)
+        if (ctx.HoldPaintBeforeDowntime)
             return false;
         var capGuardMs = (long)Math.Round(PictomancerTuning.Active.CreatureCapGuardMs);
         return WillCap(ctx.Frame, NextCreatureMuse(ctx.Gauge, ctx.Level), capGuardMs);

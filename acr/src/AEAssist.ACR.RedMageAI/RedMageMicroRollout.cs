@@ -222,6 +222,8 @@ internal static class RedMageMicroRollout
         return Math.Min(fightMs, dtMs);
     }
 
+    private const int CastSafetyMarginMs = 150;
+
     /// <summary>判断在终战或停手前（≤ 6×GCD 以内最后阶段）读条是否来不及完成，需切瞬发魔续斩收尾。</summary>
     public static bool ShouldCutHardcastForReprise(in RedMageContext ctx, long castTimeMs = JoltCastMs)
     {
@@ -232,12 +234,68 @@ internal static class RedMageMicroRollout
         if (windowMs == int.MaxValue)
             return false;
 
+        var gcdRem = ctx.Forecast ? Math.Max(0L, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L) : 0L;
+        var effectiveMs = windowMs - gcdRem;
+        if (effectiveMs <= 0)
+            return false;
+
         var gcdDuration = Math.Clamp(ctx.Frame.ExecutionWindow.GcdDurationMs ?? StandardRecastMs, 1500L, 2500L);
-        if (windowMs > 6L * gcdDuration)
+        if (effectiveMs > 6L * gcdDuration)
             return false;
 
         var actualCastMs = FrameQuery.Action(ctx.Frame, JoltIII.Key)?.CastTimeMs ?? castTimeMs;
-        return actualCastMs > 0 && windowMs < actualCastMs && ctx.CanUse(EnchantedReprise);
+        return actualCastMs > 0 && effectiveMs < actualCastMs + CastSafetyMarginMs && ctx.CanUse(EnchantedReprise);
+    }
+
+    /// <summary>
+    /// 判断在终战前（≤ 5×GCD，且非停手前）剩余魔元已无法再凑齐一轮近战魔剑连击时，
+    /// 直接用 420 威力瞬发魔续斩（168 PPS）替代 360/380 威力读条起步（160–164 PPS）清空尾余魔元。
+    /// </summary>
+    public static bool ShouldSpendFightEndReprise(in RedMageContext ctx)
+    {
+        if (ctx.IsPrecombatGcd
+            || ctx.InCombo
+            || ctx.Swordplay > 0
+            || ctx.Dualcast
+            || ctx.Swift
+            || ctx.Accel
+            || ctx.GrandImpactLeftMs > 0
+            || ctx.WhiteMana < RepriseManaCost
+            || ctx.BlackMana < RepriseManaCost
+            || ctx.FightRemainingMs >= long.MaxValue / 2
+            || ctx.FightRemainingMs > ctx.NextDowntimeInMs
+            || !ctx.CanUse(EnchantedReprise))
+        {
+            return false;
+        }
+
+        var gcdDuration = Math.Clamp(ctx.Frame.ExecutionWindow.GcdDurationMs ?? StandardRecastMs, 1500L, 2500L);
+        var gcdRem = ctx.Forecast ? Math.Max(0L, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L) : 0L;
+        var effectiveMs = ctx.FightRemainingMs - gcdRem;
+        if (effectiveMs <= 0 || effectiveMs > 5L * gcdDuration)
+            return false;
+
+        var entryMana = RedMagePolicy.MeleeEntryManaCost(ctx.Level);
+        var minMana = Math.Min(ctx.WhiteMana, ctx.BlackMana);
+        if (minMana >= entryMana)
+            return false;
+
+        // 至少需要 3 剑 5.2s 才能兑现近战连击高威；若剩余时间连回充到 entryMana 都来不及，直接魔续斩泄魔元。
+        var minComboMs = 2L * EnchantedMeleeShortRecastMs + EnchantedRedoublementRecastMs;
+        var buildWindowMs = effectiveMs - minComboMs;
+        if (buildWindowMs > 0)
+        {
+            var maxPairs = buildWindowMs / (2L * gcdDuration);
+            var maxGainToMinColor = maxPairs * 11L + (buildWindowMs % (2L * gcdDuration) >= gcdDuration ? 6L : 0L);
+            if (minMana + maxGainToMinColor >= entryMana)
+                return false;
+        }
+
+        // 魔续斩 420p 严格高于单发激荡(360)/触发(380)，两发(840p)高于一对连咏(800/820p)，但 1 魔续斩+1 激荡(780p) 低于一对连咏(800p)。
+        // 因此仅当剩余 GCD 数为奇数或剩余魔元足以覆盖全部剩余 GCD 时提前打出魔续斩。
+        var remainingGcds = 1L + Math.Max(0L, effectiveMs - 1L) / gcdDuration;
+        var availableReprises = minMana / RepriseManaCost;
+        return remainingGcds == 1 || (remainingGcds % 2 == 1) || availableReprises >= remainingGcds;
     }
 
     /// <summary>判断在移动且无无损瞬发时，是否允许破除爆发前攒层以换取高威瞬发魔法覆盖移动窗。</summary>

@@ -620,6 +620,95 @@ public sealed class BardPriorityRuleTests
         Assert.NotEqual(BardActions.Of(BardAction.Barrage).Key, ogcd.Intent.ActionKey);
     }
 
+    [Fact]
+    public void ShiftedBurstSongResyncDoesNotCutWanderersMinuetEarly()
+    {
+        // 首轮放浪神于 1s 锚定后，次轮因长停手延迟 10s 于 131s 重起；应重锚至 131s，在 164s（仅唱 33s）时不提前切歌。
+        var (world, publisher) = CreateReadyWorldWithActiveDots();
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 1_000 });
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+            new BardGauge(BardSong.WanderersMinuet, 44_000, 0, 0,
+                BardCoda.Wanderer, BardCoda.None, BardCoda.None)));
+        _ = EvaluateOnce(world, publisher, entry, control);
+
+        world.Advance(119_000);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 120_000 });
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+            new BardGauge(BardSong.None, 0, 0, 0,
+                BardCoda.Wanderer, BardCoda.Mage, BardCoda.Army)));
+        _ = EvaluateOnce(world, publisher, entry, control);
+
+        world.Advance(11_000);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 131_000 });
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+            new BardGauge(BardSong.WanderersMinuet, 44_500, 0, 0,
+                BardCoda.Wanderer, BardCoda.None, BardCoda.None)));
+        _ = EvaluateOnce(world, publisher, entry, control);
+
+        world.Advance(33_000);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 164_000 });
+        world.PutOnRecast(BardActions.Of(BardAction.RagingStrikes).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.BattleVoice).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.RadiantFinale).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.Barrage).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.EmpyrealArrow).CanonicalId, 1_000);
+        world.PutOnRecast(BardActions.Of(BardAction.Sidewinder).CanonicalId, 1_000);
+        world.PutOnRecast(BardActions.Of(BardAction.HeartbreakShot).CanonicalId, 1_000);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+            new BardGauge(BardSong.WanderersMinuet, 11_500, 0, 0,
+                BardCoda.Wanderer, BardCoda.None, BardCoda.None)));
+
+        var (_, ogcd) = EvaluateOnce(world, publisher, entry, control);
+        Assert.NotEqual(BardActions.Of(BardAction.MagesBallad).Key, ogcd.Intent.ActionKey);
+    }
+
+    [Fact]
+    public void FightEndWithinThreeSecondsSkipsZeroPotencySongCutAndFourTargetsSkipsFreshDots()
+    {
+        // 1. 终战剩余 <= 3s 时跳过 0 威力切歌，避免抢占收尾能力技插槽。
+        var (world, publisher) = CreateReadyWorldWithActiveDots();
+        var timeline = new StaticTimeline(new TimelineSchedule(100_000, [], [], [], []));
+        var entry = new BardAiRotationEntry();
+        entry.Timeline.Refresh(timeline);
+        var control = new BardControl();
+
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 97_500 });
+        world.PutOnRecast(BardActions.Of(BardAction.RagingStrikes).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.BattleVoice).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.RadiantFinale).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.Barrage).CanonicalId, 30_000);
+        world.PutOnRecast(BardActions.Of(BardAction.EmpyrealArrow).CanonicalId, 1_000);
+        world.PutOnRecast(BardActions.Of(BardAction.HeartbreakShot).CanonicalId, 1_000);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+            new BardGauge(BardSong.WanderersMinuet, 1_500, 0, 0,
+                BardCoda.Wanderer, BardCoda.None, BardCoda.None)));
+
+        var (_, ogcd) = EvaluateOnce(world, publisher, entry, control);
+        Assert.Equal(BardActions.Of(BardAction.Sidewinder).Key, ogcd.Intent.ActionKey);
+
+        // 2. 非迷宫 4 目标波次不新挂双毒，直接打群体填充连珠箭。
+        var (aoeWorld, aoePublisher) = CreateReadyWorld();
+        aoeWorld.SetEntities([
+            new(new EntitySnapshot(PlayerId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f, 0,
+                false, false, null, null, true, false, false, null, 100, 100, 10_000, 10_000, null), "SimPlayer"),
+            new(new EntitySnapshot(TargetId, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 3), 1f, 0,
+                false, false, null, null, true, true, false, null, 100, 100, 0, 0, null, IsDummy: true), "Add1"),
+            new(new EntitySnapshot(TargetId + 1, 2, CombatEntityCategory.Hostile, new Vector3(1, 0, 3), 1f, 0,
+                false, false, null, null, true, true, false, null, 100, 100, 0, 0, null, IsDummy: true), "Add2"),
+            new(new EntitySnapshot(TargetId + 2, 3, CombatEntityCategory.Hostile, new Vector3(-1, 0, 3), 1f, 0,
+                false, false, null, null, true, true, false, null, 100, 100, 0, 0, null, IsDummy: true), "Add3"),
+            new(new EntitySnapshot(TargetId + 3, 4, CombatEntityCategory.Hostile, new Vector3(0, 0, 4), 1f, 0,
+                false, false, null, null, true, true, false, null, 100, 100, 0, 0, null, IsDummy: true), "Add4"),
+        ]);
+        aoeWorld.SetStatuses([]);
+        var aoeEntry = new BardAiRotationEntry();
+        var (aoeGcd, _) = EvaluateOnce(aoeWorld, aoePublisher, aoeEntry, control);
+        Assert.Equal(BardActions.Of(BardAction.Ladonsbite).Key, aoeGcd.Intent.ActionKey);
+    }
+
     private static (ResolverResult Gcd, ResolverResult Ogcd) EvaluateWithSpy(
         SimulatedCombatWorld world,
         CombatFramePublisher publisher,

@@ -180,6 +180,7 @@ internal static class NinjaGcdRules
             ctx.Target,
             ctx.Distance,
             ctx.SelfHits,
+            ctx.TargetAoeHits,
             ctx.Hostile,
             ctx.DotonStationaryOk,
             ctx.Forecast);
@@ -237,7 +238,7 @@ internal static class NinjaGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 5. 残影镰鼬：爆发期内或临期倾泻（含 +10 忍气，不破坏普通连击）。
+    // 5. 残影镰鼬：爆发期内或临期倾泻（含 +10 忍气，不破坏普通连击；起手对齐 FFLogs 残影镰鼬后织入百雷铳）。
     private static ResolverResult GcdPhantomKamaitachi(in NinjaGcdContext ctx)
     {
         if (ctx.IsNinjutsuLocked)
@@ -277,8 +278,21 @@ internal static class NinjaGcdRules
             return false;
 
         var mudraState = FrameQuery.Action(ctx.Frame, Ten.Key);
-        var nearCap = NinjaPolicy.NearChargeCap(mudraState, 2 * ctx.GcdMs + 1500);
         var effectiveKunaiWait = ctx.EffectiveKunaiWaitMs;
+        var mudraCharges = mudraState?.CurrentCharges ?? 0;
+        var mudraNextChargeMs = mudraState?.NextChargeRemainingMs ?? 0L;
+        var hasKnownFightEnd = ctx.FightRemainingMs < long.MaxValue;
+        var suitonPreventsCap = hasKnownFightEnd
+            && !ctx.Frame.BurstDisabled
+            && !ctx.TrashDyingSave
+            && ctx.Level >= JinLevel
+            && ctx.ShadowWalker == 0
+            && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
+            && mudraCharges == 1
+            && effectiveKunaiWait > SuitonPrepLeadMs
+            && (effectiveKunaiWait - SuitonPrepLeadMs) + ctx.GcdMs < mudraNextChargeMs;
+        var nearCapHorizon = hasKnownFightEnd ? ctx.GcdMs + 1_500 : 2L * ctx.GcdMs + 1_500;
+        var nearCap = !suitonPreventsCap && NinjaPolicy.NearChargeCap(mudraState, nearCapHorizon);
         var needSuiton = !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
             && ctx.Level >= JinLevel
@@ -327,15 +341,24 @@ internal static class NinjaGcdRules
                 ctx.Timeline is { HasBurstWindows: true },
                 burst.HasOpenedBurst);
         var isAreaMudra = !ctx.Frame.AoeDisabled && ctx.TargetAoeHits >= 3;
+        var hasMultiChargePool = hasKnownFightEnd
+            && (mudraState?.MaximumCharges ?? 1) >= 2
+            && ctx.Level >= TrickAttackLevel
+            && !ctx.Frame.BurstDisabled
+            && !ctx.TrashDyingSave;
+        var waitForKunaiMudra = ctx.WaitForKunaiHead && !nearCap && !isAreaMudra;
         var expectedHold = ctx.ExpectedSoon && !isAreaMudra && (burst.HasOpenedBurst || holdMudraForPotionOpener);
+        // 双充能结印在近战平伤期蓄层至临满再泄：既将双雷遁+月影雷兽集中送入每轮 1m/2m 百雷铳爆发窗，也为拉远脱离储备高威远程手段。
         var shouldSpendMudra = !holdMudraForBurst
+            && !waitForKunaiMudra
             && (ctx.InBurst
                 || nearCap
                 || isAreaMudra
                 || ctx.DumpBeforeFightEnd
                 || ctx.DowntimeSoon
                 || (!ctx.WithinMeleeRange && !mini.MeleeReachable && ctx.RaijuStacks < 3)
-                || (!expectedHold
+                || (!hasMultiChargePool
+                    && !expectedHold
                     && (ctx.ShadowWalker > 0 || effectiveKunaiWait > SuitonPrepLeadMs || ctx.Frame.BurstDisabled)
                     && ctx.RaijuStacks < 3));
 
@@ -572,8 +595,9 @@ internal static class NinjaGcdRules
 
         if (!frame.AoeDisabled)
         {
+            var dotonMinMs = level >= HollowNozuchiLevel ? 12_000L : 15_000L;
             if (selfHits >= 3 && dotonStationaryOk && level >= JinLevel && !NinjaPolicy.HasStatus(frame, DotonStatus)
-                && fightRemainingMs >= 12_000 && downtimeInMs >= 12_000)
+                && fightRemainingMs >= dotonMinMs && downtimeInMs >= dotonMinMs)
                 return MudraGoal.Doton;
             if (targetAoeHits >= 3)
                 return MudraGoal.Katon;
@@ -604,21 +628,27 @@ internal static class NinjaGcdRules
         EntitySnapshot? target,
         float? distance,
         int selfHits,
+        int targetAoeHits,
         ActionTarget hostile,
         bool dotonStationaryOk,
         bool forecast)
     {
         // 真机各忍术可同时显示可用，不能靠 Ready 顺序推断进度。按已结印与本地派发预测锁定后续路线。
-        var area = selfHits >= 3 && !frame.AoeDisabled && !NinjaPolicy.HasStatus(frame, DotonStatus) && dotonStationaryOk;
+        // 3+ 目标且土遁未生效走 飞镖(人)→火遁→土遁；土遁已生效时改走 飞镖(地)→火遁→水遁，保底 +310p+ 且不丢命水。
+        var useDotonRoute = selfHits >= 3 && !frame.AoeDisabled && !NinjaPolicy.HasStatus(frame, DotonStatus) && dotonStationaryOk;
+        var useKatonSuitonRoute = !useDotonRoute
+            && !frame.AoeDisabled
+            && NinjaPolicy.HasStatus(frame, DotonStatus)
+            && (selfHits >= 3 || targetAoeHits >= 3);
         var seals = NinjaPolicy.PredictTenChiJinSeals(frame, out var isFinishedLocally);
         if (isFinishedLocally)
             return ResolverResult.NoDecision;
 
         ActionCatalogEntry? step = seals switch
         {
-            0 => area ? TcjFumaJin : TcjFuma,
+            0 => useDotonRoute ? TcjFumaJin : useKatonSuitonRoute ? TcjFumaChi : TcjFuma,
             1 => TcjRaiton,
-            3 => TcjKaton,
+            2 or 3 => TcjKaton,
             9 or 6 => TcjSuiton,
             7 or 13 => TcjDoton,
             _ => null
@@ -627,7 +657,8 @@ internal static class NinjaGcdRules
             return ResolverResult.NoDecision;
         if (action == TcjDoton)
             return LocalGcd(action, ActionTarget.Self);
-        return NinjaPolicy.CanReach(frame, action, target, distance <= (action == TcjFuma || action == TcjFumaJin ? NinjutsuLongReach : RangedReach))
+        var range = action == TcjFuma || action == TcjFumaChi || action == TcjFumaJin ? NinjutsuLongReach : RangedReach;
+        return NinjaPolicy.CanReach(frame, action, target, distance <= range)
             ? LocalGcd(action, hostile)
             : ResolverResult.NoDecision;
     }
@@ -673,7 +704,7 @@ internal static class NinjaGcdRules
         {
             var needKazematoi = ctx.Level >= ArmorCrushLevel
                 && (ctx.Kazematoi == 0
-                    || (ctx.Kazematoi == 1 && ctx.FightRemainingMs > 5 * ctx.GcdMs)
+                    || (ctx.Kazematoi == 1 && !ctx.InBurst && ctx.FightRemainingMs > 5 * ctx.GcdMs)
                     || (ctx.Kazematoi <= 2 && !ctx.InBurst && ctx.FightRemainingMs > 18_000));
             if (needKazematoi && NinjaPolicy.ReadyOnTarget(ctx.Frame, ArmorCrush, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast))
                 return ArmorCrush;

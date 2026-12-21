@@ -11,7 +11,8 @@ internal static class DragoonMitigation
     public static MitigationAction? Select(ICombatFrame frame, ICallbackContext context, MitigationRequest request)
     {
         if (!DragoonPolicy.TryState(frame, out var level, out _)
-            || level < FeintLevel)
+            || level < FeintLevel
+            || PendingEffectQuery.IsActionOnDebounce(frame, Feint.Key, 1_500, request.CasterObjectId))
         {
             return null;
         }

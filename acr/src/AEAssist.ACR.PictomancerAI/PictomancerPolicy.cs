@@ -244,6 +244,34 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
         return Math.Max(rawStarryCd, _timeline.NextAllowedBurstInMs(nowMs));
     }
 
+    internal long NextDowntimeDurationMs(long nowMs)
+    {
+        var schedule = _timeline.HasFacts ? timelineSource?.Current : null;
+        if (schedule is null)
+            return 0L;
+
+        var segments = schedule.Segments;
+        long nearestStart = long.MaxValue;
+        long nearestDuration = 0L;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var seg = segments[i];
+            if ((seg.Window & (TimelineWindowFlags.Untargetable | TimelineWindowFlags.Invulnerable
+                    | TimelineWindowFlags.ActionLocked)) == 0)
+            {
+                continue;
+            }
+
+            if (seg.StartMs >= nowMs && seg.StartMs < nearestStart)
+            {
+                nearestStart = seg.StartMs;
+                nearestDuration = Math.Max(0L, seg.EndMs - seg.StartMs);
+            }
+        }
+
+        return nearestDuration;
+    }
+
     internal DungeonPackMetrics MeasurePack(ICombatFrame frame, in EntitySnapshot target)
     {
         if (!DungeonTrashQuery.IsDungeonTrash(frame, in target))

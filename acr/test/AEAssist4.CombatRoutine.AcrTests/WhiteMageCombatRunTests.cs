@@ -2123,6 +2123,92 @@ public sealed class WhiteMageCombatRunTests
         });
     }
 
+    [Fact]
+    public void ThreeTargetBossMultiDotsDiaFinishesBloodLilyInBurstAndBanksLilyBeforeDowntime()
+    {
+        var ally = Ally(FirstAlly, 2, 100, 4);
+        var timeline = new TimelineSchedule(
+            90_000,
+            [new TimelineSegment(50_000, 62_000, TimelineWindowFlags.Untargetable)],
+            [],
+            [],
+            [new TimelineBurstWindow(5_000, 25_000, TimelineBurstMode.Allowed)]);
+
+        InRotation(World(100, ally), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            Assert.True(ui.SetControl("build_blood_lily", SettingValue.FromBool(true)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var selfId = Self().Snapshot.ObjectId;
+
+            // 1. 3 目标首领下即使神圣可用，仍对未挂天辉的副目标施放天辉（935p > 450p）。
+            var boss1 = Hostile(Enemy, 3, dummy: true).Snapshot;
+            var boss2 = Hostile(Enemy + 1, 4, dummy: true).Snapshot;
+            var boss3 = Hostile(Enemy + 2, 5, dummy: true).Snapshot;
+            var threeTargetFrame = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [ally],
+                enemies: [boss1, boss2, boss3],
+                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, selfId, 25_000, 1)],
+                gauge: new WhiteMageGauge(0, 0, 18_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Encounter = new EncounterSnapshot(true, 10_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                EnemyList = new EnemyListSnapshot(
+                    Availability.Available,
+                    new[]
+                    {
+                        new EnemyListEntry(Enemy, 100),
+                        new EnemyListEntry(Enemy + 1, 100),
+                        new EnemyListEntry(Enemy + 2, 100)
+                    })
+            };
+            var multiDotResult = rotation.Resolve(threeTargetFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, multiDotResult.Outcome);
+            Assert.Equal(WhiteMageActions.Dot.Key, multiDotResult.Intent.ActionKey);
+            Assert.NotEqual(Enemy, multiDotResult.Intent.Target.Value);
+
+            // 2. 3 目标团辅窗内已有 2 朵红花且剩余窗长足够落苦难（2800p），优先补第 3 朵红花。
+            var threeTargetBurstFinisher = threeTargetFrame with
+            {
+                Statuses = new[]
+                {
+                    new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, selfId, 25_000, 1),
+                    new StatusSnapshot(Enemy + 1, WhiteMageJobFacts.DiaStatus, selfId, 25_000, 1),
+                    new StatusSnapshot(Enemy + 2, WhiteMageJobFacts.DiaStatus, selfId, 25_000, 1),
+                    new StatusSnapshot(selfId, 141u, FirstAlly, 8_000, 1)
+                },
+                JobGauge = new JobGaugePayload(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = new(1, 2, 15_000) }
+            };
+            var burstFinisherResult = rotation.Resolve(threeTargetBurstFinisher, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, burstFinisherResult.Outcome);
+            Assert.Equal(WhiteMageActions.Rapture.Key, burstFinisherResult.Intent.ActionKey);
+
+            // 3. 临近停手（20s 后停手）且蓝花未临满（1 花 15s）时保留蓝花到停手期白嫖红花，不提前在可读条时烧掉。
+            var preDowntimeBank = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [ally],
+                enemies: [boss1],
+                statuses: [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, selfId, 25_000, 1)],
+                gauge: new WhiteMageGauge(1, 0, 15_000),
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Encounter = new EncounterSnapshot(true, 30_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            var bankResult = rotation.Resolve(preDowntimeBank, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, bankResult.Outcome);
+            Assert.Equal(WhiteMageActions.Filler.Key, bankResult.Intent.ActionKey);
+            return true;
+        }, timeline: new StaticCombatTimeline(timeline));
+    }
+
     private static CombatFrame BuildWhiteMageResolveFrame(
         ActionCatalog catalog,
         bool isMoving,

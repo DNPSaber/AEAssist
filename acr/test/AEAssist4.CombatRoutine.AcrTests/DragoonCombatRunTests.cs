@@ -1463,6 +1463,56 @@ public sealed class DragoonCombatRunTests
     }
 
     [Fact]
+    public void HighJumpFiresBeforeImminentDowntimeAndPowerSurgeCoveringFightEndSkipsDisembowel()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"];
+
+        // 1. 经 WorldHints 收到距停手 2.5s（DowntimeImminent 为真但 > 800ms 动画落地）时，高跳正常打出而非被误阻断。
+        var preDowntimeJumpFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 65_500, combatElapsedMs: 65_500, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, PowerSurgeStatus, 1, 20_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "jump" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                _ => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+            }) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 2_500 }
+        };
+        frozen.Update?.Invoke(preDowntimeJumpFrame, lifecycleCtx);
+        var jumpDecision = ogcd(preDowntimeJumpFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, jumpDecision.Outcome);
+        Assert.Equal("jump", jumpDecision.Intent.ActionKey.Value);
+
+        // 2. 终战剩余 7.5s 且龙枪剩余 10s（已覆盖至终战）时，精准刺后选前冲刺而非螺旋击。
+        var world = World();
+        Assert.True(world.TryUseAction(TrueThrustId, MemActionKind.Action, ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        world.Advance(2_500);
+        world.SetStatuses([new(world.Player.ObjectId, PowerSurgeStatus, world.Player.ObjectId, 10_000, 1)]);
+        var schedule = new TimelineSchedule(lengthMs: 10_000, segments: [], dotBlacklist: [], targets: [], burstWindows: []);
+        var attempts = Run(world, 3_000, timeline: new TestCombatTimeline(schedule));
+        var firstGcd = attempts.First(a => a.ActionKind == ActionKind.Gcd);
+        Assert.True(firstGcd.ActualId is VorpalThrustId or LanceBarrageId,
+            $"Expected Vorpal/LanceBarrage when Power Surge covers fight end, got {firstGcd.ActualId}.");
+
+        // 3. 牵制刚提交 500ms 内触发 1500ms 防抖，避免重复施放牵制。
+        var feintFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0),
+            inCombat: true, nowMs: 30_500, combatElapsedMs: 30_500, canSubmitGcd: false, canSubmitOgcd: true) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("feint"), FeintId,
+                    1, 7, null, 30_000, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        var mitReq = new MitigationRequest(7, 1_000, 32_500);
+        Assert.Null(frozen.Mitigation?.Invoke(feintFrame, resolverCtx, mitReq));
+    }
+
+    [Fact]
     public void SimulationRequiresLifeOfTheDragonForStarcrossReadyExecution()
     {
         var world = World();

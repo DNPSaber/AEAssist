@@ -32,14 +32,21 @@
   - 双预设：`preset.high_end`（`auto-pull=false, dungeon-save-burst=false, auto-interrupt=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）。
   - 热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`，`hotkeys` 浮层仅此 1 项）及独立调试面板 `GunbreakerDebugPanel`（`gnb.debug`）。
 
-## 无头基准快照（`GunbreakerStrategyBenchmarkTests`，seed=1）
+## 无头基准快照（Release x64，`eval-acr` 6 场景 + `stress` 4 场景 + `audit-acr --grid`）
 
-| 场景 | 模式 | rPPS | 团辅窗占比 | 丢失续剑 | 失败动作 |
-|---|---|---:|---:|---:|---:|
-| `free-390` | reactive | `394.18` | `23.89%` | `0` | `0` |
-| `lindwurm` | timeline | `404.30` | `27.56%` | `0` | `0` |
-| `m1s` | timeline | `396.14` | `23.92%` | `0` | `0` |
-| `m2s` (双目标) | timeline | `237.46` | `14.07%` | `0` | `0` |
+- **7.58 策略迭代（60s 血壤奇偶轮修正 + `InOwnBurst` 误触发修复 + `GunbreakerMicroRollout` 40 B）**：
+  - 统一全等级以 60s `NoMercy` 驱动 `SelfBurstCadenceTracker` 奇偶轮并开启 `AllowNullBossInHighEndDuty: true`；从 `InOwnBurst` 移除 `ReadyToReign`/`AmmoStep`，修复起手第 1 GCD 血壤误触发自身爆发导致无情与倍攻在团辅前抢跑的问题。
+  - 支持无情前 1 GCD 预喝爆发药以保持无情后半插；将终战无情拦截线由 `<= 8_000ms` 放宽至 `<= 1_000ms`；单体无情期将 30s `BlastingZone`（800p）置于 60s `BowShock`（450p）之前，2+ 目标切回 `BowShock`（900p+）优先；为 `SonicBreak` 补齐 `Timeline.IsDotBlacklisted` 与精确跳数阈值（`>= 15s / 12s / 9s / 6s`）；新增 `GunbreakerMicroRollout`（40 B ≤ 64 B，`0.00 B/frame`）实现 `<= 6 * GcdMs` 终战资源倾泻。
+
+| 指标 | 优化前基线 | 当前实测（Release x64） | 变化 |
+|---|---:|---:|---:|
+| `eval-acr` 默认 6 场景均值 `rPPS` | `410.36` | `412.11` | `+1.75` (`+0.43%`) |
+| `eval-acr` 默认 6 场景均值 `Contrib` | `177946.3` | `178305.3` | `+359.0` (`+0.20%`) |
+| `eval-acr` 默认 6 场景 `SuppShare` | `24.00%` | `25.96%` | `+1.96pp` |
+| `eval-acr --suite stress` 4 场景均值 `rPPS` | `390.12` | `392.21` | `+2.09` (`+0.54%`, `+4.23pp supp`) |
+| `audit-acr` (`free-390`, 150s, potion) `rPPS` / Gap | `423.76` (`+1.13%`) | `428.08` (`+0.12%`) | `+4.32` (收敛 `89.4%` Oracle 缺口) |
+| `audit-acr --grid` 20 格五维证伪 | `20/20 PASS` | `20/20 PASS` | `0 failed` |
+| `GunbreakerCombatRunTests` + `GunbreakerStrategyBenchmarkTests` | — | `69 + 4 PASS` | `0 failed` |
 
 ## 验证
 

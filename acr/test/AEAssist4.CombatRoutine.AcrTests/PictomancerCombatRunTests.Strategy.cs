@@ -455,4 +455,59 @@ public sealed partial class PictomancerCombatRunTests
         frozen.Update?.Invoke(musePendingOgcd, lifecycleCtx);
         AssertNotAction(frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](musePendingOgcd, resolverCtx), "winged-muse");
     }
+
+    [Fact]
+    public void FinalGcdBeforeFightEndUsesSwiftcastIntoInstantRainbowDrip()
+    {
+        var timeline = new TimelineSchedule(4_600, [], [], [], []);
+        var attempts = Run(100, enemyCount: 1, duration: 4_600, timeline: timeline, prepare: world =>
+        {
+            world.SetGauge(new(JobGaugeKind.Pictomancer, 1, null)
+            {
+                Pictomancer = new(0, 1, PictomancerCanvasFlags.None, PictomancerCreatureFlags.None)
+            });
+        });
+
+        Assert.Contains(attempts, a => a.ActualId == PictomancerActions.Swiftcast.CanonicalId);
+        Assert.Contains(attempts, a => a.ActualId == PictomancerActions.Rainbow.CanonicalId);
+    }
+
+    [Fact]
+    public void PreDowntimeSkipsMotifsWhenLongDowntimeFitsAllMissingCanvases()
+    {
+        var timeline = new TimelineSchedule(
+            35_000,
+            [new TimelineSegment(6_000, 22_000, TimelineWindowFlags.Untargetable)],
+            [],
+            [],
+            []);
+        var attempts = Run(100, enemyCount: 1, duration: 6_000, timeline: timeline, prepare: world =>
+        {
+            world.SetSchedule(new FightSchedule(timeline));
+            world.SetGauge(new(JobGaugeKind.Pictomancer, 1, null)
+            {
+                Pictomancer = new(0, 0, PictomancerCanvasFlags.Landscape, PictomancerCreatureFlags.None)
+            });
+        });
+
+        var preDowntimeGcds = attempts.Where(a => a.ActionKind == ActionKind.Gcd && a.SubmittedAtMs < 6_000).ToArray();
+        Assert.NotEmpty(preDowntimeGcds);
+        Assert.DoesNotContain(preDowntimeGcds, a => a.ActualId is 34664u or 34665u or 34666u or 34667u or 34668u);
+    }
+
+    [Fact]
+    public void FightEndAllowsPortraitCompletingWingMotifWhenTimeRemains()
+    {
+        var timeline = new TimelineSchedule(8_500, [], [], [], []);
+        var attempts = Run(100, enemyCount: 1, duration: 8_500, timeline: timeline, prepare: world =>
+        {
+            world.SetGauge(new(JobGaugeKind.Pictomancer, 1, null)
+            {
+                Pictomancer = new(0, 0, PictomancerCanvasFlags.None, PictomancerCreatureFlags.Pom)
+            });
+        });
+
+        Assert.Contains(attempts, a => a.ActualId == PictomancerActions.WingMotif.CanonicalId);
+        Assert.Contains(attempts, a => a.ActualId == PictomancerActions.Moogle.CanonicalId);
+    }
 }

@@ -83,8 +83,9 @@ internal static class ReaperGcdRules
         }
 
         var mini = ctx.BuildMiniState();
-        var canFinishCommunioCast = ctx.FightRemainingMs >= 1_400
-            && (ctx.DowntimeInMs <= 0 || ctx.DowntimeInMs >= 1_400)
+        var communioFinishWindowMs = ctx.GcdLeadMs + 1_350;
+        var canFinishCommunioCast = ctx.FightRemainingMs >= communioFinishWindowMs
+            && (ctx.DowntimeInMs <= 0 || ctx.DowntimeInMs >= communioFinishWindowMs)
             && !(ctx.Moving && ctx.Gauge.EnshroudedRemainingMs <= 1_800);
         var hasPerfectioOcculta = ctx.Level >= PerfectioLevel && ctx.HasPerfectioOcculta;
         var delayUrgentForOblatio = ctx.Gauge.LemureShroud >= 2
@@ -298,17 +299,17 @@ internal static class ReaperGcdRules
             || ctx.HasImmortalSacrifice
             || ctx.HasIdealHost
             || ctx.HasSoulsow;
-        var minFightRemainingForDd = hasHighValueFollowup ? 3_500 : 6_000;
+        var effectiveHorizonMs = Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs);
+        var minHorizonForDd = hasHighValueFollowup ? 4_500 : 10_000;
         if (!ctx.PackDying && !ctx.RecentlyAppliedDd && ctx.DdRemaining <= refreshMs
-            && ctx.DdRemaining < ctx.FightRemainingMs && ctx.FightRemainingMs > minFightRemainingForDd
-            && ctx.DowntimeInMs > ctx.DdRemaining
+            && ctx.DdRemaining < effectiveHorizonMs && effectiveHorizonMs > minHorizonForDd
             && (hasHighValueFollowup || !ReaperMicroRollout.ShouldSkipDeathsDesignForEndWindow(in mini))
             && PickDeathsDesign(in ctx) is { } urgentDd)
         {
             return ReaperPolicy.GcdIntent(urgentDd, ctx.Hostile);
         }
 
-        // 双目标及以上爆发/高威力顺劈前，若 5 码内存在缺少死亡烙印的副首领目标（如双 Boss 战），用死亡之涡一次性补齐以覆盖大丰收/团契/完人顺劈；
+        // 双目标及以上爆发/高威力顺劈前（含奇数分钟暴食/填充附体），若 5 码内存在缺少死亡烙印的副首领目标（如双 Boss 战），用死亡之涡一次性补齐以覆盖大丰收/暴食/团契/完人顺劈；
         // 常规非首领小怪不额外消耗爆发期 GCD 补副目标烙印，避免把核心大技能挤出团辅与 Add 存活窗。
         if (!ctx.PackDying && !ctx.RecentlyAppliedDd && !ctx.Frame.AoeDisabled
             && ctx.CircleHits >= 2
@@ -563,7 +564,10 @@ internal static class ReaperGcdRules
                 || ctx.PerfectioLeft > 0
                 || ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
                 || ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
-                || ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus));
+                || ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus)
+                || (ctx.DowntimeInMs > 12_000
+                    && (ctx.GluttonyCd <= 5_000 || ctx.Gauge.Shroud >= ShroudCost)
+                    && HasNearbyHostileMissingDeathsDesign(ctx.Frame, ctx.Target.ObjectId, 6_000)));
         // 给主目标补烙印时，自身圆必须覆盖它的碰撞圈，不能只看周围敌人的数量。
         if ((circleHits >= 3 || twoTargetBurst || (!ctx.WithinMelee && ctx.Distance is > MeleeRange && circleHits >= 1))
             && ctx.Frame.Player.PositionYalms is { } origin
@@ -626,7 +630,7 @@ internal static class ReaperGcdRules
             && !ctx.HasExecutioner
             && ctx.HasSoulReaver
             && ctx.Distance is > ConeRange and <= RangedRange
-            && ctx.OutOfConeDurationMs >= 2_500L;
+            && ctx.OutOfConeDurationMs >= 1_500L;
         return PickEnshroudFallback(in ctx, ReaperPolicy.HasStatus(ctx.Frame, EnshroudedStatus), allowHardcastHarpe: allowHarpeSustainedDisengage, Gibbet.Key);
     }
 

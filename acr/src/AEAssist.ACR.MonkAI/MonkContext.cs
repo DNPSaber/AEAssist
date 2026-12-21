@@ -69,7 +69,7 @@ internal readonly ref struct MonkGcdContext
         TimelineNowMs = tracker.TimelineNowMs(frame);
         var queueLeadMs = MonkPolicy.QueueLeadMs(frame, ActionKind.Gcd);
         FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
-        DowntimeInMs = timeline.NextDowntimeInMs(TimelineNowMs);
+        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(frame, timeline, TimelineNowMs);
         IsDowntimeNow = timeline.IsDowntimeAt(TimelineNowMs)
             || (queueLeadMs > 0 && DowntimeInMs <= queueLeadMs);
         if (queueLeadMs > 0
@@ -142,8 +142,8 @@ internal readonly ref struct MonkGcdContext
     public bool HasFormless => MonkPolicy.HasStatus(Frame, FormlessFistStatus);
     public bool AreaOnly => !Frame.AoeDisabled && Hits > 0 && !MeleeReachable && !NativeMeleeBlocked;
     public bool UseAoeCombo => !Frame.AoeDisabled && (Hits >= 3 || AreaOnly);
-    // 满级三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
-    public bool UseAoeFinishers => !Frame.AoeDisabled && (AreaOnly || Hits >= (Level >= MeleeMasteryIILevel ? 4 : 3));
+    // 92 级起三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
+    public bool UseAoeFinishers => !Frame.AoeDisabled && (AreaOnly || Hits >= (Level >= BeastChakraMasteryLevel ? 4 : 3));
     public bool PreferDoubleLunarOpener
     {
         get
@@ -181,7 +181,7 @@ internal readonly ref struct MonkGcdContext
                 return false;
 
             var rofCd = FrameQuery.Action(Frame, RiddleOfFire.Key)?.CooldownRemainingMs ?? long.MaxValue;
-            var rofImminentOrReady = (rofCd > 0 && rofCd <= 5L * GcdMs)
+            var rofImminentOrReady = (rofCd > 0 && rofCd <= 6L * GcdMs)
                 || (rofCd == 0 && Timeline.IsBurstAllowed(TimelineNowMs) && !IsHoldingDungeonBurst);
             return rofImminentOrReady
                 && WindsReplyLeft > rofCd + GcdMs + MonkPolicy.ProcMarginMs
@@ -265,7 +265,7 @@ internal readonly ref struct MonkOgcdContext
 
         GcdMs = MonkPolicy.GcdDuration(frame);
         FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
-        DowntimeInMs = timeline.NextDowntimeInMs(TimelineNowMs);
+        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(frame, timeline, TimelineNowMs);
         IsDowntimeQueueBlocked = ogcdLeadMs > 0 && DowntimeInMs <= ogcdLeadMs;
     }
 

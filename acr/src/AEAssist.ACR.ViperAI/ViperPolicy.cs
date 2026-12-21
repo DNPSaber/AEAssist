@@ -30,7 +30,15 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
         OpenerDelayMs: 5_000,
         SelfBurstDurationMs: 20_000,
         CarryHorizonMs: 35_000,
-        AllowNullBossInHighEndDuty: true);
+        AllowNullBossInHighEndDuty: true,
+        OwnBurstLeadDelayMs: 4_300);
+
+    private static readonly BurstWindowOptions ShiftedBurstOptions = new(
+        OpenerDelayMs: 5_000,
+        SelfBurstDurationMs: 20_000,
+        CarryHorizonMs: 35_000,
+        AllowNullBossInHighEndDuty: true,
+        OwnBurstLeadDelayMs: 0);
 
     private readonly AcrTimelineView _timeline = new();
     private readonly ViperTracker _tracker = new();
@@ -292,18 +300,27 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
         long timelineNowMs,
         bool inOwnBurst,
         long gcdLeadMs,
-        long? ownMajorCdRemainingMs) =>
-        BurstWindowSnapshot.Read(
+        long? ownMajorCdRemainingMs)
+    {
+        var trackerSnap = _tracker.Snapshot;
+        var fightRemainingMs = _timeline.FightRemainingMs(timelineNowMs + Math.Max(0L, gcdLeadMs));
+        var sinceLastOwn = trackerSnap.BurstCadence.SinceLastOwnBurstMs(frame);
+        var shiftedOrEnding = trackerSnap.LastOwnBurstIntervalMs > 124_000
+            || sinceLastOwn is > 124_000
+            || fightRemainingMs <= 25_000;
+        ref readonly var options = ref (shiftedOrEnding ? ref ShiftedBurstOptions : ref BurstOptions);
+        return BurstWindowSnapshot.Read(
             frame,
             targetOpt,
             _timeline,
             timelineNowMs,
-            _tracker.Snapshot.BurstCadence,
+            trackerSnap.BurstCadence,
             inOwnBurst,
             ownMajorCdRemainingMs,
-            in BurstOptions,
+            in options,
             leadMs: gcdLeadMs,
             cachedRaidRemainingMs: ReadRaidBuffRemaining(frame, targetOpt?.ObjectId));
+    }
 
     internal long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId);

@@ -14,7 +14,8 @@ internal sealed class GunbreakerPolicy
 
     internal static readonly BurstWindowOptions BurstOptions = new(
         OpenerDelayMs: 5_000,
-        CarryHorizonMs: 15_000);
+        CarryHorizonMs: 15_000,
+        AllowNullBossInHighEndDuty: true);
 
     internal static readonly TankEnmitySpec EnmitySpec = new(
         JobId.Gunbreaker,
@@ -58,7 +59,7 @@ internal sealed class GunbreakerPolicy
     internal bool SuppressAutoInvuln(ICombatFrame frame, AcrTimelineView? timeline = null) =>
         _hpToOne.IsSuppressed(frame) || TankMitigationQuery.TimelineControlsInvulnerability(timeline);
 
-    /// <summary>在每帧更新时观测战斗起止与自身核心爆发节拍（76 级起锚定血壤，低等级锚定无情奇偶轮）。</summary>
+    /// <summary>在每帧更新时观测战斗起止与自身 60 秒无情爆发节拍（7.58 血壤同样为 60s CD，统一锚定无情奇偶轮）。</summary>
     public void Observe(ICombatFrame frame, AcrTimelineView? timeline = null)
     {
         _ = timeline;
@@ -69,10 +70,9 @@ internal sealed class GunbreakerPolicy
         else if (!inCombat)
             _combatStartSampledAtMs = long.MinValue;
 
-        var ownBurstActive = inCombat && (TryLevel(frame, out var level) && level >= BloodfestLevel
-            ? IsBloodfestActive(frame)
-            : HasStatus(frame, NoMercyStatus)
-                || FrameQuery.RecentlyUsedAction(frame, NoMercy.Key, 20_000));
+        var ownBurstActive = inCombat
+            && (HasStatus(frame, NoMercyStatus)
+                || FrameQuery.RecentlyUsedAction(frame, NoMercy.Key, 15_000));
         _burstCadence.ObserveOwnBurst(frame, ownBurstActive);
     }
 
@@ -337,32 +337,14 @@ internal sealed class GunbreakerPolicy
     {
         var cachedRaidRemainingMs = FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, target?.ObjectId);
         var cadence = _burstCadence.Snapshot;
-        if (TryLevel(frame, out var level) && level >= BloodfestLevel)
-        {
-            var bloodfestActive = IsBloodfestActive(frame);
-            var bfCd = FrameQuery.Action(frame, Bloodfest.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var cd }
-                ? cd
-                : (long?)null;
-            return BurstWindowSnapshot.Read(
-                frame,
-                target,
-                timeline,
-                timelineNowMs,
-                in cadence,
-                bloodfestActive,
-                bfCd,
-                in BurstOptions,
-                cachedRaidRemainingMs: cachedRaidRemainingMs,
-                ownCycleMs: RaidBuffQuery.CycleMs,
-                isCurrentOwnBurstMajor: true);
-        }
-
         var isCurrentMajor = cadence.IsCurrentBurstMajorFor60sJob;
         var nmCd = FrameQuery.Action(frame, NoMercy.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var nmRem }
             ? nmRem
             : (long?)null;
-        var untilNextMajor = cadence.UntilNextMajorBurstMsFor60sJob(nmCd, inOwnBurst);
-        var inMajorOwnBurst = inOwnBurst && isCurrentMajor;
+        var inMajorOwnBurst = inOwnBurst
+            && isCurrentMajor
+            && !PendingEffectQuery.IsTransitionPending(frame, NoMercy.Key, 1_500);
+        var untilNextMajor = cadence.UntilNextMajorBurstMsFor60sJob(nmCd, inMajorOwnBurst);
         return BurstWindowSnapshot.Read(
             frame,
             target,

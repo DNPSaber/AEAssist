@@ -60,14 +60,22 @@ internal static class MachinistGcdRules
             ? IntentBuild.Gcd(heatGcd.Key)
             : ResolverResult.NoDecision;
 
+    private const uint MedicatedStatusId = 49;
+
     // 全金属预备允许先开空气锚／飞锯的复唱，满层钻头也先消耗；最后一层留作野火第六发。
+    // 团辅或爆发药仅剩 <= 2 个 GCD 时立即抢打全金属爆发（900p 必暴直），防止掉出增伤尾窗。
     private static ResolverResult FullMetalRule(in MachinistContext ctx)
     {
         if (!ctx.FullMetal || ctx.HoldFullMetalForSupport)
             return ResolverResult.NoDecision;
 
         var window = ctx.Frame.ExecutionWindow;
-        return ctx.Coverage.IsPack || ctx.EndDumpFullMetal
+        var raidBuffMs = ctx.SupportWindow.RaidBuffRemainingMs;
+        var medicatedMs = FrameQuery.OwnedStatusRemaining(ctx.Frame, ctx.Frame.Player.ObjectId, MedicatedStatusId) ?? 0;
+        var tailWindowMs = ctx.NextGcdMs + 2 * ctx.NormalGcdMs;
+        var buffTailSqueeze = (raidBuffMs > ctx.NextGcdMs && raidBuffMs <= tailWindowMs)
+            || (medicatedMs > ctx.NextGcdMs && medicatedMs <= tailWindowMs);
+        return ctx.Coverage.IsPack || ctx.EndDumpFullMetal || buffTailSqueeze
             || !CanDeferFullMetal(in window, ctx.FullMetalRemainingMs, ctx.NextGcdMs)
             ? IntentBuild.Gcd(MachinistActions.FullMetal.Key)
             : ResolverResult.NoDecision;

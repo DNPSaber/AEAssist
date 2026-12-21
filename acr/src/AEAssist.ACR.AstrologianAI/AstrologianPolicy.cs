@@ -50,6 +50,34 @@ internal sealed class AstrologianPolicy
         return AstrologianCommands.MitPartyEarthlyStar(frame, context, waitOnTrash: false);
     }
 
+    public ResolverResult Pull(ICombatFrame frame, ICallbackContext context, out string? ruleId)
+    {
+        _ = context;
+        ObserveFrame(frame);
+        ruleId = null;
+        if (!TryLevel(frame, out _)
+            || frame.Encounter.InCombat == true
+            || frame.Player.IsDead == true
+            || frame.Encounter.DutyState == DutyState.Complete
+            || frame.ExecutionWindow.PrePullOpenMs is > 0 and <= 2_500
+            || frame.Encounter.CountdownRemainingMs is > 0 and <= 2_500
+            || ChannelGuard.HoldIfChannelingOrStarting(frame, ChannelGuard.AstrologianCollectiveUnconsciousStatus, CollectiveUnconscious.Key) is not null)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (Ready(frame, AstralDraw)
+            && !Ready(frame, PlayI)
+            && frame.JobGauge?.Astrologian is not { CrownCard: AstrologianCard.Lord })
+        {
+            ruleId = "ast.pull.astral-draw";
+            var intent = IntentBuild.Ogcd(AstralDraw.Key, target: ActionTarget.Self);
+            return ResolverResult.Execute(intent.Intent with { AllowIdleOgcd = true });
+        }
+
+        return ResolverResult.NoDecision;
+    }
+
     public ResolverResult Countdown(ICombatFrame frame, IResolverContext context)
     {
         var countdown = frame.Encounter.CountdownRemainingMs ?? frame.ExecutionWindow.PrePullOpenMs ?? 0;

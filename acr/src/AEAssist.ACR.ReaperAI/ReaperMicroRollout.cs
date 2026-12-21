@@ -151,7 +151,7 @@ internal readonly struct ReaperMiniState
 /// </summary>
 internal static class ReaperMicroRollout
 {
-    private const int SustMoveCommunioBreakMs = 3_000;
+    private const int SustMoveCommunioBreakMs = 1_600;
     private const int EnshroudHarpeSafeMarginMs = 4_000;
     private const long ArcaneCircleUsefulWindowMs = 5_000;
 
@@ -272,7 +272,7 @@ internal static class ReaperMicroRollout
         if (communioUrgent)
             return true;
 
-        var moveThreshold = Math.Max(SustMoveCommunioBreakMs, state.GcdMs + 500);
+        var moveThreshold = Math.Max(SustMoveCommunioBreakMs, (int)ReapingGcdMs);
         return state.MovingDurationMs >= moveThreshold;
     }
 
@@ -340,7 +340,7 @@ internal static class ReaperMicroRollout
     /// 推演终战最后几步窗口中死亡烙印（300p + 10% 后续增益）是否已不回本，避免末段低威力补烙印。
     /// </summary>
     public static bool ShouldSkipDeathsDesignForEndWindow(in ReaperMiniState state) =>
-        state.FightRemainingMs <= 3L * state.GcdMs;
+        Math.Min(state.FightRemainingMs, state.DowntimeInMs) <= 3L * state.GcdMs;
 
     /// <summary>判定当前是否处于终战或停手前的倾泻窗。</summary>
     public static bool IsEndOrDowntimeDumpWindow(in ReaperMiniState state) =>

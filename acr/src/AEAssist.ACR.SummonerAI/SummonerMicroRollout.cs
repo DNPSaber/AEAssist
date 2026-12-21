@@ -50,7 +50,7 @@ internal readonly struct SummonerMiniState
     private const byte Flag2AoeFillerPreferred = 1 << 6;
     private const byte Flag2EndgameFightEnd = 1 << 7;
     private const byte Flag2HoldCrimsonCycloneWhileMoving = 1 << 4;
-    private const byte Flag2Unused = 1 << 5;
+    private const byte Flag2CanUseCrimsonCyclone = 1 << 5;
 
     public readonly int WindowRemainingMs;
     public readonly int FightRemainingMs;
@@ -104,6 +104,7 @@ internal readonly struct SummonerMiniState
         bool isForecastLosslessInstant,
         bool holdLongBurst,
         bool holdCrimsonCycloneWhileMoving,
+        bool canUseCrimsonCyclone,
         bool aoeFillerPreferred,
         bool endgameFightEnd)
     {
@@ -141,6 +142,7 @@ internal readonly struct SummonerMiniState
             | (isForecastLosslessInstant ? Flag2ForecastLosslessInstant : 0)
             | (holdLongBurst ? Flag2HoldLongBurst : 0)
             | (holdCrimsonCycloneWhileMoving ? Flag2HoldCrimsonCycloneWhileMoving : 0)
+            | (canUseCrimsonCyclone ? Flag2CanUseCrimsonCyclone : 0)
             | (aoeFillerPreferred ? Flag2AoeFillerPreferred : 0)
             | (endgameFightEnd ? Flag2EndgameFightEnd : 0));
     }
@@ -163,6 +165,7 @@ internal readonly struct SummonerMiniState
     public bool IsForecastLosslessInstant => (_flags2 & Flag2ForecastLosslessInstant) != 0;
     public bool HoldLongBurst => (_flags2 & Flag2HoldLongBurst) != 0;
     public bool HoldCrimsonCycloneWhileMoving => (_flags2 & Flag2HoldCrimsonCycloneWhileMoving) != 0;
+    public bool CanUseCrimsonCyclone => (_flags2 & Flag2CanUseCrimsonCyclone) != 0;
     public bool AoeFillerPreferred => (_flags2 & Flag2AoeFillerPreferred) != 0;
     public bool EndgameFightEnd => (_flags2 & Flag2EndgameFightEnd) != 0;
 }
@@ -177,6 +180,7 @@ internal static class SummonerMicroRollout
     private struct SearchState
     {
         public int RemainingMs;
+        public int BuffRemainingMs;
         public int RubyRecastLeftMs;
         public byte Attunement;
         public byte AttunementType;
@@ -201,7 +205,7 @@ internal static class SummonerMicroRollout
 
         var searingLeft = Remaining(ctx.Frame, SearingLightStatus);
         var raidBuffLeft = ctx.HasTarget ? ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) : 0L;
-        var buffLeft = Math.Max(searingLeft, raidBuffLeft);
+        var buffLeft = Math.Max(Math.Max(searingLeft, raidBuffLeft), ctx.MedicatedRemainingMs);
         var furtherRuinLeft = Remaining(ctx.Frame, FurtherRuinStatus);
 
         var titanReady = ctx.Gauge.IsTitanReady
@@ -258,6 +262,7 @@ internal static class SummonerMicroRollout
             isForecastLosslessInstant: ctx.IsForecastLosslessInstant,
             holdLongBurst: ctx.HoldLongBurst,
             holdCrimsonCycloneWhileMoving: holdCycloneWhileMoving,
+            canUseCrimsonCyclone: ctx.CanUseIfritDashSafely,
             aoeFillerPreferred: aoeFillerPreferred,
             endgameFightEnd: endgameFightEnd);
     }
@@ -281,7 +286,7 @@ internal static class SummonerMicroRollout
             return false;
 
         // 常规剩余属性以太（泰坦/迦楼罗）在窗口充足时交由既定宝石优先级处理；
-        // 仅在无以太（挑选最终蛮神/毁绝顺序）、或火神无法读完 Ruby Rite 时介入微搜索。
+        // 在无以太、火神无法读完 Ruby Rite、风神螺旋气流临期折算、或终战最后 1–2 GCD 允许 800p 蛮神覆写时介入微搜索。
         if (state.Attunement > 0)
         {
             var attuneKind = (SummonerAttunement)state.AttunementType;
@@ -289,10 +294,15 @@ internal static class SummonerMicroRollout
                 && !state.CrimsonCycloneReady
                 && !state.CrimsonStrikeReady
                 && !CanCompleteCast(in state, state.Swift, state.RubyCastMs, effectiveRemainingMs);
-            var garudaSlipstreamBlocked = attuneKind == SummonerAttunement.Garuda
+            var garudaSlipstreamEval = attuneKind == SummonerAttunement.Garuda
                 && state.SlipstreamReady
-                && !CanCompleteCast(in state, state.Swift, state.SlipstreamCastMs, effectiveRemainingMs);
-            if (!ifritBlocked && !garudaSlipstreamBlocked)
+                && (!CanCompleteCast(in state, state.Swift, state.SlipstreamCastMs, effectiveRemainingMs)
+                    || effectiveRemainingMs <= 12_000);
+            var lastGcdOverwriteEligible = state.EndgameFightEnd
+                && !state.HoldLongBurst
+                && state.ReadyPrimalMask != 0
+                && effectiveRemainingMs <= 2 * state.GcdMs + 200;
+            if (!ifritBlocked && !garudaSlipstreamEval && !lastGcdOverwriteEligible)
                 return false;
         }
 
@@ -303,6 +313,7 @@ internal static class SummonerMicroRollout
         var initial = new SearchState
         {
             RemainingMs = effectiveRemainingMs,
+            BuffRemainingMs = Math.Max(0, state.BuffRemainingMs - state.GcdRemainingMs),
             RubyRecastLeftMs = 0,
             Attunement = state.Attunement,
             AttunementType = state.AttunementType,
@@ -331,7 +342,8 @@ internal static class SummonerMicroRollout
 
         var searingLeft = Remaining(ctx.Frame, SearingLightStatus);
         var raidBuffLeft = ctx.Policy.GetRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId);
-        var buffLeft = Math.Max(searingLeft, raidBuffLeft);
+        var medicatedUrgent = ctx.MedicatedRemainingMs is > 0 and <= 3_000 ? ctx.MedicatedRemainingMs : 0L;
+        var buffLeft = Math.Max(Math.Max(searingLeft, raidBuffLeft), medicatedUrgent);
         if (buffLeft <= 0)
             return false;
 
@@ -522,7 +534,9 @@ internal static class SummonerMicroRollout
                 next.Attunement = IfritAttunementCap;
                 next.AttunementType = (byte)SummonerAttunement.Ifrit;
                 next.SlipstreamReady = false;
-                next.CrimsonCycloneReady = state.Level >= ElementalMasteryLevel && (!state.Moving || !state.HoldCrimsonCycloneWhileMoving);
+                next.CrimsonCycloneReady = state.Level >= ElementalMasteryLevel
+                    && state.CanUseCrimsonCyclone
+                    && (!state.Moving || !state.HoldCrimsonCycloneWhileMoving);
                 next.CrimsonStrikeReady = false;
                 break;
 
@@ -605,7 +619,11 @@ internal static class SummonerMicroRollout
         if (castMs > 0 && cur.RemainingMs <= castMs + CastSafetyMarginMs)
             return 0.0;
 
+        if (cur.BuffRemainingMs > castMs + 100)
+            immediate *= 1.08;
+
         next.RemainingMs = cur.RemainingMs - recastMs;
+        next.BuffRemainingMs = Math.Max(0, cur.BuffRemainingMs - recastMs);
         if (next.RemainingMs <= 0)
             return immediate;
 

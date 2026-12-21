@@ -48,7 +48,8 @@ internal static class PictomancerOgcdRules
     // 1.5. 爆发药（可选开关，双数分钟星空爆发窗口开启）。
     private static ResolverResult BurstPotion(in PictomancerContext ctx)
     {
-        if (!SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.Potion, false)
+        if (ctx.NeedsHammerForPotionWeave
+            || !SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.Potion, false)
             || ctx.HoldDungeonBurst
             || ctx.TimelineBurstHold
             || ctx.DowntimeBurstHold)
@@ -83,6 +84,10 @@ internal static class PictomancerOgcdRules
 
     private static ResolverResult SubtractivePalette(in PictomancerContext ctx)
     {
+        // 星空内爆发药尚未织入且仅有单插时，先开重锤构想借重锤 2.5s 复唱为减色 + 爆发药双插腾窗。
+        if (ctx.NeedsHammerForPotionWeave)
+            return ResolverResult.NoDecision;
+
         ref readonly var tune = ref PictomancerTuning.Active;
         var preStarryLeadMs = (long)Math.Round(tune.PreStarryPaletteLeadMs);
         var paletteReserveMs = (long)Math.Round(tune.PaletteReserveMs);
@@ -104,7 +109,7 @@ internal static class PictomancerOgcdRules
 
     private static ResolverResult PortraitRule(in PictomancerContext ctx)
     {
-        if (ctx.StarryPending || !ctx.CanPortrait || ctx.HoldDungeonBurst)
+        if (ctx.StarryPending || ctx.NeedsHammerForPotionWeave || !ctx.CanPortrait || ctx.HoldDungeonBurst)
             return ResolverResult.NoDecision;
 
         var state = PictomancerMicroRollout.FromContext(in ctx);
@@ -114,7 +119,7 @@ internal static class PictomancerOgcdRules
     }
 
     private static ResolverResult CreatureMuseRule(in PictomancerContext ctx) =>
-        !ctx.StarryPending && ctx.SpendMuse && !ctx.OverwritesPortrait && ctx.CreatureMuse is { } creature
+        !ctx.StarryPending && !ctx.NeedsHammerForPotionWeave && ctx.SpendMuse && !ctx.OverwritesPortrait && ctx.CreatureMuse is { } creature
             ? Strike(creature)
             : ResolverResult.NoDecision;
 
@@ -131,17 +136,36 @@ internal static class PictomancerOgcdRules
 
     private static ResolverResult SwiftcastRule(in PictomancerContext ctx)
     {
+        if (ctx.HoldDungeonBurst
+            || Remaining(ctx.Frame, Swift) > 0
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+            || !Ready(ctx.Frame, Swiftcast))
+        {
+            return ResolverResult.NoDecision;
+        }
+
         var paintLimit = ctx.HasSubtracting && !ctx.HasInverted
             ? (int)Math.Round(PictomancerTuning.Active.SwiftMoveMaxPaintWithSubtractive)
             : 0;
         var movingWithoutInstant = ctx.Moving
             && ctx.Gauge.Paint <= paintLimit && !ctx.IsCometReady
             && ctx.HammerLeft == 0 && !ctx.HammerPending && Remaining(ctx.Frame, RainbowReady) == 0 && Remaining(ctx.Frame, PrismReady) == 0;
-        return !ctx.HoldDungeonBurst
-            && movingWithoutInstant
-            && Remaining(ctx.Frame, Swift) == 0
-            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
-            && Ready(ctx.Frame, Swiftcast)
+
+        var finalGcdRainbow = ctx.IsFinalGcdForSwiftRainbow
+            && Ready(ctx.Frame, Rainbow, ctx.NativeTarget, forecast: true);
+
+        var fillerCastMs = FrameQuery.Action(ctx.Frame, ctx.Filler.Key)?.CastTimeMs ?? 0;
+        var effectiveRemMs = ctx.EffectiveWindowRemainingMs;
+        var castRescue = !ctx.Moving
+            && !ctx.IsPrismReady
+            && !ctx.IsRainbowReady
+            && !ctx.IsCometReady
+            && ctx.Hammer is null
+            && fillerCastMs > 0
+            && effectiveRemMs > 150
+            && effectiveRemMs <= fillerCastMs + 150;
+
+        return movingWithoutInstant || finalGcdRainbow || castRescue
             ? Ability(Swiftcast, allowIdle: true)
             : ResolverResult.NoDecision;
     }

@@ -1554,6 +1554,87 @@ public sealed class ViperCombatRunTests
         }
     }
 
+    [Fact]
+    public void ReawakenOpeningSlotWeavesSerpentsIreAndWorldHintsDowntimeHoldsReawakenAndLastGcdPrefersUncoiledFury()
+    {
+        var frozen = FreezeViperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:viper-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:viper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 祖灵降临首拍后（AnguineTribute == MaxTribute=5 且无传承追击）允许织入蛇灵气，避免 11.2s 冷却漂移。
+        var reawakenOpenBase = BuildViperFrame(
+            frozen.ActionCatalog,
+            new ViperGauge(1, 10, 5, ViperDreadCombo.None, ViperSerpentCombo.None),
+            statuses:
+            [
+                new StatusSnapshot(1, ReawakenedStatus, 1, 29_000, 1),
+                new StatusSnapshot(1, HuntersInstinctStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, SwiftscaledStatus, 1, 30_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId == SerpentsIreId
+                ? s with { IsUsable = true, IsOffCooldown = true }
+                : DisableViperProcs(s));
+        var reawakenOpenFrame = reawakenOpenBase with
+        {
+            Header = reawakenOpenBase.Header with { SampledAtMs = 120_700 },
+            Encounter = reawakenOpenBase.Encounter with { CombatElapsedMs = 120_700 }
+        };
+        var ireResult = ogcd(reawakenOpenFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, ireResult.Outcome);
+        Assert.Equal("serpents-ire", ireResult.Intent.ActionKey.Value);
+
+        // 2. WorldHints 指示 3s 后停手且无临期预备时，暂缓消耗 50 灵力开祖灵降临。
+        var downtimeReawakenBase = BuildViperFrame(
+            frozen.ActionCatalog,
+            new ViperGauge(1, 60, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+            statuses:
+            [
+                new StatusSnapshot(1, HuntersInstinctStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, SwiftscaledStatus, 1, 30_000, 1)
+            ],
+            actionOverride: DisableViperProcs);
+        var downtimeReawakenFrame = downtimeReawakenBase with
+        {
+            Header = downtimeReawakenBase.Header with { SampledAtMs = 60_000 },
+            Encounter = downtimeReawakenBase.Encounter with { CombatElapsedMs = 60_000 },
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 3_000 }
+        };
+        var downtimeGcd = gcd(downtimeReawakenFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, downtimeGcd.Outcome);
+        Assert.NotEqual("reawaken", downtimeGcd.Intent.ActionKey.Value);
+
+        // 3. 终战最后 1 GCD（FightRemainingMs < BaseGcdMs）时，1020p 飞蛇之尾优于 750p 祖灵降临首拍。
+        var shortTimeline = new TimelineSchedule(
+            lengthMs: 61_500,
+            segments: [],
+            dotBlacklist: [],
+            targets: [],
+            burstWindows: []);
+        InRotation(World(), (_, loaded) =>
+        {
+            var gcdKey = loaded.Rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var lastGcdBase = BuildViperFrame(
+                loaded.Rotation.ActionCatalog,
+                new ViperGauge(1, 60, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+                statuses:
+                [
+                    new StatusSnapshot(1, HuntersInstinctStatus, 1, 30_000, 1),
+                    new StatusSnapshot(1, SwiftscaledStatus, 1, 30_000, 1)
+                ],
+                actionOverride: DisableViperProcs);
+            var lastGcdFrame = lastGcdBase with
+            {
+                Header = lastGcdBase.Header with { SampledAtMs = 60_000 },
+                Encounter = lastGcdBase.Encounter with { CombatElapsedMs = 60_000 }
+            };
+            var lastGcdResult = loaded.Rotation.Resolve(lastGcdFrame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, lastGcdResult.Outcome);
+            Assert.Equal("uncoiled-fury", lastGcdResult.Intent.ActionKey.Value);
+            return true;
+        }, timeline: shortTimeline);
+    }
+
     private static uint ResolveCommandActionId(LoadedRotation loaded, CombatFrame frame, string commandName)
     {
         var result = loaded.Rotation.InvokeNamedCommand(frame, commandName, 1);

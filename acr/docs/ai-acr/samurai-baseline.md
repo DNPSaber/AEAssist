@@ -37,6 +37,24 @@
   - 双预设：`preset.high_end`（关闭 `dungeon-save-burst`、开启 `hold-gyoten-moving`）与 `preset.dungeon`（开启 `dungeon-save-burst`、`hold-gyoten-moving`，关闭 `potion` 与 `countdown-pull`）。
   - 独立调试面板 `sam.debug` 展示剑气/剑压进度条、雪月花闪、燕回返、风月/风花、明镜/意气冲天冷却及最近 24 条决策轨迹。
 
+## 7.58 爆发对齐与多场景基准快照（Release x64，`eval-acr` Seeds=`1,2,3` + `audit-acr --grid`）
+
+- **本轮核心策略优化（2026-12）**：
+  - **120s 团辅对齐与错位爆发恢复（`SamuraiPolicy` / `SamuraiTracker` / `SamuraiContext` / `SamuraiOgcdRules` / `SamuraiGcdRules`）**：`BurstClock` 起手前导窗收窄至 `5s` 并引入 `OwnBurstLeadDelayMs = 4.3s`（检测到 `> 124s` 错位长停手或终战 `<= 25s` 时自动切 `0ms` 零延迟恢复）；移除 `意气冲天` 对 `waitingTimelineSettle` 的冗余阻挡；对 `闪影`/`残心`/`奥义斩浪`/`照破` 引入 30s 预备可跨窗承接（`CanCarry`）与临窗 `ExpectedWithin` 等待，消除无团辅提前 2–4s 泄爆发；团辅末窗与持有明镜层数时优先 `天道雪月花 > 奥义斩浪`。
+  - **奇数分钟明镜保留、剑气管理与双目标/停手感知（`SamuraiMicroRollout` / `SamuraiGcdRules` / `SamuraiContext`）**：存在团辅队友或时间轴爆发窗时保留奇数分钟 `明镜止水` 层数以保底 2m 免费双 `天道雪月花`；剑气防溢阈值抬升至 `90` 并在 `Medicated` 爆发药窗口主动倾泻 `震天`；合并 `Frame.WorldHints.NextDowntimeInMs` 到停手余量；修复拉远脱离近战时 `UseAoeIaijutsu` 误烧单目标 `天道` 的缺陷与 `ShouldUseEndgameTenkaGoken` 雪闪位掩码缺陷；支持双 Boss（`m2s`）自动给 6y 内副目标补挂 `彼岸花` 与临近刷新提前蓄雪闪。
+- **`eval-acr` 默认 6 场景（Seeds=`1,2,3`）**：Mean rPPS **`474.44`**（vs 基线 `471.01`，**`+3.43` / `+0.73%`**）| Mean Contribution `209658.1`（`+1601.6` / `+0.77%`）| Support Share `29.18%`（`+1.13pp`）| Failed `0`
+- **`eval-acr --suite stress`（4 场景，Seeds=`1,2,3`）**：Mean rPPS **`462.35`**（vs 基线 `460.80`，**`+1.55` / `+0.34%`**）| Mean Contribution `139040.4`（`+225.5`）| Support Share `26.55%`（`+1.84pp`）| Failed `0`（`stress-long-move 460.08`、`stress-buff-drift 480.43`、`stress-add-execute 480.51`、`stress-melee-disengage 428.38`）
+- **`audit-acr --grid`（`free-390`, `horizon=150s`, `beam=96`, `potion=true`）**：`acr_rpps=532.44`（vs 基线 `525.07`，`+7.37`；Oracle `469.03`，`gap=-12.95%`，Top-5 反向分歧均 `<= 0.00/s`）| **Grid `20/20 PASS`**（`minRpps=223.69`、`minUptime=100.0%`、`failedActions=0`）| 热路径零分配 `0.00 B/frame`（`SamuraiMiniState` 60 B ≤ 64 B）。
+
+| 场景 | 模式 | rPPS | 贡献 | 团辅窗占比 | GCD CPM | 失败动作 |
+|---|---|---:|---:|---:|---:|---:|
+| `free-390` | reactive | `483.48` | `203266` | `31.2%` | `27.5` | `0` |
+| `lindwurm` | timeline | `487.45` | `198836` | `32.2%` | `27.6` | `0` |
+| `m1s` | timeline | `483.31` | `268789` | `29.8%` | `27.6` | `0` |
+| `m2s` | timeline | `311.94` | `183573` | `18.8%` | `24.8` | `0` |
+| `m3s` | timeline | `481.28` | `325977` | `30.5%` | `27.6` | `0` |
+| `aoe-3target` | reactive | `599.15` | `77507` | `32.6%` | `27.5` | `0` |
+
 ## 仅必暴计分与回归门槛
 
 乱雪月花、回返雪月花、奥义斩浪、回返斩浪及天道的两种雪月花只保证暴击。按模拟器基准面板，直击率为 33.2%，这些战技的直击期望倍率从 1.25 变为 `1 + 0.332 × 0.25 = 1.083`。同一组出招在新旧计分下的原始威力一致。

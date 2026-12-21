@@ -429,6 +429,44 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         return heatReady ? MachinistActions.HeatShot : null;
     }
 
+    internal static int CountChainSawLineHits(ICombatFrame frame, in EntitySnapshot target)
+    {
+        if (frame.AoeDisabled)
+            return 1;
+        if (frame.Player.PositionYalms is not { } origin || target.PositionYalms is not { } targetPos)
+            return 1;
+
+        var dx = targetPos.X - origin.X;
+        var dz = targetPos.Z - origin.Z;
+        var lenSq = dx * dx + dz * dz;
+        if (lenSq < 1e-6f)
+            return 1;
+
+        var invLen = 1f / MathF.Sqrt(lenSq);
+        var dirX = dx * invLen;
+        var dirZ = dz * invLen;
+        var range = MachinistJobFacts.WeaponRangeYalms;
+        const float halfWidth = 2f;
+
+        var hits = 0;
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (!TargetQuery.CanBeHitByAoe(entity) || entity.PositionYalms is not { } pos)
+                continue;
+            var rx = pos.X - origin.X;
+            var rz = pos.Z - origin.Z;
+            var along = rx * dirX + rz * dirZ;
+            var radius = entity.HitboxRadiusYalms ?? 0f;
+            if (along + radius < 0f || along - radius > range)
+                continue;
+            var perp = MathF.Abs(rx * dirZ - rz * dirX);
+            if (perp <= halfWidth + radius)
+                hits++;
+        }
+
+        return Math.Max(1, hits);
+    }
+
     internal static ActionCatalogEntry? PickTool(in MachinistContext ctx, long? forecastMs, bool reassembled, bool allowSupportDefer = true)
     {
         var frame = ctx.Frame;
@@ -460,6 +498,24 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         var deferBatteryTool = deferForImminentSupport
             && support.TimeToNextSupportMs <= (long)Math.Round(tune.ToolSupportDeferMaxMs)
             && ctx.Gauge.Battery + MachinistJobFacts.ToolBattery < MachinistJobFacts.GaugeMax;
+
+        // 2+ 目标顺劈且已持有整备时，优先用掘地飞轮／回转飞锯吃整备（1155p 顺劈远胜 660p 单体锚／钻头）。
+        if (reassembled && !frame.AoeDisabled)
+        {
+            var target = attack.Target;
+            if (ReadyForGcd(frame, MachinistActions.Excavator, attack.NativeTarget, forecastMs)
+                && HasSelfStatus(frame, MachinistJobFacts.ExcavatorReady, forecastMs ?? 0)
+                && ctx.Policy.CountCircleHits(frame, in target, ctx.IsPreview) >= 2)
+            {
+                return MachinistActions.Excavator;
+            }
+
+            if (ReadyForGcd(frame, MachinistActions.ChainSaw, attack.NativeTarget, forecastMs)
+                && CountChainSawLineHits(frame, in target) >= 2)
+            {
+                return MachinistActions.ChainSaw;
+            }
+        }
 
         // 空气锚先开启 40 秒复唱并获取电能；未升级的热弹仍排在钻头之后。
         if (anchorReady && !deferBatteryTool && attack.Level >= MachinistJobFacts.AirAnchorLevel)
@@ -650,7 +706,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
             return true;
 
         // 全员即将停手时先保留低层充能，即使没有团辅或下轮团辅还很远。
-        var drainForHeat = willStandaloneHeat && ShouldDrainBeforeOverheat(state);
+        var drainForHeat = willStandaloneHeat && (ShouldDrainBeforeOverheat(state) || ctx.NeedsChargeDrain);
         if (ctx.NextDowntimeInMs <= DowntimeAbilityDumpMs)
             return drainForHeat || TimeToChargeCap(state) <= DowntimeChargeNearCapMs;
 
@@ -842,7 +898,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
     internal static bool ShouldWaitForWildfirePair(in MachinistContext ctx, long sampleGapMs)
     {
         var window = ctx.Frame.ExecutionWindow;
-        if (ctx.Attack.Level != MachinistJobFacts.MaxLevel || ctx.Coverage.IsPack || window.RemainingWeaveCapacity < 2
+        if (ctx.Attack.Level < MachinistJobFacts.WildfireLevel || ctx.Coverage.IsPack || window.RemainingWeaveCapacity < 2
             || window.ConfirmedWeaveCount != 0 || window.SubmittedWeaveReservations != 0
             || window.GcdDurationMs is not > MachinistJobFacts.BlazingGcdMs)
         {
@@ -913,17 +969,30 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         var nativeTarget = attack.NativeTarget;
         bool Available(ActionCatalogEntry entry) => ReadyForGcd(frame, entry, nativeTarget, forecastMs);
 
+        var saveDyingTrash = pack.IsDungeonTrash && saveBurst && pack.IsDyingPack();
+        var bioblasterSkipMs = coverage.Hits <= 3 ? 12_000L : DowntimeBioblasterSkipMs;
+        var skipBioblaster = ctx.IsDotBlacklisted
+            || ctx.TargetRemainingMs <= bioblasterSkipMs
+            || saveDyingTrash
+            || (pack.IsDungeonTrash && saveBurst && pack.IsDyingPack(maxSingleHp: 30f, maxPackAvgHp: 35f));
+        var target = attack.Target;
+        var drillState = FrameQuery.Action(frame, MachinistActions.Drill.Key);
+        var drillCapped = drillState is { MaximumCharges: >= 2, CurrentCharges: >= 2 };
+
+        // 群攻起手若毒菌／钻头已满 2 层且未持有整备，先交 1 发毒菌开启 20s 充能再生，避免 2/2 溢出并让后续飞锯／掘地吃到整备。
+        if (drillCapped && !reassembled && !skipBioblaster
+            && TargetQuery.CanReach(frame, MachinistActions.Bioblaster.Key, in target, MachinistJobFacts.AoeRangeYalms)
+            && coverage.NeedsBioblaster(forecastMs ?? 0)
+            && Available(MachinistActions.Bioblaster))
+        {
+            return MachinistActions.Bioblaster;
+        }
+
         if (HasSelfStatus(frame, MachinistJobFacts.ExcavatorReady, forecastMs ?? 0) && Available(MachinistActions.Excavator))
             return MachinistActions.Excavator;
         if (Available(MachinistActions.ChainSaw))
             return MachinistActions.ChainSaw;
 
-        var saveDyingTrash = pack.IsDungeonTrash && saveBurst && pack.IsDyingPack();
-        var skipBioblaster = ctx.IsDotBlacklisted
-            || ctx.TargetRemainingMs <= DowntimeBioblasterSkipMs
-            || saveDyingTrash
-            || (pack.IsDungeonTrash && saveBurst && pack.IsDyingPack(maxSingleHp: 30f, maxPackAvgHp: 35f));
-        var target = attack.Target;
         if (!reassembled && !skipBioblaster
             && TargetQuery.CanReach(frame, MachinistActions.Bioblaster.Key, in target, MachinistJobFacts.AoeRangeYalms)
             && coverage.NeedsBioblaster(forecastMs ?? 0)
@@ -939,16 +1008,15 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
             return MachinistActions.Anchor;
         }
 
-        var drillState = FrameQuery.Action(frame, MachinistActions.Drill.Key);
         if (IsDrillHeldForDungeon(in pack, saveBurst, attack.Level, reassembled, drillState, forecastMs))
             return null;
 
         var fillerPotency = coverage.Hits * (attack.Level >= MachinistJobFacts.ScattergunLevel
             ? MachinistJobFacts.ScattergunPotency
             : MachinistJobFacts.SpreadPotency);
-        // 时间轴禁止毒菌或即将停手时，不再为毒菌保留共享充能。
+        // 毒菌仍在跳时若钻头已满 2 层且钻头威力高于散弹填充，先打 1 层钻头防止充能溢出；时间轴禁止毒菌或即将停手时同样放行钻头。
         return (reassembled && !IsBaseSpread(frame)
-            || (skipBioblaster || !Unlocked(frame, MachinistActions.Bioblaster)) && MachinistJobFacts.ToolPotency >= fillerPotency)
+            || (drillCapped || skipBioblaster || !Unlocked(frame, MachinistActions.Bioblaster)) && MachinistJobFacts.ToolPotency >= fillerPotency)
             && Available(MachinistActions.Drill)
                 ? MachinistActions.Drill
                 : null;

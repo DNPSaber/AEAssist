@@ -147,6 +147,37 @@ internal static class MachinistOgcdRules
         if ((ctx.Coverage.IsPack && ctx.OgcdFullMetal) || !ReassembleTargetReady(in ctx, nextGcd))
             return ResolverResult.NoDecision;
 
+        // 2+ 目标下若下一发是单体空气锚／钻头，且整备未满层也不会在飞锯／掘地前溢出，则留给顺劈工具技（+257p/+515p）。
+        if (!ctx.Frame.AoeDisabled
+            && (nextGcd == MachinistActions.Anchor || nextGcd == MachinistActions.Drill)
+            && ctx.Attack.Level >= MachinistJobFacts.ChainSawLevel)
+        {
+            var target = ctx.Attack.Target;
+            var hasMultiTargetCleave = ctx.Coverage.IsPack
+                || ctx.Policy.CountCircleHits(ctx.Frame, in target, ctx.IsPreview) >= 2
+                || CountChainSawLineHits(ctx.Frame, in target) >= 2;
+            if (hasMultiTargetCleave)
+            {
+                var reassembleState = FrameQuery.Action(ctx.Frame, MachinistActions.Reassemble.Key);
+                var notCapped = reassembleState is not { CurrentCharges: >= 2 };
+                if (notCapped)
+                {
+                    var excavatorReady = HasSelfStatus(ctx.Frame, MachinistJobFacts.ExcavatorReady, ctx.OgcdNextGcdMs);
+                    var chainSawCd = FrameQuery.Action(ctx.Frame, MachinistActions.ChainSaw.Key)?.CooldownRemainingMs ?? long.MaxValue;
+                    var aoeToolWaitMs = excavatorReady ? ctx.NormalGcdMs : chainSawCd;
+                    var nextReassembleMs = reassembleState is { MaximumCharges: >= 2 } r
+                        ? (r.NextChargeRemainingMs ?? long.MaxValue)
+                        : long.MaxValue;
+                    if (aoeToolWaitMs <= 15_000
+                        && aoeToolWaitMs + ctx.NormalGcdMs < nextReassembleMs
+                        && aoeToolWaitMs + ctx.NormalGcdMs < ctx.UptimeRemainingMs)
+                    {
+                        return ResolverResult.NoDecision;
+                    }
+                }
+            }
+        }
+
         var support = ctx.SupportWindow;
         if (IsTool(nextGcd) && !support.InSupportWindow && support.HasPartyCoordination)
         {

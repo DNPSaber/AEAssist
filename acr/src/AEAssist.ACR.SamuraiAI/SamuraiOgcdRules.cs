@@ -11,7 +11,7 @@ namespace AEAssist.ACR.SamuraiAI;
 internal static class SamuraiOgcdRules
 {
     private const long ProcMarginMs = 250;
-    private const byte KenkiOvercapThreshold = 85;
+    private const byte KenkiOvercapThreshold = 90;
 
     internal static readonly PriorityRule<SamuraiContext>[] OffensiveOgcdRules =
     [
@@ -98,21 +98,14 @@ internal static class SamuraiOgcdRules
             return ResolverResult.NoDecision;
 
         var burst = ctx.BurstClock;
-        var waitingTimelineSettle = burst.Source == BurstSource.Timeline
-            && burst.Policy == TimelineBurstPolicy.Allowed
-            && burst.TimelineWindowRemainingMs > 0
-            && burst.RemainingMs == 0
-            && burst.ExpectedInMs is > 0;
+        var timelineForbidsIkishoten = burst.IsTimelineForbidden
+            && burst.NextTimelineBurstInMs > 10_000;
         var minFightRemaining = ctx.Level >= ZanshinLevel || ctx.EffectiveKenki < ShintenCost ? 1_500L : 2L * ctx.GcdMs;
         if (!ctx.Frame.BurstDisabled && !ctx.PackDying && ctx.HasUptime && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
             && ctx.FightRemainingMs > minFightRemaining && ctx.DowntimeInMs > 5_000
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Ikishoten.Key, KenkiGuardMs)
             && Ready(ctx.Frame, Ikishoten)
-            && !waitingTimelineSettle
-            && (burst.RemainingMs > 0 || !ctx.ExpectedSoon || ctx.DumpBeforeFightEnd
-                || (!burst.HasOpenedBurst && ctx.TimelineNowMs < 5_000)
-                || (burst.OwnBurstCount == 1 && burst.SinceBurstStartMs < 5_000)
-                || ctx.EffectiveKenki <= 35))
+            && !timelineForbidsIkishoten)
         {
             return SelfOgcd(Ikishoten);
         }
@@ -184,7 +177,12 @@ internal static class SamuraiOgcdRules
             && NeedsHiganbana(ctx.Frame, enemyTarget, ctx.Level, ctx.Timeline, ctx.TimelineNowMs,
                 ctx.FightRemainingMs, ctx.DowntimeInMs, ctx.GcdMs, ctx.BurstClock.RemainingMs, !ctx.Frame.AoeDisabled && ctx.GokenHits >= 3);
         var endgameTendo = SamuraiMicroRollout.ShouldPopMeikyoForEndgameTendo(in mini, ctx.Level);
-        var meikyoWindowReady = SamuraiMicroRollout.ShouldOpenMeikyoWindow(in mini, ctx.Level, ctx.SaveTrashBurst, ctx.ExpectedSoon);
+        var meikyoWindowReady = SamuraiMicroRollout.ShouldOpenMeikyoWindow(
+            in mini,
+            ctx.Level,
+            ctx.SaveTrashBurst,
+            ctx.ExpectedSoon,
+            ctx.Timeline.HasBurstWindows);
         var senAllowed = ctx.SenCount < 3 || endgameTendo;
 
         if (!ctx.Frame.BurstDisabled && ctx.HasUptime && !ctx.HasMeikyo && !ctx.IsMeikyoPending && !ctx.HasTendo
@@ -221,9 +219,20 @@ internal static class SamuraiOgcdRules
         var seneiReady = ReadyOnTarget(ctx.Frame, Senei, ctx.Target, ctx.WithinMelee);
         var gurenReady = ReadyOnTarget(ctx.Frame, Guren, ctx.Target, ctx.Distance is <= LineLength);
 
+        var burst = ctx.BurstClock;
+        var holdSeneiForBurst = burst.RemainingMs <= ProcMarginMs
+            && !ctx.DumpBeforeFightEnd
+            && burst.ExpectedInMs is { } seneiExp
+            && seneiExp < ctx.FightRemainingMs
+            && (ctx.ExpectedSoon
+                || (seneiExp <= 6_500
+                    && (!burst.HasOpenedBurst
+                        || ctx.FightRemainingMs == long.MaxValue
+                        || (ctx.FightRemainingMs % 60_000) > seneiExp + 2_000)));
+
         if (!ctx.Frame.BurstDisabled && !ctx.PackDying && !urgentZanshinBeforeSenei && ctx.HasUptime
             && (ctx.HasFugetsu || ctx.DumpBeforeFightEnd) && ctx.EffectiveKenki >= SeneiGurenCost
-            && (ctx.BurstClock.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ctx.DumpBeforeFightEnd))
+            && !holdSeneiForBurst)
         {
             if (!ctx.Frame.AoeDisabled && gurenReady && ctx.Target is { } aim && GurenHitsAnotherEnemy(ctx.Frame, aim))
                 return IntentBuild.Ogcd(Guren.Key, target: ctx.Hostile);
@@ -243,11 +252,17 @@ internal static class SamuraiOgcdRules
             return ResolverResult.NoDecision;
 
         var zanshinRemaining = Remaining(ctx.Frame, ZanshinReadyStatus);
+        var burst = ctx.BurstClock;
+        var holdZanshinForBurst = burst.RemainingMs <= ProcMarginMs
+            && !ctx.DumpBeforeFightEnd
+            && !ctx.DowntimeSoon
+            && zanshinRemaining > 6_000
+            && (ctx.ExpectedSoon
+                || (burst.ExpectedWithin(14_000) && burst.CanCarry(zanshinRemaining, 2L * ctx.GcdMs)));
         if (ctx.HasZanshinReady && ctx.EffectiveKenki >= ZanshinCost
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Zanshin.Key, KenkiGuardMs)
             && ReadyOnTarget(ctx.Frame, Zanshin, ctx.Target, ctx.Distance is <= ConeRadius)
-            && (ctx.BurstClock.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || zanshinRemaining <= 6_000
-                || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon))
+            && !holdZanshinForBurst)
         {
             return IntentBuild.Ogcd(Zanshin.Key, target: ctx.Hostile);
         }
@@ -261,10 +276,16 @@ internal static class SamuraiOgcdRules
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 6)) != 0)
             return ResolverResult.NoDecision;
 
+        var burst = ctx.BurstClock;
+        var holdShohaForBurst = burst.RemainingMs <= ProcMarginMs
+            && !ctx.DumpBeforeFightEnd
+            && !ctx.DowntimeSoon
+            && ctx.SenCount < 2
+            && !HasStatus(ctx.Frame, OgiNamikiriReadyStatus)
+            && (ctx.ExpectedSoon || (burst.ExpectedInMs is { } shohaExp && shohaExp < ctx.FightRemainingMs && shohaExp <= 12_000));
         if (ctx.Meditation >= MeditationCap
             && ReadyOnTarget(ctx.Frame, Shoha, ctx.Target, ctx.Distance is <= LineLength)
-            && (ctx.BurstClock.RemainingMs > ProcMarginMs || !ctx.ExpectedSoon || ctx.SenCount >= 2
-                || HasStatus(ctx.Frame, OgiNamikiriReadyStatus) || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon))
+            && !holdShohaForBurst)
         {
             return IntentBuild.Ogcd(Shoha.Key, target: ctx.Hostile);
         }
@@ -331,9 +352,11 @@ internal static class SamuraiOgcdRules
             && !RaidBuffQuery.HasPartyBuffer(ctx.Frame)
             && !ctx.Timeline.HasBurstWindows
             && burst.ActiveRaidBuffRemainingMs == 0
-            && ctx.TimelineNowMs < 9_000;
+            && ctx.TimelineNowMs < 5_000;
+        var spendInMedicated = HasStatus(ctx.Frame, BurstPotionGuard.MedicatedStatusId)
+            && !burst.ExpectedWithin(15_000);
         var spendInBurst = (!soloHighEndPreOpenerHold
-                && (burst.RemainingMs > ProcMarginMs || soloCasualOwnBurst || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon))
+                && (burst.RemainingMs > ProcMarginMs || spendInMedicated || soloCasualOwnBurst || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon))
             && ctx.EffectiveKenki >= ShintenCost + reserve;
 
         if (!mustDumpForCap && !spendInBurst)

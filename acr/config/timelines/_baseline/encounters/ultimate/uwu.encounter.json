@@ -11,6 +11,7 @@
   "contentId": 539,
   "encounter": 1074,
   "zone": 59,
+  "patch": "4.3",
   "schedule": {
     "lengthMs": 834000,
     "segments": [],

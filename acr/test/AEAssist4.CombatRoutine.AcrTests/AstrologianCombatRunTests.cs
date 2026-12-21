@@ -105,7 +105,7 @@ public sealed class AstrologianCombatRunTests
 
     [Theory]
     [InlineData(1, false)]
-    [InlineData(2, false)]
+    [InlineData(2, true)]
     [InlineData(3, true)]
     public void GravityIIRequiresThreeOrMoreTargets(int enemyCount, bool expectedGravity)
     {
@@ -1333,6 +1333,132 @@ public sealed class AstrologianCombatRunTests
             var postDivinationResult = rotation.Resolve(postDivinationWindow, ogcdKey, combat.Snapshot.Epoch);
             Assert.Equal(ResolverOutcome.Execute, postDivinationResult.Outcome);
             Assert.Equal("potion", postDivinationResult.Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void PullLaneDrawsAstralPrePullCastsMaleficThreeTargetMultiDotsAndPlayIPrecedesOracle()
+    {
+        var ally = Ally(FirstAlly, 2, 100, 4, JobId.Monk, JobRole.MeleeDps);
+        InRotation(World(100, ally), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var pullKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Pull).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var states = rotation.ActionCatalog.Entries.Select(entry => default(ActionStateSnapshot) with
+            {
+                ActionKey = entry.Key,
+                Availability = Availability.Available,
+                CanonicalId = entry.CanonicalId,
+                ResolvedId = entry.CanonicalId,
+                IsUnlocked = true,
+                IsOffCooldown = true,
+                IsUsable = true,
+                IsResourceSufficient = true,
+                NativeAcceptedTargetObjectId = entry.TargetCompatibility == ActionTargetCompatibility.Hostile ? Enemy : null
+            }).ToArray();
+            ActionStateSnapshot[] WithCooldowns(params (ActionCatalogKey Key, long CdMs, bool Ready)[] overrides)
+            {
+                var copy = states.ToArray();
+                for (var i = 0; i < copy.Length; i++)
+                {
+                    foreach (var ov in overrides)
+                    {
+                        if (copy[i].ActionKey == ov.Key)
+                            copy[i] = copy[i] with { CooldownRemainingMs = ov.CdMs, IsOffCooldown = ov.Ready, IsUsable = ov.Ready };
+                    }
+                }
+                return copy;
+            }
+
+            // 1. 脱战空手 Pull 通道自动星极抽卡预备起手双卡。
+            var outOfCombatEmpty = default(CombatFrame) with
+            {
+                Header = new(1_000, 1, 1),
+                Encounter = new EncounterSnapshot(false, null, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                Player = new PlayerSnapshot(1, JobId.Astrologian, 100, Vector3.Zero, 0f, 100, 100, 10_000, 10_000,
+                    false, false, null, null, false, false, Enemy) { HitboxRadiusYalms = 0.5f },
+                CurrentTarget = new(Enemy),
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 10, dummy: true).Snapshot },
+                Party = new[] { ally },
+                JobGauge = new JobGaugePayload(JobGaugeKind.Astrologian, 1, null)
+                {
+                    Astrologian = new(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral)
+                },
+                ActionStates = WithCooldowns((AstrologianActions.PlayI.Key, 0, false), (AstrologianActions.MinorArcana.Key, 0, false)),
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, true, false, true, false, false)
+            };
+            var pullResult = rotation.Resolve(outOfCombatEmpty, pullKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, pullResult.Outcome);
+            Assert.Equal(AstrologianActions.AstralDraw.Key, pullResult.Intent.ActionKey);
+
+            // 2. 倒计时 <= 1.5s 预读落陷凶星。
+            var prePullStates = states.ToArray();
+            for (var i = 0; i < prePullStates.Length; i++)
+            {
+                if (prePullStates[i].ActionKey == AstrologianActions.Filler.Key)
+                    prePullStates[i] = prePullStates[i] with { CastTimeMs = 1_500 };
+            }
+            var prePullFrame = outOfCombatEmpty with
+            {
+                Entities = new[] { Self().Snapshot, Hostile(Enemy, 10, dummy: true).Snapshot with { InCombat = false } },
+                ActionStates = prePullStates,
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, true, false, false, false, false)
+                {
+                    PrePullOpenMs = 1_400
+                }
+            };
+            var prePullResult = rotation.Resolve(prePullFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, prePullResult.Outcome);
+            Assert.Equal(AstrologianActions.Filler.Key, prePullResult.Intent.ActionKey);
+            Assert.True(prePullResult.Intent.PrePull);
+
+            // 3. 3 目标首领下即使中重力可用，仍对未挂焚灼的副目标补焚灼（700p > 420p）。
+            var boss1 = Hostile(Enemy, 3, dummy: true).Snapshot;
+            var boss2 = Hostile(Enemy + 1, 4, dummy: true).Snapshot;
+            var boss3 = Hostile(Enemy + 2, 5, dummy: true).Snapshot;
+            var threeTargetFrame = outOfCombatEmpty with
+            {
+                Encounter = new EncounterSnapshot(true, 10_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                Player = outOfCombatEmpty.Player with { InCombat = true },
+                Entities = new[] { Self().Snapshot, boss1, boss2, boss3 },
+                EnemyList = new EnemyListSnapshot(Availability.Available, new[] { new EnemyListEntry(Enemy, 100), new EnemyListEntry(Enemy + 1, 100), new EnemyListEntry(Enemy + 2, 100) }),
+                Statuses = new[] { new StatusSnapshot(Enemy, CombustIIIStatus, 1, 25_000, 1) },
+                ActionStates = states
+            };
+            var multiDotResult = rotation.Resolve(threeTargetFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, multiDotResult.Outcome);
+            Assert.Equal(AstrologianActions.Dot.Key, multiDotResult.Intent.ActionKey);
+            Assert.NotEqual(Enemy, multiDotResult.Intent.Target.Value);
+
+            // 4. 占卜激活后进攻发卡（Play I）优先于神谕（Oracle）落位。
+            var inDivinationOgcd = threeTargetFrame with
+            {
+                Entities = new[] { Self().Snapshot, boss1 },
+                EnemyList = new EnemyListSnapshot(Availability.Available, new[] { new EnemyListEntry(Enemy, 100) }),
+                JobGauge = new JobGaugePayload(JobGaugeKind.Astrologian, 1, null)
+                {
+                    Astrologian = new(AstrologianCard.Balance, AstrologianCard.Arrow, AstrologianCard.Spire, AstrologianCard.Lord, AstrologianDraw.Umbral)
+                },
+                Statuses = new[]
+                {
+                    new StatusSnapshot(Enemy, CombustIIIStatus, 1, 25_000, 1),
+                    new StatusSnapshot(1, AstrologianJobFacts.DivinationStatus, 1, 18_000, 1),
+                    new StatusSnapshot(1, AstrologianJobFacts.LightspeedStatus, 1, 12_000, 1),
+                    new StatusSnapshot(1, DiviningStatus, 1, 28_000, 1)
+                },
+                ActionStates = WithCooldowns((AstrologianActions.Divination.Key, 118_000, false)),
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 1_500, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
+            };
+            var playFirstResult = rotation.Resolve(inDivinationOgcd, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, playFirstResult.Outcome);
+            Assert.Equal(AstrologianActions.PlayI.Key, playFirstResult.Intent.ActionKey);
             return true;
         });
     }

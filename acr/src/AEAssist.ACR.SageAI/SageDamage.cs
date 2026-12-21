@@ -12,17 +12,20 @@ namespace AEAssist.ACR.SageAI;
 /// <summary>以零分配纯优先级规则链、时间轴前瞻与团辅对齐裁决贤者伤害 GCD 与 oGCD。</summary>
 internal static class SageDamage
 {
-    private const long DotRefreshMs = 2800;
+    private const long DotRefreshMs = 3400;
     private const long DotMovementRefreshMs = 7500;
     private const long OpenerBurstMs = 5000;
     private const long PhlegmaNearCapMs = 2600;
     private const long PhlegmaOpenerPoolMs = 7000;
     private const long PsycheBurstPoolMs = 10_000;
+    private const long PsycheTimelineHoldMs = 25_000;
     private const long FightEndDumpMs = 10_000;
     private const long DowntimeDumpMs = 4_000;
-    private const long MinDotLife94Ms = 13_500;
+    private const long MinDotLife94Ms = 15_000;
     private const long MinDotLifeLowMs = 11_000;
-    private const long MinDotLifeDowntimeMs = 10_000;
+    private const long MinDotLifeDowntimeMs = 15_000;
+    private const long MinDotLife3TargetMs = 18_000;
+    private const int MultiDotMaxTargets = 3;
     private const int DyingTrashHpPercent = 5;
     private const int DyingDungeonTargetHpPercent = 25;
     private static readonly BurstWindowOptions BurstOptions = new(
@@ -45,9 +48,8 @@ internal static class SageDamage
     {
         var psycheActive = level >= PsycheLevel
             && FrameQuery.RecentlyUsedAction(frame, Psyche.Key, 15_000);
-        var medicated = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, BurstPotionGuard.MedicatedStatusId) ?? 0) > 0;
         var isCurrentMajor = level < PsycheLevel || tracker.BurstCadence.IsCurrentBurstMajorFor60sJob;
-        var inOwnBurst = (psycheActive && isCurrentMajor) || medicated;
+        var inOwnBurst = psycheActive && isCurrentMajor;
 
         long? ownMajorCd = null;
         if (level >= PsycheLevel)
@@ -107,6 +109,14 @@ internal static class SageDamage
 
     private static readonly PriorityRule<DamageContext>[] BurstGcdRules =
     [
+        new("sge.gcd.eukrasia-dot-primary-burst", static (in ctx) =>
+            ctx.ShouldRefreshPrimaryDotBeforeBurst
+                ? IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self)
+                : ResolverResult.NoDecision),
+        new("sge.gcd.eukrasia-dot-secondary-burst", static (in ctx) =>
+            ctx.ShouldRefreshSecondaryDotBeforeBurst
+                ? IntentBuild.Gcd(Eukrasia.Key, ActionTarget.Self)
+                : ResolverResult.NoDecision),
         new("sge.gcd.phlegma-burst-or-cap", static (in ctx) =>
             ctx.ShouldCastPhlegma
                 ? IntentBuild.Gcd(Phlegma.Key, ctx.PrimaryTarget)
@@ -286,7 +296,8 @@ internal static class SageDamage
         if (inBurstNow || fightRemainingMs <= FightEndDumpMs)
             return true;
 
-        if (nextDowntimeInMs <= DowntimeDumpMs
+        var downtimeDumpMs = Math.Max(DowntimeDumpMs, charges * 2_500L + 1_000L);
+        if (nextDowntimeInMs <= downtimeDumpMs
             && (charges >= maxCharges || nextChargeMs <= 15_000 || nextBurstInMs > 42_000))
         {
             return true;
@@ -300,7 +311,7 @@ internal static class SageDamage
         if (nextBurstInMs is > 0 and <= 5_000 && fightRemainingMs > nextBurstInMs + 5_000 && nextDowntimeInMs > nextBurstInMs + 5_000)
             return false;
 
-        // 单层即将回满 2 层时立刻打一发防止冷却停转；或者下一个爆发 > 42s（打掉也能完整攒回 2 层）。
+        // 单层即将回满 2 层时立刻打一发防止冷却停转；或按精确充能时间（nextChargeMs + 40s <= nextBurst + 10s）确认打掉仍能在下轮 2m 团辅内回满 2 层。
         if (nextChargeMs <= PhlegmaNearCapMs)
             return true;
 
@@ -309,7 +320,7 @@ internal static class SageDamage
         if (hits >= 3 && nextBurstInMs > 18_000)
             return true;
 
-        return nextBurstInMs > 42_000;
+        return nextBurstInMs >= nextChargeMs + 30_000;
     }
 
     private static long EstimateNextBurstInMs(
@@ -392,11 +403,12 @@ internal static class SageDamage
         long fightRemainingMs,
         long nextDowntimeInMs,
         long minDotLifeMs,
+        bool requireBossOrDummyOn3T,
         bool saveDungeonTrash)
     {
         Span<ulong> candidateIds = stackalloc ulong[8];
         var candidateCount = TargetSelection.Collect(frame, candidateIds);
-        if (candidateCount <= 1 || candidateCount > 2)
+        if (candidateCount <= 1 || candidateCount > MultiDotMaxTargets)
             return 0;
 
         for (var i = 0; i < candidateCount; i++)
@@ -407,6 +419,8 @@ internal static class SageDamage
             if (!FrameQuery.TryFindEntity(frame, id, out var candidate))
                 continue;
             if (candidate.IsHostile != true || candidate.IsTargetable != true || candidate.IsDead != false)
+                continue;
+            if (requireBossOrDummyOn3T && candidate.IsBoss != true && candidate.IsDummy != true)
                 continue;
             if (FrameQuery.HitboxDistanceYalms(frame.Player, candidate) is { } dist && dist > AttackRange)
                 continue;
@@ -537,6 +551,7 @@ internal static class SageDamage
         }
 
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
+        public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } duration ? duration : 2_500L;
         public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
         public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
@@ -584,12 +599,15 @@ internal static class SageDamage
         }
 
         // 均衡时基础失衡不可用，变招按自身范围判断，即使此时已丢失主目标。
+        // 3 目标 Boss/假人下 3×均衡注药 III（2700p）显著高于 1×均衡失衡 + 2×失衡 II（2220p），4 目标起切均衡失衡；道中小怪保持 3 目标切群 DoT。
+        private int AoeDotMinTargets => HasTarget && (Target.IsBoss == true || Target.IsDummy == true) ? 4 : 3;
+
         public bool CanUseAoeDot =>
             (HasTarget || Eukrasia)
             && !DyingPack
             && !Frame.AoeDisabled
             && Level >= EukrasianDyskrasiaLevel
-            && FightRemainingMs >= MinDotLifeLowMs
+            && FightRemainingMs >= MinDotLifeDowntimeMs
             && NextDowntimeInMs >= MinDotLifeDowntimeMs
             && SageActionTable.Resolve(EukrasianDyskrasia, Level) is { } eDyskArea
             && CountEnemiesNeedingStatus(
@@ -601,9 +619,11 @@ internal static class SageDamage
                 Timeline,
                 TimelineNowMs,
                 FightRemainingMs,
-                NextDowntimeInMs) >= 3;
+                NextDowntimeInMs) >= AoeDotMinTargets;
 
-        private long MinDotLifeMs => Level >= 94 ? MinDotLife94Ms : MinDotLifeLowMs;
+        private long MinDotLifeMs => DyskrasiaHits >= 3
+            ? Math.Max(Level >= 94 ? MinDotLife94Ms : MinDotLifeLowMs, MinDotLife3TargetMs)
+            : (Level >= 94 ? MinDotLife94Ms : MinDotLifeLowMs);
         private uint DotStatusId => DotStatusIdForLevel(Level);
         private long DotRemaining => DotStatusId != 0
             ? FrameQuery.OwnedStatusRemaining(Frame, Target.ObjectId, DotStatusId) ?? 0
@@ -616,6 +636,7 @@ internal static class SageDamage
                 var dotStatusId = DotStatusId;
                 if (DyingPack
                     || (Target.IsBoss != true && Target.IsDummy != true && DyskrasiaHits >= 3)
+                    || DyskrasiaHits >= 4
                     || dotStatusId == 0)
                 {
                     return false;
@@ -637,12 +658,32 @@ internal static class SageDamage
 
         public bool ShouldRefreshPrimaryDot => MaintainPrimaryDot && DotRemaining <= DotRefreshMs + GcdLeadMs;
 
+        public bool ShouldRefreshPrimaryDotBeforeBurst =>
+            CanCastEukrasia
+            && !CanUseAoeDot
+            && ShouldRefreshPrimaryDot
+            && (HasPartyBuffer || Timeline.HasBurstWindows)
+            && (ActiveRaidRemainingMs == 0 || ActiveRaidRemainingMs >= 2 * GcdMs + 1_500);
+
+        public bool ShouldRefreshSecondaryDotBeforeBurst =>
+            CanCastEukrasia
+            && !CanUseAoeDot
+            && !ShouldRefreshPrimaryDot
+            && DyskrasiaHits >= 3
+            && SecondaryDotId != 0
+            && (HasPartyBuffer || Timeline.HasBurstWindows)
+            && (ActiveRaidRemainingMs == 0 || ActiveRaidRemainingMs >= 3 * GcdMs + 1_500);
+
         public ulong SecondaryDotId
         {
             get
             {
                 var dotStatusId = DotStatusId;
-                if (DyingPack || ShouldRefreshPrimaryDot || CanUseAoeDot || dotStatusId == 0)
+                if (DyingPack || ShouldRefreshPrimaryDot || CanUseAoeDot || DyskrasiaHits >= 4 || dotStatusId == 0)
+                    return 0;
+
+                var requireBossOrDummyOn3T = DyskrasiaHits >= 3;
+                if (requireBossOrDummyOn3T && Target.IsBoss != true && Target.IsDummy != true)
                     return 0;
 
                 return FindSecondaryDotTarget(
@@ -655,6 +696,7 @@ internal static class SageDamage
                     FightRemainingMs,
                     NextDowntimeInMs,
                     MinDotLifeMs,
+                    requireBossOrDummyOn3T,
                     SaveDungeonTrash);
             }
         }
@@ -701,7 +743,11 @@ internal static class SageDamage
                     return true;
                 var burstWindow = BurstWindow;
                 var waiting = IsWaitingForCycleSupport(in burstWindow);
-                return !waiting && (IsInTimelineBurst(in burstWindow, waiting) || burstWindow.InActiveBurst);
+                if (waiting)
+                    return false;
+                if (HasPartyBuffer && burstWindow.ExpectedInMs is > 0 and <= 5_000)
+                    return false;
+                return IsInTimelineBurst(in burstWindow, waiting) || burstWindow.InActiveBurst;
             }
         }
 
@@ -781,7 +827,7 @@ internal static class SageDamage
             && (InBurstNow || FightRemainingMs <= FightEndDumpMs || NextDowntimeInMs <= DowntimeDumpMs || (!HasPartyBuffer && !Timeline.HasBurstWindows));
 
         public bool ShouldCastPneumaAny =>
-            PneumaHits >= 2 && !ShouldCastPneumaBurst && NextBurstInMs > 20_000;
+            PneumaHits >= 2 && !ShouldCastPneumaBurst && NextBurstInMs > 55_000;
 
         // 箭毒：蛇刺充能瞬发，2+ 目标直接碾压注药与失衡，单目标作移动瞬发与溢层/终战倾泻；均衡激活但 MP 不足 400 时也可打出 0 蓝箭毒避免死锁。
         public bool CanCastToxikonIgnoreEukrasia =>
@@ -800,7 +846,15 @@ internal static class SageDamage
                 var toxikonHits = SageActionTable.Resolve(Toxikon, Level) is { } tSpec
                     ? CountHits(Frame, Target.PositionYalms, tSpec.AoeRadiusYalms)
                     : 0;
-                return toxikonHits >= 2 || Addersting >= AdderstingCap || FightRemainingMs <= FightEndDumpMs;
+                if (toxikonHits >= 2)
+                {
+                    // 多目标下优先将蛇刺池化进 2m 团辅；非满层且爆发临近时稍作保留。
+                    if (InBurstNow || Addersting >= AdderstingCap || NextBurstInMs > 30_000 || (!HasPartyBuffer && !Timeline.HasBurstWindows))
+                        return true;
+                    return FightRemainingMs <= FightEndDumpMs || NextDowntimeInMs <= DowntimeDumpMs;
+                }
+
+                return FightRemainingMs <= FightEndDumpMs;
             }
         }
 
@@ -817,7 +871,7 @@ internal static class SageDamage
             Level >= EukrasiaLevel && (Frame.Player.CurrentMp ?? 10_000u) >= 400u && CanStartEukrasia(Frame, Eukrasia);
 
         public bool ShouldStartMovementDot =>
-            CannotHardcast && CanCastEukrasia && MaintainPrimaryDot && DotRemaining <= DotMovementRefreshMs;
+            CannotHardcast && CanCastEukrasia && MaintainPrimaryDot && DotRemaining <= DotMovementRefreshMs + GcdLeadMs;
 
         public bool CanCastDyskrasiaMovement =>
             CannotHardcast && !Eukrasia && DyskrasiaHits >= 1;
@@ -915,8 +969,6 @@ internal static class SageDamage
                     return false;
                 if (!ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(Frame, Psyche.Key), NativeTarget))
                     return false;
-                if (!Timeline.IsBurstAllowed(TimelineNowMs))
-                    return false;
 
                 var fightRemainingMs = Timeline.FightRemainingMs(TimelineNowMs);
                 var nextDowntimeInMs = Timeline.NextDowntimeInMs(TimelineNowMs);
@@ -953,7 +1005,8 @@ internal static class SageDamage
                         inTimelineBurst,
                         waitingForCycleSupport,
                         in burstWindow);
-                    if (nextBurstInMs is > 0 and <= PsycheBurstPoolMs && fightRemainingMs > nextBurstInMs + 5000)
+                    var poolWindowMs = burstWindow.IsTimelineForbidden ? PsycheTimelineHoldMs : PsycheBurstPoolMs;
+                    if (nextBurstInMs > 0 && nextBurstInMs <= poolWindowMs && fightRemainingMs > nextBurstInMs + 5000)
                         return false;
                 }
 

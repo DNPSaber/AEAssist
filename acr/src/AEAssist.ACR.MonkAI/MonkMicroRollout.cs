@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Monk;
 using static AEAssist4.Jobs.Monk.MonkJobFacts;
@@ -42,6 +43,8 @@ internal readonly struct MonkEndWindowInput
         int gcdMs,
         int rofRemainingMs,
         int bhRemainingMs,
+        int medicatedRemainingMs,
+        int raidBuffRemainingMs,
         byte level,
         byte hits,
         bool preferDoubleLunarOpener,
@@ -51,6 +54,8 @@ internal readonly struct MonkEndWindowInput
         GcdMs = Math.Max(1_000, gcdMs);
         RofRemainingMs = Math.Max(0, rofRemainingMs);
         BhRemainingMs = Math.Max(0, bhRemainingMs);
+        MedicatedRemainingMs = Math.Max(0, medicatedRemainingMs);
+        RaidBuffRemainingMs = Math.Max(0, raidBuffRemainingMs);
         Level = level;
         Hits = Math.Max((byte)1, hits);
         PreferDoubleLunarOpener = preferDoubleLunarOpener;
@@ -61,6 +66,8 @@ internal readonly struct MonkEndWindowInput
     public int GcdMs { get; }
     public int RofRemainingMs { get; }
     public int BhRemainingMs { get; }
+    public int MedicatedRemainingMs { get; }
+    public int RaidBuffRemainingMs { get; }
     public byte Level { get; }
     public byte Hits { get; }
     public bool PreferDoubleLunarOpener { get; }
@@ -263,7 +270,11 @@ internal static class MonkMicroRollout
     private const int EndSearchMaxNodes = 128;
     private const int EndSearchSafetyMarginMs = 50;
     private const byte DeepMeditationUnlockLevel = 38;
-    private const float GuaranteedCritRelativeMultiplier = 1.28f;
+    private const byte EnhancedBrotherhoodUnlockLevel = 88;
+    private const byte BrotherhoodChakraCap = 10;
+    private const float GuaranteedCritRelativeMultiplier = 1.3925f;
+    private const float MedicatedDamageMultiplier = 1.10f;
+    private const float RaidBuffApproximateMultiplier = 1.15f;
 
     /// <summary>
     /// 终战/停手最后 1–6 GCD 栈上精确微搜索（零堆分配，&lt; 2 μs）：
@@ -298,6 +309,8 @@ internal static class MonkMicroRollout
 
         var rofRemMs = ClampMs(MonkPolicy.Remaining(ctx.Frame, RiddleOfFireStatus));
         var bhRemMs = ClampMs(MonkPolicy.Remaining(ctx.Frame, BrotherhoodStatus));
+        var medicatedRemMs = ClampMs(MonkPolicy.Remaining(ctx.Frame, BurstPotionGuard.MedicatedStatusId));
+        var raidBuffRemMs = ClampMs(ctx.Policy.ReadRaidBuffRemainingCached(ctx.Frame, ctx.Target?.ObjectId));
         var firesLeftMs = ctx.FiresReplyLeft > 0 ? ClampMs(ctx.FiresReplyLeft) : -1;
         var windsLeftMs = ctx.WindsReplyLeft > 0 ? ClampMs(ctx.WindsReplyLeft) : -1;
         var blitzLeftMs = beastCount >= BeastChakraCount || gauge.BlitzRemainingMs > 0
@@ -317,6 +330,8 @@ internal static class MonkMicroRollout
             gcdMs: gcdMs,
             rofRemainingMs: rofRemMs,
             bhRemainingMs: bhRemMs,
+            medicatedRemainingMs: medicatedRemMs,
+            raidBuffRemainingMs: raidBuffRemMs,
             level: ctx.Level,
             hits: (byte)Math.Clamp(ctx.Hits, 1, 2),
             preferDoubleLunarOpener: ctx.PreferDoubleLunarOpener,
@@ -394,15 +409,40 @@ internal static class MonkMicroRollout
             ConsiderEndAction(in input, state, MonkEndAction.WindsReply, depth, ref nodesVisited, ref bestScore, ref bestAction);
         }
 
-        // 3. 震脚中：优先构建目标必杀技所需兽形查克拉
+        // 3. 震脚中：若剩余窗口能打完必杀技则沿目标命轮构建兽形查克拉，否则直接按最高即时威力枚举身形战技
         if (state.PbStacks > 0 && state.BeastCount < BeastChakraCount)
         {
-            var wantDistinct = state.LunarOpen && !state.SolarOpen && !input.PreferDoubleLunarOpener;
-            var pbAction = !wantDistinct
-                ? BestFormActionForChakra(input.Level, in state, DetermineSearchSameChakraTarget(in state))
-                : PickBestDistinctPbAction(input.Level, in state);
-            if (pbAction != MonkEndAction.None)
-                ConsiderEndAction(in input, state, pbAction, depth, ref nodesVisited, ref bestScore, ref bestAction);
+            var neededForBlitz = BeastChakraCount - state.BeastCount;
+            var canCompleteBlitz = input.Level >= MasterfulBlitzLevel
+                && state.PbStacks >= neededForBlitz
+                && state.ElapsedMs + neededForBlitz * input.GcdMs + EndSearchSafetyMarginMs <= input.WindowMs;
+            if (canCompleteBlitz)
+            {
+                var wantDistinct = state.LunarOpen && !state.SolarOpen && !input.PreferDoubleLunarOpener;
+                var pbAction = !wantDistinct
+                    ? BestFormActionForChakra(input.Level, in state, DetermineSearchSameChakraTarget(in state))
+                    : PickBestDistinctPbAction(input.Level, in state);
+                if (pbAction != MonkEndAction.None)
+                    ConsiderEndAction(in input, state, pbAction, depth, ref nodesVisited, ref bestScore, ref bestAction);
+            }
+            else
+            {
+                ConsiderEndAction(in input, state, MonkEndAction.Bootshine, depth, ref nodesVisited, ref bestScore, ref bestAction);
+                if (state.OpoFury == 0
+                    && input.Level >= DragonKickLevel
+                    && state.ElapsedMs + input.GcdMs + EndSearchSafetyMarginMs <= input.WindowMs)
+                {
+                    ConsiderEndAction(in input, state, MonkEndAction.DragonKick, depth, ref nodesVisited, ref bestScore, ref bestAction);
+                }
+
+                var rapAction = BestRaptorAction(input.Level, in state);
+                if (rapAction != MonkEndAction.None)
+                    ConsiderEndAction(in input, state, rapAction, depth, ref nodesVisited, ref bestScore, ref bestAction);
+
+                var coeAction = BestCoeurlAction(input.Level, in state);
+                if (coeAction != MonkEndAction.None)
+                    ConsiderEndAction(in input, state, coeAction, depth, ref nodesVisited, ref bestScore, ref bestAction);
+            }
         }
         else if (state.BeastCount < BeastChakraCount)
         {
@@ -482,12 +522,18 @@ internal static class MonkMicroRollout
     {
         var t = state.ElapsedMs;
         var mult = 1f;
+        var inBrotherhood = t < input.BhRemainingMs;
         if (t < input.RofRemainingMs)
             mult *= RiddleOfFireDamageMultiplier;
-        if (t < input.BhRemainingMs)
+        if (inBrotherhood)
             mult *= BrotherhoodDamageMultiplier;
+        if (t < input.MedicatedRemainingMs)
+            mult *= MedicatedDamageMultiplier;
+        if (t < input.RaidBuffRemainingMs)
+            mult *= RaidBuffApproximateMultiplier;
 
         var lvl = input.Level;
+        var chakraCap = inBrotherhood ? BrotherhoodChakraCap : ChakraCap;
         var aoeScale = input.Hits > 1 ? 1f + (input.Hits - 1) * BlitzFalloffMultiplier : 1f;
         var potency = 0f;
         var recastMs = input.GcdMs;
@@ -564,7 +610,7 @@ internal static class MonkMicroRollout
                 }
 
                 potency = isInOpoBonus ? basePot * GuaranteedCritRelativeMultiplier : basePot;
-                if (isInOpoBonus && lvl >= DeepMeditationUnlockLevel && state.Chakra < ChakraCap)
+                if (isInOpoBonus && lvl >= DeepMeditationUnlockLevel && state.Chakra < chakraCap)
                     state.Chakra++;
                 AdvanceFormOrPb(ref state, MonkBeastChakra.OpoOpo, MonkSimForm.Raptor, t);
                 break;
@@ -610,6 +656,10 @@ internal static class MonkMicroRollout
                 break;
             }
         }
+
+        // 义结金兰期间 88+ 战技稳定开脉 +1 斗气（计入 10 斗气上限），使终战微搜索准确权衡六合星导脚与阴阳斗气斩。
+        if (!isSss && inBrotherhood && lvl >= EnhancedBrotherhoodUnlockLevel && state.Chakra < chakraCap)
+            state.Chakra++;
 
         // 若当前不是六合星导脚且斗气 >= 5 且距离窗口结束足够织入能力技，结算铁山靠/阴阳斗气斩收益。
         var extraOgcd = 0f;

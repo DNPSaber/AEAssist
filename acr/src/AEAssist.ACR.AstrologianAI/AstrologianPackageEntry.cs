@@ -58,6 +58,12 @@ public sealed class AstrologianPackageEntry : IRoutinePackage, ICombatRoutinePac
                 motion.Observe(frame, TargetQuery.TryAttackTarget(frame, out _, out _));
                 motionObserved = true;
             })
+            .Resolver(ResolverLane.Pull, "astrologian-pull", (frame, context) =>
+            {
+                var result = policy.Pull(frame, context, out var ruleId);
+                monitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, ruleId ?? "ast-pull", in result);
+                return result;
+            })
             .Resolver(ResolverLane.Always, "astrologian-countdown", policy.Countdown)
             .Resolver(ResolverLane.Gcd, "astrologian-gcd", (frame, context) =>
             {

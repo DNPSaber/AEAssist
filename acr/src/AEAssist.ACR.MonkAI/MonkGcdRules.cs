@@ -103,10 +103,11 @@ internal static class MonkGcdRules
 
         if (prePullMs is > 0 and <= PullLeadMs
             && SettingQuery.ReadBoolOrDefault(context, MonkSettings.CountdownPull, false)
-            && target is ({ IsBoss: true } or { IsDummy: true }))
+            && target is { } pullTarget
+            && TargetQuery.IsBossOrHighEndTarget(frame, in pullTarget))
         {
-            var distance = FrameQuery.HitboxDistanceYalms(frame.Player, target.Value);
-            var hostile = ActionTarget.ForObjectId(target.Value.ObjectId);
+            var distance = FrameQuery.HitboxDistanceYalms(frame.Player, pullTarget);
+            var hostile = ActionTarget.ForObjectId(pullTarget.ObjectId);
             var opener = level >= DragonKickLevel && gauge.OpoOpoFury == 0 ? DragonKick : Bootshine;
             if (MonkPolicy.ReadyOnTarget(frame, opener, target, distance is <= MeleeRange))
                 return IntentBuild.Gcd(opener.Key, hostile, prePull: true);
@@ -263,7 +264,7 @@ internal static class MonkGcdRules
             }
 
             if (ctx.WindsReplyLeft > 0
-                && ctx.Gauge.Chakra != 4
+                && (ctx.Hits >= 2 || ctx.Gauge.Chakra != 4)
                 && MonkPolicy.ReadyOnTarget(ctx.Frame, WindsReply, ctx.Target, ctx.Distance is <= EnlightenmentLineLength, ctx.Forecast))
             {
                 return ResolverResult.NoDecision;
@@ -516,10 +517,93 @@ internal static class MonkGcdRules
             }
         }
 
-        // 需要太阳命轮（或同形已走歪为不同形）：补全尚未拥有的身形
+        // 需要太阳命轮（或同形已走歪为不同形）：按红莲极意状态对缺失身形排序——
+        // 红莲前（预开震脚）先打无功力低威铺垫技，把高威功力技留进红莲；红莲内优先前置高威功力技。
         var hasOpo = MonkPolicy.HasBeastChakra(in gauge, MonkBeastChakra.OpoOpo);
         var hasRaptor = MonkPolicy.HasBeastChakra(in gauge, MonkBeastChakra.Raptor);
         var hasCoeurl = MonkPolicy.HasBeastChakra(in gauge, MonkBeastChakra.Coeurl);
+
+        if (!ctx.UseAoeCombo)
+        {
+            var rofActive = MonkPolicy.HasStatus(ctx.Frame, RiddleOfFireStatus);
+            if (!rofActive)
+            {
+                if (!hasOpo && gauge.OpoOpoFury == 0
+                    && PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } preOpoGen)
+                {
+                    return preOpoGen;
+                }
+
+                if (!hasRaptor && gauge.RaptorFury == 0
+                    && PickRaptorSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } preRapGen)
+                {
+                    return preRapGen;
+                }
+
+                if (!hasCoeurl && gauge.CoeurlFury == 0
+                    && PickCoeurlSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } preCoeGen)
+                {
+                    return preCoeGen;
+                }
+
+                // 缺失身形均持有功力时，由低到高消耗（猛豹 520 → 盗龙 540 → 魔猿 640.55），将最高威魔猿留进红莲。
+                if (!hasCoeurl
+                    && PickCoeurlSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } preCoeSpend)
+                {
+                    return preCoeSpend;
+                }
+
+                if (!hasRaptor
+                    && PickRaptorSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } preRapSpend)
+                {
+                    return preRapSpend;
+                }
+
+                if (!hasOpo
+                    && PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } preOpoSpend)
+                {
+                    return preOpoSpend;
+                }
+            }
+            else
+            {
+                if (!hasOpo && gauge.OpoOpoFury > 0
+                    && PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstOpo)
+                {
+                    return burstOpo;
+                }
+
+                if (!hasRaptor && gauge.RaptorFury > 0
+                    && PickRaptorSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstRap)
+                {
+                    return burstRap;
+                }
+
+                if (!hasCoeurl && gauge.CoeurlFury > 0
+                    && PickCoeurlSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstCoe)
+                {
+                    return burstCoe;
+                }
+
+                if (!hasRaptor
+                    && PickRaptorSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstRapGen)
+                {
+                    return burstRapGen;
+                }
+
+                if (!hasCoeurl
+                    && PickCoeurlSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstCoeGen)
+                {
+                    return burstCoeGen;
+                }
+
+                if (!hasOpo
+                    && PickOpoOpoSingle(ctx.Frame, ctx.Level, in gauge, ctx.Target, ctx.WithinMeleeRange, ctx.Forecast) is { } burstOpoGen)
+                {
+                    return burstOpoGen;
+                }
+            }
+        }
 
         if (!hasOpo)
         {

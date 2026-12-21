@@ -53,7 +53,7 @@ internal readonly ref struct DragoonGcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
-    public long DowntimeInMs => Timeline.NextDowntimeInMs(NowMs);
+    public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs);
 }
 
 /// <summary>龙骑士单帧 oGCD 求值上下文（轻量帧核与按需只读属性，栈上零堆分配）。</summary>
@@ -86,7 +86,7 @@ internal readonly ref struct DragoonOgcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
-    public long DowntimeInMs => Timeline.NextDowntimeInMs(NowMs);
+    public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs);
     public bool FightEnding => FightRemainingMs <= DragoonPolicy.FightEndDumpMs;
     public bool DowntimeImminent => DowntimeInMs is > 0 and <= DragoonPolicy.DowntimeDumpMs;
     public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= 10_000;
@@ -96,9 +96,15 @@ internal readonly ref struct DragoonOgcdContext(
     public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.DungeonSaveBurst, true);
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
-    public bool HoldLongTrashBurst => TrashSave && !Pack.HasHealthyPack();
-    public bool HoldShortTrashBurst => TrashSave && Pack.IsDyingPack();
-    public bool IsDyingPack => Pack.IsDyingPack();
+    public bool BossNearlyDead =>
+        SaveBurst
+        && Frame.Encounter.IsDungeon == true
+        && FightRemainingMs == long.MaxValue
+        && Target.IsDummy != true
+        && FrameQuery.HpPercent(Target) is <= 5;
+    public bool HoldLongTrashBurst => (TrashSave && !Pack.HasHealthyPack()) || BossNearlyDead;
+    public bool HoldShortTrashBurst => (TrashSave && Pack.IsDyingPack()) || BossNearlyDead;
+    public bool IsDyingPack => Pack.IsDyingPack() || BossNearlyDead;
 
     public long PowerSurgeLeft => DragoonPolicy.Remaining(Frame, PowerSurgeStatus);
 
@@ -106,19 +112,36 @@ internal readonly ref struct DragoonOgcdContext(
     {
         get
         {
-            var hasLitany = Level >= BattleLitanyLevel;
-            var ownBurstActive = hasLitany ? BattleLitanyLeft > 0 : LanceChargeLeft > 0;
-            long? ownCycleCd = BattleLitanyCd is >= 0 and < long.MaxValue ? BattleLitanyCd : null;
+            var cadence = Policy.TrackerSnapshot.BurstCadence;
+            if (Level >= BattleLitanyLevel)
+            {
+                long? ownCycleCd = BattleLitanyCd is >= 0 and < long.MaxValue ? BattleLitanyCd : null;
+                return BurstWindowSnapshot.Read(
+                    Frame,
+                    Target,
+                    Timeline,
+                    NowMs,
+                    in cadence,
+                    BattleLitanyLeft > 0,
+                    ownCycleCd,
+                    in DragoonPolicy.BurstOptions,
+                    cachedRaidRemainingMs: RaidBuffLeft);
+            }
+
+            long? lcCd = LanceChargeCd is >= 0 and < long.MaxValue ? LanceChargeCd : null;
+            var isMajor = cadence.IsCurrentBurstMajorFor60sJob;
+            var untilMajor = cadence.UntilNextMajorBurstMsFor60sJob(lcCd, LanceChargeLeft > 0);
             return BurstWindowSnapshot.Read(
                 Frame,
                 Target,
                 Timeline,
                 NowMs,
-                Policy.TrackerSnapshot.BurstCadence,
-                ownBurstActive,
-                ownCycleCd,
+                in cadence,
+                LanceChargeLeft > 0 && isMajor,
+                untilMajor,
                 in DragoonPolicy.BurstOptions,
-                cachedRaidRemainingMs: RaidBuffLeft);
+                cachedRaidRemainingMs: RaidBuffLeft,
+                isCurrentOwnBurstMajor: isMajor);
         }
     }
 

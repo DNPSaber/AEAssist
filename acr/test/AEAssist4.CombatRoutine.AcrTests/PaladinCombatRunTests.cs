@@ -474,8 +474,87 @@ public sealed class PaladinCombatRunTests
             var safe = rotation.Resolve(frame, ogcdKey, 3);
             Assert.Equal(ResolverOutcome.Execute, safe.Outcome);
             Assert.Equal("intervene", safe.Intent.ActionKey.Value);
+
+            var tightWeave = rotation.Resolve(
+                frame with { ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 500 } },
+                ogcdKey,
+                4);
+            Assert.Equal(ResolverOutcome.NoDecision, tightWeave.Outcome);
             return true;
         });
+    }
+
+    [Fact]
+    public void FightEndHardcastsHolySpiritOverFastBladeAndSkipsStProcsOnThreeToFourTargets()
+    {
+        var endTimeline = new TimelineSchedule(lengthMs: 20_000, segments: [], dotBlacklist: [], targets: [], burstWindows: []);
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var enemy1 = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+
+            // 1. 终战剩余 5s（2 GCD）无连击且站定时，400p 读条圣灵优于 220p 先锋剑；移动中回退先锋剑。
+            var endFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy1]) with
+            {
+                CurrentTarget = new(Enemy),
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 15_000, IsDutyStarted = true },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 9 or 7384
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 60_000L, false))
+            };
+            var stationary = rotation.Resolve(endFrame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, stationary.Outcome);
+            Assert.Equal("holy-spirit", stationary.Intent.ActionKey.Value);
+
+            var moving = rotation.Resolve(
+                endFrame with { Player = endFrame.Player with { IsMoving = true } },
+                gcdKey,
+                2);
+            Assert.Equal(ResolverOutcome.Execute, moving.Outcome);
+            Assert.Equal("fast-blade", moving.Intent.ActionKey.Value);
+
+            // 2. 3 目标跳过单体葬送剑（540p < 590p 群体循环），4 目标同时跳过单体沥血剑（700p < 786.7p）。
+            var enemies3 = new[]
+            {
+                enemy1,
+                Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 1f), 100_000).Snapshot,
+                Entity(Enemy + 2, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, -1f), 100_000).Snapshot,
+            };
+            var aoe3Frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: enemies3) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = new[] { new StatusSnapshot(1, PaladinJobFacts.SepulchreReadyStatus, 1, 20_000, 1) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 7381 or 36919
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var aoe3Res = rotation.Resolve(aoe3Frame, gcdKey, 3);
+            Assert.Equal(ResolverOutcome.Execute, aoe3Res.Outcome);
+            Assert.Equal("total-eclipse", aoe3Res.Intent.ActionKey.Value);
+
+            var enemies4 = enemies3.Append(Entity(Enemy + 3, CombatEntityCategory.Hostile, new Vector3(2.0f, 0, 2f), 100_000).Snapshot).ToArray();
+            var aoe4Frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: enemies4) with
+            {
+                CurrentTarget = new(Enemy),
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, PaladinJobFacts.FightOrFlightStatus, 1, 15_000, 1),
+                    new StatusSnapshot(1, PaladinJobFacts.GoringBladeReadyStatus, 1, 20_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is 7381 or 3538
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var aoe4Res = rotation.Resolve(aoe4Frame, gcdKey, 4);
+            Assert.Equal(ResolverOutcome.Execute, aoe4Res.Outcome);
+            Assert.Equal("total-eclipse", aoe4Res.Intent.ActionKey.Value);
+            return true;
+        }, timeline: endTimeline);
     }
 
     [Fact]

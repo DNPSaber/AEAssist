@@ -1709,6 +1709,95 @@ public sealed class GunbreakerCombatRunTests
         });
     }
 
+    [Fact]
+    public void EndFightNoMercyBlastingZonePriorityLv60ThreeTargetCartridgeAndDotBlacklistWork()
+    {
+        var timeline = new TimelineSchedule(lengthMs: 20_000, segments: [], dotBlacklist: [new TimelineDotBlacklistEntry((uint)Enemy)], targets: [], burstWindows: []);
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy1 = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var enemy2 = Entity(Enemy + 1, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 1f), 100_000).Snapshot;
+
+            // 1. 终战剩余 5s（> 1s）仍开启免费 +20% 无情（不再在 <= 8s 被误拦截）。
+            var endNmFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy1]) with
+            {
+                CurrentTarget = new(Enemy),
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 15_000, IsDutyStarted = true },
+                JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(2, 0) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == NoMercyId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var nmRes = rotation.Resolve(endNmFrame, ogcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, nmRes.Outcome);
+            Assert.Equal("no-mercy", nmRes.Intent.ActionKey.Value);
+
+            // 2. 单体无情内 30s 爆破领域（800p）优先于 60s 弓形冲波（450p）；2 目标切回弓形冲波（900p）。
+            var stOgcdFrame = endNmFrame with
+            {
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 5_000, IsDutyStarted = true },
+                Statuses = new[] { new StatusSnapshot(1, AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts.NoMercyStatus, 1, 18_000, 1) },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is DangerZoneId or BowShockId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            Assert.Equal("danger-zone", rotation.Resolve(stOgcdFrame, ogcdKey, 2).Intent.ActionKey.Value);
+
+            var twoTargetOgcdFrame = stOgcdFrame with { Entities = new[] { stOgcdFrame.Entities.Span[0], enemy1, enemy2 } };
+            Assert.Equal("bow-shock", rotation.Resolve(twoTargetOgcdFrame, ogcdKey, 3).Intent.ActionKey.Value);
+
+            // 3. DoT 黑名单目标跳过音速破，改打狮心连/爆发击。
+            var dotBlacklistedFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy1]) with
+            {
+                CurrentTarget = new(Enemy),
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 2_000, IsDutyStarted = true },
+                JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(1, 0) },
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts.NoMercyStatus, 1, 18_000, 1),
+                    new StatusSnapshot(1, AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts.ReadyToBreakStatus, 1, 20_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is SonicBreakId or BurstStrikeId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            Assert.Equal("burst-strike", rotation.Resolve(dotBlacklistedFrame, gcdKey, 4).Intent.ActionKey.Value);
+
+            // 4. 起手第 1 GCD 血壤赋予心有灵狮但尚未开无情时，不应提前误判为自身爆发期从而放行无情抢跑团辅。
+            var bard = new PartyMemberSnapshot(2, 1002, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.RangedDps,
+                PositionYalms = new Vector3(2, 0, 0),
+                IsTargetable = true
+            };
+            var openerAfterBloodfestFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, enemies: [enemy1]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = new[] { bard },
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 1_500, IsDutyStarted = true, IsHighEndDuty = true },
+                JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(3, 0) },
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts.BloodfestCapStatus, 1, 29_000, 1),
+                    new StatusSnapshot(1, AEAssist4.Jobs.Gunbreaker.GunbreakerJobFacts.ReadyToReignStatus, 1, 29_000, 1)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId == NoMercyId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(openerAfterBloodfestFrame, ogcdKey, 5).Outcome);
+            return true;
+        }, timeline: timeline);
+    }
+
     private static CombatFrame BuildFrame(
         ActionCatalog catalog,
         uint hp,

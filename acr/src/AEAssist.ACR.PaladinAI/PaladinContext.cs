@@ -162,6 +162,12 @@ internal readonly ref struct PaladinOgcdContext
     public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
     public bool IsSettled => Motion?.IsSettled(Frame, 1_000) ?? (Frame.Player.IsMoving != true);
 
+    public bool TimelineBurstHold => Timeline is { HasBurstWindows: true }
+        && !Timeline.IsBurstAllowed(TimelineNowMs)
+        && Timeline.NextAllowedBurstInMs(TimelineNowMs) <= TimelineBurstHoldLimitMs
+        && (FightRemainingMs == long.MaxValue
+            || FightRemainingMs > Timeline.NextAllowedBurstInMs(TimelineNowMs) + TimelineBurstHoldLimitMs);
+
     public DungeonPackMetrics Pack
     {
         get

@@ -299,11 +299,11 @@ internal static class SummonerGcdRules
             : ResolverResult.NoDecision;
     }
 
-    // 5. 召唤下一位蛮神（常规顺序：泰坦 -> 迦楼罗 -> 伊弗利特；仍持有未消费螺旋气流或深红强袭预备时暂缓召唤）。
+    // 5. 召唤下一位蛮神（团辅/爆发药/双目标且站定安全时优先火神，其余常规顺序泰坦 -> 迦楼罗 -> 伊弗利特）。
     private static ResolverResult PrimalSummon(in SummonerContext ctx) =>
         ctx.Gauge.Attunement == 0 && ctx.Gauge.SummonRemainingMs <= 0
         && !ctx.HoldForSlipstream && !ctx.HoldForCrimsonStrike
-        && PickPrimalSummon(ctx.Frame, ctx.NativeTarget, ctx.Forecast) is { Outcome: ResolverOutcome.Execute } primalSummon
+        && PickPrimalSummon(ctx.Frame, ctx.NativeTarget, ctx.Forecast, ctx.PreferIfritFirst) is { Outcome: ResolverOutcome.Execute } primalSummon
             ? primalSummon
             : ResolverResult.NoDecision;
 
@@ -334,7 +334,7 @@ internal static class SummonerGcdRules
         if (waitForSearing && !ctx.CannotHardcast)
             return ResolverResult.NoDecision;
 
-        var inBuff = searingLeft > 0 || raidBuffLeft > 0;
+        var inBuff = searingLeft > 0 || raidBuffLeft > 0 || ctx.MedicatedRemainingMs is > 0 and <= 4_000;
         var edCooldown = FrameQuery.Action(ctx.Frame, EnergyDrain.Key)?.CooldownRemainingMs ?? 0;
         var edDumpMs = (long)Math.Round(tune.Ruin4EdDumpMs);
         var demiCd = DemiCooldown(ctx.Frame);
@@ -423,8 +423,10 @@ internal static class SummonerGcdRules
         return null;
     }
 
-    internal static ResolverResult? PickPrimalSummon(ICombatFrame frame, ulong? native, bool forecast)
+    internal static ResolverResult? PickPrimalSummon(ICombatFrame frame, ulong? native, bool forecast, bool preferIfritFirst = false)
     {
+        if (preferIfritFirst && TryReadyResolvedAny(frame, SummonRuby, native, forecast, out _))
+            return Hit(SummonRuby);
         // 泰坦全瞬发且自带山崩；常规顺序泰坦 -> 迦楼罗 -> 伊弗利特。
         if (TryReadyResolvedAny(frame, SummonTopaz, native, forecast, out _))
             return Hit(SummonTopaz);

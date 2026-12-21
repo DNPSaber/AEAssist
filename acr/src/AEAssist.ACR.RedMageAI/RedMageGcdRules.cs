@@ -99,7 +99,8 @@ internal static class RedMageGcdRules
 
     private static bool CanUseFightEndingReprise(in RedMageContext ctx) =>
         ((ctx.FightEnding && ctx.FightRemainingMs <= 2_600)
-            || RedMageMicroRollout.ShouldCutHardcastForReprise(in ctx))
+            || RedMageMicroRollout.ShouldCutHardcastForReprise(in ctx)
+            || RedMageMicroRollout.ShouldSpendFightEndReprise(in ctx))
         && ctx.WhiteMana >= RepriseManaCost
         && ctx.BlackMana >= RepriseManaCost
         && ctx.CanUse(EnchantedReprise);
@@ -334,16 +335,37 @@ internal static class RedMageGcdRules
             ? Hit(GrandImpact)
             : ResolverResult.NoDecision;
 
-    // 7. 移动、禁读条或终战最后时刻用魔续斩兜底，避免断 GCD。
-    private static ResolverResult EnchantedRepriseRule(in RedMageContext ctx) =>
-        ctx.CanUse(EnchantedReprise)
-        && ctx.WhiteMana >= RepriseManaCost
-        && ctx.BlackMana >= RepriseManaCost
-        && (ctx.CannotHardcast
+    // 7. 移动、禁读条或终战最后时刻用魔续斩兜底，避免断 GCD 或浪费尾余魔元。
+    private static ResolverResult EnchantedRepriseRule(in RedMageContext ctx)
+    {
+        if (!ctx.CanUse(EnchantedReprise)
+            || ctx.WhiteMana < RepriseManaCost
+            || ctx.BlackMana < RepriseManaCost)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        // 移动中若促进就绪且当前为空闲能力技窗，让位给促进 + 瞬发长读条/显贵冲击，避免白烧魔元打魔续斩。
+        var yieldToIdleMoveAccel = ctx.Moving
+            && ctx.CannotHardcast
+            && !ctx.FightEnding
+            && !ctx.DowntimeImminent
+            && !ctx.HoldDungeonBurst
+            && !ctx.InCombo
+            && ctx.GrandImpactLeftMs == 0
+            && ctx.Level >= AccelerationLevel
+            && ctx.ReadySelf(Acceleration)
+            && ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true };
+        if (yieldToIdleMoveAccel)
+            return ResolverResult.NoDecision;
+
+        return ctx.CannotHardcast
             || (ctx.FightEnding && ctx.FightRemainingMs <= 2_600)
-            || RedMageMicroRollout.ShouldCutHardcastForReprise(in ctx))
+            || RedMageMicroRollout.ShouldCutHardcastForReprise(in ctx)
+            || RedMageMicroRollout.ShouldSpendFightEndReprise(in ctx)
             ? Hit(EnchantedReprise)
             : ResolverResult.NoDecision;
+    }
 
     // 8a. 群体读条起步：赤震雷 / 赤烈风。
     private static ResolverResult AoeStarter(in RedMageContext ctx) =>

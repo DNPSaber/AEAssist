@@ -1727,6 +1727,87 @@ public sealed class ScholarCombatRunTests
     }
 
     [Fact]
+    public void OpenerDissipationWithReadyAetherflowDumpsStacksAndPullLaneSummonsEos()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+        InRotation(World(100, healthyTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var pullKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Pull).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            // 1. 脱战 Pull 通道缺妖精时自动预召朝日小仙女。
+            var outOfCombatNoFairy = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new ScholarGauge(0, 0, 0, ScholarDismissedFairy.None) { HasPet = false },
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Encounter = new EncounterSnapshot(false, null, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            var pullResult = rotation.Resolve(outOfCombatNoFairy, pullKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, pullResult.Outcome);
+            Assert.Equal(ScholarActions.SummonEos.Key, pullResult.Intent.ActionKey);
+
+            // 2. 起手转化后以太超流已就绪（CD=0）且全队健康：Auto 储备优先放行能量吸收泄豆，不再直接重开以太超流顶掉 2 层豆子。
+            var postDissipationReadyFlow = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses:
+                [
+                    new StatusSnapshot(1, ScholarJobFacts.DissipationStatus, 1, 24_000, 1),
+                    new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 16_000, 1)
+                ],
+                gauge: new ScholarGauge(2, 0, 0, ScholarDismissedFairy.None) { HasPet = false },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new Dictionary<string, long>
+                {
+                    ["chain-stratagem"] = 115_000,
+                    ["dissipation"] = 175_000
+                }) with
+            {
+                Encounter = new EncounterSnapshot(true, 9_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            var dumpResult = rotation.Resolve(postDissipationReadyFlow, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, dumpResult.Outcome);
+            Assert.Equal(ScholarActions.EnergyDrain.Key, dumpResult.Intent.ActionKey);
+
+            // 3. 移动且蛊毒法剩余 <= 5s（至多 1 跳损失 <= 85p < 毁坏 100p 损失）时，优先提前补蛊毒法而非打毁坏。
+            var movingDotFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.BiolysisStatus, 1, 4_500, 1)],
+                gauge: new ScholarGauge(0, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Player = BuildScholarResolveFrame(
+                    rotation.ActionCatalog,
+                    allies: [healthyTank],
+                    enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                    statuses: [],
+                    gauge: new ScholarGauge(0, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                    canSubmitGcd: true,
+                    canSubmitOgcd: false).Player with { IsMoving = true }
+            };
+            var moveDotResult = rotation.Resolve(movingDotFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, moveDotResult.Outcome);
+            Assert.Equal(ScholarActions.Dot.Key, moveDotResult.Intent.ActionKey);
+            return true;
+        });
+    }
+
+    [Fact]
     public void DissolveUnionAutoCancelsWhenTetheredAllyRecoversAndRespectsSafetyGuards()
     {
         const ulong petSourceId = 9999;

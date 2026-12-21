@@ -174,8 +174,31 @@ internal static class ReaperOgcdRules
             }
         }
 
-        // 暴食工整轴模式：常规期若暴食即将就绪且灵魂足够则略等齐开
+        // 错峰停手后复工双附体保护：已蓄满 50+ 魂衣且未在附体/连段中时，先让位给夜游魂衣开启一附体，使神秘环落在首格收割后并覆盖完整双附体 + 完人。
         var burstMode = ReaperBudget.ParseBurstMode(SettingQuery.ReadOptionOrDefault(ctx.Context, ReaperSettings.BurstMode, ReaperSettings.BurstModeAuto));
+        if (!ctx.Enshrouded
+            && ctx.CombatElapsedMs > 15_000
+            && burstMode != ReaperBurstMode.StandardGluttony
+            && ctx.Level >= PlentifulHarvestLevel
+            && !ctx.FightEnding
+            && !ctx.DowntimeSoon
+            && ctx.DowntimeInMs > 15_000
+            && !ctx.HasReaverOrExecutioner
+            && !ctx.HasPerfectio
+            && !ctx.PendingSoulOrShroudTransition
+            && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus)
+            && !ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+            && !ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
+            && ctx.Gauge.Shroud >= ShroudCost
+            && ctx.DdRemaining >= 10_000
+            && (ctx.WithinMelee || ctx.CircleHits > 0 || ctx.ConeHits >= 2)
+            && SettingQuery.ReadBoolOrDefault(ctx.Context, ReaperSettings.AutoEnshroud, true)
+            && ReaperPolicy.Ready(ctx.Frame, Enshroud))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        // 暴食工整轴模式：常规期若暴食即将就绪且灵魂足够则略等齐开
         if (burstMode == ReaperBurstMode.StandardGluttony
             && !ctx.Enshrouded
             && ctx.Level >= GluttonyLevel
@@ -342,8 +365,12 @@ internal static class ReaperOgcdRules
         var poolSoulForBurst = !ctx.Frame.BurstDisabled && !dumpWindow && hasUpcomingBurst
             && !needShroudForBurst && plan.TimeToNextBurstMs <= 18_000;
 
+        var medicatedActive = ReaperPolicy.Remaining(ctx.Frame, BurstPotionGuard.MedicatedStatusId) > 0;
+        var soulAtOrNearCap = ctx.Gauge.Soul >= SoulCap
+            || (ctx.Gauge.Soul >= 90 && (!poolSoulForBurst || plan.TimeToNextBurstMs > 3_500));
+
         if ((!gluttonySoon || ctx.Gauge.Soul >= SoulCap || dumpWindow || ctx.FightEnding)
-            && (ctx.Gauge.Soul >= 90 || ctx.InBurst || dumpWindow || ctx.FightEnding || ctx.DowntimeSoon || needShroudForBurst
+            && (soulAtOrNearCap || ctx.InBurst || (medicatedActive && !poolSoulForBurst) || dumpWindow || ctx.FightEnding || ctx.DowntimeSoon || needShroudForBurst
                 || (gluttonyCd > 8_000 && !gluttonyNeedsCurrentSoul && !poolSoulForBurst)))
         {
             var hasUnveiled = ReaperPolicy.HasStatus(ctx.Frame, EnhancedGibbetStatus)

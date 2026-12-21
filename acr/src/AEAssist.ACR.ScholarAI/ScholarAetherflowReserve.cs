@@ -57,9 +57,14 @@ internal static class ScholarAetherflowReserve
             ? 0L
             : FrameQuery.Action(frame, Aetherflow.Key)?.CooldownRemainingMs ?? long.MaxValue;
 
-    /// <summary>终战或即将转场时允许泄豆，不再为后续治疗保留。</summary>
-    public static bool ShouldDumpBeforeEnd(long fightRemainingMs, long nextDowntimeInMs) =>
-        fightRemainingMs <= FightEndReleaseMs || nextDowntimeInMs <= DowntimeReleaseMs;
+    /// <summary>终战或即将转场时允许泄豆，不再为后续治疗保留；按当前层数与当前 GCD 预留单插倾泻窗口。</summary>
+    public static bool ShouldDumpBeforeEnd(long fightRemainingMs, long nextDowntimeInMs, int stacks = 0, long gcdMs = 2_500)
+    {
+        var effectiveGcdMs = gcdMs > 0 ? gcdMs : 2_500L;
+        var dumpWindowMs = stacks > 0 ? stacks * effectiveGcdMs + 1_000L : 0L;
+        return fightRemainingMs <= Math.Max(FightEndReleaseMs, dumpWindowMs)
+            || nextDowntimeInMs <= Math.Max(DowntimeReleaseMs, dumpWindowMs);
+    }
 
     public static ScholarAetherflowReserveDecision Evaluate(
         ICombatFrame frame,
@@ -73,11 +78,15 @@ internal static class ScholarAetherflowReserve
     {
         if (mode == ScholarAetherflowReserveMode.Off)
             return new(0, ScholarAetherflowReserveReason.Disabled);
-        if (ShouldDumpBeforeEnd(fightRemainingMs, nextDowntimeInMs))
+        var gauge = frame.JobGauge?.Scholar;
+        var stacks = gauge?.Aetherflow ?? 0;
+        var gcdMs = frame.ExecutionWindow.GcdDurationMs is > 0 and var duration ? duration : 2_500L;
+        if (ShouldDumpBeforeEnd(fightRemainingMs, nextDowntimeInMs, stacks, gcdMs))
             return new(0, ScholarAetherflowReserveReason.FightEnding);
 
+        var refreshReleaseMs = Math.Max(RefreshReleaseMs, stacks * gcdMs + 1_000L);
         if (mode == ScholarAetherflowReserveMode.One)
-            return aetherflowCooldownMs <= RefreshReleaseMs
+            return aetherflowCooldownMs <= refreshReleaseMs
                 ? new(0, ScholarAetherflowReserveReason.RefreshSoon)
                 : new(1, ScholarAetherflowReserveReason.Healthy);
 
@@ -91,16 +100,6 @@ internal static class ScholarAetherflowReserve
             return new(2, ScholarAetherflowReserveReason.TankLow);
         if (lowest is { Hp: <= ScholarHealing.SingleGcdHp })
             return new(2, ScholarAetherflowReserveReason.SingleLow);
-
-        var gauge = frame.JobGauge?.Scholar;
-        var seraphActive = gauge is { SeraphRemainingMs: > 0 };
-        var fairyUnavailable = !seraphActive
-            && !ScholarPolicy.HasStatus(frame, frame.Player.ObjectId, SeraphismStatus)
-            && (gauge is { HasPet: false } || ScholarPolicy.HasStatus(frame, frame.Player.ObjectId, DissipationStatus));
-        if (fairyUnavailable)
-            return new(2, ScholarAetherflowReserveReason.FairyMissing);
-        if (IsLowMana(frame))
-            return new(2, ScholarAetherflowReserveReason.LowMana);
 
         var incomingHighParty = HealerThreatQuery.HasIncomingPartyDamage(
             frame,
@@ -126,9 +125,20 @@ internal static class ScholarAetherflowReserve
         if (incomingTankBuster && aetherflowCooldownMs > Math.Min(busterImpactMs + ThreatCooldownMarginMs, ThreatCooldownCapMs))
             return new(2, ScholarAetherflowReserveReason.IncomingTankBuster);
 
-        return aetherflowCooldownMs <= RefreshReleaseMs
-            ? new(0, ScholarAetherflowReserveReason.RefreshSoon)
-            : new(1, ScholarAetherflowReserveReason.Healthy);
+        // 队伍健康且无迫近高压威胁时，以太超流即将转好或已就绪即先放行泄豆，避免起手转化后立刻用以太超流顶掉 2 层豆子。
+        if (aetherflowCooldownMs <= refreshReleaseMs)
+            return new(0, ScholarAetherflowReserveReason.RefreshSoon);
+
+        var seraphActive = gauge is { SeraphRemainingMs: > 0 };
+        var fairyUnavailable = !seraphActive
+            && !ScholarPolicy.HasStatus(frame, frame.Player.ObjectId, SeraphismStatus)
+            && (gauge is { HasPet: false } || ScholarPolicy.HasStatus(frame, frame.Player.ObjectId, DissipationStatus));
+        if (fairyUnavailable)
+            return new(2, ScholarAetherflowReserveReason.FairyMissing);
+        if (IsLowMana(frame))
+            return new(2, ScholarAetherflowReserveReason.LowMana);
+
+        return new(1, ScholarAetherflowReserveReason.Healthy);
     }
 
     private static bool IsLowMana(ICombatFrame frame)

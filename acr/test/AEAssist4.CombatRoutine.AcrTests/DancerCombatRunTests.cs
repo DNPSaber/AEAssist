@@ -2557,6 +2557,86 @@ public sealed class DancerCombatRunTests
         Assert.NotEqual("standard-step", downtimeHold.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void FlourishPreemptsBurstPotionAndBurstPrioritizesDawnAndFanDanceIv()
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
+
+        // 1. 爆发窗内百花争艳与巧力药同就绪时，优先穿插百花争艳不延误 60s 主冷却。
+        var world = World(100);
+        world.Declare(SimulatedPotions.Dexterity);
+        world.SetPotionItemId(SimulatedPotions.DexterityPotionItemId);
+        world.PutOnRecast(TechnicalStepId, 10_000);
+        world.PutOnRecast(DevilmentId, 10_000);
+        world.SetStatuses([
+            new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, world.Player.ObjectId, 600_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, TechnicalFinishStatus, world.Player.ObjectId, 18_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, DancerJobFacts.DevilmentStatus, world.Player.ObjectId, 18_000, 1),
+        ]);
+
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+        var potionCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["potion"] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult flourishFirst = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            flourishFirst = ogcdHandler(frame with { ExecutionWindow = OpenDancerWindow() with { GcdRemainingMs = 1_500 } }, potionCtx);
+        }));
+        Assert.Equal(ResolverOutcome.Execute, flourishFirst.Outcome);
+        Assert.Equal("flourish", flourishFirst.Intent.ActionKey.Value);
+
+        // 2. 爆发窗满四扇且无产羽预备时，高威扇舞·终（460p）优先于扇舞·序（180p）。
+        world.Advance(100);
+        world.PutOnRecast(FlourishId, 5_000);
+        world.PutItemOnRecast(SimulatedPotions.DexterityPotionItemId, 10_000);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Dancer, 1, null)
+        {
+            Dancer = new DancerGauge(Feathers: 4, Esprit: 0, CompletedSteps: 0, IsDancing: false, NextStepActionId: 0)
+        });
+        world.SetStatuses([
+            new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, world.Player.ObjectId, 600_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, TechnicalFinishStatus, world.Player.ObjectId, 15_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, DancerJobFacts.FourfoldFanDanceStatus, world.Player.ObjectId, 20_000, 1),
+        ]);
+
+        ResolverResult fd4First = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            fd4First = ogcdHandler(frame with { ExecutionWindow = OpenDancerWindow() with { GcdRemainingMs = 1_500 } }, potionCtx);
+        }));
+        Assert.Equal(ResolverOutcome.Execute, fd4First.Outcome);
+        Assert.Equal("fan-dance-iv", fd4First.Intent.ActionKey.Value);
+
+        // 3. 大舞后高伶俐（>= 80）且同时持有落幕舞与拂晓舞时，先打拂晓舞泄 50 伶俐防止落幕舞溢出。
+        world.Advance(100);
+        world.PutOnRecast(StandardStepId, 29_000);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.Dancer, 1, null)
+        {
+            Dancer = new DancerGauge(Feathers: 0, Esprit: 90, CompletedSteps: 0, IsDancing: false, NextStepActionId: 0)
+        });
+        world.SetStatuses([
+            new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, world.Player.ObjectId, 600_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, TechnicalFinishStatus, world.Player.ObjectId, 18_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, DancerJobFacts.LastDanceReadyStatus, world.Player.ObjectId, 18_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, DancerJobFacts.DanceOfTheDawnReadyStatus, world.Player.ObjectId, 25_000, 1),
+        ]);
+
+        ResolverResult dawnFirst = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            dawnFirst = gcdHandler(frame with { ExecutionWindow = OpenDancerWindow() }, new ResolverContext(1, default));
+        }));
+        Assert.Equal(ResolverOutcome.Execute, dawnFirst.Outcome);
+        Assert.Equal("dance-of-the-dawn", dawnFirst.Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation LoadFrozenDancerRotation()
     {
         var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(PackageDirectory(), "DancerAI.dll"));

@@ -85,7 +85,7 @@ internal static class GunbreakerGcdRules
     // 2. 抢救临期预备状态（音速破预备 / 心有灵狮），避免过期浪费。
     private static ResolverResult GcdExpiringProcs(in GunbreakerGcdContext ctx)
     {
-        if (ctx.SonicBreakReady && ctx.ReadyToBreakMs <= ctx.GcdMs + ProcMarginMs)
+        if (ctx.SonicBreakReady && ctx.ReadyToBreakMs <= ctx.GcdMs + ProcMarginMs && ctx.TargetUptimeMs >= 6_000)
             return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
 
         if (ctx.ReadyToReignMs is > 0 && ctx.ReadyToReignMs <= 4 * ctx.GcdMs + ProcMarginMs
@@ -96,47 +96,87 @@ internal static class GunbreakerGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 4. 终战或停手前倾泻全部高威资源。
+    // 4. 终战（<= 6 GCD 且无后续爆发）或停手前倾泻全部高威资源。
     private static ResolverResult GcdDumpWindow(in GunbreakerGcdContext ctx)
     {
-        if (!ctx.DumpBeforeFightEnd && !ctx.DowntimeSoon)
+        var mini = GunbreakerMicroRollout.FromGcdContext(in ctx);
+        var dumpBeforeEnd = GunbreakerMicroRollout.ShouldDumpBeforeFightEnd(in mini);
+        if (!dumpBeforeEnd && !ctx.DowntimeSoon)
             return ResolverResult.NoDecision;
 
-        var allowSonicBreak = ctx.SonicBreakReady && Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs) > 6_000;
+        var uptimeMs = ctx.TargetUptimeMs;
         if (ctx.DoubleDownReady)
             return IntentBuild.Gcd(DoubleDown.Key, ActionTarget.Self);
         if (ctx.ReignReady)
             return IntentBuild.Gcd(ReignOfBeasts.Key, ctx.Hostile);
+        if (ctx.Hits >= 2 && ctx.Ammo >= 1 && ctx.Spender is { } cleaveSpender)
+            return WeaponSkill(cleaveSpender, ctx.Hostile);
         if (ctx.GnashingReady)
             return IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile);
-        if (allowSonicBreak)
+        if (ctx.SonicBreakReady && uptimeMs >= 9_000)
             return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
         if (ctx.Ammo >= 1 && ctx.Spender is { } dumpSpender)
             return WeaponSkill(dumpSpender, ctx.Hostile);
+        if (ctx.SonicBreakReady && uptimeMs >= 6_000)
+            return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;
     }
 
-    // 5. 无情爆发窗口内优先级（按单 GCD 期望威力降序）：倍攻(1000) -> 音速破(940) -> 狮心三连(900/GCD) -> 烈牙连击(760/GCD) -> 爆发击/命运之环。
+    // 5. 无情爆发窗口内优先级：
+    //    单体：倍攻(1000) -> 烈牙三连(尽早起转2层30s充能且穿目稳落无情) -> 音速破(940, >=15s) -> 狮心三连(900/GCD, 无尾续剑) -> 音速破(>=9s) -> 爆发击；
+    //    2 目标：倍攻(1850) -> 狮心三连(1260/GCD) -> 音速破(940, >=15s) -> 命运之环+印(840) -> 烈牙三连(760/GCD)；
+    //    3+ 目标：倍攻(2700+) -> 狮心三连(1620+/GCD) -> 命运之环+印(1260+) -> 音速破(>=12s)。
     private static ResolverResult GcdNoMercyWindow(in GunbreakerGcdContext ctx)
     {
         if (!ctx.InNoMercy)
             return ResolverResult.NoDecision;
 
+        var uptimeMs = ctx.TargetUptimeMs;
         if (ctx.DoubleDownReady)
             return IntentBuild.Gcd(DoubleDown.Key, ActionTarget.Self);
-        if (ctx.Hits < 3 && ctx.SonicBreakReady && Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs) > 6_000)
+
+        if (ctx.Hits >= 2)
+        {
+            if (ctx.ReignReady)
+                return IntentBuild.Gcd(ReignOfBeasts.Key, ctx.Hostile);
+            if (ctx.Hits == 2 && ctx.SonicBreakReady && uptimeMs >= 15_000)
+                return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
+            if (ctx.GnashingReady)
+                return IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile);
+            if (!ctx.BloodfestPending && ctx.Ammo >= 1 && ctx.Spender is { } cleaveBurstSpender)
+                return WeaponSkill(cleaveBurstSpender, ctx.Hostile);
+            if (ctx.SonicBreakReady && uptimeMs >= (ctx.Hits == 2 ? 9_000 : 12_000))
+                return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
+            return ResolverResult.NoDecision;
+        }
+
+        // 单体无情窗：2m 团辅窗内优先倍攻(1000)->音速破(940,>=15s)->狮心三连(900/GCD)确保全套最高威力吃满 15s 团辅；
+        // 非团辅奇数分无情且烈牙已满 2 层时，先打烈牙起转 30s 充能并以无续剑的狮心收尾防止穿目掉出无情。
+        var leadGnashingOddCap = ctx.GnashingReady
+            && !ctx.BurstClock.InActiveBurst
+            && ctx.BurstClock.RemainingMs <= ProcMarginMs
+            && !ctx.ExpectedSoon
+            && NearChargeCap(FrameQuery.Action(ctx.Frame, GnashingFang.Key), ctx.GcdMs);
+        if (leadGnashingOddCap)
+            return IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile);
+
+        if (ctx.SonicBreakReady && uptimeMs >= 15_000)
             return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
         if (ctx.ReignReady)
             return IntentBuild.Gcd(ReignOfBeasts.Key, ctx.Hostile);
+        if (ctx.SonicBreakReady && uptimeMs >= 12_000)
+            return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
         if (ctx.GnashingReady)
             return IntentBuild.Gcd(GnashingFang.Key, ctx.Hostile);
+        if (ctx.SonicBreakReady && uptimeMs >= 9_000)
+            return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
 
         // 血壤会临时翻倍晶壤上限，剩余晶壤可以全部打进无情；血壤尚未落地前先留给优先度更高的狮心连。
         if (!ctx.BloodfestPending && ctx.Ammo >= 1 && ctx.Spender is { } burstSpender)
             return WeaponSkill(burstSpender, ctx.Hostile);
 
-        if (ctx.SonicBreakReady && Math.Min(ctx.FightRemainingMs, ctx.DowntimeInMs) > 6_000)
+        if (ctx.SonicBreakReady && uptimeMs >= 6_000)
             return IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile);
 
         return ResolverResult.NoDecision;
@@ -157,7 +197,8 @@ internal static class GunbreakerGcdRules
 
     // 无情外若音速破预备将在无情前结束且没在等马上到来的团辅，直接兑现。
     private static ResolverResult GcdSonicBreakFiller(in GunbreakerGcdContext ctx) =>
-        !ctx.BurstTransitionPending && ctx.SonicBreakReady && !ctx.NoMercySoon && !ctx.ExpectedSoon && ctx.ReadyToBreakMs <= 12_000
+        !ctx.BurstTransitionPending && ctx.SonicBreakReady && !ctx.NoMercySoon && !ctx.ExpectedSoon
+        && ctx.ReadyToBreakMs <= 12_000 && ctx.TargetUptimeMs >= 9_000
             ? IntentBuild.Gcd(SonicBreak.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 

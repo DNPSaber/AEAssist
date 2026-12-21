@@ -237,7 +237,9 @@ internal static class MachinistMicroRollout
 
         ref readonly var tune = ref MachinistTuning.Active;
         var endDumpMs = MachinistPolicy.DowntimeQueenDumpMs;
-        // 已知终战直接结清电量；短时间内全场停手则保留至恢复输出。
+        // 已知终战不足 2.5s 时人偶来不及出伤且会挤占末拍 180p 能力技插槽；其余终战直接结清电量，短停手则保留。
+        if (state.FightRemainingMs < 2_500)
+            return default;
         if (state.FightRemainingMs <= endDumpMs)
             return new(true, true);
         if (state.EffectiveRemainingMs <= MachinistPolicy.DowntimeQueenHoldMs)
@@ -336,9 +338,11 @@ internal static class MachinistMicroRollout
         if (deferMs <= 0 || state.TimeToNextSupportMs > deferMs)
             return false;
 
-        // 只有在整备不会在等进团辅前满层溢出、且下一次工具技可落在团辅窗内时才顺延。
+        // 满 2 层时 55s 冷却已停转，仅在距团辅 <= 1 个 GCD 时短等，避免白白损失整备冷却再生。
         if (state.ReassembleCharges >= 2)
         {
+            if (state.TimeToNextSupportMs > state.GcdMs)
+                return false;
             var hasUpcomingInSupportTool = state.AnchorCdMs <= state.TimeToNextSupportMs + state.GcdMs
                 || (state.Level >= MachinistJobFacts.ChainSawLevel && state.ChainSawCdMs <= state.TimeToNextSupportMs + state.GcdMs)
                 || state.ExcavatorReady

@@ -20,26 +20,35 @@
 - **2+ / 3+ 目标顺劈收益边界与单目标黑/白画经济**：在 `AoeDisabled == false` 下，对 2 目标顺劈在颜料富余时启用 `Holy in White`（570p + 35% 溅射 = 769.5p），在 3+ 目标下于幻景加速期间也让 `Holy in White` 优于普通范围减色；单目标满 uptime 下取消仅因 `Paint == 5` 或在星空幻景加速期误打低威力的 `Holy in White`（将 `Holy` 保留给 2+ 目标顺劈、无即刻走位与终战抢拍），同时在单目标存在团辅对齐时分别以 `PaletteReserveMs = 22s`、`CometReserveMs = 28s` 与星空内 `SubtractivePalette > Potion` 织入顺位对齐 `Comet in Black` 与减色爆发，提前 `StarrySkyMotif` 绘制窗口避免被压入团辅期。
 - **4 人本小怪停稳、残血保留、可选爆发药与双预设隔离**：在 `PictomancerPackageEntry` 接入 `MotionStateTracker`，4 人本非 Boss 小怪波次（`pack.IsDungeonTrash`）施放 `StarryMuse` 要求连续静止 `>= 1.5s`（`motion.IsSettled(frame, 1_500)`），避免拉怪跑图途中空下星空阵；开启 `dungeon-save-burst` 时对残血收尾小怪保留星空、生物/肖像构想、重锤与战内读条作画，并对双充能生物构想常驻留 1 层给 Boss；Boss / 高难 / 训练假人场景自动放行。另提供默认关闭的可选开关 `potion`（`"potion"`），开启后在双数分钟星空爆发窗口（`PartyBurstWindow.Phase <= 22_000`）经 `BurstPotionGuard.CanUse` 安全织入智力爆发药；已核对 7.58 模拟事实中 `RainbowReady > Swift` 消耗顺序及 `Smudge` 技能表对齐。`PictomancerSettings` 提供 `preset.high_end`（开启 `countdown-pull` 与 `auto-paint`，关闭 `dungeon-save-burst`）与 `preset.dungeon`（关闭 `countdown-pull` 与 `potion`，开启 `auto-paint` 与 `dungeon-save-burst`）一键切换，全部设置读取与可达性判定分别统一走 `SettingQuery.ReadBoolOrDefault` 与 `TargetQuery.CanReach`。
 
-## 多轴基准快照（`eval-acr --job pct --seeds 1,2,3`）
+## 多轴基准快照（`eval-acr --job pct --seeds 1,2,3`，Release x64）
 
-| 指标 | 当前基线 |
+- **最新策略优化**：
+  - `PictomancerPolicy` 新增 `NextDowntimeDurationMs` 与 `HoldPaintBeforeDowntime`：临近长停机（`<= 10s`）且停机时长足以画完全部缺画（+4s 余量）时跳过战内动物/武器彩绘，把 4.0s 可攻击时间留给输出魔法并在停机中白嫖补画；
+  - 新增终战/长停机前 **`Swiftcast -> Rainbow Drip`（1000p 瞬发）** 收尾与残窗读条抢救（`IsFinalGcdForSwiftRainbow` / `SwiftRainbowFinisher`），同步修正 `HolyRule` 的 `EffectiveWindowRemainingMs`；
+  - 新增 `CanFinishCreaturePortraitInFightEnd`（终战 5.5–12s 且生物充能就绪时放行可补出肖像的 `Wing`/`Maw` 彩绘，450–475 PPS）；
+  - 修复 `IsOpening` 超时护栏，引入 `NeedsInstantWeaveForHighSpeed` 与 `FillerHammer` `GcdDurationMs >= 2_250` 保护彻底消除高咏速卡插（`speed1200` `290.76 -> 363.47`、`speed2000` `313.67 -> 431.85`）；
+  - 非 AoE 星空药水窗通过 `NeedsHammerForPotionWeave` / `StarryPotionHammer` 在 `Star Prism` 后插 `HammerMuse -> Hammer Stamp (2.5s)` 双插 `SubtractivePalette + BurstPotion`，同步将 `MedicatedLeft` 接入 `Comet`/`UrgentHammer`/`PictomancerMicroRollout` 并将 `CreatureOgcdCapGuardMs` 提至 `6_500ms` 彻底消除战中生物构想充能溢出（`LivingMuseOvercapMs` `1816.67 -> 1600.00`）。
+
+| 指标 | 当前基线（Release x64） |
 |---|---:|
-| Mean rPPS | `383.16`（Route B 较 Phase 2 `382.69` `+0.47`；`--suite stress` `351.76 -> 353.64`，`long-move` `341.46 -> 343.99`；`free-390` Oracle gap `+0.77% -> -0.01%`；23/23 网格全通） |
-| Mean Contribution | `173259.3` |
-| Support Window Share | `32.4%` |
-| `StarryAvgGcds` | `8.88` |
+| Mean rPPS（default 6 场景） | **`389.50`**（较基线 `389.21` **`+0.29` / `+0.07%`**，`m2s` `351.55 -> 355.70` [`+4.15`]） |
+| Mean rPPS（stress 4 场景） | **`358.54`**（`0.00%`，`--fail-below-baseline` PASS） |
+| Audit `free-390` (150s+Pot) | **`403.09`**（较基线 `401.52` **`+1.57`**，反超 Oracle `403.43` / `contrib 67699.2 vs 67657.6`，`gap +0.31% -> -0.06%`，**20/20 网格全通**，`m2s-lv100-timeline +14.00`） |
+| Mean Contribution | `175929.0`（`+230.1` / `+0.13%`） |
+| Support Window Share | `32.14%` |
+| `StarryAvgGcds` | `8.83` |
 | `ExpiredProcs` | `0.00` |
-| `LivingMuseOvercapMs` | `1816.67` |
-| `FailedActions` | `0` |
+| `LivingMuseOvercapMs` | **`1600.00`**（战中零溢出，较 `1816.67` `-216.67ms`） |
+| `FailedActions` / Tests / `verify-acr` | `0` / `54+4 PASS` / `OK (0 warnings)` |
 
 | Scenario | Mode | rPPS | Contribution | Supp% | StarryAvgGcds | Failed |
 |---|---|---:|---:|---:|---:|---:|
-| free-390 | reactive | `359.72` | `156224` | `36.8%` | `8.8` | `0` |
-| lindwurm | timeline | `368.95` | `155520` | `36.5%` | `8.8` | `0` |
-| m1s | timeline | `358.13` | `205407` | `35.2%` | `9.0` | `0` |
-| m2s | timeline | `345.99` | `208646` | `22.3%` | `9.0` | `0` |
-| m3s | timeline | `351.63` | `245039` | `32.3%` | `8.5` | `0` |
-| aoe-3target | reactive | `511.72` | `67456` | `30.8%` | `9.0` | `0` |
+| free-390 | reactive | `364.59` | `158273` | `36.8%` | `8.8` | `0` |
+| lindwurm | timeline | `374.13` | `157579` | `36.6%` | `8.8` | `0` |
+| m1s | timeline | `362.87` | `208043` | `34.8%` | `9.0` | `0` |
+| m2s | timeline | `355.70` | `214362` | `22.5%` | `9.0` | `0` |
+| m3s | timeline | `356.66` | `248395` | `31.5%` | `8.5` | `0` |
+| aoe-3target | reactive | `523.06` | `68923` | `30.8%` | `9.0` | `0` |
 
 ## 验证
 

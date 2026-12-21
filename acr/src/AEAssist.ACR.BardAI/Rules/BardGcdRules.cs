@@ -112,6 +112,7 @@ public static class BardGcdRules
         if (fightRemainingMs < 8_000 || ctx.NextDowntimeInMs < 6_000)
             return ResolverResult.NoDecision;
 
+        var effectiveRemainingMs = Math.Min(fightRemainingMs, ctx.NextDowntimeInMs);
         var minSafetyMs = Math.Max(ctx.IronJawsSafetyMs, 3_000L);
 
         if (!ctx.Targets.PrimaryDotBlacklisted && !ctx.Targets.PrimaryDying)
@@ -121,7 +122,8 @@ public static class BardGcdRules
             if (caustic > 0 && storm > 0)
             {
                 var low = Math.Min(caustic, storm);
-                if (ShouldEmergencyRefreshDots(in ctx, low, minSafetyMs, fightRemainingMs))
+                var primaryLifeMs = Math.Min(fightRemainingMs, TargetDespawnRemainingMs(in ctx, ctx.Targets.Primary.DataId));
+                if (ShouldEmergencyRefreshDots(in ctx, low, minSafetyMs, primaryLifeMs))
                     return ctx.Gcd(BardAction.IronJaws, ctx.Targets.Primary.ObjectId);
             }
         }
@@ -134,7 +136,8 @@ public static class BardGcdRules
             {
                 var secId = ctx.Targets.SecondaryDotTarget.ObjectId;
                 var secLow = Math.Min(secCaustic, secStorm);
-                if (ShouldEmergencyRefreshDots(in ctx, secLow, minSafetyMs, fightRemainingMs)
+                var secondaryLifeMs = Math.Min(fightRemainingMs, TargetDespawnRemainingMs(in ctx, ctx.Targets.SecondaryDotTarget.DataId));
+                if (ShouldEmergencyRefreshDots(in ctx, secLow, minSafetyMs, secondaryLifeMs)
                     && ctx.IsReady(BardAction.IronJaws, secId))
                 {
                     return ctx.Gcd(BardAction.IronJaws, secId);
@@ -145,7 +148,7 @@ public static class BardGcdRules
         return ResolverResult.NoDecision;
     }
 
-    private static bool ShouldEmergencyRefreshDots(in BardContext ctx, long lowMs, long minSafetyMs, long fightRemainingMs)
+    private static bool ShouldEmergencyRefreshDots(in BardContext ctx, long lowMs, long minSafetyMs, long effectiveLifeMs)
     {
         var safetyHit = ctx.IronJawsSafetyMs > 0 && lowMs <= minSafetyMs;
         var ragingRemainingMs = ctx.RagingRemainingMs;
@@ -153,10 +156,18 @@ public static class BardGcdRules
         var snapshotPredatesWindow = lowMs < BardJobFacts.DotDurationMs - RagingStrikesDurationMs + ragingRemainingMs;
         var ragingSnapshot = ragingRemainingMs is > 0 and <= RagingDotSnapshotLeadMs
             && snapshotPredatesWindow
-            && fightRemainingMs >= 15_000;
+            && effectiveLifeMs >= 15_000;
         var armysSafety = ctx.ActiveSong == BardSong.ArmysPaeon && lowMs <= minSafetyMs;
         return safetyHit || ragingSnapshot || armysSafety;
     }
+
+    private static int EffectiveAoeCount(in BardContext ctx) =>
+        ctx.Frame.AoeDisabled ? 1 : Math.Max(ctx.Targets.AoeCircleCount, ctx.Targets.AoeConeCount);
+
+    private static long TargetDespawnRemainingMs(in BardContext ctx, uint dataId) =>
+        ctx.Timeline.TargetDespawnMs(dataId) is { } despawnMs
+            ? Math.Max(0L, despawnMs - ctx.TimelineNowMs)
+            : long.MaxValue;
 
     // 3. 临期预备抢救：仅剩不足两个 GCD 时立刻兑现爆裂箭/纷乱箭/返场余音/共鸣箭，杜绝过期浪费。
     private static ResolverResult UrgentProcRescue(in BardContext ctx)
@@ -244,17 +255,18 @@ public static class BardGcdRules
             return ctx.Gcd(BardAction.ApexArrow, ctx.Targets.Primary.ObjectId);
         }
 
-        if (ctx.HoldApex || soulVoice < 40 || !ctx.IsReady(BardAction.ApexArrow))
+        var fightRemainingMs = ctx.FightRemainingMs;
+        var lastGcdMinSv = EffectiveAoeCount(in ctx) >= 2 ? (byte)25 : (ctx.HasHawksEye ? (byte)40 : (byte)35);
+        var lastGcdDump = fightRemainingMs < 3_000 && soulVoice >= lastGcdMinSv;
+        if (ctx.HoldApex || (!lastGcdDump && soulVoice < 40) || !ctx.IsReady(BardAction.ApexArrow))
             return ResolverResult.NoDecision;
 
-        var fightRemainingMs = ctx.FightRemainingMs;
         var ragingMs = ctx.RagingRemainingMs;
         var timeToNextBurstMs = ctx.TimeToNextBurstMs;
         var burstWillOpen = !ctx.BurstBlocked
             && !ctx.Runtime.IsBurstLockedForRecovery(ctx.SampledAtMs)
             && !ctx.IsBlocked(BardAction.RagingStrikes);
 
-        var lastGcdDump = fightRemainingMs < 3_000;
         var downtimeLowDump = ctx.NextDowntimeInMs < 6_000
             && soulVoice >= 60
             && (!burstWillOpen || ragingMs > 0 || timeToNextBurstMs > 30_000);
@@ -297,17 +309,25 @@ public static class BardGcdRules
     // 7. 双目标 DoT 施加与维护：尊重 DoT 开关、限时抑制、TTK/停手与时间轴黑名单。
     private static ResolverResult DotMaintenance(in BardContext ctx)
     {
+        var effectiveRemainingMs = Math.Min(ctx.FightRemainingMs, ctx.NextDowntimeInMs);
         if (ctx.FightRemainingMs < MinDotApplyLifeMs || ctx.NextDowntimeInMs < MinDotApplyBeforeDowntimeMs)
+            return ResolverResult.NoDecision;
+
+        var aoeCount = EffectiveAoeCount(in ctx);
+        if (aoeCount >= 5)
             return ResolverResult.NoDecision;
 
         if (!ctx.Targets.PrimaryDotBlacklisted && !ctx.Targets.PrimaryDying)
         {
+            var primaryLifeMs = Math.Min(effectiveRemainingMs, TargetDespawnRemainingMs(in ctx, ctx.Targets.Primary.DataId));
             var primaryResult = TryMaintainDots(
                 in ctx,
                 ctx.Targets.Primary.ObjectId,
                 ctx.Targets.PrimaryCausticRemainingMs,
                 ctx.Targets.PrimaryStormRemainingMs,
-                targetOverride: null);
+                targetOverride: null,
+                aoeCount,
+                primaryLifeMs);
             if (primaryResult.Outcome != ResolverOutcome.NoDecision)
                 return primaryResult;
         }
@@ -315,12 +335,15 @@ public static class BardGcdRules
         if (CanMaintainSecondaryDot(in ctx))
         {
             var secondaryId = ctx.Targets.SecondaryDotTarget.ObjectId;
+            var secondaryLifeMs = Math.Min(effectiveRemainingMs, TargetDespawnRemainingMs(in ctx, ctx.Targets.SecondaryDotTarget.DataId));
             var secondaryResult = TryMaintainDots(
                 in ctx,
                 secondaryId,
                 ctx.Targets.SecondaryCausticRemainingMs,
                 ctx.Targets.SecondaryStormRemainingMs,
-                targetOverride: secondaryId);
+                targetOverride: secondaryId,
+                aoeCount,
+                secondaryLifeMs);
             if (secondaryResult.Outcome != ResolverOutcome.NoDecision)
                 return secondaryResult;
         }
@@ -333,7 +356,9 @@ public static class BardGcdRules
         ulong targetId,
         long causticMs,
         long stormMs,
-        ulong? targetOverride)
+        ulong? targetOverride,
+        int aoeCount,
+        long targetLifeMs)
     {
         if (causticMs > 0 && stormMs > 0)
         {
@@ -342,10 +367,14 @@ public static class BardGcdRules
             return ResolverResult.NoDecision;
         }
 
-        if (stormMs == 0 && ctx.IsReady(BardAction.Stormbite, targetOverride))
+        // 4+ 目标群怪新铺单毒收益恒负。
+        if (aoeCount >= 4)
+            return ResolverResult.NoDecision;
+
+        if (stormMs == 0 && targetLifeMs >= MinDotApplyLifeMs && ctx.IsReady(BardAction.Stormbite, targetOverride))
             return ctx.Gcd(BardAction.Stormbite, targetId);
 
-        if (causticMs == 0 && ctx.IsReady(BardAction.CausticBite, targetOverride))
+        if (causticMs == 0 && targetLifeMs >= MinDotApplyLifeMs && ctx.IsReady(BardAction.CausticBite, targetOverride))
             return ctx.Gcd(BardAction.CausticBite, targetId);
 
         return ResolverResult.NoDecision;

@@ -222,7 +222,7 @@
   S.HELP_TOPICS = {
     'zh-CN': {
       mode: ['编辑模式切换', '「合并编辑」同时展示并保存副本轴与职业爆发/减伤/规则；「仅副本轴」专注调整 Boss 机制、停手和转场，无需加载或修改任何职业轴。'],
-      filePicker: ['切换副本轴与职业轴', '点击选择已发现的 .encounter.json / .job.json 文件或手动输入路径加载；橙点表示当前有未保存修改。'],
+      filePicker: ['切换副本轴与职业轴', '点击选择已发现的 .encounter.json / .job.json 文件或手动输入路径加载；选定副本轴后，职业轴列表会自动过滤仅保留该副本的职业轴；橙点表示当前有未保存修改。'],
       undo: ['撤销 (Ctrl+Z)', '回退上一步副本轴节点、阶段或脚本元数据修改。'],
       reparse: ['重新解析 C# 脚本 (Ctrl+Enter)', '使用固定 Roslyn 分析器立即重新编译并提取监听投影与源码高亮，无需改动或依赖 AI。'],
       reloadScripts: ['从磁盘重载并解析', '放弃内存中的未保存脚本改动，重新从磁盘读取 .job.json 与 scripts/*.cs 并刷新投影。'],
@@ -273,7 +273,7 @@
     },
     'en': {
       mode: ['Edit Mode', 'Combined edits both Encounter and Job timelines together; Encounter mode isolates boss mechanics, downtime, and phase transitions without requiring a job timeline.'],
-      filePicker: ['Select Encounter & Job Files', 'Pick discovered .encounter.json / .job.json files or enter paths directly. An amber dot indicates unsaved changes.'],
+      filePicker: ['Select Encounter & Job Files', 'Pick discovered .encounter.json / .job.json files or enter paths directly. Selecting an encounter automatically filters the job list to matching job timelines. An amber dot indicates unsaved changes.'],
       undo: ['Undo (Ctrl+Z)', 'Revert the previous edit to encounter nodes, phases, or script metadata.'],
       reparse: ['Re-parse C# Scripts (Ctrl+Enter)', 'Compile scripts deterministically with Roslyn and refresh read-only Gantt projections and source spans immediately.'],
       reloadScripts: ['Reload Scripts from Disk', 'Discard unsaved in-memory script edits and reload .job.json and scripts/*.cs from disk.'],
@@ -324,7 +324,7 @@
     },
     'ja': {
       mode: ['編集モード', '「統合編集」ではコンテンツ軸とジョブ軸を同時に編集し、「コンテンツ軸のみ」ではボスギミックとフェーズ遷移のみに集中できます。'],
-      filePicker: ['ファイル選択 (.encounter / .job)', '検出済みのタイムラインを選択するかパスを指定して読み込みます。オレンジ色の点は未保存の変更を示します。'],
+      filePicker: ['ファイル選択 (.encounter / .job)', '検出済みのタイムラインを選択するかパスを指定して読み込みます。コンテンツ軸を選ぶと、ジョブ軸一覧は該当コンテンツのものだけに自動絞り込みされます。オレンジ色の点は未保存の変更を示します。'],
       undo: ['元に戻す (Ctrl+Z)', '直前のノード・フェーズ・スクリプトメタデータの変更を取り消します。'],
       reparse: ['C# スクリプト再解析 (Ctrl+Enter)', 'Roslyn でスクリプトを決定論的に再コンパイルし、投影ガントチャートとソース位置を即時更新します。'],
       reloadScripts: ['ディスクから再読込', '未保存の編集を破棄し、ディスク上の .job.json と scripts/*.cs を再読み込みして解析します。'],
@@ -384,6 +384,7 @@
       'file.selectEnc': '-- 选择副本轴 --',
       'file.selectJob': '-- 选择职业轴 --',
       'file.encounterOnlyOpt': '-- 仅副本轴（不加载职业轴） --',
+      'file.noMatchingJobs': '（当前副本暂无匹配的职业轴）',
       'file.unloaded': '未加载时间轴',
       'file.encOnlyTag': '仅副本',
       'mode.combined': '合并编辑',
@@ -670,6 +671,7 @@
       'file.selectEnc': '-- Select Encounter --',
       'file.selectJob': '-- Select Job --',
       'file.encounterOnlyOpt': '-- Encounter Only (No Job) --',
+      'file.noMatchingJobs': '(No job timelines for this encounter)',
       'file.unloaded': 'No timeline loaded',
       'file.encOnlyTag': 'Encounter only',
       'mode.combined': 'Combined',
@@ -956,6 +958,7 @@
       'file.selectEnc': '-- コンテンツ軸を選択 --',
       'file.selectJob': '-- ジョブ軸を選択 --',
       'file.encounterOnlyOpt': '-- コンテンツ軸のみ（ジョブなし） --',
+      'file.noMatchingJobs': '（このコンテンツのジョブ軸はありません）',
       'file.unloaded': 'タイムライン未読込',
       'file.encOnlyTag': 'コンテンツのみ',
       'mode.combined': '統合編集',

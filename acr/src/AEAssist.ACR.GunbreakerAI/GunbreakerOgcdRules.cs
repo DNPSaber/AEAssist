@@ -24,8 +24,8 @@ internal static class GunbreakerOgcdRules
         new("gnb.ogcd.no-mercy", OgcdNoMercy),
         new("gnb.ogcd.potion", OgcdPotion),
         new("gnb.ogcd.bloodfest", OgcdBloodfest),
-        new("gnb.ogcd.bow-shock", OgcdBowShock),
         new("gnb.ogcd.danger-zone", OgcdDangerZone),
+        new("gnb.ogcd.bow-shock", OgcdBowShock),
     ];
 
     internal static readonly PriorityPhase<GunbreakerOgcdContext>[] Phases =
@@ -79,12 +79,12 @@ internal static class GunbreakerOgcdRules
     private static ResolverResult OgcdContinuation(in GunbreakerOgcdContext ctx) =>
         ctx.Continuation ?? ResolverResult.NoDecision;
 
-    // 2. 60 秒核心爆发：无情（默认在 GCD 后半插以覆盖最多高威 GCD）。
+    // 2. 60 秒核心爆发：无情（默认在 GCD 后半插以覆盖最多高威 GCD；终战仅在 <= 1s 时放弃）。
     private static ResolverResult OgcdNoMercy(in GunbreakerOgcdContext ctx)
     {
         if (ctx.Frame.BurstDisabled || ctx.HoldBurstForDyingTrash || !ctx.HasUptime || ctx.InNoMercy || ctx.NoMercyPending
             || ctx.OpenerWaitingForRaidBuff || ctx.WaitingForImminentRaidBuff
-            || ctx.TimelineBurstHold || ctx.DowntimeBurstHold || ctx.FightRemainingMs <= 8_000
+            || ctx.TimelineBurstHold || ctx.DowntimeBurstHold || ctx.FightRemainingMs <= 1_000
             || !Ready(ctx.Frame, NoMercy))
         {
             return ResolverResult.NoDecision;
@@ -108,10 +108,17 @@ internal static class GunbreakerOgcdRules
         });
     }
 
-    // 3. 爆发药（开启开关、偶数分钟无情窗口、Boss/训练假人目标）。
+    // 3. 爆发药（支持无情前 1 GCD 预喝药以保持无情后半插，且 7.58 按 60s 奇偶轮精准锁定双数分钟大爆发）。
     private static ResolverResult OgcdPotion(in GunbreakerOgcdContext ctx)
     {
-        if (ctx.Melee && ctx.InNoMercy
+        var noMercyImminent = !ctx.Frame.BurstDisabled
+            && !ctx.HoldBurstForDyingTrash
+            && !ctx.OpenerWaitingForRaidBuff
+            && !ctx.WaitingForImminentRaidBuff
+            && !ctx.TimelineBurstHold
+            && !ctx.DowntimeBurstHold
+            && ctx.NoMercyCdMs <= ctx.GcdMs;
+        if (ctx.Melee && (ctx.InNoMercy || noMercyImminent)
             && IsPotionBurstWindow(in ctx)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.Potion, false)
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
@@ -143,14 +150,6 @@ internal static class GunbreakerOgcdRules
                 || (burst.ExpectedInMs is { } expectedIn && expectedIn <= BurstOptions.OpenerDelayMs);
         }
 
-        var bfState = FrameQuery.Action(ctx.Frame, Bloodfest.Key);
-        if (ctx.Level >= BloodfestLevel && bfState is { IsUnlocked: true } bf && (bf.IsUsable == true || bf.CooldownRemainingMs is > 0))
-        {
-            return burst.InActiveBurst
-                || IsBloodfestActive(ctx.Frame)
-                || Ready(ctx.Frame, Bloodfest);
-        }
-
         return ctx.Policy.BurstCadence.IsCurrentBurstMajorFor60sJob
             && (burst.InActiveBurst || ctx.InOwnBurst || ctx.HasUptime);
     }
@@ -177,23 +176,28 @@ internal static class GunbreakerOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 5. 弓形冲波（60s CD）：尽量吃无情 +20%，同时避免为等待无情而长时间空转。
-    private static ResolverResult OgcdBowShock(in GunbreakerOgcdContext ctx)
+    // 5. 危险领域/爆破领域（30s CD，单体 800p 优先于 60s 弓形冲波 450p；2+ 目标时让位于 900p+ 弓形冲波）。
+    private static ResolverResult OgcdDangerZone(in GunbreakerOgcdContext ctx)
     {
-        if (ctx.HasSplashTarget && !HoldForNoMercy(in ctx) && Ready(ctx.Frame, BowShock)
-            && (ctx.InNoMercy || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || ctx.NoMercyCdMs > 15_000 || ctx.Frame.BurstDisabled))
-        {
-            return SelfOgcd(BowShock);
-        }
+        if (ctx.Hits >= 2 && CanCastBowShock(in ctx))
+            return ResolverResult.NoDecision;
 
-        return ResolverResult.NoDecision;
-    }
-
-    // 5. 危险领域/爆破领域（30s CD）：尽量吃无情 +20%。
-    private static ResolverResult OgcdDangerZone(in GunbreakerOgcdContext ctx) =>
-        ctx.Melee && !HoldForNoMercy(in ctx) && ReadyOnTarget(ctx.Frame, DangerZone, ctx.Target, ctx.WithinMeleeRange)
+        return ctx.Melee && !HoldForNoMercy(in ctx) && ReadyOnTarget(ctx.Frame, DangerZone, ctx.Target, ctx.WithinMeleeRange)
             ? IntentBuild.Ogcd(DangerZone.Key, target: ctx.Hostile)
             : ResolverResult.NoDecision;
+    }
+
+    // 6. 弓形冲波（60s CD）：尽量吃无情 +20%，同时避免为等待无情而长时间空转。
+    private static ResolverResult OgcdBowShock(in GunbreakerOgcdContext ctx) =>
+        CanCastBowShock(in ctx)
+            ? SelfOgcd(BowShock)
+            : ResolverResult.NoDecision;
+
+    private static bool CanCastBowShock(in GunbreakerOgcdContext ctx) =>
+        ctx.HasSplashTarget
+        && !HoldForNoMercy(in ctx)
+        && Ready(ctx.Frame, BowShock)
+        && (ctx.InNoMercy || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || ctx.NoMercyCdMs > 15_000 || ctx.Frame.BurstDisabled);
 
     private static bool HoldForNoMercy(in GunbreakerOgcdContext ctx) =>
         ctx.NoMercyPending

@@ -102,6 +102,33 @@ internal readonly ref struct PictomancerContext
     public bool DowntimeImminent => NextDowntimeInMs is > 0 && NextDowntimeInMs <= (long)Math.Round(PictomancerTuning.Active.DowntimeDumpMs);
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool DowntimeBurstHold => NextDowntimeInMs is > 0 and <= 10_000;
+    public bool HoldPaintBeforeDowntime
+    {
+        get
+        {
+            if (NextDowntimeInMs is <= 0 or > 10_000)
+                return false;
+            var missingMotifs = (LandscapeMissing && !Frame.BurstDisabled && StarryLeft == 0 ? 1 : 0)
+                + (CreatureMotif is not null ? 1 : 0)
+                + (WeaponMissing && HammerLeft == 0 ? 1 : 0);
+            if (missingMotifs <= 0)
+                return false;
+            return Policy.NextDowntimeDurationMs(NowMs) >= missingMotifs * MotifRecastMs + 4_000L;
+        }
+    }
+    public long ActiveWindowRemainingMs => Math.Min(FightRemainingMs, NextDowntimeInMs > 0 ? NextDowntimeInMs : long.MaxValue);
+    public long GcdDurationMs => Math.Clamp(Frame.ExecutionWindow.GcdDurationMs ?? NormalRecastMs, 1_500L, 3_000L);
+    public long EffectiveWindowRemainingMs
+    {
+        get
+        {
+            var active = ActiveWindowRemainingMs;
+            if (active >= long.MaxValue / 2)
+                return active;
+            var gcdRem = Forecast || _isOgcd ? Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0L) : 0L;
+            return Math.Max(0L, active - gcdRem);
+        }
+    }
 
     public ActionCatalogEntry? CreatureMotif => PictomancerPolicy.CreatureMotif(Gauge, Level);
     public bool WeaponMissing => (Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) == 0;
@@ -160,7 +187,82 @@ internal readonly ref struct PictomancerContext
     public bool ReadyFiller => HasTarget && Ready(Frame, Filler, NativeTarget, Forecast) && (!CannotHardcast || HasSwift);
 
     public long RaidBuffLeft => HasTarget ? Policy.GetRaidBuffRemainingMs(Frame, Target.ObjectId) : 0;
+    public long MedicatedLeft => Remaining(Frame, BurstPotionGuard.MedicatedStatusId);
     public bool InHighBuff => RaidBuffLeft > 0;
+    public bool IsPotionAvailableForBurst =>
+        !HoldDungeonBurst
+        && !TimelineBurstHold
+        && !DowntimeBurstHold
+        && MedicatedLeft <= 0
+        && !FrameQuery.RecentlyUsedAction(Frame, Potion.Key, BurstPotionGuard.HoldMs)
+        && SettingQuery.ReadBoolOrDefault(ResolverContext, PictomancerSettings.Potion, false)
+        && (BurstWindow.OwnBurstCount == 0 || BurstWindow.IsWithinBurstWindow(22_000, preStartMs: (long)Math.Round(PictomancerTuning.Active.PotionPreStartMs)))
+        && FrameQuery.ActionReady(Frame, Potion.Key)
+        && FightRemainingMs > BurstPotionGuard.DefaultMinRemainingMs
+        && NextDowntimeInMs > BurstPotionGuard.DefaultMinRemainingMs;
+
+    public bool WantsPotionWeaveWindow =>
+        StarryLeft > 0
+        && IsPotionAvailableForBurst;
+
+    public bool NeedsHammerForPotionWeave =>
+        WantsPotionWeaveWindow
+        && !Aoe
+        && !HasSubtracting
+        && !IsCometReady
+        && HammerLeft == 0
+        && !HammerPending
+        && (Gauge.CanvasFlags & PictomancerCanvasFlags.Weapon) != 0
+        && Ready(Frame, HammerMuse);
+
+    public bool NeedsInstantWeaveForHighSpeed
+    {
+        get
+        {
+            if (HasSubtracting || Gauge.Paint == 0)
+                return false;
+            var fillerCastMs = FrameQuery.Action(Frame, Filler.Key)?.CastTimeMs ?? 0;
+            if (fillerCastMs <= 0)
+                return false;
+            var lockMs = Math.Max(600L, Frame.ExecutionWindow.WeaveLockBudgetMs ?? 600L)
+                + (Frame.ExecutionWindow.EstimatedLatencyMs ?? 0L)
+                + (Frame.ExecutionWindow.SafetyMarginMs ?? 0L);
+            if (GcdDurationMs - fillerCastMs - 100L >= lockMs)
+                return false;
+            return StarryReady
+                || (OpeningNeedsWing && CanMuse)
+                || (!HoldDungeonBurst && (CanPortrait || SpendMuse))
+                || (!ReservePalette && Gauge.Palette >= PaletteCost)
+                || Gauge.Palette >= PaletteCap;
+        }
+    }
+    public bool MedicatedEnding => MedicatedLeft is > 0 and <= 4_000;
+    public bool IsFinalGcdForSwiftRainbow
+    {
+        get
+        {
+            if (Level < RainbowLevel || IsPrismReady || IsRainbowReady)
+                return false;
+            var rem = EffectiveWindowRemainingMs;
+            if (rem <= 0 || rem > GcdDurationMs + 150)
+                return false;
+            return FightRemainingMs <= NextDowntimeInMs || Policy.NextDowntimeDurationMs(NowMs) >= 4_000;
+        }
+    }
+
+    public bool CanFinishCreaturePortraitInFightEnd
+    {
+        get
+        {
+            if (!FightEnding || FightRemainingMs < 5_500 || HoldPaintBeforeDowntime || HasPortrait)
+                return false;
+            if (CreatureMotif is not { } motif || (motif != WingMotif && motif != MawMotif))
+                return false;
+            var muse = NextCreatureMuse(Gauge, Level);
+            return FrameQuery.Action(Frame, muse.Key) is { CurrentCharges: >= 1 }
+                || FrameQuery.Action(Frame, muse.Key) is { NextChargeRemainingMs: >= 0 and <= MotifRecastMs };
+        }
+    }
     public BurstWindowSnapshot BurstWindow
     {
         get
@@ -177,7 +279,7 @@ internal readonly ref struct PictomancerContext
     }
 
     public bool IsOpening =>
-        Policy.BurstCadence.OwnBurstCount == 0
+        (Policy.BurstCadence.OwnBurstCount == 0 && NowMs < OpeningWindowMs)
         || (Policy.BurstCadence.OwnBurstCount == 1
             && Policy.BurstCadence.SinceLastOwnBurstMs(Frame) is >= 0 and < OpeningWindowMs);
     public bool IsAccelerated => StarryLeft > 0 && HasStatus(Frame, Inspiration) && HasStatus(Frame, Hyperphantasia);
@@ -195,7 +297,7 @@ internal readonly ref struct PictomancerContext
         get
         {
             ref readonly var tune = ref PictomancerTuning.Active;
-            if (Level < HammerComboLevel || StarryCd <= (long)Math.Round(tune.HammerFillMinStarryCdMs))
+            if (Level < HammerComboLevel || GcdDurationMs < 2_250L || StarryCd <= (long)Math.Round(tune.HammerFillMinStarryCdMs))
                 return false;
             var guard = Math.Min(StarryCd, (long)Math.Round(tune.HammerCapGuardMs));
             return WillCap(Frame, HammerMuse, guard);

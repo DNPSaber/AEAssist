@@ -51,6 +51,12 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
                 policy.ObserveUpdate(frame, lifecycle);
                 monitor.Observe(frame, sampleMetrics);
             })
+            .Resolver(ResolverLane.Pull, "scholar-pull", (frame, context) =>
+            {
+                var result = policy.Pull(frame, context, out var ruleId);
+                monitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, ruleId ?? "sch-pull", in result);
+                return result;
+            })
             .Resolver(ResolverLane.Gcd, "scholar-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

@@ -200,18 +200,19 @@ internal static class ReaperBudget
             burstMode,
             fightEnding);
 
-        // 暴食让位判断：仅在即将预进双/三附体且当前魂衣已足够（不依赖暴食 +20 魂衣凑门槛）时暂缓暴食
+        // 暴食让位判断：仅在即将预进双/三附体且当前魂衣已足够（不依赖暴食 +20 魂衣凑门槛）时暂缓暴食，
+        // 阈值收紧至 2.0s 以避免提前 4.5s 锁死 60s 暴食造成 20s 级漂移。
         var needGluttonyForShroud = gauge.Shroud < targetShroud && gauge.Shroud + 20 >= targetShroud;
         var shouldHoldGluttonyForBurst = !frame.BurstDisabled
             && !inBurst
             && !fightEnding
             && !needGluttonyForShroud
             && burstMode != ReaperBurstMode.StandardGluttony
-            && timeToNextBurst <= 4_500
+            && timeToNextBurst <= 3_000
             && gauge.Shroud >= ShroudCost
             && gauge.Soul < SoulCap;
 
-        // 双/三附体提前进第一附体窗口（允许在时间轴允许窗开启前 3.5–4.0s 提前进入第一附体，使团契/大丰收/二附体/完人全落团辅窗）
+        // 双/三附体提前进第一附体窗口（允许在神秘环/时间轴允许窗开启前 2.0–2.5s 或错峰停手后 AC 已转好时先开一附体，使神秘环落首格并覆盖祭牲/双附体/完人）
         var burstWaitMs = timelineBurstHold && nextAllowedBurst < long.MaxValue
             ? Math.Max(arcaneCircleCd, nextAllowedBurst)
             : arcaneCircleCd;
@@ -229,7 +230,7 @@ internal static class ReaperBudget
             && !hasIdealHost
             && !hasPerfectio
             && gauge.Shroud >= ShroudCost
-            && burstWaitMs is > 0 and <= PreBurstTripleLeadMs
+            && burstWaitMs is >= 0 and <= PreBurstTripleLeadMs
             && burstWaitMs <= preLeadMs
             && ddRemaining >= minDdForPreEnshroud;
 

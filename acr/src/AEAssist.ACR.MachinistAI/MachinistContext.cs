@@ -155,7 +155,10 @@ internal readonly ref struct MachinistContext
     public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, MachinistSettings.DungeonSaveBurst, true);
     public bool WildfireBossOnly => SettingQuery.ReadBoolOrDefault(CallbackContext, MachinistSettings.WildfireBossOnly, false);
 
-    public long NormalGcdMs => Math.Max(MachinistJobFacts.BaseGcdMs, Frame.ExecutionWindow.GcdDurationMs ?? 0);
+    public long NormalGcdMs =>
+        Frame.ExecutionWindow.GcdDurationMs is > MachinistJobFacts.BlazingGcdMs and var duration
+            ? duration
+            : (Tracker.LastNormalGcdMs ?? MachinistJobFacts.BaseGcdMs);
     public long NextGcdMs => Math.Max(0L, ForecastMs ?? Frame.ExecutionWindow.GcdRemainingMs ?? 0);
     public long OgcdNextGcdMs => Frame.ExecutionWindow.GcdRemainingMs ?? MachinistJobFacts.BaseGcdMs;
     public long TimingMarginMs => (Frame.ExecutionWindow.EstimatedLatencyMs ?? 0) + (Frame.ExecutionWindow.SafetyMarginMs ?? 0);
@@ -460,8 +463,26 @@ internal readonly ref struct MachinistContext
         WildfireSoon && !IsOverheated && !WildfireUp && !FreeHeat && !OgcdFullMetal
         && UptimeRemainingMs > DowntimeAbilityDumpMs;
 
+    public bool HoldWildfireForSupport
+    {
+        get
+        {
+            var support = SupportWindow;
+            var waitMs = support.TimeToNextSupportMs;
+            var maxWaitMs = (long)Math.Round(MachinistTuning.Active.BuffDriftWaitMaxMs);
+            return support.HasPartyCoordination
+                && (Timeline.HasBurstWindows || BurstClock.HasOpenedBurst)
+                && !support.InSupportWindow
+                && waitMs > 0
+                && waitMs <= maxWaitMs
+                && waitMs + DowntimeWildfireMinMs < TargetRemainingMs
+                && (!FreeHeat || FreeHeatRemainingMs > waitMs + NormalGcdMs)
+                && Timeline.IsBurstAllowed(TimelineNowMs + waitMs);
+        }
+    }
+
     // 钻头前瞻与野火共用配对条件。仅实际插入时要求当前有可用插槽。
-    public bool CanPrepareWildfire => CanHeat && !OgcdFullMetal && WildfireReady && !WildfireUp;
+    public bool CanPrepareWildfire => CanHeat && !OgcdFullMetal && WildfireReady && !WildfireUp && !HoldWildfireForSupport;
 
     public bool PairWithWildfire =>
         CanPrepareWildfire && Frame.ExecutionWindow.GcdRemainingMs is > 0
@@ -656,8 +677,13 @@ internal readonly ref struct MachinistContext
     public bool NeedsChargeDrain =>
         CanStandaloneHeatNow
         && PickOverheatGcd(in this, OgcdNextGcdMs) == MachinistActions.HeatShot
+        && (RawFirstReady || RawSecondReady)
         && ((RawFirstReady && ShouldDrainBeforeOverheat(FirstCharge))
-            || (RawSecondReady && ShouldDrainBeforeOverheat(SecondCharge)));
+            || (RawSecondReady && ShouldDrainBeforeOverheat(SecondCharge))
+            || ShouldPrepareChargeShots(
+                ChargeShotForSimulation(FirstCharge, MachinistActions.Gauss),
+                ChargeShotForSimulation(SecondCharge, MachinistActions.Ricochet),
+                OgcdNextGcdMs + TimingMarginMs));
 
     public bool WillStandaloneHeat
     {

@@ -131,7 +131,7 @@ internal static class NinjaOgcdRules
             && ctx.Target is { } target
             && ctx.Frame.Player.Combo is { RemainingMs: > 0, LastActionId: var comboId }
             && comboId == GustSlash.CanonicalId
-            && MeleePositionalQuery.CanWeaveTrueNorth(ctx.Frame, in TrueNorth, in target)
+            && MeleePositionalQuery.CanWeaveTrueNorth(ctx.Frame, in TrueNorth, in target, downtimeInMs: ctx.DowntimeInMs)
             && MeleePositionalQuery.NeedsTrueNorth(
                 ctx.Frame.Player,
                 in target,
@@ -143,11 +143,22 @@ internal static class NinjaOgcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 1. 预防夺取/介毒之术 +40 忍气溢出：若忍气 + 下发战技增量将突破 60 且即将施放夺取/介毒之术，先泄一次忍气。
+    // 1. 预防夺取/介毒之术 +40 忍气溢出：开场后若分身就绪则让位分身（-50 忍气）避免打无团辅六道，否则在 +40 溢出前提前泄出。
     private static ResolverResult OgcdPreDokumoriNinki(in NinjaOgcdContext ctx)
     {
         if ((GetEffectiveSuppressedOgcdMask(in ctx) & (1UL << 8)) != 0)
             return ResolverResult.NoDecision;
+
+        var postOpener = ctx.BurstClock.OwnBurstCount >= 1;
+        if (postOpener
+            && ctx.Level >= BunshinLevel
+            && ctx.BunshinCd <= ctx.GcdMs
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Bunshin.Key, NinjaPolicy.TransitionGraceMs)
+            && (ctx.MeleeReachable || ctx.HasNearbyHostile)
+            && NinjaPolicy.Ready(ctx.Frame, Bunshin))
+        {
+            return ResolverResult.NoDecision;
+        }
 
         var mini = ctx.BuildMiniState();
         if (NinjaMicroRollout.WillDokumoriOvercapNinki(in mini)
@@ -179,17 +190,23 @@ internal static class NinjaOgcdRules
             return ResolverResult.NoDecision;
 
         var burst = ctx.BurstClock;
+        var preStartMs = burst.HasOpenedBurst ? 4_500L : 8_500L;
+        var twoMinuteAnchor = NinjaPolicy.HasOwn120Burst(ctx.Frame, ctx.Target)
+            || ctx.DokumoriCd <= 10_000
+            || burst.RemainingMs > 0
+            || burst.ExpectedInMs is <= 8_500
+            || (ctx.Level < MugLevel && ctx.KunaiCd <= 5_000);
         if (SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
             && ctx.BurstAllowed
             && !ctx.HoldLongTrashBurst
             && ctx.MeleeReachable
-            && burst.IsWithinBurstWindow(postStartMs: 22_000, preStartMs: 8_500)
+            && burst.IsWithinBurstWindow(postStartMs: 22_000, preStartMs: preStartMs)
             && (burst.HasOpenedBurst
                 || ctx.Timeline?.HasBurstWindows == true
                 || burst.ExpectedInMs is <= 8_500
                 || ctx.InBurst
                 || (burst.SinceBurstStartMs is null && burst.UntilNextBurstMs == 0))
-            && (ctx.InBurst || ctx.DokumoriCd <= 5_000 || ctx.KunaiCd <= 5_000 || burst.ExpectedInMs is <= 8_500)
+            && twoMinuteAnchor
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);
@@ -338,7 +355,14 @@ internal static class NinjaOgcdRules
 
         if (!suppressMeisui && CanUseMeisui(in ctx))
         {
-            if (!suppressSpender
+            var mini = ctx.BuildMiniState();
+            var nextGcdStillInBurst = (ctx.KunaiOrTrickRemainingMs == 0 || ctx.KunaiOrTrickRemainingMs > ctx.GcdMs + 500)
+                && (ctx.BurstClock.RemainingMs == 0 || ctx.BurstClock.RemainingMs > ctx.GcdMs + 500);
+            var preferMeisuiFirst = !ctx.HasHigi
+                || ctx.Frame.ExecutionWindow.RemainingWeaveCapacity >= 2
+                || (ctx.EffectiveNinki + mini.NextGcdNinkiGain <= NinkiCap - 50 && nextGcdStillInBurst);
+            if (!preferMeisuiFirst
+                && !suppressSpender
                 && ctx.HasHigi
                 && ctx.EffectiveNinki >= NinkiCost
                 && TryPickNinkiSpender(in ctx, out var higiSpender))

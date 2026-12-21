@@ -16,7 +16,7 @@ internal static class AstrologianDamage
     private const long DotMovementRefreshMs = 7500;
     internal const long OpenerDivinationMs = 4500;
     private const long MinDotLifeFightEndMs = 12_000;
-    private const long MinDotLifeDowntimeMs = 9_000;
+    private const long MinDotLifeDowntimeMs = 12_000;
     private const long HoldCardMaxWindowMs = 38_000;
     // 星极抽卡每两抽一轮，55s 抽卡 CD 会比 120s 占卜提前约 10s 转好。
     private const long AstralHoldWindowMs = 65_000;
@@ -26,7 +26,8 @@ internal static class AstrologianDamage
     private const long DowntimeDumpMs = 15_000;
     private const int DyingTrashHpPercent = 5;
     private const int DungeonDyingDotHpPercent = 25;
-    private const int GravityMinTargets = 3;
+    private const int GravityMinTargets = 2;
+    private const int MultiDotMaxTargets = 4;
     private static readonly BurstWindowOptions BurstOptions = new(
         OpenerDelayMs: OpenerDivinationMs,
         SelfBurstDurationMs: 20_000,
@@ -87,13 +88,13 @@ internal static class AstrologianDamage
             ctx.ShouldLightspeed
                 ? IntentBuild.Ogcd(Lightspeed.Key, target: ActionTarget.Self)
                 : ResolverResult.NoDecision),
-        new("ast.ogcd.oracle", static (in OgcdContext ctx) =>
-            ctx.ShouldOracle
-                ? IntentBuild.Ogcd(Oracle.Key, target: ctx.PrimaryTarget)
-                : ResolverResult.NoDecision),
         new("ast.ogcd.play-offensive-card", static (in OgcdContext ctx) =>
             ctx.ShouldPlayOffensiveCard
                 ? IntentBuild.Ogcd(PlayI.Key, target: ctx.OffensiveCardTarget)
+                : ResolverResult.NoDecision),
+        new("ast.ogcd.oracle", static (in OgcdContext ctx) =>
+            ctx.ShouldOracle
+                ? IntentBuild.Ogcd(Oracle.Key, target: ctx.PrimaryTarget)
                 : ResolverResult.NoDecision),
         new("ast.ogcd.lord-of-crowns", static (in OgcdContext ctx) =>
             ctx.ShouldLordOfCrowns
@@ -361,6 +362,30 @@ internal static class AstrologianDamage
         return long.MaxValue;
     }
 
+    private static bool TryComputeDotMinLifeMs(in SimulatedActionSpec dotSpec, float comparisonPotency, out long minLifeMs)
+    {
+        minLifeMs = MinDotLifeFightEndMs;
+        if (dotSpec.AppliedStatuses is not { Count: > 0 } statuses)
+            return false;
+
+        var dot = statuses[0];
+        if (dot.Potency <= 0 || dot.DurationMs <= 0)
+            return false;
+
+        var tickIntervalMs = dot.TickIntervalMs > 0 ? dot.TickIntervalMs : 3_000L;
+        var totalTicks = dot.DurationMs / tickIntervalMs;
+        var totalPotency = dotSpec.Potency + dot.Potency * totalTicks;
+        if (totalPotency <= comparisonPotency)
+            return false;
+
+        var neededAfterHit = comparisonPotency - dotSpec.Potency;
+        var minTicks = neededAfterHit <= 0f
+            ? 1L
+            : (long)Math.Floor(neededAfterHit / dot.Potency) + 1L;
+        minLifeMs = Math.Min(dot.DurationMs, Math.Max(MinDotLifeFightEndMs, minTicks * tickIntervalMs));
+        return true;
+    }
+
     private static bool ShouldApplyDot(
         ICombatFrame frame,
         in EntitySnapshot target,
@@ -369,6 +394,7 @@ internal static class AstrologianDamage
         long timelineNowMs,
         long fightRemainingMs,
         long nextDowntimeInMs,
+        long minDotLifeMs,
         bool saveDungeonTrash)
     {
         if (timeline.IsDotBlacklisted(target.DataId))
@@ -377,13 +403,15 @@ internal static class AstrologianDamage
         if (target.IsDummy == true && !timeline.HasFacts)
             return true;
 
-        if (fightRemainingMs < MinDotLifeFightEndMs || nextDowntimeInMs < MinDotLifeDowntimeMs)
+        var requiredFightLifeMs = Math.Max(MinDotLifeFightEndMs, minDotLifeMs);
+        var requiredDowntimeLifeMs = Math.Max(MinDotLifeDowntimeMs, minDotLifeMs);
+        if (fightRemainingMs < requiredFightLifeMs || nextDowntimeInMs < requiredDowntimeLifeMs)
             return false;
 
         if (dotRemaining > 0 && (fightRemainingMs <= dotRemaining || nextDowntimeInMs <= dotRemaining))
             return false;
 
-        if (timeline.TargetDespawnMs(target.DataId) is { } despawn && despawn - timelineNowMs < MinDotLifeFightEndMs)
+        if (timeline.TargetDespawnMs(target.DataId) is { } despawn && despawn - timelineNowMs < requiredFightLifeMs)
             return false;
 
         var hpPercent = FrameQuery.HpPercent(in target);
@@ -400,15 +428,19 @@ internal static class AstrologianDamage
         ICombatFrame frame,
         ulong primaryId,
         uint dotStatusId,
+        long gcdLeadMs,
         AcrTimelineView timeline,
         long timelineNowMs,
         long fightRemainingMs,
         long nextDowntimeInMs,
+        long minDotLifeMs,
+        bool canGravity,
+        bool isDungeonTrash,
         bool saveDungeonTrash)
     {
         Span<ulong> candidateIds = stackalloc ulong[8];
         var candidateCount = TargetSelection.Collect(frame, candidateIds);
-        if (candidateCount <= 1 || candidateCount > 2)
+        if (candidateCount <= 1 || candidateCount > MultiDotMaxTargets)
             return 0;
 
         for (var i = 0; i < candidateCount; i++)
@@ -420,13 +452,15 @@ internal static class AstrologianDamage
                 continue;
             if (candidate.IsHostile != true || candidate.IsTargetable != true || candidate.IsDead != false)
                 continue;
+            if (canGravity && (isDungeonTrash || candidateCount >= 3) && candidate.IsBoss != true && candidate.IsDummy != true)
+                continue;
             if (FrameQuery.HitboxDistanceYalms(frame.Player, candidate) is { } dist && dist > AttackRange)
                 continue;
 
             var remaining = FrameQuery.OwnedStatusRemaining(frame, candidate.ObjectId, dotStatusId) ?? 0;
-            if (remaining > DotRefreshMs)
+            if (remaining > DotRefreshMs + gcdLeadMs)
                 continue;
-            if (!ShouldApplyDot(frame, in candidate, remaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, saveDungeonTrash))
+            if (!ShouldApplyDot(frame, in candidate, remaining, timeline, timelineNowMs, fightRemainingMs, nextDowntimeInMs, minDotLifeMs, saveDungeonTrash))
                 continue;
 
             return candidate.ObjectId;
@@ -474,6 +508,7 @@ internal static class AstrologianDamage
 
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
         public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
+        private long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
         private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
         private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
 
@@ -489,25 +524,36 @@ internal static class AstrologianDamage
         private bool SaveDungeonTrash => SaveDungeonBurst && Pack.IsDungeonTrash;
         public bool HoldDungeonDot => SaveDungeonBurst && Pack.IsDyingPack();
 
-        public bool CanGravity
+        private float GravityPotency
         {
             get
             {
                 if (Frame.AoeDisabled || !CanCastOnTarget(Frame, Gravity, NativeTarget))
-                    return false;
+                    return 0f;
 
                 var gravity = AstrologianActionTable.Resolve(Gravity, Level);
                 if (gravity is not { } area)
-                    return false;
+                    return 0f;
 
                 var hits = CountHits(Frame, Target.PositionYalms, area.AoeRadiusYalms);
-                if (hits < GravityMinTargets)
+                return hits >= GravityMinTargets ? area.Potency * hits : 0f;
+            }
+        }
+
+        public bool CanGravity
+        {
+            get
+            {
+                var gravityPotency = GravityPotency;
+                if (gravityPotency <= 0f)
                     return false;
 
                 var filler = AstrologianActionTable.Resolve(Filler, Level);
-                return area.Potency * hits >= (filler?.Potency ?? 0f);
+                return gravityPotency >= (filler?.Potency ?? 0f);
             }
         }
+
+        private float DotComparisonPotency => Math.Max(AstrologianActionTable.Resolve(Filler, Level)?.Potency ?? 0f, GravityPotency);
 
         private SimulatedActionSpec? DotSpec => AstrologianActionTable.Resolve(Dot, Level);
         private uint DotStatusId => DotSpec?.AppliedStatuses is { Count: > 0 } statuses ? statuses[0].StatusId : 0u;
@@ -519,26 +565,32 @@ internal static class AstrologianDamage
         {
             get
             {
-                if (HoldDungeonDot || !DotSpec.HasValue)
+                if (HoldDungeonDot || DotSpec is not { } dotSpec)
                     return false;
-                if (Target.IsBoss != true && Target.IsDummy != true && CanGravity)
+                if (Pack.IsDungeonTrash && Target.IsBoss != true && Target.IsDummy != true && CanGravity)
+                    return false;
+                if (!TryComputeDotMinLifeMs(in dotSpec, DotComparisonPotency, out var minDotLifeMs))
                     return false;
 
                 var target = Target;
-                return ShouldApplyDot(Frame, in target, DotRemainingMs, Timeline, TimelineNowMs, FightRemainingMs, NextDowntimeInMs, SaveDungeonTrash);
+                return ShouldApplyDot(Frame, in target, DotRemainingMs, Timeline, TimelineNowMs, FightRemainingMs, NextDowntimeInMs, minDotLifeMs, SaveDungeonTrash);
             }
         }
 
         public bool ShouldRefreshPrimaryDot =>
             MaintainPrimaryDot
-            && DotRemainingMs <= DotRefreshMs
+            && DotRemainingMs <= DotRefreshMs + GcdLeadMs
             && CanCastOnTarget(Frame, Dot, NativeTarget);
 
         public ulong SecondaryDotTargetId
         {
             get
             {
-                if (HoldDungeonDot || CanGravity)
+                var isDungeonTrash = Pack.IsDungeonTrash;
+                if (HoldDungeonDot || (CanGravity && isDungeonTrash && Target.IsBoss != true && Target.IsDummy != true))
+                    return 0;
+
+                if (DotSpec is not { } dotSpec || !TryComputeDotMinLifeMs(in dotSpec, DotComparisonPotency, out var minDotLifeMs))
                     return 0;
 
                 var dotStatusId = DotStatusId;
@@ -549,10 +601,14 @@ internal static class AstrologianDamage
                     Frame,
                     Target.ObjectId,
                     dotStatusId,
+                    GcdLeadMs,
                     Timeline,
                     TimelineNowMs,
                     FightRemainingMs,
                     NextDowntimeInMs,
+                    minDotLifeMs,
+                    CanGravity,
+                    isDungeonTrash,
                     SaveDungeonTrash);
             }
         }
@@ -564,7 +620,7 @@ internal static class AstrologianDamage
             && !IsLightspeedPending(Frame)
             && !CanCastFiller
             && MaintainPrimaryDot
-            && DotRemainingMs <= DotMovementRefreshMs
+            && DotRemainingMs <= DotMovementRefreshMs + GcdLeadMs
             && CanCastOnTarget(Frame, Dot, NativeTarget);
     }
 
@@ -744,6 +800,7 @@ internal static class AstrologianDamage
             {
                 if (!Ready(Frame, Lightspeed)
                     || HoldDungeonBurst
+                    || ShouldDivination
                     || HasStatus(Frame, SelfId, LightspeedStatus)
                     || PendingEffectQuery.IsActionOnDebounce(Frame, Lightspeed.Key, 1_500)
                     || FightRemainingMs <= 4_000)
@@ -753,9 +810,21 @@ internal static class AstrologianDamage
 
                 var lightspeedState = FrameQuery.Action(Frame, Lightspeed.Key);
                 var burstWindow = BurstWindow;
-                return (!Frame.BurstDisabled
-                        && (DivinationActive || (DivinationReady && Timeline.IsBurstAllowed(TimelineNowMs) && OpenerReady && (burstWindow.HasOpenedBurst || burstWindow.ActiveRaidBuffRemainingMs > 0 || TimelineNowMs >= 2_000))))
-                    || (Frame.Player.IsMoving == true && !HasStatus(Frame, SelfId, SwiftcastStatus))
+                var gcdLeadMs = Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
+                var dotSpec = AstrologianActionTable.Resolve(Dot, Level);
+                var dotStatusId = dotSpec?.AppliedStatuses is { Count: > 0 } statuses ? statuses[0].StatusId : 0u;
+                var dotDueNext = dotStatusId != 0
+                    && (FrameQuery.OwnedStatusRemaining(Frame, Target.ObjectId, dotStatusId) ?? 0) <= DotRefreshMs + gcdLeadMs;
+                var needForImminentDivination = !Frame.BurstDisabled
+                    && (DivinationActive
+                        || (Timeline.IsBurstAllowed(TimelineNowMs)
+                            && ((DivinationReady && OpenerReady && (burstWindow.HasOpenedBurst || burstWindow.ActiveRaidBuffRemainingMs > 0 || TimelineNowMs >= 2_000))
+                                || (UsePotion && DivinationCd is > 0 and <= 2_500 && FightRemainingMs > 8_000 && NextDowntimeInMs > 8_000))));
+                var needForMovement = Frame.Player.IsMoving == true
+                    && !HasStatus(Frame, SelfId, SwiftcastStatus)
+                    && !dotDueNext;
+                return needForImminentDivination
+                    || needForMovement
                     || (lightspeedState is { CurrentCharges: >= 2 })
                     || (lightspeedState is { CurrentCharges: >= 1, NextChargeRemainingMs: <= 5_000 });
             }

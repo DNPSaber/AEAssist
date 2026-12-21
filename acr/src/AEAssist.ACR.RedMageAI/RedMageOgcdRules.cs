@@ -156,7 +156,15 @@ internal static class RedMageOgcdRules
         var allowEarlyFleche = ctx.Sustained || openerMode >= 0.5;
         var allowEarlyContre = ctx.Sustained || openerMode >= 1.5;
 
-        if (!(ctx.IsRepeatBurstWindow && ctx.ThirdBlade && ctx.EmboldenLeftMs > 0 && ctx.Swordplay == 0)
+        var buffTail = (ctx.EmboldenLeftMs is > 0 and <= 2_500)
+            || (ctx.RaidBuffLeftMs is > 0 and <= 2_500)
+            || (ctx.MedicatedLeftMs is > 0 and <= 2_500);
+        var yieldForBurstFinisherOgcd = buffTail
+            && ((ctx.Level >= PrefulgenceLevel && RedMagePolicy.Remaining(ctx.Frame, PrefulgenceReadyStatus) > 0 && ctx.ReadyOnTarget(Prefulgence))
+                || (ctx.Level >= ViceOfThornsLevel && RedMagePolicy.Remaining(ctx.Frame, ThornedFlourishStatus) > 0 && ctx.ReadyOnTarget(ViceOfThorns)));
+
+        if (!yieldForBurstFinisherOgcd
+            && !(ctx.IsRepeatBurstWindow && ctx.ThirdBlade && ctx.EmboldenLeftMs > 0 && ctx.Swordplay == 0)
             && RedMagePolicy.Remaining(ctx.Frame, ThornedFlourishStatus) is not (> 0 and <= 2_000)
             && RedMagePolicy.Remaining(ctx.Frame, PrefulgenceReadyStatus) is not (> 0 and <= 2_000))
         {
@@ -410,12 +418,23 @@ internal static class RedMageOgcdRules
         var safeUpgradeJolt = nextGcdIsJolt
             && !ctx.HoldDungeonBurst
             && !ctx.DowntimeImminent
+            && !IsNextGcdEnteringMelee(in ctx)
+            && Math.Max(ctx.WhiteMana, ctx.BlackMana) <= 92
             && (ctx.EmboldenCdMs > minEmboldenCdMs || ctx.Level < EmboldenLevel);
 
+        var windowRemMs = RedMageMicroRollout.EffectiveActiveWindowMs(in ctx);
+        var gcdRemMs = Math.Max(0L, ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L);
+        var effectiveRemMs = windowRemMs < int.MaxValue ? windowRemMs - gcdRemMs : long.MaxValue;
+        var windowEndCastRescue = !ctx.Moving
+            && nextGcdNeedsCast
+            && effectiveRemMs > 150
+            && effectiveRemMs <= JoltCastMs + 150;
+
         if (ctx.Moving
+            || windowEndCastRescue
             || (nextGcdNeedsCast && (ctx.InBurst || safeUpgradeJolt || (!ctx.TrackerSnapshot.CountdownPull && !ctx.Sustained && ctx.Level < FlecheLevel && ctx.EmboldenCdMs > 40_000))))
         {
-            return SelfAbility(Swiftcast, allowIdle: ctx.Moving);
+            return SelfAbility(Swiftcast, allowIdle: ctx.Moving || windowEndCastRescue);
         }
 
         return ResolverResult.NoDecision;

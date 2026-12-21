@@ -1551,6 +1551,109 @@ public sealed class NinjaCombatRunTests
         Assert.Equal("phantom-kamaitachi", rangedDecision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void MitigationRespectsLocalPendingMudraAndTcjAndThreeTargetTcjUsesKatonSuitonWhenDotonActive()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        // 1. P0 实机安全：本地派发天之印/天地人后（服务端 496/1186 状态尚未回包），自动减伤不得抢插牵制或残影打断结印/天地人。
+        var pendingMudraMitFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 10_200, combatElapsedMs: 10_200, canSubmitGcd: false, canSubmitOgcd: true) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("ten"), TenId,
+                    1, 1, null, 10_000, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        var mitReq = new MitigationRequest(7, 1_000, 12_500);
+        Assert.Null(frozen.Mitigation?.Invoke(pendingMudraMitFrame, resolverCtx, mitReq));
+
+        var pendingTcjMitFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 10_200, combatElapsedMs: 10_200, canSubmitGcd: false, canSubmitOgcd: true) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(2, new AttemptId(1, 2), null, new("ten-chi-jin"), TenChiJinId,
+                    1, 1, null, 10_000, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        Assert.Null(frozen.Mitigation?.Invoke(pendingTcjMitFrame, resolverCtx, mitReq));
+
+        // 2. 3+ 目标且土遁已生效时，天地人走 风魔手里剑(地) -> 火遁(天地人) -> 水遁(天地人)，不退化为单体雷遁。
+        var threeEnemies = BuildHostilePack(3, inCombat: true);
+        var tcjStep1Frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 20_000, combatElapsedMs: 20_000, canSubmitGcd: true, canSubmitOgcd: false,
+            entities: threeEnemies,
+            statuses: [new StatusSnapshot(1, 1186, 1, 6_000, 0), new StatusSnapshot(1, 501, 1, 15_000, 1)]);
+        frozen.Update?.Invoke(tcjStep1Frame, lifecycleCtx);
+        var step1 = gcd(tcjStep1Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step1.Outcome);
+        Assert.Equal("tcj-fuma-chi", step1.Intent.ActionKey.Value);
+
+        var tcjStep2Frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 21_000, combatElapsedMs: 21_000, canSubmitGcd: true, canSubmitOgcd: false,
+            entities: threeEnemies,
+            statuses: [new StatusSnapshot(1, 1186, 1, 5_000, 2), new StatusSnapshot(1, 501, 1, 14_000, 1)]);
+        frozen.Update?.Invoke(tcjStep2Frame, lifecycleCtx);
+        var step2 = gcd(tcjStep2Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step2.Outcome);
+        Assert.Equal("tcj-katon", step2.Intent.ActionKey.Value);
+
+        var tcjStep3Frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 22_000, combatElapsedMs: 22_000, canSubmitGcd: true, canSubmitOgcd: false,
+            entities: threeEnemies,
+            statuses: [new StatusSnapshot(1, 1186, 1, 4_000, 6), new StatusSnapshot(1, 501, 1, 13_000, 1)]);
+        frozen.Update?.Invoke(tcjStep3Frame, lifecycleCtx);
+        var step3 = gcd(tcjStep3Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step3.Outcome);
+        Assert.Equal("tcj-suiton", step3.Intent.ActionKey.Value);
+
+        // 3. 介毒落地后百雷铳就绪且未临满充能时，WaitForKunaiHead 阻止开启 2.5s 雷遁锁住百雷铳；
+        //    百雷铳窗内忍气 <= 50 且双插余裕充足时，命水优先于秘技是生灭法开启（使是生灭法直接吃到 +150 命水增伤）。
+        var waitKunaiFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(10, 2), inCombat: true,
+            nowMs: 125_000, combatElapsedMs: 125_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses:
+            [
+                new StatusSnapshot(7, DokumoriStatusId, 1, 19_000, 1),
+                new StatusSnapshot(1, ShadowWalkerStatusId, 1, 15_000, 1)
+            ],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ten" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 15_000, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+                "trick-attack" => s with { IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 },
+                "mug" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 118_000 },
+                _ => s
+            });
+        frozen.Update?.Invoke(waitKunaiFrame, lifecycleCtx);
+        var waitKunaiDecision = gcd(waitKunaiFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, waitKunaiDecision.Outcome);
+        Assert.NotEqual("ten", waitKunaiDecision.Intent.ActionKey.Value);
+
+        var meisuiFirstFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(50, 0), inCombat: true,
+            nowMs: 135_000, combatElapsedMs: 135_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses:
+            [
+                new StatusSnapshot(7, KunaisBaneStatusId, 1, 10_000, 1),
+                new StatusSnapshot(1, HigiStatusId, 1, 20_000, 1),
+                new StatusSnapshot(1, ShadowWalkerStatusId, 1, 15_000, 1)
+            ],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "mug" or "ten-chi-jin" or "kassatsu" or "assassinate" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 45_000 },
+                "trick-attack" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 50_000 },
+                _ => s
+            });
+        frozen.Update?.Invoke(meisuiFirstFrame, lifecycleCtx);
+        var meisuiDecision = ogcd(meisuiFirstFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, meisuiDecision.Outcome);
+        Assert.Equal("meisui", meisuiDecision.Intent.ActionKey.Value);
+    }
+
     private static void AssertNotAction(ResolverResult decision, string unexpectedKey)
     {
         if (decision.Outcome == ResolverOutcome.Execute)

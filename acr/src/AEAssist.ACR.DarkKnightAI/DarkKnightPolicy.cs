@@ -12,6 +12,7 @@ internal sealed class DarkKnightPolicy
     internal const long ProcMarginMs = 250;
     internal const long DarksideRefreshThresholdMs = 5_000;
     internal const uint MpCapReserveThreshold = 8_800;
+    internal const long TimelineBurstHoldLimitMs = 15_000;
 
     internal static readonly BurstWindowOptions BurstOptions = new(
         OpenerDelayMs: 5_000,
@@ -323,14 +324,19 @@ internal sealed class DarkKnightPolicy
         return edgeReady ? EdgeOfDarkness : null;
     }
 
-    internal static bool NeedsBloodRoomBeforeDelirium(ICombatFrame frame, byte level, byte blood, long gcdMs) =>
+    internal static bool NeedsBloodRoomBeforeDelirium(
+        ICombatFrame frame,
+        byte level,
+        byte blood,
+        long gcdMs,
+        bool raidBuffExpectedSoon = false) =>
         !frame.BurstDisabled
         && level >= BloodspillerLevel
-        && blood > BloodCap - 3 * BloodWeaponBloodGain
+        && blood > (raidBuffExpectedSoon ? BloodCap - 2 * BloodWeaponBloodGain : BloodCap - 3 * BloodWeaponBloodGain)
         && !HasStatus(frame, Delirium3836Status)
         && !HasStatus(frame, Delirium1972Status)
         && !HasStatus(frame, BloodWeaponStatus)
-        && FrameQuery.ActionReadySoon(frame, BloodWeapon.Key, gcdMs);
+        && FrameQuery.ActionReadySoon(frame, BloodWeapon.Key, raidBuffExpectedSoon ? gcdMs : 2 * gcdMs);
 
     internal static bool NearChargeCap(ActionStateSnapshot? action, long horizon) =>
         action is { CurrentCharges: { } charges, MaximumCharges: > 1 and { } max }

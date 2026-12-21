@@ -31,12 +31,12 @@ internal static class DancerOgcdRules
     [
         new("dnc.ogcd.devilment", DevilmentRule),
         new("dnc.ogcd.reserve-finish-devilment", ReserveFinishDevilment),
-        new("dnc.ogcd.potion", BurstPotionRule),
     ];
 
     private static readonly PriorityRule<DancerOgcdContext>[] FanAndFlourishRules =
     [
         new("dnc.ogcd.flourish", FlourishRule),
+        new("dnc.ogcd.potion", BurstPotionRule),
         new("dnc.ogcd.urgent-fan-dance-iv", UrgentFanDanceIvRule),
         new(BurstWeaveWaitRuleId, ReserveBurstWeave),
         new("dnc.ogcd.fan-dance-iii", FanDanceIiiRule),
@@ -52,7 +52,6 @@ internal static class DancerOgcdRules
 
     private static readonly PriorityRule<DancerOgcdContext>[] PartnerAndShieldRules =
     [
-        new("dnc.ogcd.closed-position", ClosedPositionRule),
         new("dnc.ogcd.improvisation-downtime", ImprovisationDowntimeRule),
         new("dnc.ogcd.improvisation-weave", ImprovisationWeaveRule),
     ];
@@ -179,7 +178,7 @@ internal static class DancerOgcdRules
         var burstMeat = ctx.TechBuffLeft >= 10_000
             || Remaining(ctx.Frame, DevilmentStatus) >= 10_000
             || (ctx.HasTarget && ctx.Policy.GetAllyRaidBuffRemainingMs(ctx.Frame, ctx.Target.ObjectId) >= 10_000)
-            || (ctx.InBurst && ctx.FightRemainingMs <= 32_000);
+            || ((ctx.InBurst || ctx.TechCd > ctx.FightRemainingMs) && ctx.FightRemainingMs <= 32_000);
         if (!ctx.TechReadySoon && !burstMeat)
             return ResolverResult.NoDecision;
 
@@ -247,10 +246,10 @@ internal static class DancerOgcdRules
             ? StrikeOgcd(FanDanceIII)
             : ResolverResult.NoDecision;
 
-    // 6. 平稳期满四层时，等到有产羽战技预备再腾出一层。爆发等倾泻窗口保留原顺位。
+    // 6. 平稳期满四层时，等到有产羽战技预备再腾出一层；爆发/收尾期若无产羽预备且扇舞·终就绪，让位给更高威力的扇舞·终（460p vs 180p）。
     private static ResolverResult OvercapFeatherRule(in DancerOgcdContext ctx) =>
         ctx.EffectiveFeathers >= FeatherCap
-        && (ctx.HasFeatherProc || ctx.SpendFeathersFreely)
+        && (ctx.HasFeatherProc || (ctx.SpendFeathersFreely && !ctx.FanDanceFourReady))
         && !HoldFeathersForFlourish(in ctx)
         && ctx.Policy.PickFeatherSpender(ctx.Frame, ctx.Level, in ctx.Target, ctx.Native) is { } overcapFan
             ? overcapFan
@@ -299,23 +298,30 @@ internal static class DancerOgcdRules
             : ResolverResult.NoDecision;
 
     // 10. 即兴表演（120s）：在非爆发且静止的干净双插填充窗自动开启，随后由第 2 插槽立刻转为即兴表演结束套团盾
-    private static ResolverResult ImprovisationWeaveRule(in DancerOgcdContext ctx) =>
-        ctx.CanRunCombatTargetOgcd
-        && ctx.Frame.AutoMitigationEnabled
-        && ctx.AutoImprovisation && !ctx.Frame.BurstDisabled && ctx.Level >= ImprovisationLevel
-        && ctx.Frame.Player.IsMoving != true
-        && !ctx.InBurst && !ctx.TechReadySoon && ctx.TechCd > 8_000
-        && !ctx.FightEnding && !ctx.DowntimeImminent && !ctx.SaveDying
-        && ctx.ImprovisationLeft <= 0 && Remaining(ctx.Frame, ImprovisedFinishStatus) <= 0
-        && ctx.Frame.ExecutionWindow is
-        {
-            CanSubmitOgcd: true,
-            ConfirmedWeaveCount: 0,
-            SubmittedWeaveReservations: 0,
-            RemainingWeaveCapacity: >= 2,
-            GcdRemainingMs: >= ImprovisationDoubleWeaveGcdMs
-        }
-        && CanStartImprovisation(ctx.Frame)
-            ? SelfOgcd(Improvisation)
-            : ResolverResult.NoDecision;
+    private static ResolverResult ImprovisationWeaveRule(in DancerOgcdContext ctx)
+    {
+        var window = ctx.Frame.ExecutionWindow;
+        var minDoubleWeaveMs = Math.Max(
+            ImprovisationDoubleWeaveGcdMs,
+            2 * (window.WeaveLockBudgetMs ?? 600) + (window.EstimatedLatencyMs ?? 0) + (window.SafetyMarginMs ?? 0));
+        return ctx.CanRunCombatTargetOgcd
+            && ctx.Frame.AutoMitigationEnabled
+            && ctx.AutoImprovisation && !ctx.Frame.BurstDisabled && ctx.Level >= ImprovisationLevel
+            && ctx.Frame.Player.IsMoving != true
+            && !ctx.InBurst && !ctx.TechReadySoon && ctx.TechCd > 8_000
+            && !ctx.FightEnding && !ctx.DowntimeImminent && !ctx.SaveDying
+            && ctx.ImprovisationLeft <= 0 && Remaining(ctx.Frame, ImprovisedFinishStatus) <= 0
+            && window is
+            {
+                CanSubmitOgcd: true,
+                ConfirmedWeaveCount: 0,
+                SubmittedWeaveReservations: 0,
+                RemainingWeaveCapacity: >= 2,
+                GcdRemainingMs: { } gcdRem
+            }
+            && gcdRem >= minDoubleWeaveMs
+            && CanStartImprovisation(ctx.Frame)
+                ? SelfOgcd(Improvisation)
+                : ResolverResult.NoDecision;
+    }
 }

@@ -9,7 +9,7 @@
 | 包入口与时间轴 | `WhiteMagePackageEntry` 实现 `ICombatRoutinePackageHost`，将宿主 `ICombatTimeline` 注入 `WhiteMagePolicy` 并在 `OnEnter` / `OnUpdate` 零分配刷新 `AcrTimelineView`，注册 6 条带 `CommandSpec` 的标准控制面命令与 `WhiteMageDebugPanel`（`whm.debug`，经 `AcrDebugMonitor<WhiteMageDebugMetrics>` 采样） |
 | 规则调度 | `WhiteMagePolicy` 维护 `HealerPartySnapshot` 并构建单帧栈上下文 `WhiteMageContext`，通过 `PriorityChain` 调度 `WhiteMageGcdRules` 与 `WhiteMageOgcdRules` |
 | 职业事实 | 职业动作表 `WhiteMageActions` 与量谱/常量事实 `WhiteMageJobFacts` 由宿主 `AEAssist4.Jobs.WhiteMage` 提供 |
-| 输出与时机 | `WhiteMageDamage` 以 `PriorityChain` + `readonly ref struct` 零分配求值：结合 `AcrTimelineView`（终战/停手/爆发窗/DoT 黑名单）、`RaidBuffQuery` 与 `PartyBurstWindow`（队友团辅窗检测）、`DungeonTrashQuery`（4 人本残血留神速/非应急法令/苦难/低血量 DoT）、平滑百合倾泻（临近满花优先防溢出抢救，0 溢出喂养血百合，爆发/爆发药期间非临近溢出保留百合，仅差 1 朵红花且窗内来得及落苦难时提前补花）、蓝量安全的苦难之心入爆发攒层（含爆发药就绪时先打瞬发闪飒开织入窗再落苦难）、法令对齐 5 秒内临近爆发窗（仅在健康满蓝且不损失总次数时延后）、神圣视线临期抢救与双目标天辉维护（`2400ms` 精准续跳） |
+| 输出与时机 | `WhiteMageDamage` 以 `PriorityChain` + `readonly ref struct` 零分配求值：结合 `AcrTimelineView`（终战/停手/爆发窗/DoT 黑名单）、`RaidBuffQuery` 与 `PartyBurstWindow`（队友团辅窗检测）、`DungeonTrashQuery`（4 人本残血留神速/非应急法令/苦难/低血量 DoT）、平滑百合倾泻（临近满花优先防溢出抢救，0 溢出喂养血百合，临近不可选中停手期 <=45s 时蓄留非临满蓝花至停手期零损白嫖红花，爆发/爆发药期间非临近溢出保留百合，仅差 1 朵红花且窗内来得及落苦难时含 3T 2800 威力苦难均提前补花）、神速咏唱（纯急速）与真实队友团辅解耦以防苦难早泄于团辅落齐前、法令对齐 5 秒内临近爆发窗（仅在健康满蓝且不损失总次数时延后）、神圣视线临期抢救与 2–4 目标首领/假人天辉多目标维护（`2400ms + GcdLeadMs` 续跳，动态按神圣对比威力计算回本跳数，单体停手回本线 `12000ms`） |
 | 治疗与减伤 | `WhiteMageHealing` 与 `HealerPartySnapshot` 接入 `HealerStatusQuery`（优先抢救 `WalkingDead` 死而不僵、在死刑前瞻及最低血坦克与常规单奶中均跳过未触发 `LivingDead` 行尸走肉的 `Benediction`/`Tetra`/`Aquaveil`/`Benison`），按血量、治疗能力技窗口、队员位置与覆盖选招；AoE 团减（全大赦 / 节制）由宿主「自动减伤」触发 |
 | 驱散 | 自动康复已收归宿主「共通技能 → 自动康复」统一管理（默认开启，H1 从上到下、H2 从下到上） |
 | 玩家控制 | `WhiteMageSettings` 提供 `heal`（自动治疗）、`moving_lily`（移动蓝花）、`delay_caress`（神爱延迟，默认关）、`potion`（双数分钟爆发意念药，默认关）与 `dungeon-save-burst`（四人本残血留爆发，默认开），并提供高难静默预设 `preset.high_end` 与日常预设 `preset.dungeon`；所有设置读取走 `SettingQuery.ReadBoolOrDefault` 安全回退。自动康复、复活与读条许可在宿主「共通技能」页配置 |
@@ -31,20 +31,21 @@
 - **时间轴字段**：百合在 `jobGauge` 中使用 `lily`、`bloodLily`、`lilyRemainingMs`（满百合时剩余时间为 0）。
 - **当前边界**：离线模拟以显式血线输入验证选招，未建治疗量/护盾吸收对账与训练模型。
 
-## 策略评估基准快照（`eval-acr --job whm --seeds 1,2,3`）
+## 策略评估基准快照（Release x64 `eval-acr --job whm --seeds 1,2,3`）
 
-| 指标 | 当前基线 |
-|---|---:|
-| Mean rPPS | `254.79` |
-| Mean Contribution | `112613.6` |
-| Support Window Share | `29.37%` |
-| Dia Uptime | `99.15%` |
-| Misery In Support | `37.04%` |
-| Glare IV In Support | `93.33%` |
-| Assize CPM | `1.54` |
-| Lily Overcap | `0.00ms` |
-| Expired Sacred Sight | `0.00` |
-| Failed Actions | `0` |
+| 指标 | 当前基线 | 优化前 |
+|---|---:|---:|
+| Mean rPPS (default 6 场景) | `261.79` (`+6.84` / `+2.68%`) | `254.95` |
+| Mean Contribution (default) | `113749.3` (`+1066.3` / `+0.95%`) | `112683.0` |
+| Support Window Share (default) | `29.03%` | `29.25%` |
+| Stress Mean rPPS (4 场景) | `229.07` (`0.00`) | `229.07` |
+| `aoe-3target` rPPS | `374.49` (`+38.15`) | `336.34` |
+| `m2s` / `lindwurm` rPPS | `245.68` / `240.27` | `244.10` / `238.98` |
+| `audit-acr --grid` | `20/20 PASS` (`minUptime 100.0%`) | `20/20 PASS` |
+| Dia Uptime | `99.20%` | `99.15%` |
+| Misery / Glare IV In Support | `37.04%` / `93.33%` | `37.04%` / `93.33%` |
+| Assize CPM | `1.52` | `1.52` |
+| Lily Overcap / Expired Sacred Sight / Failed | `0.00ms` / `0.00` / `0` | `0.00ms` / `0.00` / `0` |
 
 ## 验证
 

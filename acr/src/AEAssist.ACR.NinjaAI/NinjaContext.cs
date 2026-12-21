@@ -78,7 +78,7 @@ internal readonly ref struct NinjaGcdContext(
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
     public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => Timeline?.NextDowntimeInMs(TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
@@ -91,11 +91,29 @@ internal readonly ref struct NinjaGcdContext(
     public long KamaitachiRemaining => NinjaPolicy.Remaining(Frame, PhantomKamaitachiReadyStatus);
     public long KunaiCd => NinjaPolicy.CooldownRemaining(Frame, TrickAttack);
     public long DokumoriCd => NinjaPolicy.CooldownRemaining(Frame, Mug);
+    public long KunaiOrTrickRemainingMs => NinjaPolicy.KunaiOrTrickRemaining(Frame, Target);
     public long EffectiveKunaiWaitMs => NinjaPolicy.EffectiveBurstWaitMs(Timeline, TimelineNowMs, KunaiCd);
 
     public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, Tracker);
     public bool ExpectedSoon => !DumpBeforeFightEnd && BurstClock.ExpectedSoon(GcdMs);
+    public bool HoldBurstForRaid =>
+        BurstClock.ExpectedInMs is > NinjaPolicy.BurstHoldArriveThresholdMs and <= NinjaPolicy.BurstHoldWindowMs
+        && !DumpBeforeFightEnd;
     public bool InBurst => Policy.HasOwnBurst(Frame, Target) || BurstClock.RemainingMs > NinjaPolicy.ProcMarginMs;
+
+    // 仅当介毒已落地（或团辅窗已开不再等待团辅）且百雷铳即将在下一织入窗挂上时，暂缓镰鼬/雷兽/普通雷遁一拍，确保吃到 +10% 增伤且不锁百雷铳与生杀。
+    public bool WaitForKunaiHead =>
+        !DumpBeforeFightEnd
+        && !DowntimeSoon
+        && !Frame.BurstDisabled
+        && !TrashDyingSave
+        && !HoldBurstForRaid
+        && (Timeline?.IsBurstAllowed(TimelineNowMs) ?? true)
+        && Level >= TrickAttackLevel
+        && KunaiOrTrickRemainingMs == 0
+        && KunaiCd == 0
+        && (ShadowWalker > 0 || NinjaPolicy.HasStatus(Frame, HideStatus))
+        && WithinMeleeRange;
     public uint Combo => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
     public NinjaMiniState BuildMiniState(ActionStateSnapshot? mudraState) =>
         NinjaMicroRollout.FromGcdContext(in this, mudraState);
@@ -142,7 +160,7 @@ internal readonly ref struct NinjaOgcdContext(
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
     public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => Timeline?.NextDowntimeInMs(TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
@@ -173,8 +191,14 @@ internal readonly ref struct NinjaOgcdContext(
     public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.DungeonSaveBurst, true);
     public DungeonPackMetrics Pack => Target is { } targetEnemy ? Policy.MeasureTrashCached(Frame, targetEnemy) : default;
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
-    public bool HoldLongTrashBurst => TrashSave && !Pack.HasHealthyPack();
-    public bool HoldShortTrashBurst => TrashSave && Pack.IsDyingPack();
+    public bool BossNearlyDead =>
+        SaveBurst
+        && Frame.Encounter.IsDungeon == true
+        && FightRemainingMs == long.MaxValue
+        && Target is { IsDummy: not true } boss
+        && FrameQuery.HpPercent(boss) is <= 5;
+    public bool HoldLongTrashBurst => (TrashSave && !Pack.HasHealthyPack()) || BossNearlyDead;
+    public bool HoldShortTrashBurst => (TrashSave && Pack.IsDyingPack()) || BossNearlyDead;
 
     public NinjaMiniState BuildMiniState() =>
         NinjaMicroRollout.FromOgcdContext(in this, FrameQuery.Action(Frame, Ten.Key));

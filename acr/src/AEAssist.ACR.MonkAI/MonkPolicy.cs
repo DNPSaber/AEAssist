@@ -28,6 +28,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
         OpenerDelayMs: 5_000,
         ExcludePlayerSource: true,
         CarryHorizonMs: 15_000,
+        AllowNullBossInHighEndDuty: true,
         TimelineSettleDelayMs: 4_000,
         MinSettledWindowMs: 15_000);
 
@@ -477,6 +478,15 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
     internal static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
         TargetQuery.TryAttackTarget(frame, out var target, out _) ? target : null;
+
+    internal static long EffectiveDowntimeInMs(ICombatFrame frame, AcrTimelineView timeline, long timelineNowMs)
+    {
+        var timelineDowntime = timeline.NextDowntimeInMs(timelineNowMs);
+        var hintDowntime = frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
+            ? hintMs
+            : long.MaxValue;
+        return Math.Min(timelineDowntime, hintDowntime);
+    }
 
     internal static long QueueLeadMs(ICombatFrame frame, ActionKind kind)
     {

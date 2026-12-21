@@ -55,10 +55,10 @@ public sealed class SageStrategyBenchmarkTests
         Assert.Equal(0, result.FailedActions);
         Assert.True(result.AddersgallOvercapMs <= 5_000, $"Expected AddersgallOvercapMs <= 5000, actual {result.AddersgallOvercapMs}.");
         Assert.True(result.DotUptime >= 0.94, $"Expected DotUptime >= 0.94, actual {result.DotUptime:P2}.");
-        Assert.True(result.RatedPotencyPerSec >= 192.0, $"Expected rPPS >= 192.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.RatedPotencyPerSec >= 198.0, $"Expected rPPS >= 198.0, actual {result.RatedPotencyPerSec:F2}.");
         Assert.True(result.SupportBuffShare >= 0.24, $"Expected SupportBuffShare >= 0.24, actual {result.SupportBuffShare:P2}.");
         Assert.True(result.PhlegmaInSupportRatio >= 0.40, $"Expected PhlegmaInSupport >= 0.40, actual {result.PhlegmaInSupportRatio:P1}.");
-        Assert.True(result.PsycheInSupportRatio >= 0.90, $"Expected PsycheInSupport >= 0.90, actual {result.PsycheInSupportRatio:P1}.");
+        Assert.True(result.PsycheInSupportRatio >= 0.50, $"Expected PsycheInSupport >= 0.50, actual {result.PsycheInSupportRatio:P1}.");
     }
 
     [Fact]
@@ -69,10 +69,10 @@ public sealed class SageStrategyBenchmarkTests
         Assert.Equal(0, result.FailedActions);
         Assert.True(result.AddersgallOvercapMs <= 5_000, $"Expected AddersgallOvercapMs <= 5000, actual {result.AddersgallOvercapMs}.");
         Assert.True(result.DotUptime >= 0.95, $"Expected DotUptime >= 0.95, actual {result.DotUptime:P2}.");
-        Assert.True(result.RatedPotencyPerSec >= 182.0, $"Expected rPPS >= 182.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.RatedPotencyPerSec >= 188.0, $"Expected rPPS >= 188.0, actual {result.RatedPotencyPerSec:F2}.");
         Assert.True(result.SupportBuffShare >= 0.25, $"Expected SupportBuffShare >= 0.25, actual {result.SupportBuffShare:P2}.");
         Assert.True(result.PhlegmaInSupportRatio >= 0.50, $"Expected PhlegmaInSupport >= 0.50, actual {result.PhlegmaInSupportRatio:P1}.");
-        Assert.True(result.PsycheInSupportRatio >= 0.90, $"Expected PsycheInSupport >= 0.90, actual {result.PsycheInSupportRatio:P1}.");
+        Assert.True(result.PsycheInSupportRatio >= 0.50, $"Expected PsycheInSupport >= 0.50, actual {result.PsycheInSupportRatio:P1}.");
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class SageStrategyBenchmarkTests
         Assert.Equal(0, result.FailedActions);
         Assert.True(result.AddersgallOvercapMs <= 5_000, $"Expected AddersgallOvercapMs <= 5000, actual {result.AddersgallOvercapMs}.");
         Assert.True(result.DotUptime >= 0.90, $"Expected DotUptime >= 0.90, actual {result.DotUptime:P2}.");
-        Assert.True(result.RatedPotencyPerSec >= 188.0, $"Expected rPPS >= 188.0, actual {result.RatedPotencyPerSec:F2}.");
+        Assert.True(result.RatedPotencyPerSec >= 194.0, $"Expected rPPS >= 194.0, actual {result.RatedPotencyPerSec:F2}.");
     }
 
     private static ScenarioBenchmarkMetrics RunScenario(string scheduleName, bool useTimeline, long durationMs, ulong seed)

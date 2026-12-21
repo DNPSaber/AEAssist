@@ -495,7 +495,20 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         }
 
         var urgentSwordplay = swordplay > 0 && swordplayLeft <= 8_000;
+        var canIdleMoveAccel = ctx.Moving
+            && ctx.CannotHardcast
+            && !ctx.FightEnding
+            && !ctx.DowntimeImminent
+            && !ctx.HoldDungeonBurst
+            && !ctx.InCombo
+            && ctx.GrandImpactLeftMs == 0
+            && ctx.Level >= AccelerationLevel
+            && ctx.ReadySelf(Acceleration)
+            && ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true };
+
         var moveBreakHold = holdForEmbolden
+            && ctx.EvalMode != GcdEvalMode.ForecastLosslessInstant
+            && !canIdleMoveAccel
             && tune.MoveInstantMode >= 0.5
             && ctx.CannotHardcast
             && !ctx.Dualcast

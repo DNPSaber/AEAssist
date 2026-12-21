@@ -1713,6 +1713,61 @@ public sealed class DarkKnightCombatRunTests
     }
 
     [Fact]
+    public void FastGcdOpenerHoldsLivingShadowAndDisesteemLeadsDeliriumInRaidBurst()
+    {
+        InRotation(World(), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Ogcd).Key;
+            var enemy = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 100_000).Snapshot;
+            var bard = new PartyMemberSnapshot(2, 1002, JobId.Bard, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.RangedDps,
+                PositionYalms = new Vector3(2, 0, 0),
+                IsTargetable = true
+            };
+
+            // 1. 快技速（2.25s GCD）开场 1.0s 时，掠影示现与血乱仍应等待 5s 起手团辅窗，不可提前倾泻。
+            var fastOpenerFrame = BuildFrame(catalog, hp: 100, mp: 7_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                Party = new[] { bard },
+                JobGauge = DrkGauge(blood: 0, hasDarkArts: false, darksideMs: 28_000),
+                Encounter = default(EncounterSnapshot) with { InCombat = true, CombatElapsedMs = 1_000, IsDutyStarted = true, IsHighEndDuty = true },
+                ExecutionWindow = default(ExecutionWindow) with { GcdDurationMs = 2_250, CanSubmitGcd = false, OgcdQueueOpen = true, CanSubmitOgcd = true },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is LivingShadowId or BloodWeaponId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(fastOpenerFrame, ogcdKey, 1).Outcome);
+
+            // 2. 团辅窗口内血乱层数时间充裕时，高威力蔑视（1000p/2T 1750p）优先于血红乱（620p）。
+            var burstGcdFrame = BuildFrame(catalog, hp: 100, mp: 7_000, inCombat: true, enemies: [enemy]) with
+            {
+                CurrentTarget = new(Enemy),
+                JobGauge = DrkGauge(blood: 20, hasDarkArts: false, darksideMs: 28_000),
+                Statuses = new[]
+                {
+                    new StatusSnapshot(1, 786, 1002, 15_000, 1),
+                    new StatusSnapshot(1, ScornStatus, 1, 25_000, 1),
+                    new StatusSnapshot(1, Delirium3836Status, 1, 15_000, 3)
+                },
+                ActionStates = BuildActionStates(catalog, entry =>
+                    entry.CanonicalId is DisesteemId or ScarletDeliriumId
+                        ? ((byte)1, (byte)1, 0L, true)
+                        : ((byte)1, (byte)1, 30_000L, false))
+            };
+            var gcdResult = rotation.Resolve(burstGcdFrame, gcdKey, 2);
+            Assert.Equal(ResolverOutcome.Execute, gcdResult.Outcome);
+            Assert.Equal("disesteem", gcdResult.Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
+    [Fact]
     public void PendingTransitionAndAllySelfDebounceGuardsPreventPrematureFollowUps()
     {
         InRotation(World(), (_, loaded) =>

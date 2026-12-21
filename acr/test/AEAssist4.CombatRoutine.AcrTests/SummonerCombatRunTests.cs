@@ -845,6 +845,126 @@ public sealed class SummonerCombatRunTests
         Assert.True(potionUsedInWorld);
     }
 
+    [Fact]
+    public void EndgameLastGcdOverwritesLowPotencyEmeraldWithPrimalSummon()
+    {
+        // 剩余 1.3s 仅容 1 个 GCD（< 绿宝石之仪 1.5s 复唱），800p 泰坦召唤应覆写 280p 绿宝石之仪。
+        var timeline = new TimelineSchedule(1_300, [], [], [], []);
+        var attempts = Run(100, enemyCount: 1, duration: 1_300, timeline: timeline, prepare: world =>
+        {
+            var payload = ReadyCarbuncleGauge();
+            var gauge = payload.Summoner.GetValueOrDefault();
+            world.SetGauge(payload with
+            {
+                Summoner = gauge with
+                {
+                    Attunement = 2,
+                    AttunementType = SummonerAttunement.Garuda,
+                    AttunementRemainingMs = 15_000,
+                    IsBahamutReady = false,
+                    IsTitanReady = true,
+                    IsGarudaAttuned = true,
+                }
+            });
+        });
+
+        var firstGcd = attempts.First(x => x.ActionKind == ActionKind.Gcd);
+        Assert.Equal(25839u, firstGcd.ActualId); // Summon Titan II (800p) overwrites Emerald Rite (280p) on final GCD.
+    }
+
+    [Fact]
+    public void TwoTargetCleavePrefersIfritFirstWhenStationaryAndDashSafe()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var threePrimalGauge = new SummonerGauge(
+            0, 0, 0, 0, true,
+            SummonerPet.Carbuncle, SummonerPetGlam.Carbuncle,
+            SummonerAttunement.None,
+            IsBahamutReady: false, IsPhoenixReady: false,
+            IsIfritReady: true, IsTitanReady: true, IsGarudaReady: true,
+            IsIfritAttuned: false, IsTitanAttuned: false, IsGarudaAttuned: false);
+        ActionStateSnapshot OnlyPrimalsReady(ActionStateSnapshot s) =>
+            s.ActionKey.Value is "summon-ruby" or "summon-topaz" or "summon-emerald"
+                ? s
+                : s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 };
+
+        static EntitySnapshot[] BuildMeleePack(int count) =>
+            Enumerable.Range(0, count).Select(i => new EntitySnapshot(
+                (ulong)(Dummy + (ulong)i), (uint)(1 + i), CombatEntityCategory.Hostile, new Vector3(i, 0, 2.5f), 0.5f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: false)).ToArray();
+
+        // 2 目标顺劈且站定近战安全：优先火神（369.1 PPS 2T）高于泰坦。
+        var twoTargetFrame = BuildResolverFrame(frozen.ActionCatalog, threePrimalGauge, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false,
+            entities: BuildMeleePack(2),
+            actionOverride: OnlyPrimalsReady);
+        frozen.Update?.Invoke(twoTargetFrame, lifecycleCtx);
+        var twoTargetDecision = frozen.ResolverHandlers["Gcd:summoner-gcd"](twoTargetFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, twoTargetDecision.Outcome);
+        Assert.Equal("summon-ruby", twoTargetDecision.Intent.ActionKey.Value);
+
+        // 单目标常规无轴无团辅：维持泰坦优先。
+        var singleTargetFrame = BuildResolverFrame(frozen.ActionCatalog, threePrimalGauge, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false,
+            entities: BuildMeleePack(1),
+            actionOverride: OnlyPrimalsReady);
+        frozen.Update?.Invoke(singleTargetFrame, lifecycleCtx);
+        var singleTargetDecision = frozen.ResolverHandlers["Gcd:summoner-gcd"](singleTargetFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, singleTargetDecision.Outcome);
+        Assert.Equal("summon-topaz", singleTargetDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void StationarySwiftcastRescuesRubyRiteBeforeDowntime()
+    {
+        // 8.0s 进入停手：在 5.0s（GcdRem=1.2s，下个 GCD 残窗 1.8s < 2.8s 红宝石读条）时，站定 oGCD 交即刻咏唱，
+        // 随后在 6.2s 瞬发抢出 620p 红宝石之仪而非退回 400p 毁荡。
+        var timeline = new TimelineSchedule(
+            60_000,
+            [new TimelineSegment(8_000, 18_000, TimelineWindowFlags.Untargetable)],
+            [], [], []);
+        var frozen = LoadFrozenRotation(timeline);
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ifritGauge = new SummonerGauge(
+            2, 0, 0, 15_000, true,
+            SummonerPet.Carbuncle, SummonerPetGlam.Carbuncle,
+            SummonerAttunement.Ifrit,
+            IsBahamutReady: false, IsPhoenixReady: false,
+            IsIfritReady: false, IsTitanReady: false, IsGarudaReady: false,
+            IsIfritAttuned: true, IsTitanAttuned: false, IsGarudaAttuned: false);
+
+        var ogcdFrame = BuildResolverFrame(frozen.ActionCatalog, ifritGauge, inCombat: true,
+            nowMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "swiftcast" => s,
+                "ruby-rite" => s with { CastTimeMs = 2_800 },
+                "ruin" => s with { CastTimeMs = 1_500 },
+                _ => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 },
+            });
+        frozen.Update?.Invoke(ogcdFrame, lifecycleCtx);
+        var ogcdDecision = frozen.ResolverHandlers["Ogcd:summoner-ogcd"](ogcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcdDecision.Outcome);
+        Assert.Equal("swiftcast", ogcdDecision.Intent.ActionKey.Value);
+
+        var gcdFrame = BuildResolverFrame(frozen.ActionCatalog, ifritGauge, inCombat: true,
+            nowMs: 6_200, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: new[] { new StatusSnapshot(1, 167, 1, 10_000, 1) }, // Swiftcast active
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ruby-rite" => s with { CastTimeMs = 0 },
+                "ruin" => s with { CastTimeMs = 0 },
+                _ => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 },
+            });
+        frozen.Update?.Invoke(gcdFrame, lifecycleCtx);
+        var gcdDecision = frozen.ResolverHandlers["Gcd:summoner-gcd"](gcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, gcdDecision.Outcome);
+        Assert.Equal("ruby-rite", gcdDecision.Intent.ActionKey.Value);
+    }
+
     private static void AssertNotAction(ResolverResult decision, string unexpectedKey)
     {
         if (decision.Outcome == ResolverOutcome.Execute)
@@ -856,7 +976,7 @@ public sealed class SummonerCombatRunTests
             (ulong)(Dummy + (ulong)i), (uint)(1 + i), CombatEntityCategory.Hostile, new Vector3(i, 0, 5), 0.5f, 0f,
             false, false, null, null, true, true, false, inCombat, hp, maxHp, 0, 0, null, IsDummy: false)).ToArray();
 
-    private static FrozenRotation LoadFrozenRotation()
+    private static FrozenRotation LoadFrozenRotation(TimelineSchedule? timeline = null)
     {
         var assemblyPath = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", PackageFolder, PackageFolder + ".dll");
         Assert.True(File.Exists(assemblyPath), $"Built package assembly not found: {assemblyPath}");
@@ -864,6 +984,8 @@ public sealed class SummonerCombatRunTests
         var packageType = assembly.GetTypes()
             .Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
         var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        if (timeline is not null && package is ICombatRoutinePackageHost hostAware)
+            hostAware.Start(new StubHostAbilities(new StaticCombatTimeline(timeline)));
         var info = Assert.Single(package.GetRotations());
         return package.CreateRotation(info.RotationId).Freeze();
     }
@@ -1358,5 +1480,20 @@ public sealed class SummonerCombatRunTests
     {
         public TimelineSchedule? Current => current;
         public TimelinePhaseState PhaseState => default;
+    }
+
+    private sealed class StubHostAbilities(ICombatTimeline timeline) : ICombatRoutineHostAbilities
+    {
+        public ICombatRoutineHostServices Services { get; } = new StubHostServices(timeline);
+        public IChatCommandHost Commands => throw new NotSupportedException();
+        public IInterPluginHost Ipc => throw new NotSupportedException();
+        public IGameChatHost Chat => throw new NotSupportedException();
+        public IGameLogHost Log => throw new NotSupportedException();
+    }
+
+    private sealed class StubHostServices(ICombatTimeline timeline) : ICombatRoutineHostServices
+    {
+        public T? Get<T>() where T : class => typeof(T) == typeof(ICombatTimeline) ? timeline as T : null;
+        public object? Get(Type serviceType) => serviceType == typeof(ICombatTimeline) ? timeline : null;
     }
 }

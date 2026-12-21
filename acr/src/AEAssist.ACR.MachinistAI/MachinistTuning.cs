@@ -102,7 +102,7 @@ internal readonly struct MachinistTuning
         queenEndDumpMs: 14_000.0,
         abilityEndDumpMs: 10_000.0,
         buffDriftWaitMaxMs: 9_000.0,
-        openerDcCmPriorityMode: 0.0,
+        openerDcCmPriorityMode: 1.0,
         reassembleSupportDeferMs: 4_000.0);
 
     /// <summary>默认参数数值向量（供 <c>AcrOptimizationRegistry</c> 反射读取）。</summary>

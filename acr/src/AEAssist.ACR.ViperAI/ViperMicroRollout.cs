@@ -240,6 +240,8 @@ internal static class ViperMicroRollout
         var comboDur = (state.BaseGcdMs * 34L) / 10L;
         if (state.RaidRemainingMs > 0)
             return state.RaidRemainingMs >= reawakenDur + comboDur;
+        if (state.RaidExpectedInMs <= comboDur + 2_000)
+            return false;
 
         return true;
     }

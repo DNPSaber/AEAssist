@@ -156,6 +156,14 @@ public static class BardOgcdRules
 
         var bvBlocked = ctx.IsBlocked(BardAction.BattleVoice);
         var ragingMs = ctx.RagingRemainingMs;
+        if (ctx.IsCompress1GActive
+            && ragingMs == 0
+            && !ctx.IsBlocked(BardAction.RagingStrikes)
+            && ctx.IsReady(BardAction.RagingStrikes))
+        {
+            return ResolverResult.NoDecision;
+        }
+
         var alignedWithRaidBuffs = ctx.BattleVoiceRemainingMs >= PotionWindowTailMs
             && ctx.RadiantFinaleRemainingMs >= PotionWindowTailMs;
         var alignedWithRagingOpener = ragingMs >= 16_000
@@ -163,8 +171,10 @@ public static class BardOgcdRules
             && ctx.CooldownRemainingMs(BardAction.BattleVoice) <= 3_000;
         var fallbackAligned = (bvBlocked || ctx.IsBlocked(BardAction.RadiantFinale))
             && ragingMs >= PotionWindowTailMs;
+        var finalFightPotion = ctx.FightRemainingMs <= 32_000
+            && ctx.TimeToNextBurstMs > ctx.FightRemainingMs;
 
-        if (!alignedWithRaidBuffs && !alignedWithRagingOpener && !fallbackAligned)
+        if (!alignedWithRaidBuffs && !alignedWithRagingOpener && !fallbackAligned && !finalFightPotion)
             return ResolverResult.NoDecision;
 
         var target = ctx.Targets.Primary;
@@ -241,7 +251,8 @@ public static class BardOgcdRules
 
         if (!ctx.Targets.HasPrimary
             || ctx.Control.SongMode == BardSongMode.Hold
-            || ctx.Timeline.IsDowntimeAt(ctx.TimelineNowMs))
+            || ctx.Timeline.IsDowntimeAt(ctx.TimelineNowMs)
+            || ctx.FightRemainingMs <= 3_000)
         {
             return ResolverResult.NoDecision;
         }

@@ -16,9 +16,12 @@ internal sealed class WarriorPolicy
     // 解放的三次消耗在 15 秒窗口内额外回转 15 秒战嚎。
     internal const long ReleaseChargeHorizonMs = ReleaseDurationMs + ReleaseStacks * InfuriateReductionMs;
 
+    internal const long TimelineBurstHoldLimitMs = 5_000;
+
     internal static readonly BurstWindowOptions BurstOptions = new(
         OpenerDelayMs: 9_000,
         CarryHorizonMs: 24_000,
+        AllowNullBossInHighEndDuty: true,
         TimelineSettleDelayMs: 3_500);
 
     internal static readonly TankEnmitySpec EnmitySpec = new(

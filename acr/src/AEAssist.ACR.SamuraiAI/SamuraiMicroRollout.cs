@@ -242,7 +242,8 @@ internal static class SamuraiMicroRollout
         in SamuraiMiniState state,
         byte level,
         bool saveTrashBurst,
-        bool expectedSoon)
+        bool expectedSoon,
+        bool hasTimelineBurst = false)
     {
         if (!state.BurstAllowed)
             return false;
@@ -275,8 +276,9 @@ internal static class SamuraiMicroRollout
         if (noMoreBurstInFight && state.FightRemainingMs >= 2L * state.GcdMs + 1_300L)
             return true;
 
-        // 团辅未到但刚打完上一轮意气冲天（冷却 > 55s）且非临近团辅时，允许在奇数分钟释放一层明镜防浪费。
-        return !expectedSoon && state.IkishotenCdMs > 55_000;
+        // 仅在无团辅队友且无时间轴爆发窗的纯单人木桩/小怪下允许奇数分钟提前释放明镜；
+        // 有团辅或时间轴时保留至防满层溢出的 2 分钟前夕（timeToCap <= 3*GcdMs）与 2 分钟窗内双天道。
+        return !state.HasPartyBuffer && !hasTimelineBurst && !expectedSoon && state.IkishotenCdMs > 55_000;
     }
 
     /// <summary>终战 &lt;= 6 GCD 内、尚余 3 闪且无天道状态时，判定是否应提前开明镜升格天道雪月花。</summary>
@@ -314,9 +316,12 @@ internal static class SamuraiMicroRollout
         if ((long)state.GcdRemainingMs + castMs > state.FightRemainingMs)
             return false;
 
+        var missingSetsu = (state.SenMask & (byte)SamuraiSen.Setsu) == 0;
         var gcdsNeededForThirdSen = state.HasMeikyo || state.ComboStep is 2 or 3
             ? 1
-            : state.ComboStep == 1 ? 1 : 2;
+            : state.ComboStep == 1
+                ? (missingSetsu ? 1 : 2)
+                : (missingSetsu ? 2 : 3);
         var timeNeededForMidare = (long)state.GcdRemainingMs + (long)gcdsNeededForThirdSen * state.GcdMs + castMs;
         if (state.FightRemainingMs >= timeNeededForMidare)
             return false;

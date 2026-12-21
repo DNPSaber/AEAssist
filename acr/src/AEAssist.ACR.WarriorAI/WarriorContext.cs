@@ -136,11 +136,13 @@ internal readonly ref struct WarriorGcdContext
     public bool HoldBurstForDyingTrash =>
         SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.DungeonSaveBurst, true) && Pack.IsDyingPack();
 
-    public bool HoldNonExpiringRend =>
-        (Frame.Player.IsMoving == true
-            && SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.HoldOnslaughtWhileMoving, true))
-        || Frame.WorldHints.IsDashSafe == false
+    public bool IsRendDashUnsafe =>
+        Frame.WorldHints.IsDashSafe == false
         || Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement;
+
+    public bool HoldNonExpiringRend =>
+        Frame.Player.IsMoving == true
+        && SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.HoldOnslaughtWhileMoving, true);
 
     public bool InfuriateNeedsRoom => NeedsInfuriateRoom(Frame, Beast, InfuriateCapHorizon(Level, GcdMs));
     public bool RoomBeforeRelease => !HoldBurstForDyingTrash && NeedsRoomBeforeRelease(Frame, Level, Beast, GcdMs);
@@ -177,7 +179,9 @@ internal readonly ref struct WarriorGcdContext
         && ReadyOnTarget(Frame, Ruination, Target, WithinMeleeRange);
 
     public bool RendReady =>
-        !Frame.IsProactiveAttack && HasStatus(Frame, RendReadyStatus)
+        !Frame.IsProactiveAttack
+        && !IsRendDashUnsafe
+        && HasStatus(Frame, RendReadyStatus)
         && WithinCombatReach
         && CanReach(Frame, Rend, Target, WithinCombatReach)
         && ReadyOnTarget(Frame, Rend, Target, WithinCombatReach);
@@ -274,6 +278,12 @@ internal readonly ref struct WarriorOgcdContext
     public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
     public bool ExpectedSoon => !DumpBeforeFightEnd && BurstClock.ExpectedSoon(GcdMs);
     public bool IsSettled => Motion?.IsSettled(Frame, 1_000) ?? (Frame.Player.IsMoving != true);
+
+    public bool TimelineBurstHold => Timeline is { HasBurstWindows: true }
+        && !Timeline.IsBurstAllowed(TimelineNowMs)
+        && Timeline.NextAllowedBurstInMs(TimelineNowMs) <= TimelineBurstHoldLimitMs
+        && (FightRemainingMs == long.MaxValue
+            || FightRemainingMs > Timeline.NextAllowedBurstInMs(TimelineNowMs) + TimelineBurstHoldLimitMs);
 
     public DungeonPackMetrics Pack
     {

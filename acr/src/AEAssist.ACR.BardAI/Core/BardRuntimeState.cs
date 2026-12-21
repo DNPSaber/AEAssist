@@ -24,7 +24,7 @@ public sealed class BardRuntimeState
 
     private const long NeverMs = long.MinValue;
     private const long SongSubmitGuardMs = 1_000;
-    private const long ResyncThresholdMs = 15_000;
+    private const long ResyncThresholdMs = 3_000;
 
     private long? _lastEpoch;
     private long _lastSampledAtMs = NeverMs;
