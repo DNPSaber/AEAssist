@@ -718,10 +718,11 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         var owned = inventory != null
             && (inventory->GetInventoryItemCount(baseItemId, false, false, false, 0) > 0
                 || inventory->GetInventoryItemCount(baseItemId, true, false, false, 0) > 0);
-        var active = am->IsRecastTimerActive(ActionType.Item, itemId);
+        var queryId = ResolveUsableItemId(itemId);
+        var active = am->IsRecastTimerActive(ActionType.Item, queryId);
         return new ItemStateRead(owned, active,
-            am->GetRecastTime(ActionType.Item, itemId) * 1000f,
-            am->GetRecastTimeElapsed(ActionType.Item, itemId) * 1000f);
+            am->GetRecastTime(ActionType.Item, queryId) * 1000f,
+            am->GetRecastTimeElapsed(ActionType.Item, queryId) * 1000f);
     }
 
     public unsafe uint ResolveUsableItemId(uint itemId)

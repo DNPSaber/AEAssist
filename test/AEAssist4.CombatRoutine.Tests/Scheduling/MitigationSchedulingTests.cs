@@ -922,7 +922,7 @@ public sealed class MitigationSchedulingTests
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true, DisableAutoAntiKnockbackInHighEndDuty = false }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
@@ -1031,116 +1031,6 @@ public sealed class MitigationSchedulingTests
             false).Succeeded);
         Assert.Equal(1, fallbackRotation.TankBusterCalls);
         Assert.Equal(7ul, fallbackRotation.LastRequest.TargetObjectId);
-    }
-
-    [Theory]
-    [InlineData(true, true, CombatDutyMode.Auto, false)]
-    [InlineData(true, true, CombatDutyMode.Casual, true)]
-    [InlineData(false, true, CombatDutyMode.HighEnd, false)]
-    [InlineData(true, false, CombatDutyMode.Auto, true)]
-    public void AutoMitigationRespectsHighEndDisableSettingAndDutyModeOverride(
-        bool isHighEndDuty, bool disableInHighEnd, CombatDutyMode dutyMode, bool expectedTriggered)
-    {
-        var settings = new CombatRoutineSettings
-        {
-            AutoMitigation = true,
-            DisableAutoMitigationInHighEndDuty = disableInHighEnd,
-            DutyMode = dutyMode
-        };
-        var raidwideScheduler = new CombatScheduler(settings, aoeActions: static () => new HashSet<uint> { 42 }, diagnosticsEnabled: false);
-        using var raidwideRotation = new MitigationRotation();
-        var baseFrame = Frame(1_000, [Enemy(30, 42, 1_800)]);
-        var frame = baseFrame with { Encounter = baseFrame.Encounter with { IsHighEndDuty = isHighEndDuty } };
-
-        Assert.Equal(expectedTriggered, raidwideScheduler.ExecuteFrame(frame, State(1_000), new Host(), raidwideRotation, true, false).Succeeded);
-        Assert.Equal(expectedTriggered, raidwideScheduler.LastFrame.AutoMitigationEnabled);
-        Assert.Equal(expectedTriggered ? 1 : 0, raidwideRotation.Calls);
-
-        var busterScheduler = new CombatScheduler(settings, aoeActions: null, tankBusterActions: static () => new HashSet<uint> { 26153 }, diagnosticsEnabled: false);
-        using var busterRotation = new MitigationRotation(tankBuster: true);
-        var busterFrame = Frame(1_000, [Enemy(30, 26153, 1_800) with { CastTargetObjectId = 7 }]) with
-        {
-            Player = default(PlayerSnapshot) with { ObjectId = 7, Role = JobRole.Tank, IsDead = false },
-            Encounter = baseFrame.Encounter with { IsHighEndDuty = isHighEndDuty }
-        };
-
-        Assert.Equal(expectedTriggered, busterScheduler.ExecuteFrame(busterFrame, State(1_000, gcd: 0), new Host(), busterRotation, true, false).Succeeded);
-        Assert.Equal(expectedTriggered, busterScheduler.LastFrame.AutoMitigationEnabled);
-        Assert.Equal(expectedTriggered ? 1 : 0, busterRotation.TankBusterCalls);
-    }
-
-    [Theory]
-    [InlineData(true, true, CombatDutyMode.Auto, false)]
-    [InlineData(false, true, CombatDutyMode.Auto, true)]
-    [InlineData(true, true, CombatDutyMode.Casual, true)]
-    [InlineData(false, true, CombatDutyMode.HighEnd, false)]
-    [InlineData(true, false, CombatDutyMode.Auto, true)]
-    public void TimelineAntiKnockbackRespectsHighEndDisableSettingAndDutyModeOverride(
-        bool isHighEndDuty, bool disableInHighEnd, CombatDutyMode dutyMode, bool expectedTriggered)
-    {
-        const uint armsLengthId = 7548;
-        var world = new SimulatedCombatWorld();
-        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Bard, Role = JobRole.RangedDps, Level = 100 });
-        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
-        world.SetEntities([new(player, "Player")]);
-        world.SetCurrentTarget(null);
-        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
-        {
-            InCombat = true,
-            IsPvp = false,
-            DutyState = DutyState.InProgress,
-            IsHighEndDuty = isHighEndDuty
-        });
-        world.DeclareRange([SimulatedActionSpec.Ogcd(armsLengthId, recastMs: 120_000, rangeYalms: 0) with { Level = 32 }]);
-
-        var schedule = new TimelineSchedule(60_000, [], [], [], [], [], new TimelinePhaseGraph("p1",
-        [
-            new("p1", "Phase 1", null, [],
-            [
-                new("kb-1", 10_000, 8001, "Knockback", 3_000, 3_000,
-                    TimelineEncounterEventKind.Knockback, TimelineDamageType.Unknown, TimelineEventSeverity.High, "p1")
-            ], [], []),
-        ]));
-
-        var timelineService = new CombatTimelineService();
-        timelineService.Set(schedule);
-
-        var config = new Configuration
-        {
-            Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings
-            {
-                IsEnabled = true,
-                AutoAntiKnockback = true,
-                DisableAutoAntiKnockbackInHighEndDuty = disableInHighEnd,
-                DutyMode = dutyMode
-            }
-        };
-        var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
-            world, auras, CombatRoutineServiceStubs.Client(), world, config,
-            CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), timelineService,
-            new WorldProbe(config, world, auras));
-        service.IsEnabled = true;
-
-        var dispatcher = DispatchProxyStub.Create<IBindingDispatcher>((_, _) => null);
-        var hotkeys = new CombatRoutineHotkeys(
-            new RotationUiService(),
-            dispatcher,
-            DispatchProxyStub.Create<ICombatHotkeyInput>((method, _) => DispatchProxyStub.Default(method.ReturnType)),
-            new HotkeyCapture());
-        var timeline = new TimelineInterpreter();
-
-        timelineService.SetPhaseState(new TimelinePhaseState("p1", 10_500, 0));
-        world.Advance(100);
-        service.ProcessFrame(hotkeys, timeline, dispatcher);
-
-        Assert.NotNull(service.Snapshot.HostState.KnockbackAtMs);
-        Assert.Equal(expectedTriggered ? 1 : 0, world.ActionRequests);
-        if (expectedTriggered)
-            Assert.Equal(armsLengthId, Assert.Single(service.Snapshot.Attempts).ActualId);
-        else
-            Assert.Empty(service.Snapshot.Attempts);
     }
 
     private static CombatScheduler Scheduler(bool enabled = true) =>

@@ -1,7 +1,7 @@
 <Project>
 
   <!-- 解决方案级 -t:Rebuild 时由解决方案统一调度各工程 Clean/Build，禁止后启动的子工程（如依赖 23 个 ACR 的 Benchmarks）
-       经 CleanReferencedProjects 递归清理正在被其他并行工程编译的跨解决方案宿主引用（如 Timeline.Scripting / AEAssist4）。 -->
+       经 CleanReferencedProjects 递归清理正在被其他并行工程编译的跨解决方案宿主引用（如 AEAssist4.Scripting / AEAssist4）。 -->
   <Target Name="CleanReferencedProjects" DependsOnTargets="PrepareProjectReferences">
     <MSBuild
         Projects="@(_MSBuildProjectReferenceExistent)"
@@ -12,5 +12,15 @@
         ContinueOnError="$(ContinueOnError)"
         RemoveProperties="%(_MSBuildProjectReferenceExistent.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)" />
   </Target>
+
+  <!-- 启用编译期时间轴 API 导出时，显式声明对 Timeline.Validator 的构建顺序依赖（不引用程序集、不复制产物），
+       保证 MSBuild 在并行构建 23 个 ACR 前先完成最新 Timeline.Validator 的编译，消除旧版 Contracts 错配与 MSB3026 文件锁竞态。 -->
+  <ItemGroup Condition="'$(UseHostProjectReferences)' == 'true' And '$(GenerateTimelineApiDocs)' == 'true' And '$(MSBuildProjectName)' != 'AEAssist4.Timeline.Validator' And Exists('$(MSBuildThisFileDirectory)tools\AEAssist4.Timeline.Validator\AEAssist4.Timeline.Validator.csproj')">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)tools\AEAssist4.Timeline.Validator\AEAssist4.Timeline.Validator.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      ExcludeAssets="all"
+                      SkipGetTargetFrameworkProperties="true" />
+  </ItemGroup>
 
 </Project>

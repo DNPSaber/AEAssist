@@ -9,7 +9,7 @@ using AEAssist4.Framework.Services;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
 using AEAssist4.TargetSelector;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using Dalamud.Game.Text;
 using Xunit;
 using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;

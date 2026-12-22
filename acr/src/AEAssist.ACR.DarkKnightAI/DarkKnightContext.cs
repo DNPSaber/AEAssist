@@ -112,7 +112,7 @@ internal readonly ref struct DarkKnightGcdContext(
         && PendingEffectQuery.IsTransitionPending(Frame, BloodWeapon.Key, 1_500);
 
     public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
-    public bool HoldBurstForDyingTrash => SettingQuery.ReadBoolOrDefault(Context, DarkKnightSettings.DungeonSaveBurst, true)
+    public bool HoldBurstForDyingTrash => !Frame.DungeonSaveBurstDisabled
         && Pack.IsDyingPack();
     public bool RoomBeforeBurst => !HoldBurstForDyingTrash
         && NeedsBloodRoomBeforeDelirium(Frame, Level, Blood, GcdMs, ExpectedSoon);
@@ -162,7 +162,7 @@ internal readonly ref struct DarkKnightOgcdContext(
 
     public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
     public bool IsDungeonTrash => Pack.IsDungeonTrash;
-    public bool HoldBurstForDyingTrash => SettingQuery.ReadBoolOrDefault(Context, DarkKnightSettings.DungeonSaveBurst, true)
+    public bool HoldBurstForDyingTrash => !Frame.DungeonSaveBurstDisabled
         && Pack.IsDyingPack();
 
     public DarkKnightGauge? Gauge => Frame.JobGauge?.DarkKnight;

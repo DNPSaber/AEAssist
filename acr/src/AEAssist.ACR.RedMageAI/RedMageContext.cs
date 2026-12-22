@@ -181,7 +181,7 @@ internal readonly ref struct RedMageContext
     public bool TimelineBurstHold => !IsPrecombatGcd && Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
     public bool DowntimeBurstHold => !IsPrecombatGcd && NextDowntimeInMs is > 0 and <= 10_000;
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public bool HoldDungeonBurst
     {
@@ -364,7 +364,7 @@ internal readonly ref struct RedMageContext
     }
 
     public bool AutoCorps => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Corps, true);
-    public bool AutoEngage => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Engage, true);
+    public bool AutoEngage => true;
     public bool AutoDisplace => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Displace, false);
     public bool ReserveCorps => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.ReserveCorps, false);
     public bool ReserveDisplace => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.ReserveDisplace, false);

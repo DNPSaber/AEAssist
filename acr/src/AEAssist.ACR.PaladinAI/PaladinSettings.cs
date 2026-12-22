@@ -8,9 +8,6 @@ namespace AEAssist.ACR.PaladinAI;
 internal static class PaladinSettings
 {
     public const string AutoPull = "auto-pull";
-    public const string CountdownPull = "countdown-pull";
-    public const string Potion = "potion";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string HoldInterveneWhileMoving = "hold-intervene-moving";
     public const string AutoClemency = "auto-clemency";
     public const string AutoInvuln = "auto-invuln";
@@ -24,12 +21,9 @@ internal static class PaladinSettings
     public const string MutAutoPullOn = "mut.auto_pull.on";
     public const string MutAutoPullOff = "mut.auto_pull.off";
     public const string MutAutoClemencyOff = "mut.auto_clemency.off";
-    public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
     public const string MutAutoInvulnOn = "mut.auto_invuln.on";
     public const string MutAutoInvulnOff = "mut.auto_invuln.off";
     public const string MutHoldInterveneMovingOn = "mut.hold_intervene_moving.on";
-    public const string MutPotionOff = "mut.potion.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -51,38 +45,12 @@ internal static class PaladinSettings
                 sectionKey: "ai.pld.section.pull", // 开怪与拉怪
                 descriptionKey: "ai.pld.auto_pull_hint",
                 includeInOverlay: true)
-            .AddToggle(
-                CountdownPull,
-                "ai.pld.countdown_pull", // 倒计时远程开怪
-                "ai.pld.short.countdown_pull", // 倒计时开怪
-                defaultValue: false,
-                sectionKey: "ai.pld.section.pull", // 开怪与拉怪
-                descriptionKey: "ai.pld.countdown_pull_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Potion,
-                "ai.pld.potion", // 双数分钟爆发使用力量药
-                "ai.pld.short.potion", // 爆发药
-                defaultValue: false,
-                sectionKey: "ai.pld.section.combat", // 战斗控制
-                descriptionKey: "ai.pld.potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.pld.dungeon_save_burst", // 四人本残血波次保留爆发
-                "ai.pld.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.pld.section.combat", // 战斗控制
-                descriptionKey: "ai.pld.dungeon_save_burst_hint",
-                includeInOverlay: true)
-            .AddToggle(
+            .AddToggleSetting(
                 AutoInvuln,
-                "ai.pld.auto_invuln", // 无敌参与自动减伤
-                "ai.pld.short.auto_invuln", // 自动无敌
+                "ai.pld.auto_invuln", // 自动无敌
                 defaultValue: TankMitigationQuery.AutoInvulnDefault,
                 sectionKey: "ai.pld.section.combat", // 战斗控制
-                descriptionKey: "ai.pld.auto_invuln_hint",
-                includeInOverlay: true)
+                descriptionKey: "ai.pld.auto_invuln_hint")
             .AddToggleSetting(
                 HoldInterveneWhileMoving,
                 "ai.pld.hold_intervene_moving", // 移动时暂缓调停突进
@@ -134,31 +102,21 @@ internal static class PaladinSettings
                 "Disable dungeon trash auto-pull")
             .AddMutation(MutAutoClemencyOff, AutoClemency, SettingValue.FromBool(false), "Disable automatic self-Clemency")
             .AddBoolMutations(
-                MutDungeonSaveBurstOn,
-                MutDungeonSaveBurstOff,
-                DungeonSaveBurst,
-                "Save burst on dying dungeon packs",
-                "Spend burst normally without dungeon trash hold")
-            .AddBoolMutations(
                 MutAutoInvulnOn,
                 MutAutoInvulnOff,
                 AutoInvuln,
                 "Allow Hallowed Ground in auto-mitigation",
                 "Keep Hallowed Ground manual (disable auto-invulnerability)")
             .AddMutation(MutHoldInterveneMovingOn, HoldInterveneWhileMoving, SettingValue.FromBool(true), "Hold Intervene while moving")
-            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,
                 MutAutoClemencyOff,
-                MutDungeonSaveBurstOff,
                 MutHoldInterveneMovingOn,
                 MutAutoInvulnOn)
             .AddPreset(
                 PresetDungeon,
                 MutAutoPullOn,
-                MutDungeonSaveBurstOn,
-                MutPotionOff,
                 MutAutoInvulnOn)
             .AddChangelog(
                 "4.2.1",

@@ -7,11 +7,7 @@ namespace AEAssist.ACR.ReaperAI;
 /// <summary>钐镰客面板声明：通过 <see cref="AcrStandardUiBuilder"/> 装配开关、策略选项、热键、更新日志与浮层窗格。</summary>
 internal static class ReaperSettings
 {
-    public const string CountdownPull = "countdown-pull";
-    public const string AutoSoulsow = "auto-soulsow";
-    public const string Potion = "potion";
     public const string AutoEnshroud = "auto-enshroud";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string BurstMode = "burst-mode";
     public const string BurstModeAuto = "auto";
@@ -46,20 +42,14 @@ internal static class ReaperSettings
     public const string HotkeyTrueNorth = ReaperCommands.CommandUtilTrueNorth;
     public const string HotkeyArmsLength = ReaperCommands.CommandUtilAntiKb;
 
-    public const string MutCountdownPullOn = "mut.countdown_pull.on";
-    public const string MutCountdownPullOff = "mut.countdown_pull.off";
-    public const string MutAutoSoulsowOn = "mut.auto_soulsow.on";
     public const string MutAutoEnshroudOn = "mut.auto_enshroud.on";
     public const string MutAutoEnshroudOff = "mut.auto_enshroud.off";
-    public const string MutPotionOff = "mut.potion.off";
     public const string MutBurstAuto = "mut.burst_mode.auto";
     public const string MutBurstDouble = "mut.burst_mode.double";
     public const string MutBurstTriple = "mut.burst_mode.triple";
     public const string MutBurstStandard = "mut.burst_mode.standard";
     public const string MutPotionCadence06 = "mut.potion_cadence.06";
     public const string MutPotionCadence28 = "mut.potion_cadence.28";
-    public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -74,44 +64,12 @@ internal static class ReaperSettings
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.rpr")
             .AddToggle(
-                CountdownPull,
-                "ai.rpr.countdown_pull", // 倒计时勾刃开怪
-                "ai.rpr.short.countdown_pull", // 倒计时勾刃
-                defaultValue: true,
-                sectionKey: "ai.rpr.section.opener", // 开怪与准备
-                descriptionKey: "ai.rpr.countdown_pull_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                AutoSoulsow,
-                "ai.rpr.auto_soulsow", // 脱战自动播魂种
-                "ai.rpr.short.auto_soulsow", // 自动播魂种
-                defaultValue: true,
-                sectionKey: "ai.rpr.section.opener", // 开怪与准备
-                descriptionKey: "ai.rpr.auto_soulsow_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Potion,
-                "ai.rpr.potion", // 爆发窗口使用力量药
-                "ai.rpr.short.potion", // 爆发药
-                defaultValue: false,
-                sectionKey: "ai.rpr.section.combat", // 战斗控制
-                descriptionKey: "ai.rpr.potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
                 AutoEnshroud,
                 "ai.rpr.auto_enshroud", // 自动进入夜游魂衣
                 "ai.rpr.short.auto_enshroud", // 自动附体
                 defaultValue: true,
                 sectionKey: "ai.rpr.section.combat", // 战斗控制
                 descriptionKey: "ai.rpr.auto_enshroud_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.rpr.dungeon_save_burst", // 副本道中保留爆发
-                "ai.rpr.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.rpr.section.dungeon", // 副本与日随
-                descriptionKey: "ai.rpr.dungeon_save_burst_hint",
                 includeInOverlay: true)
             .AddSelectSetting(
                 BurstMode,
@@ -205,46 +163,25 @@ internal static class ReaperSettings
                 new HotkeyChord(VirtualKeys.VK_4, Control: true, Alt: true),
                 ArmsLength.CanonicalId)
             .AddBoolMutations(
-                MutCountdownPullOn,
-                MutCountdownPullOff,
-                CountdownPull,
-                "Enable countdown Harpe pull on boss targets",
-                "Disable countdown Harpe pull")
-            .AddMutation(MutAutoSoulsowOn, AutoSoulsow, SettingValue.FromBool(true), "Enable out-of-combat Soulsow preparation")
-            .AddBoolMutations(
                 MutAutoEnshroudOn,
                 MutAutoEnshroudOff,
                 AutoEnshroud,
                 "Enable automatic Enshroud entry",
                 "Hold Enshroud for phase pushes or manual control")
-            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddMutation(MutBurstAuto, BurstMode, SettingValue.FromOptionKey(BurstModeAuto), "Auto double Enshroud (0-6) and triple Enshroud on 2-8 potion windows")
             .AddMutation(MutBurstDouble, BurstMode, SettingValue.FromOptionKey(BurstModeDouble), "Always hold 50 Shroud for double Enshroud")
             .AddMutation(MutBurstTriple, BurstMode, SettingValue.FromOptionKey(BurstModeTriple), "Pool 100 Shroud for triple Enshroud in next burst")
             .AddMutation(MutBurstStandard, BurstMode, SettingValue.FromOptionKey(BurstModeStandard), "Gluttony-aligned standard Enshroud cadence")
             .AddMutation(MutPotionCadence06, PotionCadence, SettingValue.FromOptionKey(PotionCadence06), "Use 0-6 double-Enshroud potion cadence")
             .AddMutation(MutPotionCadence28, PotionCadence, SettingValue.FromOptionKey(PotionCadence28), "Use 2-8 triple-Enshroud potion cadence")
-            .AddBoolMutations(
-                MutDungeonSaveBurstOn,
-                MutDungeonSaveBurstOff,
-                DungeonSaveBurst,
-                "Save burst on dying dungeon packs",
-                "Spend burst normally without dungeon trash hold")
             .AddPreset(
                 PresetHighEnd,
-                MutCountdownPullOn,
-                MutAutoSoulsowOn,
                 MutAutoEnshroudOn,
-                MutBurstAuto,
-                MutDungeonSaveBurstOff)
+                MutBurstAuto)
             .AddPreset(
                 PresetDungeon,
-                MutCountdownPullOff,
-                MutAutoSoulsowOn,
                 MutAutoEnshroudOn,
-                MutBurstAuto,
-                MutDungeonSaveBurstOn,
-                MutPotionOff)
+                MutBurstAuto)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

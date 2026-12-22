@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  AEAssist4 小版本发布（只自增 z：1.1.0 -> 1.1.1）：Release 构建 → 上传 COS → 提交并推送 version.json。
+  AEAssist4 小版本发布（只自增 z：1.3.0 -> 1.3.1）：Release 构建打包 → 提交 version.json / pluginmaster.json 并打 Tag → 创建 GitHub Release。
 
 .DESCRIPTION
   委托 tools\publish-release.ps1 执行完整发布流程，固定使用 -Bump patch（只增修订号 z），
@@ -8,14 +8,15 @@
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-small.ps1
-  powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-small.ps1 -NoPrompt
+  powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-small.ps1 -DryRun -NoPrompt
 #>
 [CmdletBinding()]
 param(
-    [string]$ConfigFile = '',
     [string]$VersionFile = 'version.json',
+    [string]$RepoSlug = 'AEAssistDev/AEAssist',
+    [switch]$DryRun,
+    [switch]$AllowDirty,
     [switch]$NoPrompt,
-    [switch]$SkipModules,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$Ignored = @()
 )
@@ -27,10 +28,11 @@ $invokeArgs = @{
     Bump        = 'patch'
     LogPrefix   = 'publish-small'
     VersionFile = $VersionFile
+    RepoSlug    = $RepoSlug
 }
-if (-not [string]::IsNullOrWhiteSpace($ConfigFile)) { $invokeArgs.ConfigFile = $ConfigFile }
+if ($DryRun) { $invokeArgs.DryRun = $true }
+if ($AllowDirty) { $invokeArgs.AllowDirty = $true }
 if ($NoPrompt) { $invokeArgs.NoPrompt = $true }
-if ($SkipModules) { $invokeArgs.SkipModules = $true }
 
 & $publishScript @invokeArgs @Ignored
 exit $LASTEXITCODE

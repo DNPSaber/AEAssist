@@ -1,5 +1,6 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
 using AEAssist4.Jobs;
 using AEAssist4.Jobs.Pictomancer;
 using AEAssist4.Simulation;
@@ -263,10 +264,7 @@ public sealed partial class PictomancerCombatRunTests
     {
         var frozen = LoadFrozenRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
-        var disabledBurstCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>
-        {
-            ["dungeon-save-burst"] = SettingValue.FromBool(false)
-        });
+        var defaultCtx = new ResolverContext(1, default);
         var healthyPack = BuildHostilePack(3, inCombat: true, hp: 100_000, maxHp: 100_000);
         var gauge = new PictomancerGauge(0, 0,
             PictomancerCanvasFlags.Wing | PictomancerCanvasFlags.Weapon | PictomancerCanvasFlags.Landscape,
@@ -274,21 +272,21 @@ public sealed partial class PictomancerCombatRunTests
 
         var movingFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, nowMs: 1_000,
             canSubmitGcd: false, canSubmitOgcd: true, secondHalfOpen: true, moving: true,
-            isDungeon: true, inBossBattle: false, entities: healthyPack);
+            isDungeon: true, inBossBattle: false, entities: healthyPack) with { DungeonSaveBurstDisabled = true };
         frozen.Update?.Invoke(movingFrame, lifecycleCtx);
-        AssertNotAction(frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](movingFrame, disabledBurstCtx), "starry-muse");
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](movingFrame, defaultCtx), "starry-muse");
 
         var stopStartFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, nowMs: 2_000,
             canSubmitGcd: false, canSubmitOgcd: true, secondHalfOpen: true, moving: false,
-            isDungeon: true, inBossBattle: false, entities: healthyPack);
+            isDungeon: true, inBossBattle: false, entities: healthyPack) with { DungeonSaveBurstDisabled = true };
         frozen.Update?.Invoke(stopStartFrame, lifecycleCtx);
-        AssertNotAction(frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](stopStartFrame, disabledBurstCtx), "starry-muse");
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](stopStartFrame, defaultCtx), "starry-muse");
 
         var settledFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, nowMs: 3_500,
             canSubmitGcd: false, canSubmitOgcd: true, secondHalfOpen: true, moving: false,
-            isDungeon: true, inBossBattle: false, entities: healthyPack);
+            isDungeon: true, inBossBattle: false, entities: healthyPack) with { DungeonSaveBurstDisabled = true };
         frozen.Update?.Invoke(settledFrame, lifecycleCtx);
-        var settledDecision = frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](settledFrame, disabledBurstCtx);
+        var settledDecision = frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](settledFrame, defaultCtx);
         Assert.Equal(ResolverOutcome.Execute, settledDecision.Outcome);
         Assert.Equal("starry-muse", settledDecision.Intent.ActionKey.Value);
 
@@ -302,9 +300,9 @@ public sealed partial class PictomancerCombatRunTests
         };
         var bossFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, nowMs: 2_000,
             canSubmitGcd: false, canSubmitOgcd: true, secondHalfOpen: true, moving: false,
-            isDungeon: true, inBossBattle: true, entities: bossTarget);
+            isDungeon: true, inBossBattle: true, entities: bossTarget) with { DungeonSaveBurstDisabled = true };
         frozen.Update?.Invoke(bossFrame, lifecycleCtx);
-        var bossDecision = frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](bossFrame, disabledBurstCtx);
+        var bossDecision = frozen.ResolverHandlers["Ogcd:pictomancer-ogcd"](bossFrame, defaultCtx);
         Assert.Equal(ResolverOutcome.Execute, bossDecision.Outcome);
         Assert.Equal("starry-muse", bossDecision.Intent.ActionKey.Value);
     }
@@ -315,8 +313,9 @@ public sealed partial class PictomancerCombatRunTests
         Run(100, enemyCount: 1, duration: 0, inspectRotation: (rotation, epoch) =>
         {
             var loaded = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
-            Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.high_end");
-            Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.dungeon");
+            Assert.Empty(loaded.Ui.Definition.Controls);
+            Assert.Empty(loaded.Ui.Definition.Settings);
+            Assert.Empty(loaded.Ui.Definition.Presets);
 
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var dyingPack = BuildHostilePack(3, inCombat: true, hp: 20_000, maxHp: 100_000);
@@ -334,24 +333,11 @@ public sealed partial class PictomancerCombatRunTests
                 isDungeon: true, inBossBattle: false, entities: dyingPack);
             rotation.OnUpdate(dyingOgcdFrame, epoch);
 
-            Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
-            loaded.Ui.PublishFrame();
-            Assert.True(loaded.Ui.ContractSettings["countdown-pull"].Bool);
-            Assert.True(loaded.Ui.ContractSettings["auto-paint"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
-            rotation.SettingsValues = loaded.Ui.ContractSettings;
-            var highEndDecision = rotation.Resolve(dyingOgcdFrame, ogcdKey, epoch);
+            var highEndDecision = rotation.Resolve(dyingOgcdFrame with { DungeonSaveBurstDisabled = true }, ogcdKey, epoch);
             Assert.Equal(ResolverOutcome.Execute, highEndDecision.Outcome);
             Assert.Equal("starry-muse", highEndDecision.Intent.ActionKey.Value);
 
-            Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
-            loaded.Ui.PublishFrame();
-            Assert.False(loaded.Ui.ContractSettings["countdown-pull"].Bool);
-            Assert.True(loaded.Ui.ContractSettings["auto-paint"].Bool);
-            Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
-            rotation.SettingsValues = loaded.Ui.ContractSettings;
-            var dungeonDecision = rotation.Resolve(dyingOgcdFrame, ogcdKey, epoch);
+            var dungeonDecision = rotation.Resolve(dyingOgcdFrame with { DungeonSaveBurstDisabled = false }, ogcdKey, epoch);
             AssertNotAction(dungeonDecision, "starry-muse");
         });
     }
@@ -364,7 +350,7 @@ public sealed partial class PictomancerCombatRunTests
 
         var potionUsedInWorld = false;
         var potionAttempts = Run(100, enemyCount: 1, duration: 32_000, countdownMs: 12_000,
-            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))),
+            configure: _ => App.Resolve<Configuration>().CombatRoutine.AutoPotion = true,
             inspect: world => potionUsedInWorld = world.UseLog.Any(u => u.ActionId == SimulatedPotions.Intelligence.ActionId));
 
         Assert.Contains(potionAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);

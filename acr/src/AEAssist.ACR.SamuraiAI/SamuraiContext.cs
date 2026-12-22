@@ -113,7 +113,7 @@ internal readonly ref struct SamuraiContext
         || HasZanshinReady
         || FrameQuery.RecentlyUsedAction(Frame, Ikishoten.Key, 20_000);
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public DungeonPackMetrics TrashPack
     {
@@ -255,8 +255,7 @@ internal readonly ref struct SamuraiContext
 
     public bool AllowCountdownZeroPull =>
         (Frame.ExecutionWindow.PullWindowOpen && Frame.ExecutionWindow.PrePullOpenMs is not > 0)
-        || (SettingQuery.ReadBoolOrDefault(CallbackContext, SamuraiSettings.CountdownPull, false)
-            && HasTarget
+        || (HasTarget
             && TargetQuery.IsBossOrHighEndTarget(Frame, in _target)
             && Frame.Encounter.CountdownRemainingMs is >= 0 and <= EnpiPullLeadMs);
 

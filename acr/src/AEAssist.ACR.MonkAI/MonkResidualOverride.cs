@@ -704,7 +704,7 @@ internal static class MonkResidualOverride
     private static bool IsMonkPotionReady(in MonkOgcdContext ctx) =>
         !ctx.Frame.BurstDisabled
         && !ctx.HoldLongTrashBurst
-        && SettingQuery.ReadBoolOrDefault(ctx.Context, MonkSettings.Potion, false)
+        && ctx.Frame.AutoPotionEnabled
         && BurstPotionGuard.CanUse(ctx.Frame, MonkActions.Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
 
     private static MonkMiniState BuildMiniState(in MonkOgcdContext ctx)

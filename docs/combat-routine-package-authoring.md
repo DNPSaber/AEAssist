@@ -26,7 +26,7 @@
   - 回调返回 `new MitigationAction(key, ActionTarget.Self)` 或（`CasterObjectId` 有效时）`ActionTarget.ForObjectId(request.CasterObjectId)`；`key` 必须是当前目录已声明的 oGCD。不适用时返回 `null`。同一读条或同批标记成功提交后去重。
   - 需要连续施放时，将前置动作的 `IsPreparation` 设为 `true`，并在包上显式声明 `ContractVersion` 为 2 或更高版本。宿主等待该动作确认，随后可针对仍在有效窗口内的同一机制重新调用回调，例如先上个人盾再转团盾，或坦克先开长减再补短减。后续动作走常规插槽检查，成功提交后去重。
 - **死刑减伤**：坦克循环通过 `rotation.TankBusterMitigation(callback, includePartyTargets: false)` 在 4.5 秒前置窗内接收宿主匹配的 `TankDeathSentence.json` 读条、已加载时间轴 `TankBuster` 事件、周围 Boss 对坦克的非可打断单体读条兜底、`TankBusterVfx.json` 特效或 BossModReborn 预测，确认目标位于 `MitigationRequest.TargetObjectId`（命中时间轴事件时附带 `DamageType`、`Severity` 与 `IsMultiHit`）。`includePartyTargets: true` 时在自身死刑与团伤之后额外处理指向队友的死刑。
-- **循环内读取开关**：通过 `ICombatFrame.AutoMitigationEnabled` 读取本帧「自动减伤」状态。宿主默认在高难副本内禁用自动减伤（`DisableAutoMitigationInHighEndDuty = true`，遵循 `DutyMode` 覆盖），用户可在设置中关闭该限制。
+- **循环内读取开关**：通过 `ICombatFrame.AutoMitigationEnabled` 读取本帧「自动减伤」状态；通过 `ICombatFrame.AutoPotionEnabled` 读取宿主「自动爆发药」（`CombatRoutineSettings.AutoPotion`，默认关闭，作为浮层第 5 个框架开关 `FrameworkCombatToggle.AutoPotion` 下发）状态；通过 `ICombatFrame.DungeonSaveBurstDisabled` 读取宿主「副本道中保留爆发」（`CombatRoutineSettings.DungeonSaveBurst`，默认开启）状态，全职业共用一份设置且不重复声明在各 ACR 中。
 - **停手状态**：ACR 处于运行或手动暂停时，命中以下任一条件即暂停动作提交与时间轴派发，并取消当前读条、原生队列动作与战斗动作（开启 `AutoAutos` 时同时抑制平 A），条件消失后恢复：
   - 在线 `AEAssistDev/Resources/main/NoCastingStatusV2.json` 停手规则表（旧版 `NoCastingStatus.json` 保留给未升级客户端），区分全程停手（`FullDuration`，如热病）与结束判定停手（`OnExpire`，如加速度炸弹、极度警戒）：前者在状态存在期间全程抑制，后者在剩余时间进入提前停手窗（默认 `1.5s`，可按规则覆盖 `leadMs`）或剩余时间未知时才触发抑制，并在倒计时期间收紧 `MaxCastTimeMs` 避免长读条跨过判定时刻。`OnExpire` 规则可带可选 `hazard`（`facingCone` / `selfCircle`，只有会波及队友时才停手）与 `holdMovement`；规则级 `holdMovement` 与顶层 `holdMovement` 数组在状态存在期间通过 `WorldHints.ImminentSpecialMode = NoMovement` 禁止 ACR 突进/位移技能，不停动作、不锁玩家手动移动；
   - BossModReborn IPC：`BossMod.Hints.ForceCancelCastMechanic` / `ForceCancelCastMechanicAI`（`ForceCancelCast`）取消当前读条并拦截新读条；`BossMod.Hints.SpecialModeType` 为热病（`Pyretic = 1`）或冻结（`Freezing = 3`）且 `SpecialModeIn <= 1.0s` 时触发动作抑制（`SuppressActions`）；
@@ -42,8 +42,8 @@
 - **自动平 A 管理**（`AutoAutos`）：启用战斗调度后，在开怪倒计时或停手抑制期间自动关闭平 A。
 - **恢复与驱散**：自动康复（`AutoCleanse`，默认开启）使治疗职业在 PvE 战斗内外自动对持有可驱散负面状态的小队成员使用康复（H1 按小队列表从上到下，H2 从下到上，占星命运之轮引导期间跳过；内置 4 个治疗 ACR 已统一收归宿主管理，外部 ACR 若显式声明 `esuna` 设置则避让）；内丹血量阈值（默认 30%，0 关闭）、浴血血量阈值（默认 50%，0 关闭，仅近战且存在可攻击敌人时）与醒梦 MP 阈值（默认 80%，0 关闭）在 PvE 战斗中按职能与阈值自动施放。
 - **自动复活**：默认开启（允许读条复活默认关闭），范围可选仅小队 / 小队和团队 / 所有玩家，在 PvE 战斗内外按「治疗 → 坦克 → 其他职能」与「小队 → 团队 → 其他玩家」排序，跳过超距、视线阻挡或已有复活邀请的目标。
-- **移动与防击退**：远敏 PvE 非战斗移动中自动速行（`AutoPeloton`）；启用战斗调度且接入 BossModReborn 时，`AutoAntiKnockback` 在预测击退前（3 秒前置窗）自动使用亲疏自行或沉稳咏唱。宿主默认在高难副本内禁用自动防击退（`DisableAutoAntiKnockbackInHighEndDuty = true`，遵循 `DutyMode` 覆盖），用户可在设置中关闭该限制。
-- **打断**：统一由宿主「自动打断读条」（`AutoInterrupt`，默认开启）控制，在 PvE 战斗中按职能使用伤头（远敏）或插言（坦克），优先打断射程内、视线可达的当前目标，其次选剩余读条最短者（保留当前目标），并自动跳过骑士武装戍卫、机工火焰喷射器与舞者跳舞/即兴表演期间；支持浮层快捷开关与时间轴 `interrupt.on`/`interrupt.off` 控制，若外部 ACR 显式声明了 `"auto-interrupt"` 设置则仍自动让权。宿主默认在高难副本内禁用自动打断读条（`DisableAutoInterruptInHighEndDuty = true`，遵循 `DutyMode` 覆盖），用户可在设置中关闭该限制。
+- **移动与防击退**：远敏 PvE 非战斗移动中自动速行（`AutoPeloton`）；启用战斗调度且接入 BossModReborn 时，`AutoAntiKnockback` 在预测击退前（3 秒前置窗）自动使用亲疏自行或沉稳咏唱。
+- **打断**：统一由宿主「自动打断读条」（`AutoInterrupt`，默认开启）控制，在 PvE 战斗中按职能使用伤头（远敏）或插言（坦克），优先打断射程内、视线可达的当前目标，其次选剩余读条最短者（保留当前目标），并自动跳过骑士武装戍卫、机工火焰喷射器与舞者跳舞/即兴表演期间；支持浮层快捷开关与时间轴 `interrupt.on`/`interrupt.off` 控制，若外部 ACR 显式声明了 `"auto-interrupt"` 设置则仍自动让权。
 - **读条保护**：`CastSettleHoldMs`（断条防抖窗口，默认 `500 ms`，范围 `0–2000 ms`，`0` 关闭）在战斗读条因移动被打断后暂缓新读条，期间仍允许瞬发与能力技；`CancelCastOnDeadTarget`（默认开启）在战斗读条期间若目标死亡，或复活目标已存活/已有复活状态（`148`/`1140`）时自动打断当前读条并清理待发队列（忽略坐骑与任务道具）。
 
 ## 加载与热重载

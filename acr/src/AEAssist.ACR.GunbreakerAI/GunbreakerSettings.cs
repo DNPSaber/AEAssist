@@ -8,9 +8,6 @@ namespace AEAssist.ACR.GunbreakerAI;
 internal static class GunbreakerSettings
 {
     public const string AutoPull = "auto-pull";
-    public const string CountdownPull = "countdown-pull";
-    public const string Potion = "potion";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
     public const string AutoInvuln = "auto-invuln";
     private const string ShirkOtherTank = "shirk-other-tank";
     private const string HotkeyReprisal = "mit.party.reprisal";
@@ -21,11 +18,8 @@ internal static class GunbreakerSettings
 
     public const string MutAutoPullOn = "mut.auto_pull.on";
     public const string MutAutoPullOff = "mut.auto_pull.off";
-    public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
     public const string MutAutoInvulnOn = "mut.auto_invuln.on";
     public const string MutAutoInvulnOff = "mut.auto_invuln.off";
-    public const string MutPotionOff = "mut.potion.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -47,38 +41,12 @@ internal static class GunbreakerSettings
                 sectionKey: "ai.gnb.section.pull", // 开怪与拉怪
                 descriptionKey: "ai.gnb.auto_pull_hint",
                 includeInOverlay: true)
-            .AddToggle(
-                CountdownPull,
-                "ai.gnb.countdown_pull", // 倒计时闪雷弹开怪
-                "ai.gnb.short.countdown_pull", // 倒计时闪雷弹
-                defaultValue: false,
-                sectionKey: "ai.gnb.section.pull", // 开怪与拉怪
-                descriptionKey: "ai.gnb.countdown_pull_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Potion,
-                "ai.gnb.potion", // 双数分钟爆发使用力量药
-                "ai.gnb.short.potion", // 爆发药
-                defaultValue: false,
-                sectionKey: "ai.gnb.section.combat", // 战斗控制
-                descriptionKey: "ai.gnb.potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.gnb.dungeon_save_burst", // 四人本残血波次保留爆发
-                "ai.gnb.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.gnb.section.combat", // 战斗控制
-                descriptionKey: "ai.gnb.dungeon_save_burst_hint",
-                includeInOverlay: true)
-            .AddToggle(
+            .AddToggleSetting(
                 AutoInvuln,
-                "ai.gnb.auto_invuln", // 无敌参与自动减伤
-                "ai.gnb.short.auto_invuln", // 自动无敌
+                "ai.gnb.auto_invuln", // 自动无敌
                 defaultValue: TankMitigationQuery.AutoInvulnDefault,
                 sectionKey: "ai.gnb.section.combat", // 战斗控制
-                descriptionKey: "ai.gnb.auto_invuln_hint",
-                includeInOverlay: true)
+                descriptionKey: "ai.gnb.auto_invuln_hint")
             .AddOverlayHotkey(
                 ShirkOtherTank,
                 "ai.gnb.hotkey.shirk_other_tank", // 退避给另一名坦克
@@ -117,28 +85,18 @@ internal static class GunbreakerSettings
                 "Enable dungeon trash auto-pull",
                 "Disable dungeon trash auto-pull")
             .AddBoolMutations(
-                MutDungeonSaveBurstOn,
-                MutDungeonSaveBurstOff,
-                DungeonSaveBurst,
-                "Save burst on dying dungeon packs",
-                "Spend burst normally without dungeon trash hold")
-            .AddBoolMutations(
                 MutAutoInvulnOn,
                 MutAutoInvulnOff,
                 AutoInvuln,
                 "Allow Superbolide in auto-mitigation",
                 "Keep Superbolide manual (disable auto-invulnerability)")
-            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,
-                MutDungeonSaveBurstOff,
                 MutAutoInvulnOn)
             .AddPreset(
                 PresetDungeon,
                 MutAutoPullOn,
-                MutDungeonSaveBurstOn,
-                MutPotionOff,
                 MutAutoInvulnOn)
             .AddChangelog(
                 "4.2.1",

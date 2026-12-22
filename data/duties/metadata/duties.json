@@ -1,0 +1,2381 @@
+{
+  "schemaVersion": 1,
+  "duties": [
+    {
+      "dutyKey": "ucob",
+      "territoryId": 733,
+      "contentFinderConditionId": 280,
+      "name": "The Unending Coil of Bahamut (Ultimate)",
+      "contentType": "Ultimate",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 22,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "uwu",
+      "territoryId": 777,
+      "contentFinderConditionId": 539,
+      "name": "The Weapon's Refrain (Ultimate)",
+      "contentType": "Ultimate",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "tea",
+      "territoryId": 887,
+      "contentFinderConditionId": 694,
+      "name": "The Epic of Alexander (Ultimate)",
+      "contentType": "Ultimate",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "dsw2",
+      "territoryId": 968,
+      "contentFinderConditionId": 788,
+      "name": "Dragonsong's Reprise (Ultimate)",
+      "contentType": "Ultimate",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 21,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "top",
+      "territoryId": 1122,
+      "contentFinderConditionId": 908,
+      "name": "The Omega Protocol (Ultimate)",
+      "contentType": "Ultimate",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "fru",
+      "territoryId": 1238,
+      "contentFinderConditionId": 1006,
+      "name": "Futures Rewritten (Ultimate)",
+      "contentType": "Ultimate",
+      "partySize": 8,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "a31angramainyu",
+      "territoryId": 151,
+      "contentFinderConditionId": 111,
+      "name": "A31AngraMainyu",
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -147,
+        "centerZ": 297,
+        "halfWidthOrRadius": 30,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d12aurum_vale",
+      "territoryId": 172,
+      "contentFinderConditionId": 5,
+      "name": "D12AurumVale",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 36.69,
+        "centerZ": 6,
+        "halfWidthOrRadius": 22.52,
+        "halfLength": 32.39,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "t01caduceus",
+      "territoryId": 241,
+      "contentFinderConditionId": 93,
+      "name": "T01Caduceus",
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -3,
+        "centerZ": 27,
+        "halfWidthOrRadius": 7,
+        "halfLength": 28,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "t02multiads",
+      "territoryId": 242,
+      "contentFinderConditionId": 94,
+      "name": "T02MultiADS",
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 0,
+        "centerZ": 77,
+        "halfWidthOrRadius": 18,
+        "halfLength": 13,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "t04gauntlet",
+      "territoryId": 244,
+      "contentFinderConditionId": 96,
+      "name": "T04Gauntlet",
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 25,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "t05twintania",
+      "territoryId": 245,
+      "contentFinderConditionId": 97,
+      "name": "T05Twintania",
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -3,
+        "centerZ": -6.5,
+        "halfWidthOrRadius": 31,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d18copperbell_mines_hard",
+      "territoryId": 349,
+      "contentFinderConditionId": 18,
+      "name": "D18CopperbellMinesHard",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 3,
+        "centerX": 80.5,
+        "centerZ": -70.5,
+        "halfWidthOrRadius": 14.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "t02bismarck",
+      "territoryId": 436,
+      "contentFinderConditionId": 88,
+      "name": "T02Bismarck",
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -14,
+        "centerZ": 0.75,
+        "halfWidthOrRadius": 14,
+        "halfLength": 18.75,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "a11cetus",
+      "territoryId": 508,
+      "contentFinderConditionId": 120,
+      "name": "A11Cetus",
+      "contentType": "Raid",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -288,
+        "centerZ": 0,
+        "halfWidthOrRadius": 30,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon",
+      "territoryId": 561,
+      "contentFinderConditionId": 174,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -220,
+        "halfWidthOrRadius": 24.65,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_562",
+      "territoryId": 562,
+      "contentFinderConditionId": 175,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -236,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_563",
+      "territoryId": 563,
+      "contentFinderConditionId": 176,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300.005,
+        "centerZ": -236.87,
+        "halfWidthOrRadius": 24.055,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_564",
+      "territoryId": 564,
+      "contentFinderConditionId": 177,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -226,
+        "halfWidthOrRadius": 24.18,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_565",
+      "territoryId": 565,
+      "contentFinderConditionId": 178,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 300,
+        "centerZ": 374,
+        "halfWidthOrRadius": 24.18,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d16great_gubal_library_hard",
+      "territoryId": 578,
+      "contentFinderConditionId": 196,
+      "name": "D16GreatGubalLibraryHard",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 19.6,
+        "halfLength": 9.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_593",
+      "territoryId": 593,
+      "contentFinderConditionId": 204,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -220,
+        "halfWidthOrRadius": 24.94,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_594",
+      "territoryId": 594,
+      "contentFinderConditionId": 205,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -220,
+        "halfWidthOrRadius": 24.94,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_595",
+      "territoryId": 595,
+      "contentFinderConditionId": 206,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -220,
+        "halfWidthOrRadius": 24.94,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_596",
+      "territoryId": 596,
+      "contentFinderConditionId": 207,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -236,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_597",
+      "territoryId": 597,
+      "contentFinderConditionId": 208,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 300,
+        "centerZ": 300.315,
+        "halfWidthOrRadius": 24.29,
+        "halfLength": 23.975,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_598",
+      "territoryId": 598,
+      "contentFinderConditionId": 209,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -236,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_599",
+      "territoryId": 599,
+      "contentFinderConditionId": 210,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -300.02,
+        "centerZ": -235.345,
+        "halfWidthOrRadius": 24.74,
+        "halfLength": 24.305,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_600",
+      "territoryId": 600,
+      "contentFinderConditionId": 211,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -300.02,
+        "centerZ": -235.345,
+        "halfWidthOrRadius": 24.74,
+        "halfLength": 24.305,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_601",
+      "territoryId": 601,
+      "contentFinderConditionId": 212,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -299.98,
+        "centerZ": -236.05,
+        "halfWidthOrRadius": 24.69,
+        "halfLength": 23.62,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_602",
+      "territoryId": 602,
+      "contentFinderConditionId": 213,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -299.98,
+        "centerZ": -236.05,
+        "halfWidthOrRadius": 24.69,
+        "halfLength": 23.62,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_603",
+      "territoryId": 603,
+      "contentFinderConditionId": 214,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.256,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_604",
+      "territoryId": 604,
+      "contentFinderConditionId": 215,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.256,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_605",
+      "territoryId": 605,
+      "contentFinderConditionId": 216,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.256,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_606",
+      "territoryId": 606,
+      "contentFinderConditionId": 217,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.256,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d02shisui_of_the_violet_tides",
+      "territoryId": 616,
+      "contentFinderConditionId": 235,
+      "name": "D02ShisuiOfTheVioletTides",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 69.221,
+        "halfWidthOrRadius": 18.016,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d08temple_of_the_fist",
+      "territoryId": 663,
+      "contentFinderConditionId": 236,
+      "name": "D08TempleOfTheFist",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 423.15,
+        "centerZ": 460.9,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d12swallows_compass",
+      "territoryId": 768,
+      "contentFinderConditionId": 536,
+      "name": "D12SwallowsCompass",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_770",
+      "territoryId": 770,
+      "contentFinderConditionId": 540,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.448,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_771",
+      "territoryId": 771,
+      "contentFinderConditionId": 541,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.448,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_772",
+      "territoryId": 772,
+      "contentFinderConditionId": 542,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.448,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_773",
+      "territoryId": 773,
+      "contentFinderConditionId": 544,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_774",
+      "territoryId": 774,
+      "contentFinderConditionId": 546,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_775",
+      "territoryId": 775,
+      "contentFinderConditionId": 548,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 25,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_782",
+      "territoryId": 782,
+      "contentFinderConditionId": 543,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.448,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_783",
+      "territoryId": 783,
+      "contentFinderConditionId": 545,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "deepdungeon_784",
+      "territoryId": 784,
+      "contentFinderConditionId": 547,
+      "name": "DeepDungeon",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d14saint_mociannes_arboretum_hard",
+      "territoryId": 788,
+      "contentFinderConditionId": 584,
+      "name": "D14SaintMociannesArboretumHard",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": -82.15,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d02dohn_mheg",
+      "territoryId": 821,
+      "contentFinderConditionId": 649,
+      "name": "D02DohnMheg",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 30,
+        "halfWidthOrRadius": 19.406,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d05mt_gulg",
+      "territoryId": 822,
+      "contentFinderConditionId": 659,
+      "name": "D05MtGulg",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 30,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d03qitana_ravel",
+      "territoryId": 823,
+      "contentFinderConditionId": 651,
+      "name": "D03QitanaRavel",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 0,
+        "centerZ": 640,
+        "halfWidthOrRadius": 17.75,
+        "halfLength": 23.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "ba1art",
+      "territoryId": 827,
+      "contentFinderConditionId": 639,
+      "name": "BA1Art",
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -128.98,
+        "centerZ": 748,
+        "halfWidthOrRadius": 29.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d04malikahs_well",
+      "territoryId": 836,
+      "contentFinderConditionId": 656,
+      "name": "D04MalikahsWell",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 278,
+        "centerZ": 204,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d01holminster",
+      "territoryId": 837,
+      "contentFinderConditionId": 676,
+      "name": "D01Holminster",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -15,
+        "centerZ": 240,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d06amaurot",
+      "territoryId": 838,
+      "contentFinderConditionId": 652,
+      "name": "D06Amaurot",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -80,
+        "centerZ": 82,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d08akadaemia_anyder",
+      "territoryId": 841,
+      "contentFinderConditionId": 661,
+      "name": "D08AkadaemiaAnyder",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -305,
+        "centerZ": 211.5,
+        "halfWidthOrRadius": 19.473,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d09grand_cosmos",
+      "territoryId": 884,
+      "contentFinderConditionId": 692,
+      "name": "D09GrandCosmos",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 0,
+        "centerZ": 187,
+        "halfWidthOrRadius": 20.5,
+        "halfLength": 14.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d10anamnesis_anyder",
+      "territoryId": 898,
+      "contentFinderConditionId": 714,
+      "name": "D10AnamnesisAnyder",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -40,
+        "centerZ": 290,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d11heroes_gauntlet",
+      "territoryId": 916,
+      "contentFinderConditionId": 737,
+      "name": "D11HeroesGauntlet",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -680,
+        "centerZ": 450,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "cll1brionac4thlegionhelldiver",
+      "territoryId": 920,
+      "contentFinderConditionId": 735,
+      "name": "CLL1Brionac4thLegionHelldiver",
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 80,
+        "centerZ": -179.41,
+        "halfWidthOrRadius": 29.58,
+        "halfLength": 24.59,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d12matoyas_relict",
+      "territoryId": 933,
+      "contentFinderConditionId": 746,
+      "name": "D12MatoyasRelict",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -180,
+        "centerZ": -140,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d13paglthan",
+      "territoryId": 938,
+      "contentFinderConditionId": 777,
+      "name": "D13Paglthan",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -520,
+        "centerZ": 145,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d01tower_of_zot",
+      "territoryId": 952,
+      "contentFinderConditionId": 783,
+      "name": "D01TowerOfZot",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 68,
+        "centerZ": -124,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d02tower_of_babil",
+      "territoryId": 969,
+      "contentFinderConditionId": 785,
+      "name": "D02TowerOfBabil",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": 71,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d03vanaspati",
+      "territoryId": 970,
+      "contentFinderConditionId": 789,
+      "name": "D03Vanaspati",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -375,
+        "centerZ": 85,
+        "halfWidthOrRadius": 19.426,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d06dead_ends",
+      "territoryId": 973,
+      "contentFinderConditionId": 792,
+      "name": "D06DeadEnds",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 266.5,
+        "centerZ": -178,
+        "halfWidthOrRadius": 19.406,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d04ktisis_hyperboreia",
+      "territoryId": 974,
+      "contentFinderConditionId": 787,
+      "name": "D04KtisisHyperboreia",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -144,
+        "centerZ": 49,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "criticalengagement",
+      "territoryId": 975,
+      "contentFinderConditionId": 778,
+      "name": "CriticalEngagement",
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -220,
+        "centerZ": 530,
+        "halfWidthOrRadius": 29.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d05aitiascope",
+      "territoryId": 978,
+      "contentFinderConditionId": 786,
+      "name": "D05Aitiascope",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -6,
+        "centerZ": 471,
+        "halfWidthOrRadius": 19.426,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d01sastasha",
+      "territoryId": 1036,
+      "contentFinderConditionId": 4,
+      "name": "D01Sastasha",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d06haukke",
+      "territoryId": 1040,
+      "contentFinderConditionId": 6,
+      "name": "D06Haukke",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 0.3,
+        "centerZ": 0.1,
+        "halfWidthOrRadius": 21.8,
+        "halfLength": 14.6,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d10stone_vigil",
+      "territoryId": 1042,
+      "contentFinderConditionId": 11,
+      "name": "D10StoneVigil",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 116,
+        "halfWidthOrRadius": 19.7,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d14praetorium",
+      "territoryId": 1044,
+      "contentFinderConditionId": 16,
+      "name": "D14Praetorium",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 192,
+        "centerZ": 0,
+        "halfWidthOrRadius": 14.469,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d09alzadaals_legacy",
+      "territoryId": 1050,
+      "contentFinderConditionId": 844,
+      "name": "D09AlzadaalsLegacy",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 124.05,
+        "centerZ": -89.88,
+        "halfWidthOrRadius": 19.53,
+        "halfLength": 18.46,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d26snowcloak",
+      "territoryId": 1062,
+      "contentFinderConditionId": 27,
+      "name": "D26Snowcloak",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 56.19,
+        "centerZ": -88.565,
+        "halfWidthOrRadius": 18.1,
+        "halfLength": 18.385,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d29keeper_of_the_lake",
+      "territoryId": 1063,
+      "contentFinderConditionId": 32,
+      "name": "D29KeeperOfTheLake",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 18.75,
+        "centerZ": -16.95,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "v1sildihnsubterrane",
+      "territoryId": 1069,
+      "contentFinderConditionId": 868,
+      "name": "V1SildihnSubterrane",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 272.09,
+        "centerZ": 55.15,
+        "halfWidthOrRadius": 17.43,
+        "halfLength": 17.01,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d10fell_court_of_troia",
+      "territoryId": 1070,
+      "contentFinderConditionId": 869,
+      "name": "D10FellCourtOfTroia",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 80.35,
+        "centerZ": 146.47,
+        "halfWidthOrRadius": 36.15,
+        "halfLength": 32.72,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "c010trash",
+      "territoryId": 1076,
+      "contentFinderConditionId": 879,
+      "name": "C010Trash",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -335.24,
+        "centerZ": -87.275,
+        "halfWidthOrRadius": 70.42,
+        "halfLength": 27.655,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d11lapis_manalis",
+      "territoryId": 1097,
+      "contentFinderConditionId": 896,
+      "name": "D11LapisManalis",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 47,
+        "centerZ": -570.5,
+        "halfWidthOrRadius": 8.5,
+        "halfLength": 11.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos",
+      "territoryId": 1099,
+      "contentFinderConditionId": 897,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1100",
+      "territoryId": 1100,
+      "contentFinderConditionId": 898,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1101",
+      "territoryId": 1101,
+      "contentFinderConditionId": 899,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1102",
+      "territoryId": 1102,
+      "contentFinderConditionId": 900,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1103",
+      "territoryId": 1103,
+      "contentFinderConditionId": 901,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1104",
+      "territoryId": 1104,
+      "contentFinderConditionId": 902,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1105",
+      "territoryId": 1105,
+      "contentFinderConditionId": 903,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1106",
+      "territoryId": 1106,
+      "contentFinderConditionId": 904,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1107",
+      "territoryId": 1107,
+      "contentFinderConditionId": 905,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "eurekaorthos_1108",
+      "territoryId": 1108,
+      "contentFinderConditionId": 906,
+      "name": "EurekaOrthos",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d06aetherochemical_research_facility",
+      "territoryId": 1110,
+      "contentFinderConditionId": 38,
+      "name": "D06AetherochemicalResearchFacility",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -184.925,
+        "centerZ": -371.935,
+        "halfWidthOrRadius": 23.985,
+        "halfLength": 15.445,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d11antitower",
+      "territoryId": 1111,
+      "contentFinderConditionId": 141,
+      "name": "D11Antitower",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -365,
+        "centerZ": -250,
+        "halfWidthOrRadius": 19.406,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d13sohr_khai",
+      "territoryId": 1112,
+      "contentFinderConditionId": 171,
+      "name": "D13SohrKhai",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -400.01,
+        "centerZ": 90.185,
+        "halfWidthOrRadius": 16.69,
+        "halfLength": 9.655,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d15xelphatol",
+      "territoryId": 1113,
+      "contentFinderConditionId": 182,
+      "name": "D15Xelphatol",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -161.79,
+        "centerZ": 210.19,
+        "halfWidthOrRadius": 56.3,
+        "halfLength": 56.89,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d17baelsars_wall",
+      "territoryId": 1114,
+      "contentFinderConditionId": 219,
+      "name": "D17BaelsarsWall",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -174,
+        "centerZ": 73,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d12aetherfont",
+      "territoryId": 1126,
+      "contentFinderConditionId": 822,
+      "name": "D12Aetherfont",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -409.805,
+        "centerZ": 398.01,
+        "halfWidthOrRadius": 33.435,
+        "halfLength": 42.82,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "v20shishuchochin",
+      "territoryId": 1137,
+      "contentFinderConditionId": 945,
+      "name": "V20ShishuChochin",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 709.33,
+        "centerZ": 14.49,
+        "halfWidthOrRadius": 29.13,
+        "halfLength": 44.53,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d03bardams_mettle",
+      "territoryId": 1143,
+      "contentFinderConditionId": 240,
+      "name": "D03BardamsMettle",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 3.92,
+        "centerZ": 248.71,
+        "halfWidthOrRadius": 24.5,
+        "halfLength": 24.69,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d04doma_castle",
+      "territoryId": 1144,
+      "contentFinderConditionId": 241,
+      "name": "D04DomaCastle",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 124.64,
+        "centerZ": 17.54,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 1.3352,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d06ala_mhigo",
+      "territoryId": 1146,
+      "contentFinderConditionId": 247,
+      "name": "D06AlaMhigo",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -191,
+        "centerZ": 72,
+        "halfWidthOrRadius": 19.75,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d13lunar_subterrane",
+      "territoryId": 1164,
+      "contentFinderConditionId": 823,
+      "name": "D13LunarSubterrane",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -401,
+        "centerZ": -231,
+        "halfWidthOrRadius": 15.5,
+        "halfLength": 15.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d09drowned_city_of_skalla",
+      "territoryId": 1172,
+      "contentFinderConditionId": 279,
+      "name": "D09DrownedCityOfSkalla",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -220,
+        "centerZ": 4,
+        "halfWidthOrRadius": 14.5,
+        "halfLength": 14.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d13burn",
+      "territoryId": 1173,
+      "contentFinderConditionId": 585,
+      "name": "D13Burn",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 174,
+        "centerZ": 178,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d15ghimlyt_dark",
+      "territoryId": 1174,
+      "contentFinderConditionId": 611,
+      "name": "D15GhimlytDark",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -180.569,
+        "centerZ": 68.523,
+        "halfWidthOrRadius": 19.55,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "v031quaqua",
+      "territoryId": 1176,
+      "contentFinderConditionId": 961,
+      "name": "V031Quaqua",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d02worqor_zormor",
+      "territoryId": 1193,
+      "contentFinderConditionId": 824,
+      "name": "D02WorqorZormor",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -108,
+        "centerZ": 119,
+        "halfWidthOrRadius": 22.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d03skydeep_cenote",
+      "territoryId": 1194,
+      "contentFinderConditionId": 829,
+      "name": "D03SkydeepCenote",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -105,
+        "centerZ": -160,
+        "halfWidthOrRadius": 15.5,
+        "halfLength": 15.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d04vanguard",
+      "territoryId": 1198,
+      "contentFinderConditionId": 831,
+      "name": "D04Vanguard",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -4.985,
+        "centerZ": 409.665,
+        "halfWidthOrRadius": 12.965,
+        "halfLength": 51.665,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d06alexandria",
+      "territoryId": 1199,
+      "contentFinderConditionId": 827,
+      "name": "D06Alexandria",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 852,
+        "centerZ": 823,
+        "halfWidthOrRadius": 22.5,
+        "halfLength": 17.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d05origenics",
+      "territoryId": 1208,
+      "contentFinderConditionId": 825,
+      "name": "D05Origenics",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -88,
+        "centerZ": -180,
+        "halfWidthOrRadius": 17.5,
+        "halfLength": 17.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d09yuweyawata_field_station",
+      "territoryId": 1242,
+      "contentFinderConditionId": 1008,
+      "name": "D09YuweyawataFieldStation",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -14.515,
+        "centerZ": 508.6,
+        "halfWidthOrRadius": 21.215,
+        "halfLength": 40.49,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "criticalengagement_1252",
+      "territoryId": 1252,
+      "contentFinderConditionId": 1018,
+      "name": "CriticalEngagement",
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 450,
+        "centerZ": 357,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d10underkeep",
+      "territoryId": 1266,
+      "contentFinderConditionId": 1027,
+      "name": "D10Underkeep",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -248,
+        "centerZ": 122,
+        "halfWidthOrRadius": 14.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "vaultoneiron",
+      "territoryId": 1279,
+      "contentFinderConditionId": 1060,
+      "name": "VaultOneiron",
+      "contentType": "Unknown",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 100,
+        "centerZ": 100,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse",
+      "territoryId": 1281,
+      "contentFinderConditionId": 1032,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1282",
+      "territoryId": 1282,
+      "contentFinderConditionId": 1033,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 14.709,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1283",
+      "territoryId": 1283,
+      "contentFinderConditionId": 1034,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1284",
+      "territoryId": 1284,
+      "contentFinderConditionId": 1035,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 16.777,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1285",
+      "territoryId": 1285,
+      "contentFinderConditionId": 1036,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -300.115,
+        "centerZ": -299.355,
+        "halfWidthOrRadius": 17.705,
+        "halfLength": 18.595,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1286",
+      "territoryId": 1286,
+      "contentFinderConditionId": 1037,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 19.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1287",
+      "territoryId": 1287,
+      "contentFinderConditionId": 1038,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 10.002,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1288",
+      "territoryId": 1288,
+      "contentFinderConditionId": 1039,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1289",
+      "territoryId": 1289,
+      "contentFinderConditionId": 1040,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -300,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0.7854,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1290",
+      "territoryId": 1290,
+      "contentFinderConditionId": 1041,
+      "name": "PilgrimsTraverse",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -600,
+        "centerZ": -300,
+        "halfWidthOrRadius": 20,
+        "halfLength": 15,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d11meso_terminal",
+      "territoryId": 1292,
+      "contentFinderConditionId": 1028,
+      "name": "D11MesoTerminal",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 270,
+        "centerZ": 12,
+        "halfWidthOrRadius": 21.5,
+        "halfLength": 21.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "quest",
+      "territoryId": 1298,
+      "contentFinderConditionId": 1045,
+      "name": "Quest",
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 0,
+        "halfWidthOrRadius": 45,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d09cutters_cry",
+      "territoryId": 1303,
+      "contentFinderConditionId": 12,
+      "name": "D09CuttersCry",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -27.2,
+        "centerZ": 201.49,
+        "halfWidthOrRadius": 23.29,
+        "halfLength": 23.56,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d12mistwake",
+      "territoryId": 1314,
+      "contentFinderConditionId": 1064,
+      "name": "D12Mistwake",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 84,
+        "centerZ": 370,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "v1merchantstale",
+      "territoryId": 1315,
+      "contentFinderConditionId": 1066,
+      "name": "V1MerchantsTale",
+      "contentType": "DeepDungeon",
+      "partySize": 4,
+      "isHighEnd": true,
+      "defaultArena": {
+        "shape": 3,
+        "centerX": 150.655,
+        "centerZ": -635.8,
+        "halfWidthOrRadius": 30.345,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d11dzemael_darkhold",
+      "territoryId": 1330,
+      "contentFinderConditionId": 13,
+      "name": "D11DzemaelDarkhold",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 48,
+        "centerZ": 78,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d13the_clyteum",
+      "territoryId": 1345,
+      "contentFinderConditionId": 1011,
+      "name": "D13TheClyteum",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": -615,
+        "centerZ": 575,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "criticalengagement_1346",
+      "territoryId": 1346,
+      "contentFinderConditionId": 1093,
+      "name": "CriticalEngagement",
+      "contentType": "Special",
+      "partySize": 8,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 238,
+        "centerZ": 352,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    }
+  ]
+}

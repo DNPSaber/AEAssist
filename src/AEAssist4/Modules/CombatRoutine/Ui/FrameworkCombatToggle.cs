@@ -45,7 +45,15 @@ internal sealed record FrameworkCombatToggle(
         static combat => combat.IsAutoInterruptEnabled,
         static (combat, enabled) => combat.IsAutoInterruptEnabled = enabled);
 
-    public static IReadOnlyList<FrameworkCombatToggle> All { get; } = [AutoMitigation, Burst, Aoe, AutoInterrupt];
+    public static readonly FrameworkCombatToggle AutoPotion = new(
+        KeyPrefix + "auto-potion",
+        "combat.auto_potion", // 自动爆发药
+        "combat.auto_potion_short", // 爆发药
+        "combat.auto_potion_hint", // 爆发窗口内自动使用当前主属性爆发药
+        static combat => combat.IsAutoPotionEnabled,
+        static (combat, enabled) => combat.IsAutoPotionEnabled = enabled);
+
+    public static IReadOnlyList<FrameworkCombatToggle> All { get; } = [AutoMitigation, Burst, Aoe, AutoInterrupt, AutoPotion];
 
     public string OverlayKey(IReadOnlyList<UiControl> controls, IReadOnlyList<RotationHotkey> hotkeys)
     {

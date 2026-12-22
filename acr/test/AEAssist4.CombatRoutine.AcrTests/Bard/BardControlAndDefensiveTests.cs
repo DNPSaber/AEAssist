@@ -174,7 +174,7 @@ public sealed class BardControlAndDefensiveTests
         Assert.True(publisher.TryPublish(frame =>
         {
             var req = new MitigationRequest(CasterObjectId: TargetId, EnemyActionId: 1001, ImpactAtMs: frame.Header.SampledAtMs + 2_500);
-            var selected = BardDefensiveRules.SelectMitigation(frame, CommandContext(0f), req);
+            var selected = BardDefensiveRules.SelectMitigation(frame with { AutoMitigationEnabled = true }, CommandContext(0f), req);
             Assert.NotNull(selected);
             Assert.Equal(BardActions.Of(BardAction.Troubadour).Key, selected!.Value.ActionKey);
         }));
@@ -183,7 +183,7 @@ public sealed class BardControlAndDefensiveTests
         Assert.True(publisher.TryPublish(frame =>
         {
             var req = new MitigationRequest(CasterObjectId: TargetId, EnemyActionId: 1001, ImpactAtMs: frame.Header.SampledAtMs + 2_500);
-            var covered = BardDefensiveRules.SelectMitigation(frame, CommandContext(0f), req);
+            var covered = BardDefensiveRules.SelectMitigation(frame with { AutoMitigationEnabled = true }, CommandContext(0f), req);
             Assert.Null(covered);
         }));
     }
@@ -308,12 +308,10 @@ public sealed class BardControlAndDefensiveTests
         var control = new BardControl();
         var commands = new BardAiCommands(control, host: null);
 
-        // 1. auto_potion=false 阻止自动喝药；hold_apex=true 即使满 100 灵魂之声也留绝峰箭。
+        // 1. 宿主 AutoPotionEnabled=false / AutoMitigationEnabled=false 阻止自动喝药与团减；hold_apex=true 即使满 100 灵魂之声也留绝峰箭。
         var settingsCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
         {
             [BardAiSettings.DotEnabled] = SettingValue.FromBool(true),
-            [BardAiSettings.AutoPotion] = SettingValue.FromBool(false),
-            [BardAiSettings.AutoMitigation] = SettingValue.FromBool(false),
             [BardAiSettings.HoldApex] = SettingValue.FromBool(true),
         });
 
@@ -321,19 +319,19 @@ public sealed class BardControlAndDefensiveTests
         ResolverResult ogcd = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
         {
-            var openFrame = frame with { ExecutionWindow = OpenWindow() };
+            var openFrame = frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = false, AutoMitigationEnabled = false };
             gcd = entry.ResolveGcd(openFrame, settingsCtx, control);
             ogcd = entry.ResolveOgcd(openFrame, settingsCtx, control);
 
-            // auto_mitigation=false 时自动团减返回 null。
+            // AutoMitigationEnabled=false 时自动团减返回 null。
             var req = new MitigationRequest(TargetId, 1001, frame.Header.SampledAtMs + 2_500);
-            Assert.Null(BardDefensiveRules.SelectMitigation(frame, settingsCtx, req));
+            Assert.Null(BardDefensiveRules.SelectMitigation(openFrame, settingsCtx, req));
         }));
 
         Assert.NotEqual(BardActions.Of(BardAction.ApexArrow).Key, gcd.Intent.ActionKey);
         Assert.NotEqual(BardActions.PotionKey, ogcd.Intent.ActionKey);
 
-        // 2. 手动触发 bard.potion 命令即使 auto_potion=false 也应在下一帧使用爆发药。
+        // 2. 手动触发 bard.potion 命令即使 AutoPotionEnabled=false 也应在下一帧使用爆发药。
         Assert.True(publisher.TryPublish(frame =>
         {
             Assert.Equal(NamedCommandResult.Completed, commands.Potion(frame, CommandContext(60f)));
@@ -342,27 +340,25 @@ public sealed class BardControlAndDefensiveTests
         world.Advance(100);
         Assert.True(publisher.TryPublish(frame =>
         {
-            var openFrame = frame with { ExecutionWindow = OpenWindow() };
+            var openFrame = frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = false };
             ogcd = entry.ResolveOgcd(openFrame, settingsCtx, control);
         }));
         Assert.Equal(BardActions.PotionKey, ogcd.Intent.ActionKey);
 
-        // 3. 恢复默认/放开 hold_apex 与 auto_mitigation 后恢复正常行为。
+        // 3. 放开 hold_apex 与宿主 AutoMitigationEnabled/AutoPotionEnabled 后恢复正常行为。
         var enabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
         {
             [BardAiSettings.DotEnabled] = SettingValue.FromBool(true),
-            [BardAiSettings.AutoPotion] = SettingValue.FromBool(true),
-            [BardAiSettings.AutoMitigation] = SettingValue.FromBool(true),
             [BardAiSettings.HoldApex] = SettingValue.FromBool(false),
         });
 
         world.Advance(2_500);
         Assert.True(publisher.TryPublish(frame =>
         {
-            var openFrame = frame with { ExecutionWindow = OpenWindow() };
+            var openFrame = frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = true, AutoMitigationEnabled = true };
             gcd = entry.ResolveGcd(openFrame, enabledCtx, control);
             var req = new MitigationRequest(TargetId, 1001, frame.Header.SampledAtMs + 2_500);
-            Assert.NotNull(BardDefensiveRules.SelectMitigation(frame, enabledCtx, req));
+            Assert.NotNull(BardDefensiveRules.SelectMitigation(openFrame, enabledCtx, req));
         }));
         Assert.Equal(BardActions.Of(BardAction.ApexArrow).Key, gcd.Intent.ActionKey);
     }
@@ -510,8 +506,6 @@ public sealed class BardControlAndDefensiveTests
         Assert.Equal(
             [
                 BardAiSettings.DotEnabled,
-                BardAiSettings.AutoPotion,
-                BardAiSettings.AutoMitigation,
                 BardAiSettings.HoldApex,
             ],
             controlsPane.ItemKeys);
@@ -535,8 +529,8 @@ public sealed class BardControlAndDefensiveTests
         var zh = JsonSerializer.Deserialize<Dictionary<string, string>>(zhStream)!;
         var en = JsonSerializer.Deserialize<Dictionary<string, string>>(enStream)!;
         Assert.Equal(zh.Keys.OrderBy(static k => k, StringComparer.Ordinal), en.Keys.OrderBy(static k => k, StringComparer.Ordinal));
-        Assert.Equal("\u884c\u541f\u51cf\u4f24", zh["ai.bard.short.auto_mitigation"]);
-        Assert.Equal("Troubadour", en["ai.bard.short.auto_mitigation"]);
+        Assert.DoesNotContain("ai.bard.short.auto_mitigation", zh.Keys);
+        Assert.DoesNotContain("ai.bard.short.auto_potion", zh.Keys);
         Assert.DoesNotContain(ui.Settings, s => string.Equals(s.Key, BardAiSettings.BurstStartGcd, StringComparison.Ordinal));
     }
 
@@ -672,18 +666,12 @@ public sealed class BardControlAndDefensiveTests
         var highEnd = Assert.Single(ui.Presets, p => p.Key == BardAiSettings.PresetHighEnd);
         var highEndValues = ApplyPresetMutations(ui, highEnd);
         Assert.True(highEndValues[BardAiSettings.DotEnabled].Bool);
-        Assert.True(highEndValues[BardAiSettings.AutoPotion].Bool);
-        Assert.True(highEndValues[BardAiSettings.AutoMitigation].Bool);
         Assert.False(highEndValues[BardAiSettings.HoldApex].Bool);
-        Assert.False(highEndValues[BardAiSettings.DungeonSaveBurst].Bool);
 
         var dungeon = Assert.Single(ui.Presets, p => p.Key == BardAiSettings.PresetDungeon);
         var dungeonValues = ApplyPresetMutations(ui, dungeon);
         Assert.True(dungeonValues[BardAiSettings.DotEnabled].Bool);
-        Assert.False(dungeonValues[BardAiSettings.AutoPotion].Bool);
-        Assert.True(dungeonValues[BardAiSettings.AutoMitigation].Bool);
         Assert.False(dungeonValues[BardAiSettings.HoldApex].Bool);
-        Assert.True(dungeonValues[BardAiSettings.DungeonSaveBurst].Bool);
     }
 
     [Fact]
@@ -705,7 +693,6 @@ public sealed class BardControlAndDefensiveTests
         var enabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
         {
             [BardAiSettings.DotEnabled] = SettingValue.FromBool(true),
-            [BardAiSettings.AutoPotion] = SettingValue.FromBool(true),
         });
 
         ResolverResult tightAuto = ResolverResult.NoDecision;
@@ -714,13 +701,13 @@ public sealed class BardControlAndDefensiveTests
         Assert.True(publisher.TryPublish(frame =>
         {
             var tightWindow = OpenWindow() with { GcdRemainingMs = 600 };
-            tightAuto = entry.ResolveOgcd(frame with { ExecutionWindow = tightWindow }, enabledCtx, control);
+            tightAuto = entry.ResolveOgcd(frame with { ExecutionWindow = tightWindow, AutoPotionEnabled = true }, enabledCtx, control);
 
             Assert.Equal(NamedCommandResult.Completed, commands.Potion(frame, CommandContext(60f)));
-            tightManual = entry.ResolveOgcd(frame with { ExecutionWindow = tightWindow }, enabledCtx, control);
+            tightManual = entry.ResolveOgcd(frame with { ExecutionWindow = tightWindow, AutoPotionEnabled = true }, enabledCtx, control);
 
             var roomWindow = OpenWindow() with { GcdRemainingMs = 950 };
-            openAuto = entry.ResolveOgcd(frame with { ExecutionWindow = roomWindow }, enabledCtx, control);
+            openAuto = entry.ResolveOgcd(frame with { ExecutionWindow = roomWindow, AutoPotionEnabled = true }, enabledCtx, control);
         }));
 
         Assert.NotEqual(BardActions.PotionKey, tightAuto.Intent.ActionKey);
@@ -745,8 +732,6 @@ public sealed class BardControlAndDefensiveTests
         var enabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
         {
             [BardAiSettings.DotEnabled] = SettingValue.FromBool(true),
-            [BardAiSettings.AutoPotion] = SettingValue.FromBool(true),
-            [BardAiSettings.DungeonSaveBurst] = SettingValue.FromBool(false),
         });
 
         static SimEntity PlayerEntity() => new(new EntitySnapshot(
@@ -775,14 +760,14 @@ public sealed class BardControlAndDefensiveTests
         world.SetEntities([PlayerEntity(), EnemyEntity(isBoss: false, isDummy: false)]);
         var trashResult = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
-            trashResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control)));
+            trashResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = true }, enabledCtx, control)));
         Assert.NotEqual(BardActions.PotionKey, trashResult.Intent.ActionKey);
 
         world.Advance(100);
         world.SetEntities([PlayerEntity(), EnemyEntity(isBoss: null, isDummy: false)]);
         var nullBossTrashResult = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
-            nullBossTrashResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control)));
+            nullBossTrashResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = true }, enabledCtx, control)));
         Assert.NotEqual(BardActions.PotionKey, nullBossTrashResult.Intent.ActionKey);
 
         world.Advance(100);
@@ -790,7 +775,7 @@ public sealed class BardControlAndDefensiveTests
         world.SetEntities([PlayerEntity(), EnemyEntity(isBoss: true, isDummy: false)]);
         var bossResult = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
-            bossResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control)));
+            bossResult = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = true }, enabledCtx, control)));
         Assert.Equal(ResolverOutcome.Execute, bossResult.Outcome);
         Assert.Equal(BardActions.PotionKey, bossResult.Intent.ActionKey);
 
@@ -815,7 +800,7 @@ public sealed class BardControlAndDefensiveTests
             burstWindows: [])));
         var shortFightResult = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
-            shortFightResult = shortFightEntry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, new BardControl())));
+            shortFightResult = shortFightEntry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = true }, enabledCtx, new BardControl())));
         Assert.NotEqual(BardActions.PotionKey, shortFightResult.Intent.ActionKey);
 
         world.Advance(100);
@@ -828,7 +813,7 @@ public sealed class BardControlAndDefensiveTests
             burstWindows: [])));
         var shortDowntimeResult = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
-            shortDowntimeResult = shortDowntimeEntry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, new BardControl())));
+            shortDowntimeResult = shortDowntimeEntry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow(), AutoPotionEnabled = true }, enabledCtx, new BardControl())));
         Assert.NotEqual(BardActions.PotionKey, shortDowntimeResult.Intent.ActionKey);
 
         world.Advance(100);
@@ -841,6 +826,7 @@ public sealed class BardControlAndDefensiveTests
                 frame with
                 {
                     ExecutionWindow = OpenWindow(),
+                    AutoPotionEnabled = true,
                     WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 12_000 },
                 },
                 enabledCtx,
@@ -849,6 +835,7 @@ public sealed class BardControlAndDefensiveTests
                 frame with
                 {
                     ExecutionWindow = OpenWindow(),
+                    AutoPotionEnabled = true,
                     WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 30_000 },
                 },
                 enabledCtx,

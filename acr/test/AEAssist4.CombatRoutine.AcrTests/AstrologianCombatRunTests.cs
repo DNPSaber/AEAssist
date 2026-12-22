@@ -1018,7 +1018,7 @@ public sealed class AstrologianCombatRunTests
             var loaded = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
             var controlsPane = Assert.Single(loaded.Ui.Panes, p => p.Kind == OverlayPaneKind.Controls);
             var hotkeysPane = Assert.Single(loaded.Ui.Panes, p => p.Kind == OverlayPaneKind.Hotkeys);
-            Assert.Contains("dungeon-save-burst", controlsPane.ItemKeys);
+            Assert.DoesNotContain("dungeon-save-burst", controlsPane.ItemKeys);
             Assert.Equal(5, hotkeysPane.ItemKeys.Count);
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.high_end");
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.dungeon");
@@ -1088,19 +1088,17 @@ public sealed class AstrologianCombatRunTests
             Assert.Equal(ResolverOutcome.Execute, bossOgcd.Outcome);
             Assert.Equal("divination", bossOgcd.Intent.ActionKey.Value);
 
-            // 切换双预设验证设置联动。
-            Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
-            loaded.Ui.PublishFrame();
-            rotation.SettingsValues = loaded.Ui.ContractSettings;
-            Assert.False(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
-            Assert.Equal("divination", rotation.Resolve(frame, ogcdKey, combat.Snapshot.Epoch).Intent.ActionKey.Value);
+            // 验证宿主 DungeonSaveBurstDisabled 开关控制残血波次留爆发（不再由 ACR 预设/控件维护）。
+            var releasedFrame = frame with { DungeonSaveBurstDisabled = true };
+            Assert.Equal("divination", rotation.Resolve(releasedFrame, ogcdKey, combat.Snapshot.Epoch).Intent.ActionKey.Value);
+
+            var heldFrame = frame with { DungeonSaveBurstDisabled = false };
+            Assert.NotEqual("divination", rotation.Resolve(heldFrame, ogcdKey, combat.Snapshot.Epoch).Intent.ActionKey.Value);
 
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
-            Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
-            Assert.NotEqual("divination", rotation.Resolve(frame, ogcdKey, combat.Snapshot.Epoch).Intent.ActionKey.Value);
+            Assert.False(loaded.Ui.ContractSettings["divination_star"].Bool);
             return true;
         });
     }
@@ -1243,7 +1241,7 @@ public sealed class AstrologianCombatRunTests
         var enabledRun = InRotation(enabledWorld, mitigate: false, heal: true, (host, combat, _) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
 
@@ -1268,7 +1266,7 @@ public sealed class AstrologianCombatRunTests
         InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
 
@@ -1306,6 +1304,7 @@ public sealed class AstrologianCombatRunTests
 
             var openWindow = baseFrame with
             {
+                AutoPotionEnabled = true,
                 ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
             };
             var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
@@ -1818,7 +1817,6 @@ public sealed class AstrologianCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
-            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
@@ -1826,7 +1824,7 @@ public sealed class AstrologianCombatRunTests
             if (!heal)
                 Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
             if (linked)
-                Assert.True(ui.SetControl("divination_star", SettingValue.FromBool(true)));
+                Assert.True(ui.SetSetting("divination_star", SettingValue.FromBool(true)));
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);

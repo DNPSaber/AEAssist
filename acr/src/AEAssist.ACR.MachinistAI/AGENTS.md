@@ -16,7 +16,7 @@
 - `MachinistTargeting`（含 `PreviewFrame`）：在框架预过滤候选上复用下一发 GCD 预测与扇形/毒菌评分。
 - `MachinistMitigation`：响应宿主 AoE 减伤请求，按减伤覆盖与动作状态选择策动或武装解除。
 - `MachinistCommands`（`MachinistCommands.cs`）：统一控制面减伤、防击退与打断命名命令（`MitPartyTactician` / `MitPartyDismantle` / `UtilAntiKb` / `UtilInterrupt`）。
-- `MachinistSettings`：野火仅用于 Boss、召唤电能 schema、`DungeonSaveBurst` 与 `Potion` 开关，以及 `PresetHighEnd` / `PresetDungeon` 双预设；爆发与 AoE 开关从宿主战斗帧读取。
+- `MachinistSettings`：野火仅用于 Boss、召唤电能 schema 与 `Potion` 开关，以及 `PresetHighEnd` / `PresetDungeon` 双预设；爆发、AoE 与道中留爆发开关从宿主战斗帧读取。
 
 ## 目录
 

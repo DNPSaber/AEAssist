@@ -78,12 +78,26 @@ public sealed partial class SimulatedCombatWorld
                 ? new ActionQueueRead(_queuedAction.ResolvedActionId, _queuedAction.Target.ObjectId, _actionSequence)
                 : new ActionQueueRead(0, 0, _actionSequence);
 
+    /// <summary>累计经 <see cref="TryCancelCast"/> 主动打断的玩家读条次数。</summary>
+    public int CancelledCastCount { get; private set; }
+
     public void SuppressCombatActions(ulong expectedPlayerId)
     {
         if (_sourceLost || _player.ObjectId != expectedPlayerId)
             return;
         CancelQueuedAction();
         CancelActiveCast(refundRecast: true);
+    }
+
+    public bool TryCancelCast(ulong expectedPlayerId)
+    {
+        if (_sourceLost || _player.ObjectId != expectedPlayerId || _castingActionId == 0)
+            return false;
+
+        CancelQueuedAction();
+        CancelActiveCast(refundRecast: true);
+        CancelledCastCount++;
+        return true;
     }
 
     // GCD 的两个读数就是 GCD 复唱组自己的读数（真实适配器也是这么读的：GetRecastTimeForGroup(57) 与

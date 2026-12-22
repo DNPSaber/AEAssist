@@ -21,6 +21,7 @@ public enum CombatLogCategory : byte
     Enc,
     Job,
     Acr,
+    Trust,
 }
 
 // 战斗日志结束原因。
@@ -63,6 +64,7 @@ public static class CombatLogEnumExtensions
         CombatLogCategory.Frame => "frame",
         CombatLogCategory.Enc => "enc",
         CombatLogCategory.Job => "job",
+        CombatLogCategory.Trust => "trust",
         _ => "acr",
     };
 

@@ -5,6 +5,7 @@ using AEAssist4.Framework.Automation;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Jobs;
+using AEAssist4.Mechanics;
 using ContractErrorCode = AEAssist4.CombatRoutine.Contracts.ErrorCode;
 using ContractExecutionResult = AEAssist4.CombatRoutine.Contracts.ActionExecutionResult;
 using ResolvedActionTargetKind = AEAssist4.Framework.MemApi.ResolvedActionTargetKind;
@@ -16,12 +17,38 @@ namespace AEAssist4.CombatRoutine;
 public sealed partial class CombatRoutineService
 {
     private const string CustomHotkeyKeyPrefix = "host.custom-hotkey.";
+    private const string HostUtilityKeyPrefix = "host.utility.";
     // 代码路径的动作意图统一包装成 forced 请求再进调度：策略由宿主封闭，作者不在回调返回值里覆盖。
     private const long CodePathRequestTtlMs = 3_000;
     private const int CodePathRequestPriority = 100;
 
     internal static bool IsCustomHotkeyKey(ActionCatalogKey key) =>
         key.Value is not null && key.Value.StartsWith(CustomHotkeyKeyPrefix, StringComparison.Ordinal);
+
+    internal static bool TryParseHostUtilityActionId(ActionCatalogKey key, out uint actionId)
+    {
+        actionId = 0;
+        if (key.Value is not { } value || !value.StartsWith(HostUtilityKeyPrefix, StringComparison.Ordinal))
+            return false;
+        return uint.TryParse(
+            value.AsSpan(HostUtilityKeyPrefix.Length),
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out actionId) && actionId > 0;
+    }
+
+    internal static ActionIntent CreateSprintIntent(string source, bool inCombat, long? deadlineMs = null)
+        => new(
+            new($"{HostUtilityKeyPrefix}{SharedCombatFacts.SprintActionId}"),
+            Contracts.ActionKind.Ogcd,
+            ActionLane.Ogcd,
+            ActionTarget.Self,
+            DeadlineMs: deadlineMs,
+            Source: string.IsNullOrWhiteSpace(source) ? "sprint-scheduled" : source)
+        {
+            AllowIdleOgcd = true,
+            PrePull = !inCombat
+        };
 
     private PendingQueuedGcd? _pendingQueuedGcd;
     private TrackedQueuedGcd? _trackedQueuedGcd;
@@ -44,6 +71,69 @@ public sealed partial class CombatRoutineService
         JobId? JobId);
 
     public ContractExecutionResult RequestSprint(string source = "ui-sprint") => RequestUtility(new(UtilityKind.Sprint, "sprint", source));
+
+    public ContractExecutionResult RequestSprintScheduled(in SprintScheduleRequest request)
+        => _execution.RequestSprintScheduled(in request);
+
+    public bool CancelScheduledSprint(string? source = null)
+        => _execution.CancelScheduledSprint(source);
+
+    public SprintScheduleRequest? PendingScheduledSprint
+        => _execution.PendingScheduledSprint;
+
+    public bool TryExecutePausedSprintDirect(
+        in SprintScheduleRequest request,
+        bool actionsSuppressed,
+        bool imminentSpecialBlocksAction)
+    {
+        if (!IsPaused && _rotation is not null)
+            return false;
+        if (actionsSuppressed || imminentSpecialBlocksAction)
+            return false;
+
+        var lastFrame = _execution.LastFrame;
+        if (lastFrame.Encounter.IsPvp == true && _configuration.DisableInPvp)
+            return false;
+        if (_noCastingStatusId.HasValue
+            || _execution.LastHostState.ActionsSuppressed
+            || _execution.LastHostState.SuppressActions
+            || _execution.LastHostState.ExternalNoCasting)
+            return false;
+        if (lastFrame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing)
+            return false;
+
+        var occupied = _auras.IsPlayerOccupied();
+        var isDead = _client.IsDead;
+        var betweenAreas = _auras.IsBetweenAreas();
+        var isCasting = _actions.ReadCurrentCast() is not null || _actions.CurrentCastingActionId() > 0;
+        if (occupied || isDead || betweenAreas || isCasting)
+            return false;
+        if (_actions.AnimationLock > 0f)
+            return false;
+        if (!_actions.IsActionOffCooldown(SharedCombatFacts.SprintActionId)
+            || _actions.GetCooldownMs(SharedCombatFacts.SprintActionId) > 0f)
+            return false;
+
+        var nowMs = _source.MonotonicTimeMs;
+        if (nowMs < request.EarliestMs || nowMs > request.DeadlineMs)
+            return false;
+        if (!request.IsInHardPonrWindow(nowMs) && SprintJobGuardrails.HasDisruptiveStatus(in lastFrame))
+            return false;
+
+        var playerId = lastFrame.Player.ObjectId != 0
+            ? lastFrame.Player.ObjectId
+            : (_client.LocalPlayer?.EntityId ?? 0UL);
+        if (playerId == 0)
+            return false;
+
+        var result = _actions.TryUseAction(
+            SharedCombatFacts.SprintActionId,
+            Framework.MemApi.NativeActionKind.Action,
+            ResolvedActionTarget.ForObjectId(playerId));
+        if (result.Succeeded)
+            _execution.CancelScheduledSprint(null);
+        return result.Succeeded;
+    }
 
     public bool InvokeNamedCommand(string name, string? invokerKey = null)
         => InvokeNamedCommand(name, invokerKey, null);
@@ -388,12 +478,19 @@ public sealed partial class CombatRoutineService
         if (id == 0)
             return ContractExecutionResult.Error(ContractErrorCode.CapabilityDenied);
 
-        var intent = new ActionIntent(
-            new($"host.utility.{id}"),
-            Contracts.ActionKind.Ogcd,
-            ActionLane.Ogcd,
-            ActionTarget.Self,
-            Source: request.Source);
+        var inCombat = _execution.LastFrame.Encounter.InCombat == true;
+        var intent = id == SharedCombatFacts.SprintActionId
+            ? CreateSprintIntent(request.Source, inCombat)
+            : new ActionIntent(
+                new($"{HostUtilityKeyPrefix}{id}"),
+                Contracts.ActionKind.Ogcd,
+                ActionLane.Ogcd,
+                ActionTarget.Self,
+                Source: request.Source)
+            {
+                AllowIdleOgcd = true,
+                PrePull = !inCombat
+            };
         return _execution.RequestUtility(intent);
     }
 
@@ -401,6 +498,16 @@ public sealed partial class CombatRoutineService
     {
         if (FrameworkActionDecision.OwnsKey(intent.ActionKey) || DutyActionAutomation.OwnsKey(intent.ActionKey))
             return new(ContractErrorCode.CapabilityDenied, 0, null);
+
+        if (TryParseHostUtilityActionId(intent.ActionKey, out var utilityActionId))
+        {
+            if (frame.Player.ObjectId == 0)
+                return new(ContractErrorCode.TargetUnavailable, utilityActionId, null);
+            return new(
+                ContractErrorCode.None,
+                utilityActionId,
+                ResolvedActionTarget.ForObjectId(frame.Player.ObjectId));
+        }
 
         var query = FrameQuery.Action(frame, intent.ActionKey);
         var actual = query is { ResolvedId: { } resolved } ? resolved : 0u;
@@ -531,16 +638,10 @@ public sealed partial class CombatRoutineService
             return ContractErrorCode.CapabilityDenied;
         }
 
-        if (_configuration.CombatRoutine.BossModIntegrationEnabled && _configuration.CombatRoutine.BossModManualDashSafety)
+        if (_configuration.CombatRoutine.BossModManualDashSafety)
         {
             var lastFrame = _execution.LastFrame;
-            if (!_bossModReborn.IsMovementActionSafe(
-                in lastFrame,
-                actual,
-                target,
-                live,
-                _source,
-                _configuration.CombatRoutine.BossModSkipDashSafetyActionIds))
+            if (!IsMovementActionSafeByWorldHints(in lastFrame, actual, target, live))
             {
                 if (CombatLog.IsActive)
                 {
@@ -589,6 +690,16 @@ public sealed partial class CombatRoutineService
         }
         if (DutyActionAutomation.OwnsKey(intent.ActionKey))
             return _dutyActions.Validate(_execution.LastFrame, intent.ActionKey, actual, target, _source);
+        if (TryParseHostUtilityActionId(intent.ActionKey, out var utilityActionId))
+        {
+            if (utilityActionId != actual)
+                return ContractErrorCode.ActionUnavailable;
+            if (target.Kind != ResolvedActionTargetKind.ObjectId || target.ObjectId == 0)
+                return ContractErrorCode.InvalidTarget;
+            if (!_actions.IsActionOffCooldown(actual) || _actions.GetCooldownMs(actual) > 0f)
+                return ContractErrorCode.ActionUnavailable;
+            return ContractErrorCode.None;
+        }
         if (_rotation is null && !FrameworkActionDecision.OwnsKey(intent.ActionKey))
             return ContractErrorCode.StaleSession;
         if (FrameworkActionDecision.IsTankStance(intent.ActionKey) && _actions.CheckActionChange(actual) != actual)
@@ -748,15 +859,8 @@ public sealed partial class CombatRoutineService
                 return blockedCode;
             }
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
-                && _configuration.CombatRoutine.BossModIntegrationEnabled
                 && (!isCustomHotkey || _configuration.CombatRoutine.BossModManualDashSafety)
-                && !_bossModReborn.IsMovementActionSafe(
-                    in frame,
-                    actual,
-                    target,
-                    liveTarget,
-                    _source,
-                    _configuration.CombatRoutine.BossModSkipDashSafetyActionIds))
+                && !IsMovementActionSafeByWorldHints(in frame, actual, target, liveTarget))
             {
                 if (CombatLog.IsActive)
                 {
@@ -806,6 +910,67 @@ public sealed partial class CombatRoutineService
             };
         }
         return ContractErrorCode.None;
+    }
+
+    private bool IsMovementActionSafeByWorldHints(
+        in CombatFrame frame,
+        uint actual,
+        ResolvedActionTarget target,
+        EntitySnapshot? liveTarget)
+    {
+        var skipIds = _configuration.CombatRoutine.BossModSkipDashSafetyActionIds;
+        if (_worldHintsProvider is CompositeWorldHintsProvider { IsMechanicsSolverActive: true } trustProvider)
+        {
+            if (frame.Encounter.IsPvp == true
+                || !MovementActionCatalog.TryGet(actual, out var spec)
+                || (skipIds is not null && skipIds.Contains(actual)))
+            {
+                return true;
+            }
+
+            if (frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
+                return false;
+
+            switch (spec.Kind)
+            {
+                case MovementActionKind.TargetDash:
+                    if (frame.Player.PositionYalms is { } playerPos)
+                    {
+                        var targetPos = liveTarget?.PositionYalms
+                            ?? (target.Kind == ResolvedActionTargetKind.ObjectId && FrameQuery.TryFindEntity(in frame, target.ObjectId, out var e)
+                                ? e.PositionYalms
+                                : null);
+                        if (targetPos is { } resolvedPos)
+                        {
+                            var hitbox = liveTarget?.HitboxRadiusYalms ?? 0f;
+                            var dest = MovementActionCatalog.ComputeTargetDashDestination(playerPos, resolvedPos, hitbox);
+                            return trustProvider.IsDashSafe(in frame, playerPos, dest);
+                        }
+                    }
+                    return true;
+
+                case MovementActionKind.ObjectTeleport:
+                    if (_source.TryReadOwnedObjectPosition(spec.OwnedObjectDataId, out var objPos))
+                    {
+                        if (!trustProvider.IsPositionSafe(in frame, objPos))
+                            return false;
+                        return frame.Player.PositionYalms is not { } objPlayerPos
+                            || trustProvider.IsDashSafe(in frame, objPlayerPos, objPos);
+                    }
+                    return true;
+
+                case MovementActionKind.GroundTeleport:
+                    return target.Kind != ResolvedActionTargetKind.Location
+                        || frame.Player.PositionYalms is not { } groundPlayerPos
+                        || trustProvider.IsDashSafe(in frame, groundPlayerPos, target.Location);
+
+                default:
+                    return true;
+            }
+        }
+
+        return !_configuration.CombatRoutine.BossModIntegrationEnabled
+            || _bossModReborn.IsMovementActionSafe(in frame, actual, target, liveTarget, _source, skipIds);
     }
 
     private static bool IsTargetBeyondDamageDashRange(in CombatFrame frame, EntitySnapshot? liveTarget, float maxRangeYalms)

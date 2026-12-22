@@ -1,0 +1,375 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d08temple_of_the_fist",
+  "territoryId": 663,
+  "stages": [
+    {
+      "stageId": "d081coeurl_sruti",
+      "rules": [
+        {
+          "ruleId": "d081coeurl_sruti_selftargetedaoe_8147",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8147,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 15.2,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d081coeurl_sruti_selftargetedaoe_8148",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8148,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 30.2,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d081coeurl_sruti_unavoidabledamage_8150",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8150,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "d081coeurl_sruti_spreadfromcasttargets_8152",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8152,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Spread",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 1,
+        "centerX": 423.15,
+        "centerZ": 460.9,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d082arbuda",
+      "rules": [
+        {
+          "ruleId": "d082arbuda_selftargetedaoe_8157",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8157,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 30.5,
+          "param2": 0.785,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d082arbuda_selftargetedaoe_8164",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8164,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 1,
+        "centerX": -250,
+        "centerZ": -98,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d083ivon_coeurlfist",
+      "rules": [
+        {
+          "ruleId": "d083ivon_coeurlfist_unavoidabledamage_8167",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8167,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "d083ivon_coeurlfist_selftargetedaoe_8165",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8165,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 8.5,
+          "param2": 2.356,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d083ivon_coeurlfist_selftargetedaoe_8171",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8171,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 62.5,
+          "param2": 6,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d083ivon_coeurlfist_locationtargetedaoe_8173",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8173,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "CastLocation",
+          "param1": 20,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d083ivon_coeurlfist_stackwithcasttargets_8174",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8174,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Stack",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d083ivon_coeurlfist_unavoidabledamage_8175",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8175,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "d083ivon_coeurlfist_unavoidabledamage_8176",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 8176,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -250,
+        "centerZ": -462,
+        "halfWidthOrRadius": 20,
+        "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 1,
+    "centerX": 423.15,
+    "centerZ": 460.9,
+    "halfWidthOrRadius": 19.5,
+    "halfLength": 0,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

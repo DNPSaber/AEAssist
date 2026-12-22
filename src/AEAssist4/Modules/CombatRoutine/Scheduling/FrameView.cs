@@ -60,11 +60,13 @@ internal sealed class FrameView(
     public ReadOnlyMemory<BlockedTarget> BlockedTargets { get; private set; }
     public AoeTargetingDecision AoeTargeting { get; private set; }
     public bool AutoMitigationEnabled { get; private set; }
+    public bool AutoPotionEnabled { get; private set; }
     public bool AutoTrueNorthEnabled { get; private set; }
     private bool _burstDisabled;
     public bool BurstDisabled => _burstDisabled || IsProactiveAttack;
     public bool IsProactiveAttack { get; internal set; }
     public bool AoeDisabled { get; private set; }
+    public bool DungeonSaveBurstDisabled { get; private set; }
     public float? DamageDashMaxRangeYalms { get; private set; }
     public WorldHints WorldHints { get; private set; }
     public bool HoldCasts { get; private set; }
@@ -116,10 +118,12 @@ internal sealed class FrameView(
         BlockedTargets = default;
         AoeTargeting = default;
         AutoMitigationEnabled = false;
+        AutoPotionEnabled = false;
         AutoTrueNorthEnabled = false;
         _burstDisabled = false;
         IsProactiveAttack = false;
         AoeDisabled = false;
+        DungeonSaveBurstDisabled = false;
         DamageDashMaxRangeYalms = null;
         WorldHints = default;
         HoldCasts = false;
@@ -152,9 +156,11 @@ internal sealed class FrameView(
         BlockedTargets = frame.BlockedTargets;
         AoeTargeting = frame.AoeTargeting;
         AutoMitigationEnabled = frame.AutoMitigationEnabled;
+        AutoPotionEnabled = frame.AutoPotionEnabled;
         AutoTrueNorthEnabled = frame.AutoTrueNorthEnabled;
         _burstDisabled = frame.BurstDisabled;
         AoeDisabled = frame.AoeDisabled;
+        DungeonSaveBurstDisabled = frame.DungeonSaveBurstDisabled;
         DamageDashMaxRangeYalms = frame.DamageDashMaxRangeYalms;
         WorldHints = frame.WorldHints;
         HoldCasts = holdCasts || frame.HoldCasts;

@@ -96,10 +96,10 @@ public readonly ref struct BardContext
     public bool BurstBlocked => Frame.BurstDisabled || Control.BurstBlocked;
     public bool DotBlocked => !_settings.DotEnabled || Control.DotBlocked;
     public bool SecondaryDotBlocked => !_settings.DotEnabled || Control.SecondaryDotBlocked;
-    public bool AutoPotionEnabled => Control.AutoPotionEnabled;
-    public bool AutoMitigationEnabled => Control.AutoMitigationEnabled;
+    public bool AutoPotionEnabled => Frame.AutoPotionEnabled;
+    public bool AutoMitigationEnabled => Frame.AutoMitigationEnabled;
     public bool HoldApex => Control.HoldApex;
-    public bool DungeonSaveBurst => SettingQuery.ReadBoolOrDefault(ResolverContext, BardAiSettings.DungeonSaveBurst, _settings.DungeonSaveBurst);
+    public bool DungeonSaveBurst => !Frame.DungeonSaveBurstDisabled;
     public bool SaveBurstOnDyingTrash => Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.IsDyingPack();
     public bool SkipDotOnLargeTrashPack => !Frame.AoeDisabled && Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.AliveCombatEnemies >= 4;
     public long IronJawsSafetyMs => _settings.IronJawsSafetyMs;

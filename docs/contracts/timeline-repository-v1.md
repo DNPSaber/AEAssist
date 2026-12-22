@@ -4,13 +4,13 @@
 
 ```
 Timelines/
-  _baseline/                    官方仓库（Updater 管理，随发布包分发）
+  _baseline/                    官方仓库（随插件包分发，位于安装目录 Timelines/_baseline/）
     timeline-repo.json
     i18n/game-dict.json         可选：官方多语言游戏词典（zh-CN / en）
     encounters/<territoryId>/<slug>.encounter.json
     jobs/<territoryId>/<acrId>/<slug>.job.json
     guides/ reports/            可选：攻略与报告（不参与加载）
-  <third-party-id>/             第三方仓库（玩家或工具安装）
+  <third-party-id>/             第三方仓库（玩家或工具安装在持久化配置目录 pluginConfigs/AEAssist4/Timelines/）
     timeline-repo.json
     encounters/ jobs/ ...
 ```
@@ -61,7 +61,7 @@ Timelines/
 
 - 目录名 `_baseline` 的仓库必须同时满足 `official: true` 且清单 `id == "_baseline"`，否则**整仓拒绝加载**并记告警。
 - 第三方仓库使用 `_baseline` 作为 id 或目录名同样被拒绝，不允许静默覆盖官方数据。
-- 反向约束由 Loader 强制：发布清单（`manifest.json` v1）只接受 `Timelines/_baseline/` 前缀且 `module = "timelines"`；其它 `Timelines/*` 路径直接拒绝清单，避免更新器删改玩家自装仓库。
+- 生产运行期官方 `_baseline` 随只读安装目录分发（`BundledTimelinesDirectory`），用户与第三方时间轴仓库持久化保存在 `pluginConfigs/AEAssist4/Timelines/`（`TimelinesDirectory`），插件升级不会删除第三方仓库。
 
 ## 加载与选中
 

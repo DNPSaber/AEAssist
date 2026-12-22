@@ -35,7 +35,7 @@ TimelineSkills/
   capabilities/                        # Exported ACR capability manifests (acr-capabilities.<acrId>.json)
 ```
 
-`cli/` is a framework-dependent `net10.0-windows` build packaged from `Output/Tools/Timeline.Validator` (using the local machine's .NET 10 runtime; Roslyn is resolved from the sibling `../Core` folder at runtime so C# timeline scripts compile against the same compiler version as the host).
+`cli/` is a framework-dependent `net10.0-windows` build packaged from `Output/Tools/Timeline.Validator` (using the local machine's .NET 10 runtime; Roslyn is resolved from the plugin root at runtime so C# timeline scripts compile against the same compiler version as the host).
 
 Supported CLI workflows include `analyze-encounter` / `compose-encounter`, `generate-job` (with optional `--job-casts`), `parse-job`, `audit-mechanics`, `inspect`, `validate --level=all` (L1–L5), `studio`, and `deploy`.
 
@@ -83,7 +83,7 @@ $env:AEASSIST4_TIMELINE_CLI = (Resolve-Path ./cli/AEAssist4.Timeline.Validator.d
 
 ## Deploying Timelines to AEAssist4
 
-In OSS-packaged runtimes, `TimelineSkills/` sits directly beside `Core/` and `Timelines/` under the Loader directory. When launched from `<LoaderDir>/TimelineSkills/` (via `open-studio.bat` or the in-game **Open Timeline Studio** button), `Timeline.Validator` and Studio automatically detect `<LoaderDir>/Timelines/` and `<LoaderDir>/ACR/` without requiring manual `--timelines-dir` configuration (falling back to `%AppData%/XIVLauncherCN/pluginConfigs/AEAssist4/Timelines` only when no Loader-relative runtime root is detected).
+In packaged Dalamud installs, `TimelineSkills/` sits beside `AEAssist4.dll`, bundled `Timelines/_baseline/`, and `ACR/` inside the versioned plugin install directory, while user/custom timelines persist in `%AppData%/XIVLauncherCN/pluginConfigs/AEAssist4/Timelines` (or `%AppData%/XIVLauncher/pluginConfigs/AEAssist4/Timelines`) so Dalamud updates never wipe user timelines. In local development layouts (`Output/<Config>/`), `Timeline.Validator` and Studio detect `<OutputRoot>/Timelines/` and `<OutputRoot>/ACR/` automatically.
 
 Use the `deploy` subcommand to validate and install timelines into your AEAssist4 `Timelines/<repo>/` directory (creating `.bak.<timestamp>` backups before overwriting). Pass `--repo <id>` for custom/author repositories (`_baseline` is reserved for official baselines and requires `--allow-baseline`):
 

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ucob",
+  "strategies": [
+    {
+      "dutyKey": "ucob",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "fellruin.neurolink_rule": "cn_cw_ot_party_mt",
+        "heavensfall.tower_priority": "healer_bookends",
+        "p1.neurolink_layout": "standard"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P3",
+          "offsetMs": 12000,
+          "tag": "ucob_quickmarch_sprint",
+          "isMandatory": false
+        }
+      ]
+    },
+    {
+      "dutyKey": "ucob",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "fellruin.neurolink_rule": "jp_ccw",
+        "heavensfall.tower_priority": "standard_roles",
+        "p1.neurolink_layout": "standard"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P3",
+          "offsetMs": 12000,
+          "tag": "ucob_quickmarch_sprint",
+          "isMandatory": false
+        }
+      ]
+    },
+    {
+      "dutyKey": "ucob",
+      "strategyId": "cn-pug",
+      "displayName": "CN-PUG",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "fellruin.neurolink_rule": "cn_cw_ot_party_mt",
+        "heavensfall.tower_priority": "healer_bookends",
+        "p1.neurolink_layout": "standard"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P3",
+          "offsetMs": 12000,
+          "tag": "ucob_quickmarch_sprint",
+          "isMandatory": false
+        }
+      ]
+    }
+  ]
+}

@@ -97,8 +97,7 @@ internal sealed class RedMageTracker
                 _countdownPull = false;
             if (frame.Encounter.CountdownRemainingMs > 0)
             {
-                _countdownPull = SettingQuery.ReadBoolOrDefault(context, RedMageSettings.AutoPull, true)
-                    && SettingQuery.ReadBoolOrDefault(context, RedMageSettings.CustomOpener, true);
+                _countdownPull = SettingQuery.ReadBoolOrDefault(context, RedMageSettings.CustomOpener, true);
             }
 
             _firstBlade = false;

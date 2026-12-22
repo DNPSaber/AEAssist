@@ -1,0 +1,48 @@
+using AEAssist4.Config;
+using AEAssist4.Framework;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Modules;
+using AEAssist4.Movement;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>
+/// DI startup registration for the Mechanics module.
+/// Strictly lazy: factory lambdas perform zero disk IO, zero JSON parsing, and spawn zero threads.
+/// </summary>
+[Module]
+internal sealed class MechanicsModuleStartup : IModuleStartup
+{
+    /// <inheritdoc />
+    public void ConfigureServices(IServiceCollection services)
+    {
+        services.TryAddSingleton<PartyPositionResolver>();
+        services.TryAddSingleton<AutoHazardSensor>();
+        services.TryAddSingleton<MechanicsUnplannedHitTracker>();
+        services.TryAddSingleton<IComputeClock>(static sp =>
+            new FrameworkComputeClockBridge(sp.GetRequiredService<AEAssist4.Framework.Services.IComputeClock>()));
+        services.TryAddSingleton(static sp => new EncounterHost(
+            sp.GetRequiredService<Configuration>(),
+            sp.GetRequiredService<PartyPositionResolver>(),
+            sp.GetService<RuntimePathLayout>(),
+            sp.GetService<IComputeClock>()));
+        services.TryAddSingleton(static sp => new MechanicsSolveDispatcher(
+            sp.GetRequiredService<Configuration>(),
+            sp.GetRequiredService<IComputeClock>()));
+        services.TryAddSingleton<MechanicsCoordinator>();
+        services.AddSingleton<ICombatFrameConsumer>(static sp => sp.GetRequiredService<MechanicsCoordinator>());
+        services.TryAddSingleton<IMicroMovementSource>(static sp => sp.GetRequiredService<MechanicsCoordinator>());
+        services.TryAddSingleton<IMechanicsRadarStateSource>(static sp => sp.GetRequiredService<MechanicsCoordinator>());
+
+        services.TryAddSingleton<MechanicsModule>();
+        services.AddSingleton<IModule>(static sp => sp.GetRequiredService<MechanicsModule>());
+    }
+
+    /// <summary>将宿主计算预算时钟桥接到 <see cref="IComputeClock"/>，确保宿主、模拟器与测试共享同一时钟源。</summary>
+    private sealed class FrameworkComputeClockBridge(AEAssist4.Framework.Services.IComputeClock inner) : IComputeClock
+    {
+        public long ElapsedMicroseconds => inner.ElapsedMicroseconds;
+    }
+}

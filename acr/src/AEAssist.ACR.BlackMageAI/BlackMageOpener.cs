@@ -8,7 +8,6 @@ namespace AEAssist.ACR.BlackMageAI;
 /// <summary>倒计时开怪预读：按实际咏唱时间在开怪前预读爆炎（低等级回退火炎/冰结）。</summary>
 internal static class BlackMageOpener
 {
-    internal const string AutoPull = "countdown-pull";
     private const string PrecastPull = "01.fire-iii";
     private const int PullLeadMs = 3600;
 
@@ -23,8 +22,7 @@ internal static class BlackMageOpener
             || frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
             return PlanStepResult.Complete;
 
-        if (!BlackMagePolicy.ReadBoolSetting(context, AutoPull)
-            || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+        if (frame.Player.IsMoving == true || frame.Player.IsCasting == true
             || FrameQuery.CannotHardcast(frame)
             || !TargetQuery.TryAttackTarget(frame, out _, out var target, AttackRange))
             return PlanStepResult.Skip;

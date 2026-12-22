@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "tea",
+  "strategies": [
+    {
+      "dutyKey": "tea",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p2.limit_cut": "1256",
+        "p3.wormhole_priority": "cn_wild"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P3",
+          "offsetMs": 55000,
+          "tag": "tea_wormhole_sprint",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "tea",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "p2.limit_cut": "1256",
+        "p3.wormhole_priority": "jp_game8"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P3",
+          "offsetMs": 55000,
+          "tag": "tea_wormhole_sprint",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "tea",
+      "strategyId": "cn-pug",
+      "displayName": "CN-PUG",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p2.limit_cut": "1256",
+        "p3.wormhole_priority": "cn_wild"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P3",
+          "offsetMs": 55000,
+          "tag": "tea_wormhole_sprint",
+          "isMandatory": true
+        }
+      ]
+    }
+  ]
+}

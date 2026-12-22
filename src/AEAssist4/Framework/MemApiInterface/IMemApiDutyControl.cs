@@ -1,0 +1,118 @@
+namespace AEAssist4.Framework.MemApi;
+
+/// <summary>任务搜索器排本选项。</summary>
+public readonly record struct DutyQueueOptions(
+    bool UnrestrictedParty = false,
+    bool MinimalItemLevel = false,
+    bool SilenceEcho = false,
+    bool LevelSync = false,
+    bool ExplorerMode = false,
+    byte LootRule = 0);
+
+/// <summary>任务搜索器排队状态摘要。</summary>
+public enum DutyQueueState : byte
+{
+    /// <summary>未排本或不可读。</summary>
+    Idle = 0,
+    /// <summary>排队等待中。</summary>
+    Queued = 1,
+    /// <summary>已匹配成功等待确认进本。</summary>
+    ConfirmReady = 2,
+    /// <summary>已确认或正在进入副本。</summary>
+    Entering = 3
+}
+
+/// <summary>战利品掷骰动作。</summary>
+public enum LootRollAction : byte
+{
+    /// <summary>需求（Need）。</summary>
+    Need = 1,
+    /// <summary>贪婪（Greed）。</summary>
+    Greed = 2,
+    /// <summary>放弃（Pass）。</summary>
+    Pass = 5
+}
+
+/// <summary>单条待掷骰战利品摘要。</summary>
+public readonly record struct PendingLootItem(
+    int Index,
+    uint ItemId,
+    uint ChestObjectId,
+    bool CanNeed,
+    bool CanGreed,
+    bool CanPass,
+    bool AlreadyRolled);
+
+/// <summary>已装备防具与武器最低耐久摘要。</summary>
+public readonly record struct EquipmentDurabilitySummary(
+    int EquippedItemCount,
+    int LowestConditionPercent,
+    int ItemsBelowThresholdCount,
+    bool HasBrokenItem);
+
+/// <summary>副本进退本（亲信战友/剧情辅助器/任务搜索器）、复活确认、战利品、剧情跳过与装备修理 MemApi 接口。</summary>
+public interface IMemApiDutyControl
+{
+    // ── 亲信战友与剧情辅助器 ───────────────────────────────────────
+
+    /// <summary>通过亲信战友（<c>AgentDawn</c>）选中指定副本、配置队员并登记进本；不可用或副本未找到时返回 false。</summary>
+    bool TryQueueTrustDuty(uint contentFinderConditionId, ReadOnlySpan<byte> preferredMemberIds = default);
+
+    /// <summary>通过剧情辅助器（<c>AgentDawnStory</c>）选中指定副本并登记进本；不可用或副本未找到时返回 false。</summary>
+    bool TryQueueDutySupport(uint contentFinderConditionId);
+
+    // ── 任务搜索器 ─────────────────────────────────────────────────
+
+    /// <summary>通过任务搜索器排入指定常规副本并应用选项（支持解限/最低品级等）；失败返回 false。</summary>
+    bool TryQueueRegularDuty(uint contentFinderConditionId, in DutyQueueOptions options = default);
+
+    /// <summary>
+    /// 把任务搜索器选项还原为首次 <see cref="TryQueueRegularDuty"/> 之前的值；没有改过，或玩家期间自己改过时不动。
+    /// 仅在不再排本时调用。
+    /// </summary>
+    void RestoreQueueOptions();
+
+    /// <summary>取消当前任务搜索器排队；不可用时返回 false。</summary>
+    bool TryCancelDutyQueue();
+
+    /// <summary>读取当前副本排队状态；不可读时返回 <see cref="DutyQueueState.Idle"/>。</summary>
+    DutyQueueState GetQueueState();
+
+    /// <summary>当前是否打开副本确认窗（<c>ContentsFinderConfirm</c>）。</summary>
+    bool IsDutyConfirmOpen();
+
+    /// <summary>确认进入已匹配的副本；未打开确认窗或不可用时返回 false。</summary>
+    bool TryConfirmDuty();
+
+    /// <summary>主动退出当前副本；不可退出或不可用时返回 false。</summary>
+    bool TryLeaveDuty(bool forced = false);
+
+    // ── 复活、过场动画、战利品与装备维护 ───────────────────────────
+
+    /// <summary>当前是否弹出复活或返回起始点确认窗。</summary>
+    bool IsRevivePromptOpen();
+
+    /// <summary>确认复活或返回副本起始点；未弹出确认窗或不可用时返回 false。</summary>
+    bool TryConfirmRevive();
+
+    /// <summary>当前是否处于过场动画中。</summary>
+    bool IsInCutscene();
+
+    /// <summary>尝试跳过当前可跳过的过场动画；未出现跳过窗口或不可用时返回 false。</summary>
+    bool TrySkipCutscene();
+
+    /// <summary>将当前战利品列表中待处理条目写入目标缓冲区，返回实际写入数量。</summary>
+    int CopyPendingLoot(Span<PendingLootItem> destination);
+
+    /// <summary>对指定槽位的战利品执行需求/贪婪/放弃操作；窗口未就绪或槽位无效返回 false。</summary>
+    bool TryRollLoot(int lootIndex, LootRollAction action);
+
+    /// <summary>读取当前已装备物品耐久摘要（<paramref name="thresholdPercent"/> 为告警阈值 0–100）；不可读返回全 0 摘要。</summary>
+    EquipmentDurabilitySummary ReadEquippedDurability(int thresholdPercent = 20);
+
+    /// <summary>尝试执行自身修理已装备物品；不可用或修理失败返回 false。</summary>
+    bool TrySelfRepairEquipped();
+
+    /// <summary>尝试一键装备当前职业最强装备（<c>RecommendEquipModule</c>）；不可用返回 false。</summary>
+    bool TryEquipRecommendedGear();
+}

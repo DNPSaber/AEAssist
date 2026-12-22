@@ -171,7 +171,7 @@ internal static class DancerOgcdRules
     private static ResolverResult BurstPotionRule(in DancerOgcdContext ctx)
     {
         if (ctx.TimelineDanceHold || ctx.DowntimeBurstHold || ctx.SaveDying
-            || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, DancerSettings.Potion, false))
+            || !ctx.Frame.AutoPotionEnabled)
         {
             return ResolverResult.NoDecision;
         }

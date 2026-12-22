@@ -399,7 +399,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoMitigation = true, DisableAutoMitigationInHighEndDuty = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoMitigation = true },
             TargetSelector = new TargetSelectorSettings { Enabled = true }
         };
 

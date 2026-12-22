@@ -181,14 +181,12 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        var autoSoulsow = SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true);
         var countdown = frame.ExecutionWindow.PrePullOpenMs;
         if (countdown is > 0 and <= HarpePullLeadMs)
         {
             var hasEnhancedHarpe = HasStatus(frame, EnhancedHarpeStatus);
             var pullLeadMs = hasEnhancedHarpe ? EnhancedHarpePullLeadMs : HarpePullLeadMs;
             if (countdown <= pullLeadMs
-                && SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true)
                 && (hasEnhancedHarpe || !FrameQuery.CannotHardcast(frame))
                 && TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedRange)
                 && TargetQuery.IsBossOrHighEndTarget(frame, in target)
@@ -200,7 +198,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
-        if (autoSoulsow && level >= SoulsowLevel && !HasStatus(frame, SoulsowStatus)
+        if (level >= SoulsowLevel && !HasStatus(frame, SoulsowStatus)
             && !FrameQuery.RecentlyUsedAction(frame, Soulsow.Key, 1_500)
             && ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Soulsow.Key), Soulsow, frame.AoeDisabled, out var soulsowResolved)
             && soulsowResolved == SoulsowId)
@@ -471,7 +469,6 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
     {
         if (level < SoulsowLevel
             || frame.Player.IsDead == true
-            || !SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true)
             || HasStatus(frame, SoulsowStatus)
             || HasStatus(frame, EnshroudedStatus)
             || HasStatus(frame, ExecutionerStatus)
@@ -687,11 +684,9 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             | (frame.IsProactiveAttack ? 1UL << 4 : 0UL)
             | (frame.Player.IsMoving == true ? 1UL << 5 : 0UL)
             | (frame.Encounter.InCombat == true ? 1UL << 6 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.DungeonSaveBurst, true) ? 1UL << 7 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoSoulsow, true) ? 1UL << 8 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.CountdownPull, true) ? 1UL << 9 : 0UL)
+            | (!frame.DungeonSaveBurstDisabled ? 1UL << 7 : 0UL)
             | (frame.ExecutionWindow.PullWindowOpen ? 1UL << 10 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.Potion, false) ? 1UL << 11 : 0UL)
+            | (frame.AutoPotionEnabled ? 1UL << 11 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoEnshroud, true) ? 1UL << 12 : 0UL)
             | ((burstMode & 3UL) << 13)
             | ((openerTiming & 3UL) << 15)

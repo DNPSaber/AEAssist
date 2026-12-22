@@ -1,0 +1,374 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d09drowned_city_of_skalla",
+  "territoryId": 1172,
+  "stages": [
+    {
+      "stageId": "d091kelpie",
+      "rules": [
+        {
+          "ruleId": "d091kelpie_unavoidabledamage_9808",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9808,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "d091kelpie_knockback_9809",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9809,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Knockback",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 20,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d091kelpie_knockback_9810",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9810,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Knockback",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 20,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -220,
+        "centerZ": 4,
+        "halfWidthOrRadius": 14.5,
+        "halfLength": 14.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d092the_old_one",
+      "rules": [
+        {
+          "ruleId": "d092the_old_one_selftargetedaoe_9815",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9815,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 40,
+          "param2": 0.524,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d092the_old_one_selftargetedaoe_9817",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9817,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 8,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d092the_old_one_addspriority_8109",
+          "trigger": {
+            "kind": "ActorCreated",
+            "id": 8109,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "PriorityTarget",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d092the_old_one_unavoidabledamage_9818",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9818,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "d092the_old_one_unavoidabledamage_9819",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9819,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        }
+      ],
+      "arena": {
+        "shape": 1,
+        "centerX": 115,
+        "centerZ": 4,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d093hrodric_poison_tongue",
+      "rules": [
+        {
+          "ruleId": "d093hrodric_poison_tongue_selftargetedaoe_9825",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9825,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 17,
+          "param2": 0.785,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093hrodric_poison_tongue_selftargetedaoe_9827",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9827,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 50,
+          "param2": 0.698,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093hrodric_poison_tongue_locationtargetedaoe_9828",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9828,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "CastLocation",
+          "param1": 17,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093hrodric_poison_tongue_gaze_9829",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9829,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Gaze",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093hrodric_poison_tongue_selftargetedaoe_9826",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 9826,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 65,
+          "param2": 3,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 1,
+        "centerX": 479,
+        "centerZ": 4,
+        "halfWidthOrRadius": 20,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 2,
+    "centerX": -220,
+    "centerZ": 4,
+    "halfWidthOrRadius": 14.5,
+    "halfLength": 14.5,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

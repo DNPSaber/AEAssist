@@ -8,6 +8,8 @@ internal static class OccultCrescentCatalog
 {
     public static ReadOnlySpan<PhantomJob> Jobs => JobEntries;
 
+    public static readonly uint[] RaiseActionIds = [41634, 49070];
+
     private static readonly PhantomJob[] JobEntries =
     [
         new(0, [ // 辅助自由人

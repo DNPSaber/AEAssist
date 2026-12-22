@@ -33,7 +33,7 @@ internal readonly ref struct ReaperGcdContext(
     public bool WithinRanged => Distance is <= RangedRange;
     public bool Moving => EvalMode != GcdEvalMode.ForecastUnconstrained && FrameQuery.CannotHardcast(Frame);
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, ReaperSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool SaveTrashBurst => Pack.IsDungeonTrash && SaveBurst;
     public bool PackDying => SaveTrashBurst && Pack.IsDyingPack();
@@ -183,7 +183,7 @@ internal readonly ref struct ReaperOgcdContext(
     public bool WithinMelee => ReaperPolicy.CanReach(Frame, Slice, Target, Distance is <= MeleeRange);
     public bool WithinRanged => Distance is <= RangedRange;
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, ReaperSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool PackDying => Pack.IsDungeonTrash && SaveBurst && Pack.IsDyingPack();
 

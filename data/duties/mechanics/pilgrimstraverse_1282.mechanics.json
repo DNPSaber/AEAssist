@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "pilgrimstraverse_1282",
+  "territoryId": 1282,
+  "stages": [
+    {
+      "stageId": "P1",
+      "rules": [
+        {
+          "ruleId": "dd20forgiven_emulation_selftargetedaoe_43464",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 43464,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd20forgiven_emulation_selftargetedaoe_43461",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 43461,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd20forgiven_emulation_knockback_43455",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 43455,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Knockback",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 10,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ]
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 1,
+    "centerX": -300,
+    "centerZ": -300,
+    "halfWidthOrRadius": 14.709,
+    "halfLength": 0,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

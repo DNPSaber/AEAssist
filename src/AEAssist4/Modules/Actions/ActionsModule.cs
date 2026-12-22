@@ -178,18 +178,6 @@ internal sealed class ActionsModule : IModule
         }
         UiTooltip.ForLast(App.Loc("actions.auto_anti_knockback_hint")); // 自动防击退说明
 
-        using (UiLayout.Indent())
-        using (UiLayout.Disabled(!settings.AutoAntiKnockback))
-        {
-            var disableAntiKbHighEnd = settings.DisableAutoAntiKnockbackInHighEndDuty;
-            if (ConfigCheckbox.Draw(App.Loc("actions.disable_auto_anti_knockback_in_high_end"), ref disableAntiKbHighEnd)) // 高难副本内禁用自动防击退
-            {
-                settings.DisableAutoAntiKnockbackInHighEndDuty = disableAntiKbHighEnd;
-                _changed = true;
-            }
-            UiTooltip.ForLast(App.Loc("actions.disable_auto_anti_knockback_in_high_end_hint")); // 高难副本中自动跳过防击退，避免打乱需要吃击退的机制走位。
-        }
-
         var autoTrueNorth = settings.AutoTrueNorth;
         if (ConfigCheckbox.Draw(App.Loc("actions.auto_true_north"), ref autoTrueNorth)) // 自动真北
         {
@@ -265,18 +253,6 @@ internal sealed class ActionsModule : IModule
             _changed = true;
         }
         UiTooltip.ForLast(App.Loc("actions.auto_interrupt_hint")); // 自动打断读条说明
-
-        using (UiLayout.Indent())
-        using (UiLayout.Disabled(!settings.AutoInterrupt))
-        {
-            var disableInterruptHighEnd = settings.DisableAutoInterruptInHighEndDuty;
-            if (ConfigCheckbox.Draw(App.Loc("actions.disable_auto_interrupt_in_high_end"), ref disableInterruptHighEnd)) // 高难副本内禁用自动打断读条
-            {
-                settings.DisableAutoInterruptInHighEndDuty = disableInterruptHighEnd;
-                _changed = true;
-            }
-            UiTooltip.ForLast(App.Loc("actions.disable_auto_interrupt_in_high_end_hint")); // 高难副本中自动跳过打断读条，避免与团队打断分工冲突。
-        }
 
         var castSettleHoldMs = settings.EffectiveCastSettleHoldMs;
         using (UiLayout.WithItemWidth(ControlWidth))

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "deepdungeon_600",
+  "territoryId": 600,
+  "stages": [
+    {
+      "stageId": "P1",
+      "rules": [
+        {
+          "ruleId": "dd130alfard_cleave_7138",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 7138,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 10.8,
+          "param2": 0.785,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd130alfard_voidzone_7139",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 7139,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "CastLocation",
+          "param1": 6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd130alfard_voidzone_7140",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 7140,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "CastLocation",
+          "param1": 6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd130alfard_selftargetedaoe_7141",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 7141,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Donut",
+          "originSource": "SourceActor",
+          "param1": 50,
+          "param2": 5,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ]
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 2,
+    "centerX": -300.02,
+    "centerZ": -235.345,
+    "halfWidthOrRadius": 24.74,
+    "halfLength": 24.305,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

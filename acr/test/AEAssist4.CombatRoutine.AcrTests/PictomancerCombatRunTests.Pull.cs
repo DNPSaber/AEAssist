@@ -76,13 +76,6 @@ public sealed partial class PictomancerCombatRunTests
         var activeFrame = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: false, targetInCombat: false,
             canSubmitGcd: true, canSubmitOgcd: false, dutyState: DutyState.InProgress);
         frozen.Update?.Invoke(activeFrame, lifecycleCtx);
-        var disabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>
-        {
-            ["auto-paint"] = SettingValue.FromBool(false)
-        });
-        Assert.Equal(ResolverOutcome.NoDecision,
-            frozen.ResolverHandlers["Pull:pictomancer-pull"](activeFrame, disabledCtx).Outcome);
-
         var defaultPull = frozen.ResolverHandlers["Pull:pictomancer-pull"](activeFrame, new ResolverContext(1, default));
         Assert.Equal(ResolverOutcome.Execute, defaultPull.Outcome);
         Assert.Equal("pom-motif", defaultPull.Intent.ActionKey.Value);

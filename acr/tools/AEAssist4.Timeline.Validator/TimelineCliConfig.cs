@@ -60,8 +60,8 @@ public sealed record TimelineCliConfig
     }
 
     /// <summary>
-    /// 基于插件 <c>cli/</c> 或工具目录向上探测 AEAssist4 运行时根目录（包含 <c>Core/AEAssist4.dll</c>、
-    /// <c>AEAssist4.Loader.dll</c>、<c>AEAssist4/Core/AEAssist4.dll</c> 或 <c>Timelines/</c> 的目录）。
+    /// 基于插件 <c>cli/</c> 或工具目录向上探测 AEAssist4 运行时根目录（包含 <c>AEAssist4.dll</c>、
+    /// <c>Core/AEAssist4.dll</c>、<c>AEAssist4/AEAssist4.dll</c> 或 <c>Timelines/</c> 的目录）。
     /// </summary>
     public static string? TryDetectRuntimeRootFromBaseDirectory(string? baseDir = null)
     {
@@ -100,8 +100,9 @@ public sealed record TimelineCliConfig
         if (!Directory.Exists(dir))
             return false;
 
-        return File.Exists(Path.Combine(dir, "Core", "AEAssist4.dll"))
-            || File.Exists(Path.Combine(dir, "AEAssist4.Loader.dll"))
+        return File.Exists(Path.Combine(dir, "AEAssist4.dll"))
+            || File.Exists(Path.Combine(dir, "Core", "AEAssist4.dll"))
+            || File.Exists(Path.Combine(dir, "AEAssist4", "AEAssist4.dll"))
             || File.Exists(Path.Combine(dir, "AEAssist4", "Core", "AEAssist4.dll"))
             || Directory.Exists(Path.Combine(dir, "Timelines"));
     }

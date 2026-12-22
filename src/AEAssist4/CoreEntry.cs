@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AEAssist4;
 
-// Core 入口点：Initialize 重载（Loader 反射路径由 Dalamud 服务构造，Simulator 路径预注册服务集合），
+// Core 入口点：Plugin 路径由 Dalamud 服务构造，Simulator/测试路径预注册服务集合；
 // 完成模块注册、窗口注册与生命周期绑定。
 public class CoreEntry : IDisposable
 {
@@ -136,7 +136,7 @@ public class CoreEntry : IDisposable
         }
     }
 
-    // Loader 反射路径（无显式 runtimeRoot）：转发至带 runtimeRoot 的重载，保持向后兼容。
+    // Dalamud 插件入口路径：由 Plugin 构造函数转发 20 项 Dalamud 服务，组装 IDalamudHost 并构建完整容器。
     public static IDisposable Initialize(
         IDalamudPluginInterface pluginInterface,
         ICommandManager commandManager,
@@ -158,68 +158,12 @@ public class CoreEntry : IDisposable
         IGameInteropProvider gameInteropProvider,
         IDutyState dutyState,
         IDtrBar dtrBar)
-        => Initialize(pluginInterface, commandManager, framework, clientState, playerState,
-            dataManager, textureProvider, log, objectTable, partyList, targetManager, condition,
-            jobGauges, chatGui, toastGui, buddyList, keyState, gameInteropProvider, dutyState, dtrBar, runtimeRoot: null);
-
-    // Loader 反射路径：入口签名仅含 Dalamud/BCL 类型（Loader 不引用 Core）。
-    // Core 内部据此组装 IDalamudHost，再构建完整容器（含 MemApi 真实适配器），并接收可选的云端/本地运行时根目录。
-    public static IDisposable Initialize(
-        IDalamudPluginInterface pluginInterface,
-        ICommandManager commandManager,
-        IFramework framework,
-        IClientState clientState,
-        IPlayerState playerState,
-        IDataManager dataManager,
-        ITextureProvider textureProvider,
-        IPluginLog log,
-        IObjectTable objectTable,
-        IPartyList partyList,
-        ITargetManager targetManager,
-        ICondition condition,
-        IJobGauges jobGauges,
-        IChatGui chatGui,
-        IToastGui toastGui,
-        IBuddyList buddyList,
-        IKeyState keyState,
-        IGameInteropProvider gameInteropProvider,
-        IDutyState dutyState,
-        IDtrBar dtrBar,
-        string? runtimeRoot)
-        => Initialize(pluginInterface, commandManager, framework, clientState, playerState,
-            dataManager, textureProvider, log, objectTable, partyList, targetManager, condition,
-            jobGauges, chatGui, toastGui, buddyList, keyState, gameInteropProvider, dutyState, dtrBar, runtimeRoot, releaseVersion: null);
-
-    // 新 Loader 传入实际选中或恢复的发布版本；旧 Loader 和模拟器仍可只用构建信息。
-    public static IDisposable Initialize(
-        IDalamudPluginInterface pluginInterface,
-        ICommandManager commandManager,
-        IFramework framework,
-        IClientState clientState,
-        IPlayerState playerState,
-        IDataManager dataManager,
-        ITextureProvider textureProvider,
-        IPluginLog log,
-        IObjectTable objectTable,
-        IPartyList partyList,
-        ITargetManager targetManager,
-        ICondition condition,
-        IJobGauges jobGauges,
-        IChatGui chatGui,
-        IToastGui toastGui,
-        IBuddyList buddyList,
-        IKeyState keyState,
-        IGameInteropProvider gameInteropProvider,
-        IDutyState dutyState,
-        IDtrBar dtrBar,
-        string? runtimeRoot,
-        string? releaseVersion)
     {
         var host = new DalamudServiceHost(pluginInterface, commandManager, framework,
             clientState, playerState, dataManager, textureProvider, log,
             objectTable, partyList, targetManager, condition, jobGauges,
             chatGui, toastGui, buddyList, keyState, gameInteropProvider, dutyState, dtrBar);
-        var provider = ServiceRegistrar.Build(host, runtimeRoot, releaseVersion);
+        var provider = ServiceRegistrar.Build(host);
         return new CoreEntry(provider, startOnlineData: true);
     }
 
@@ -324,10 +268,9 @@ public class CoreEntry : IDisposable
             _mainWindow.IsOpen = !_mainWindow.IsOpen;
     }
 
-    // 解析当前 Core 产物文件路径：Loader 用 `LoadFromStream` 装 Core，`Assembly.Location` 为空，
-    // 因此委托 RuntimePathLayout 依次探测 `Core/AEAssist4.dll` 与旧式 `AEAssist4/AEAssist4.dll`。
-    internal static string? ResolveAssemblyFilePath(string? baseDir, string? loaderLocation)
-        => RuntimePathLayout.ResolveCoreAssemblyFilePath(baseDir, loaderLocation);
+    // 解析当前 Core 产物文件路径：委托 RuntimePathLayout 定位平铺 `AEAssist4.dll` 或旧式 `Core/AEAssist4.dll`。
+    internal static string? ResolveAssemblyFilePath(string? baseDir, string? assemblyLocation)
+        => RuntimePathLayout.ResolveCoreAssemblyFilePath(baseDir, assemblyLocation);
 
     // 构建时间戳：真机上"这次跑的是哪一版"最便宜的判据，复用 ResolveAssemblyFilePath 的路径解析策略。
     private static string DescribeBuildUtc(string baseDir, string? loaderLocation)

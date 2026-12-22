@@ -116,8 +116,7 @@ internal static class NinjaGcdRules
 
         if (ctx.PrePullCountdown is { } countdown)
         {
-            if (!SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.CountdownPull, true)
-                || !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target))
+            if (!TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target))
             {
                 return ResolverResult.NoDecision;
             }
@@ -153,7 +152,6 @@ internal static class NinjaGcdRules
         if (ctx.Tracker.MudraGoal == MudraGoal.Suiton
             && ctx.Tracker.LastPrePullCountdownMs is <= NinjaTracker.CountdownCancelThresholdMs
             && ctx.HasMudraOrPending
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.CountdownPull, true)
             && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target))
         {
             return ContinuePrePullSuiton(
@@ -327,7 +325,7 @@ internal static class NinjaGcdRules
             && !ctx.DowntimeSoon
             && !burst.HasOpenedBurst
             && ctx.ShadowWalker > 0
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && potionActiveOrReady
             && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
             && (ctx.Frame.AoeDisabled || ctx.TargetAoeHits < 3)

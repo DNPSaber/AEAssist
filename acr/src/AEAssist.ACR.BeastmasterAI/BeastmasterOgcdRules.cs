@@ -86,7 +86,7 @@ internal static class BeastmasterOgcdRules
 
     private static ResolverResult PotionRule(in BeastmasterOgcdContext ctx)
     {
-        if (!SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BeastmasterSettings.Potion, false)
+        if (!ctx.Frame.AutoPotionEnabled
             || ctx.Target is not { } target)
         {
             return ResolverResult.NoDecision;

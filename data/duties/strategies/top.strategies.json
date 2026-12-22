@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "top",
+  "strategies": [
+    {
+      "dutyKey": "top",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p1.looper_priority": "H1MTSTD1D2D3D4H2",
+        "p2.ps_glitch_swap": "cn_moogle",
+        "p5.sigma_towers": "standard"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P1",
+          "offsetMs": 63000,
+          "tag": "top_p1_pantokrator_reserve_63s",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "top",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "p1.looper_priority": "MTSTH1H2D1D2D3D4",
+        "p2.ps_glitch_swap": "jp_game8",
+        "p5.sigma_towers": "game8"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P1",
+          "offsetMs": 63000,
+          "tag": "top_p1_pantokrator_reserve_63s",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "top",
+      "strategyId": "cn-pug",
+      "displayName": "CN-PUG",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p1.looper_priority": "H1MTSTD1D2D3D4H2",
+        "p2.ps_glitch_swap": "cn_wild",
+        "p5.sigma_towers": "standard"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P1",
+          "offsetMs": 63000,
+          "tag": "top_p1_pantokrator_reserve_63s",
+          "isMandatory": true
+        }
+      ]
+    }
+  ]
+}

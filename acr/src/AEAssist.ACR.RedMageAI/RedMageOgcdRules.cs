@@ -44,7 +44,7 @@ internal static class RedMageOgcdRules
             && !ctx.DowntimeBurstHold
             && ctx.EmboldenReady
             && (ctx.Level < ManaficationLevel || ctx.ReadySelf(Manafication))
-            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && (ctx.BurstWindow.OwnBurstCount == 0 || ctx.BurstWindow.IsWithinBurstWindow(22_000, preStartMs: 2_500)))
         {
             var target = ctx.Target;
@@ -129,7 +129,7 @@ internal static class RedMageOgcdRules
             && !ctx.HoldDungeonBurst
             && !ctx.TimelineBurstHold
             && !ctx.DowntimeBurstHold
-            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, RedMageSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && (ctx.BurstWindow.OwnBurstCount == 0 || ctx.BurstWindow.IsWithinBurstWindow(22_000, preStartMs: 2_500))
             && (ctx.EmboldenLeftMs > 0
                 || ctx.ManaficationRange

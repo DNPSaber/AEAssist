@@ -25,6 +25,9 @@ public readonly record struct DungeonPackMetrics(
 /// <summary>4 人本小怪场景识别与怪群血量统计查询（零堆分配）。</summary>
 public static class DungeonTrashQuery
 {
+    /// <summary>宿主是否开启四人本道中残血留爆发。</summary>
+    public static bool IsSaveBurstEnabled(ICombatFrame frame) => !frame.DungeonSaveBurstDisabled;
+
     /// <summary>判断当前目标是否处于 4 人本非 Boss 小怪战斗（高难、团本、Boss 与木桩均返回 false）。</summary>
     public static bool IsDungeonTrash(ICombatFrame frame, in EntitySnapshot target) =>
         frame.Encounter.IsDungeon == true

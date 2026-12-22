@@ -44,7 +44,7 @@ public sealed class TimelineRepositoryService : IDisposable
         Configuration configuration,
         IDalamudPluginInterface pluginInterface,
         RuntimePathLayout pathLayout)
-        : this(configuration, pluginInterface, pathLayout.TimelinesDirectory, null)
+        : this(configuration, pluginInterface, pathLayout.TimelinesDirectory, pathLayout.BundledTimelinesDirectory, null)
     {
     }
 
@@ -53,11 +53,28 @@ public sealed class TimelineRepositoryService : IDisposable
         IDalamudPluginInterface pluginInterface,
         string timelinesRoot,
         HttpMessageHandler? handler)
+        : this(configuration, pluginInterface, timelinesRoot, bundledTimelinesRoot: null, handler)
+    {
+    }
+
+    internal TimelineRepositoryService(
+        Configuration configuration,
+        IDalamudPluginInterface pluginInterface,
+        string timelinesRoot,
+        string? bundledTimelinesRoot,
+        HttpMessageHandler? handler)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
         _configuration.CombatRoutine.TimelineRepositorySources ??= [];
-        TimelinesRoot = Path.GetFullPath(timelinesRoot);
+        TimelinesRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(timelinesRoot));
+        if (!string.IsNullOrWhiteSpace(bundledTimelinesRoot))
+        {
+            var normalizedBundled = Path.TrimEndingDirectorySeparator(Path.GetFullPath(bundledTimelinesRoot));
+            BundledTimelinesRoot = string.Equals(normalizedBundled, TimelinesRoot, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : normalizedBundled;
+        }
         _http = new HttpClient(handler ?? CreateDefaultHandler(), disposeHandler: true)
         {
             Timeout = TimeSpan.FromSeconds(30),
@@ -77,8 +94,11 @@ public sealed class TimelineRepositoryService : IDisposable
         }
     }
 
-    /// <summary>宿主运行期时间轴根目录（<c>Timelines/</c>）。</summary>
+    /// <summary>宿主运行期可写时间轴根目录（<c>Timelines/</c>；第三方仓库仅安装与卸载于此目录）。</summary>
     public string TimelinesRoot { get; }
+
+    /// <summary>插件内置只读时间轴根目录（生产布局位于插件安装目录下的 <c>Timelines/</c>，与 <see cref="TimelinesRoot"/> 相同时为 null）。</summary>
+    public string? BundledTimelinesRoot { get; }
 
     /// <summary>当前仓库源与操作状态的不可变快照。</summary>
     public TimelineRepositorySnapshot Snapshot => Volatile.Read(ref _snapshot);
@@ -373,7 +393,20 @@ public sealed class TimelineRepositoryService : IDisposable
     {
         var directory = ResolveRepositoryDirectory(repositoryId);
         if (!Directory.Exists(directory))
+        {
+            if (!string.IsNullOrWhiteSpace(BundledTimelinesRoot))
+            {
+                var bundledDirectory = Path.Combine(BundledTimelinesRoot, repositoryId);
+                if (Directory.Exists(bundledDirectory))
+                {
+                    var bundledInfo = TimelineRepositoryLayout.ReadRepository(bundledDirectory);
+                    if (bundledInfo.IsValid && bundledInfo.Official)
+                        return (true, "official baseline repository already exists", false, null);
+                }
+            }
+
             return (false, null, false, null);
+        }
 
         var info = TimelineRepositoryLayout.ReadRepository(directory);
         if (!info.IsValid)

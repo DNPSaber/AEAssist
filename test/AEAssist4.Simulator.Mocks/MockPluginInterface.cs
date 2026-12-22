@@ -48,7 +48,7 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
         Directory.CreateDirectory(_configDir);
         // 指定隔离目录且启用运行时隔离时，让宿主也从这里解析 ACR，避免并行测试互相覆盖包文件；未启用时回落到产物目录以加载本地 ACR。
         AssemblyLocation = configDirectory is not null && isolateRuntimeDirectory
-            ? new(Path.Combine(_configDir, "AEAssist4.Loader.dll"))
+            ? new(Path.Combine(_configDir, "AEAssist4.dll"))
             : ResolveAssemblyLocation(_configDir);
         _configFile = Path.Combine(_configDir, "config.json");
         _uiLanguage = string.IsNullOrWhiteSpace(uiLanguage) ? "en" : uiLanguage;

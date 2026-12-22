@@ -206,7 +206,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     {
         var targetKey = aimedAt?.ObjectId ?? frame.CurrentTarget.ObjectId ?? 0UL;
         var ignoreCastFlag = ignoreWorldMaxCastTime ? 1UL : 0UL;
-        var saveBurstFlag = ReadBoolSetting(context, BlackMageSettings.DungeonSaveBurst) ? 1UL : 0UL;
+        var saveBurstFlag = !frame.DungeonSaveBurstDisabled ? 1UL : 0UL;
         var circleFlags = circleHits is { } hits
             ? (1UL << 2) | ((ulong)(uint)hits << 3)
             : 0UL;
@@ -300,8 +300,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
             || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
             || frame.Player.IsDead == true
             || frame.Encounter.IsBetweenAreas == true
-            || frame.Encounter.DutyState == DutyState.Complete
-            || !ReadBoolSetting(context, BlackMageSettings.AutoUmbralSoul))
+            || frame.Encounter.DutyState == DutyState.Complete)
             return ResolverResult.NoDecision;
 
         if (gauge.InAstralFire)

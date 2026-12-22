@@ -792,15 +792,12 @@ public sealed class SageCombatRunTests
             Assert.False(ui.ContractSettings["heal"].Bool);
             Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.True(ui.ContractSettings["auto_kardia"].Bool);
-            Assert.False(ui.ContractSettings["dungeon-save-burst"].Bool);
 
             Assert.True(ui.ApplyPreset("preset.dungeon"));
             ui.PublishFrame();
             Assert.True(ui.ContractSettings["heal"].Bool);
             Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.True(ui.ContractSettings["auto_kardia"].Bool);
-            Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
-            Assert.False(ui.ContractSettings["potion"].Bool);
 
             // P-10：空设置字典（未声明设置键）下求值不抛 SettingAccessException。
             rotation.SettingsValues = null;
@@ -848,7 +845,7 @@ public sealed class SageCombatRunTests
         var enabledRun = InRotation(enabledWorld, mitigate: false, heal: true, autoKardia: false, (host, combat, _) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
 
@@ -873,7 +870,7 @@ public sealed class SageCombatRunTests
         InRotation(World(), mitigate: false, heal: true, autoKardia: false, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
 
@@ -899,6 +896,7 @@ public sealed class SageCombatRunTests
 
             var openWindow = baseFrame with
             {
+                AutoPotionEnabled = true,
                 ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
             };
             var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
@@ -1136,7 +1134,7 @@ public sealed class SageCombatRunTests
         InRotation(World(100, tank), mitigate: false, heal: true, autoKardia: false, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
@@ -1155,6 +1153,7 @@ public sealed class SageCombatRunTests
                 canSubmitOgcd: true,
                 onCooldownActionKeys: ["psyche"]) with
             {
+                AutoPotionEnabled = true,
                 ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
             };
             var potionDecision = rotation.Resolve(healthyPotionFrame, ogcdKey, epoch);
@@ -1389,7 +1388,6 @@ public sealed class SageCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
-            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
@@ -1397,7 +1395,7 @@ public sealed class SageCombatRunTests
             if (!heal)
                 Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
             if (!autoKardia)
-                Assert.True(ui.SetControl("auto_kardia", SettingValue.FromBool(false)));
+                Assert.True(ui.SetSetting("auto_kardia", SettingValue.FromBool(false)));
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);

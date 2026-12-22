@@ -60,7 +60,7 @@ internal readonly ref struct DancerGcdContext
 
     public bool AutoPartner => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPartner, true);
     public bool AutoPreDance => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPreDance, false);
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public long GcdRemainingMs => Math.Max(0, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
     public long WeaponskillGcdMs => DancerTracker.SampleWeaponskillGcd(Frame) ?? Tracker.LastWeaponskillGcdMs ?? BaseGcdMs;
@@ -156,7 +156,7 @@ internal readonly ref struct DancerOgcdContext
 
     public bool AutoPartner => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoPartner, true);
     public bool AutoImprovisation => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.AutoImprovisation, true);
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, DancerSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public long ImprovisationLeft => Remaining(Frame, ImprovisationStatus);
     public byte EffectiveFeathers => (byte)Math.Max(0, Gauge.Feathers - PendingSubmittedFeatherCost(Frame));

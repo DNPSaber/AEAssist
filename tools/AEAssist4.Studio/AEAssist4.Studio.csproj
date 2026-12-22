@@ -1,0 +1,74 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Platforms>x64</Platforms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>AEAssist4.Studio</AssemblyName>
+    <RootNamespace>AEAssist4.Studio</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <OutputPath>$(ToolsOutputDir)Studio\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AEAssist4\AEAssist4.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.CombatRoutine.Contracts\AEAssist4.CombatRoutine.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.Mechanics\AEAssist4.Mechanics.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.Scripting\AEAssist4.Scripting.csproj" />
+    <ProjectReference Include="..\AEAssist4.CombatReplay\AEAssist4.CombatReplay.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Dalamud">
+      <HintPath>$(DalamudDevPath)\Dalamud.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="FFXIVClientStructs">
+      <HintPath>$(DalamudDevPath)\FFXIVClientStructs.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="InteropGenerator.Runtime">
+      <HintPath>$(DalamudDevPath)\InteropGenerator.Runtime.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Lumina">
+      <HintPath>$(DalamudDevPath)\Lumina.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Lumina.Excel">
+      <HintPath>$(DalamudDevPath)\Lumina.Excel.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Dalamud.Bindings.ImGui">
+      <HintPath>$(DalamudDevPath)\Dalamud.Bindings.ImGui.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Serilog">
+      <HintPath>$(DalamudDevPath)\Serilog.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Serilog.Sinks.Async">
+      <HintPath>$(DalamudDevPath)\Serilog.Sinks.Async.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Serilog.Sinks.File">
+      <HintPath>$(DalamudDevPath)\Serilog.Sinks.File.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="StudioAssets\index.html" LogicalName="AEAssist4.Studio.StudioAssets.index.html" />
+    <EmbeddedResource Include="StudioAssets\studio.css" LogicalName="AEAssist4.Studio.StudioAssets.studio.css" />
+    <EmbeddedResource Include="StudioAssets\studio-app.js" LogicalName="AEAssist4.Studio.StudioAssets.studio-app.js" />
+    <EmbeddedResource Include="StudioAssets\studio-canvas.js" LogicalName="AEAssist4.Studio.StudioAssets.studio-canvas.js" />
+  </ItemGroup>
+
+</Project>

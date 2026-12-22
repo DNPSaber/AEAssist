@@ -65,7 +65,7 @@ internal static class SummonerOgcdRules
     private static ResolverResult BurstPotion(in SummonerContext ctx)
     {
         if (ctx.SearingPending
-            || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.Potion, false)
+            || !ctx.Frame.AutoPotionEnabled
             || ctx.HoldLongBurst
             || ctx.TimelineBurstHold
             || ctx.DowntimeBurstHold)

@@ -3,7 +3,7 @@ using System.Text.Json;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Tests;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.AcrTests.Timeline;

@@ -101,9 +101,9 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
             }
         }
 
-        namespace AEAssist4.Loader.Updater
+        namespace AEAssist4.Sample
         {
-            public sealed class LoaderConfig
+            public sealed class LocalSettings
             {
                 public void Save(string dir) { }
             }
@@ -307,7 +307,7 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
             using AEAssist4.Framework.MemApi;
             using AEAssist4.Framework.Services;
             using AEAssist4.ImGuiEx;
-            using AEAssist4.Loader.Updater;
+            using AEAssist4.Sample;
             using Dalamud.Plugin;
             using Dalamud.Plugin.Services;
             using FFXIVClientStructs.FFXIV.Client.Game;
@@ -366,7 +366,7 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
 
                 public void Exemptions(
                     Configuration cfg,
-                    LoaderConfig loaderCfg,
+                    LocalSettings localSettings,
                     IDalamudPluginInterface pi,
                     IFramework fw,
                     IPluginLog log,
@@ -378,7 +378,7 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
                         {
                             log.Error("ok");
                             _ = fw.IsInFrameworkUpdateThread;
-                            loaderCfg.Save("dir");
+                            localSettings.Save("dir");
                             fw.RunOnFrameworkThread(() => { try { cfg.Save(pi); } catch (Exception) { } });
                             dispatcher.Post(() => ImGuiNET.ImGui.Text("ok"));
                         }

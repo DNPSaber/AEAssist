@@ -66,6 +66,7 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         {
             var id = active[index];
             if (!settings.IsActionEnabled(id) || !OccultCrescentCatalog.Actions.TryGetValue(id, out var rule)
+                || (rule.TargetsDead && !configuration.CombatRoutine.AutoRaise)
                 || (rule.IsGcd ? !gcdOpen : !ogcdOpen) || pending(id)
                 || _retryAt.TryGetValue(id, out var retryAt) && frame.Header.SampledAtMs < retryAt)
                 continue;
@@ -79,7 +80,7 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
                 && rule.Trigger is PhantomTrigger.Attack or PhantomTrigger.HpCostAttack)
                 continue;
             var selected = damage is { } incoming ? _occultCrescent.SelectMitigationTarget(frame, rule, incoming)
-                : _occultCrescent.SelectTarget(frame, rule, settings, policy);
+                : _occultCrescent.SelectTarget(frame, rule, settings, policy, configuration.CombatRoutine.EffectiveRaiseScope);
             if (selected is not { } proposed)
                 continue;
             var castTime = actions.GetCastTimeMs(id);
@@ -133,7 +134,8 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         if (!OccultCrescentCatalog.Actions.TryGetValue(id, out var rule) || key != rule.Key
             || !OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId)
             || configuration.DutyActions is not { AutoUseOccultCrescentActions: true } settings
-            || !settings.IsActionEnabled(id))
+            || !settings.IsActionEnabled(id)
+            || rule.TargetsDead && !configuration.CombatRoutine.AutoRaise)
             return ErrorCode.ActionUnavailable;
         var active = _occultCrescent.ReadActions(frame);
         ReadOnlySpan<uint> activeIds = active;
@@ -143,7 +145,7 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         if (target.Kind != ResolvedActionTargetKind.ObjectId
             || !source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
             || live.IsDead != rule.TargetsDead || live.DataId != target.FrozenDataId
-            || rule.TargetsDead && !ActionTargetResolver.IsDeadPartyMember(frame, live))
+            || rule.TargetsDead && !ActionTargetResolver.AllowsRaiseTarget(frame, live, configuration.CombatRoutine.EffectiveRaiseScope))
             return ErrorCode.TargetUnavailable;
         return CanSubmit(rule, target) ? ErrorCode.None : ErrorCode.ActionUnavailable;
     }

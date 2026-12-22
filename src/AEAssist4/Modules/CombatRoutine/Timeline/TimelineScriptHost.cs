@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Log;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -47,6 +47,7 @@ public sealed class TimelineScriptHost : IDisposable
     private readonly Action<string> _logInfo;
     private readonly Action<string> _logWarning;
     private readonly Action<string, TimelineNotifyKind>? _notifySink;
+    private ITimelineBlackboardRead? _blackboard;
 
     private readonly Dictionary<string, int> _flagIndexByName;
     private readonly string[] _flagNames;
@@ -113,7 +114,8 @@ public sealed class TimelineScriptHost : IDisposable
         Action<string>? logWarning = null,
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null,
         IReadOnlyDictionary<string, string>? optionOverrides = null,
-        Action<string, TimelineNotifyKind>? notifySink = null)
+        Action<string, TimelineNotifyKind>? notifySink = null,
+        ITimelineBlackboardRead? blackboard = null)
         : this(
             compiled ?? throw new ArgumentNullException(nameof(compiled)),
             [],
@@ -126,7 +128,8 @@ public sealed class TimelineScriptHost : IDisposable
             logWarning,
             commandSpecs,
             optionOverrides,
-            notifySink)
+            notifySink,
+            blackboard)
     {
     }
 
@@ -141,7 +144,8 @@ public sealed class TimelineScriptHost : IDisposable
         Action<string>? logWarning = null,
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null,
         IReadOnlyDictionary<string, string>? optionOverrides = null,
-        Action<string, TimelineNotifyKind>? notifySink = null)
+        Action<string, TimelineNotifyKind>? notifySink = null,
+        ITimelineBlackboardRead? blackboard = null)
         : this(
             null,
             [],
@@ -154,7 +158,8 @@ public sealed class TimelineScriptHost : IDisposable
             logWarning,
             commandSpecs,
             optionOverrides,
-            notifySink)
+            notifySink,
+            blackboard)
     {
     }
 
@@ -170,7 +175,8 @@ public sealed class TimelineScriptHost : IDisposable
         Action<string>? logWarning,
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs,
         IReadOnlyDictionary<string, string>? optionOverrides = null,
-        Action<string, TimelineNotifyKind>? notifySink = null)
+        Action<string, TimelineNotifyKind>? notifySink = null,
+        ITimelineBlackboardRead? blackboard = null)
     {
         _compiled = compiled;
         _directScripts = directScripts;
@@ -183,6 +189,7 @@ public sealed class TimelineScriptHost : IDisposable
         _logInfo = logInfo ?? CoreLogger.Info;
         _logWarning = logWarning ?? CoreLogger.Warning;
         _notifySink = notifySink;
+        _blackboard = blackboard;
         _context = new JobContext(this);
 
         var flagCount = jobPlan?.Flags.Count ?? 0;
@@ -250,18 +257,19 @@ public sealed class TimelineScriptHost : IDisposable
         IReadOnlySet<string> hotkeyKeys,
         Action<string>? logInfo = null,
         Action<string>? logWarning = null,
-        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
+        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null,
+        ITimelineBlackboardRead? blackboard = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         var warn = logWarning ?? CoreLogger.Warning;
         try
         {
             var script = factory();
-            return new TimelineScriptHost(null, [script], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, warn, commandSpecs);
+            return new TimelineScriptHost(null, [script], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, warn, commandSpecs, blackboard: blackboard);
         }
         catch (Exception ex)
         {
-            var host = new TimelineScriptHost(null, [], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, warn, commandSpecs);
+            var host = new TimelineScriptHost(null, [], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, warn, commandSpecs, blackboard: blackboard);
             if (CombatLog.IsActive)
             {
                 CombatLog.Error(
@@ -289,9 +297,10 @@ public sealed class TimelineScriptHost : IDisposable
         IReadOnlySet<string> hotkeyKeys,
         Action<string>? logInfo = null,
         Action<string>? logWarning = null,
-        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
+        IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null,
+        ITimelineBlackboardRead? blackboard = null)
     {
-        var host = new TimelineScriptHost(null, [], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, logWarning, commandSpecs);
+        var host = new TimelineScriptHost(null, [], null, schedule, mutationKeys, commandNames, hotkeyKeys, logInfo, logWarning, commandSpecs, blackboard: blackboard);
         host.Trip(reason, strikes: 1, elapsedMs: 0.0, exceptionType: null, msg: reason);
         return host;
     }
@@ -307,6 +316,12 @@ public sealed class TimelineScriptHost : IDisposable
 
     /// <summary>当前 run 标志与整数状态的只读镜像（供诊断与测试读取）。</summary>
     public IReadOnlyDictionary<string, TimelineValue> Variables => _variablesMirror;
+
+    /// <summary>当前绑定的时间轴单局跨阶段黑板只读视图（直接读取解释器绑定实例，无全局静态回退）。</summary>
+    public ITimelineBlackboardRead? Blackboard => _blackboard;
+
+    /// <summary>显式绑定或解绑时间轴单局跨阶段黑板只读视图。</summary>
+    public void AttachBlackboard(ITimelineBlackboardRead? blackboard) => _blackboard = blackboard;
 
     /// <summary>当前缓冲待执行的设置变更列表。</summary>
     public IReadOnlyList<string> PendingMutations => _pendingMutations;
@@ -749,6 +764,7 @@ public sealed class TimelineScriptHost : IDisposable
         public TimelineSchedule? Schedule => host._schedule;
         public long CombatElapsedMs => host._currentCombatElapsedMs;
         public PartyPosition PartyPosition => host._currentPartyPosition;
+        public ITimelineBlackboardRead? Blackboard => host.Blackboard;
 
         public bool GetFlag(string name)
         {

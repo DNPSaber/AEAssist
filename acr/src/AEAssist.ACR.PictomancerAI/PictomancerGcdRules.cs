@@ -113,8 +113,7 @@ internal static class PictomancerGcdRules
     private static ResolverResult PrecombatPaint(in PictomancerContext ctx)
     {
         if (ctx.Frame.Encounter.DutyState == DutyState.Complete
-            || ctx.Frame.Encounter.IsBetweenAreas == true
-            || !SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.AutoPaint, true))
+            || ctx.Frame.Encounter.IsBetweenAreas == true)
             return ResolverResult.NoDecision;
 
         if (CreatureMotif(ctx.Gauge, ctx.Level) is { } creature

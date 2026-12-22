@@ -58,8 +58,8 @@ Copy-Item -Path (Join-Path $SkillsSrc "open-studio.bat") -Destination (Join-Path
 #    studio / export-api / export-capabilities / verify-acr / generate-*）都不会触达：
 #    TerraFX 是 D3D11/COM 互操作（27 MB），Harmony/Iced/BCnEncoder/Reloaded/HexaGen 是游戏内
 #    注入、x86 反汇编与纹理路径，MCP/AI/Reactive 是宿主插件侧的运行时；ImPlot/ImGuizmo 是宿主
-#    Studio 面板的图表绑定，CLI 自带的 web Studio 用不到；Roslyn 与宿主 Core 完全同版本，打包后
-#    由 SharedAssemblyResolver 从 Loader 同级的 Core/ 解析，不重复入包。剔除后 cli/ 从约 78 MB
+#    Studio 面板的图表绑定，CLI 自带的 web Studio 用不到；Roslyn 与宿主完全同版本，打包后
+#    由 SharedAssemblyResolver 从插件根目录解析，不重复入包。剔除后 cli/ 从约 78 MB
 #    降到约 28 MB。要动这份名单先看第 6 步的打包冒烟：它用打包后的 cli/ 真跑 L1-L5 + verify-acr
 #    + Studio，漏拷任何真正需要的程序集都会当场失败。
 #    注意 FFXIVClientStructs.dll 与 InteropGenerator.Runtime.dll 不在名单里：L5 激活 ACR 时
@@ -181,7 +181,7 @@ function Invoke-CliBundleSmoke {
             }
         }
 
-        # Studio is the GUI entry users launch from the Loader; if its dependencies are missing the
+        # Studio is the GUI entry users launch from the plugin; if its dependencies are missing the
         # HTTP listener never comes up.
         $Port = Get-Random -Minimum 53100 -Maximum 53900
         $StudioProcess = Start-Process -FilePath "dotnet" `

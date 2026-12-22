@@ -130,10 +130,7 @@ public sealed class DragoonCombatRunTests
     {
         var frozen = LoadFrozenRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
-        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["countdown-pull"] = SettingValue.FromBool(false)
-        });
+        var emptyCtx = new ResolverContext(1, default);
         var dummy = new EntitySnapshot[]
         {
             new(7, 7, CombatEntityCategory.Hostile, new Vector3(0f, 0f, 2f), 0.5f, 0f,
@@ -143,22 +140,22 @@ public sealed class DragoonCombatRunTests
 
         var idleFrame = BuildResolverFrame(frozen.ActionCatalog, new DragoonGauge(0, 0, false, 0), inCombat: false, targetInCombat: false, entities: dummy);
         frozen.Update?.Invoke(idleFrame, lifecycleCtx);
-        Assert.Equal(ResolverOutcome.NoDecision, gcd(idleFrame, noCountdownPullCtx).Outcome);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(idleFrame, emptyCtx).Outcome);
 
         var activeCountdownFrame = idleFrame with
         {
-            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 100 },
-            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 100 }
+            Encounter = idleFrame.Encounter with { CountdownRemainingMs = 800 },
+            ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 800 },
         };
         frozen.Update?.Invoke(activeCountdownFrame, lifecycleCtx);
-        Assert.Equal(ResolverOutcome.NoDecision, gcd(activeCountdownFrame, noCountdownPullCtx).Outcome);
+        Assert.Equal(ResolverOutcome.StopLane, gcd(activeCountdownFrame, emptyCtx).Outcome);
 
         var pullWindowFrame = idleFrame with
         {
             ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = null }
         };
         frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
-        var decision = gcd(pullWindowFrame, noCountdownPullCtx);
+        var decision = gcd(pullWindowFrame, emptyCtx);
         Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
         Assert.Equal("true-thrust", decision.Intent.ActionKey.Value);
 
@@ -168,7 +165,7 @@ public sealed class DragoonCombatRunTests
             ExecutionWindow = idleFrame.ExecutionWindow with { PullWindowOpen = true, PrePullOpenMs = 0 }
         };
         frozen.Update?.Invoke(zeroCountdownFrame, lifecycleCtx);
-        var zeroDecision = gcd(zeroCountdownFrame, noCountdownPullCtx);
+        var zeroDecision = gcd(zeroCountdownFrame, emptyCtx);
         Assert.Equal(ResolverOutcome.Execute, zeroDecision.Outcome);
         Assert.Equal("true-thrust", zeroDecision.Intent.ActionKey.Value);
     }
@@ -527,7 +524,6 @@ public sealed class DragoonCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
-            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
@@ -986,19 +982,16 @@ public sealed class DragoonCombatRunTests
 
             Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
             loaded.Ui.PublishFrame();
-            Assert.False(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.True(loaded.Ui.ContractSettings["hold-jump-moving"].Bool);
 
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
-            Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.True(loaded.Ui.ContractSettings["hold-jump-moving"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
 
             return (controlsPane.ItemKeys.ToArray(), hotkeysPane.ItemKeys.ToArray());
         });
 
-        Assert.Equal(new[] { "countdown-pull", "potion", "dungeon-save-burst" }, result.Item1);
+        Assert.Empty(result.Item1);
         Assert.Equal(new[] { "mit.party.feint", "util.true_north", "util.anti_kb" }, result.Item2);
     }
 
@@ -1014,7 +1007,7 @@ public sealed class DragoonCombatRunTests
         var (attempts, sawMedicated) = InRotation(world, mitigate: false, (host, combat, _) =>
         {
             var loaded = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
-            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             loaded.Ui.PublishFrame();
             combat.IsBurstEnabled = true;
             combat.IsAoeEnabled = true;
@@ -1083,7 +1076,7 @@ public sealed class DragoonCombatRunTests
             ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 1_200 }
         };
         frozen.Update?.Invoke(sufficientWeaveFrame, lifecycleCtx);
-        var allowed = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](sufficientWeaveFrame, potionCtx);
+        var allowed = frozen.ResolverHandlers["Ogcd:dragoon-ogcd"](sufficientWeaveFrame with { AutoPotionEnabled = true }, potionCtx);
         Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
         Assert.Equal("potion", allowed.Intent.ActionKey.Value);
 

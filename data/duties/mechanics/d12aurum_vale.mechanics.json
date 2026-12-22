@@ -1,0 +1,303 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d12aurum_vale",
+  "territoryId": 172,
+  "stages": [
+    {
+      "stageId": "d121locksmith",
+      "rules": [
+        {
+          "ruleId": "d121locksmith_selftargetedaoe_45741",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45741,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 8,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d121locksmith_unavoidabledamage_45741",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45741,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": 36.69,
+        "centerZ": 6,
+        "halfWidthOrRadius": 22.52,
+        "halfLength": 32.39,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d122coincounter",
+      "rules": [
+        {
+          "ruleId": "d122coincounter_cleansabledebuff_3463",
+          "trigger": {
+            "kind": "StatusGained",
+            "id": 3463,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "CleanseHint",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "cleanse"
+        },
+        {
+          "ruleId": "d122coincounter_cleansabledebuff_3779",
+          "trigger": {
+            "kind": "StatusGained",
+            "id": 3779,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "CleanseHint",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "cleanse"
+        },
+        {
+          "ruleId": "d122coincounter_selftargetedaoe_45745",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45745,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 10,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d122coincounter_selftargetedaoe_45744",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45744,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 10,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d122coincounter_selftargetedaoe_45746",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45746,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 12,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d122coincounter_selftargetedaoe_45743",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45743,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 21,
+          "param2": 3.5,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -149.885,
+        "centerZ": -141.28,
+        "halfWidthOrRadius": 28.875,
+        "halfLength": 36.4,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d123misers_mistress",
+      "rules": [
+        {
+          "ruleId": "d123misers_mistress_unavoidabledamage_45998",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45998,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "d123misers_mistress_selftargetedaoe_45996",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45996,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 15.85,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -399.835,
+        "centerZ": -126.046,
+        "halfWidthOrRadius": 30.135,
+        "halfLength": 18.274,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 2,
+    "centerX": 36.69,
+    "centerZ": 6,
+    "halfWidthOrRadius": 22.52,
+    "halfLength": 32.39,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

@@ -41,7 +41,11 @@ public sealed partial class SimulatedCombatWorld
                     MaxHp: _player.MaxHp,
                     CurrentMp: _player.CurrentMp,
                     MaxMp: _player.MaxMp,
-                    CurrentTargetObjectId: _currentTarget.ObjectId);
+                    CurrentTargetObjectId: _currentTarget.ObjectId)
+                {
+                    ObjectKind = EntityObjectKind.Player,
+                    CastTotalMs = CastTotalMs
+                };
                 return true;
             }
 
@@ -49,7 +53,7 @@ public sealed partial class SimulatedCombatWorld
             {
                 if (_entities[index].Snapshot.ObjectId == objectId)
                 {
-                    entity = WithOmnidirectional(_entities[index].Snapshot);
+                    entity = WithOmnidirectional(WithEntityObjectKind(_entities[index]));
                     return true;
                 }
             }
@@ -59,7 +63,10 @@ public sealed partial class SimulatedCombatWorld
                 if (_party[index].ObjectId != objectId)
                     continue;
                 var member = _party[index];
-                entity = new EntitySnapshot(member.ObjectId, 0, CombatEntityCategory.PartyMember, member.PositionYalms, member.HitboxRadiusYalms, member.FacingRadians, null, member.IsCasting, member.CastActionId, member.CastRemainingMs, member.IsTargetable, false, member.IsDead, null, member.CurrentHp, member.MaxHp, member.CurrentMp, member.MaxMp, null);
+                entity = new EntitySnapshot(member.ObjectId, 0, CombatEntityCategory.PartyMember, member.PositionYalms, member.HitboxRadiusYalms, member.FacingRadians, null, member.IsCasting, member.CastActionId, member.CastRemainingMs, member.IsTargetable, false, member.IsDead, null, member.CurrentHp, member.MaxHp, member.CurrentMp, member.MaxMp, null)
+                {
+                    ObjectKind = member.IsNpcBuddy ? EntityObjectKind.BattleNpc : EntityObjectKind.Player
+                };
                 return true;
             }
         }
@@ -67,6 +74,31 @@ public sealed partial class SimulatedCombatWorld
         entity = default;
         return false;
     }
+
+    private static EntitySnapshot WithEntityObjectKind(in SimEntity entity) =>
+        entity.Snapshot.ObjectKind is null && entity.ObjectKind is { } simKind
+            ? entity.Snapshot with { ObjectKind = ToEntityObjectKind(simKind) }
+            : entity.Snapshot;
+
+    private static EntityObjectKind ToEntityObjectKind(SimObjectKind kind) => kind switch
+    {
+        SimObjectKind.Pc => EntityObjectKind.Player,
+        SimObjectKind.BattleNpc => EntityObjectKind.BattleNpc,
+        SimObjectKind.EventNpc => EntityObjectKind.EventNpc,
+        SimObjectKind.Treasure => EntityObjectKind.Treasure,
+        SimObjectKind.Aetheryte => EntityObjectKind.Aetheryte,
+        SimObjectKind.GatheringPoint => EntityObjectKind.GatheringPoint,
+        SimObjectKind.EventObj => EntityObjectKind.EventObj,
+        SimObjectKind.Mount => EntityObjectKind.MountType,
+        SimObjectKind.Companion => EntityObjectKind.Companion,
+        SimObjectKind.Retainer => EntityObjectKind.Retainer,
+        SimObjectKind.Area => EntityObjectKind.Area,
+        SimObjectKind.Housing => EntityObjectKind.Housing,
+        SimObjectKind.Cutscene => EntityObjectKind.Cutscene,
+        SimObjectKind.CardStand => EntityObjectKind.CardStand,
+        SimObjectKind.Ornament => EntityObjectKind.Ornament,
+        _ => EntityObjectKind.Unknown
+    };
 
     private EntitySnapshot WithOmnidirectional(in EntitySnapshot snapshot) =>
         snapshot.IsOmnidirectional is null && TryReadOmnidirectional(snapshot.DataId, out var omnidirectional)

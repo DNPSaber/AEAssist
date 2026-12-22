@@ -295,8 +295,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
 
     private static ResolverResult CountdownPull(ICombatFrame frame, ICallbackContext? context)
     {
-        if (frame.ExecutionWindow.PrePullOpenMs is not (> 0 and { } countdown)
-            || !SettingQuery.ReadBoolOrDefault(context, DragoonSettings.CountdownPull, true))
+        if (frame.ExecutionWindow.PrePullOpenMs is not (> 0 and { } countdown))
             return ResolverResult.NoDecision;
 
         if (!TargetQuery.TryAttackTarget(frame, out var target, out var native, RangedReach)
@@ -567,8 +566,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             | (frame.BurstDisabled ? 1UL << 2 : 0UL)
             | (frame.IsProactiveAttack ? 1UL << 3 : 0UL)
             | (frame.Encounter.InCombat == true ? 1UL << 4 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, DragoonSettings.DungeonSaveBurst, true) ? 1UL << 5 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, DragoonSettings.CountdownPull, true) ? 1UL << 6 : 0UL)
+            | (!frame.DungeonSaveBurstDisabled ? 1UL << 5 : 0UL)
             | (((ulong)(byte)TargetSelection.PhaseOf(frame) & 0x3UL) << 7);
         var hits = lineHits.HasValue ? (ulong)Math.Clamp(lineHits.Value + 1, 1, 255) : 0UL;
         var gcdRem = (ulong)(uint)Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0) & 0xFFFFFUL;

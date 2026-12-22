@@ -19,6 +19,9 @@ public interface ITimelineJobContext
     /// <summary>当前生效的本地玩家队内位置标记（允许战斗中临时切换，下一帧生效）。</summary>
     PartyPosition PartyPosition => PartyPosition.None;
 
+    /// <summary>当前时间轴解释器专属的单局跨阶段黑板只读视图（未绑定时为 null）。</summary>
+    ITimelineBlackboardRead? Blackboard => null;
+
     /// <summary>读取当前 run 中通过 <c>DeclareFlag</c> 声明的布尔标志值。</summary>
     bool GetFlag(string name);
 

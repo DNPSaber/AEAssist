@@ -526,6 +526,81 @@ public sealed unsafe class CombatEventCaptureTests
         AssertNoActionEffectTargets(capture, latest);
     }
 
+    [Fact]
+    public void TryDecodeActorControlCase109UsesP1AsResolvedDirectorActorId()
+    {
+        Assert.True(MemApiCombatEventCapture.TryDecodeActorControl(
+            actorId: 0x1000_0001u,
+            category: 109,
+            p1: 0x8003_7570u,
+            p2: 0x4000_0001u,
+            p3: 0x0000_0002u,
+            out var resolvedActorId,
+            out var kind,
+            out var actionId,
+            out _,
+            out var aux));
+
+        Assert.Equal(CombatEventKind.DirectorUpdate, kind);
+        Assert.Equal(0x8003_7570u, resolvedActorId);
+        Assert.Equal(0x4000_0001u, actionId);
+        Assert.Equal(0x0000_0002u, aux);
+
+        // When p1 is zero, falls back to actorId.
+        Assert.True(MemApiCombatEventCapture.TryDecodeActorControl(
+            actorId: 0x1234u,
+            category: 109,
+            p1: 0u,
+            p2: 10u,
+            p3: 20u,
+            out var fallbackActorId,
+            out _,
+            out _,
+            out _,
+            out _));
+        Assert.Equal(0x1234u, fallbackActorId);
+    }
+
+    [Fact]
+    public void TryDecodeActionEffectDamageDecodesStandardAndLargeDamageForLocalPlayer()
+    {
+        var header = new ActionEffectHandler.Header
+        {
+            ActionType = (byte)ActionType.Action,
+            ActionId = 30001,
+            NumTargets = 2
+        };
+        GameObjectId* targets = stackalloc GameObjectId[2];
+        targets[0] = new GameObjectId { Id = 1001UL };
+        targets[1] = new GameObjectId { Id = 42UL };
+
+        ActionEffectHandler.TargetEffects* effects = stackalloc ActionEffectHandler.TargetEffects[2];
+        // Other target took 5000 damage.
+        effects[0].Effects[0] = new ActionEffectHandler.Effect
+        {
+            Type = 3, // DamageEffect
+            Value = 5000
+        };
+        // Local player (42) took large damage: (2 << 16) | 12345 = 143417, plus blocked hit 1000 = 144417.
+        effects[1].Effects[0] = new ActionEffectHandler.Effect
+        {
+            Type = 3, // DamageEffect
+            Param3 = 2,
+            Param4 = 0x40, // LargeDamageFlag
+            Value = 12345
+        };
+        effects[1].Effects[1] = new ActionEffectHandler.Effect
+        {
+            Type = 5, // BlockedDamageEffect
+            Value = 1000
+        };
+
+        var damage = MemApiCombatEventCapture.TryDecodeActionEffectDamage(
+            &header, effects, targets, localPlayerObjectId: 42UL, firstTargetObjectId: 1001UL);
+
+        Assert.Equal(144_417u, damage);
+    }
+
     private static void AssertNoActionEffectTargets(MemApiCombatEventCapture capture, in CombatEvent effect)
     {
         Assert.True(capture.GetActionEffectTargets(effect, out var animationTargetId).IsEmpty);

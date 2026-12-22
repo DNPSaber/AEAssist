@@ -349,7 +349,7 @@ public static class WorldObjectReader
             facts = new WorldObjectFacts(
                 DataId: 0,
                 EntityId: (uint)member.ObjectId,
-                Kind: ObjectKind.Pc,
+                Kind: member.IsNpcBuddy ? ObjectKind.BattleNpc : ObjectKind.Pc,
                 ObjectIndex: 0,
                 PositionYalms: member.PositionYalms,
                 HitboxRadiusYalms: member.HitboxRadiusYalms,

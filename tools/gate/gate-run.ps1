@@ -1,4 +1,4 @@
-# Runs the CI gate steps in .github/workflows/gate.yml order, recording exit codes.
+﻿# Runs the CI gate steps in .github/workflows/gate.yml order, recording exit codes.
 # Writes artifacts/gate-run.log; prints a summary table at the end.
 #
 # 与 gate.yml 的**唯一**差异：测试步骤走 xunit v3 的 in-process runner，不走 `dotnet test`。
@@ -164,24 +164,32 @@ function WaitGateProcesses([object[]]$handles) {
 # 同一个坑 `gate.yml` 的 Test 步骤也点名过（"bin/ 下同时有两份产物"）。
 Step 'Build host' { dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild }
 
-# 第 1.5 条：插件打包输出目录布局与卫生门禁（核对 Core 嵌套、资源清单，禁扁平 Core DLL 与残留日志）。
+# 第 1.5 条：插件打包输出目录布局与卫生门禁（核对扁平 AEAssist4.dll、清单、deps.json、图标，禁遗留 Core/ 与 Loader 产物及日志）。
 Step 'Plugin output layout gate' {
     $pluginDir = Join-Path $repoRoot 'Output\Release\AEAssist4'
     if (-not (Test-Path -LiteralPath $pluginDir -PathType Container)) {
         throw "Plugin output directory missing: Output/Release/AEAssist4"
     }
     $layoutViolations = New-Object System.Collections.Generic.List[string]
-    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'Core\AEAssist4.dll') -PathType Leaf)) {
-        $layoutViolations.Add('Output/Release/AEAssist4: missing Core/AEAssist4.dll')
+    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.dll') -PathType Leaf)) {
+        $layoutViolations.Add('Output/Release/AEAssist4: missing AEAssist4.dll')
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.json') -PathType Leaf)) {
+        $layoutViolations.Add('Output/Release/AEAssist4: missing AEAssist4.json')
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.deps.json') -PathType Leaf)) {
+        $layoutViolations.Add('Output/Release/AEAssist4: missing AEAssist4.deps.json')
     }
     if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'images\icon.png') -PathType Leaf)) {
         $layoutViolations.Add('Output/Release/AEAssist4: missing images/icon.png')
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.Loader.json') -PathType Leaf)) {
-        $layoutViolations.Add('Output/Release/AEAssist4: missing AEAssist4.Loader.json')
+    if (Test-Path -LiteralPath (Join-Path $pluginDir 'Core\AEAssist4.dll') -PathType Leaf) {
+        $layoutViolations.Add('Output/Release/AEAssist4: legacy Core/AEAssist4.dll must not exist in plugin output')
     }
-    if (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.dll') -PathType Leaf) {
-        $layoutViolations.Add('Output/Release/AEAssist4: flat AEAssist4.dll must not exist in plugin root')
+    $loaderFiles = Get-ChildItem -LiteralPath $pluginDir -Filter 'AEAssist4.Loader.*' -File -Recurse
+    foreach ($loaderFile in $loaderFiles) {
+        $rel = $loaderFile.FullName.Substring($repoRoot.Length).TrimStart('\', '/').Replace('\', '/')
+        $layoutViolations.Add("${rel}: legacy AEAssist4.Loader file must not exist in plugin output")
     }
     $logFiles = Get-ChildItem -LiteralPath $pluginDir -Filter '*.log' -File -Recurse
     foreach ($logFile in $logFiles) {
@@ -191,7 +199,7 @@ Step 'Plugin output layout gate' {
     if ($layoutViolations.Count -gt 0) {
         throw ("Plugin output packaging layout hygiene violations:`n" + ($layoutViolations -join "`n"))
     }
-    'Output/Release/AEAssist4 layout OK (Core/AEAssist4.dll, images/icon.png, AEAssist4.Loader.json; no flat AEAssist4.dll or *.log).'
+    'Output/Release/AEAssist4 layout OK (AEAssist4.dll, AEAssist4.json, AEAssist4.deps.json, images/icon.png; no legacy Core/AEAssist4.dll, AEAssist4.Loader.*, or *.log).'
 }
 
 $runHost = $Subset -in @('host', 'all')

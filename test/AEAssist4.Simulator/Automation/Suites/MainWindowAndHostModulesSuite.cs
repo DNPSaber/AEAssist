@@ -1,9 +1,16 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Automation;
+using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Effects;
 using AEAssist4.ImGuiEx.Primitives;
+using AEAssist4.Jobs;
+using AEAssist4.Mechanics;
+using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Dalamud.Plugin;
 using Newtonsoft.Json;
@@ -119,15 +126,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var antiKnockbackCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.auto_anti_knockback"));
             antiKnockbackCheckbox.Click();
             Require(cr.AutoAntiKnockback == !initialAntiKnockback, "AutoAntiKnockback did not flip after checkbox click");
-            Require(cr.DisableAutoAntiKnockbackInHighEndDuty, "DisableAutoAntiKnockbackInHighEndDuty should default to true");
-            if (cr.AutoAntiKnockback)
-            {
-                var disableAntiKbHighEndCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.disable_auto_anti_knockback_in_high_end"));
-                disableAntiKbHighEndCheckbox.Click();
-                Require(!cr.DisableAutoAntiKnockbackInHighEndDuty, "DisableAutoAntiKnockbackInHighEndDuty did not turn off after checkbox click");
-                disableAntiKbHighEndCheckbox.Click();
-                Require(cr.DisableAutoAntiKnockbackInHighEndDuty, "DisableAutoAntiKnockbackInHighEndDuty did not turn back on after second click");
-            }
             antiKnockbackCheckbox.Click();
             Require(cr.AutoAntiKnockback == initialAntiKnockback, "AutoAntiKnockback did not flip back after second click");
             var initialTrueNorth = cr.AutoTrueNorth;
@@ -167,15 +165,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require(cr.AutoInterrupt == !initialInterrupt, "AutoInterrupt did not flip after checkbox click");
             interruptCheckbox.Click();
             Require(cr.AutoInterrupt == initialInterrupt, "AutoInterrupt did not flip back after second click");
-            Require(cr.DisableAutoInterruptInHighEndDuty, "DisableAutoInterruptInHighEndDuty should default to true");
-            if (cr.AutoInterrupt)
-            {
-                var disableInterruptHighEndCheckbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.disable_auto_interrupt_in_high_end"));
-                disableInterruptHighEndCheckbox.Click();
-                Require(!cr.DisableAutoInterruptInHighEndDuty, "DisableAutoInterruptInHighEndDuty did not turn off after checkbox click");
-                disableInterruptHighEndCheckbox.Click();
-                Require(cr.DisableAutoInterruptInHighEndDuty, "DisableAutoInterruptInHighEndDuty did not turn back on after second click");
-            }
 
             var initialCancelDead = cr.CancelCastOnDeadTarget;
             session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("actions.cancel_cast_on_dead_target")).Click();
@@ -793,6 +782,251 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(savedPen(SavedStyle()) is { Enabled: false, Opacity: 0.6f, Thickness: 3f },
                     $"Disabling {key} should keep its appearance");
             }
+        });
+
+        session.RecordStep("DutyFlowModule and MechanicsModule controls and 2D tactical radar overlay", () =>
+        {
+            const string RadarWin = "###ae4_mechanics_radar";
+            const ulong RadarBossId = 9051UL;
+            const uint RadarAoeActionId = 49101u;
+
+            // DutyFlowModule: pure-JSON duty automation toggle & food selector
+            var dutyFlow = session.Configuration.DutyFlow;
+            var initialDutyFlowEnabled = dutyFlow.Enabled;
+            var savedFlowsDir = dutyFlow.CustomFlowsDirectory;
+            var tempFlowsDir = Directory.CreateTempSubdirectory("ae4-ui-dutyflow-").FullName;
+            File.WriteAllText(Path.Combine(tempFlowsDir, "1040.flow.json"), """
+                { "schemaVersion": 1, "territoryId": 1040, "contentFinderConditionId": 6, "dutyKey": "ui_test",
+                  "minLevel": 28, "partySize": 4,
+                  "nodes": [ { "id": "p1", "kind": "PullAnchor", "position": { "x": 1, "y": 1, "z": 0 } } ] }
+                """);
+            dutyFlow.CustomFlowsDirectory = tempFlowsDir;
+            var savedDutyTerritory = session.World.TerritoryId;
+            var savedDutyEncounter = session.World.Encounter;
+            var mockDutyControl = App.Resolve<IMemApiDutyControl>() as MockMemApiDutyControl;
+            var savedAutoReady = mockDutyControl?.AutoReadyOnQueue ?? true;
+            if (mockDutyControl is not null)
+                mockDutyControl.AutoReadyOnQueue = false;
+            session.World.Declare(SimulatedActionSpec.Item(MockMemApiData.DefaultFoodItemId, recastMs: 5_000f, animationLockMs: 600f));
+            session.World.SetHeader(132u, 1);
+            session.World.SetEncounter(default(EncounterSnapshot) with { InCombat = false, IsPvp = false, DutyState = DutyState.None });
+            try
+            {
+                session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.dutyflow")).Click();
+                session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
+                session.StepFrame(18);
+
+                var runPlan = dutyFlow.GetActiveRunPlan();
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_core_card").ExpectVisible();
+
+                var foodCombo = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("dutyflow.food"));
+                foodCombo.SelectCombo("Clam Chowder (mock)");
+                Require(runPlan.FoodItemId == MockMemApiData.DefaultFoodItemId, "DutyFlow food selection did not persist");
+                foodCombo.SelectCombo(App.Loc("dutyflow.food_off"));
+                Require(runPlan.FoodItemId == 0u, "DutyFlow food selection did not clear back to none");
+
+                var dutyFlowSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.enabled"));
+                dutyFlowSwitch.ExpectChecked(initialDutyFlowEnabled);
+                dutyFlowSwitch.Click();
+                Require(dutyFlow.Enabled == !initialDutyFlowEnabled, "DutyFlow.Enabled did not flip after checkbox click");
+                dutyFlowSwitch.Click();
+                Require(dutyFlow.Enabled == initialDutyFlowEnabled, "DutyFlow.Enabled did not restore after second click");
+
+                session.Input.MoveMouse(new Vector2(1400f, 880f));
+                session.StepFrame(8);
+                session.CaptureWindow(MainWin, "05d_dutyflow.png");
+            }
+            finally
+            {
+                if (mockDutyControl is not null)
+                    mockDutyControl.AutoReadyOnQueue = savedAutoReady;
+                dutyFlow.CustomFlowsDirectory = savedFlowsDir;
+                if (Directory.Exists(tempFlowsDir))
+                    Directory.Delete(tempFlowsDir, recursive: true);
+                session.World.SetHeader(savedDutyTerritory, 1);
+                session.World.SetEncounter(savedDutyEncounter);
+            }
+
+            // MechanicsModule: solver toggles & 2D tactical radar
+            session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.mechanics")).Click();
+            session.StepFrame(18);
+
+            var mechanics = session.Configuration.Mechanics;
+            var coordinator = App.Resolve<MechanicsCoordinator>();
+
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_core_card").ExpectVisible();
+            session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_radar_card").ExpectVisible();
+
+            var initialEnabled = mechanics.Enabled;
+            var initialAsyncSolver = mechanics.AsyncSolverEnabled;
+            var initialAutoSprint = mechanics.AutoSprintEnabled;
+            var initialOrientation = mechanics.Radar.Orientation;
+
+            var enabledBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.enabled"));
+            enabledBox.ExpectChecked(initialEnabled);
+            enabledBox.Click();
+            Require(mechanics.Enabled == !initialEnabled, "Mechanics.Enabled did not flip");
+            enabledBox.Click();
+            Require(mechanics.Enabled == initialEnabled, "Mechanics.Enabled did not restore");
+
+            var asyncBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.async_solver"));
+            asyncBox.ExpectChecked(initialAsyncSolver);
+            asyncBox.Click();
+            Require(mechanics.AsyncSolverEnabled == !initialAsyncSolver, "Mechanics.AsyncSolverEnabled did not flip");
+            asyncBox.Click();
+            Require(mechanics.AsyncSolverEnabled == initialAsyncSolver, "Mechanics.AsyncSolverEnabled did not restore");
+
+            var autoSprintBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.auto_sprint"));
+            autoSprintBox.ExpectChecked(initialAutoSprint);
+            autoSprintBox.Click();
+            Require(mechanics.AutoSprintEnabled == !initialAutoSprint, "Mechanics.AutoSprintEnabled did not flip");
+            autoSprintBox.Click();
+            Require(mechanics.AutoSprintEnabled == initialAutoSprint, "Mechanics.AutoSprintEnabled did not restore");
+
+            Require(!mechanics.Radar.Enabled, "2D tactical radar should be disabled by default");
+            Require(session.TryFindWindow(RadarWin) is not { Visible: true }, "2D tactical radar window should not be visible when disabled");
+
+            // 保存原始模拟世界状态，确保本步骤结束后恢复干净。
+            var savedPlayer = session.World.Player;
+            var savedEncounter = session.World.Encounter;
+            var savedTarget = session.World.CurrentTargetObjectId;
+            var savedEntities = session.World.Entities.ToArray();
+            var savedParty = session.World.Party.ToArray();
+
+            try
+            {
+                if (App.Resolve<IMemApiData>() is MockMemApiData mockData)
+                {
+                    mockData.SetActionGeometry(
+                        RadarAoeActionId,
+                        new ActionGeometryInfo(CastType: 7, EffectRange: 5, XAxisModifier: 0, TargetArea: true));
+                }
+
+                session.World.SetEncounter(new EncounterSnapshot
+                {
+                    DutyState = DutyState.InProgress,
+                    InCombat = true,
+                    IsHighEndDuty = false,
+                    IsPvp = false,
+                    TerritoryId = 1193u
+                });
+                session.World.SetPlayer(savedPlayer with { PositionYalms = new Vector3(0f, 0f, 4f) });
+                session.World.SetParty([
+                    new PartyMemberSnapshot(1, savedPlayer.ObjectId, savedPlayer.Job, savedPlayer.Level, 100_000, 100_000, 10_000, 10_000, false)
+                    {
+                        Role = JobRole.MagicDps,
+                        PositionYalms = new Vector3(0f, 0f, 4f),
+                        IsNpcBuddy = false
+                    },
+                    new PartyMemberSnapshot(2, 9052UL, JobId.Paladin, 100, 150_000, 150_000, 10_000, 10_000, false)
+                    {
+                        Role = JobRole.Tank,
+                        PositionYalms = new Vector3(0f, 0f, -5f),
+                        IsNpcBuddy = true
+                    },
+                    new PartyMemberSnapshot(3, 9053UL, JobId.WhiteMage, 100, 100_000, 100_000, 10_000, 10_000, false)
+                    {
+                        Role = JobRole.Healer,
+                        PositionYalms = new Vector3(-6f, 0f, 6f),
+                        IsNpcBuddy = true
+                    }
+                ]);
+                session.World.SetEntities([
+                    new SimEntity(
+                        new EntitySnapshot(
+                            ObjectId: RadarBossId,
+                            DataId: 9051u,
+                            Category: CombatEntityCategory.Hostile,
+                            PositionYalms: Vector3.Zero,
+                            HitboxRadiusYalms: 2.5f,
+                            FacingRadians: 0f,
+                            IsMoving: false,
+                            IsCasting: false,
+                            CastActionId: null,
+                            CastRemainingMs: null,
+                            IsTargetable: true,
+                            IsHostile: true,
+                            IsDead: false,
+                            InCombat: true,
+                            CurrentHp: 2_000_000,
+                            MaxHp: 2_000_000,
+                            CurrentMp: 0,
+                            MaxMp: 0,
+                            CurrentTargetObjectId: 9052UL),
+                        "RadarSimBoss")
+                ]);
+                session.World.SetCurrentTarget(RadarBossId);
+                session.World.StartNpcCast(
+                    RadarBossId,
+                    RadarAoeActionId,
+                    castMs: 4_000,
+                    targetObjectId: null,
+                    emitActionEffect: true,
+                    castLocation: new Vector3(1.5f, 0f, 3.5f),
+                    castRotation: 0f);
+
+                // 通过 UI 开关开启 2D 战术雷达。
+                var radarSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_enabled"));
+                radarSwitch.ExpectChecked(false);
+                radarSwitch.Click();
+                Require(mechanics.Radar.Enabled, "Mechanics.Radar.Enabled did not turn on after switch click");
+
+                session.AdvanceWorld(ticks: 3, stepMs: 50);
+                session.StepFrame(6);
+
+                Require(coordinator.TryGetSnapshot(out var liveSnap), "Expected MechanicsCoordinator to publish a live radar snapshot");
+                Require(liveSnap.HazardCount >= 1, $"Expected >= 1 radar hazard from boss cast, got {liveSnap.HazardCount}");
+                Require(liveSnap.EntityCount >= 2, $"Expected >= 2 radar entities, got {liveSnap.EntityCount}");
+
+                var radarWinSnap = session.RequireWindow(RadarWin);
+                Require(radarWinSnap.Visible && radarWinSnap.Size.X >= 180f && radarWinSnap.Size.Y >= 180f,
+                    $"Expected visible 2D tactical radar window >= 180x180, got Visible={radarWinSnap.Visible} Size={radarWinSnap.Size}");
+
+                session.ArrangeWindow(RadarWin, 1000f, 80f, 320f, 344f);
+                session.Input.MoveMouse(new Vector2(1400f, 880f));
+                session.StepFrame(8);
+                session.CaptureWindow(RadarWin, "05e_mechanics_radar_overlay.png");
+
+                // 验证雷达朝向切换交互无异常。
+                var cameraUpBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_camera_up"));
+                cameraUpBox.Click();
+                Require(mechanics.Radar.Orientation == RadarOrientationMode.CameraUp, "Radar orientation did not switch to CameraUp");
+                session.StepFrame(3);
+                cameraUpBox.Click();
+                Require(mechanics.Radar.Orientation == RadarOrientationMode.NorthUp, "Radar orientation did not switch back to NorthUp");
+
+                // 空态渲染验证：清空敌方与小队，确认零异常渲染。
+                session.World.SetEntities([]);
+                session.World.SetParty([]);
+                session.AdvanceWorld(ticks: 2, stepMs: 50);
+                session.StepFrame(4);
+                Require(session.RequireWindow(RadarWin).Visible, "2D tactical radar should render cleanly in empty state");
+
+                // 关闭雷达开关并确认独立浮窗彻底消失、状态恢复干净。
+                radarSwitch.Click();
+                Require(!mechanics.Radar.Enabled, "Mechanics.Radar.Enabled did not turn off after second switch click");
+                session.StepFrame(4);
+                Require(session.TryFindWindow(RadarWin) is not { Visible: true }, "2D tactical radar window should close cleanly when disabled");
+            }
+            finally
+            {
+                dutyFlow.Enabled = initialDutyFlowEnabled;
+                mechanics.Enabled = initialEnabled;
+                mechanics.AsyncSolverEnabled = initialAsyncSolver;
+                mechanics.AutoSprintEnabled = initialAutoSprint;
+                mechanics.Radar.Enabled = false;
+                mechanics.Radar.Orientation = initialOrientation;
+                coordinator.InvalidateEpoch();
+                session.World.SetEncounter(savedEncounter);
+                session.World.SetPlayer(savedPlayer);
+                session.World.SetEntities(savedEntities);
+                session.World.SetParty(savedParty);
+                session.World.SetCurrentTarget(savedTarget);
+                session.StepFrame(2);
+            }
+
+            session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);
+            session.StepFrame(2);
         });
 
         session.RecordStep("ConfigWindow probe and debug RPC toggles", () =>

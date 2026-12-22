@@ -4,12 +4,12 @@ context: |
   AEAssist4 是 FFXIV 的 Dalamud 插件（.NET 10 / C#，仅本地开发，不发布到公共插件仓库）。
 
   ## 架构
-  - Core（`src/AEAssist4/`）是单一程序集，内部分层：顶层入口 → `Framework/`（机制）→ `Modules/`（业务功能）。
+  - Core（`src/AEAssist4/`）是单一插件主程序集（直接实现 `IDalamudPlugin`），内部分层：顶层入口（`Plugin.cs` / `CoreEntry.cs`）→ `Framework/`（机制）→ `Modules/`（业务功能）。
     注意 `Framework/` 与 `Modules/` 是同一程序集里的文件夹，不是两个程序集。
   - `src/AEAssist4.CombatRoutine.Contracts/` 是独立 ABI 程序集，零反向依赖，是 ACR 包作者可见的稳定契约，不得引用 Core 实现。
   - `src/AEAssist4.Jobs/` 是宿主纯库，包含职业契约和 23 个内置职业的动作表、量谱规则、事实与诊断行，不引用 Core、Dalamud 或测试工程。
   - 宿主与模拟世界经只读 `JobCatalog` 取 `IJobDefinition`。策略以 `Private=false` 引用 `AEAssist4.Jobs`，策略装卸不改变职业定义。
-  - `src/AEAssist4.Loader/` 是可卸载 ALC 的薄加载器，对 Core 零编译期依赖（纯反射）。
+  - 通过 GitHub Releases 与 Dalamud 自定义插件仓库分发；生产期只读随包内容与持久化用户目录（`pluginConfigs/AEAssist4/`）分离。
   - 游戏数据、状态、方法的访问统一经 `Framework/MemApi/` 的 `IMemApiXxx` 接口与适配器。
   - DI 注册主要由 Roslyn 源生成器产出，覆盖四类：Dalamud 单服务、`[Service]` 标注的服务、`[Module]` 标注的模块、每帧 `IFrameworkUpdate`。
     少数无法用标记表达的注册（典型是"让接口解析到那个已注册的具体单例"，避免同一服务出现两个实例）由组合根 `Framework/Di/ServiceRegistrar.cs` 手写，这是有意保留的，不要试图消除。

@@ -211,7 +211,7 @@ public sealed class SimulatorCliAndVerifierTests
         var uiBuilder = new MockUiBuilder();
 
         var isolated = new MockPluginInterface(uiBuilder, configDirectory: dir.Path, isolateRuntimeDirectory: true);
-        Assert.Equal(Path.Combine(dir.Path, "AEAssist4.Loader.dll"), isolated.AssemblyLocation.FullName);
+        Assert.Equal(Path.Combine(dir.Path, "AEAssist4.dll"), isolated.AssemblyLocation.FullName);
 
         var sharedRuntime = new MockPluginInterface(uiBuilder, configDirectory: dir.Path, isolateRuntimeDirectory: false);
         Assert.Equal(Path.Combine(dir.Path, "Runtime", "AEAssist4.dll"), sharedRuntime.AssemblyLocation.FullName);

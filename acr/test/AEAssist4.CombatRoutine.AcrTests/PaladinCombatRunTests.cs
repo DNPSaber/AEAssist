@@ -256,10 +256,9 @@ public sealed class PaladinCombatRunTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public void CountdownPullIsOptInAndHonorsCancellation(bool enabled, bool cancelled)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CountdownPullDefaultsOnAndHonorsCancellation(bool cancelled)
     {
         var world = World();
         world.SetEncounter(world.Encounter with { CountdownRemainingMs = 4000, InCombat = false, CombatElapsedMs = null });
@@ -272,19 +271,16 @@ public sealed class PaladinCombatRunTests
         {
             if (cancelled && elapsed == 2000)
                 scenario.SetEncounter(scenario.Encounter with { CountdownRemainingMs = null });
-        }, ("countdown-pull", enabled));
+        });
 
-        if (enabled && !cancelled)
+        if (!cancelled)
         {
             var pull = Assert.Single(attempts, a => a.SubmittedAtMs < 4000);
             Assert.Equal(7384u, pull.ActualId);
             Assert.InRange(pull.SubmittedAtMs, 2500, 3999);
         }
-        else if (cancelled)
-            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 4000);
         else
-            // 最后 100ms 开怪窗口（PullWindowOpen）允许无预拉抢开，仅验证 100ms 之前保持静默。
-            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 3_900);
+            Assert.DoesNotContain(attempts, a => a.SubmittedAtMs < 4000);
     }
 
     [Theory]
@@ -380,7 +376,7 @@ public sealed class PaladinCombatRunTests
 
         InRotation(World(), (_, loaded) =>
         {
-            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             loaded.Ui.PublishFrame();
             var rotation = loaded.Rotation;
             rotation.SettingsValues = loaded.Ui.ContractSettings;
@@ -406,6 +402,7 @@ public sealed class PaladinCombatRunTests
 
             var weaveReady = baseFrame with
             {
+                AutoPotionEnabled = true,
                 ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 1_600 }
             };
             var allowed = rotation.Resolve(weaveReady, ogcdKey, 1);
@@ -630,11 +627,7 @@ public sealed class PaladinCombatRunTests
         var enabled = RunWithFrames(enabledWorld, 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-            {
-                var settings = App.Resolve<Configuration>().CombatRoutine;
-                settings.AutoMitigation = true;
-                settings.DisableAutoMitigationInHighEndDuty = false;
-            }
+                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
         });
         Assert.Single(enabled, a => a.ActualId == 30 && a.TargetObjectId == enabledWorld.Player.ObjectId);
         Assert.DoesNotContain(enabled, a => a.ActualId == 28);
@@ -645,11 +638,7 @@ public sealed class PaladinCombatRunTests
         var mitigationNoInvuln = RunWithFrames(mitigationNoInvulnWorld, 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-            {
-                var settings = App.Resolve<Configuration>().CombatRoutine;
-                settings.AutoMitigation = true;
-                settings.DisableAutoMitigationInHighEndDuty = false;
-            }
+                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
         }, ("auto-invuln", false));
         Assert.DoesNotContain(mitigationNoInvuln, a => a.ActualId == 30);
         Assert.Contains(mitigationNoInvuln, a => a.ActualId == 25746);
@@ -659,11 +648,7 @@ public sealed class PaladinCombatRunTests
         var midHp = RunWithFrames(midHpWorld, 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-            {
-                var settings = App.Resolve<Configuration>().CombatRoutine;
-                settings.AutoMitigation = true;
-                settings.DisableAutoMitigationInHighEndDuty = false;
-            }
+                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
         });
         Assert.Contains(midHp, a => a.ActualId == 25746);
     }
@@ -1031,7 +1016,7 @@ public sealed class PaladinCombatRunTests
             }
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.high_end");
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.dungeon");
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(false)));
             loaded.Ui.PublishFrame();
             Assert.False(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
@@ -1039,32 +1024,30 @@ public sealed class PaladinCombatRunTests
             Assert.False(loaded.Ui.ContractSettings["auto-pull"].Bool);
             Assert.False(loaded.Ui.ContractSettings["auto-clemency"].Bool);
             Assert.True(loaded.Ui.ContractSettings["auto-invuln"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.True(loaded.Ui.ContractSettings["hold-intervene-moving"].Bool);
 
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(false)));
             loaded.Ui.PublishFrame();
             Assert.False(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
             Assert.True(loaded.Ui.ContractSettings["auto-pull"].Bool);
-            Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.True(loaded.Ui.ContractSettings["auto-invuln"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
 
             Assert.Contains("oath", JobCatalog.For(JobId.Paladin)!.Client.TimelineGaugeFields);
             return (controlsPane.ItemKeys.ToArray(), hotkeysPane.ItemKeys.ToArray());
         });
 
         Assert.Contains("auto-pull", result.Item1);
-        Assert.Contains("countdown-pull", result.Item1);
-        Assert.Contains("potion", result.Item1);
-        Assert.Contains("dungeon-save-burst", result.Item1);
-        Assert.Contains("auto-invuln", result.Item1);
+        Assert.DoesNotContain("countdown-pull", result.Item1);
+        Assert.DoesNotContain("potion", result.Item1);
+        Assert.DoesNotContain("dungeon-save-burst", result.Item1);
+        Assert.DoesNotContain("auto-invuln", result.Item1);
         Assert.Contains("host.combat.auto-mitigation", result.Item1);
         Assert.Contains("host.combat.burst", result.Item1);
         Assert.Contains("host.combat.aoe", result.Item1);
         Assert.Contains("host.combat.auto-interrupt", result.Item1);
+        Assert.Contains("host.combat.auto-potion", result.Item1);
         Assert.Equal(6, result.Item2.Length);
         Assert.Contains("shirk-other-tank", result.Item2);
         Assert.Contains("mit.party.reprisal", result.Item2);
@@ -1265,9 +1248,9 @@ public sealed class PaladinCombatRunTests
 
             var frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, isDungeon: true, inBossBattle: inBossBattle, enemies: [lowEnemy]) with
             {
-                CurrentTarget = new(Enemy)
+                CurrentTarget = new(Enemy),
+                DungeonSaveBurstDisabled = !dungeonSaveBurst
             };
-            Assert.True(loaded.Ui.SetControl("dungeon-save-burst", SettingValue.FromBool(dungeonSaveBurst)));
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
 
@@ -1832,7 +1815,7 @@ public sealed class PaladinCombatRunTests
     {
         InRotation(World(), (_, loaded) =>
         {
-            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             loaded.Ui.PublishFrame();
             var rotation = loaded.Rotation;
             rotation.SettingsValues = loaded.Ui.ContractSettings;
@@ -1894,7 +1877,7 @@ public sealed class PaladinCombatRunTests
                         ? ((byte)1, (byte)1, 0L, true)
                         : ((byte)1, (byte)1, 0L, false))
             };
-            var potionResult = rotation.Resolve(burstWeaveFrame, ogcdKey, 3);
+            var potionResult = rotation.Resolve(burstWeaveFrame with { AutoPotionEnabled = true }, ogcdKey, 3);
             Assert.Equal(ResolverOutcome.Execute, potionResult.Outcome);
             Assert.Equal(ActionKind.Potion, potionResult.Intent.Kind);
 
@@ -2020,7 +2003,7 @@ public sealed class PaladinCombatRunTests
                 rotation.ResolveTankBusterMitigation(busterFrame, request, 1)?.ActionKey.Value);
 
             // 手动关闭开关后，普通低血量与死刑兜底都不再自动交无敌。
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(false)));
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
             Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(lowHpFrame, ogcdKey, 2).Outcome);
@@ -2278,7 +2261,14 @@ public sealed class PaladinCombatRunTests
         {
             var ui = loaded.Ui;
             foreach (var (key, enabled) in toggles)
-                Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            {
+                if (key == "potion")
+                    App.Resolve<Configuration>().CombatRoutine.AutoPotion = enabled;
+                else if (key == "auto-invuln")
+                    Assert.True(ui.SetSetting(key, SettingValue.FromBool(enabled)));
+                else
+                    Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            }
             ui.PublishFrame();
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = true;

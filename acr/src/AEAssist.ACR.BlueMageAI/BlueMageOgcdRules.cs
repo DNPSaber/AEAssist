@@ -61,7 +61,7 @@ internal static class BlueMageOgcdRules
     private static ResolverResult BurstPotionRule(in BlueMageOgcdContext ctx)
     {
         if (ctx.HoldBurst || ctx.TimelineBurstHold || ctx.DowntimeBurstHold
-            || !SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, BlueMageSettings.Potion, false))
+            || !ctx.Frame.AutoPotionEnabled)
         {
             return ResolverResult.NoDecision;
         }

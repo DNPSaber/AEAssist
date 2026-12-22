@@ -1036,22 +1036,15 @@ internal sealed partial class RotationPanel
         UiLayout.SameLine(() => DrawFrameworkToggle(FrameworkCombatToggle.Burst));
         UiLayout.SameLine(() => DrawFrameworkToggle(FrameworkCombatToggle.Aoe));
         DrawFrameworkToggle(FrameworkCombatToggle.AutoInterrupt);
+        UiLayout.SameLine(() => DrawFrameworkToggle(FrameworkCombatToggle.AutoPotion));
 
-        var disableAutoMitHighEnd = _configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty;
-        if (ConfigCheckbox.Draw(App.Loc("combat.disable_auto_mitigation_in_high_end"), ref disableAutoMitHighEnd)) // 高难副本内禁用自动减伤
+        var dungeonSaveBurst = _configuration.CombatRoutine.DungeonSaveBurst;
+        if (ConfigCheckbox.Draw(App.Loc("combat.dungeon_save_burst"), ref dungeonSaveBurst)) // 副本道中保留爆发
         {
-            _configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = disableAutoMitHighEnd;
+            _configuration.CombatRoutine.DungeonSaveBurst = dungeonSaveBurst;
             SaveConfiguration();
         }
-        UiTooltip.ForLast(App.Loc("combat.disable_auto_mitigation_in_high_end_hint")); // 高难副本中自动跳过自保、团减与死刑减伤，避免打乱团队减伤轴。
-
-        var disableAutoInterruptHighEnd = _configuration.CombatRoutine.DisableAutoInterruptInHighEndDuty;
-        if (ConfigCheckbox.Draw(App.Loc("actions.disable_auto_interrupt_in_high_end"), ref disableAutoInterruptHighEnd)) // 高难副本内禁用自动打断读条
-        {
-            _configuration.CombatRoutine.DisableAutoInterruptInHighEndDuty = disableAutoInterruptHighEnd;
-            SaveConfiguration();
-        }
-        UiTooltip.ForLast(App.Loc("actions.disable_auto_interrupt_in_high_end_hint")); // 高难副本中自动跳过打断读条，避免与团队打断分工冲突。
+        UiTooltip.ForLast(App.Loc("combat.dungeon_save_burst_hint")); // 四人本小怪快打完时保留长冷却爆发与持续伤害，首领、高难与训练假人自动放行。
     }
 
     private void DrawDutyModeOptions()

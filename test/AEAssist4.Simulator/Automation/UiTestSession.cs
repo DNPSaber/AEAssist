@@ -117,10 +117,9 @@ internal sealed class UiTestSession : IDisposable
                 ReplaceSingleton<IWindowHost>(s, _windowHost);
                 if (options.Suite is "host" or "all")
                 {
-                    // 模拟首次从尚无已读标记的旧版跨两版升级，仅写隔离的模拟器目录。
+                    // 模拟从旧版本跨两版升级，仅写隔离的模拟器配置目录。
                     ReplaceSingleton(s, new CoreVersionInfo("v1.0.3", "1.0.3", false));
-                    File.WriteAllText(Path.Combine(simConfigDir, "runtime-state.json"),
-                        """{"releaseVersion":"1.0.3","pendingApply":{"hasPreviousSnapshot":true,"previousReleaseVersion":"1.0.1"}}""");
+                    _host.PluginInterface.SavePluginConfig(new Configuration { LastSeenReleaseVersion = "1.0.1" });
                 }
                 ReplaceSingleton<IMemApiIcon>(s, _iconProvider);
             });

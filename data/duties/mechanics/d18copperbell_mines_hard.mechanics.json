@@ -1,0 +1,420 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d18copperbell_mines_hard",
+  "territoryId": 349,
+  "stages": [
+    {
+      "stageId": "d181hecatoncheir_mastermind",
+      "rules": [
+        {
+          "ruleId": "d181hecatoncheir_mastermind_cleave_989",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 989,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 7.9,
+          "param2": 0.524,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d181hecatoncheir_mastermind_selftargetedaoe_1679",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1679,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d181hecatoncheir_mastermind_selftargetedaoe_1680",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1680,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 20,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d181hecatoncheir_mastermind_selftargetedaoe_720",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 720,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 7.71,
+          "param2": 0.785,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 3,
+        "centerX": 80.5,
+        "centerZ": -70.5,
+        "halfWidthOrRadius": 14.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d182gogmagolem",
+      "rules": [
+        {
+          "ruleId": "d182gogmagolem_cleave_1681",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1681,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 47.2,
+          "param2": 4,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d182gogmagolem_selftargetedaoe_399",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 399,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 6.6,
+          "param2": 0.785,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d182gogmagolem_selftargetedaoe_1682",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1682,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 8.2,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d182gogmagolem_selftargetedaoe_1683",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1683,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d182gogmagolem_selftargetedaoe_1684",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1684,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 20,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d182gogmagolem_selftargetedaoe_1693",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1693,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 6.6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": 27.5,
+        "centerZ": 110.25,
+        "halfWidthOrRadius": 23.5,
+        "halfLength": 24.25,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d183ouranos",
+      "rules": [
+        {
+          "ruleId": "d183ouranos_cleave_989",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 989,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 9.42,
+          "param2": 0.524,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d183ouranos_selftargetedaoe_1686",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1686,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 9.42,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d183ouranos_selftargetedaoe_1687",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1687,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 8,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d183ouranos_unavoidabledamage_1688",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1688,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "d183ouranos_locationtargetedaoe_1689",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 1689,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "CastLocation",
+          "param1": 4,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -95.5,
+        "centerZ": 12,
+        "halfWidthOrRadius": 38,
+        "halfLength": 41.5,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 3,
+    "centerX": 80.5,
+    "centerZ": -70.5,
+    "halfWidthOrRadius": 14.5,
+    "halfLength": 0,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

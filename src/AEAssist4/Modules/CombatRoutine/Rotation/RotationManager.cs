@@ -70,10 +70,25 @@ public sealed class RotationManager : IDisposable
         _configuration = configuration;
         _services = services;
         _timeline = timeline;
-        AcrRootDirectory = pathLayout?.AcrRootDirectory ?? ResolveAcrRootDirectory(pluginInterface);
+        if (pathLayout is not null)
+        {
+            AcrRootDirectory = pathLayout.AcrRootDirectory;
+            BundledAcrRootDirectory = NormalizeDistinctRoot(pathLayout.BundledAcrRootDirectory, AcrRootDirectory);
+        }
+        else
+        {
+            var resolved = RuntimePathLayout.Resolve(
+                pluginInterface.AssemblyLocation?.Directory?.FullName,
+                pluginInterface.GetPluginConfigDirectory());
+            AcrRootDirectory = resolved.AcrRootDirectory;
+            BundledAcrRootDirectory = NormalizeDistinctRoot(resolved.BundledAcrRootDirectory, AcrRootDirectory);
+        }
     }
 
     public string AcrRootDirectory { get; private set; }
+
+    /// <summary>只读内置 ACR 根目录（生产布局位于插件安装目录下的 <c>ACR/</c>；与 <see cref="AcrRootDirectory"/> 相同时为 null）。</summary>
+    public string? BundledAcrRootDirectory { get; private set; }
 
     // 是否已执行过至少一次全量重载，供首帧自动加载跳过已由调用方显式完成的 ReloadAll。
     internal bool HasLoadedOnce { get; private set; }
@@ -83,6 +98,7 @@ public sealed class RotationManager : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         AcrRootDirectory = Path.GetFullPath(directory);
+        BundledAcrRootDirectory = null;
     }
     public WeakReference? LastFailedCandidateContext { get; private set; }
     internal JobId? CurrentJob => _client.CurrentJob;
@@ -212,7 +228,26 @@ public sealed class RotationManager : IDisposable
     public void ReloadAll()
     {
         Directory.CreateDirectory(AcrRootDirectory);
-        ReloadAll(Directory.EnumerateDirectories(AcrRootDirectory));
+        // 生产分层目录：先收集只读内置 ACR，再用可写用户目录同名覆盖（外部/用户包优先）。
+        var folders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(BundledAcrRootDirectory) && Directory.Exists(BundledAcrRootDirectory))
+        {
+            foreach (var folder in Directory.EnumerateDirectories(BundledAcrRootDirectory))
+            {
+                var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+                if (!string.IsNullOrWhiteSpace(name))
+                    folders[name] = folder;
+            }
+        }
+
+        foreach (var folder in Directory.EnumerateDirectories(AcrRootDirectory))
+        {
+            var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder));
+            if (!string.IsNullOrWhiteSpace(name))
+                folders[name] = folder;
+        }
+
+        ReloadAll(folders.Values);
     }
 
     // 严格 break-before-make 全量重载：先原子清空并关闭旧会话，再按新代次加载目录里的入口包。
@@ -253,7 +288,8 @@ public sealed class RotationManager : IDisposable
         if (string.IsNullOrWhiteSpace(folderName)) return;
         // 关旧之前先把身份记下来：ReloadFolder 第一段就会把 _currentRotation 清空。
         var previous = _currentRotation?.Identity;
-        if (!ReloadFolder(Path.Combine(AcrRootDirectory, folderName)))
+        var folderPath = ResolvePackageFolderPath(folderName);
+        if (!ReloadFolder(folderPath))
         {
             // 单目录重载失败不跨目录选用备用项，下一帧也不重新尝试。
             if (_currentRotation == null)
@@ -266,6 +302,32 @@ public sealed class RotationManager : IDisposable
             RestoreOrSelectFallbackRotation(job, previous);
         else if (job is { } current && _currentRotation is { } active)
             TrySwitchToRememberedPreference(active, current, ResolveDutyContext(), "reload", Path.GetFileName(Path.TrimEndingDirectorySeparator(folderName)));
+    }
+
+    private string ResolvePackageFolderPath(string folderName)
+    {
+        var userPath = Path.Combine(AcrRootDirectory, folderName);
+        if (Directory.Exists(userPath))
+            return userPath;
+
+        if (!string.IsNullOrWhiteSpace(BundledAcrRootDirectory))
+        {
+            var bundledPath = Path.Combine(BundledAcrRootDirectory, folderName);
+            if (Directory.Exists(bundledPath))
+                return bundledPath;
+        }
+
+        return userPath;
+    }
+
+    private static string? NormalizeDistinctRoot(string? candidate, string primary)
+    {
+        if (string.IsNullOrWhiteSpace(candidate))
+            return null;
+
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
+        var primaryFull = Path.TrimEndingDirectorySeparator(Path.GetFullPath(primary));
+        return string.Equals(full, primaryFull, StringComparison.OrdinalIgnoreCase) ? null : full;
     }
 
     /// <summary>
@@ -849,7 +911,7 @@ public sealed class RotationManager : IDisposable
         var directory = pluginInterface.AssemblyLocation.Directory?.FullName
             ?? Path.GetDirectoryName(typeof(RotationManager).Assembly.Location)
             ?? AppContext.BaseDirectory;
-        return RuntimePathLayout.ResolveAcrRootDirectory(directory);
+        return RuntimePathLayout.ResolveAcrRootDirectory(directory, pluginInterface.GetPluginConfigDirectory());
     }
     // 内部结构：一个已加载包会话（assembly 路径 + rotations）。
     private sealed class PackageSession(PackageSessionKey sessionKey, string assemblyPath, IReadOnlyList<LoadedRotation> rotations, PackageInvocationRegistry registry) { public PackageSessionKey SessionKey { get; } = sessionKey; public string AssemblyPath { get; } = assemblyPath; public IReadOnlyList<LoadedRotation> Rotations { get; } = rotations; public void Close(Action afterDrain) => registry.Close(SessionKey, afterDrain); }

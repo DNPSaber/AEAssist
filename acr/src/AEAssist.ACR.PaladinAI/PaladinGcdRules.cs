@@ -73,8 +73,7 @@ internal static class PaladinGcdRules
         if (ctx.Frame.ExecutionWindow.PrePullOpenMs is not (> 0 and { } countdown))
             return ResolverResult.NoDecision;
 
-        if (!TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
-            || !SettingQuery.ReadBoolOrDefault(ctx.Context, PaladinSettings.CountdownPull, false))
+        if (!TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target))
             return ResolverResult.StopLane;
 
         if (ctx.Level >= HolySpiritLevel

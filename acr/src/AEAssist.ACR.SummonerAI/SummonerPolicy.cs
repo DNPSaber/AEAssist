@@ -418,7 +418,7 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
             | (frame.IsProactiveAttack ? 1UL << 4 : 0UL)
             | (frame.Player.IsMoving == true ? 1UL << 5 : 0UL)
             | (frame.Encounter.InCombat == true ? 1UL << 6 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.DungeonSaveBurst, true) ? 1UL << 7 : 0UL)
+            | (!frame.DungeonSaveBurstDisabled ? 1UL << 7 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.AutoCrimsonCyclone, true) ? 1UL << 8 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.HoldCrimsonCycloneWhileMoving, true) ? 1UL << 9 : 0UL)
             | (SettingQuery.ReadBoolOrDefault(context, SummonerSettings.CrimsonCycloneMeleeOnly, false) ? 1UL << 10 : 0UL);

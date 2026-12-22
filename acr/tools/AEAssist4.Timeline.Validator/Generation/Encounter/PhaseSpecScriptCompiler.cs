@@ -4,7 +4,7 @@ using System.Runtime.Loader;
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;

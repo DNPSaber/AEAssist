@@ -77,7 +77,7 @@ internal static class PictomancerOgcdRules
     private static ResolverResult BurstPotion(in PictomancerContext ctx)
     {
         if (ctx.NeedsHammerForPotionWeave
-            || !SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, PictomancerSettings.Potion, false)
+            || !ctx.Frame.AutoPotionEnabled
             || ctx.HoldDungeonBurst
             || ctx.TimelineBurstHold
             || ctx.DowntimeBurstHold)

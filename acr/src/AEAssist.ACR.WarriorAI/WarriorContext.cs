@@ -134,7 +134,7 @@ internal readonly ref struct WarriorGcdContext
     }
 
     public bool HoldBurstForDyingTrash =>
-        SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.DungeonSaveBurst, true) && Pack.IsDyingPack();
+        !Frame.DungeonSaveBurstDisabled && Pack.IsDyingPack();
 
     public bool IsRendDashUnsafe =>
         Frame.WorldHints.IsDashSafe == false
@@ -298,7 +298,7 @@ internal readonly ref struct WarriorOgcdContext
     }
 
     public bool HoldBurstForDyingTrash =>
-        SettingQuery.ReadBoolOrDefault(Context, WarriorSettings.DungeonSaveBurst, true) && Pack.IsDyingPack();
+        !Frame.DungeonSaveBurstDisabled && Pack.IsDyingPack();
 
     public bool RoomBeforeRelease => NeedsRoomBeforeRelease(Frame, Level, Beast, GcdMs);
 }

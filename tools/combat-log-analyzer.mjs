@@ -11,7 +11,7 @@ import { inflateRawSync } from 'node:zlib'
 
 const LEVELS = ['dbg', 'inf', 'wrn', 'err']
 const LEVEL_RANK = { dbg: 0, inf: 1, wrn: 2, err: 3 }
-const CATEGORIES = ['combat', 'sched', 'plan', 'req', 'target', 'frame', 'enc', 'job', 'acr']
+const CATEGORIES = ['combat', 'sched', 'plan', 'req', 'target', 'frame', 'enc', 'job', 'acr', 'trust', 'mechanics']
 
 const DEFAULT_GAME_SNAPSHOT_PATH = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'config', 'game-facts-snapshot.json')
 
@@ -861,6 +861,296 @@ export function buildPhaseProgression(fight) {
   return phases
 }
 
+export function buildTrustAnalysis(events) {
+  const loads = []
+  const compiles = []
+  const flowProgress = []
+  const phaseTransitions = []
+  const blackboardKeyCounts = {}
+  const blackboardSamples = []
+  let blackboardWriteCount = 0
+  let blackboardResetCount = 0
+  let slotAssignCount = 0
+  const slotRebinds = []
+  let movePlanCount = 0
+  let sprintPlanCount = 0
+  const guardFallbacks = []
+  const unplannedHits = []
+  const unplannedByActionMap = new Map()
+  let eventCount = 0
+
+  for (const ev of events) {
+    const isTrust = ev.cat === 'trust'
+      || ev.cat === 'mechanics'
+      || (typeof ev.ev === 'string' && (ev.ev.startsWith('trust.') || ev.ev.startsWith('enc.bb.') || ev.ev.startsWith('mechanics.')))
+    if (!isTrust)
+      continue
+    eventCount++
+    const d = ev.d ?? {}
+
+    switch (ev.ev) {
+      case 'trust.load':
+      case 'mechanics.load': {
+        const elapsedMs = typeof d.elapsedMs === 'number' && Number.isFinite(d.elapsedMs) ? d.elapsedMs : 0
+        const ok = d.ok !== false && ev.lvl !== 'err' && ev.lvl !== 'wrn'
+        loads.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          packId: d.packId ?? d.moduleId ?? d.id ?? null,
+          territoryId: d.territoryId ?? null,
+          kind: d.kind ?? null,
+          ok,
+          elapsedMs,
+          error: d.error ?? (ok ? null : ev.msg ?? null),
+        })
+        break
+      }
+      case 'trust.compile':
+      case 'mechanics.compile': {
+        const elapsedMs = typeof d.elapsedMs === 'number' && Number.isFinite(d.elapsedMs) ? d.elapsedMs : 0
+        const ok = d.ok !== false && ev.lvl !== 'err'
+        compiles.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          targetId: d.targetId ?? d.id ?? null,
+          ok,
+          elapsedMs,
+          diagnostics: typeof d.diagnostics === 'number' ? d.diagnostics : 0,
+          error: d.error ?? (ok ? null : ev.msg ?? null),
+        })
+        break
+      }
+      case 'trust.flow.node': {
+        flowProgress.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          phase: ev.phase ?? null,
+          nodeId: d.nodeId ?? null,
+          nodeKind: d.nodeKind ?? null,
+          status: d.status ?? null,
+          nextNodeId: d.nextNodeId ?? null,
+          reason: d.reason ?? ev.msg ?? null,
+        })
+        break
+      }
+      case 'trust.phase':
+      case 'mechanics.phase': {
+        phaseTransitions.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          fromPhase: d.fromPhase ?? null,
+          toPhase: d.toPhase ?? ev.phase ?? null,
+          trigger: d.trigger ?? null,
+          phaseElapsedMs: d.phaseElapsedMs ?? ev.pt ?? null,
+        })
+        break
+      }
+      case 'trust.bb.write':
+      case 'enc.bb.write': {
+        blackboardWriteCount++
+        const key = String(d.key ?? '(unnamed)')
+        blackboardKeyCounts[key] = (blackboardKeyCounts[key] ?? 0) + 1
+        if (blackboardSamples.length < 20) {
+          blackboardSamples.push({
+            seq: ev.seq ?? null,
+            t: ev.t ?? 0,
+            phase: ev.phase ?? null,
+            kind: d.kind ?? null,
+            key,
+            val: d.val ?? null,
+            entityId: d.entityId ?? null,
+            runGen: d.runGen ?? null,
+          })
+        }
+        break
+      }
+      case 'trust.bb.reset':
+      case 'enc.bb.reset': {
+        blackboardResetCount++
+        break
+      }
+      case 'trust.slot.assign':
+      case 'mechanics.slot.assign': {
+        slotAssignCount++
+        break
+      }
+      case 'trust.slot.rebind':
+      case 'mechanics.slot.rebind': {
+        slotRebinds.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          phase: ev.phase ?? null,
+          mechanic: d.mechanic ?? null,
+          oldSlot: d.oldSlot ?? null,
+          newSlot: d.newSlot ?? null,
+          spot: d.spot ?? null,
+          reason: d.reason ?? ev.msg ?? null,
+        })
+        break
+      }
+      case 'trust.move.plan':
+      case 'mechanics.move.plan': {
+        movePlanCount++
+        break
+      }
+      case 'trust.sprint.plan':
+      case 'mechanics.sprint.plan': {
+        sprintPlanCount++
+        break
+      }
+      case 'trust.guard.fallback':
+      case 'mechanics.guard.fallback': {
+        guardFallbacks.push({
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          phase: ev.phase ?? null,
+          reason: d.reason ?? ev.msg ?? null,
+          elapsedMs: typeof d.elapsedMs === 'number' ? d.elapsedMs : 0,
+          budgetMs: typeof d.budgetMs === 'number' ? d.budgetMs : 0,
+          breaches: typeof d.breaches === 'number' ? d.breaches : 1,
+          fallbackLevel: d.fallbackLevel ?? null,
+        })
+        break
+      }
+      case 'trust.hit.unplanned':
+      case 'mechanics.hit.unplanned': {
+        const actionId = Number(d.actionId ?? 0)
+        const actionName = d.actionName ?? (actionId > 0 ? `Action#${actionId}` : 'UnknownAction')
+        const damage = typeof d.damage === 'number' && Number.isFinite(d.damage) ? d.damage : 0
+        const sourceDataId = typeof d.sourceDataId === 'number' ? d.sourceDataId : null
+        const mechanicHint = d.mechanicHint ?? ev.msg ?? null
+        const hit = {
+          seq: ev.seq ?? null,
+          t: ev.t ?? 0,
+          phase: ev.phase ?? null,
+          pt: ev.pt ?? null,
+          actionId,
+          actionName,
+          sourceEntityId: d.sourceEntityId ?? null,
+          sourceDataId,
+          damage,
+          mechanicHint,
+          playerX: typeof d.playerX === 'number' ? d.playerX : null,
+          playerZ: typeof d.playerZ === 'number' ? d.playerZ : null,
+        }
+        unplannedHits.push(hit)
+
+        const bucket = unplannedByActionMap.get(actionId) ?? {
+          actionId,
+          actionName,
+          count: 0,
+          totalDamage: 0,
+          maxDamage: 0,
+          phases: new Set(),
+          sourceDataIds: new Set(),
+          mechanicHints: new Set(),
+          samples: [],
+        }
+        bucket.count++
+        bucket.totalDamage += damage
+        if (damage > bucket.maxDamage)
+          bucket.maxDamage = damage
+        if (!bucket.actionName && actionName)
+          bucket.actionName = actionName
+        if (ev.phase)
+          bucket.phases.add(ev.phase)
+        if (sourceDataId !== null && sourceDataId > 0)
+          bucket.sourceDataIds.add(sourceDataId)
+        if (mechanicHint)
+          bucket.mechanicHints.add(String(mechanicHint))
+        if (bucket.samples.length < 5)
+          bucket.samples.push(hit)
+        unplannedByActionMap.set(actionId, bucket)
+        break
+      }
+    }
+  }
+
+  const byAction = [...unplannedByActionMap.values()]
+    .map(b => {
+      const phases = [...b.phases]
+      const sourceDataIds = [...b.sourceDataIds]
+      const mechanicHints = [...b.mechanicHints]
+      const phasePart = phases.length > 0 ? ` in phase [${phases.join(', ')}]` : ''
+      const sourcePart = sourceDataIds.length > 0 ? ` (sourceDataId=${sourceDataIds.join(',')})` : ''
+      const hintPart = mechanicHints.length > 0 ? `; hint="${mechanicHints[0]}"` : ''
+      return {
+        actionId: b.actionId,
+        actionName: b.actionName,
+        count: b.count,
+        totalDamage: b.totalDamage,
+        maxDamage: b.maxDamage,
+        phases,
+        sourceDataIds,
+        mechanicHints,
+        suggestion: `Patch encounter module for actionId ${b.actionId} (${b.actionName})${phasePart}${sourcePart}: add or tighten AOE/mechanic avoidance rule${hintPart}`,
+        samples: b.samples,
+      }
+    })
+    .sort((a, b) => (b.count - a.count) || (b.maxDamage - a.maxDamage) || (a.actionId - b.actionId))
+
+  const loadTotalMs = loads.reduce((acc, x) => acc + x.elapsedMs, 0)
+  const loadMaxMs = loads.reduce((acc, x) => Math.max(acc, x.elapsedMs), 0)
+  const compileTotalMs = compiles.reduce((acc, x) => acc + x.elapsedMs, 0)
+  const compileMaxMs = compiles.reduce((acc, x) => Math.max(acc, x.elapsedMs), 0)
+  const lastFlow = flowProgress.length > 0 ? flowProgress[flowProgress.length - 1] : null
+
+  return {
+    eventCount,
+    loads: {
+      count: loads.length,
+      failedCount: loads.filter(x => !x.ok).length,
+      totalElapsedMs: Number(loadTotalMs.toFixed(2)),
+      maxElapsedMs: Number(loadMaxMs.toFixed(2)),
+      items: loads,
+    },
+    compiles: {
+      count: compiles.length,
+      failedCount: compiles.filter(x => !x.ok).length,
+      totalElapsedMs: Number(compileTotalMs.toFixed(2)),
+      maxElapsedMs: Number(compileMaxMs.toFixed(2)),
+      items: compiles,
+    },
+    flowNodes: {
+      count: flowProgress.length,
+      lastNodeId: lastFlow?.nodeId ?? null,
+      lastStatus: lastFlow?.status ?? null,
+      progress: flowProgress,
+    },
+    phases: {
+      count: phaseTransitions.length,
+      transitions: phaseTransitions,
+    },
+    blackboard: {
+      writeCount: blackboardWriteCount,
+      resetCount: blackboardResetCount,
+      keyCounts: blackboardKeyCounts,
+      samples: blackboardSamples,
+    },
+    slots: {
+      assignCount: slotAssignCount,
+      rebindCount: slotRebinds.length,
+      rebinds: slotRebinds,
+    },
+    moves: {
+      planCount: movePlanCount,
+      sprintPlanCount,
+    },
+    guardFallbacks: {
+      count: guardFallbacks.length,
+      maxElapsedMs: Number(guardFallbacks.reduce((acc, x) => Math.max(acc, x.elapsedMs), 0).toFixed(3)),
+      maxBreaches: guardFallbacks.reduce((acc, x) => Math.max(acc, x.breaches), 0),
+      samples: guardFallbacks,
+    },
+    unplannedHits: {
+      total: unplannedHits.length,
+      distinctActions: byAction.length,
+      items: unplannedHits,
+      byAction,
+    },
+  }
+}
+
 export function buildFightSummary(fight, options = {}) {
   const { meta, events } = fight
   const phases = buildPhaseProgression(fight)
@@ -1100,6 +1390,7 @@ export function buildFightSummary(fight, options = {}) {
     .slice(0, 15)
 
   const droppedProcChains = detectDroppedProcChains(fight, options)
+  const trustAnalysis = buildTrustAnalysis(events)
 
   return {
     meta,
@@ -1111,6 +1402,7 @@ export function buildFightSummary(fight, options = {}) {
     requests: reqStats,
     target: targetStats,
     frame: frameStats,
+    trust: trustAnalysis,
     topAnomalies,
     droppedProcChains,
   }
@@ -1293,9 +1585,9 @@ function isGcdSubmission(ev) {
 }
 
 export function diagnoseFight(fight, focus = 'all', options = {}) {
-  const validFocuses = new Set(['all', 'acr', 'encounter', 'job'])
+  const validFocuses = new Set(['all', 'acr', 'encounter', 'job', 'trust'])
   if (!validFocuses.has(focus))
-    throw new Error(`Invalid --focus "${focus}": expected all|acr|encounter|job`)
+    throw new Error(`Invalid --focus "${focus}": expected all|acr|encounter|job|trust`)
 
   const findings = []
   const { meta, events } = fight
@@ -1763,6 +2055,62 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
     })
   }
 
+  // Trust structured diagnostics (focus=trust or all)
+  const trustAnalysis = buildTrustAnalysis(events)
+  if (trustAnalysis.loads.failedCount > 0 || trustAnalysis.compiles.failedCount > 0) {
+    const failedLoads = trustAnalysis.loads.items.filter(x => !x.ok)
+    const failedCompiles = trustAnalysis.compiles.items.filter(x => !x.ok)
+    addFinding({
+      id: 'trust_load_or_compile_failure',
+      severity: 'error',
+      scopes: ['trust'],
+      title: `Trust pack/script load or compile failures (${failedLoads.length} load, ${failedCompiles.length} compile)`,
+      count: failedLoads.length + failedCompiles.length,
+      samples: [...failedLoads, ...failedCompiles].slice(0, 5),
+    })
+  }
+  if (trustAnalysis.guardFallbacks.count > 0) {
+    addFinding({
+      id: 'trust_guard_fallback',
+      severity: trustAnalysis.guardFallbacks.count >= 3 ? 'error' : 'warning',
+      scopes: ['trust'],
+      title: `Trust main-thread realtime guard fallback tripped (${trustAnalysis.guardFallbacks.count}x, max ${trustAnalysis.guardFallbacks.maxElapsedMs}ms)`,
+      count: trustAnalysis.guardFallbacks.count,
+      samples: trustAnalysis.guardFallbacks.samples.slice(0, 5),
+    })
+  }
+  if (trustAnalysis.slots.rebindCount > 0) {
+    addFinding({
+      id: 'trust_slot_rebind',
+      severity: 'warning',
+      scopes: ['trust'],
+      title: `Trust mechanic slot rebinds (${trustAnalysis.slots.rebindCount}x)`,
+      count: trustAnalysis.slots.rebindCount,
+      samples: trustAnalysis.slots.rebinds.slice(0, 5),
+    })
+  }
+  if (trustAnalysis.unplannedHits.total > 0) {
+    addFinding({
+      id: 'trust_hit_unplanned',
+      severity: 'error',
+      scopes: ['trust'],
+      title: `Trust unplanned hits detected (${trustAnalysis.unplannedHits.total}x across ${trustAnalysis.unplannedHits.distinctActions} action(s))`,
+      count: trustAnalysis.unplannedHits.total,
+      byAction: trustAnalysis.unplannedHits.byAction,
+      samples: trustAnalysis.unplannedHits.items.slice(0, 5),
+    })
+  }
+  if (focus === 'trust' && trustAnalysis.eventCount > 0) {
+    addFinding({
+      id: 'trust_summary',
+      severity: 'info',
+      scopes: ['trust'],
+      title: `Trust activity: load=${trustAnalysis.loads.count}(${trustAnalysis.loads.totalElapsedMs}ms) compile=${trustAnalysis.compiles.count}(${trustAnalysis.compiles.totalElapsedMs}ms) flow=${trustAnalysis.flowNodes.count}(last=${trustAnalysis.flowNodes.lastNodeId ?? '-'}) bbWrites=${trustAnalysis.blackboard.writeCount} slots=${trustAnalysis.slots.assignCount}/rebind=${trustAnalysis.slots.rebindCount} moves=${trustAnalysis.moves.planCount} sprint=${trustAnalysis.moves.sprintPlanCount} guardFallback=${trustAnalysis.guardFallbacks.count} unplannedHits=${trustAnalysis.unplannedHits.total}`,
+      count: trustAnalysis.eventCount,
+      samples: trustAnalysis.blackboard.samples.slice(0, 5),
+    })
+  }
+
   const sevRank = { error: 3, warning: 2, info: 1 }
   findings.sort((a, b) => (sevRank[b.severity] - sevRank[a.severity]) || (b.count - a.count))
 
@@ -1773,13 +2121,16 @@ export function diagnoseFight(fight, focus = 'all', options = {}) {
   }
   const status = counts.error > 0 ? 'issues' : (counts.warning > 0 ? 'warnings' : 'healthy')
 
-  return {
+  const result = {
     fightId: meta.fightId,
     focus,
     status,
     counts,
     findings,
   }
+  if (focus === 'trust' || trustAnalysis.eventCount > 0)
+    result.trust = trustAnalysis
+  return result
 }
 
 // ---------------------------------------------------------------------------
@@ -1800,6 +2151,7 @@ export function generateHtmlReport(fight) {
   const payload = JSON.stringify({
     meta: fight.meta,
     phases: summary.phases,
+    trust: summary.trust,
     diagnose: diag,
     events: fight.events,
   }).replace(/<\/script/gi, '<\\/script')
@@ -1889,6 +2241,11 @@ export function generateHtmlReport(fight) {
     <h2>Diagnostics (<span id="diagStatus"></span>)</h2>
     <div class="diag-list" id="diagList"></div>
   </div>
+  <div class="card" id="trustCard" style="display:none;">
+    <h2>Trust Decision Summary &amp; Unplanned Hits</h2>
+    <div class="meta-pills" id="trustPills" style="margin-bottom:8px;"></div>
+    <div id="trustHitsWrap"></div>
+  </div>
   <div class="card">
     <h2>Phases</h2>
     <div class="phase-bar" id="phaseBar"></div>
@@ -1905,6 +2262,7 @@ export function generateHtmlReport(fight) {
       <button class="preset" data-preset="warnerr">Wrn/Err</button>
       <button class="preset" data-preset="timeline">Timeline</button>
       <button class="preset" data-preset="sched">Sched/Plan</button>
+      <button class="preset" data-preset="trust">Trust</button>
     </div>
     <div class="pager">
       <span id="matchStats"></span>
@@ -1928,7 +2286,7 @@ export function generateHtmlReport(fight) {
 <script>
 const DATA = JSON.parse(document.getElementById('combat-data').textContent);
 const LEVELS = ['dbg', 'inf', 'wrn', 'err'];
-const CATS = ['combat', 'sched', 'plan', 'req', 'target', 'frame', 'enc', 'job', 'acr'];
+const CATS = ['combat', 'sched', 'plan', 'req', 'target', 'frame', 'enc', 'job', 'acr', 'trust', 'mechanics'];
 const state = {
   lvls: new Set(LEVELS),
   cats: new Set(CATS),
@@ -1976,6 +2334,37 @@ function renderDiagnostics() {
   list.innerHTML = DATA.diagnose.findings.map(f =>
     '<div class="diag-item ' + f.severity + '"><span><b>[' + f.severity.toUpperCase() + ']</b> ' + esc(f.title) + '</span><span>' + esc(f.scopes.join(', ')) + '</span></div>'
   ).join('');
+}
+
+function renderTrustSummary() {
+  const card = document.getElementById('trustCard');
+  const t = DATA.trust;
+  if (!t || !t.eventCount) {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = '';
+  const pill = (k, v, warn) => '<span class="pill"' + (warn ? ' style="border-color:var(--err);color:var(--err)"' : '') + '>' + esc(k) + ': <b>' + esc(v) + '</b></span>';
+  document.getElementById('trustPills').innerHTML = [
+    pill('Events', t.eventCount, false),
+    pill('Loads', t.loads.count + ' (' + t.loads.totalElapsedMs + 'ms)', t.loads.failedCount > 0),
+    pill('Compiles', t.compiles.count + ' (' + t.compiles.totalElapsedMs + 'ms)', t.compiles.failedCount > 0),
+    pill('Flow Nodes', t.flowNodes.count + (t.flowNodes.lastNodeId ? ' · ' + t.flowNodes.lastNodeId : ''), false),
+    pill('BB Writes', t.blackboard.writeCount, false),
+    pill('Slots', t.slots.assignCount + ' assign / ' + t.slots.rebindCount + ' rebind', t.slots.rebindCount > 0),
+    pill('Moves/Sprint', t.moves.planCount + ' / ' + t.moves.sprintPlanCount, false),
+    pill('Guard Fallback', t.guardFallbacks.count, t.guardFallbacks.count > 0),
+    pill('Unplanned Hits', t.unplannedHits.total, t.unplannedHits.total > 0),
+  ].join('');
+  const wrap = document.getElementById('trustHitsWrap');
+  if (!t.unplannedHits.byAction.length) {
+    wrap.innerHTML = '<div style="color:var(--muted);font-size:12px;">No unplanned hits recorded.</div>';
+    return;
+  }
+  wrap.innerHTML = '<table><thead><tr><th>ActionId</th><th>ActionName</th><th>Count</th><th>MaxDmg</th><th>Phases</th><th>Patch Suggestion</th></tr></thead><tbody>' +
+    t.unplannedHits.byAction.map(h =>
+      '<tr><td>' + esc(h.actionId) + '</td><td>' + esc(h.actionName) + '</td><td class="lvl-err">' + esc(h.count) + '</td><td>' + esc(h.maxDamage) + '</td><td>' + esc((h.phases || []).join(', ') || '-') + '</td><td>' + esc(h.suggestion) + '</td></tr>'
+    ).join('') + '</tbody></table>';
 }
 
 function renderPhases() {
@@ -2076,12 +2465,14 @@ document.querySelectorAll('button[data-preset]').forEach(btn => btn.onclick = ()
   else if (p === 'warnerr') { state.lvls = new Set(['wrn', 'err']); state.cats = new Set(CATS); }
   else if (p === 'timeline') { state.lvls = new Set(LEVELS); state.cats = new Set(['combat', 'enc', 'job', 'req']); }
   else if (p === 'sched') { state.lvls = new Set(LEVELS); state.cats = new Set(['sched', 'plan', 'target']); }
+  else if (p === 'trust') { state.lvls = new Set(LEVELS); state.cats = new Set(['trust', 'mechanics', 'enc']); }
   state.page = 0;
   renderCheckboxes();
   renderEvents();
 });
 
 renderDiagnostics();
+renderTrustSummary();
 renderPhases();
 renderCheckboxes();
 renderEvents();
@@ -2141,7 +2532,7 @@ Commands:
         [--action id-or-name] [--src pat] [--text regex]
         [--context N] [--limit N] [--offset N] [--format compact|table|json|jsonl]
   timeline <target> [--fight N] [--phase id] [--json]
-  diagnose <target> [--fight N] [--focus all|acr|encounter|job] [--json]
+  diagnose <target> [--fight N] [--focus all|acr|encounter|job|trust] [--json]
   html <target> [--fight N] [--out path.html]
 
 Time notations (--from, --to, --pt-from, --pt-to):
@@ -2232,6 +2623,10 @@ export function runCli(argv) {
     console.log(`Sched: ok=${s.actions.submitOk} fail=${s.actions.submitFail} attempt=${s.actions.attemptCount} cancel=${s.actions.castCancel} block=${s.actions.castBlock} noDec=${s.actions.noDecision} opener=${s.actions.opener} burstSuppress=${s.actions.burstSuppress} fault=${s.actions.schedFault}`)
     console.log(`Plan: transition=${s.plan.transition} wait=${s.plan.wait} windowBlocked=${s.plan.windowBlocked}  |  Req: accept=${s.requests.accept} reject=${s.requests.reject} expire=${s.requests.expire} mit=${s.requests.mitTrigger}/${s.requests.mitSkip} kb=${s.requests.kbTrigger}`)
     console.log(`Target: switch=${s.target.switchCount} reject=${s.target.rejectCount} resolveFail=${s.target.resolveFail} enemyListUnavail=${s.target.enemyListUnavailable}  |  Frame: skip=${s.frame.skip} eventLoss=${s.frame.eventLoss} gaugeDrop=${s.frame.gaugeDrop} gaugeAnomaly=${s.frame.gaugeAnomaly}`)
+    if (s.trust?.eventCount > 0) {
+      const tr = s.trust
+      console.log(`Trust: events=${tr.eventCount} load=${tr.loads.count}(${tr.loads.totalElapsedMs}ms) compile=${tr.compiles.count}(${tr.compiles.totalElapsedMs}ms) flow=${tr.flowNodes.count}(last=${tr.flowNodes.lastNodeId ?? '-'}) bbWrites=${tr.blackboard.writeCount} slot=${tr.slots.assignCount}/rebind=${tr.slots.rebindCount} move=${tr.moves.planCount} sprint=${tr.moves.sprintPlanCount} guardFallback=${tr.guardFallbacks.count} unplannedHits=${tr.unplannedHits.total}`)
+    }
 
     if (s.phases.length > 0) {
       console.log('\n--- Phases ---')
@@ -2385,6 +2780,24 @@ export function runCli(argv) {
       return 0
     }
     console.log(`=== Diagnose: ${report.fightId} | focus=${report.focus} | status=${report.status} (err=${report.counts.error}, wrn=${report.counts.warning}, inf=${report.counts.info}) ===`)
+    if (report.trust && (focus === 'trust' || report.trust.eventCount > 0)) {
+      const tr = report.trust
+      console.log(`Trust: events=${tr.eventCount}  load=${tr.loads.count}(${tr.loads.totalElapsedMs}ms, fail=${tr.loads.failedCount})  compile=${tr.compiles.count}(${tr.compiles.totalElapsedMs}ms, fail=${tr.compiles.failedCount})  flow=${tr.flowNodes.count}(last=${tr.flowNodes.lastNodeId ?? '-'})  bbWrites=${tr.blackboard.writeCount}  slots=${tr.slots.assignCount}(rebind=${tr.slots.rebindCount})  moves=${tr.moves.planCount}  sprint=${tr.moves.sprintPlanCount}  guardFallback=${tr.guardFallbacks.count}  unplannedHits=${tr.unplannedHits.total}`)
+      if (tr.unplannedHits.byAction.length > 0) {
+        console.log('\n--- Trust Unplanned Hits (Grouped by ActionId) ---')
+        console.log(renderTable(
+          ['ActionId', 'ActionName', 'Count', 'MaxDmg', 'Phases', 'Suggestion'],
+          tr.unplannedHits.byAction.map(h => [
+            h.actionId,
+            h.actionName,
+            h.count,
+            h.maxDamage,
+            h.phases.join(', ') || '-',
+            h.suggestion,
+          ]),
+        ))
+      }
+    }
     if (report.findings.length === 0) {
       console.log('No issues detected.')
       return 0

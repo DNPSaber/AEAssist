@@ -2,7 +2,7 @@
 
 覆盖全部 23 个职业（诗人、机工士、白魔法师、战士、绘灵法师、骑士、暗黑骑士、绝枪战士、学者、占星术士、贤者、舞者、黑魔法师、召唤师、赤魔法师、武僧、龙骑士、忍者、武士、钐镰客、蝰蛇剑士、青魔法师、驯兽师）的端到端场景、纯优先级规则链、公共库、时间轴五级校验与脚本联动、包生命周期、宿主接线与 UI 行为。对宿主内部面一律经 `AEAssist4.HostTestKit` 访问。
 
-工程依赖：宿主侧直接引用 `AEAssist4`、`Simulation`、`Simulator.Mocks`、`Contracts`、`ImGuiEx`、`HostTestKit`、`Jobs`（`Timeline.Scripting` 经 `Timeline.Validator` 传递引入）；ACR 侧引用 `AEAssist4.ACR.Common`、`BardAI`、`Timeline.Validator`，以及其余 22 个生产 ACR 包工程（`MachinistAI`、`WhiteMageAI`、`WarriorAI`、`PictomancerAI`、`PaladinAI`、`DarkKnightAI`、`GunbreakerAI`、`ScholarAI`、`AstrologianAI`、`SageAI`、`DancerAI`、`BlackMageAI`、`SummonerAI`、`RedMageAI`、`BlueMageAI`、`BeastmasterAI`、`MonkAI`、`DragoonAI`、`NinjaAI`、`SamuraiAI`、`ReaperAI`、`ViperAI`，均设 `ReferenceOutputAssembly=false`，仅作构建依赖以确保产物落盘）。
+工程依赖：宿主侧直接引用 `AEAssist4`、`Simulation`、`Simulator.Mocks`、`Contracts`、`ImGuiEx`、`HostTestKit`、`Jobs`（`AEAssist4.Scripting` 经 `Timeline.Validator` 传递引入）；ACR 侧引用 `AEAssist4.ACR.Common`、`BardAI`、`Timeline.Validator`，以及其余 22 个生产 ACR 包工程（`MachinistAI`、`WhiteMageAI`、`WarriorAI`、`PictomancerAI`、`PaladinAI`、`DarkKnightAI`、`GunbreakerAI`、`ScholarAI`、`AstrologianAI`、`SageAI`、`DancerAI`、`BlackMageAI`、`SummonerAI`、`RedMageAI`、`BlueMageAI`、`BeastmasterAI`、`MonkAI`、`DragoonAI`、`NinjaAI`、`SamuraiAI`、`ReaperAI`、`ViperAI`，均设 `ReferenceOutputAssembly=false`，仅作构建依赖以确保产物落盘）。
 
 ## 直属类型
 

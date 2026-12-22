@@ -37,25 +37,6 @@ internal sealed record ReleaseNotes(Version Version, ReleaseNote[] Items)
         return history.OrderByDescending(entry => entry.Version).ToArray();
     }
 
-    // 老版本没有已读标记。Loader 确认 Core 启动后会清除 pendingApply，必须在构造主窗口时读取。
-    internal static Version? PreviousInstallation(string directory, Version current)
-    {
-        try
-        {
-            var path = Path.Combine(directory, "runtime-state.json");
-            if (!File.Exists(path)) return null;
-            using var stream = File.OpenRead(path);
-            var state = JsonSerializer.Deserialize<LoaderState>(stream, JsonSerializerOptions.Web);
-            return state?.PendingApply is { HasPreviousSnapshot: true } pending && Parse(state.ReleaseVersion) == current
-                ? Parse(pending.PreviousReleaseVersion) : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            CoreLogger.Warning($"Could not read previous release: {ex.Message}");
-            return null;
-        }
-    }
-
     private const int MaxPrefixLength = 24;
 
     // 尝试拆分标题前缀（如「黑魔法师：...」「COMBAT: ...」），避免 URL、时间或长句中的冒号被误拆。
@@ -190,9 +171,6 @@ internal sealed record ReleaseNotes(Version Version, ReleaseNote[] Items)
         public List<string> Entries { get; } = [firstEntry];
         public string SingleFullText { get; } = singleFullText;
     }
-
-    private sealed record LoaderState(string? ReleaseVersion, PreviousSnapshot? PendingApply);
-    private sealed record PreviousSnapshot(bool HasPreviousSnapshot, string? PreviousReleaseVersion);
 }
 
 // 同一分类下按标题前缀合并后的条目组；单条或无前缀组保留完整原文。

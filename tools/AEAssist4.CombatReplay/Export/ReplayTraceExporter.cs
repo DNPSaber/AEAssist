@@ -1,0 +1,100 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace AEAssist4.CombatReplay;
+
+/// <summary>Trust Studio 2D 画布逐帧回放轨迹文档（<c>replay-trace.json</c>）。</summary>
+public sealed record ReplayTraceDocument
+{
+    /// <summary>轨迹格式版本。</summary>
+    [JsonPropertyName("schemaVersion")]
+    public int SchemaVersion { get; init; } = 1;
+
+    /// <summary>战斗唯一标识。</summary>
+    [JsonPropertyName("fightKey")]
+    public string FightKey { get; init; } = string.Empty;
+
+    /// <summary>机制模块键名。</summary>
+    [JsonPropertyName("moduleKey")]
+    public string ModuleKey { get; init; } = string.Empty;
+
+    /// <summary>扮演的小队站位。</summary>
+    [JsonPropertyName("perspectivePosition")]
+    public string PerspectivePosition { get; init; } = string.Empty;
+
+    /// <summary>生效的攻略预设 ID。</summary>
+    [JsonPropertyName("strategyPresetId")]
+    public string StrategyPresetId { get; init; } = string.Empty;
+
+    /// <summary>核心量化指标。</summary>
+    [JsonPropertyName("metrics")]
+    public CombatReplayMetrics Metrics { get; init; } = new();
+
+    /// <summary>受击/结算判定明细。</summary>
+    [JsonPropertyName("hitEvents")]
+    public IReadOnlyList<ReplayHitEvent> HitEvents { get; init; } = [];
+
+    /// <summary>逐帧 2D 快照。</summary>
+    [JsonPropertyName("frames")]
+    public IReadOnlyList<ReplayFrameSnapshot> Frames { get; init; } = [];
+}
+
+/// <summary>2D 轨迹与 JSON 报告导出器。</summary>
+public static class ReplayTraceExporter
+{
+    private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    private static readonly JsonSerializerOptions PrettyJsonOptions = new()
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>将回放结果封装为 2D 轨迹文档并序列化为 JSON。</summary>
+    public static string SerializeTraceJson(CombatReplayReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var doc = new ReplayTraceDocument
+        {
+            FightKey = report.FightKey,
+            ModuleKey = report.ModuleKey,
+            PerspectivePosition = report.PerspectivePosition,
+            StrategyPresetId = report.StrategyPresetId,
+            Metrics = report.Metrics,
+            HitEvents = report.HitEvents,
+            Frames = report.FrameTrace,
+        };
+        return JsonSerializer.Serialize(doc, PrettyJsonOptions);
+    }
+
+    /// <summary>将 2D 轨迹文档写入磁盘（<c>replay-trace.json</c>）。</summary>
+    public static void WriteTraceFile(string outputPath, CombatReplayReport report)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        EnsureParentDirectory(outputPath);
+        File.WriteAllText(outputPath, SerializeTraceJson(report), Utf8NoBom);
+    }
+
+    /// <summary>将结构化回放报告写入磁盘 JSON 文件。</summary>
+    public static void WriteReportFile(string outputPath, CombatReplayReport report)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        EnsureParentDirectory(outputPath);
+        File.WriteAllText(outputPath, JsonSerializer.Serialize(report, PrettyJsonOptions), Utf8NoBom);
+    }
+
+    /// <summary>将多攻略 A/B 对比报告写入磁盘 JSON 文件。</summary>
+    public static void WriteComparisonFile(string outputPath, StrategyAbComparisonReport report)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        EnsureParentDirectory(outputPath);
+        File.WriteAllText(outputPath, JsonSerializer.Serialize(report, PrettyJsonOptions), Utf8NoBom);
+    }
+
+    private static void EnsureParentDirectory(string path)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+    }
+}

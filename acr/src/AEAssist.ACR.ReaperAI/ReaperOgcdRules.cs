@@ -433,7 +433,7 @@ internal static class ReaperOgcdRules
 
     internal static bool ShouldDrinkPotion(in ReaperOgcdContext ctx)
     {
-        if (!SettingQuery.ReadBoolOrDefault(ctx.Context, ReaperSettings.Potion, false)
+        if (!ctx.Frame.AutoPotionEnabled
             || (!ctx.WithinMelee && ctx.Distance is not <= ConeRange))
             return false;
 

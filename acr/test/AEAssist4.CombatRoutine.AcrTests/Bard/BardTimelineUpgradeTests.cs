@@ -259,13 +259,13 @@ public sealed class BardTimelineUpgradeTests
         }));
         Assert.Equal(ResolverOutcome.NoDecision, earlyPrePull.Outcome);
 
-        // 2. PrePullOpenMs = 1200ms (<= 1500ms) with auto_potion enabled & boss/dummy present: PrePull Potion!
+        // 2. PrePullOpenMs = 1200ms (<= 1500ms) with AutoPotionEnabled & boss/dummy present: PrePull Potion!
         world.Advance(100);
         ResolverResult autoPrePull = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
         {
             var win = OpenWindow() with { PrePullOpenMs = 1_200 };
-            autoPrePull = entry.ResolveOgcd(frame with { ExecutionWindow = win }, null, control);
+            autoPrePull = entry.ResolveOgcd(frame with { ExecutionWindow = win, AutoPotionEnabled = true }, null, control);
         }));
         Assert.Equal(ResolverOutcome.Execute, autoPrePull.Outcome);
         Assert.Equal(BardActions.PotionKey, autoPrePull.Intent.ActionKey);
@@ -828,12 +828,8 @@ public sealed class BardTimelineUpgradeTests
         var (_, ogcdDumpAp) = Evaluate(world, publisher, entry, control);
         Assert.Equal(BardActions.Of(BardAction.HeartbreakShot).Key, ogcdDumpAp.Intent.ActionKey);
 
-        // 4. Symmetric mutations auto_mitigation.off and hold_apex.on + 1g100 opener option.
+        // 4. Symmetric mutation hold_apex.on + 1g100 opener option (auto_mitigation moved to host).
         var ui = BardAiSettings.Ui;
-        var mitOff = Assert.Single(ui.Mutations, m => m.Key == BardAiSettings.MutAutoMitigationOff);
-        Assert.Equal(BardAiSettings.AutoMitigation, mitOff.SettingKey);
-        Assert.False(mitOff.Value.Bool);
-
         var apexOn = Assert.Single(ui.Mutations, m => m.Key == BardAiSettings.MutHoldApexOn);
         Assert.Equal(BardAiSettings.HoldApex, apexOn.SettingKey);
         Assert.True(apexOn.Value.Bool);

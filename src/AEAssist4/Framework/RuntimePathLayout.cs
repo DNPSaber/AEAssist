@@ -1,8 +1,10 @@
 namespace AEAssist4.Framework;
 
 /// <summary>
-/// 宿主运行时路径布局：统一解析 Core、Resources、ACR、TimelineSkills、Timelines 与 Log 目录，
-/// 以 Loader 所在运行时根目录为锚点，区分只读程序/云端同步目录与运行期生成目录，避免各模块重复拼接。
+/// 宿主运行时路径布局：统一解析插件安装目录（只读内置内容：Core、Resources、Duties、TimelineSkills、
+/// 内置 ACR 与基线 Timelines）与持久化用户数据目录（生产布局位于 <c>pluginConfigs/AEAssist4/</c>：
+/// Log、用户/第三方 ACR 与时间轴），避免 Dalamud 按版本号更新插件目录时覆盖用户数据。
+/// 开发布局（<c>Output/&lt;Debug|Release&gt;/AEAssist4</c>）保持原有兄弟目录布局。
 /// </summary>
 public sealed record RuntimePathLayout(
     string RuntimeRoot,
@@ -11,27 +13,90 @@ public sealed record RuntimePathLayout(
     string AcrRootDirectory,
     string TimelineSkillsDirectory,
     string TimelinesDirectory,
-    string LogDirectory)
+    string LogDirectory,
+    string DutiesDirectory,
+    string? BundledAcrRootDirectory = null,
+    string? BundledTimelinesDirectory = null)
 {
-    /// <summary>按显式运行时根目录、Loader 所在目录与插件配置目录解析统一路径布局。</summary>
+    /// <summary>兼容旧版 7 参数构造：自动按运行时根目录解析 <see cref="DutiesDirectory"/>。</summary>
+    public RuntimePathLayout(
+        string RuntimeRoot,
+        string CoreDirectory,
+        string ResourcesDirectory,
+        string AcrRootDirectory,
+        string TimelineSkillsDirectory,
+        string TimelinesDirectory,
+        string LogDirectory)
+        : this(
+            RuntimeRoot,
+            CoreDirectory,
+            ResourcesDirectory,
+            AcrRootDirectory,
+            TimelineSkillsDirectory,
+            TimelinesDirectory,
+            LogDirectory,
+            ResolveDutiesDirectory(RuntimeRoot))
+    {
+    }
+
+    /// <summary>按插件程序集所在目录与插件配置目录解析统一路径布局。</summary>
     public static RuntimePathLayout Resolve(
-        string? explicitRuntimeRoot,
         string? assemblyDirectory,
         string? pluginConfigDirectory)
     {
-        var rawRoot = !string.IsNullOrWhiteSpace(explicitRuntimeRoot)
-            ? explicitRuntimeRoot
-            : !string.IsNullOrWhiteSpace(assemblyDirectory)
-                ? assemblyDirectory
-                : ResolveFallbackAssemblyDirectory();
+        var rawRoot = !string.IsNullOrWhiteSpace(assemblyDirectory)
+            ? assemblyDirectory
+            : ResolveFallbackAssemblyDirectory();
 
         var runtimeRoot = NormalizeDirectoryPath(Path.GetFullPath(rawRoot));
+        var configDir = string.IsNullOrWhiteSpace(pluginConfigDirectory)
+            ? null
+            : NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory));
+        var isDevLayout = IsDevLayout(runtimeRoot);
+
         var coreDirectory = ResolveCoreDirectory(runtimeRoot);
         var resourcesDirectory = ResolveResourcesDirectory(runtimeRoot, coreDirectory);
-        var acrRootDirectory = ResolveAcrRootDirectory(runtimeRoot);
         var timelineSkillsDirectory = ResolveTimelineSkillsDirectory(runtimeRoot);
-        var timelinesDirectory = ResolveTimelinesDirectory(runtimeRoot, pluginConfigDirectory);
-        var logDirectory = ResolveLogDirectory(runtimeRoot);
+        var dutiesDirectory = ResolveDutiesDirectory(runtimeRoot);
+
+        string acrRootDirectory;
+        string? bundledAcrRootDirectory;
+        string timelinesDirectory;
+        string? bundledTimelinesDirectory;
+        string logDirectory;
+
+        if (isDevLayout)
+        {
+            acrRootDirectory = ResolveAcrRootDirectory(runtimeRoot, pluginConfigDirectory: null);
+            bundledAcrRootDirectory = null;
+            timelinesDirectory = ResolveTimelinesDirectory(runtimeRoot, pluginConfigDirectory: null);
+            bundledTimelinesDirectory = null;
+            logDirectory = ResolveLogDirectory(runtimeRoot, pluginConfigDirectory: null);
+        }
+        else if (configDir is not null)
+        {
+            acrRootDirectory = Path.Combine(configDir, "ACR");
+            var bundledAcr = Path.Combine(runtimeRoot, "ACR");
+            bundledAcrRootDirectory = string.Equals(bundledAcr, acrRootDirectory, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : bundledAcr;
+
+            timelinesDirectory = Path.Combine(configDir, "Timelines");
+            var bundledTimelines = Path.Combine(runtimeRoot, "Timelines");
+            bundledTimelinesDirectory = string.Equals(bundledTimelines, timelinesDirectory, StringComparison.OrdinalIgnoreCase)
+                ? null
+                : bundledTimelines;
+
+            logDirectory = Path.Combine(configDir, "Log");
+        }
+        else
+        {
+            acrRootDirectory = Path.Combine(runtimeRoot, "ACR");
+            bundledAcrRootDirectory = null;
+            timelinesDirectory = Path.Combine(runtimeRoot, "Timelines");
+            bundledTimelinesDirectory = null;
+            logDirectory = Path.Combine(runtimeRoot, "Log");
+        }
 
         return new RuntimePathLayout(
             runtimeRoot,
@@ -40,7 +105,49 @@ public sealed record RuntimePathLayout(
             acrRootDirectory,
             timelineSkillsDirectory,
             timelinesDirectory,
-            logDirectory);
+            logDirectory,
+            dutiesDirectory,
+            bundledAcrRootDirectory,
+            bundledTimelinesDirectory);
+    }
+
+    /// <summary>
+    /// 解析 Duties 数据目录：优先取运行时根目录下的 <c>Duties</c>，
+    /// 其次识别 <c>Output/&lt;Cfg&gt;/</c> 开发布局兄弟目录；若位于源码仓库开发输出目录且存在 <c>data/duties</c>，
+    /// 则回退到仓库内的 <c>data/duties</c>。
+    /// </summary>
+    public static string ResolveDutiesDirectory(string runtimeRoot)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeRoot);
+
+        var normalized = NormalizeDirectoryPath(Path.GetFullPath(runtimeRoot));
+        var direct = Path.Combine(normalized, "Duties");
+        if (Directory.Exists(direct))
+            return direct;
+
+        var parent = Directory.GetParent(normalized);
+        if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
+        {
+            var devSibling = Path.Combine(parent.FullName, "Duties");
+            if (Directory.Exists(devSibling))
+                return devSibling;
+
+            var outputDir = parent.Parent;
+            var repoRoot = outputDir?.Parent;
+            if (outputDir is not null
+                && string.Equals(outputDir.Name, "Output", StringComparison.OrdinalIgnoreCase)
+                && repoRoot is not null
+                && File.Exists(Path.Combine(repoRoot.FullName, "AEAssist4.sln")))
+            {
+                var repoDuties = Path.Combine(repoRoot.FullName, "data", "duties");
+                if (Directory.Exists(repoDuties))
+                    return repoDuties;
+            }
+
+            return devSibling;
+        }
+
+        return direct;
     }
 
     /// <summary>
@@ -64,91 +171,76 @@ public sealed record RuntimePathLayout(
     }
 
     /// <summary>
-    /// 解析时间轴根目录：优先使用运行时根目录下的 <c>Timelines</c>（或开发布局 <c>Output/&lt;Cfg&gt;/Timelines</c>）；
-    /// 若两者均不存在且旧式插件配置目录下已有 <c>Timelines</c>，则兼容读取旧目录；新建场景默认落在运行时根目录下。
+    /// 解析可写时间轴根目录：开发布局取 <c>Output/&lt;Cfg&gt;/Timelines</c>（或直接子目录）；
+    /// 生产布局在插件配置目录可用时落 <c>{pluginConfigDirectory}/Timelines</c>，避免 Dalamud 升级清空第三方/自建时间轴。
     /// </summary>
     public static string ResolveTimelinesDirectory(string runtimeRoot, string? pluginConfigDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(runtimeRoot);
 
         var normalized = NormalizeDirectoryPath(Path.GetFullPath(runtimeRoot));
-        var direct = Path.Combine(normalized, "Timelines");
-        if (Directory.Exists(direct))
-            return direct;
-
         var parent = Directory.GetParent(normalized);
         if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
         {
-            var devSibling = Path.Combine(parent.FullName, "Timelines");
-            if (Directory.Exists(devSibling))
-                return devSibling;
+            var devDirect = Path.Combine(normalized, "Timelines");
+            if (Directory.Exists(devDirect))
+                return devDirect;
+
+            return Path.Combine(parent.FullName, "Timelines");
         }
 
         if (!string.IsNullOrWhiteSpace(pluginConfigDirectory))
-        {
-            var legacyConfig = Path.Combine(NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory)), "Timelines");
-            if (Directory.Exists(legacyConfig))
-                return legacyConfig;
-        }
+            return Path.Combine(NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory)), "Timelines");
 
-        if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
-            return Path.Combine(parent.FullName, "Timelines");
-
-        return direct;
+        return Path.Combine(normalized, "Timelines");
     }
 
     /// <summary>
-    /// 解析 ACR 根目录：优先使用运行时根目录下的 <c>ACR</c>，
-    /// 其次识别 <c>Output/&lt;Cfg&gt;/</c> 开发布局，最后仅在旧式宿主外目录已存在时回退，避免新装污染上级插件目录。
+    /// 解析可写 ACR 根目录：开发布局取 <c>Output/&lt;Cfg&gt;/ACR</c>（或直接子目录）；
+    /// 生产布局在插件配置目录可用时落 <c>{pluginConfigDirectory}/ACR</c>，避免 Dalamud 升级清空外部 ACR。
     /// </summary>
-    public static string ResolveAcrRootDirectory(string baseDirectory)
+    public static string ResolveAcrRootDirectory(string baseDirectory, string? pluginConfigDirectory = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(baseDirectory);
 
         var normalized = NormalizeDirectoryPath(Path.GetFullPath(baseDirectory));
-        var direct = Path.Combine(normalized, "ACR");
-        if (Directory.Exists(direct))
-            return direct;
-
         var parent = Directory.GetParent(normalized);
         if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
-            return Path.Combine(parent.FullName, "ACR");
-
-        if (parent?.Parent is { } grandParent)
         {
-            var legacy = Path.Combine(grandParent.FullName, "ACR");
-            if (Directory.Exists(legacy))
-                return legacy;
+            var devDirect = Path.Combine(normalized, "ACR");
+            if (Directory.Exists(devDirect))
+                return devDirect;
+
+            return Path.Combine(parent.FullName, "ACR");
         }
 
-        return direct;
+        if (!string.IsNullOrWhiteSpace(pluginConfigDirectory))
+            return Path.Combine(NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory)), "ACR");
+
+        return Path.Combine(normalized, "ACR");
     }
 
-    /// <summary>定位 Core 主程序集文件：依次探测 <c>Core/</c>、旧式 <c>AEAssist4/</c> 与根目录，最后回退到 Loader 与反射位置。</summary>
-    public static string? ResolveCoreAssemblyFilePath(string? baseDir, string? loaderLocation)
+    /// <summary>定位 Core 主程序集文件：优先探测平铺 <c>AEAssist4.dll</c>，仅在不存在时回退旧式 <c>Core/</c> 与程序集反射路径。</summary>
+    public static string? ResolveCoreAssemblyFilePath(string? baseDir, string? assemblyLocation)
     {
         if (!string.IsNullOrWhiteSpace(baseDir))
         {
             var normalized = NormalizeDirectoryPath(baseDir);
-            var corePath = Path.Combine(normalized, "Core", "AEAssist4.dll");
-            if (File.Exists(corePath))
-                return corePath;
-
-            var legacyCorePath = Path.Combine(normalized, "AEAssist4", "AEAssist4.dll");
-            if (File.Exists(legacyCorePath))
-                return legacyCorePath;
-
             var directCorePath = Path.Combine(normalized, "AEAssist4.dll");
             if (File.Exists(directCorePath))
                 return directCorePath;
+
+            var legacySubdirPath = Path.Combine(normalized, "Core", "AEAssist4.dll");
+            if (File.Exists(legacySubdirPath))
+                return legacySubdirPath;
         }
 
-        if (!string.IsNullOrWhiteSpace(loaderLocation) && File.Exists(loaderLocation))
-            return loaderLocation;
+        if (!string.IsNullOrWhiteSpace(assemblyLocation) && File.Exists(assemblyLocation))
+            return assemblyLocation;
 
-        var assemblyLocation = typeof(CoreEntry).Assembly.Location;
-        return !string.IsNullOrEmpty(assemblyLocation) && File.Exists(assemblyLocation)
-            ? assemblyLocation
+        var reflectedLocation = typeof(CoreEntry).Assembly.Location;
+        return !string.IsNullOrEmpty(reflectedLocation) && File.Exists(reflectedLocation)
+            ? reflectedLocation
             : null;
     }
 
@@ -158,20 +250,18 @@ public sealed record RuntimePathLayout(
         return !string.IsNullOrWhiteSpace(locationDir) ? locationDir : AppContext.BaseDirectory;
     }
 
-    // Core 目录的规范位置是 `{root}/Core`（与本地构建、发布包布局一致）；只有旧式 `{root}/AEAssist4`
-    // 真实存在时才沿用。两者都不存在时返回规范位置，而不是根目录——否则全新安装会把 Core 平铺到 Loader 旁边。
-    // 读取侧另有根目录回退（`ResolveCoreAssemblyFilePath`），与 Loader 的 `RuntimeLayout` 逐条一致。
+    // 标准 Dalamud 插件下 `AEAssist4.dll` 直接平铺在插件根目录；
+    // 仅当根目录不存在 `AEAssist4.dll` 且存在旧式 `Core/AEAssist4.dll` 时回退。
     private static string ResolveCoreDirectory(string runtimeRoot)
     {
-        var coreDir = Path.Combine(runtimeRoot, "Core");
-        if (Directory.Exists(coreDir) || File.Exists(Path.Combine(coreDir, "AEAssist4.dll")))
-            return coreDir;
+        if (File.Exists(Path.Combine(runtimeRoot, "AEAssist4.dll")))
+            return runtimeRoot;
 
-        var legacyDir = Path.Combine(runtimeRoot, "AEAssist4");
-        if (Directory.Exists(legacyDir) || File.Exists(Path.Combine(legacyDir, "AEAssist4.dll")))
-            return legacyDir;
+        var legacyCoreDir = Path.Combine(runtimeRoot, "Core");
+        if (File.Exists(Path.Combine(legacyCoreDir, "AEAssist4.dll")))
+            return legacyCoreDir;
 
-        return coreDir;
+        return runtimeRoot;
     }
 
     private static string ResolveResourcesDirectory(string runtimeRoot, string coreDirectory)
@@ -187,14 +277,20 @@ public sealed record RuntimePathLayout(
         return direct;
     }
 
-    private static string ResolveLogDirectory(string runtimeRoot)
+    private static string ResolveLogDirectory(string runtimeRoot, string? pluginConfigDirectory)
     {
         var parent = Directory.GetParent(runtimeRoot);
         if (parent is not null && IsBuildConfigurationDirectory(parent.Name))
             return Path.Combine(parent.FullName, "Log", new DirectoryInfo(runtimeRoot).Name);
 
+        if (!string.IsNullOrWhiteSpace(pluginConfigDirectory))
+            return Path.Combine(NormalizeDirectoryPath(Path.GetFullPath(pluginConfigDirectory)), "Log");
+
         return Path.Combine(runtimeRoot, "Log");
     }
+
+    private static bool IsDevLayout(string runtimeRoot)
+        => Directory.GetParent(runtimeRoot) is { } parent && IsBuildConfigurationDirectory(parent.Name);
 
     private static bool IsBuildConfigurationDirectory(string name) => name is "Debug" or "Release";
 

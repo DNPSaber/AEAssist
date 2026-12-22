@@ -11,6 +11,12 @@ public sealed class MockMemApiData : IMemApiData
     // 敏捷那瓶的 id 单独暴露出来：模拟环境里没有"用户配置了哪瓶药"这回事，Bard 场景要拿它当
     // "用户选中的那一瓶"声明给世界（`BardScenarioController`），两处引用同一个常量才不会漂。
     public const uint DexterityPotionItemId = 49235;
+    public const uint DefaultFoodItemId = 49248;
+
+    private static readonly FoodItemInfo[] Foods =
+    [
+        new(DefaultFoodItemId, "Clam Chowder (mock)", 770),
+    ];
 
     private static readonly List<PotionItemInfo> Potions =
     [
@@ -169,8 +175,33 @@ public sealed class MockMemApiData : IMemApiData
         return false;
     }
 
-    public string? GetItemName(uint itemId) =>
-        Items.TryGetValue(itemId, out var name) ? name : null;
+    public string? GetItemName(uint itemId)
+    {
+        if (Items.TryGetValue(itemId, out var name))
+            return name;
+        for (var i = 0; i < Foods.Length; i++)
+        {
+            if (Foods[i].ItemId == itemId)
+                return Foods[i].Name;
+        }
+        for (var i = 0; i < Potions.Count; i++)
+        {
+            if (Potions[i].ItemId == itemId)
+                return Potions[i].Name;
+        }
+        return null;
+    }
+
+    private readonly Dictionary<uint, ActionGeometryInfo> _actionGeometries = new();
+
+    /// <summary>在模拟环境中注册指定动作的几何元数据，供机制求解器与测试查询。</summary>
+    public void SetActionGeometry(uint actionId, ActionGeometryInfo info) =>
+        _actionGeometries[actionId] = info;
+
+    public bool TryGetActionGeometry(uint actionId, out ActionGeometryInfo info) =>
+        _actionGeometries.TryGetValue(actionId, out info);
 
     public IReadOnlyList<PotionItemInfo> GetPotionItems() => Potions;
+
+    public IReadOnlyList<FoodItemInfo> GetFoodItems() => Foods;
 }

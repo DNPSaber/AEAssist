@@ -4,8 +4,7 @@ using Dalamud.Plugin.Services;
 
 namespace AEAssist4;
 
-// Loader 反射路径下 IDalamudHost 的实现；IUiBuilder 由插件接口派生，其余构造参数与 CoreBridge.EntrySignature 对齐。
-// Loader 不引用 Core，因此 CoreEntry 的入口签名只用 Dalamud/BCL 类型；Core 内部据此组装出 IDalamudHost。
+// Dalamud 标准插件路径下 IDalamudHost 的实现；IUiBuilder 由插件接口派生，其余 20 项服务由 Plugin 构造注入。
 internal sealed class DalamudServiceHost : IDalamudHost
 {
     public IDalamudPluginInterface PluginInterface { get; }

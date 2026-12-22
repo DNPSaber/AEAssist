@@ -485,7 +485,7 @@ public sealed class CombatRoutineServiceWindowTests
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = autoAntiKnockback, DisableAutoAntiKnockbackInHighEndDuty = false }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = autoAntiKnockback }
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var service = new CombatRoutineService(
@@ -560,7 +560,7 @@ public sealed class CombatRoutineServiceWindowTests
         var config = new Configuration
         {
             Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true, DisableAutoAntiKnockbackInHighEndDuty = false }
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true }
         };
         var timelineService = new CombatTimelineService();
         if (timelinePhase is { } phase)

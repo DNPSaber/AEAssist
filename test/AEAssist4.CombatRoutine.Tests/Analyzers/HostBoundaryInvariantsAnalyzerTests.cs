@@ -162,13 +162,33 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
                 }
             }
             """;
+        const string allowedNavType = """
+            namespace AEAssist4.Framework.MemApi
+            {
+                public sealed class MemApiNavigation
+                {
+                    public object Subscribe(IPluginInterfaceLike pi) => pi.GetIpcSubscriber("ok-nav-type");
+                }
+            }
+            """;
+        const string allowedMemApiPath = """
+            namespace AEAssist4.Framework.MemApi
+            {
+                public sealed class CustomMemApiIpcGateway
+                {
+                    public object Subscribe(IPluginInterfaceLike pi) => pi.GetIpcSubscriber("ok-memapi-path");
+                }
+            }
+            """;
 
         var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
         var compilation = AnalyzerTestHarness.CreateCompilation(helperDef, "AEAssist4")
             .AddSyntaxTrees(
                 CSharpSyntaxTree.ParseText(badCaller, parseOptions, path: "src/AEAssist4/Other/OtherService.cs", cancellationToken: TestContext.Current.CancellationToken),
                 CSharpSyntaxTree.ParseText(allowedType, parseOptions, path: "src/AEAssist4/Elsewhere.cs", cancellationToken: TestContext.Current.CancellationToken),
-                CSharpSyntaxTree.ParseText(allowedByPath, parseOptions, path: @"g:\repo\src\AEAssist4\Modules\CombatRoutine\Scheduling\BossModRebornIpc.cs", cancellationToken: TestContext.Current.CancellationToken));
+                CSharpSyntaxTree.ParseText(allowedByPath, parseOptions, path: @"g:\repo\src\AEAssist4\Modules\CombatRoutine\Scheduling\BossModRebornIpc.cs", cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(allowedNavType, parseOptions, path: "src/AEAssist4/ElsewhereNav.cs", cancellationToken: TestContext.Current.CancellationToken),
+                CSharpSyntaxTree.ParseText(allowedMemApiPath, parseOptions, path: @"g:\repo\src\AEAssist4\Framework\MemApi\CustomMemApiIpcGateway.cs", cancellationToken: TestContext.Current.CancellationToken));
 
         var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
             new HostBoundaryInvariantsAnalyzer(),

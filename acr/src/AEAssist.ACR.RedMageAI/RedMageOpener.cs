@@ -8,7 +8,6 @@ namespace AEAssist.ACR.RedMageAI;
 /// <summary>倒计时起手计划：满级自定义起手预读赤暴雷并按固定序列爆发，常规起手按等级选择预读魔法。</summary>
 internal static class RedMageOpener
 {
-    internal const string AutoPull = "countdown-pull";
     private const string PrecastStep = "precast-spell";
     private const int PullLeadMs = 5200;
     private const int CustomLeadMs = 4500;
@@ -33,12 +32,11 @@ internal static class RedMageOpener
         var custom = RedMagePolicy.ReadBoolSetting(context, RedMageSettings.CustomOpener);
         if (context.StepKey == "burst-potion")
         {
-            if (!custom || level < 100 || frame.BurstDisabled
-                || !RedMagePolicy.ReadBoolSetting(context, AutoPull))
+            if (!custom || level < 100 || frame.BurstDisabled)
                 return PlanStepResult.Complete;
             if (frame.Encounter.InCombat != true)
                 return PlanStepResult.Wait;
-            if (!RedMagePolicy.ReadBoolSetting(context, RedMageSettings.Potion, false)
+            if (!frame.AutoPotionEnabled
                 || !TargetQuery.TryAttackTarget(frame, out var aimed, out _, SpellRange)
                 || !BurstPotionGuard.CanUse(frame, Potion.Key, in aimed, long.MaxValue, long.MaxValue))
                 return PlanStepResult.Skip;
@@ -46,8 +44,7 @@ internal static class RedMageOpener
         }
         if (context.StepKey.StartsWith("burst-", StringComparison.Ordinal))
         {
-            if (!custom || level < 100 || frame.BurstDisabled
-                || !RedMagePolicy.ReadBoolSetting(context, AutoPull))
+            if (!custom || level < 100 || frame.BurstDisabled)
                 return PlanStepResult.Complete;
             if (frame.Encounter.InCombat != true) return PlanStepResult.Wait;
             var index = int.Parse(context.StepKey.AsSpan(6), System.Globalization.CultureInfo.InvariantCulture);
@@ -69,8 +66,7 @@ internal static class RedMageOpener
                     || (frame.Player.IsMoving == true
                         && RedMagePolicy.ReadBoolSetting(context, RedMageSettings.HoldDisplacementWhileMoving, true))
                     || !RedMagePolicy.CanSpendCharge(frame, action, RedMagePolicy.ReadBoolSetting(context, RedMageSettings.ReserveCorps, false))))
-                || (action.Key == Engagement.Key && (!RedMagePolicy.ReadBoolSetting(context, RedMageSettings.Engage)
-                    || !RedMagePolicy.CanSpendCharge(frame, action, RedMagePolicy.ReadBoolSetting(context, RedMageSettings.ReserveDisplace, false)))))
+                || (action.Key == Engagement.Key && !RedMagePolicy.CanSpendCharge(frame, action, RedMagePolicy.ReadBoolSetting(context, RedMageSettings.ReserveDisplace, false))))
                 return PlanStepResult.Skip;
             if (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, ManaficationStatus) > 0)
                 action = index switch { 8 => RangedRiposte, 10 => RangedZwerchhau, 12 => RangedRedoublement, _ => action };
@@ -110,8 +106,7 @@ internal static class RedMageOpener
         if (frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
             return PlanStepResult.Complete;
 
-        if (!RedMagePolicy.ReadBoolSetting(context, AutoPull)
-            || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+        if (frame.Player.IsMoving == true || frame.Player.IsCasting == true
             || FrameQuery.CannotHardcast(frame)
             || !TargetQuery.TryAttackTarget(frame, out _, out var target, SpellRange))
             return PlanStepResult.Skip;

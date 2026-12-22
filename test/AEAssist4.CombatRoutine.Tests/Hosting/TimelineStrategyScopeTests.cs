@@ -1,5 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;

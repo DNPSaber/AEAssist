@@ -2,7 +2,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using Xunit;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Framework.Windows;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 
 namespace AEAssist4.CombatRoutine.Tests;
 

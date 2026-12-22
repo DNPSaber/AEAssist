@@ -28,7 +28,6 @@ internal static class BeastmasterPolicy
         if ((!window.CanSubmitOgcd && !window.CanSubmitIdleOgcd)
             || !TryLevel(frame, out _)
             || FrameQuery.CannotHardcast(frame)
-            || !SettingQuery.ReadBoolOrDefault(context, BeastmasterSettings.AutoSummonBattlehorn, true)
             || frame.JobGauge?.Beastmaster is not { ActiveBattlehorn: 0 }
             || !Ready(frame, Battlehorn1))
         {
@@ -296,7 +295,7 @@ internal static class BeastmasterPolicy
         EntitySnapshot? target,
         BeastmasterDefense? defense = null) =>
         target is { } packTarget
-        && SettingQuery.ReadBoolOrDefault(context, BeastmasterSettings.DungeonSaveBurst, true)
+        && !frame.DungeonSaveBurstDisabled
         && (defense is not null
             ? defense.MeasurePack(frame, in packTarget)
             : DungeonTrashQuery.Measure(frame, packTarget)).IsDyingPack();

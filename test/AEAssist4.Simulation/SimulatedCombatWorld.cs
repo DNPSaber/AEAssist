@@ -43,6 +43,25 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private const ushort WorldCombatEventOrdinal = 2;
     private const int PendingFrameEventCapacity = 256;
     private const int MaxNpcCasts = 32;
+    // 内置共通冲刺动作规格：不计入显式 Declare 表，但任何职业/无声明场景均可原生使用（60s CD；战内 10s / 战外 20s 状态 50）。
+    private const ushort BuiltInSprintRecastGroup = 65_000;
+    private const long BuiltInSprintRecastMs = 60_000;
+    private const long BuiltInSprintInCombatDurationMs = 10_000;
+    private const long BuiltInSprintOutOfCombatDurationMs = 20_000;
+    private static readonly SimulatedActionSpec BuiltInSprintInCombatSpec =
+        SimulatedActionSpec.Ogcd(SharedCombatFacts.SprintActionId, recastMs: BuiltInSprintRecastMs, rangeYalms: 0) with
+        {
+            Level = 1,
+            RecastGroup = BuiltInSprintRecastGroup,
+            AppliedStatuses = [new SimulatedAppliedStatus(SharedCombatFacts.SprintStatusId, BuiltInSprintInCombatDurationMs, Side: SimulatedStatusSide.Self)]
+        };
+    private static readonly SimulatedActionSpec BuiltInSprintOutOfCombatSpec =
+        SimulatedActionSpec.Ogcd(SharedCombatFacts.SprintActionId, recastMs: BuiltInSprintRecastMs, rangeYalms: 0) with
+        {
+            Level = 1,
+            RecastGroup = BuiltInSprintRecastGroup,
+            AppliedStatuses = [new SimulatedAppliedStatus(SharedCombatFacts.SprintStatusId, BuiltInSprintOutOfCombatDurationMs, Side: SimulatedStatusSide.Self)]
+        };
 
     private readonly VirtualClock _clock = new();
     private readonly SimEntity[] _entities = new SimEntity[EntityCapacity];
@@ -85,10 +104,23 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     /// </summary>
     public bool RecordDiagnostics { get; set; } = true;
 
+    /// <summary>
+    /// 模拟运算模式（默认 <see cref="SimulationMode.Full"/> 保持既有全部回归口径不变；
+    /// 设为 <see cref="SimulationMode.MechanicsOnly"/> 时跳过暴击/直击与伤害公式，仅保留机制状态机与零方差加权威力）。
+    /// </summary>
+    public SimulationMode Mode { get; set; } = SimulationMode.Full;
+
+    /// <summary>累计因滑步窗口外移动被打断的读条次数。</summary>
+    public int MoveInterruptedCastCount { get; private set; }
+
+    /// <summary>累计因目标超出射程导致的动作提交失败次数。</summary>
+    public int OutOfRangeFailureCount { get; private set; }
+
     private int _entityCount;
     private int _partyCount;
     private int _statusCount;
     private int _specCount;
+    private int _builtInSprintUseCount;
     private int _replacementCount;
     private int _recastCount;
     private int _itemRecastCount;
@@ -165,6 +197,9 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private readonly NpcCastRuntime[] _npcCasts = new NpcCastRuntime[MaxNpcCasts];
     private int _npcCastCount;
     private int _npcCastGeneration;
+    // 模拟移动积分器回调（由 MockMemApiMovement 注册，在 AdvanceCore 中按 dt * speed 积分位移）。
+    private Action<long>? _movementIntegrator;
+    private Action? _movementResetHook;
     // 这一场的运气脚本（鹰眼 / 诗心）。null = 没声明 → 世界按内置确定性节拍跑。
     // 它是声明输入，不属于量谱状态：`Setup.cs` 的 `DeclareProcScript` 是唯一写入口，`Reset` 清掉。
     private SimulatedProcScript? _procScript;
@@ -207,6 +242,10 @@ public readonly record struct SimEntity(EntitySnapshot Snapshot, string Name)
 {
     // 场景可声明中立对象类型，例如不带敌对标志的战斗 NPC（由对象层映射为 Dalamud ObjectKind）。
     public SimObjectKind? ObjectKind { get; init; }
+    // 可交互物体的原生 EventId（宝箱/机关/传送点等）。
+    public uint EventId { get; init; }
+    // 显式指定是否可交互；为 null 时默认跟随 Snapshot.IsTargetable。
+    public bool? IsInteractable { get; init; }
 }
 
 // 世界中的本地玩家：帧 `PlayerSnapshot` 与 `IMemApiClient.PlayerInfo` 的统一源（与 `MemApiCombatFrameSnapshotSource` / `MemApiClient` 共用 `EntityId` 口径）。

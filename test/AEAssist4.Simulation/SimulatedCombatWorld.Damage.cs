@@ -323,6 +323,53 @@ public sealed partial class SimulatedCombatWorld
         if ((_window & FightWindow.Invulnerable) != 0)
             return;
 
+        // 零伤害机制模式：跳过暴击/直击累加器、信念属性倍率与伤害随机波动，
+        // 仅以确定性 `基础威力 × 当前倍率` 记账，保证 FFLogs 影子替换仿真零方差可复现。
+        if (Mode == SimulationMode.MechanicsOnly)
+        {
+            _damageHitIndex++;
+            LastDamageWasCritical = false;
+            LastDamageWasDirectHit = false;
+            LastDamageAmount = 0;
+
+            DamageEvents++;
+            TotalPotency += potency;
+            TotalWeightedPotency += potency * multiplier;
+            TotalRatedPotency += potency * multiplier;
+            if (InRecoveryWindow(_clock.ElapsedMs))
+                PostResurrectionPotency += potency;
+            if (PartySupportActive)
+                PotencyInSupportWindow += potency;
+            TotalAdjustedPotency += potency;
+            if (isDot)
+            {
+                DotPotency += potency;
+                WeightedDotPotency += potency * multiplier;
+                _potencyByStatus[sourceId] = _potencyByStatus.GetValueOrDefault(sourceId) + potency;
+            }
+            else
+            {
+                DirectPotency += potency;
+                WeightedDirectPotency += potency * multiplier;
+                _potencyByAction[sourceId] = _potencyByAction.GetValueOrDefault(sourceId) + potency;
+            }
+
+            if (RecordDiagnostics)
+            {
+                if (_damageLog.Count >= MaxDamageLogEntries)
+                    _damageLog.RemoveRange(0, MaxDamageLogEntries / 4);
+                _damageLog.Add(new DiagnosticDamageEvent(
+                    atMs ?? _clock.ElapsedMs,
+                    sourceId,
+                    targetObjectId ?? 0,
+                    potency,
+                    statusRemainingMs,
+                    isDot));
+            }
+
+            return;
+        }
+
         // 暴击/直击是每次伤害事件单独判定的（含 DoT 每跳、纷乱箭的每一段）。累加器节拍：
         // 发动率 25% 时序列是"否否否是"，50% 时是"否是否"，100% 时次次触发。
         // 必暴/必直（rate >= 1）直接判定成功，不推进常规累加器，避免清零普通技能攒下的进度。
@@ -477,6 +524,8 @@ public sealed partial class SimulatedCombatWorld
         _guaranteedDirectHitDeterminationBonus = 0;
         _criticalAccumulator = 0;
         _directHitAccumulator = 0;
+        MoveInterruptedCastCount = 0;
+        OutOfRangeFailureCount = 0;
         ResetPositionalStats();
     }
 }

@@ -104,6 +104,8 @@ public sealed partial class SimulatedCombatWorld
 
         if (StorageSlotOf(spec, out var stored))
             _usedActionCounts[stored]++;
+        else if (spec.ActionId == SharedCombatFacts.SprintActionId)
+            _builtInSprintUseCount++;
     }
 
     /// <summary>
@@ -113,7 +115,13 @@ public sealed partial class SimulatedCombatWorld
     /// 所以这里也要问 7406 才读得到。未声明或没提交过一律报 0。
     /// </summary>
     public int UsedActionCount(uint actionId)
-        => TryFindSpec(actionId, out var spec) && StorageSlotOf(spec, out var stored) ? _usedActionCounts[stored] : 0;
+    {
+        if (!TryFindSpec(actionId, out var spec))
+            return 0;
+        if (StorageSlotOf(spec, out var stored))
+            return _usedActionCounts[stored];
+        return spec.ActionId == SharedCombatFacts.SprintActionId ? _builtInSprintUseCount : 0;
+    }
 
     /// <summary>
     /// 本场推演里被成功提交过（次数 &gt; 0）的动作 id，写进 <paramref name="destination"/>，
@@ -156,7 +164,15 @@ public sealed partial class SimulatedCombatWorld
             spec = default;
             return false;
         }
-        return FindSpecById(ResolveActionId(actionId), out spec);
+        var resolved = ResolveActionId(actionId);
+        if (FindSpecById(resolved, out spec))
+            return true;
+        if (resolved == SharedCombatFacts.SprintActionId)
+        {
+            spec = IsInCombat ? BuiltInSprintInCombatSpec : BuiltInSprintOutOfCombatSpec;
+            return true;
+        }
+        return false;
     }
 
     private bool FindSpecById(uint actionId, out SimulatedActionSpec spec)

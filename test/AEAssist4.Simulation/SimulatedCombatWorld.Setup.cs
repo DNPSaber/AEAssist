@@ -113,6 +113,7 @@ public sealed partial class SimulatedCombatWorld
         _hasObservation = false;
         // 复位声明表与战斗记录，保证相同 setup 具有确定性起点。
         _specCount = 0;
+        _builtInSprintUseCount = 0;
         _replacementCount = 0;
         Array.Clear(_usedActionCounts);
         _useLog.Clear();
@@ -166,6 +167,7 @@ public sealed partial class SimulatedCombatWorld
         _castRemainingMs = 0;
         _activeCast = default;
         _castGeneration = 0;
+        CancelledCastCount = 0;
         _comboActionId = 0;
         _comboExpiresAtMs = 0;
         _pendingAction = null;
@@ -176,7 +178,15 @@ public sealed partial class SimulatedCombatWorld
         _npcCastGeneration = 0;
         ClearQueue();
         ClearEvents();
+        _movementResetHook?.Invoke();
         // `_actionSequence` 保持单调递增（帧侧事件分区依赖相对增量判断）。
+    }
+
+    /// <summary>注册模拟移动积分器回调（由 <c>MockMemApiMovement</c> 绑定，随 <see cref="Advance"/> 驱动位置积分）。</summary>
+    public void SetMovementIntegrator(Action<long>? onAdvance, Action? onReset = null)
+    {
+        _movementIntegrator = onAdvance;
+        _movementResetHook = onReset;
     }
 
     /// <summary>换玩家（职业、等级、属性一起换）。同一玩家的运行期位置/移动状态更新时保留在途滑步咏唱，死亡或越界移动时打断。</summary>
@@ -192,6 +202,7 @@ public sealed partial class SimulatedCombatWorld
         }
         else if (_castingActionId != 0 && player.IsMoving && _castRemainingMs > SlidecastWindowMs)
         {
+            MoveInterruptedCastCount++;
             CancelActiveCast(refundRecast: true);
         }
 
@@ -337,6 +348,102 @@ public sealed partial class SimulatedCombatWorld
     {
         EmitNpcEntityCastDiffs(entities);
         _entityCount = CopyInto(entities, _entities, nameof(entities), "实体表");
+    }
+
+    /// <summary>向实体表追加或更新一个非战斗交互体（宝箱/机关/出口/事件 NPC 等）。</summary>
+    public void AddInteractable(
+        ulong objectId,
+        uint dataId,
+        SimObjectKind kind,
+        Vector3 positionYalms,
+        string name,
+        float hitboxRadiusYalms = 0.5f,
+        bool isTargetable = true,
+        bool isInteractable = true,
+        uint eventId = 0,
+        ulong? ownerObjectId = null,
+        byte? eventState = null,
+        byte? modelState = null,
+        int? renderFlags = null)
+    {
+        var snapshot = new EntitySnapshot(
+            objectId,
+            dataId,
+            CombatEntityCategory.Friendly,
+            positionYalms,
+            hitboxRadiusYalms,
+            FacingRadians: 0f,
+            IsMoving: null,
+            IsCasting: false,
+            CastActionId: null,
+            CastRemainingMs: null,
+            IsTargetable: isTargetable,
+            IsHostile: false,
+            IsDead: false,
+            InCombat: false,
+            CurrentHp: null,
+            MaxHp: null,
+            CurrentMp: null,
+            MaxMp: null,
+            CurrentTargetObjectId: null)
+        {
+            ObjectKind = ToEntityObjectKind(kind),
+            OwnerObjectId = ownerObjectId,
+            EventState = eventState,
+            ModelState = modelState,
+            RenderFlags = renderFlags
+        };
+        var entity = new SimEntity(snapshot, name)
+        {
+            ObjectKind = kind,
+            EventId = eventId,
+            IsInteractable = isInteractable
+        };
+
+        var existing = IndexOfEntity(objectId);
+        if (existing >= 0)
+        {
+            _entities[existing] = entity;
+            return;
+        }
+
+        ThrowIfFull(_entityCount, _entities.Length, "实体表");
+        _entities[_entityCount++] = entity;
+    }
+
+    /// <summary>向模拟世界添加一个可交互宝箱实体。</summary>
+    public void AddTreasureChest(ulong objectId, uint dataId, Vector3 positionYalms, string name = "Treasure Coffer")
+        => AddInteractable(objectId, dataId, SimObjectKind.Treasure, positionYalms, name);
+
+    /// <summary>向模拟世界添加一个可交互机关/出口/事件物体实体（如绝巴哈拘束器 Neurolink）。</summary>
+    public void AddEventObject(
+        ulong objectId,
+        uint dataId,
+        Vector3 positionYalms,
+        string name = "Event Object",
+        uint eventId = 0,
+        ulong? ownerObjectId = null,
+        byte? eventState = null,
+        int? renderFlags = null)
+        => AddInteractable(
+            objectId,
+            dataId,
+            SimObjectKind.EventObj,
+            positionYalms,
+            name,
+            eventId: eventId,
+            ownerObjectId: ownerObjectId,
+            eventState: eventState,
+            renderFlags: renderFlags);
+
+    /// <summary>按 ObjectId 原地更新单个实体条目；找不到时返回 false。</summary>
+    public bool TryUpdateEntity(ulong objectId, Func<SimEntity, SimEntity> updater)
+    {
+        var index = IndexOfEntity(objectId);
+        if (index < 0)
+            return false;
+        _entities[index] = updater(_entities[index]);
+        return true;
     }
 
     private void EmitNpcEntityCastDiffs(ReadOnlySpan<SimEntity> nextEntities)

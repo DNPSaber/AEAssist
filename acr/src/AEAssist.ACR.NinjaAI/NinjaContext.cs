@@ -68,7 +68,7 @@ internal readonly ref struct NinjaGcdContext(
     public bool IsKassatsuPending => NinjaPolicy.IsKassatsuPending(Frame);
     public bool HasShadowWalker => NinjaPolicy.HasStatus(Frame, ShadowWalkerStatus);
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Target is { } trashTarget ? Policy.MeasureTrashCached(Frame, trashTarget) : default;
     public bool TrashDyingSave => Pack.IsDungeonTrash && SaveBurst && Pack.IsDyingPack();
     public bool DotonStationaryOk =>
@@ -188,7 +188,7 @@ internal readonly ref struct NinjaOgcdContext(
     public long KunaiOrTrickRemainingMs => NinjaPolicy.KunaiOrTrickRemaining(Frame, Target);
     public bool BurstAllowed => !Frame.BurstDisabled && (Timeline?.IsBurstAllowed(TimelineNowMs) ?? true);
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Target is { } targetEnemy ? Policy.MeasureTrashCached(Frame, targetEnemy) : default;
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
     public bool BossNearlyDead =>

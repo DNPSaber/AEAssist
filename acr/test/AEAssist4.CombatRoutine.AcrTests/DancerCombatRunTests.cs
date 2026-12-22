@@ -1130,7 +1130,7 @@ public sealed class DancerCombatRunTests
         InRotation(world, mitigate: true, (host, combat, _) =>
         {
             var loadedRotation = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
-            loadedRotation.Ui.SetControl("auto-improvisation", SettingValue.FromBool(autoImprovisation));
+            loadedRotation.Ui.SetSetting("auto-improvisation", SettingValue.FromBool(autoImprovisation));
             loadedRotation.Ui.PublishFrame();
             combat.IsBurstEnabled = true;
             combat.IsAoeEnabled = true;
@@ -1186,7 +1186,7 @@ public sealed class DancerCombatRunTests
         InRotation(world, mitigate: true, (host, combat, _) =>
         {
             var loadedRotation = Assert.IsType<LoadedRotation>(App.Resolve<RotationManager>().Snapshot.CurrentRotation);
-            loadedRotation.Ui.SetControl("auto-improvisation", SettingValue.FromBool(true));
+            loadedRotation.Ui.SetSetting("auto-improvisation", SettingValue.FromBool(true));
             loadedRotation.Ui.PublishFrame();
             combat.IsEnabled = true;
 
@@ -1235,10 +1235,7 @@ public sealed class DancerCombatRunTests
     {
         var frozen = LoadFrozenDancerRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
-        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["countdown-pull"] = SettingValue.FromBool(false)
-        });
+        var noCountdownPullCtx = new ResolverContext(1, default);
         var gcd = frozen.ResolverHandlers["Gcd:dancer-gcd"];
 
         var sim = World(100);
@@ -1695,14 +1692,12 @@ public sealed class DancerCombatRunTests
 
             Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
             loaded.Ui.PublishFrame();
-            Assert.True(loaded.Ui.ContractSettings["countdown-pull"].Bool);
             Assert.False(loaded.Ui.ContractSettings["auto-pre-dance"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
+            Assert.True(loaded.Ui.ContractSettings["auto-partner"].Bool);
 
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
             Assert.True(loaded.Ui.ContractSettings["auto-pre-dance"].Bool);
-            Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
 
             combat.IsEnabled = true;
             world.Advance(100);
@@ -2070,10 +2065,10 @@ public sealed class DancerCombatRunTests
         Assert.True(publisher.TryPublish(frame =>
         {
             var tightWindow = OpenDancerWindow() with { GcdRemainingMs = 600 };
-            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow }, potionCtx);
+            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow, AutoPotionEnabled = true }, potionCtx);
 
             var openWindow = OpenDancerWindow() with { GcdRemainingMs = 1_200 };
-            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow, AutoPotionEnabled = true }, potionCtx);
         }));
 
         Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
@@ -2252,7 +2247,7 @@ public sealed class DancerCombatRunTests
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             if (strongAlign is { } value)
-                Assert.True(ui.SetControl("strong-align", SettingValue.FromBool(value)));
+                Assert.True(ui.SetSetting("strong-align", SettingValue.FromBool(value)));
             ui.PublishFrame();
             combat.IsBurstEnabled = burstEnabled;
             combat.IsAoeEnabled = true;
@@ -2751,12 +2746,11 @@ public sealed class DancerCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
-            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(potion)));
+            configuration.CombatRoutine.AutoPotion = potion;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);

@@ -29,7 +29,7 @@ Minimal external Bard (`JobId.Bard`) ACR template referencing AEAssist4 source p
 
 3. **Deploy or publish**:
 
-   - Local testing: copy `.\out\ACR\StarterAcr\` (`StarterAcr.dll`, `AEAssist4.ACR.Common.dll`, optional `StarterAcr.pdb`) into AEAssist4's `ACR\` directory (sibling of `AEAssist4.Loader.dll` or `Output\Release\ACR\`) and click **Reload All ACR** in **Combat Routine → Developer**.
+   - Local testing: copy `.\out\ACR\StarterAcr\` (`StarterAcr.dll`, `AEAssist4.ACR.Common.dll`, optional `StarterAcr.pdb`) into AEAssist4's persistent `ACR\` directory (`%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\` in production or `Output\Release\ACR\` in dev builds) and click **Reload All ACR** in **Combat Routine → Developer**.
    - Distribution: run `tools/package-acr-repo.ps1` and publish to GitHub/Gitee Releases with `acr-repo.json`.
 
 > **Renaming:** Update `<AssemblyName>` in `StarterAcr.csproj`, `[assembly: CombatRoutinePackage("...")]` / `PackageId` in `StarterPackage.cs`, and the deployed folder name together so `ACR/<Name>/<Name>.dll` matches.

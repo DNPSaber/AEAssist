@@ -234,8 +234,10 @@ internal sealed class MachinistTargeting(MachinistPolicy policy)
         // 预览阶段评估候选本身，显式清空外部 AoE 决策避免短路返回上一帧建议。
         public AoeTargetingDecision AoeTargeting => default;
         public bool AutoMitigationEnabled => _source!.AutoMitigationEnabled;
+        public bool AutoPotionEnabled => _source!.AutoPotionEnabled;
         public bool AutoTrueNorthEnabled => _source!.AutoTrueNorthEnabled;
         public bool BurstDisabled => _source!.BurstDisabled;
         public bool AoeDisabled => _source!.AoeDisabled;
+        public bool DungeonSaveBurstDisabled => _source!.DungeonSaveBurstDisabled;
     }
 }

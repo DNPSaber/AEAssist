@@ -147,7 +147,7 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         out string? matchedRuleId)
     {
         var targetKey = aimedAt?.ObjectId ?? frame.CurrentTarget.ObjectId ?? 0UL;
-        var saveBurst = SettingQuery.ReadBoolOrDefault(context, RedMageSettings.DungeonSaveBurst, true);
+        var saveBurst = !frame.DungeonSaveBurstDisabled;
         var extraFlags = (aimedAt.HasValue ? 1UL : 0UL)
             | (saveBurst ? 2UL : 0UL)
             | ((ulong)(uint)((circleHits ?? -1) + 1) << 2)

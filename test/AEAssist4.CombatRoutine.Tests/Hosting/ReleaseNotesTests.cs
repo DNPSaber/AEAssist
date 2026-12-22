@@ -40,22 +40,21 @@ public sealed class ReleaseNotesTests
     }
 
     [Fact]
-    public void UpgradeFromLegacyLoaderSurvivesReloadBeforeFirstDraw()
+    public void UpgradeFromPreviousVersionSurvivesReloadBeforeFirstDraw()
     {
         using var directory = new TemporaryDirectory();
-        var path = Path.Combine(directory.Path, "runtime-state.json");
-        File.WriteAllText(path, """
-            {"releaseVersion":"1.0.3","pendingApply":{"hasPreviousSnapshot":true,"previousReleaseVersion":"1.0.1"}}
-            """);
         var version = new CoreVersionInfo("v1.0.3", "1.0.3", false);
-        Assert.Null(ReleaseNotes.PreviousInstallation(directory.Path, new Version(1, 0, 2)));
-        var first = new ReleaseNotesPage(new Configuration(), new MockPluginInterface(null!, directory.Path), new StubLocalization(), version);
-        Assert.True(first.Pending);
-        File.Delete(path);
         var plugin = new MockPluginInterface(null!, directory.Path);
-        var saved = Assert.IsType<Configuration>(plugin.GetPluginConfig());
+        var config = new Configuration { LastSeenReleaseVersion = "1.0.1" };
+        config.Save(plugin);
+
+        var first = new ReleaseNotesPage(config, plugin, new StubLocalization(), version);
+        Assert.True(first.Pending);
+
+        var reloadedPlugin = new MockPluginInterface(null!, directory.Path);
+        var saved = Assert.IsType<Configuration>(reloadedPlugin.GetPluginConfig());
         Assert.Equal("1.0.1", saved.LastSeenReleaseVersion);
-        Assert.True(new ReleaseNotesPage(saved, plugin, new StubLocalization(), version).Pending);
+        Assert.True(new ReleaseNotesPage(saved, reloadedPlugin, new StubLocalization(), version).Pending);
     }
 
     [Theory]

@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "deepdungeon_773",
+  "territoryId": 773,
+  "stages": [
+    {
+      "stageId": "P1",
+      "rules": [
+        {
+          "ruleId": "dd50gozu_gaze_11922",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 11922,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Gaze",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd50gozu_selftargetedaoe_11919",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 11919,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 11.45,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd50gozu_selftargetedaoe_11921",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 11921,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 20,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd50gozu_selftargetedaoe_11920",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 11920,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 48.45,
+          "param2": 3,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ]
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 1,
+    "centerX": -300,
+    "centerZ": -300,
+    "halfWidthOrRadius": 24.5,
+    "halfLength": 0,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

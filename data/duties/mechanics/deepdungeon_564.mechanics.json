@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "deepdungeon_564",
+  "territoryId": 564,
+  "stages": [
+    {
+      "stageId": "P1",
+      "rules": [
+        {
+          "ruleId": "dd40ixtab_addspriority_5988",
+          "trigger": {
+            "kind": "ActorCreated",
+            "id": 5988,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "PriorityTarget",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd40ixtab_selftargetedaoe_6434",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 6434,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 8,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd40ixtab_selftargetedaoe_6430",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 6430,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 4,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd40ixtab_selftargetedaoe_6431",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 6431,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 53.8,
+          "param2": 4,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd40ixtab_unavoidabledamage_6433",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 6433,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        },
+        {
+          "ruleId": "dd40ixtab_unavoidabledamage_6432",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 6432,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        }
+      ]
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 1,
+    "centerX": -300,
+    "centerZ": -226,
+    "halfWidthOrRadius": 24.18,
+    "halfLength": 0,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

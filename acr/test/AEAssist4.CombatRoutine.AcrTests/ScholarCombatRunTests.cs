@@ -1194,17 +1194,12 @@ public sealed class ScholarCombatRunTests
             ui.PublishFrame();
             Assert.False(ui.ContractSettings["heal"].Bool);
             Assert.False(ui.ContractSettings.ContainsKey("esuna"));
-            Assert.True(ui.ContractSettings["auto_fairy"].Bool);
-            Assert.False(ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.Equal("off", ui.ContractSettings["aetherflow-reserve"].Text);
 
             Assert.True(ui.ApplyPreset("preset.dungeon"));
             ui.PublishFrame();
             Assert.True(ui.ContractSettings["heal"].Bool);
             Assert.False(ui.ContractSettings.ContainsKey("esuna"));
-            Assert.True(ui.ContractSettings["auto_fairy"].Bool);
-            Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
-            Assert.False(ui.ContractSettings["potion"].Bool);
             Assert.Equal("auto", ui.ContractSettings["aetherflow-reserve"].Text);
             return true;
         });
@@ -1359,7 +1354,7 @@ public sealed class ScholarCombatRunTests
         var enabledRun = InRotation(enabledWorld, mitigate: false, heal: true, (host, combat, _) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
 
@@ -1384,7 +1379,7 @@ public sealed class ScholarCombatRunTests
         InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
 
@@ -1423,6 +1418,7 @@ public sealed class ScholarCombatRunTests
 
             var openWindow = baseFrame with
             {
+                AutoPotionEnabled = true,
                 ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
             };
             var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
@@ -1705,11 +1701,11 @@ public sealed class ScholarCombatRunTests
             Assert.Equal(ResolverOutcome.Execute, noPotionGcd.Outcome);
             Assert.Equal(ScholarActions.Filler.Key, noPotionGcd.Intent.ActionKey);
 
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
 
-            var weavePotionGcd = rotation.Resolve(potionWindowFrame, gcdKey, epoch);
+            var weavePotionGcd = rotation.Resolve(potionWindowFrame with { AutoPotionEnabled = true }, gcdKey, epoch);
             Assert.Equal(ResolverOutcome.Execute, weavePotionGcd.Outcome);
             Assert.Equal(ScholarActions.RuinII.Key, weavePotionGcd.Intent.ActionKey);
 
@@ -2149,7 +2145,6 @@ public sealed class ScholarCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
-            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
@@ -2157,7 +2152,7 @@ public sealed class ScholarCombatRunTests
             if (!heal)
                 Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
             if (dungeonSaveBurst is { } saveBurst)
-                Assert.True(ui.SetControl("dungeon-save-burst", SettingValue.FromBool(saveBurst)));
+                configuration.CombatRoutine.DungeonSaveBurst = saveBurst;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);

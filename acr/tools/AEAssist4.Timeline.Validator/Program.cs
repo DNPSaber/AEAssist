@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using AEAssist4.Timeline.Validator.Generation.Encounter;
 using AEAssist4.Timeline.Validator.Generation.Job;
 using AEAssist4.Timeline.Validator.Studio;
@@ -1258,6 +1258,7 @@ internal static class Program
         opts.TryGetValue("json", out var jsonPath);
         opts.TryGetValue("markdown", out var markdownPath);
         opts.TryGetValue("compare", out var comparePath);
+        opts.TryGetValue("tape-dir", out var tapeDir);
         var tag = opts.TryGetValue("tag", out var t) && !string.IsNullOrWhiteSpace(t) ? t : "current";
         var failBelowBaseline = opts.ContainsKey("fail-below-baseline");
 
@@ -1315,7 +1316,8 @@ internal static class Program
                 failBelowBaseline,
                 settingOverrides,
                 workers,
-                suite: suite);
+                suite: suite,
+                tapeDir: tapeDir);
             return exitCode;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or FormatException or JsonException or ArgumentException)

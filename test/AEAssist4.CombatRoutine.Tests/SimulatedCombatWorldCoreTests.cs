@@ -127,4 +127,52 @@ public sealed class SimulatedCombatWorldCoreTests
         Assert.Equal(2_000, world.MonotonicTimeMs);
         Assert.Equal(WorldEventKind.InputQueueOpen, world.LastBatchEvents[0].Kind);
     }
+
+    // 主动断条：原生 `IMemApiAction.TryCancelCast` 中断进行中的读条、返还复唱并累加计数，`Reset` 清零。
+    [Fact]
+    public void TryCancelCastCancelsActiveCastRefundsRecastAndTracksCount()
+    {
+        var world = new SimulatedCombatWorld();
+        world.Declare(new SimulatedActionSpec(
+            ActionId: 42,
+            CanonicalId: 0,
+            Kind: SimulatedActionKind.Gcd,
+            RecastMs: 2_500f,
+            Charges: 1,
+            RangeYalms: 25f,
+            ResourceCost: 0,
+            ReplacementInto: 0,
+            CastMs: 2_500,
+            AnimationLockMs: 100f,
+            RecastGroup: SimulatedActionTiming.GcdRecastGroup));
+        world.SetEntities([new SimEntity(
+            new EntitySnapshot(TargetObjectId, 1, CombatEntityCategory.Hostile, Vector3.Zero, 1f, 0f, false, false, null, null, true, true, false, true, 1000, 1000, 0, 0, null),
+            "Dummy")]);
+
+        var playerId = world.Player.ObjectId;
+        Assert.False(world.TryCancelCast(playerId));
+        Assert.Equal(0, world.CancelledCastCount);
+
+        var use = world.TryUseAction(42, MemApiActionKind.Action, ResolvedActionTarget.ForObjectId(TargetObjectId));
+        Assert.True(use.Succeeded);
+        Assert.Equal(42u, world.CastingActionId);
+
+        // 传入错误 playerId 不得打断。
+        Assert.False(world.TryCancelCast(playerId + 1));
+        Assert.Equal(42u, world.CastingActionId);
+        Assert.Equal(0, world.CancelledCastCount);
+
+        // 传入匹配 playerId 真实打断读条并返还 GCD 复唱。
+        Assert.True(world.TryCancelCast(playerId));
+        Assert.Equal(0u, world.CastingActionId);
+        Assert.Equal(1, world.CancelledCastCount);
+        Assert.True(world.IsReady(42));
+
+        // 推进越过原读条结束时刻，不应误结算已完成动作。
+        world.Advance(3_000);
+        Assert.Equal(0, world.UsedActionCount(42));
+
+        world.Reset();
+        Assert.Equal(0, world.CancelledCastCount);
+    }
 }

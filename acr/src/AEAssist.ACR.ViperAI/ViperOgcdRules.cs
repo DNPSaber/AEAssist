@@ -202,7 +202,7 @@ internal static class ViperOgcdRules
             && ctx.FightRemainingMs >= 505_000;
 
         if (!deferOpenerPotTo2m
-            && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, ViperSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && ctx.HasTarget
             && ctx.MeleeReach
             && (ctx.ReadyToReawakenMs > 0 || (ctx.ReawakenedMs > 0 && ctx.Gauge.AnguineTribute == ctx.MaxTribute))

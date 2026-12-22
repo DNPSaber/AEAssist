@@ -340,14 +340,12 @@ public sealed class NinjaCombatRunTests
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData(false, null)]
-    [InlineData(true, null)]
-    [InlineData(true, 2_000)]
-    [InlineData(true, 2_800)]
-    [InlineData(true, 4_200)]
-    [InlineData(true, 4_600)]
-    public void CountdownSuitonDefaultsOnAndHonorsCancellation(bool? enabled, int? cancelAtMs)
+    [InlineData(null)]
+    [InlineData(2_000)]
+    [InlineData(2_800)]
+    [InlineData(4_200)]
+    [InlineData(4_600)]
+    public void CountdownSuitonDefaultsOnAndHonorsCancellation(int? cancelAtMs)
     {
         var world = World();
         world.SetEncounter(world.Encounter with { CountdownRemainingMs = 6000, InCombat = false, CombatElapsedMs = null });
@@ -365,9 +363,9 @@ public sealed class NinjaCombatRunTests
                     Assert.True(scenario.TryGetStatus(MudraStatusId, (uint)scenario.Player.ObjectId, out _));
                 scenario.SetEncounter(scenario.Encounter with { CountdownRemainingMs = null });
             }
-        }, enabled is { } value ? [("countdown-pull", value)] : []);
+        });
 
-        if (enabled != false && cancelAtMs is null)
+        if (cancelAtMs is null)
         {
             var suiton = Assert.Single(attempts, a => a.ActualId == NinjutsuId && a.SubmittedAtMs < 6000);
             Assert.InRange(suiton.SubmittedAtMs, 4000, 5999);
@@ -467,7 +465,7 @@ public sealed class NinjaCombatRunTests
 
         var sufficientWeave = readyBase with { ExecutionWindow = readyBase.ExecutionWindow with { GcdRemainingMs = 1_200 } };
         frozen.Update?.Invoke(sufficientWeave, lifecycleCtx);
-        var allowed = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](sufficientWeave, potionCtx);
+        var allowed = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](sufficientWeave with { AutoPotionEnabled = true }, potionCtx);
         Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
         Assert.Equal("potion", allowed.Intent.ActionKey.Value);
     }
@@ -650,11 +648,12 @@ public sealed class NinjaCombatRunTests
             return (controlsPane.ItemKeys.ToArray(), hotkeysPane.ItemKeys.ToArray(), panel.PanelKey);
         });
 
-        Assert.Contains("countdown-pull", result.Item1);
-        Assert.Contains("potion", result.Item1);
+        Assert.DoesNotContain("countdown-pull", result.Item1);
+        Assert.DoesNotContain("potion", result.Item1);
         Assert.Contains("host.combat.auto-mitigation", result.Item1);
         Assert.Contains("host.combat.burst", result.Item1);
         Assert.Contains("host.combat.aoe", result.Item1);
+        Assert.Contains("host.combat.auto-potion", result.Item1);
         Assert.Equal(4, result.Item2.Length);
         Assert.Equal("nin.debug", result.Item3);
     }
@@ -717,7 +716,14 @@ public sealed class NinjaCombatRunTests
         {
             var ui = loaded.Ui;
             foreach (var (key, enabled) in toggles)
-                Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            {
+                if (key == "potion")
+                    App.Resolve<Configuration>().CombatRoutine.AutoPotion = enabled;
+                else if (key == "auto-hide")
+                    Assert.True(ui.SetSetting(key, SettingValue.FromBool(enabled)));
+                else
+                    Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            }
             ui.PublishFrame();
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = true;
@@ -1092,10 +1098,6 @@ public sealed class NinjaCombatRunTests
         var frozen = LoadFrozenRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
         var defaultCtx = new ResolverContext(1, default);
-        var noHoldCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>
-        {
-            ["dungeon-save-burst"] = SettingValue.FromBool(false)
-        });
         var dyingPack = BuildHostilePack(3, inCombat: true, hp: 20_000, maxHp: 100_000);
 
         static ActionStateSnapshot SetupMudraReady(ActionStateSnapshot state)
@@ -1135,13 +1137,13 @@ public sealed class NinjaCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, tcjDecision.Outcome);
         Assert.Equal("tcj-fuma-shuriken", tcjDecision.Intent.ActionKey.Value);
 
-        // 残血怪群开启/关闭留爆发对比：默认保留介毒之术，关闭 dungeon-save-burst 后立即释放。
+        // 残血怪群开启/关闭留爆发对比：默认保留介毒之术，宿主关闭留爆发（DungeonSaveBurstDisabled = true）后立即释放。
         var dyingBurstOgcd = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
             nowMs: 3_800, combatElapsedMs: 12_800, canSubmitGcd: false, canSubmitOgcd: true,
             moving: false, isDungeon: true, entities: dyingPack);
         frozen.Update?.Invoke(dyingBurstOgcd, lifecycleCtx);
         AssertNotAction(frozen.ResolverHandlers["Ogcd:ninja-ogcd"](dyingBurstOgcd, defaultCtx), "mug");
-        var unheldDecision = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](dyingBurstOgcd, noHoldCtx);
+        var unheldDecision = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](dyingBurstOgcd with { DungeonSaveBurstDisabled = true }, defaultCtx);
         Assert.Equal(ResolverOutcome.Execute, unheldDecision.Outcome);
         Assert.Equal("mug", unheldDecision.Intent.ActionKey.Value);
     }
@@ -1227,30 +1229,20 @@ public sealed class NinjaCombatRunTests
 
             Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
             loaded.Ui.PublishFrame();
-            var highEndCountdown = loaded.Ui.ContractSettings["countdown-pull"].Bool;
             var highEndAutoHide = loaded.Ui.ContractSettings["auto-hide"].Bool;
-            var highEndSaveBurst = loaded.Ui.ContractSettings["dungeon-save-burst"].Bool;
 
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
             var dungeonAutoHide = loaded.Ui.ContractSettings["auto-hide"].Bool;
-            var dungeonSaveBurst = loaded.Ui.ContractSettings["dungeon-save-burst"].Bool;
-            var dungeonPotion = loaded.Ui.ContractSettings["potion"].Bool;
 
             var hotkeysPane = Assert.Single(loaded.Ui.Panes, p => p.Kind == OverlayPaneKind.Hotkeys);
             Assert.DoesNotContain(loaded.Ui.Definition.Controls, c => c.Key == "auto-true-north");
             Assert.DoesNotContain(loaded.Ui.Definition.Settings, s => s.Key == "auto-true-north");
-            return (highEndCountdown, highEndAutoHide, highEndSaveBurst,
-                dungeonAutoHide, dungeonSaveBurst, dungeonPotion, hotkeysPane.ItemKeys.Count);
+            return (highEndAutoHide, dungeonAutoHide, hotkeysPane.ItemKeys.Count);
         });
 
-        Assert.True(result.highEndCountdown);
         Assert.True(result.highEndAutoHide);
-        Assert.False(result.highEndSaveBurst);
-
         Assert.True(result.dungeonAutoHide);
-        Assert.True(result.dungeonSaveBurst);
-        Assert.False(result.dungeonPotion);
         Assert.Equal(4, result.Count);
     }
 
@@ -1467,23 +1459,20 @@ public sealed class NinjaCombatRunTests
     }
 
     [Fact]
-    public void PullWindowOpenWithoutPrePullCountdownEngagesDummyEvenWhenCountdownPullDisabled()
+    public void PullWindowOpenWithoutPrePullCountdownEngagesDummy()
     {
         var frozen = LoadFrozenRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
-        var resolverCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["countdown-pull"] = SettingValue.FromBool(false)
-        });
+        var resolverCtx = new ResolverContext(1, default);
         var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
 
-        // 1. 倒计时 > 100ms（PrePullOpenMs > 0）且关闭 countdown-pull 时，保持脱战静默。
+        // 1. 倒计时仍远超 3.5s 结印窗口（PrePullOpenMs == 4000）时，保持脱战静默。
         var stillCountdownFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: false,
-            targetInCombat: false, prePullOpenMs: 200, pullWindowOpen: true);
+            targetInCombat: false, prePullOpenMs: 4_000, pullWindowOpen: true);
         frozen.Update?.Invoke(stillCountdownFrame, lifecycleCtx);
         Assert.Equal(ResolverOutcome.NoDecision, gcd(stillCountdownFrame, resolverCtx).Outcome);
 
-        // 2. 倒计时进最后 100ms 开窗（PullWindowOpen == true 且 PrePullOpenMs is not > 0）：即使关闭 countdown-pull 也立即接战。
+        // 2. 倒计时进最后 100ms 开窗（PullWindowOpen == true 且 PrePullOpenMs is not > 0）：立即接战。
         var pullWindowFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: false,
             targetInCombat: false, prePullOpenMs: null, pullWindowOpen: true);
         frozen.Update?.Invoke(pullWindowFrame, lifecycleCtx);
@@ -1563,7 +1552,7 @@ public sealed class NinjaCombatRunTests
                 ? s with { Availability = Availability.Available, ResolvedId = 44162, IsUnlocked = true, IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
                 : s);
         frozen.Update?.Invoke(potionOpenerFrame, lifecycleCtx);
-        var potionDecision = ogcd(potionOpenerFrame, potionCtx);
+        var potionDecision = ogcd(potionOpenerFrame with { AutoPotionEnabled = true }, potionCtx);
         Assert.Equal(ResolverOutcome.Execute, potionDecision.Outcome);
         Assert.Equal("potion", potionDecision.Intent.ActionKey.Value);
 

@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d11dzemael_darkhold",
+  "territoryId": 1330,
+  "stages": [
+    {
+      "stageId": "d111all_seeing_eye",
+      "rules": [
+        {
+          "ruleId": "d111all_seeing_eye_selftargetedaoe_45570",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45570,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 55,
+          "param2": 5,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d111all_seeing_eye_selftargetedaoe_45568",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45568,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 10,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d111all_seeing_eye_unavoidabledamage_45569",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45569,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "RaidwideHint",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "raidwide"
+        }
+      ],
+      "arena": {
+        "shape": 1,
+        "centerX": 48,
+        "centerZ": 78,
+        "halfWidthOrRadius": 19.5,
+        "halfLength": 0,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d112taulurd",
+      "rules": [
+        {
+          "ruleId": "d112taulurd_selftargetedaoe_45571",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45571,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 8,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d112taulurd_selftargetedaoe_45572",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45572,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 8,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d112taulurd_selftargetedaoe_45575",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45575,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -95.675,
+        "centerZ": -26.885,
+        "halfWidthOrRadius": 14.175,
+        "halfLength": 14.295,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d113batraal",
+      "rules": [
+        {
+          "ruleId": "d113batraal_selftargetedaoe_45579",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45579,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 12,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d113batraal_selftargetedaoe_45582",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45582,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Rect",
+          "originSource": "SourceActor",
+          "param1": 60,
+          "param2": 3,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d113batraal_selftargetedaoe_45583",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 45583,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 6,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": 80.13,
+        "centerZ": -175.39,
+        "halfWidthOrRadius": 24.42,
+        "halfLength": 28.97,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 1,
+    "centerX": 48,
+    "centerZ": 78,
+    "halfWidthOrRadius": 19.5,
+    "halfLength": 0,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

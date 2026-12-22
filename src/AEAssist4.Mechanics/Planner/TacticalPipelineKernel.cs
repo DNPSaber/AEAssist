@@ -1,0 +1,89 @@
+using System.Numerics;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>单阶段/多阶段战术求解管线内核（实现 <see cref="ITacticalSolveKernel"/>，零 Dalamud/Core 依赖）。</summary>
+public sealed class TacticalPipelineKernel : ITacticalSolveKernel
+{
+    private readonly HybridAvoidanceSolver _solver = new();
+    private readonly SolverWorkspace _workspace = new();
+    private readonly IComputeClock _clock;
+
+    /// <summary>构造战术求解管线内核。</summary>
+    public TacticalPipelineKernel(IComputeClock? computeClock = null)
+    {
+        _clock = computeClock ?? StopwatchComputeClock.Shared;
+    }
+
+    /// <inheritdoc />
+    public void Solve(TacticalInputSlot input, CommittedTrajectoryPlan output, ref SolveCancellationToken cancel)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(output);
+        if (cancel.IsCancellationRequested)
+        {
+            output.WasPreempted = true;
+            output.IsValid = false;
+            return;
+        }
+
+        var domain = WalkableDomain.FromArena(input.ArenaSummary.Arena);
+        var player = input.ToSolverPlayerState(useExtrapolatedPosition: true);
+        var hazards = input.Hazards.AsSpan(0, Math.Clamp(input.HazardCount, 0, TacticalInputSlot.MaxHazards));
+        var startSec = input.HasExplicitSolveOrigin ? input.SolveOriginTimeSec : input.NowSec;
+        var res = _solver.Solve(_workspace, in domain, hazards, in input.Goal, in player, startSec, in input.SolverConfig, _clock);
+
+        if (cancel.IsCancellationRequested)
+        {
+            output.WasPreempted = true;
+            output.IsValid = false;
+            return;
+        }
+
+        output.Tier = res.Tier;
+        output.WantSprint = res.WantSprint;
+        output.WantAntiKnockback = res.WantAntiKnockback;
+        output.MustInterruptCast = res.MustInterruptCast;
+        output.StillnessWindow = input.StillnessWindow;
+        output.ForbiddenArcCount = Math.Clamp(input.ForbiddenArcCount, 0, CommittedTrajectoryPlan.MaxForbiddenArcs);
+        if (output.ForbiddenArcCount > 0)
+            Array.Copy(input.ForbiddenArcs, output.ForbiddenArcs, output.ForbiddenArcCount);
+
+        var speed = player.MoveSpeedYalmsPerSec > 0.1f ? player.MoveSpeedYalmsPerSec : 6.0f;
+        var prevPt = player.Position;
+        var curSec = startSec;
+        var segCount = 0;
+
+        if (!res.NeedsMove || _workspace.WaypointCount == 0)
+        {
+            output.Segments[segCount++] = new TrajectorySegment
+            {
+                StartXZ = prevPt, EndXZ = prevPt, ArriveAtSec = curSec, DepartAtSec = curSec + 0.5f,
+                MoveMode = TrajectoryMoveMode.Stop
+            };
+        }
+        else
+        {
+            var wps = _workspace.RefinedWaypoints;
+            for (var i = 0; i < wps.Length && segCount < CommittedTrajectoryPlan.MaxSegments; i++)
+            {
+                var wp = wps[i];
+                var dt = Vector2.Distance(prevPt, wp) / speed;
+                var arriveSec = curSec + dt;
+                output.Segments[segCount++] = new TrajectorySegment
+                {
+                    StartXZ = prevPt, EndXZ = wp, ArriveAtSec = arriveSec, DepartAtSec = arriveSec,
+                    MoveMode = res.WantSprint ? TrajectoryMoveMode.Run : TrajectoryMoveMode.Run,
+                    RequiresSprint = res.WantSprint
+                };
+                prevPt = wp;
+                curSec = arriveSec;
+            }
+        }
+
+        output.SegmentCount = segCount;
+        output.CommitAtSec = startSec;
+        output.SolvedAtSec = input.NowSec;
+        output.IsValid = segCount > 0;
+    }
+}

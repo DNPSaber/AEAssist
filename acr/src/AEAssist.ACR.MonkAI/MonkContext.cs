@@ -194,7 +194,7 @@ internal readonly ref struct MonkGcdContext
     {
         get
         {
-            if (!SettingQuery.ReadBoolOrDefault(Context, MonkSettings.DungeonSaveBurst, true) || !HasTarget)
+            if (Frame.DungeonSaveBurstDisabled || !HasTarget)
                 return false;
 
             if (Frame.Encounter.IsDungeon == true
@@ -300,7 +300,7 @@ internal readonly ref struct MonkOgcdContext
     public bool RofActive => MonkPolicy.HasStatus(Frame, RiddleOfFireStatus);
     public bool BrotherhoodActive => MonkPolicy.HasStatus(Frame, BrotherhoodStatus);
     public DungeonPackMetrics Pack => HasTarget ? Policy.MeasureTrashCached(Frame, in _target) : default;
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, MonkSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
     public bool BossNearlyDead =>
         SaveBurst

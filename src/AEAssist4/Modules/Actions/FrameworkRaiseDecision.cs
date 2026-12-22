@@ -170,11 +170,11 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
         var bestPriority = int.MaxValue;
         foreach (ref readonly var member in frame.Party.Span)
         {
-            var priority = Priority(member.Role, RaiseTargetScope.PartyOnly);
+            var priority = ActionTargetResolver.RaiseTargetPriority(member.Role, RaiseTargetScope.PartyOnly);
             if (priority >= bestPriority || member.ObjectId == 0 || member.ObjectId == frame.Player.ObjectId
                 || member is not { IsDead: true, IsTargetable: true }
                 || !TargetSelection.TryFindEntity(frame, member.ObjectId, out var entity)
-                || !IsDeadPartyPlayer(frame, entity)
+                || !ActionTargetResolver.IsDeadPartyPlayer(frame, entity)
                 || ResolveCandidate(frame, entity, raiseId, range, castingCooldown) is not { } resolved)
                 continue;
             bestPriority = priority;
@@ -184,10 +184,10 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
         if (scope != RaiseTargetScope.PartyOnly)
             foreach (ref readonly var entity in frame.Entities.Span)
             {
-                if (!IsDeadFriendlyPlayer(frame, entity))
+                if (!ActionTargetResolver.IsDeadFriendlyPlayer(frame, entity))
                     continue;
                 var group = entity.IsAllianceMember ? RaiseTargetScope.PartyAndAlliance : RaiseTargetScope.AllPlayers;
-                var priority = Priority(entity.Role, group);
+                var priority = ActionTargetResolver.RaiseTargetPriority(entity.Role, group);
                 if (group > scope || priority >= bestPriority
                     || ResolveCandidate(frame, entity, raiseId, range, castingCooldown) is not { } resolved)
                     continue;
@@ -198,21 +198,8 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
         return target;
     }
 
-    // 治疗、坦克、其他职能的顺序保持一致；同职能优先小队，再团队。
-    private static int Priority(JobRole? role, RaiseTargetScope group) =>
-        3 * (role switch { JobRole.Healer => 0, JobRole.Tank => 1, _ => 2 }) + (int)group;
-
     internal static bool AllowsTarget(in CombatFrame frame, in EntitySnapshot entity, RaiseTargetScope scope) =>
-        IsDeadPartyPlayer(frame, entity)
-        || (scope != RaiseTargetScope.PartyOnly && IsDeadFriendlyPlayer(frame, entity)
-            && (entity.IsAllianceMember || scope == RaiseTargetScope.AllPlayers));
-
-    private static bool IsDeadFriendlyPlayer(in CombatFrame frame, in EntitySnapshot entity) =>
-        entity.ObjectId != 0 && entity.ObjectId != frame.Player.ObjectId
-        && entity is { Category: CombatEntityCategory.Friendly, IsPlayerCharacter: true, IsTargetable: true, IsDead: true, IsHostile: false };
-
-    private static bool IsDeadPartyPlayer(in CombatFrame frame, in EntitySnapshot entity) =>
-        entity.IsPlayerCharacter != false && ActionTargetResolver.IsDeadPartyMember(frame, entity);
+        ActionTargetResolver.AllowsRaiseTarget(frame, entity, scope);
 
     private ResolvedActionTarget? ResolveCandidate(in CombatFrame frame, in EntitySnapshot entity, uint raiseId, float range, float? castingCooldown)
     {

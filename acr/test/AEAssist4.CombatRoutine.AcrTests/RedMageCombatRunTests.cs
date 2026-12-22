@@ -4,6 +4,7 @@ using System.Text.Json;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
+using AEAssist4.Config;
 using AEAssist4.Jobs;
 using AEAssist4.Jobs.RedMage;
 using static AEAssist4.Jobs.RedMage.RedMageJobFacts;
@@ -98,10 +99,7 @@ public sealed class RedMageCombatRunTests
     {
         var frozen = LoadFrozenRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
-        var noCountdownPullCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["countdown-pull"] = SettingValue.FromBool(false)
-        });
+        var noCountdownPullCtx = new ResolverContext(1, default);
         var dummy = new EntitySnapshot[]
         {
             new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5f), 0.5f, 0f,
@@ -149,28 +147,25 @@ public sealed class RedMageCombatRunTests
     {
         var attempts = Run(100, 1, 45_000, countdownMs: 15_000, expectCompletedOpener: true, configure: ui =>
         {
-            Assert.True(ui.SetControl("reserve-corps", SettingValue.FromBool(corps)));
-            Assert.True(ui.SetControl("reserve-displacement", SettingValue.FromBool(displace)));
+            Assert.True(ui.SetSetting("reserve-corps", SettingValue.FromBool(corps)));
+            Assert.True(ui.SetSetting("reserve-displacement", SettingValue.FromBool(displace)));
         });
         Assert.Equal(dashes, attempts.Count(x => x.ActualId == 7506));
         Assert.Equal(engagements, attempts.Count(x => x.ActualId == 16527));
         Assert.Contains(attempts, x => x.ActualId == ResolutionId);
     }
 
-    [Theory]
-    [InlineData(true, 16527u)]
-    [InlineData(false, 7515u)]
-    public void RegularBurstReservesDashAndSharedBackstepCharge(bool engage, uint expected)
+    [Fact]
+    public void RegularBurstReservesDashAndSharedBackstepCharge()
     {
         var attempts = Run(100, 1, 20_000, configure: ui =>
         {
-            Assert.True(ui.SetControl("auto-engagement", SettingValue.FromBool(engage)));
             Assert.True(ui.SetControl("auto-displacement", SettingValue.FromBool(true)));
-            Assert.True(ui.SetControl("reserve-corps", SettingValue.FromBool(true)));
-            Assert.True(ui.SetControl("reserve-displacement", SettingValue.FromBool(true)));
+            Assert.True(ui.SetSetting("reserve-corps", SettingValue.FromBool(true)));
+            Assert.True(ui.SetSetting("reserve-displacement", SettingValue.FromBool(true)));
         });
         Assert.Single(attempts, x => x.ActualId == 7506);
-        Assert.Equal(expected, Assert.Single(attempts, x => x.ActualId is 16527 or 7515).ActualId);
+        Assert.Equal(16527u, Assert.Single(attempts, x => x.ActualId is 16527 or 7515).ActualId);
     }
 
     [Theory]
@@ -919,10 +914,6 @@ public sealed class RedMageCombatRunTests
         var frozen = LoadFrozenRotation();
         var lifecycleCtx = new LifecycleContext(1, default);
         var emptyCtx = new ResolverContext(1, default);
-        var highEndCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["dungeon-save-burst"] = SettingValue.FromBool(false)
-        });
         var dyingPack = BuildHostilePack(3, inCombat: true, hp: 20_000, maxHp: 100_000);
 
         ActionStateSnapshot OnlyProcsReady(ActionStateSnapshot state) =>
@@ -945,7 +936,7 @@ public sealed class RedMageCombatRunTests
         AssertNotAction(held, "vice-of-thorns");
         AssertNotAction(held, "prefulgence");
 
-        var highEndRelease = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](dyingFrame, highEndCtx);
+        var highEndRelease = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](dyingFrame with { DungeonSaveBurstDisabled = true }, emptyCtx);
         Assert.Equal(ResolverOutcome.Execute, highEndRelease.Outcome);
         Assert.Equal("vice-of-thorns", highEndRelease.Intent.ActionKey.Value);
 
@@ -1100,21 +1091,16 @@ public sealed class RedMageCombatRunTests
             k => mutations[k].SettingKey,
             k => mutations[k].Value.Bool,
             StringComparer.Ordinal);
-        Assert.True(highEndValues["countdown-pull"]);
         Assert.True(highEndValues["custom-opener"]);
         Assert.True(highEndValues["hold-displacement-moving"]);
-        Assert.False(highEndValues["dungeon-save-burst"]);
         Assert.False(highEndValues["heal"]);
 
         var dungeonValues = dungeon.MutationKeys.ToDictionary(
             k => mutations[k].SettingKey,
             k => mutations[k].Value.Bool,
             StringComparer.Ordinal);
-        Assert.False(dungeonValues["countdown-pull"]);
         Assert.False(dungeonValues["custom-opener"]);
         Assert.True(dungeonValues["hold-displacement-moving"]);
-        Assert.True(dungeonValues["dungeon-save-burst"]);
-        Assert.False(dungeonValues["potion"]);
         Assert.False(dungeonValues["heal"]);
     }
 
@@ -1126,7 +1112,7 @@ public sealed class RedMageCombatRunTests
 
         var openerPotionUsed = false;
         var openerAttempts = Run(100, enemyCount: 1, duration: 48_000, countdownMs: 15_000, expectCompletedOpener: true,
-            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))),
+            configure: _ => App.Resolve<Configuration>().CombatRoutine.AutoPotion = true,
             inspect: world => openerPotionUsed = world.UseLog.Any(u => u.ActionId == SimulatedPotions.Intelligence.ActionId));
         Assert.Contains(openerAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);
         Assert.Contains(openerAttempts, a => a.ActualId == ResolutionId);
@@ -1134,7 +1120,7 @@ public sealed class RedMageCombatRunTests
 
         var sustainedPotionUsed = false;
         var sustainedAttempts = Run(100, enemyCount: 1, duration: 25_000,
-            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))),
+            configure: _ => App.Resolve<Configuration>().CombatRoutine.AutoPotion = true,
             inspect: world => sustainedPotionUsed = world.UseLog.Any(u => u.ActionId == SimulatedPotions.Intelligence.ActionId));
         Assert.Contains(sustainedAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);
         Assert.Contains(sustainedAttempts, a => a.ActualId == EmboldenId);
@@ -1153,7 +1139,7 @@ public sealed class RedMageCombatRunTests
             [
                 new FightSegment(95_000, 130_000, FightWindow.Untargetable)
             ])),
-            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))));
+            configure: _ => App.Resolve<Configuration>().CombatRoutine.AutoPotion = true);
 
         Assert.Contains(attempts, a => a.ActualId == EmboldenId && a.SubmittedAtMs >= 130_000);
         Assert.Contains(attempts, a => a.ActualId == ManaficationId && a.SubmittedAtMs >= 130_000);

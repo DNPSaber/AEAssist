@@ -1,0 +1,359 @@
+using System.Numerics;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>
+/// L1 粗栅格时空安全位图构建与 SIPP（Safe Interval Path Planning）搜索器（自 HybridAvoidanceSolver 拆离）。
+/// </summary>
+internal static class CoarseSippPlanner
+{
+    private const int TimeBitCount = 64;
+
+    private static readonly (int Dx, int Dz, float DistScale)[] NeighborOffsets =
+    [
+        (1, 0, 1f), (-1, 0, 1f), (0, 1, 1f), (0, -1, 1f),
+        (1, 1, 1.41421356f), (1, -1, 1.41421356f), (-1, 1, 1.41421356f), (-1, -1, 1.41421356f)
+    ];
+
+    public static void BuildGrid(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        float nowSec,
+        in SolverConfig cfg)
+    {
+        var res = MathF.Max(1.0f, cfg.CoarseResolutionYalms);
+        domain.GetSearchAabb(selfPos, 18f, out var min, out var max);
+        var pad = res * 1.5f;
+        min -= new Vector2(pad, pad);
+        max += new Vector2(pad, pad);
+
+        var cols = Math.Clamp((int)MathF.Ceiling((max.X - min.X) / res), 4, 48);
+        var rows = Math.Clamp((int)MathF.Ceiling((max.Y - min.Y) / res), 4, 48);
+        while (cols * rows > SolverWorkspace.MaxCells)
+        {
+            res += 0.25f;
+            cols = Math.Clamp((int)MathF.Ceiling((max.X - min.X) / res), 4, 48);
+            rows = Math.Clamp((int)MathF.Ceiling((max.Y - min.Y) / res), 4, 48);
+        }
+
+        ws.GridOrigin = min;
+        ws.GridResolution = res;
+        ws.GridCols = cols;
+        ws.GridRows = rows;
+
+        var cellRadius = res * 0.70710678f;
+        var dt = MathF.Max(0.1f, cfg.TimeStepSec);
+        var gen = ws.CellGeneration;
+
+        for (var r = 0; r < rows; r++)
+        {
+            for (var c = 0; c < cols; c++)
+            {
+                var idx = (r * cols) + c;
+                var center = GetCellCenter(ws, idx);
+                ref var cell = ref ws.Cells[idx];
+                cell.Generation = gen;
+                cell.IsWalkable = domain.CellIntersectsWalkable(center, cellRadius, nowSec);
+                cell.HazardMask = 0UL;
+                cell.SafeTimeMask = ulong.MaxValue;
+                cell.IsAmbiguous = false;
+                cell.IntervalCount = 0;
+                cell.IntervalsBuilt = false;
+            }
+        }
+
+        var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
+        for (var hIdx = 0; hIdx < hazardCount; hIdx++)
+        {
+            ref readonly var h = ref ws.Hazards[hIdx];
+            h.ComputeAabb(out var hMin, out var hMax, cfg.SafetyMarginYalms + cellRadius);
+            var c0 = Math.Clamp((int)MathF.Floor((hMin.X - min.X) / res), 0, cols - 1);
+            var c1 = Math.Clamp((int)MathF.Floor((hMax.X - min.X) / res), 0, cols - 1);
+            var r0 = Math.Clamp((int)MathF.Floor((hMin.Y - min.Y) / res), 0, rows - 1);
+            var r1 = Math.Clamp((int)MathF.Floor((hMax.Y - min.Y) / res), 0, rows - 1);
+            var hBit = 1UL << hIdx;
+
+            for (var r = r0; r <= r1; r++)
+            {
+                for (var c = c0; c <= c1; c++)
+                {
+                    var idx = (r * cols) + c;
+                    ref var cell = ref ws.Cells[idx];
+                    if (!cell.IsWalkable)
+                        continue;
+
+                    cell.HazardMask |= hBit;
+                    var center = GetCellCenter(ws, idx);
+                    var startBit = Math.Clamp((int)MathF.Floor(MathF.Max(0f, h.StartSec - cfg.SnapshotCushionSec - nowSec) / dt), 0, TimeBitCount - 1);
+                    var endBit = Math.Clamp((int)MathF.Ceiling(MathF.Max(0f, h.EndSec - nowSec) / dt), 0, TimeBitCount - 1);
+                    if (endBit < startBit)
+                        continue;
+
+                    var midSec = nowSec + (((startBit + endBit) * 0.5f) * dt);
+                    var sdf = h.SignedDistanceAt(center, midSec) - cfg.SafetyMarginYalms;
+                    if (sdf < -cellRadius)
+                    {
+                        var mask = BuildRangeMask(startBit, endBit);
+                        cell.SafeTimeMask &= ~mask;
+                    }
+                    else if (sdf <= cellRadius)
+                    {
+                        cell.IsAmbiguous = true;
+                    }
+                }
+            }
+        }
+    }
+
+    public static bool Search(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        Vector2 startPos,
+        in GoalSpec goal,
+        float speed,
+        float nowSec,
+        in SolverConfig cfg,
+        out int goalNodeIndex,
+        out int expandedNodes)
+    {
+        ws.BeginSippSearch();
+        goalNodeIndex = -1;
+        expandedNodes = 0;
+
+        if (!TryPosToCell(ws, startPos, out var startCell))
+            return false;
+
+        EnsureIntervals(ws, startCell, cfg);
+        var startInterval = FindContainingInterval(ws, startCell, 0f);
+        var startIdx = AllocateNode(ws, startCell, startInterval, 0f, 0f, 0f, ComputeHeuristic(ws, startCell, in goal), -1);
+        if (startIdx < 0)
+            return false;
+
+        ws.HeapPush(startIdx, ws.SippNodes[startIdx].FCost);
+        var bestGoalNode = -1;
+        var bestGoalScore = float.PositiveInfinity;
+        var stepDistBase = ws.GridResolution;
+        var maxNodes = Math.Clamp(cfg.MaxSippExpandedNodes, 64, SolverWorkspace.MaxSippNodes);
+
+        while (ws.OpenHeapCount > 0 && expandedNodes < maxNodes)
+        {
+            var entry = ws.HeapPop();
+            var curIdx = entry.NodeIndex;
+            if (ws.SippNodes[curIdx].Closed)
+                continue;
+            ws.SippNodes[curIdx].Closed = true;
+            expandedNodes++;
+
+            var cur = ws.SippNodes[curIdx];
+            var curCenter = GetCellCenter(ws, cur.CellIndex);
+            var curEnd = cur.IntervalId == 255
+                ? cfg.TimeStepSec
+                : GetInterval(ws, cur.CellIndex, cur.IntervalId).EndSec;
+
+            // 终止判定：当前格已满足目标且拥有足够驻留安全时间。
+            var minSdf = EvaluateCellStaticSafety(ws, curCenter, nowSec + cur.ArrivalTimeSec, cfg);
+            var dwellOk = cur.IntervalId != 255 && (curEnd - cur.ArrivalTimeSec) >= MathF.Min(cfg.TerminalDwellSec, 0.5f) && minSdf >= 0f;
+            if (dwellOk && (goal.Kind == GoalKind.None || goal.IsSatisfiedAt(curCenter)))
+            {
+                var score = cur.GCost + goal.EvaluateCost(curCenter, startPos, minSdf);
+                if (score < bestGoalScore)
+                {
+                    bestGoalScore = score;
+                    bestGoalNode = curIdx;
+                    if (cur.GCost > 0f)
+                        break;
+                }
+            }
+            else if (cur.IntervalId != 255 && minSdf >= 0f && curEnd >= cfg.TerminalDwellSec)
+            {
+                var fallbackScore = cur.GCost + goal.EvaluateCost(curCenter, startPos, minSdf) + 2f;
+                if (fallbackScore < bestGoalScore)
+                {
+                    bestGoalScore = fallbackScore;
+                    bestGoalNode = curIdx;
+                }
+            }
+
+            var cx = cur.CellIndex % ws.GridCols;
+            var cz = cur.CellIndex / ws.GridCols;
+
+            for (var k = 0; k < NeighborOffsets.Length; k++)
+            {
+                var (dx, dz, scale) = NeighborOffsets[k];
+                var nx = cx + dx;
+                var nz = cz + dz;
+                if ((uint)nx >= (uint)ws.GridCols || (uint)nz >= (uint)ws.GridRows)
+                    continue;
+
+                var nextCell = (nz * ws.GridCols) + nx;
+                if (!ws.Cells[nextCell].IsWalkable || ws.IsEdgeBlocked(cur.CellIndex, nextCell))
+                    continue;
+
+                var nextCenter = GetCellCenter(ws, nextCell);
+                if (domain.IsBlockedBySoftObstacle(curCenter, nextCenter, nowSec + cur.ArrivalTimeSec))
+                    continue;
+
+                var moveSec = (stepDistBase * scale) / speed;
+                EnsureIntervals(ws, nextCell, cfg);
+                var intervalCount = ws.Cells[nextCell].IntervalCount;
+
+                for (byte iv = 0; iv < intervalCount; iv++)
+                {
+                    var safeIv = GetInterval(ws, nextCell, iv);
+                    var earliestDepart = MathF.Max(cur.ArrivalTimeSec, safeIv.StartSec - moveSec);
+                    if (earliestDepart > curEnd)
+                        continue;
+
+                    var arrive = earliestDepart + moveSec;
+                    if (arrive > safeIv.EndSec)
+                        continue;
+
+                    var gCost = cur.GCost + (stepDistBase * scale) + ((earliestDepart - cur.ArrivalTimeSec) * 0.25f);
+                    var keySlot = (nextCell * SolverWorkspace.MaxIntervalsPerCell) + iv;
+                    if (ws.CellIntervalNodeGen[keySlot] == ws.SearchGeneration)
+                    {
+                        var existingIdx = ws.CellIntervalNodeIndex[keySlot];
+                        if (ws.SippNodes[existingIdx].GCost <= gCost)
+                            continue;
+                    }
+
+                    var h = ComputeHeuristic(ws, nextCell, in goal);
+                    var nextNodeIdx = AllocateNode(ws, nextCell, iv, arrive, earliestDepart, gCost, gCost + h, curIdx);
+                    if (nextNodeIdx >= 0)
+                    {
+                        ws.CellIntervalNodeGen[keySlot] = ws.SearchGeneration;
+                        ws.CellIntervalNodeIndex[keySlot] = nextNodeIdx;
+                        ws.HeapPush(nextNodeIdx, gCost + h);
+                    }
+                }
+            }
+        }
+
+        goalNodeIndex = bestGoalNode;
+        return bestGoalNode >= 0;
+    }
+
+    public static int ExtractCorridor(SolverWorkspace ws, int goalNodeIndex)
+    {
+        var count = 0;
+        var idx = goalNodeIndex;
+        while (idx >= 0 && count < SolverWorkspace.MaxCorridorLength)
+        {
+            var node = ws.SippNodes[idx];
+            ws.CorridorCells[count] = node.CellIndex;
+            ws.CorridorArrivalTimes[count] = node.ArrivalTimeSec;
+            ws.CorridorDepartTimes[count] = node.DepartFromParentSec;
+            count++;
+            idx = node.ParentNodeIndex;
+        }
+
+        for (int l = 0, r = count - 1; l < r; l++, r--)
+        {
+            (ws.CorridorCells[l], ws.CorridorCells[r]) = (ws.CorridorCells[r], ws.CorridorCells[l]);
+            (ws.CorridorArrivalTimes[l], ws.CorridorArrivalTimes[r]) = (ws.CorridorArrivalTimes[r], ws.CorridorArrivalTimes[l]);
+            (ws.CorridorDepartTimes[l], ws.CorridorDepartTimes[r]) = (ws.CorridorDepartTimes[r], ws.CorridorDepartTimes[l]);
+        }
+
+        ws.CorridorLength = count;
+        return count;
+    }
+
+    public static Vector2 GetCellCenter(SolverWorkspace ws, int cellIndex)
+    {
+        var c = cellIndex % ws.GridCols;
+        var r = cellIndex / ws.GridCols;
+        return new Vector2(ws.GridOrigin.X + ((c + 0.5f) * ws.GridResolution), ws.GridOrigin.Y + ((r + 0.5f) * ws.GridResolution));
+    }
+
+    private static bool TryPosToCell(SolverWorkspace ws, Vector2 pos, out int cellIndex)
+    {
+        var c = Math.Clamp((int)MathF.Floor((pos.X - ws.GridOrigin.X) / ws.GridResolution), 0, ws.GridCols - 1);
+        var r = Math.Clamp((int)MathF.Floor((pos.Y - ws.GridOrigin.Y) / ws.GridResolution), 0, ws.GridRows - 1);
+        cellIndex = (r * ws.GridCols) + c;
+        return (uint)cellIndex < (uint)(ws.GridCols * ws.GridRows);
+    }
+
+    private static void EnsureIntervals(SolverWorkspace ws, int cellIndex, in SolverConfig cfg)
+    {
+        ref var cell = ref ws.Cells[cellIndex];
+        if (cell.IntervalsBuilt)
+            return;
+
+        cell.IntervalsBuilt = true;
+        var mask = cell.SafeTimeMask;
+        var dt = MathF.Max(0.1f, cfg.TimeStepSec);
+        var baseIdx = cellIndex * SolverWorkspace.MaxIntervalsPerCell;
+        byte count = 0;
+
+        var bit = 0;
+        while (bit < TimeBitCount && count < SolverWorkspace.MaxIntervalsPerCell)
+        {
+            while (bit < TimeBitCount && ((mask >> bit) & 1UL) == 0UL) bit++;
+            if (bit >= TimeBitCount) break;
+            var start = bit;
+            while (bit < TimeBitCount && ((mask >> bit) & 1UL) != 0UL) bit++;
+            var endSec = bit >= TimeBitCount ? 100f : bit * dt;
+            ws.CellIntervals[baseIdx + count] = new SafeInterval(start * dt, endSec);
+            count++;
+        }
+
+        cell.IntervalCount = count;
+    }
+
+    private static byte FindContainingInterval(SolverWorkspace ws, int cellIndex, float relTimeSec)
+    {
+        var count = ws.Cells[cellIndex].IntervalCount;
+        var baseIdx = cellIndex * SolverWorkspace.MaxIntervalsPerCell;
+        for (byte i = 0; i < count; i++)
+        {
+            var iv = ws.CellIntervals[baseIdx + i];
+            if (relTimeSec >= iv.StartSec - 1e-4f && relTimeSec <= iv.EndSec)
+                return i;
+        }
+        return 255;
+    }
+
+    private static SafeInterval GetInterval(SolverWorkspace ws, int cellIndex, byte iv) =>
+        ws.CellIntervals[(cellIndex * SolverWorkspace.MaxIntervalsPerCell) + iv];
+
+    private static int AllocateNode(SolverWorkspace ws, int cell, byte iv, float arrive, float depart, float g, float f, int parent)
+    {
+        if (ws.SippNodeCount >= SolverWorkspace.MaxSippNodes)
+            return -1;
+        var idx = ws.SippNodeCount++;
+        ws.SippNodes[idx] = new SippNode
+        {
+            SearchGeneration = ws.SearchGeneration, CellIndex = cell, IntervalId = iv,
+            ArrivalTimeSec = arrive, DepartFromParentSec = depart,
+            GCost = g, FCost = f, ParentNodeIndex = parent, Closed = false
+        };
+        return idx;
+    }
+
+    private static float ComputeHeuristic(SolverWorkspace ws, int cellIndex, in GoalSpec goal) =>
+        goal.Kind is GoalKind.PointAnchor or GoalKind.SoakDisk
+            ? Vector2.Distance(GetCellCenter(ws, cellIndex), goal.TargetPosition)
+            : 0f;
+
+    private static float EvaluateCellStaticSafety(SolverWorkspace ws, Vector2 pos, float timeSec, in SolverConfig cfg)
+    {
+        var minSdf = float.PositiveInfinity;
+        for (var i = 0; i < ws.ActiveHazardCount; i++)
+        {
+            ref readonly var h = ref ws.Hazards[i];
+            if (h.EndSec <= timeSec || h.StartSec - cfg.SnapshotCushionSec > timeSec)
+                continue;
+            minSdf = MathF.Min(minSdf, h.SignedDistanceAt(pos, timeSec) - cfg.SafetyMarginYalms);
+        }
+        return minSdf;
+    }
+
+    private static ulong BuildRangeMask(int startBit, int endBit)
+    {
+        if (endBit - startBit >= 63)
+            return ulong.MaxValue;
+        var width = endBit - startBit + 1;
+        return ((1UL << width) - 1UL) << startBit;
+    }
+}

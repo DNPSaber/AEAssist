@@ -21,7 +21,7 @@
 | `m` | `long` | 是 | 单调时钟毫秒（`sampledAtMs` / `StartedAtMonoMs`） |
 | `f` | `long` | 否 | 帧序号；为 `0` 时省略 |
 | `lvl` | `string` | 是 | `"dbg"` \| `"inf"` \| `"wrn"` \| `"err"`（`CombatLogLevel`） |
-| `cat` | `string` | 是 | `"combat"` \| `"sched"` \| `"plan"` \| `"req"` \| `"target"` \| `"frame"` \| `"enc"` \| `"job"` \| `"acr"`（`CombatLogCategory`） |
+| `cat` | `string` | 是 | `"combat"` \| `"sched"` \| `"plan"` \| `"req"` \| `"target"` \| `"frame"` \| `"enc"` \| `"job"` \| `"acr"` \| `"trust"`（`CombatLogCategory`） |
 | `ev` | `string` | 是 | 点分隔事件 ID（见下节事件分类表） |
 | `phase` | `string` | 否 | 当前副本阶段 ID（非空时同时输出 `pt`） |
 | `pt` | `long` | 否 | 当前阶段已过毫秒（`phaseElapsedMs`） |
@@ -46,9 +46,10 @@
 | `req` | `req.manual.enqueue`, `req.manual.drop`, `req.accept`, `req.reject`, `req.expire`, `req.cmd.fault`, `req.mit.trigger`, `req.mit.skip`, `req.kb.trigger` |
 | `target` | `target.reject`, `target.resolve_fail`, `target.override`, `target.enemy_list_unavailable`, `target.switch` |
 | `frame` | `frame.skip`, `frame.event_loss`, `frame.gauge.drop`, `frame.gauge.anomaly` |
-| `enc` | `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.weather`（战中天气切换边沿 `{ prev, next }`，无条件记录）, `enc.target_seen`（战中敌对目标首次可选中记录 `{ dataId, bnpcNameId, name }`，单场每 `dataId` 一次）, `enc.bmr.hint`, `enc.bmr.unavailable` |
+| `enc` | `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.bb.write`, `enc.bb.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`, `enc.weather`（战中天气切换边沿 `{ prev, next }`，无条件记录）, `enc.target_seen`（战中敌对目标首次可选中记录 `{ dataId, bnpcNameId, name }`，单场每 `dataId` 一次）, `enc.bmr.hint`, `enc.bmr.unavailable` |
 | `job` | `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip` |
 | `acr` | `acr.log`（汇总 ACR 的 `Log.Debug/Info/Warning/Error`，`src` 为 `<acrFolder>`） |
+| `trust` | `trust.load`（数据/脚本加载与耗时）、`trust.compile`（单副本按需 Roslyn 编译与诊断数）、`trust.flow.node`（纯 JSON 副本流程节点推进）、`trust.phase`（内部阶段迁移）、`trust.slot.assign`（8 人槽位分配）、`trust.slot.rebind`（槽位重绑定与原因）、`trust.move.plan`（走位计划边沿变更）、`trust.sprint.plan`（冲刺计划与预留决策）、`trust.guard.fallback`（主线程护栏熔断回退）、`trust.hit.unplanned`（未规划受击保底抓拍：`actionId`/`actionName`/`sourceEntityId`/`sourceDataId`/`damage`/`mechanicHint`/`playerX`/`playerZ`） |
 
 ## 离线分析工具
 
@@ -59,8 +60,8 @@ node tools/combat-log-analyzer.mjs list <target> [--json]
 node tools/combat-log-analyzer.mjs summary <target> [--fight N] [--json]
 node tools/combat-log-analyzer.mjs query <target> [--fight N] [--cat csv] [--ev csv-or-glob] [--lvl dbg|inf|wrn|err] [--phase id] [--from t] [--to t] [--pt-from t] [--pt-to t] [--action id-or-name] [--src pat] [--text regex] [--context N] [--limit N] [--offset N] [--format compact|table|json|jsonl]
 node tools/combat-log-analyzer.mjs timeline <target> [--fight N] [--phase id] [--json]
-node tools/combat-log-analyzer.mjs diagnose <target> [--fight N] [--focus all|acr|encounter|job] [--json]
+node tools/combat-log-analyzer.mjs diagnose <target> [--fight N] [--focus all|acr|encounter|job|trust] [--json]
 node tools/combat-log-analyzer.mjs html <target> [--fight N] [--out report.html]
 ```
 
-时间参数支持毫秒（`1500`、`-3000`）、秒（`12.5s`）与分秒记法（`1:23.4`、`-0:05.0`）。
+使用 `--focus trust` 可专聚焦 `cat="trust"` 10 类事件，汇总加载/编译耗时、流程推进、槽位重绑定、护栏熔断与按 `actionId` 归类的未规划受击（`trust.hit.unplanned`）补洞建议；`html` 报告同步内嵌对应诊断面板。时间轴单局黑板写入统一走 `enc.bb.write` / `enc.bb.reset`（不再有 `trust.bb.write`）。时间参数支持毫秒（`1500`、`-3000`）、秒（`12.5s`）与分秒记法（`1:23.4`、`-0:05.0`）。

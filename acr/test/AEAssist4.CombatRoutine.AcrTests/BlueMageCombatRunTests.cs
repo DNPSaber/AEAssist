@@ -426,20 +426,16 @@ public sealed class BlueMageCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, bossOgcd.Outcome);
         Assert.Equal("nightbloom", bossOgcd.Intent.ActionKey.Value);
 
-        // 3. 显式关闭 dungeon-save-burst（对应 preset.high_end）：残血波次不再扣留月之笛与月下彼岸花。
-        var highEndCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["dungeon-save-burst"] = SettingValue.FromBool(false)
-        });
+        // 3. 宿主关闭道中留爆发（DungeonSaveBurstDisabled = true）：残血波次不再扣留月之笛与月下彼岸花。
         var highEndGcdFrame = BuildResolverFrame(frozen.ActionCatalog, inCombat: true,
             canSubmitGcd: true, canSubmitOgcd: false, isDungeon: true, inBossBattle: false, entities: dyingPack,
             actionOverride: state => state.ActionKey.Value is "breath-of-magic" or "mortal-flame"
                 ? state with { Availability = Availability.Unavailable, IsUnlocked = false, IsUsable = false }
                 : state.ActionKey.Value == "triple-trident"
                     ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
-                    : state);
+                    : state) with { DungeonSaveBurstDisabled = true };
         frozen.Update?.Invoke(highEndGcdFrame, lifecycleCtx);
-        var highEndGcd = frozen.ResolverHandlers["Gcd:blue-mage-gcd"](highEndGcdFrame, highEndCtx);
+        var highEndGcd = frozen.ResolverHandlers["Gcd:blue-mage-gcd"](highEndGcdFrame, defaultCtx);
         Assert.Equal(ResolverOutcome.Execute, highEndGcd.Outcome);
         Assert.Equal("moon-flute", highEndGcd.Intent.ActionKey.Value);
 
@@ -448,9 +444,9 @@ public sealed class BlueMageCombatRunTests
             statuses: new[] { new StatusSnapshot(1, WaxingNocturneStatus, 1, 12_000, 1) },
             actionOverride: state => state.ActionKey.Value is "eruption" or "feather-rain"
                 ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
-                : state);
+                : state) with { DungeonSaveBurstDisabled = true };
         frozen.Update?.Invoke(highEndOgcdFrame, lifecycleCtx);
-        var highEndOgcd = frozen.ResolverHandlers["Ogcd:blue-mage-ogcd"](highEndOgcdFrame, highEndCtx);
+        var highEndOgcd = frozen.ResolverHandlers["Ogcd:blue-mage-ogcd"](highEndOgcdFrame, defaultCtx);
         Assert.Equal(ResolverOutcome.Execute, highEndOgcd.Outcome);
         Assert.Equal("nightbloom", highEndOgcd.Intent.ActionKey.Value);
     }
@@ -464,22 +460,18 @@ public sealed class BlueMageCombatRunTests
         Assert.Equal(5, ui.Hotkeys.Count);
 
         var controlsPane = Assert.Single(ui.Panes, p => p.Key == "controls");
-        Assert.Contains("dungeon-save-burst", controlsPane.ItemKeys);
+        Assert.DoesNotContain("dungeon-save-burst", controlsPane.ItemKeys);
+        Assert.DoesNotContain(ui.Controls, c => c.Key == "dungeon-save-burst");
 
         var highEnd = Assert.Single(ui.Presets, p => p.Key == "preset.high_end");
         var dungeon = Assert.Single(ui.Presets, p => p.Key == "preset.dungeon");
-        var mutations = ui.Mutations.ToDictionary(m => m.Key, StringComparer.Ordinal);
 
         Assert.Contains("mut.moon_flute.on", highEnd.MutationKeys);
         Assert.Contains("mut.heal.on", highEnd.MutationKeys);
         Assert.Contains("mut.cleanse.on", highEnd.MutationKeys);
         Assert.Contains("mut.final_sting.off", highEnd.MutationKeys);
-        Assert.Contains("mut.dungeon_save_burst.off", highEnd.MutationKeys);
-        Assert.False(mutations["mut.dungeon_save_burst.off"].Value.Bool);
 
         Assert.Contains("mut.moon_flute.on", dungeon.MutationKeys);
-        Assert.Contains("mut.dungeon_save_burst.on", dungeon.MutationKeys);
-        Assert.True(mutations["mut.dungeon_save_burst.on"].Value.Bool);
 
         var world = CreateBlueMageWorld(80);
         InRotation(world, mitigate: false, heal: true, (_, _, _) =>
@@ -754,8 +746,8 @@ public sealed class BlueMageCombatRunTests
                 RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true,
                 CanSubmitOgcd: true, SecondHalfOpen: false, ClosedForCycle: false);
             var tightWindow = openWindow with { GcdRemainingMs = 600 };
-            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow }, potionCtx);
-            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow, AutoPotionEnabled = true }, potionCtx);
+            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow, AutoPotionEnabled = true }, potionCtx);
         }));
 
         Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
@@ -1171,14 +1163,13 @@ public sealed class BlueMageCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
-            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             host.MockFramework.TriggerFrame();
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             if (!heal)
                 Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(potion)));
+            configuration.CombatRoutine.AutoPotion = potion;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);

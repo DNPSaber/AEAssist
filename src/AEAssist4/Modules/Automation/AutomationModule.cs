@@ -397,6 +397,13 @@ internal sealed class AutomationModule : IModule
             else if (action.Id == 41640)
                 UiTooltip.ForLast(App.Loc("automation.occult_crescent.starfall")); // 陨石会消耗自身最大体力的 90%。
 
+            if (action.TargetsDead)
+            {
+                using (UiLayout.Indent())
+                using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                    UiText.Wrapped(App.Loc("automation.occult_crescent.raise_help")); // 受「共通技能 → 自动复活」开关与复活范围控制。
+            }
+
             if (action.Options.Length > 0)
             {
                 using (UiLayout.Indent())

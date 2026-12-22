@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "pilgrimstraverse_1288",
+  "territoryId": 1288,
+  "stages": [
+    {
+      "stageId": "P1",
+      "rules": [
+        {
+          "ruleId": "dd80forgiven_profanity_selftargetedaoe_43468",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 43468,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Donut",
+          "originSource": "SourceActor",
+          "param1": 40,
+          "param2": 8,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd80forgiven_profanity_selftargetedaoe_43472",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 43472,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 12,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ]
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 1,
+    "centerX": -600,
+    "centerZ": -300,
+    "halfWidthOrRadius": 19.5,
+    "halfLength": 0,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

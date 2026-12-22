@@ -6,7 +6,7 @@
 
 - `BardAiPackageEntry`：`IRoutinePackage` / `ICombatRoutinePackageHost` 入口，跨重建持有 `BardControl`。
 - `BardAiRotationEntry`：唯一循环组合入口，每帧一次刷新时间轴投影与运行态、发布 6 项 `bard.*` 实时命名事实（含 `bard.coda_count`）、注册 `BardDebugPanel` 并驱动 GCD / oGCD 两条纯优先级链。
-- `BardAiSettings`：通过 `AcrStandardUiBuilder` 装配三大浮窗（Popup 1 图标/宏热键栏、Popup 2 无圆点胶囊开关栏、Popup 3 更新日志与分段设置），含 `DungeonSaveBurst`、`opener`（`1g100`/`2g100`/`3g100`/`4g100`）开关/选项、对称变更键（含 `auto_mitigation.off` / `hold_apex.on`）及 `PresetHighEnd` / `PresetDungeon` 预设，并与 `loc/*.json` 键集严格对称（自动打断由宿主框架统一管理，本包仅提供 `util.interrupt` 命令）。
+- `BardAiSettings`：通过 `AcrStandardUiBuilder` 装配三大浮窗（Popup 1 图标/宏热键栏、Popup 2 无圆点胶囊开关栏、Popup 3 更新日志与分段设置），诗人自有浮层开关仅保留 `dot` 与 `hold_apex`，含 `opener`（`1g100`/`2g100`/`3g100`/`4g100`）开关/选项、对称变更键（含 `hold_apex.on`）及 `PresetHighEnd` / `PresetDungeon` 预设，并与 `loc/*.json` 键集严格对称（自动减伤、自动爆发药、自动打断、倒计时开怪与道中留爆发均由宿主框架统一管理，本包仅提供 `util.interrupt` 命令）。
 - `BardAiCommands`：参数化/宏控制命令（`bard.cut_song` / `bard.set_song_mode` / `bard.set_song_durations` / `bard.hold_action` / `bard.use_buff` / `bard.set_burst_mode` / `bard.force_iron_jaws` / `bard.dump_apex` / `bard.pool_heartbreak` / `bard.set_opener` / `bard.suppress_burst` / `bard.suppress_dot` / `bard.set_dot_mode` / `bard.hold_apex` / `bard.emergency_ceasefire` / `bard.restore_defaults` / `bard.potion` 及旧别名）与防御/辅助命令（`mit.party.*` / `util.cleanse.wardens_paean`（支持 `target`/`slot`）/ `util.anti_kb` / `util.interrupt`）。
 - `BardActions`（`BardActions.cs`，含 `BardAction`、`BardActionTag`、`BardActionDef`）：位于本包内的 100 级动作目录、键反查与标签定义（无估值算术；仅 `ladonsbite`/`shadowbite`/`rain-of-death` 标为 `IsOffensiveAoe`）。
 

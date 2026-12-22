@@ -49,12 +49,16 @@ public interface ICombatFrame
     AoeTargetingDecision AoeTargeting => default;
     /// <summary>宿主的全局自动减伤开关，供职业的自动防护规则读取。</summary>
     bool AutoMitigationEnabled => false;
-    /// <summary>宿主共通动作中的自动真北总开关是否启用。</summary>
+    /// <summary>宿主的全局自动爆发药开关（默认 false）。</summary>
+    bool AutoPotionEnabled => false;
+    /// <summary>宿主的全局自动真北总开关是否启用。</summary>
     bool AutoTrueNorthEnabled => false;
     /// <summary>框架当前禁止 ACR 开启爆发或使用爆发药。</summary>
     bool BurstDisabled => false;
     /// <summary>框架当前禁止有范围伤害的动作和AoE目标推荐。</summary>
     bool AoeDisabled => false;
+    /// <summary>框架当前关闭四人本道中残血留爆发（默认 false 表示开启留爆发）。</summary>
+    bool DungeonSaveBurstDisabled => false;
     /// <summary>宿主发布的自动带伤害目标突进技能最大距离（雅尔姆）；null 或 0 表示不限制。</summary>
     float? DamageDashMaxRangeYalms => null;
     /// <summary>双方脱战且宿主授权当前目标的常规决策。仅在常规解析器回调期间为真，不改变战斗事实或计时。</summary>

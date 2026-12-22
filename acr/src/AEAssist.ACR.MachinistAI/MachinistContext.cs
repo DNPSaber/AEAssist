@@ -152,7 +152,7 @@ internal readonly ref struct MachinistContext
         && HasAttack;
     public bool IsOverheated => HasGauge && Gauge.IsOverheated;
     public bool Burst => !Frame.BurstDisabled;
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, MachinistSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public bool WildfireBossOnly => SettingQuery.ReadBoolOrDefault(CallbackContext, MachinistSettings.WildfireBossOnly, false);
 
     public long NormalGcdMs =>
@@ -508,7 +508,7 @@ internal readonly ref struct MachinistContext
         get
         {
             var window = Frame.ExecutionWindow;
-            if (!Burst || !SettingQuery.ReadBoolOrDefault(CallbackContext, MachinistSettings.Potion, false)
+            if (!Burst || !Frame.AutoPotionEnabled
                 || window.GcdDurationMs is not > MachinistJobFacts.BlazingGcdMs
                 || window.ConfirmedWeaveCount != 0
                 || window.SubmittedWeaveReservations != 0

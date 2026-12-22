@@ -124,7 +124,7 @@ internal static class WarriorOgcdRules
                 || (ctx.Frame.Player.Combo is { RemainingMs: > 0 } activeCombo && activeCombo.LastActionId == Maim.CanonicalId));
         if (ctx.Melee && (ctx.Releasing || preReleaseSetup)
             && IsPotionBurstWindow(in ctx)
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);

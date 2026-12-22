@@ -3,18 +3,18 @@ rem =====================================================================
 rem  publish-small.bat - build and publish a small update (z + 1 only)
 rem
 rem  Thin double-click launcher delegating to tools\publish-small.ps1:
-rem    1. build-release.bat (Release/x64 host + ACR + skills + OSS bundle)
-rem    2. build tools\AEAssist4.ReleaseTool
-rem    3. publish to COS with --bump patch (only z increments, e.g. 1.1.0 -> 1.1.1)
-rem    4. commit + push the updated version.json to git
+rem    1. preflight git/gh/commit notes -> Output\Release\ReleaseNotes-<ver>.md
+rem    2. build-release.bat -> Output\Release\AEAssist4.zip + pluginmaster.json
+rem    3. update version.json + root pluginmaster.json, commit, tag v<ver>, push
+rem    4. gh release create v<ver> uploading AEAssist4.zip + pluginmaster.json
 rem    5. show a final dialog: published / failed (with the error excerpt)
 rem
 rem  For regular releases (y + 1, z = 0), use publish-release.bat instead.
 rem
 rem  Usage:
 rem    publish-small.bat                   publish small update (z + 1)
+rem    publish-small.bat -DryRun           build and preview without git/GitHub changes
 rem    publish-small.bat -NoPrompt         no final dialog (CI / scripting)
-rem    publish-small.bat -ConfigFile x.json  use another release config
 rem
 rem  NOTE: keep this file ASCII-only. cmd.exe parses batch files with the
 rem  OEM code page, so non-ASCII text here breaks the parser on some hosts.

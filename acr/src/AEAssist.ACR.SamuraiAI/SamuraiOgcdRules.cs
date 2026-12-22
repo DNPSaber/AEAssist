@@ -120,7 +120,7 @@ internal static class SamuraiOgcdRules
             return ResolverResult.NoDecision;
 
         var burst = ctx.BurstClock;
-        if (SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.Potion, false)
+        if (ctx.Frame.AutoPotionEnabled
             && ctx.MeleeReach
             && ctx.HasFugetsu
             && (ctx.InOwnBurst || burst.RemainingMs > ProcMarginMs)

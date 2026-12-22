@@ -17,4 +17,8 @@ public static class UpdatePriorities
     public const int OverlayLayoutFlush = 7;
     public const int DtrBar = 8;
     public const int WaymarkPeerDiscovery = 9;
+    // 副本流程自动化帧驱动：在脱战或 ACR 暂停态按需运行，只产出移动意图。
+    public const int DutyFlowFrameUpdate = 10;
+    // 统一运动仲裁：排在避险求解（随 CombatRoutine）与副本流程之后，用当帧意图驱动移动。
+    public const int MovementArbitration = 11;
 }

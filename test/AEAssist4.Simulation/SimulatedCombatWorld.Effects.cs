@@ -189,7 +189,10 @@ public sealed partial class SimulatedCombatWorld
         if (_sourceLost || IsPlayerActionLocked)
             return true;
         if (_player.IsMoving && _castRemainingMs > SlidecastWindowMs)
+        {
+            MoveInterruptedCastCount++;
             return true;
+        }
         if (_player.CurrentMp < ResourceCostOf(_activeCast.Spec))
             return true;
         return !IsActiveCastTargetValid();

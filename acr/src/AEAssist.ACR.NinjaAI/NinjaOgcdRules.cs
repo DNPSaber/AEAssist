@@ -196,7 +196,7 @@ internal static class NinjaOgcdRules
             || burst.RemainingMs > 0
             || burst.ExpectedInMs is <= 8_500
             || (ctx.Level < MugLevel && ctx.KunaiCd <= 5_000);
-        if (SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
+        if (ctx.Frame.AutoPotionEnabled
             && ctx.BurstAllowed
             && !ctx.HoldLongTrashBurst
             && ctx.MeleeReachable

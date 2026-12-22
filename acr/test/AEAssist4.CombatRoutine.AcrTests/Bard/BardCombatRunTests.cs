@@ -353,6 +353,7 @@ public sealed class BardCombatRunTests
             combat.IsEnabled = false;
             combat.IsBurstEnabled = enableBurst;
             combat.IsAoeEnabled = true;
+            combat.IsAutoPotionEnabled = true;
             // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，再直接加载构建产物单包。
             host.MockFramework.TriggerFrame();
 

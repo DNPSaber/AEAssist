@@ -14,11 +14,11 @@ namespace AEAssist4.Framework.Di;
 // DI 组合根：串联源生成的 Dalamud 服务、业务服务与模块注册，并补充少量无法用特性声明的注册。
 public static partial class ServiceRegistrar
 {
-    public static IServiceProvider Build(IDalamudHost host, string? runtimeRoot = null, string? releaseVersion = null)
+    public static IServiceProvider Build(IDalamudHost host)
     {
         var services = new ServiceCollection();
         services.AddSingleton(host);
-        AddCore(services, runtimeRoot, releaseVersion);
+        AddCore(services);
         return services.BuildServiceProvider();
     }
 
@@ -26,21 +26,20 @@ public static partial class ServiceRegistrar
     // 调用方可在 Register 之后、Build 之前覆盖任意注册项。
     public static void Register(IServiceCollection services)
     {
-        AddCore(services, runtimeRoot: null);
+        AddCore(services);
     }
 
-    private static void AddCore(IServiceCollection services, string? runtimeRoot, string? releaseVersion = null)
+    private static void AddCore(IServiceCollection services)
     {
         // 从 IDalamudHost 提取所有 Dalamud 单服务注册进 DI，使业务代码可直接构造注入。
         AddGeneratedDalamudServices(services);
-        services.AddSingleton(CoreVersionInfo.Create(releaseVersion));
+        services.AddSingleton(CoreVersionInfo.Create());
 
         // 先于业务服务与模块注册 RuntimePathLayout，避免构造后手工修补路径。
         services.TryAddSingleton(sp =>
         {
             var pluginInterface = sp.GetRequiredService<IDalamudPluginInterface>();
             return RuntimePathLayout.Resolve(
-                runtimeRoot,
                 pluginInterface.AssemblyLocation?.Directory?.FullName,
                 pluginInterface.GetPluginConfigDirectory());
         });

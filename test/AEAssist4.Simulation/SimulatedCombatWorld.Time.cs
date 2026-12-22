@@ -67,6 +67,7 @@ public sealed partial class SimulatedCombatWorld
         AdvanceSchedule(from, now);
         AdvanceRecasts(deltaMs);
         _animationLockMs = MathF.Max(0f, _animationLockMs - deltaMs);
+        _movementIntegrator?.Invoke(deltaMs);
         AdvanceCast(deltaMs);
         AdvanceNpcCasts(deltaMs);
         // 须在 AdvanceStatuses 推动 _dotTickPhaseMs 之前按段起点相位计算 3 秒回蓝边界，避免被事件切分到 3000ms 整点时漏跳。

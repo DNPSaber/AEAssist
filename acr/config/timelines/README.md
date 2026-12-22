@@ -18,11 +18,11 @@ acr/config/timelines/          # 源码侧（本仓库）
 
 ```
 Timelines/
-  _baseline/                   # 官方发布包写入，Updater 管理
-  <third-party-id>/            # 第三方仓库，玩家/作者自行安装
+  _baseline/                   # 官方基线仓库（随插件包分发，位于安装目录 Timelines/_baseline/）
+  <third-party-id>/            # 第三方仓库（持久化保存在 pluginConfigs/AEAssist4/Timelines/）
 ```
 
-本地开发同样由构建流程铺好这份数据：`build-release.bat` 打包完 `OssRelease` 后，会把同一份官方 `_baseline` 复制到 `Output/<Config>/Timelines/_baseline/`，从 `Output/<Config>/` 启动的宿主与模拟器因此能直接读到官方时间轴；该步骤只重建 `_baseline`，旁边的第三方仓库目录不会被删除。
+本地开发同样由构建流程铺好这份数据：`build-release.bat` 会通过 `tools/stage-dev-timelines.ps1` 把官方 `_baseline` 复制到 `Output/<Config>/Timelines/_baseline/`，从 `Output/<Config>/` 启动的宿主与模拟器因此能直接读到官方时间轴；该步骤只重建 `_baseline`，旁边的第三方仓库目录不会被删除。
 
 ## 仓库命名规则
 

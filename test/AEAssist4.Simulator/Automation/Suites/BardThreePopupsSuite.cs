@@ -111,14 +111,12 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             var pills = new[]
             {
                 (Key: "dot", Label: App.Loc("ai.bard.short.dot")),
-                (Key: "auto_potion", Label: App.Loc("ai.bard.short.auto_potion")),
-                (Key: "auto_mitigation", Label: App.Loc("ai.bard.short.auto_mitigation")),
                 (Key: "hold_apex", Label: App.Loc("ai.bard.short.hold_apex")),
             };
             foreach (var (_, label) in pills)
                 session.Locate(Popup2Win, UiWidgetRole.PillToggle, label: label).ExpectVisible();
 
-            // 逐个点击四个胶囊，验证 Controls 快照双向翻转
+            // 逐个点击诗人自有胶囊，验证 Controls 快照双向翻转
             foreach (var (key, label) in pills)
             {
                 var before = ReadBoolControl(ui, key);
@@ -127,11 +125,24 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
                 Require(after == !before, $"PillToggle '{key}' did not flip control value (before={before}, after={after})");
             }
 
-            // 恢复为 dot=ON, auto_potion=ON, auto_mitigation=ON, hold_apex=OFF，同帧展示开启态与关闭态胶囊对比
+            // 校验收归宿主的「减伤」与「爆发药」胶囊在浮层可见且可双向翻转宿主开关
+            var mitPill = session.Locate(Popup2Win, UiWidgetRole.PillToggle, label: App.Loc("combat.auto_mitigation_short"));
+            mitPill.ExpectVisible();
+            var mitBefore = session.CombatRoutine.IsAutoMitigationEnabled;
+            mitPill.Click();
+            Require(session.CombatRoutine.IsAutoMitigationEnabled == !mitBefore, "Host auto-mitigation PillToggle did not flip");
+
+            var potPill = session.Locate(Popup2Win, UiWidgetRole.PillToggle, label: App.Loc("combat.auto_potion_short"));
+            potPill.ExpectVisible();
+            var potBefore = session.CombatRoutine.IsAutoPotionEnabled;
+            potPill.Click();
+            Require(session.CombatRoutine.IsAutoPotionEnabled == !potBefore, "Host auto-potion PillToggle did not flip");
+
+            // 恢复为 dot=ON, hold_apex=OFF，宿主减伤/爆发药恢复开启态，同帧展示开启态与关闭态胶囊对比
             ui.SetControl("dot", SettingValue.FromBool(true));
-            ui.SetControl("auto_potion", SettingValue.FromBool(true));
-            ui.SetControl("auto_mitigation", SettingValue.FromBool(true));
             ui.SetControl("hold_apex", SettingValue.FromBool(false));
+            session.CombatRoutine.IsAutoMitigationEnabled = true;
+            session.CombatRoutine.IsAutoPotionEnabled = true;
             // 鼠标挪开、等翻转动效（约 0.55 秒）放完再截静态图。
             session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
             session.StepFrame(45);

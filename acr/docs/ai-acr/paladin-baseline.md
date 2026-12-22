@@ -30,7 +30,7 @@
   - `countdown-pull`（倒计时远程开怪，默认关闭）：在宿主预拉窗口内对 Boss 或训练假人预读圣灵（≤ 1500ms 且 `!FrameQuery.CannotHardcast`）或低等级投盾（≤ 500ms）。
   - `potion`（双数分钟爆发力量药，默认关闭）：在首轮或双数分钟战逃反应期间经 `BurstPotionGuard` 统一门控（`>= 800ms` 织入窗、`Medicated` 49 与 2s 防重交、`> 15s` 终战/停手保护）自动饮用力量药。
   - `auto-interrupt`（自动打断可打断读条，默认开启，入 `controls` 浮层）。
-  - `dungeon-save-burst`（四人本残血波次保留爆发，默认开启，入 `controls` 浮层）。
+  - 道中留爆发已收归宿主「战斗循环 → 副本道中保留爆发」（`ICombatFrame.DungeonSaveBurstDisabled`，默认开启）。
   - 私有开关（不入 `controls` 浮层）：`hold-intervene-moving`（默认开启）、`auto-clemency`（默认关闭）。
   - 双预设：`preset.high_end`（`auto-pull=false, auto-clemency=false, dungeon-save-burst=false, auto-interrupt=true, hold-intervene-moving=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）。
   - 热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`）：退避给另一名坦克（`hotkeys` 浮层仅此 1 项）。

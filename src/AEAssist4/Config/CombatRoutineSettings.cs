@@ -84,8 +84,10 @@ public sealed class CombatRoutineSettings
     }
     // 控制职业循环的副本读条减伤和自动防护。
     public bool AutoMitigation { get; set; }
-    // 高难副本中默认禁用自动减伤（避免干扰团队减伤轴）；关闭后在高难副本内照常生效。
-    public bool DisableAutoMitigationInHighEndDuty { get; set; } = true;
+    // 所有 ACR 共用的自动爆发药开关（默认关闭）。
+    public bool AutoPotion { get; set; }
+    // 四人本非首领残血小怪波次自动保留长冷却爆发与持续伤害（高难、团本、首领与训练假人自动放行）。
+    public bool DungeonSaveBurst { get; set; } = true;
     // 副本战斗模式覆盖：自动识别、强制日常或强制高难。
     public CombatDutyMode DutyMode { get; set; } = CombatDutyMode.Auto;
     // 未设置时使用宿主默认值，0 表示关闭自动内丹。
@@ -102,16 +104,12 @@ public sealed class CombatRoutineSettings
     public bool AutoPeloton { get; set; }
     // 在副本战斗中收到 BMR 击退预测时自动使用亲疏自行或沉稳咏唱。
     public bool AutoAntiKnockback { get; set; }
-    // 高难副本中默认禁用自动防击退（避免机制需要吃击退时误交防击退）；关闭后在高难副本内照常生效。
-    public bool DisableAutoAntiKnockbackInHighEndDuty { get; set; } = true;
     // 近战职业在非全向目标的身位技能前，仅在 GCD 末段插槽且当前站位未满足背/侧身位时自动使用真北。
     public bool AutoTrueNorth { get; set; } = true;
     // 在 PvE 战斗内外维持坦克盾姿。
     public bool AutoTankStance { get; set; }
     // 在 PvE 战斗中按当前职能自动使用伤头（远敏）或插言（坦克）打断敌人的可打断读条。
     public bool AutoInterrupt { get; set; } = true;
-    // 高难副本中默认禁用自动打断读条（避免与团队打断分工冲突）；关闭后在高难副本内照常生效。
-    public bool DisableAutoInterruptInHighEndDuty { get; set; } = true;
     // 在 PvE 战斗内外，治疗职业自动对持有可驱散负面状态的小队成员使用康复（Esuna）；H1 按小队列表从上到下，H2 从下到上。
     public bool AutoCleanse { get; set; } = true;
     // 行尸走肉保护（总控，默认关闭的 opt-in）：暗骑处于待触发「行尸走肉」（810）时，
@@ -206,15 +204,6 @@ public sealed class CombatRoutineSettings
     internal AcrSelectionMode EffectiveNormalAcrSelectionMode => Enum.IsDefined(NormalAcrSelectionMode)
         ? NormalAcrSelectionMode
         : AcrSelectionMode.Preferred;
-
-    internal bool IsAutoMitigationEffective(bool? isHighEndDuty) =>
-        AutoMitigation && !(DisableAutoMitigationInHighEndDuty && isHighEndDuty == true);
-
-    internal bool IsAutoAntiKnockbackEffective(bool? isHighEndDuty) =>
-        AutoAntiKnockback && !(DisableAutoAntiKnockbackInHighEndDuty && isHighEndDuty == true);
-
-    internal bool IsAutoInterruptEffective(bool? isHighEndDuty) =>
-        AutoInterrupt && !(DisableAutoInterruptInHighEndDuty && isHighEndDuty == true);
 
     internal bool IsDashSafetySkipped(uint actionId) => _bossModSkipDashSafetyActionIds.Contains(actionId);
 

@@ -1,0 +1,256 @@
+using AEAssist4.ImGuiEx.Controls;
+using AEAssist4.Mechanics;
+
+namespace AEAssist4.Config;
+
+/// <summary>2D tactical radar and 3D ground projection UI settings.</summary>
+[Serializable]
+public sealed class RadarUiSettings
+{
+    /// <summary>Whether to enable the 2D tactical radar overlay (default false).</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Radar orientation mode (north-up or camera-up).</summary>
+    public RadarOrientationMode Orientation { get; set; } = RadarOrientationMode.NorthUp;
+
+    /// <summary>Radar zoom scale (0.5 to 3.0).</summary>
+    public float ZoomScale { get; set; } = 1.0f;
+
+    /// <summary>Whether to render minimal 3D ground projection hints.</summary>
+    public bool ShowWorld3DOverlay { get; set; } = true;
+
+    /// <summary>Whether to show rolling corridor walkable walls on the radar.</summary>
+    public bool ShowCorridorWalls { get; set; } = true;
+
+    /// <summary>Whether to show ally intent vectors and SRD colors.</summary>
+    public bool ShowAllyIntentVectors { get; set; } = true;
+
+    /// <summary>Normalizes radar UI settings.</summary>
+    public void Normalize()
+    {
+        ZoomScale = float.IsFinite(ZoomScale) ? Math.Clamp(ZoomScale, 0.5f, 3.0f) : 1.0f;
+    }
+}
+
+/// <summary>Geometric safety margin and SRD cooperative settings for the mechanics solver.</summary>
+[Serializable]
+public sealed class MechanicsCoopSettings
+{
+    /// <summary>Hard spatial safety margin in yalms.</summary>
+    public float SafetyMarginYalms { get; set; } = 0.25f;
+
+    /// <summary>Soft edge safety margin in yalms.</summary>
+    public float SoftMarginYalms { get; set; } = 0.75f;
+
+    /// <summary>Snapshot and network buffer cushion in seconds.</summary>
+    public float SnapshotCushionSec { get; set; } = 0.45f;
+
+    /// <summary>SRD alert lead window in seconds.</summary>
+    public float SrdAlertLeadSec { get; set; } = 1.0f;
+
+    /// <summary>FallbackEvade hysteresis lock duration in seconds.</summary>
+    public float SrdHysteresisSec { get; set; } = 0.4f;
+
+    /// <summary>Extra lead margin when an ally moves toward the player (seconds).</summary>
+    public float ReverseApproachExtraMarginSec { get; set; } = 0.3f;
+
+    /// <summary>Minimum assumed escape speed when an ally approaches (yalms/s).</summary>
+    public float MinEffectiveEscapeSpeedYalmsPerSec { get; set; } = 1.5f;
+
+    /// <summary>Movement arrival deadband radius (0.25 to 0.40 yalms).</summary>
+    public float ArrivalDeadbandYalms { get; set; } = 0.30f;
+
+    /// <summary>Whether to force human-party SRD mode even when NPCs are present.</summary>
+    public bool ForceHumanPartyMode { get; set; }
+
+    /// <summary>Normalizes all numeric bounds.</summary>
+    public void Normalize()
+    {
+        SafetyMarginYalms = float.IsFinite(SafetyMarginYalms) ? Math.Clamp(SafetyMarginYalms, 0.10f, 1.5f) : 0.25f;
+        SoftMarginYalms = float.IsFinite(SoftMarginYalms)
+            ? Math.Clamp(SoftMarginYalms, SafetyMarginYalms, 3.0f)
+            : 0.75f;
+        SnapshotCushionSec = float.IsFinite(SnapshotCushionSec) ? Math.Clamp(SnapshotCushionSec, 0.15f, 1.5f) : 0.45f;
+        SrdAlertLeadSec = float.IsFinite(SrdAlertLeadSec) ? Math.Clamp(SrdAlertLeadSec, 0.2f, 3.0f) : 1.0f;
+        SrdHysteresisSec = float.IsFinite(SrdHysteresisSec) ? Math.Clamp(SrdHysteresisSec, 0.1f, 2.0f) : 0.4f;
+        ReverseApproachExtraMarginSec = float.IsFinite(ReverseApproachExtraMarginSec)
+            ? Math.Clamp(ReverseApproachExtraMarginSec, 0f, 1.5f)
+            : 0.3f;
+        MinEffectiveEscapeSpeedYalmsPerSec = float.IsFinite(MinEffectiveEscapeSpeedYalmsPerSec)
+            ? Math.Clamp(MinEffectiveEscapeSpeedYalmsPerSec, 0.5f, 6.0f)
+            : 1.5f;
+        ArrivalDeadbandYalms = float.IsFinite(ArrivalDeadbandYalms)
+            ? Math.Clamp(ArrivalDeadbandYalms, 0.25f, 0.40f)
+            : 0.30f;
+    }
+
+    /// <summary>Projects settings to <see cref="SolverConfig"/>.</summary>
+    public SolverConfig ToSolverConfig() => SolverConfig.Default with
+    {
+        SafetyMarginYalms = SafetyMarginYalms,
+        SoftMarginYalms = SoftMarginYalms,
+        SnapshotCushionSec = SnapshotCushionSec,
+        ArrivalDeadbandYalms = ArrivalDeadbandYalms
+    };
+
+    /// <summary>Projects settings to <see cref="SrdResolverOptions"/>.</summary>
+    public SrdResolverOptions ToSrdOptions(bool enabled = true) => new()
+    {
+        Enabled = enabled,
+        AlertLeadSec = SrdAlertLeadSec,
+        SnapshotCushionSec = SnapshotCushionSec,
+        HysteresisSec = SrdHysteresisSec,
+        ReverseApproachExtraMarginSec = ReverseApproachExtraMarginSec,
+        MinEffectiveEscapeSpeedYalmsPerSec = MinEffectiveEscapeSpeedYalmsPerSec
+    };
+}
+
+/// <summary>Top-level persistent configuration for the Mechanics avoidance solver and 2D tactical radar.</summary>
+[Serializable]
+public sealed class MechanicsSettings
+{
+    /// <summary>Built-in strategy profile id: Game8.</summary>
+    public const string StrategyProfileGame8 = "Game8";
+
+    /// <summary>Built-in strategy profile id: Moogle.</summary>
+    public const string StrategyProfileMoogle = "Moogle";
+
+    /// <summary>Built-in strategy profile id: WildUnified.</summary>
+    public const string StrategyProfileWildUnified = "WildUnified";
+
+    /// <summary>Built-in strategy profile id: NaPf.</summary>
+    public const string StrategyProfileNaPf = "NaPf";
+
+    /// <summary>Whether the mechanics solver and micro-movement are enabled (default false).</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>Whether the background tactical solver thread is enabled when active (default true).</summary>
+    public bool AsyncSolverEnabled { get; set; } = true;
+
+    /// <summary>Upper cap for estimated network RTT in milliseconds (clamped 0..150).</summary>
+    public float NetworkLatencyCapMs { get; set; } = LatencyBudgetModel.DefaultNetworkRttMs;
+
+    /// <summary>Global active strategy profile identifier.</summary>
+    public string ActiveStrategyProfileId { get; set; } = StrategyProfileGame8;
+
+    /// <summary>Whether the mechanics solver may request sprint for imminent mechanics.</summary>
+    public bool AutoSprintEnabled { get; set; } = true;
+
+    /// <summary>2D radar and minimal 3D ground projection UI settings.</summary>
+    public RadarUiSettings Radar { get; set; } = new();
+
+    /// <summary>Geometric margins and SRD cooperative parameters.</summary>
+    public MechanicsCoopSettings Coop { get; set; } = new();
+
+    /// <summary>Optional custom duties directory override (empty uses runtime Duties/ directory).</summary>
+    public string CustomDutiesDirectory { get; set; } = string.Empty;
+
+    /// <summary>Per-duty persisted strategy selection overrides keyed by dutyKey.</summary>
+    public Dictionary<string, DutyStrategySelection> EncounterStrategies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Normalizes nullable nested members and numeric bounds.</summary>
+    public MechanicsSettings Normalize()
+    {
+        Radar ??= new RadarUiSettings();
+        Radar.Normalize();
+
+        Coop ??= new MechanicsCoopSettings();
+        Coop.Normalize();
+
+        NetworkLatencyCapMs = float.IsFinite(NetworkLatencyCapMs)
+            ? Math.Clamp(NetworkLatencyCapMs, 0f, LatencyBudgetModel.MaxNetworkRttMs)
+            : LatencyBudgetModel.DefaultNetworkRttMs;
+        ActiveStrategyProfileId = NormalizeStrategyProfileId(ActiveStrategyProfileId);
+        CustomDutiesDirectory ??= string.Empty;
+
+        var normalized = new Dictionary<string, DutyStrategySelection>(StringComparer.OrdinalIgnoreCase);
+        if (EncounterStrategies is not null)
+        {
+            foreach (var kv in EncounterStrategies)
+            {
+                if (string.IsNullOrWhiteSpace(kv.Key) || kv.Value is null)
+                    continue;
+
+                kv.Value.StrategyId ??= string.Empty;
+                kv.Value.OptionOverrides ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                normalized[kv.Key.Trim()] = kv.Value;
+            }
+        }
+
+        EncounterStrategies = normalized;
+        return this;
+    }
+
+    /// <summary>Returns the effective strategy selection for a given dutyKey.</summary>
+    public DutyStrategySelection GetEffectiveSelection(string? dutyKey)
+    {
+        if (!string.IsNullOrWhiteSpace(dutyKey)
+            && EncounterStrategies is not null
+            && EncounterStrategies.TryGetValue(dutyKey.Trim(), out var saved)
+            && saved is not null)
+        {
+            return new DutyStrategySelection
+            {
+                StrategyId = string.IsNullOrWhiteSpace(saved.StrategyId)
+                    ? NormalizeStrategyProfileId(ActiveStrategyProfileId)
+                    : saved.StrategyId.Trim(),
+                OptionOverrides = saved.OptionOverrides is not null
+                    ? new Dictionary<string, string>(saved.OptionOverrides, StringComparer.OrdinalIgnoreCase)
+                    : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            };
+        }
+
+        return new DutyStrategySelection
+        {
+            StrategyId = NormalizeStrategyProfileId(ActiveStrategyProfileId)
+        };
+    }
+
+    /// <summary>Gets or creates a mutable persisted strategy selection entry for a dutyKey.</summary>
+    public DutyStrategySelection GetOrCreateEncounterSelection(string dutyKey)
+    {
+        if (string.IsNullOrWhiteSpace(dutyKey))
+            throw new ArgumentException("dutyKey must not be empty.", nameof(dutyKey));
+
+        EncounterStrategies ??= new Dictionary<string, DutyStrategySelection>(StringComparer.OrdinalIgnoreCase);
+        var trimmed = dutyKey.Trim();
+        if (!EncounterStrategies.TryGetValue(trimmed, out var existing) || existing is null)
+        {
+            existing = new DutyStrategySelection();
+            EncounterStrategies[trimmed] = existing;
+        }
+
+        existing.StrategyId ??= string.Empty;
+        existing.OptionOverrides ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        return existing;
+    }
+
+    /// <summary>Clears any per-duty strategy override.</summary>
+    public bool ResetEncounterStrategy(string? dutyKey)
+    {
+        if (string.IsNullOrWhiteSpace(dutyKey) || EncounterStrategies is null)
+            return false;
+
+        return EncounterStrategies.Remove(dutyKey.Trim());
+    }
+
+    /// <summary>Normalizes a global strategy profile identifier.</summary>
+    public static string NormalizeStrategyProfileId(string? profileId)
+    {
+        if (string.IsNullOrWhiteSpace(profileId))
+            return StrategyProfileGame8;
+
+        var trimmed = profileId.Trim();
+        if (string.Equals(trimmed, StrategyProfileMoogle, StringComparison.OrdinalIgnoreCase))
+            return StrategyProfileMoogle;
+        if (string.Equals(trimmed, StrategyProfileWildUnified, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "wild-unified", StringComparison.OrdinalIgnoreCase))
+            return StrategyProfileWildUnified;
+        if (string.Equals(trimmed, StrategyProfileNaPf, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "na-pf", StringComparison.OrdinalIgnoreCase))
+            return StrategyProfileNaPf;
+        if (string.Equals(trimmed, StrategyProfileGame8, StringComparison.OrdinalIgnoreCase))
+            return StrategyProfileGame8;
+        return trimmed;
+    }
+}

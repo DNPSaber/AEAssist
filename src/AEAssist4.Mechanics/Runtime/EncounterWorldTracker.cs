@@ -1,0 +1,483 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>
+/// 预分配零分配实体状态跟踪器与事件派发器（容量 256，状态容量 512 防满编 8 人截断，
+/// 减去首帧基准时间戳以消除长会话 float32 精度衰减）。
+/// </summary>
+public sealed class EncounterWorldTracker
+{
+    /// <summary>单帧最大追踪实体数。</summary>
+    public const int MaxTrackedEntities = 256;
+
+    /// <summary>单帧最大小队成员数。</summary>
+    public const int MaxPartyMembers = 8;
+
+    /// <summary>单帧最大状态效果数（512，防止满编 8 人高难团本状态截断）。</summary>
+    public const int MaxStatuses = 512;
+
+    private struct TrackedSlot
+    {
+        public ulong EntityId;
+        public uint LastSeenGeneration;
+        public EncounterActor Actor;
+    }
+
+    private readonly TrackedSlot[] _tracked = new TrackedSlot[MaxTrackedEntities];
+    private readonly EncounterActor[] _actorsScratch = new EncounterActor[MaxTrackedEntities];
+    private readonly EncounterActor[] _partyScratch = new EncounterActor[MaxPartyMembers];
+    private readonly EncounterStatus[] _statusesScratch = new EncounterStatus[MaxStatuses];
+    private readonly EncounterRunState _fallbackRunState = new();
+    private readonly PartyPositionResolver _partyPositionResolver;
+
+    private PartyRosterSnapshot _lastPartyRoster;
+    private int _trackedCount;
+    private int _lastActorCount;
+    private int _lastPartyCount;
+    private int _lastStatusCount;
+    private uint _generation;
+    private long _sessionOriginMs;
+    private bool _hasSessionOrigin;
+    private float _lastFrameSec;
+    private bool _hasLastFrame;
+
+    /// <summary>构造实体状态跟踪器。</summary>
+    public EncounterWorldTracker(PartyPositionResolver? partyPositionResolver = null)
+    {
+        _partyPositionResolver = partyPositionResolver ?? new PartyPositionResolver();
+    }
+
+    /// <summary>最近一帧的 8 人确定性站位名册。</summary>
+    public PartyRosterSnapshot LastPartyRoster => _lastPartyRoster;
+    /// <summary>当前追踪的实体槽位数。</summary>
+    public int TrackedCount => _trackedCount;
+    /// <summary>最近一帧状态缓冲是否发生截断。</summary>
+    public bool LastStatusOverflowed { get; private set; }
+    /// <summary>会话首帧基准毫秒时间戳（0 表示尚未初始化）。</summary>
+    public long SessionOriginMs => _sessionOriginMs;
+    /// <summary>最近一帧场内实体切片。</summary>
+    public ReadOnlySpan<EncounterActor> LastActors => _actorsScratch.AsSpan(0, _lastActorCount);
+    /// <summary>最近一帧小队成员切片。</summary>
+    public ReadOnlySpan<EncounterActor> LastParty => _partyScratch.AsSpan(0, _lastPartyCount);
+
+    /// <summary>清空全部追踪表、时间基准与缓冲。</summary>
+    public void Reset()
+    {
+        Array.Clear(_tracked, 0, _trackedCount);
+        _trackedCount = 0;
+        _lastActorCount = 0;
+        _lastPartyCount = 0;
+        _lastStatusCount = 0;
+        _generation = 0u;
+        _sessionOriginMs = 0L;
+        _hasSessionOrigin = false;
+        _lastFrameSec = 0f;
+        _hasLastFrame = false;
+        LastStatusOverflowed = false;
+        _lastPartyRoster = default;
+        _fallbackRunState.ResetRun();
+    }
+
+    /// <summary>处理单帧战斗快照并组装零分配 <see cref="EncounterWorldView"/>。</summary>
+    public EncounterWorldView ProcessFrame(
+        in CombatFrame frame,
+        EncounterModule? activeModule,
+        uint primaryBossDataId = 0u,
+        PartyPositionOverrideTable? partyOverrides = null)
+    {
+        var sampledMs = frame.Header.SampledAtMs;
+        if (!_hasSessionOrigin)
+        {
+            _sessionOriginMs = sampledMs;
+            _hasSessionOrigin = true;
+        }
+
+        var nowSec = MathF.Max(0f, (sampledMs - _sessionOriginMs) * 0.001f);
+        var deltaSec = _hasLastFrame ? Math.Clamp(nowSec - _lastFrameSec, 0f, 1.0f) : 0f;
+        _lastFrameSec = nowSec;
+        _hasLastFrame = true;
+        if (++_generation == 0u)
+            _generation = 1u;
+
+        var roster = _partyPositionResolver.Resolve(in frame, partyOverrides);
+        _lastPartyRoster = roster;
+
+        var playerSnap = frame.Player;
+        var selfId = playerSnap.ObjectId;
+        var playerActor = EncounterActor.FromPlayer(in playerSnap, partySlot: 0);
+        if (roster.SelfPosition != PartyPosition.None && playerActor.PartyPosition != roster.SelfPosition)
+            playerActor = playerActor with { PartyPosition = roster.SelfPosition };
+
+        var partyCount = BuildPartySlice(in frame, in playerActor, in roster, selfId, out var playerSlot);
+        _lastPartyCount = partyCount;
+
+        var statuses = frame.Statuses.Span;
+        LastStatusOverflowed = statuses.Length > MaxStatuses;
+        var statusCount = Math.Min(statuses.Length, MaxStatuses);
+        for (var i = 0; i < statusCount; i++)
+            _statusesScratch[i] = EncounterStatus.FromSnapshot(in statuses[i]);
+        _lastStatusCount = statusCount;
+
+        var entities = frame.Entities.Span;
+        var targetId = frame.CurrentTarget.ObjectId ?? frame.Player.CurrentTargetObjectId ?? 0UL;
+        var actorCount = 0;
+        var hasPrimaryBoss = false;
+        var primaryBossScore = 0;
+        EncounterActor primaryBoss = default;
+
+        for (var i = 0; i < entities.Length && actorCount < MaxTrackedEntities; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.ObjectId == 0UL)
+                continue;
+
+            ResolvePartyMeta(entity.ObjectId, partyCount, out var pSlot, out var pPos, out var isBuddy);
+            var actor = new EncounterActor(in entity, partySlot: pSlot, partyPosition: pPos, isNpcBuddy: isBuddy);
+            _actorsScratch[actorCount++] = actor;
+
+            var bossScore = 0;
+            if (primaryBossDataId != 0u && actor.DataId == primaryBossDataId && !actor.IsDead)
+                bossScore = 3;
+            else if (entity.IsBoss == true && !actor.IsDead)
+                bossScore = 2;
+            else if (targetId != 0UL && actor.EntityId == targetId && actor.IsHostile && !actor.IsDead)
+                bossScore = 1;
+
+            if (bossScore > primaryBossScore)
+            {
+                primaryBossScore = bossScore;
+                primaryBoss = actor;
+                hasPrimaryBoss = true;
+            }
+
+            DiffAndTrackEntity(in actor, activeModule, nowSec);
+        }
+        _lastActorCount = actorCount;
+
+        SweepDestroyedEntities(activeModule, nowSec);
+
+        if (activeModule is not null)
+        {
+            var eventsSpan = frame.Events.Events.Span;
+            for (var i = 0; i < eventsSpan.Length; i++)
+                DispatchCombatEvent(in eventsSpan[i], activeModule, in playerActor, actorCount, partyCount, statusCount, nowSec);
+        }
+
+        return new EncounterWorldView
+        {
+            NowSec = nowSec,
+            DeltaSec = deltaSec,
+            TerritoryId = frame.Header.TerritoryId,
+            PhaseId = activeModule?.CurrentPhaseId ?? string.Empty,
+            PhaseElapsedSec = activeModule?.StateMachine.GetPhaseElapsedSec(nowSec) ?? 0f,
+            Player = playerActor,
+            PlayerSlot = playerSlot,
+            PrimaryBoss = primaryBoss,
+            HasPrimaryBoss = hasPrimaryBoss,
+            Party = _partyScratch.AsSpan(0, partyCount),
+            Actors = _actorsScratch.AsSpan(0, actorCount),
+            Statuses = _statusesScratch.AsSpan(0, statusCount),
+            Arena = activeModule?.CurrentBounds ?? ArenaBoundsSpec.Unbounded(),
+            RunState = activeModule?.RunState ?? _fallbackRunState
+        };
+    }
+
+    private float ToRelativeSec(long observedAtMs, float fallbackSec) =>
+        observedAtMs > 0L && _hasSessionOrigin
+            ? MathF.Max(0f, (observedAtMs - _sessionOriginMs) * 0.001f)
+            : fallbackSec;
+
+    private int BuildPartySlice(in CombatFrame frame, in EncounterActor playerActor, in PartyRosterSnapshot roster, ulong selfId, out int playerSlot)
+    {
+        var count = 0;
+        playerSlot = -1;
+        var partySpan = frame.Party.Span;
+        int tankSeen = 0, healerSeen = 0, meleeSeen = 0;
+
+        for (var i = 0; i < partySpan.Length && count < MaxPartyMembers; i++)
+        {
+            ref readonly var member = ref partySpan[i];
+            if (member.ObjectId == 0UL)
+                continue;
+
+            if (member.ObjectId == selfId)
+            {
+                playerSlot = count;
+                _partyScratch[count] = playerActor with { PartySlot = count };
+                count++;
+                continue;
+            }
+
+            var pos = roster.GetPosition(member.ObjectId);
+            if (pos == PartyPosition.None)
+            {
+                pos = member.ResolvedPartyPosition != PartyPosition.None
+                    ? member.ResolvedPartyPosition
+                    : InferPartyPosition(member.Role ?? JobRole.None, ref tankSeen, ref healerSeen, ref meleeSeen);
+            }
+            _partyScratch[count] = EncounterActor.FromPartyMember(in member, count, pos);
+            count++;
+        }
+
+        if (playerSlot < 0 && selfId != 0UL && count < MaxPartyMembers)
+        {
+            playerSlot = count;
+            _partyScratch[count] = playerActor with { PartySlot = count };
+            count++;
+        }
+        return count;
+    }
+
+    private void ResolvePartyMeta(ulong entityId, int partyCount, out int partySlot, out PartyPosition partyPosition, out bool isNpcBuddy)
+    {
+        for (var i = 0; i < partyCount; i++)
+        {
+            if (_partyScratch[i].EntityId == entityId)
+            {
+                partySlot = _partyScratch[i].PartySlot;
+                partyPosition = _partyScratch[i].PartyPosition;
+                isNpcBuddy = _partyScratch[i].IsNpcBuddy;
+                return;
+            }
+        }
+        partySlot = -1;
+        partyPosition = PartyPosition.None;
+        isNpcBuddy = false;
+    }
+
+    private void DiffAndTrackEntity(in EncounterActor actor, EncounterModule? activeModule, float nowSec)
+    {
+        var idx = FindTrackedIndex(actor.EntityId);
+        if (idx < 0)
+        {
+            if (_trackedCount < MaxTrackedEntities)
+                _tracked[_trackedCount++] = new TrackedSlot { EntityId = actor.EntityId, LastSeenGeneration = _generation, Actor = actor };
+            activeModule?.DispatchActorCreated(in actor, nowSec);
+            return;
+        }
+
+        ref var slot = ref _tracked[idx];
+        var prev = slot.Actor;
+        slot.LastSeenGeneration = _generation;
+        slot.Actor = actor;
+        if (activeModule is null)
+            return;
+
+        if (!prev.IsDead && actor.IsDead) activeModule.DispatchActorDeath(in actor, nowSec);
+        if (!prev.IsTargetable && actor.IsTargetable) activeModule.DispatchActorTargetable(in actor, nowSec);
+        else if (prev.IsTargetable && !actor.IsTargetable) activeModule.DispatchActorUntargetable(in actor, nowSec);
+        if (prev.RenderFlags != actor.RenderFlags) activeModule.DispatchActorRenderFlagsChanged(in actor, prev.RenderFlags, actor.RenderFlags, nowSec);
+        if (prev.ModelState != actor.ModelState) activeModule.DispatchActorModelStateChanged(in actor, prev.ModelState, actor.ModelState, nowSec);
+        if (prev.EventState != actor.EventState) activeModule.DispatchActorEventStateChanged(in actor, prev.EventState, actor.EventState, nowSec);
+    }
+
+    private void SweepDestroyedEntities(EncounterModule? activeModule, float nowSec)
+    {
+        var write = 0;
+        for (var i = 0; i < _trackedCount; i++)
+        {
+            ref readonly var slot = ref _tracked[i];
+            if (slot.LastSeenGeneration != _generation)
+            {
+                activeModule?.DispatchActorDestroyed(in slot.Actor, nowSec);
+                continue;
+            }
+            if (write != i)
+                _tracked[write] = slot;
+            write++;
+        }
+        if (write < _trackedCount)
+            Array.Clear(_tracked, write, _trackedCount - write);
+        _trackedCount = write;
+    }
+
+    private void DispatchCombatEvent(
+        in CombatEvent ev, EncounterModule module, in EncounterActor playerActor,
+        int actorCount, int partyCount, int statusCount, float nowSec)
+    {
+        var evSec = ToRelativeSec(ev.ObservedAtMs, nowSec);
+        switch (ev.Kind)
+        {
+            case CombatEventKind.CastStarted:
+            {
+                var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                var cast = BuildCastInfo(in caster, in ev, evSec, isFinished: false);
+                module.DispatchCastStarted(in caster, in cast, evSec);
+                break;
+            }
+            case CombatEventKind.CastFinished:
+            {
+                var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                var cast = BuildCastInfo(in caster, in ev, evSec, isFinished: true);
+                module.DispatchCastFinished(in caster, in cast, evSec);
+                break;
+            }
+            case CombatEventKind.ActionEffect:
+            {
+                var caster = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                var locXZ = ev.EffectPositionYalms is { } ep ? new System.Numerics.Vector2(ep.X, ep.Z) : caster.PosXZ;
+                var cast = new ActorCastInfo { ActionId = ev.ActionId, TargetEntityId = ev.TargetObjectId ?? 0UL, LocationXZ = locXZ, RotationRad = caster.FacingRad, StartSec = evSec, EndSec = evSec };
+                module.DispatchEventCast(in caster, in cast, evSec);
+                break;
+            }
+            case CombatEventKind.StatusApplied:
+            {
+                var targetId = ev.TargetObjectId ?? ev.ActorObjectId;
+                var target = ResolveActorOrStub(targetId, in playerActor, actorCount, partyCount);
+                var status = BuildStatusEvent(targetId, ev.ActorObjectId, ev.ActionId, ev.AuxiliaryValue, statusCount);
+                module.DispatchStatusGain(in target, in status, evSec);
+                break;
+            }
+            case CombatEventKind.StatusRemoved:
+            {
+                var targetId = ev.TargetObjectId ?? ev.ActorObjectId;
+                var target = ResolveActorOrStub(targetId, in playerActor, actorCount, partyCount);
+                var status = BuildStatusEvent(targetId, ev.ActorObjectId, ev.ActionId, ev.AuxiliaryValue, statusCount);
+                module.DispatchStatusLose(in target, in status, evSec);
+                break;
+            }
+            case CombatEventKind.Headmarker:
+            {
+                var targetId = ev.TargetObjectId ?? ev.ActorObjectId;
+                var actor = ResolveActorOrStub(ev.ActorObjectId != 0UL ? ev.ActorObjectId : targetId, in playerActor, actorCount, partyCount);
+                module.DispatchEventIcon(in actor, ev.ActionId, targetId, evSec);
+                break;
+            }
+            case CombatEventKind.Tether:
+            {
+                var source = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                var tether = new ActorTetherEvent { TargetEntityId = ev.TargetObjectId ?? 0UL, TetherId = ev.ActionId };
+                module.DispatchTethered(in source, in tether, evSec);
+                break;
+            }
+            case CombatEventKind.TetherBroken:
+            {
+                var source = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                var tether = new ActorTetherEvent { TargetEntityId = ev.TargetObjectId ?? 0UL, TetherId = ev.ActionId };
+                module.DispatchUntethered(in source, in tether, evSec);
+                break;
+            }
+            case CombatEventKind.MapEffect:
+            {
+                var mapEffect = new MapEffectEvent { Index = (byte)(ev.AuxiliaryValue & 0xFFu), State = ev.ActionId, Flags = (ushort)(ev.ActionId & 0xFFFFu), ObservedAtSec = evSec };
+                module.DispatchMapEffect(in mapEffect);
+                break;
+            }
+            case CombatEventKind.LegacyMapEffect:
+            {
+                Span<byte> data = [(byte)(ev.AuxiliaryValue & 0xFFu), (byte)((ev.AuxiliaryValue >> 8) & 0xFFu), (byte)((ev.AuxiliaryValue >> 16) & 0xFFu), (byte)((ev.AuxiliaryValue >> 24) & 0xFFu)];
+                module.DispatchLegacyMapEffect((byte)(ev.ActionId & 0xFFu), (byte)((ev.ActionId >> 8) & 0xFFu), data, evSec);
+                break;
+            }
+            case CombatEventKind.DirectorUpdate:
+            {
+                var du = new DirectorUpdateEvent { DirectorId = unchecked((uint)ev.ActorObjectId), UpdateId = ev.ActionId, Param1 = ev.AuxiliaryValue, ObservedAtSec = evSec };
+                module.DispatchDirectorUpdate(in du);
+                break;
+            }
+            case CombatEventKind.PlayActionTimeline:
+            {
+                var actor = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                module.DispatchActorPlayActionTimeline(in actor, (ushort)(ev.ActionId & 0xFFFFu), evSec);
+                break;
+            }
+            case CombatEventKind.EventObjectState:
+            {
+                var actor = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                module.DispatchActorEState(in actor, (ushort)(ev.ActionId & 0xFFFFu), evSec);
+                break;
+            }
+            case CombatEventKind.EventObjectAnimation:
+            {
+                var actor = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                module.DispatchActorEAnim(in actor, (ushort)((ev.ActionId >> 16) & 0xFFFFu), (ushort)(ev.ActionId & 0xFFFFu), evSec);
+                break;
+            }
+            case CombatEventKind.NpcYell:
+            {
+                var actor = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
+                module.DispatchActorNpcYell(in actor, (ushort)(ev.ActionId & 0xFFFFu), evSec);
+                break;
+            }
+            case CombatEventKind.EventVfx:
+            {
+                var targetId = ev.TargetObjectId ?? ev.ActorObjectId;
+                var actor = ResolveActorOrStub(ev.ActorObjectId != 0UL ? ev.ActorObjectId : targetId, in playerActor, actorCount, partyCount);
+                module.DispatchEventVfx(in actor, ev.ActionId, targetId, evSec);
+                break;
+            }
+        }
+    }
+
+    private ActorStatusEvent BuildStatusEvent(ulong targetId, ulong sourceId, uint statusId, uint auxiliaryValue, int statusCount)
+    {
+        for (var i = 0; i < statusCount; i++)
+        {
+            ref readonly var s = ref _statusesScratch[i];
+            if (s.TargetEntityId == targetId && s.StatusId == statusId)
+            {
+                return new ActorStatusEvent
+                {
+                    StatusId = statusId,
+                    SourceEntityId = s.SourceEntityId != 0UL ? s.SourceEntityId : sourceId,
+                    RemainingSec = s.RemainingSec,
+                    Stacks = s.Stacks,
+                    ExtraParam = s.ExtraParam,
+                    CanDispel = s.CanDispel
+                };
+            }
+        }
+        return new ActorStatusEvent { StatusId = statusId, SourceEntityId = sourceId, Stacks = (byte)(auxiliaryValue & 0xFFu), ExtraParam = (ushort)(auxiliaryValue & 0xFFFFu) };
+    }
+
+    private static ActorCastInfo BuildCastInfo(in EncounterActor caster, in CombatEvent ev, float evSec, bool isFinished)
+    {
+        var sameCast = caster.IsCasting && caster.CastActionId == ev.ActionId;
+        var locXZ = ev.EffectPositionYalms is { } ep
+            ? new System.Numerics.Vector2(ep.X, ep.Z)
+            : (sameCast ? caster.CastLocationXZ : caster.PosXZ);
+        var durationSec = isFinished ? 0f : (sameCast && caster.CastRemainingSec > 0f ? caster.CastRemainingSec : (sameCast && caster.CastTotalSec > 0f ? caster.CastTotalSec : 3.0f));
+        return new ActorCastInfo
+        {
+            ActionId = ev.ActionId,
+            TargetEntityId = ev.TargetObjectId ?? (sameCast ? caster.CastTargetId : 0UL),
+            LocationXZ = locXZ,
+            RotationRad = sameCast ? caster.CastRotationRad : caster.FacingRad,
+            StartSec = evSec,
+            EndSec = evSec + durationSec,
+            IsInterruptible = sameCast && caster.IsCastInterruptible
+        };
+    }
+
+    private EncounterActor ResolveActorOrStub(ulong entityId, in EncounterActor playerActor, int actorCount, int partyCount)
+    {
+        if (entityId == 0UL) return default;
+        if (playerActor.EntityId == entityId) return playerActor;
+        for (var i = 0; i < actorCount; i++) if (_actorsScratch[i].EntityId == entityId) return _actorsScratch[i];
+        for (var i = 0; i < partyCount; i++) if (_partyScratch[i].EntityId == entityId) return _partyScratch[i];
+        return new EncounterActor { EntityId = entityId };
+    }
+
+    private int FindTrackedIndex(ulong entityId)
+    {
+        for (var i = 0; i < _trackedCount; i++)
+        {
+            if (_tracked[i].EntityId == entityId)
+                return i;
+        }
+        return -1;
+    }
+
+    private static PartyPosition InferPartyPosition(JobRole role, ref int tankSeen, ref int healerSeen, ref int meleeSeen) =>
+        role switch
+        {
+            JobRole.Tank => (tankSeen++ == 0) ? PartyPosition.MT : PartyPosition.ST,
+            JobRole.Healer => (healerSeen++ == 0) ? PartyPosition.H1 : PartyPosition.H2,
+            JobRole.MeleeDps => (meleeSeen++ == 0) ? PartyPosition.D1 : PartyPosition.D2,
+            JobRole.RangedDps => PartyPosition.D3,
+            JobRole.MagicDps => PartyPosition.D4,
+            _ => PartyPosition.None
+        };
+}

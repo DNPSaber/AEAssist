@@ -37,7 +37,11 @@ public enum CombatEventKind : byte
     /// <summary>场内事件对象动画（EventObjectAnimation）。</summary>
     EventObjectAnimation,
     /// <summary>NPC 喊话（NpcYell）。</summary>
-    NpcYell
+    NpcYell,
+    /// <summary>点名/锁敌特效事件（EventVfx，对应 BossMod <c>OnEventVFX</c>）。</summary>
+    EventVfx,
+    /// <summary>旧版多字节地图机关事件（LegacyMapEffect，对应 <c>OnLegacyMapEffect</c>）。</summary>
+    LegacyMapEffect
 }
 
 /// <summary>单个战斗事件。</summary>

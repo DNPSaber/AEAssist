@@ -5,10 +5,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <OutputPath>$(MSBuildThisFileDirectory)..\..\Output\$(Configuration)\AEAssist4\Core\</OutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\Output\$(Configuration)\AEAssist4\</OutputPath>
     <Platforms>x64</Platforms>
-    <GenerateDependencyFile>false</GenerateDependencyFile>
-    <!-- 仅给 Core 写入展示版本；不改变程序集绑定版本、Loader 或 ACR 契约版本。 -->
+    <DalamudApiLevel>15</DalamudApiLevel>
+    <!-- 写入插件版本与展示版本：AssemblyVersion 随发布递增，供 Dalamud 自定义仓库检测更新；ACR 仅依赖 Contracts/Jobs/ImGuiEx，不受宿主版本号影响。 -->
     <AEAssistVersionFile Condition="'$(AEAssistVersionFile)' == ''">$(RepoRoot)version.json</AEAssistVersionFile>
     <AEAssistReleaseBump Condition="'$(AEAssistReleaseBump)' == ''">minor</AEAssistReleaseBump>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(AEAssistReleaseVersion)', '^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$').Value)</CoreBuildVersion>
@@ -20,6 +20,7 @@
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'minor'">$(_VersionBaseMajor).$([MSBuild]::Add($(_VersionBaseMinor), 1)).0</CoreBuildVersion>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'patch'">$(_VersionBaseMajor).$(_VersionBaseMinor).$([MSBuild]::Add($(_VersionBasePatch), 1))</CoreBuildVersion>
     <CoreBuildVersion Condition="'$(AEAssistReleaseVersion)' == '' And '$(_VersionBaseMajor)' != '' And '$(_VersionFileSchema)' == '2' And '$(AEAssistReleaseBump)' == 'major'">$([MSBuild]::Add($(_VersionBaseMajor), 1)).0.0</CoreBuildVersion>
+    <Version>$(CoreBuildVersion)</Version>
     <InformationalVersion>$(CoreBuildVersion)</InformationalVersion>
     <CoreBuildDate Condition="'$(CoreBuildDate)' == ''">$([System.DateTime]::Now.ToString('yyyy-MM-dd'))</CoreBuildDate>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -27,6 +28,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.9" />
+    <PackageReference Include="DalamudPackager" Version="15.0.0" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,7 +36,9 @@
     <!-- 内置职业事实：宿主按 `JobCatalog` 路由职业定义，策略包只经该程序集共享这些类型。 -->
     <ProjectReference Include="..\AEAssist4.Jobs\AEAssist4.Jobs.csproj" />
     <ProjectReference Include="..\AEAssist4.ImGuiEx\AEAssist4.ImGuiEx.csproj" />
-    <ProjectReference Include="..\AEAssist4.Timeline.Scripting\AEAssist4.Timeline.Scripting.csproj" />
+    <ProjectReference Include="..\AEAssist4.Scripting\AEAssist4.Scripting.csproj" />
+    <ProjectReference Include="..\AEAssist4.Mechanics\AEAssist4.Mechanics.csproj" />
+    <ProjectReference Include="..\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />
     <ProjectReference Include="..\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj"
                        OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
@@ -83,9 +87,7 @@
     </Reference>
   </ItemGroup>
 
-  <!-- ME.DI 是 Core 唯一的 NuGet 运行时依赖。Loader 用可回收 ALC 流式加载 Core，
-       依赖 DLL 必须物理落盘到 Core 输出目录，否则 ALC 解析时 FileNotFoundException。
-       CopyLocalLockFileAssemblies 会把所有 NuGet 运行时 DLL 拷到 OutputPath。 -->
+  <!-- CopyLocalLockFileAssemblies 确保 ME.DI 与 Roslyn 等 NuGet 运行时依赖落盘到插件输出目录，供 Dalamud PluginLoadContext 加载。 -->
   <PropertyGroup>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
@@ -107,6 +109,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Branding\AE2Logo.png" LogicalName="AEAssist4.Branding.AE2Logo.png" />
+    <None Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(RepoRoot)tools\pack-combat-logs.bat" Link="pack-combat-logs.bat" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

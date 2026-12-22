@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "pilgrimstraverse_1285",
+  "territoryId": 1285,
+  "stages": [
+    {
+      "stageId": "P1",
+      "rules": [
+        {
+          "ruleId": "dd50ogbunabali_selftargetedaoe_43532",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 43532,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "dd50ogbunabali_knockback_43538",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 43538,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Knockback",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 20,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ]
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 2,
+    "centerX": -300.115,
+    "centerZ": -299.355,
+    "halfWidthOrRadius": 17.705,
+    "halfLength": 18.595,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

@@ -1,7 +1,7 @@
 namespace AEAssist4.Framework.Log;
 
 // 战斗日志静态门面（仿 CoreLogger）：热路径先以 volatile 会话门控零分配拦截，激活时转发到当前战斗会话。
-public static class CombatLog
+public static partial class CombatLog
 {
     private static volatile CombatLogSession? _current;
 

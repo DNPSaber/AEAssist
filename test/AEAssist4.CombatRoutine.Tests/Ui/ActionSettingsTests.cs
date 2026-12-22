@@ -189,4 +189,25 @@ public sealed class ActionSettingsTests
 
         Assert.False(AutomationModule.TryComputePhantomJobUv(30, out _, out _));
     }
+
+    [Fact]
+    public void OccultCrescentRaiseActionsMatchCatalogAndExposeBilingualHelpKey()
+    {
+        var catalogRaiseIds = OccultCrescentCatalog.Actions.Values
+            .Where(action => action.TargetsDead)
+            .Select(action => action.Id)
+            .Order()
+            .ToArray();
+        Assert.Equal(catalogRaiseIds, OccultCrescentCatalog.RaiseActionIds.Order().ToArray());
+
+        const string key = "automation.occult_crescent.raise_help";
+        var assembly = typeof(CombatRoutineSettings).Assembly;
+        using var zhStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.zh-cn.json")!;
+        using var enStream = assembly.GetManifestResourceStream("AEAssist4.Config.loc.en.json")!;
+        var zh = JsonSerializer.Deserialize<Dictionary<string, string>>(zhStream)!;
+        var en = JsonSerializer.Deserialize<Dictionary<string, string>>(enStream)!;
+
+        Assert.True(zh.TryGetValue(key, out var zhValue) && !string.IsNullOrWhiteSpace(zhValue), $"Missing zh-cn loc key: {key}");
+        Assert.True(en.TryGetValue(key, out var enValue) && !string.IsNullOrWhiteSpace(enValue), $"Missing en loc key: {key}");
+    }
 }

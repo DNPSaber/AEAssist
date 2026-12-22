@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using Dalamud.Plugin;
@@ -24,6 +25,7 @@ internal readonly record struct BossModFrameHints(
     bool HasActiveModule = false);
 
 // 在当前副本帧读取 BMR 提示；高频提示每帧实时读取，低频 Timeline.* 通道在短窗内按经过时间线性递减节流。
+[Service]
 internal sealed class BossModRebornIpc : IDisposable
 {
     private const long TimelineThrottleMs = 50;

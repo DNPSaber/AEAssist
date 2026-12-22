@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using AEAssist4.CombatRoutine.Contracts;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using AEAssist4.Timeline.Validator.Generation.Job;
 using AEAssist4.Timeline.Validator.Validation;
 

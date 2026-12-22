@@ -8,7 +8,7 @@ using AEAssist4.Framework.Windows;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using AEAssist4.Jobs;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using Dalamud.Plugin;
 using Xunit;
 

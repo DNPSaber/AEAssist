@@ -15,7 +15,7 @@ const TEST_PROJECTS = {
 
 const GLOBAL_PATTERN = /(^|\/)(Directory\.Build\.(props|targets)|Directory\.Packages\.props|\.editorconfig|global\.json|NuGet\.config)$/i
 const CODE_EXT_PATTERN = /\.(cs|csproj|props|targets|json|resx|xaml)$/i
-const UI_COPY_PATTERN = /^(src\/AEAssist4\/Config\/loc\/.*\.json|src\/AEAssist4\.Loader\/Updater\/loader-loc\.json|acr\/src\/[^/]+\/loc\/.*\.json|templates\/.*\/loc\/.*\.json|tools\/check-ui-copy(\.test)?\.mjs)$/
+const UI_COPY_PATTERN = /^(src\/AEAssist4\/Config\/loc\/.*\.json|acr\/src\/[^/]+\/loc\/.*\.json|templates\/.*\/loc\/.*\.json|tools\/check-ui-copy(\.test)?\.mjs)$/
 
 function printHelp() {
   console.log(`Usage: node .agents/scripts/verify.mjs [options]

@@ -290,10 +290,8 @@ internal sealed class NinjaPolicy
         out string? matchedRuleId)
     {
         var targetKey = frame.CurrentTarget.ObjectId ?? 0UL;
-        var countdownPull = SettingQuery.ReadBoolOrDefault(context, NinjaSettings.CountdownPull, true);
-        var saveBurst = SettingQuery.ReadBoolOrDefault(context, NinjaSettings.DungeonSaveBurst, true);
-        var extraFlags = (countdownPull ? 1UL : 0UL)
-            | (saveBurst ? 2UL : 0UL)
+        var saveBurst = !frame.DungeonSaveBurstDisabled;
+        var extraFlags = (saveBurst ? 2UL : 0UL)
             | (motion is not null ? 4UL : 0UL)
             | (timeline is not null ? 8UL : 0UL)
             | (frame.ExecutionWindow.PullWindowOpen ? 16UL : 0UL);

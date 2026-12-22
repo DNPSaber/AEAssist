@@ -10,27 +10,18 @@ namespace AEAssist.ACR.BardAI;
 public static class BardAiSettings
 {
     public const string DotEnabled = "dot";
-    public const string AutoPotion = "auto_potion";
-    public const string AutoMitigation = "auto_mitigation";
     public const string HoldApex = "hold_apex";
     public const string BannedActions = "ban";
     public const string LockSeconds = "lock_seconds";
     public const string IronJawsSafety = "iron_jaws_safety";
     public const string Opener = "opener";
     public const string BurstStartGcd = "burst_start_gcd";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutDotOn = "dots.on";
     public const string MutDotOff = "dots.off";
     public const string MutClearBan = "ban.clear";
-    public const string MutAutoPotionOn = "auto_potion.on";
-    public const string MutAutoPotionOff = "auto_potion.off";
-    public const string MutAutoMitigationOn = "auto_mitigation.on";
-    public const string MutAutoMitigationOff = "auto_mitigation.off";
     public const string MutHoldApexOn = "hold_apex.on";
     public const string MutHoldApexOff = "hold_apex.off";
-    public const string MutDungeonSaveBurstOn = "dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "dungeon_save_burst.off";
     public const string PresetRestore = "preset.restore";
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -107,22 +98,6 @@ public static class BardAiSettings
                 descriptionKey: "ai.bard.dot_hint",
                 includeInOverlay: true)
             .AddToggle(
-                AutoPotion,
-                "ai.bard.auto_potion", // 自动爆发药
-                "ai.bard.short.auto_potion", // 爆发药
-                defaultValue: true,
-                sectionKey: "ai.bard.section.combat", // 战斗控制
-                descriptionKey: "ai.bard.auto_potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                AutoMitigation,
-                "ai.bard.auto_mitigation", // 自动减伤
-                "ai.bard.short.auto_mitigation", // 行吟减伤
-                defaultValue: true,
-                sectionKey: "ai.bard.section.combat", // 战斗控制
-                descriptionKey: "ai.bard.auto_mitigation_hint",
-                includeInOverlay: true)
-            .AddToggle(
                 HoldApex,
                 "ai.bard.hold_apex", // 暂缓绝峰箭
                 "ai.bard.short.hold_apex", // 留绝峰
@@ -130,14 +105,6 @@ public static class BardAiSettings
                 sectionKey: "ai.bard.section.combat", // 战斗控制
                 descriptionKey: "ai.bard.hold_apex_hint",
                 includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.bard.dungeon_save_burst", // 副本道中保留爆发
-                "ai.bard.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.bard.section.combat", // 战斗控制
-                descriptionKey: "ai.bard.dungeon_save_burst_hint",
-                includeInOverlay: false)
             // ── ACR 总览设置页其余控件与参数 ─────────────────────────────
             .AddSelectSetting(
                 Opener,
@@ -282,29 +249,17 @@ public static class BardAiSettings
             .AddMutation(MutDotOn, DotEnabled, SettingValue.FromBool(true), "Enable both DoTs upkeep")
             .AddMutation(MutDotOff, DotEnabled, SettingValue.FromBool(false), "Disable DoT upkeep")
             .AddMutation(MutClearBan, BannedActions, SettingValue.FromOrderedUniqueList([]), "Clear banned action list")
-            .AddMutation(MutAutoPotionOn, AutoPotion, SettingValue.FromBool(true), "Enable automatic burst potion")
-            .AddMutation(MutAutoPotionOff, AutoPotion, SettingValue.FromBool(false), "Disable automatic burst potion")
-            .AddMutation(MutAutoMitigationOn, AutoMitigation, SettingValue.FromBool(true), "Enable automatic Troubadour mitigation")
-            .AddMutation(MutAutoMitigationOff, AutoMitigation, SettingValue.FromBool(false), "Disable automatic Troubadour mitigation")
             .AddMutation(MutHoldApexOn, HoldApex, SettingValue.FromBool(true), "Hold Apex Arrow")
             .AddMutation(MutHoldApexOff, HoldApex, SettingValue.FromBool(false), "Allow Apex Arrow spending")
-            .AddMutation(MutDungeonSaveBurstOn, DungeonSaveBurst, SettingValue.FromBool(true), "Save burst on dying dungeon packs")
-            .AddMutation(MutDungeonSaveBurstOff, DungeonSaveBurst, SettingValue.FromBool(false), "Spend burst normally without dungeon trash hold")
             .AddPreset(PresetRestore, MutDotOn, MutClearBan)
             .AddPreset(
                 PresetHighEnd,
                 MutDotOn,
-                MutAutoPotionOn,
-                MutAutoMitigationOn,
-                MutHoldApexOff,
-                MutDungeonSaveBurstOff)
+                MutHoldApexOff)
             .AddPreset(
                 PresetDungeon,
                 MutDotOn,
-                MutAutoPotionOff,
-                MutAutoMitigationOn,
-                MutHoldApexOff,
-                MutDungeonSaveBurstOn)
+                MutHoldApexOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

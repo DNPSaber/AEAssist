@@ -43,12 +43,22 @@
 | **自动选敌** | 针对副本、临危受命（FATE）、狩猎与木桩练习等场景提供独立选敌策略。选敌开关与职业循环解耦，暂停循环时仍可维持自动选敌。 |
 | **浮岛界面与快捷控制** | 采用浮岛风格的状态胶囊与快捷面板，同时支持在 Dalamud 服务器信息栏直接操控——左键启动、暂停或恢复循环，<kbd>Shift</kbd> + 左键停止循环，右键独立切换自动选敌。 |
 | **离线战斗模拟** | 无需启动游戏即可在本地模拟战斗并运行职业循环，支持图形界面调试、单职业冒烟测试与批量加载校验，策略改动可即时验证。 |
-| **热重载与运行时更新** | Loader 通过可回收 `AssemblyLoadContext` 装载核心模块，支持运行时检测更新、就地替换与自动回滚。 |
+| **Dalamud 自定义插件库** | 标准 Dalamud 插件形态，支持通过 GitHub Releases 与自定义插件库一键安装和自动更新；外部 ACR、第三方时间轴与日志持久化在插件配置目录，升级不丢数据。 |
 
 ## 快速开始
 
-> [!NOTE]
-> AEAssist4 不在 Dalamud 官方插件库分发，面向源码构建与本地开发测试。首次上手建议先跑离线模拟器验证职业包，无需启动游戏。
+### 通过 Dalamud 自定义插件库安装（推荐）
+
+在游戏内输入 `/xlsettings`，前往 **实验性（Experimental）→ 自定义插件库（Custom Plugin Repositories）**，添加以下任一地址并保存，随后在 `/xlplugins` 中搜索 **AEAssist4** 安装：
+
+- GitHub Release 资产（推荐）：`https://github.com/AEAssistDev/AEAssist/releases/latest/download/pluginmaster.json`
+- 仓库 `main` 分支直链：`https://raw.githubusercontent.com/AEAssistDev/AEAssist/main/pluginmaster.json`
+
+详细说明与发布流程见[GitHub Releases 与自定义插件仓库](docs/github-release-and-custom-repo.md)。
+
+### 源码构建与本地开发
+
+首次开发建议先跑离线模拟器验证职业包，无需启动游戏。
 
 ![OS Windows x64](https://img.shields.io/badge/OS-Windows%20x64-0078D6?style=flat-square)
 ![.NET SDK 10](https://img.shields.io/badge/.NET%20SDK-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
@@ -91,12 +101,12 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 
 </details>
 
-### 游戏内加载
+### 游戏内加载（本地开发）
 
-1. 在仓库根目录运行以下命令，获取 `AEAssist4.Loader.dll` 的完整路径：
+1. 在仓库根目录运行以下命令，获取 `AEAssist4.dll` 的完整路径：
 
    ```powershell
-   (Resolve-Path .\Output\Debug\AEAssist4\AEAssist4.Loader.dll).Path
+   (Resolve-Path .\Output\Debug\AEAssist4\AEAssist4.dll).Path
    ```
 
 2. 游戏内输入 `/xlsettings`，前往 **Experimental → Dev Plugin Locations**，将该路径添加到开发插件列表并保存。
@@ -119,8 +129,8 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
    dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:EnableWindowsTargeting=true -p:GenerateTimelineApiDocs=false -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
    ```
 
-3. **游戏内加载与防覆盖**：在 `/xlsettings` → **Experimental → Dev Plugin Locations** 中添加 Loader 的 Wine 路径 `Z:\Users\<用户>\<仓库路径>\Output\Debug\AEAssist4\AEAssist4.Loader.dll`；并将 `~/Library/Application Support/XIV on Mac/pluginConfigs/AEAssist4.Loader/loader.config.json` 中的 `autoUpdate` 设为 `false`，避免推送版本覆盖本地编译产物。
-4. **准备时间轴数据**：构建产物不包含时间轴数据，请从推送版本复制 `Timelines/` 到 `Output/Debug/AEAssist4/`，或在插件「可选内容」页下载官方时间轴。
+3. **游戏内加载**：在 `/xlsettings` → **Experimental → Dev Plugin Locations** 中添加插件的 Wine 路径 `Z:\Users\<用户>\<仓库路径>\Output\Debug\AEAssist4\AEAssist4.dll`。
+4. **准备时间轴数据**：开发构建不包含时间轴数据，可运行 `powershell -File tools/stage-dev-timelines.ps1 -Configuration Debug`（或直接从 `acr/config/timelines/_baseline/` 复制到 `Output/Debug/Timelines/_baseline/`）。
 
 **已知限制**
 
@@ -159,7 +169,7 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 
 **已知限制**
 
-- `AEAssist4.Headless.slnf` 排除仅限 Windows 桌面的 `AEAssist4.ReleaseTool`（WPF）与 `AEAssist4.Simulator`（WinForms/OpenTK）。
+- `AEAssist4.Headless.slnf` 排除仅限 Windows 桌面的 `AEAssist4.Simulator`（WinForms/OpenTK）。
 - 非 Windows 下 `AEAssist4.CombatRoutine.Tests` 自动跳过 `SimulatorCliAndVerifierTests.cs`（依赖 `System.Drawing.Bitmap`），其余无头测试直接运行于 `Microsoft.NETCore.App 10.0`。
 - 非 Windows 下依赖 Windows `cmd.exe` 执行 `pack-combat-logs.bat` 的测试通过 `Assert.SkipUnless(OperatingSystem.IsWindows(), ...)` 自动跳过。
 
@@ -195,14 +205,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1
 .\build-release.bat
 ```
 
-宿主的 `Output/Release/OssRelease/` 包含 `Core/`、`Loader/`、`TimelineSkills/` 与官方副本轴 `Timelines/_baseline/`，**不包含 ACR**。更新流程见[运行时更新机制](docs/runtime-auto-update.md)。
+打包结果位于 `Output/Release/AEAssist4.zip`（含插件本体、23 个内置 ACR、`Timelines/_baseline/`、`Duties/` 与 `TimelineSkills/` 的扁平 Dalamud 包）及 `Output/Release/pluginmaster.json`。
 
-正式发布前，请参照[配置示例](tools/AEAssist4.ReleaseTool/release.config.example.json)填写本地 `config/local/release.json`，再按版本号递增方式运行对应脚本：
+正式发布前请先安装并登录 GitHub CLI（`gh auth login`），再按版本号递增方式运行对应脚本（加 `-DryRun` 可仅预演而不改动 git/GitHub）：
 
 ```powershell
 .\publish-release.bat   # 常规版本（y+1, z=0）
 .\publish-small.bat     # 小版本（仅 z+1）
 ```
+
+完整说明见[GitHub Releases 与自定义插件仓库](docs/github-release-and-custom-repo.md)。
 
 </details>
 

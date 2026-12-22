@@ -750,7 +750,7 @@ internal static class SamuraiResidualOverride
     private static bool IsSamuraiPotionReady(in SamuraiContext ctx)
     {
         var burst = ctx.BurstClock;
-        return SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.Potion, false)
+        return ctx.Frame.AutoPotionEnabled
             && ctx.MeleeReach
             && ctx.HasFugetsu
             && (ctx.InOwnBurst || burst.RemainingMs > 250)

@@ -613,7 +613,7 @@ public sealed class ExternalAcrRepositoryTests
 
         var pluginInterface = DispatchProxyStub.Create<IDalamudPluginInterface>((method, _) => method.Name switch
         {
-            "get_AssemblyLocation" => new FileInfo(Path.Combine(pluginDir, "AEAssist4.Loader.dll")),
+            "get_AssemblyLocation" => new FileInfo(Path.Combine(pluginDir, "AEAssist4.dll")),
             "GetPluginConfigDirectory" => configDir,
             "SavePluginConfig" => null,
             "get_UiLanguage" => "en",

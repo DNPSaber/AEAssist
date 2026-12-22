@@ -60,7 +60,6 @@ $ForbiddenFiles = @(
     "AEAssist4.CombatRoutine.Contracts.dll",
     "AEAssist4.Jobs.dll",
     "AEAssist4.dll",
-    "AEAssist4.Loader.dll",
     "AEAssist4.ImGuiEx.dll"
 )
 

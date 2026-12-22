@@ -181,5 +181,5 @@ internal readonly ref struct PaladinOgcdContext
     }
 
     public bool HoldBurstForDyingTrash =>
-        SettingQuery.ReadBoolOrDefault(Context, PaladinSettings.DungeonSaveBurst, true) && Pack.IsDyingPack();
+        !Frame.DungeonSaveBurstDisabled && Pack.IsDyingPack();
 }

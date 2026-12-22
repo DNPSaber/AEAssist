@@ -22,7 +22,7 @@
 
 ## UI 文案写作规范
 
-所有显示在 UI 上的用户文案（宿主 `src/AEAssist4/Config/loc/{lang}.json`、启动器 `src/AEAssist4.Loader/Updater/loader-loc.json`、ACR `acr/src/*/loc/{lang}.json` 与外部模板 `templates/ExternalAcr/StarterAcr/loc/{lang}.json`）须遵循以下六条规则：
+所有显示在 UI 上的用户文案（宿主 `src/AEAssist4/Config/loc/{lang}.json`、ACR `acr/src/*/loc/{lang}.json` 与外部模板 `templates/ExternalAcr/StarterAcr/loc/{lang}.json`）须遵循以下六条规则：
 
 1. **标签只写名称**：按钮、开关与分节标题不塞解释，不带句号 `。` 或分号 `；`，括号说明 ≤ 10 字，中文 ≤ 30 字、英文 ≤ 60 字符。
 2. **提示写清「效果 + 前置/跳过条件」**：控制 1–2 句，中文 ≤ 75 字、英文 ≤ 220 字符；超过说明文案本身就过于啰嗦。

@@ -18,8 +18,8 @@
 # runner 前置：装过 XIVLauncherCN、%AppData%\XIVLauncherCN\addon\Hooks\dev\ 里有
 # Dalamud / Lumina / ImGui dev DLL 的 Windows x64 自建 runner（标签 dalamud-dev）。
 # 宿主与 ACR 的可执行工程（Simulator、Benchmarks、AcrTests、Timeline.Validator）都读那套
-# DLL；宿主从 Directory.Build.props 的 DalamudDevPath 取（可用 -p:DalamudDevPath=... 覆盖），
-# Loader 另认 DALAMUD_HOME。由于当前仓库依赖本地 dev DLL 且无常驻自建 runner，已取消
+# DLL；宿主从 Directory.Build.props 的 DalamudDevPath 取（可用 -p:DalamudDevPath=... 或 DALAMUD_HOME 覆盖）。
+# 由于当前仓库依赖本地 dev DLL 且无常驻自建 runner，已取消
 # push / pull_request 自动触发，仅保留 workflow_dispatch 手动触发；日常门禁统一在本地跑
 # `tools/gate/gate-run.ps1`（或 `.agents/scripts/verify.ps1 -Full`）。
 #
@@ -112,14 +112,14 @@ jobs:
         shell: powershell
         run: node tools/check-ui-copy.mjs
 
-      # 第 1 条：宿主整体构建。Loader 不在测试工程的引用闭包里，只有整体构建才编译它。
+      # 第 1 条：宿主整体构建。
       - name: Build host
         shell: powershell
         # `-t:Rebuild`：增量构建不会重跑源生成器/分析器，AEAS0010/0011 这类编译期约束
         # 只改代码不改工程时会被跳过。门禁宁可慢也要让它们每次都真的跑。
         run: dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild
 
-      # 第 1.5 条：插件打包输出目录布局与卫生门禁（核对 Core 嵌套、资源清单，禁扁平 Core DLL 与残留日志）。
+      # 第 1.5 条：插件打包输出目录布局与卫生门禁（核对扁平 AEAssist4.dll、清单、deps.json、图标，禁遗留 Core/ 与 Loader 产物及日志）。
       - name: Plugin output layout gate
         shell: powershell
         run: |
@@ -129,17 +129,23 @@ jobs:
             exit 1
           }
           $violations = @()
-          if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'Core\AEAssist4.dll') -PathType Leaf)) {
-            $violations += 'Output/Release/AEAssist4: missing Core/AEAssist4.dll'
+          if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.dll') -PathType Leaf)) {
+            $violations += 'Output/Release/AEAssist4: missing AEAssist4.dll'
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.json') -PathType Leaf)) {
+            $violations += 'Output/Release/AEAssist4: missing AEAssist4.json'
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.deps.json') -PathType Leaf)) {
+            $violations += 'Output/Release/AEAssist4: missing AEAssist4.deps.json'
           }
           if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'images\icon.png') -PathType Leaf)) {
             $violations += 'Output/Release/AEAssist4: missing images/icon.png'
           }
-          if (-not (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.Loader.json') -PathType Leaf)) {
-            $violations += 'Output/Release/AEAssist4: missing AEAssist4.Loader.json'
+          if (Test-Path -LiteralPath (Join-Path $pluginDir 'Core\AEAssist4.dll') -PathType Leaf) {
+            $violations += 'Output/Release/AEAssist4: legacy Core/AEAssist4.dll must not exist in plugin output'
           }
-          if (Test-Path -LiteralPath (Join-Path $pluginDir 'AEAssist4.dll') -PathType Leaf) {
-            $violations += 'Output/Release/AEAssist4: flat AEAssist4.dll must not exist in plugin root'
+          foreach ($loaderFile in (Get-ChildItem -LiteralPath $pluginDir -Filter 'AEAssist4.Loader.*' -File -Recurse)) {
+            $violations += "$($loaderFile.FullName): legacy AEAssist4.Loader file must not exist in plugin output"
           }
           foreach ($logFile in (Get-ChildItem -LiteralPath $pluginDir -Filter '*.log' -File -Recurse)) {
             $violations += "$($logFile.FullName): unexpected log file in plugin output directory"

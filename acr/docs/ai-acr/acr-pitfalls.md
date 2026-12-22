@@ -127,7 +127,7 @@
 
 1. - [ ] 需跨波次准备的职业已注册 `ResolverLane.Pull` 与 `ResolverLane.Always`，脱战能力技设 `AllowIdleOgcd = true`，并拦截 `DutyState.Complete` / `Countdown` / `IsBetweenAreas` / `IsDead`。
 2. - [ ] 接战预备分支按 `AoeTargetingHelper` 实际命中区分单群，持有预备态不发呆、不重读进态技。
-3. - [ ] 4 人本小怪接入 `DungeonTrashQuery`（放行 Boss、高难与训练假人）并与 `DungeonSaveBurst` 联动。
+3. - [ ] 4 人本小怪接入 `DungeonTrashQuery`（放行 Boss、高难与训练假人）并遵循宿主 `!frame.DungeonSaveBurstDisabled`。
 4. - [ ] 阵地与双充能大招经 `MotionStateTracker` 校验站定窗（`>= 1_500ms`）与可用资源，小怪 2 层留 1 层给 Boss。
 5. - [ ] 计时/充能防溢出同步检查 `RemainingMs` / `NextChargeRemainingMs`，非 `stacks >= max` 单边判断。
 6. - [ ] `PickOgcd` 查询瞬发 GCD 必传 `forecast: true`，站定交瞬发增益前经 `PickGcd(..., forecast: true)` 核验需读条。

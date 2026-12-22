@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs;
@@ -530,7 +531,14 @@ public sealed partial class SimulatedCombatWorld
     }
 
     /// <summary>触发 NPC 开始读条，向帧事件流写入 <see cref="CombatEventKind.CastStarted"/>，并在到期后自动结算完成与效果。</summary>
-    public void StartNpcCast(ulong actorObjectId, uint actionId, long castMs, ulong? targetObjectId = null, bool emitActionEffect = true)
+    public void StartNpcCast(
+        ulong actorObjectId,
+        uint actionId,
+        long castMs,
+        ulong? targetObjectId = null,
+        bool emitActionEffect = true,
+        Vector3? castLocation = null,
+        float? castRotation = null)
     {
         if (actorObjectId == 0 || actorObjectId == _player.ObjectId || actionId == 0)
             throw new ArgumentException("StartNpcCast requires a non-player NPC ObjectId and non-zero actionId.");
@@ -558,7 +566,10 @@ public sealed partial class SimulatedCombatWorld
                 IsCasting = true,
                 CastActionId = actionId,
                 CastRemainingMs = castMs,
-                CastTargetObjectId = targetObjectId
+                CastTotalMs = castMs,
+                CastTargetObjectId = targetObjectId,
+                CastLocation = castLocation,
+                CastRotation = castRotation
             }
         };
 
@@ -583,11 +594,74 @@ public sealed partial class SimulatedCombatWorld
     public bool CancelNpcCast(ulong actorObjectId) => CancelNpcCastInternal(actorObjectId, emitEvent: true);
 
     /// <summary>直接向帧事件流写入一条 NPC 技能效果事件（<see cref="CombatEventKind.ActionEffect"/>）。</summary>
-    public void EmitNpcActionEffect(ulong actorObjectId, uint actionId, ulong? targetObjectId = null, uint auxiliaryValue = 0)
-        => EmitFrameEvent(CombatEventKind.ActionEffect, actorObjectId, actionId, targetObjectId, auxiliaryValue);
+    public void EmitNpcActionEffect(
+        ulong actorObjectId,
+        uint actionId,
+        ulong? targetObjectId = null,
+        uint auxiliaryValue = 0,
+        Vector3? effectPositionYalms = null,
+        bool targetsLocalPlayer = false)
+        => EmitFrameEvent(
+            CombatEventKind.ActionEffect,
+            actorObjectId,
+            actionId,
+            targetObjectId,
+            auxiliaryValue,
+            effectPositionYalms,
+            targetsLocalPlayer);
+
+    /// <summary>向帧事件流写入一条场地地形变化事件（<see cref="CombatEventKind.MapEffect"/>，格式与原生采集器一致）。</summary>
+    public void EmitMapEffect(byte index, uint state)
+        => EmitFrameEvent(CombatEventKind.MapEffect, 0, state, targetObjectId: null, auxiliaryValue: index);
+
+    /// <summary>向帧事件流写入一条场地地形变化事件（由 <paramref name="s1"/> 与 <paramref name="s2"/> 组合 32 位状态值）。</summary>
+    public void EmitMapEffect(byte index, ushort s1, ushort s2)
+        => EmitMapEffect(index, s1 | ((uint)s2 << 16));
+
+    /// <summary>向帧事件流写入一条连线建立事件（<see cref="CombatEventKind.Tether"/>）。</summary>
+    public void EmitTether(ulong sourceObjectId, ulong targetObjectId, uint tetherId)
+        => EmitFrameEvent(CombatEventKind.Tether, sourceObjectId, tetherId, targetObjectId);
+
+    /// <summary>向帧事件流写入一条连线断开事件（<see cref="CombatEventKind.TetherBroken"/>）。</summary>
+    public void EmitTetherBroken(ulong sourceObjectId, uint tetherId)
+        => EmitFrameEvent(CombatEventKind.TetherBroken, sourceObjectId, tetherId);
+
+    /// <summary>向帧事件流写入一条头顶标点事件（<see cref="CombatEventKind.Headmarker"/>）。</summary>
+    public void EmitHeadmarker(ulong targetObjectId, uint headmarkerId, ulong actorObjectId = 0)
+        => EmitFrameEvent(CombatEventKind.Headmarker, actorObjectId != 0 ? actorObjectId : targetObjectId, headmarkerId, targetObjectId);
+
+    /// <summary>向帧事件流写入一条 NPC 喊话事件（<see cref="CombatEventKind.NpcYell"/>）。</summary>
+    public void EmitNpcYell(ulong sourceObjectId, ushort yellId)
+        => EmitFrameEvent(CombatEventKind.NpcYell, sourceObjectId, yellId);
+
+    /// <summary>向帧事件流写入一条点名/锁敌 VFX 事件（<see cref="CombatEventKind.EventVfx"/>）。</summary>
+    public void EmitEventVfx(ulong targetObjectId, uint vfxId, ulong actorObjectId = 0, uint auxiliaryValue = 0)
+        => EmitFrameEvent(
+            CombatEventKind.EventVfx,
+            actorObjectId != 0 ? actorObjectId : targetObjectId,
+            vfxId,
+            targetObjectId,
+            auxiliaryValue);
+
+    /// <summary>向帧事件流写入一条旧版多字节地图机关事件（<see cref="CombatEventKind.LegacyMapEffect"/>，编码格式与原生采集器一致）。</summary>
+    public void EmitLegacyMapEffect(byte sequence, byte param, ReadOnlySpan<byte> data, ulong actorObjectId = 0)
+    {
+        var actionId = (uint)sequence | ((uint)param << 8);
+        var packed = 0u;
+        var count = Math.Min(4, data.Length);
+        for (var i = 0; i < count; i++)
+            packed |= (uint)data[i] << (i * 8);
+        EmitFrameEvent(CombatEventKind.LegacyMapEffect, actorObjectId, actionId, targetObjectId: null, auxiliaryValue: packed);
+    }
 
     /// <summary>为指定目标施加或刷新 NPC 状态，同步写入 <see cref="CombatEventKind.StatusApplied"/> 并按需排入到期事件。</summary>
-    public void ApplyNpcStatus(ulong targetObjectId, uint statusId, ulong? sourceObjectId = null, long? durationMs = null, byte? stacks = null)
+    public void ApplyNpcStatus(
+        ulong targetObjectId,
+        uint statusId,
+        ulong? sourceObjectId = null,
+        long? durationMs = null,
+        byte? stacks = null,
+        ushort? extraParam = null)
     {
         if (statusId == 0)
             throw new ArgumentOutOfRangeException(nameof(statusId), statusId, "StatusId must be non-zero.");
@@ -603,7 +677,8 @@ public sealed partial class SimulatedCombatWorld
             {
                 SourceObjectId = sourceObjectId,
                 RemainingMs = durationMs,
-                Stacks = stacks
+                Stacks = stacks,
+                ExtraParam = extraParam
             };
             _statusRuntimes[index] = StatusRuntime.None with { ExpiresAtMs = expiresAtMs, InstanceId = instanceId };
             RecordStatusChange(DiagnosticStatusChange.Refreshed, statusId, targetObjectId, durationMs);
@@ -615,7 +690,10 @@ public sealed partial class SimulatedCombatWorld
         if (_statusCount >= _statuses.Length)
             return;
         _statusRuntimes[_statusCount] = StatusRuntime.None with { ExpiresAtMs = expiresAtMs, InstanceId = instanceId };
-        _statuses[_statusCount++] = new StatusSnapshot(targetObjectId, statusId, sourceObjectId, durationMs, stacks);
+        _statuses[_statusCount++] = new StatusSnapshot(targetObjectId, statusId, sourceObjectId, durationMs, stacks)
+        {
+            ExtraParam = extraParam
+        };
         RecordStatusChange(DiagnosticStatusChange.Applied, statusId, targetObjectId, durationMs);
         EmitFrameEvent(CombatEventKind.StatusApplied, sourceObjectId ?? 0UL, statusId, targetObjectId, auxStacks);
         ScheduleStatusEvents(_statusCount - 1);
@@ -730,7 +808,10 @@ public sealed partial class SimulatedCombatWorld
                 IsCasting = false,
                 CastActionId = null,
                 CastRemainingMs = null,
-                CastTargetObjectId = null
+                CastTotalMs = null,
+                CastTargetObjectId = null,
+                CastLocation = null,
+                CastRotation = null
             }
         };
     }

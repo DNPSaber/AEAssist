@@ -16,12 +16,17 @@ internal sealed class MemApiData : IMemApiData
     //   ItemAction.Data[2] ∈ {15, 30} 是用药场景
     private const uint ConsumableActionType = 49;
     private const int FoodRowIndex = 1;
+    // Data[0] 为 48（进食）的还有葡萄、矿泉水等食材，因此食物另按“食品”分类筛选。
+    private const uint FoodStatusId = 48;
+    private const uint MealUiCategoryId = 46;
 
     private readonly IDataManager _dataManager;
     private readonly Dictionary<uint, bool> _omnidirectionalByBaseId = new(64);
     private readonly Dictionary<JobId, IReadOnlyList<JobActionInfo>> _jobActionsByJob = new();
     private readonly Dictionary<uint, ActionTargetInfo?> _actionTargetInfoCache = new();
+    private readonly Dictionary<uint, ActionGeometryInfo?> _actionGeometryCache = new();
     private IReadOnlyList<PotionItemInfo>? _potionItems;
+    private IReadOnlyList<FoodItemInfo>? _foodItems;
     private IReadOnlyList<StatusTextInfo>? _statusTexts;
     private HashSet<(uint BaseId, uint NameId)>? _huntMarks;
     private bool _huntMarksLoaded;
@@ -184,6 +189,32 @@ internal sealed class MemApiData : IMemApiData
         return items;
     }
 
+    public IReadOnlyList<FoodItemInfo> GetFoodItems() => _foodItems ??= CollectFoodItems();
+
+    private List<FoodItemInfo> CollectFoodItems()
+    {
+        var items = new List<FoodItemInfo>();
+        foreach (var item in _dataManager.GetExcelSheet<Item>())
+        {
+            if (item.ItemUICategory.RowId == MealUiCategoryId
+                && item.ItemAction.TryGetValue(out var itemAction)
+                && itemAction.Data[0] == FoodStatusId)
+            {
+                var name = item.Name.ToString();
+                if (name.Length == 0)
+                    continue;
+                items.Add(new FoodItemInfo(item.RowId, name, item.LevelItem.RowId));
+            }
+        }
+
+        items.Sort((left, right) =>
+        {
+            var cmp = right.ItemLevel.CompareTo(left.ItemLevel);
+            return cmp != 0 ? cmp : right.ItemId.CompareTo(left.ItemId);
+        });
+        return items;
+    }
+
     public IReadOnlyList<JobActionInfo> GetJobActions(JobId job)
     {
         if (_jobActionsByJob.TryGetValue(job, out var cached))
@@ -254,6 +285,35 @@ internal sealed class MemApiData : IMemApiData
             : null;
         _actionTargetInfoCache[actionId] = info;
         return info;
+    }
+
+    public bool TryGetActionGeometry(uint actionId, out ActionGeometryInfo info)
+    {
+        if (actionId == 0)
+        {
+            info = default;
+            return false;
+        }
+
+        if (_actionGeometryCache.TryGetValue(actionId, out var cached))
+        {
+            info = cached ?? default;
+            return cached.HasValue;
+        }
+
+        ActionGeometryInfo? resolved = _dataManager.GetExcelSheet<global::Lumina.Excel.Sheets.Action>() is { } sheet
+            && sheet.TryGetRow(actionId, out var row)
+            ? new ActionGeometryInfo(
+                CastType: row.CastType,
+                EffectRange: row.EffectRange,
+                XAxisModifier: row.XAxisModifier,
+                Range: row.Range,
+                TargetArea: row.TargetArea,
+                OmenId: (ushort)row.Omen.RowId)
+            : null;
+        _actionGeometryCache[actionId] = resolved;
+        info = resolved ?? default;
+        return resolved.HasValue;
     }
 
     private static ActionTargetInfo CreateTargetInfo(in global::Lumina.Excel.Sheets.Action row) => new(

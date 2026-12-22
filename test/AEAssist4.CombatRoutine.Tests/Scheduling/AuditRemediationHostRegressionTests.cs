@@ -10,7 +10,7 @@ using AEAssist4.Jobs;
 using AEAssist4.Jobs.Samurai;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using Dalamud.Game.DutyState;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -355,7 +355,6 @@ public sealed class AuditRemediationHostRegressionTests
         {
             IsEnabled = true,
             AutoInterrupt = true,
-            DisableAutoInterruptInHighEndDuty = false,
             AutoCleanse = true,
             AutoRaise = false
         };

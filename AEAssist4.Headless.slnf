@@ -3,16 +3,21 @@
     "path": "AEAssist4.sln",
     "projects": [
       "src\\AEAssist4\\AEAssist4.csproj",
-      "src\\AEAssist4.Loader\\AEAssist4.Loader.csproj",
       "src\\AEAssist4.ImGuiEx\\AEAssist4.ImGuiEx.csproj",
       "src\\AEAssist4.Analyzers\\AEAssist4.Analyzers.csproj",
       "src\\AEAssist4.CombatRoutine.Contracts\\AEAssist4.CombatRoutine.Contracts.csproj",
       "src\\AEAssist4.Jobs\\AEAssist4.Jobs.csproj",
-      "src\\AEAssist4.Timeline.Scripting\\AEAssist4.Timeline.Scripting.csproj",
-      "tools\\AEAssist4.ReleaseTool.Core\\AEAssist4.ReleaseTool.Core.csproj",
+      "src\\AEAssist4.Scripting\\AEAssist4.Scripting.csproj",
+      "src\\AEAssist4.Mechanics\\AEAssist4.Mechanics.csproj",
+      "src\\AEAssist4.DutyFlow\\AEAssist4.DutyFlow.csproj",
+      "tools\\AEAssist4.CombatReplay\\AEAssist4.CombatReplay.csproj",
+      "tools\\AEAssist4.Studio\\AEAssist4.Studio.csproj",
+      "tools\\AEAssist4.DutyDataGen\\AEAssist4.DutyDataGen.csproj",
       "test\\AEAssist4.Simulation\\AEAssist4.Simulation.csproj",
       "test\\AEAssist4.Simulator.Mocks\\AEAssist4.Simulator.Mocks.csproj",
       "test\\AEAssist4.HostTestKit\\AEAssist4.HostTestKit.csproj",
+      "test\\AEAssist4.Mechanics.Tests\\AEAssist4.Mechanics.Tests.csproj",
+      "test\\AEAssist4.DutyFlow.Tests\\AEAssist4.DutyFlow.Tests.csproj",
       "test\\AEAssist4.CombatRoutine.Tests\\AEAssist4.CombatRoutine.Tests.csproj"
     ]
   }

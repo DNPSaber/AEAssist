@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEAssist4 Trust Studio</title>
+  <link rel="stylesheet" href="/assets/studio.css" />
+</head>
+<body>
+  <header class="studio-header">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span class="brand-title">AEAssist4 Trust Studio</span>
+      <span class="brand-badge">v4</span>
+    </div>
+
+    <nav class="tab-nav" role="tablist">
+      <button class="tab-btn active" data-tab="flow" role="tab" data-i18n="tab.flow">副本流程 DAG</button>
+      <button class="tab-btn" data-tab="encounter" role="tab" data-i18n="tab.encounter">Boss 机制与攻略</button>
+      <button class="tab-btn" data-tab="replay" role="tab" data-i18n="tab.replay">2D 回放与日志诊断</button>
+    </nav>
+
+    <div class="header-right">
+      <span class="stat-pill" id="stat-flows">103 Flows</span>
+      <span class="stat-pill" id="stat-encounters">1,366 Bosses</span>
+      <button id="btn-reload-index" class="ghost xs" data-i18n="btn.reload">刷新索引</button>
+      <button id="btn-lang" class="xs">EN</button>
+    </div>
+  </header>
+
+  <main class="studio-main">
+    <!-- TAB 1: Dungeon Flow DAG Editor -->
+    <section id="tab-flow" class="tab-panel active">
+      <aside class="island sidebar">
+        <div class="panel-header">
+          <h2 data-i18n="flow.listTitle">四人本流程</h2>
+          <span class="count-badge" id="flow-filtered-count">0</span>
+        </div>
+        <div class="search-box">
+          <input id="flow-search" type="search" placeholder="搜索 dutyKey / TerritoryId..." data-i18n-placeholder="flow.searchPlaceholder" />
+        </div>
+        <div id="flow-list" class="item-list"></div>
+      </aside>
+
+      <section class="island center-stage">
+        <div class="panel-header">
+          <div class="stage-title">
+            <h2 id="flow-stage-title" data-i18n="flow.selectPrompt">选择左侧四人本查看流程 DAG</h2>
+            <span id="flow-meta-pills" class="meta-pills"></span>
+          </div>
+          <div class="toolbar">
+            <button id="btn-flow-view-dag" class="xs primary" data-i18n="flow.viewDag">DAG 拓扑</button>
+            <button id="btn-flow-view-map" class="xs" data-i18n="flow.viewMap">2D 坐标图</button>
+            <button id="btn-flow-reset-cam" class="xs ghost" data-i18n="btn.resetView">重置视角</button>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="flow-canvas"></canvas>
+          <div class="canvas-legend">
+            <span class="legend-item"><i class="dot dot-pull"></i>Pull</span>
+            <span class="legend-item"><i class="dot dot-interact"></i>Interact</span>
+            <span class="legend-item"><i class="dot dot-boss"></i>Boss</span>
+            <span class="legend-item"><i class="dot dot-transition"></i>Transition</span>
+            <span class="legend-item"><i class="dot dot-branch"></i>BranchGate</span>
+          </div>
+        </div>
+        <div class="sub-panel">
+          <div class="sub-header">
+            <h3 data-i18n="flow.roleMatrix">T / H / D 职能行为矩阵</h3>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="flow-role-table">
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  <th>PullPolicy</th>
+                  <th>MaxHealerDist</th>
+                  <th>TankOffset</th>
+                  <th>DragAggro</th>
+                  <th>OracleWt</th>
+                  <th>EngageDist</th>
+                  <th>Sprint</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <aside class="island inspector">
+        <div class="panel-header">
+          <h2 data-i18n="flow.inspectorTitle">节点属性 &amp; 源码覆写</h2>
+          <span id="flow-override-badge" class="badge hidden">Override</span>
+        </div>
+        <div id="flow-node-detail" class="detail-card muted-box" data-i18n="flow.nodePrompt">点击画布中的任意流程节点查看属性。</div>
+        <div class="editor-bar">
+          <span class="file-label" id="flow-file-label">-</span>
+          <div class="btn-group">
+            <button id="btn-flow-compile" class="xs" data-i18n="btn.compileCheck">校验编译</button>
+            <button id="btn-flow-save" class="xs primary" data-i18n="btn.saveOverride">保存覆写</button>
+            <button id="btn-flow-restore" class="xs danger-ghost" data-i18n="btn.restoreDefault">还原默认</button>
+          </div>
+        </div>
+        <textarea id="flow-code-editor" class="code-editor" spellcheck="false"></textarea>
+        <div id="flow-diag-panel" class="diag-panel hidden"></div>
+      </aside>
+    </section>
+
+    <!-- TAB 2: Boss Mechanics & Multi-Strategy Workbench -->
+    <section id="tab-encounter" class="tab-panel">
+      <aside class="island sidebar">
+        <div class="panel-header">
+          <h2 data-i18n="enc.listTitle">Boss 机制模块</h2>
+          <span class="count-badge" id="enc-filtered-count">0</span>
+        </div>
+        <div class="search-box">
+          <input id="enc-search" type="search" placeholder="搜索 moduleKey / DataId..." data-i18n-placeholder="enc.searchPlaceholder" />
+        </div>
+        <div class="filter-pills" id="enc-category-filters">
+          <button class="pill active" data-cat="All" data-i18n="cat.All">全部</button>
+          <button class="pill" data-cat="Ultimate" data-i18n="cat.Ultimate">绝本</button>
+          <button class="pill" data-cat="Savage" data-i18n="cat.Savage">零式</button>
+          <button class="pill" data-cat="Trial" data-i18n="cat.Trial">极神/讨伐</button>
+          <button class="pill" data-cat="Raid" data-i18n="cat.Raid">大型任务</button>
+          <button class="pill" data-cat="DungeonBoss" data-i18n="cat.DungeonBoss">四人本</button>
+          <button class="pill" data-cat="DeepDungeon" data-i18n="cat.DeepDungeon">深层迷宫</button>
+          <button class="pill" data-cat="FieldOperation" data-i18n="cat.FieldOperation">特殊探索</button>
+        </div>
+        <div id="enc-list" class="item-list"></div>
+      </aside>
+
+      <section class="island center-stage">
+        <div class="panel-header">
+          <div class="stage-title">
+            <h2 id="enc-stage-title" data-i18n="enc.selectPrompt">选择左侧 Boss 模块查看场地与攻略站位</h2>
+            <span id="enc-meta-pills" class="meta-pills"></span>
+          </div>
+          <div class="toolbar">
+            <label class="inline-label">
+              <span data-i18n="enc.preset">攻略预设</span>
+              <select id="enc-preset-select"></select>
+            </label>
+            <label class="inline-label">
+              <span data-i18n="enc.rotation">旋转</span>
+              <select id="enc-cw-select">
+                <option value="cw">CW 顺时针</option>
+                <option value="ccw">CCW 逆时针</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="enc-canvas"></canvas>
+          <div class="canvas-legend">
+            <span class="legend-item"><i class="dot dot-tank"></i>MT/ST</span>
+            <span class="legend-item"><i class="dot dot-healer"></i>H1/H2</span>
+            <span class="legend-item"><i class="dot dot-melee"></i>D1/D2</span>
+            <span class="legend-item"><i class="dot dot-ranged"></i>D3/D4</span>
+          </div>
+        </div>
+        <div class="enc-bottom-grid">
+          <div class="sub-panel">
+            <div class="sub-header"><h3 data-i18n="enc.phases">状态机阶段与组件</h3></div>
+            <div id="enc-phases-box" class="scroll-box"></div>
+          </div>
+          <div class="sub-panel">
+            <div class="sub-header"><h3 data-i18n="enc.options">细粒度机制选项</h3></div>
+            <div id="enc-options-box" class="scroll-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="island inspector">
+        <div class="panel-header">
+          <h2 data-i18n="enc.sourceTitle">机制源码 &amp; 实时校验</h2>
+          <span id="enc-override-badge" class="badge hidden">Override</span>
+        </div>
+        <div class="editor-bar">
+          <select id="enc-file-select"></select>
+          <div class="btn-group">
+            <button id="btn-enc-compile" class="xs" data-i18n="btn.compileCheck">校验编译</button>
+            <button id="btn-enc-save" class="xs primary" data-i18n="btn.saveOverride">保存覆写</button>
+            <button id="btn-enc-restore" class="xs danger-ghost" data-i18n="btn.restoreDefault">还原默认</button>
+          </div>
+        </div>
+        <textarea id="enc-code-editor" class="code-editor" spellcheck="false"></textarea>
+        <div id="enc-diag-panel" class="diag-panel hidden"></div>
+      </aside>
+    </section>
+
+    <!-- TAB 3: 2D Trajectory Replay & Combat Log Diagnostics -->
+    <section id="tab-replay" class="tab-panel">
+      <aside class="island sidebar">
+        <div class="panel-header">
+          <h2 data-i18n="replay.loaderTitle">日志 / 回放输入</h2>
+        </div>
+        <div class="replay-loader">
+          <label class="file-drop" id="replay-file-drop">
+            <input id="replay-file-input" type="file" accept=".jsonl,.json" />
+            <span data-i18n="replay.dropPrompt">选择或拖入 combat-log-v1 (.jsonl) 或 replay-trace.json</span>
+          </label>
+          <div class="form-row">
+            <label data-i18n="replay.moduleKey">模块键（可选回放）</label>
+            <input id="replay-module-key" type="text" placeholder="ucob / auto" />
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label data-i18n="replay.position">本机站位</label>
+              <select id="replay-position">
+                <option value="MT">MT</option>
+                <option value="ST">ST</option>
+                <option value="H1">H1</option>
+                <option value="H2">H2</option>
+                <option value="D1" selected>D1</option>
+                <option value="D2">D2</option>
+                <option value="D3">D3</option>
+                <option value="D4">D4</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label data-i18n="replay.presetA">攻略预设 A</label>
+              <input id="replay-preset-a" type="text" placeholder="game8" />
+            </div>
+          </div>
+          <div class="form-row">
+            <label data-i18n="replay.presetB">对比预设 B（留空单跑）</label>
+            <input id="replay-preset-b" type="text" placeholder="moogle" />
+          </div>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label data-i18n="replay.job">替身职业</label>
+              <input id="replay-sub-job" type="text" placeholder="Auto / Pictomancer" />
+            </div>
+            <div class="form-row">
+              <label>Waymarks</label>
+              <label class="inline-label" style="font-size:11px;gap:4px">
+                <input id="replay-no-waymarks" type="checkbox" /> Disable
+              </label>
+            </div>
+          </div>
+          <div class="form-row">
+            <label>Paste FFXIVWaymarkPresets JSON (optional)</label>
+            <textarea id="replay-waymark-json" class="code-editor" style="min-height:42px;max-height:70px;font-size:10px" placeholder='{"Name":"...","MapID":733,"A":{...}}'></textarea>
+          </div>
+          <div class="btn-row">
+            <button id="btn-run-replay" class="primary xs" data-i18n="replay.runSim">运行闭环仿真</button>
+            <button id="btn-run-tri-replay" class="xs">Tri-Engine</button>
+            <button id="btn-load-sample-log" class="xs" data-i18n="replay.loadSample">加载演示日志</button>
+          </div>
+        </div>
+        <div class="scorecard-box" id="replay-scorecard"></div>
+      </aside>
+
+      <section class="island center-stage">
+        <div class="panel-header">
+          <div class="stage-title">
+            <h2 id="replay-stage-title" data-i18n="replay.canvasTitle">2D 场地轨迹回放</h2>
+            <span id="replay-meta-pills" class="meta-pills"></span>
+          </div>
+          <div class="toolbar">
+            <button id="btn-replay-play" class="xs primary">Play</button>
+            <button id="btn-replay-prev" class="xs">&lt;</button>
+            <button id="btn-replay-next" class="xs">&gt;</button>
+            <select id="replay-speed" class="xs">
+              <option value="0.25">0.25x</option>
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1.0x</option>
+              <option value="2">2.0x</option>
+            </select>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="replay-canvas"></canvas>
+          <div class="canvas-legend">
+            <span class="legend-item"><i class="dot dot-self"></i>Self</span>
+            <span class="legend-item"><i class="dot" style="background:#fbbf24"></i>Ghost</span>
+            <span class="legend-item"><i class="dot dot-ally"></i>Party</span>
+            <span class="legend-item"><i class="dot dot-boss"></i>Boss</span>
+            <span class="legend-item"><i class="dot dot-hazard"></i>Hazard</span>
+            <span class="legend-item"><i class="dot dot-landmark"></i>Landmark</span>
+          </div>
+        </div>
+        <div class="gantt-wrap" style="height:112px;border-top:1px solid var(--border);background:#090f1d;flex-shrink:0">
+          <canvas id="replay-gantt-canvas" style="width:100%;height:100%;display:block;cursor:pointer"></canvas>
+        </div>
+        <div class="scrubber-bar">
+          <span id="replay-time-label" class="mono">00:00.000</span>
+          <input id="replay-scrubber" type="range" min="0" max="0" value="0" />
+          <span id="replay-frame-label" class="mono">0 / 0</span>
+        </div>
+      </section>
+
+      <aside class="island inspector">
+        <div class="panel-header">
+          <h2 data-i18n="replay.diagTitle">诊断事件一键跳转</h2>
+        </div>
+        <div class="diag-tabs" id="replay-diag-tabs">
+          <button class="pill active" data-dtab="hits">Unplanned Hits <span id="cnt-hits">0</span></button>
+          <button class="pill" data-dtab="guard">Guard Fallback <span id="cnt-guard">0</span></button>
+          <button class="pill" data-dtab="rebind">Slot Rebind <span id="cnt-rebind">0</span></button>
+          <button class="pill" data-dtab="bb">Blackboard <span id="cnt-bb">0</span></button>
+        </div>
+        <div id="replay-diag-list" class="item-list diag-jump-list"></div>
+      </aside>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/assets/studio-canvas.js"></script>
+  <script src="/assets/studio-app.js"></script>
+</body>
+</html>

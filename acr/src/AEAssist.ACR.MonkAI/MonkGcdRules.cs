@@ -102,7 +102,6 @@ internal static class MonkGcdRules
         var target = MonkPolicy.AttackTarget(frame);
 
         if (prePullMs is > 0 and <= PullLeadMs
-            && SettingQuery.ReadBoolOrDefault(context, MonkSettings.CountdownPull, false)
             && target is { } pullTarget
             && TargetQuery.IsBossOrHighEndTarget(frame, in pullTarget))
         {
@@ -127,16 +126,14 @@ internal static class MonkGcdRules
             return ResolverResult.NoDecision;
         }
 
-        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoMeditation, true)
-            && level >= SteelPeakLevel
+        if (level >= SteelPeakLevel
             && gauge.Chakra < ChakraCap
             && MonkPolicy.Ready(frame, SteeledMeditation))
         {
             return IntentBuild.Gcd(SteeledMeditation.Key, ActionTarget.Self, prePull: true);
         }
 
-        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoFormShift, true)
-            && level >= FormShiftLevel
+        if (level >= FormShiftLevel
             && MonkPolicy.ReadPerfectBalanceStacks(frame) == 0
             && (level < MasterfulBlitzLevel
                 || (MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount && gauge.BlitzRemainingMs <= 0))
@@ -162,16 +159,14 @@ internal static class MonkGcdRules
         if (frame.Encounter.DutyState == DutyState.Complete || frame.Encounter.IsBetweenAreas == true)
             return ResolverResult.NoDecision;
 
-        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoMeditation, true)
-            && level >= SteelPeakLevel
+        if (level >= SteelPeakLevel
             && gauge.Chakra < ChakraCap
             && MonkPolicy.Ready(frame, SteeledMeditation))
         {
             return IntentBuild.Gcd(SteeledMeditation.Key, ActionTarget.Self);
         }
 
-        if (SettingQuery.ReadBoolOrDefault(context, MonkSettings.AutoFormShift, true)
-            && level >= FormShiftLevel
+        if (level >= FormShiftLevel
             && MonkPolicy.ReadPerfectBalanceStacks(frame) == 0
             && (level < MasterfulBlitzLevel
                 || (MonkPolicy.CountBeastChakras(in gauge) < BeastChakraCount && gauge.BlitzRemainingMs <= 0))

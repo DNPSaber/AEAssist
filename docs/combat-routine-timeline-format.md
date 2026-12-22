@@ -2,7 +2,7 @@
 
 外部时间轴归宿主管理，由 `RuntimePathLayout.ResolveTimelinesDirectory` 定位：主目录为 `{RuntimeRoot}/Timelines/`（开发布局为 `Output/<Config>/Timelines/`），若主目录与开发同级目录均不存在且旧式 `{pluginConfigDir}/Timelines/` 已存在，则兼容读取该旧目录；新建时间轴默认落入 `{RuntimeRoot}/Timelines/`。`Timelines/` 下按仓库分子目录，官方仓库固定为 `_baseline`，第三方仓库用自己的 id，规范见 [contracts/timeline-repository-v1.md](contracts/timeline-repository-v1.md)。
 
-结构与字段由共享校验器 `TimelineDocumentValidator`（`src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineDocumentValidator.cs`）定义，副本轴 `schedule` 解析器为 `TimelineScheduleReader`，受控脚本编译与静态计划提取归 `AEAssist4.Timeline.Scripting`，宿主运行时由 `EncounterTimelineLoader`、`TimelineSessionCoordinator`、`EncounterSensorHost`、`TimelineScriptHost`、`TimelineInterpreter` 与 `EncounterPhaseTracker` 驱动，行为契约见 `openspec/specs/combat-routine-trigger-timeline/spec.md` 与 `combat-routine-encounter-timeline/spec.md`。
+结构与字段由共享校验器 `TimelineDocumentValidator`（`src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineDocumentValidator.cs`）定义，副本轴 `schedule` 解析器为 `TimelineScheduleReader`，受控脚本编译与静态计划提取归 `AEAssist4.Scripting`，宿主运行时由 `EncounterTimelineLoader`、`TimelineSessionCoordinator`、`EncounterSensorHost`、`TimelineScriptHost`、`TimelineInterpreter` 与 `EncounterPhaseTracker` 驱动，行为契约见 `openspec/specs/combat-routine-trigger-timeline/spec.md` 与 `combat-routine-encounter-timeline/spec.md`。
 
 文档为统一 schema 4（直切版本，拒绝 v3 及更早版本），分为纯副本轴（`.encounter.json`）与绑定它的受控 C# 职业对策轴（`.job.json` + `.cs` 脚本）。
 

@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 namespace AEAssist4.Timeline.Validator;
 
 /// <summary>
-/// 与宿主 Core 重复的程序集（Roslyn）不打进 CLI 发布包：运行时从 Loader 同级的 <c>Core/</c> 目录解析，
+/// 与宿主 Core 重复的程序集（Roslyn）不打进 CLI 发布包：运行时从插件根目录或旧式 <c>Core/</c> 目录解析，
 /// 由 <c>tools/package-timeline-skills.ps1</c> 在打包时剔除这些 dll。
 /// 开发/未打包运行时本地 dll 存在，默认探测优先命中，本解析器只作兜底。
 /// </summary>
@@ -56,9 +56,12 @@ internal static class SharedAssemblyResolver
     private static IEnumerable<string> CandidateDirectories()
     {
         var baseDirectory = AppContext.BaseDirectory;
-        // 打包布局：TimelineSkills/cli/ 与 Core/ 同级。
+        // 打包布局：TimelineSkills/cli/ 位于插件根目录下的子目录，向上两级即为平铺的插件根目录。
+        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", ".."));
+        yield return Path.GetFullPath(Path.Combine(baseDirectory, ".."));
+        // 开发布局：Output/<Cfg>/Tools/Timeline.Validator/ 与 Output/<Cfg>/AEAssist4/（或旧式 Core/ 子目录）。
+        yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "AEAssist4"));
         yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "Core"));
-        // 开发布局：Output/<Cfg>/Tools/Timeline.Validator/ 与 Output/<Cfg>/AEAssist4/Core（或 Output/<Cfg>/Core）。
         yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "Core"));
         yield return Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "AEAssist4", "Core"));
         yield return baseDirectory;

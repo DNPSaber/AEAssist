@@ -757,7 +757,7 @@ internal static class NinjaResidualOverride
     }
 
     private static bool IsNinjaPotionReady(in NinjaOgcdContext ctx) =>
-        SettingQuery.ReadBoolOrDefault(ctx.Context, NinjaSettings.Potion, false)
+        ctx.Frame.AutoPotionEnabled
         && ctx.BurstAllowed
         && !ctx.HoldLongTrashBurst
         && ctx.MeleeReachable

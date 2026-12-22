@@ -30,7 +30,8 @@ public static class IslandTheme
     /// <param name="windowPaddingLogical">窗口内边距（逻辑像素）。</param>
     /// <param name="framePaddingYLogical">控件上下内边距（逻辑像素）。</param>
     /// <param name="fadeId">非 0 时这扇窗口带淡入：上一帧没画过（刚打开）就从透明匀速淡入。每扇窗口给一个固定的不同值。</param>
-    public static Scope Push(Vector4? accentColor = null, float windowPaddingLogical = WindowPadding, float framePaddingYLogical = 5f, uint fadeId = 0)
+    /// <param name="borderless">为 true 时移除窗口边框并将最小窗口尺寸压到 1×1，供紧贴内容的无框悬浮窗（如恢复图标）使用。</param>
+    public static Scope Push(Vector4? accentColor = null, float windowPaddingLogical = WindowPadding, float framePaddingYLogical = 5f, uint fadeId = 0, bool borderless = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var accent = (accentColor ?? UiColors.Accent()) with { W = 1f };
@@ -40,7 +41,9 @@ public static class IslandTheme
         if (fadeId != 0)
             style.Push(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * MathF.Max(0.02f, AEAssist4.ImGuiEx.Effects.UiAnim.Enter(fadeId)));
         style.Push(ImGuiStyleVar.WindowPadding, new Vector2(windowPaddingLogical * scale, windowPaddingLogical * scale));
-        style.Push(ImGuiStyleVar.WindowBorderSize, line);
+        style.Push(ImGuiStyleVar.WindowBorderSize, borderless ? 0f : line);
+        if (borderless)
+            style.Push(ImGuiStyleVar.WindowMinSize, new Vector2(1f, 1f));
         style.Push(ImGuiStyleVar.WindowTitleAlign, new Vector2(0f, 0.5f));
         style.Push(ImGuiStyleVar.ChildRounding, 12f * scale);
         style.Push(ImGuiStyleVar.ChildBorderSize, line);

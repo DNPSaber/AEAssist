@@ -663,7 +663,7 @@ internal static class ViperResidualOverride
     }
 
     private static bool IsViperPotionReady(in ViperContext ctx) =>
-        SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, ViperSettings.Potion, false)
+        ctx.Frame.AutoPotionEnabled
         && ctx.HasTarget
         && ctx.MeleeReach
         && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, in ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);

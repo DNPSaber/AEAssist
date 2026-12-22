@@ -19,7 +19,7 @@ using AEAssist4.Jobs.Pictomancer;
 using AEAssist4.Jobs.Warrior;
 using AEAssist4.Jobs.WhiteMage;
 using Core = AEAssist4.CombatRoutine;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 
 // 职业数据由包提供：基准夹具里的世界与动作表都读注册表。
 

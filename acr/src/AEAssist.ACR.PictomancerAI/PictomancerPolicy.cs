@@ -488,8 +488,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
             | (frame.IsProactiveAttack ? 1UL << 4 : 0UL)
             | (frame.Player.IsMoving == true ? 1UL << 5 : 0UL)
             | (frame.Encounter.InCombat == true ? 1UL << 6 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, PictomancerSettings.DungeonSaveBurst, true) ? 1UL << 7 : 0UL)
-            | (SettingQuery.ReadBoolOrDefault(context, PictomancerSettings.AutoPaint, true) ? 1UL << 8 : 0UL);
+            | (!frame.DungeonSaveBurstDisabled ? 1UL << 7 : 0UL);
         var hits = circleHits.HasValue ? (ulong)Math.Clamp(circleHits.Value + 1, 1, 255) : 0UL;
         var gcdRem = (ulong)(uint)Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0) & 0xFFFFFUL;
         return flags | (hits << 9) | (gcdRem << 17);

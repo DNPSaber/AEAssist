@@ -1,0 +1,942 @@
+{
+  "schemaVersion": 1,
+  "dataVersion": "1.0.0",
+  "dutiesFile": "metadata/duties.json",
+  "entries": [
+    {
+      "dutyKey": "ucob",
+      "territoryId": 733,
+      "contentFinderConditionId": 280,
+      "hasCustomScript": true,
+      "mechanicsFile": "mechanics/ucob.mechanics.json",
+      "strategiesFile": "strategies/ucob.strategies.json",
+      "waymarksFile": "waymarks/ucob.waymarks.json"
+    },
+    {
+      "dutyKey": "uwu",
+      "territoryId": 777,
+      "contentFinderConditionId": 539,
+      "hasCustomScript": true,
+      "mechanicsFile": "mechanics/uwu.mechanics.json",
+      "strategiesFile": "strategies/uwu.strategies.json",
+      "waymarksFile": "waymarks/uwu.waymarks.json"
+    },
+    {
+      "dutyKey": "tea",
+      "territoryId": 887,
+      "contentFinderConditionId": 694,
+      "hasCustomScript": true,
+      "mechanicsFile": "mechanics/tea.mechanics.json",
+      "strategiesFile": "strategies/tea.strategies.json",
+      "waymarksFile": "waymarks/tea.waymarks.json"
+    },
+    {
+      "dutyKey": "dsw2",
+      "territoryId": 968,
+      "contentFinderConditionId": 788,
+      "hasCustomScript": true,
+      "mechanicsFile": "mechanics/dsw2.mechanics.json",
+      "strategiesFile": "strategies/dsw2.strategies.json",
+      "waymarksFile": "waymarks/dsw2.waymarks.json"
+    },
+    {
+      "dutyKey": "top",
+      "territoryId": 1122,
+      "contentFinderConditionId": 908,
+      "hasCustomScript": true,
+      "mechanicsFile": "mechanics/top.mechanics.json",
+      "strategiesFile": "strategies/top.strategies.json",
+      "waymarksFile": "waymarks/top.waymarks.json"
+    },
+    {
+      "dutyKey": "fru",
+      "territoryId": 1238,
+      "contentFinderConditionId": 1006,
+      "hasCustomScript": true,
+      "mechanicsFile": "mechanics/fru.mechanics.json",
+      "strategiesFile": "strategies/fru.strategies.json",
+      "waymarksFile": "waymarks/fru.waymarks.json"
+    },
+    {
+      "dutyKey": "a31angramainyu",
+      "territoryId": 151,
+      "contentFinderConditionId": 111,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/a31angramainyu.mechanics.json"
+    },
+    {
+      "dutyKey": "d12aurum_vale",
+      "territoryId": 172,
+      "contentFinderConditionId": 5,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d12aurum_vale.mechanics.json"
+    },
+    {
+      "dutyKey": "t01caduceus",
+      "territoryId": 241,
+      "contentFinderConditionId": 93,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/t01caduceus.mechanics.json"
+    },
+    {
+      "dutyKey": "t02multiads",
+      "territoryId": 242,
+      "contentFinderConditionId": 94,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/t02multiads.mechanics.json"
+    },
+    {
+      "dutyKey": "t04gauntlet",
+      "territoryId": 244,
+      "contentFinderConditionId": 96,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/t04gauntlet.mechanics.json"
+    },
+    {
+      "dutyKey": "t05twintania",
+      "territoryId": 245,
+      "contentFinderConditionId": 97,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/t05twintania.mechanics.json"
+    },
+    {
+      "dutyKey": "d18copperbell_mines_hard",
+      "territoryId": 349,
+      "contentFinderConditionId": 18,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d18copperbell_mines_hard.mechanics.json"
+    },
+    {
+      "dutyKey": "t02bismarck",
+      "territoryId": 436,
+      "contentFinderConditionId": 88,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/t02bismarck.mechanics.json"
+    },
+    {
+      "dutyKey": "a11cetus",
+      "territoryId": 508,
+      "contentFinderConditionId": 120,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/a11cetus.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon",
+      "territoryId": 561,
+      "contentFinderConditionId": 174,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_562",
+      "territoryId": 562,
+      "contentFinderConditionId": 175,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_562.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_563",
+      "territoryId": 563,
+      "contentFinderConditionId": 176,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_563.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_564",
+      "territoryId": 564,
+      "contentFinderConditionId": 177,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_564.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_565",
+      "territoryId": 565,
+      "contentFinderConditionId": 178,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_565.mechanics.json"
+    },
+    {
+      "dutyKey": "d16great_gubal_library_hard",
+      "territoryId": 578,
+      "contentFinderConditionId": 196,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d16great_gubal_library_hard.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_593",
+      "territoryId": 593,
+      "contentFinderConditionId": 204,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_593.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_594",
+      "territoryId": 594,
+      "contentFinderConditionId": 205,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_594.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_595",
+      "territoryId": 595,
+      "contentFinderConditionId": 206,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_595.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_596",
+      "territoryId": 596,
+      "contentFinderConditionId": 207,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_596.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_597",
+      "territoryId": 597,
+      "contentFinderConditionId": 208,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_597.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_598",
+      "territoryId": 598,
+      "contentFinderConditionId": 209,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_598.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_599",
+      "territoryId": 599,
+      "contentFinderConditionId": 210,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_599.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_600",
+      "territoryId": 600,
+      "contentFinderConditionId": 211,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_600.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_601",
+      "territoryId": 601,
+      "contentFinderConditionId": 212,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_601.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_602",
+      "territoryId": 602,
+      "contentFinderConditionId": 213,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_602.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_603",
+      "territoryId": 603,
+      "contentFinderConditionId": 214,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_603.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_604",
+      "territoryId": 604,
+      "contentFinderConditionId": 215,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_604.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_605",
+      "territoryId": 605,
+      "contentFinderConditionId": 216,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_605.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_606",
+      "territoryId": 606,
+      "contentFinderConditionId": 217,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_606.mechanics.json"
+    },
+    {
+      "dutyKey": "d02shisui_of_the_violet_tides",
+      "territoryId": 616,
+      "contentFinderConditionId": 235,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d02shisui_of_the_violet_tides.mechanics.json"
+    },
+    {
+      "dutyKey": "d08temple_of_the_fist",
+      "territoryId": 663,
+      "contentFinderConditionId": 236,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d08temple_of_the_fist.mechanics.json"
+    },
+    {
+      "dutyKey": "d12swallows_compass",
+      "territoryId": 768,
+      "contentFinderConditionId": 536,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d12swallows_compass.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_770",
+      "territoryId": 770,
+      "contentFinderConditionId": 540,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_770.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_771",
+      "territoryId": 771,
+      "contentFinderConditionId": 541,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_771.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_772",
+      "territoryId": 772,
+      "contentFinderConditionId": 542,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_772.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_773",
+      "territoryId": 773,
+      "contentFinderConditionId": 544,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_773.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_774",
+      "territoryId": 774,
+      "contentFinderConditionId": 546,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_774.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_775",
+      "territoryId": 775,
+      "contentFinderConditionId": 548,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_775.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_782",
+      "territoryId": 782,
+      "contentFinderConditionId": 543,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_782.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_783",
+      "territoryId": 783,
+      "contentFinderConditionId": 545,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_783.mechanics.json"
+    },
+    {
+      "dutyKey": "deepdungeon_784",
+      "territoryId": 784,
+      "contentFinderConditionId": 547,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/deepdungeon_784.mechanics.json"
+    },
+    {
+      "dutyKey": "d14saint_mociannes_arboretum_hard",
+      "territoryId": 788,
+      "contentFinderConditionId": 584,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d14saint_mociannes_arboretum_hard.mechanics.json"
+    },
+    {
+      "dutyKey": "d02dohn_mheg",
+      "territoryId": 821,
+      "contentFinderConditionId": 649,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d02dohn_mheg.mechanics.json"
+    },
+    {
+      "dutyKey": "d05mt_gulg",
+      "territoryId": 822,
+      "contentFinderConditionId": 659,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d05mt_gulg.mechanics.json"
+    },
+    {
+      "dutyKey": "d03qitana_ravel",
+      "territoryId": 823,
+      "contentFinderConditionId": 651,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d03qitana_ravel.mechanics.json"
+    },
+    {
+      "dutyKey": "ba1art",
+      "territoryId": 827,
+      "contentFinderConditionId": 639,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/ba1art.mechanics.json"
+    },
+    {
+      "dutyKey": "d04malikahs_well",
+      "territoryId": 836,
+      "contentFinderConditionId": 656,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d04malikahs_well.mechanics.json"
+    },
+    {
+      "dutyKey": "d01holminster",
+      "territoryId": 837,
+      "contentFinderConditionId": 676,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d01holminster.mechanics.json"
+    },
+    {
+      "dutyKey": "d06amaurot",
+      "territoryId": 838,
+      "contentFinderConditionId": 652,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d06amaurot.mechanics.json"
+    },
+    {
+      "dutyKey": "d08akadaemia_anyder",
+      "territoryId": 841,
+      "contentFinderConditionId": 661,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d08akadaemia_anyder.mechanics.json"
+    },
+    {
+      "dutyKey": "d09grand_cosmos",
+      "territoryId": 884,
+      "contentFinderConditionId": 692,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d09grand_cosmos.mechanics.json"
+    },
+    {
+      "dutyKey": "d10anamnesis_anyder",
+      "territoryId": 898,
+      "contentFinderConditionId": 714,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d10anamnesis_anyder.mechanics.json"
+    },
+    {
+      "dutyKey": "d11heroes_gauntlet",
+      "territoryId": 916,
+      "contentFinderConditionId": 737,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d11heroes_gauntlet.mechanics.json"
+    },
+    {
+      "dutyKey": "cll1brionac4thlegionhelldiver",
+      "territoryId": 920,
+      "contentFinderConditionId": 735,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/cll1brionac4thlegionhelldiver.mechanics.json"
+    },
+    {
+      "dutyKey": "d12matoyas_relict",
+      "territoryId": 933,
+      "contentFinderConditionId": 746,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d12matoyas_relict.mechanics.json"
+    },
+    {
+      "dutyKey": "d13paglthan",
+      "territoryId": 938,
+      "contentFinderConditionId": 777,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d13paglthan.mechanics.json"
+    },
+    {
+      "dutyKey": "d01tower_of_zot",
+      "territoryId": 952,
+      "contentFinderConditionId": 783,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d01tower_of_zot.mechanics.json"
+    },
+    {
+      "dutyKey": "d02tower_of_babil",
+      "territoryId": 969,
+      "contentFinderConditionId": 785,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d02tower_of_babil.mechanics.json"
+    },
+    {
+      "dutyKey": "d03vanaspati",
+      "territoryId": 970,
+      "contentFinderConditionId": 789,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d03vanaspati.mechanics.json"
+    },
+    {
+      "dutyKey": "d06dead_ends",
+      "territoryId": 973,
+      "contentFinderConditionId": 792,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d06dead_ends.mechanics.json"
+    },
+    {
+      "dutyKey": "d04ktisis_hyperboreia",
+      "territoryId": 974,
+      "contentFinderConditionId": 787,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d04ktisis_hyperboreia.mechanics.json"
+    },
+    {
+      "dutyKey": "criticalengagement",
+      "territoryId": 975,
+      "contentFinderConditionId": 778,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/criticalengagement.mechanics.json"
+    },
+    {
+      "dutyKey": "d05aitiascope",
+      "territoryId": 978,
+      "contentFinderConditionId": 786,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d05aitiascope.mechanics.json"
+    },
+    {
+      "dutyKey": "d01sastasha",
+      "territoryId": 1036,
+      "contentFinderConditionId": 4,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d01sastasha.mechanics.json"
+    },
+    {
+      "dutyKey": "d06haukke",
+      "territoryId": 1040,
+      "contentFinderConditionId": 6,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d06haukke.mechanics.json"
+    },
+    {
+      "dutyKey": "d10stone_vigil",
+      "territoryId": 1042,
+      "contentFinderConditionId": 11,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d10stone_vigil.mechanics.json"
+    },
+    {
+      "dutyKey": "d14praetorium",
+      "territoryId": 1044,
+      "contentFinderConditionId": 16,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d14praetorium.mechanics.json"
+    },
+    {
+      "dutyKey": "d09alzadaals_legacy",
+      "territoryId": 1050,
+      "contentFinderConditionId": 844,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d09alzadaals_legacy.mechanics.json"
+    },
+    {
+      "dutyKey": "d26snowcloak",
+      "territoryId": 1062,
+      "contentFinderConditionId": 27,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d26snowcloak.mechanics.json"
+    },
+    {
+      "dutyKey": "d29keeper_of_the_lake",
+      "territoryId": 1063,
+      "contentFinderConditionId": 32,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d29keeper_of_the_lake.mechanics.json"
+    },
+    {
+      "dutyKey": "v1sildihnsubterrane",
+      "territoryId": 1069,
+      "contentFinderConditionId": 868,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/v1sildihnsubterrane.mechanics.json"
+    },
+    {
+      "dutyKey": "d10fell_court_of_troia",
+      "territoryId": 1070,
+      "contentFinderConditionId": 869,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d10fell_court_of_troia.mechanics.json"
+    },
+    {
+      "dutyKey": "c010trash",
+      "territoryId": 1076,
+      "contentFinderConditionId": 879,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/c010trash.mechanics.json"
+    },
+    {
+      "dutyKey": "d11lapis_manalis",
+      "territoryId": 1097,
+      "contentFinderConditionId": 896,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d11lapis_manalis.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos",
+      "territoryId": 1099,
+      "contentFinderConditionId": 897,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1100",
+      "territoryId": 1100,
+      "contentFinderConditionId": 898,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1100.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1101",
+      "territoryId": 1101,
+      "contentFinderConditionId": 899,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1101.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1102",
+      "territoryId": 1102,
+      "contentFinderConditionId": 900,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1102.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1103",
+      "territoryId": 1103,
+      "contentFinderConditionId": 901,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1103.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1104",
+      "territoryId": 1104,
+      "contentFinderConditionId": 902,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1104.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1105",
+      "territoryId": 1105,
+      "contentFinderConditionId": 903,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1105.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1106",
+      "territoryId": 1106,
+      "contentFinderConditionId": 904,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1106.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1107",
+      "territoryId": 1107,
+      "contentFinderConditionId": 905,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1107.mechanics.json"
+    },
+    {
+      "dutyKey": "eurekaorthos_1108",
+      "territoryId": 1108,
+      "contentFinderConditionId": 906,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/eurekaorthos_1108.mechanics.json"
+    },
+    {
+      "dutyKey": "d06aetherochemical_research_facility",
+      "territoryId": 1110,
+      "contentFinderConditionId": 38,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d06aetherochemical_research_facility.mechanics.json"
+    },
+    {
+      "dutyKey": "d11antitower",
+      "territoryId": 1111,
+      "contentFinderConditionId": 141,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d11antitower.mechanics.json"
+    },
+    {
+      "dutyKey": "d13sohr_khai",
+      "territoryId": 1112,
+      "contentFinderConditionId": 171,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d13sohr_khai.mechanics.json"
+    },
+    {
+      "dutyKey": "d15xelphatol",
+      "territoryId": 1113,
+      "contentFinderConditionId": 182,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d15xelphatol.mechanics.json"
+    },
+    {
+      "dutyKey": "d17baelsars_wall",
+      "territoryId": 1114,
+      "contentFinderConditionId": 219,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d17baelsars_wall.mechanics.json"
+    },
+    {
+      "dutyKey": "d12aetherfont",
+      "territoryId": 1126,
+      "contentFinderConditionId": 822,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d12aetherfont.mechanics.json"
+    },
+    {
+      "dutyKey": "v20shishuchochin",
+      "territoryId": 1137,
+      "contentFinderConditionId": 945,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/v20shishuchochin.mechanics.json"
+    },
+    {
+      "dutyKey": "d03bardams_mettle",
+      "territoryId": 1143,
+      "contentFinderConditionId": 240,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d03bardams_mettle.mechanics.json"
+    },
+    {
+      "dutyKey": "d04doma_castle",
+      "territoryId": 1144,
+      "contentFinderConditionId": 241,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d04doma_castle.mechanics.json"
+    },
+    {
+      "dutyKey": "d06ala_mhigo",
+      "territoryId": 1146,
+      "contentFinderConditionId": 247,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d06ala_mhigo.mechanics.json"
+    },
+    {
+      "dutyKey": "d13lunar_subterrane",
+      "territoryId": 1164,
+      "contentFinderConditionId": 823,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d13lunar_subterrane.mechanics.json"
+    },
+    {
+      "dutyKey": "d09drowned_city_of_skalla",
+      "territoryId": 1172,
+      "contentFinderConditionId": 279,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d09drowned_city_of_skalla.mechanics.json"
+    },
+    {
+      "dutyKey": "d13burn",
+      "territoryId": 1173,
+      "contentFinderConditionId": 585,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d13burn.mechanics.json"
+    },
+    {
+      "dutyKey": "d15ghimlyt_dark",
+      "territoryId": 1174,
+      "contentFinderConditionId": 611,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d15ghimlyt_dark.mechanics.json"
+    },
+    {
+      "dutyKey": "v031quaqua",
+      "territoryId": 1176,
+      "contentFinderConditionId": 961,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/v031quaqua.mechanics.json"
+    },
+    {
+      "dutyKey": "d02worqor_zormor",
+      "territoryId": 1193,
+      "contentFinderConditionId": 824,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d02worqor_zormor.mechanics.json"
+    },
+    {
+      "dutyKey": "d03skydeep_cenote",
+      "territoryId": 1194,
+      "contentFinderConditionId": 829,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d03skydeep_cenote.mechanics.json"
+    },
+    {
+      "dutyKey": "d04vanguard",
+      "territoryId": 1198,
+      "contentFinderConditionId": 831,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d04vanguard.mechanics.json"
+    },
+    {
+      "dutyKey": "d06alexandria",
+      "territoryId": 1199,
+      "contentFinderConditionId": 827,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d06alexandria.mechanics.json"
+    },
+    {
+      "dutyKey": "d05origenics",
+      "territoryId": 1208,
+      "contentFinderConditionId": 825,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d05origenics.mechanics.json"
+    },
+    {
+      "dutyKey": "d09yuweyawata_field_station",
+      "territoryId": 1242,
+      "contentFinderConditionId": 1008,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d09yuweyawata_field_station.mechanics.json"
+    },
+    {
+      "dutyKey": "criticalengagement_1252",
+      "territoryId": 1252,
+      "contentFinderConditionId": 1018,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/criticalengagement_1252.mechanics.json"
+    },
+    {
+      "dutyKey": "d10underkeep",
+      "territoryId": 1266,
+      "contentFinderConditionId": 1027,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d10underkeep.mechanics.json"
+    },
+    {
+      "dutyKey": "vaultoneiron",
+      "territoryId": 1279,
+      "contentFinderConditionId": 1060,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/vaultoneiron.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse",
+      "territoryId": 1281,
+      "contentFinderConditionId": 1032,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1282",
+      "territoryId": 1282,
+      "contentFinderConditionId": 1033,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1282.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1283",
+      "territoryId": 1283,
+      "contentFinderConditionId": 1034,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1284",
+      "territoryId": 1284,
+      "contentFinderConditionId": 1035,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1284.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1285",
+      "territoryId": 1285,
+      "contentFinderConditionId": 1036,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1285.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1286",
+      "territoryId": 1286,
+      "contentFinderConditionId": 1037,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1286.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1287",
+      "territoryId": 1287,
+      "contentFinderConditionId": 1038,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1287.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1288",
+      "territoryId": 1288,
+      "contentFinderConditionId": 1039,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1288.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1289",
+      "territoryId": 1289,
+      "contentFinderConditionId": 1040,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1289.mechanics.json"
+    },
+    {
+      "dutyKey": "pilgrimstraverse_1290",
+      "territoryId": 1290,
+      "contentFinderConditionId": 1041,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/pilgrimstraverse_1290.mechanics.json"
+    },
+    {
+      "dutyKey": "d11meso_terminal",
+      "territoryId": 1292,
+      "contentFinderConditionId": 1028,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d11meso_terminal.mechanics.json"
+    },
+    {
+      "dutyKey": "quest",
+      "territoryId": 1298,
+      "contentFinderConditionId": 1045,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/quest.mechanics.json"
+    },
+    {
+      "dutyKey": "d09cutters_cry",
+      "territoryId": 1303,
+      "contentFinderConditionId": 12,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d09cutters_cry.mechanics.json"
+    },
+    {
+      "dutyKey": "d12mistwake",
+      "territoryId": 1314,
+      "contentFinderConditionId": 1064,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d12mistwake.mechanics.json"
+    },
+    {
+      "dutyKey": "v1merchantstale",
+      "territoryId": 1315,
+      "contentFinderConditionId": 1066,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/v1merchantstale.mechanics.json"
+    },
+    {
+      "dutyKey": "d11dzemael_darkhold",
+      "territoryId": 1330,
+      "contentFinderConditionId": 13,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d11dzemael_darkhold.mechanics.json"
+    },
+    {
+      "dutyKey": "d13the_clyteum",
+      "territoryId": 1345,
+      "contentFinderConditionId": 1011,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d13the_clyteum.mechanics.json"
+    },
+    {
+      "dutyKey": "criticalengagement_1346",
+      "territoryId": 1346,
+      "contentFinderConditionId": 1093,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/criticalengagement_1346.mechanics.json"
+    }
+  ]
+}

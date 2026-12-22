@@ -482,7 +482,7 @@ internal static class BlackMageOgcdRules
                 || (ctx.Level < LeyLinesLevel && ctx.Gauge.InAstralFire));
         if (ctx.HasTarget
             && ctx.InCombat
-            && SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BlackMageSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && !ctx.IsUntimedDungeonBossFinish
             && !ctx.TimelineBurstHold
             && ctx.InPotionBurstWindow

@@ -11,6 +11,7 @@ const modules = {
   ui: '界面', core: '核心框架', combat: '战斗系统', acr: '职业循环', target: '自动选敌',
   mitigation: '自动减伤', timeline: '时间轴', automation: '自动功能', loader: '启动器',
   settings: '插件设置', home: '首页', actions: '共通技能', jobs: '职业数据', online: '在线数据',
+  mechanics: '机制求解', dutyflow: '副本流程', scripting: '脚本引擎',
 }
 const internal = ['release', 'build', 'test', 'ui-test', 'ci', 'dev', 'debug', 'tools', 'bench', 'gate',
   'workflow', 'trainer', 'repo', 'docs', 'simulator', 'contracts', 'analyzers']
@@ -22,8 +23,9 @@ const vague = /^(?:修复|优化|调整|修改|新增|更新)(?:了)?(?:一些|�
 
 // 单次解析提供校验结果和可展示内容。宽松解析只服务历史/本地预览，提交/PR 门禁要求 errors 为空。
 export function parseCommit(message) {
-  const [subject, ...body] = message.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').trim().split('\n')
   const errors = []
+  if (message.startsWith('\uFEFF')) errors.push('提交信息不得包含 UTF-8 BOM')
+  const [subject, ...body] = message.replace(/^\uFEFF/, '').replaceAll('\r\n', '\n').trim().split('\n')
   const revert = /^Revert "(.+)"$/.exec(subject)
   const titleSubject = revert ? revert[1] : subject
   const title = /^([a-z]+)\(([a-z][a-z0-9-]*)\)!?: (\S.*)$/.exec(titleSubject)

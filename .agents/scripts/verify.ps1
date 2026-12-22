@@ -203,7 +203,7 @@ foreach ($p in $changedProj) {
 
 # ── UI 文案校验（改到任一 loc JSON 或校验器，或 -Scope all 时立即检查） ──────
 $runUiCopy = ($Scope -eq 'all') -or @($changedFiles | Where-Object {
-        $_ -match '^(src/AEAssist4/Config/loc/.*\.json|src/AEAssist4\.Loader/Updater/loader-loc\.json|acr/src/[^/]+/loc/.*\.json|templates/.*/loc/.*\.json|tools/check-ui-copy(\.test)?\.mjs)$'
+        $_ -match '^(src/AEAssist4/Config/loc/.*\.json|acr/src/[^/]+/loc/.*\.json|templates/.*/loc/.*\.json|tools/check-ui-copy(\.test)?\.mjs)$'
     }).Count -gt 0
 if ($runUiCopy) {
     $uiCopyOut = & node (Join-Path $root 'tools\check-ui-copy.mjs') 2>&1

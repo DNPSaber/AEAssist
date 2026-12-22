@@ -1,0 +1,300 @@
+using System.Numerics;
+using AEAssist4.Framework.MemApi;
+using AEAssist4.Simulation;
+
+namespace AEAssist4.Simulator.Mocks;
+
+/// <summary>
+/// IMemApiNavigation 的离线模拟实现：支持可配置可行走边界、圆形障碍物、自定义路径规划器与 <see cref="SessionEpoch"/> 递增。
+/// </summary>
+public sealed class MockMemApiNavigation(SimulatedCombatWorld world) : IMemApiNavigation
+{
+    private readonly record struct CircleObstacle(Vector3 Center, float Radius);
+
+    private readonly List<CircleObstacle> _obstacles = [];
+    private readonly Dictionary<ulong, NavigationPlanInfo> _plans = [];
+    private ulong _nextPlanId = 1;
+    private ulong _currentPlanId;
+
+    /// <summary>模拟 Navex 插件是否加载可用（置 false 测试零异常降级）。</summary>
+    public bool IsAvailable { get; set; } = true;
+
+    /// <summary>当前地图导航网格会话纪元。</summary>
+    public long SessionEpoch { get; set; } = 1;
+
+    /// <summary>地面导航网格是否就绪。</summary>
+    public bool IsGroundReady { get; set; } = true;
+
+    /// <summary>可选矩形可行走区域最小坐标（XZ）；为 null 时默认不限制边界。</summary>
+    public Vector2? WalkableMinXZ { get; set; }
+
+    /// <summary>可选矩形可行走区域最大坐标（XZ）；为 null 时默认不限制边界。</summary>
+    public Vector2? WalkableMaxXZ { get; set; }
+
+    /// <summary>可选自定义可行走谓词（返回 false 视为不可行走）。</summary>
+    public Func<Vector3, bool>? WalkablePredicate { get; set; }
+
+    /// <summary>可选自定义路径规划器（返回路点列表；返回 null 视为规划失败）。</summary>
+    public Func<Vector3, Vector3, IReadOnlyList<Vector3>?>? CustomPathPlanner { get; set; }
+
+    /// <summary>累计发出的空间查询次数（用于测试限流与局部缓存命中率）。</summary>
+    public int SpatialQueryCount { get; private set; }
+
+    /// <summary>累计调用 <see cref="MoveStop"/> 的次数。</summary>
+    public int MoveStopCount { get; private set; }
+
+    public ulong CurrentPlanId => IsAvailable ? _currentPlanId : 0UL;
+
+    /// <summary>递增会话纪元以模拟切图或 NavMesh 重建。</summary>
+    public long BumpSessionEpoch() => ++SessionEpoch;
+
+    /// <summary>添加一个圆形不可行走障碍物。</summary>
+    public void AddObstacleCircle(Vector3 center, float radius) =>
+        _obstacles.Add(new CircleObstacle(center, MathF.Max(0f, radius)));
+
+    /// <summary>清空全部模拟障碍物。</summary>
+    public void ClearObstacles() => _obstacles.Clear();
+
+    public bool QueryGroundContains(Vector3 point, float halfExtentY = 2.0f)
+    {
+        if (!IsAvailable || !IsGroundReady)
+            return false;
+
+        SpatialQueryCount++;
+        return IsPointWalkable(point);
+    }
+
+    public Vector3? QueryGroundNearestPoint(Vector3 point, Vector3 halfExtents)
+    {
+        if (!IsAvailable || !IsGroundReady)
+            return null;
+
+        SpatialQueryCount++;
+        if (IsPointWalkable(point))
+            return point;
+
+        var candidate = point;
+        if (WalkableMinXZ is { } min && WalkableMaxXZ is { } max)
+        {
+            candidate = new Vector3(
+                Math.Clamp(candidate.X, min.X, max.X),
+                candidate.Y,
+                Math.Clamp(candidate.Z, min.Y, max.Y));
+        }
+
+        // 若落在圆形障碍内，沿径向推出到障碍外沿。
+        for (var i = 0; i < _obstacles.Count; i++)
+        {
+            var obs = _obstacles[i];
+            var dx = candidate.X - obs.Center.X;
+            var dz = candidate.Z - obs.Center.Z;
+            var distSq = dx * dx + dz * dz;
+            if (distSq < obs.Radius * obs.Radius)
+            {
+                var dist = MathF.Sqrt(distSq);
+                var nx = dist > 1e-5f ? dx / dist : 1f;
+                var nz = dist > 1e-5f ? dz / dist : 0f;
+                candidate = new Vector3(
+                    obs.Center.X + nx * (obs.Radius + 0.1f),
+                    candidate.Y,
+                    obs.Center.Z + nz * (obs.Radius + 0.1f));
+            }
+        }
+
+        var diff = Vector3.Abs(candidate - point);
+        if (diff.X <= halfExtents.X && diff.Y <= halfExtents.Y && diff.Z <= halfExtents.Z && IsPointWalkable(candidate))
+            return candidate;
+
+        return null;
+    }
+
+    public bool QueryGroundIsConnected(Vector3 from, Vector3 to)
+    {
+        if (!IsAvailable || !IsGroundReady)
+            return false;
+
+        SpatialQueryCount++;
+        return IsPointWalkable(from) && IsPointWalkable(to);
+    }
+
+    public bool QueryGroundHasLineOfSight(Vector3 from, Vector3 to)
+    {
+        if (!IsAvailable || !IsGroundReady)
+            return false;
+
+        SpatialQueryCount++;
+        if (!IsPointWalkable(from) || !IsPointWalkable(to))
+            return false;
+
+        var dist = Vector3.Distance(from, to);
+        var steps = Math.Max(2, (int)MathF.Ceiling(dist / 0.5f));
+        for (var i = 1; i < steps; i++)
+        {
+            var t = (float)i / steps;
+            var sample = Vector3.Lerp(from, to, t);
+            if (!IsPointWalkable(sample))
+                return false;
+        }
+
+        return true;
+    }
+
+    public ulong PlanCreate(Vector3 from, Vector3 to, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f)
+    {
+        if (!IsAvailable || !IsGroundReady)
+            return 0UL;
+
+        var planId = _nextPlanId++;
+        var waypoints = BuildWaypoints(from, to);
+        if (waypoints is null)
+        {
+            _plans[planId] = new NavigationPlanInfo(
+                NavigationPlanState.PlanFailed,
+                PathStatus: -1,
+                CurrentStep: 0,
+                TotalSteps: 0,
+                CurrentAction: 0,
+                Destination: to,
+                Waypoints: Array.Empty<Vector3>());
+            return planId;
+        }
+
+        _plans[planId] = new NavigationPlanInfo(
+            NavigationPlanState.Ready,
+            PathStatus: 1,
+            CurrentStep: 0,
+            TotalSteps: waypoints.Count,
+            CurrentAction: 0,
+            Destination: to,
+            Waypoints: waypoints);
+        return planId;
+    }
+
+    public bool PlanCancel(ulong planId)
+    {
+        if (!IsAvailable || planId == 0 || !_plans.TryGetValue(planId, out var info))
+            return false;
+
+        _plans[planId] = info with { State = NavigationPlanState.Canceled };
+        if (_currentPlanId == planId)
+            _currentPlanId = 0;
+        return true;
+    }
+
+    public NavigationPlanInfo? PlanGetInfo(ulong planId)
+    {
+        if (!IsAvailable || planId == 0 || !_plans.TryGetValue(planId, out var info))
+            return null;
+        return info;
+    }
+
+    public void PlanRelease(ulong planId)
+    {
+        if (planId == 0)
+            return;
+        _plans.Remove(planId);
+        if (_currentPlanId == planId)
+            _currentPlanId = 0;
+    }
+
+    public ulong MoveTo(Vector3 destination, NavigationMoveMode mode = NavigationMoveMode.Ground, float tolerance = 0.25f)
+    {
+        if (!IsAvailable || !IsGroundReady)
+            return 0UL;
+
+        var planId = PlanCreate(world.Player.PositionYalms, destination, mode, tolerance);
+        if (planId == 0)
+            return 0UL;
+
+        MoveExecute(planId);
+        return planId;
+    }
+
+    public bool MoveExecute(ulong planId)
+    {
+        if (!IsAvailable || planId == 0 || !_plans.TryGetValue(planId, out var info))
+            return false;
+        if (info.State is not (NavigationPlanState.Ready or NavigationPlanState.Paused))
+            return false;
+
+        _plans[planId] = info with { State = NavigationPlanState.Moving };
+        _currentPlanId = planId;
+        return true;
+    }
+
+    public void MoveStop()
+    {
+        MoveStopCount++;
+        if (_currentPlanId != 0 && _plans.TryGetValue(_currentPlanId, out var info))
+            _plans[_currentPlanId] = info with { State = NavigationPlanState.Canceled };
+        _currentPlanId = 0;
+    }
+
+    public void MoveSetPaused(bool paused)
+    {
+        if (!IsAvailable || _currentPlanId == 0 || !_plans.TryGetValue(_currentPlanId, out var info))
+            return;
+
+        if (paused && info.State == NavigationPlanState.Moving)
+            _plans[_currentPlanId] = info with { State = NavigationPlanState.Paused };
+        else if (!paused && info.State == NavigationPlanState.Paused)
+            _plans[_currentPlanId] = info with { State = NavigationPlanState.Moving };
+    }
+
+    /// <summary>测试辅助：将当前活跃计划标记为已到达并释放当前计划 ID。</summary>
+    public void CompleteCurrentMove()
+    {
+        if (_currentPlanId == 0 || !_plans.TryGetValue(_currentPlanId, out var info))
+            return;
+
+        _plans[_currentPlanId] = info with
+        {
+            State = NavigationPlanState.Arrived,
+            CurrentStep = info.TotalSteps
+        };
+        _currentPlanId = 0;
+    }
+
+    /// <summary>测试辅助：以指定终态（如 <see cref="NavigationPlanState.UserCanceled"/> 或 <see cref="NavigationPlanState.StuckAborted"/>）中止当前移动。</summary>
+    public void AbortCurrentMove(NavigationPlanState terminalState)
+    {
+        if (_currentPlanId == 0 || !_plans.TryGetValue(_currentPlanId, out var info))
+            return;
+
+        _plans[_currentPlanId] = info with { State = terminalState };
+        _currentPlanId = 0;
+    }
+
+    private IReadOnlyList<Vector3>? BuildWaypoints(Vector3 from, Vector3 to)
+    {
+        if (CustomPathPlanner is not null)
+            return CustomPathPlanner(from, to);
+
+        if (!IsPointWalkable(to))
+            return null;
+
+        return [from, to];
+    }
+
+    private bool IsPointWalkable(Vector3 point)
+    {
+        if (!float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z))
+            return false;
+
+        if (WalkableMinXZ is { } min && (point.X < min.X || point.Z < min.Y))
+            return false;
+        if (WalkableMaxXZ is { } max && (point.X > max.X || point.Z > max.Y))
+            return false;
+
+        for (var i = 0; i < _obstacles.Count; i++)
+        {
+            var obs = _obstacles[i];
+            var dx = point.X - obs.Center.X;
+            var dz = point.Z - obs.Center.Z;
+            if (dx * dx + dz * dz < obs.Radius * obs.Radius)
+                return false;
+        }
+
+        return WalkablePredicate is null || WalkablePredicate(point);
+    }
+}

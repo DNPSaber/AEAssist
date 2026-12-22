@@ -9,14 +9,14 @@ namespace AEAssist4.Framework.Log;
 
 // 战斗日志会话管理器：管理单场战斗 JSONL 文件生命周期、上下文富化（t/m/f/phase/pt）、计数器与 50 份滚动保留。
 [Service]
-public sealed class CombatLogSession : IDisposable
+public sealed partial class CombatLogSession : IDisposable
 {
     public const int DefaultMaxRetainedFiles = 50;
     private static readonly TimeSpan FlushTimeout = TimeSpan.FromSeconds(2);
 
     private readonly IClock? _clock;
     private readonly int[] _countsByLevel = new int[4];
-    private readonly int[] _countsByCategory = new int[9];
+    private readonly int[] _countsByCategory = new int[10];
 
     private CombatLogWriter? _writer;
     private LogPeriodicGate _openRetryGate;
@@ -171,7 +171,7 @@ public sealed class CombatLogSession : IDisposable
 
         var coreVersion = !string.IsNullOrWhiteSpace(info.CoreVersion)
             ? info.CoreVersion
-            : _defaultCoreVersion ?? CoreVersionInfo.Create(null).DisplayText;
+            : _defaultCoreVersion ?? CoreVersionInfo.Create().DisplayText;
 
         var startFields = new List<CombatLogField>(24)
         {
@@ -335,6 +335,7 @@ public sealed class CombatLogSession : IDisposable
             CombatLogField.Int("enc", Volatile.Read(ref _countsByCategory[(int)CombatLogCategory.Enc])),
             CombatLogField.Int("job", Volatile.Read(ref _countsByCategory[(int)CombatLogCategory.Job])),
             CombatLogField.Int("acr", Volatile.Read(ref _countsByCategory[(int)CombatLogCategory.Acr])),
+            CombatLogField.Int("trust", Volatile.Read(ref _countsByCategory[(int)CombatLogCategory.Trust])),
         };
 
         var endFields = new CombatLogField[]

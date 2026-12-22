@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 // 逐类型别名，避免把 MemApi 的 ActionKind 引进来源自 Contracts 的同名枚举歧义。
 using ResolvedActionTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget;
 
@@ -101,6 +102,22 @@ public static class ActionTargetResolver
     internal static bool IsDeadPartyMember(in CombatFrame frame, in EntitySnapshot entity) =>
         entity.ObjectId != frame.Player.ObjectId && entity.Category == CombatEntityCategory.PartyMember
         && entity.IsTargetable == true && entity.IsDead == true && IsPartyMember(frame, entity.ObjectId);
+
+    internal static bool IsDeadPartyPlayer(in CombatFrame frame, in EntitySnapshot entity) =>
+        entity.IsPlayerCharacter != false && IsDeadPartyMember(frame, entity);
+
+    internal static bool IsDeadFriendlyPlayer(in CombatFrame frame, in EntitySnapshot entity) =>
+        entity.ObjectId != 0 && entity.ObjectId != frame.Player.ObjectId
+        && entity is { Category: CombatEntityCategory.Friendly, IsPlayerCharacter: true, IsTargetable: true, IsDead: true, IsHostile: false };
+
+    internal static bool AllowsRaiseTarget(in CombatFrame frame, in EntitySnapshot entity, RaiseTargetScope scope) =>
+        IsDeadPartyPlayer(frame, entity)
+        || (scope != RaiseTargetScope.PartyOnly && IsDeadFriendlyPlayer(frame, entity)
+            && (entity.IsAllianceMember || scope == RaiseTargetScope.AllPlayers));
+
+    // 治疗、坦克、其他职能的顺序保持一致；同职能优先小队，再团队，最后其他玩家。
+    internal static int RaiseTargetPriority(JobRole? role, RaiseTargetScope group) =>
+        3 * (role switch { JobRole.Healer => 0, JobRole.Tank => 1, _ => 2 }) + (int)group;
 
     private static bool IsPartyMember(in CombatFrame frame, ulong objectId)
     {

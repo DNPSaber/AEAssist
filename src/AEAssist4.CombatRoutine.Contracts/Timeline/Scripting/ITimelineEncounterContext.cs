@@ -18,6 +18,9 @@ public interface ITimelineEncounterContext
     /// <summary>当前战斗已流逝毫秒数（不可用时为 0）。</summary>
     long CombatElapsedMs { get; }
 
+    /// <summary>当前时间轴解释器专属的单局跨阶段黑板（随 Run 代次变化清空；未绑定时为 null）。</summary>
+    ITimelineBlackboard? Blackboard => null;
+
     /// <summary>读取当前 run 中已声明的时间轴变量值。</summary>
     string GetVariable(string name);
 

@@ -395,7 +395,7 @@ internal static class ScholarHealing
         var hasAetherflow = EffectiveAetherflow(frame, gauge) > 0;
         var isMultiHit = request.IsMultiHit || request.MarkerKind == DamageMarkerKind.MultiHitStack;
         var allowFeyIllum = request.DamageType != TimelineDamageType.Physical;
-        var holdBurstForDyingTrash = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.DungeonSaveBurst, true)
+        var holdBurstForDyingTrash = !frame.DungeonSaveBurstDisabled
             && TargetQuery.TryAttackTarget(frame, out var trashTarget, out _)
             && DungeonTrashQuery.Measure(frame, in trashTarget).IsDyingPack();
 

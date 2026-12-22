@@ -129,7 +129,7 @@ internal static class PaladinOgcdRules
     {
         if (!ctx.Melee || ctx.FightOrFlightRemainingMs <= 0
             || !IsPotionBurstWindow(in ctx)
-            || !SettingQuery.ReadBoolOrDefault(ctx.Context, PaladinSettings.Potion, false)
+            || !ctx.Frame.AutoPotionEnabled
             || !BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
             return ResolverResult.NoDecision;
 

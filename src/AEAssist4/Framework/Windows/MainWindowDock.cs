@@ -32,13 +32,15 @@ internal sealed class MainWindowDock : Window
         _icons = icons;
         _configuration = configuration;
 
-        // 只留图标本身：无标题栏/背景/边框，点击与拖动都由图标那一块区域处理。
+        // 只留图标本身：无标题栏/背景/边框/模糊，点击与拖动都由图标那一块区域处理。
+        AllowBackgroundBlur = false;
         BgAlpha = 0f;
         ShowCloseButton = false;
         RespectCloseHotkey = false;
         IsTopMost = true;
         PositionCondition = ImGuiCond.FirstUseEver;
         Flags = ImGuiWindowFlags.NoTitleBar
+            | ImGuiWindowFlags.NoBackground
             | ImGuiWindowFlags.NoResize
             | ImGuiWindowFlags.NoScrollbar
             | ImGuiWindowFlags.NoCollapse
@@ -61,7 +63,7 @@ internal sealed class MainWindowDock : Window
     {
         ForceMainWindow = UiWindow.KeepInViewport;
         UiWindow.ClampWindowToViewport(_windowId);
-        _theme = IslandTheme.Push();
+        _theme = IslandTheme.Push(windowPaddingLogical: 0f, borderless: true);
     }
 
     public override void PostDraw() => _theme.Dispose();
@@ -83,8 +85,10 @@ internal sealed class MainWindowDock : Window
         var dockHover = UiAnim.Toggle(ImGui.GetID("##ae2-logo-hover"), ImGui.IsItemHovered());
         if (dockHover > 0f)
         {
-            ImGui.GetWindowDrawList().AddRect(topLeft, topLeft + size, ImGui.GetColorU32(UiColors.Accent() with { W = 0.85f * dockHover }),
-                ImGui.GetStyle().WindowRounding, ImDrawFlags.None, MathF.Max(1f, 2f * ImGuiHelpers.GlobalScale));
+            var thickness = MathF.Max(1f, 2f * ImGuiHelpers.GlobalScale);
+            var inset = new Vector2(thickness * 0.5f);
+            ImGui.GetWindowDrawList().AddRect(topLeft + inset, topLeft + size - inset, ImGui.GetColorU32(UiColors.Accent() with { W = 0.85f * dockHover }),
+                ImGui.GetStyle().WindowRounding, ImDrawFlags.None, thickness);
         }
 
         if (ImGui.IsItemHovered())

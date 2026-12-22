@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d09cutters_cry",
+  "territoryId": 1303,
+  "stages": [
+    {
+      "stageId": "d091myrmidon_princess",
+      "rules": [
+        {
+          "ruleId": "d091myrmidon_princess_selftargetedaoe_44227",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44227,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d091myrmidon_princess_selftargetedaoe_44229",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44229,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 9,
+          "param2": 0.785,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -27.2,
+        "centerZ": 201.49,
+        "halfWidthOrRadius": 23.29,
+        "halfLength": 23.56,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d092giant_tunnel_worm",
+      "rules": [
+        {
+          "ruleId": "d092giant_tunnel_worm_cleansabledebuff_270",
+          "trigger": {
+            "kind": "StatusGained",
+            "id": 270,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "CleanseHint",
+          "shape": "Circle",
+          "originSource": "TargetActor",
+          "param1": 0,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 1,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0,
+          "hintCode": "cleanse"
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -143.49,
+        "centerZ": 155.02,
+        "halfWidthOrRadius": 27.87,
+        "halfLength": 27.53,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "stageId": "d093chimera",
+      "rules": [
+        {
+          "ruleId": "d093chimera_cleave_44241",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44241,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 9.7,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093chimera_selftargetedaoe_44242",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44242,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 9.7,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093chimera_selftargetedaoe_44243",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44243,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Cone",
+          "originSource": "SourceActor",
+          "param1": 9.7,
+          "param2": 1.047,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093chimera_selftargetedaoe_44237",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44237,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 9.7,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093chimera_selftargetedaoe_44238",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44238,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Donut",
+          "originSource": "SourceActor",
+          "param1": 30,
+          "param2": 8,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        },
+        {
+          "ruleId": "d093chimera_selftargetedaoe_44245",
+          "trigger": {
+            "kind": "CastStarted",
+            "id": 44245,
+            "subId": 0,
+            "afterSec": 0,
+            "selfOnly": false
+          },
+          "action": "Hazard",
+          "shape": "Circle",
+          "originSource": "SourceActor",
+          "param1": 5,
+          "param2": 0,
+          "param3": 0,
+          "durationSec": 4,
+          "isRadial": true,
+          "immuneCanNegate": true,
+          "dangerWeight": 2,
+          "severity": 3,
+          "priority": 80,
+          "targetPartyMask": 255,
+          "stageIndex": 0
+        }
+      ],
+      "arena": {
+        "shape": 2,
+        "centerX": -179.48,
+        "centerZ": -208.085,
+        "halfWidthOrRadius": 27.14,
+        "halfLength": 26.695,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    }
+  ],
+  "globalRules": [],
+  "defaultArena": {
+    "shape": 2,
+    "centerX": -27.2,
+    "centerZ": 201.49,
+    "halfWidthOrRadius": 23.29,
+    "halfLength": 23.56,
+    "rotationRad": 0,
+    "edgeInsetYalms": 0.5
+  }
+}

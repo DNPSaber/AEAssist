@@ -11,7 +11,7 @@
 
 `docs/` 只放现行参考，不设 plans/archive/history/design 子目录。
 仓库分两半：宿主以 `AEAssist4.sln` 为根，ACR 以 `acr/AEAssist.ACR.sln` 为根。开源模式下，外部 ACR 直接拉取仓库源码以 `ProjectReference` 引用宿主工程（`Private=false`，不向包目录复制宿主 DLL；起步模板见 `templates/ExternalAcr/`），并通过外部仓库规范（[contracts/external-acr-repo-v1.md](contracts/external-acr-repo-v1.md)）在运行时按需下载安装。
-发布构建（`build-release.bat`）将插件本体 `Core/`、`Loader/`、官方时间轴基线 `Timelines/_baseline/` 与外部时间轴工具包 `Output/<Config>/TimelineSkills/`（含 CLI、Studio Web 编辑器与时间轴技能）打包进 `Output/<Config>/OssRelease/`（不含 `ACR/`）。
+发布构建（`build-release.bat`）将插件本体、23 个内置 `ACR/`、官方时间轴基线 `Timelines/_baseline/`、`Duties/` 与 `TimelineSkills/` 打包为扁平的 `Output/<Config>/AEAssist4.zip` 与 `Output/<Config>/pluginmaster.json`，经 GitHub Releases 与 Dalamud 自定义插件仓库分发。
 
 ## `AGENTS.md` 索引
 
@@ -27,10 +27,12 @@
 | ↳↳ `Scheduling/` | [AGENTS.md](../src/AEAssist4/Modules/CombatRoutine/Scheduling/AGENTS.md) |
 | `src/AEAssist4.CombatRoutine.Contracts/` | [AGENTS.md](../src/AEAssist4.CombatRoutine.Contracts/AGENTS.md) |
 | `src/AEAssist4.Jobs/` | [AGENTS.md](../src/AEAssist4.Jobs/AGENTS.md) |
-| `src/AEAssist4.Timeline.Scripting/` | [AGENTS.md](../src/AEAssist4.Timeline.Scripting/AGENTS.md) |
+| `src/AEAssist4.Scripting/` | [AGENTS.md](../src/AEAssist4.Scripting/AGENTS.md) |
+| `src/AEAssist4.Mechanics/` | [AGENTS.md](../src/AEAssist4.Mechanics/AGENTS.md) |
+| `src/AEAssist4.DutyFlow/` | [AGENTS.md](../src/AEAssist4.DutyFlow/AGENTS.md) |
+| `data/duties/` | [AGENTS.md](../data/duties/AGENTS.md) |
 | `src/AEAssist4.ImGuiEx/` | [AGENTS.md](../src/AEAssist4.ImGuiEx/AGENTS.md) |
 | `src/AEAssist4.Analyzers/` | [AGENTS.md](../src/AEAssist4.Analyzers/AGENTS.md) |
-| `src/AEAssist4.Loader/` | [AGENTS.md](../src/AEAssist4.Loader/AGENTS.md) |
 | `test/AEAssist4.Simulation/` | [AGENTS.md](../test/AEAssist4.Simulation/AGENTS.md) |
 | `test/AEAssist4.Simulator.Mocks/` | [AGENTS.md](../test/AEAssist4.Simulator.Mocks/AGENTS.md) |
 | `test/AEAssist4.Simulator/` | [AGENTS.md](../test/AEAssist4.Simulator/AGENTS.md) |
@@ -42,6 +44,7 @@
 
 - [architecture.md](architecture.md) — 工程组成、依赖方向、三条接入路径、DI 组合根、每帧管线与游戏数据访问层。
 - [target-selector.md](target-selector.md) — 自动选敌设置、场景策略、候选来源与副本规则接入。
+- [mechanics-and-dutyflow.md](mechanics-and-dutyflow.md) — 机制避险、纯 JSON 副本流程与统一运动仲裁架构（三层分离、`MemApiMovement` 原生 `RMIWalk` + `SetFacing`、黑板归位 `TimelineInterpreter`、`data/duties/` 真实覆盖现状与边界、`DutyDataGen`/`CombatReplay`/`Studio` 工具入口及随包 `Duties/` 数据分发）。
 - [combat-routine-release-baseline.md](combat-routine-release-baseline.md) — 发布门禁命令、CI 流水线、目录约束与客户端基线。
 - [combat-routine-timeline-format.md](combat-routine-timeline-format.md) — 外部时间轴 JSON 格式（schemaVersion 4）。
 - [combat-routine-capacity-and-overflow.md](combat-routine-capacity-and-overflow.md) — 固定容量 profile 表与溢出规则。
@@ -52,7 +55,7 @@
 - [simulation-add-a-job.md](simulation-add-a-job.md) — 迁移策略与新增内置职业：工程引用、契约实现、只读目录与测试。
 - [world-probe.md](world-probe.md) — 真机世界探针：`WORLD` 日志字段、采集流程与逐字段对照。
 - [field-testing.md](field-testing.md) — 真机训练假人测试：构建核对、调试接口预检脚本与读数顺序。
-- [runtime-auto-update.md](runtime-auto-update.md) — Loader 运行时自动更新（COS 清单、就地替换、备份/回滚、更新窗口）与版本发布工具（GUI/CLI）使用流程。
+- [github-release-and-custom-repo.md](github-release-and-custom-repo.md) — GitHub Releases 与 Dalamud 自定义插件仓库分发、`AEAssist4.zip` 扁平包结构、目录持久化分离与一键发布脚本流程。
 
 ## 契约
 
@@ -60,8 +63,7 @@
 - [contracts/external-acr-repo-v1.md](contracts/external-acr-repo-v1.md) — 外部 ACR 仓库规范（`acr-repo.json` v1）：GitHub/Gitee 探测顺序、Release/zip/散文件下载回退、安全准入与打包脚本。
 - [contracts/fight-schedule.md](contracts/fight-schedule.md) — 副本轴 JSON 格式（schema 4）、应对轴信封与边界规则。
 - [contracts/timeline-repository-v1.md](contracts/timeline-repository-v1.md) — 时间轴仓库规范（`Timelines/<repo>/`、`timeline-repo.json` v1、`_baseline` 独占、界面填 GitHub/Gitee 地址检测/更新/下载安装与编辑器打开）。
-- [contracts/auto-update-manifest-v1.md](contracts/auto-update-manifest-v1.md) — 运行时版本索引 `versions.json` 与每版本清单 `manifest.json` v1：字段、路径与模块、版本保留、发布顺序与兼容规则。
-- [combat-log-schema-v1.md](combat-log-schema-v1.md) — 单场战斗结构化日志（`combat-log-v1` `.jsonl`）事件模式与打包分析口径。
+- [combat-log-schema-v1.md](combat-log-schema-v1.md) — 单场战斗结构化日志（`combat-log-v1` `.jsonl`）事件模式（含 `cat="trust"` 10 类事件与 `--focus trust`）及打包分析口径。
 - ACR 侧文档与职业基线见 [acr/docs/README.md](../acr/docs/README.md)。
 
 ## 规范与图
@@ -81,7 +83,7 @@
 
 详见仓库根 [AGENTS.md](../AGENTS.md#目录与命名空间错位)：
 
-1. **`Modules/` 不参与命名空间**：`Modules/CombatRoutine` → `AEAssist4.CombatRoutine`，`Modules/Home` → `AEAssist4.Home`，`Modules/Actions` → `AEAssist4.Actions`，`Modules/TargetSelector` → `AEAssist4.TargetSelector`。
+1. **`Modules/` 不参与命名空间**：`Modules/CombatRoutine` → `AEAssist4.CombatRoutine`，`Modules/Home` → `AEAssist4.Home`，`Modules/Actions` → `AEAssist4.Actions`，`Modules/TargetSelector` → `AEAssist4.TargetSelector`，`Modules/Mechanics` → `AEAssist4.Mechanics`，`Modules/DutyFlow` → `AEAssist4.DutyFlow`，`Modules/Movement` → `AEAssist4.Movement`。
 2. **`Contracts` 命名空间位于 Core 模块命名空间下**：`AEAssist4.CombatRoutine.Contracts` 是独立 ABI 程序集，不引用 Core。
 3. **`ActionKind` 已重命名消歧**：`Contracts.ActionKind`（Gcd/Ogcd/Item/Potion/Virtual）与 `Framework.MemApi.NativeActionKind`（Action/Item/Potion）不再同名，同用时无需再别名。
 4. **`Framework/MemApiInterface/` 与 `Framework/MemApi/` 共用命名空间** `AEAssist4.Framework.MemApi`，是否只依赖接口层需按类型名判断。

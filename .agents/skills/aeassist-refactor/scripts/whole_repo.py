@@ -192,7 +192,7 @@ def main() -> None:
         for r in in_proj:
             base = r.rsplit("/", 1)[-1]
             if (base in ("Program.cs", "CoreEntry.cs", "Plugin.cs", "AssemblyInfo.cs",
-                         "App.cs", "CoreBridge.cs", "ServiceRegistrar.cs", "ModuleManager.cs")
+                         "App.cs", "ServiceRegistrar.cs", "ModuleManager.cs")
                     or "Generator" in base or "Analyzer" in base
                     or base.endswith("PackageEntry.cs") or base.endswith("RotationEntry.cs")
                     or base.endswith("Attribute.cs")):

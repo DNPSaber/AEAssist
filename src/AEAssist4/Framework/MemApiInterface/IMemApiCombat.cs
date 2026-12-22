@@ -31,8 +31,6 @@ public interface IMemApiCombat
     void FaceTarget(IBattleChara? target);
     /// <summary>背对目标</summary>
     void FaceAwayFromTarget(IBattleChara? target);
-    /// <summary>开关自动移动</summary>
-    void SetAutoMove(bool enable);
 
     // ── HP ───────────────────────────────────────────────────────────
 

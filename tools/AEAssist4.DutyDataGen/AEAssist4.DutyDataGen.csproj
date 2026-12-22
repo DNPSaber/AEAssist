@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Platforms>x64</Platforms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>AEAssist4.DutyDataGen</AssemblyName>
+    <RootNamespace>AEAssist4.DutyDataGen</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <OutputPath>$(ToolsOutputDir)DutyDataGen\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AEAssist4.Mechanics\AEAssist4.Mechanics.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />
+  </ItemGroup>
+
+</Project>

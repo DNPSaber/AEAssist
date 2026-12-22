@@ -55,7 +55,7 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
         if (context.StepKey == PotionStep)
         {
             if (frame.BurstDisabled
-                || !SettingQuery.ReadBoolOrDefault(context, MachinistSettings.Potion, false)
+                || !frame.AutoPotionEnabled
                 || !policy.CanPreparePull(frame)
                 || !TargetQuery.TryAttackTarget(frame, out var target, out _, MachinistJobFacts.WeaponRangeYalms)
                 || !BurstPotionGuard.CanUse(frame, MachinistActions.Potion.Key, in target, long.MaxValue, long.MaxValue))

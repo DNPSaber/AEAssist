@@ -8,8 +8,6 @@ namespace AEAssist.ACR.AstrologianAI;
 internal static class AstrologianSettings
 {
     public const string Heal = "heal";
-    public const string Potion = "potion";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string DivinationStar = "divination_star";
     public const string HotkeyDetonateStar = "ast.detonate_star";
@@ -22,9 +20,6 @@ internal static class AstrologianSettings
     public const string MutHealOff = "mut.heal.off";
     public const string MutDivinationStarOn = "mut.divination_star.on";
     public const string MutDivinationStarOff = "mut.divination_star.off";
-    public const string MutPotionOff = "mut.potion.off";
-    public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -46,30 +41,12 @@ internal static class AstrologianSettings
                 sectionKey: "ai.ast.section.healing", // 治疗
                 descriptionKey: "ai.ast.heal_hint",
                 includeInOverlay: true)
-            .AddToggle(
+            .AddToggleSetting(
                 DivinationStar,
                 "ai.ast.divination_star", // 占卜地星
-                "ai.ast.short.divination_star", // 占卜地星
                 defaultValue: false,
                 sectionKey: "ai.ast.section.healing", // 治疗
-                descriptionKey: "ai.ast.divination_star_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Potion,
-                "ai.ast.potion", // 双数分钟爆发使用意念药
-                "ai.ast.short.potion", // 爆发药
-                defaultValue: false,
-                sectionKey: "ai.ast.section.combat", // 战斗控制
-                descriptionKey: "ai.ast.potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.ast.dungeon_save_burst", // 四人本残血波次保留爆发
-                "ai.ast.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.ast.section.combat", // 战斗控制
-                descriptionKey: "ai.ast.dungeon_save_burst_hint",
-                includeInOverlay: true)
+                descriptionKey: "ai.ast.divination_star_hint")
             .AddOverlayHotkey(
                 HotkeyCollectiveUnconscious,
                 "ai.ast.hotkey.collective_unconscious", // 命运之轮
@@ -106,24 +83,14 @@ internal static class AstrologianSettings
                 DivinationStar,
                 "Align Earthly Star with Divination",
                 "Use Earthly Star flexibly for damage and healing")
-            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst mind potion")
-            .AddBoolMutations(
-                MutDungeonSaveBurstOn,
-                MutDungeonSaveBurstOff,
-                DungeonSaveBurst,
-                "Save burst on dying dungeon packs",
-                "Spend burst normally without dungeon trash hold")
             .AddPreset(
                 PresetHighEnd,
                 MutHealOff,
-                MutDungeonSaveBurstOff,
                 MutDivinationStarOff)
             .AddPreset(
                 PresetDungeon,
                 MutHealOn,
-                MutDungeonSaveBurstOn,
-                MutDivinationStarOff,
-                MutPotionOff)
+                MutDivinationStarOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

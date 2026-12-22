@@ -82,7 +82,7 @@ internal readonly ref struct ViperContext
     public bool HasCombatTargetOrAoe => HasTarget || AoeHits > 0;
     public bool Aoe => AoeHits >= AoeThreshold || (!NativeMeleeBlocked && !MeleeReach && AoeHits > 0);
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(CallbackContext, ViperSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public DungeonPackMetrics TrashPack
     {
@@ -201,7 +201,6 @@ internal readonly ref struct ViperContext
     public bool AllowMeleeOrAoe => AllowStandardGcd && (MeleeReach || (Aoe && !InCoilCombo));
 
     public bool AllowCountdownZeroPull => HasTarget
-        && SettingQuery.ReadBoolOrDefault(CallbackContext, ViperSettings.CountdownPull, false)
         && TargetQuery.IsBossOrHighEndTarget(Frame, in Target)
         && Frame.Encounter.CountdownRemainingMs is >= 0 and <= CountdownLeadMs;
 

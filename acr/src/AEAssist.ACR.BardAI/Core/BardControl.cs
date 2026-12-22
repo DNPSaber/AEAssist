@@ -49,8 +49,6 @@ public sealed class BardControl
     private ulong _lastSettingsBannedMask;
     private ulong _ignoredBannedMask;
 
-    private bool _autoPotionEnabled = true;
-    private bool _autoMitigationEnabled = true;
     private bool _holdApexSetting;
     private bool _lastSettingsHoldApex;
     private bool? _holdApexOverride;
@@ -94,12 +92,6 @@ public sealed class BardControl
     /// <summary>第二目标 DoT 维持是否被关闭（仅主目标模式或全关模式）。</summary>
     public bool SecondaryDotBlocked => EffectiveDotMode != BardDotMode.Normal;
 
-    /// <summary>是否允许自动饮用爆发药。</summary>
-    public bool AutoPotionEnabled => _autoPotionEnabled;
-
-    /// <summary>是否允许自动团减回调。</summary>
-    public bool AutoMitigationEnabled => _autoMitigationEnabled;
-
     /// <summary>是否暂缓施放绝峰箭（命令覆盖优先于设置开关）。</summary>
     public bool HoldApex => _holdApexOverride ?? _holdApexSetting;
 
@@ -133,13 +125,11 @@ public sealed class BardControl
     /// <summary>碎心箭攒层/倾泻命令覆盖（null 跟随自动策略，true 强制攒层，false 强制倾泻）。</summary>
     public bool? PoolHeartbreakOverride => _poolHeartbreakOverride;
 
-    /// <summary>同步控制面板设置（关闭爆发、关闭 DoT、禁用技能位图、自动爆发药、自动减伤与留绝峰）。</summary>
+    /// <summary>同步控制面板设置（关闭爆发、关闭 DoT、禁用技能位图与留绝峰）。</summary>
     public void ApplySettings(
         bool burstDisabled,
         bool dotDisabled,
         ulong bannedMask,
-        bool autoPotionEnabled = true,
-        bool autoMitigationEnabled = true,
         bool holdApex = false)
     {
         _burstDisabled = burstDisabled;
@@ -157,9 +147,6 @@ public sealed class BardControl
             _ignoredBannedMask = 0;
         }
         _bannedMask = bannedMask & ~_ignoredBannedMask;
-
-        _autoPotionEnabled = autoPotionEnabled;
-        _autoMitigationEnabled = autoMitigationEnabled;
 
         if (holdApex != _lastSettingsHoldApex)
         {
@@ -182,8 +169,6 @@ public sealed class BardControl
             burstDisabled,
             !settings.DotEnabled,
             bannedMask,
-            settings.AutoPotion,
-            settings.AutoMitigation,
             settings.HoldApex);
     }
 

@@ -17,6 +17,8 @@ public sealed class ConfigurationMigrationTests
         Assert.False(configuration.Probe.Enabled);
         Assert.False(configuration.CombatRoutine.ProactiveAttackEnabled);
         Assert.True(configuration.KeepWindowsInScreen);
+        Assert.True(configuration.CombatRoutine.DungeonSaveBurst);
+        Assert.False(configuration.CombatRoutine.AutoPotion);
         Assert.False(configuration.Migrate());
     }
 
@@ -32,38 +34,6 @@ public sealed class ConfigurationMigrationTests
 
         configuration.DisableInPvp = false;
         Assert.False(configuration.ShouldDisableInPvp(isInPvpArea: true));
-    }
-
-    // 自动减伤、自动防击退与自动打断读条默认在高难副本禁用，并按各开关与 isHighEndDuty 组合求值。
-    [Theory]
-    [InlineData(false, true, true, false)]
-    [InlineData(false, false, false, false)]
-    [InlineData(true, true, true, false)]
-    [InlineData(true, true, false, true)]
-    [InlineData(true, true, null, true)]
-    [InlineData(true, false, true, true)]
-    [InlineData(true, false, false, true)]
-    [InlineData(true, false, null, true)]
-    public void HighEndDutyDisablesAutoMitigationAndAntiKnockbackByDefault(
-        bool featureEnabled, bool disableInHighEnd, bool? isHighEndDuty, bool expectedEffective)
-    {
-        var defaults = new Configuration().CombatRoutine;
-        Assert.True(defaults.DisableAutoMitigationInHighEndDuty);
-        Assert.True(defaults.DisableAutoAntiKnockbackInHighEndDuty);
-        Assert.True(defaults.DisableAutoInterruptInHighEndDuty);
-
-        var settings = new CombatRoutineSettings
-        {
-            AutoMitigation = featureEnabled,
-            DisableAutoMitigationInHighEndDuty = disableInHighEnd,
-            AutoAntiKnockback = featureEnabled,
-            DisableAutoAntiKnockbackInHighEndDuty = disableInHighEnd,
-            AutoInterrupt = featureEnabled,
-            DisableAutoInterruptInHighEndDuty = disableInHighEnd,
-        };
-        Assert.Equal(expectedEffective, settings.IsAutoMitigationEffective(isHighEndDuty));
-        Assert.Equal(expectedEffective, settings.IsAutoAntiKnockbackEffective(isHighEndDuty));
-        Assert.Equal(expectedEffective, settings.IsAutoInterruptEffective(isHighEndDuty));
     }
 
     [Fact]

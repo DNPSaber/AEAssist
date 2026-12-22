@@ -7,20 +7,17 @@ namespace AEAssist.ACR.BardAI.Rules;
 /// <summary>诗人防御与辅助技能规则：响应宿主自动团减请求与时间轴防御命令。</summary>
 public static class BardDefensiveRules
 {
-    /// <summary>检查当前设置上下文是否启用自动减伤。</summary>
-    public static bool IsAutoMitigationEnabled(ICallbackContext? context) =>
-        SettingQuery.ReadBoolOrDefault(context, BardAiSettings.AutoMitigation, true);
-
     /// <summary>检查单帧求值上下文是否允许自动减伤。</summary>
     public static bool IsAutoMitigationAllowed(in BardContext ctx) => ctx.AutoMitigationEnabled;
 
-    /// <summary>响应宿主 AoE 减伤请求：开启自动减伤、行吟就绪且尚未被远敏同类团减覆盖时提交行吟。</summary>
+    /// <summary>响应宿主 AoE 减伤请求：宿主自动减伤开启、行吟就绪且尚未被远敏同类团减覆盖时提交行吟。</summary>
     public static MitigationAction? SelectMitigation(
         ICombatFrame frame,
         ICallbackContext context,
         MitigationRequest request)
     {
-        if (!IsAutoMitigationEnabled(context)
+        _ = context;
+        if (!frame.AutoMitigationEnabled
             || !RoutineGuard.TryActiveLevel(frame, JobId.Bard, 1, 100, out _))
             return null;
 

@@ -70,7 +70,6 @@ internal static class DarkKnightGcdRules
 
         return countdown <= UnmendLeadMs
             && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, DarkKnightSettings.CountdownPull, false)
             && ReadyOnTarget(ctx.Frame, Unmend, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(Unmend.Key, ctx.Hostile, prePull: true)
             : ResolverResult.StopLane;

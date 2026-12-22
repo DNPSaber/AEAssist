@@ -329,6 +329,39 @@ public sealed class CombatScheduler
         return new(true, ContractErrorCode.None, null);
     }
 
+    public ContractExecutionResult RequestSprintScheduled(in SprintScheduleRequest request)
+    {
+        if (_stopped || request.DeadlineMs < request.EarliestMs)
+            return ContractExecutionResult.Error(ContractErrorCode.CapabilityDenied);
+        if (_priority.PendingSprint is { } existing
+            && existing.Priority > request.Priority
+            && !string.Equals(existing.Source, request.Source, StringComparison.Ordinal))
+        {
+            return ContractExecutionResult.Error(ContractErrorCode.CapabilityDenied);
+        }
+        _priority.PendingSprint = request;
+        return new(true, ContractErrorCode.None, null);
+    }
+
+    public bool CancelScheduledSprint(string? source = null)
+    {
+        if (_priority.PendingSprint is not { } existing)
+            return false;
+        if (source is not null && !string.Equals(existing.Source, source, StringComparison.Ordinal))
+            return false;
+        _priority.PendingSprint = null;
+        return true;
+    }
+
+    public SprintScheduleRequest? PendingScheduledSprint => _priority.PendingSprint;
+
+    internal bool RequiresHardPonrCastCancel(in CombatFrame frame)
+    {
+        if (_stopped || _priority.PendingSprint is not { } sprint)
+            return false;
+        return sprint.IsInHardPonrWindow(frame.Header.SampledAtMs) && IsSprintReadyForSchedule();
+    }
+
     public void SetPaused(bool paused, long nowMs)
     {
         if (paused)
@@ -361,6 +394,7 @@ public sealed class CombatScheduler
         _priority.ClearQueue(PriorityRequestHistoryState.Cancelled, ContractErrorCode.CapabilityDenied, nowMs);
         _plan.ActivePlan?.Observe(_attempts.Attempts, nowMs);
         _plan.Cancel(PlanCancellationReason.Stop, nowMs);
+        _priority.PendingSprint = null;
     }
 
     public void Resume()
@@ -405,6 +439,7 @@ public sealed class CombatScheduler
         _plan.ActivePlan?.Observe(_attempts.Attempts, frame.Header.SampledAtMs);
         _plan.Cancel(PlanCancellationReason.Stop, frame.Header.SampledAtMs);
         _priority.PendingUtility = null;
+        _priority.PendingSprint = null;
         if (!_entered || rotation == null) return;
         // Stop 只投 Exit，不投 OnReset。Exit 的 fault 不阻塞 stop（registry 已记 Warning）。
         _ = rotation.OnExit();
@@ -572,14 +607,25 @@ public sealed class CombatScheduler
     {
         var burstDisabled = inputFrame.BurstDisabled || _settings?.BurstEnabled == false;
         var aoeDisabled = inputFrame.AoeDisabled || _settings?.AoeEnabled == false;
+        var dungeonSaveBurstDisabled = inputFrame.DungeonSaveBurstDisabled || _settings?.DungeonSaveBurst == false;
+        var autoPotionEnabled = _settings?.AutoPotion ?? inputFrame.AutoPotionEnabled;
         var encounter = _settings is { EffectiveDutyMode: var dutyMode }
             ? CombatRoutineService.ApplyDutyModeOverride(inputFrame.Encounter, dutyMode)
             : inputFrame.Encounter;
         var toggled = burstDisabled != inputFrame.BurstDisabled
             || aoeDisabled != inputFrame.AoeDisabled
+            || dungeonSaveBurstDisabled != inputFrame.DungeonSaveBurstDisabled
+            || autoPotionEnabled != inputFrame.AutoPotionEnabled
             || encounter != inputFrame.Encounter;
         var frame = toggled
-            ? inputFrame with { BurstDisabled = burstDisabled, AoeDisabled = aoeDisabled, Encounter = encounter }
+            ? inputFrame with
+            {
+                BurstDisabled = burstDisabled,
+                AoeDisabled = aoeDisabled,
+                DungeonSaveBurstDisabled = dungeonSaveBurstDisabled,
+                AutoPotionEnabled = autoPotionEnabled,
+                Encounter = encounter,
+            }
             : inputFrame;
         paused |= hostState.ActionsSuppressed;
         if (!enabled || paused || _stopped || hostState.GcdCycle != _lastGcdCycle)
@@ -601,6 +647,10 @@ public sealed class CombatScheduler
         var holdCasts = hostState.HoldCasts || hostState.ForceCancelCast;
         Settle(in frame, hostState.NowMs, rotation, enabled && !paused && !_stopped, holdCasts);
         _priority.Queue.Expire(hostState.NowMs);
+        if (_priority.PendingSprint is { } pendingSprint && hostState.NowMs > pendingSprint.DeadlineMs)
+            _priority.PendingSprint = null;
+        if (_priority.PendingUtility is { DeadlineMs: { } utilityDeadline } && hostState.NowMs > utilityDeadline)
+            _priority.PendingUtility = null;
         var effectiveHostState = WithEffectiveAnimationLock(in hostState);
         LastWindow = CalculateWindow(effectiveHostState, PrePullOpenMsOf(in frame, pullWindowOpen), pullWindowOpen);
         // 包侧回调统一看到补齐后的帧：发布帧 + 本帧执行窗口 + scheduler 持有的两份历史。每帧只构造一次并只装箱一次。
@@ -660,6 +710,8 @@ public sealed class CombatScheduler
         ForcedRequest,
         ManualAction,
         Utility,
+        ScheduledSprint,
+        HardSprint,
         Mitigation,
         TankBusterMitigation,
         FrameworkAction,
@@ -915,14 +967,27 @@ public sealed class CombatScheduler
             return true;
         }
 
-        // 宿主 utility：窗口未开放 = 正常等待（静默跳过，且后续 resolver 队列不参与——显式请求等待时不让填充动作插队）。
-        if (_priority.PendingUtility is { } utility && !castGate.Blocks(_callbackFrame, utility))
+        // 宿主 utility：非阻塞等待——窗口未开放时绝不阻塞下游减伤、防击退框架技与正常 GCD。
+        if (_priority.PendingUtility is { } utility)
         {
-            decision = ExecutionWindowGates.Allows(utility, LastWindow)
-                ? new(utility, DecisionSource.Utility, null, false)
-                : default;
-            return true;
+            if (utility.DeadlineMs is { } utilityDeadline && hostState.NowMs > utilityDeadline)
+            {
+                _priority.PendingUtility = null;
+            }
+            else if (!castGate.Blocks(_callbackFrame, utility)
+                && ExecutionWindowGates.Allows(utility, LastWindow)
+                && (_actions is null
+                    || !CombatRoutineService.TryParseHostUtilityActionId(utility.ActionKey, out var utilActionId)
+                    || (_actions.IsActionOffCooldown(utilActionId) && _actions.GetCooldownMs(utilActionId) <= 0f)))
+            {
+                decision = new(utility, DecisionSource.Utility, null, false);
+                return true;
+            }
         }
+
+        // 非阻塞疾跑预约器：支持 Soft 双阶段职业破坏护栏与 Hard PONR 抢救强交，窗口未开时绝不阻塞下游动作。
+        if (TrySelectScheduledSprint(in frame, hostState, out decision))
+            return true;
 
         // 减伤有明确截止时间；激活中的 plan 留到下一帧继续推进。
         var mitigation = SelectMitigation(packageFrame, hostState, rotation, castGate);
@@ -973,6 +1038,58 @@ public sealed class CombatScheduler
 
         decision = default;
         return false;
+    }
+
+    private bool IsSprintReadyForSchedule()
+        => _actions is null
+           || (_actions.IsActionOffCooldown(SharedCombatFacts.SprintActionId)
+               && _actions.GetCooldownMs(SharedCombatFacts.SprintActionId) <= 0f);
+
+    private bool TrySelectScheduledSprint(in CombatFrame frame, in ExecutionHostState hostState, out FrameDecision decision)
+    {
+        decision = default;
+        if (_priority.PendingSprint is not { } sprint)
+            return false;
+
+        var nowMs = hostState.NowMs;
+        if (nowMs > sprint.DeadlineMs)
+        {
+            _priority.PendingSprint = null;
+            return false;
+        }
+
+        if (nowMs < sprint.EarliestMs || !IsSprintReadyForSchedule())
+            return false;
+
+        var inHardPonr = sprint.IsInHardPonrWindow(nowMs);
+        if (inHardPonr)
+        {
+            // Hard PONR 抢救窗：若仍在读条则触发强制断条，并在下一无锁可用帧无视全部职业护栏强交疾跑。
+            if (hostState.IsCasting)
+            {
+                if (!hostState.ForceCancelCast)
+                    _actions?.TryCancelCast(frame.Player.ObjectId);
+                return false;
+            }
+
+            if (!LastWindow.OgcdQueueOpen || LastWindow.ClosedForCycle || LastWindow.ServerAckPending)
+                return false;
+
+            var hardIntent = CombatRoutineService.CreateSprintIntent(sprint.Source, frame.Encounter.InCombat == true, sprint.DeadlineMs);
+            decision = new(hardIntent, DecisionSource.HardSprint, null, false);
+            return true;
+        }
+
+        // Soft 预约窗：保护 RDM 连咏、NIN 结印/天地人、引导技与活跃读条；未开自然 oGCD 窗时绝不阻塞下游动作。
+        if (SprintJobGuardrails.HasDisruptiveState(in frame, hostState.IsCasting))
+            return false;
+
+        var softIntent = CombatRoutineService.CreateSprintIntent(sprint.Source, frame.Encounter.InCombat == true, sprint.DeadlineMs);
+        if (!ExecutionWindowGates.Allows(softIntent, LastWindow))
+            return false;
+
+        decision = new(softIntent, DecisionSource.ScheduledSprint, null, false);
+        return true;
     }
 
     private FrameDecision SelectMitigation(in CombatFrame frame, in ExecutionHostState hostState, IRotationCallbackHost? rotation,
@@ -1128,6 +1245,9 @@ public sealed class CombatScheduler
         }
         if (decision.Source == DecisionSource.Utility)
             _priority.PendingUtility = null;
+        if (decision.Source is DecisionSource.ScheduledSprint or DecisionSource.HardSprint
+            && (LastResult.Succeeded || LastResult.ErrorCode == ContractErrorCode.DeadlineExpired))
+            _priority.PendingSprint = null;
         // 仅 Plan 来源的提交反馈给激活中的 plan：外来 attempt（强制请求/宿主 utility/规则动作）既不能推进它也不能失败它。
         if (decision.Source == DecisionSource.Plan)
         {
@@ -1212,6 +1332,8 @@ public sealed class CombatScheduler
                 break;
 
             case DecisionSource.Utility:
+            case DecisionSource.ScheduledSprint:
+            case DecisionSource.HardSprint:
                 source = CombatActivitySource.Host;
                 tone = CombatActivityTone.Info;
                 kind = CombatActivityKind.HostUtilityAction;
@@ -1308,6 +1430,8 @@ public sealed class CombatScheduler
             DecisionSource.ManualAction => ManualActionQueue.Allows(intent, currentWindow, state),
             DecisionSource.FrameworkAction or DecisionSource.DutyAction or DecisionSource.Mitigation or DecisionSource.TankBusterMitigation
                 => ExecutionWindowGates.AllowsFrameworkAction(intent, currentWindow, state),
+            DecisionSource.HardSprint
+                => currentWindow.OgcdQueueOpen && !currentWindow.ClosedForCycle && !currentWindow.ServerAckPending,
             _ => ExecutionWindowGates.Allows(intent, currentWindow, decision.Source == DecisionSource.Plan,
                 forced: decision.Source == DecisionSource.ForcedRequest)
         };
@@ -1614,6 +1738,7 @@ public sealed class CombatScheduler
             _attempts.CancelSubmitted(_onAttemptTransition, _settleAtMs);
             _priority.ClearQueue(PriorityRequestHistoryState.Cancelled, ContractErrorCode.StaleSession, frame.Header.SampledAtMs);
             _priority.PendingUtility = null;
+            _priority.PendingSprint = null;
             _plan.ClearOpenerDedup();
             _mitigation?.Reset();
             _frameworkActionDecision?.Reset();
@@ -1707,10 +1832,10 @@ public sealed class CombatScheduler
         {
             BurstDisabled = frame.BurstDisabled || _settings?.BurstEnabled == false,
             AoeDisabled = frame.AoeDisabled || _settings?.AoeEnabled == false,
+            DungeonSaveBurstDisabled = frame.DungeonSaveBurstDisabled || _settings?.DungeonSaveBurst == false,
             ExecutionWindow = LastWindow,
-            AutoMitigationEnabled = _settings is not null
-                ? _settings.IsAutoMitigationEffective(frame.Encounter.IsHighEndDuty)
-                : frame.AutoMitigationEnabled,
+            AutoMitigationEnabled = _settings?.AutoMitigation ?? frame.AutoMitigationEnabled,
+            AutoPotionEnabled = _settings?.AutoPotion ?? frame.AutoPotionEnabled,
             AutoTrueNorthEnabled = _settings?.AutoTrueNorth ?? frame.AutoTrueNorthEnabled,
             ExecutionHistory = _attempts.Snapshot(),
             PriorityRequestHistory = _priority.Queue.Snapshot(),
@@ -1725,9 +1850,20 @@ public sealed class CombatScheduler
     {
         var burstDisabled = frame.BurstDisabled || _settings?.BurstEnabled == false;
         var aoeDisabled = frame.AoeDisabled || _settings?.AoeEnabled == false;
-        return burstDisabled == frame.BurstDisabled && aoeDisabled == frame.AoeDisabled
+        var dungeonSaveBurstDisabled = frame.DungeonSaveBurstDisabled || _settings?.DungeonSaveBurst == false;
+        var autoPotionEnabled = _settings?.AutoPotion ?? frame.AutoPotionEnabled;
+        return burstDisabled == frame.BurstDisabled
+            && aoeDisabled == frame.AoeDisabled
+            && dungeonSaveBurstDisabled == frame.DungeonSaveBurstDisabled
+            && autoPotionEnabled == frame.AutoPotionEnabled
             ? frame
-            : frame with { BurstDisabled = burstDisabled, AoeDisabled = aoeDisabled };
+            : frame with
+            {
+                BurstDisabled = burstDisabled,
+                AoeDisabled = aoeDisabled,
+                DungeonSaveBurstDisabled = dungeonSaveBurstDisabled,
+                AutoPotionEnabled = autoPotionEnabled,
+            };
     }
 
     // plan 初始化/边界 + OnUpdate：enabled 且未暂停/停止时每帧调用（与是否在战斗中无关）。
@@ -1891,6 +2027,8 @@ public sealed class CombatScheduler
         DecisionSource.ForcedRequest => "ForcedRequest",
         DecisionSource.ManualAction => "ManualAction",
         DecisionSource.Utility => "Utility",
+        DecisionSource.ScheduledSprint => "ScheduledSprint",
+        DecisionSource.HardSprint => "HardSprint",
         DecisionSource.Mitigation => "Mitigation",
         DecisionSource.TankBusterMitigation => "TankBusterMitigation",
         DecisionSource.FrameworkAction => "FrameworkAction",

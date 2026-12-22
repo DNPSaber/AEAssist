@@ -84,7 +84,8 @@ public static class EvalAcrCommand
         int workers = 1,
         Action<LoadedRotation>? preEnableHook = null,
         bool quiet = false,
-        string suite = "default")
+        string suite = "default",
+        string? tapeDir = null)
     {
         var normalizedSuite = string.IsNullOrWhiteSpace(suite)
             ? "default"
@@ -231,6 +232,11 @@ public static class EvalAcrCommand
         if (!quiet)
             PrintConsoleSummary(report);
 
+        if (!string.IsNullOrWhiteSpace(tapeDir) && Directory.Exists(tapeDir))
+        {
+            RunTapeDirectoryEvaluation(tapeDir, profile, resolvedAcrDir, quiet);
+        }
+
         if (failBelowBaseline && baselineReport is not null)
         {
             var regressed = aggregate.TotalFailedActions > 0
@@ -252,6 +258,44 @@ public static class EvalAcrCommand
         return (aggregate.TotalFailedActions == 0 ? 0 : 1, report);
     }
 
+    private static void RunTapeDirectoryEvaluation(
+        string tapeDir,
+        JobProfile profile,
+        string resolvedAcrDir,
+        bool quiet)
+    {
+        var runner = new AEAssist4.CombatReplay.Engine.TriEngineReplayRunner();
+        foreach (var path in Directory.EnumerateFiles(tapeDir, "*.json", SearchOption.AllDirectories)
+                     .OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+        {
+            if (path.EndsWith(".augment.json", StringComparison.OrdinalIgnoreCase)
+                || path.EndsWith(".replay-augment.json", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var tape = AEAssist4.CombatReplay.Data.EncounterTapeBuilder.BuildFromFflogsFiles(path);
+            var rep = runner.Run(tape, new AEAssist4.CombatReplay.Engine.TriEngineReplayOptions
+            {
+                RequestedJobId = profile.JobId,
+                AcrDirectory = resolvedAcrDir,
+                EnableAcr = true,
+                CaptureFrameTrace = false,
+            });
+            if (!quiet)
+            {
+                Console.WriteLine(
+                    $"TAPE-EVAL file={Path.GetFileName(path)} enc={rep.EncounterKey} " +
+                    $"sub={rep.Substitution.SubstituteJobId}->{rep.Substitution.Target.PartyPosition}({rep.Substitution.Fidelity}) " +
+                    $"acr={rep.AcrLoaded} hits={rep.Scorecard.UnplannedHits} " +
+                    $"uptime={rep.Scorecard.ActiveGcdUptime:P1} epps={rep.Scorecard.EffectivePotencyPerSec:F1} " +
+                    $"mit={rep.Scorecard.MitigationCoverageRate:P0} interrupts={rep.Scorecard.CastInterrupts} " +
+                    $"deltaGcd={rep.GhostComparison.DeltaGcdCount}");
+            }
+        }
+    }
+
+    /// <summary>运行自定义单场景多参数评估。</summary>
     internal static AcrEvalReport RunCustomScenarios(
         string jobKey,
         string? explicitAcrDir,

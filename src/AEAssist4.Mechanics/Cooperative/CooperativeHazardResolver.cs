@@ -1,0 +1,263 @@
+using System.Numerics;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>队友引导动态危险三态协同状态机状态。</summary>
+public enum CooperativeHazardState : byte
+{
+    /// <summary>信任站桩。</summary>
+    TrustOwner = 0,
+    /// <summary>预备滑步。</summary>
+    AlertPrepare = 1,
+    /// <summary>硬兜底撤离（0.4s 迟滞锁）。</summary>
+    FallbackEvade = 2
+}
+
+/// <summary>SRD 协同评估参数（精简替代废弃的 PartyModeProfile）。</summary>
+public readonly struct SrdResolverOptions
+{
+    /// <summary>默认高难/标准 SRD 参数。</summary>
+    public static SrdResolverOptions Default => new()
+    {
+        Enabled = true,
+        AlertLeadSec = 1.0f,
+        SnapshotCushionSec = 0.45f,
+        HysteresisSec = 0.4f,
+        ReverseApproachExtraMarginSec = 0.3f,
+        MinEffectiveEscapeSpeedYalmsPerSec = 1.5f
+    };
+
+    /// <summary>是否启用队友引导动态危险 SRD 评估。</summary>
+    public bool Enabled { get; init; }
+    /// <summary>预备滑步提前窗（秒）。</summary>
+    public float AlertLeadSec { get; init; }
+    /// <summary>快照与网络延迟缓冲（秒）。</summary>
+    public float SnapshotCushionSec { get; init; }
+    /// <summary>FallbackEvade 迟滞锁时长（秒）。</summary>
+    public float HysteresisSec { get; init; }
+    /// <summary>队友反向逼近额外提前余量（秒）。</summary>
+    public float ReverseApproachExtraMarginSec { get; init; }
+    /// <summary>最小有效逃生速率下限（yalms/s）。</summary>
+    public float MinEffectiveEscapeSpeedYalmsPerSec { get; init; }
+}
+
+/// <summary>单条队友引导危险的协同状态元信息。</summary>
+public readonly struct CooperativeHazardVisual
+{
+    /// <summary>原语唯一标识。</summary>
+    public uint HazardId { get; init; }
+    /// <summary>引导者实体 ID。</summary>
+    public ulong OwnerEntityId { get; init; }
+    /// <summary>当前三态协同状态。</summary>
+    public CooperativeHazardState State { get; init; }
+    /// <summary>距 SRD 最后安全撤离截止时间的剩余秒数。</summary>
+    public float TimeUntilSrdSec { get; init; }
+    /// <summary>当前逃生所需秒数。</summary>
+    public float EscapeTimeSec { get; init; }
+    /// <summary>队友清理速率。</summary>
+    public float ClearingRateYalmsPerSec { get; init; }
+    /// <summary>外推至结算时是否预计自然安全。</summary>
+    public bool PredictedClear { get; init; }
+    /// <summary>是否物理上不可靠步行逃脱。</summary>
+    public bool UnavoidableByWalking { get; init; }
+    /// <summary>解析最短逃生单位方向。</summary>
+    public Vector2 SuggestedEscapeDir { get; init; }
+}
+
+/// <summary>协同前置评估单帧汇总输出。</summary>
+public readonly struct CooperativeResolveOutput
+{
+    /// <summary>输出有效危险原语数。</summary>
+    public int ResolvedHazardCount { get; init; }
+    /// <summary>输出视觉条目数。</summary>
+    public int VisualCount { get; init; }
+    /// <summary>推荐滑步方向。</summary>
+    public Vector2 PreferredSlidecastDir { get; init; }
+    /// <summary>是否存在预备滑步态危险。</summary>
+    public bool AnyAlertPrepare { get; init; }
+    /// <summary>是否存在硬兜底撤离态危险。</summary>
+    public bool AnyFallbackEvade { get; init; }
+    /// <summary>是否存在不可步行逃脱危险。</summary>
+    public bool AnyUnavoidableByWalking { get; init; }
+    /// <summary>最早 SRD 剩余秒数。</summary>
+    public float EarliestSrdRemainingSec { get; init; }
+}
+
+/// <summary>高难队友协同前置解析器（SRD 三态状态机 + 反向逼近修正 + 0.4s 迟滞锁）。</summary>
+public sealed class CooperativeHazardResolver
+{
+    private const int MaxTrackedHazards = 32;
+    private readonly HazardTrackSlot[] _trackSlots = new HazardTrackSlot[MaxTrackedHazards];
+
+    /// <summary>重置全部跨帧迟滞追踪槽位。</summary>
+    public void Reset() => Array.Clear(_trackSlots);
+
+    /// <summary>将原始危险原语列表经 SRD 三态状态机转译为供给求解器的确定性原语集合。</summary>
+    public CooperativeResolveOutput Resolve(
+        ReadOnlySpan<HazardPrimitive> rawHazards,
+        AllyKinematicsTracker kinematicsTracker,
+        in SrdResolverOptions options,
+        Vector2 selfPos,
+        float selfSpeedYalmsPerSec,
+        float nowSec,
+        float safetyMarginYalms,
+        Span<HazardPrimitive> outResolvedHazards,
+        Span<CooperativeHazardVisual> outVisuals)
+    {
+        var selfSpeed = selfSpeedYalmsPerSec > 0.1f ? selfSpeedYalmsPerSec : 6.0f;
+        var resolvedCount = 0; var visualCount = 0;
+        bool anyAlert = false, anyFallback = false, anyUnavoidable = false;
+        var earliestSrd = float.PositiveInfinity;
+        var bestAlertDir = Vector2.Zero;
+        var bestAlertUrgency = float.PositiveInfinity;
+
+        for (var i = 0; i < MaxTrackedHazards; i++)
+            if (_trackSlots[i].Active && (nowSec - _trackSlots[i].LastSeenSec) > 5.0f) _trackSlots[i].Active = false;
+
+        for (var i = 0; i < rawHazards.Length; i++)
+        {
+            ref readonly var h = ref rawHazards[i];
+            if (h.EndSec <= nowSec || h.DangerWeight <= 0f) continue;
+
+            if (h.Certainty != HazardCertainty.AllyOwnedDynamic || !options.Enabled)
+            {
+                if (resolvedCount < outResolvedHazards.Length) outResolvedHazards[resolvedCount++] = h;
+                continue;
+            }
+
+            var slotKey = h.Id != 0 ? h.Id : (uint)(h.OwnerEntityId ^ (ulong)((int)h.Kind << 24));
+            ref var slot = ref _trackSlots[FindOrCreateTrackSlot(slotKey, nowSec)];
+            slot.LastSeenSec = nowSec;
+
+            var activationSec = h.StartSec > nowSec ? h.StartSec : h.EndSec;
+            var remainingSec = activationSec - nowSec;
+            var isCovered = h.SignedDistance(selfPos) < safetyMarginYalms;
+            var exitDelta = isCovered ? h.ProjectOutside(selfPos, safetyMarginYalms) - selfPos : Vector2.Zero;
+            var exitDist = isCovered ? exitDelta.Length() : 0f;
+            var escapeDir = exitDist > 1e-4f ? exitDelta / exitDist : Vector2.Zero;
+
+            var hasKin = kinematicsTracker.TryGetKinematics(h.OwnerEntityId, out var ownerKin);
+            var ownerIncap = hasKin && ownerKin.IsIncapacitated;
+            var clearingRate = hasKin ? kinematicsTracker.ComputeClearingRate(in h, h.OwnerEntityId, selfPos) : 0f;
+            var predictedClear = hasKin && kinematicsTracker.PredictWillClear(in h, h.OwnerEntityId, selfPos, MathF.Max(0f, remainingSec), safetyMarginYalms);
+
+            var vEff = MathF.Max(options.MinEffectiveEscapeSpeedYalmsPerSec > 0.1f ? options.MinEffectiveEscapeSpeedYalmsPerSec : 1.5f,
+                selfSpeed + MathF.Min(0f, clearingRate));
+            var tEscape = isCovered ? (exitDist / vEff) + options.SnapshotCushionSec : options.SnapshotCushionSec;
+            var tSrd = activationSec - tEscape;
+            var timeUntilSrd = tSrd - nowSec;
+
+            if (slot.IsNewlyObserved)
+            {
+                slot.IsNewlyObserved = false;
+                if (isCovered && ((exitDist / selfSpeed) + options.SnapshotCushionSec) > remainingSec + 0.05f)
+                    slot.UnavoidableFromStart = true;
+            }
+
+            var inHysteresis = nowSec < slot.FallbackLockUntilSec;
+            var impossible = isCovered && !inHysteresis && slot.LastState != CooperativeHazardState.FallbackEvade &&
+                             (exitDist / MathF.Max(selfSpeed, 7.8f)) > remainingSec + 0.05f;
+            var unavoidable = isCovered && (slot.UnavoidableFromStart || impossible);
+            var reverseApproaching = clearingRate < -0.5f;
+
+            CooperativeHazardState nextState;
+            var emitHard = false;
+            if (unavoidable)
+            {
+                nextState = CooperativeHazardState.AlertPrepare;
+                anyUnavoidable = true;
+            }
+            else if (inHysteresis)
+            {
+                nextState = CooperativeHazardState.FallbackEvade;
+                emitHard = true;
+            }
+            else if (!isCovered)
+            {
+                if (reverseApproaching && !predictedClear && remainingSec < (options.SnapshotCushionSec + options.ReverseApproachExtraMarginSec + 0.35f))
+                {
+                    nextState = CooperativeHazardState.FallbackEvade;
+                    slot.FallbackLockUntilSec = nowSec + options.HysteresisSec;
+                    emitHard = true;
+                }
+                else nextState = CooperativeHazardState.TrustOwner;
+            }
+            else if (ownerIncap || nowSec >= tSrd || (reverseApproaching && remainingSec < (tEscape + options.ReverseApproachExtraMarginSec)))
+            {
+                nextState = CooperativeHazardState.FallbackEvade;
+                slot.FallbackLockUntilSec = nowSec + options.HysteresisSec;
+                emitHard = true;
+            }
+            else if (nowSec >= (tSrd - options.AlertLeadSec) && !predictedClear)
+                nextState = CooperativeHazardState.AlertPrepare;
+            else
+                nextState = CooperativeHazardState.TrustOwner;
+
+            slot.LastState = nextState;
+            if (emitHard && resolvedCount < outResolvedHazards.Length)
+                outResolvedHazards[resolvedCount++] = h.WithCertainty(HazardCertainty.DeterministicStatic);
+
+            if (nextState == CooperativeHazardState.FallbackEvade) anyFallback = true;
+            else if (nextState == CooperativeHazardState.AlertPrepare && !unavoidable)
+            {
+                anyAlert = true;
+                if (timeUntilSrd < bestAlertUrgency && escapeDir.LengthSquared() > 1e-4f)
+                {
+                    bestAlertUrgency = timeUntilSrd;
+                    bestAlertDir = escapeDir;
+                }
+            }
+
+            if (isCovered && timeUntilSrd < earliestSrd) earliestSrd = timeUntilSrd;
+            if (visualCount < outVisuals.Length)
+            {
+                outVisuals[visualCount++] = new CooperativeHazardVisual
+                {
+                    HazardId = h.Id, OwnerEntityId = h.OwnerEntityId, State = nextState,
+                    TimeUntilSrdSec = timeUntilSrd, EscapeTimeSec = tEscape,
+                    ClearingRateYalmsPerSec = clearingRate, PredictedClear = predictedClear,
+                    UnavoidableByWalking = unavoidable, SuggestedEscapeDir = escapeDir
+                };
+            }
+        }
+
+        return new CooperativeResolveOutput
+        {
+            ResolvedHazardCount = resolvedCount, VisualCount = visualCount, PreferredSlidecastDir = bestAlertDir,
+            AnyAlertPrepare = anyAlert, AnyFallbackEvade = anyFallback, AnyUnavoidableByWalking = anyUnavoidable,
+            EarliestSrdRemainingSec = earliestSrd
+        };
+    }
+
+    private int FindOrCreateTrackSlot(uint key, float nowSec)
+    {
+        var freeIdx = -1; var oldestIdx = 0; var oldestSeen = float.PositiveInfinity;
+        for (var i = 0; i < MaxTrackedHazards; i++)
+        {
+            if (_trackSlots[i].Active)
+            {
+                if (_trackSlots[i].Key == key) return i;
+                if (_trackSlots[i].LastSeenSec < oldestSeen) { oldestSeen = _trackSlots[i].LastSeenSec; oldestIdx = i; }
+            }
+            else if (freeIdx < 0) freeIdx = i;
+        }
+        var chosen = freeIdx >= 0 ? freeIdx : oldestIdx;
+        _trackSlots[chosen] = new HazardTrackSlot
+        {
+            Active = true, Key = key, LastSeenSec = nowSec,
+            FallbackLockUntilSec = float.NegativeInfinity, IsNewlyObserved = true, LastState = CooperativeHazardState.TrustOwner
+        };
+        return chosen;
+    }
+
+    private struct HazardTrackSlot
+    {
+        public bool Active;
+        public uint Key;
+        public float LastSeenSec;
+        public float FallbackLockUntilSec;
+        public bool IsNewlyObserved;
+        public bool UnavoidableFromStart;
+        public CooperativeHazardState LastState;
+    }
+}

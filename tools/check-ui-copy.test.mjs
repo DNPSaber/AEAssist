@@ -195,6 +195,6 @@ test('validateHostLocKeyReferences catches missing zh/en keys and skips bin/obj'
 
 test('current repository passes UI copy validation cleanly', () => {
   const { fileCount, errors } = checkRepoUiCopy(process.cwd())
-  assert.ok(fileCount >= 26, `Expected host + loader + 23 ACRs + starter, got ${fileCount}`)
+  assert.ok(fileCount >= 25, `Expected host + 23 ACRs + starter, got ${fileCount}`)
   assert.deepEqual(errors, [])
 })

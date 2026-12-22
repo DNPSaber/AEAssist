@@ -38,7 +38,7 @@ internal readonly ref struct DragoonGcdContext(
         Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0u;
 
     public bool DraconianFire => DragoonPolicy.Remaining(Frame, DraconianFireStatus) > 0;
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public bool MeleeReach
     {
@@ -93,7 +93,7 @@ internal readonly ref struct DragoonOgcdContext(
     public bool LitanyBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs, 35_000);
     public bool ShortBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs, 30_000);
 
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
     public bool BossNearlyDead =>

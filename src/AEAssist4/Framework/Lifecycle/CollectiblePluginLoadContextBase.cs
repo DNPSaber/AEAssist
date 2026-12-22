@@ -15,7 +15,7 @@ namespace AEAssist4.Framework.Lifecycle;
     Justification = "Seeds host shared FFXIVClientStructs assembly so collectible plugin ALCs reuse the same type identity.")]
 public abstract class CollectiblePluginLoadContextBase : AssemblyLoadContext
 {
-    // 宿主运行时提供的跨 ALC 共享程序集前缀：须与 AEAssist4.Loader.CoreBridge.SharedAssemblyPrefixes 保持逐项一致（由单测锁定）。
+    // 宿主运行时提供的跨 ALC 共享程序集前缀（Dalamud / Lumina / FFXIVClientStructs / Serilog / TerraFX）。
     internal static readonly string[] HostRuntimeSharedPrefixes =
     [
         "Dalamud",

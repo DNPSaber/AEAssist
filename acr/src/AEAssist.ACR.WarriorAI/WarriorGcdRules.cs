@@ -74,7 +74,6 @@ internal static class WarriorGcdRules
 
         return countdown <= TomahawkLeadMs
             && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, ctx.Target)
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.CountdownPull, false)
             && ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(Tomahawk.Key, ctx.Hostile, prePull: true)
             : ResolverResult.StopLane;

@@ -4202,11 +4202,7 @@ public sealed class MachinistCombatRunTests
             var framed = frame with { ExecutionWindow = OpenMachinistWindow() };
             saveResult = gcdHandler(framed, new ResolverContext(1, default));
 
-            var spendCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-            {
-                ["dungeon-save-burst"] = SettingValue.FromBool(false),
-            });
-            spendResult = gcdHandler(framed, spendCtx);
+            spendResult = gcdHandler(framed with { DungeonSaveBurstDisabled = true }, new ResolverContext(1, default));
         }));
 
         Assert.Equal(ResolverOutcome.Execute, saveResult.Outcome);
@@ -4257,9 +4253,10 @@ public sealed class MachinistCombatRunTests
         Assert.Contains(ui.Presets, static p => p.Key == "preset.dungeon");
         var controlsPane = Assert.Single(ui.Panes, static p => p.Key == "controls");
         Assert.DoesNotContain("auto-interrupt", controlsPane.ItemKeys);
-        Assert.Contains("dungeon-save-burst", controlsPane.ItemKeys);
-        Assert.Contains("potion", controlsPane.ItemKeys);
-        Assert.False(Assert.Single(ui.Controls, control => control.Key == "potion").DefaultValue.Bool);
+        Assert.DoesNotContain("dungeon-save-burst", controlsPane.ItemKeys);
+        Assert.DoesNotContain(ui.Controls, control => control.Key == "dungeon-save-burst");
+        Assert.DoesNotContain("potion", controlsPane.ItemKeys);
+        Assert.DoesNotContain(ui.Controls, control => control.Key == "potion");
         Assert.DoesNotContain("wildfire-boss-only", ui.Panes.SelectMany(static p => p.ItemKeys));
         Assert.True(frozen.CommandHandlers.ContainsKey("util.interrupt"));
     }
@@ -4581,7 +4578,7 @@ public sealed class MachinistCombatRunTests
         }
 
         public void Observe(CombatFrame frame) => _rotation.Update?.Invoke(frame, new LifecycleContext(1, default));
-        public ResolverResult Resolve(CombatFrame frame) => _ogcd(frame, _context);
+        public ResolverResult Resolve(CombatFrame frame) => _ogcd(frame with { AutoPotionEnabled = true }, _context);
     }
 
     private static FrozenRotation LoadFrozenMachinistRotation()
@@ -4694,7 +4691,6 @@ public sealed class MachinistCombatRunTests
             var config = App.Resolve<Configuration>();
             config.CombatRoutine.SecondWindHpThresholdPercent = secondWindHp;
             config.CombatRoutine.AutoAntiKnockback = autoAntiKnockback;
-            config.CombatRoutine.DisableAutoAntiKnockbackInHighEndDuty = false;
             if (probeLog is not null)
             {
                 config.Probe.Enabled = true;
@@ -4726,7 +4722,7 @@ public sealed class MachinistCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             Assert.True(ui.SetSetting("wildfire-boss-only", SettingValue.FromBool(wildfireBossOnly)));
             Assert.True(ui.SetControl("robot-battery", SettingValue.FromOptionKey(robotBattery)));
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(potion)));
+            config.CombatRoutine.AutoPotion = potion;
             ui.PublishFrame();
             targeting?.Invoke(targetSettings);
             combat.IsEnabled = schedulerEnabled;
@@ -4784,9 +4780,8 @@ public sealed class MachinistCombatRunTests
             ui.SetSetting("wildfire-boss-only", SettingValue.FromBool(false));
             config.CombatRoutine.SecondWindHpThresholdPercent = null;
             config.CombatRoutine.AutoAntiKnockback = false;
-            config.CombatRoutine.DisableAutoAntiKnockbackInHighEndDuty = true;
             ui.SetControl("robot-battery", SettingValue.FromOptionKey("auto"));
-            ui.SetControl("potion", SettingValue.FromBool(false));
+            config.CombatRoutine.AutoPotion = false;
             return trace.ToArray();
 
             void RecordAction()

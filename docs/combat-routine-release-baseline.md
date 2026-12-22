@@ -19,7 +19,7 @@
 仓库为单仓双根（宿主 `AEAssist4.sln`、ACR `acr/AEAssist.ACR.sln`），构建顺序**先宿主、后 ACR**，配置仅 `Debug` / `Release`，平台固定 `x64`。
 
 ```powershell
-# 1) 宿主整体重建（含 Loader；-t:Rebuild 确保分析器与源生成器全量运行）
+# 1) 宿主整体重建（-t:Rebuild 确保分析器与源生成器全量运行）
 dotnet build AEAssist4.sln -c Release -p:Platform=x64 -t:Rebuild
 
 # 2) ACR 半边重建（包输出到 Output/<配置>/ACR/<目录名>/）
@@ -48,7 +48,7 @@ openspec validate --all --strict
 ### 配置与重载约束
 
 - **宿主与 ACR 配置必须一致**：`Output/<配置>/ACR/` 按配置分层，Release 宿主只读取 `Output/Release/ACR/`。配置不一致会导致包缺席或加载期契约成员不匹配。
-- **修改 Contracts 需重载插件**：Core 与 Contracts 在插件加载时装配，仅点击「重载 ACR」不会刷新已加载的 Contracts；升级 Loader 本身需重启游戏。
+- **修改 Contracts 需重载插件**：Core 与 Contracts 在插件加载时装配，仅点击「重载 ACR」不会刷新已加载的 Contracts，需在 `/xlplugins` 中重新加载插件。
 - **发布目录约束**：每个 ACR 包位于 `Output/<配置>/ACR/<目录名>/<目录名>.dll`（目录名等于入口程序集名，同目录放必要私有依赖），不得包含 `AEAssist4.CombatRoutine.Contracts.dll` 或 `AEAssist4.Jobs.dll`。
 - **break-before-make 重载**：候选目录校验或容量失败时撤掉该候选全部资源，本轮该目录缺席，不保留旧 publication。
 

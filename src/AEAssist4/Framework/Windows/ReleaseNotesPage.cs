@@ -44,8 +44,8 @@ internal sealed class ReleaseNotesPage
         var previous = ReleaseNotes.Parse(configuration.LastSeenReleaseVersion);
         if (previous == null)
         {
-            previous = ReleaseNotes.PreviousInstallation(pluginInterface.GetPluginConfigDirectory(), current) ?? current;
-            // 新装从当前版本开始；老用户先保存旧基线，即使主窗口从未打开也不会丢掉这次升级。
+            previous = current;
+            // 首次安装从当前版本开始记录已读基线，后续通过 Dalamud 更新到新版本时展示增量更新日志。
             configuration.LastSeenReleaseVersion = previous.ToString();
             configuration.Save(pluginInterface);
         }

@@ -164,8 +164,8 @@ internal sealed class AstrologianPolicy
         var tracker = _tracker.CaptureSnapshot();
         var star = Star(frame, context, motion, in tracker);
         var heal = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Heal, true);
-        var saveDungeonBurst = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DungeonSaveBurst, true);
-        var potion = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Potion, false);
+        var saveDungeonBurst = !frame.DungeonSaveBurstDisabled;
+        var potion = frame.AutoPotionEnabled;
         var holdDungeonBurst = IsDyingDungeonPack(frame, saveDungeonBurst);
 
         var ctx = new AstrologianContext(
@@ -222,8 +222,8 @@ internal sealed class AstrologianPolicy
         var tracker = _tracker.CaptureSnapshot();
         var star = Star(frame, context, motion, in tracker);
         var heal = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Heal, true);
-        var saveDungeonBurst = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.DungeonSaveBurst, true);
-        var potion = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Potion, false);
+        var saveDungeonBurst = !frame.DungeonSaveBurstDisabled;
+        var potion = frame.AutoPotionEnabled;
         var holdDungeonBurst = IsDyingDungeonPack(frame, saveDungeonBurst);
 
         var ctx = new AstrologianContext(

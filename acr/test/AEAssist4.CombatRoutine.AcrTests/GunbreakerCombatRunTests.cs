@@ -420,7 +420,7 @@ public sealed class GunbreakerCombatRunTests
     {
         InRotation(World(), (_, loaded) =>
         {
-            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             loaded.Ui.PublishFrame();
             var rotation = loaded.Rotation;
             rotation.SettingsValues = loaded.Ui.ContractSettings;
@@ -446,6 +446,7 @@ public sealed class GunbreakerCombatRunTests
 
             var weaveReady = baseFrame with
             {
+                AutoPotionEnabled = true,
                 ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 1_600 }
             };
             var allowed = rotation.Resolve(weaveReady, ogcdKey, 1);
@@ -806,14 +807,14 @@ public sealed class GunbreakerCombatRunTests
             Assert.Equal(ResolverOutcome.NoDecision, held.Outcome);
 
             // 关闭自动无敌：极危血量先交极光，不自动交超火流星。
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(false)));
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
             var withoutAutoInvuln = rotation.Resolve(BuildFrame(10, 4_000, auroraReady: true, []), ogcdKey, 1);
             Assert.NotEqual("superbolide", withoutAutoInvuln.Intent.ActionKey.Value);
 
             // 默认开启：普通极危血量恢复超火流星兜底。
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(true)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(true)));
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
 
@@ -916,11 +917,7 @@ public sealed class GunbreakerCombatRunTests
         var enabled = RunWithFrames(World(hp: 10), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-            {
-                var settings = App.Resolve<Configuration>().CombatRoutine;
-                settings.AutoMitigation = true;
-                settings.DisableAutoMitigationInHighEndDuty = false;
-            }
+                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
         }, ("auto-invuln", true));
         Assert.Single(enabled, a => a.ActualId == SuperbolideId && a.TargetObjectId == world.Player.ObjectId);
         Assert.Contains(enabled, a => a.ActualId == AuroraId);
@@ -931,11 +928,7 @@ public sealed class GunbreakerCombatRunTests
         var withoutAutoInvuln = RunWithFrames(World(hp: 10), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-            {
-                var settings = App.Resolve<Configuration>().CombatRoutine;
-                settings.AutoMitigation = true;
-                settings.DisableAutoMitigationInHighEndDuty = false;
-            }
+                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
         }, ("auto-invuln", false));
         Assert.DoesNotContain(withoutAutoInvuln, a => a.ActualId == SuperbolideId);
         Assert.Contains(withoutAutoInvuln, a => a.ActualId == AuroraId);
@@ -944,11 +937,7 @@ public sealed class GunbreakerCombatRunTests
         var oneHpWithAutoInvuln = RunWithFrames(World(hp: 1), 5000, (_, elapsed) =>
         {
             if (elapsed == 100)
-            {
-                var settings = App.Resolve<Configuration>().CombatRoutine;
-                settings.AutoMitigation = true;
-                settings.DisableAutoMitigationInHighEndDuty = false;
-            }
+                App.Resolve<Configuration>().CombatRoutine.AutoMitigation = true;
         }, ("auto-invuln", true));
         Assert.DoesNotContain(oneHpWithAutoInvuln, a => a.ActualId == SuperbolideId);
         Assert.Contains(oneHpWithAutoInvuln, a => a.ActualId == AuroraId);
@@ -977,38 +966,36 @@ public sealed class GunbreakerCombatRunTests
 
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.high_end");
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.dungeon");
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(false)));
             loaded.Ui.PublishFrame();
             Assert.False(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.True(loaded.Ui.ApplyPreset("preset.high_end"));
             loaded.Ui.PublishFrame();
             Assert.False(loaded.Ui.ContractSettings["auto-pull"].Bool);
             Assert.True(loaded.Ui.ContractSettings["auto-invuln"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
 
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(false)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(false)));
             loaded.Ui.PublishFrame();
             Assert.False(loaded.Ui.ContractSettings["auto-invuln"].Bool);
             Assert.True(loaded.Ui.ApplyPreset("preset.dungeon"));
             loaded.Ui.PublishFrame();
             Assert.True(loaded.Ui.ContractSettings["auto-pull"].Bool);
-            Assert.True(loaded.Ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.True(loaded.Ui.ContractSettings["auto-invuln"].Bool);
-            Assert.False(loaded.Ui.ContractSettings["potion"].Bool);
 
             return (controlsPane.ItemKeys.ToArray(), hotkeysPane.ItemKeys.ToArray());
         });
 
         Assert.Contains("auto-pull", result.Item1);
-        Assert.Contains("countdown-pull", result.Item1);
-        Assert.Contains("potion", result.Item1);
+        Assert.DoesNotContain("countdown-pull", result.Item1);
+        Assert.DoesNotContain("potion", result.Item1);
         Assert.DoesNotContain("auto-interrupt", result.Item1);
-        Assert.Contains("dungeon-save-burst", result.Item1);
-        Assert.Contains("auto-invuln", result.Item1);
+        Assert.DoesNotContain("dungeon-save-burst", result.Item1);
+        Assert.DoesNotContain("auto-invuln", result.Item1);
         Assert.Contains("host.combat.auto-mitigation", result.Item1);
         Assert.Contains("host.combat.burst", result.Item1);
         Assert.Contains("host.combat.aoe", result.Item1);
         Assert.Contains("host.combat.auto-interrupt", result.Item1);
+        Assert.Contains("host.combat.auto-potion", result.Item1);
         Assert.Equal(6, result.Item2.Length);
         Assert.Contains("shirk-other-tank", result.Item2);
         Assert.Contains("mit.party.reprisal", result.Item2);
@@ -1077,9 +1064,9 @@ public sealed class GunbreakerCombatRunTests
 
             var frame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, isDungeon: true, inBossBattle: inBossBattle, enemies: [lowEnemy]) with
             {
-                CurrentTarget = new(Enemy)
+                CurrentTarget = new(Enemy),
+                DungeonSaveBurstDisabled = !dungeonSaveBurst
             };
-            Assert.True(loaded.Ui.SetControl("dungeon-save-burst", SettingValue.FromBool(dungeonSaveBurst)));
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
 
@@ -1424,7 +1411,7 @@ public sealed class GunbreakerCombatRunTests
                 CurrentTarget = new(Enemy),
                 JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(3, 0) }
             };
-            Assert.True(loaded.Ui.SetControl("auto-invuln", SettingValue.FromBool(true)));
+            Assert.True(loaded.Ui.SetSetting("auto-invuln", SettingValue.FromBool(true)));
             loaded.Ui.PublishFrame();
             rotation.SettingsValues = loaded.Ui.ContractSettings;
 
@@ -1562,7 +1549,7 @@ public sealed class GunbreakerCombatRunTests
 
         InRotation(world, (_, loaded) =>
         {
-            Assert.True(loaded.Ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             loaded.Ui.PublishFrame();
             var rotation = loaded.Rotation;
             rotation.SettingsValues = loaded.Ui.ContractSettings;
@@ -1628,7 +1615,7 @@ public sealed class GunbreakerCombatRunTests
                 JobGauge = new(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new(3, 0) },
                 ActionStates = gcd2PotionStates
             };
-            var noMercyAsap = rotation.Resolve(gcd2Frame, ogcdKey, 3);
+            var noMercyAsap = rotation.Resolve(gcd2Frame with { AutoPotionEnabled = true }, ogcdKey, 3);
             Assert.Equal(ResolverOutcome.Execute, noMercyAsap.Outcome);
             Assert.Equal("no-mercy", noMercyAsap.Intent.ActionKey.Value);
             Assert.Equal(WeaveTiming.Asap, noMercyAsap.Intent.Weave);
@@ -2005,7 +1992,14 @@ public sealed class GunbreakerCombatRunTests
         {
             var ui = loaded.Ui;
             foreach (var (key, enabled) in toggles)
-                Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            {
+                if (key == "potion")
+                    App.Resolve<Configuration>().CombatRoutine.AutoPotion = enabled;
+                else if (key == "auto-invuln")
+                    Assert.True(ui.SetSetting(key, SettingValue.FromBool(enabled)));
+                else
+                    Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            }
             ui.PublishFrame();
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = true;

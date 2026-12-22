@@ -80,6 +80,12 @@ public class Configuration : IPluginConfiguration
     // 标点侧信道队友发现设置（纯游戏内零外服，默认关闭查询与自动应答）。
     public WaymarkPeerDiscoverySettings WaymarkPeerDiscovery { get; set; } = new();
 
+    // 机制避险求解与 2D 战术雷达设置（默认关闭，开启时惰性初始化）。
+    public MechanicsSettings Mechanics { get; set; } = new();
+
+    // 纯 JSON 副本自动流程与刷本循环设置（默认关闭，开启时惰性初始化）。
+    public DutyFlowSettings DutyFlow { get; set; } = new();
+
     // 当前是否处于「禁用 PVP」生效范围：选项开启且处于 PVP 区域。
     public bool ShouldDisableInPvp(bool isInPvpArea) => DisableInPvp && isInPvpArea;
 
@@ -108,6 +114,10 @@ public class Configuration : IPluginConfiguration
         DebugRpc ??= new();
         Probe ??= new();
         WaymarkPeerDiscovery ??= new();
+        Mechanics ??= new MechanicsSettings();
+        Mechanics.Normalize();
+        DutyFlow ??= new DutyFlowSettings();
+        DutyFlow.Normalize();
         return this;
     }
 

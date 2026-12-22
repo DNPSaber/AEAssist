@@ -113,3 +113,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 | `--schedule=<free\|demo\|immune\|boss-id>` | 加载内置或 `test/AEAssist4.Simulation/Schedules/` 下的副本轴 |
 
 `--combat-smoke`、`--headless-smoke` 与 `--ui-test` 互斥，同时传入会抛出 `ArgumentException`。窗口模式运行后应检查 `Output/<配置>/Log/Simulator/Log-*.log` 中 `Framework update ... threw` 与 `OnUpdateFrame error` 均为 0。
+
+高难 FFLogs 影子替换三引擎闭环仿真（使用 `SimulationMode.MechanicsOnly` 无伤害模式 + `MockMemApiFieldMarkers` 可选标点）详见 [docs/mechanics-and-dutyflow.md](mechanics-and-dutyflow.md) 与 `tools/AEAssist4.CombatReplay/`。

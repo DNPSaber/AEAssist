@@ -46,8 +46,7 @@ internal static class SageGcdRules
         if (FrameQuery.IsCurrentTargetInCombat(ctx.Frame))
             return ResolverResult.NoDecision;
 
-        if (!ctx.CountdownPull
-            || countdown > PrePullLeadMs
+        if (countdown > PrePullLeadMs
             || ctx.Frame.Player.IsMoving == true
             || ctx.Frame.Player.IsCasting == true
             || FrameQuery.CannotHardcast(ctx.Frame)

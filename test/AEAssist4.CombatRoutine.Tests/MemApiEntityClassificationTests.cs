@@ -278,7 +278,7 @@ public sealed class MemApiEntityClassificationTests
 
         Assert.True(source.TryCopyStatuses(statuses, out var count));
         Assert.Equal(1, count);
-        Assert.Equal(new StatusSnapshot(7, 1457, 7, 2500, 255) { CanDispel = true }, statuses[0]);
+        Assert.Equal(new StatusSnapshot(7, 1457, 7, 2500, 255) { CanDispel = true, ExtraParam = 280 }, statuses[0]);
     }
 
     [Fact]
@@ -355,8 +355,7 @@ public sealed class MemApiEntityClassificationTests
     {
         var table = DispatchProxyStub.Create<IObjectTable>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var data = new NullDataManager();
-        var cmd = DispatchProxyStub.Create<ICommandManager>((method, _) => DispatchProxyStub.Default(method.ReturnType));
-        var combat = new MemApiCombat(table, data, cmd);
+        var combat = new MemApiCombat(table, data);
 
         var regularMob = DispatchProxyStub.Create<IBattleNpc>((method, _) => method.Name switch
         {

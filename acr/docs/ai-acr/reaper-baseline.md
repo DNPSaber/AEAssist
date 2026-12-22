@@ -26,7 +26,7 @@
 
 - **自动减伤（`ReaperMitigation`）**：响应宿主团伤请求时优先对 10 码内施法者施放 `牵制`（Lv98+ 持续 15s），目标已覆盖或不可达时在命中前 `5s` 内补 `神秘纹`（守护纹 10% 护盾，Lv84+ 破盾转全队 `活性纹`）。`浴血` 由宿主共通技能统一管理。
 - **标准化命名命令（含 `CommandSpec`）**：`mit.party.feint`、`mit.self.arcane_crest`、`util.true_north`、`util.anti_kb` 及显式位移命令 `util.hells_ingress`、`util.hells_egress`、`util.regress`（仅在玩家/时间轴显式触发且 `util.regress` 具备阈值状态时执行，绝不在常规循环中自动乱冲）。
-- **UI 与设置（`ReaperSettings` + `ReaperDebugPanel`）**：`AcrStandardUiBuilder` 注册 5 个浮窗开关（`countdown-pull`、`auto-soulsow`、`potion`、`auto-enshroud`、`dungeon-save-burst`；自动真北收归宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 统一管理）、策略设置项（`burst-mode`、`potion-cadence`、`opener-arcane-gcd`、`first-positional`、`harvest-moon-mode`、`deaths-design-refresh-ms`）、4 个控制面热键及 `preset.high_end` / `preset.dungeon` 双预设；独立 `ReaperDebugPanel` 实时展示灵魂/魂衣进度条、夜游魂/虚空魂、死亡烙印、神秘环、暴食与最近 24 条决策轨迹。
+- **UI 与设置（`ReaperSettings` + `ReaperDebugPanel`）**：`AcrStandardUiBuilder` 注册 4 个浮窗开关（`countdown-pull`、`auto-soulsow`、`potion`、`auto-enshroud`；道中留爆发收归宿主 `CombatRoutineSettings.DungeonSaveBurst`，自动真北收归宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 统一管理）、策略设置项（`burst-mode`、`potion-cadence`、`opener-arcane-gcd`、`first-positional`、`harvest-moon-mode`、`deaths-design-refresh-ms`）、4 个控制面热键及 `preset.high_end` / `preset.dungeon` 双预设；独立 `ReaperDebugPanel` 实时展示灵魂/魂衣进度条、夜游魂/虚空魂、死亡烙印、神秘环、暴食与最近 24 条决策轨迹。
 
 ## 六场景与基准快照（Release x64，`eval-acr` Seeds=`1,2,3` + `audit-acr --grid`）
 

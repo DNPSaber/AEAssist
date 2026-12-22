@@ -316,7 +316,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
 
     internal bool ShouldHoldBurst(ICombatFrame frame, in EntitySnapshot target, ICallbackContext? context, long fightRemainingMs)
     {
-        if (!ReadBoolSetting(context, BlueMageSettings.DungeonSaveBurst))
+        if (frame.DungeonSaveBurstDisabled)
             return false;
 
         var pack = MeasurePack(frame, in target);

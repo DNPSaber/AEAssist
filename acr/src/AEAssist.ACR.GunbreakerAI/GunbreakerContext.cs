@@ -253,6 +253,6 @@ internal readonly ref struct GunbreakerOgcdContext(
     public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= TimelineBurstHoldLimitMs;
 
     public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
-    public bool HoldBurstForDyingTrash => SettingQuery.ReadBoolOrDefault(Context, GunbreakerSettings.DungeonSaveBurst, true)
+    public bool HoldBurstForDyingTrash => !Frame.DungeonSaveBurstDisabled
         && Pack.IsDyingPack();
 }

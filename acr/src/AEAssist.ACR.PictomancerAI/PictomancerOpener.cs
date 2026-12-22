@@ -8,7 +8,6 @@ namespace AEAssist.ACR.PictomancerAI;
 /// <summary>长倒计时补齐空画布，按实际咏唱时间预读彩虹点滴。</summary>
 internal static class PictomancerOpener
 {
-    internal const string AutoPull = "countdown-pull";
     private const string PaintCreature = "paint-creature";
     private const string PaintWeapon = "paint-weapon";
     private const string PaintLandscape = "paint-landscape";
@@ -34,8 +33,7 @@ internal static class PictomancerOpener
         var remaining = frame.Encounter.CountdownRemainingMs ?? frame.ExecutionWindow.PrePullOpenMs;
         if (context.StepKey == PullWithRainbow)
         {
-            if (!PictomancerPolicy.ReadBoolSetting(context, AutoPull)
-                || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+            if (frame.Player.IsMoving == true || frame.Player.IsCasting == true
                 || FrameQuery.CannotHardcast(frame)
                 || !TargetQuery.TryAttackTarget(frame, out _, out var target, AttackRange)
                 || !PictomancerPolicy.Ready(frame, Rainbow, target)
@@ -51,8 +49,7 @@ internal static class PictomancerOpener
         }
 
         if (frame.Encounter.DutyState == DutyState.Complete
-            || frame.Encounter.IsBetweenAreas == true
-            || !PictomancerPolicy.ReadBoolSetting(context, PictomancerSettings.AutoPaint))
+            || frame.Encounter.IsBetweenAreas == true)
             return PlanStepResult.Skip;
 
         var motif = context.StepKey switch

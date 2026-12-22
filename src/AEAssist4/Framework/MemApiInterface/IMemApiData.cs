@@ -48,11 +48,21 @@ public interface IMemApiData
     /// 判定依据是物品表自己的字段（FilterGroup / ItemAction / ItemFood），不是硬编码 id 清单。</summary>
     IReadOnlyList<PotionItemInfo> GetPotionItems();
 
+    /// <summary>列出全部食物，按物品品级降序；来源未提供时返回空表。</summary>
+    IReadOnlyList<FoodItemInfo> GetFoodItems() => [];
+
     /// <summary>列出指定职业在 PvE 中可用的玩家技能（含职业技能与对应职能技能）。</summary>
     IReadOnlyList<JobActionInfo> GetJobActions(JobId job) => [];
 
     /// <summary>读取指定动作的目标兼容性与冷却组类型信息，未找到时返回 null。</summary>
     ActionTargetInfo? GetActionTargetInfo(uint actionId) => null;
+
+    /// <summary>读取动作的几何形状与范围参数（Lumina <c>Action</c> 的 <c>CastType</c>/<c>EffectRange</c>/<c>XAxisModifier</c>）；未找到时返回 false。</summary>
+    bool TryGetActionGeometry(uint actionId, out ActionGeometryInfo info)
+    {
+        info = default;
+        return false;
+    }
 }
 
 /// <summary>职业可用技能摘要（供自定义热键技能选择器使用）。</summary>
@@ -82,6 +92,15 @@ public readonly record struct ActionTargetInfo(
     bool CanTargetParty,
     bool CanTargetAlly,
     bool CanTargetDead);
+
+/// <summary>动作的几何形状与范围参数（来自 Lumina <c>Action</c> 表）。</summary>
+public readonly record struct ActionGeometryInfo(
+    byte CastType,
+    byte EffectRange,
+    byte XAxisModifier,
+    sbyte Range = 0,
+    bool TargetArea = false,
+    ushort OmenId = 0);
 
 // 用于判断仅能抵御某种伤害的技能能否生效。
 public enum ActionDamageType : byte

@@ -11,7 +11,7 @@
 | `Melee/` | 职业无关近战副本驱动器：`MeleeEncounterDriver`、`MeleeEncounterScenario`、`MeleeEncounterPresets`、`MeleeEncounterReport`（配合根级 `MovementImperfectionProfile` 支持确定性种子不完美走位） |
 
 直属 `.cs` 顶层类型：
-- 世界与时基：`SimulatedCombatWorld`（`sealed partial`）、`VirtualClock`、`SimEntity`、`SimulatedPlayer`、`SimObjectKind`、`StatusRuntime`、`QueuedFire`、`QueueBlocker`、`DiagnosticDamageEvent`、`DiagnosticStatusEvent`、`DiagnosticStatusChange`、`ProfileFingerprint`
+- 世界与时基：`SimulatedCombatWorld`（`sealed partial`）、`SimulationMode`（`Full`/`MechanicsOnly` 无伤害模式）、`VirtualClock`、`SimEntity`、`SimulatedPlayer`、`SimObjectKind`、`StatusRuntime`、`QueuedFire`、`QueueBlocker`、`DiagnosticDamageEvent`、`DiagnosticStatusEvent`、`DiagnosticStatusChange`、`ProfileFingerprint`
 - 事件：`WorldEvent`、`WorldEventKind`、`WorldEventQueue`
 - 属性与队伍：`SimulatedCombatStats`、`SimulatedHitRates`、`SimulatedPartySpec`、`SimulatedSupportWindow`
 - 时间轴与布局：`FightSchedule`、`FightSegment`、`FightWindow`、`FightSchedules`、`FightScheduleLayout`、`TargetKeyframe`、`WorldTimelineTarget`

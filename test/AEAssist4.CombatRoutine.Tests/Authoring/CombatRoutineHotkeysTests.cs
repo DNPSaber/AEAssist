@@ -105,6 +105,7 @@ public sealed class CombatRoutineHotkeysTests
         public bool IsPaused { get; set; }
         public bool IsStopped { get; set; }
         public bool IsAutoMitigationEnabled { get; set; }
+        public bool IsAutoPotionEnabled { get; set; }
         public bool IsBurstEnabled { get; set; } = true;
         public bool IsAoeEnabled { get; set; } = true;
         public bool IsAutoInterruptEnabled { get; set; } = true;

@@ -937,6 +937,283 @@ public sealed class DutyActionSchedulingTests
         Assert.Single(scheduler.Attempts);
     }
 
+    [Theory]
+    [InlineData(49070u, RaiseTargetScope.PartyOnly, JobRole.Healer, 20UL)]
+    [InlineData(49070u, RaiseTargetScope.PartyAndAlliance, JobRole.Healer, 31UL)]
+    [InlineData(49070u, RaiseTargetScope.AllPlayers, JobRole.Healer, 31UL)]
+    [InlineData(49070u, RaiseTargetScope.PartyAndAlliance, JobRole.Tank, 20UL)]
+    [InlineData(49070u, RaiseTargetScope.AllPlayers, JobRole.Tank, 30UL)]
+    [InlineData(49070u, (RaiseTargetScope)100, JobRole.Healer, 20UL)]
+    [InlineData(41634u, RaiseTargetScope.PartyOnly, JobRole.Healer, 20UL)]
+    [InlineData(41634u, RaiseTargetScope.PartyAndAlliance, JobRole.Healer, 31UL)]
+    [InlineData(41634u, RaiseTargetScope.AllPlayers, JobRole.Healer, 31UL)]
+    [InlineData(41634u, RaiseTargetScope.PartyAndAlliance, JobRole.Tank, 20UL)]
+    [InlineData(41634u, RaiseTargetScope.AllPlayers, JobRole.Tank, 30UL)]
+    [InlineData(41634u, (RaiseTargetScope)100, JobRole.Healer, 20UL)]
+    public void PhantomRaiseSelectsConfiguredScopeAndPreservesRoleAndGroupPriority(
+        uint actionId, RaiseTargetScope scope, JobRole allianceRole, ulong expectedTarget)
+    {
+        var config = Enabled(actionId);
+        config.CombatRoutine.RaiseScope = scope;
+        var scheduler = CreateScheduler(config, [actionId]);
+        var executor = new HarnessExecutionHost();
+        var partyTank = DeadPartyMember(20, 2, JobRole.Tank);
+        var partyHealerWithPending = DeadPartyMember(21, 3, JobRole.Healer);
+        var partyDpsWithCannotRaise = DeadPartyMember(22, 4, JobRole.MagicDps);
+        var alliancePlayer = DeadOtherPlayer(31, allianceRole, isAlliance: true);
+        var outsiderHealer = DeadOtherPlayer(30, JobRole.Healer, isAlliance: false);
+        var frame = RaiseFrame(
+            [partyTank.Member, partyHealerWithPending.Member, partyDpsWithCannotRaise.Member],
+            [partyTank.Entity, partyHealerWithPending.Entity, partyDpsWithCannotRaise.Entity, outsiderHealer, alliancePlayer],
+            [
+                new StatusSnapshot(21, 148, 22, 10_000, 1),
+                new StatusSnapshot(22, 4263, 9, 10_000, 1)
+            ]);
+
+        scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), executor, null, true, false);
+
+        var attempt = Assert.Single(scheduler.Attempts);
+        Assert.Equal(actionId, attempt.ActualId);
+        Assert.Equal(expectedTarget, executor.Target.ObjectId);
+    }
+
+    [Theory]
+    [InlineData(49070u, RaiseTargetScope.AllPlayers, JobRole.Healer)]
+    [InlineData(41634u, RaiseTargetScope.AllPlayers, JobRole.Healer)]
+    public void PhantomRaiseAllPlayersPrefersPartyThenAllianceThenOtherForSameRole(
+        uint actionId, RaiseTargetScope scope, JobRole role)
+    {
+        var config = Enabled(actionId);
+        config.CombatRoutine.RaiseScope = scope;
+        var scheduler = CreateScheduler(config, [actionId]);
+        var executor = new HarnessExecutionHost();
+        var party = DeadPartyMember(20, 2, role);
+        var alliance = DeadOtherPlayer(31, role, isAlliance: true);
+        var outsider = DeadOtherPlayer(32, role, isAlliance: false);
+        var frame = RaiseFrame(
+            [party.Member],
+            [party.Entity, alliance, outsider]);
+
+        scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), executor, null, true, false);
+        Assert.Equal(20UL, executor.Target.ObjectId);
+
+        scheduler = CreateScheduler(config, [actionId]);
+        executor = new HarnessExecutionHost();
+        frame = RaiseFrame([], [outsider, alliance]);
+        scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), executor, null, true, false);
+        Assert.Equal(31UL, executor.Target.ObjectId);
+
+        scheduler = CreateScheduler(config, [actionId]);
+        executor = new HarnessExecutionHost();
+        frame = RaiseFrame([], [outsider]);
+        scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), executor, null, true, false);
+        Assert.Equal(32UL, executor.Target.ObjectId);
+    }
+
+    [Theory]
+    [InlineData(49070u, RaiseTargetScope.PartyOnly, false)]
+    [InlineData(49070u, RaiseTargetScope.PartyAndAlliance, false)]
+    [InlineData(49070u, RaiseTargetScope.AllPlayers, true)]
+    [InlineData(41634u, RaiseTargetScope.PartyOnly, false)]
+    [InlineData(41634u, RaiseTargetScope.PartyAndAlliance, false)]
+    [InlineData(41634u, RaiseTargetScope.AllPlayers, true)]
+    public void PhantomRaiseAllPlayersRaisesUngroupedPlayerAndSkipsIneligibleEntities(
+        uint actionId, RaiseTargetScope scope, bool expected)
+    {
+        var config = Enabled(actionId);
+        config.CombatRoutine.RaiseScope = scope;
+        var scheduler = CreateScheduler(config, [actionId]);
+        var executor = new HarnessExecutionHost();
+        var npc = DeadOtherPlayer(29, JobRole.Healer) with { IsPlayerCharacter = false };
+        var hostile = DeadOtherPlayer(28, JobRole.Healer) with { IsHostile = true };
+        var alive = DeadOtherPlayer(27, JobRole.Healer) with { IsDead = false, CurrentHp = 100 };
+        var pendingSpecial = DeadOtherPlayer(26, JobRole.Healer);
+        var pendingNormal = DeadOtherPlayer(25, JobRole.Healer);
+        var cannotRaise = DeadOtherPlayer(24, JobRole.Healer);
+        var outOfRange = DeadOtherPlayer(23, JobRole.Healer) with { PositionYalms = new Vector3(32, 0, 0) };
+        var selfDead = CombatRoutineServiceFixture.Friendly(Player, 0) with { IsDead = true, IsPlayerCharacter = true };
+        var validOutsider = DeadOtherPlayer(30, JobRole.MagicDps);
+        var frame = RaiseFrame(
+            [],
+            [selfDead, npc, hostile, alive, pendingSpecial, pendingNormal, cannotRaise, outOfRange, validOutsider],
+            [
+                new StatusSnapshot(26, 1140, 22, 10_000, 1),
+                new StatusSnapshot(25, 148, 22, 10_000, 1),
+                new StatusSnapshot(24, 4263, 9, 10_000, 1)
+            ]);
+
+        scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), executor, null, true, false);
+
+        if (expected)
+        {
+            Assert.Equal(actionId, Assert.Single(scheduler.Attempts).ActualId);
+            Assert.Equal(30UL, executor.Target.ObjectId);
+        }
+        else
+        {
+            Assert.Empty(scheduler.Attempts);
+            Assert.Equal(0, executor.Requests);
+        }
+    }
+
+    [Theory]
+    [InlineData(49070u, true)]
+    [InlineData(49070u, false)]
+    [InlineData(41634u, true)]
+    [InlineData(41634u, false)]
+    public void PhantomRaiseFallsThroughWhenTopPriorityTargetIsBlockedOrNotReady(uint actionId, bool blockedByLoS)
+    {
+        var config = Enabled(actionId);
+        config.CombatRoutine.RaiseScope = RaiseTargetScope.AllPlayers;
+        var partyHealer = DeadPartyMember(20, 2, JobRole.Healer);
+        var outsiderDps = DeadOtherPlayer(30, JobRole.MagicDps);
+        var frame = RaiseFrame([partyHealer.Member], [partyHealer.Entity, outsiderDps]);
+        PhantomActionSlots slots = default;
+        slots[0] = actionId;
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.ReadPhantomActions) => slots,
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.CheckActionRange) => blockedByLoS && ((ResolvedActionTarget)args![1]!).ObjectId == 20UL
+                ? ActionRangeCheck.LineOfSightBlocked : ActionRangeCheck.Ok,
+            nameof(IMemApiAction.IsReadyOnTarget) => blockedByLoS || (ulong)args![1]! != 20UL,
+            nameof(IMemApiAction.CanQueueGcd) => false,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            nameof(IMemApiAction.GetCastTimeMs) => 0L,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var scheduler = new CombatScheduler(config.CombatRoutine, aoeActions: null, diagnosticsEnabled: false,
+            actions: actions, dutyActions: new(config, actions, null));
+        var executor = new HarnessExecutionHost();
+
+        scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), executor, null, true, false);
+
+        Assert.Equal(actionId, Assert.Single(scheduler.Attempts).ActualId);
+        Assert.Equal(30UL, executor.Target.ObjectId);
+    }
+
+    [Theory]
+    [InlineData(49070u)]
+    [InlineData(41634u)]
+    public void PhantomRaiseHonorsAutoRaiseToggleWithoutDisablingOtherPhantomActions(uint raiseId)
+    {
+        var config = Enabled(raiseId, Shuriken);
+        config.CombatRoutine.AutoRaise = false;
+        var scheduler = CreateScheduler(config, [raiseId, Shuriken]);
+        var executor = new HarnessExecutionHost();
+        var partyHealer = DeadPartyMember(20, 2, JobRole.Healer);
+        var frame = RaiseFrame([partyHealer.Member], [partyHealer.Entity]);
+
+        scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), executor, null, true, false);
+
+        Assert.Equal(Shuriken, Assert.Single(scheduler.Attempts).ActualId);
+    }
+
+    [Theory]
+    [InlineData(49070u, true, RaiseTargetScope.PartyOnly, 20UL, ErrorCode.None)]
+    [InlineData(49070u, true, RaiseTargetScope.PartyOnly, 31UL, ErrorCode.TargetUnavailable)]
+    [InlineData(49070u, true, RaiseTargetScope.PartyAndAlliance, 31UL, ErrorCode.None)]
+    [InlineData(49070u, true, RaiseTargetScope.PartyAndAlliance, 30UL, ErrorCode.TargetUnavailable)]
+    [InlineData(49070u, true, RaiseTargetScope.AllPlayers, 30UL, ErrorCode.None)]
+    [InlineData(49070u, true, RaiseTargetScope.AllPlayers, 29UL, ErrorCode.TargetUnavailable)]
+    [InlineData(49070u, true, RaiseTargetScope.AllPlayers, 28UL, ErrorCode.TargetUnavailable)]
+    [InlineData(49070u, false, RaiseTargetScope.AllPlayers, 20UL, ErrorCode.ActionUnavailable)]
+    [InlineData(41634u, true, RaiseTargetScope.PartyOnly, 31UL, ErrorCode.TargetUnavailable)]
+    [InlineData(41634u, true, RaiseTargetScope.PartyAndAlliance, 31UL, ErrorCode.None)]
+    [InlineData(41634u, true, RaiseTargetScope.AllPlayers, 30UL, ErrorCode.None)]
+    [InlineData(41634u, false, RaiseTargetScope.AllPlayers, 30UL, ErrorCode.ActionUnavailable)]
+    public void ValidateOccultEnforcesAutoRaiseAndRaiseScope(
+        uint actionId, bool autoRaise, RaiseTargetScope scope, ulong targetId, ErrorCode expected)
+    {
+        var config = Enabled(actionId);
+        config.CombatRoutine.AutoRaise = autoRaise;
+        config.CombatRoutine.RaiseScope = scope;
+        var partyMember = DeadPartyMember(20, 2, JobRole.Healer);
+        var allianceMember = DeadOtherPlayer(31, JobRole.Healer, isAlliance: true);
+        var outsider = DeadOtherPlayer(30, JobRole.MagicDps);
+        var npc = DeadOtherPlayer(29, JobRole.Healer) with { IsPlayerCharacter = false };
+        var hostile = DeadOtherPlayer(28, JobRole.Healer) with { IsHostile = true };
+        var frame = RaiseFrame([partyMember.Member], [partyMember.Entity, allianceMember, outsider, npc, hostile]);
+        var targetEntity = frame.Entities.Span.ToArray().Single(entity => entity.ObjectId == targetId);
+        var frozen = ActionTargetResolver.FreezeEntity(targetEntity);
+        PhantomActionSlots slots = default;
+        slots[0] = actionId;
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.ReadPhantomActions) => slots,
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            nameof(IMemApiAction.IsReadyOnTarget) => true,
+            nameof(IMemApiAction.CanQueueGcd) => false,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var source = DispatchProxyStub.Create<ICombatFrameSnapshotSource>((method, args) =>
+        {
+            if (method.Name == nameof(ICombatFrameSnapshotSource.TryReadLiveEntity) && (ulong)args![0]! == targetId)
+            {
+                args[1] = targetEntity;
+                return true;
+            }
+            return DispatchProxyStub.Default(method.ReturnType);
+        });
+        var automation = new DutyActionAutomation(config, actions, null);
+
+        var code = automation.Validate(frame, new ActionCatalogKey($"{DutyActionAutomation.KeyPrefix}{actionId}"), actionId, frozen, source);
+
+        Assert.Equal(expected, code);
+    }
+
+    private static (PartyMemberSnapshot Member, EntitySnapshot Entity) DeadPartyMember(ulong id, byte slot, JobRole role)
+    {
+        var position = new Vector3(slot, 0, 0);
+        var member = new PartyMemberSnapshot(slot, id, null, 100, 0, 100, 0, 10_000, true)
+        {
+            Role = role,
+            PositionYalms = position,
+            HitboxRadiusYalms = 0.5f,
+            IsTargetable = true
+        };
+        var entity = CombatRoutineServiceFixture.Member(id, (uint)id) with
+        {
+            PositionYalms = position,
+            HitboxRadiusYalms = 0.5f,
+            IsTargetable = true,
+            IsDead = true,
+            CurrentHp = 0,
+            MaxHp = 100,
+            IsPlayerCharacter = true,
+            Role = role
+        };
+        return (member, entity);
+    }
+
+    private static EntitySnapshot DeadOtherPlayer(ulong id, JobRole role, bool isAlliance = false) =>
+        CombatRoutineServiceFixture.Friendly(id, (uint)id) with
+        {
+            PositionYalms = new Vector3(5, 0, 0),
+            HitboxRadiusYalms = 0.5f,
+            IsTargetable = true,
+            IsDead = true,
+            IsHostile = false,
+            CurrentHp = 0,
+            MaxHp = 100,
+            IsPlayerCharacter = true,
+            IsAllianceMember = isAlliance,
+            Role = role
+        };
+
+    private static CombatFrame RaiseFrame(PartyMemberSnapshot[] party, EntitySnapshot[] extraEntities, StatusSnapshot[]? statuses = null)
+    {
+        var baseFrame = Frame(South);
+        EntitySnapshot[] entities = [.. baseFrame.Entities.Span, .. extraEntities];
+        return baseFrame with
+        {
+            Party = party,
+            Entities = entities,
+            Statuses = statuses ?? []
+        };
+    }
+
     private static Configuration Enabled(params uint[] actions) => new()
     {
         DutyActions = new() { DisabledOccultCrescentActions = [.. OccultCrescentCatalog.Actions.Keys.Except(actions)] }

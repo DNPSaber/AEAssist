@@ -1005,7 +1005,7 @@ public sealed class TargetSelectorIntegrationTests
     {
         var world = World();
         var host = new MockDalamudHost(world);
-        var combat = new MemApiCombat(host.ObjectTable, host.DataManager, host.CommandManager);
+        var combat = new MemApiCombat(host.ObjectTable, host.DataManager);
         var targets = new MemApiTarget(host.TargetManager, host.ObjectTable, new MockTargetFacts(world), combat);
         var source = new MemApiCombatFrameSnapshotSource(
             host.ClientState, host.PlayerState, host.ObjectTable, host.PartyList, host.TargetManager,

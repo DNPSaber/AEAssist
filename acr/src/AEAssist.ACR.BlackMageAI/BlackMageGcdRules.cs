@@ -179,7 +179,7 @@ internal static class BlackMageGcdRules
         var canOpenPotionWeaveWithFireSpell = ctx.InstantReady
             || (ctx.Level >= TriplecastLevel && !ctx.Moving && ctx.Ready(Triplecast))
             || (ctx.Level >= ParadoxLevel && gauge.IsParadoxActive && ctx.Mp >= ParadoxAfMpCost && !ctx.AoeOrCleave);
-        var potionImminent = SettingQuery.ReadBoolOrDefault(ctx.ResolverContext, BlackMageSettings.Potion, false)
+        var potionImminent = ctx.Frame.AutoPotionEnabled
             && !ctx.HasMedicated
             && !ctx.TimelineBurstHold
             && ctx.InPotionBurstWindow

@@ -66,8 +66,6 @@ public sealed class MockMemApiCombat(SimulatedCombatWorld world) : IMemApiCombat
         SetRotation(MathF.Atan2(dir.X, dir.Z));
     }
 
-    public void SetAutoMove(bool enable) { }
-
     public float CurrentHpPercent(IBattleChara? chara) =>
         chara is { MaxHp: > 0 } ? (float)chara.CurrentHp / chara.MaxHp : 0f;
 

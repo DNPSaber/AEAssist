@@ -11,7 +11,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 Set-Location $root
 
 $rootKB = [math]::Round((Get-Item 'AGENTS.md').Length / 1KB, 2)
-$docs = git ls-files '*AGENTS.md' | Where-Object { $_ -ne 'AGENTS.md' } | ForEach-Object {
+$docs = git ls-files '*AGENTS.md' | Where-Object { $_ -ne 'AGENTS.md' -and (Test-Path -LiteralPath $_) } | ForEach-Object {
     [pscustomobject]@{
         dir = (Split-Path $_ -Parent).Replace('\', '/')
         rel = $_

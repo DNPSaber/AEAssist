@@ -8,6 +8,8 @@ public static class ModuleOrder
     public const int CombatRoutine = 100;
     public const int Actions = 150;
     public const int Automation = 175;
+    public const int Mechanics = 185;
+    public const int DutyFlow = 190;
     public const int TargetSelector = 200;
     public const int OnlineData = 300;
     public const int Integrations = 325;

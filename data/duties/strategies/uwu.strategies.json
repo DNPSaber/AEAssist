@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "uwu",
+  "strategies": [
+    {
+      "dutyKey": "uwu",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p3.gaol_priority": "standard_roles",
+        "p4.suppression_spread": "cn_wild"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P5",
+          "offsetMs": 45000,
+          "tag": "uwu_suppression_sprint",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "uwu",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "p3.gaol_priority": "game8",
+        "p4.suppression_spread": "jp_game8"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P5",
+          "offsetMs": 45000,
+          "tag": "uwu_suppression_sprint",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "uwu",
+      "strategyId": "cn-pug",
+      "displayName": "CN-PUG",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p3.gaol_priority": "standard_roles",
+        "p4.suppression_spread": "cn_wild"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P5",
+          "offsetMs": 45000,
+          "tag": "uwu_suppression_sprint",
+          "isMandatory": true
+        }
+      ]
+    }
+  ]
+}

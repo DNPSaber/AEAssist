@@ -5,9 +5,7 @@ using System.Text;
 using AEAssist4.CombatRoutine.Repository;
 using AEAssist4.Config;
 using AEAssist4.Framework.OnlineData;
-using AEAssist4.Loader.Updater;
 using Dalamud.Plugin;
-using Dalamud.Plugin.Services;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -149,78 +147,6 @@ public sealed class ThreadingAndAsyncSafetyTests
         Assert.Equal(1, Volatile.Read(ref requestCount));
     }
 
-    [Fact]
-    public void RuntimeUpdateService_ReportCoreLoadFailureAfterDispose_IsNoOp()
-    {
-        using var temp = new TemporaryDirectory();
-        var (plugin, framework, log) = CreateLoaderHostStubs(temp.Path, _ => Task.CompletedTask);
-        var service = new RuntimeUpdateService(plugin, framework, log, httpHandler: null, overrideAutoUpdate: false);
-        var before = service.Snapshot;
-
-        service.Dispose();
-        service.ReportCoreLoadFailure("late failure after dispose");
-
-        var after = service.Snapshot;
-        Assert.Equal(before.Stage, after.Stage);
-        Assert.Equal(before.Error, after.Error);
-    }
-
-    [Fact]
-    public async Task RuntimeUpdateService_RollbackAndRetry_InvokesAbortedOnFrameworkCallbackAndFallsBackWhenDispatchThrows()
-    {
-        // Case 1: onDone throws inside framework callback -> onAborted runs on the framework thread callback.
-        using (var temp = new TemporaryDirectory())
-        {
-            var queued = new TaskCompletionSource<Action>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var abortedInvoked = false;
-            string? abortedError = null;
-            var (plugin, framework, log) = CreateLoaderHostStubs(temp.Path, action =>
-            {
-                queued.TrySetResult(action);
-                return Task.CompletedTask;
-            });
-
-            using var service = new RuntimeUpdateService(plugin, framework, log, httpHandler: null, overrideAutoUpdate: false);
-            service.RollbackAndRetry(
-                onDone: _ => throw new InvalidOperationException("Simulated onDone error"),
-                onAborted: err =>
-                {
-                    abortedInvoked = true;
-                    abortedError = err;
-                },
-                failureReason: "bad core");
-
-            var frameworkCallback = await queued.Task.WaitAsync(TestCancellation);
-            Assert.False(abortedInvoked);
-
-            frameworkCallback();
-            Assert.True(abortedInvoked);
-            Assert.Contains("Simulated onDone error", abortedError, StringComparison.Ordinal);
-        }
-
-        // Case 2: RunOnFrameworkThread itself throws -> fallback invokes onAborted immediately without re-dispatching.
-        using (var temp = new TemporaryDirectory())
-        {
-            var dispatchCount = 0;
-            var abortedTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var (plugin, framework, log) = CreateLoaderHostStubs(temp.Path, _ =>
-            {
-                Interlocked.Increment(ref dispatchCount);
-                throw new InvalidOperationException("Simulated dispatch failure for onDone");
-            });
-
-            using var service = new RuntimeUpdateService(plugin, framework, log, httpHandler: null, overrideAutoUpdate: false);
-            service.RollbackAndRetry(
-                onDone: _ => { },
-                onAborted: err => abortedTcs.TrySetResult(err),
-                failureReason: "bad core");
-
-            var abortErr = await abortedTcs.Task.WaitAsync(TestCancellation);
-            Assert.Contains("Simulated dispatch failure", abortErr, StringComparison.Ordinal);
-            Assert.Equal(1, Volatile.Read(ref dispatchCount));
-        }
-    }
-
     private static IDalamudPluginInterface NullPluginInterface(string configDirectory)
         => DispatchProxyStub.Create<IDalamudPluginInterface>((method, _) => method.Name switch
         {
@@ -228,28 +154,6 @@ public sealed class ThreadingAndAsyncSafetyTests
             "SavePluginConfig" => null,
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
-
-    private static (IDalamudPluginInterface Plugin, IFramework Framework, IPluginLog Log) CreateLoaderHostStubs(
-        string dir,
-        Func<Action, Task> onFrameworkDispatch)
-    {
-        var plugin = DispatchProxyStub.Create<IDalamudPluginInterface>((method, _) => method.Name switch
-        {
-            "GetPluginConfigDirectory" => dir,
-            "get_AssemblyLocation" => new FileInfo(Path.Combine(dir, "AEAssist4.Loader.dll")),
-            "get_UiLanguage" => "en",
-            _ => DispatchProxyStub.Default(method.ReturnType),
-        });
-        var framework = DispatchProxyStub.Create<IFramework>((method, args) =>
-        {
-            if (method.Name != nameof(IFramework.RunOnFrameworkThread) || args?[0] is not Action callback)
-                return DispatchProxyStub.Default(method.ReturnType);
-
-            return onFrameworkDispatch(callback);
-        });
-        var log = DispatchProxyStub.Create<IPluginLog>((method, _) => DispatchProxyStub.Default(method.ReturnType));
-        return (plugin, framework, log);
-    }
 
     private sealed class StubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)
         : HttpMessageHandler

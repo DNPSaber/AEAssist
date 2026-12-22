@@ -130,9 +130,9 @@ internal static class ReaperBudget
         var openerTiming = ParseOpenerTiming(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.OpenerArcaneGcd, ReaperSettings.OpenerGcd1));
         var firstPositional = ParseFirstPositional(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.FirstPositional, ReaperSettings.FirstPosAuto));
         var harvestMoonMode = ParseHarvestMoonMode(SettingQuery.ReadOptionOrDefault(context, ReaperSettings.HarvestMoonMode, ReaperSettings.HarvestMoonSmart));
-        var potionEnabled = SettingQuery.ReadBoolOrDefault(context, ReaperSettings.Potion, false);
+        var potionEnabled = frame.AutoPotionEnabled;
         var autoEnshroud = SettingQuery.ReadBoolOrDefault(context, ReaperSettings.AutoEnshroud, true);
-        var dungeonSaveBurst = SettingQuery.ReadBoolOrDefault(context, ReaperSettings.DungeonSaveBurst, true);
+        var dungeonSaveBurst = !frame.DungeonSaveBurstDisabled;
         var ddRefreshMs = Math.Clamp(SettingQuery.ReadIntOrDefault(context, ReaperSettings.DeathsDesignRefreshMs, 4_500), 2_000, 8_000);
 
         // 计算距离下一次有效 120s 爆发的时间（优先尊重时间轴允许窗，结合相对爆发时钟防止停手漂移）

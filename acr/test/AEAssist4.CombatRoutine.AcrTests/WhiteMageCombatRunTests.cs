@@ -359,7 +359,7 @@ public sealed class WhiteMageCombatRunTests
             void EnableDelay()
             {
                 var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-                Assert.True(ui.SetControl("delay_caress", SettingValue.FromBool(true)));
+                Assert.True(ui.SetSetting("delay_caress", SettingValue.FromBool(true)));
                 ui.PublishFrame();
                 host.MockFramework.TriggerFrame();
             }
@@ -1515,7 +1515,7 @@ public sealed class WhiteMageCombatRunTests
         var run = InRotation(world, mitigate: false, heal: true, (host, combat, _) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("dungeon-save-burst", SettingValue.FromBool(dungeonSaveBurst)));
+            App.Resolve<Configuration>().CombatRoutine.DungeonSaveBurst = dungeonSaveBurst;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
 
@@ -1560,7 +1560,6 @@ public sealed class WhiteMageCombatRunTests
             Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.False(ui.ContractSettings["moving_lily"].Bool);
             Assert.True(ui.ContractSettings["build_blood_lily"].Bool);
-            Assert.False(ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.False(ui.ContractSettings["delay_caress"].Bool);
 
             Assert.True(ui.ApplyPreset("preset.dungeon"));
@@ -1569,11 +1568,9 @@ public sealed class WhiteMageCombatRunTests
             Assert.False(ui.ContractSettings.ContainsKey("esuna"));
             Assert.False(ui.ContractSettings["moving_lily"].Bool);
             Assert.False(ui.ContractSettings["build_blood_lily"].Bool);
-            Assert.True(ui.ContractSettings["dungeon-save-burst"].Bool);
             Assert.False(ui.ContractSettings["delay_caress"].Bool);
-            Assert.False(ui.ContractSettings["potion"].Bool);
-            Assert.True(ui.SetControl("moving_lily", SettingValue.FromBool(true)));
-            Assert.True(ui.SetControl("build_blood_lily", SettingValue.FromBool(true)));
+            Assert.True(ui.SetSetting("moving_lily", SettingValue.FromBool(true)));
+            Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(true)));
             ui.PublishFrame();
             Assert.True(ui.ContractSettings["moving_lily"].Bool);
             Assert.True(ui.ContractSettings["build_blood_lily"].Bool);
@@ -1712,7 +1709,7 @@ public sealed class WhiteMageCombatRunTests
         var enabledRun = InRotation(enabledWorld, mitigate: false, heal: true, (host, combat, _) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
 
@@ -1737,7 +1734,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("potion", SettingValue.FromBool(true)));
+            App.Resolve<Configuration>().CombatRoutine.AutoPotion = true;
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
 
@@ -1763,6 +1760,7 @@ public sealed class WhiteMageCombatRunTests
 
             var openWindow = baseFrame with
             {
+                AutoPotionEnabled = true,
                 ExecutionWindow = new ExecutionWindow(0, 2_500, 1_200, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, false, true, false, false, false)
             };
             var openResult = rotation.Resolve(openWindow, ogcdKey, combat.Snapshot.Epoch);
@@ -2034,7 +2032,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(100, bard), mitigate: false, heal: true, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("build_blood_lily", SettingValue.FromBool(true)));
+            Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(true)));
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
             var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
@@ -2097,7 +2095,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(100, ally), mitigate: false, heal: true, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("build_blood_lily", SettingValue.FromBool(true)));
+            Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(true)));
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
             var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
@@ -2137,7 +2135,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(100, ally), mitigate: false, heal: true, (_, combat, rotation) =>
         {
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
-            Assert.True(ui.SetControl("build_blood_lily", SettingValue.FromBool(true)));
+            Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(true)));
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
             var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
@@ -2368,7 +2366,6 @@ public sealed class WhiteMageCombatRunTests
             var configuration = App.Resolve<Configuration>();
             configuration.TargetSelector.Enabled = false;
             configuration.CombatRoutine.AutoMitigation = mitigate;
-            configuration.CombatRoutine.DisableAutoMitigationInHighEndDuty = false;
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = false;
             // 先触发首帧在空临时目录上消耗掉一次性 _autoLoaded，再直接加载构建产物单包。
@@ -2382,9 +2379,9 @@ public sealed class WhiteMageCombatRunTests
             if (!heal)
                 Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
             if (!movingLily)
-                Assert.True(ui.SetControl("moving_lily", SettingValue.FromBool(false)));
+                Assert.True(ui.SetSetting("moving_lily", SettingValue.FromBool(false)));
             if (!buildBloodLily)
-                Assert.True(ui.SetControl("build_blood_lily", SettingValue.FromBool(false)));
+                Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(false)));
             ui.PublishFrame();
             host.MockFramework.TriggerFrame();
             return run(host, combat, Assert.IsType<LoadedRotation>(manager.Snapshot.CurrentRotation).Rotation);

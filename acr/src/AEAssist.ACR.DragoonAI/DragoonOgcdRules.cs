@@ -106,7 +106,7 @@ internal static class DragoonOgcdRules
     {
         var postOpener = ctx.NowMs >= OpenerWindowMs || ctx.BurstClock.OwnBurstCount >= 1;
         var prePotLeadMs = postOpener ? 2L * GcdDuration(ctx.Frame) : 2_500L;
-        if (SettingQuery.ReadBoolOrDefault(ctx.Context, DragoonSettings.Potion, false)
+        if (ctx.Frame.AutoPotionEnabled
             && !ctx.HoldLongTrashBurst
             && !ctx.OpenerWaitingPowerSurge
             && !ctx.LitanyBurstHold

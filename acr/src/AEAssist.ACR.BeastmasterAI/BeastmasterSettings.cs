@@ -7,19 +7,12 @@ namespace AEAssist.ACR.BeastmasterAI;
 /// <summary>驯兽师面板声明：通过 <see cref="AcrStandardUiBuilder"/> 装配浮窗开关、兽笛/借用热键与更新日志。</summary>
 internal static class BeastmasterSettings
 {
-    public const string AutoSummonBattlehorn = "auto-summon-battlehorn";
     public const string AutoCapture = "auto-capture";
     public const string UseFinalSting = "use-final-sting";
     public const string AutoBeastTech = "auto-beast-tech";
-    public const string Potion = "potion";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
 
-    public const string MutAutoSummonOn = "mut.auto_summon.on";
     public const string MutAutoCaptureOff = "mut.auto_capture.off";
     public const string MutUseFinalStingOff = "mut.final_sting.off";
-    public const string MutPotionOff = "mut.potion.off";
-    public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -39,14 +32,6 @@ internal static class BeastmasterSettings
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.bst", controlsPerRow: 4, hotkeysPerRow: 4)
             .AddToggle(
-                AutoSummonBattlehorn,
-                "ai.bst.auto_summon", // 无同行魔兽时自动召唤一号兽笛
-                "ai.bst.short.auto_summon", // 自动召唤
-                defaultValue: true,
-                sectionKey: "ai.bst.section.familiar", // 魔兽与召唤
-                descriptionKey: "ai.bst.auto_summon_hint",
-                includeInOverlay: true)
-            .AddToggle(
                 AutoCapture,
                 "ai.bst.auto_capture", // 低血量自动尝试捕获可捕获怪物
                 "ai.bst.short.auto_capture", // 自动捕获
@@ -62,30 +47,12 @@ internal static class BeastmasterSettings
                 sectionKey: "ai.bst.section.combat", // 战斗控制
                 descriptionKey: "ai.bst.final_sting_hint",
                 includeInOverlay: true)
-            .AddToggle(
+            .AddToggleSetting(
                 AutoBeastTech,
-                "ai.bst.auto_beast_tech", // 自动施放借用获得的魔兽技
-                "ai.bst.short.auto_beast_tech", // 魔兽技
+                "ai.bst.auto_beast_tech", // 魔兽技
                 defaultValue: false,
                 sectionKey: "ai.bst.section.combat", // 战斗控制
-                descriptionKey: "ai.bst.auto_beast_tech_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Potion,
-                "ai.bst.potion", // 双数分钟爆发使用力量药
-                "ai.bst.short.potion", // 爆发药
-                defaultValue: false,
-                sectionKey: "ai.bst.section.combat", // 战斗控制
-                descriptionKey: "ai.bst.potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.bst.dungeon_save_burst", // 四人本残血小怪保留大招/号角与终结技
-                "ai.bst.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.bst.section.dungeon", // 副本与日随
-                descriptionKey: "ai.bst.dungeon_save_burst_hint",
-                includeInOverlay: true)
+                descriptionKey: "ai.bst.auto_beast_tech_hint")
             .AddOverlayHotkey(
                 HotkeyBattlehorn1,
                 "ai.bst.hotkey.battlehorn_1", // 召唤一号兽笛
@@ -110,26 +77,13 @@ internal static class BeastmasterSettings
                 new HotkeyChord(VirtualKeys.VK_B, Control: true, Alt: true),
                 BeastmasterActions.Borrow.CanonicalId,
                 BeastmasterCommands.CommandMitSelfBorrow)
-            .AddMutation(MutAutoSummonOn, AutoSummonBattlehorn, SettingValue.FromBool(true), "Auto-summon Battlehorn I when no familiar is active")
             .AddMutation(MutAutoCaptureOff, AutoCapture, SettingValue.FromBool(false), "Disable automatic Capture during high-end encounters")
             .AddMutation(MutUseFinalStingOff, UseFinalSting, SettingValue.FromBool(false), "Disable automatic Final Sting in dungeon trash")
-            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst strength potion")
-            .AddBoolMutations(
-                MutDungeonSaveBurstOn,
-                MutDungeonSaveBurstOff,
-                DungeonSaveBurst,
-                "Hold Signature Move, horn cooldowns, and finishers on dying dungeon packs",
-                "Spend burst and finishers normally without dungeon trash hold")
             .AddPreset(
                 PresetHighEnd,
-                MutAutoSummonOn,
-                MutDungeonSaveBurstOff,
                 MutAutoCaptureOff)
             .AddPreset(
                 PresetDungeon,
-                MutAutoSummonOn,
-                MutDungeonSaveBurstOn,
-                MutPotionOff,
                 MutUseFinalStingOff)
             .AddChangelog(
                 "4.2.0",

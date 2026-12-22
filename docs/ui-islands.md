@@ -21,7 +21,7 @@
 | 快捷面板 | 起手选择、当前时间轴、副本模式、浮层显隐开关、「调整位置」开关与精简模式联动隐藏浮层开关 | `StatusCapsule.cs`（经 `IslandFlyout`） |
 | 设置面板 | 循环 / 热键 / 外观 / 日志四页；支持搜索、已修改标记与单项恢复；左下角提供主窗口与宿主设置开关 | `Modules/CombatRoutine/Ui/SettingsDrawer.cs`、`SettingRows.cs` |
 | 热键面板、开关面板 | 战斗浮层：44 像素热键格与 4×2 紧凑胶囊开关 | `Modules/CombatRoutine/Ui/RotationOverlayRenderer.cs` |
-| 主窗口 | 首页与战斗循环页共用「运行 / 暂停 / 停止 / 主动攻击」胶囊栏（与状态胶囊同步）；左导航（含「界面」模块）+ 右内容；宿主设置、[更新日志](runtime-auto-update.md#主窗口更新日志)与关于页均为内嵌页 | `Framework/Windows/MainWindow.cs`、`ConfigWindow.cs`、`ReleaseNotesPage.cs`、`AboutPage.cs`、`Modules/Interface/InterfaceModule.cs` |
+| 主窗口 | 首页与战斗循环页共用「运行 / 暂停 / 停止 / 主动攻击」胶囊栏（与状态胶囊同步）；左导航（含「界面」模块）+ 右内容；宿主设置、[更新日志](github-release-and-custom-repo.md#版本号与主窗口更新日志)与关于页均为内嵌页 | `Framework/Windows/MainWindow.cs`、`ConfigWindow.cs`、`ReleaseNotesPage.cs`、`AboutPage.cs`、`Modules/Interface/InterfaceModule.cs` |
 | 近战身位提示器 | 在「界面 → 身位与辅助」启用并编辑样式，默认关闭。背后提示一个区域，侧面提示左右两个区域。箭头表示需要调整，勾号表示角度正确。真北生效或目标无需身位时隐藏。 | `Modules/CombatRoutine/Ui/MeleePositionalOverlay.cs`、`Modules/Interface/InterfaceModule.cs` |
 | ACR 总览 | 更新日志、设置、热键、样式与独立面板；设置面板内嵌其页签 | `Modules/CombatRoutine/Ui/AcrHubWindow.cs` |
 

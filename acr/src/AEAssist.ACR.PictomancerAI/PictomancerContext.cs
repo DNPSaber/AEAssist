@@ -166,7 +166,7 @@ internal readonly ref struct PictomancerContext
     public int Hits => HasTarget ? CircleHits(Frame, Target, PresetHits) : 0;
     public bool Aoe => Hits >= 3;
     public bool Cleave2 => Hits >= 2;
-    public bool SaveBurst => SettingQuery.ReadBoolOrDefault(ResolverContext, PictomancerSettings.DungeonSaveBurst, true);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => HasTarget ? Policy.MeasurePack(Frame, Target) : default;
     public bool HoldDungeonBurst => Pack.IsDungeonTrash && SaveBurst && !Pack.HasHealthyPack();
 
@@ -195,7 +195,7 @@ internal readonly ref struct PictomancerContext
         && !DowntimeBurstHold
         && MedicatedLeft <= 0
         && !FrameQuery.RecentlyUsedAction(Frame, Potion.Key, BurstPotionGuard.HoldMs)
-        && SettingQuery.ReadBoolOrDefault(ResolverContext, PictomancerSettings.Potion, false)
+        && Frame.AutoPotionEnabled
         && (BurstWindow.OwnBurstCount == 0 || BurstWindow.IsWithinBurstWindow(22_000, preStartMs: (long)Math.Round(PictomancerTuning.Active.PotionPreStartMs)))
         && FrameQuery.ActionReady(Frame, Potion.Key)
         && FightRemainingMs > BurstPotionGuard.DefaultMinRemainingMs

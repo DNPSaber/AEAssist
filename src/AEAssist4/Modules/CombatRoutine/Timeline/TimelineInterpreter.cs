@@ -2,7 +2,7 @@ using System.Globalization;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -103,7 +103,14 @@ public sealed partial class TimelineInterpreter(
     private bool _dynamicHoldPhaseBound;
     private int _dynamicHoldEntryTransitionCount;
 
+    // 单局专属跨阶段黑板（归属本解释器实例，随 RunGeneration 变更原子清空）。
+    private readonly TimelineBlackboard _blackboard = new();
+
     private readonly EncounterPhaseTracker _phaseTracker = new();
+    private bool _preAdvancedPhaseValid;
+    private long _preAdvancedPhaseAtMs;
+    private ulong _preAdvancedPhaseSessionId;
+    private TimelinePhaseState _preAdvancedPhaseState;
     private readonly TimelineDowntimeForecaster _downtimeForecaster = new();
     private TimelineSchedule? _schedule;
 
@@ -130,6 +137,7 @@ public sealed partial class TimelineInterpreter(
             return false;
 
         var phaseState = _phaseTracker.CurrentState;
+        _preAdvancedPhaseValid = false;
         if (_hadCombatPhaseEntry && exitedPhaseId is not null)
             EmitPhaseExitWatchExpirations(exitedPhaseId);
         _downtimeForecaster.Reset();
@@ -154,6 +162,12 @@ public sealed partial class TimelineInterpreter(
 
     /// <summary>当前 run 的 generation：随 <see cref="ResetRun"/> 递增，供 <see cref="RotationFactStore"/> 隔离跨战斗命名事实。</summary>
     public long RunGeneration => _runGeneration;
+
+    /// <summary>本解释器专属的单局跨阶段黑板读写面（随 <see cref="RunGeneration"/> 变更原子清空）。</summary>
+    public ITimelineBlackboard Blackboard => _blackboard;
+
+    /// <summary>本解释器专属的单局跨阶段黑板只读视图（供职业时间轴脚本消费）。</summary>
+    public ITimelineBlackboardRead BlackboardReadView => _blackboard;
 
     /// <summary>本帧是否存在由脚本/时间轴持有的爆发暂缓（动态 <c>HoldBurst</c> 租约或静态阶段禁止爆发窗）。</summary>
     public bool ScopeHoldsBurst { get; private set; }
@@ -440,6 +454,63 @@ public sealed partial class TimelineInterpreter(
     public void SetPaused(bool paused) => _paused = paused;
 
     /// <summary>
+    /// 在主帧消费者（如 Trust）之前预先推进只读阶段状态机，并缓存同帧结果供随后的 <see cref="Tick"/> 复用，
+    /// 避免重复推进与 1 帧阶段错位；不触发任何时间轴命令或开关派发。
+    /// </summary>
+    internal bool TryPreAdvancePhase(
+        in CombatFrame frame,
+        EncounterSensorHost? encounterSensorHost,
+        out TimelinePhaseState phaseState)
+    {
+        phaseState = default;
+        if (!_hasPublication || !_hasPhaseGraph)
+            return false;
+
+        if (frame.Encounter.InCombat != true)
+        {
+            _preAdvancedPhaseValid = false;
+            phaseState = _phaseTracker.CurrentState;
+            return true;
+        }
+
+        if (_running && frame.Header.RuntimeSessionId != _lastRuntimeSessionId)
+            return false;
+
+        var nowMs = frame.Header.SampledAtMs;
+        var sessionId = frame.Header.RuntimeSessionId;
+        if (_preAdvancedPhaseValid && _preAdvancedPhaseAtMs == nowMs && _preAdvancedPhaseSessionId == sessionId)
+        {
+            phaseState = _preAdvancedPhaseState;
+            return true;
+        }
+
+        encounterSensorHost?.AttachBlackboard(_blackboard);
+        encounterSensorHost?.SyncRun(_runGeneration, _variableValues);
+        {
+            var prePhaseState = _phaseTracker.CurrentState;
+            encounterSensorHost?.BeginFrame(in frame, prePhaseState, _variableValues);
+
+            if (_hadCombatPhaseEntry)
+            {
+                var preEffectivePhaseId = prePhaseState.PhaseId ?? string.Empty;
+                EvaluateEncounterSensors(
+                    preEffectivePhaseId,
+                    in frame,
+                    includeOnPhaseEnter: false,
+                    includeNonEnter: true,
+                    encounterSensorHost);
+            }
+        }
+
+        phaseState = _phaseTracker.Tick(in frame, _variableValues);
+        _preAdvancedPhaseValid = true;
+        _preAdvancedPhaseAtMs = nowMs;
+        _preAdvancedPhaseSessionId = sessionId;
+        _preAdvancedPhaseState = phaseState;
+        return true;
+    }
+
+    /// <summary>
     /// 推进一帧。战斗相关（在战斗中或倒计时进行中）时自动启动；脱战或会话切换时自动复位。
     /// </summary>
     public void Tick(
@@ -459,6 +530,8 @@ public sealed partial class TimelineInterpreter(
             if (_running)
             {
                 ResetRun("out_of_combat");
+                scriptHost?.AttachBlackboard(_blackboard);
+                encounterSensorHost?.AttachBlackboard(_blackboard);
                 scriptHost?.SyncRun(_runGeneration);
                 encounterSensorHost?.SyncRun(_runGeneration, _variableValues);
             }
@@ -475,6 +548,8 @@ public sealed partial class TimelineInterpreter(
         _lastRuntimeSessionId = frame.Header.RuntimeSessionId;
         _running = true;
 
+        scriptHost?.AttachBlackboard(_blackboard);
+        encounterSensorHost?.AttachBlackboard(_blackboard);
         scriptHost?.SyncRun(_runGeneration);
         encounterSensorHost?.SyncRun(_runGeneration, _variableValues);
 
@@ -529,7 +604,17 @@ public sealed partial class TimelineInterpreter(
 
         _lastCountdownRemainingMs = null;
 
+        TimelinePhaseState phaseState;
+        if (_preAdvancedPhaseValid
+            && _preAdvancedPhaseAtMs == nowMs
+            && _preAdvancedPhaseSessionId == frame.Header.RuntimeSessionId)
         {
+            _preAdvancedPhaseValid = false;
+            phaseState = _preAdvancedPhaseState;
+        }
+        else
+        {
+            _preAdvancedPhaseValid = false;
             var prePhaseState = _phaseTracker.CurrentState;
             encounterSensorHost?.BeginFrame(in frame, prePhaseState, _variableValues);
 
@@ -543,9 +628,9 @@ public sealed partial class TimelineInterpreter(
                     includeNonEnter: true,
                     encounterSensorHost);
             }
-        }
 
-        var phaseState = _phaseTracker.Tick(in frame, _variableValues);
+            phaseState = _phaseTracker.Tick(in frame, _variableValues);
+        }
         var effectivePhaseId = _hasPhaseGraph ? (phaseState.PhaseId ?? string.Empty) : "global";
         var phaseElapsedMs = _hasPhaseGraph
             ? phaseState.PhaseElapsedMs
@@ -780,6 +865,7 @@ public sealed partial class TimelineInterpreter(
         var prevPhaseId = _phaseTracker.CurrentState.PhaseId;
         var prevTransitionCount = _lastObservedTransitionCount;
         _runGeneration++;
+        _blackboard.Reset(_runGeneration);
         ScopeHoldsBurst = false;
         BurstState = TimelineBurstState.Empty;
         _downtimeForecaster.Reset();
@@ -804,6 +890,7 @@ public sealed partial class TimelineInterpreter(
         _currBossCasts.Clear();
         _frameCastStarted.Clear();
         _frameCastStartedBuilt = false;
+        _preAdvancedPhaseValid = false;
         _phaseTracker.Reset();
 
         if (_watchCompletedThisVisit.Length > 0)

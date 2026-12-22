@@ -20,6 +20,7 @@ public interface ICombatRoutineService
     bool IsPaused { get; set; }
     bool IsStopped { get; set; }
     bool IsAutoMitigationEnabled { get; set; }
+    bool IsAutoPotionEnabled { get; set; }
     bool IsBurstEnabled { get; set; }
     bool IsAoeEnabled { get; set; }
     bool IsAutoInterruptEnabled { get; set; }
@@ -45,6 +46,15 @@ public interface ICombatRoutineService
     CombatRoutineOverviewState OverviewState => new(IsEnabled, IsPaused, IsStopped, NoCastingStatusId, null, null);
     CombatRoutineSnapshot Snapshot { get; }
     ContractExecutionResult RequestSprint(string source = "ui-sprint");
+    /// <summary>提交非阻塞疾跑预约请求（支持最早触发时刻、PONR、截止时刻与优先级）；等待 oGCD 窗时绝不阻塞下游减伤/防击退/GCD。</summary>
+    ContractExecutionResult RequestSprintScheduled(in SprintScheduleRequest request)
+        => ContractExecutionResult.Error(Contracts.ErrorCode.CapabilityDenied);
+    /// <summary>撤销当前挂起的非阻塞疾跑预约（<paramref name="source"/> 为 null 时无条件撤销）。</summary>
+    bool CancelScheduledSprint(string? source = null) => false;
+    /// <summary>读取当前挂起的非阻塞疾跑预约状态；无挂起时返回 null。</summary>
+    SprintScheduleRequest? PendingScheduledSprint => null;
+    /// <summary>在战斗循环暂停或无活动 ACR 时安全直通执行疾跑（显式加闸拦截停手/热病/冻结/占用/死亡/读条/动画锁/冷却）。</summary>
+    bool TryExecutePausedSprintDirect(in SprintScheduleRequest request, bool actionsSuppressed, bool imminentSpecialBlocksAction) => false;
     /// <summary>调用命名命令。<paramref name="invokerKey"/> 是触发它的把手名（热键 key 等），只用于诊断来源。</summary>
     bool InvokeNamedCommand(string name, string? invokerKey = null);
     /// <summary>调用命名命令并传入可选时间轴参数。</summary>

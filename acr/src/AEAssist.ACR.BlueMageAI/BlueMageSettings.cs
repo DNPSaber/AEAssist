@@ -11,8 +11,6 @@ internal static class BlueMageSettings
     public const string Cleanse = "cleanse";
     public const string MoonFlute = "moon_flute";
     public const string FinalSting = "final_sting";
-    public const string Potion = "potion";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
 
     public const string MutHealOn = "mut.heal.on";
     public const string MutHealOff = "mut.heal.off";
@@ -22,9 +20,6 @@ internal static class BlueMageSettings
     public const string MutMoonFluteOff = "mut.moon_flute.off";
     public const string MutFinalStingOn = "mut.final_sting.on";
     public const string MutFinalStingOff = "mut.final_sting.off";
-    public const string MutPotionOff = "mut.potion.off";
-    public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -46,14 +41,12 @@ internal static class BlueMageSettings
                 sectionKey: "ai.blu.section.healing", // 治疗与驱散
                 descriptionKey: "ai.blu.heal_hint",
                 includeInOverlay: true)
-            .AddToggle(
+            .AddToggleSetting(
                 Cleanse,
-                "ai.blu.cleanse", // 自动蜕皮驱散
-                "ai.blu.short.cleanse", // 蜕皮驱散
+                "ai.blu.cleanse", // 蜕皮驱散
                 defaultValue: true,
                 sectionKey: "ai.blu.section.healing", // 治疗与驱散
-                descriptionKey: "ai.blu.cleanse_hint",
-                includeInOverlay: true)
+                descriptionKey: "ai.blu.cleanse_hint")
             .AddToggle(
                 MoonFlute,
                 "ai.blu.moon_flute", // 自动月之笛爆发
@@ -69,22 +62,6 @@ internal static class BlueMageSettings
                 defaultValue: false,
                 sectionKey: "ai.blu.section.burst", // 爆发与输出
                 descriptionKey: "ai.blu.final_sting_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Potion,
-                "ai.blu.potion", // 月之笛爆发使用意力药
-                "ai.blu.short.potion", // 爆发药
-                defaultValue: false,
-                sectionKey: "ai.blu.section.burst", // 爆发与输出
-                descriptionKey: "ai.blu.potion_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.blu.dungeon_save_burst", // 副本道中保留爆发
-                "ai.blu.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.blu.section.dungeon", // 副本与日随
-                descriptionKey: "ai.blu.dungeon_save_burst_hint",
                 includeInOverlay: true)
             .AddOverlayHotkey(
                 BlueMageCommands.CommandAddle,
@@ -135,28 +112,18 @@ internal static class BlueMageSettings
                 FinalSting,
                 "Enable Final Sting end-of-fight finisher",
                 "Disable Final Sting end-of-fight finisher")
-            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst intelligence potion")
-            .AddBoolMutations(
-                MutDungeonSaveBurstOn,
-                MutDungeonSaveBurstOff,
-                DungeonSaveBurst,
-                "Save burst and DoTs on dying dungeon trash packs",
-                "Spend burst normally without dungeon trash hold")
             .AddPreset(
                 PresetHighEnd,
                 MutHealOn,
                 MutCleanseOn,
                 MutMoonFluteOn,
-                MutFinalStingOff,
-                MutDungeonSaveBurstOff)
+                MutFinalStingOff)
             .AddPreset(
                 PresetDungeon,
                 MutHealOn,
                 MutCleanseOn,
                 MutMoonFluteOn,
-                MutFinalStingOff,
-                MutDungeonSaveBurstOn,
-                MutPotionOff)
+                MutFinalStingOff)
             .AddChangelog(
                 "4.2.0",
                 "2026-12-15",

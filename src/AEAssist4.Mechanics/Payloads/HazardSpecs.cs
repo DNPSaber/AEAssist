@@ -1,0 +1,561 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+
+namespace AEAssist4.Mechanics;
+
+/// <summary>定长 8 顶点的二维坐标内联缓冲（零堆分配）。</summary>
+[InlineArray(8)]
+public struct Vector2Buffer8
+{
+    private Vector2 _element0;
+}
+
+/// <summary>危险区域几何形状类型。</summary>
+public enum HazardShape : byte
+{
+    /// <summary>圆形。</summary>
+    Circle = 0,
+    /// <summary>月环（内圈安全，环形区域危险）。</summary>
+    Donut = 1,
+    /// <summary>定向扇形。</summary>
+    Cone = 2,
+    /// <summary>定向环形扇区。</summary>
+    DonutSector = 3,
+    /// <summary>定向矩形（支持前向与后向长度）。</summary>
+    Rect = 4,
+    /// <summary>十字形。</summary>
+    Cross = 5,
+    /// <summary>线段胶囊。</summary>
+    Capsule = 6,
+    /// <summary>多边形（最多 8 个顶点，保留真实顶点几何而不降级为外接圆）。</summary>
+    Polygon = 7
+}
+
+/// <summary>危险原语归属确定性层级。</summary>
+public enum HazardCertainty : byte
+{
+    /// <summary>确定性静态或既定轨道危险。</summary>
+    DeterministicStatic = 0,
+    /// <summary>由本地玩家自身引导的动态危险。</summary>
+    SelfOwnedDynamic = 1,
+    /// <summary>由队友引导的动态危险。</summary>
+    AllyOwnedDynamic = 2
+}
+
+/// <summary>
+/// 统一危险原语规约（纯值类型，零堆分配，完整保留 Polygon 顶点与目标小队掩码）。
+/// </summary>
+public readonly struct HazardSpec
+{
+    /// <summary>稳定原语 ID（跨帧迟滞关联）。</summary>
+    public uint Id { get; init; }
+
+    /// <summary>几何形状类别。</summary>
+    public HazardShape Shape { get; init; }
+
+    /// <summary>归属确定性层级。</summary>
+    public HazardCertainty Certainty { get; init; }
+
+    /// <summary>形状原点或圆心（X, Z）。</summary>
+    public Vector2 OriginXZ { get; init; }
+
+    /// <summary>辅助二维坐标（如胶囊终点）。</summary>
+    public Vector2 SecondaryXZ { get; init; }
+
+    /// <summary>朝向弧度（游戏约定 <c>(sin f, cos f)</c>）。</summary>
+    public float FacingRad { get; init; }
+
+    /// <summary>主尺寸：半径 / 外半径 / 前向长度。</summary>
+    public float Param1 { get; init; }
+
+    /// <summary>次尺寸：内半径 / 半角弧度 / 半宽。</summary>
+    public float Param2 { get; init; }
+
+    /// <summary>第三尺寸：矩形后向长度。</summary>
+    public float Param3 { get; init; }
+
+    /// <summary>多边形顶点缓冲（仅 <see cref="HazardShape.Polygon"/> 有效）。</summary>
+    public Vector2Buffer8 PolygonVertices { get; init; }
+
+    /// <summary>多边形有效顶点数量（0..8）。</summary>
+    public byte VertexCount { get; init; }
+
+    /// <summary>归属/引导实体 ObjectId。</summary>
+    public ulong OwnerEntityId { get; init; }
+
+    /// <summary>受影响小队成员位掩码（默认全员 <see cref="PartyBitMask.All8"/>）。</summary>
+    public PartyBitMask TargetPartyMask { get; init; }
+
+    /// <summary>生效起始时刻（秒）。</summary>
+    public float StartSec { get; init; }
+
+    /// <summary>生效结束时刻（秒）。</summary>
+    public float EndSec { get; init; }
+
+    /// <summary>危险权重（默认 1.0；即死机制可设更高）。</summary>
+    public float DangerWeight { get; init; }
+
+    /// <summary>是否处于移动或旋转状态。</summary>
+    public bool IsMovingOrRotating { get; init; }
+
+    /// <summary>运动参考基准时刻（秒）。</summary>
+    public float MotionRefSec { get; init; }
+
+    /// <summary>线速度（yalms/s）。</summary>
+    public Vector2 LinearVelocity { get; init; }
+
+    /// <summary>角速度（rad/s）。</summary>
+    public float AngularVelocityRadPerSec { get; init; }
+
+    /// <summary>是否为穿尾连波型危险（如地火/追踪圈）。</summary>
+    public bool IsTrailingWave { get; init; }
+
+    /// <summary>ActionEffect 已确认结算的时刻（秒，&lt;= 0 表示尚未收到确认）。</summary>
+    public float ActionEffectConfirmedAtSec { get; init; }
+
+    /// <summary>创建圆形危险规约。</summary>
+    public static HazardSpec Circle(
+        Vector2 originXZ,
+        float radiusYalms,
+        float startSec,
+        float endSec,
+        HazardCertainty certainty = HazardCertainty.DeterministicStatic,
+        ulong ownerEntityId = 0UL,
+        uint id = 0u,
+        float dangerWeight = 1f,
+        bool isTrailingWave = false,
+        float actionEffectConfirmedAtSec = 0f,
+        PartyBitMask? targetPartyMask = null) =>
+        new()
+        {
+            Id = id,
+            Shape = HazardShape.Circle,
+            Certainty = certainty,
+            OriginXZ = originXZ,
+            Param1 = MathF.Max(0f, radiusYalms),
+            OwnerEntityId = ownerEntityId,
+            TargetPartyMask = targetPartyMask ?? PartyBitMask.All8,
+            StartSec = startSec,
+            EndSec = endSec,
+            DangerWeight = dangerWeight,
+            IsTrailingWave = isTrailingWave,
+            ActionEffectConfirmedAtSec = actionEffectConfirmedAtSec
+        };
+
+    /// <summary>创建月环危险规约。</summary>
+    public static HazardSpec Donut(
+        Vector2 originXZ,
+        float innerRadiusYalms,
+        float outerRadiusYalms,
+        float startSec,
+        float endSec,
+        HazardCertainty certainty = HazardCertainty.DeterministicStatic,
+        ulong ownerEntityId = 0UL,
+        uint id = 0u,
+        float dangerWeight = 1f,
+        PartyBitMask? targetPartyMask = null) =>
+        new()
+        {
+            Id = id,
+            Shape = HazardShape.Donut,
+            Certainty = certainty,
+            OriginXZ = originXZ,
+            Param1 = MathF.Max(0f, outerRadiusYalms),
+            Param2 = MathF.Max(0f, innerRadiusYalms),
+            OwnerEntityId = ownerEntityId,
+            TargetPartyMask = targetPartyMask ?? PartyBitMask.All8,
+            StartSec = startSec,
+            EndSec = endSec,
+            DangerWeight = dangerWeight
+        };
+
+    /// <summary>创建定向扇形危险规约。</summary>
+    public static HazardSpec Cone(
+        Vector2 originXZ,
+        float facingRad,
+        float radiusYalms,
+        float halfAngleRad,
+        float startSec,
+        float endSec,
+        HazardCertainty certainty = HazardCertainty.DeterministicStatic,
+        ulong ownerEntityId = 0UL,
+        uint id = 0u,
+        float dangerWeight = 1f,
+        bool isRotating = false,
+        float angularVelocityRadPerSec = 0f,
+        float motionRefSec = 0f,
+        PartyBitMask? targetPartyMask = null) =>
+        new()
+        {
+            Id = id,
+            Shape = HazardShape.Cone,
+            Certainty = certainty,
+            OriginXZ = originXZ,
+            FacingRad = facingRad,
+            Param1 = MathF.Max(0f, radiusYalms),
+            Param2 = Math.Clamp(halfAngleRad, 0f, MathF.PI),
+            OwnerEntityId = ownerEntityId,
+            TargetPartyMask = targetPartyMask ?? PartyBitMask.All8,
+            StartSec = startSec,
+            EndSec = endSec,
+            DangerWeight = dangerWeight,
+            IsMovingOrRotating = isRotating || MathF.Abs(angularVelocityRadPerSec) > 1e-5f,
+            AngularVelocityRadPerSec = angularVelocityRadPerSec,
+            MotionRefSec = motionRefSec
+        };
+
+    /// <summary>创建定向矩形危险规约。</summary>
+    public static HazardSpec Rect(
+        Vector2 originXZ,
+        float facingRad,
+        float lengthYalms,
+        float halfWidthYalms,
+        float startSec,
+        float endSec,
+        float backLengthYalms = 0f,
+        HazardCertainty certainty = HazardCertainty.DeterministicStatic,
+        ulong ownerEntityId = 0UL,
+        uint id = 0u,
+        float dangerWeight = 1f,
+        bool isRotating = false,
+        float angularVelocityRadPerSec = 0f,
+        float motionRefSec = 0f,
+        PartyBitMask? targetPartyMask = null) =>
+        new()
+        {
+            Id = id,
+            Shape = HazardShape.Rect,
+            Certainty = certainty,
+            OriginXZ = originXZ,
+            FacingRad = facingRad,
+            Param1 = MathF.Max(0f, lengthYalms),
+            Param2 = MathF.Max(0f, halfWidthYalms),
+            Param3 = MathF.Max(0f, backLengthYalms),
+            OwnerEntityId = ownerEntityId,
+            TargetPartyMask = targetPartyMask ?? PartyBitMask.All8,
+            StartSec = startSec,
+            EndSec = endSec,
+            DangerWeight = dangerWeight,
+            IsMovingOrRotating = isRotating || MathF.Abs(angularVelocityRadPerSec) > 1e-5f,
+            AngularVelocityRadPerSec = angularVelocityRadPerSec,
+            MotionRefSec = motionRefSec
+        };
+
+    /// <summary>创建十字形危险规约。</summary>
+    public static HazardSpec Cross(
+        Vector2 originXZ,
+        float facingRad,
+        float lengthYalms,
+        float halfWidthYalms,
+        float startSec,
+        float endSec,
+        HazardCertainty certainty = HazardCertainty.DeterministicStatic,
+        ulong ownerEntityId = 0UL,
+        uint id = 0u,
+        float dangerWeight = 1f,
+        PartyBitMask? targetPartyMask = null) =>
+        new()
+        {
+            Id = id,
+            Shape = HazardShape.Cross,
+            Certainty = certainty,
+            OriginXZ = originXZ,
+            FacingRad = facingRad,
+            Param1 = MathF.Max(0f, lengthYalms),
+            Param2 = MathF.Max(0f, halfWidthYalms),
+            OwnerEntityId = ownerEntityId,
+            TargetPartyMask = targetPartyMask ?? PartyBitMask.All8,
+            StartSec = startSec,
+            EndSec = endSec,
+            DangerWeight = dangerWeight
+        };
+
+    /// <summary>创建真实多边形危险规约（最多 8 顶点，零堆分配）。</summary>
+    public static HazardSpec Polygon(
+        ReadOnlySpan<Vector2> vertices,
+        float startSec,
+        float endSec,
+        HazardCertainty certainty = HazardCertainty.DeterministicStatic,
+        ulong ownerEntityId = 0UL,
+        uint id = 0u,
+        float dangerWeight = 1f,
+        PartyBitMask? targetPartyMask = null)
+    {
+        var buffer = default(Vector2Buffer8);
+        var count = Math.Min(vertices.Length, 8);
+        var centroid = Vector2.Zero;
+        for (var i = 0; i < count; i++)
+        {
+            buffer[i] = vertices[i];
+            centroid += vertices[i];
+        }
+        if (count > 0)
+            centroid /= count;
+
+        return new HazardSpec
+        {
+            Id = id,
+            Shape = HazardShape.Polygon,
+            Certainty = certainty,
+            OriginXZ = centroid,
+            PolygonVertices = buffer,
+            VertexCount = (byte)count,
+            OwnerEntityId = ownerEntityId,
+            TargetPartyMask = targetPartyMask ?? PartyBitMask.All8,
+            StartSec = startSec,
+            EndSec = endSec,
+            DangerWeight = dangerWeight
+        };
+    }
+
+    /// <summary>将本规约无损转换为求解器 <see cref="HazardPrimitive"/>（保留真实多边形顶点与定向几何）。</summary>
+    public HazardPrimitive ToPrimitive() =>
+        Shape switch
+        {
+            HazardShape.Circle => HazardPrimitive.CreateCircle(
+                OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, LinearVelocity, MotionRefSec),
+            HazardShape.Donut => HazardPrimitive.CreateDonut(
+                OriginXZ, Param2, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight),
+            HazardShape.Cone => HazardPrimitive.CreateCone(
+                OriginXZ, FacingRad, Param1, Param2, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, AngularVelocityRadPerSec, MotionRefSec),
+            HazardShape.DonutSector => HazardPrimitive.CreateDonutSector(
+                OriginXZ, FacingRad, Param2, Param1, Param3, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, AngularVelocityRadPerSec, MotionRefSec),
+            HazardShape.Rect => HazardPrimitive.CreateRect(
+                OriginXZ, FacingRad, Param1, Param2, Param3, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, LinearVelocity, AngularVelocityRadPerSec, MotionRefSec),
+            HazardShape.Cross => HazardPrimitive.CreateCross(
+                OriginXZ, FacingRad, Param1, Param2, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
+                IsMovingOrRotating, AngularVelocityRadPerSec, MotionRefSec),
+            HazardShape.Capsule => HazardPrimitive.CreateCapsule(
+                OriginXZ, SecondaryXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight),
+            HazardShape.Polygon => ToPolygonPrimitive(),
+            _ => HazardPrimitive.CreateCircle(
+                OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight)
+        };
+
+    private HazardPrimitive ToPolygonPrimitive()
+    {
+        var count = Math.Min(VertexCount, (byte)8);
+        var buf = PolygonVertices;
+        Span<Vector2> copy = stackalloc Vector2[count];
+        for (var i = 0; i < count; i++) copy[i] = buf[i];
+        return HazardPrimitive.CreatePolygon(copy, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight);
+    }
+}
+
+/// <summary>场地边界几何形状类型。</summary>
+public enum ArenaShape : byte
+{
+    /// <summary>无固定场地边界（例如迷宫走廊）。</summary>
+    Unbounded = 0,
+    /// <summary>圆形场地。</summary>
+    Circle = 1,
+    /// <summary>可旋转矩形场地。</summary>
+    Rect = 2,
+    /// <summary>凸多边形场地（最多 8 顶点）。</summary>
+    ConvexPolygon = 3,
+    /// <summary>自定义差集场地（外边界减去中心或指定挖空洞）。</summary>
+    CustomDiff = 4
+}
+
+/// <summary>
+/// 场地边界值规约（零堆分配）。
+/// </summary>
+public readonly struct ArenaBoundsSpec
+{
+    /// <summary>默认玩家边缘碰撞内缩量（0.5y）。</summary>
+    public const float DefaultEdgeInsetYalms = 0.5f;
+
+    /// <summary>边界形状类别。</summary>
+    public ArenaShape Shape { get; init; }
+
+    /// <summary>场地中心（X, Z）。</summary>
+    public Vector2 CenterXZ { get; init; }
+
+    /// <summary>圆形半径或矩形半宽。</summary>
+    public float HalfWidthOrRadius { get; init; }
+
+    /// <summary>矩形半长。</summary>
+    public float HalfLength { get; init; }
+
+    /// <summary>旋转朝向弧度。</summary>
+    public float RotationRad { get; init; }
+
+    /// <summary>玩家边缘内缩量（默认 0.5y）。</summary>
+    public float PlayerEdgeInsetYalms { get; init; }
+
+    /// <summary>凸多边形顶点缓冲（最多 8 个）。</summary>
+    public Vector2Buffer8 Vertices { get; init; }
+
+    /// <summary>凸多边形有效顶点数。</summary>
+    public byte VertexCount { get; init; }
+
+    /// <summary>差集挖空洞中心（仅 <see cref="ArenaShape.CustomDiff"/>）。</summary>
+    public Vector2 CutoutCenterXZ { get; init; }
+
+    /// <summary>差集挖空洞半径或半宽。</summary>
+    public float CutoutRadiusOrHalfWidth { get; init; }
+
+    /// <summary>差集挖空洞半长（0 表示圆形洞，&gt;0 表示矩形洞）。</summary>
+    public float CutoutHalfLength { get; init; }
+
+    /// <summary>创建无界场地。</summary>
+    public static ArenaBoundsSpec Unbounded() => new() { Shape = ArenaShape.Unbounded };
+
+    /// <summary>创建圆形场地。</summary>
+    public static ArenaBoundsSpec Circle(Vector2 centerXZ, float radiusYalms, float edgeInsetYalms = DefaultEdgeInsetYalms) =>
+        new()
+        {
+            Shape = ArenaShape.Circle,
+            CenterXZ = centerXZ,
+            HalfWidthOrRadius = MathF.Max(0f, radiusYalms),
+            PlayerEdgeInsetYalms = MathF.Max(0f, edgeInsetYalms)
+        };
+
+    /// <summary>创建可旋转矩形场地。</summary>
+    public static ArenaBoundsSpec Rect(
+        Vector2 centerXZ,
+        float halfWidthYalms,
+        float halfLengthYalms,
+        float rotationRad = 0f,
+        float edgeInsetYalms = DefaultEdgeInsetYalms) =>
+        new()
+        {
+            Shape = ArenaShape.Rect,
+            CenterXZ = centerXZ,
+            HalfWidthOrRadius = MathF.Max(0f, halfWidthYalms),
+            HalfLength = MathF.Max(0f, halfLengthYalms),
+            RotationRad = rotationRad,
+            PlayerEdgeInsetYalms = MathF.Max(0f, edgeInsetYalms)
+        };
+
+    /// <summary>创建凸多边形场地。</summary>
+    public static ArenaBoundsSpec ConvexPolygon(ReadOnlySpan<Vector2> vertices, float edgeInsetYalms = DefaultEdgeInsetYalms)
+    {
+        var buffer = default(Vector2Buffer8);
+        var count = Math.Min(vertices.Length, 8);
+        var centroid = Vector2.Zero;
+        for (var i = 0; i < count; i++)
+        {
+            buffer[i] = vertices[i];
+            centroid += vertices[i];
+        }
+        if (count > 0)
+            centroid /= count;
+
+        return new ArenaBoundsSpec
+        {
+            Shape = ArenaShape.ConvexPolygon,
+            CenterXZ = centroid,
+            Vertices = buffer,
+            VertexCount = (byte)count,
+            PlayerEdgeInsetYalms = MathF.Max(0f, edgeInsetYalms)
+        };
+    }
+
+    /// <summary>创建外圆/外框减去内部挖空洞的差集场地。</summary>
+    public static ArenaBoundsSpec CustomDiff(
+        Vector2 centerXZ,
+        float outerRadiusOrHalfWidth,
+        float outerHalfLength,
+        Vector2 cutoutCenterXZ,
+        float cutoutRadiusOrHalfWidth,
+        float cutoutHalfLength = 0f,
+        float edgeInsetYalms = DefaultEdgeInsetYalms) =>
+        new()
+        {
+            Shape = ArenaShape.CustomDiff,
+            CenterXZ = centerXZ,
+            HalfWidthOrRadius = MathF.Max(0f, outerRadiusOrHalfWidth),
+            HalfLength = MathF.Max(0f, outerHalfLength),
+            CutoutCenterXZ = cutoutCenterXZ,
+            CutoutRadiusOrHalfWidth = MathF.Max(0f, cutoutRadiusOrHalfWidth),
+            CutoutHalfLength = MathF.Max(0f, cutoutHalfLength),
+            PlayerEdgeInsetYalms = MathF.Max(0f, edgeInsetYalms)
+        };
+
+    /// <summary>转换为几何求解器 <see cref="ArenaBounds"/>。</summary>
+    public ArenaBounds ToArenaBounds()
+    {
+        switch (Shape)
+        {
+            case ArenaShape.Circle:
+                return ArenaBounds.CreateCircle(CenterXZ, HalfWidthOrRadius, PlayerEdgeInsetYalms);
+            case ArenaShape.Rect:
+                return ArenaBounds.CreateRect(CenterXZ, HalfWidthOrRadius, HalfLength, RotationRad, PlayerEdgeInsetYalms);
+            case ArenaShape.ConvexPolygon:
+            {
+                var count = Math.Min(VertexCount, (byte)8);
+                var buf = Vertices;
+                Span<Vector2> verts = stackalloc Vector2[count];
+                for (var i = 0; i < count; i++) verts[i] = buf[i];
+                return ArenaBounds.CreateConvexPolygon(verts, PlayerEdgeInsetYalms);
+            }
+            case ArenaShape.CustomDiff:
+            {
+                var outer = HalfLength > 0f
+                    ? ArenaBounds.CreateRect(CenterXZ, HalfWidthOrRadius, HalfLength, RotationRad, PlayerEdgeInsetYalms)
+                    : ArenaBounds.CreateCircle(CenterXZ, HalfWidthOrRadius, PlayerEdgeInsetYalms);
+                var hole = CutoutHalfLength > 0f
+                    ? ArenaBounds.CreateRect(CutoutCenterXZ, CutoutRadiusOrHalfWidth, CutoutHalfLength, 0f, 0f)
+                    : ArenaBounds.CreateCircle(CutoutCenterXZ, CutoutRadiusOrHalfWidth, 0f);
+                Span<ArenaBounds> holes = [hole];
+                return ArenaBounds.CreateComposite(outer, holes, PlayerEdgeInsetYalms);
+            }
+            default:
+                return ArenaBounds.CreateUnbounded();
+        }
+    }
+}
+
+/// <summary>走位目标提示类别。</summary>
+public enum GoalHintKind : byte
+{
+    /// <summary>固定坐标锚点。</summary>
+    PointAnchor = 0,
+    /// <summary>踩塔/分摊圆盘。</summary>
+    SoakDisk = 1,
+    /// <summary>跟随队友分摊。</summary>
+    StackOnAlly = 2,
+    /// <summary>跟随亲信 NPC 参考点。</summary>
+    FollowNpc = 3,
+    /// <summary>远离某中心或禁区圆。</summary>
+    StayOutside = 4
+}
+
+/// <summary>机制层输出的走位目标规约（纯值类型）。</summary>
+public readonly struct GoalHintSpec
+{
+    /// <summary>目标类别。</summary>
+    public GoalHintKind Kind { get; init; }
+
+    /// <summary>目标 XZ 坐标。</summary>
+    public Vector2 TargetXZ { get; init; }
+
+    /// <summary>作用半径（踩塔半径 / 分摊半径 / 远离最小距离）。</summary>
+    public float RadiusYalms { get; init; }
+
+    /// <summary>关联实体 ID（如分摊队友或亲信 NPC）。</summary>
+    public ulong TargetEntityId { get; init; }
+
+    /// <summary>受影响小队成员位掩码（默认全员 <see cref="PartyBitMask.All8"/>）。</summary>
+    public PartyBitMask TargetPartyMask { get; init; }
+
+    /// <summary>目标权重。</summary>
+    public float Weight { get; init; }
+
+    /// <summary>生效起始时刻（秒）。</summary>
+    public float StartSec { get; init; }
+
+    /// <summary>生效结束时刻（秒）。</summary>
+    public float EndSec { get; init; }
+
+    /// <summary>到达死区半径（雅尔姆）。</summary>
+    public float DeadbandYalms { get; init; }
+
+    /// <summary>是否为必达硬目标。</summary>
+    public bool IsMandatory { get; init; }
+}

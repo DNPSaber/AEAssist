@@ -48,10 +48,16 @@ public sealed partial class SimulatedCombatWorld
         }
         for (var index = 0; index < _entityCount; index++)
         {
-            var snapshot = _entities[index].Snapshot;
+            var entity = _entities[index];
+            var snapshot = WithEntityObjectKind(entity);
             // 本地玩家在实体表中同步使用 `DataId = (uint)_player.Job` 与队伍分类，保证与 `WorldObjectReader` 及实时校验同源。
             destination[index] = snapshot.ObjectId == _player.ObjectId
-                ? snapshot with { DataId = (uint)_player.Job, Category = IsPartyMember(snapshot.ObjectId) ? CombatEntityCategory.PartyMember : CombatEntityCategory.Friendly }
+                ? snapshot with
+                {
+                    DataId = (uint)_player.Job,
+                    Category = IsPartyMember(snapshot.ObjectId) ? CombatEntityCategory.PartyMember : CombatEntityCategory.Friendly,
+                    ObjectKind = snapshot.ObjectKind ?? EntityObjectKind.Player
+                }
                 : WithOmnidirectional(snapshot);
         }
         count = _entityCount;
@@ -322,7 +328,9 @@ public sealed partial class SimulatedCombatWorld
         ulong actorObjectId,
         uint actionId,
         ulong? targetObjectId = null,
-        uint auxiliaryValue = 0)
+        uint auxiliaryValue = 0,
+        Vector3? effectPositionYalms = null,
+        bool targetsLocalPlayer = false)
     {
         if (_pendingFrameEventCount >= _pendingFrameEvents.Length)
         {
@@ -340,7 +348,11 @@ public sealed partial class SimulatedCombatWorld
             ++_worldCombatEventSequence,
             targetObjectId,
             ErrorCode.None,
-            auxiliaryValue);
+            auxiliaryValue)
+        {
+            EffectPositionYalms = effectPositionYalms,
+            TargetsLocalPlayer = targetsLocalPlayer
+        };
     }
 
     // 与真实适配器同一套形状：动作序号推进 = 这个窗口用掉了一个动作，同时附带 NPC 读条/效果/状态变化事件。

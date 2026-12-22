@@ -29,7 +29,7 @@ internal sealed class FrameworkInterruptDecision(CombatRoutineSettings settings,
 
     public FrameworkActionChoice? Select(in CombatFrame frame)
     {
-        if (!settings.IsAutoInterruptEffective(frame.Encounter.IsHighEndDuty) || frame.Header.SampledAtMs < _retryAtMs || frame.Encounter.IsPvp != false
+        if (!settings.AutoInterrupt || frame.Header.SampledAtMs < _retryAtMs || frame.Encounter.IsPvp != false
             || frame.Player is not { InCombat: true, IsDead: false }
             || IsProtectedByJobState(in frame))
         {

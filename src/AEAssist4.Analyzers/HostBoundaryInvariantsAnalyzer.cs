@@ -13,7 +13,7 @@ namespace AEAssist4.Analyzers;
 /// AEAS0014：宿主架构与边界不变量编译期门禁，整合自原 <c>StaticInvariantsTests</c>：
 /// 1. 禁止所有生产程序集按路径加载程序集（<c>AssemblyLoadContext.LoadFromAssemblyPath</c>、<c>Assembly.LoadFrom</c>、<c>Assembly.LoadFile</c>）；
 /// 2. <c>AEAssist4</c> 中 <c>FFXIVClientStructs</c> 引用限定在 <c>Framework/MemApi/</c>（特例须显式 <c>[SuppressMessage]</c>）；
-/// 3. <c>AEAssist4</c> 中 <c>GetIpcSubscriber</c> 仅允许在 <c>BossModRebornIpc</c> 中调用；
+/// 3. <c>AEAssist4</c> 中 <c>GetIpcSubscriber</c> 仅允许在 <c>BossModRebornIpc</c> 或 <c>Framework/MemApi/</c>（如 <c>MemApiNavigation</c>）IPC 网关中调用；
 /// 4. <c>AEAssist4.ImGuiEx</c> 中返回 <c>*Scope</c> 的方法在 <c>ImGui.Begin/Push*</c> 与 <c>return new *Scope(...)</c> 之间的语句须包进带清理与裸 <c>throw;</c> 的 <c>try/catch</c>；
 /// 5. 编译 <c>AEAssist4</c> 时校验每个 <c>HostPreferenceKey</c> 枚举项（白名单除外）均在 <c>RotationPanel</c>/<c>RotationUiStore</c> 之外有运行时引用。
 /// </summary>
@@ -126,12 +126,12 @@ public sealed class HostBoundaryInvariantsAnalyzer : DiagnosticAnalyzer
         // 规则 3：集中式 IPC 订阅检查。
         if (isCoreAssembly && string.Equals(methodName, "GetIpcSubscriber", StringComparison.Ordinal))
         {
-            if (!IsBossModRebornIpc(context))
+            if (!IsAllowedIpcGateway(context))
             {
                 context.ReportDiagnostic(Diagnostic.Create(
                     Rule,
                     invocation.GetLocation(),
-                    "GetIpcSubscriber must only be called in BossModRebornIpc (src/AEAssist4/Modules/CombatRoutine/Scheduling/BossModRebornIpc.cs)."));
+                    "GetIpcSubscriber must only be called in BossModRebornIpc (src/AEAssist4/Modules/CombatRoutine/Scheduling/BossModRebornIpc.cs) or a Framework/MemApi/ IPC gateway (e.g., MemApiNavigation.cs)."));
             }
 
             return;
@@ -309,6 +309,25 @@ public sealed class HostBoundaryInvariantsAnalyzer : DiagnosticAnalyzer
         var normalized = filePath!.Replace('\\', '/');
         return normalized.IndexOf("/Framework/MemApi/", StringComparison.OrdinalIgnoreCase) >= 0
             || normalized.StartsWith("Framework/MemApi/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsAllowedIpcGateway(SyntaxNodeAnalysisContext context)
+    {
+        if (IsBossModRebornIpc(context))
+            return true;
+
+        var filePath = context.Node.SyntaxTree.FilePath;
+        if (IsInsideFrameworkMemApi(filePath))
+            return true;
+
+        var currentType = context.ContainingSymbol as INamedTypeSymbol ?? context.ContainingSymbol?.ContainingType;
+        for (var type = currentType; type is not null; type = type.ContainingType)
+        {
+            if (string.Equals(type.Name, "MemApiNavigation", StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsBossModRebornIpc(SyntaxNodeAnalysisContext context)

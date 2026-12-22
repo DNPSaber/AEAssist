@@ -305,7 +305,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
                 out matchedRuleId);
         }
 
-        var saveBurst = SettingQuery.ReadBoolOrDefault(context, MachinistSettings.DungeonSaveBurst, true);
+        var saveBurst = !frame.DungeonSaveBurstDisabled;
         var wildfireBossOnly = SettingQuery.ReadBoolOrDefault(context, MachinistSettings.WildfireBossOnly, false);
         var autoBattery = UsesAutomaticBattery(context, out _);
         var extraFlags = PackForecastFlags(saveBurst, wildfireBossOnly, autoBattery, forecastMs, strategyLeadMs);

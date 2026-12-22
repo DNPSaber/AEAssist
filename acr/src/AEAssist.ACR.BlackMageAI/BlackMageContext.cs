@@ -223,7 +223,7 @@ internal readonly ref struct BlackMageContext
             : Timeline.NextDowntimeInMs(NowMs) is > 0 && Timeline.NextDowntimeInMs(NowMs) <= OgcdDowntimeDumpMsBudget;
 
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);
-    public bool SaveBurst => BlackMagePolicy.ReadBoolSetting(ResolverContext, BlackMageSettings.DungeonSaveBurst);
+    public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
 
     public int CircleHits => HasTarget ? Policy.GetCircleHits(Frame, in _target, CircleHitsInput) : 0;
     public bool Aoe => HasTarget && CircleHits >= 3 && Level >= BlizzardIILevel;

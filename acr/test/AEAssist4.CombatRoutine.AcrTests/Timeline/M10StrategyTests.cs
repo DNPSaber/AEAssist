@@ -4,7 +4,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Tests;
 using AEAssist4.Jobs.Bard;
 using AEAssist4.Jobs.Machinist;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 using AEAssist4.Timeline.Validator.Generation.Job;
 using Xunit;
 

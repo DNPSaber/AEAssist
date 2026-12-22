@@ -188,12 +188,6 @@ function collectLocTargets(repoRoot) {
       isAcr: false,
       type: 'pair',
     },
-    {
-      label: 'src/AEAssist4.Loader/Updater/loader-loc.json',
-      filePath: path.join(repoRoot, 'src/AEAssist4.Loader/Updater/loader-loc.json'),
-      isAcr: false,
-      type: 'nested',
-    },
   ]
 
   const acrSrcDir = path.join(repoRoot, 'acr/src')

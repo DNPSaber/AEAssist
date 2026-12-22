@@ -194,7 +194,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
         out string? matchedRuleId)
     {
         var targetKey = frame.CurrentTarget.ObjectId ?? 0UL;
-        var saveBurst = SettingQuery.ReadBoolOrDefault(context, SamuraiSettings.DungeonSaveBurst, true);
+        var saveBurst = !frame.DungeonSaveBurstDisabled;
         var extraFlags = saveBurst ? 1UL : 0UL;
         var state = new ForecastEvalState(this, context);
         return _gcdForecastMemo.GetOrEvaluate(

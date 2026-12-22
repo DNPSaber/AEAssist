@@ -49,30 +49,35 @@ function Get-UserConfigPath {
 }
 
 function Get-DetectedTimelinesDir([string]$ScriptRoot) {
-    if (-not [string]::IsNullOrWhiteSpace($ScriptRoot)) {
-        $parentDir = Split-Path -Parent $ScriptRoot
-        if (-not [string]::IsNullOrWhiteSpace($parentDir)) {
-            $hasLoaderRoot = (Test-Path (Join-Path $parentDir "Core\AEAssist4.dll")) -or
-                             (Test-Path (Join-Path $parentDir "AEAssist4.Loader.dll")) -or
-                             (Test-Path (Join-Path $parentDir "AEAssist4\Core\AEAssist4.dll")) -or
-                             (Test-Path (Join-Path $parentDir "Timelines"))
-            if ($hasLoaderRoot) {
-                return (Join-Path $parentDir "Timelines")
-            }
-        }
-    }
-
     $appData = [Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData)
     if ([string]::IsNullOrWhiteSpace($appData)) {
         $appData = $env:APPDATA
     }
 
     $cnDir = Join-Path $appData "XIVLauncherCN\pluginConfigs\AEAssist4\Timelines"
+    $globalDir = Join-Path $appData "XIVLauncher\pluginConfigs\AEAssist4\Timelines"
+
+    # In production Dalamud installs (`installedPlugins/AEAssist4/<version>/TimelineSkills`),
+    # user-authored timelines must go to persistent `pluginConfigs/AEAssist4/Timelines` rather than
+    # the versioned plugin folder (which Dalamud replaces on every update).
+    if (-not [string]::IsNullOrWhiteSpace($ScriptRoot)) {
+        $parentDir = Split-Path -Parent $ScriptRoot
+        if (-not [string]::IsNullOrWhiteSpace($parentDir)) {
+            $isInstalledPluginDir = $parentDir -match '[\\/]installedPlugins[\\/]AEAssist4([\\/]|$)'
+            if (-not $isInstalledPluginDir) {
+                $hasDevRoot = (Test-Path (Join-Path $parentDir "AEAssist4.dll")) -or
+                              (Test-Path (Join-Path $parentDir "AEAssist4\AEAssist4.dll")) -or
+                              (Test-Path (Join-Path $parentDir "Timelines"))
+                if ($hasDevRoot) {
+                    return (Join-Path $parentDir "Timelines")
+                }
+            }
+        }
+    }
+
     if (Test-Path $cnDir) {
         return $cnDir
     }
-
-    $globalDir = Join-Path $appData "XIVLauncher\pluginConfigs\AEAssist4\Timelines"
     if (Test-Path $globalDir) {
         return $globalDir
     }

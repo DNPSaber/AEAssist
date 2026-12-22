@@ -140,7 +140,7 @@ internal static class DarkKnightOgcdRules
             || (!ctx.HoldBurstForDyingTrash && !ctx.Frame.BurstDisabled
                 && (Ready(ctx.Frame, LivingShadow) || Ready(ctx.Frame, BloodWeapon))))
         && IsPotionBurstWindow(in ctx)
-        && SettingQuery.ReadBoolOrDefault(ctx.Context, DarkKnightSettings.Potion, false)
+        && ctx.Frame.AutoPotionEnabled
         && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
 
     private static bool IsPotionBurstWindow(in DarkKnightOgcdContext ctx)

@@ -1,6 +1,6 @@
 # 外部 ACR 仓库规范（`acr-repo.json` v1）
 
-外部 ACR 独立于核心宿主 OSS 分发载荷之外，由用户在运行时「战斗循环 → 外部 ACR」页签填写外部 ACR 仓库地址（GitHub / Gitee / 直链清单），按需探查、校验并下载安装到 `ACR/<folderName>/` 目录。
+外部 ACR 独立于随插件打包的内置 ACR，由用户在运行时「战斗循环 → 外部 ACR」页签填写外部 ACR 仓库地址（GitHub / Gitee / 直链清单），按需探查、校验并下载安装到持久化目录 `pluginConfigs/AEAssist4/ACR/<folderName>/`（开发布局为 `Output/<Config>/ACR/<folderName>/`）。
 
 本文档定义外部 ACR 仓库必须遵守的清单格式、Release 发布规范、下载回退机制与安全/契约约束。
 
@@ -116,7 +116,7 @@
 
 安装器（`AcrPackageInstaller`）在落盘前强制执行以下校验，任一不通过即中止且不破坏已有目录：
 
-1. **禁止覆盖/携带宿主契约与核心程序集**：包内不得包含 `AEAssist4.CombatRoutine.Contracts.dll`、`AEAssist4.Jobs.dll`、`AEAssist4.dll`、`AEAssist4.Loader.dll`、`AEAssist4.ImGuiEx.dll`、`Dalamud.*`、`Lumina*`、`FFXIVClientStructs*`。
+1. **禁止覆盖/携带宿主契约与核心程序集**：包内不得包含 `AEAssist4.CombatRoutine.Contracts.dll`、`AEAssist4.Jobs.dll`、`AEAssist4.dll`、`AEAssist4.ImGuiEx.dll`、`Dalamud.*`、`Lumina*`、`FFXIVClientStructs*`。
 2. **路径与字符集约束**：所有解压路径必须为合法相对路径（禁止 `..`、盘符或绝对路径），且仅允许 ASCII 字符。
 3. **尺寸上限**：单包解压上限 64 MB、最多 256 个条目。
 4. **入口程序集存在性**：解包后根目录下必须存在 `{folderName}.dll`。

@@ -1,0 +1,13 @@
+{
+    "Author": "AE",
+    "Name": "AEAssist4",
+    "Punchline": "AEAssist4",
+    "Description": "Make AEAssist great again",
+    "RepoUrl": "https://github.com/AEAssistDev/AEAssist",
+    "IconUrl": "https://raw.githubusercontent.com/AEAssistDev/AEAssist/main/src/AEAssist4/images/icon.png",
+    "ApplicableVersion": "any",
+    "Tags": [
+        "AE",
+        "AEAssist"
+    ]
+}

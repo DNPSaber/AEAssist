@@ -183,6 +183,7 @@ public sealed partial class SimulatedCombatWorld
                 failureReason = string.Empty;
                 return true;
             case ActionRangeCheck.OutOfRange:
+                OutOfRangeFailureCount++;
                 failureReason = $"目标超出动作 {spec.ActionId} 的射程";
                 return false;
             default:

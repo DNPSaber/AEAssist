@@ -95,7 +95,7 @@ internal static class GunbreakerOgcdRules
             + Math.Max(0L, ctx.Frame.ExecutionWindow.SafetyMarginMs ?? 0);
         var shouldDoubleWeavePotion = ctx.Melee
             && IsPotionBurstWindow(in ctx)
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && ctx.Frame.ExecutionWindow.GcdRemainingMs >= doubleWeaveMinRemainingMs
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
 
@@ -120,7 +120,7 @@ internal static class GunbreakerOgcdRules
             && ctx.NoMercyCdMs <= ctx.GcdMs;
         if (ctx.Melee && (ctx.InNoMercy || noMercyImminent)
             && IsPotionBurstWindow(in ctx)
-            && SettingQuery.ReadBoolOrDefault(ctx.Context, GunbreakerSettings.Potion, false)
+            && ctx.Frame.AutoPotionEnabled
             && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
         {
             return IntentBuild.Potion(Potion.Key);

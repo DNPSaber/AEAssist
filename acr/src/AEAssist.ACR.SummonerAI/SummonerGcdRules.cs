@@ -99,7 +99,6 @@ internal static class SummonerGcdRules
         !ctx.Gauge.HasCarbuncle && ctx.Gauge.SummonRemainingMs <= 0
         && ctx.Frame.Encounter.DutyState != DutyState.Complete
         && ctx.Frame.Encounter.IsBetweenAreas != true
-        && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SummonerSettings.AutoCarbuncle, true)
         && !ctx.CannotHardcast && Ready(ctx.Frame, SummonCarbuncle)
             ? SelfGcd(SummonCarbuncle)
             : ResolverResult.NoDecision;

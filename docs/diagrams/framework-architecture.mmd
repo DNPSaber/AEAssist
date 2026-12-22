@@ -6,14 +6,12 @@ flowchart TB
         SIMU["AEAssist4.Simulator<br/>OpenTK 窗口 + Mock Dalamud"]
     end
 
-    subgraph P1["接入路径 1 · Loader 反射加载"]
+    subgraph P1["接入路径 1 · Dalamud 标准插件直接加载"]
         direction TB
-        LOADER["AEAssist4.Loader · CoreBridge & Updater/<br/>启动前自举更新 Loader 与运行时后再加载 Core"]
-        SIG["硬约定入口签名<br/>20 个 Dalamud 服务类型"]
-        NOCOMPILE["Loader 对 Core 零编译期依赖<br/>只按类型名 AEAssist4.CoreEntry<br/>加签名反射调用"]
-        ALC["可卸载 AssemblyLoadContext<br/>OnResolving 在全部已加载程序集里<br/>找共享运行时，兜底读 Core 目录 dll"]
-        LOADER --> SIG --> ALC
-        LOADER -.-> NOCOMPILE
+        PLUGIN["AEAssist4.Plugin : IDalamudPlugin<br/>Dalamud PluginLoadContext 直接装载<br/>经 GitHub Releases + 自定义插件库分发与更新"]
+        DIINJ["构造注入 20 个 Dalamud 服务<br/>不标 [PluginService] (AEAS0002)"]
+        LAYOUT["RuntimePathLayout 目录分离<br/>安装目录放只读程序与随包资源<br/>pluginConfigs/AEAssist4/ 持久化日志/外部 ACR/第三方时间轴"]
+        PLUGIN --> DIINJ --> LAYOUT
     end
 
     subgraph P2["接入路径 2 · Simulator 与测试的深度模拟"]
@@ -33,11 +31,11 @@ flowchart TB
         PALC --> PKGDLL
     end
 
-    ENTRY["AEAssist4.CoreEntry<br/>四个 Initialize 重载的汇聚点"]
+    ENTRY["AEAssist4.CoreEntry<br/>线上与离线 Initialize 汇聚点"]
 
     subgraph DI["DI 组合根 · ServiceRegistrar"]
         direction TB
-        BUILD["Build(IDalamudHost)<br/>Loader 路径：建容器并返回 provider"]
+        BUILD["Build(IDalamudHost)<br/>线上路径：建容器并返回 provider"]
         REGISTER["Register(IServiceCollection)<br/>Simulator 路径：只注册，不 Build"]
         MANUAL["少量手工注册<br/>Clock 双接口转发 (IClock / IComputeClock)<br/>ICombatRoutineService 接口转发<br/>Configuration 从宿主加载"]
         G1["AddGeneratedDalamudServices<br/>按 IDalamudHost 属性生成"]
@@ -76,15 +74,15 @@ flowchart TB
         direction TB
         CONTRACTS["AEAssist4.CombatRoutine.Contracts<br/>纯值 / 接口 / 枚举，不引用 Core、Dalamud、ImGui"]
         JOBS["AEAssist4.Jobs · 23 个内置职业<br/>JobCatalog / IJobDefinition / IJobWorld / IJobClient"]
-        SCRIPTING["AEAssist4.Timeline.Scripting<br/>受控时间轴 C# 脚本 Roslyn 编译与可回收加载（不引用 Core）"]
+        SCRIPTING["AEAssist4.Scripting<br/>统一 Roslyn 动态编译、安全扫描与可回收加载（含时间轴 scripts[]，不引用 Core）"]
         IMGUIEX["AEAssist4.ImGuiEx<br/>Primitives / Layout / Controls / Effects / Safety / Automation<br/>ImGui 安全封装（不引用 Core）"]
         ACRS["AEAssist.ACR.* · 23 个策略入口包"]
     end
 
-    DALAMUD --> LOADER
+    DALAMUD --> PLUGIN
     SIMU --> SIM
     SIMU --> MOCK
-    ALC --> ENTRY
+    LAYOUT --> ENTRY
     OVR --> ENTRY
     ENTRY --> PALC
     ENTRY --> BUILD
@@ -111,7 +109,7 @@ flowchart TB
     classDef mem fill:#fef3c7,stroke:#b45309,color:#78350f
     classDef proj fill:#f1f5f9,stroke:#475569,color:#0f172a
     class DALAMUD,SIMU host
-    class LOADER,SIG,NOCOMPILE,ALC,MOCK,OVR,PALC,PKGDLL,SIM path
+    class PLUGIN,DIINJ,LAYOUT,MOCK,OVR,PALC,PKGDLL,SIM path
     class ENTRY,BUILD,REGISTER,MANUAL,G1,G2,G3,GEN,APP,PIPE core
     class MIF,MIMPL,FFXIV,FACE,LEDGER,PORT,OBJ mem
     class CONTRACTS,JOBS,SCRIPTING,IMGUIEX,ACRS proj

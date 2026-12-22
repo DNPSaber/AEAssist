@@ -289,36 +289,6 @@ public sealed class HostRulesAnalyzerTests
     }
 
     [Fact]
-    public async Task Aeas0008_ExemptsAEAssist4LoaderAssembly()
-    {
-        const string source = """
-            using System;
-            using System.Diagnostics;
-
-            namespace AEAssist4.Loader.Updater
-            {
-                public static class LoaderClockProbe
-                {
-                    public static object Read() => (
-                        DateTime.UtcNow,
-                        DateTimeOffset.Now,
-                        Stopwatch.GetTimestamp(),
-                        Environment.TickCount64,
-                        TimeProvider.System);
-                }
-            }
-            """;
-
-        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
-            new NoDirectClockAnalyzer(),
-            source,
-            assemblyName: "AEAssist4.Loader",
-            TestContext.Current.CancellationToken);
-
-        Assert.Empty(diagnostics);
-    }
-
-    [Fact]
     public async Task Aeas0009_ReportsUsingStaticAndExpandedPairedCalls_ExemptsImGuiExOnly()
     {
         const string source = """

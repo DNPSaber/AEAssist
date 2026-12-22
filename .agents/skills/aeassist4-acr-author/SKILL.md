@@ -90,6 +90,6 @@ Register standardized named commands using `AcrCommonCommands` (`MitigationSpec`
    - Upload the zip assets to your GitHub/Gitee Release and commit `acr-repo.json` to your repository root.
    - Users paste your repository URL into AEAssist4 **Combat Routine → External ACRs** to download, update, and hot-reload in-game.
 4. **Local in-game reload & diagnostics**:
-   - Copy `.\out\ACR\<Name>\` into AEAssist4's `ACR\` directory (sibling of `AEAssist4.Loader.dll` or `Output\Release\ACR\`) and click **Reload All ACR** in **Combat Routine → Developer**.
+   - Copy `.\out\ACR\<Name>\` into AEAssist4's persistent `ACR\` directory (`%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\` in production or `Output\Release\ACR\` in dev builds) and click **Reload All ACR** in **Combat Routine → Developer**.
 
 See [references/acr-contracts-cheatsheet.md](references/acr-contracts-cheatsheet.md) for `ICombatFrame` fields, `FrameQuery` helpers, `ExecutionWindow`, and `AEAS0001`–`AEAS0014` details.

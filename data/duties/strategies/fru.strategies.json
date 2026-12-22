@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "fru",
+  "strategies": [
+    {
+      "dutyKey": "fru",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p2.light_rampant": "MoogleSwap",
+        "p3.apoc_swap": "cn_moogle",
+        "p4.ct_anchor": "cn_moogle"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P4",
+          "offsetMs": 42000,
+          "tag": "fru_p4_crystal_time_sprint",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "p2.light_rampant": "Game8Box",
+        "p3.apoc_swap": "jp_game8",
+        "p4.ct_anchor": "jp_game8"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P4",
+          "offsetMs": 42000,
+          "tag": "fru_p4_crystal_time_sprint",
+          "isMandatory": true
+        }
+      ]
+    },
+    {
+      "dutyKey": "fru",
+      "strategyId": "cn-pug",
+      "displayName": "CN-PUG",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "p2.light_rampant": "MoogleSwap",
+        "p3.apoc_swap": "cn_moogle",
+        "p4.ct_anchor": "cn_moogle"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "P4",
+          "offsetMs": 42000,
+          "tag": "fru_p4_crystal_time_sprint",
+          "isMandatory": true
+        }
+      ]
+    }
+  ]
+}

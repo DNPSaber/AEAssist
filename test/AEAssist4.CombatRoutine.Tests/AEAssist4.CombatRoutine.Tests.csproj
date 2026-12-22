@@ -20,12 +20,15 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.6.0" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
-    <ProjectReference Include="..\..\src\AEAssist4.Loader\AEAssist4.Loader.csproj" />
-    <!-- 发布工具的纯逻辑（清单构建/差异/路径规则）与 Loader 清单协议共用测试口径。 -->
-    <ProjectReference Include="..\..\tools\AEAssist4.ReleaseTool.Core\AEAssist4.ReleaseTool.Core.csproj" />
+    <!-- CombatReplay 离线闭环三引擎仿真与多攻略 A/B 对比引擎。 -->
+    <ProjectReference Include="..\..\tools\AEAssist4.CombatReplay\AEAssist4.CombatReplay.csproj" />
+    <!-- Studio 外部可视化流程/策略/回放编辑器嵌入式回环 HTTP 服务。 -->
+    <ProjectReference Include="..\..\tools\AEAssist4.Studio\AEAssist4.Studio.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.Analyzers\AEAssist4.Analyzers.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.CombatRoutine.Contracts\AEAssist4.CombatRoutine.Contracts.csproj" />
-    <ProjectReference Include="..\..\src\AEAssist4.Timeline.Scripting\AEAssist4.Timeline.Scripting.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.Scripting\AEAssist4.Scripting.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.Mechanics\AEAssist4.Mechanics.csproj" />
+    <ProjectReference Include="..\..\src\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4\AEAssist4.csproj" />
     <!-- `ImGuiExTests` 直接断言 ImGuiEx 的纯逻辑面（Card 的标识派生与高度缓存、PageHost 的选中语义）。
          Core 虽然间接引用它，但显式引用才说明"这个工程的测试目标是谁"。 -->

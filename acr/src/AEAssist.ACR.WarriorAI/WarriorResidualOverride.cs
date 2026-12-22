@@ -411,7 +411,7 @@ internal static class WarriorResidualOverride
             case 31: return ctx.IsSettled ? 1f : 0f;
             case 32:
             {
-                var ready = SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.Potion, false)
+                var ready = ctx.Frame.AutoPotionEnabled
                     && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs);
                 return ready ? 1f : 0f;
             }
@@ -560,7 +560,7 @@ internal static class WarriorResidualOverride
                 return false;
             case 103:
                 if (ctx.Melee && ctx.Releasing
-                    && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.Potion, false)
+                    && ctx.Frame.AutoPotionEnabled
                     && BurstPotionGuard.CanUse(ctx.Frame, Potion.Key, ctx.Target, ctx.FightRemainingMs, ctx.DowntimeInMs))
                 {
                     result = IntentBuild.Potion(Potion.Key);

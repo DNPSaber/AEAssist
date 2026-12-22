@@ -446,13 +446,6 @@ public sealed class SummonerCombatRunTests
         var activeFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: false, targetInCombat: false,
             canSubmitGcd: true, canSubmitOgcd: false, dutyState: DutyState.InProgress);
         frozen.Update?.Invoke(activeFrame, lifecycleCtx);
-        var disabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>
-        {
-            ["auto-carbuncle"] = SettingValue.FromBool(false)
-        });
-        Assert.Equal(ResolverOutcome.NoDecision,
-            frozen.ResolverHandlers["Pull:summoner-pull"](activeFrame, disabledCtx).Outcome);
-
         var defaultPull = frozen.ResolverHandlers["Pull:summoner-pull"](activeFrame, new ResolverContext(1, default));
         Assert.Equal(ResolverOutcome.Execute, defaultPull.Outcome);
         Assert.Equal("summon-carbuncle", defaultPull.Intent.ActionKey.Value);
@@ -850,16 +843,14 @@ public sealed class SummonerCombatRunTests
         var highEnd = Assert.Single(ui.Presets, p => p.Key == "preset.high_end");
         var dungeon = Assert.Single(ui.Presets, p => p.Key == "preset.dungeon");
 
-        Assert.Contains(ui.Mutations, m => highEnd.MutationKeys.Contains(m.Key) && m.SettingKey == "dungeon-save-burst" && !m.Value.Bool);
-        Assert.Contains(ui.Mutations, m => dungeon.MutationKeys.Contains(m.Key) && m.SettingKey == "dungeon-save-burst" && m.Value.Bool);
         Assert.Contains(ui.Mutations, m => highEnd.MutationKeys.Contains(m.Key) && m.SettingKey == "hold-crimson-cyclone-moving" && m.Value.Bool);
         Assert.Contains(ui.Mutations, m => dungeon.MutationKeys.Contains(m.Key) && m.SettingKey == "hold-crimson-cyclone-moving" && m.Value.Bool);
-        Assert.Contains(ui.Mutations, m => dungeon.MutationKeys.Contains(m.Key) && m.SettingKey == "potion" && !m.Value.Bool);
 
         Assert.Equal(2, ui.Panes.Count);
         var controlsPane = Assert.Single(ui.Panes, p => p.Key == "controls");
         var hotkeysPane = Assert.Single(ui.Panes, p => p.Key == "hotkeys");
-        Assert.Equal(6, controlsPane.ItemKeys.Count);
+        Assert.Equal(["auto-crimson-cyclone"], controlsPane.ItemKeys);
+        Assert.DoesNotContain("dungeon-save-burst", controlsPane.ItemKeys);
         Assert.Equal(3, hotkeysPane.ItemKeys.Count);
     }
 
@@ -871,7 +862,7 @@ public sealed class SummonerCombatRunTests
 
         var potionUsedInWorld = false;
         var potionAttempts = Run(100, enemyCount: 1, duration: 25_000, countdownMs: 5_000,
-            configure: ui => Assert.True(ui.SetControl("potion", SettingValue.FromBool(true))),
+            configure: _ => App.Resolve<Configuration>().CombatRoutine.AutoPotion = true,
             inspect: world => potionUsedInWorld = world.UseLog.Any(u => u.ActionId == SimulatedPotions.Intelligence.ActionId));
 
         Assert.Contains(potionAttempts, a => a.ActionKind == ActionKind.Potion && a.ActualId == SimulatedPotions.Intelligence.ActionId);

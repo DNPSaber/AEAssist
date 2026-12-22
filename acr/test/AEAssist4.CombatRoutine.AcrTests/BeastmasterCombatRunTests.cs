@@ -146,18 +146,16 @@ public sealed class BeastmasterCombatRunTests
         Assert.True(gauge.Beastmaster is { ActiveBattlehorn: 1 });
     }
 
-    [Theory]
-    [InlineData(false, 0)]
-    [InlineData(true, 2)]
-    public void CountdownRespectsAutoSummonAndDoesNotReplaceAnActiveFamiliar(bool enabled, byte activeHorn)
+    [Fact]
+    public void CountdownDoesNotReplaceAnActiveFamiliar()
     {
         var world = BeforePull(3_000);
         world.SetGauge(new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null)
         {
-            Beastmaster = new BeastmasterGauge { ActiveBattlehorn = activeHorn }
+            Beastmaster = new BeastmasterGauge { ActiveBattlehorn = 2 }
         });
 
-        Assert.Empty(Run(world, 2_900, ("auto-summon-battlehorn", enabled)));
+        Assert.Empty(Run(world, 2_900));
     }
 
     [Fact]
@@ -419,23 +417,14 @@ public sealed class BeastmasterCombatRunTests
 
         var highEnd = Assert.Single(ui.Presets, p => p.Key == "preset.high_end");
         var dungeon = Assert.Single(ui.Presets, p => p.Key == "preset.dungeon");
-        var mutations = ui.Mutations.ToDictionary(m => m.Key, StringComparer.Ordinal);
-        Assert.False(mutations["mut.dungeon_save_burst.off"].Value.Bool);
-        Assert.True(mutations["mut.dungeon_save_burst.on"].Value.Bool);
-        Assert.Contains("mut.dungeon_save_burst.off", highEnd.MutationKeys);
-        Assert.Contains("mut.dungeon_save_burst.on", dungeon.MutationKeys);
-        Assert.Contains("mut.potion.off", dungeon.MutationKeys);
+        Assert.Contains("mut.auto_capture.off", highEnd.MutationKeys);
         Assert.Contains("mut.final_sting.off", dungeon.MutationKeys);
 
         var gcd = frozen.ResolverHandlers[Assert.Single(frozen.Resolvers, r => r.Lane == ResolverLane.Gcd).Key];
         var ogcd = frozen.ResolverHandlers[Assert.Single(frozen.Resolvers, r => r.Lane == ResolverLane.Ogcd).Key];
         var defaultCtx = new ResolverContext(1, default);
-        var highEndCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
-        {
-            ["dungeon-save-burst"] = SettingValue.FromBool(false)
-        });
 
-        // 4 人本非首领残血小怪（15% HP）：默认/四人本预设下保留大招、声援/鼓劲/释放/盾牌冲击与强化斧。
+        // 4 人本非首领残血小怪（15% HP）：默认/开启道中留爆发下保留大招、声援/鼓劲/释放/盾牌冲击与强化斧。
         var dyingTrash = BuildScenarioFrame(
             frozen.ActionCatalog,
             new BeastmasterGauge(150, 150, 0, 1, 0, BeastmasterAffinity.None, 0, 0, 0x0F),
@@ -451,9 +440,10 @@ public sealed class BeastmasterCombatRunTests
         Assert.Equal("smash", gcd(dyingTrash, defaultCtx).Intent.ActionKey.Value);
         Assert.Equal(ResolverOutcome.NoDecision, ogcd(dyingTrash, defaultCtx).Outcome);
 
-        // 关闭 dungeon-save-burst（对应 preset.high_end）后正常打出强化斧与大招。
-        Assert.Equal("gale-axe", gcd(dyingTrash, highEndCtx).Intent.ActionKey.Value);
-        Assert.Equal("signature-move", ogcd(dyingTrash, highEndCtx).Intent.ActionKey.Value);
+        // 宿主关闭道中留爆发（DungeonSaveBurstDisabled = true）后正常打出强化斧与大招。
+        var unheldTrash = dyingTrash with { DungeonSaveBurstDisabled = true };
+        Assert.Equal("gale-axe", gcd(unheldTrash, defaultCtx).Intent.ActionKey.Value);
+        Assert.Equal("signature-move", ogcd(unheldTrash, defaultCtx).Intent.ActionKey.Value);
 
         // 4 人本首领战即使血量 <= 15% 也不触发小怪保留，正常倾泻大招与强化斧。
         var dungeonBoss = BuildScenarioFrame(
@@ -605,8 +595,8 @@ public sealed class BeastmasterCombatRunTests
                 RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true,
                 CanSubmitOgcd: true, SecondHalfOpen: false, ClosedForCycle: false);
             var tightWindow = openWindow with { GcdRemainingMs = 600 };
-            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow }, potionCtx);
-            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow }, potionCtx);
+            tightResult = ogcdHandler(frame with { ExecutionWindow = tightWindow, AutoPotionEnabled = true }, potionCtx);
+            openResult = ogcdHandler(frame with { ExecutionWindow = openWindow, AutoPotionEnabled = true }, potionCtx);
         }));
 
         Assert.NotEqual("potion", tightResult.Intent.ActionKey.Value);
@@ -781,7 +771,16 @@ public sealed class BeastmasterCombatRunTests
         {
             var ui = loaded.Ui;
             foreach (var (key, enabled) in toggles)
-                Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            {
+                if (key == "potion")
+                    App.Resolve<Configuration>().CombatRoutine.AutoPotion = enabled;
+                else if (key == "auto-beast-tech")
+                    Assert.True(ui.SetSetting(key, SettingValue.FromBool(enabled)));
+                else if (key == "auto-summon-battlehorn")
+                    continue;
+                else
+                    Assert.True(ui.SetControl(key, SettingValue.FromBool(enabled)));
+            }
             ui.PublishFrame();
             var combat = App.Resolve<ICombatRoutineService>();
             combat.IsEnabled = true;

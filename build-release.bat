@@ -11,8 +11,8 @@ rem    build-release.bat clean                  dotnet clean both solutions firs
 rem    build-release.bat pause                  keep the window open at the end
 rem    build-release.bat /p:NuGetAudit=false    extra args go to dotnet build
 rem
-rem  Output: Output\Release\ (AEAssist4\, ACR\, Simulator\, Timelines\), tools
-rem  in Output\Tools\ (configuration independent).
+rem  Output: Output\Release\ (AEAssist4\, ACR\, Simulator\, Timelines\, Duties\,
+rem  TimelineSkills\, AEAssist4.zip, pluginmaster.json), tools in Output\Tools\.
 rem
 rem  NOTE: keep this file ASCII-only. cmd.exe parses batch files with the
 rem  OEM code page, so non-ASCII text here breaks the parser on some hosts.
@@ -77,10 +77,15 @@ if "%DO_CLEAN%"=="1" (
     set "EXITCODE=1"
     goto done
   )
+  if exist "Output\%CONFIG%\AEAssist4" rmdir /s /q "Output\%CONFIG%\AEAssist4"
 )
 
+rem Remove pre-migration legacy nested Core/ and AEAssist4.Loader.* artifacts so incremental builds stay layout-clean.
+if exist "Output\%CONFIG%\AEAssist4\Core" rmdir /s /q "Output\%CONFIG%\AEAssist4\Core"
+if exist "Output\%CONFIG%\AEAssist4\AEAssist4.Loader.*" del /f /q "Output\%CONFIG%\AEAssist4\AEAssist4.Loader.*"
+
 echo.
-echo === [1/5] AEAssist4.sln (host: Core / Loader / ImGuiEx / Analyzers / Contracts / Simulation / Mocks) ===
+echo === [1/5] AEAssist4.sln (host: AEAssist4 / ImGuiEx / Analyzers / Contracts / Jobs / Mechanics / DutyFlow / Scripting / Simulation / Mocks) ===
 dotnet build AEAssist4.sln -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:m %EXTRA%
 if errorlevel 1 (
   echo.
@@ -122,17 +127,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo === [4/5] Package OssRelease bundle ===
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-oss-release.ps1 -Configuration %CONFIG%
-if errorlevel 1 (
-  echo.
-  echo [ERR] OssRelease packaging failed.
-  set "EXITCODE=1"
-  goto done
-)
-
-echo.
-echo === [4b/5] Stage official timelines into the dev runtime layout ===
+echo === [4/5] Stage official timelines and declarative duty data ===
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG%
 if errorlevel 1 (
   echo.
@@ -141,12 +136,26 @@ if errorlevel 1 (
   goto done
 )
 
+if exist "data\duties\manifest.json" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $src=(Resolve-Path 'data\duties').Path; $dst=Join-Path $PWD 'Output\%CONFIG%\Duties'; if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }; New-Item -ItemType Directory -Force -Path $dst | Out-Null; Get-ChildItem -Path $src -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/]\.cache([\\/]|$)' -and $_.Name -notlike '*.tmp-*' } | ForEach-Object { $rel=$_.FullName.Substring($src.Length).TrimStart('\','/'); $to=Join-Path $dst $rel; $dir=Split-Path -Parent $to; if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }; Copy-Item -Path $_.FullName -Destination $to -Force }"
+  if errorlevel 1 (
+    echo.
+    echo [ERR] dev Duties staging failed.
+    set "EXITCODE=1"
+    goto done
+  )
+) else (
+  echo [ERR] data\duties\manifest.json not found.
+  set "EXITCODE=1"
+  goto done
+)
+
 echo.
-echo === [5/5] Package local distribution zip ===
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-local-bundle.ps1 -Configuration %CONFIG%
+echo === [5/5] Package Dalamud plugin zip and pluginmaster.json ===
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-dalamud-release.ps1 -Configuration %CONFIG%
 if errorlevel 1 (
   echo.
-  echo [ERR] local distribution zip packaging failed.
+  echo [ERR] Dalamud release packaging failed.
   set "EXITCODE=1"
   goto done
 )
@@ -154,13 +163,14 @@ if errorlevel 1 (
 echo.
 echo ============================================================
 echo  build finished
-echo    host    Output\%CONFIG%\AEAssist4\  (Loader in place, Core in AEAssist4\Core\)
-echo    ACR     Output\%CONFIG%\ACR\BardAI\  MachinistAI\  PictomancerAI\  WhiteMageAI\  WarriorAI\
+echo    plugin  Output\%CONFIG%\AEAssist4\  (AEAssist4.dll + AEAssist4.json + AEAssist4.deps.json)
+echo    ACR     Output\%CONFIG%\ACR\  (23 built-in ACR packages)
 echo    axes    Output\%CONFIG%\Timelines\_baseline\  (also used by the Simulator)
-echo    oss     Output\%CONFIG%\OssRelease\
-echo    zip     Output\%CONFIG%\AEAssist4-^<version^>-win-x64.zip
-echo    sim     Output\%CONFIG%\Simulator\
+echo    duties  Output\%CONFIG%\Duties\  (declarative mechanics/strategies/waymarks/flows)
 echo    skills  Output\%CONFIG%\TimelineSkills\
+echo    zip     Output\%CONFIG%\AEAssist4.zip  (flat Dalamud custom repo package)
+echo    master  Output\%CONFIG%\pluginmaster.json
+echo    sim     Output\%CONFIG%\Simulator\
 echo    tools   Output\Tools\
 echo ============================================================
 

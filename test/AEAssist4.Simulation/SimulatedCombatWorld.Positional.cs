@@ -89,7 +89,8 @@ public sealed partial class SimulatedCombatWorld
     internal ReadOnlySpan<StatusSnapshot> Statuses =>
         _sourceLost ? ReadOnlySpan<StatusSnapshot>.Empty : _statuses.AsSpan(0, _statusCount);
 
-    internal bool HasPlayerStatus(uint statusId)
+    /// <summary>查询玩家当前是否挂载指定状态（来源不限；失联时返回 false）。</summary>
+    public bool HasPlayerStatus(uint statusId)
     {
         if (_sourceLost)
             return false;

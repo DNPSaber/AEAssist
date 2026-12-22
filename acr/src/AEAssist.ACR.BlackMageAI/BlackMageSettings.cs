@@ -7,24 +7,9 @@ namespace AEAssist.ACR.BlackMageAI;
 /// <summary>黑魔法师面板声明：通过 <see cref="AcrStandardUiBuilder"/> 装配开怪开关、热键、更新日志与浮层窗格。</summary>
 internal static class BlackMageSettings
 {
-    public const string AutoPull = BlackMageOpener.AutoPull;
-    public const string AutoUmbralSoul = "auto-umbral-soul";
-    public const string DungeonSaveBurst = "dungeon-save-burst";
-    public const string Potion = "potion";
     public const string HotkeyAddle = BlackMageCommands.CommandMitPartyAddle;
     public const string HotkeyManaward = BlackMageCommands.CommandMitSelfManaward;
     public const string HotkeySurecast = BlackMageCommands.CommandUtilAntiKb;
-
-    public const string MutCountdownPullOn = "mut.countdown_pull.on";
-    public const string MutCountdownPullOff = "mut.countdown_pull.off";
-    public const string MutAutoUmbralSoulOn = "mut.auto_umbral_soul.on";
-    public const string MutAutoUmbralSoulOff = "mut.auto_umbral_soul.off";
-    public const string MutDungeonSaveBurstOn = "mut.dungeon_save_burst.on";
-    public const string MutDungeonSaveBurstOff = "mut.dungeon_save_burst.off";
-    public const string MutPotionOff = "mut.potion.off";
-
-    public const string PresetHighEnd = "preset.high_end";
-    public const string PresetDungeon = "preset.dungeon";
 
     public const string OverlayPaneControls = "controls";
     public const string OverlayPaneHotkeys = "hotkeys";
@@ -35,38 +20,6 @@ internal static class BlackMageSettings
     private static RotationUi BuildUi() =>
         new AcrStandardUiBuilder()
             .ConfigureStandardOverlayPanes("ai.blm", controlsPerRow: 4, hotkeysPerRow: 4)
-            .AddToggle(
-                AutoPull,
-                "ai.blm.countdown_pull", // 倒计时预读爆炎
-                "ai.blm.short.countdown_pull", // 倒计时开怪
-                defaultValue: true,
-                sectionKey: "ai.blm.section.opener", // 开怪与起手
-                descriptionKey: "ai.blm.countdown_pull_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                AutoUmbralSoul,
-                "ai.blm.auto_umbral_soul", // 脱战自动灵极魂
-                "ai.blm.short.auto_umbral_soul", // 自动灵极魂
-                defaultValue: true,
-                sectionKey: "ai.blm.section.dungeon", // 副本与日随
-                descriptionKey: "ai.blm.auto_umbral_soul_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                DungeonSaveBurst,
-                "ai.blm.dungeon_save_burst", // 副本道中保留爆发
-                "ai.blm.short.dungeon_save_burst", // 道中留爆发
-                defaultValue: true,
-                sectionKey: "ai.blm.section.dungeon", // 副本与日随
-                descriptionKey: "ai.blm.dungeon_save_burst_hint",
-                includeInOverlay: true)
-            .AddToggle(
-                Potion,
-                "ai.blm.potion", // 双数分钟爆发使用智力药
-                "ai.blm.short.potion", // 爆发药
-                defaultValue: false,
-                sectionKey: "ai.blm.section.combat", // 战斗与爆发
-                descriptionKey: "ai.blm.potion_hint",
-                includeInOverlay: true)
             .AddOverlayHotkey(
                 HotkeyAddle,
                 "ai.blm.hotkey.addle", // 昏乱
@@ -82,36 +35,6 @@ internal static class BlackMageSettings
                 "ai.blm.hotkey.surecast", // 沉稳咏唱
                 new HotkeyChord(VirtualKeys.VK_3, Control: true, Alt: true),
                 BlackMageActions.Surecast.CanonicalId)
-            .AddBoolMutations(
-                MutCountdownPullOn,
-                MutCountdownPullOff,
-                AutoPull,
-                "Enable countdown precast Fire III opener",
-                "Disable countdown precast Fire III opener")
-            .AddBoolMutations(
-                MutAutoUmbralSoulOn,
-                MutAutoUmbralSoulOff,
-                AutoUmbralSoul,
-                "Enable out-of-combat Transpose and Umbral Soul upkeep",
-                "Disable out-of-combat Umbral Soul upkeep")
-            .AddBoolMutations(
-                MutDungeonSaveBurstOn,
-                MutDungeonSaveBurstOff,
-                DungeonSaveBurst,
-                "Save burst on dying dungeon packs",
-                "Spend burst normally without dungeon trash hold")
-            .AddMutation(MutPotionOff, Potion, SettingValue.FromBool(false), "Disable burst intelligence potion")
-            .AddPreset(
-                PresetHighEnd,
-                MutCountdownPullOn,
-                MutAutoUmbralSoulOn,
-                MutDungeonSaveBurstOff)
-            .AddPreset(
-                PresetDungeon,
-                MutCountdownPullOn,
-                MutAutoUmbralSoulOn,
-                MutDungeonSaveBurstOn,
-                MutPotionOff)
             .AddChangelog(
                 "4.3.0",
                 "2026-12-15",

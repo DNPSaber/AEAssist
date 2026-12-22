@@ -16,13 +16,11 @@ public sealed class MemApiCombat : IMemApiCombat
 {
     private readonly IObjectTable _objectTable;
     private readonly IDataManager _dataManager;
-    private readonly ICommandManager _commandManager;
 
-    public MemApiCombat(IObjectTable objectTable, IDataManager dataManager, ICommandManager commandManager)
+    public MemApiCombat(IObjectTable objectTable, IDataManager dataManager)
     {
         _objectTable = objectTable;
         _dataManager = dataManager;
-        _commandManager = commandManager;
     }
 
     // ── GCD ──────────────────────────────────────────────────────────
@@ -105,9 +103,6 @@ public sealed class MemApiCombat : IMemApiCombat
         var rad = MathF.Atan2(dir.X, dir.Z);
         SetRotation(rad);
     }
-
-    public void SetAutoMove(bool enable) =>
-        _commandManager.ProcessCommand(enable ? "/automove on" : "/automove off");
 
     // ── HP ───────────────────────────────────────────────────────────
 

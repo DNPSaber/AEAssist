@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Log;
-using AEAssist4.Timeline.Scripting;
+using AEAssist4.Scripting;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -36,6 +36,7 @@ public sealed class EncounterSensorHost : IDisposable
     private readonly TimelineSchedule? _schedule;
     private readonly Action<string> _logInfo;
     private readonly Action<string> _logWarning;
+    private ITimelineBlackboard? _blackboard;
 
     private readonly Dictionary<string, int> _variableIndexByName;
     private readonly string[] _variableNames;
@@ -81,14 +82,16 @@ public sealed class EncounterSensorHost : IDisposable
         TimelineCompiledEncounterPlan? encounterPlan,
         TimelineSchedule? schedule,
         Action<string>? logInfo = null,
-        Action<string>? logWarning = null)
+        Action<string>? logWarning = null,
+        ITimelineBlackboard? blackboard = null)
         : this(
             compiled ?? throw new ArgumentNullException(nameof(compiled)),
             [],
             encounterPlan,
             schedule,
             logInfo,
-            logWarning)
+            logWarning,
+            blackboard)
     {
     }
 
@@ -97,14 +100,16 @@ public sealed class EncounterSensorHost : IDisposable
         TimelineCompiledEncounterPlan encounterPlan,
         TimelineSchedule? schedule,
         Action<string>? logInfo = null,
-        Action<string>? logWarning = null)
+        Action<string>? logWarning = null,
+        ITimelineBlackboard? blackboard = null)
         : this(
             null,
             [],
             encounterPlan ?? throw new ArgumentNullException(nameof(encounterPlan)),
             schedule,
             logInfo,
-            logWarning)
+            logWarning,
+            blackboard)
     {
     }
 
@@ -114,7 +119,8 @@ public sealed class EncounterSensorHost : IDisposable
         TimelineCompiledEncounterPlan? encounterPlan,
         TimelineSchedule? schedule,
         Action<string>? logInfo,
-        Action<string>? logWarning)
+        Action<string>? logWarning,
+        ITimelineBlackboard? blackboard = null)
     {
         _compiled = compiled;
         _directScripts = directScripts;
@@ -122,6 +128,7 @@ public sealed class EncounterSensorHost : IDisposable
         _schedule = schedule;
         _logInfo = logInfo ?? CoreLogger.Info;
         _logWarning = logWarning ?? CoreLogger.Warning;
+        _blackboard = blackboard;
         _context = new SensorContext(this);
 
         var varCount = encounterPlan?.Variables.Count ?? 0;
@@ -196,18 +203,19 @@ public sealed class EncounterSensorHost : IDisposable
         Func<ITimelineEncounterScript> factory,
         TimelineSchedule? schedule,
         Action<string>? logInfo = null,
-        Action<string>? logWarning = null)
+        Action<string>? logWarning = null,
+        ITimelineBlackboard? blackboard = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         var warn = logWarning ?? CoreLogger.Warning;
         try
         {
             var script = factory();
-            return new EncounterSensorHost(null, [script], null, schedule, logInfo, warn);
+            return new EncounterSensorHost(null, [script], null, schedule, logInfo, warn, blackboard);
         }
         catch (Exception ex)
         {
-            var host = new EncounterSensorHost(null, [], null, schedule, logInfo, warn);
+            var host = new EncounterSensorHost(null, [], null, schedule, logInfo, warn, blackboard);
             if (CombatLog.IsActive)
             {
                 CombatLog.Error(
@@ -231,9 +239,10 @@ public sealed class EncounterSensorHost : IDisposable
         string reason,
         TimelineSchedule? schedule,
         Action<string>? logInfo = null,
-        Action<string>? logWarning = null)
+        Action<string>? logWarning = null,
+        ITimelineBlackboard? blackboard = null)
     {
-        var host = new EncounterSensorHost(null, [], null, schedule, logInfo, logWarning);
+        var host = new EncounterSensorHost(null, [], null, schedule, logInfo, logWarning, blackboard);
         host.Trip(reason, strikes: 1, elapsedMs: 0.0, exceptionType: null, msg: reason);
         return host;
     }
@@ -249,6 +258,12 @@ public sealed class EncounterSensorHost : IDisposable
 
     /// <summary>当前 run 变量、标志与整数状态的只读镜像（供诊断与测试读取）。</summary>
     public IReadOnlyDictionary<string, TimelineValue> Variables => _variablesMirror;
+
+    /// <summary>当前绑定的时间轴单局跨阶段黑板（直接读取解释器绑定实例，无全局静态回退）。</summary>
+    public ITimelineBlackboard? Blackboard => _blackboard;
+
+    /// <summary>显式绑定或解绑时间轴单局跨阶段黑板。</summary>
+    public void AttachBlackboard(ITimelineBlackboard? blackboard) => _blackboard = blackboard;
 
     /// <summary>当前帧上下文实例（仅供受控回调与单元测试读写）。</summary>
     internal ITimelineEncounterContext Context => _context;
@@ -347,6 +362,7 @@ public sealed class EncounterSensorHost : IDisposable
         var oldVal = _variableValues[idx];
         _variableValues[idx] = value;
         _variablesMirror[name] = TimelineValue.FromUtf8String(value);
+        Blackboard?.SetVariable(name, value, "enc");
 
         if (!string.Equals(oldVal, value, StringComparison.Ordinal) && CombatLog.IsActive)
         {
@@ -551,6 +567,7 @@ public sealed class EncounterSensorHost : IDisposable
         public TimelinePhaseState PhaseState => host._currentPhaseState;
         public TimelineSchedule? Schedule => host._schedule;
         public long CombatElapsedMs => host._currentCombatElapsedMs;
+        public ITimelineBlackboard? Blackboard => host.Blackboard;
 
         public string GetVariable(string name)
         {
@@ -581,6 +598,7 @@ public sealed class EncounterSensorHost : IDisposable
             host._variablesMirror[name] = tv;
             if (host._externalVariablesMirror is not null)
                 host._externalVariablesMirror[name] = tv;
+            host.Blackboard?.SetVariable(name, value, "enc");
 
             if (!string.Equals(oldVal, value, StringComparison.Ordinal) && CombatLog.IsActive)
             {
@@ -620,6 +638,7 @@ public sealed class EncounterSensorHost : IDisposable
             host._variablesMirror[name] = tv;
             if (host._externalVariablesMirror is not null)
                 host._externalVariablesMirror[name] = tv;
+            host.Blackboard?.SetFlag(name, value, "enc");
 
             if (oldVal != value && CombatLog.IsActive)
             {
@@ -659,6 +678,7 @@ public sealed class EncounterSensorHost : IDisposable
             host._variablesMirror[name] = tv;
             if (host._externalVariablesMirror is not null)
                 host._externalVariablesMirror[name] = tv;
+            host.Blackboard?.SetInt(name, value, "enc");
 
             if (oldVal != value && CombatLog.IsActive)
             {
