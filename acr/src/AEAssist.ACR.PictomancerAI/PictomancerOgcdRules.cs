@@ -30,9 +30,37 @@ internal static class PictomancerOgcdRules
             Rules),
     ];
 
+    // GCD 空闲帧（刚开星空还没出下一个 GCD）只评估可安全空插的自身能力技：
+    // 先开星空，再补减色混合（未满 100 级没有瞬发终结技时），移动中补重锤构想。
+    private static readonly PriorityRule<PictomancerContext>[] IdleRules =
+    [
+        new("pct.ogcd.idle-starry-muse", StarryMuseRule),
+        new("pct.ogcd.idle-subtractive-palette", IdleSubtractivePalette),
+        new("pct.ogcd.idle-hammer-muse", IdleHammerMuse),
+        new("pct.ogcd.idle-swiftcast", SwiftcastRule),
+    ];
+
+    private static readonly PriorityPhase<PictomancerContext>[] IdlePhases =
+    [
+        PriorityPhase<PictomancerContext>.Table(
+            static (in PictomancerContext ctx) => ctx.HasState && ctx.Frame.Encounter.InCombat == true && ctx.HasTarget,
+            IdleRules),
+    ];
+
     /// <summary>在给定单帧上下文中评估 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in PictomancerContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<PictomancerContext>(Phases, in ctx, out matchedRuleId);
+
+    /// <summary>在 GCD 空闲帧评估可空插的自身能力技（意图仍须 AllowIdleOgcd）。</summary>
+    public static ResolverResult EvaluateIdle(in PictomancerContext ctx, out string? matchedRuleId) =>
+        PriorityChain.EvaluatePhases<PictomancerContext>(IdlePhases, in ctx, out matchedRuleId);
+
+    // 空闲链只收确实带 AllowIdleOgcd 的分支：普通减色（量谱足够）与非移动重锤不在此命中，避免遮蔽后面的即刻咏唱。
+    private static ResolverResult IdleSubtractivePalette(in PictomancerContext ctx) =>
+        ctx.NeedsStarryPaletteWeave ? SubtractivePalette(in ctx) : ResolverResult.NoDecision;
+
+    private static ResolverResult IdleHammerMuse(in PictomancerContext ctx) =>
+        ctx.Moving ? HammerMuseRule(in ctx) : ResolverResult.NoDecision;
 
     private static ResolverResult StarryMuseRule(in PictomancerContext ctx)
     {
@@ -103,7 +131,8 @@ internal static class PictomancerOgcdRules
             && (!imminent || freePalette || spendBeforeStarry || ctx.Gauge.Palette == PaletteCap || ctx.SpendBurst)
             && (!ctx.FightEnding || ctx.FightRemainingMs >= 5_000 || ctx.Gauge.Paint > 0)
             && Ready(ctx.Frame, Palette)
-            ? Ability(Palette)
+            // GCD 空闲帧（刚开星空还没出下一个 GCD）允许先把这份白拿的减色混合插进去。
+            ? Ability(Palette, allowIdle: ctx.NeedsStarryPaletteWeave)
             : ResolverResult.NoDecision;
     }
 
@@ -157,6 +186,7 @@ internal static class PictomancerOgcdRules
         var fillerCastMs = FrameQuery.Action(ctx.Frame, ctx.Filler.Key)?.CastTimeMs ?? 0;
         var effectiveRemMs = ctx.EffectiveWindowRemainingMs;
         var castRescue = !ctx.Moving
+            && !ctx.IsHolyReady
             && !ctx.IsPrismReady
             && !ctx.IsRainbowReady
             && !ctx.IsCometReady

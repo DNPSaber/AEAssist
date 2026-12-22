@@ -325,6 +325,7 @@ internal readonly ref struct BlackMageContext
     public uint? EffectiveIceMp => Mp is { } rawMp ? Math.Min(MaxMp, rawMp + PendingIceMpGain) : null;
     public bool ElementTransitionPending => TrackerSnapshot.IsElementTransitionPending(Frame, in _gauge);
     public bool TransposePending => TrackerSnapshot.IsTransposeEffectPending(Frame, Level, in _gauge, IceMpPending, EffectiveIceMp);
+    public bool StarSpiritEntryActive => TrackerSnapshot.IsStarSpiritEntryActive(Frame);
 
     public bool IceReadyToLeave =>
         Gauge.UmbralIceStacks >= ElementStackCap
@@ -670,7 +671,7 @@ internal readonly ref struct BlackMageContext
 
     /// <summary>判断法术是否就绪且满足瞬发、禁读条与世界最大读条时间约束。</summary>
     public bool CanCast(ActionCatalogEntry spell) =>
-        CanUse(spell) && IsCastAllowed(
+        (CanUse(spell) || CanUseUniquePolyglotSpender(spell)) && IsCastAllowed(
             Frame,
             Level,
             spell,
@@ -680,6 +681,13 @@ internal readonly ref struct BlackMageContext
             Thunderhead,
             CastLimitMs,
             IsForecastLosslessInstant);
+
+    private bool CanUseUniquePolyglotSpender(ActionCatalogEntry spell) =>
+        Frame.AoeDisabled
+        && spell.Key == Foul.Key
+        && Level >= FoulLevel
+        && Level < XenoglossyLevel
+        && BlackMagePolicy.Ready(Frame, spell, NativeTarget, Forecast, ignoreAoeDisabled: true);
 
     /// <summary>判断指定技能是否就绪（不考虑前瞻窗）。</summary>
     public bool Ready(ActionCatalogEntry action) =>

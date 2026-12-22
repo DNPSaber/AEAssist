@@ -44,11 +44,21 @@ public sealed class TankHpToOneTracker
             if (ev.Kind is not (CombatEventKind.ActionEffect or CombatEventKind.CastFinished))
                 continue;
             // 只点名单个/部分队员的 1 血技能，不应因他人命中而给无关坦克加抑制窗。
-            if (ev.Kind == CombatEventKind.ActionEffect
-                && ev.TargetObjectId is { } target
-                && target != 0
-                && target != ev.ActorObjectId
-                && target != player.ObjectId)
+            // ActionEffect 的目标只是首个命中目标，玩家是否受击看完整命中列表的 TargetsLocalPlayer；
+            // CastFinished 带的目标则是读条目标，可直接按是否指向自己判断。
+            if (ev.Kind == CombatEventKind.ActionEffect)
+            {
+                if (!ev.TargetsLocalPlayer
+                    && ev.TargetObjectId is { } target
+                    && target != 0
+                    && target != ev.ActorObjectId
+                    && target != player.ObjectId)
+                    continue;
+            }
+            else if (ev.TargetObjectId is { } castTarget
+                && castTarget != 0
+                && castTarget != ev.ActorObjectId
+                && castTarget != player.ObjectId)
                 continue;
             if (ev.ActionId == 0 || ev.ActorObjectId == player.ObjectId || !IsKnownHpToOneAction(ev.ActionId))
                 continue;

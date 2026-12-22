@@ -34,7 +34,7 @@ python acr/config/timelines/tools/apply-sync-overrides.py --encounter <生成或
 python acr/config/timelines/tools/apply-sync-overrides.py --check
 ```
 
-`--encounter` 可重复指定，并使用各文件内的副本 ID 查找覆盖。省略该参数时默认处理基准 `_baseline/encounters` 中覆盖表所列副本，也可用 `--encounters-dir` 指向另一个具有分类子目录的副本轴根。`--check` 在覆盖缺失或无法应用时以非零退出码报告。应用后执行校验和独立回放。归档校验通过的副本轴后，先以 `sync-encounter --encounter <已归档副本轴> --dry-run` 验证职业轴绑定，再去掉 `--dry-run` 同步职业清单哈希。
+`--encounter` 可重复指定，并使用各文件内的副本 ID 查找覆盖（覆盖表里没有的副本跳过）。省略该参数时默认处理基准 `_baseline/encounters` 中全部副本轴，也可用 `--encounters-dir` 指向另一个具有分类子目录的副本轴根。`--check` 在覆盖缺失或无法应用时以非零退出码报告。`regenerate.sh` 会在校验副本轴前对生成结果逐个应用覆盖，并在收尾以 `--check` 复查。应用后执行校验和独立回放。归档校验通过的副本轴后，先以 `sync-encounter --encounter <已归档副本轴> --dry-run` 验证职业轴绑定，再去掉 `--dry-run` 同步职业清单哈希。
 
 `specs/` 是作者输入，随仓库保存以便复核阶段划分依据；它不参与运行时加载。
 

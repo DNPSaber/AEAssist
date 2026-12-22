@@ -70,6 +70,27 @@ public sealed class CrossAcrPitfallInvariantsTests
     }
 
     [Fact]
+    public void ActionCatalogMetadata_BlueMageSingleTargetSplashUsesAreaDamage()
+    {
+        ActionCatalogEntry[] singleTargetSplash =
+        [
+            BlueMageActions.WingedReprobation,
+            BlueMageActions.ConvictionMarcato,
+            BlueMageActions.MagicHammer,
+            BlueMageActions.CandyCane,
+            BlueMageActions.Tingle,
+            BlueMageActions.ShockStrike,
+            BlueMageActions.JKick,
+        ];
+
+        foreach (var action in singleTargetSplash)
+        {
+            Assert.False(action.IsOffensiveAoe, $"{action.Key} must remain usable in single-target rotation");
+            Assert.True(action.DealsAreaDamage, $"{action.Key} should keep area-damage metadata");
+        }
+    }
+
+    [Fact]
     public void StatusQuery_HandlesExpiredAndForeignSlotsAheadOfActiveStatus()
     {
         var statuses = new[]
@@ -271,6 +292,14 @@ public sealed class CrossAcrPitfallInvariantsTests
 
         var res = InvokeLane(dnc, ResolverLane.Ogcd, frame, ResolverCtx(facts));
         Assert.NotEqual(DancerActions.Improvisation.Key, res.Intent.ActionKey);
+
+        var activeFrame = BuildFrame(
+            dnc.ActionCatalog, JobId.Dancer, JobRole.RangedDps, 100, gauge,
+            inCombat: true, autoMitigationEnabled: false,
+            canSubmitGcd: false, canSubmitOgcd: true, nowMs: 5_000,
+            statuses: [new StatusSnapshot(PlayerId, DancerJobFacts.ImprovisationStatus, PlayerId, 12_000, 1)]);
+        var activeRes = InvokeLane(dnc, ResolverLane.Ogcd, activeFrame, ResolverCtx(facts));
+        Assert.NotEqual(DancerActions.ImprovisedFinish.Key, activeRes.Intent.ActionKey);
     }
 
     [Fact]

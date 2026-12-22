@@ -1,16 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <UseWindowsForms Condition="$([MSBuild]::IsOSPlatform('Windows'))">true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <Platforms>x64</Platforms>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
     <Using Remove="System.Drawing" />
     <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <Compile Remove="SimulatorCliAndVerifierTests.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
@@ -29,7 +32,7 @@
     <ProjectReference Include="..\..\src\AEAssist4.ImGuiEx\AEAssist4.ImGuiEx.csproj" />
     <ProjectReference Include="..\AEAssist4.Simulator.Mocks\AEAssist4.Simulator.Mocks.csproj" />
     <ProjectReference Include="..\AEAssist4.Simulation\AEAssist4.Simulation.csproj" />
-    <ProjectReference Include="..\AEAssist4.Simulator\AEAssist4.Simulator.csproj" />
+    <ProjectReference Include="..\AEAssist4.Simulator\AEAssist4.Simulator.csproj" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
     <!-- 跨程序集共享的测试面：无头 harness 与夹具；ACR 侧通过宿主 SDK 的 dll 引用同一份。 -->
     <ProjectReference Include="..\AEAssist4.HostTestKit\AEAssist4.HostTestKit.csproj" />
   </ItemGroup>

@@ -712,12 +712,30 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             return default;
 
         var inventory = InventoryManager.Instance();
+        var baseItemId = ItemIdResolver.BaseItemId(itemId);
         // 只看背包: 装备栏/军械库对消耗品没有意义, 显式关掉避免把同名装备算成"持有"。
-        var owned = inventory != null && inventory->GetInventoryItemCount(itemId, false, false, false, 0) > 0;
+        // HQ 是独立计数，只查 NQ 会把只有 HQ 的药误判为未持有。
+        var owned = inventory != null
+            && (inventory->GetInventoryItemCount(baseItemId, false, false, false, 0) > 0
+                || inventory->GetInventoryItemCount(baseItemId, true, false, false, 0) > 0);
         var active = am->IsRecastTimerActive(ActionType.Item, itemId);
         return new ItemStateRead(owned, active,
             am->GetRecastTime(ActionType.Item, itemId) * 1000f,
             am->GetRecastTimeElapsed(ActionType.Item, itemId) * 1000f);
+    }
+
+    public unsafe uint ResolveUsableItemId(uint itemId)
+    {
+        if (itemId == 0)
+            return 0;
+        var inventory = InventoryManager.Instance();
+        if (inventory == null)
+            return itemId;
+        var baseItemId = ItemIdResolver.BaseItemId(itemId);
+        return ItemIdResolver.Resolve(
+            itemId,
+            inventory->GetInventoryItemCount(baseItemId, false, false, false, 0),
+            inventory->GetInventoryItemCount(baseItemId, true, false, false, 0));
     }
 
     // 复唱组数量：对应 ActionManager 的定长 _cooldowns 数组，用来整表比对"哪个组刚被触发"。
@@ -999,7 +1017,8 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             return ActionUseResult.Fail(ActionUseFailureKind.ActionManagerUnavailable, "ActionManager unavailable");
 
         var actionType = actionKind is NativeActionKind.Item or NativeActionKind.Potion ? ActionType.Item : ActionType.Action;
-        var adjusted = actionType == ActionType.Action ? am->GetAdjustedActionId(actionId) : actionId;
+        // 统一在提交入口解析 HQ/NQ，host.potion、自动喝药与 bard.potion 都受益；HQ 优先。
+        var adjusted = actionType == ActionType.Action ? am->GetAdjustedActionId(actionId) : ResolveUsableItemId(actionId);
 
         // 地面指向动作：坐标直接交给游戏的 UseActionLocation，它会自行夹取射程并校验视线。
         if (target.Kind == ResolvedActionTargetKind.Location)

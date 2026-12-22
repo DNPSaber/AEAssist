@@ -107,7 +107,7 @@ internal static class ScholarHealing
                 if (!excogPending && CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (!excogPending && hasAetherflow && Ready(frame, Lustrate)
+            if (!recitationPending && !excogPending && hasAetherflow && Ready(frame, Lustrate)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, Lustrate.Key, 1_500, walkingDead.Id))
                 return IntentBuild.Ogcd(Lustrate.Key, target: wdTarget);
             if (mitigate && Ready(frame, Protraction)
@@ -135,7 +135,7 @@ internal static class ScholarHealing
                 if (!excogPending && CanPairRecitation(frame, self, Excogitation))
                     return IntentBuild.Ogcd(Recitation.Key, target: ActionTarget.Self);
             }
-            if (!excogPending && hasAetherflow && Ready(frame, Lustrate)
+            if (!recitationPending && !excogPending && hasAetherflow && Ready(frame, Lustrate)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, Lustrate.Key, 1_500, emergency.Id))
                 return IntentBuild.Ogcd(Lustrate.Key, target: emergency.Target(frame));
         }
@@ -241,6 +241,7 @@ internal static class ScholarHealing
         }
 
         if (heal && lowest is { Hp: <= LustrateEmergencyHp } injured
+            && !recitationPending
             && hasAetherflow && Ready(frame, Lustrate)
             && !PendingEffectQuery.IsActionOnDebounce(frame, Excogitation.Key, 1_500, injured.Id)
             && !PendingEffectQuery.IsActionOnDebounce(frame, Lustrate.Key, 1_500, injured.Id))

@@ -162,9 +162,19 @@ public sealed class RotationManager : IDisposable
             if (SupportsJob(rotation, current))
             {
                 // 跨职业共享的循环仍能运行，但新职业自己的记忆优先；切到高难/日常或强制副本模式变化时也应用场景记忆。
-                if ((jobChanged || contextChanged)
-                    && TrySwitchToRememberedPreference(rotation, current, dutyContext, jobChanged ? "job" : "duty-context"))
-                    return;
+                if (jobChanged || contextChanged)
+                {
+                    if (TrySwitchToRememberedPreference(rotation, current, dutyContext, jobChanged ? "job" : "duty-context"))
+                        return;
+                    // 当前 rotation 已不兼容新场景，且没有可用的同职业兼容候选：不能再继续运行，也不能退回不兼容候选。
+                    if (!SupportsContent(rotation.ContentKind, dutyContext))
+                    {
+                        CoreLogger.Warning($"Rotation {rotation.Key} is incompatible with context {dutyContext}; exiting rotation.");
+                        InvokeLifecycle(rotation, PackageCallbackKind.Exit, rotation.Rotation.OnExit);
+                        SetCurrentRotation(null);
+                        return;
+                    }
+                }
                 if (jobChanged)
                     _uiService.SetCurrent(rotation.Ui);
                 return;
@@ -656,11 +666,6 @@ public sealed class RotationManager : IDisposable
             return;
 
         foreach (var candidate in candidates.Where(rotation => SupportsContent(rotation.ContentKind, context)))
-        {
-            if (TrySelect(candidate))
-                return;
-        }
-        foreach (var candidate in candidates)
         {
             if (TrySelect(candidate))
                 return;

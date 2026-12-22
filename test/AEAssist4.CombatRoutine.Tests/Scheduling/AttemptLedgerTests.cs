@@ -322,22 +322,19 @@ public sealed class AttemptLedgerTests
     }
 
     [Theory]
-    [InlineData(true, true, false, false, ActionAttemptState.Confirmed)]
-    [InlineData(false, true, false, false, ActionAttemptState.Submitted)]
-    [InlineData(true, false, false, false, ActionAttemptState.Submitted)]
-    [InlineData(true, true, true, false, ActionAttemptState.Submitted)]
-    [InlineData(true, true, false, true, ActionAttemptState.Submitted)]
-    public void HostileAreaConfirmationRequiresOneUnambiguousActualHit(
-        bool allowAreaDamage, bool hitsSubmittedTarget, bool conflictingAttempt, bool stale, ActionAttemptState expected)
+    [InlineData(true, false, false, ActionAttemptState.Confirmed)]
+    [InlineData(false, false, false, ActionAttemptState.Submitted)]
+    [InlineData(true, false, true, ActionAttemptState.Submitted)]
+    [InlineData(true, true, false, ActionAttemptState.Submitted)]
+    public void HitListConfirmationRequiresSubmittedTargetAndSubmitWatermark(
+        bool hitsSubmittedTarget, bool stale, bool exactCompetitor, ActionAttemptState expected)
     {
         var ledger = new AttemptLedger(attemptCapacity: 8, historyCapacity: 32, log: static _ => { });
         var attempt = Attempt(actualId: 24397) with { Id = new AttemptId(Epoch, 1), TargetObjectId = 20 };
-        ledger.Add(attempt, AttemptSequenceBoundaries.FromFallback(stale ? 70 : 0), allowAreaDamage);
-        if (conflictingAttempt)
-        {
+        ledger.Add(attempt, AttemptSequenceBoundaries.FromFallback(stale ? 70 : 0));
+        if (exactCompetitor)
             ledger.Add(attempt with { Id = new AttemptId(Epoch, 2), TargetObjectId = 42 },
-                AttemptSequenceBoundaries.FromFallback(0), allowAreaDamageTargetMatch: true);
-        }
+                AttemptSequenceBoundaries.FromFallback(0));
 
         var batch = Batch(actionId: 24397, sequence: 70, windowEndMs: 1_150, error: ErrorCode.None, target: 42);
         var targets = new TestActionEffectTargets(42, hitsSubmittedTarget ? 20UL : 21UL, 99);
@@ -345,8 +342,44 @@ public sealed class AttemptLedgerTests
         ledger.Correlate(batch, Epoch, static (_, _, _) => { }, actionEffectTargetSource: targets);
 
         Assert.Equal(expected, ledger.Attempts[0].State);
-        if (conflictingAttempt)
-            Assert.Equal(ActionAttemptState.Submitted, ledger.Attempts[1].State);
+        if (exactCompetitor)
+            Assert.Equal(ActionAttemptState.Confirmed, ledger.Attempts[1].State);
+    }
+
+    // 没有动画目标凭证且同一个动作有多个同目标在途时，按提交顺序取最早一个确认。
+    [Fact]
+    public void HitListConfirmationPicksEarliestSameTargetSubmission()
+    {
+        var ledger = new AttemptLedger(attemptCapacity: 8, historyCapacity: 32, log: static _ => { });
+        var attempt = Attempt(actualId: 24397) with { Id = new AttemptId(Epoch, 1), TargetObjectId = 20 };
+        var boundaries = AttemptSequenceBoundaries.FromFallback(0);
+        ledger.Add(attempt, boundaries);
+        ledger.Add(attempt with { Id = new AttemptId(Epoch, 2) }, boundaries);
+
+        var batch = Batch(actionId: 24397, sequence: 70, windowEndMs: 1_150, error: ErrorCode.None, target: 42);
+        var targets = new TestActionEffectTargets(42, 20, 99);
+        ledger.Correlate(batch, Epoch, static (_, _, _) => { }, actionEffectTargetSource: targets);
+
+        Assert.Equal(ActionAttemptState.Confirmed, ledger.Attempts[0].State);
+        Assert.Equal(ActionAttemptState.Submitted, ledger.Attempts[1].State);
+    }
+
+    // 精确目标候选与动画目标候选分别指向不同提交时按歧义放弃，不用精确候选覆盖动画目标凭证。
+    [Fact]
+    public void ExactCandidateDoesNotOverrideAnimationTargetEvidence()
+    {
+        var ledger = new AttemptLedger(attemptCapacity: 8, historyCapacity: 32, log: static _ => { });
+        var attempt = Attempt(actualId: 24397) with { Id = new AttemptId(Epoch, 1), TargetObjectId = 42 };
+        var boundaries = AttemptSequenceBoundaries.FromFallback(0);
+        ledger.Add(attempt, boundaries);
+        ledger.Add(attempt with { Id = new AttemptId(Epoch, 2), TargetObjectId = 20 },
+            boundaries with { IsHostileTarget = true });
+
+        var batch = Batch(actionId: 24397, sequence: 70, windowEndMs: 1_150, error: ErrorCode.None, target: 42);
+        var targets = new TestActionEffectTargets(42, 20, 99) { AnimationTarget = 20 };
+        ledger.Correlate(batch, Epoch, static (_, _, _) => { }, actionEffectTargetSource: targets);
+
+        Assert.All(ledger.Attempts, candidate => Assert.Equal(ActionAttemptState.Submitted, candidate.State));
     }
 
     [Theory]
@@ -361,11 +394,10 @@ public sealed class AttemptLedgerTests
         var ledger = new AttemptLedger(attemptCapacity: 8, historyCapacity: 32, log: static _ => { });
         var attempt = Attempt(actualId: 24397) with { Id = new AttemptId(Epoch, 1), TargetObjectId = 20 };
         var boundaries = AttemptSequenceBoundaries.FromFallback(0);
-        ledger.Add(attempt, boundaries, allowAreaDamageTargetMatch: true);
+        ledger.Add(attempt, boundaries);
         if (variant == "competing_secondary_target")
         {
-            ledger.Add(attempt with { Id = new AttemptId(Epoch, 2), TargetObjectId = 99 },
-                boundaries, allowAreaDamageTargetMatch: true);
+            ledger.Add(attempt with { Id = new AttemptId(Epoch, 2), TargetObjectId = 99 }, boundaries);
         }
         if (variant == "animation_self_competitor")
             ledger.Add(attempt with { Id = new AttemptId(Epoch, 2), TargetObjectId = ActorObjectId }, boundaries);

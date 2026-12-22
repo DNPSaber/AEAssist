@@ -312,7 +312,7 @@ internal static class SamuraiGcdRules
     // 7. 常规连击：维持风月/风花与三闪循环；离开近战且持强化燕飞时优先 270 威力远程战技。
     private static ResolverResult NormalCombo(in SamuraiContext ctx)
     {
-        if (!ctx.MeleeReach && HasStatus(ctx.Frame, EnhancedEnpiStatus) && ctx.CircleHits < 3
+        if (!ctx.MeleeReach && HasStatus(ctx.Frame, EnhancedEnpiStatus) && (ctx.Frame.AoeDisabled || ctx.CircleHits < 3)
             && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
         {
             return IntentBuild.Gcd(Enpi.Key, ctx.Hostile);

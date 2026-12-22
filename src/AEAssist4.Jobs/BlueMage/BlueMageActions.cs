@@ -15,16 +15,16 @@ public static class BlueMageActions
     public static readonly ActionCatalogEntry MatraMagic = Gcd("matra-magic", 23285, Hostile);
     public static readonly ActionCatalogEntry TripleTrident = Gcd("triple-trident", 23264, Hostile);
     public static readonly ActionCatalogEntry ColdFog = Gcd("cold-fog", 23267, Self, replace: true);
-    public static readonly ActionCatalogEntry WingedReprobation = Gcd("winged-reprobation", 34576, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry ConvictionMarcato = Gcd("conviction-marcato", 34574, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry MagicHammer = Gcd("magic-hammer", 18305, Hostile) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry CandyCane = Gcd("candy-cane", 34578, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry WingedReprobation = Gcd("winged-reprobation", 34576, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry ConvictionMarcato = Gcd("conviction-marcato", 34574, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry MagicHammer = Gcd("magic-hammer", 18305, Hostile) with { DealsAreaDamage = true };
+    public static readonly ActionCatalogEntry CandyCane = Gcd("candy-cane", 34578, Hostile) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry FinalSting = Gcd("final-sting", 11407, Hostile);
 
     // 增益、易伤与持续伤害魔法。
     public static readonly ActionCatalogEntry Bristle = Gcd("bristle", 11393, Self);
     public static readonly ActionCatalogEntry Whistle = Gcd("whistle", 18309, Self);
-    public static readonly ActionCatalogEntry Tingle = Gcd("tingle", 23265, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry Tingle = Gcd("tingle", 23265, Hostile) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry SongOfTorment = Gcd("song-of-torment", 11386, Hostile);
     public static readonly ActionCatalogEntry BreathOfMagic = Gcd("breath-of-magic", 34567, Self) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry MortalFlame = Gcd("mortal-flame", 34579, Hostile);
@@ -35,10 +35,10 @@ public static class BlueMageActions
     // 蛮神能力技（oGCD）。
     public static readonly ActionCatalogEntry Eruption = Ogcd("eruption", 11427, Ground) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry FeatherRain = Ogcd("feather-rain", 11426, Ground) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry ShockStrike = Ogcd("shock-strike", 11429, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry ShockStrike = Ogcd("shock-strike", 11429, Hostile) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry GlassDance = Ogcd("glass-dance", 11430, Self) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry Quasar = Ogcd("quasar", 18324, Self) with { IsOffensiveAoe = true };
-    public static readonly ActionCatalogEntry JKick = Ogcd("j-kick", 18325, Hostile) with { IsOffensiveAoe = true };
+    public static readonly ActionCatalogEntry JKick = Ogcd("j-kick", 18325, Hostile) with { DealsAreaDamage = true };
     public static readonly ActionCatalogEntry Surpanakha = Ogcd("surpanakha", 18323, Self) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry PhantomFlurry = Ogcd("phantom-flurry", 23288, Self, replace: true) with { IsOffensiveAoe = true };
     public static readonly ActionCatalogEntry Nightbloom = Ogcd("nightbloom", 23290, Self) with { IsOffensiveAoe = true };

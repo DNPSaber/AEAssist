@@ -255,7 +255,8 @@ internal static class SageHealing
                     return IntentBuild.Ogcd(Holos.Key, target: ActionTarget.Self);
                 }
 
-                if (party.HurtNearPlayer(PhilosophiaRadius, GroupMitigateHp) >= GroupSize
+                if (mitigate
+                    && party.HurtNearPlayer(PhilosophiaRadius, GroupMitigateHp) >= GroupSize
                     && Ready(frame, Philosophia)
                     && !HasStatus(frame, self, PhilosophiaStatus)
                     && !PendingEffectQuery.IsActionOnDebounce(frame, Philosophia.Key, 1_500))
@@ -437,7 +438,7 @@ internal static class SageHealing
             var target = dumpTarget is { } targetAlly ? targetAlly.Target(frame) : ActionTarget.Self;
 
             var dumpTargetId = dumpTarget?.Id ?? frame.Player.ObjectId;
-            if (Ready(frame, Druochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Druochole.Key, 1_500, dumpTargetId))
+            if ((heal || lowMpRescue) && Ready(frame, Druochole) && !PendingEffectQuery.IsActionOnDebounce(frame, Druochole.Key, 1_500, dumpTargetId))
                 return IntentBuild.Ogcd(Druochole.Key, target: target);
             if (mitigate && Ready(frame, Kerachole) && !hasKeracholeOrPending)
                 return IntentBuild.Ogcd(Kerachole.Key, target: ActionTarget.Self);

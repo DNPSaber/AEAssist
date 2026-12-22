@@ -17,9 +17,12 @@
     <OutputRoot>$(RepoRoot)Output\</OutputRoot>
     <!-- 工具（编辑器/发布工具）产物统一落 Output/Tools/，与宿主配置无关。 -->
     <ToolsOutputDir>$(OutputRoot)Tools\</ToolsOutputDir>
-    <!-- XIVLauncherCN 的 dev DLL 目录：仓库里所有 HintPath 的唯一来源。
-         托管 runner 上要换路径只需覆盖这一个属性（CI 仍用自建 runner，见 gate.yml）。 -->
-    <DalamudDevPath>$(AppData)\XIVLauncherCN\addon\Hooks\dev</DalamudDevPath>
+    <!-- 非 Windows（Linux / macOS）下自动允许编译 net10.0-windows 目标，无需每次手传参数。 -->
+    <EnableWindowsTargeting Condition="'$(EnableWindowsTargeting)' == '' And !$([MSBuild]::IsOSPlatform('Windows'))">true</EnableWindowsTargeting>
+    <!-- Dalamud dev DLL 目录回退链：显式 -p:DalamudDevPath → 环境变量 DALAMUD_HOME → artifacts/dalamud-dev（tools/setup-dalamud-dev.mjs 缓存）→ Windows XIVLauncherCN 默认路径。 -->
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And '$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)</DalamudDevPath>
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And Exists('$(ArtifactsDir)dalamud-dev/Dalamud.dll')">$(ArtifactsDir)dalamud-dev</DalamudDevPath>
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == ''">$(AppData)\XIVLauncherCN\addon\Hooks\dev</DalamudDevPath>
   </PropertyGroup>
 
   <!--

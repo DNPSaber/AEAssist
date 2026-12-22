@@ -25,7 +25,6 @@ internal static class BlueMageGcdRules
     [
         new("blu.gcd.cleanse", CleanseRule),
         new("blu.gcd.heal", HealRule),
-        new("blu.gcd.raise", RaiseRule),
         new("blu.gcd.gobskin", GobskinRule),
     ];
 
@@ -109,11 +108,6 @@ internal static class BlueMageGcdRules
             ? heal
             : ResolverResult.NoDecision;
     }
-
-    private static ResolverResult RaiseRule(in BlueMageGcdContext ctx) =>
-        ctx.HealEnabled && ctx.WaxingLeft == 0 && BlueMageHealing.SelectRaiseGcd(ctx.Frame) is { } raise
-            ? raise
-            : ResolverResult.NoDecision;
 
     private static ResolverResult GobskinRule(in BlueMageGcdContext ctx) =>
         ctx.ShouldUseGobskin

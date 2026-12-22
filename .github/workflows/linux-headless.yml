@@ -1,0 +1,96 @@
+name: Linux headless
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'openspec/**'
+      - 'acr/docs/**'
+      - 'acr/openspec/**'
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      region:
+        description: Dalamud dev archive region
+        type: choice
+        default: cn
+        options:
+          - cn
+          - global
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-headless-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-linux-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-linux-
+
+      - name: Ensure 7z extractor
+        run: command -v 7z >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y --no-install-recommends p7zip-full)
+
+      - name: Cache Dalamud dev assemblies
+        uses: actions/cache@v4
+        with:
+          path: artifacts/dalamud-dev
+          key: dalamud-dev-${{ inputs.region || 'cn' }}-${{ hashFiles('tools/setup-dalamud-dev.mjs') }}
+          restore-keys: |
+            dalamud-dev-${{ inputs.region || 'cn' }}-
+
+      - name: Bootstrap Dalamud dev assemblies
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node tools/setup-dalamud-dev.mjs --region "${{ inputs.region || 'cn' }}"
+          node tools/setup-dalamud-dev.mjs --check
+
+      - name: Build host (headless)
+        run: dotnet build AEAssist4.Headless.slnf -c Debug -p:Platform=x64 -t:Rebuild
+
+      - name: Build ACR
+        run: dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+
+      - name: Test host (sharded)
+        run: node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 2
+
+      - name: Timeline schema verify and ACR smoke
+        run: |
+          dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll --dir test/AEAssist4.Simulation/Schedules
+          dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr=BardAI --duration-sec=10
+
+      - name: Test ACR (Scholar and Timeline)
+        run: node .agents/scripts/run-tests.mjs --dll acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll --class "*Scholar*,*Timeline*" --trait-not suite=slow
+
+      - name: Agent scripts smoke check
+        run: node .agents/scripts/rules.mjs --list > /dev/null

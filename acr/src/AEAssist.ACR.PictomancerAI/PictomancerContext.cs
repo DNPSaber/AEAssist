@@ -154,7 +154,7 @@ internal readonly ref struct PictomancerContext
         && PartyBuffOverlapQuery.HasOtherPartyMemberBuff(Frame, Starry, _isOgcd ? (StarryReady ? 0 : RawStarryCd) : StarryCd);
 
     public bool PrepareLandscape =>
-        !Frame.BurstDisabled
+        (!Frame.BurstDisabled || TimelineBurstHold)
         && LandscapeMissing
         && StarryLeft == 0
         && !FightEnding
@@ -283,12 +283,25 @@ internal readonly ref struct PictomancerContext
         || (Policy.BurstCadence.OwnBurstCount == 1
             && Policy.BurstCadence.SinceLastOwnBurstMs(Frame) is >= 0 and < OpeningWindowMs);
     public bool IsAccelerated => StarryLeft > 0 && HasStatus(Frame, Inspiration) && HasStatus(Frame, Hyperphantasia);
+    // 未满 100 级时星空内没有天星棱光这类瞬发终结技；加速读条后的剩余窗口插不进能力技，
+    // 必须先用已预备的重锤/白圣，或在 GCD 转好前让空闲的减色混合先插进去，
+    // 否则五层幻景会被普通三色填充整段吃掉。
+    public bool NeedsStarryPaletteWeave =>
+        Level < PrismLevel && IsAccelerated && !HasSubtracting && !HasInverted && CanCastStarryPalette;
+    // 星空内此刻确实能打出的减色混合（白拿的那份或量谱足够）：规则前置条件与 SubtractivePalette 规则保持一致。
+    public bool CanCastStarryPalette =>
+        !StarryPending && !PalettePending && !HasSubtracting && !HasInverted
+        && !NeedsHammerForPotionWeave && (HasStatus(Frame, FreePalette) || Gauge.Palette >= PaletteCost)
+        && (!FightEnding || FightRemainingMs >= 5_000 || Gauge.Paint > 0)
+        && Ready(Frame, Palette);
     public bool IsFinishingSubtractive => Filler == Magenta || Filler == AreaMagenta;
     public bool ReservePalette => !Frame.BurstDisabled && !FightEnding
         && StarryCd <= (Cleave2 ? 12_000 : (long)Math.Round(PictomancerTuning.Active.PaletteReserveMs));
     public bool ReserveComet => !Frame.BurstDisabled && !FightEnding
         && StarryCd <= (Cleave2 ? 12_000 : Policy.HasBurstAlignment(Frame) ? (long)Math.Round(PictomancerTuning.Active.CometReserveMs) : (long)Math.Round(PictomancerTuning.Active.PaletteReserveMs));
-    public bool ReserveWeapon => !Frame.BurstDisabled && !FightEnding && StarryCd <= (long)Math.Round(PictomancerTuning.Active.WeaponReserveMs);
+    // 关闭爆发时不再预留重锤；但时间轴临近允许窗、处于暂缓期时照常预留，让重锤三连落进允许窗。
+    public bool ReserveWeapon => (!Frame.BurstDisabled || TimelineBurstHold) && !FightEnding
+        && StarryCd <= (long)Math.Round(PictomancerTuning.Active.WeaponReserveMs);
     public bool HammerUrgent => HammerLeft <= (Level >= HammerComboLevel ? 3 : 1) * NormalRecastMs + 600;
     public bool RaidBuffEnding => RaidBuffLeft is > 0 and <= 2_800;
     public bool PaletteCapping => !HasSubtracting && HasInverted && Gauge.Palette >= PaletteCap - PaletteGain;

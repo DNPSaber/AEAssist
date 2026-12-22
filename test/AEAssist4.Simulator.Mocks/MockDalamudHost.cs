@@ -13,6 +13,8 @@ namespace AEAssist4.Simulator.Mocks;
 // 注册的那些替身是同一个实例——这里自己 new 一个就变成两份状态了。
 public class MockDalamudHost : IDalamudHost, IDisposable
 {
+    private readonly MockPluginInterface _mockPluginInterface;
+
     public IDalamudPluginInterface PluginInterface { get; }
     public IUiBuilder UiBuilder { get; }
     public ICommandManager CommandManager { get; }
@@ -52,7 +54,8 @@ public class MockDalamudHost : IDalamudHost, IDisposable
         MockKeyState = new MockKeyState();
 
         UiBuilder = MockUiBuilder;
-        PluginInterface = new MockPluginInterface(MockUiBuilder, configDirectory, uiLanguage, isolateRuntimeDirectory);
+        _mockPluginInterface = new MockPluginInterface(MockUiBuilder, configDirectory, uiLanguage, isolateRuntimeDirectory, ownedByHost: true);
+        PluginInterface = _mockPluginInterface;
         CommandManager = new MockCommandManager();
         Framework = MockFramework;
         ClientState = new MockClientState(world);
@@ -74,7 +77,7 @@ public class MockDalamudHost : IDalamudHost, IDisposable
 
     public void Dispose()
     {
-        (PluginInterface as IDisposable)?.Dispose();
+        _mockPluginInterface.DisposeFromHost();
         GC.SuppressFinalize(this);
     }
 }

@@ -23,6 +23,9 @@ public interface IMemApiData
     /// <summary>读取状态是否可驱散，来源未提供时返回 null。</summary>
     bool? GetStatusCanDispel(uint statusId) => null;
 
+    /// <summary>列出状态表里带名称的全部状态（客户端当前语言），供按说明文本推断机制规则；来源未提供时返回空表。</summary>
+    IReadOnlyList<StatusTextInfo> GetStatusTexts() => [];
+
     /// <summary>按战斗 NPC 的 BaseId 和 NameId 查询精英狩猎表，来源未提供时返回 null。</summary>
     bool? IsHuntMark(uint baseId, uint nameId) => null;
 
@@ -66,6 +69,9 @@ public readonly record struct JobActionInfo(
     bool CanTargetParty,
     bool CanTargetAlly,
     bool CanTargetDead);
+
+/// <summary>状态表的一行文本摘要：状态 id、名称、说明原文与图标 id。</summary>
+public readonly record struct StatusTextInfo(uint StatusId, string Name, string Description, uint Icon);
 
 /// <summary>动作的目标兼容性与 GCD 判定摘要。</summary>
 public readonly record struct ActionTargetInfo(

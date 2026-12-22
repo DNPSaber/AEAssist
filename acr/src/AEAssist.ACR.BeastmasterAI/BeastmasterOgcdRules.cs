@@ -153,6 +153,10 @@ internal static class BeastmasterOgcdRules
 
     private static ResolverResult ShieldBashRule(in BeastmasterOgcdContext ctx)
     {
+        if (ctx.Frame.WorldHints.IsDashSafe == false
+            || ctx.Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
+            return ResolverResult.NoDecision;
+
         if (ctx.Target is not { } target)
             return ResolverResult.NoDecision;
 

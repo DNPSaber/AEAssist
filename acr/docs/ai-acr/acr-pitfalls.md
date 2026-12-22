@@ -115,6 +115,12 @@
 - **公共原语**：`AcrTimelineView`（`NextDowntimeInMs` / `FightRemainingMs`）。
 - **最小断言**：近战正常填充期不提前倾泻最后 1 层灵活库存技；脱离近战、临近覆盖、临期、双目标顺劈或终战时正常释放。
 
+#### P-23 等级同步下的星空窗口：加速读条插不进能力技，先把白拿的减色混合插进去
+- **根因与规则**：绘灵法师未满 100 级（含 90 级同步绝境战）没有天星棱光与彩虹点滴的瞬发窗口。星空构想给 5 层加速后，填充魔法的读条与复唱同步缩短，宿主按 `GcdRemaining - 动画锁 - 延迟 - 安全余量` 换算的插槽容量在加速读条后为 0，`SubtractivePalette` 被拖到加速层耗尽才落下。规则：新增 `NeedsStarryPaletteWeave`，星空内未进减色、未反转且减色混合可打时（<100 级；白拿的那份或量谱 ≥50 的第二发均算），优先用已预备的重锤或白圣开插槽；没有瞬发时让出 GCD 队列（`StopLane`）等 GCD 转好，由 `IdleOgcd` 的专属 `IdleRules` 把 `SubtractivePalette` 以 `AllowIdleOgcd` 先插出去（空闲链只保留星空/减色/重锤构想/即刻，避免非空插规则先行遮蔽）。
+- **同链路的暂缓态缺口**：`BurstDisabled`（手动关闭爆发或时间轴 `HoldBurstWindow` 暂缓）期间 `PaintWeapon` 缺少放行分支，重锤在关闭爆发/长暂缓期完全停画（而 `HammerMuseRule` 与 `HammerRule` 本就允许使用），`PrepareLandscape` 也被 `!Frame.BurstDisabled` 挡到允许窗开启后才开始 3 秒读条。规则：`PaintWeapon` 在 `Frame.BurstDisabled` 时照常作画；`PrepareLandscape` 改为 `!Frame.BurstDisabled || TimelineBurstHold`，只在临近时间轴允许窗的暂缓期预绘风景；`ReserveWeapon` 同步放行 `TimelineBurstHold`，临近允许窗的暂缓期把重锤留给允许窗内的星空，而不是提前打掉。
+- **公共原语**：`PictomancerContext.NeedsStarryPaletteWeave` / `CanCastStarryPalette`、`PictomancerOgcdRules.EvaluateIdle`、`PictomancerPolicy.IdleOgcd`、`PictomancerContext.TimelineBurstHold`。
+- **最小断言**：90 级带倒计时起手，星空后 1.5 秒内出现 `SubtractivePalette` 且星空首个 GCD 为青/黄/紫；无倒计时起手 2.5 秒内插出减色；95 级用已预备的 `HammerStamp` 开插槽；五星内打出 `Comet in Black`；关闭爆发期间重锤作画与连段持续；时间轴暂缓且临近允许窗时，风景在窗口开启前已绘制。
+
 ---
 
 ## 二、ACR 横向巡检清单

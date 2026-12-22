@@ -288,7 +288,9 @@ internal static class NinjaResidualOverride
             return MudraGoal.None;
 
         if (result.Intent.ActionKey == Chi.Key)
-            return ctx.Kassatsu > 0 ? NinjaGcdRules.ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits) : MudraGoal.Katon;
+            return ctx.Kassatsu > 0
+                ? NinjaGcdRules.ChooseKassatsuGoal(ctx.Frame, ctx.Level, ctx.TargetAoeHits)
+                : ctx.Frame.AoeDisabled ? MudraGoal.None : MudraGoal.Katon;
 
         if (result.Intent.ActionKey != Ten.Key)
             return MudraGoal.None;
@@ -571,7 +573,7 @@ internal static class NinjaResidualOverride
             case 12:
                 return TryDispatchMudraGoal(in ctx, MudraGoal.Suiton, out result);
             case 13:
-                return TryDispatchMudraGoal(in ctx, MudraGoal.Katon, out result);
+                return !ctx.Frame.AoeDisabled && TryDispatchMudraGoal(in ctx, MudraGoal.Katon, out result);
             case 14:
                 return ctx.Kassatsu > 0 && TryDispatchMudraGoal(in ctx, MudraGoal.Hyosho, out result);
             default:

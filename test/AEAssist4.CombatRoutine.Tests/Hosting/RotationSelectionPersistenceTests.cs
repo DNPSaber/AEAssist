@@ -381,6 +381,27 @@ public sealed class RotationSelectionPersistenceTests
         Assert.Equal(PackageResultReason.InvalidDefinition, error.Reason);
     }
 
+    [Fact]
+    public void IncompatibleOnlyRotationIsNotSelectedOrKeptInOtherContext()
+    {
+        using var harness = new Harness(JobId.Machinist);
+        harness.InstallPackage("01-highend", HighEndPackage, "HighEnd", mchKind: "HighEnd", rprKind: "HighEnd", flexKind: "HighEnd");
+        harness.ReloadAll();
+
+        // 日常场景只有高难 ACR：不能把不兼容候选当最后兜底。
+        Assert.Null(harness.CurrentKey);
+
+        harness.SwitchDuty(true);
+        Assert.Equal(HighEndMch, harness.CurrentKey);
+
+        // 离开高难后当前高难 ACR 不兼容且无兼容候选：应退出，而不是继续运行。
+        harness.SwitchDuty(false);
+        Assert.Null(harness.CurrentKey);
+
+        harness.SwitchDuty(true);
+        Assert.Equal(HighEndMch, harness.CurrentKey);
+    }
+
     private sealed class Harness : IDisposable
     {
         private readonly TemporaryDirectory _root = new("AEAssist4.RotationSelectionTests");

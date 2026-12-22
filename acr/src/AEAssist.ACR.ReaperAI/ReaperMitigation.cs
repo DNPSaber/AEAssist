@@ -27,6 +27,7 @@ internal static class ReaperMitigation
             && remaining <= ArcaneCrestDurationMs
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, CrestOfTimeBorrowedStatus, remaining)
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, CrestOfTimeBorrowedAltStatus, remaining)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, ArcaneCrest.Key, 1_500)
             && ReaperPolicy.Ready(frame, ArcaneCrest))
         {
             return new(ArcaneCrest.Key, ActionTarget.Self);

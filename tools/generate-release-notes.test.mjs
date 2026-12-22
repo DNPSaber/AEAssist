@@ -211,20 +211,39 @@ test('formatMarkdown groups categories for Discord and --markdown exports cleanl
   ].join('\n'))
   assert.equal(formatMarkdown('1.3.1', []), '## AEAssist4 v1.3.1 更新日志\n\n本次为常规维护与内部优化更新。\n')
 
+  const { repo, git, commit } = repository(t)
+  const toolsDir = join(repo, 'tools')
+  mkdirSync(toolsDir, { recursive: true })
+  for (const file of ['tools/generate-release-notes.mjs', 'tools/commit-policy.mjs']) {
+    copyFileSync(join(root, file), join(repo, file))
+  }
+  const versionPath = join(repo, 'version.json')
+  writeFileSync(versionPath, JSON.stringify({ schemaVersion: 2, version: '1.2.0' }))
+  git('add', 'version.json')
+  commit('chore(release): 更新发布版本号为 1.2.0')
+  const through = git('rev-parse', 'HEAD')
+  writeFileSync(join(toolsDir, 'release-notes.seed.json'), JSON.stringify({
+    schemaVersion: 1,
+    through,
+    releases: { '1.2.0': [] },
+  }))
+  git('add', 'tools/release-notes.seed.json')
+  commit('fix(target): 修复选敌延迟')
+
   const tempDir = mkdtempSync(join(resolve(tmpdir()), 'aeassist-md-'))
   t.after(() => rmSync(tempDir, { recursive: true, force: true }))
   const outFile = join(tempDir, 'nested', 'ReleaseNotes-1.3.0.md')
-  const script = join(root, 'tools/generate-release-notes.mjs')
-  const checkOut = execFileSync(process.execPath, [script, join(root, 'version.json'), '--check', '--version', '1.3.0', '--markdown', outFile], {
-    cwd: root, encoding: 'utf8', stdio: 'pipe',
+  const script = join(toolsDir, 'generate-release-notes.mjs')
+  const checkOut = execFileSync(process.execPath, [script, versionPath, '--check', '--version', '1.3.0', '--markdown', outFile], {
+    cwd: repo, encoding: 'utf8', stdio: 'pipe',
   })
   assert.match(checkOut, /v1\.3\.0 · \d+ 条更新说明/)
   assert.match(checkOut, /已导出更新日志（Markdown）：/)
   const fileContent = readFileSync(outFile, 'utf8')
   assert.match(fileContent, /^## AEAssist4 v1\.3\.0 更新日志\n/)
 
-  const stdoutMd = execFileSync(process.execPath, [script, join(root, 'version.json'), '--version', '1.3.0', '--markdown', '-'], {
-    cwd: root, encoding: 'utf8', stdio: 'pipe',
+  const stdoutMd = execFileSync(process.execPath, [script, versionPath, '--version', '1.3.0', '--markdown', '-'], {
+    cwd: repo, encoding: 'utf8', stdio: 'pipe',
   })
   assert.equal(stdoutMd, fileContent)
 })

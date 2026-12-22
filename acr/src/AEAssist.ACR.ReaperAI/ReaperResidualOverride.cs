@@ -488,6 +488,8 @@ internal static class ReaperResidualOverride
                     && !ctx.Frame.AoeDisabled
                     && ctx.Level >= WhorlOfDeathLevel
                     && ctx.CircleHits > 0
+                    && ctx.Frame.Player.PositionYalms is { } whorlOrigin
+                    && new AoeCircle(whorlOrigin, CircleRadius).Contains(ctx.Target)
                     && ReaperPolicy.Ready(ctx.Frame, WhorlOfDeath, ctx.Native, ctx.Forecast))
                 {
                     result = ReaperPolicy.SelfGcd(WhorlOfDeath);

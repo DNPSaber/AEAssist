@@ -311,8 +311,9 @@ internal static class PaladinGcdRules
             && ReadyOnTarget(ctx.Frame, Atonement, ctx.Target, ctx.WithinMeleeRange))
             return IntentBuild.Gcd(Atonement.Key, ctx.Hostile);
 
-        // 下一步王权剑/日珥斩将刷新预备，或没有其他填充技可打时，再消耗神圣魔法效果提高防覆盖。
+        // 仅在下一步王权剑/日珥斩将刷新预备、2+ 目标顺劈或终战/停手临期时，消耗神圣魔法效果提高。
         if (HasStatus(ctx.Frame, DivineMightStatus)
+            && (aboutToOverwrite || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || ctx.Hits >= 2)
             && (!holdHighProcForBurst || !CanCarryPastBurst(ctx.Frame, DivineMightStatus, holdWaitMs, ctx.GcdMs))
             && TryPickDivineMightSpell(in ctx, out var antiOverwriteDm))
             return antiOverwriteDm;

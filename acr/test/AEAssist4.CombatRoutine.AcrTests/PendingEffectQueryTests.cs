@@ -569,6 +569,24 @@ public sealed class PendingEffectQueryTests
             new[] { new CombatEvent(CombatEventKind.ActionEffect, 99, 27687u, 3_500, 0, 1, TargetId) });
         Assert.False(new TankHpToOneTracker().IsSuppressed(
             BaseFrame(3_500) with { Player = fullHp with { CurrentHp = 10 }, Events = otherTarget }));
+
+        // 多目标 ActionEffect 的首个命中目标是队友、但完整命中列表包含自己：仍应开启抑制窗。
+        var multiTarget = new CombatEventBatch(3_600, 3_700, new EventLoss(EventLossKind.Complete, null),
+            new[]
+            {
+                new CombatEvent(CombatEventKind.ActionEffect, 99, 27687u, 3_700, 0, 1, TargetId)
+                {
+                    TargetsLocalPlayer = true
+                }
+            });
+        Assert.True(new TankHpToOneTracker().IsSuppressed(
+            BaseFrame(3_700) with { Player = fullHp with { CurrentHp = 10 }, Events = multiTarget }));
+
+        // CastFinished 的读条目标明确是其他玩家时，不应给无关坦克开启抑制窗。
+        var otherCast = new CombatEventBatch(3_800, 3_900, new EventLoss(EventLossKind.Complete, null),
+            new[] { new CombatEvent(CombatEventKind.CastFinished, 99, 27687u, 3_900, 0, 1, TargetId) });
+        Assert.False(new TankHpToOneTracker().IsSuppressed(
+            BaseFrame(3_900) with { Player = fullHp with { CurrentHp = 10 }, Events = otherCast }));
     }
 
     private static ExecutionHistoryEntry HistoryEntry(

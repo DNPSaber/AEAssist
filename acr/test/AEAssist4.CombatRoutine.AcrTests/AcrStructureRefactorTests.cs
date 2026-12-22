@@ -615,6 +615,10 @@ public sealed class AcrStructureRefactorTests
         Assert.NotNull(center);
         Assert.InRange(center.Value.Id, 21ul, 23ul);
         Assert.Null(snapshot.BestCenter(radius: 3f, hp: 60, minimumHits: 4));
+
+        var edgeAlly = new HealerAlly(30, 50, JobRole.Tank, new Vector3(5.2f, 0, 0), 0.5f);
+        Assert.True(HealerPartySnapshot.Covered(edgeAlly, Vector3.Zero, PlayerId, 5f, 100));
+        Assert.False(HealerPartySnapshot.Covered(edgeAlly with { HitboxRadius = 0f }, Vector3.Zero, PlayerId, 5f, 100));
     }
 
     [Fact]

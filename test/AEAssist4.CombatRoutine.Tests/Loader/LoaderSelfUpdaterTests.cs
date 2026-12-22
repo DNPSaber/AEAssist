@@ -192,7 +192,9 @@ public sealed class LoaderSelfUpdaterTests
             progress: null,
             TestContext.Current.CancellationToken);
 
-        Assert.True(res106.UsedRenameAside);
+        // POSIX 允许覆盖已打开文件，仅 Windows 文件锁会触发 rename-aside 回退。
+        if (OperatingSystem.IsWindows())
+            Assert.True(res106.UsedRenameAside);
         Assert.Equal(dll106, File.ReadAllBytes(dllPath));
 
         var res107 = await updater.ApplyAsync(

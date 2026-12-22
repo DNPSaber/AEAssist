@@ -725,7 +725,7 @@ internal static class SamuraiResidualOverride
             case 112:
                 if (ctx.EffectiveKenki >= YatenCost
                     && !ctx.Frame.IsProactiveAttack
-                    && ctx.Frame.WorldHints.IsDashSafe != false
+                    && ctx.Frame.WorldHints.IsBackdashSafe != false
                     && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
                     && ReadyOnTarget(ctx.Frame, Yaten, ctx.Target, ctx.Distance is <= YatenRange))
                 {

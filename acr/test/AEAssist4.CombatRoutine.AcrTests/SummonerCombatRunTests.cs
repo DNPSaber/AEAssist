@@ -724,6 +724,40 @@ public sealed class SummonerCombatRunTests
     }
 
     [Fact]
+    public void SwiftcastPendingBlocksDuplicateSwiftcast()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var garudaGauge = new SummonerGauge(
+            4, 0, 0, 20_000, true,
+            SummonerPet.Carbuncle, SummonerPetGlam.Carbuncle,
+            SummonerAttunement.Garuda,
+            IsBahamutReady: false, IsPhoenixReady: false,
+            IsIfritReady: false, IsTitanReady: false, IsGarudaReady: false,
+            IsIfritAttuned: false, IsTitanAttuned: false, IsGarudaAttuned: true);
+        var swiftcast = frozen.ActionCatalog.Entries.Single(e => e.Key.Value == "swiftcast");
+        var pendingSwiftcast = new ExecutionHistoryEntry(
+            1, new(1, 1), null, swiftcast.Key, swiftcast.CanonicalId, 1, 1, null, 4_700,
+            ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, garudaGauge, inCombat: true,
+            statuses: [new StatusSnapshot(1, 2725, 1, 20_000, 1)], moving: false,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: state => state.ActionKey.Value switch
+            {
+                "slipstream" => state with { CastTimeMs = 3_000 },
+                "swiftcast" or "emerald-rite" => state,
+                _ => state with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+            }) with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { pendingSwiftcast })
+        };
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+
+        AssertNotAction(frozen.ResolverHandlers["Ogcd:summoner-ogcd"](frame, resolverCtx), "swiftcast");
+    }
+
+    [Fact]
     public void DyingDungeonBossHoldsLongBurstsWhileHealthyDungeonBossSpendsNormally()
     {
         var frozen = LoadFrozenRotation();

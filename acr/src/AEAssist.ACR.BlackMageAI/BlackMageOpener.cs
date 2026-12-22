@@ -25,6 +25,7 @@ internal static class BlackMageOpener
 
         if (!BlackMagePolicy.ReadBoolSetting(context, AutoPull)
             || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+            || FrameQuery.CannotHardcast(frame)
             || !TargetQuery.TryAttackTarget(frame, out _, out var target, AttackRange))
             return PlanStepResult.Skip;
 

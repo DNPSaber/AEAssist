@@ -268,7 +268,9 @@ internal static class SummonerOgcdRules
     // 8. 即刻咏唱：非移动/条件安全时优先配合螺旋气流读条，移动时由多模态前瞻核验不抢占已有无损瞬发。
     private static ResolverResult SwiftcastRule(in SummonerContext ctx)
     {
-        if (Remaining(ctx.Frame, SwiftcastStatus) > 0 || !Ready(ctx.Frame, Swiftcast))
+        if (Remaining(ctx.Frame, SwiftcastStatus) > 0
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+            || !Ready(ctx.Frame, Swiftcast))
             return ResolverResult.NoDecision;
 
         var losslessInstant = ctx.Policy.PickGcd(
@@ -288,7 +290,8 @@ internal static class SummonerOgcdRules
             ctx.Hits8,
             ctx.CallbackContext);
 
-        var swiftForGaruda = !ctx.Frame.HoldCasts
+        var swiftForGaruda = !ctx.Moving
+            && !ctx.Frame.HoldCasts
             && HasStatus(ctx.Frame, GarudasFavorStatus)
             && ctx.SlipstreamWindowValid
             && unconstrained.Outcome == ResolverOutcome.Execute

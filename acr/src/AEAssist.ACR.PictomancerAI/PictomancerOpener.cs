@@ -36,6 +36,7 @@ internal static class PictomancerOpener
         {
             if (!PictomancerPolicy.ReadBoolSetting(context, AutoPull)
                 || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+                || FrameQuery.CannotHardcast(frame)
                 || !TargetQuery.TryAttackTarget(frame, out _, out var target, AttackRange)
                 || !PictomancerPolicy.Ready(frame, Rainbow, target)
                 || FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, RainbowReady) > 0

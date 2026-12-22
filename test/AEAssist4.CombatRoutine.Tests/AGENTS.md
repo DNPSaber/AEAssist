@@ -39,6 +39,7 @@
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host
+# Linux / 云端：node .agents/scripts/verify.mjs --scope host（非 Windows 下自动关闭 UseWindowsForms 并排除依赖 System.Drawing 的 SimulatorCliAndVerifierTests.cs）
 # 或手动：agent 沙箱内用 `dotnet <dll>`（直接起 apphost `.exe` 会报 0xC0000142）
 dotnet build test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
 dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -noColor

@@ -63,9 +63,9 @@ internal readonly ref struct SamuraiContext
     public (int CircleHits, int GokenHits) NearbyHits => Policy.NearbyTargets(Frame);
     public int CircleHits => NearbyHits.CircleHits;
     public int GokenHits => NearbyHits.GokenHits;
-    public bool HasUptime => MeleeReach || (!Frame.AoeDisabled && CircleHits > 0);
+    public bool HasUptime => MeleeReach || CircleHits > 0;
     public bool HasTargetOrUptime => HasTarget || HasUptime;
-    public bool HasCombatTargetOrAoe => HasTarget || CircleHits > 0 || GokenHits > 0;
+    public bool HasCombatTargetOrAoe => HasTarget || HasUptime || (!Frame.AoeDisabled && GokenHits > 0);
 
     public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2_500;
     public long TimelineNowMs => Policy.TrackerSnapshot.TimelineNowMs(Frame);

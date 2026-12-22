@@ -5,7 +5,9 @@
     <PackageProjectUrl>https://github.com/anonymous/AEAssist4</PackageProjectUrl>
     <IsPackable>false</IsPackable>
     <OutputPath>$(MSBuildThisFileDirectory)..\..\Output\$(Configuration)\AEAssist4\</OutputPath>
-    <DalamudLibPath Condition="'$(DALAMUD_HOME)' == ''">$(DalamudDevPath)\</DalamudLibPath>
+    <DalamudLibPath Condition="'$(DALAMUD_HOME)' == ''">$([MSBuild]::EnsureTrailingSlash('$(DalamudDevPath)'))</DalamudLibPath>
+    <DalamudLibPath Condition="'$(DALAMUD_HOME)' != ''">$([MSBuild]::EnsureTrailingSlash('$(DALAMUD_HOME)'))</DalamudLibPath>
+    <AssemblySearchPaths>$(DalamudLibPath);$(AssemblySearchPaths)</AssemblySearchPaths>
     <Platforms>x64</Platforms>
     <AEAssistVersionFile Condition="'$(AEAssistVersionFile)' == ''">$(RepoRoot)version.json</AEAssistVersionFile>
     <AEAssistReleaseBump Condition="'$(AEAssistReleaseBump)' == ''">minor</AEAssistReleaseBump>

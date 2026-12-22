@@ -50,7 +50,7 @@ internal static class MonkOgcdRules
         ctx.HasUptime
         && !ctx.IsDowntimeQueueBlocked
         && ctx.Level >= MaxLevel
-        && ctx.Hits <= 1
+        && (ctx.Frame.AoeDisabled || ctx.Hits <= 1)
         && !ctx.Frame.BurstDisabled
         && !ctx.HoldLongTrashBurst
         && !ctx.HoldShortTrashBurst;

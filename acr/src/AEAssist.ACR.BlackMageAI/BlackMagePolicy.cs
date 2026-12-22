@@ -145,7 +145,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
                 out matchedRuleId)
             ? suggested
             : PickOgcd(frame, aimedAt: null, circleHits: null, context, out matchedRuleId);
-        _tracker.TrackPostDecision(frame, in result);
+        _tracker.TrackPostDecision(frame, in result, matchedRuleId);
         return result;
     }
 
@@ -159,7 +159,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         _timeline.Refresh(timelineSource);
         var rawResult = PickOgcd(frame, aimedAt: null, circleHits: null, context, out var rawRuleId);
         var result = AcrResolverRouter.FilterIdleOgcd(in rawResult, rawRuleId, out matchedRuleId);
-        _tracker.TrackPostDecision(frame, in result);
+        _tracker.TrackPostDecision(frame, in result, matchedRuleId);
         return result;
     }
 
@@ -528,14 +528,16 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     }
 
     /// <summary>统一检查技能就绪、AoE 禁用与原生目标准入（可选前瞻 GCD 窗）。</summary>
-    internal static bool Ready(ICombatFrame frame, ActionCatalogEntry action, ulong? native = null, bool forecast = false)
+    internal static bool Ready(ICombatFrame frame, ActionCatalogEntry action, ulong? native = null, bool forecast = false,
+        bool ignoreAoeDisabled = false)
     {
         var state = FrameQuery.Action(frame, action.Key);
-        if (ActionReadyQuery.TryReadyResolved(state, action, frame.AoeDisabled, out var current)
+        var aoeDisabled = !ignoreAoeDisabled && frame.AoeDisabled;
+        if (ActionReadyQuery.TryReadyResolved(state, action, aoeDisabled, out var current)
             && current == action.CanonicalId && ActionReadyQuery.AcceptsNativeTarget(state, native))
             return true;
         return forecast && ActionReadyQuery.TryReadyByResolved(state, action,
-            Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0), frame.AoeDisabled, out var future, native)
+            Math.Max(0, frame.ExecutionWindow.GcdRemainingMs ?? 0), aoeDisabled, out var future, native)
             && future == action.CanonicalId;
     }
 
@@ -575,7 +577,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     internal static ActionCatalogEntry? PolyglotFor(byte level, bool cleave2, bool aoeDisabled = false)
     {
         if (aoeDisabled)
-            return level >= XenoglossyLevel ? Xenoglossy : null;
+            return level >= XenoglossyLevel ? Xenoglossy : level >= FoulLevel ? Foul : null;
         if (cleave2 && level >= FoulLevel)
             return Foul;
         if (level >= XenoglossyLevel)

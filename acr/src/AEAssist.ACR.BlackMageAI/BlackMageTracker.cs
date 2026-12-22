@@ -25,11 +25,13 @@ internal readonly record struct BlackMageTrackerSnapshot(
     long ElementTransitionUntilMs,
     long TransposePendingUntilMs,
     BlackMageElementTransition TransposeDirection,
+    long StarSpiritEntryUntilMs,
     long TargetLostDurationMs,
     long StationaryDurationMs,
     SelfBurstCadenceSnapshot BurstCadence)
 {
     internal const long TransposeEffectGraceMs = 1_200;
+    internal const long StarSpiritEntryGraceMs = 4_000;
 
     /// <summary>计算当前时间轴推进毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -113,6 +115,10 @@ internal readonly record struct BlackMageTrackerSnapshot(
         return false;
     }
 
+    /// <summary>判断单体「星灵移位进冰 + 瞬发冰封 III」流程是否仍在宽限期内。</summary>
+    public bool IsStarSpiritEntryActive(ICombatFrame frame) =>
+        frame.Header.SampledAtMs <= StarSpiritEntryUntilMs;
+
     /// <summary>判断玩家当前是否已停稳且连续静止达到指定阈值。</summary>
     public bool IsSettled(ICombatFrame frame, long minStationaryMs) =>
         frame.Player.IsMoving != true && StationaryDurationMs >= minStationaryMs;
@@ -160,6 +166,7 @@ internal sealed class BlackMageTracker
 
     private long _transposePendingUntilMs = long.MinValue;
     private BlackMageElementTransition _transposeDirection;
+    private long _starSpiritEntryUntilMs = long.MinValue;
     private long _handledInstantSequence;
     private SelfBurstCadenceTracker _burstCadence;
 
@@ -186,6 +193,7 @@ internal sealed class BlackMageTracker
 
         _transposePendingUntilMs = long.MinValue;
         _transposeDirection = BlackMageElementTransition.None;
+        _starSpiritEntryUntilMs = long.MinValue;
         _handledInstantSequence = 0;
         _burstCadence.Reset();
     }
@@ -225,6 +233,14 @@ internal sealed class BlackMageTracker
         {
             _transposePendingUntilMs = long.MinValue;
             _transposeDirection = BlackMageElementTransition.None;
+        }
+
+        if (!inCombat
+            || frame.Player.IsDead == true
+            || (inUi && ui >= ElementStackCap)
+            || nowMs > _starSpiritEntryUntilMs)
+        {
+            _starSpiritEntryUntilMs = long.MinValue;
         }
 
         // 1. 清理已满足或失效的待生效窗口（离冰/离火、已回蓝/满心、超时或施法取消/拒绝）。
@@ -332,7 +348,7 @@ internal sealed class BlackMageTracker
     }
 
     /// <summary>在决策提交后记录星灵移位或瞬发冰相/切相法术的待生效窗口。</summary>
-    public void TrackPostDecision(ICombatFrame frame, in ResolverResult result)
+    public void TrackPostDecision(ICombatFrame frame, in ResolverResult result, string? matchedRuleId = null)
     {
         if (result.Outcome != ResolverOutcome.Execute)
             return;
@@ -340,6 +356,15 @@ internal sealed class BlackMageTracker
         var key = result.Intent.ActionKey;
         var gauge = frame.JobGauge?.BlackMage;
         var nowMs = frame.Header.SampledAtMs;
+
+        if (key == Transpose.Key
+            && matchedRuleId == BlackMageOgcdRules.TransposeStarSpiritRuleId
+            && gauge is { InAstralFire: true })
+        {
+            _starSpiritEntryUntilMs = nowMs + BlackMageTrackerSnapshot.StarSpiritEntryGraceMs;
+            SetElementTransition(nowMs, BlackMageElementTransition.ToUmbralIce, Transpose.CanonicalId, Transpose.Key);
+            return;
+        }
 
         if (key == Transpose.Key && gauge is { UmbralIceStacks: > 0 })
         {
@@ -409,6 +434,7 @@ internal sealed class BlackMageTracker
             _elementTransitionUntilMs,
             _transposePendingUntilMs,
             _transposeDirection,
+            _starSpiritEntryUntilMs,
             _motion.TargetLostDurationMs(frame),
             _motion.StationaryDurationMs(frame),
             _burstCadence.Snapshot);

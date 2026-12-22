@@ -264,6 +264,21 @@ public sealed class MonkCombatRunTests
         Assert.DoesNotContain(attempts, a => a.ActualId is ArmOfTheDestroyerId or ShadowOfTheDestroyerId);
     }
 
+    [Fact]
+    public void DisablingFrameworkAoeAtFiveYalmsStillFiresCoreBurstOgcds()
+    {
+        var attempts = RunWithFrames(World(100, enemies: 1, distance: 4.5f), 9_000, (_, elapsed) =>
+        {
+            if (elapsed == 100)
+                App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
+        });
+
+        Assert.Contains(attempts, a => a.ActualId == BrotherhoodId);
+        Assert.Contains(attempts, a => a.ActualId == RiddleOfFireId);
+        Assert.DoesNotContain(attempts, a => a.ActualId is ArmOfTheDestroyerId or ShadowOfTheDestroyerId
+            or FourPointFuryId or RockbreakerId or EnlightenmentId);
+    }
+
     [Theory]
     [InlineData(true, 4, true)]
     [InlineData(false, 4, false)]
@@ -2200,6 +2215,33 @@ public sealed class MonkCombatRunTests
         frozen.Update?.Invoke(preDowntimeFrame, lifecycleCtx);
 
         Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Ogcd:monk-ogcd"](preDowntimeFrame, resolverCtx).Outcome);
+    }
+
+    [Fact]
+    public void ResidualOgcdPreBurstStillAppliesWhenAoeDisabledInPack()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var emptyGauge = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        frozen.Enter?.Invoke(lifecycleCtx);
+
+        var frame = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: true,
+            nowMs: 56_000, canSubmitGcd: false, canSubmitOgcd: true,
+            entities: BuildHostilePack(4, true),
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "perfect-balance" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 20_000, IsUnlocked = true, IsUsable = true, IsOffCooldown = true },
+                "riddle-of-fire" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 3_500 },
+                "brotherhood" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 64_000 },
+                "riddle-of-wind" => s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 34_000 },
+                _ => s
+            }) with { AoeDisabled = true };
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+
+        var decision = frozen.ResolverHandlers["Ogcd:monk-ogcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("perfect-balance", decision.Intent.ActionKey.Value);
     }
 
     [Fact]

@@ -4,7 +4,7 @@ using AEAssist4.CombatRoutine.Contracts;
 namespace AEAssist4.ACR.Common;
 
 /// <summary>单次治疗、减伤或覆盖计算所需的存活队员纯值快照。</summary>
-public readonly record struct HealerAlly(ulong Id, int Hp, JobRole? Role, Vector3? Position)
+public readonly record struct HealerAlly(ulong Id, int Hp, JobRole? Role, Vector3? Position, float HitboxRadius = 0f)
 {
     /// <summary>将该队友转为动作提交目标（本地玩家自身返回 <see cref="ActionTarget.Self"/>）。</summary>
     public ActionTarget Target(ICombatFrame frame) =>
@@ -202,7 +202,7 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
     /// <summary>读取存活的本地玩家自身快照。</summary>
     public static HealerAlly? ReadSelf(ICombatFrame frame) =>
         frame.Player is { IsDead: false, ObjectId: not 0 } player && FrameQuery.HpPercent(player) is { } hp
-            ? new(player.ObjectId, hp, player.Role, player.PositionYalms)
+            ? new(player.ObjectId, hp, player.Role, player.PositionYalms, ReadHitboxRadius(player.HitboxRadiusYalms))
             : null;
 
     /// <summary>尝试将可达的存活小队成员读取为 <see cref="HealerAlly"/>。</summary>
@@ -212,7 +212,7 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
         if (!InReach(frame, member, healRange) || FrameQuery.HpPercent(member) is not { } hp)
             return false;
 
-        ally = new(member.ObjectId, hp, member.Role, member.PositionYalms);
+        ally = new(member.ObjectId, hp, member.Role, member.PositionYalms, ReadHitboxRadius(member.HitboxRadiusYalms));
         return true;
     }
 
@@ -226,7 +226,10 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
         && (ally.Id == centerObjectId
             || (center is { } origin
                 && ally.Position is { } position
-                && new AoeCircle(origin, radius).Distance(position) <= 0));
+                && new AoeCircle(origin, radius).Distance(position) - ally.HitboxRadius <= 0));
+
+    private static float ReadHitboxRadius(float? radius) =>
+        radius is { } value && float.IsFinite(value) && value > 0f ? value : 0f;
 
     private bool IsCachedFor(ICombatFrame frame) =>
         _cachedSampledAtMs == frame.Header.SampledAtMs

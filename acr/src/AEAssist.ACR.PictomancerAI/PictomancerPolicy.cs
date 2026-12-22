@@ -152,7 +152,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
 
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, MotionStateTracker? motion, out string? matchedRuleId)
     {
-        var result = PickOgcd(frame, out var rawRuleId, context: context, motion: motion);
+        var result = PickOgcd(frame, out var rawRuleId, context: context, motion: motion, idleOnly: true);
         return AcrResolverRouter.FilterIdleOgcd(in result, rawRuleId, out matchedRuleId);
     }
 
@@ -197,7 +197,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
     }
 
     internal ResolverResult PickOgcd(ICombatFrame frame, out string? matchedRuleId, EntitySnapshot? aimedAt = null,
-        int? circleHits = null, ICallbackContext? context = null, MotionStateTracker? motion = null)
+        int? circleHits = null, ICallbackContext? context = null, MotionStateTracker? motion = null, bool idleOnly = false)
     {
         if (!TryState(frame, out var level, out var gauge) || frame.Encounter.InCombat != true
             || !TryAttackTarget(frame, aimedAt, out var target, out var native))
@@ -208,7 +208,9 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
 
         var ctx = PictomancerContext.ForOgcd(
             frame, this, motion, level, gauge, target, native, circleHits, context);
-        return PictomancerOgcdRules.Evaluate(in ctx, out matchedRuleId);
+        return idleOnly
+            ? PictomancerOgcdRules.EvaluateIdle(in ctx, out matchedRuleId)
+            : PictomancerOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
     internal void RefreshTimeline() => _timeline.Refresh(timelineSource);

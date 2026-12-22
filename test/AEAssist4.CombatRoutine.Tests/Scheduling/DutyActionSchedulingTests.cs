@@ -316,6 +316,70 @@ public sealed class DutyActionSchedulingTests
         Assert.Equal(1, executor.Requests);
     }
 
+    // 新月岛辅助技能的敌方范围技不在 ACR 目录里；服务器回包首目标不是提交目标时，仍要靠命中列表确认，
+    // 否则 attempt 会一直停在 Submitted，占住在途栅栏与 GCD/插槽，主职业技能和辅助技能一起停摆。
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 0)]
+    public void HostDutyAreaHitConfirmsThroughHitListOnlyWhenSubmittedTargetWasHit(bool hitSubmittedTarget, int expectedConfirmed)
+    {
+        const uint comet = 49076; // 魔核爆：敌方目标 GCD 范围技能
+        var targets = hitSubmittedTarget ? new HitListTargets(10, Enemy) : new HitListTargets(10, 11);
+        var scheduler = CreateScheduler(Enabled(comet), [comet], effectTargets: targets);
+        var executor = new HarnessExecutionHost();
+
+        scheduler.ExecuteFrame(Frame(North), State(gcdRemaining: 0), executor, null, true, false);
+        var submitted = Assert.Single(scheduler.Attempts);
+        Assert.Equal(comet, submitted.ActualId);
+        Assert.Equal(Enemy, submitted.TargetObjectId);
+
+        var effect = new CombatEvent(CombatEventKind.ActionEffect, Player, comet, 1100, 2, 1, 10);
+        var frame = Frame(North) with
+        {
+            Header = new(1100, North, 1),
+            Events = new CombatEventBatch(1000, 1100, new(EventLossKind.Complete, null), new[] { effect })
+        };
+        scheduler.ExecuteFrame(frame, State(1100) with { GcdCycle = 2 }, executor, null, true, false);
+
+        Assert.Equal(1, executor.Requests);
+        var attempt = Assert.Single(scheduler.Attempts);
+        Assert.Equal(expectedConfirmed == 1 ? ActionAttemptState.Confirmed : ActionAttemptState.Submitted, attempt.State);
+    }
+
+    // 友方目标的辅助技能不适用敌对范围兜底：动画目标与提交目标不一致时不能套用敌对动画目标约束，仍按精确目标确认。
+    [Fact]
+    public void HostDutyAllyHealKeepsExactTargetConfirmationWhenAnimationTargetIsAnotherAlly()
+    {
+        const uint heal = 41590;
+        var targets = new HitListTargets(3, 2) { AnimationTarget = 2 };
+        var scheduler = CreateScheduler(Enabled(heal), [heal], effectTargets: targets);
+        var executor = new HarnessExecutionHost();
+        var ally = CombatRoutineServiceFixture.Member(3, 0) with
+        {
+            PositionYalms = new Vector3(3, 0, 0),
+            CurrentHp = 30,
+            MaxHp = 100
+        };
+        var frame = Frame(South);
+        EntitySnapshot[] entities = [.. frame.Entities.Span, ally];
+        frame = frame with { Entities = entities };
+        scheduler.ExecuteFrame(frame, State(), executor, null, true, false);
+        Assert.Equal(3ul, Assert.Single(scheduler.Attempts).TargetObjectId);
+
+        var healedEntities = frame.Entities.ToArray();
+        healedEntities[^1] = ally with { CurrentHp = 100 };
+        var healFrame = frame with
+        {
+            Header = new(1100, South, 1),
+            Entities = healedEntities,
+            Events = new CombatEventBatch(1000, 1100, new(EventLossKind.Complete, null),
+                new[] { new CombatEvent(CombatEventKind.ActionEffect, Player, heal, 1100, 2, 1, 3) })
+        };
+        scheduler.ExecuteFrame(healFrame, State(1100) with { GcdCycle = 2 }, executor, null, true, false);
+
+        Assert.Equal(ActionAttemptState.Confirmed, Assert.Single(scheduler.Attempts).State);
+    }
+
     [Fact]
     public void AHealingActionTargetsTheLowestHealthNearbyAlly()
     {
@@ -918,7 +982,8 @@ public sealed class DutyActionSchedulingTests
 
     private static CombatScheduler CreateScheduler(Configuration config, uint[] equipped, bool queueable = false,
         long castTimeMs = 0, uint unavailable = 0, uint? knownAoe = null, uint? knownBuster = null,
-        ActionDamageType? damageType = null, DamageMarkerTracker? damageMarkers = null, IMemApiDuty? duty = null)
+        ActionDamageType? damageType = null, DamageMarkerTracker? damageMarkers = null, IMemApiDuty? duty = null,
+        IActionEffectTargetSource? effectTargets = null)
     {
         PhantomActionSlots slots = default;
         for (var index = 0; index < equipped.Length; index++)
@@ -937,7 +1002,22 @@ public sealed class DutyActionSchedulingTests
             ? damageType : DispatchProxyStub.Default(method.ReturnType));
         return new(config.CombatRoutine, knownAoe is { } aoe ? () => new HashSet<uint> { aoe } : null,
             diagnosticsEnabled: false, tankBusterActions: knownBuster is { } buster ? () => new HashSet<uint> { buster } : null,
-            damageMarkers: damageMarkers, actions: actions, dutyActions: new(config, actions, data, duty));
+            damageMarkers: damageMarkers, actions: actions, dutyActions: new(config, actions, data, duty))
+        {
+            ActionEffectTargetSource = effectTargets
+        };
+    }
+
+    // 命中列表替身：动画目标固定缺失，专门走「命中列表包含提交目标」的兜底匹配。
+    private sealed class HitListTargets(params ulong[] targets) : IActionEffectTargetSource
+    {
+        public ulong AnimationTarget { get; init; }
+
+        public ReadOnlySpan<ulong> GetActionEffectTargets(in CombatEvent effect, out ulong animationTargetId)
+        {
+            animationTargetId = AnimationTarget;
+            return targets;
+        }
     }
 
     private static DutyActionAutomation CreateVariantAutomation(Configuration config, uint[] equipped)

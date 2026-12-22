@@ -182,6 +182,12 @@ jobs:
         with:
           node-version: 22
 
+      # 校时点覆盖表与生成结果的一致性门禁（Python 3）。
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
         with:
@@ -226,6 +232,14 @@ jobs:
       - name: Build ACR
         shell: powershell
         run: dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -t:Rebuild
+
+      - name: Timeline sync overrides check
+        shell: powershell
+        run: python acr/config/timelines/tools/apply-sync-overrides.py --check
+
+      - name: Timeline sync override tests
+        shell: powershell
+        run: python acr/config/timelines/tools/test_apply_sync_overrides.py
 
       # 离线校验现行 boss 副本轴夹具目录（共享 schema v4 校验器）。
       - name: Timeline schema verify

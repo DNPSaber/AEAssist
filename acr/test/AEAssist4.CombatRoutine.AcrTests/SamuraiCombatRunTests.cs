@@ -387,6 +387,21 @@ public sealed class SamuraiCombatRunTests
     }
 
     [Fact]
+    public void AoeDisabledAtFiveYalmsStillUsesIkishotenAndKeepsAoeSkillsDisabled()
+    {
+        var attempts = RunWithFrames(World(enemies: 1, distance: 4.5f), 10_000, (_, elapsed) =>
+        {
+            if (elapsed == 100)
+                App.Resolve<ICombatRoutineService>().IsAoeEnabled = false;
+        });
+
+        Assert.Contains(attempts, a => a.ActualId == IkishotenId);
+        Assert.Contains(attempts, a => a.ActualId == MeikyoShisuiId);
+        Assert.DoesNotContain(attempts, a => a.ActualId is FukoId or MangetsuId or OkaId
+            or TenkaGokenId or TendoGokenId or KaeshiGokenId or TendoKaeshiGokenId or KyutenId or GurenId);
+    }
+
+    [Fact]
     public void OutsideMeleeUsesEnpiFallback()
     {
         var world = World(distance: 12f);

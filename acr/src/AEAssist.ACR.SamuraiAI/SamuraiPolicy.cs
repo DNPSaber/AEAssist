@@ -479,7 +479,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null)
 
     internal (int CircleHits, int GokenHits) NearbyTargets(ICombatFrame frame)
     {
-        if (frame.AoeDisabled || frame.Player.PositionYalms is not { } position)
+        if (frame.Player.PositionYalms is not { } position)
             return default;
 
         var key1 = ((ulong)BitConverter.SingleToUInt32Bits(position.X) << 32) | BitConverter.SingleToUInt32Bits(position.Z);

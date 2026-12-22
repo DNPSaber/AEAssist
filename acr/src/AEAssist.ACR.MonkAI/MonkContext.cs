@@ -291,7 +291,7 @@ internal readonly ref struct MonkOgcdContext
 
     public int Hits => Policy.ReadNearbyTargetsCached(Frame);
     public int ChakraLineHits => HasTarget ? Policy.ReadChakraLineHitsCached(Frame, in _target) : 0;
-    public bool HasUptime => MeleeReachable || (!Frame.AoeDisabled && Hits > 0 && !NativeMeleeBlocked);
+    public bool HasUptime => MeleeReachable || (Hits > 0 && !NativeMeleeBlocked);
     public long RangedChakraStallMs => _tracker.RangedChakraStallMs(Frame);
     public int SinglePotency => Level >= ForbiddenChakraLevel ? (Level >= MeleeMasteryLevel ? 400 : 310) : 180;
     public int AoePotency => Level >= EnlightenmentLevel ? 160 : 100;

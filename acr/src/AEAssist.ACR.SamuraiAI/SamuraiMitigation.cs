@@ -28,6 +28,7 @@ internal static class SamuraiMitigation
             && remaining <= ThirdEyeDurationMs
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, ThirdEyeStatus, remaining)
             && !RangedMitigationQuery.IsStatusCoveringImpact(frame, self, TengentsuStatus, remaining)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, ThirdEye.Key, 1_500)
             && SamuraiPolicy.Ready(frame, ThirdEye))
         {
             return new(ThirdEye.Key, ActionTarget.Self);

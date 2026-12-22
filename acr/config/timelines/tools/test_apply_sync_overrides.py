@@ -179,6 +179,21 @@ class SyncOverrideTests(unittest.TestCase):
         self.assertIn('windowBeforeMs requires fromEvent', result.stderr)
         self.assertEqual(self.encounter.read_bytes(), original)
 
+    def test_encounter_without_override_is_skipped(self):
+        other = self.root / 'extreme' / 'other.encounter.json'
+        other.parent.mkdir()
+        other.write_text(json.dumps({'id': 'other', 'schedule': {}}), encoding='utf-8')
+        applied = self.run_tool('--encounter', self.encounter)
+        self.assertEqual(applied.returncode, 0, applied.stderr)
+
+        result = self.run_tool('--encounters-dir', self.root, '--check')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Checked 2 encounter(s) (1 with overrides)', result.stdout)
+
+        result = self.run_tool('--encounter', other, '--check')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Checked 1 encounter(s) (0 with overrides)', result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

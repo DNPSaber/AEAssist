@@ -115,6 +115,9 @@ public interface IMemApiAction
     /// 物品不进动作采样表, 也不产生动作事件, 所以这两个事实是它唯一的来源。</summary>
     ItemStateRead ReadItemState(uint itemId);
 
+    /// <summary>按背包实际持有解析可提交的物品 ID：HQ 优先，只有 NQ 时回退基础 ID。</summary>
+    uint ResolveUsableItemId(uint itemId) => itemId;
+
     /// <summary>读取玩家动作序号, 并在序号推进时给出这一次动作的实际 id。
     /// 这是"动作真的发出去了"的唯一真实来源: 序号由游戏自己维护, 不是宿主推断出来的。</summary>
     ActionSequenceRead ReadActionSequence();
@@ -219,4 +222,22 @@ public sealed record ActionUseResult(
 
     /// <summary>按失败类别与原因构造失败结果。</summary>
     public static ActionUseResult Fail(ActionUseFailureKind failureKind, string failureReason) => new(false, failureKind, failureReason);
+}
+
+/// <summary>HQ/NQ 物品 ID 的纯解析规则，供原生背包读取与单测共用。</summary>
+public static class ItemIdResolver
+{
+    public const uint HqOffset = 1_000_000;
+
+    public static uint BaseItemId(uint itemId) => itemId >= HqOffset ? itemId - HqOffset : itemId;
+
+    public static uint Resolve(uint itemId, int nqCount, int hqCount)
+    {
+        if (itemId == 0)
+            return 0;
+        var baseItemId = BaseItemId(itemId);
+        if (hqCount > 0)
+            return baseItemId + HqOffset;
+        return baseItemId;
+    }
 }

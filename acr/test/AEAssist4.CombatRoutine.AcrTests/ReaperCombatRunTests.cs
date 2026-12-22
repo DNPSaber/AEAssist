@@ -993,6 +993,28 @@ public sealed class ReaperCombatRunTests
     }
 
     [Fact]
+    public void AoeDisabledAtFiveYalmsStillAllowsEnshroud()
+    {
+        var frozen = FreezeReaperRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var frame = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 50, 0, 0, 0),
+            distance: 4.5f,
+            statuses: [new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)],
+            actionOverride: state => state.CanonicalId == ArcaneCircleId
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 3_000 }
+                : state) with { AoeDisabled = true };
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+
+        var result = ogcd(frame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+        Assert.Equal("enshroud", result.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void GluttonyPrioritizesOverBloodStalkUnlessSoulAtCapAndPoolsPreBurstShroud()
     {
         var frozen = FreezeReaperRotation();

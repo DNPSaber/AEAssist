@@ -18,6 +18,7 @@ internal static class TargetedMitigationHelper
         if (!RangedMitigationQuery.TryTimeToImpactMs(frame, request, out var remaining)
             || remaining <= applicationMs
             || request.CasterObjectId == 0
+            || PendingEffectQuery.IsActionOnDebounce(frame, action.Key, 1_500, request.CasterObjectId)
             || RangedMitigationQuery.IsStatusCoveringImpact(frame, request.CasterObjectId, statusId, remaining)
             || TargetSelection.Admit(frame, request.CasterObjectId) != TargetAdmission.Admitted
             || !TargetSelection.TryFindEntity(frame, request.CasterObjectId, out var caster)

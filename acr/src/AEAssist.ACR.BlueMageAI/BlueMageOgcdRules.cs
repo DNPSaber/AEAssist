@@ -30,7 +30,6 @@ internal static class BlueMageOgcdRules
     /// <summary>分阶段静态 oGCD 优先级链。</summary>
     private static readonly PriorityPhase<BlueMageOgcdContext>[] Phases =
     [
-        PriorityPhase<BlueMageOgcdContext>.Rule("blu.ogcd.swiftcast-raise", SwiftcastRaiseRule),
         PriorityPhase<BlueMageOgcdContext>.Rule("blu.ogcd.surpanakha-chain", SurpanakhaChainRule, CanRunSurpanakhaChainGuard),
         PriorityPhase<BlueMageOgcdContext>.Table(CanRunCombatOgcdGuard, CombatOgcdRules),
     ];
@@ -38,13 +37,6 @@ internal static class BlueMageOgcdRules
     /// <summary>按分阶段优先级链评估青魔法师 oGCD 动作，并返回命中规则 ID。</summary>
     public static ResolverResult Evaluate(in BlueMageOgcdContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases(Phases, in ctx, out matchedRuleId);
-
-    private static ResolverResult SwiftcastRaiseRule(in BlueMageOgcdContext ctx) =>
-        ctx.HealEnabled
-        && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
-        && BlueMageHealing.NeedsSwiftcastForRaise(ctx.Frame)
-            ? IntentBuild.Ogcd(Swiftcast.Key, target: ActionTarget.Self)
-            : ResolverResult.NoDecision;
 
     // 1. 穿甲散弹连击中优先续满 4 段，防止其他能力技/魔法破坏连击层数（含状态落地前防抖阻断）。
     private static ResolverResult SurpanakhaChainRule(in BlueMageOgcdContext ctx)
@@ -145,9 +137,6 @@ internal static class BlueMageOgcdRules
     // 4. 60s / 90s 蛮神能力技（轰雷 / 冰雪乱舞 / 正义飞踢 / 类星体）。
     private static ResolverResult MidPrimalsRule(in BlueMageOgcdContext ctx)
     {
-        if (!ctx.AoeEnabled)
-            return ResolverResult.NoDecision;
-
         var holdMidOgcd = ctx.HoldBurst || ctx.HoldForMoonFlute
             || (ctx.MoonFluteAvailable && ctx.WaxingLeft == 0 && !ctx.FightEnding
                 && !ctx.DotBlacklisted
@@ -160,7 +149,7 @@ internal static class BlueMageOgcdRules
         if (Ready(ctx.Frame, ShockStrike, ctx.Native) && IsTargetReachable(ctx.Frame, ShockStrike, in ctx.Target, AttackRange))
             return IntentBuild.Ogcd(ShockStrike.Key);
 
-        if (IsTargetInSelfAoe(ctx.Frame, in ctx.Target, GlassDanceRadius) && Ready(ctx.Frame, GlassDance)
+        if (ctx.AoeEnabled && IsTargetInSelfAoe(ctx.Frame, in ctx.Target, GlassDanceRadius) && Ready(ctx.Frame, GlassDance)
             && (ctx.WaxingLeft > 0 || !ctx.MoonFluteAvailable || ctx.FightEnding || CooldownRemaining(ctx.Frame, Nightbloom) > 25_000))
         {
             return IntentBuild.Ogcd(GlassDance.Key, target: ActionTarget.Self);
@@ -174,7 +163,7 @@ internal static class BlueMageOgcdRules
             return IntentBuild.Ogcd(JKick.Key);
         }
 
-        if (IsTargetInSelfAoe(ctx.Frame, in ctx.Target, QuasarRadius) && Ready(ctx.Frame, Quasar))
+        if (ctx.AoeEnabled && IsTargetInSelfAoe(ctx.Frame, in ctx.Target, QuasarRadius) && Ready(ctx.Frame, Quasar))
             return IntentBuild.Ogcd(Quasar.Key, target: ActionTarget.Self);
 
         return ResolverResult.NoDecision;

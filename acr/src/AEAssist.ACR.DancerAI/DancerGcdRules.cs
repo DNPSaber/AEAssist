@@ -138,6 +138,7 @@ internal static class DancerGcdRules
     private static ResolverResult ImprovisedFinishIdleRule(in DancerGcdContext ctx) =>
         !ctx.IsPull
         && ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false }
+        && ctx.Frame.AutoMitigationEnabled
         && ctx.ImprovisationLeft > 0
         && (ctx.HasTarget || ctx.ImprovisationLeft <= ImprovisedFinishBeforeExpireMs)
         && PickImprovisedFinish(ctx.Frame) is { } improvisedFinish

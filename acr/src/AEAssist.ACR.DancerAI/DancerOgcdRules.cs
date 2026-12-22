@@ -84,7 +84,8 @@ internal static class DancerOgcdRules
 
     // 即兴表演生效期间：有可攻击目标时立即转即兴表演结束套盾；停手空窗期则持续引导至临期再结束。
     private static ResolverResult ImprovisedFinishRule(in DancerOgcdContext ctx) =>
-        ctx.ImprovisationLeft > 0
+        ctx.Frame.AutoMitigationEnabled
+        && ctx.ImprovisationLeft > 0
         && (ctx.HasTarget || ctx.ImprovisationLeft <= ImprovisedFinishBeforeExpireMs)
         && PickImprovisedFinish(ctx.Frame) is { } improvisedFinish
             ? ResolverResult.Execute(

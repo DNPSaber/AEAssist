@@ -38,7 +38,7 @@
 
 - 提交门走 `ExecutionWindowGates.Allows`（框架技走 `AllowsFrameworkAction`）：关闸 → lane 队列 → 插槽容量（plan `min(WeavesThatFit, 3)`，常规 `AllowedWeaves`）→ 时机。
 - 关闸释放条件为“GCD 进排队窗”或“周期号翻页”且激活仍在进行；`Interrupt` 清 `_bound`、重置步预算并置 `Interrupted`；可见性看 `ProgressSequence`。
-- 本地成功生效事件的多目标列表首项须与事件目标一致。动画目标有效且出现在列表内时，用它关联明确的敌方提交，同目标的等价提交按 FIFO 匹配，与命中顺序无关。其他波及目标不得代认。有自身或无目标提交等歧义候选时不结算。缺少有效动画目标时，只有敌对范围或溅射动作可使用列表里的后续命中，且必须唯一确定提交。保留同批冲突、提交水位和去重检查。
+- 本地成功生效事件的多目标列表首项须与事件目标一致。动画目标有效且出现在列表内时用它关联敌方提交（同动画目标按 FIFO）；没有动画目标凭证时，精确目标优先于命中列表候选（多个同目标按 FIFO），命中列表包含提交目标即可确认（同目标多个候选按 FIFO，不同目标并存按歧义放弃），不再依赖 ACR 目录声明。动画目标候选与精确目标/缺目标通配候选并存时按歧义放弃；缺目标通配与命中列表候选并存时同样放弃。保留同批冲突、提交水位和去重检查。
 - attempt 从 `Submitted` 只转移一次并写单条终态，`AttemptLedger.Transition` 与 `FindMatchingAttempt` 双重拦截重复结算。包侧异常在边界隔离（resolver → `NoDecision`，plan → `CallbackFault`，`OnUpdate` → 记诊断）。
 
 ## 调试日志、裁决与失败模式

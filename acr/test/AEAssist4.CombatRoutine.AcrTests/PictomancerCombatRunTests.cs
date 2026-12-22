@@ -496,7 +496,8 @@ public sealed partial class PictomancerCombatRunTests
         bool disableAoe = false, bool dutyTargeting = false, Action<SimulatedCombatWorld>? prepare = null,
         Action<SimulatedCombatWorld>? inspect = null,
         Action<IRotationCallbackHost, long>? inspectRotation = null, bool startsOutOfCombat = false,
-        TimelineSchedule? timeline = null, bool enableProactiveAttack = false, Action<IRotationUiSession>? configure = null)
+        TimelineSchedule? timeline = null, bool enableProactiveAttack = false, Action<IRotationUiSession>? configure = null,
+        bool? burstEnabled = null)
     {
         var world = new SimulatedCombatWorld();
         world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Pictomancer, Level = 100, Role = JobRole.MagicDps });
@@ -579,7 +580,7 @@ public sealed partial class PictomancerCombatRunTests
             }
             combat.IsEnabled = true;
             combat.IsAoeEnabled = !disableAoe;
-            combat.IsBurstEnabled = !dutyTargeting;
+            combat.IsBurstEnabled = burstEnabled ?? !dutyTargeting;
             if (enableProactiveAttack)
                 combat.IsProactiveAttackEnabled = true;
             var confirmed = new Dictionary<AttemptId, ActionAttempt>();

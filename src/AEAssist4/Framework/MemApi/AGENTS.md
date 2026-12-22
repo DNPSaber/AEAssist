@@ -7,7 +7,7 @@
 一文件一适配器；除 `MemApiTexture`、原生辅助类与检测器外均标 `[Service(typeof(IMemApiXxx))]`：
 
 - 适配器：`MemApiAction`（冷却/GCD/充能/连击/读条/射程/属性/速度）、`MemApiAura`（战斗/读图/占用）、`MemApiClient`（职业/死亡）、`MemApiCombat`（移动/身位/职能/Boss/训练假人）、`MemApiCombatEventCapture`（原生 `ActorControl`/喊话/场地特效/时间轴同步/导演状态/单钩共享动作效果采集与环形缓冲）、`MemApiCombatFrameSnapshotSource`（帧快照源）、`MemApiCountdown`（倒计时）、`MemApiDamageVfx`（角色伤害特效捕获）、`MemApiData`（技能/状态/基础职业/爆发药表）、`MemApiDuty`（副本/天气/PvP）、`MemApiEnemyActionEffects`（全队 AoE 结算有界队列与唯一 `ActionEffectHandler.Receive` 共享钩子）、`MemApiIcon`、`MemApiJobGauge`（22 职业量谱：21 个经 `IJobGauges.Get<T>` + `Beastmaster` 经 `JobGaugeManager.Instance()->Beastmaster` 原生读取，唯一做枚举镜像与数组摊平）、`MemApiManualActions`（热栏手动按键拦截捕获）、`MemApiTarget`（护盾/身位/目标切换）、`MemApiTargetFacts`（`ITargetFacts` 生产实现）、`MemApiTargetOutline`（非硬目标描边与视口投影）、`MemApiTextures` / `MemApiTexture`。
-- 内部辅助：`JobGaugeMapping`、`RecastAdvanceDetector`（含 `RecastGroupBaseline`）、`NativeBattleCast`、`NativeBattleStatuses`、`NativeCaptureMemory`、`NativeTargetMarkers`。
+- 内部辅助：`JobGaugeMapping`、`RecastAdvanceDetector`（含 `RecastGroupBaseline`）、`NativeBattleCast`、`NativeBattleStatuses`、`NativeCaptureMemory`、`NativeDutyHelpers`、`NativeTargetMarkers`。
 
 只有 `MemApiAction` 实现 `IFrameworkUpdate`（优先级 3）：`AnimationLock`、技速/咏速及暴击/直击/信念最多落后一帧，属性取 `UIState.Instance()->PlayerState.Attributes`（`PlayerAttribute` 下标：CriticalHit 27 / DirectHitRate 22 / Determination 44 / SkillSpeed 45 / SpellSpeed 46），与 `ActionManager` 分开判空。`MemApiDuty` 中 `IPartyList.Length` 不含玩家自身。
 
@@ -36,12 +36,13 @@
 - `MemApiTarget.TrySetHostileTarget` 复核实时 `DataId`、敌对/训练假人性质、存活、可选性与预期硬目标一致后再切换，并读回确认。
 - `MemApiTargetOutline` 每帧按实例 ID 与 `DataId` 重查原生模型并仅清除自身写入的颜色；浮层标记按当帧活动相机投影为可空视口坐标。
 - `MemApiWorldProjection` 在框架线程通过 `IMemApiWorldProjection` 采样活动相机的矩阵和视口尺寸。`WorldProjection` 仅保存值，区分有效投影和视口内坐标。原生地址或相机不可用时返回 false，身位浮层跳过当帧。
+- 亲信、剧情辅助器与冒险者小队成员由 `NativeDutyHelpers` 直接读取 `UIState.StaticAddressPointers.pInstance->Buddy.DutyHelperInfo`（最多 7 槽，显式排除陆行鸟与召唤兽），不使用 Dalamud `IBuddyList`（其仍索引 `BattleBuddies[0..2]`，副本无陆行鸟时 `Length` 恒为 0 且会截断 8 人讨伐 NPC）。
 
 ## 充能、复唱组、事件与 `ITargetFacts`
 
 - `Elapsed` 为已积攒时间，消耗一层扣除单次复唱（`Total` 在等级同步下可能仍按满层记账）。多充能动作单次复唱取 `GetAdjustedRecastTime`、层数上限按有效等级计算；普通动作与公共 GCD 读组时长。剩余可用时间 = `max(0, 单次复唱 − Elapsed)`，附加复唱组与主冷却取较大者。
 - `CheckActionRange` 仅按 `ActionManager.GetActionInRangeOrLoS` 返回码分流（566 → `OutOfRange`，562 → `LineOfSightBlocked`），不自建 `BGCollisionModule` 射线。
-- `CastRemainingMs` 对非玩家角色加 `0.3s`（`MemApiCombatFrameSnapshotSource.NpcCastFinishDelaySeconds`），补偿客户端读条短报。`NativeBattleCast`/`NativeBattleStatuses` 判空后有界复制，缺失仅缺对应字段而不阻断帧发布。
+- `CastRemainingMs` 对非玩家角色加 `0.3s`（`MemApiCombatFrameSnapshotSource.NpcCastFinishDelaySeconds`），补偿客户端读条短报。`NativeBattleCast`/`NativeBattleStatuses` 判空后有界复制，缺失仅缺对应字段而不阻断帧发布；`NativeCaptureMemory` 仅在 Windows 调 `kernel32.dll`（`IsExecutable`/`ReadProcessMemory`），非 Windows 离线测试路径 `IsExecutable` 返回 `false`、`TryCopy` 判空及低页非法地址后直接拷贝托管/栈结构体。
 - `CopyEvents` 合并玩家 `RequestAccepted`（`ActionManager.LastUsedActionSequence`，序号 `1`）、`IMemApiCombatEventCapture` 环形缓冲事件（序号 `2`，跳帧未 `OnPublished()` 不推进游标，溢出报 `EventLossKind.Partial` `"RingBufferOverflow"`）与实体读条/状态边沿差分事件（序号 `3`：`CastStarted`/`CastFinished`/`CastCancelled` 与 `StatusApplied`/`StatusRemoved`），按 `(ObservedAtMs, SourceOrdinal, SourceSequence)` 排序并在 `OnPublished()` 提交；`ActionManager` 不可用报 `EventLossKind.Unavailable`；`RecastAdvanceDetector` 两级判定（`ActionId` 变更，或同 `ActionId` 但 `Elapsed` 回退）并每帧刷新基线。
 - 爆发药 `CanonicalId == 0` 由宿主每帧解析；解析不到报 `ResolvedId = null`，`Freeze` 返回 `ActionUnavailable`。
 - `ITargetFacts` 为 `MemApiTarget` 开出三处原始事实窄口子（`CanUseActionOn` / `ShieldPercent` / `HasPositional`），只传事实不传算法结论。

@@ -16,7 +16,8 @@ internal sealed class TargetSelectorService(
     IMemApiTarget targets,
     IEnumerable<IDutyTargetRule> dutyRules,
     OnlineDataCenter? onlineData = null,
-    CombatTimelineService? timeline = null) : ICombatFrameTargetSelector
+    CombatTimelineService? timeline = null,
+    StatusDamageGate? statusDamageGate = null) : ICombatFrameTargetSelector
 {
     private const long EvaluationIntervalMs = 150;
     private const long ManualSelectionHoldMs = 1_200;
@@ -24,6 +25,9 @@ internal sealed class TargetSelectorService(
 
     private readonly EnemyTargetRanker _ranker = new(dutyRules, targets.CanAttackUnflaggedBattleNpc);
     private readonly Func<IReadOnlySet<uint>?>? _invincibleStatus = onlineData is null ? null : () => onlineData.InvincibleStatus;
+    private readonly StatusDamageGate? _statusDamageGate = statusDamageGate;
+    // 带专属副本规则的地图由专属规则处理（其中可能有「破狱」这类例外），通用状态限制不介入。
+    private readonly HashSet<uint> _dutyRuleTerritories = dutyRules.SelectMany(static rule => rule.TerritoryIds).ToHashSet();
     private HashSet<ulong> _excludedTargets = [];
     private HashSet<ulong> _nextExcludedTargets = [];
     private HashSet<ulong> _blockedTargets = new(16);
@@ -430,6 +434,8 @@ internal sealed class TargetSelectorService(
             if (entity.CurrentHp == 1 || settings.ExcludeIgnoreMarkedTargets && entity.HasIgnoreMarker
                 || settings.ExcludeTrainingDummies && entity.IsDummy == true)
                 _nextExcludedTargets.Add(entity.ObjectId);
+        if (_statusDamageGate is not null && !_dutyRuleTerritories.Contains(frame.Header.TerritoryId))
+            _statusDamageGate.CollectBlockedTargets(frame, _nextExcludedTargets);
 
         if (_excludedTargets.SetEquals(_nextExcludedTargets))
             return false;

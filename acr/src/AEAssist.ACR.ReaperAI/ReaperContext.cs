@@ -42,6 +42,11 @@ internal readonly ref struct ReaperGcdContext(
         ? 0
         : TargetQuery.CountHostileInCircle(Frame.Entities.Span, Frame.Player.PositionYalms, CircleRadius);
 
+    // 关闭 AoE 时 CircleHits 归零只服务于群攻阈值；非群攻爆发判断需要真实近敌数。
+    public bool HasNearbyHostileInCircle => CircleHits > 0
+        || (Frame.AoeDisabled && Frame.Player.PositionYalms is { } position
+            && TargetQuery.CountHostileInCircle(Frame.Entities.Span, position, CircleRadius) > 0);
+
     public int ConeHits => Frame.AoeDisabled
         ? 0
         : ReaperPolicy.CountHostileInCone(Frame, Target, ConeRange, ConeHalfAngleRadians);
@@ -185,6 +190,11 @@ internal readonly ref struct ReaperOgcdContext(
     public int CircleHits => Frame.AoeDisabled
         ? 0
         : TargetQuery.CountHostileInCircle(Frame.Entities.Span, Frame.Player.PositionYalms, CircleRadius);
+
+    // 关闭 AoE 时 CircleHits 归零只服务于群攻阈值；非群攻爆发判断需要真实近敌数。
+    public bool HasNearbyHostileInCircle => CircleHits > 0
+        || (Frame.AoeDisabled && Frame.Player.PositionYalms is { } position
+            && TargetQuery.CountHostileInCircle(Frame.Entities.Span, position, CircleRadius) > 0);
 
     public int ConeHits => Frame.AoeDisabled
         ? 0

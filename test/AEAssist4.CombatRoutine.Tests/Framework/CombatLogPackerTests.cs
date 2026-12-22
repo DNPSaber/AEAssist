@@ -112,6 +112,7 @@ public sealed class CombatLogPackerTests
     [Fact]
     public void PackCombatLogsBatch_PacksNewestTenWithFileShareReadWriteAndManifest()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
         var scriptPath = LocateRepoPackScript();
         var scriptBytes = File.ReadAllBytes(scriptPath);
         Assert.All(scriptBytes, static b => Assert.True(b <= 0x7F, "pack-combat-logs.bat must remain strictly ASCII-only."));
@@ -209,6 +210,7 @@ public sealed class CombatLogPackerTests
     [Fact]
     public void PackCombatLogsBatch_AutoDiscoversSiblingLogAndFailsOnEmptyCombats()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Requires Windows cmd.exe to execute pack-combat-logs.bat.");
         var sourceScript = LocateRepoPackScript();
         using var root = new TemporaryDirectory();
 

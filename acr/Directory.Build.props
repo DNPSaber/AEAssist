@@ -16,6 +16,9 @@
     <RepoRoot Condition="'$(RepoRoot)' == ''">$(MSBuildThisFileDirectory)</RepoRoot>
     <ArtifactsDir Condition="'$(ArtifactsDir)' == ''">$(RepoRoot)artifacts\</ArtifactsDir>
     <OutputRoot Condition="'$(OutputRoot)' == ''">$(RepoRoot)Output\</OutputRoot>
+    <EnableWindowsTargeting Condition="'$(EnableWindowsTargeting)' == '' And !$([MSBuild]::IsOSPlatform('Windows'))">true</EnableWindowsTargeting>
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And '$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)</DalamudDevPath>
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And Exists('$(ArtifactsDir)dalamud-dev/Dalamud.dll')">$(ArtifactsDir)dalamud-dev</DalamudDevPath>
     <DalamudDevPath Condition="'$(DalamudDevPath)' == ''">$(AppData)\XIVLauncherCN\addon\Hooks\dev</DalamudDevPath>
     <Configurations>Debug;Release</Configurations>
     <!-- 单仓开发形态默认 true（走 ProjectReference）；独立仓可传 -p:UseHostProjectReferences=false 并指定 HostSdkDir/HostFixturesDir。 -->
@@ -51,7 +54,7 @@
     <MSBuild Projects="$(MSBuildThisFileDirectory)tools/AEAssist4.Timeline.Validator/AEAssist4.Timeline.Validator.csproj"
              Targets="Build"
              Condition="'$(UseHostProjectReferences)' == 'true' And !Exists('$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll') And Exists('$(MSBuildThisFileDirectory)tools/AEAssist4.Timeline.Validator/AEAssist4.Timeline.Validator.csproj')" />
-    <Exec Command="dotnet exec &quot;$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll&quot; export-api --acr-dir &quot;$(TargetDir.TrimEnd('\'))&quot; --acr &quot;$(AssemblyName)&quot;"
+    <Exec Command="dotnet exec &quot;$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll&quot; export-api --acr-dir &quot;$(TargetDir.TrimEnd('\').TrimEnd('/'))&quot; --acr &quot;$(AssemblyName)&quot;"
           Condition="Exists('$(AcrToolsOutputDir)Timeline.Validator/AEAssist4.Timeline.Validator.dll')" />
     <!-- export-api 用 WriteIfChanged 写入，内容未变时不更新时间戳；同步触碰输出以便 MSBuild 增量跳过后续构建。 -->
     <Touch Files="$(TargetDir)timeline-api.json;$(TargetDir)timeline-api.md"

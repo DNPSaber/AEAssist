@@ -38,8 +38,8 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     IClock clock,
     IMemApiData data,
     Configuration? configuration = null,
-    IBuddyList? buddyList = null,
-    IMemApiCombatEventCapture? eventCapture = null) : ICombatFrameSnapshotSource, IDisposable
+    IMemApiCombatEventCapture? eventCapture = null,
+    NativeDutyHelpers.EntityIdReader? dutyHelperIdReader = null) : ICombatFrameSnapshotSource, IDisposable
 {
     private const ushort DiffEventOrdinal = 3;
     private const long CastFinishRemainingThresholdMs = 500;
@@ -837,6 +837,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
                 var itemId = entry.CanonicalId;
                 if (itemId == 0)
                     itemId = potions.ResolveForJob(playerJob) ?? 0u;
+                itemId = actions.ResolveUsableItemId(itemId);
                 var item = actions.ReadItemState(itemId);
                 destination[count++] = new ActionStateSnapshot(
                     ActionKey: entry.Key,
@@ -1153,16 +1154,21 @@ internal sealed class MemApiCombatFrameSnapshotSource(
         return AppendBattleBuddies(destination, count);
     }
 
-    // 亲信和任务辅助队员在战斗伙伴栏中，宠物与陆行鸟不计入小队。
+    // 亲信、剧情辅助器与冒险者小队队员在原生 DutyHelperInfo 中（最多 7 槽），宠物与陆行鸟不计入小队。
     private int AppendBattleBuddies(Span<ulong> destination, int count)
     {
-        if (buddyList is null)
+        if (clientState is { IsLoggedIn: false })
             return count;
 
-        var length = buddyList.Length;
+        Span<uint> helperIds = stackalloc uint[NativeDutyHelpers.MaxSlots];
+        var length = dutyHelperIdReader is not null
+            ? dutyHelperIdReader(helperIds)
+            : NativeDutyHelpers.CopyEntityIds(helperIds);
+        if (length > helperIds.Length)
+            length = helperIds.Length;
         for (var index = 0; index < length && count < destination.Length; index++)
         {
-            var id = buddyList[index]?.EntityId ?? 0;
+            var id = helperIds[index];
             if (id is not (0 or 0xE0000000) && !ContainsPartyMember(destination[..count], id))
                 destination[count++] = id;
         }

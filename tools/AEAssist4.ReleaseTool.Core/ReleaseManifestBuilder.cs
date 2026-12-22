@@ -61,12 +61,15 @@ public static partial class ReleaseManifestBuilder
         var completed = 0;
 
         var files = new List<ReleaseFileEntry>(ossFiles.Count + acrFiles.Count);
+        var seenOssPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in ossFiles)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var error = ReleasePathRules.ValidateBundlePath(entry.Path, entry.Module);
             if (error is not null)
                 throw new InvalidDataException(error);
+            if (!seenOssPaths.Add(entry.Path))
+                throw new InvalidDataException($"duplicate manifest path '{entry.Path}'.");
 
             var fullPath = Path.Combine(ossDirectory, entry.Path.Replace('/', Path.DirectorySeparatorChar));
             var info = new FileInfo(fullPath);
@@ -106,6 +109,7 @@ public static partial class ReleaseManifestBuilder
         if (ossLoaderFiles.Count > 0)
         {
             var loaderFiles = new List<ReleaseFileEntry>(ossLoaderFiles.Count);
+            var seenLoaderPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in ossLoaderFiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -118,6 +122,8 @@ public static partial class ReleaseManifestBuilder
                 {
                     throw new InvalidDataException($"loader path '{entry.Path}' declares unexpected module '{entry.Module}'.");
                 }
+                if (!seenLoaderPaths.Add(entry.Path))
+                    throw new InvalidDataException($"duplicate loader manifest path '{entry.Path}'.");
 
                 var fullPath = Path.Combine(ossDirectory, entry.Path.Replace('/', Path.DirectorySeparatorChar));
                 var info = new FileInfo(fullPath);

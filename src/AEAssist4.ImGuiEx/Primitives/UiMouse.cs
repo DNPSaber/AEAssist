@@ -35,7 +35,7 @@ public static class UiMouse
     {
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
             return true;
-        if (!NativeClicksEnabled || UiAutomationProbe.Enabled)
+        if (!NativeClicksEnabled || UiAutomationProbe.Enabled || !OperatingSystem.IsWindows())
             return false;
 
         var frame = ImGui.GetFrameCount();

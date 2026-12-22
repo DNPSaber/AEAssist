@@ -37,6 +37,7 @@ internal static class PictomancerGcdRules
     public static readonly PriorityRule<PictomancerContext>[] StarryRules =
     [
         new("pct.gcd.starry-rainbow", StarryRainbow),
+        new("pct.gcd.starry-instant-opener", StarryInstantOpener),
         new("pct.gcd.starry-burst-hammer", StarryBurstHammer),
         new("pct.gcd.starry-potion-hammer", StarryPotionHammer),
         new("pct.gcd.starry-prism-early", StarryPrismEarly),
@@ -183,6 +184,23 @@ internal static class PictomancerGcdRules
     private static ResolverResult StarryRainbow(in PictomancerContext ctx) =>
         ctx.IsRainbowReady ? Hit(Rainbow) : ResolverResult.NoDecision;
 
+    // 未满 100 级（没有天星棱光的瞬发窗口）时，星空内先用已预备的重锤或白圣把减色混合插进去：
+    // 加速读条后的剩余 GCD 窗口按宿主安全余量插不进能力技，继续硬读普通三色会让五层幻景整段空转。
+    private static ResolverResult StarryInstantOpener(in PictomancerContext ctx)
+    {
+        if (!ctx.NeedsStarryPaletteWeave)
+            return ResolverResult.NoDecision;
+        if (ctx.Hammer is { } hammer)
+            return Hit(hammer);
+        if (ctx.IsHolyReady)
+            return Hit(Holy);
+        // 能力技插槽还开着：让出 GCD 队列，让减色混合先插进去；
+        // GCD 已进排队窗口但还没转好：先不排普通三色，等它转好让空闲减色混合插在下一个 GCD 前。
+        return ctx.Frame.ExecutionWindow.CanSubmitOgcd || ctx.Frame.ExecutionWindow.GcdRemainingMs is > 0
+            ? ResolverResult.StopLane
+            : ResolverResult.NoDecision;
+    }
+
     // 星空内通常先消耗加速层；若再打一发加速魔法就会掉锤，先保住剩余锤击。
     private static ResolverResult StarryBurstHammer(in PictomancerContext ctx)
     {
@@ -313,6 +331,7 @@ internal static class PictomancerGcdRules
         && ctx.WeaponMissing && ctx.HammerLeft == 0 && ctx.FightRemainingMs >= 8_000
         && Ready(ctx.Frame, HammerMotif, forecast: ctx.Forecast)
         && (ctx.ReserveWeapon || ctx.WaitForAllyStarry || ctx.Aoe || ctx.FillerHammer
+            || ctx.Frame.BurstDisabled
             || (ctx.CannotHardcast && ctx.HasSwift && (PictomancerTuning.Active.LongMoveInstantThreshold < 0.5 || Ready(ctx.Frame, HammerMuse)))
             || ctx.Level < HammerComboLevel && !ctx.HasSubtracting)
             ? Paint(HammerMotif)

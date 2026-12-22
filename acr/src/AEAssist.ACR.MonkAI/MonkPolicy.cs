@@ -467,7 +467,8 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
                 && member.IsDead != true
                 && FrameQuery.HpPercent(member) is { } hp
                 && hp <= threshold
-                && FrameQuery.HitboxDistanceYalms(frame.Player, member) is <= CircleRadius)
+                && frame.Player.PositionYalms is { } origin
+                && new AoeCircle(origin, CircleRadius).Contains(member))
             {
                 return true;
             }

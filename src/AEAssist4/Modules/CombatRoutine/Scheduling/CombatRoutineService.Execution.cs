@@ -92,8 +92,12 @@ public sealed partial class CombatRoutineService
                 return true;
             }
             if (result.Outcome != NamedCommandOutcome.Execute)
+            {
+                if (result.Outcome == NamedCommandOutcome.Rejected)
+                    CoreLogger.Info($"Named command rejected: {name}");
                 // Completed（含"故意什么都不做"，如只打日志）与 RequestPlan 都算派发成功，只有 Rejected 不算。
                 return result.Outcome != NamedCommandOutcome.Rejected;
+            }
 
             var sourceKey = invokerKey ?? name;
             var sourceKind = _inTimelineDispatch ? InvocationKind.Timeline : InvocationKind.NamedCommand;
@@ -169,7 +173,7 @@ public sealed partial class CombatRoutineService
         if (frame.Player.ObjectId == 0)
             return false;
 
-        var itemId = ResolveHostPotionItemId(in frame);
+        var itemId = _actions.ResolveUsableItemId(ResolveHostPotionItemId(in frame));
         if (itemId == 0)
             return false;
 

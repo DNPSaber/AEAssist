@@ -109,6 +109,7 @@ internal static class RedMageOpener
 
         if (!RedMagePolicy.ReadBoolSetting(context, AutoPull)
             || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+            || FrameQuery.CannotHardcast(frame)
             || !TargetQuery.TryAttackTarget(frame, out _, out var target, SpellRange))
             return PlanStepResult.Skip;
 

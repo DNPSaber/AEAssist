@@ -209,16 +209,12 @@ def main():
     parser.add_argument('--check', action='store_true', help='只检查是否已应用，过期时退出非零。')
     args = parser.parse_args()
     pending = {}
+    covered = 0
     try:
         overrides = json.loads(args.overrides.read_bytes())
         paths = args.encounter
         if paths is None:
-            paths = []
-            for slug in overrides:
-                matches = sorted(args.encounters_dir.glob(f'*/{slug}.encounter.json'))
-                if len(matches) != 1:
-                    raise ValueError(f'{slug}: expected one encounter file in {args.encounters_dir}, found {len(matches)}')
-                paths.extend(matches)
+            paths = sorted(args.encounters_dir.glob('*/*.encounter.json'))
         loaded = set()
         for path in paths:
             raw = path.read_bytes()
@@ -226,9 +222,14 @@ def main():
             source = raw.decode(encoding)
             document = json.loads(source)
             slug = document['id']
-            if slug not in overrides or slug in loaded:
-                raise ValueError(f'{path}: missing or duplicate encounter override for {slug}')
+            if slug in loaded:
+                raise ValueError(f'{path}: duplicate encounter {slug}')
+            if slug not in overrides:
+                # 生成流程会对每个副本轴调用本工具；没有覆盖条目的副本保持原样。
+                loaded.add(slug)
+                continue
             loaded.add(slug)
+            covered += 1
             edits, additions = apply_overrides(document, overrides[slug])
             if edits or additions:
                 pending[path] = rewrite(source, edits, additions).encode(encoding)
@@ -239,7 +240,7 @@ def main():
         parser.exit(1, 'Sync overrides pending: ' + ', '.join(map(str, pending)) + '\n')
     for path, content in pending.items():
         path.write_bytes(content)
-    print(f'Checked {len(paths)} encounter(s), updated {len(pending)}.')
+    print(f'Checked {len(loaded)} encounter(s) ({covered} with overrides), updated {len(pending)}.')
 
 
 if __name__ == '__main__':

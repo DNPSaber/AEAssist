@@ -4,7 +4,6 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
-using Dalamud.Game.ClientState.Buddy;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -43,54 +42,123 @@ public sealed class MemApiEntityClassificationTests
     }
 
     [Fact]
-    public void DutySupportPartyIncludesOnlyPlayerAndBattleBuddiesInSpawnOrder()
+    public unsafe void NativeDutyHelpersReadsOnlyDutyHelpersFromNativeBuddyLayout()
+    {
+        var buddy = default(Buddy);
+        Span<uint> ids = stackalloc uint[NativeDutyHelpers.MaxSlots];
+        fixed (Buddy.BuddyMember* slots = buddy.BattleBuddies)
+        {
+            buddy.CompanionInfo.Companion = &slots[0];
+            buddy.PetInfo.Pet = &slots[1];
+            buddy.DutyHelperInfo.DutyHelpers = &slots[2];
+
+            // 4 人亲信副本（SCH-T1114 布局）：[0] 无陆行鸟、[1] 小仙女、[2..4] 三名 NPC。
+            slots[0].EntityId = 0xE0000000u;
+            slots[1].EntityId = 1073778511u;
+            slots[2].EntityId = 1073778496u;
+            slots[3].EntityId = 1073778497u;
+            slots[4].EntityId = 1073778498u;
+            for (var i = 5; i < 9; i++)
+                slots[i].EntityId = 0xE0000000u;
+
+            Assert.Equal(3, NativeDutyHelpers.CopyEntityIds(&buddy, ids));
+            Assert.Equal([1073778496u, 1073778497u, 1073778498u], ids[..3].ToArray());
+
+            // 野外带陆行鸟与召唤兽时不得误把前两槽当作小队成员。
+            slots[0].EntityId = 200u;
+            slots[1].EntityId = 201u;
+            for (var i = 2; i < 9; i++)
+                slots[i].EntityId = 0xE0000000u;
+
+            Assert.Equal(0, NativeDutyHelpers.CopyEntityIds(&buddy, ids));
+
+            // 8 人剧情辅助器讨伐：全部 7 名 NPC 都应保留，且中间空槽不提前截断。
+            slots[0].EntityId = 0xE0000000u;
+            slots[1].EntityId = 0xE0000000u;
+            for (var i = 0; i < 7; i++)
+                slots[2 + i].EntityId = 301u + (uint)i;
+
+            Assert.Equal(7, NativeDutyHelpers.CopyEntityIds(&buddy, ids));
+            Assert.Equal([301u, 302u, 303u, 304u, 305u, 306u, 307u], ids[..7].ToArray());
+
+            slots[4].EntityId = 0xE0000000u;
+            Assert.Equal(6, NativeDutyHelpers.CopyEntityIds(&buddy, ids));
+            Assert.Equal([301u, 302u, 304u, 305u, 306u, 307u], ids[..6].ToArray());
+
+            // 原生指针缺失时安全返回 0。
+            buddy.DutyHelperInfo.DutyHelpers = null;
+            Assert.Equal(0, NativeDutyHelpers.CopyEntityIds(&buddy, ids));
+        }
+    }
+
+    [Fact]
+    public unsafe void DutySupportPartyIncludesOnlyPlayerAndBattleBuddiesInSpawnOrder()
     {
         var player = DispatchProxyStub.Create<IPlayerCharacter>((method, _) =>
             method.Name == "get_EntityId" ? 1u : DispatchProxyStub.Default(method.ReturnType));
-        var actors = new[] { 2u, 3u, 4u, 5u }
+        var actors = new[] { 2u, 3u, 4u, 5u, 99u }
             .Select(id => BattleNpc(id, 1000, new(id, 0, 0), StatusFlags.None)).ToArray();
-        var buddyIds = new[] { 4u, 2u, 3u };
-        var members = Enumerable.Range(0, buddyIds.Length).Select(i =>
-            DispatchProxyStub.Create<IBuddyMember>((method, _) =>
-                method.Name == "get_EntityId" ? buddyIds[i] : DispatchProxyStub.Default(method.ReturnType))).ToArray();
-        var buddies = DispatchProxyStub.Create<IBuddyList>((method, args) => method.Name switch
+        var buddy = default(Buddy);
+        fixed (Buddy.BuddyMember* slots = buddy.BattleBuddies)
         {
-            "get_Length" => members.Length,
-            "get_Item" => members[(int)args![0]!],
-            "get_PetBuddy" or "get_CompanionBuddy" => throw new InvalidOperationException(),
-            _ => DispatchProxyStub.Default(method.ReturnType),
-        });
-        var source = Source([player, .. actors], localPlayer: player, buddies: buddies);
-        var entities = new EntitySnapshot[5];
-        var party = new PartyMemberSnapshot[8];
+            var buddyPtr = &buddy;
+            buddy.CompanionInfo.Companion = &slots[0];
+            buddy.PetInfo.Pet = &slots[1];
+            buddy.DutyHelperInfo.DutyHelpers = &slots[2];
+            slots[0].EntityId = 0xE0000000u;
+            slots[1].EntityId = 99u;
+            slots[2].EntityId = 4u;
+            slots[3].EntityId = 2u;
+            slots[4].EntityId = 3u;
+            for (var i = 5; i < 9; i++)
+                slots[i].EntityId = 0xE0000000u;
 
-        Assert.True(source.TryCopyEntities(entities, out _));
-        Assert.True(source.TryCopyParty(party, out var count));
-        Assert.Equal(4, count);
-        Assert.Equal(new ulong[] { 1, 4, 2, 3 }, party[..count].Select(m => m.ObjectId));
-        Assert.Equal(new byte[] { 1, 2, 3, 4 }, party[..count].Select(m => m.Slot));
-        Assert.All(party[1..count], member =>
-        {
-            Assert.False(member.IsDead);
-            Assert.True(member.IsTargetable);
-            Assert.Equal(new Vector3(member.ObjectId, 0, 0), member.PositionYalms);
-            Assert.True(source.TryReadLiveEntity(member.ObjectId, out var live));
-            Assert.Equal(CombatEntityCategory.PartyMember, live.Category);
-        });
-        Assert.All(entities[1..4], actor => Assert.Equal(CombatEntityCategory.PartyMember, actor.Category));
-        Assert.Equal(CombatEntityCategory.Friendly, entities[4].Category);
+            var source = Source([player, .. actors], localPlayer: player,
+                dutyHelperIds: destination => NativeDutyHelpers.CopyEntityIds(buddyPtr, destination));
+            var entities = new EntitySnapshot[6];
+            var party = new PartyMemberSnapshot[8];
 
-        // 转场时槽位短暂重复或失效，上一帧的队员不能残留。
-        buddyIds = [2u, 2u, 0xE0000000u];
-        Assert.True(source.TryCopyEntities(entities, out _));
-        Assert.True(source.TryCopyParty(party, out count));
-        Assert.Equal(new ulong[] { 1, 2 }, party[..count].Select(m => m.ObjectId));
-        Assert.Equal(CombatEntityCategory.Friendly, entities[3].Category);
+            Assert.True(source.TryCopyEntities(entities, out _));
+            Assert.True(source.TryCopyParty(party, out var count));
+            Assert.Equal(4, count);
+            Assert.Equal(new ulong[] { 1, 4, 2, 3 }, party[..count].Select(m => m.ObjectId));
+            Assert.Equal(new byte[] { 1, 2, 3, 4 }, party[..count].Select(m => m.Slot));
+            Assert.All(party[1..count], member =>
+            {
+                Assert.False(member.IsDead);
+                Assert.True(member.IsTargetable);
+                Assert.Equal(new Vector3(member.ObjectId, 0, 0), member.PositionYalms);
+                Assert.True(source.TryReadLiveEntity(member.ObjectId, out var live));
+                Assert.Equal(CombatEntityCategory.PartyMember, live.Category);
+            });
+            Assert.All(entities[1..4], actor => Assert.Equal(CombatEntityCategory.PartyMember, actor.Category));
+            Assert.Equal(CombatEntityCategory.Friendly, entities[4].Category);
+            Assert.Equal(CombatEntityCategory.Friendly, entities[5].Category);
 
-        buddyIds = [0u, 0u, 0u];
-        Assert.True(source.TryCopyParty(party, out count));
-        Assert.Equal(1, count);
-        Assert.Equal(player.EntityId, party[0].ObjectId);
+            // 转场时槽位短暂重复或失效，上一帧的队员不能残留。
+            slots[2].EntityId = 2u;
+            slots[3].EntityId = 2u;
+            slots[4].EntityId = 0xE0000000u;
+            Assert.True(source.TryCopyEntities(entities, out _));
+            Assert.True(source.TryCopyParty(party, out count));
+            Assert.Equal(new ulong[] { 1, 2 }, party[..count].Select(m => m.ObjectId));
+            Assert.Equal(CombatEntityCategory.Friendly, entities[3].Category);
+
+            slots[2].EntityId = 0u;
+            slots[3].EntityId = 0u;
+            slots[4].EntityId = 0u;
+            Assert.True(source.TryCopyParty(party, out count));
+            Assert.Equal(1, count);
+            Assert.Equal(player.EntityId, party[0].ObjectId);
+
+            // 8 人亲信讨伐（1 玩家 + 7 NPC）应填满 1..8 号槽位。
+            for (var i = 0; i < 7; i++)
+                slots[2 + i].EntityId = 10u + (uint)i;
+            Assert.True(source.TryCopyParty(party, out count));
+            Assert.Equal(8, count);
+            Assert.Equal(new ulong[] { 1, 10, 11, 12, 13, 14, 15, 16 }, party[..count].Select(m => m.ObjectId));
+            Assert.Equal(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, party[..count].Select(m => m.Slot));
+        }
     }
 
     [Fact]
@@ -108,16 +176,9 @@ public sealed class MemApiEntityClassificationTests
             "get_Item" => members[(int)args![0]!],
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
-        var buddy = DispatchProxyStub.Create<IBuddyMember>((method, _) =>
-            method.Name == "get_EntityId" ? 2u : DispatchProxyStub.Default(method.ReturnType));
-        var buddies = DispatchProxyStub.Create<IBuddyList>((method, _) => method.Name switch
-        {
-            "get_Length" => 1,
-            "get_Item" => buddy,
-            _ => DispatchProxyStub.Default(method.ReturnType),
-        });
         var unknown = BattleNpc(0xE0000000, 1000, default, StatusFlags.None);
-        var source = Source([player, unknown], localPlayer: player, buddies: buddies, party: partyList);
+        var source = Source([player, unknown], localPlayer: player,
+            dutyHelperIds: destination => { destination[0] = 2u; return 1; }, party: partyList);
         var party = new PartyMemberSnapshot[8];
         Assert.True(source.TryCopyParty(party, out var count));
         Assert.Equal(new ulong[] { 1, 2 }, party[..count].Select(m => m.ObjectId));
@@ -506,7 +567,7 @@ public sealed class MemApiEntityClassificationTests
     }
 
     private static MemApiCombatFrameSnapshotSource Source(IGameObject[] objects, uint? dummyId = null, uint? attackableId = null,
-        IPlayerCharacter? localPlayer = null, IBuddyList? buddies = null, IPartyList? party = null,
+        IPlayerCharacter? localPlayer = null, NativeDutyHelpers.EntityIdReader? dutyHelperIds = null, IPartyList? party = null,
         bool isPvp = false, uint? attackablePlayerId = null, ITargetManager? targetManager = null,
         IClientState? clientState = null, Configuration? configuration = null)
     {
@@ -536,7 +597,7 @@ public sealed class MemApiEntityClassificationTests
         return new MemApiCombatFrameSnapshotSource(
             clientState: clientState!, playerState: null!, objectTable: table, partyList: party, targetManager: targetManager!, condition: null!,
             jobGauges: null!, countdown: null!, duty: duty, actions: null!, combat: combat, target: target, potions: null!, clock: clock,
-            data: data, configuration: configuration, buddyList: buddies);
+            data: data, configuration: configuration, dutyHelperIdReader: dutyHelperIds);
     }
 
     private static IPlayerCharacter PlayerCharacter(uint id, ulong? gameObjectId = null, StatusFlags flags = StatusFlags.None) =>

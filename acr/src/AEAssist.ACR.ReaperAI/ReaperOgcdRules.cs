@@ -191,7 +191,7 @@ internal static class ReaperOgcdRules
             && !ReaperPolicy.HasStatus(ctx.Frame, IdealHostStatus)
             && ctx.Gauge.Shroud >= ShroudCost
             && ctx.DdRemaining >= 10_000
-            && (ctx.WithinMelee || ctx.CircleHits > 0 || ctx.ConeHits >= 2)
+            && (ctx.WithinMelee || ctx.HasNearbyHostileInCircle || ctx.ConeHits >= 2)
             && SettingQuery.ReadBoolOrDefault(ctx.Context, ReaperSettings.AutoEnshroud, true)
             && ReaperPolicy.Ready(ctx.Frame, Enshroud))
         {
@@ -228,7 +228,7 @@ internal static class ReaperOgcdRules
             || ctx.Level < EnshroudLevel
             || ctx.HasReaverOrExecutioner
             || ctx.HasPerfectio
-            || (!ctx.WithinMelee && ctx.CircleHits <= 0 && ctx.ConeHits < 2)
+            || (!ctx.WithinMelee && !ctx.HasNearbyHostileInCircle && ctx.ConeHits < 2)
             || !SettingQuery.ReadBoolOrDefault(ctx.Context, ReaperSettings.AutoEnshroud, true))
         {
             return ResolverResult.NoDecision;

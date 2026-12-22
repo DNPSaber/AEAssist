@@ -1,4 +1,4 @@
-﻿# Runs the CI gate steps in .github/workflows/gate.yml order, recording exit codes.
+# Runs the CI gate steps in .github/workflows/gate.yml order, recording exit codes.
 # Writes artifacts/gate-run.log; prints a summary table at the end.
 #
 # 与 gate.yml 的**唯一**差异：测试步骤走 xunit v3 的 in-process runner，不走 `dotnet test`。
@@ -220,6 +220,10 @@ if ($Tier -ne 'perf') {
     if ($runAcr) {
         $group += StartGateProcess 'Timeline schema verify' 'dotnet' @(
             'Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll', '--dir', 'test/AEAssist4.Simulation/Schedules')
+        $group += StartGateProcess 'Timeline sync overrides' 'python' @(
+            'acr/config/timelines/tools/apply-sync-overrides.py', '--check')
+        $group += StartGateProcess 'Timeline sync override tests' 'python' @(
+            'acr/config/timelines/tools/test_apply_sync_overrides.py')
 
         # 分片跑：run-tests.ps1 用 xunit v3 进程内 runner 按类/方法切多进程。
         # 单进程 `-automated` 串行是旧路径，只在排查分片问题时用 -Shards 1。

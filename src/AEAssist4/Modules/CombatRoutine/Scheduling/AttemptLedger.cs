@@ -19,7 +19,6 @@ internal readonly record struct AttemptSequenceBoundaries(
     ulong OtherOrdinalMax,
     ulong FallbackBoundary)
 {
-    internal bool AllowAreaDamageTargetMatch { get; init; }
     internal bool IsHostileTarget { get; init; }
 
     public static AttemptSequenceBoundaries FromFallback(long boundary)
@@ -103,7 +102,7 @@ internal sealed class AttemptLedger
 
     public void Add(ActionAttempt attempt) => Add(attempt, AttemptSequenceBoundaries.FromFallback(attempt.SubmittedAfterEventSequence));
 
-    public void Add(ActionAttempt attempt, AttemptSequenceBoundaries boundaries, bool allowAreaDamageTargetMatch = false)
+    public void Add(ActionAttempt attempt, AttemptSequenceBoundaries boundaries)
     {
         _submitted++;
         if (_attempts.Count == Capacity)
@@ -112,7 +111,7 @@ internal sealed class AttemptLedger
             _boundaries.RemoveAt(0);
         }
         _attempts.Add(attempt);
-        _boundaries.Add(boundaries with { AllowAreaDamageTargetMatch = allowAreaDamageTargetMatch });
+        _boundaries.Add(boundaries);
     }
 
     // 存在等待服务器 ActionEffect 的在途动作（oGCD 自提交起，GCD 自客户端分发确认起，最多阻塞 maxBarrierMs）。
@@ -546,14 +545,14 @@ internal sealed class AttemptLedger
         onTransitioned(index, state, evidence);
     }
 
-    // 常规动作优先按目标精确匹配，缺少目标时只采纳唯一候选。敌对范围动作可匹配后续命中。
+    // 动画目标凭证优先；没有动画目标凭证时精确目标优先（均为 FIFO），再退到命中列表候选。
+    // 动画目标与精确目标/缺目标通配并存、不同目标的命中列表候选并存时按歧义放弃。
     private int FindMatchingAttempt(CombatEvent item, ReadOnlySpan<CombatEvent> batch, long epoch, ReadOnlySpan<ulong> hitTargets, ulong animationTargetId)
     {
         var exact = -1;
-        var exactCount = 0;
         var animationMatch = -1;
         var areaMatch = -1;
-        var areaMatchCount = 0;
+        var areaMatchDifferingTarget = false;
         var wildcard = -1;
         var wildcardCount = 0;
         var isDispatchEvent = item.Kind == CombatEventKind.RequestAccepted && item.ErrorCode == ContractErrorCode.None;
@@ -576,8 +575,7 @@ internal sealed class AttemptLedger
             if (attempt.TargetObjectId is { } attemptTarget && item.TargetObjectId is { } eventTarget)
             {
                 var boundaries = _boundaries[index];
-                var isHostileTarget = attemptTarget != attempt.ActorId
-                    && (boundaries.IsHostileTarget || boundaries.AllowAreaDamageTargetMatch);
+                var isHostileTarget = attemptTarget != attempt.ActorId && boundaries.IsHostileTarget;
                 // 有效动画目标约束敌方提交，首位与后续波及目标均不可代认。
                 if (animationTargetId != 0 && isHostileTarget)
                 {
@@ -604,10 +602,13 @@ internal sealed class AttemptLedger
                         if (wildcard < 0)
                             wildcard = index;
                     }
-                    else if (animationTargetId == 0 && boundaries.AllowAreaDamageTargetMatch && hitTargets.Contains(attemptTarget))
+                    else if (hitTargets.Contains(attemptTarget))
                     {
-                        areaMatch = index;
-                        areaMatchCount++;
+                        // 本地玩家的多目标回包确实包含提交目标：同目标的等价提交按 FIFO，不同目标并存按歧义放弃。
+                        if (areaMatch < 0)
+                            areaMatch = index;
+                        else if (_attempts[areaMatch].TargetObjectId != attempt.TargetObjectId)
+                            areaMatchDifferingTarget = true;
                     }
 #if DEBUG
                     else if (isActionEffect && CombatLog.IsActive && CoreLogger.IsDebugEnabled
@@ -618,7 +619,6 @@ internal sealed class AttemptLedger
 #endif
                     continue;
                 }
-                exactCount++;
                 if (exact < 0)
                     exact = index;
                 continue;
@@ -628,16 +628,19 @@ internal sealed class AttemptLedger
                 wildcard = index;
         }
 
-        // 同一动画目标的等价提交按 FIFO；其他类型的可能候选仍会造成歧义。
-        if (animationMatch >= 0 && exactCount + wildcardCount > 0)
-            return -1;
-        // 没有动画目标凭证时，后续命中必须能唯一确定原提交。
-        if (areaMatchCount > 0 && exactCount + areaMatchCount + wildcardCount != 1)
-            return -1;
-        var candidate = animationMatch >= 0 ? animationMatch
-            : exact >= 0 ? exact
-            : areaMatch >= 0 ? areaMatch
-            : wildcardCount == 1 ? wildcard : -1;
+        // 精确目标与动画目标同时命中不同提交、或缺目标通配与这两类候选并存时按歧义放弃；
+        // 没有动画目标凭证时精确目标优先于命中列表候选（多个同目标精确按 FIFO）。
+        int candidate;
+        if (animationMatch >= 0 && (exact >= 0 || wildcardCount > 0))
+            candidate = -1;
+        else if (exact >= 0)
+            candidate = exact;
+        else if (animationMatch >= 0)
+            candidate = animationMatch;
+        else if (areaMatch >= 0)
+            candidate = wildcardCount == 0 && !areaMatchDifferingTarget ? areaMatch : -1;
+        else
+            candidate = wildcardCount == 1 ? wildcard : -1;
         if (candidate < 0 || !IsUnambiguous(_attempts[candidate], _boundaries[candidate], item, batch))
             return -1;
 #if DEBUG

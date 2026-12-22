@@ -97,21 +97,6 @@ internal static class BlueMageHealing
         return null;
     }
 
-    public static ResolverResult? SelectRaiseGcd(ICombatFrame frame)
-    {
-        if (!Ready(frame, AngelWhisper) || !FindRaiseTarget(frame, out var targetId))
-            return null;
-
-        var inCombat = frame.Encounter.InCombat == true;
-        if (inCombat && !HasStatus(frame, SwiftcastStatus))
-            return null;
-
-        if (FrameQuery.CannotHardcast(frame) && !HasStatus(frame, SwiftcastStatus))
-            return null;
-
-        return IntentBuild.Gcd(AngelWhisper.Key, ActionTarget.ForObjectId(targetId));
-    }
-
     public static bool NeedsSwiftcastForRaise(ICombatFrame frame) =>
         !HasStatus(frame, SwiftcastStatus)
         && Ready(frame, Swiftcast)

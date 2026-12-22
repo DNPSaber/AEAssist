@@ -127,6 +127,42 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 - `main` 分支的离线模拟器与时间轴 Studio 仅针对 Windows 构建，macOS 支持见 `macos` 分支。
 - 后续更新只需执行 `git pull` 并重新构建，无需暂存本地路径修改。
 
+### Linux / 云端无头构建指引
+
+在无图形界面的云端 Linux 容器或 CI 环境中，可直接完成宿主与 23 个 ACR 的完整编译（含全部 Roslyn 分析器与源生成器）及绝大多数单元测试：
+
+> Ubuntu / Debian 云端环境可直接运行 `bash tools/setup-linux-env.sh` 一键完成初始化（自动安装缺失的 `.NET 10 SDK` 与 `p7zip-full`、执行 `setup-dalamud-dev.mjs` 并预热 NuGet `restore`；支持 `AEASSIST_DALAMUD_REGION=global` 切国际服）。支持 `.agents/environment.json` 的云端 Agent 会话在启动时会自动调用该脚本。
+
+1. **拉取 Dalamud dev 依赖**（缓存到已 gitignore 的 `artifacts/dalamud-dev/`，按哈希复用）：
+
+   ```bash
+   # 国服（默认）：Dalamud-DailyRoutines/Dalamud（latest.7z + hashes.json，需安装 7z / p7zip-full）
+   node tools/setup-dalamud-dev.mjs --region cn
+
+   # 国际服：goatcorp/dalamud-distrib（latest.zip + version）
+   node tools/setup-dalamud-dev.mjs --region global
+   ```
+
+2. **编译与测试**（非 Windows 下自动启用 `EnableWindowsTargeting`，自动探测 `DALAMUD_HOME` 与 `artifacts/dalamud-dev/`，无需手传额外 MSBuild 参数）：
+
+   ```bash
+   dotnet build AEAssist4.Headless.slnf -c Debug -p:Platform=x64 -t:Rebuild
+   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+   node .agents/scripts/verify.mjs --scope host
+   # 多进程分片跑测（适用于全量宿主或 ACR 测试套件）
+   node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 4
+   ```
+
+3. **Dev Container 与 Linux CI**：
+   - 仓库提供 `.devcontainer/devcontainer.json`（GitHub Codespaces / VS Code Dev Containers 开箱即用，预装 `.NET 10`、`Node 22`、`Python 3.12` 与 `p7zip-full`，默认拉取国服依赖，设置环境变量 `AEASSIST_DALAMUD_REGION=global` 可切换国际服）。
+   - `.github/workflows/linux-headless.yml` 在 PR 中自动运行 Ubuntu 无头编译、宿主分片单元测试及时间轴/ACR 烟雾检查，也支持手动触发切换 `cn` / `global`。
+
+**已知限制**
+
+- `AEAssist4.Headless.slnf` 排除仅限 Windows 桌面的 `AEAssist4.ReleaseTool`（WPF）与 `AEAssist4.Simulator`（WinForms/OpenTK）。
+- 非 Windows 下 `AEAssist4.CombatRoutine.Tests` 自动跳过 `SimulatorCliAndVerifierTests.cs`（依赖 `System.Drawing.Bitmap`），其余无头测试直接运行于 `Microsoft.NETCore.App 10.0`。
+- 非 Windows 下依赖 Windows `cmd.exe` 执行 `pack-combat-logs.bat` 的测试通过 `Assert.SkipUnless(OperatingSystem.IsWindows(), ...)` 自动跳过。
+
 ## 开发指南
 
 | 方向 | 入口与参考文档 |

@@ -28,35 +28,19 @@ public sealed partial class CombatSchedulerTests
     }
 
     [Theory]
-    [InlineData(0, true, 0UL, ActionAttemptState.Submitted)]
-    [InlineData(1, true, 0UL, ActionAttemptState.Confirmed)]
-    [InlineData(2, true, 0UL, ActionAttemptState.Confirmed)]
-    [InlineData(3, true, 0UL, ActionAttemptState.Confirmed)]
-    [InlineData(4, true, 0UL, ActionAttemptState.Submitted)]
-    [InlineData(1, false, 0UL, ActionAttemptState.Submitted)]
-    [InlineData(0, true, 20UL, ActionAttemptState.Confirmed)]
-    [InlineData(0, false, 20UL, ActionAttemptState.Submitted)]
-    [InlineData(0, true, 98UL, ActionAttemptState.Submitted)]
-    [InlineData(1, true, 98UL, ActionAttemptState.Confirmed)]
-    [InlineData(1, true, 99UL, ActionAttemptState.Submitted)]
-    public void AnimationTargetAndActualCatalogShapeControlSettlement(
-        int shape, bool isHostile, ulong animationTarget, ActionAttemptState expected)
+    [InlineData(true, 0UL, ActionAttemptState.Confirmed)]
+    [InlineData(false, 0UL, ActionAttemptState.Confirmed)]
+    [InlineData(true, 20UL, ActionAttemptState.Confirmed)]
+    [InlineData(true, 99UL, ActionAttemptState.Submitted)]
+    [InlineData(false, 99UL, ActionAttemptState.Confirmed)]
+    public void HitListAndAnimationEvidenceConfirmWithoutCatalogDeclaration(
+        bool isHostile, ulong animationTarget, ActionAttemptState expected)
     {
         const uint actionId = 24397;
         var intent = Intent(actionId) with { Target = ActionTarget.ForObjectId(20) };
-        var entry = new ActionCatalogEntry(intent.ActionKey, ActionKind.Ogcd,
-            shape >= 3 ? 10u : actionId, ActionTargetCompatibility.Hostile, shape >= 3)
-        {
-            IsOffensiveAoe = shape == 1,
-            DealsAreaDamage = shape is 2 or 4,
-            AreaDamageReplacementId = shape == 3 ? actionId : 0u
-        };
-        var catalog = shape == 4
-            ? new ActionCatalog([entry, new(new("single-target-form"), ActionKind.Ogcd, actionId, ActionTargetCompatibility.Hostile, false)])
-            : new ActionCatalog([entry]);
         var scheduler = new CombatScheduler { ActionEffectTargetSource = new SettlementAreaTargets(animationTarget) };
         var host = new Host { Target = ResolvedActionTarget.ForObjectId(20) };
-        var rotation = new SettlementAreaRotation(intent, catalog);
+        var rotation = new SettlementAreaRotation(intent, new ActionCatalog([]));
         var enemy = default(EntitySnapshot) with
         {
             ObjectId = 20,

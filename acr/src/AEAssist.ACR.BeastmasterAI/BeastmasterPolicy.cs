@@ -27,6 +27,7 @@ internal static class BeastmasterPolicy
 
         if ((!window.CanSubmitOgcd && !window.CanSubmitIdleOgcd)
             || !TryLevel(frame, out _)
+            || FrameQuery.CannotHardcast(frame)
             || !SettingQuery.ReadBoolOrDefault(context, BeastmasterSettings.AutoSummonBattlehorn, true)
             || frame.JobGauge?.Beastmaster is not { ActiveBattlehorn: 0 }
             || !Ready(frame, Battlehorn1))

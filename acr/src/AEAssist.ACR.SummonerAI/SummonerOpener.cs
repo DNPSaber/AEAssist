@@ -32,6 +32,7 @@ internal static class SummonerOpener
         {
             if (gauge.HasCarbuncle || gauge.SummonRemainingMs > 0
                 || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+                || FrameQuery.CannotHardcast(frame)
                 || !SummonerPolicy.Ready(frame, SummonCarbuncle))
                 return PlanStepResult.Skip;
             return PlanStepResult.Execute(IntentBuild.Gcd(SummonCarbuncle.Key, ActionTarget.Self, prePull: true).Intent);
@@ -39,6 +40,7 @@ internal static class SummonerOpener
 
         if (!SettingQuery.ReadBoolOrDefault(context, AutoPull, true)
             || frame.Player.IsMoving == true || frame.Player.IsCasting == true
+            || FrameQuery.CannotHardcast(frame)
             || !TargetQuery.TryAttackTarget(frame, out _, out var target, AttackRange)
             || !ActionReadyQuery.TryReadyResolved(FrameQuery.Action(frame, Ruin.Key), Ruin, frame.AoeDisabled, out _)
             || !ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(frame, Ruin.Key), target))

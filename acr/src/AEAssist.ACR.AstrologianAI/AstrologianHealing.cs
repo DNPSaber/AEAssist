@@ -432,7 +432,7 @@ internal static class AstrologianHealing
 
         if (CanCast(frame, BeneficII))
             return IntentBuild.Gcd(BeneficII.Key, target);
-        if (CanCast(frame, Benefic))
+        if (frame.Player.Level is < 26 && CanCast(frame, Benefic))
             return IntentBuild.Gcd(Benefic.Key, target);
         if (CanCast(frame, AspectedBenefic) && !HasStatus(frame, ally.Id, AspectedBeneficStatus, 2500))
             return IntentBuild.Gcd(AspectedBenefic.Key, target);

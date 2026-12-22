@@ -21,6 +21,7 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
     private readonly string _configFile;
     private readonly string _uiLanguage;
     private readonly bool _ownsConfigDir;
+    private readonly bool _ownedByHost;
     private readonly MockManifest _manifest = new();
     private bool _disposed;
 
@@ -29,9 +30,20 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
         string? configDirectory = null,
         string uiLanguage = "en",
         bool isolateRuntimeDirectory = true)
+        : this(uiBuilder, configDirectory, uiLanguage, isolateRuntimeDirectory, ownedByHost: false)
+    {
+    }
+
+    internal MockPluginInterface(
+        IUiBuilder uiBuilder,
+        string? configDirectory,
+        string uiLanguage,
+        bool isolateRuntimeDirectory,
+        bool ownedByHost)
     {
         UiBuilder = uiBuilder;
         _ownsConfigDir = configDirectory is null;
+        _ownedByHost = ownedByHost;
         _configDir = configDirectory ?? Path.Combine(Path.GetTempPath(), "AEAssist4Sim", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_configDir);
         // 指定隔离目录且启用运行时隔离时，让宿主也从这里解析 ACR，避免并行测试互相覆盖包文件；未启用时回落到产物目录以加载本地 ACR。
@@ -62,6 +74,16 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
     ~MockPluginInterface() => Dispose(disposing: false);
 
     public void Dispose()
+    {
+        // 由 MockDalamudHost 持有时跳过容器级释放，避免 ServiceProvider.Dispose() 在 CoreLogger.Shutdown() 前提前删除临时目录。
+        if (_ownedByHost)
+            return;
+
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    internal void DisposeFromHost()
     {
         Dispose(disposing: true);
         GC.SuppressFinalize(this);

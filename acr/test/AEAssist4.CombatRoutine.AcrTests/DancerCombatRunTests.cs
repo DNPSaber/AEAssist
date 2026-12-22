@@ -1775,7 +1775,12 @@ public sealed class DancerCombatRunTests
                 }
             }
 
-            var framed = frame with { ActionStates = states, ExecutionWindow = OpenDancerWindow() };
+            var framed = frame with
+            {
+                ActionStates = states,
+                ExecutionWindow = OpenDancerWindow(),
+                AutoMitigationEnabled = true
+            };
             blockedGcd = gcdHandler(framed, new ResolverContext(1, default));
             blockedOgcd = ogcdHandler(framed, new ResolverContext(1, default));
         }));
@@ -1807,7 +1812,12 @@ public sealed class DancerCombatRunTests
                 }
             }
 
-            var readyFrame = frame with { ActionStates = states, ExecutionWindow = OpenDancerWindow() };
+            var readyFrame = frame with
+            {
+                ActionStates = states,
+                ExecutionWindow = OpenDancerWindow(),
+                AutoMitigationEnabled = true
+            };
             finishOgcd = ogcdHandler(readyFrame, new ResolverContext(1, default));
 
             var idleFrame = readyFrame with
