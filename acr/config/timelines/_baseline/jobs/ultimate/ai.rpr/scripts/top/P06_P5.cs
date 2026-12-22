@@ -8,7 +8,7 @@ public sealed class P06_P5Script : ITimelineJobScript
     {
         plan.Phases("p5");
 
-        plan.AllowBurstWindow("p5", 19_301, 38_705);
+        plan.AllowBurstWindow("p5", 19301, 24605);
 
         plan.OnMechanic("p5", "p5_31624_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 代码：＊能＊（德尔塔）（致命全屏AOE交神秘纹）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")

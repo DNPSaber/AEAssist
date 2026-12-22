@@ -65,6 +65,7 @@ internal sealed class FrameView(
     public bool BurstDisabled => _burstDisabled || IsProactiveAttack;
     public bool IsProactiveAttack { get; internal set; }
     public bool AoeDisabled { get; private set; }
+    public float? DamageDashMaxRangeYalms { get; private set; }
     public WorldHints WorldHints { get; private set; }
     public bool HoldCasts { get; private set; }
     public bool? HasAnyDispellableStatus { get; private set; }
@@ -119,6 +120,7 @@ internal sealed class FrameView(
         _burstDisabled = false;
         IsProactiveAttack = false;
         AoeDisabled = false;
+        DamageDashMaxRangeYalms = null;
         WorldHints = default;
         HoldCasts = false;
         HasAnyDispellableStatus = null;
@@ -153,6 +155,7 @@ internal sealed class FrameView(
         AutoTrueNorthEnabled = frame.AutoTrueNorthEnabled;
         _burstDisabled = frame.BurstDisabled;
         AoeDisabled = frame.AoeDisabled;
+        DamageDashMaxRangeYalms = frame.DamageDashMaxRangeYalms;
         WorldHints = frame.WorldHints;
         HoldCasts = holdCasts || frame.HoldCasts;
         HasAnyDispellableStatus = frame.HasAnyDispellableStatus;

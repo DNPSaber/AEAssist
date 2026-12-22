@@ -873,6 +873,14 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var previousTargetId = frame.CurrentTarget.ObjectId;
         if (!isDead && !betweenAreas && !occupied && !playerUntargetable && !actionsSuppressed && _targetSelector is { } selector)
             ApplyTargetSelection(selector, ref frame, state, previousTargetId);
+        if (executionEnabled && !IsStopped)
+        {
+            // 带伤害的目标突进距离上限单独下发（不污染 BMR 危险区的 WorldHints.IsDashSafe），供各职业突进规则自行判断。
+            frame = frame with
+            {
+                DamageDashMaxRangeYalms = _configuration.CombatRoutine.EffectiveDamageDashMaxRangeYalms(frame.Player.Role)
+            };
+        }
         // 记录总闸六输入变化，区分无动作与被总闸拦截/抑制。
         var gateBits = (IsEnabled ? 1 : 0) | (isDead ? 2 : 0) | (betweenAreas ? 4 : 0) | (occupied ? 8 : 0) | (actionsSuppressed ? 16 : 0) | (playerUntargetable ? 32 : 0);
         if (_executionGate.ShouldLog(gateBits, frame.Header.SampledAtMs, 5_000, out var gateSuppressed))
@@ -914,7 +922,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 _activeTimelineFrame = null;
             }
             if (timeline.PhaseTransitionedThisTick)
-                _execution.CancelPriorityRequestsBySource(InvocationKind.Timeline, frame.Header.SampledAtMs);
+                // 只取消上一帧及更早派发的请求：本帧换阶段后新阶段 offset=0 的监听也会在同一帧入队，
+                // 它们属于新阶段，不能被这次取消连带清掉。
+                _execution.CancelPriorityRequestsBySource(InvocationKind.Timeline, frame.Header.SampledAtMs, frame.Header.SampledAtMs);
         }
         UpdateCombatLogTimelineAndPhase(in frame);
         ObserveEncounterTelemetry(in frame);

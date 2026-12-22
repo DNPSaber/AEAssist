@@ -1,6 +1,6 @@
 # AEAssist4.Analyzers — 诊断与增量源生成（Roslyn）
 
-`netstandard2.0`、`IsRoslynComponent=true`，不产出运行时程序集。以 `<ProjectReference ... OutputItemType="Analyzer" ReferenceOutputAssembly="false" />` 接入宿主全部生产工程（Core、ImGuiEx、Contracts、Jobs、Timeline.Scripting、Loader）以及 `acr/src/` 下全部生产 ACR 包与 `AEAssist4.ACR.Common`。不接入 `test/` 与离线工具工程。14 条诊断默认均为 `Error`（13 个诊断分析器 + `ModuleStartupGenerator` 内建 `AEAS0007`；已移除 `AEAS0005`）。
+`netstandard2.0`、`IsRoslynComponent=true`，不产出运行时程序集。宿主与 `acr/src/` 的全部生产工程（含 `AEAssist4.ACR.Common`）通过 `<ProjectReference ... OutputItemType="Analyzer" ReferenceOutputAssembly="false" />` 接入，测试与离线工具除外。14 条诊断默认均为 `Error`，含生成器的 `AEAS0007`，已移除 `AEAS0005`。
 
 ## 本目录顶层类型
 

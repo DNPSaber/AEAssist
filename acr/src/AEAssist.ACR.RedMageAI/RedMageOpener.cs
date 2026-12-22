@@ -60,9 +60,12 @@ internal static class RedMageOpener
                 && FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DualcastStatus) is not > 0)
                 return PlanStepResult.Wait;
             var action = Sequence[index];
+            var corpsInRange = !TargetQuery.TryAttackTarget(frame, out var corpsTarget, out _, SpellRange)
+                || DamageDashRangeGuard.Allows(frame, FrameQuery.HitboxDistanceYalms(frame.Player, corpsTarget));
             if ((action.Key == CorpsACorps.Key && (!RedMagePolicy.ReadBoolSetting(context, RedMageSettings.Corps)
                     || frame.WorldHints.IsDashSafe == false
                     || frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement
+                    || !corpsInRange
                     || (frame.Player.IsMoving == true
                         && RedMagePolicy.ReadBoolSetting(context, RedMageSettings.HoldDisplacementWhileMoving, true))
                     || !RedMagePolicy.CanSpendCharge(frame, action, RedMagePolicy.ReadBoolSetting(context, RedMageSettings.ReserveCorps, false))))

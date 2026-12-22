@@ -362,6 +362,8 @@ internal static class RedMageOgcdRules
         var canCorps = ctx.AutoCorps
             && !blockMovementDisplacement
             && safeDash
+            && DamageDashRangeGuard.Allows(ctx.Frame,
+                ctx.HasAttackTarget ? FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, ctx.Target) : null)
             && ctx.Level >= CorpsACorpsLevel
             && ctx.ReadyOnTarget(CorpsACorps)
             && RedMagePolicy.CanSpendCharge(ctx.Frame, CorpsACorps, ctx.ReserveCorps)

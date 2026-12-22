@@ -49,7 +49,8 @@ public sealed class PriorityRequestTests
     [InlineData(false, 0, 0, 0)]
     [InlineData(true, 0, 0, 1)]
     [InlineData(true, 0, 100, 0)]
-    [InlineData(true, 400, 0, 0)]
+    // 强制级请求允许在 GCD 尾段（无织入容量、但 oGCD 队列开放且无动画锁/回包栅栏）提交，避免时间轴强制减伤被丢弃。
+    [InlineData(true, 400, 0, 1)]
     public void OnlyOptedInCommandsMayUseAnIdleOgcdWindow(bool allowIdle, int remaining, int animationLock, int expected)
     {
         var setup = Setup(idle: true);

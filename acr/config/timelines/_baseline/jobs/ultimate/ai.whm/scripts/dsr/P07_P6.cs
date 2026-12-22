@@ -11,7 +11,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.Phases("p6");
 
         plan.AllowBurstWindow("p6", 31927, 46927);
-        plan.AllowBurstWindow("p6", 151927, 166927);
+        plan.AllowBurstWindow("p6", 151927, 158970);
 
         plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 双龙无尽轮回1（全屏致命AOE交全大赦）", "P6 Akh Afah (Magical Raidwide / Lethal) - Plenary Indulgence (party AoE heal boost)")

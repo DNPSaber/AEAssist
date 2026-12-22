@@ -8,7 +8,7 @@ public sealed class P04_P4Script : ITimelineJobScript
 
     public void Configure(ITimelineJobPlan plan)
     {
-        plan.Phases("p4", "p4-end");
+        plan.Phases("p4", "p4-end", "p5");
 
         plan.HoldBurstWindow("p4", 0, 446);
         plan.AllowBurstWindow("p4", 446, 15446);
@@ -28,7 +28,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_25369_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 光翼闪（第4次魔法死刑魔力充足时开启黑盾）", "P4 Brightwing (Magical Tankbuster / Low) - The Blackest Night (poll until MP ready) [2 hits]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p4_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 纯洁心灵（转场致命AOE交雪仇）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Reprisal (party mitigation) [intermission]")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

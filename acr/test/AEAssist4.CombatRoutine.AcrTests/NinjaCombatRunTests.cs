@@ -568,6 +568,78 @@ public sealed class NinjaCombatRunTests
     }
 
     [Fact]
+    public void DeferredMudraCommandsReplayInOrderAfterMudraEnds()
+    {
+        var frozen = LoadFrozenRotation();
+        var cmdCtx = new NamedCommandContext(0, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var locked = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 10_000, statuses: [new(1, MudraStatusId, 1, 5_000, 1)], canSubmitGcd: false, canSubmitOgcd: true);
+        var free = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 10_100, statuses: [], canSubmitGcd: false, canSubmitOgcd: true);
+
+        Assert.Equal(NamedCommandOutcome.Completed, frozen.CommandHandlers["mit.self.shade_shift"](locked, cmdCtx).Outcome);
+        Assert.Equal(NamedCommandOutcome.Completed, frozen.CommandHandlers["mit.party.feint"](locked, cmdCtx).Outcome);
+
+        var first = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](free, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, first.Outcome);
+        Assert.Equal("shade-shift", first.Intent.ActionKey.Value);
+
+        var second = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](free, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, second.Outcome);
+        Assert.Equal("feint", second.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void SingleDeferredCommandConsumedThenRedeferredStillReplays()
+    {
+        var frozen = LoadFrozenRotation();
+        var cmdCtx = new NamedCommandContext(0, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var locked = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 10_000, statuses: [new(1, MudraStatusId, 1, 5_000, 1)], canSubmitGcd: false, canSubmitOgcd: true);
+        var free = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 10_100, statuses: [], canSubmitGcd: false, canSubmitOgcd: true);
+
+        Assert.Equal(NamedCommandOutcome.Completed, frozen.CommandHandlers["util.anti_kb"](locked, cmdCtx).Outcome);
+        var first = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](free, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, first.Outcome);
+        Assert.Equal("arms-length", first.Intent.ActionKey.Value);
+
+        // 单条补发后立刻再入队：若上一次出队重复扣减计数，这里会丢命令或越界。
+        Assert.Equal(NamedCommandOutcome.Completed, frozen.CommandHandlers["mit.self.shade_shift"](locked, cmdCtx).Outcome);
+        var next = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](free, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, next.Outcome);
+        Assert.Equal("shade-shift", next.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void NinjaMudraBreaksWhenNonNinjutsuActionIsUsedDuringSeal()
+    {
+        var world = World();
+        world.SetStatuses([new(world.Player.ObjectId, MudraStatusId, world.Player.ObjectId, 5_000, 1)]);
+
+        Use(world, 2241, self: true); // 残影（非忍术能力技）
+
+        Assert.False(world.TryGetStatus(MudraStatusId, (uint)world.Player.ObjectId, out _));
+    }
+
+    [Fact]
+    public void NinjaTenChiJinIsNotInterruptedByItsOwnActivationWhenEffectLandingIsDelayed()
+    {
+        var world = World();
+        world.EffectLandDelayMs = 500;
+
+        Use(world, 7403, self: true); // 天地人本体：状态落地早于战果结算时，不能把自己清掉
+
+        Assert.True(world.TryGetStatus(1186, (uint)world.Player.ObjectId, out _));
+
+        Use(world, 2241, self: true); // 天地人期间插残影应打断
+
+        Assert.False(world.TryGetStatus(1186, (uint)world.Player.ObjectId, out _));
+    }
+
+    [Fact]
     public void NinjaOverlayPanesExposeControlsHotkeysAndDebugPanel()
     {
         var result = InRotation(World(), (_, loaded) =>

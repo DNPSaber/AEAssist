@@ -157,6 +157,8 @@ internal static class BlueMageOgcdRules
 
         if (ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
+            && ctx.HasTarget
+            && DamageDashRangeGuard.Allows(ctx.Frame, FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, ctx.Target))
             && Ready(ctx.Frame, JKick, ctx.Native)
             && IsTargetReachable(ctx.Frame, JKick, in ctx.Target, AttackRange))
         {

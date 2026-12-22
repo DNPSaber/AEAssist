@@ -27,7 +27,7 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
     private long _cachedSampledAtMs = NeverMs;
     private ulong _cachedRuntimeSessionId;
     private long _cachedSamplerGeneration;
-    private ulong? _cachedTargetObjectId;
+    private float? _cachedPlayerHitboxRadius;
     private uint? _cachedPlayerHp;
     private uint? _cachedPlayerMaxHp;
     private bool? _cachedPlayerDead;
@@ -61,7 +61,7 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
     public void Invalidate()
     {
         _cachedSampledAtMs = NeverMs;
-        _cachedTargetObjectId = null;
+        _cachedPlayerHitboxRadius = null;
         _cachedParty = default;
         _cachedStatuses = default;
         _cachedBlockedTargets = default;
@@ -150,7 +150,7 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
         _cachedSampledAtMs = frame.Header.SampledAtMs;
         _cachedRuntimeSessionId = frame.Header.RuntimeSessionId;
         _cachedSamplerGeneration = frame.Header.SamplerGeneration;
-        _cachedTargetObjectId = frame.CurrentTarget.ObjectId;
+        _cachedPlayerHitboxRadius = frame.Player.HitboxRadiusYalms;
         _cachedPlayerHp = frame.Player.CurrentHp;
         _cachedPlayerMaxHp = frame.Player.MaxHp;
         _cachedPlayerDead = frame.Player.IsDead;
@@ -235,7 +235,7 @@ public sealed class HealerPartySnapshot(float healRange = 30f)
         _cachedSampledAtMs == frame.Header.SampledAtMs
         && _cachedRuntimeSessionId == frame.Header.RuntimeSessionId
         && _cachedSamplerGeneration == frame.Header.SamplerGeneration
-        && _cachedTargetObjectId == frame.CurrentTarget.ObjectId
+        && _cachedPlayerHitboxRadius == frame.Player.HitboxRadiusYalms
         && _playerObjectId == frame.Player.ObjectId
         && _playerPosition == frame.Player.PositionYalms
         && _cachedPlayerHp == frame.Player.CurrentHp

@@ -10,7 +10,6 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p5", 7_974, 17_605);
         plan.AllowBurstWindow("p5", 17_605, 32_605);
-        plan.AllowBurstWindow("p5-end", 10_607, 17_636);
 
         plan.OnMechanic("p5", "p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 开场致命全屏AOE #1（47892 交策动）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Tactician (party mitigation) [opener]")

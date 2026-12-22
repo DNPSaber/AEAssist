@@ -13,6 +13,11 @@ namespace AEAssist.ACR.NinjaAI;
 /// </summary>
 internal sealed class NinjaPolicy
 {
+    private NinjaCommands? _commands;
+
+    /// <summary>绑定本会话的命名命令实例，用于补发结印期间被延迟的命令。</summary>
+    internal void AttachCommands(NinjaCommands commands) => _commands = commands;
+
     internal const long ProcMarginMs = 250;
     internal const long BurstHoldWindowMs = 8_500;
     internal const long BurstHoldArriveThresholdMs = 600;
@@ -221,6 +226,13 @@ internal sealed class NinjaPolicy
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
+        }
+
+        // 结印/天地人期间被延迟的命名命令：解除后按原命令语义在第一个可提交窗口补发。
+        if (_commands is not null && _commands.TryConsumeDeferred(frame, out var deferredIntent, out var deferredRuleId))
+        {
+            matchedRuleId = deferredRuleId;
+            return ResolverResult.Execute(deferredIntent);
         }
 
         var adviceState = new AdviceEvalState(this, context, timeline, motion);

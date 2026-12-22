@@ -304,7 +304,7 @@ internal sealed class TargetSelectorService(
                     nameof(TargetSelectorService),
                     null,
                     CombatLog.Field("kind", "clear"),
-                    CombatLog.Field("previousId", current ?? 0UL),
+                    CombatLog.Field("previousId", automatic.ObjectId),
                     CombatLog.Field("selectedId", 0UL));
             }
             return true;

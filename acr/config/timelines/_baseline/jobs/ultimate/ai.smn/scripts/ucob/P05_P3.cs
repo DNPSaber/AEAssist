@@ -1,4 +1,4 @@
-using AEAssist4.CombatRoutine.Contracts;
+﻿using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Ucob.Summoner;
 
@@ -10,7 +10,7 @@ public sealed class P05_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 32347, 40347);
         plan.AllowBurstWindow("p3", 92347, 100976);
-        plan.AllowBurstWindow("p3", 212347, 230347);
+        plan.AllowBurstWindow("p3", 212347, 218923);
 
         plan.OnMechanic("p3_9919_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 黑炎三重奏超新星（百万/十亿核爆前开守护之光）", "P3 Hypernova (Magical Tankbuster / Low) - Radiant Aegis (personal shield) [4 hits]")
@@ -28,7 +28,7 @@ public sealed class P05_P3Script : ITimelineJobScript
             .Note("P3 十亿核爆（天地后落地致命AOE可选中时交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle if boss targetable [post-retarget]")
             .Run(TryAddleIfTargetable);
 
-        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
+        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 十亿核爆（群龙前最终致命AOE交守护之光）", "P3 Gigaflare (Magical Raidwide / Lethal) - Radiant Aegis (personal shield) [2 hits]")
             .UseCommand("mit.self.radiant_aegis");
     }

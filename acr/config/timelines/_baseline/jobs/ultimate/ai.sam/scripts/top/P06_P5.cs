@@ -8,7 +8,7 @@ public sealed class P06_P5Script : ITimelineJobScript
     {
         plan.Phases("p5");
 
-        plan.AllowBurstWindow("p5", 19_301, 34_301);
+        plan.AllowBurstWindow("p5", 19301, 24605);
 
         plan.OnMechanic("p5_31624_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 代码：＊能＊（德尔塔致命全团AOE交天眼通）", "P5 Run: ****mi* (Delta Version) (Magical Raidwide / Lethal) - Tengentsu (personal mitigation)")

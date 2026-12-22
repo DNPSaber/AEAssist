@@ -10,7 +10,6 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p5", 7974, 17605);
         plan.AllowBurstWindow("p5", 17605, 37605);
-        plan.AllowBurstWindow("p5-end", 10607, 17636);
 
         plan.OnMechanic("p5_47892_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 开场双体魔法全屏（群体致命AOE交昏乱）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Addle (party magic mitigation) [opener]")

@@ -96,6 +96,7 @@ internal sealed class HttpContentClient : IDisposable
             if (!response.IsSuccessStatusCode)
             {
                 var detail = await ReadErrorDetailAsync(response, timeout.Token).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new UpdateHttpException(
                     (int)response.StatusCode,
                     $"Manifest request failed with HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). {detail}".Trim());
@@ -150,6 +151,7 @@ internal sealed class HttpContentClient : IDisposable
             if (!response.IsSuccessStatusCode)
             {
                 var detail = await ReadErrorDetailAsync(response, readCts.Token).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
                 throw new UpdateHttpException(
                     (int)response.StatusCode,
                     $"Download failed with HTTP {(int)response.StatusCode} for {uri}. {detail}".Trim());
@@ -253,11 +255,11 @@ internal sealed class HttpContentClient : IDisposable
     {
         try
         {
-            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-            if (bytes.Length == 0)
-                return string.Empty;
-
-            var length = Math.Min(bytes.Length, 512);
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using var streamLifetime = stream.ConfigureAwait(false);
+            var bytes = new byte[512];
+            var length = await stream.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, cancellationToken)
+                .ConfigureAwait(false);
             return System.Text.Encoding.UTF8.GetString(bytes, 0, length).ReplaceLineEndings(" ").Trim();
         }
         catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException)

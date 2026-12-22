@@ -47,8 +47,8 @@ internal sealed class PriorityRequestFacade
     public void ClearQueue(PriorityRequestHistoryState state, ContractErrorCode code, long nowMs)
         => _priority.Clear(state, code, nowMs);
 
-    public int CancelBySourceKind(InvocationKind sourceKind, long nowMs)
-        => _priority.CancelBySourceKind(sourceKind, nowMs);
+    public int CancelBySourceKind(InvocationKind sourceKind, long nowMs, long createdBeforeMs = long.MaxValue)
+        => _priority.CancelBySourceKind(sourceKind, nowMs, createdBeforeMs);
 
     // 卸载 publication：队列、命令名、待提交的 utility 一起清——旧包的东西一个都不留。
     public void UnloadPublication(PriorityRequestHistoryState state, ContractErrorCode code, long nowMs)

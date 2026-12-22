@@ -1,4 +1,4 @@
-using AEAssist4.CombatRoutine.Contracts;
+﻿using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Ucob.Sage;
 
@@ -9,7 +9,7 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.Phases("p3");
 
         plan.AllowBurstWindow("p3", 92347, 100976);
-        plan.AllowBurstWindow("p3", 212347, 232347);
+        plan.AllowBurstWindow("p3", 212347, 218923);
 
         plan.OnMechanic("p3_9941_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 夷为平地（转阶段落地致命死刑交输血）", "P3 Flatten (Physical Tankbuster / Lethal) - Haima (multi-stack single-target shield) [post-retarget]")
@@ -47,7 +47,7 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_9940_5", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 核爆吐息（连击高伤吐息交白牛清汁）", "P3 Flare Breath (Magical Tankbuster / High) - Taurochole (single-target heal & 10% mitigation) [tank swap, 3 hits]")
             .UseCommand("mit.ally.taurochole");
-        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 十亿核爆（连击后致命AOE交坚角清汁）", "P3 Gigaflare (Magical Raidwide / Lethal) - Kerachole (party 10% mitigation & regen) [2 hits]")
             .UseCommand("mit.party.kerachole");
         plan.OnMechanic("p3_9941_4", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)

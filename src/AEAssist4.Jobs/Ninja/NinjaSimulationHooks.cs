@@ -65,6 +65,13 @@ internal sealed class NinjaSimulationHooks : IJobSimulationHooks
 
     public void ApplyAfterAction(uint actionId, ISimulatedWorldView world, ISimulatedWorldMutator mutator)
     {
+        // 结印 / 天地人期间插入其他动作：结印失败（变兔，清 MudraStatus）或打断天地人（清 TenChiJinStatus）。
+        // 忍术本体（2260）、结印步（2259/2261/2263）与天地人忍术（18873..18881）不算。
+        if (world.HasPlayerStatus(TenChiJinStatus) && actionId is not 7403 and (< 18873 or > 18881))
+            mutator.RemovePlayerStatus(TenChiJinStatus);
+        if (world.HasPlayerStatus(MudraStatus) && actionId is not (2259 or 2261 or 2263 or 2260))
+            mutator.RemovePlayerStatus(MudraStatus);
+
         // 普通近身战技清空雷兽预备，飞刀、残影镰鼬、忍术不影响。
         if (actionId is 2240 or 2242 or 2255 or 3563 or 2254 or 16488)
             mutator.RemovePlayerStatus(RaijuReadyStatus);

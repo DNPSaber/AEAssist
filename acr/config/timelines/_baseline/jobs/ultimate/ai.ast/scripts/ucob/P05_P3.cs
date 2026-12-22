@@ -9,7 +9,7 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.Phases("p3");
 
         plan.AllowBurstWindow("p3", 91847, 100976);
-        plan.AllowBurstWindow("p3", 211847, 231847);
+        plan.AllowBurstWindow("p3", 211847, 218923);
 
         plan.OnMechanic("p3_9941_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 夷为平地（起手致命死刑交天星交错）", "P3 Flatten (Physical Tankbuster / Lethal) - Celestial Intersection (single-target shield) [opener]")

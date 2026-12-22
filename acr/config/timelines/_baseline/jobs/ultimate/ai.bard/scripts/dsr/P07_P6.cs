@@ -9,7 +9,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.Phases("p6");
 
         plan.AllowBurstWindow("p6", 31_927, 51_927);
-        plan.AllowBurstWindow("p6", 151_927, 171_927);
+        plan.AllowBurstWindow("p6", 151927, 158970);
 
         plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 无尽轮回 #1（双龙第一轮全屏分摊交大地神增疗）", "P6 Akh Afah (Magical Raidwide / Lethal) - Nature's Minne (party healing boost)")

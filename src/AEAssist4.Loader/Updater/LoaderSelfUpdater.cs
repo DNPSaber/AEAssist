@@ -250,6 +250,16 @@ internal sealed class LoaderSelfUpdater
                     totalBytes,
                     entry.Path));
             }
+
+            progress?.Report(new UpdateProgress(
+                UpdateOperationPhase.Applying,
+                0,
+                downloaded.Count,
+                completedBytes,
+                totalBytes,
+                null));
+            // 面板关闭取消入口后再检查一次，开始替换后必须完成整批文件。
+            cancellationToken.ThrowIfCancellationRequested();
         }
         catch
         {
@@ -261,14 +271,6 @@ internal sealed class LoaderSelfUpdater
         var backupDir = Path.Combine(_configDirectory, "RuntimeBackup", $"loader-{package.Version}-{stamp}");
         var applied = new List<AppliedEntry>(downloaded.Count);
         var usedRenameAside = false;
-
-        progress?.Report(new UpdateProgress(
-            UpdateOperationPhase.Applying,
-            0,
-            downloaded.Count,
-            completedBytes,
-            totalBytes,
-            null));
 
         try
         {

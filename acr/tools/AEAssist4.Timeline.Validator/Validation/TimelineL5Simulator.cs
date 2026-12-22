@@ -526,7 +526,24 @@ public static class TimelineL5Simulator
                 }
                 var bossHp = driver.ComputeBossHp(elapsed);
                 var bossEntity = CreateBossSimEntity(driver, elapsed, bossHp, driver.GetActiveCast(elapsed, currentPhaseId, currentPhaseElapsed), currentPhaseId, currentPhaseElapsed);
-                world.SetEntities(BuildWorldEntities(world.Player, bossEntity, initialParty, driver, elapsed, currentPhaseId, currentPhaseElapsed));
+                var baseEntities = BuildWorldEntities(world.Player, bossEntity, initialParty, driver, elapsed, currentPhaseId, currentPhaseElapsed);
+                // SetEntities 是整表覆盖：把 SetSchedule 创建、当前仍在实体表里的时间轴目标实体合并保留，
+                // 否则 EnsureCurrentTarget 仍会从时间轴目标表选出已被清掉的 ObjectId（0x40000000+）。
+                var mergedEntities = new List<SimEntity>(baseEntities.Length + 8);
+                var baseIds = new HashSet<ulong>(baseEntities.Length);
+                foreach (var existing in baseEntities)
+                    baseIds.Add(existing.Snapshot.ObjectId);
+                foreach (var timelineTarget in world.TimelineTargets)
+                {
+                    if (timelineTarget.ObjectId == 0 || timelineTarget.ObjectId == BossObjectId)
+                        continue;
+                    if (!world.TryGetEntity(timelineTarget.ObjectId, out var timelineEntity))
+                        continue;
+                    if (baseIds.Add(timelineEntity.Snapshot.ObjectId))
+                        mergedEntities.Add(timelineEntity);
+                }
+                mergedEntities.AddRange(baseEntities);
+                world.SetEntities(mergedEntities.ToArray());
                 world.SetCurrentTarget(BossObjectId);
 
                 // 为非读条类阶段转移边（ActionEffect/StatusChanged/CastFinished/VoiceLine 等）注入脉冲事件。
@@ -570,6 +587,15 @@ public static class TimelineL5Simulator
                 }
 
                 world.Advance(StepMs);
+                // 时间轴目标的绝对可选中区间会随分支/扰动轨迹错位；主 Boss 按阶段窗口（driver）重算。
+                world.SetEntityTargetable(BossObjectId, driver.IsBossTargetable(elapsed, currentPhaseId, currentPhaseElapsed));
+                // 合成 PhaseActor 会随阶段切换消失或退役为不可选中；当前目标若指向它，会误伤 ACR 的敌对命令，先拉回主 Boss。
+                if (world.CurrentTargetObjectId is { } currentTargetId
+                    && (!world.TryGetEntity(currentTargetId, out var currentTargetEntity)
+                        || currentTargetEntity.Snapshot.IsTargetable != true))
+                {
+                    world.SetCurrentTarget(BossObjectId);
+                }
                 host.MockFramework.TriggerFrame();
 
                 var state = interpreter.PhaseState;
@@ -1544,8 +1570,9 @@ public static class TimelineL5Simulator
                 return [default(EntitySnapshot) with
                 {
                     ObjectId = 0x5000_0002UL, DataId = hp.EntityDataId ?? PrimaryBossDataId, BattleNpcNameId = hp.BnpcNameId,
-                    Category = CombatEntityCategory.Hostile, IsBoss = true, IsHostile = true, InCombat = true,
+                    Category = CombatEntityCategory.Friendly, IsBoss = true, IsHostile = false, IsDead = false, InCombat = true,
                     IsTargetable = !retired, CurrentHp = retired ? 1u : BossMaxHp, MaxHp = BossMaxHp,
+                    PositionYalms = new Vector3(0, 0, 2.5f), HitboxRadiusYalms = 1f, FacingRadians = 0f,
                 }];
             }
             if (tr.Trigger.Kind == TimelinePhaseTriggerKind.TargetableChanged && tr.Trigger.Targetable)
@@ -1555,8 +1582,9 @@ public static class TimelineL5Simulator
                 return [default(EntitySnapshot) with
                 {
                     ObjectId = 0x5000_0003UL, DataId = tr.Trigger.EntityDataId ?? PrimaryBossDataId, BattleNpcNameId = tr.Trigger.BnpcNameId,
-                    Category = CombatEntityCategory.Hostile, IsBoss = true, IsHostile = true, InCombat = true,
+                    Category = CombatEntityCategory.Friendly, IsBoss = true, IsHostile = false, IsDead = false, InCombat = true,
                     IsTargetable = nowTargetable, CurrentHp = BossMaxHp, MaxHp = BossMaxHp,
+                    PositionYalms = new Vector3(0, 0, 2.5f), HitboxRadiusYalms = 1f, FacingRadians = 0f,
                 }];
             }
             if (tr.Trigger.Kind == TimelinePhaseTriggerKind.ActorDespawn)
@@ -1569,7 +1597,7 @@ public static class TimelineL5Simulator
                         new EntitySnapshot(
                             0x5000_0001UL,
                             tr.Trigger.EntityDataId ?? 99999u,
-                            CombatEntityCategory.Hostile,
+                            CombatEntityCategory.Friendly,
                             new Vector3(0, 0, 5f),
                             1f,
                             0f,
@@ -1578,7 +1606,7 @@ public static class TimelineL5Simulator
                             null,
                             null,
                             true,
-                            true,
+                            false,
                             false,
                             true,
                             100_000,
@@ -1602,7 +1630,7 @@ public static class TimelineL5Simulator
                         new EntitySnapshot(
                             0x5000_0001UL,
                             tr.Trigger.EntityDataId ?? 99999u,
-                            CombatEntityCategory.Hostile,
+                            CombatEntityCategory.Friendly,
                             new Vector3(0, 0, 5f),
                             1f,
                             0f,
@@ -1611,7 +1639,7 @@ public static class TimelineL5Simulator
                             null,
                             null,
                             true,
-                            true,
+                            false,
                             false,
                             true,
                             100_000,

@@ -1,6 +1,6 @@
 # Framework / MemApi — Dalamud 访问适配层
 
-所有对 Dalamud 数据、状态、对象、纹理、命令与 FFXIVClientStructs 内存的访问都收敛在本目录，并通过 `IMemApiXxx` 暴露。`MemApi/` 与 `MemApiInterface/` 共用命名空间 `AEAssist4.Framework.MemApi`，业务层“只依赖接口”须按类型名核对。
+仅本目录可访问 Dalamud 数据、状态、对象、纹理、命令与 FFXIVClientStructs 内存，对外提供 `IMemApiXxx`。`MemApi/` 与 `MemApiInterface/` 共用 `AEAssist4.Framework.MemApi`，须按类型名核对业务层只依赖接口。
 
 ## 本目录顶层类型
 
@@ -36,7 +36,7 @@
 - `MemApiTarget.TrySetHostileTarget` 复核实时 `DataId`、敌对/训练假人性质、存活、可选性与预期硬目标一致后再切换，并读回确认。
 - `MemApiTargetOutline` 每帧按实例 ID 与 `DataId` 重查原生模型并仅清除自身写入的颜色；浮层标记按当帧活动相机投影为可空视口坐标。
 - `MemApiWorldProjection` 在框架线程通过 `IMemApiWorldProjection` 采样活动相机的矩阵和视口尺寸。`WorldProjection` 仅保存值，区分有效投影和视口内坐标。原生地址或相机不可用时返回 false，身位浮层跳过当帧。
-- 亲信、剧情辅助器与冒险者小队成员由 `NativeDutyHelpers` 直接读取 `UIState.StaticAddressPointers.pInstance->Buddy.DutyHelperInfo`（最多 7 槽，显式排除陆行鸟与召唤兽），不使用 Dalamud `IBuddyList`（其仍索引 `BattleBuddies[0..2]`，副本无陆行鸟时 `Length` 恒为 0 且会截断 8 人讨伐 NPC）。
+- `NativeDutyHelpers` 从 `UIState.StaticAddressPointers.pInstance->Buddy.DutyHelperInfo` 读取亲信、剧情辅助器与冒险者小队（最多 7 槽，排除陆行鸟与召唤兽）。此处不用 `IBuddyList`，它只读 `BattleBuddies[0..2]`，无陆行鸟时长度为 0，且会截断 8 人讨伐 NPC。
 
 ## 充能、复唱组、事件与 `ITargetFacts`
 
@@ -45,10 +45,10 @@
 - `CastRemainingMs` 对非玩家角色加 `0.3s`（`MemApiCombatFrameSnapshotSource.NpcCastFinishDelaySeconds`），补偿客户端读条短报。`NativeBattleCast`/`NativeBattleStatuses` 判空后有界复制，缺失仅缺对应字段而不阻断帧发布；`NativeCaptureMemory` 仅在 Windows 调 `kernel32.dll`（`IsExecutable`/`ReadProcessMemory`），非 Windows 离线测试路径 `IsExecutable` 返回 `false`、`TryCopy` 判空及低页非法地址后直接拷贝托管/栈结构体。
 - `CopyEvents` 合并玩家 `RequestAccepted`（`ActionManager.LastUsedActionSequence`，序号 `1`）、`IMemApiCombatEventCapture` 环形缓冲事件（序号 `2`，跳帧未 `OnPublished()` 不推进游标，溢出报 `EventLossKind.Partial` `"RingBufferOverflow"`）与实体读条/状态边沿差分事件（序号 `3`：`CastStarted`/`CastFinished`/`CastCancelled` 与 `StatusApplied`/`StatusRemoved`），按 `(ObservedAtMs, SourceOrdinal, SourceSequence)` 排序并在 `OnPublished()` 提交；`ActionManager` 不可用报 `EventLossKind.Unavailable`；`RecastAdvanceDetector` 两级判定（`ActionId` 变更，或同 `ActionId` 但 `Elapsed` 回退）并每帧刷新基线。
 - 爆发药 `CanonicalId == 0` 由宿主每帧解析；解析不到报 `ResolvedId = null`，`Freeze` 返回 `ActionUnavailable`。
-- `ITargetFacts` 为 `MemApiTarget` 开出三处原始事实窄口子（`CanUseActionOn` / `ShieldPercent` / `HasPositional`），只传事实不传算法结论。
-- `MemApiCombatEventCapture` 在预分配的环形缓冲中按事件序号保存本地玩家多目标效果的完整有效命中顺序和原始 `AnimationTargetId`。发布帧只推进读取位置，记录保留到槽被覆盖或采集停止。
+- `ITargetFacts` 仅提供 `MemApiTarget` 原始值（`CanUseActionOn` / `ShieldPercent` / `HasPositional`）。
+- `MemApiCombatEventCapture` 按事件序号将本地玩家多目标效果的完整有效命中顺序与原始 `AnimationTargetId` 存入预分配环形缓冲。发布只推进读指针，覆盖或停采时清除记录。
 - `GetActionEffectTargets` 只返回同一事件的命中列表。动画目标 ID 通过有效性检查且出现在列表里时才返回该 ID，否则返回 0。公开事件仍记录首个有效命中目标。
-- Debug 构建在战斗日志激活且启用 Debug 日志时，用 `AOEPROBE` 记录本地玩家的多目标效果和指定钐镰客技能的单目标对照。`animationTargetId` 是效果包头的原始 ID，`animationTargetPosition` 是其在有效命中列表中的首次位置，从 1 开始，0 表示未找到。
+- Debug 构建且战斗日志、Debug 日志都开启时，`AOEPROBE` 记录本地玩家多目标效果与指定钐镰客技能单目标对照。`animationTargetId` 为效果包头原始 ID，`animationTargetPosition` 为其在有效命中列表的首个位置（从 1 起，未找到为 0）。
 
 ## 验证
 

@@ -21,6 +21,9 @@ public sealed class CombatTimelineService
     /// <summary>宿主按实时阶段与动态暂缓结算的爆发状态。</summary>
     public TimelineBurstState BurstState { get; private set; } = TimelineBurstState.Empty;
 
+    /// <summary>宿主时间轴层对下一停手窗的预测快照。</summary>
+    public TimelineDowntimeForecast DowntimeForecast { get; private set; }
+
     /// <summary>发布一份新快照（换轴、加载失败、换 rotation 时都可以写 null）。</summary>
     public void Set(TimelineSchedule? schedule)
     {
@@ -29,6 +32,7 @@ public sealed class CombatTimelineService
         {
             PhaseState = default;
             BurstState = TimelineBurstState.Empty;
+            DowntimeForecast = default;
         }
     }
 
@@ -37,6 +41,9 @@ public sealed class CombatTimelineService
 
     /// <summary>更新当前帧的实时爆发状态。</summary>
     public void SetBurstState(TimelineBurstState burstState) => BurstState = burstState;
+
+    /// <summary>更新当前帧的停手预测快照。</summary>
+    public void SetDowntimeForecast(TimelineDowntimeForecast forecast) => DowntimeForecast = forecast;
 
     /// <summary>按指定界面语言解析当前阶段展示名（优先 <c>phase.GetDisplayName(lang)</c>，缺失时回退阶段 id）。</summary>
     public string? GetCurrentPhaseDisplayName(string? lang)

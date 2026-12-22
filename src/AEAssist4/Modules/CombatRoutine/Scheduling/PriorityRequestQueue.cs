@@ -96,7 +96,8 @@ internal sealed class PriorityRequestQueue
         for (var index = 0; index < _requests.Count; index++)
         {
             var candidate = _requests[index];
-            if (candidate.Template.PriorityClass != priorityClass || !ExecutionWindowGates.Allows(candidate.Intent, window))
+            if (candidate.Template.PriorityClass != priorityClass
+                || !ExecutionWindowGates.Allows(candidate.Intent, window, forced: priorityClass == PriorityClass.Forced))
                 continue;
             if (candidate.IsCustomHotkey)
             {
@@ -168,12 +169,12 @@ internal sealed class PriorityRequestQueue
         }
     }
 
-    public int CancelBySourceKind(InvocationKind sourceKind, long nowMs)
+    public int CancelBySourceKind(InvocationKind sourceKind, long nowMs, long createdBeforeMs = long.MaxValue)
     {
         var cancelled = 0;
         for (var index = _requests.Count - 1; index >= 0; index--)
         {
-            if (_requests[index].SourceKind == sourceKind)
+            if (_requests[index].SourceKind == sourceKind && _requests[index].CreatedAtMs < createdBeforeMs)
             {
                 TerminalAt(index, PriorityRequestHistoryState.Cancelled, ContractErrorCode.DeadlineExpired, nowMs);
                 cancelled++;

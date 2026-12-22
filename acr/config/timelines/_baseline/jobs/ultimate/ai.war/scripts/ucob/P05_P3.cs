@@ -1,4 +1,4 @@
-using AEAssist4.CombatRoutine.Contracts;
+﻿using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Ucob.Warrior;
 
@@ -10,7 +10,7 @@ public sealed class P05_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 32347, 40347);
         plan.AllowBurstWindow("p3", 92347, 100976);
-        plan.AllowBurstWindow("p3", 212347, 227347);
+        plan.AllowBurstWindow("p3", 212347, 218923);
 
         plan.OnMechanic("p3_9943_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 风暴之翼（高伤死刑开战栗抬血线）", "P3 Tempest Wing (Magical Tankbuster / High) - Thrill of Battle (max HP & healing boost)")
@@ -47,7 +47,7 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_9920_2", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 陨石流（连击点名多段AOE交摆脱护盾）", "P3 Meteor Stream (Physical Multi-Hit / High) - Shake It Off (party shield) [8 hits]")
             .UseCommand("mit.party.shake_it_off");
-        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 十亿核爆（尾声致命AOE交雪仇）", "P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation) [2 hits]")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

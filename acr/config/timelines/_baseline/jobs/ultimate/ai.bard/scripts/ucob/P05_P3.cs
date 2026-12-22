@@ -9,8 +9,8 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.Phases("p3");
 
         plan.HoldBurstWindow("p3", 92_347, 112_517);
-        plan.AllowBurstWindow("p3", 112_517, 132_517);
-        plan.AllowBurstWindow("p3", 232_517, 245_585);
+        plan.AllowBurstWindow("p3", 121991, 132517);
+        plan.AllowBurstWindow("p3", 238260, 245585);
 
         plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 十亿核爆 #1（黑炎三重奏后致命AOE交行吟）", "P3 Gigaflare (Magical Raidwide / Lethal) - Troubadour (party mitigation)")

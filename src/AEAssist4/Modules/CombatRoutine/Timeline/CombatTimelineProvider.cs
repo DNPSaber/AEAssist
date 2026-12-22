@@ -18,4 +18,7 @@ public sealed class CombatTimelineProvider(CombatTimelineService source) : IComb
 
     /// <summary>当前实时爆发状态。</summary>
     public TimelineBurstState BurstState => source.BurstState;
+
+    /// <summary>宿主时间轴层对下一停手窗的预测快照。</summary>
+    public TimelineDowntimeForecast DowntimeForecast => source.DowntimeForecast;
 }

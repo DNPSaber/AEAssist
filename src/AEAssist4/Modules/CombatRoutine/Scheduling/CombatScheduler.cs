@@ -302,8 +302,8 @@ public sealed class CombatScheduler
     internal PriorityRequestResult CancelPriorityRequest(RequestId requestId, PackageSessionKey ownerSession, long nowMs)
         => _priority.Cancel(requestId, ownerSession, nowMs);
 
-    internal int CancelPriorityRequestsBySource(InvocationKind sourceKind, long nowMs)
-        => _priority.CancelBySourceKind(sourceKind, nowMs);
+    internal int CancelPriorityRequestsBySource(InvocationKind sourceKind, long nowMs, long createdBeforeMs = long.MaxValue)
+        => _priority.CancelBySourceKind(sourceKind, nowMs, createdBeforeMs);
 
     public NamedCommandResult InvokeNamedCommand(string name, CombatFrame frame, IRotationCallbackHost rotation)
         => InvokeNamedCommand(name, frame, rotation, null);
@@ -1308,7 +1308,8 @@ public sealed class CombatScheduler
             DecisionSource.ManualAction => ManualActionQueue.Allows(intent, currentWindow, state),
             DecisionSource.FrameworkAction or DecisionSource.DutyAction or DecisionSource.Mitigation or DecisionSource.TankBusterMitigation
                 => ExecutionWindowGates.AllowsFrameworkAction(intent, currentWindow, state),
-            _ => ExecutionWindowGates.Allows(intent, currentWindow, decision.Source == DecisionSource.Plan)
+            _ => ExecutionWindowGates.Allows(intent, currentWindow, decision.Source == DecisionSource.Plan,
+                forced: decision.Source == DecisionSource.ForcedRequest)
         };
         if (!allowed)
             return Fail(ContractErrorCode.WindowUnavailable, intent);

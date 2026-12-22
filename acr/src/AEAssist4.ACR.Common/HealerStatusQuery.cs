@@ -37,7 +37,7 @@ public static class HealerStatusQuery
     public static bool HasHolmgang(ICombatFrame frame, ulong targetObjectId) =>
         StatusQuery.HasActiveStatus(frame, targetObjectId, WarriorHolmgangStatus);
 
-    /// <summary>检查目标是否已有学者鼓舞盾或贤者均衡盾覆盖且剩余时间长于 <paramref name="minRemainingMs"/>（用于学贤防互顶 GCD 盾）。</summary>
+    /// <summary>检查目标是否已有学者鼓舞盾或贤者均衡盾覆盖且剩余时间不短于 <paramref name="minRemainingMs"/>（用于学贤防互顶 GCD 盾）。</summary>
     public static bool HasShieldBarrier(ICombatFrame frame, ulong targetObjectId, long minRemainingMs = 0)
     {
         if (targetObjectId == 0)

@@ -711,6 +711,7 @@ internal static class SamuraiResidualOverride
                     && !ctx.Frame.IsProactiveAttack
                     && ctx.Frame.WorldHints.IsDashSafe != false
                     && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
+                    && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
                     && !(ctx.Frame.Player.IsMoving == true && SettingQuery.ReadBoolOrDefault(ctx.CallbackContext, SamuraiSettings.HoldGyotenWhileMoving, true))
                     && (ctx.MeleeReach || ctx.Target is not { IsCasting: true })
                     && (ctx.DumpBeforeFightEnd || ctx.DowntimeSoon

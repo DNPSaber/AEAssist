@@ -8,7 +8,6 @@ public sealed class P02_P1EndScript : ITimelineJobScript
     {
         plan.Phases("p1-end");
 
-        plan.AllowBurstWindow("p1-end", 0, 9355);
 
         plan.OnMechanic("p1-end_9912_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1转场 天崩地裂（高伤AOE交泛输血覆盖后续陨石流）", "P1 Heavensfall (Magical Raidwide / High) - Panhaima (party multi-stack shield) [intermission]")

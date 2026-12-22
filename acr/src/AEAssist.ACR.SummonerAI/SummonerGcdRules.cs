@@ -520,6 +520,9 @@ internal static class SummonerGcdRules
             && !CanReachMelee(frame, target))
             return false;
 
+        if (!DamageDashRangeGuard.Allows(frame, FrameQuery.HitboxDistanceYalms(frame.Player, target)))
+            return false;
+
         return TargetQuery.CanReach(frame, CrimsonCyclone.Key, target.ObjectId,
                 FrameQuery.HitboxDistanceYalms(frame.Player, target) is not > AttackRange)
             && Ready(frame, CrimsonCyclone, native, forecast);

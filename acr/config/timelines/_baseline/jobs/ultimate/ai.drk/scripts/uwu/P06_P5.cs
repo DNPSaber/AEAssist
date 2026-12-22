@@ -10,7 +10,6 @@ public sealed class P06_P5Script : ITimelineJobScript
     {
         plan.Phases("p5");
 
-        plan.AllowBurstWindow("p5", 29052, 37052);
         plan.AllowBurstWindow("p5", 82235, 97235);
 
         plan.OnMechanic("p5_11143_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)

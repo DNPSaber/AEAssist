@@ -8,7 +8,6 @@ public sealed class P07_P6Script : ITimelineJobScript
     {
         plan.Phases("p6");
 
-        plan.AllowBurstWindow("p6", 40381, 55381);
         plan.AllowBurstWindow("p6", 160381, 175381);
         plan.HoldBurstWindow("p6", 241126, 245884);
 

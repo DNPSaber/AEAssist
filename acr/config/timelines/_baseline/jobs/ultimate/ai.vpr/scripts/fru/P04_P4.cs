@@ -12,7 +12,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 64_068, 72_068);
         plan.HoldBurstWindow("p4", 104_891, 153_733);
         plan.AllowBurstWindow("p4", 153_733, 160_516);
-        plan.AllowBurstWindow("p4-end", 0, 10_605);
 
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 未来改写·真夜舞蹈（双段致命物理死刑前交牵制）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Feint (party physical mitigation)")

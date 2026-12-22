@@ -67,6 +67,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
     private FrameSliceMemo<StatusSnapshot, byte> _playerBuffMemo;
     private FrameSliceMemo<StatusSnapshot, long> _dotMemo;
     private FrameSliceMemo<EntitySnapshot, int> _circleHitsMemo;
+    private FrameSliceMemo<EntitySnapshot, bool> _leyLinesPackMemo;
     private GcdForecastMemo _gcdForecastMemo;
 
     /// <summary>重置跨帧运行态与单帧缓存。</summary>
@@ -79,6 +80,7 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
         _playerBuffMemo.Reset();
         _dotMemo.Reset();
         _circleHitsMemo.Reset();
+        _leyLinesPackMemo.Reset();
         _gcdForecastMemo.Reset();
     }
 
@@ -459,6 +461,35 @@ internal sealed class BlackMagePolicy(ICombatTimeline? timelineSource = null)
 
         var hits = TargetQuery.CountHostileInCircle(frame.Entities.Span, target.PositionYalms, SplashRadius);
         return _circleHitsMemo.Store(frame.Header, frame.Entities, hits, targetId);
+    }
+
+    // 只为道中放纹统计当前群攻能覆盖的参战怪，其他爆发和 DoT 仍使用整波指标。
+    internal bool HasHealthyLeyLinesPack(ICombatFrame frame, in EntitySnapshot target)
+    {
+        if (target.PositionYalms is not { } center)
+            return false;
+        if (_leyLinesPackMemo.TryGet(frame.Header, frame.Entities, target.ObjectId, out var cached))
+            return cached;
+
+        var circle = new AoeCircle(center, SplashRadius);
+        var count = 0;
+        var hpSum = 0f;
+        foreach (ref readonly var enemy in frame.Entities.Span)
+        {
+            if (!TargetQuery.CanBeHitByAoe(enemy)
+                || (enemy.InCombat != true && enemy.ObjectId != target.ObjectId)
+                || !circle.Contains(enemy))
+                continue;
+
+            // 与 DungeonTrashQuery.Measure 一致，未知血量按满血计。
+            hpSum += enemy.CurrentHp is { } hp && enemy.MaxHp is > 0 and { } maxHp
+                ? Math.Clamp((float)hp / maxHp * 100f, 0f, 100f)
+                : 100f;
+            count++;
+        }
+
+        var healthy = count >= 3 && hpSum / count >= 45f;
+        return _leyLinesPackMemo.Store(frame.Header, frame.Entities, healthy, target.ObjectId);
     }
 
     private static readonly BurstWindowOptions BurstOptions = new(

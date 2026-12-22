@@ -8,7 +8,7 @@ public sealed class P06_P5Script : ITimelineJobScript
     {
         plan.Phases("p5");
 
-        plan.AllowBurstWindow("p5", 19301, 34301);
+        plan.AllowBurstWindow("p5", 19301, 24605);
 
         plan.OnMechanic("p5_33196_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 太阳射线（德尔塔前死刑开警戒）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Guardian (major personal mitigation) [tank swap]")

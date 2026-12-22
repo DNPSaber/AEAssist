@@ -959,6 +959,201 @@ public sealed class FrameworkActionTests
     }
 
     [Theory]
+    [InlineData(10f, null, 0)]
+    [InlineData(10f, 0f, 1)]
+    [InlineData(10f, 12f, 1)]
+    [InlineData(2f, null, 1)]
+    public void DamageDashRangeGuardLimitsAutomaticDamagingTargetDashByJobRange(float enemyDistance, float? configuredRange, int expectedSubmitted)
+    {
+        const uint forkedRaiju = 25777u;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = Vector3.Zero
+        });
+        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, enemyDistance), 1f, 0f,
+            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player"), enemy]);
+        world.SetCurrentTarget(50UL);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
+
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        var settings = new CombatRoutineSettings { IsEnabled = true, DamageDashMaxRangeYalms = configuredRange };
+
+        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 3, beforeFrame: (service, frame) =>
+        {
+            if (frame == 0)
+                InstallTestDashRotation(service, JobId.Ninja, forkedRaiju, emitDash: true);
+        });
+
+        Assert.Equal(expectedSubmitted, attempts.Length);
+        if (expectedSubmitted > 0)
+            Assert.Equal(forkedRaiju, attempts[0].ActualId);
+    }
+
+    [Fact]
+    public void DamageDashRangeGuardPublishesRangeLimitWithoutTouchingDashSafety()
+    {
+        static SimulatedCombatWorld BuildWorld(JobId job, JobRole role, float enemyDistance)
+        {
+            var world = new SimulatedCombatWorld();
+            world.SetPlayer(world.Player with
+            {
+                Job = job,
+                Role = role,
+                Level = 100,
+                PositionYalms = Vector3.Zero
+            });
+            var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, enemyDistance), 1f, 0f,
+                null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
+            Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+            world.SetEntities([new(player, "Player"), enemy]);
+            world.SetCurrentTarget(50UL);
+            world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+            world.DeclareRange([SimulatedActionSpec.Gcd(25777u, rangeYalms: 20) with { Level = 90 }]);
+            return world;
+        }
+
+        // 近战：帧内下发 3 码上限；WorldHints.IsDashSafe 保持 BMR 的安全判定，不被距离限制污染。
+        var meleeWorld = BuildWorld(JobId.Ninja, JobRole.MeleeDps, 10f);
+        var meleePlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        float? meleeLimit = null;
+        bool? meleeDashSafe = null;
+        RunWithPlugins(meleeWorld, new CombatRoutineSettings { IsEnabled = true }, meleePlugins, frameCount: 2,
+            beforeFrame: (service, frame) =>
+            {
+                if (frame == 1)
+                {
+                    var lastFrame = service.Snapshot.LastFrame;
+                    meleeLimit = lastFrame.DamageDashMaxRangeYalms;
+                    meleeDashSafe = lastFrame.WorldHints.IsDashSafe;
+                }
+            });
+        Assert.Equal(5f, meleeLimit);
+        Assert.True(meleeDashSafe);
+
+        // 法系：默认按职业攻击射程 25 码。
+        var casterWorld = BuildWorld(JobId.RedMage, JobRole.MagicDps, 10f);
+        var casterPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        float? casterLimit = null;
+        bool? casterDashSafe = null;
+        RunWithPlugins(casterWorld, new CombatRoutineSettings { IsEnabled = true }, casterPlugins, frameCount: 2,
+            beforeFrame: (service, frame) =>
+            {
+                if (frame == 1)
+                {
+                    var lastFrame = service.Snapshot.LastFrame;
+                    casterLimit = lastFrame.DamageDashMaxRangeYalms;
+                    casterDashSafe = lastFrame.WorldHints.IsDashSafe;
+                }
+            });
+        Assert.Equal(25f, casterLimit);
+        Assert.NotEqual(false, casterDashSafe);
+    }
+
+    [Fact]
+    public void DamageDashRangeGuardDoesNotBlockNonDamagingTargetDash()
+    {
+        const uint thunderclap = 25762u;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Monk,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = Vector3.Zero
+        });
+        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 10f), 1f, 0f,
+            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player"), enemy]);
+        world.SetCurrentTarget(50UL);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(thunderclap, rangeYalms: 20) with { Level = 90 }]);
+
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        var attempts = RunWithPlugins(world, new CombatRoutineSettings { IsEnabled = true }, bmrPlugins, frameCount: 3,
+            beforeFrame: (service, frame) =>
+            {
+                if (frame == 0)
+                    InstallTestDashRotation(service, JobId.Monk, thunderclap, emitDash: true);
+            });
+
+        Assert.Single(attempts);
+        Assert.Equal(thunderclap, attempts[0].ActualId);
+    }
+
+    [Fact]
+    public void DamageDashRangeGuardLeavesManualQueuedDashAlone()
+    {
+        const uint forkedRaiju = 25777u;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = Vector3.Zero
+        });
+        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 10f), 1f, 0f,
+            null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player"), enemy]);
+        world.SetCurrentTarget(50UL);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([SimulatedActionSpec.Gcd(forkedRaiju, rangeYalms: 20) with { Level = 90 }]);
+
+        var bmrPlugins = CreateSpecialModeBmrPlugins(0, float.MaxValue, isDashSafe: (_, _) => true);
+        var settings = new CombatRoutineSettings
+        {
+            IsEnabled = true,
+            QueueManualActions = true
+        };
+        var manualCapture = new StubManualActionCapture();
+        var attempts = RunWithPlugins(world, settings, bmrPlugins, frameCount: 4, beforeFrame: (service, frame) =>
+        {
+            if (frame == 0)
+            {
+                InstallTestDashRotation(service, JobId.Ninja, forkedRaiju, emitDash: false);
+            }
+            else if (frame == 1)
+            {
+                Assert.NotNull(manualCapture.Capture);
+                var lastFrame = service.Snapshot.LastFrame;
+                Assert.True(manualCapture.Capture!(new ManualActionPress(
+                    forkedRaiju, forkedRaiju, true,
+                    ResolvedActionTarget.ForObjectId(50UL) with { FrozenDataId = 500u },
+                    world.Player.ObjectId, lastFrame.Header.TerritoryId, JobId.Ninja, world.MonotonicTimeMs)));
+            }
+        }, manualActionsOverride: manualCapture);
+
+        Assert.Single(attempts);
+        Assert.Equal(forkedRaiju, attempts[0].ActualId);
+    }
+
+    [Fact]
+    public void MovementActionCatalogMarksDamagingTargetDashes()
+    {
+        Assert.True(MovementActionCatalog.TryGet(16461, out var intervene));
+        Assert.True(intervene is { Kind: MovementActionKind.TargetDash, DealsDamage: true });
+        Assert.True(MovementActionCatalog.TryGet(96, out var dragonfireDive));
+        Assert.True(dragonfireDive is { Kind: MovementActionKind.TargetDash, DealsDamage: true });
+        Assert.True(MovementActionCatalog.TryGet(16480, out var stardiver));
+        Assert.True(stardiver is { Kind: MovementActionKind.TargetDash, DealsDamage: true });
+        Assert.False(MovementActionCatalog.TryGet(92, out _));
+        Assert.False(MovementActionCatalog.TryGet(16478, out _));
+        Assert.True(MovementActionCatalog.TryGet(25762, out var thunderclap));
+        Assert.True(thunderclap is { Kind: MovementActionKind.TargetDash, DealsDamage: false });
+        Assert.True(MovementActionCatalog.TryGet(7506, out var corps));
+        Assert.True(corps is { Kind: MovementActionKind.TargetDash, DealsDamage: true });
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
     public void AutoDashSafetyBlocksUnsafeRotationDashUnlessSkipped(bool skipAction, bool expectedSubmitted)
@@ -972,7 +1167,7 @@ public sealed class FrameworkActionTests
             Level = 100,
             PositionYalms = Vector3.Zero
         });
-        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 10), 1f, 0f,
+        var enemy = new SimEntity(new(50UL, 500u, CombatEntityCategory.Hostile, new Vector3(0, 0, 2), 1f, 0f,
             null, false, null, null, true, true, false, true, 100, 100, null, null, null), "Boss");
         Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
         world.SetEntities([new(player, "Player"), enemy]);

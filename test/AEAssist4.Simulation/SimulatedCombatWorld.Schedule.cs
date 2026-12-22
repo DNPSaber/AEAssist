@@ -536,7 +536,8 @@ public sealed partial class SimulatedCombatWorld
         EnsureCurrentTarget();
     }
 
-    private void SetEntityTargetable(ulong objectId, bool targetable)
+    /// <summary>仅供离线推演/测试覆写单个实体的可选中状态（例如 L5 仿真按阶段窗口而非绝对时间轴区间判定主 Boss 可选中）。</summary>
+    public void SetEntityTargetable(ulong objectId, bool targetable)
     {
         if (objectId == 0)
             return;

@@ -10,7 +10,6 @@ public sealed class P06_P5Script : ITimelineJobScript
 
         plan.HoldBurstWindow("p5", 7974, 17605);
         plan.AllowBurstWindow("p5", 17605, 37605);
-        plan.AllowBurstWindow("p5-end", 10607, 17636);
 
         plan.OnMechanic("p5_47905_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P5 连续全屏致命AOE（交命运之轮）", "P5 _rsv_47905_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Collective Unconscious (party mitigation & regen)")

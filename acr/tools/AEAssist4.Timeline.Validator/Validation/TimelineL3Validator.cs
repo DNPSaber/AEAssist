@@ -1015,11 +1015,12 @@ public static class TimelineL3Validator
             return;
 
         var downtime = JobTimelineGenerator.TypicalDowntime(schedule);
-        if (downtime.Count == 0)
+        var graph = schedule.PhaseGraph;
+        if (downtime.Count == 0 && graph is null)
             return;
 
         Dictionary<string, long>? phaseStarts = null;
-        if (schedule.PhaseGraph is { } graph)
+        if (graph is not null)
             phaseStarts = JobTimelineGenerator.ComputeNominalPhaseStarts(graph, schedule.LengthMs);
 
         foreach (var bw in plan.PhaseBurstWindows)
@@ -1027,25 +1028,51 @@ public static class TimelineL3Validator
             if (bw.Mode != TimelineBurstMode.Allowed || bw.StartMs < 0 || bw.EndMs <= bw.StartMs)
                 continue;
 
-            long baseStart = 0;
-            if (phaseStarts is not null && bw.PhaseId != "*")
-            {
-                if (!phaseStarts.TryGetValue(bw.PhaseId, out baseStart))
-                    continue;
-            }
-
-            var startMs = baseStart + bw.StartMs;
-            var endMs = baseStart + bw.EndMs;
-            var duration = endMs - startMs;
+            long startMs;
+            long endMs;
             var overlapMs = 0L;
-            foreach (var d in downtime)
+            if (bw.PhaseId != "*" && graph is not null)
             {
-                var oStart = Math.Max(startMs, d.StartMs);
-                var oEnd = Math.Min(endMs, d.EndMs);
-                if (oEnd > oStart)
-                    overlapMs += oEnd - oStart;
+                var phase = graph.Phases.FirstOrDefault(p => string.Equals(p.Id, bw.PhaseId, StringComparison.Ordinal));
+                if (phase is null)
+                    continue;
+                // 阶段本地窗口直接对阶段自身的不可选中/免疫窗比对：绝对投影与典型停手路径的阶段起点口径可能
+                // 不一致（expectedDuration 累加 vs max(event, expected)），会产生假重叠/漏报。
+                startMs = bw.StartMs;
+                endMs = bw.EndMs;
+                foreach (var w in phase.Windows)
+                {
+                    if (w.TargetId is not null
+                        || (w.Window & (TimelineWindowFlags.Untargetable | TimelineWindowFlags.Invulnerable)) == TimelineWindowFlags.None)
+                    {
+                        continue;
+                    }
+                    var oStart = Math.Max(startMs, w.OffsetMs);
+                    var oEnd = Math.Min(endMs, w.OffsetMs + w.DurationMs);
+                    if (oEnd > oStart)
+                        overlapMs += oEnd - oStart;
+                }
+            }
+            else
+            {
+                if (downtime.Count == 0)
+                    continue;
+                long baseStart = 0;
+                if (phaseStarts is not null && bw.PhaseId != "*"
+                    && !phaseStarts.TryGetValue(bw.PhaseId, out baseStart))
+                    continue;
+                startMs = baseStart + bw.StartMs;
+                endMs = baseStart + bw.EndMs;
+                foreach (var d in downtime)
+                {
+                    var oStart = Math.Max(startMs, d.StartMs);
+                    var oEnd = Math.Min(endMs, d.EndMs);
+                    if (oEnd > oStart)
+                        overlapMs += oEnd - oStart;
+                }
             }
 
+            var duration = endMs - startMs;
             if (overlapMs >= 3_000L || (duration > 0 && overlapMs * 2 >= duration))
             {
                 findings.Add(new ValidationFinding(

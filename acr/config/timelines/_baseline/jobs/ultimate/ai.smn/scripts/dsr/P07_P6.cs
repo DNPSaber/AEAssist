@@ -10,8 +10,7 @@ public sealed class P07_P6Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p6", 31927, 49927);
         plan.AllowBurstWindow("p6", 116852, 124852);
-        plan.AllowBurstWindow("p6", 151927, 169927);
-        plan.AllowBurstWindow("p6", 176852, 184852);
+        plan.AllowBurstWindow("p6", 151927, 158970);
 
         plan.OnMechanic("p6_27965_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P6 交错吐息（双龙致命死刑交守护之光）", "P6 Staggering Breath (Magical Tankbuster / Lethal) - Radiant Aegis (personal shield)")

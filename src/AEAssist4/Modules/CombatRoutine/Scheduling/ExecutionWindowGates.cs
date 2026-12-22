@@ -21,7 +21,9 @@ internal static class ExecutionWindowGates
     //   容量：plan 步骤的序列布局本身就是它的容量声明——一个 GCD 后面跟三个 oGCD，那就是要占三个插槽，
     //         所以 plan 只受物理上限约束；常规决策（规则/优先级请求/utility）按宿主两插/三插配置封顶。
     //   时机：SecondHalf 要等后半段相位；后半段一开，本周期剩下的插槽都按 Asap 处理。
-    public static bool Allows(ActionIntent intent, ExecutionWindow window, bool planStep = false)
+    // forced：强制级优先请求（时间轴/热键）允许声明了 AllowIdleOgcd 的 oGCD 在 GCD 尾段提交——
+    // 此时织入容量算出来是 0，但 oGCD 队列开放且无动画锁/回包栅栏，可以先把减伤丢出去，代价是紧接的 GCD 被动画锁轻微后推。
+    public static bool Allows(ActionIntent intent, ExecutionWindow window, bool planStep = false, bool forced = false)
     {
         if (window.ClosedForCycle)
             return false;
@@ -32,7 +34,8 @@ internal static class ExecutionWindowGates
         // 常规决策按 `CanSubmitOgcd`（已扣掉本周期已用插槽）；plan 步骤的序列布局本身就是容量声明，
         // 只看"从此刻起还插不插得下"，不再拿整周期总数和已用数相减。
         if (!planStep && !window.CanSubmitOgcd
-            && !(intent is { Lane: ActionLane.Ogcd, AllowIdleOgcd: true } && window.CanSubmitIdleOgcd))
+            && !(intent is { Lane: ActionLane.Ogcd, AllowIdleOgcd: true }
+                && (window.CanSubmitIdleOgcd || (forced && !window.ServerAckPending))))
             return false;
         if (planStep && window.WeavesThatFit <= 0)
             return false;

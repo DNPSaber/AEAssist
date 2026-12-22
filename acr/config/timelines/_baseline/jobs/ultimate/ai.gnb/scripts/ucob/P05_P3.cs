@@ -10,7 +10,7 @@ public sealed class P05_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 32_347, 40_347);
         plan.AllowBurstWindow("p3", 92_347, 100_976);
-        plan.AllowBurstWindow("p3", 212_347, 227_347);
+        plan.AllowBurstWindow("p3", 212347, 218923);
 
         plan.OnMechanic("p3", "p3_9941_1", TimelineAnchor.Impact, leadMs: 3500, windowMs: 2000)
             .Note("P3 夷为平地 #1（致命死刑交星云）", "P3 Flatten (Physical Tankbuster / Lethal) - Great Nebula (major personal mitigation)")

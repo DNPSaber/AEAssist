@@ -12,7 +12,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 64_068, 72_068);
         plan.HoldBurstWindow("p4", 104_891, 153_733);
         plan.AllowBurstWindow("p4", 153_733, 160_516);
-        plan.AllowBurstWindow("p4-end", 0, 8_217);
 
         plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 光与暗的龙诗（一运开场致命AOE交天眼通）", "P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Tengentsu (personal mitigation) [opener]")

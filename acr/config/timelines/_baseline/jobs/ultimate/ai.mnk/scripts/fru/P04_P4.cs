@@ -12,7 +12,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 64068, 72068);
         plan.HoldBurstWindow("p4", 104891, 153733);
         plan.AllowBurstWindow("p4", 153733, 160516);
-        plan.AllowBurstWindow("p4-end", 0, 10605);
 
         plan.OnMechanic("p4_40284_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P4 真夜舞蹈 #1（光暗龙诗后致命物理死刑开金刚极意自保）", "P4 Somber Dance (Physical Tankbuster / Lethal) - Riddle of Earth (personal mitigation)")

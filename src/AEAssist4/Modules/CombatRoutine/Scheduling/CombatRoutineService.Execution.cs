@@ -774,6 +774,29 @@ public sealed partial class CombatRoutineService
                     _probe.ObserveBlocked(blockedCode, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
                 return blockedCode;
             }
+            if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
+                && !isCustomHotkey
+                && MovementActionCatalog.TryGet(actual, out var damageDashSpec)
+                && damageDashSpec is { Kind: MovementActionKind.TargetDash, DealsDamage: true }
+                && _configuration.CombatRoutine.EffectiveDamageDashMaxRangeYalms(frame.Player.Role) is > 0f and var damageDashMaxRange
+                && IsTargetBeyondDamageDashRange(in frame, liveTarget, damageDashMaxRange))
+            {
+                // 带伤害的目标突进技能只在合理距离内自动使用；手动热键与手动队列不走这里。
+                if (CombatLog.IsActive)
+                {
+                    CombatLog.Info(
+                        CombatLogCategory.Sched,
+                        "sched.damage_dash_range.blocked",
+                        nameof(CombatRoutineService),
+                        null,
+                        CombatLog.Field("source", "auto"),
+                        CombatLog.Field("actionId", actual),
+                        CombatLog.Field("targetId", target.ObjectId));
+                }
+                if (recordDiagnostics)
+                    _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                return ContractErrorCode.ActionUnavailable;
+            }
             return rangeCheck switch
             {
                 Framework.MemApi.ActionRangeCheck.Ok => ContractErrorCode.None,
@@ -784,6 +807,11 @@ public sealed partial class CombatRoutineService
         }
         return ContractErrorCode.None;
     }
+
+    private static bool IsTargetBeyondDamageDashRange(in CombatFrame frame, EntitySnapshot? liveTarget, float maxRangeYalms)
+        => liveTarget is { } target
+        && FrameQuery.HitboxDistanceYalms(frame.Player, target) is { } distance
+        && distance > maxRangeYalms;
 
     private ContractErrorCode ReportUnavailableAction(ActionIntent intent, uint actual, ResolvedActionTarget target, bool checkExplicitTarget)
     {

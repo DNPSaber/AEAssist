@@ -10,9 +10,9 @@ public sealed class P05_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 32_347, 40_347);
         plan.HoldBurstWindow("p3", 92_347, 112_517);
-        plan.AllowBurstWindow("p3", 112_517, 132_517);
-        plan.AllowBurstWindow("p3", 212_347, 220_347);
-        plan.AllowBurstWindow("p3", 232_517, 245_585);
+        plan.AllowBurstWindow("p3", 121991, 132517);
+        plan.AllowBurstWindow("p3", 212347, 218923);
+        plan.AllowBurstWindow("p3", 238260, 245585);
 
         plan.OnMechanic("p3", "p3_9950_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 百万核爆 #1（黑炎前高伤全屏交神秘纹）", "P3 Megaflare (Magical Raidwide / High) - Arcane Crest (personal shield)")

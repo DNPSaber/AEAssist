@@ -26,7 +26,7 @@
 |---|---|---|
 | `RaidBuffQuery` | `AEAssist4.ACR.Common` | `ActiveRemainingMs(frame, targetId, excludePlayerSource)` 感知队友团辅与敌方易伤剩余毫秒；`HasPartyBuffer(frame)` 判断队内是否存在团辅队友（避免单人训练假人死等）。 |
 | `FrameQuery.Action` | `Contracts` | 读取 `CurrentCharges`、`MaximumCharges`、`NextChargeRemainingMs`、`CooldownRemainingMs`、`CastTimeMs`、`ResolvedId` 与 `NativeAcceptedTargetObjectId`，用于精确防溢出与充能对齐。 |
-| `AcrTimelineView` | `AEAssist4.ACR.Common` | 按 `ReferenceEquals` 零分配投影 `ICombatTimeline`：`FightRemainingMs`、`NextDowntimeInMs`、`IsBurstAllowed`、`CurrentAllowedBurstStartMs`、`LastAllowedBurstStartMs`、`NextAllowedBurstStartMs`、`CurrentAllowedBurstEndMs`、`IsDotBlacklisted`。 |
+| `AcrTimelineView` | `AEAssist4.ACR.Common` | 按 `ReferenceEquals` 零分配投影 `ICombatTimeline`：`FightRemainingMs`、`NextDowntimeInMs`、`IsBurstAllowed`、`CurrentAllowedBurstStartMs`、`LastAllowedBurstStartMs`、`NextAllowedBurstStartMs`、`CurrentAllowedBurstEndMs`、`IsDotBlacklisted`。`NextDowntimeInMs` / `NextDowntimeStartMs` / `NextUntargetableStartMs` 同时合并宿主发布的 `ICombatTimeline.DowntimeForecast`（血量阈值退场的停手时刻预测，由宿主时间轴层每帧计算一次，只读，不参与阶段切换）；ACR 不自行采样血量。 |
 | `SelfBurstCadenceTracker` | `AEAssist4.ACR.Common` | 标量追踪器与只读快照 `SelfBurstCadenceSnapshot`（`HasOwnBurst`、`OwnBurstCount`、`IsCurrentBurstMajorFor60sJob`、`IsNextBurstMajorFor60sJob`、`UntilNextMajorBurstMsFor60sJob`），仅观测自身核心爆发上升沿（带不应期）以校准无时间轴错峰周期。 |
 | `TargetQuery` | `AEAssist4.ACR.Common` | 统一目标准入、`CanReach` 原生可达性、圆/扇形/直线敌人数统计；**2 目标顺劈**与 **3+ 目标群攻**阈值按实际威力分别判定。 |
 | `ActionReadyQuery` / `PartyQuery` | `AEAssist4.ACR.Common` | 统一 `AoeDisabled`、升级替换 ID 解析、队员可达/黑名单隔离。 |

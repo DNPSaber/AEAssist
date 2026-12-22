@@ -675,6 +675,31 @@ public sealed class TimelineV4Wave2RuntimeTests
     }
 
     [Fact]
+    public void PhaseTransitionCancel_DoesNotCancelRequestsCreatedInSameFrame()
+    {
+        var catalog = new ActionCatalog([
+            new(new("mit"), ContractActionKind.Ogcd, 201, ActionTargetCompatibility.Self, false),
+        ]);
+        var scheduler = new CombatScheduler();
+        var rotation = new TestBurstRotation(catalog);
+        scheduler.InstallPublication(rotation);
+        var host = new StubExecutionHost();
+        var frame = MakeFrame(1000, inCombat: true);
+
+        var timelineReq = new PriorityRequestTemplate(
+            "tl.mit", new("mit"), ActionLane.Ogcd, PriorityClass.Forced, 100, ActionTarget.Self, WeaveTiming.Asap, 3000, null, "tl.mit", PriorityInterruptionPolicy.InterruptPlan);
+        var res = scheduler.SubmitPriorityRequest(timelineReq, rotation.SessionKey, scheduler.Epoch,
+            new(rotation.Identity, InvocationKind.Timeline, "tl.mit"), frame, host, rotation, allowIdleOgcd: true);
+        Assert.Equal(PriorityRequestSubmitOutcome.Accepted, res.Outcome);
+
+        // 同帧换阶段后新阶段 offset=0 的监听会在同一帧入队：CreatedAtMs == nowMs 的请求不能被这次取消带走。
+        Assert.Equal(0, scheduler.CancelPriorityRequestsBySource(InvocationKind.Timeline, frame.Header.SampledAtMs, frame.Header.SampledAtMs));
+
+        // 下一帧的换阶段取消仍会清掉上一帧遗留的 Timeline 请求。
+        Assert.Equal(1, scheduler.CancelPriorityRequestsBySource(InvocationKind.Timeline, frame.Header.SampledAtMs + 100, frame.Header.SampledAtMs + 100));
+    }
+
+    [Fact]
     public void VoiceLineChatHook_ForwardsNpcDialogueOnlyAndDrivesPhaseTransition()
     {
         Assert.True(CombatRoutineModule.IsNpcDialogueChatType((int)XivChatType.NPCDialogue));

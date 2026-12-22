@@ -11,7 +11,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.Phases("p6");
 
         plan.AllowBurstWindow("p6", 31927, 46927);
-        plan.AllowBurstWindow("p6", 151927, 166927);
+        plan.AllowBurstWindow("p6", 151927, 158970);
 
         plan.OnMechanic("p6", "p6_27970_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P6 无尽轮回 #1（双龙致命分摊AOE交野战治疗阵）", "P6 Akh Afah (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen)")

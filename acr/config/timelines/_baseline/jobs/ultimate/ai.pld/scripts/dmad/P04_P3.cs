@@ -9,6 +9,5 @@ public sealed class P04_P3Script : ITimelineJobScript
     {
         plan.Phases("p3");
 
-        plan.AllowBurstWindow("p3", 0, 12671);
     }
 }

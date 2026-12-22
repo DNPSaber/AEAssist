@@ -13,7 +13,7 @@ public sealed class P06_P5Script : ITimelineJobScript
     {
         plan.Phases("p5");
 
-        plan.AllowBurstWindow("p5", 19_301, 34_301);
+        plan.AllowBurstWindow("p5", 19301, 24605);
 
         plan.OnMechanic("p5_31489_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P5 太阳射线（德尔塔前死刑与全屏AOE避开结印交残影）", "P5 Solar Ray (Magical Tankbuster / Lethal) - Shade Shift (avoiding Mudra window) [tank swap, avoid Mudra]")

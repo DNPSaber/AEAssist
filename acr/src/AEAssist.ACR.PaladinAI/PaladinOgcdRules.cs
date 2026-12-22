@@ -192,6 +192,9 @@ internal static class PaladinOgcdRules
             || ctx.Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement)
             return ResolverResult.NoDecision;
 
+        if (!DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance))
+            return ResolverResult.NoDecision;
+
         if (ctx.Frame.Player.IsMoving == true
             && SettingQuery.ReadBoolOrDefault(ctx.Context, PaladinSettings.HoldInterveneWhileMoving, true))
             return ResolverResult.NoDecision;

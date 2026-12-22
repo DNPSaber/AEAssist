@@ -86,6 +86,7 @@ internal readonly ref struct SummonerContext
         && Frame.WorldHints.IsDashSafe != false
         && Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
         && SettingQuery.ReadBoolOrDefault(CallbackContext, SummonerSettings.AutoCrimsonCyclone, true)
+        && DamageDashRangeGuard.Allows(Frame, FrameQuery.HitboxDistanceYalms(Frame.Player, Target))
         && CanReachMelee(Frame, Target);
 
     public bool PreferIfritFirst

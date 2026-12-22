@@ -243,7 +243,8 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
             await using (stream.ConfigureAwait(false))
             {
                 var envelope = await JsonSerializer.DeserializeAsync<Envelope>(stream, _json, cancellationToken).ConfigureAwait(false);
-                if (envelope is null || envelope.FormatVersion < 1 || envelope.FormatVersion > _currentFormatVersion || envelope.Revision < 0) return null;
+                if (envelope is null || envelope.Payload is null || envelope.FormatVersion < 1 ||
+                    envelope.FormatVersion > _currentFormatVersion || envelope.Revision < 0) return null;
                 var payload = Migrate(envelope.Payload, envelope.FormatVersion, _currentFormatVersion, _migrations);
                 return new(payload, envelope.Revision, recovery);
             }
@@ -265,8 +266,8 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
     // 内部结构：落盘 JSON 的信封。
     private sealed record Envelope(
         int FormatVersion,
-        long Revision,
-        T Payload);
+        [property: JsonRequired] long Revision,
+        [property: JsonRequired] T Payload);
 
     // 内部结构：待写回候选。
     private sealed record Candidate(

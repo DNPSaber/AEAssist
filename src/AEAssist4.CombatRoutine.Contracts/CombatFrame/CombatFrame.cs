@@ -55,6 +55,8 @@ public readonly record struct CombatFrame(
     public bool BurstDisabled { get; init; }
     /// <summary>框架当前禁止有范围伤害的动作和AoE目标推荐。</summary>
     public bool AoeDisabled { get; init; }
+    /// <summary>宿主发布的自动带伤害目标突进技能最大距离（雅尔姆）；null 或 0 表示不限制。</summary>
+    public float? DamageDashMaxRangeYalms { get; init; }
 
     /// <summary>实体索引（宿主每帧原址重建）。默认值表示这一帧没有索引，查询方回退线扫。</summary>
     public EntityIndex EntityIndex { get; init; }

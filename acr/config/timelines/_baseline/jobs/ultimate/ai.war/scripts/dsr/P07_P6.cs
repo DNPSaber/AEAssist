@@ -10,8 +10,7 @@ public sealed class P07_P6Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p6", 31927, 46927);
         plan.AllowBurstWindow("p6", 116852, 124852);
-        plan.AllowBurstWindow("p6", 151927, 166927);
-        plan.AllowBurstWindow("p6", 176852, 184852);
+        plan.AllowBurstWindow("p6", 151927, 158970);
 
         plan.OnMechanic("p6_27945_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P6 神圣之羽（首次双龙平A死刑开原初的血气）", "P6 Hallowed Plume (Magical Tankbuster / Low) - Bloodwhetting (personal mitigation & heal)")

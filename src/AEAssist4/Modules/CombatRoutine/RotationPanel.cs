@@ -982,6 +982,28 @@ internal sealed partial class RotationPanel
         });
         UiTooltip.ForLast(App.Loc("combat.policy_target_switch_ms_hint")); // 目标切换延迟说明及推荐值
 
+        var damageDashRole = _combatRoutine.Snapshot.LastFrame.Player.Role;
+        var damageDashRange = _configuration.CombatRoutine.EffectiveDamageDashMaxRangeYalms(damageDashRole);
+        UiLayout.Width(200f, () =>
+        {
+            if (UiInput.SliderFloat(App.Loc("combat.damage_dash_max_range"), ref damageDashRange, 0f,
+                    CombatRoutineSettings.MaximumDamageDashMaxRangeYalms, "%.1f")) // 自动突进伤害技能距离上限（雅尔姆）
+            {
+                _configuration.CombatRoutine.DamageDashMaxRangeYalms = damageDashRange;
+                SaveConfiguration();
+            }
+        });
+        UiTooltip.ForLast(App.Loc("combat.damage_dash_max_range_hint")); // 自动突进伤害技能距离上限说明
+        UiLayout.SameLine(() =>
+        {
+            if (ScaledButton.Draw($"{App.Loc("combat.damage_dash_max_range_reset")}##combat-damage-dash-range-reset")) // 恢复默认
+            {
+                _configuration.CombatRoutine.DamageDashMaxRangeYalms = null;
+                SaveConfiguration();
+            }
+            UiTooltip.ForLast(App.Loc("combat.damage_dash_max_range_reset_hint")); // 恢复按职业默认值说明
+        });
+
         using (UiLayout.WithItemWidth(200f))
             UiSelect.Combo(App.Loc("combat.duty_mode.label"), StatusCapsule.DutyModeOptionLabel(_combatRoutine.DutyMode), _drawDutyModeOptions); // 副本模式
         UiTooltip.ForLast(App.Loc("combat.duty_mode.tip")); // 自动：按当前副本识别高难或日常（含木人讨伐歼灭战）；也可手动强制指定。

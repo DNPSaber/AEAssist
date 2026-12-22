@@ -11,7 +11,6 @@ public sealed class P06_P5Script : ITimelineJobScript
         plan.HoldBurstWindow("p5", 7_974, 17_605);
         plan.AllowBurstWindow("p5", 17_605, 37_605);
         plan.AllowBurstWindow("p5", 72_470, 80_470);
-        plan.AllowBurstWindow("p5-end", 10_607, 17_636);
 
         plan.OnMechanic("p5", "p5_47892_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P5 致命全屏AOE #1（双神起手开神秘纹）", "P5 _rsv_47892_-1_4_0_0_SE2DC5B04_EE2DC5B04 (Magical Raidwide / Lethal) - Arcane Crest (personal shield) [opener]")

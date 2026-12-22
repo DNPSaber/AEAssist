@@ -1,4 +1,4 @@
-using AEAssist4.CombatRoutine.Contracts;
+﻿using AEAssist4.CombatRoutine.Contracts;
 
 namespace TimelineScripts.Ucob.DarkKnight;
 
@@ -12,7 +12,7 @@ public sealed class P05_P3Script : ITimelineJobScript
 
         plan.AllowBurstWindow("p3", 32347, 40347);
         plan.AllowBurstWindow("p3", 92347, 100976);
-        plan.AllowBurstWindow("p3", 212347, 227347);
+        plan.AllowBurstWindow("p3", 212347, 218923);
 
         plan.OnMechanic("p3_9941_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 夷为平地（致命物理死刑开铁壁）", "P3 Flatten (Physical Tankbuster / Lethal) - Rampart (20% personal mitigation)")
@@ -65,7 +65,7 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.OnMechanic("p3_9940_5", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 核爆吐息（魔力充足时开启黑盾）", "P3 Flare Breath (Magical Tankbuster / High) - The Blackest Night (poll until MP ready) [tank swap, 3 hits]")
             .Poll(TryBlackestNight);
-        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p3_9942_4", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P3 十亿核爆（天地结束致命AOE交雪仇）", "P3 Gigaflare (Magical Raidwide / Lethal) - Reprisal (party mitigation) [2 hits]")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

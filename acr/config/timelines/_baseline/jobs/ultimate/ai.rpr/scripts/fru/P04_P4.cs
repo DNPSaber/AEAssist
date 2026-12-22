@@ -12,7 +12,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 64_068, 72_068);
         plan.HoldBurstWindow("p4", 104_891, 153_733);
         plan.AllowBurstWindow("p4", 153_733, 160_516);
-        plan.AllowBurstWindow("p4-end", 0, 10_605);
 
         plan.OnMechanic("p4", "p4_40239_1", TimelineAnchor.Impact, leadMs: 2000, windowMs: 2000)
             .Note("P4 光与暗的龙诗（致命全屏AOE交神秘纹）", "P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Arcane Crest (personal shield)")

@@ -143,6 +143,9 @@ internal static class WarriorOgcdRules
             || !HasOnslaughtWeaveRoom(ctx.Frame.ExecutionWindow))
             return ResolverResult.NoDecision;
 
+        if (!DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance))
+            return ResolverResult.NoDecision;
+
         var holdOnslaughtMoving = ctx.Frame.Player.IsMoving == true
             && SettingQuery.ReadBoolOrDefault(ctx.Context, WarriorSettings.HoldOnslaughtWhileMoving, true);
         if (holdOnslaughtMoving)
@@ -245,6 +248,9 @@ internal static class WarriorOgcdRules
         if (ctx.Frame.WorldHints.IsDashSafe == false
             || ctx.Frame.WorldHints.ImminentSpecialMode == WorldSpecialMode.NoMovement
             || !HasOnslaughtWeaveRoom(ctx.Frame.ExecutionWindow))
+            return ResolverResult.NoDecision;
+
+        if (!DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance))
             return ResolverResult.NoDecision;
 
         var holdOnslaughtMoving = ctx.Frame.Player.IsMoving == true

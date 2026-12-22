@@ -603,10 +603,12 @@ internal static class BlackMageGcdRules
             if (level >= ParadoxLevel && gauge.IsParadoxActive && ctx.CanUse(Paradox))
                 return Hit(Paradox);
 
-            var mfCd = ctx.ManafontCooldownMs;
-            var readyToTransposeBack = ctx.Ready(Transpose)
-                && (mfCd <= 1_200L || ((ctx.Firestarter || gauge.PolyglotStacks > 0) && mfCd <= ctx.GcdMs + 1_200L));
-            if (readyToTransposeBack)
+            // 与能力技共用回火判定。没有织入槽时先用可用的填充，只有允许空插时才保留排队窗。
+            var transpose = BlackMageOgcdRules.TransposeBeforeManafont(in ctx);
+            var window = ctx.Frame.ExecutionWindow;
+            if (transpose.Outcome == ResolverOutcome.Execute
+                && (window.CanSubmitOgcd
+                    || (transpose.Intent.AllowIdleOgcd && (window.CanSubmitIdleOgcd || window.GcdRemainingMs is > 0))))
                 return ResolverResult.NoDecision;
 
             if (ctx.Thunderhead && !ctx.DotBlacklisted && !ctx.SkipDotForDyingTrash
@@ -617,8 +619,7 @@ internal static class BlackMageGcdRules
             if (gauge.PolyglotStacks > 0 && ctx.PolyglotAction is { } miniPoly && ctx.CanCast(miniPoly))
                 return Hit(miniPoly);
 
-            if (ctx.Ready(Transpose))
-                return ResolverResult.NoDecision;
+            // 星灵移位虽已转好，魔泉未到衔接窗口且没有填充时，继续下方常规冰相。
         }
 
         if (!ctx.IceReadyToLeave)

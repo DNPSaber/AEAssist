@@ -9,6 +9,5 @@ public sealed class P05_P4Script : ITimelineJobScript
         plan.Phases("p4");
 
         plan.HoldBurstWindow("p4", 25_384, 45_521);
-        plan.AllowBurstWindow("p4", 45_521, 58_741);
     }
 }

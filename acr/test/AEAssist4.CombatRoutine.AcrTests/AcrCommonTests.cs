@@ -92,6 +92,21 @@ public sealed class AcrCommonTests
     }
 
     [Fact]
+    public void DamageDashRangeGuardHonorsHostLimit()
+    {
+        var unlimited = default(CombatFrame);
+        Assert.True(DamageDashRangeGuard.Allows(unlimited, 20f));
+
+        var limited = unlimited with { DamageDashMaxRangeYalms = 3f };
+        Assert.True(DamageDashRangeGuard.Allows(limited, 2.5f));
+        Assert.False(DamageDashRangeGuard.Allows(limited, 3.1f));
+        Assert.True(DamageDashRangeGuard.Allows(limited, null));
+
+        var zero = unlimited with { DamageDashMaxRangeYalms = 0f };
+        Assert.True(DamageDashRangeGuard.Allows(zero, 20f));
+    }
+
+    [Fact]
     public void TargetQueryFallsBackToNativeAcceptedFriendlyTarget()
     {
         var friendlyTarget = HostileEntity(TargetId, new(0, 0, 5)) with
@@ -1832,6 +1847,49 @@ public sealed class AcrCommonTests
         Assert.False(HealerStatusQuery.HasShieldBarrier(shieldFrame, 21, 5_000));
         Assert.True(HealerStatusQuery.HasShieldBarrier(shieldFrame, 21, 2_000));
         Assert.True(HealerStatusQuery.HasShieldBarrier(shieldFrame, 22, 15_000));
+    }
+
+    // 三条同键状态，唯一的桶指向 0 → 1 → 2。
+    private static readonly StatusIndex ThreeMatchingStatuses = new(new[] { 1 }, new[] { 1, 2, -1 }, 0);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HealerStatusQueryHandlesDuplicateStatuses(bool indexed)
+    {
+        CombatFrame Frame(uint id, long? first, long? second, long? third) => BaseFrame() with
+        {
+            Statuses = new[]
+            {
+                new StatusSnapshot(20, id, 30, first, 1),
+                new StatusSnapshot(20, id, 31, second, 1),
+                new StatusSnapshot(20, id, 32, third, 1),
+            },
+            StatusIndex = indexed ? ThreeMatchingStatuses : default,
+        };
+
+        const uint walkingDead = HealerStatusQuery.DarkKnightWalkingDeadStatus;
+        var walking = Frame(walkingDead, -1, 4_200, -1);
+        Assert.True(HealerStatusQuery.HasWalkingDead(walking, 20, out var remaining));
+        Assert.Equal(4_200, remaining);
+        Assert.False(HealerStatusQuery.HasWalkingDead(walking, 21, out remaining));
+        Assert.Equal(0, remaining);
+
+        Assert.True(HealerStatusQuery.HasWalkingDead(Frame(walkingDead, -1, 4_200, 8_000), 20, out remaining));
+        Assert.Equal(8_000, remaining);
+        Assert.True(HealerStatusQuery.HasWalkingDead(Frame(walkingDead, -1, 8_000, 4_200), 20, out remaining));
+        Assert.Equal(8_000, remaining);
+        Assert.True(HealerStatusQuery.HasWalkingDead(Frame(walkingDead, -1, 4_200, null), 20, out remaining));
+        Assert.Equal(long.MaxValue, remaining);
+
+        Assert.True(HealerStatusQuery.HasLivingDead(Frame(HealerStatusQuery.DarkKnightLivingDeadStatus, 0, null, -1), 20));
+        Assert.True(HealerStatusQuery.HasHolmgang(Frame(HealerStatusQuery.WarriorHolmgangStatus, -1, 0, 1), 20));
+
+        var shield = Frame(HealerStatusQuery.ScholarGalvanizeStatus, 500, 0, 2_500);
+        Assert.True(HealerStatusQuery.HasShieldBarrier(shield, 20, 2_500));
+        Assert.False(HealerStatusQuery.HasShieldBarrier(shield, 20, 2_501));
+        Assert.False(HealerStatusQuery.HasShieldBarrier(Frame(HealerStatusQuery.SageEukrasianDiagnosisStatus, 0, -1, 0), 20));
+        Assert.True(HealerStatusQuery.HasShieldBarrier(Frame(HealerStatusQuery.SageEukrasianPrognosisStatus, 0, -1, null), 20, 2_500));
     }
 
     [Fact]

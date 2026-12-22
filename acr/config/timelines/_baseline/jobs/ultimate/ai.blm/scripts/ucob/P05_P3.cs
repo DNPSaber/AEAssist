@@ -9,8 +9,8 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.Phases("p3");
 
         plan.HoldBurstWindow("p3", 92347, 112517);
-        plan.AllowBurstWindow("p3", 112517, 132517);
-        plan.AllowBurstWindow("p3", 232517, 245585);
+        plan.AllowBurstWindow("p3", 121991, 132517);
+        plan.AllowBurstWindow("p3", 238260, 245585);
 
         plan.OnMechanic("p3_9942_1", TimelineAnchor.Impact, leadMs: 2500, windowMs: 2000)
             .Note("P3 黑炎后十亿核爆（群体致命魔法AOE按目标状态交昏乱）", "P3 Gigaflare (Magical Raidwide / Lethal) - Addle if boss targetable")

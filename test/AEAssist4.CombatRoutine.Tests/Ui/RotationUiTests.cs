@@ -19,20 +19,24 @@ namespace AEAssist4.CombatRoutine.Tests;
 [Collection("CoreLogger Dalamud sink")]
 public sealed class RotationUiTests
 {
-    [Fact]
-    public async Task AtomicStoreRecoversBackupAndRejectsUnknownEnvelopeFields()
+    [Theory]
+    [InlineData("""{"formatVersion":1,"revision":3,"payload":{"value":"bad"},"extra":true}""")]
+    [InlineData("""{"formatVersion":1,"revision":3}""")]
+    [InlineData("""{"formatVersion":1,"revision":3,"payload":null}""")]
+    [InlineData("""{"formatVersion":1,"payload":{"value":"bad"}}""")]
+    public async Task AtomicStoreRecoversBackupWhenEnvelopeIsInvalid(string invalid)
     {
         using var directory = new TemporaryDirectory();
         var path = Path.Combine(directory.Path, "state.json");
         await using var store = new AtomicJsonStore<TestPayload>(path, 1, new("default"));
         await store.SaveAsync(new("one"), 1, TestContext.Current.CancellationToken);
         await store.SaveAsync(new("two"), 2, TestContext.Current.CancellationToken);
-        var invalid = "{\"formatVersion\":1,\"revision\":3,\"payload\":{\"value\":\"bad\"},\"extra\":true}";
         await File.WriteAllTextAsync(path, invalid, TestContext.Current.CancellationToken);
 
         var loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(AtomicJsonRecoveryKind.Backup, loaded.Recovery);
+        Assert.Equal(1, loaded.Revision);
         Assert.Equal("one", loaded.Payload.Value);
         using var envelope = JsonDocument.Parse(await File.ReadAllTextAsync(path + ".bak", TestContext.Current.CancellationToken));
         Assert.Equal(["formatVersion", "revision", "payload"], envelope.RootElement.EnumerateObject().Select(x => x.Name).ToArray());

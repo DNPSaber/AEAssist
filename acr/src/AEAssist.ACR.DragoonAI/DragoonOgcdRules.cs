@@ -73,7 +73,8 @@ internal static class DragoonOgcdRules
     private static bool HasUrgentProc(in DragoonOgcdContext ctx) =>
         ctx.StarcrossLeft is > 0 and <= UrgentProcMs
         || ctx.NastrondLeft is > 0 and <= UrgentProcMs
-        || (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs)
+        || (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs
+            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance))
         || ctx.DragonsFlightLeft is > 0 and <= UrgentProcMs
         || ctx.DiveReadyLeft is > 0 and <= UrgentProcMs;
 
@@ -89,6 +90,7 @@ internal static class DragoonOgcdRules
         if (ctx.NastrondLeft is > 0 and <= UrgentProcMs && ReadyOnTarget(ctx.Frame, Nastrond, in ctx.Target, ctx.Distance, DragonLineLength, ctx.Native))
             return HostileOgcd(Nastrond, in ctx.Target);
         if (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft is > 0 and <= UrgentProcMs
+            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Stardiver, in ctx.Target);
         if (ctx.DragonsFlightLeft is > 0 and <= UrgentProcMs && ReadyOnTarget(ctx.Frame, RiseOfTheDragon, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
@@ -257,6 +259,7 @@ internal static class DragoonOgcdRules
             || ctx.FightRemainingMs <= UrgentProcMs
             || (ctx.DowntimeInMs is > 0 and <= UrgentProcMs);
         if (ctx.DashSafe && ctx.Level >= StardiverLevel && ctx.LifeLeft > 0
+            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && (stardiverUrgent || (!ctx.WaitForCoreBuffs && !ctx.HoldJumpMoving && IsStardiverCleanWeave(in ctx)))
             && ReadyOnTarget(ctx.Frame, Stardiver, in ctx.Target, ctx.Distance, DiveRange, ctx.Native))
             return HostileOgcd(Stardiver, in ctx.Target);
@@ -269,6 +272,7 @@ internal static class DragoonOgcdRules
     {
         var raidSoon = ctx.BurstClock.ExpectedInMs is > 0 and <= 15_000;
         if (ctx.DashSafe && ctx.Level >= DragonfireDiveLevel && !ctx.Frame.BurstDisabled && !ctx.HoldLongTrashBurst
+            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && !ctx.OpenerWaitingPowerSurge && !ctx.LitanyBurstHold && !ctx.DowntimeBurstHold
             && !ctx.WaitForCoreBuffs && !ctx.StardiverSingleWeaveBusy
             && (!ctx.HoldJumpMoving || ctx.FightEnding || ctx.DowntimeImminent)

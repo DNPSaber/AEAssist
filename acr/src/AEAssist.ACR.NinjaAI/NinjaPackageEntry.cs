@@ -41,6 +41,8 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
         _timelineSource ??= _host?.Services.Get<ICombatTimeline>();
         _timeline.Refresh(_timelineSource);
         var policy = new NinjaPolicy();
+        var commands = new NinjaCommands();
+        policy.AttachCommands(commands);
         var debugMonitor = new AcrDebugMonitor<NinjaDebugMetrics>();
         var debugPanel = new NinjaDebugPanel(debugMonitor);
         var motion = new MotionStateTracker();
@@ -54,15 +56,16 @@ public sealed class NinjaPackageEntry : IRoutinePackage, ICombatRoutinePackageHo
             .AoeTargeting(targeting.Select)
             .ManagesAutoTrueNorth()
             .Facts(new RotationFactDeclaration("melee.desired_positional", RotationFactKind.Int64))
-            .Command(NinjaCommands.CommandFeint, NinjaCommands.MitPartyFeint, NinjaCommands.SpecFeint)
-            .Command(NinjaCommands.CommandShadeShift, NinjaCommands.MitSelfShadeShift, NinjaCommands.SpecShadeShift)
-            .Command(NinjaCommands.CommandTrueNorth, NinjaCommands.UtilTrueNorth, NinjaCommands.SpecTrueNorth)
-            .Command(NinjaCommands.CommandAntiKb, NinjaCommands.UtilAntiKb, NinjaCommands.SpecAntiKb)
+            .Command(NinjaCommands.CommandFeint, commands.MitPartyFeint, NinjaCommands.SpecFeint)
+            .Command(NinjaCommands.CommandShadeShift, commands.MitSelfShadeShift, NinjaCommands.SpecShadeShift)
+            .Command(NinjaCommands.CommandTrueNorth, commands.UtilTrueNorth, NinjaCommands.SpecTrueNorth)
+            .Command(NinjaCommands.CommandAntiKb, commands.UtilAntiKb, NinjaCommands.SpecAntiKb)
             .Mitigation(NinjaMitigation.Select)
             .OnEnter(_ =>
             {
                 _timeline.Refresh(_timelineSource);
                 policy.Reset();
+                commands.Reset();
                 debugMonitor.Reset();
                 motion.Reset();
                 motionObserved = false;

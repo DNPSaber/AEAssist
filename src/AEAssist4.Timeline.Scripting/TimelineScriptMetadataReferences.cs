@@ -140,7 +140,7 @@ public static class TimelineScriptMetadataReferences
         => string.Equals(simpleName, "AEAssist4.CombatRoutine.Contracts", StringComparison.OrdinalIgnoreCase)
            || string.Equals(simpleName, "AEAssist4.Jobs", StringComparison.OrdinalIgnoreCase);
 
-    private static IReadOnlyList<T> SortAndDeduplicateBySimpleName<T>(
+    private static List<T> SortAndDeduplicateBySimpleName<T>(
         List<(T Item, string SimpleName, string FullName, string Location)> candidates)
     {
         candidates.Sort(static (a, b) =>
@@ -151,7 +151,7 @@ public static class TimelineScriptMetadataReferences
             return StringComparer.Ordinal.Compare(a.Location, b.Location);
         });
 
-        var seenSimpleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenSimpleNames = new HashSet<string>(candidates.Count, StringComparer.OrdinalIgnoreCase);
         var result = new List<T>(candidates.Count);
         for (var i = 0; i < candidates.Count; i++)
         {

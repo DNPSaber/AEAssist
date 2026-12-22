@@ -924,7 +924,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
     public bool TryReadUserTargetObservation(out UserTargetObservation observation)
     {
         observation = default;
-        if (!clientState.IsLoggedIn || objectTable.LocalPlayer is null)
+        if (!clientState.IsLoggedIn || objectTable.LocalPlayer is not { } localPlayer)
             return false;
 
         var target = targetManager.Target;
@@ -945,7 +945,7 @@ internal sealed class MemApiCombatFrameSnapshotSource(
             return false;
 
         Span<ulong> partyIds = stackalloc ulong[16];
-        var partyCount = CollectPartyIds(objectTable.LocalPlayer?.EntityId, partyIds);
+        var partyCount = CollectPartyIds(localPlayer.EntityId, partyIds);
         observation = new UserTargetObservation(
             TargetObservationOrigin.User,
             objectId,

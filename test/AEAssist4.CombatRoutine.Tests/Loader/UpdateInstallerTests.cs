@@ -38,6 +38,48 @@ public sealed class UpdateInstallerTests
         Assert.True(handler.Disposed);
     }
 
+    [Theory]
+    [InlineData(43)]
+    [InlineData(1024)]
+    public async Task ManifestErrorDetailReadsAtMost512BytesAcrossShortReads(int length)
+    {
+        var detail = new string('x', length);
+        using var body = new ShortReadStream(Encoding.UTF8.GetBytes(detail));
+        using var handler = new MapHandler([]) { ErrorBody = body };
+        using var client = new HttpContentClient("AEAssist4.Loader.Tests", handler);
+        var error = await Assert.ThrowsAsync<UpdateHttpException>(() => client.GetManifestAsync(
+            new Uri("https://updates.test/missing.json"), null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(404, error.StatusCode);
+        Assert.EndsWith(detail[..Math.Min(length, 512)], error.Message);
+        Assert.Equal(Math.Min(length, 512), body.BytesRead);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadErrorPreservesCallerCancellationOrHttpStatus(bool callerCancelled)
+    {
+        using var temp = new TemporaryDirectory();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var body = new ShortReadStream("error"u8.ToArray(), () =>
+        {
+            if (callerCancelled)
+                cancel.Cancel();
+            throw new OperationCanceledException();
+        });
+        using var handler = new MapHandler([]) { ErrorBody = body };
+        using var client = new HttpContentClient("AEAssist4.Loader.Tests", handler);
+        var target = Path.Combine(temp.Path, "missing.dll");
+        Task Download() => client.DownloadToAsync(new Uri("https://updates.test/missing.dll"), target, 0, "", null, cancel.Token);
+
+        if (callerCancelled)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(Download);
+        else
+            Assert.Equal(404, (await Assert.ThrowsAsync<UpdateHttpException>(Download)).StatusCode);
+        Assert.False(File.Exists(target));
+    }
+
     [Fact]
     public async Task DownloadsVerifiesAndAppliesManifestFiles()
     {
@@ -689,11 +731,25 @@ public sealed class UpdateInstallerTests
         Sha256 = Convert.ToHexStringLower(SHA256.HashData(content)),
     };
 
+    private sealed class ShortReadStream(byte[] bytes, Action? onRead = null) : MemoryStream(bytes)
+    {
+        public int BytesRead { get; private set; }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            onRead?.Invoke();
+            var count = Read(buffer.Span[..Math.Min(buffer.Length, 17)]);
+            BytesRead += count;
+            return ValueTask.FromResult(count);
+        }
+    }
+
     private sealed class MapHandler : HttpMessageHandler
     {
         private readonly Dictionary<string, byte[]> _files;
 
         public bool Disposed { get; private set; }
+        public Stream? ErrorBody { get; init; }
 
         protected override void Dispose(bool disposing)
         {
@@ -714,6 +770,7 @@ public sealed class UpdateInstallerTests
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
                 {
                     RequestMessage = request,
+                    Content = ErrorBody is null ? null : new StreamContent(ErrorBody),
                 });
             }
 

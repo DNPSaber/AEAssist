@@ -13,4 +13,10 @@ public interface ICombatTimeline
 
     /// <summary>宿主按实时阶段与动态暂缓结算的当前爆发状态；无实时解释器时为默认值。</summary>
     TimelineBurstState BurstState => default;
+
+    /// <summary>
+    /// 宿主时间轴层对即将进入的停手窗的预测（例如 Boss 血量跌破阶段退场阈值）；
+    /// 未实现、未启用或当前无可靠预测时为默认值（<see cref="TimelineDowntimeForecast.IsValid"/> 为 false）。
+    /// </summary>
+    TimelineDowntimeForecast DowntimeForecast => default;
 }

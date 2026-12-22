@@ -9,7 +9,7 @@ public sealed class P05_P3Script : ITimelineJobScript
         plan.Phases("p3");
 
         plan.AllowBurstWindow("p3", 92347, 100976);
-        plan.AllowBurstWindow("p3", 212347, 227347);
+        plan.AllowBurstWindow("p3", 212347, 218923);
 
         plan.OnMechanic("p3", "p3_9941_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P3 夷为平地 #1（开场致命死刑交生命回生法）", "P3 Flatten (Physical Tankbuster / Lethal) - Protraction (max HP & healing boost) [opener]")

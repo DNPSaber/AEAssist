@@ -9,7 +9,7 @@ public sealed class P07_P6Script : ITimelineJobScript
         plan.Phases("p6");
 
         plan.AllowBurstWindow("p6", 31927, 51927);
-        plan.AllowBurstWindow("p6", 151927, 171927);
+        plan.AllowBurstWindow("p6", 151927, 158970);
 
         plan.OnMechanic("p6_27970_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P6 双龙·无尽轮回（第一轮冰火吐息全屏AOE交中间学派）", "P6 Akh Afah (Magical Raidwide / Lethal) - Neutral Sect (party shield & healing boost)")

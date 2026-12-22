@@ -407,6 +407,7 @@ internal static class SamuraiOgcdRules
             && !ctx.Frame.IsProactiveAttack
             && ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
+            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && gyotenWeaveSafe
             && ctx.EffectiveKenki >= GyotenCost + reserve
             && (ctx.MeleeReach || targetCalm)

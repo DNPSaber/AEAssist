@@ -674,6 +674,7 @@ internal static class NinjaGcdRules
         if (!ctx.Frame.IsProactiveAttack
             && ctx.Frame.WorldHints.IsDashSafe != false
             && ctx.Frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.NoMovement
+            && DamageDashRangeGuard.Allows(ctx.Frame, ctx.Distance)
             && NinjaPolicy.ReadyOnTarget(ctx.Frame, ForkedRaiju, ctx.Target, ctx.Distance is <= RangedReach, ctx.Forecast))
         {
             result = IntentBuild.Gcd(ForkedRaiju.Key, ctx.Hostile);

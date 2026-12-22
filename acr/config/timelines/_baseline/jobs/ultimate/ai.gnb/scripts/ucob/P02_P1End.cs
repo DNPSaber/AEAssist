@@ -8,7 +8,6 @@ public sealed class P02_P1EndScript : ITimelineJobScript
     {
         plan.Phases("p1-end");
 
-        plan.AllowBurstWindow("p1-end", 0, 4_355);
 
         plan.OnMechanic("p1-end", "p1-end_9921_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P1退场 月华冲（双T死刑交星云）", "P1 Dalamud Dive (Physical Tankbuster / High) - Great Nebula (major personal mitigation)")

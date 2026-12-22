@@ -1368,21 +1368,6 @@
               "tags": [
                 "hits:7"
               ]
-            },
-            {
-              "id": "p4_25316_1",
-              "offsetMs": 36023,
-              "actionId": 25316,
-              "name": "纯洁心灵",
-              "nameI18n": {
-                "zh-CN": "纯洁心灵",
-                "en": "Pure of Heart"
-              },
-              "castMs": 35500,
-              "impactOffsetMs": 0,
-              "kind": "Raidwide",
-              "damageType": "Magical",
-              "severity": "Lethal"
             }
           ],
           "transitions": [
@@ -1534,6 +1519,21 @@
               "kind": "Mechanic",
               "damageType": "Physical",
               "severity": "Low"
+            },
+            {
+              "id": "p5_25316_1",
+              "offsetMs": 6576,
+              "actionId": 25316,
+              "name": "纯洁心灵",
+              "nameI18n": {
+                "zh-CN": "纯洁心灵",
+                "en": "Pure of Heart"
+              },
+              "castMs": 0,
+              "impactOffsetMs": 0,
+              "kind": "Raidwide",
+              "damageType": "Magical",
+              "severity": "Lethal"
             },
             {
               "id": "p5_27529_1",

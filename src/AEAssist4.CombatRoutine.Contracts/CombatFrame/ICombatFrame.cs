@@ -55,6 +55,8 @@ public interface ICombatFrame
     bool BurstDisabled => false;
     /// <summary>框架当前禁止有范围伤害的动作和AoE目标推荐。</summary>
     bool AoeDisabled => false;
+    /// <summary>宿主发布的自动带伤害目标突进技能最大距离（雅尔姆）；null 或 0 表示不限制。</summary>
+    float? DamageDashMaxRangeYalms => null;
     /// <summary>双方脱战且宿主授权当前目标的常规决策。仅在常规解析器回调期间为真，不改变战斗事实或计时。</summary>
     bool IsProactiveAttack => false;
     /// <summary>外部世界机制提示；来源不可用时保持默认安全降级。</summary>

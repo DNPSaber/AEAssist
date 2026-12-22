@@ -1045,6 +1045,34 @@ public sealed class BlackMageCombatRunTests
         Assert.DoesNotContain(gcdDecision.Intent.ActionKey.Value, new[] { "high-thunder", "high-thunder-ii" });
     }
 
+    [Theory]
+    [InlineData(40, 100, 16f, true, false)] // 圈外满血怪不能让残血怪群达标。
+    [InlineData(50, 10, 16f, true, true)]   // 圈外残血怪也不能压低当前怪群的均血。
+    [InlineData(40, 100, 5.5f, true, true)] // 碰撞箱与圆周相切，应计入。
+    [InlineData(40, 100, 5.6f, true, false)]
+    [InlineData(40, 100, 3f, false, false)] // 未进战的旁怪不计入。
+    [InlineData(45, 45, 3f, true, true)]
+    [InlineData(44, 44, 3f, true, false)]
+    public void DungeonTrashLeyLinesUsesHealthOfCurrentSplashGroup(
+        int localHp, int otherHp, float offset, bool engaged, bool shouldPlace)
+    {
+        var frozen = LoadFrozenRotation();
+        var pack = BuildHostilePack(4, inCombat: true, hp: (uint)localHp, maxHp: 100);
+        pack[3] = pack[3] with { PositionYalms = new Vector3(offset, 0, 5), CurrentHp = (uint)otherHp, InCombat = engaged };
+        var gauge = new BlackMageGauge(3, 0, 3, 0, 0, 15_000, false, false, true, true);
+        CombatFrame Frame(long now) => BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 10_000, inCombat: true,
+            nowMs: now, canSubmitGcd: false, canSubmitOgcd: true, isDungeon: true, entities: pack,
+            actionOverride: s => s.ActionKey.Value == "ley-lines"
+                ? s with { CurrentCharges = 2, MaximumCharges = 2, NextChargeRemainingMs = 0 } : s);
+
+        var lifecycle = new LifecycleContext(1, default);
+        frozen.Update?.Invoke(Frame(2_000), lifecycle);
+        var settled = Frame(3_500);
+        frozen.Update?.Invoke(settled, lifecycle);
+        var result = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](settled, new ResolverContext(1, default));
+        Assert.Equal(shouldPlace, result.Outcome == ResolverOutcome.Execute && result.Intent.ActionKey.Value == "ley-lines");
+    }
+
     [Fact]
     public void DungeonTrashLeyLinesRequiresSettledStationaryAndReservesChargeForBoss()
     {
@@ -2685,6 +2713,53 @@ public sealed class BlackMageCombatRunTests
         var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](ui1MiniFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, gcd.Outcome);
         Assert.Equal("paradox", gcd.Intent.ActionKey.Value);
+    }
+
+    [Theory]
+    [InlineData(4_000, 0, "blizzard-iii")]
+    [InlineData(2_000, 1, "xenoglossy")]
+    [InlineData(1_200, 1, "xenoglossy")]
+    public void BeforeManafontMiniIceDoesNotYieldGcdToUnavailableTranspose(int cooldownMs, int polyglot, string expected)
+    {
+        var frozen = LoadFrozenRotation();
+        var frame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge((byte)polyglot, 1, 0, 0, 0, 14_000, false, true, false, true),
+            mp: 0, inCombat: true, nowMs: 114_500, canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true,
+            actionOverride: state => state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = cooldownMs }
+                : state);
+        frozen.Update?.Invoke(frame, new LifecycleContext(1, default));
+        var resolverCtx = new ResolverContext(1, default);
+        Assert.True(frame.ExecutionWindow.CanSubmitIdleOgcd);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](frame, resolverCtx).Outcome);
+        var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, gcd.Outcome);
+        Assert.Equal(expected, gcd.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void BeforeManafontMiniIceKeepsIdleTransposeWhenNoFillerRemains()
+    {
+        var frozen = LoadFrozenRotation();
+        var frame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 1, 0, 0, 0, 14_000, false, true, false, true),
+            mp: 0, inCombat: true, nowMs: 114_500, canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true,
+            actionOverride: state => state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 100_000, CooldownRemainingMs = 1_200 }
+                : state);
+        var queued = frame with { ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 200 } };
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Update?.Invoke(queued, lifecycleCtx);
+        Assert.False(queued.ExecutionWindow.CanSubmitIdleOgcd);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:blackmage-gcd"](queued, resolverCtx).Outcome);
+
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:blackmage-gcd"](frame, resolverCtx).Outcome);
+        var idle = frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, idle.Outcome);
+        Assert.Equal("transpose", idle.Intent.ActionKey.Value);
+        Assert.True(idle.Intent.AllowIdleOgcd);
     }
 
     [Fact]

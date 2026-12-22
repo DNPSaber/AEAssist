@@ -10,7 +10,7 @@
   },
   "territoryId": 968,
   "encounterId": "dsr",
-  "encounterHash": "f969fad5779cfe99",
+  "encounterHash": "f5700fc96da6be02",
   "scripts": [
     "scripts/dsr/P01_P1.cs",
     "scripts/dsr/P02_P2.cs",
@@ -509,9 +509,9 @@
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {
-      "id": "uncovered-p4_25316_1",
+      "id": "uncovered-p5_25316_1",
       "kind": "uncovered-high-severity",
-      "detail": "No available mitigation for Lethal Raidwide '纯洁心灵' (p4@36023ms).",
+      "detail": "No available mitigation for Lethal Raidwide '纯洁心灵' (p5@6576ms).",
       "currentDefault": "Left uncovered; consider co-healer/co-tank mitigation or manual script override."
     },
     {

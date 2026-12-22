@@ -8,6 +8,5 @@ public sealed class P02_P1EndScript : ITimelineJobScript
     {
         plan.Phases("p1-end");
 
-        plan.AllowBurstWindow("p1-end", 0, 4_355);
     }
 }

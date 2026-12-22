@@ -11,7 +11,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 11808, 31808);
         plan.HoldBurstWindow("p4", 104891, 153733);
         plan.AllowBurstWindow("p4", 153733, 160516);
-        plan.AllowBurstWindow("p4-end", 0, 10605);
 
         plan.OnMechanic("p4_40239_1", TimelineAnchor.Impact, leadMs: 5000, windowMs: 2000)
             .Note("P4 光与暗的龙诗（全屏致命AOE交中间学派）", "P4 Darklit Dragonsong (Magical Raidwide / Lethal) - Neutral Sect (party shield & heal boost)")

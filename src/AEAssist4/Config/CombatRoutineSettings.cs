@@ -1,5 +1,6 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine;
+using AEAssist4.Jobs;
 
 namespace AEAssist4.Config;
 
@@ -20,6 +21,9 @@ public sealed class CombatRoutineSettings
     internal const float DefaultBossModKnockbackLeadSeconds = 3.0f;
     internal const float MinimumBossModLeadSeconds = 0.8f;
     internal const float MaximumBossModLeadSeconds = 10.0f;
+    internal const float DefaultDamageDashMaxRangeYalms = 5.0f;
+    internal const float MeleeDamageDashRangeMarginYalms = 2.0f;
+    internal const float MaximumDamageDashMaxRangeYalms = 30.0f;
     // 调度总开关。默认运行：加载即启用，需要停手时由用户显式停止。
     public bool IsEnabled { get; set; } = true;
     // 旧配置没有职业信息，仅在对应职业尚未手选时作为兼容候选。
@@ -49,6 +53,8 @@ public sealed class CombatRoutineSettings
     public float? BossModKnockbackLeadSeconds { get; set; }
     // 在手动热栏插队与自定义热键提交前，按 BossModReborn 校验位移技能落点是否安全。
     public bool BossModManualDashSafety { get; set; }
+    // 有伤害的目标突进技能自动释放时允许的最大位移距离（雅尔姆）；0 表示不限制，未设置时使用默认值 3。
+    public float? DamageDashMaxRangeYalms { get; set; }
     // 通过 BossModReborn 当前预设的「移动至指定身位」模块驱动自动身位（官方版 BMR 不读取 AE4 身位广播时使用）。
     public bool BossModPresetPositionalBridge { get; set; }
     private HashSet<uint> _bossModSkipDashSafetyActionIds = [];
@@ -167,6 +173,20 @@ public sealed class CombatRoutineSettings
     internal long EffectiveBossModRaidwideLeadMs => (long)Math.Round(EffectiveBossModRaidwideLeadSeconds * 1000f);
     internal long EffectiveBossModTankbusterLeadMs => (long)Math.Round(EffectiveBossModTankbusterLeadSeconds * 1000f);
     internal long EffectiveBossModKnockbackLeadMs => (long)Math.Round(EffectiveBossModKnockbackLeadSeconds * 1000f);
+    // 自动突进伤害技能距离上限：显式配置优先（0 表示不限制）；未设置时按职业基础攻击射程（坦克/近战 3 码 + 2 码容差 = 5，其余 25，未知按 5）。
+    internal float EffectiveDamageDashMaxRangeYalms(JobRole? role)
+    {
+        if (DamageDashMaxRangeYalms is { } configured)
+            return float.IsFinite(configured)
+                ? Math.Clamp(configured, 0f, MaximumDamageDashMaxRangeYalms)
+                : 0f;
+        var roleRange = role is { } value ? JobRangeFacts.AttackRange(value) : 0f;
+        if (roleRange <= 0f)
+            return DefaultDamageDashMaxRangeYalms;
+        return role is JobRole.Tank or JobRole.MeleeDps
+            ? roleRange + MeleeDamageDashRangeMarginYalms
+            : roleRange;
+    }
 
     private static float ClampBossModLead(float? configured, float fallback)
     {

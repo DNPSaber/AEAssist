@@ -6,7 +6,7 @@ public sealed class P04_P4Script : ITimelineJobScript
 {
     public void Configure(ITimelineJobPlan plan)
     {
-        plan.Phases("p4", "p4-end");
+        plan.Phases("p4", "p4-end", "p5");
 
         plan.HoldBurstWindow("p4", 0, 446);
         plan.AllowBurstWindow("p4", 446, 15446);
@@ -20,7 +20,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4", "p4_25369_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 光翼闪 #3（高伤死刑交生命回生法）", "P4 Brightwing (Magical Tankbuster / High) - Protraction (max HP & healing boost) [2 hits]")
             .UseCommand("mit.ally.protraction");
-        plan.OnMechanic("p4", "p4_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p5", "p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 纯洁心灵（转场致命AOE交野战治疗阵）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Sacred Soil (party 10% mitigation & regen) [intermission]")
             .UseCommand("mit.party.sacred_soil");
     }

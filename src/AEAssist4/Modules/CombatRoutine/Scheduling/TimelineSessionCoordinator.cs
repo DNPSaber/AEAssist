@@ -186,6 +186,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _lastObservedPhaseState = phaseState;
         _lastTrackedPhaseId = phaseState.PhaseId;
         _timelineSnapshot?.SetPhaseState(phaseState);
+        _timelineSnapshot?.SetDowntimeForecast(timeline.DowntimeForecast);
         return true;
     }
 
@@ -408,6 +409,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _lastObservedPhaseState = phaseState;
         _timelineSnapshot?.SetPhaseState(phaseState);
         _timelineSnapshot?.SetBurstState(ResolveEffectiveBurstState(timeline.BurstState));
+        _timelineSnapshot?.SetDowntimeForecast(timeline.DowntimeForecast);
 
         if (frame.Encounter.InCombat != true && frame.Encounter.CountdownRemainingMs is not >= 0)
             return;

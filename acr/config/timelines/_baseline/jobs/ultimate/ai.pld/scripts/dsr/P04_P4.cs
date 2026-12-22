@@ -6,7 +6,7 @@ public sealed class P04_P4Script : ITimelineJobScript
 {
     public void Configure(ITimelineJobPlan plan)
     {
-        plan.Phases("p4", "p4-end");
+        plan.Phases("p4", "p4-end", "p5");
 
         plan.HoldBurstWindow("p4", 0, 446);
         plan.AllowBurstWindow("p4", 446, 15446);
@@ -22,7 +22,7 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.OnMechanic("p4_25369_3", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 光翼闪（第三发引导死刑交圣盾阵）", "P4 Brightwing (Magical Tankbuster / High) - Holy Sheltron (personal mitigation) [2 hits]")
             .UseCommand("mit.self.sheltron");
-        plan.OnMechanic("p4_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
+        plan.OnMechanic("p5_25316_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 纯洁心灵（转P5致命全屏AOE交雪仇）", "P4 Pure of Heart (Magical Raidwide / Lethal) - Reprisal (party mitigation)")
             .UseCommand("mit.party.reprisal")
             .Confirm("reprisal", timeoutMs: 4000, phaseBound: true);

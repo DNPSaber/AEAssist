@@ -13,7 +13,6 @@ public sealed class P04_P4Script : ITimelineJobScript
         plan.AllowBurstWindow("p4", 11808, 26808);
         plan.HoldBurstWindow("p4", 104891, 153733);
         plan.AllowBurstWindow("p4", 153733, 160516);
-        plan.AllowBurstWindow("p4-end", 0, 8217);
 
         plan.OnMechanic("p4", "p4_40174_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .Note("P4 忘却的此岸（双体开场AOE交野战治疗阵）", "P4 Edge of Oblivion (Magical Raidwide / Medium) - Sacred Soil (party 10% mitigation & regen) [opener]")

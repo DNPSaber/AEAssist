@@ -549,7 +549,7 @@ public sealed class TimelineFiveLevelValidationTests
     }
 
     [Fact]
-    public void L3BurstWarningsFollowTheRetirementPathRatherThanTheRecoveryShortcut()
+    public void L3BurstWarningsUseTheTypicalPathProjection()
     {
         var dir = CreateTempDir();
         try
@@ -589,8 +589,29 @@ public sealed class TimelineFiveLevelValidationTests
             File.WriteAllText(jobPath, JobTimelineSerializer.Serialize(jobDoc with { Scripts = ["scripts/GapBurst.cs"] }));
 
             var report = TimelineValidatorRunner.Run(new ValidationRequest { EncounterPath = encPath, JobPath = jobPath, Level = "L3" });
+            // 典型路径 a→gap→b 把 b 的起点投影到 20000ms：b 本地 10s~15s 的允许窗（绝对 30s~35s）不与停手窗 20s~25s 重叠。
+            Assert.DoesNotContain(report.Findings, static f => f.Code == "L3-BURST-DOWNTIME-OVERLAP");
+
+            // 允许窗落进 b 自己的停手窗时仍要告警：按阶段本地窗口比对，不受绝对投影口径影响。
+            File.WriteAllText(Path.Combine(dir, "scripts", "GapBurst.cs"), """
+                using AEAssist4.CombatRoutine.Contracts;
+
+                namespace TimelineScripts;
+
+                public sealed class GapBurstScript : ITimelineJobScript
+                {
+                    public void Configure(ITimelineJobPlan plan)
+                    {
+                        plan.Phases("a", "b");
+                        plan.AllowBurstWindow("a", 10_000, 15_000);
+                        plan.AllowBurstWindow("b", 1_000, 6_000);
+                    }
+                }
+                """);
+            report = TimelineValidatorRunner.Run(new ValidationRequest { EncounterPath = encPath, JobPath = jobPath, Level = "L3" });
             var warning = Assert.Single(report.Findings, static f => f.Code == "L3-BURST-DOWNTIME-OVERLAP");
-            Assert.Contains("[20000,25000)", warning.Message);
+            Assert.Contains("phase 'b'", warning.Message);
+            Assert.Contains("[1000,6000)", warning.Message);
         }
         finally
         {

@@ -1013,6 +1013,51 @@ public sealed class SamuraiCombatRunTests
     }
 
     [Fact]
+    public void HostDamageDashMaxRangeLimitsGyotenOutOfMeleeUntilWithinRange()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+        var emptyCtx = new ResolverContext(1, default);
+        ActionStateSnapshot GyotenOnlyStates(ActionStateSnapshot state) =>
+            state.CanonicalId is IkishotenId or MeikyoShisuiId or SeneiId or GurenId
+                or ZanshinId or ShohaId or HagakureId or ShintenId or KyutenId
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000 }
+                : state;
+
+        var outOfMelee = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(15, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 8f,
+            moving: false,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: GyotenOnlyStates);
+        Assert.Equal("gyoten", ogcd(outOfMelee, emptyCtx).Intent.ActionKey.Value);
+
+        // 宿主下发 3 码上限后，8 码外的离战晓天被拦下；近战位内的爆发尾窗倾泻仍可用。
+        Assert.Equal(ResolverOutcome.NoDecision,
+            ogcd(outOfMelee with { DamageDashMaxRangeYalms = 3f }, emptyCtx).Outcome);
+
+        var burstTailInMelee = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(15, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 2.5f,
+            moving: false,
+            isBoss: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, 141 /* Battle Voice */, 2, 1_500, 1)
+            ],
+            actionOverride: GyotenOnlyStates) with { DamageDashMaxRangeYalms = 3f };
+        Assert.Equal("gyoten", ogcd(burstTailInMelee, emptyCtx).Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void MovingHoldsGyotenWhileStationaryDisabledToggleAndBurstTailReleaseAndRespectsReachability()
     {
         var frozen = FreezeSamuraiRotation();
