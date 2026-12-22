@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1050,
+  "contentFinderConditionId": 844,
+  "dutyKey": "d09alzadaals_legacy",
+  "displayName": "d09alzadaals_legacy",
+  "minLevel": 90,
+  "partySize": 4,
+  "supportsTrust": true,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "boss_1_d091ambujam",
+      "kind": "BossArena",
+      "position": {
+        "x": 124,
+        "y": 303.3,
+        "z": -70.25
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d091ambujam",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Rect",
+        "center": {
+          "x": 124.05,
+          "y": 303.3,
+          "z": -89.88
+        },
+        "halfWidth": 19.53,
+        "halfDepth": 18.46,
+        "rotationRad": 0
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    },
+    {
+      "id": "warp_1_2012779",
+      "kind": "Interactable",
+      "position": {
+        "x": 123.98,
+        "y": 305.6,
+        "z": -149.978
+      },
+      "toleranceYalms": 2.5,
+      "dataId": 2012779,
+      "interactableKind": "Portal",
+      "requiresYesNo": false,
+      "allowInCombat": false,
+      "maxInteractDistanceYalms": 3.5,
+      "searchRadiusYalms": 15,
+      "interactTimeoutSec": 15,
+      "expectedDestination": {
+        "x": 110.073,
+        "y": -350,
+        "z": -83.633
+      },
+      "transitionMinDisplacementYalms": 12,
+      "transitionTimeoutSec": 20
+    },
+    {
+      "id": "wp_2_poprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 110.073,
+        "y": -350,
+        "z": -83.633
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    }
+  ]
+}

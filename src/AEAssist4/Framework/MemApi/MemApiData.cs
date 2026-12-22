@@ -25,9 +25,12 @@ internal sealed class MemApiData : IMemApiData
     private readonly Dictionary<JobId, IReadOnlyList<JobActionInfo>> _jobActionsByJob = new();
     private readonly Dictionary<uint, ActionTargetInfo?> _actionTargetInfoCache = new();
     private readonly Dictionary<uint, ActionGeometryInfo?> _actionGeometryCache = new();
+    private readonly Dictionary<uint, string?> _cfcNameCache = new();
+    private readonly Dictionary<uint, string?> _territoryDutyNameCache = new();
     private IReadOnlyList<PotionItemInfo>? _potionItems;
     private IReadOnlyList<FoodItemInfo>? _foodItems;
     private IReadOnlyList<StatusTextInfo>? _statusTexts;
+    private IReadOnlyList<DawnDutyInfo>? _dawnSupportedDuties;
     private HashSet<(uint BaseId, uint NameId)>? _huntMarks;
     private bool _huntMarksLoaded;
 
@@ -285,6 +288,85 @@ internal sealed class MemApiData : IMemApiData
             : null;
         _actionTargetInfoCache[actionId] = info;
         return info;
+    }
+
+    public string? GetContentFinderConditionName(uint contentFinderConditionId)
+    {
+        if (contentFinderConditionId == 0)
+            return null;
+        if (_cfcNameCache.TryGetValue(contentFinderConditionId, out var cached))
+            return cached;
+
+        string? resolved = null;
+        if (_dataManager.GameData?.GetExcelSheet<ContentFinderCondition>() is { } sheet
+            && sheet.TryGetRow(contentFinderConditionId, out var row))
+        {
+            var text = row.Name.ToString();
+            if (!string.IsNullOrWhiteSpace(text))
+                resolved = text;
+        }
+
+        _cfcNameCache[contentFinderConditionId] = resolved;
+        return resolved;
+    }
+
+    public string? GetTerritoryDutyName(uint territoryId)
+    {
+        if (territoryId == 0)
+            return null;
+        if (_territoryDutyNameCache.TryGetValue(territoryId, out var cached))
+            return cached;
+
+        string? resolved = null;
+        if (_dataManager.GameData?.GetExcelSheet<TerritoryType>() is { } sheet
+            && sheet.TryGetRow(territoryId, out var row)
+            && row.ContentFinderCondition.RowId != 0)
+        {
+            resolved = GetContentFinderConditionName(row.ContentFinderCondition.RowId);
+        }
+
+        _territoryDutyNameCache[territoryId] = resolved;
+        return resolved;
+    }
+
+    public IReadOnlyList<DawnDutyInfo> GetDawnSupportedDuties() =>
+        _dawnSupportedDuties ??= CollectDawnSupportedDuties();
+
+    private List<DawnDutyInfo> CollectDawnSupportedDuties()
+    {
+        var list = new List<DawnDutyInfo>();
+        if (_dataManager.GameData?.GetExcelSheet<DawnContent>() is not { } dawnSheet
+            || _dataManager.GameData?.GetExcelSheet<ContentFinderCondition>() is not { } cfcSheet)
+        {
+            return list;
+        }
+
+        var seenCfc = new HashSet<uint>();
+        foreach (var row in dawnSheet)
+        {
+            var cfcId = row.Content.RowId;
+            if (cfcId == 0 || !seenCfc.Add(cfcId))
+                continue;
+            if (!cfcSheet.TryGetRow(cfcId, out var cfc))
+                continue;
+
+            var name = cfc.Name.ToString();
+            if (string.IsNullOrWhiteSpace(name))
+                continue;
+
+            var territoryId = cfc.TerritoryType.RowId;
+            if (territoryId == 0)
+                continue;
+
+            list.Add(new DawnDutyInfo(cfcId, territoryId, name, cfc.ClassJobLevelRequired));
+        }
+
+        list.Sort(static (left, right) =>
+        {
+            var lvl = left.MinLevel.CompareTo(right.MinLevel);
+            return lvl != 0 ? lvl : left.ContentFinderConditionId.CompareTo(right.ContentFinderConditionId);
+        });
+        return list;
     }
 
     public bool TryGetActionGeometry(uint actionId, out ActionGeometryInfo info)

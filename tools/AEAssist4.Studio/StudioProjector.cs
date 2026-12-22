@@ -39,11 +39,14 @@ public sealed class StudioProjector
         var dutyCat = _workspace.DutyCatalog;
         var flowDocs = _workspace.FlowCatalog.Documents;
         var flows = new List<TrustFlowSummaryDto>(flowDocs.Count);
+        var flowTerritoryIds = new HashSet<uint>();
         var encounters = new List<TrustEncounterSummaryDto>(dutyCat.Count);
+        var duties = new List<StudioDutySummaryDto>(dutyCat.Count);
         var catCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var flowDoc in flowDocs)
         {
+            flowTerritoryIds.Add(flowDoc.TerritoryId);
             flows.Add(new TrustFlowSummaryDto
             {
                 DutyKey = flowDoc.DutyKey,
@@ -51,6 +54,9 @@ public sealed class StudioProjector
                 ContentFinderConditionId = flowDoc.ContentFinderConditionId,
                 FlowTypeName = "DeclarativeJsonFlow",
                 FlowSourcePath = $"flows/{flowDoc.TerritoryId}.flow.json",
+                DisplayName = string.IsNullOrWhiteSpace(flowDoc.DisplayName) ? flowDoc.DutyKey : flowDoc.DisplayName,
+                MinLevel = flowDoc.MinLevel,
+                NodeCount = flowDoc.Nodes.Count,
                 BossCount = flowDoc.Nodes.Count(static n => n.Kind == DutyFlowNodeKind.BossArena),
                 HasOverride = _workspace.HasAnyOverrideForDuty(flowDoc.DutyKey),
             });
@@ -72,8 +78,18 @@ public sealed class StudioProjector
                     sources.Add(entry.WaymarksFile);
 
                 var strategyIds = Array.Empty<string>();
-                if (dutyCat.TryGetByDutyKey(entry.DutyKey, out var bundle) && bundle.Strategies.HasStrategies)
-                    strategyIds = bundle.Strategies.Profiles.Select(static p => p.StrategyId).ToArray();
+                var displayName = entry.DutyKey;
+                var contentType = "Unknown";
+                var partySize = 4;
+                if (dutyCat.TryGetByDutyKey(entry.DutyKey, out var bundle))
+                {
+                    if (bundle.Strategies.HasStrategies)
+                        strategyIds = bundle.Strategies.Profiles.Select(static p => p.StrategyId).ToArray();
+                    if (!string.IsNullOrWhiteSpace(bundle.Metadata.Name))
+                        displayName = bundle.Metadata.Name;
+                    contentType = bundle.Metadata.ContentType.ToString();
+                    partySize = bundle.Metadata.PartySize;
+                }
 
                 encounters.Add(new TrustEncounterSummaryDto
                 {
@@ -88,11 +104,25 @@ public sealed class StudioProjector
                     StrategyPresetIds = strategyIds,
                     HasOverride = _workspace.HasAnyOverrideForDuty(entry.DutyKey),
                 });
+
+                duties.Add(new StudioDutySummaryDto
+                {
+                    DutyKey = entry.DutyKey,
+                    TerritoryId = entry.TerritoryId,
+                    ContentFinderConditionId = entry.ContentFinderConditionId,
+                    DisplayName = displayName,
+                    ContentType = contentType,
+                    PartySize = partySize,
+                    HasFlow = flowTerritoryIds.Contains(entry.TerritoryId),
+                    HasMechanics = !string.IsNullOrWhiteSpace(entry.MechanicsFile),
+                    HasCustomScript = entry.HasCustomScript,
+                });
             }
         }
 
         flows.Sort(static (a, b) => string.Compare(a.DutyKey, b.DutyKey, StringComparison.OrdinalIgnoreCase));
         encounters.Sort(static (a, b) => string.Compare(a.ModuleKey, b.ModuleKey, StringComparison.OrdinalIgnoreCase));
+        duties.Sort(static (a, b) => string.Compare(a.DutyKey, b.DutyKey, StringComparison.OrdinalIgnoreCase));
 
         return new TrustIndexResponse
         {
@@ -107,6 +137,7 @@ public sealed class StudioProjector
             CategoryCounts = catCounts,
             Flows = flows,
             Encounters = encounters,
+            Duties = duties,
         };
     }
 
@@ -131,34 +162,227 @@ public sealed class StudioProjector
                 ? node.NextNodeId
                 : (i + 1 < doc.Nodes.Count ? doc.Nodes[i + 1].Id : string.Empty);
 
+            ArenaBoundsDto? arenaBounds = null;
+            if (node.ArenaBounds is { } ab)
+            {
+                arenaBounds = new ArenaBoundsDto
+                {
+                    Shape = ab.Shape.ToString(),
+                    CenterX = ab.Center.X,
+                    CenterZ = ab.Center.Z,
+                    HalfWidthOrRadius = ab.Shape == DutyArenaShape.Rect ? ab.HalfWidth : ab.Radius,
+                    HalfLength = ab.Shape == DutyArenaShape.Rect ? ab.HalfDepth : 0f,
+                    RotationRad = ab.RotationRad,
+                    Vertices = ab.Vertices.Select(static v => new Vec2Dto(v.X, v.Z)).ToList(),
+                };
+            }
+
+            var waypoints = node.Waypoints.Count > 0
+                ? node.Waypoints.Select(static w => new Vec3Dto(w.X, w.Y, w.Z)).ToList()
+                : null;
+            var expectedDest = node.ExpectedDestination is { } dest
+                ? new Vec3Dto(dest.X, dest.Y, dest.Z)
+                : null;
+            var timeoutSec = node.Kind switch
+            {
+                DutyFlowNodeKind.Interactable => node.InteractTimeoutSec,
+                DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition => node.TransitionTimeoutSec,
+                DutyFlowNodeKind.Wait => node.WaitTimeoutSec,
+                _ => (float?)null,
+            };
+
             nodes.Add(new FlowNodeDto
             {
                 Index = i,
                 NodeId = node.Id,
                 Kind = node.Kind.ToString(),
+                Label = node.Label,
+                ToleranceYalms = node.ToleranceYalms,
                 NextNodeId = nextId,
                 Position = new Vec3Dto(node.Position.X, node.Position.Y, node.Position.Z),
+                PullPolicy = node.PullPolicy?.ToString(),
                 ClearRadiusYalms = node.ClearRadiusYalms,
+                Waypoints = waypoints,
                 DataId = node.DataId != 0u ? node.DataId : null,
+                InteractableKind = node.InteractableKind.ToString(),
+                InCombatAllowed = node.AllowInCombat,
                 RequiresYesNo = node.RequiresYesNo,
+                MaxInteractDistanceYalms = node.MaxInteractDistanceYalms,
+                SearchRadiusYalms = node.SearchRadiusYalms,
+                InteractTimeoutSec = node.InteractTimeoutSec,
                 BossModuleKey = node.BossKey,
                 PrimaryDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : null,
+                ArenaBounds = arenaBounds,
+                WaitForNpcParty = node.WaitForParty,
+                PartyGatherDistanceYalms = node.PartyGatherDistanceYalms,
+                ExpectedTargetPos = expectedDest,
+                TransitionMinDisplacementYalms = node.TransitionMinDisplacementYalms,
+                TimeoutSec = timeoutSec,
+                UseReturnSpell = node.UseReturnSpell,
+                WaitCondition = node.WaitCondition.ToString(),
+                WaitThreshold = node.WaitThreshold,
+                WaitTimeoutSec = node.WaitTimeoutSec,
             });
 
             if (!string.IsNullOrWhiteSpace(nextId))
-                edges.Add(new FlowEdgeDto(node.Id, nextId, "next"));
+            {
+                var isWarp = node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition
+                    || (node.Kind == DutyFlowNodeKind.Interactable && node.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift);
+                var edgeLabel = isWarp
+                    ? "warp"
+                    : (!string.IsNullOrWhiteSpace(node.NextNodeId) && (i + 1 >= doc.Nodes.Count || !string.Equals(node.NextNodeId, doc.Nodes[i + 1].Id, StringComparison.Ordinal))
+                        ? "jump"
+                        : "next");
+                edges.Add(new FlowEdgeDto(node.Id, nextId, edgeLabel));
+            }
+        }
+
+        var roleProfiles = doc.RoleProfiles.Select(static rp => new RoleProfileDto
+        {
+            Role = rp.Role.ToString(),
+            PreferredPullPolicy = rp.PullPolicy.ToString(),
+            MaxNpcHealerDistanceYalms = rp.MaxHealerDistanceYalms,
+            FollowOffsetFromNpcTankYalms = rp.FollowOffsetFromTankYalms,
+            DragAggroToNpcTank = rp.DragAggroToTank,
+            FollowNpcOracleWeight = 0f,
+            EngageDistanceYalms = rp.EngageDistanceYalms,
+            WaitForHealerMpRatio = rp.WaitForHealerMpRatio,
+            UseSprintBetweenPulls = rp.UseSprintBetweenPulls,
+        }).ToList();
+
+        var validation = DutyFlowValidator.Validate(doc);
+        var issues = ProjectValidationIssues(validation);
+        var sourceText = _workspace.TryReadFlowSourceText(doc.TerritoryId, out _, out var fileName)
+            ?? JsonSerializer.Serialize(doc, DutyFlowJsonContext.Default.DutyFlowDocument);
+
+        var encounters = new List<TrustEncounterSummaryDto>(1);
+        if (_workspace.TryFindDuty(doc.DutyKey, doc.TerritoryId, out var matchedEntry))
+        {
+            encounters.Add(new TrustEncounterSummaryDto
+            {
+                ModuleKey = matchedEntry.DutyKey,
+                DutyKey = matchedEntry.DutyKey,
+                TerritoryId = matchedEntry.TerritoryId,
+                EncounterId = matchedEntry.ContentFinderConditionId,
+                Category = matchedEntry.HasCustomScript ? "CustomScript" : "Declarative",
+                TypeName = matchedEntry.HasCustomScript ? $"{matchedEntry.DutyKey} (script)" : $"{matchedEntry.DutyKey} (json)",
+                HasOverride = _workspace.HasAnyOverrideForDuty(matchedEntry.DutyKey),
+            });
         }
 
         return (new FlowProjectionResponse
         {
             Ok = true,
+            SchemaVersion = doc.SchemaVersion,
             DutyKey = doc.DutyKey,
+            DisplayName = string.IsNullOrWhiteSpace(doc.DisplayName) ? doc.DutyKey : doc.DisplayName,
             TerritoryId = doc.TerritoryId,
             ContentFinderConditionId = doc.ContentFinderConditionId,
             FlowTypeName = "DeclarativeJsonFlow",
+            FlowSourcePath = $"flows/{fileName}",
+            FileName = fileName,
+            HasOverride = _workspace.HasAnyOverrideForDuty(doc.DutyKey),
+            MinLevel = (byte)Math.Clamp(doc.MinLevel, 0, 255),
+            MaxLevel = 100,
+            PartySize = doc.PartySize,
+            SupportsTrust = doc.SupportsTrust,
+            SupportsDutySupport = doc.SupportsDutySupport,
+            SupportsDutyFinder = doc.SupportsDutyFinder,
+            AllowZeroElevation = doc.AllowZeroElevation,
+            ValidationIsValid = validation.IsValid,
+            ValidationIssues = issues,
             Nodes = nodes,
             Edges = edges,
+            RoleProfiles = roleProfiles,
+            Encounters = encounters,
+            SourceText = sourceText,
+            SourceFiles =
+            [
+                new SourceFileDto
+                {
+                    FileName = fileName,
+                    RelativePath = $"flows/{fileName}",
+                    HasOverride = false,
+                    SourceText = sourceText,
+                }
+            ],
         }, null, null);
+    }
+
+    /// <summary>校验纯 JSON 流程文本（使用 <see cref="DutyFlowJsonContext"/> 与 <see cref="DutyFlowValidator"/>）。</summary>
+    public FlowValidateResponse ValidateFlowJson(string? sourceText) =>
+        ParseAndValidateFlowJson(sourceText).Validation;
+
+    /// <summary>反序列化并严格校验纯 JSON 流程文档。</summary>
+    public (DutyFlowDocument? Document, FlowValidateResponse Validation) ParseAndValidateFlowJson(string? sourceText)
+    {
+        if (string.IsNullOrWhiteSpace(sourceText))
+        {
+            return (null, new FlowValidateResponse
+            {
+                Ok = true,
+                IsValid = false,
+                ErrorCount = 1,
+                Issues = [new FlowValidationIssueDto("Error", "DF_EMPTY_SOURCE", string.Empty, "Flow JSON sourceText must not be empty.")],
+                Error = "Flow JSON sourceText must not be empty.",
+                ErrorCode = "STUDIO-EMPTY-SOURCE",
+            });
+        }
+
+        DutyFlowDocument? doc;
+        try
+        {
+            doc = JsonSerializer.Deserialize(sourceText, DutyFlowJsonContext.Default.DutyFlowDocument);
+        }
+        catch (JsonException ex)
+        {
+            var msg = $"Invalid flow JSON: {ex.Message}";
+            return (null, new FlowValidateResponse
+            {
+                Ok = true,
+                IsValid = false,
+                ErrorCount = 1,
+                Issues = [new FlowValidationIssueDto("Error", "DF_JSON_SYNTAX", string.Empty, msg)],
+                Error = msg,
+                ErrorCode = "STUDIO-FLOW-INVALID-JSON",
+            });
+        }
+
+        var result = DutyFlowValidator.Validate(doc);
+        var issues = ProjectValidationIssues(result);
+        var errors = issues.Count(static x => string.Equals(x.Severity, "Error", StringComparison.OrdinalIgnoreCase));
+        var warnings = issues.Count - errors;
+        var normalized = doc is not null
+            ? JsonSerializer.Serialize(doc, DutyFlowJsonContext.Default.DutyFlowDocument)
+            : null;
+
+        return (doc, new FlowValidateResponse
+        {
+            Ok = true,
+            IsValid = result.IsValid,
+            ErrorCount = errors,
+            WarningCount = warnings,
+            Issues = issues,
+            NormalizedJson = normalized,
+            Error = result.IsValid ? null : issues.FirstOrDefault(static x => x.Severity == "Error")?.Message,
+            ErrorCode = result.IsValid ? null : "STUDIO-FLOW-VALIDATION-FAILED",
+        });
+    }
+
+    private static List<FlowValidationIssueDto> ProjectValidationIssues(DutyFlowValidationResult validation)
+    {
+        var list = new List<FlowValidationIssueDto>(validation.Issues.Count);
+        for (var i = 0; i < validation.Issues.Count; i++)
+        {
+            var issue = validation.Issues[i];
+            list.Add(new FlowValidationIssueDto(
+                issue.Severity.ToString(),
+                issue.Code,
+                issue.NodeId,
+                issue.Message));
+        }
+
+        return list;
     }
 
     /// <summary>直接投影纯 JSON <c>DutyMechanicsDocument</c> 与多攻略目录（零反射）。</summary>

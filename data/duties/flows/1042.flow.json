@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "territoryId": 1042,
+  "contentFinderConditionId": 11,
+  "dutyKey": "d10stone_vigil",
+  "displayName": "d10stone_vigil",
+  "minLevel": 41,
+  "partySize": 4,
+  "supportsTrust": false,
+  "supportsDutySupport": true,
+  "supportsDutyFinder": true,
+  "allowZeroElevation": false,
+  "roleProfiles": [
+    {
+      "role": "Tank",
+      "pullPolicy": "SinglePack",
+      "maxHealerDistanceYalms": 20,
+      "followOffsetFromTankYalms": 4,
+      "dragAggroToTank": false,
+      "engageDistanceYalms": 18,
+      "waitForHealerMpRatio": 0.3,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Healer",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 30,
+      "followOffsetFromTankYalms": -6,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 22,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Melee",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -2.5,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 15,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Ranged",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -7,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": true
+    },
+    {
+      "role": "Caster",
+      "pullPolicy": "NpcTankLead",
+      "maxHealerDistanceYalms": 22,
+      "followOffsetFromTankYalms": -8,
+      "dragAggroToTank": true,
+      "engageDistanceYalms": 24,
+      "waitForHealerMpRatio": 0.2,
+      "useSprintBetweenPulls": false
+    }
+  ],
+  "nodes": [
+    {
+      "id": "wp_1_poprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -0,
+        "y": 0.012,
+        "z": 118
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_2_maprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 0,
+        "y": 8,
+        "z": 64
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_3_maprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -4,
+        "y": 8,
+        "z": 24.046
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "wp_4_maprange",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 1,
+        "y": 8,
+        "z": -43
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "boss_1_d101chudo_yudo",
+      "kind": "BossArena",
+      "position": {
+        "x": 28.519,
+        "y": 3.983,
+        "z": -80.064
+      },
+      "toleranceYalms": 3,
+      "bossKey": "d101chudo_yudo",
+      "primaryBossDataId": 0,
+      "arenaBounds": {
+        "shape": "Circle",
+        "center": {
+          "x": 28.519,
+          "y": 3.983,
+          "z": -80.064
+        },
+        "radius": 20
+      },
+      "waitForParty": true,
+      "partyGatherDistanceYalms": 18
+    }
+  ]
+}

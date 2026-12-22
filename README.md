@@ -49,10 +49,9 @@
 
 ### 通过 Dalamud 自定义插件库安装（推荐）
 
-在游戏内输入 `/xlsettings`，前往 **实验性（Experimental）→ 自定义插件库（Custom Plugin Repositories）**，添加以下任一地址并保存，随后在 `/xlplugins` 中搜索 **AEAssist4** 安装：
+在游戏内输入 `/xlsettings`，前往 **实验性（Experimental）→ 自定义插件库（Custom Plugin Repositories）**，添加以下地址并保存，随后在 `/xlplugins` 中搜索 **AEAssist4** 安装：
 
-- GitHub Release 资产（推荐）：`https://github.com/AEAssistDev/AEAssist/releases/latest/download/pluginmaster.json`
-- 仓库 `main` 分支直链：`https://raw.githubusercontent.com/AEAssistDev/AEAssist/main/pluginmaster.json`
+- `https://github.com/AEAssistDev/AEAssist/releases/latest/download/pluginmaster.json`
 
 详细说明与发布流程见[GitHub Releases 与自定义插件仓库](docs/github-release-and-custom-repo.md)。
 

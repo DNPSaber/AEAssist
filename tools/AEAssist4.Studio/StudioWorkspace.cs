@@ -142,6 +142,16 @@ public sealed class StudioWorkspace
         return false;
     }
 
+    /// <summary>尝试安全读取磁盘上的 <c>flows/&lt;territoryId&gt;.flow.json</c> UTF-8 原文。</summary>
+    public string? TryReadFlowSourceText(uint territoryId, out string fullPath, out string fileName)
+    {
+        fileName = $"{territoryId}.flow.json";
+        if (!StudioPathGuard.TryResolveFlowFilePath(ScriptsDirectory, territoryId, out fullPath, out _, out _))
+            return null;
+
+        return File.Exists(fullPath) ? File.ReadAllText(fullPath, Encoding.UTF8) : null;
+    }
+
     /// <summary>检查指定副本的某个源文件当前是否存在用户覆写。</summary>
     public bool HasOverride(string dutyKey, string fileName, out string overridePath)
     {

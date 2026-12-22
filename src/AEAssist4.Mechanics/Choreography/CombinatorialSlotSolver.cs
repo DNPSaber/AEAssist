@@ -85,6 +85,45 @@ public sealed class CombinatorialSlotSolver
     public bool IsSlotTabuLocked(int stageIndex, int slotIndex, float nowSec) =>
         (uint)stageIndex < MaxStages && (uint)slotIndex < MaxSize && nowSec < _stages[stageIndex].TabuUntilSec[slotIndex];
 
+    /// <summary>读取指定阶段槽位的只读调试快照（零分配）。</summary>
+    public bool TryGetStageDebugState(
+        int stageIndex,
+        float nowSec,
+        out uint ruleId,
+        out int selfSlot,
+        out int standardSelfSlot,
+        out bool selfLocked,
+        out int totalSelfRebinds,
+        out byte tabuMask)
+    {
+        if ((uint)stageIndex >= MaxStages || !_stages[stageIndex].Initialized)
+        {
+            ruleId = 0u;
+            selfSlot = -1;
+            standardSelfSlot = -1;
+            selfLocked = false;
+            totalSelfRebinds = 0;
+            tabuMask = 0;
+            return false;
+        }
+
+        var st = _stages[stageIndex];
+        ruleId = st.ActiveRuleId;
+        selfSlot = st.CommittedSelfSlot;
+        standardSelfSlot = st.StandardSelfSlot;
+        selfLocked = st.SelfLocked;
+        totalSelfRebinds = st.TotalSelfRebinds;
+        byte mask = 0;
+        for (var i = 0; i < MaxSize; i++)
+        {
+            if (nowSec < st.TabuUntilSec[i])
+                mask |= (byte)(1 << i);
+        }
+
+        tabuMask = mask;
+        return true;
+    }
+
     /// <summary>求解单个规则的 8 人槽位分配（按 <see cref="SlotAssignmentSpec.StageIndex"/> 严格隔离运行态）。</summary>
     public SlotSolveResult Solve(
         in SlotAssignmentSpec rule,

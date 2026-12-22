@@ -270,6 +270,14 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 await HandleGetFlowAsync(ctx).ConfigureAwait(false);
                 return;
 
+            case "POST" when path == "/api/flow/validate":
+                await HandleValidateFlowAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/flow/save":
+                await HandleSaveFlowAsync(ctx).ConfigureAwait(false);
+                return;
+
             case "GET" when path == "/api/encounter":
                 await HandleGetEncounterAsync(ctx).ConfigureAwait(false);
                 return;
@@ -372,6 +380,133 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
             }
 
             await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, result).ConfigureAwait(false);
+        }
+        finally
+        {
+            _compileGate.Release();
+        }
+    }
+
+    private async Task HandleValidateFlowAsync(HttpListenerContext ctx)
+    {
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<FlowValidateRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        if (req is null)
+        {
+            await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(req.SourceText))
+        {
+            await WriteJsonAsync(
+                ctx.Response,
+                HttpStatusCode.BadRequest,
+                new StudioErrorResponse(false, "sourceText cannot be empty.", "STUDIO-EMPTY-SOURCE"))
+                .ConfigureAwait(false);
+            return;
+        }
+
+        await _compileGate.WaitAsync(_cts.Token).ConfigureAwait(false);
+        try
+        {
+            var response = _projector.ValidateFlowJson(req.SourceText);
+            await WriteJsonAsync(ctx.Response, HttpStatusCode.OK, response).ConfigureAwait(false);
+        }
+        finally
+        {
+            _compileGate.Release();
+        }
+    }
+
+    private async Task HandleSaveFlowAsync(HttpListenerContext ctx)
+    {
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<FlowSaveRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        if (req is null)
+        {
+            await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(req.SourceText))
+        {
+            await WriteJsonAsync(
+                ctx.Response,
+                HttpStatusCode.BadRequest,
+                new StudioErrorResponse(false, "sourceText cannot be empty.", "STUDIO-EMPTY-SOURCE"))
+                .ConfigureAwait(false);
+            return;
+        }
+
+        await _compileGate.WaitAsync(_cts.Token).ConfigureAwait(false);
+        try
+        {
+            var (doc, validation) = _projector.ParseAndValidateFlowJson(req.SourceText);
+            if (!validation.IsValid || doc is null)
+            {
+                await WriteJsonAsync(
+                    ctx.Response,
+                    HttpStatusCode.UnprocessableEntity,
+                    new FlowSaveResponse
+                    {
+                        Ok = false,
+                        TerritoryId = doc?.TerritoryId ?? req.TerritoryId ?? 0u,
+                        DutyKey = doc?.DutyKey ?? string.Empty,
+                        IsValid = false,
+                        ErrorCount = validation.ErrorCount,
+                        WarningCount = validation.WarningCount,
+                        Issues = validation.Issues,
+                        NormalizedJson = validation.NormalizedJson,
+                        Error = validation.Error ?? "Flow validation failed.",
+                        ErrorCode = validation.ErrorCode ?? "STUDIO-FLOW-VALIDATION-FAILED",
+                    })
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            if (req.TerritoryId.HasValue && req.TerritoryId.Value != 0u && req.TerritoryId.Value != doc.TerritoryId)
+            {
+                await WriteJsonAsync(
+                    ctx.Response,
+                    HttpStatusCode.BadRequest,
+                    new StudioErrorResponse(
+                        false,
+                        $"Request territoryId ({req.TerritoryId.Value}) does not match JSON territoryId ({doc.TerritoryId}).",
+                        "STUDIO-FLOW-TERRITORY-MISMATCH"))
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            if (!StudioPathGuard.TryResolveFlowFilePath(_workspace.ScriptsDirectory, doc.TerritoryId, out var fullPath, out var pathError, out var pathErrCode))
+            {
+                await WriteJsonAsync(
+                    ctx.Response,
+                    pathErrCode == "STUDIO-PATH-OUTSIDE-ROOT" ? HttpStatusCode.Forbidden : HttpStatusCode.BadRequest,
+                    new StudioErrorResponse(false, pathError, pathErrCode))
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            var contentToWrite = validation.NormalizedJson ?? req.SourceText;
+            StudioPathGuard.WriteTextAtomic(fullPath, contentToWrite);
+            _workspace.ReloadIndex();
+
+            await WriteJsonAsync(
+                ctx.Response,
+                HttpStatusCode.OK,
+                new FlowSaveResponse
+                {
+                    Ok = true,
+                    TerritoryId = doc.TerritoryId,
+                    DutyKey = doc.DutyKey,
+                    FileName = $"{doc.TerritoryId}.flow.json",
+                    FilePath = fullPath,
+                    IsValid = true,
+                    ErrorCount = 0,
+                    WarningCount = validation.WarningCount,
+                    Issues = validation.Issues,
+                    NormalizedJson = validation.NormalizedJson,
+                })
+                .ConfigureAwait(false);
         }
         finally
         {

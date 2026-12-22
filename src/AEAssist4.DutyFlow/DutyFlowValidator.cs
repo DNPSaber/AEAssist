@@ -69,6 +69,7 @@ public readonly struct DutyFlowValidationOptions
 public static class DutyFlowValidator
 {
     private const float SuspectFloorDeltaYalms = 5f;
+    private const float LargeElevationStepYalms = 15f;
 
     /// <summary>对 <see cref="DutyFlowDocument"/> 执行完整静态校验。</summary>
     public static DutyFlowValidationResult Validate(
@@ -193,8 +194,9 @@ public static class DutyFlowValidator
                 !string.Equals(prev.NextNodeId, node.Id, StringComparison.Ordinal))
                 continue;
 
-            var isSeparatedByWarp = prev.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition
-                || node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition;
+            var prevIsWarp = IsWarpNode(prev);
+            var nodeIsWarp = IsWarpNode(node);
+            var isSeparatedByWarp = prevIsWarp || nodeIsWarp;
 
             // 首领房高度恰为 0、而直接相连的上一节点在另一层：多半是高度没采到。
             if (!isSeparatedByWarp
@@ -202,8 +204,7 @@ public static class DutyFlowValidator
                 && MathF.Abs(node.Position.Y) <= zeroEps
                 && MathF.Abs(prev.Position.Y) > SuspectFloorDeltaYalms)
             {
-                issues.Add(new DutyFlowValidationIssue(
-                    DutyFlowValidationSeverity.Warning,
+                issues.Add(Warn(
                     "DF_SUSPECT_BOSS_FLOOR",
                     node.Id,
                     $"Boss node '{node.Id}' has Y=0 while the previous node is at Y={prev.Position.Y:F1}."));
@@ -218,7 +219,29 @@ public static class DutyFlowValidator
                     issues.Add(Error(
                         "DF_DISCONTINUOUS_NODES",
                         node.Id,
-                        $"Distance {dist:F1}y from '{prev.Id}' to '{node.Id}' exceeds MaxAdjacentJumpYalms ({maxJump:F1}y) without a Shortcut/Transition node."));
+                        $"Distance {dist:F1}y from '{prev.Id}' to '{node.Id}' exceeds MaxAdjacentJumpYalms ({maxJump:F1}y) without a Shortcut/Transition/Portal/Lift node."));
+                }
+
+                // 仅在陡峭竖直落差（高差超过阈值且大于水平距离）时告警，避免误报正常楼梯步行。
+                var deltaY = MathF.Abs(node.Position.Y - prev.Position.Y);
+                if (deltaY > LargeElevationStepYalms && deltaY * deltaY > distSq)
+                {
+                    issues.Add(Warn(
+                        "DF_LARGE_ELEVATION_STEP",
+                        node.Id,
+                        $"Steep elevation change {deltaY:F1}y from '{prev.Id}' to '{node.Id}' exceeds {LargeElevationStepYalms:F1}y and horizontal distance."));
+                }
+            }
+            else if (prevIsWarp && prev.ExpectedDestination is { IsFinite: true } landing && !nodeIsWarp)
+            {
+                var landingDistSq = DutyFlowVector3.HorizontalDistanceSquared(landing, node.Position);
+                if (landingDistSq > maxJumpSq)
+                {
+                    var landingDist = MathF.Sqrt(landingDistSq);
+                    issues.Add(Error(
+                        "DF_DISCONTINUOUS_NODES",
+                        node.Id,
+                        $"Distance {landingDist:F1}y from '{prev.Id}' ExpectedDestination to '{node.Id}' exceeds MaxAdjacentJumpYalms ({maxJump:F1}y)."));
                 }
             }
         }
@@ -329,6 +352,8 @@ public static class DutyFlowValidator
                     issues.Add(Error("DF_INVALID_TRANSITION_TIMEOUT", node.Id, "TransitionTimeoutSec must be finite and positive."));
                 if (!float.IsFinite(node.TransitionMinDisplacementYalms) || node.TransitionMinDisplacementYalms < 0f)
                     issues.Add(Error("DF_INVALID_TRANSITION_DISP", node.Id, "TransitionMinDisplacementYalms must be finite and non-negative."));
+                if (node.ExpectedDestination is null)
+                    issues.Add(Warn("DF_TRANSITION_MISSING_DEST", node.Id, $"Warp node '{node.Id}' does not specify ExpectedDestination."));
                 break;
 
             case DutyFlowNodeKind.Wait:
@@ -445,6 +470,14 @@ public static class DutyFlowValidator
         }
     }
 
+    private static bool IsWarpNode(DutyFlowNode node) =>
+        node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition
+        || (node.Kind == DutyFlowNodeKind.Interactable
+            && node.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift);
+
     private static DutyFlowValidationIssue Error(string code, string nodeId, string message) =>
         new(DutyFlowValidationSeverity.Error, code, nodeId, message);
+
+    private static DutyFlowValidationIssue Warn(string code, string nodeId, string message) =>
+        new(DutyFlowValidationSeverity.Warning, code, nodeId, message);
 }

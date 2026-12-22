@@ -75,7 +75,7 @@ internal sealed unsafe class MemApiDutyControl(
             agent->SetupDefaultParty();
 
             if (!preferredMemberIds.IsEmpty)
-                ApplyPreferredTrustMembers(data, preferredMemberIds);
+                ApplyPreferredTrustMembers(agent, data, preferredMemberIds);
 
             agent->RegisterForDuty();
             return true;
@@ -570,25 +570,45 @@ internal sealed unsafe class MemApiDutyControl(
         return false;
     }
 
-    private static void ApplyPreferredTrustMembers(AgentDawn.DawnData* data, ReadOnlySpan<byte> preferredMemberIds)
+    private static void ApplyPreferredTrustMembers(AgentDawn* agent, AgentDawn.DawnData* data, ReadOnlySpan<byte> preferredMemberIds)
     {
-        var members = data->MemberData.Members;
-        var memberCount = Math.Min((int)data->MemberData.MemberEntriesCount, members.Length);
-        var party = data->PartyData.PartyMembers;
-        var partySlots = Math.Min((int)data->PartyData.MemberCount, party.Length);
-
-        var assigned = 0;
-        for (var i = 0; i < preferredMemberIds.Length && assigned < partySlots; i++)
+        if (AgentDawnInterface.DawnMemberData.MemberFunctionPointers.GetMemberCount == null
+            || AgentDawnInterface.DawnMemberData.MemberFunctionPointers.GetMembers == null
+            || AgentDawnInterface.DawnPartyData.MemberFunctionPointers.ClearParty == null
+            || AgentDawnInterface.DawnPartyData.MemberFunctionPointers.CanAddMember == null
+            || AgentDawnInterface.DawnPartyData.MemberFunctionPointers.AddMember == null
+            || AgentDawnInterface.DawnPartyData.MemberFunctionPointers.IsFull == null)
         {
+            return;
+        }
+
+        var selectedIdx = data->ContentData.SelectedContentEntry;
+        var memberCount = data->MemberData.GetMemberCount(selectedIdx);
+        var members = data->MemberData.GetMembers(selectedIdx);
+        if (memberCount == 0 || members == null)
+            return;
+
+        data->PartyData.ClearParty();
+        for (var i = 0; i < preferredMemberIds.Length; i++)
+        {
+            if (data->PartyData.IsFull())
+                break;
+
             var wantedId = preferredMemberIds[i];
-            for (var m = 0; m < memberCount; m++)
+            for (byte m = 0; m < memberCount; m++)
             {
                 if (members[m].MemberId != wantedId)
                     continue;
-                party[assigned].MemberIndex = (byte)m;
-                assigned++;
+                if (data->PartyData.CanAddMember(m, &members[m]))
+                    data->PartyData.AddMember(m, &members[m]);
                 break;
             }
         }
+
+        if (!data->PartyData.IsFull())
+            agent->SetupDefaultParty();
+
+        if (AgentDawn.MemberFunctionPointers.UpdateAddon != null)
+            agent->UpdateAddon();
     }
 }

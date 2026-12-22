@@ -4,14 +4,11 @@ AEAssist4 作为标准 Dalamud 插件（`InternalName: AEAssist4`，`DalamudApiL
 
 ## 安装与更新（自定义插件仓库）
 
-在游戏内打开 `/xlsettings` → **实验性（Experimental）** → **自定义插件库（Custom Plugin Repositories）**，添加以下任一仓库清单地址并保存，即可在 `/xlplugins` 中安装并自动接收更新：
+在游戏内打开 `/xlsettings` → **实验性（Experimental）** → **自定义插件库（Custom Plugin Repositories）**，添加以下仓库清单地址并保存，即可在 `/xlplugins` 中安装并自动接收更新：
 
-- **GitHub Release 资产（推荐）**：
-  `https://github.com/AEAssistDev/AEAssist/releases/latest/download/pluginmaster.json`
-- **仓库 `main` 分支直链（便于配合国内镜像/代理访问）**：
-  `https://raw.githubusercontent.com/AEAssistDev/AEAssist/main/pluginmaster.json`
+- `https://github.com/AEAssistDev/AEAssist/releases/latest/download/pluginmaster.json`
 
-两份 `pluginmaster.json` 内容一致，均指向对应版本的不可变 Release 资产链接：`https://github.com/AEAssistDev/AEAssist/releases/download/v<x.y.z>/AEAssist4.zip`。
+该 Release 资产清单指向对应版本的不可变插件包链接：`https://github.com/AEAssistDev/AEAssist/releases/download/v<x.y.z>/AEAssist4.zip`（`pluginmaster.json` 仅作为 GitHub Release 资产发布，不提交到源码分支根目录）。
 
 ## 扁平插件包结构（`AEAssist4.zip`）
 
@@ -48,7 +45,7 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 
 - `version.json`（`schemaVersion: 2`）记录最近一次已发布的 `major.minor.patch` 版本号（如 `1.3.1`）。
 - 构建 `src/AEAssist4` 时按 `AEAssistReleaseVersion`（或 `version.json` + `AEAssistReleaseBump`）同步写入 `AssemblyVersion`（`<x.y.z>.0`，供 Dalamud 插件管理器判更新）、`InformationalVersion`（`<x.y.z>`）与 `BuildDate`。
-- `tools/generate-release-notes.mjs` 基于 `tools/release-notes.seed.json` 与 Git 提交历史生成内嵌资源 `AEAssist4.ReleaseNotes.json`（供插件主窗口按 `Configuration.LastSeenReleaseVersion` 增量展示更新日志）与发布 Markdown `Output/Release/ReleaseNotes-<ver>.md`（用于 GitHub Release 正文、Discord 公告与 `pluginmaster.json` 的 `Changelog` 字段）。
+- `tools/generate-release-notes.mjs` 基于 `tools/release-notes.seed.json` 与 Git 提交历史生成内嵌资源 `AEAssist4.ReleaseNotes.json`（供插件主窗口按 `Configuration.LastSeenReleaseVersion` 增量展示更新日志）与发布 Markdown `Output/Release/ReleaseNotes-<ver>.md`（用于 GitHub Release 正文与 Discord 公告）。`pluginmaster.json` 不携带 `Changelog` 字段，详细更新说明统一在 GitHub Releases 与插件内「更新日志」查看。
 
 ## 维护者发布流程
 
@@ -76,6 +73,6 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 
 1. **预检**：检查 `git`、`dotnet`、`gh auth status`、工作区干净性（可通过 `-AllowDirty` 放宽）、本地 Tag 未冲突，并运行 `generate-release-notes.mjs --check --markdown Output/Release/ReleaseNotes-<ver>.md`。
 2. **构建与打包**：携带锁定目标版本执行 `build-release.bat`，产出 `Output/Release/AEAssist4.zip` 与 `Output/Release/pluginmaster.json` 并核对。
-3. **DryRun 出口**：传 `-DryRun` 时打印目标版本、zip 体积、`pluginmaster.json` 预览与 `gh release create` 命令后退出，不触碰 `version.json`、根目录 `pluginmaster.json`、git 或 GitHub。
-4. **写回与推送**：写回 `version.json`，复制 `Output/Release/pluginmaster.json` 至仓库根 `pluginmaster.json`，提交 `chore(release): 更新发布版本号为 <ver>`，创建 Tag `v<ver>` 并推送分支与 Tag 至 `origin`。
+3. **DryRun 出口**：传 `-DryRun` 时打印目标版本、zip 体积、`pluginmaster.json` 预览与 `gh release create` 命令后退出，不触碰 `version.json`、git 或 GitHub。
+4. **写回与推送**：仅写回并提交 `version.json`（`chore(release): 更新发布版本号为 <ver>`），创建 Tag `v<ver>` 并推送分支与 Tag 至 `origin`。
 5. **创建 Release**：执行 `gh release create v<ver> Output/Release/AEAssist4.zip Output/Release/pluginmaster.json --title "AEAssist4 v<ver>" --notes-file Output/Release/ReleaseNotes-<ver>.md`。交互模式成功后自动将更新日志 Markdown 复制到剪贴板并弹窗汇报。

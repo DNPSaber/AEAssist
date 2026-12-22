@@ -114,6 +114,29 @@ public sealed class SolverWorkspace
     /// <summary>只读活跃危险原语。</summary>
     public ReadOnlySpan<HazardPrimitive> ActiveHazards => Hazards.AsSpan(0, ActiveHazardCount);
 
+    /// <summary>零分配拷贝 L1 粗栅格 SIPP 走廊单元中心点（XZ）。</summary>
+    public int CopyCorridorCenters(Span<Vector2> destination)
+    {
+        if (destination.IsEmpty || CorridorLength <= 0 || GridCols <= 0 || GridResolution <= 0f)
+            return 0;
+
+        var count = Math.Min(CorridorLength, destination.Length);
+        var halfRes = GridResolution * 0.5f;
+        for (var i = 0; i < count; i++)
+        {
+            var cellIdx = CorridorCells[i];
+            if ((uint)cellIdx >= MaxCells)
+                return i;
+            var cx = cellIdx % GridCols;
+            var cz = cellIdx / GridCols;
+            destination[i] = new Vector2(
+                GridOrigin.X + (cx * GridResolution) + halfRes,
+                GridOrigin.Y + (cz * GridResolution) + halfRes);
+        }
+
+        return count;
+    }
+
     internal void BeginFrame()
     {
         if (CellGeneration == uint.MaxValue)

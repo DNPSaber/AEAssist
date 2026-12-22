@@ -128,24 +128,6 @@
       }
     },
     {
-      "dutyKey": "d12aurum_vale",
-      "territoryId": 172,
-      "contentFinderConditionId": 5,
-      "name": "D12AurumVale",
-      "contentType": "Dungeon",
-      "partySize": 4,
-      "isHighEnd": false,
-      "defaultArena": {
-        "shape": 2,
-        "centerX": 36.69,
-        "centerZ": 6,
-        "halfWidthOrRadius": 22.52,
-        "halfLength": 32.39,
-        "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
-    },
-    {
       "dutyKey": "t01caduceus",
       "territoryId": 241,
       "contentFinderConditionId": 93,
@@ -626,24 +608,6 @@
         "centerX": -300,
         "centerZ": -300,
         "halfWidthOrRadius": 24.256,
-        "halfLength": 0,
-        "rotationRad": 0,
-        "edgeInsetYalms": 0.5
-      }
-    },
-    {
-      "dutyKey": "d02shisui_of_the_violet_tides",
-      "territoryId": 616,
-      "contentFinderConditionId": 235,
-      "name": "D02ShisuiOfTheVioletTides",
-      "contentType": "Dungeon",
-      "partySize": 4,
-      "isHighEnd": false,
-      "defaultArena": {
-        "shape": 1,
-        "centerX": 0,
-        "centerZ": 69.221,
-        "halfWidthOrRadius": 18.016,
         "halfLength": 0,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
@@ -1244,6 +1208,15 @@
       }
     },
     {
+      "dutyKey": "t_k5fa_995",
+      "territoryId": 995,
+      "contentFinderConditionId": 790,
+      "name": "Trial 995 (CFC 790)",
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "d01sastasha",
       "territoryId": 1036,
       "contentFinderConditionId": 4,
@@ -1260,6 +1233,33 @@
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
+    },
+    {
+      "dutyKey": "d_f1d1_1037",
+      "territoryId": 1037,
+      "contentFinderConditionId": 2,
+      "name": "Dungeon 1037 (CFC 2)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d_w1d1_1038",
+      "territoryId": 1038,
+      "contentFinderConditionId": 3,
+      "name": "Dungeon 1038 (CFC 3)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d_f1r1_1039",
+      "territoryId": 1039,
+      "contentFinderConditionId": 1,
+      "name": "Dungeon 1039 (CFC 1)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
     },
     {
       "dutyKey": "d06haukke",
@@ -1280,6 +1280,15 @@
       }
     },
     {
+      "dutyKey": "d_s1d2_1041",
+      "territoryId": 1041,
+      "contentFinderConditionId": 8,
+      "name": "Dungeon 1041 (CFC 8)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "d10stone_vigil",
       "territoryId": 1042,
       "contentFinderConditionId": 11,
@@ -1298,6 +1307,15 @@
       }
     },
     {
+      "dutyKey": "d_w1d4_1043",
+      "territoryId": 1043,
+      "contentFinderConditionId": 15,
+      "name": "Dungeon 1043 (CFC 15)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "d14praetorium",
       "territoryId": 1044,
       "contentFinderConditionId": 16,
@@ -1314,6 +1332,42 @@
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
+    },
+    {
+      "dutyKey": "t_w1fa_1045",
+      "territoryId": 1045,
+      "contentFinderConditionId": 56,
+      "name": "Trial 1045 (CFC 56)",
+      "contentType": "Trial",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t_s1fa_1046",
+      "territoryId": 1046,
+      "contentFinderConditionId": 57,
+      "name": "Trial 1046 (CFC 57)",
+      "contentType": "Trial",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t_r1fa_1047",
+      "territoryId": 1047,
+      "contentFinderConditionId": 58,
+      "name": "Trial 1047 (CFC 58)",
+      "contentType": "Trial",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "t_w1d5_1048",
+      "territoryId": 1048,
+      "contentFinderConditionId": 830,
+      "name": "Trial 1048 (CFC 830)",
+      "contentType": "Trial",
+      "partySize": 4,
+      "isHighEnd": false
     },
     {
       "dutyKey": "d09alzadaals_legacy",
@@ -1368,6 +1422,33 @@
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
+    },
+    {
+      "dutyKey": "d_d2d1_1064",
+      "territoryId": 1064,
+      "contentFinderConditionId": 37,
+      "name": "Dungeon 1064 (CFC 37)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d_d2d2_1065",
+      "territoryId": 1065,
+      "contentFinderConditionId": 39,
+      "name": "Dungeon 1065 (CFC 39)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d_r2d2_1066",
+      "territoryId": 1066,
+      "contentFinderConditionId": 34,
+      "name": "Dungeon 1066 (CFC 34)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
     },
     {
       "dutyKey": "v1sildihnsubterrane",
@@ -1622,6 +1703,15 @@
       }
     },
     {
+      "dutyKey": "d_d2d3_1109",
+      "territoryId": 1109,
+      "contentFinderConditionId": 31,
+      "name": "Dungeon 1109 (CFC 31)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "d06aetherochemical_research_facility",
       "territoryId": 1110,
       "contentFinderConditionId": 38,
@@ -1748,6 +1838,15 @@
       }
     },
     {
+      "dutyKey": "d_o3d1_1142",
+      "territoryId": 1142,
+      "contentFinderConditionId": 238,
+      "name": "Dungeon 1142 (CFC 238)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "d03bardams_mettle",
       "territoryId": 1143,
       "contentFinderConditionId": 240,
@@ -1784,6 +1883,15 @@
       }
     },
     {
+      "dutyKey": "d_g3d1_1145",
+      "territoryId": 1145,
+      "contentFinderConditionId": 242,
+      "name": "Dungeon 1145 (CFC 242)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "d06ala_mhigo",
       "territoryId": 1146,
       "contentFinderConditionId": 247,
@@ -1818,6 +1926,15 @@
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
+    },
+    {
+      "dutyKey": "d_y6d1_1167",
+      "territoryId": 1167,
+      "contentFinderConditionId": 826,
+      "name": "Dungeon 1167 (CFC 826)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
     },
     {
       "dutyKey": "d09drowned_city_of_skalla",
@@ -1928,6 +2045,15 @@
       }
     },
     {
+      "dutyKey": "t_y6fa_1195",
+      "territoryId": 1195,
+      "contentFinderConditionId": 832,
+      "name": "Trial 1195 (CFC 832)",
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "d04vanguard",
       "territoryId": 1198,
       "contentFinderConditionId": 831,
@@ -1962,6 +2088,15 @@
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
+    },
+    {
+      "dutyKey": "t_x6fa_1200",
+      "territoryId": 1200,
+      "contentFinderConditionId": 995,
+      "name": "Trial 1200 (CFC 995)",
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
     },
     {
       "dutyKey": "d05origenics",
@@ -2000,6 +2135,15 @@
       }
     },
     {
+      "dutyKey": "d_w1d2_1245",
+      "territoryId": 1245,
+      "contentFinderConditionId": 7,
+      "name": "Dungeon 1245 (CFC 7)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "criticalengagement_1252",
       "territoryId": 1252,
       "contentFinderConditionId": 1018,
@@ -2034,6 +2178,15 @@
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }
+    },
+    {
+      "dutyKey": "d_w1d3_1267",
+      "territoryId": 1267,
+      "contentFinderConditionId": 9,
+      "name": "Dungeon 1267 (CFC 9)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
     },
     {
       "dutyKey": "vaultoneiron",
@@ -2252,6 +2405,15 @@
       }
     },
     {
+      "dutyKey": "t_x6fe_1295",
+      "territoryId": 1295,
+      "contentFinderConditionId": 1061,
+      "name": "Trial 1295 (CFC 1061)",
+      "contentType": "Trial",
+      "partySize": 8,
+      "isHighEnd": false
+    },
+    {
       "dutyKey": "quest",
       "territoryId": 1298,
       "contentFinderConditionId": 1045,
@@ -2342,6 +2504,24 @@
       }
     },
     {
+      "dutyKey": "d12aurum_vale",
+      "territoryId": 1331,
+      "contentFinderConditionId": 5,
+      "name": "D12AurumVale",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 2,
+        "centerX": 36.69,
+        "centerZ": 6,
+        "halfWidthOrRadius": 22.52,
+        "halfLength": 32.39,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
       "dutyKey": "d13the_clyteum",
       "territoryId": 1345,
       "contentFinderConditionId": 1011,
@@ -2373,6 +2553,33 @@
         "centerZ": 352,
         "halfWidthOrRadius": 20,
         "halfLength": 20,
+        "rotationRad": 0,
+        "edgeInsetYalms": 0.5
+      }
+    },
+    {
+      "dutyKey": "d_r2d1_1366",
+      "territoryId": 1366,
+      "contentFinderConditionId": 36,
+      "name": "Dungeon 1366 (CFC 36)",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false
+    },
+    {
+      "dutyKey": "d02shisui_of_the_violet_tides",
+      "territoryId": 1367,
+      "contentFinderConditionId": 235,
+      "name": "D02ShisuiOfTheVioletTides",
+      "contentType": "Dungeon",
+      "partySize": 4,
+      "isHighEnd": false,
+      "defaultArena": {
+        "shape": 1,
+        "centerX": 0,
+        "centerZ": 69.221,
+        "halfWidthOrRadius": 18.016,
+        "halfLength": 0,
         "rotationRad": 0,
         "edgeInsetYalms": 0.5
       }

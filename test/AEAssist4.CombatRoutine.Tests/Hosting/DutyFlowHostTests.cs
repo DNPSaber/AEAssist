@@ -1,9 +1,11 @@
 using System.Numerics;
+using System.Text.Json.Nodes;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.DutyFlow;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Lifecycle;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
@@ -414,6 +416,228 @@ public sealed class DutyFlowHostTests : IDisposable
         RunUntil(DutyCycleState.EnteringDuty);
 
         Assert.Equal(DutyFoodIssue.NotOwned, _duty.FoodIssue);
+    }
+
+    [Fact]
+    public void SpecificDutyWithUnsupportedEntryModeFailsFastWithoutQueueing()
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.EntryMode = DutyEntryMode.Trust;
+        plan.SelectionMode = DutySelectionMode.SpecificDuty;
+        plan.TargetTerritoryId = Territory;
+
+        _duty.StartCycle();
+        RunSeconds(1f);
+
+        Assert.Equal(DutyCycleState.Error, _duty.CycleState);
+        Assert.Contains("Trust", _duty.ErrorDetail);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+    }
+
+    [Fact]
+    public void GameDefaultRosterStrategyLeavesTrustSelectionToTheGame()
+    {
+        var cycle = _provider.GetRequiredService<DutyCycleOrchestrator>();
+        var plan = new DutyCyclePlan { EntryMode = DutyEntryMode.Trust, RosterStrategy = DutyRosterStrategy.GameDefault };
+        Span<byte> dest = stackalloc byte[3];
+        DutyTrustMember[] candidates = [new(1, 70), new(2, 71), new(3, 72)];
+
+        var count = cycle.ResolveTrustRoster(plan, candidates, dest);
+
+        Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public void PausingInDutyFreezesProgressAndMovementWithoutClearingCatalogOrTimers()
+    {
+        WriteFlow("""
+            { "id": "wait_node", "kind": "Wait", "waitCondition": "ManualSignal", "waitTimeoutSec": 6,
+              "position": { "x": 0, "y": 1, "z": 0 } },
+            { "id": "after", "kind": "PullAnchor", "position": { "x": 30, "y": 1, "z": 0 } }
+            """);
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        RunSeconds(2f);
+        Assert.Equal(DutyFlowState.WaitingTransition, _duty.GetDebugSnapshot().FlowSnapshot.State);
+
+        _duty.PauseCycle();
+        Assert.True(_duty.IsPaused);
+        RunSeconds(10f);
+        Assert.Equal(DutyCycleState.RunningDuty, _duty.CycleState);
+        Assert.Equal(0, _duty.CurrentNodeIndex);
+        Assert.False(_duty.LatestMacroRequest.IsActive);
+
+        // 恢复后时间戳已平移暂停时长，不会立即超时失败。
+        _duty.ResumeCycle();
+        Assert.False(_duty.IsPaused);
+        RunSeconds(1f);
+        Assert.Equal(DutyCycleState.RunningDuty, _duty.CycleState);
+        Assert.Equal(0, _duty.CurrentNodeIndex);
+    }
+
+    [Fact]
+    public void AbortingInDutyStopsWithoutLeavingDutyAndKeepsTraceBuffer()
+    {
+        var trace = _provider.GetRequiredService<DutyFlowTraceBuffer>();
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        RunSeconds(1f);
+
+        _duty.AbortCycle();
+
+        Assert.Equal(DutyCycleState.Stopped, _duty.CycleState);
+        Assert.Equal(0, _control.LeaveDutyCount);
+        Assert.True(trace.Count > 0);
+    }
+
+    [Fact]
+    public void AtomicReloadKeepsPreviousValidDocumentAndExposesMetadata()
+    {
+        var catalog = new DutyFlowCatalog();
+        catalog.LoadFromDirectory(_flows);
+        Assert.True(catalog.TryGetByTerritory(Territory, out _));
+        Assert.True(catalog.TryGetMetadata(Territory, out var originalMeta));
+        Assert.Equal(64, originalMeta.Sha256Hex.Length);
+
+        var filePath = Path.Combine(_flows, "1040.flow.json");
+        File.WriteAllText(filePath, "{ invalid json");
+
+        var ok = catalog.TryReloadAtomic(out var reloadResult, keepLastValidOnError: true);
+
+        Assert.False(ok);
+        Assert.True(reloadResult.ErrorCount > 0);
+        Assert.True(catalog.TryGetByTerritory(Territory, out _));
+        Assert.True(catalog.TryGetMetadata(Territory, out var keptMeta));
+        Assert.Equal(originalMeta.Sha256Hex, keptMeta.Sha256Hex);
+    }
+
+    [Fact]
+    public void ReloadAndResumeSupportsOriginalIdNearestAndManualModes()
+    {
+        WriteFlow("""
+            { "id": "start", "kind": "PullAnchor", "position": { "x": 0, "y": 1, "z": 0 } },
+            { "id": "boss1", "kind": "BossArena", "primaryBossDataId": 272, "waitForParty": false,
+              "position": { "x": 20, "y": 1, "z": 0 } },
+            { "id": "mid", "kind": "PullAnchor", "position": { "x": 40, "y": 1, "z": 0 } },
+            { "id": "end", "kind": "PullAnchor", "position": { "x": 60, "y": 1, "z": 0 } }
+            """);
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        RunSeconds(1f);
+
+        _duty.PauseCycle();
+        Assert.True(_duty.ReloadAndResume(DutyFlowResumeMode.ManualNodeIndex, 2, out _));
+        Assert.Equal(2, _duty.CurrentNodeIndex);
+
+        _duty.PauseCycle();
+        Assert.True(_duty.ReloadAndResume(DutyFlowResumeMode.ByOriginalNodeId, -1, out _));
+        Assert.Equal(2, _duty.CurrentNodeIndex);
+
+        _world.SetPlayer(_world.Player with { PositionYalms = new Vector3(58f, 1f, 0f) });
+        Frame();
+        _duty.PauseCycle();
+        Assert.True(_duty.ReloadAndResume(DutyFlowResumeMode.NearestValidNode, -1, out _));
+        Assert.Equal(3, _duty.CurrentNodeIndex);
+    }
+
+    [Fact]
+    public void RecorderSamplesWaypointsValidatesAndWritesFlowJson()
+    {
+        var recorder = _provider.GetRequiredService<DutyFlowRecorder>();
+        var outputDir = Directory.CreateTempSubdirectory("ae4-recorder-").FullName;
+        try
+        {
+            recorder.Start(1041u, 7u, "rec_test", "Recorded Test", 50, new Vector3(0f, 1f, 0f));
+            for (var x = 10f; x <= 90f; x += 10f)
+            {
+                recorder.UpdateFrame(
+                    new DutyFlowWorldState(1041u, true, true, false, false, false, false, 1UL, 50, DutyFlowRoleCategory.Melee, new Vector3(x, 1f + (x * 0.01f), 0f), null),
+                    [],
+                    isYesNoOpen: false);
+            }
+            recorder.Stop();
+
+            var save = recorder.ValidateAndSave(outputDir, DutyEntryMode.DutySupport);
+
+            Assert.True(save.Succeeded, save.ErrorMessage);
+            Assert.True(File.Exists(save.FilePath));
+        }
+        finally
+        {
+            Directory.Delete(outputDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DebugStateProviderProjectsDutyFlowSectionWithBoundedTrace()
+    {
+        var trace = _provider.GetRequiredService<DutyFlowTraceBuffer>();
+        for (var i = 0; i < 40; i++)
+            trace.Push(i, DutyCycleState.RunningDuty, DutyFlowState.RunningNode, i, $"n{i}", DutyFlowNodeKind.PullAnchor, DutyFlowTraceEventKind.Node, "step");
+
+        var provider = _provider.GetServices<IDebugStateProvider>()
+            .Single(p => p.Sections.Any(s => s.Name == DutyFlowDebugStateProvider.SectionName));
+        var target = new JsonObject();
+        var limits = DebugProjectionLimits.Default;
+
+        var ok = provider.Project(DutyFlowDebugStateProvider.SectionName, target, limits);
+
+        Assert.True(ok);
+        Assert.NotNull(target["cycle"]);
+        Assert.NotNull(target["engine"]);
+        Assert.NotNull(target["watchdog"]);
+        Assert.NotNull(target["movement"]);
+        var traceArr = Assert.IsType<JsonArray>(target["trace"]);
+        Assert.Equal(limits.MaxCollectionItems, traceArr.Count);
+        Assert.True(target["traceTruncated"]?.GetValue<bool>());
+    }
+
+    [Fact]
+    public void EngineNotifiesOnNodeChangedAcrossConsecutiveRunningNodes()
+    {
+        var notified = new List<(int Index, string Id, DutyFlowState State)>();
+        var port = new RecordingFlowPort((i, id, _, st) => notified.Add((i, id, st)));
+        var engine = new DutyFlowEngine(port);
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 1040u,
+            ContentFinderConditionId = 6u,
+            DutyKey = "notify_test",
+            Nodes =
+            [
+                new DutyFlowNode { Id = "n0", Kind = DutyFlowNodeKind.PullAnchor, Position = new DutyFlowVector3(0f, 1f, 0f) },
+                new DutyFlowNode { Id = "n1", Kind = DutyFlowNodeKind.PullAnchor, Position = new DutyFlowVector3(10f, 1.5f, 0f) }
+            ]
+        };
+
+        var valid = engine.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 1f, 0f), 0f);
+        Assert.True(valid.IsValid);
+        engine.Tick(new DutyFlowContext
+        {
+            NowSec = 0.1f,
+            TerritoryId = 1040u,
+            InDuty = true,
+            IsDutyStarted = true,
+            PlayerPosition = new Vector3(0f, 1f, 0f)
+        });
+
+        Assert.Contains(notified, n => n.Index == 0 && n.Id == "n0" && n.State == DutyFlowState.RunningNode);
+        Assert.Contains(notified, n => n.Index == 1 && n.Id == "n1" && n.State == DutyFlowState.RunningNode);
+    }
+
+    private sealed class RecordingFlowPort(Action<int, string, DutyFlowNodeKind, DutyFlowState> onNodeChanged) : IDutyFlowPort
+    {
+        public DutyFlowCapabilities Capabilities => DutyFlowCapabilities.None;
+        public DutyFlowPortResult TryInteract(ulong gameObjectId, uint dataId, DutyInteractableKind kind) => DutyFlowPortResult.Failed();
+        public DutyFlowPortResult TryConfirmSelectYesNo(bool accept) => DutyFlowPortResult.Failed();
+        public DutyFlowPortResult TryUseReturn() => DutyFlowPortResult.Failed();
+        public DutyFlowPortResult TryConfirmRevive() => DutyFlowPortResult.Failed();
+        public void SetCombatActive(bool active, bool suspendAutoTarget) { }
+        public DutyFlowPortResult TryLeaveDuty(bool forced) => DutyFlowPortResult.Failed();
+        public void OnNodeChanged(int nodeIndex, string nodeId, DutyFlowNodeKind kind, DutyFlowState state) => onNodeChanged(nodeIndex, nodeId, kind, state);
     }
 
     public void Dispose()

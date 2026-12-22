@@ -91,6 +91,40 @@ public sealed record TrustIndexResponse
 
     /// <summary>全部 Boss 机制模块索引摘要。</summary>
     public IReadOnlyList<TrustEncounterSummaryDto> Encounters { get; init; } = [];
+
+    /// <summary>全部已知副本摘要（含是否已有 .flow.json，方便新建流程骨架）。</summary>
+    public IReadOnlyList<StudioDutySummaryDto> Duties { get; init; } = [];
+}
+
+/// <summary>全部副本清单摘要项（用于流程编辑器「新建流程」列表与筛选）。</summary>
+public sealed record StudioDutySummaryDto
+{
+    /// <summary>副本稳定键名。</summary>
+    public string DutyKey { get; init; } = string.Empty;
+
+    /// <summary>区域 TerritoryId。</summary>
+    public uint TerritoryId { get; init; }
+
+    /// <summary>ContentFinderCondition ID。</summary>
+    public uint ContentFinderConditionId { get; init; }
+
+    /// <summary>副本显示名称。</summary>
+    public string DisplayName { get; init; } = string.Empty;
+
+    /// <summary>副本类型。</summary>
+    public string ContentType { get; init; } = string.Empty;
+
+    /// <summary>标准人数。</summary>
+    public int PartySize { get; init; } = 4;
+
+    /// <summary>是否已存在对应的 <c>*.flow.json</c>。</summary>
+    public bool HasFlow { get; init; }
+
+    /// <summary>是否包含机制规则文件。</summary>
+    public bool HasMechanics { get; init; }
+
+    /// <summary>是否为脚本绝本。</summary>
+    public bool HasCustomScript { get; init; }
 }
 
 /// <summary>四人本流程索引摘要项。</summary>
@@ -110,6 +144,15 @@ public sealed record TrustFlowSummaryDto
 
     /// <summary>流程相对源码路径。</summary>
     public string FlowSourcePath { get; init; } = string.Empty;
+
+    /// <summary>副本显示名。</summary>
+    public string DisplayName { get; init; } = string.Empty;
+
+    /// <summary>最低等级。</summary>
+    public int MinLevel { get; init; }
+
+    /// <summary>节点数量。</summary>
+    public int NodeCount { get; init; }
 
     /// <summary>同副本关联 Boss 数。</summary>
     public int BossCount { get; init; }
@@ -180,8 +223,14 @@ public sealed record FlowNodeDto
     /// <summary>节点稳定 ID。</summary>
     public string NodeId { get; init; } = string.Empty;
 
-    /// <summary>节点类型（Pull/Interact/Boss/Transition/BranchGate）。</summary>
+    /// <summary>节点类型（PullAnchor/Interactable/BossArena/Shortcut/Transition/Wait）。</summary>
     public string Kind { get; init; } = string.Empty;
+
+    /// <summary>可选显示标签。</summary>
+    public string? Label { get; init; }
+
+    /// <summary>到达容差半径（雅尔姆）。</summary>
+    public float? ToleranceYalms { get; init; }
 
     /// <summary>默认后继节点 ID。</summary>
     public string NextNodeId { get; init; } = string.Empty;
@@ -219,8 +268,17 @@ public sealed record FlowNodeDto
     /// <summary>是否需自动确认 Yes/No（Interact 节点）。</summary>
     public bool? RequiresYesNo { get; init; }
 
-    /// <summary>最大交互距离（Interact 节点）。</summary>
+    /// <summary>最大交互距离（Interactable 节点）。</summary>
     public float? MaxInteractDistanceYalms { get; init; }
+
+    /// <summary>交互物件类别（Interactable 节点）。</summary>
+    public string? InteractableKind { get; init; }
+
+    /// <summary>交互物件搜索半径（Interactable 节点）。</summary>
+    public float? SearchRadiusYalms { get; init; }
+
+    /// <summary>交互超时秒数（Interactable 节点）。</summary>
+    public float? InteractTimeoutSec { get; init; }
 
     /// <summary>Boss 模块键（Boss 节点）。</summary>
     public string? BossModuleKey { get; init; }
@@ -234,6 +292,9 @@ public sealed record FlowNodeDto
     /// <summary>是否等待亲信小队集结（Boss 节点）。</summary>
     public bool? WaitForNpcParty { get; init; }
 
+    /// <summary>小队集合阈值距离（BossArena / Wait 节点）。</summary>
+    public float? PartyGatherDistanceYalms { get; init; }
+
     /// <summary>跟随亲信 NPC 参考权重（Boss 节点）。</summary>
     public float? FollowNpcOracleWeight { get; init; }
 
@@ -246,8 +307,23 @@ public sealed record FlowNodeDto
     /// <summary>过场预期落点（Transition 节点）。</summary>
     public Vec3Dto? ExpectedTargetPos { get; init; }
 
+    /// <summary>转场确认最小位移距离（Shortcut / Transition 节点）。</summary>
+    public float? TransitionMinDisplacementYalms { get; init; }
+
     /// <summary>过场超时秒数（Transition 节点）。</summary>
     public float? TimeoutSec { get; init; }
+
+    /// <summary>是否使用 Return 技能触发转场。</summary>
+    public bool? UseReturnSpell { get; init; }
+
+    /// <summary>等待节点判定条件。</summary>
+    public string? WaitCondition { get; init; }
+
+    /// <summary>等待节点阈值。</summary>
+    public float? WaitThreshold { get; init; }
+
+    /// <summary>等待节点超时秒数。</summary>
+    public float? WaitTimeoutSec { get; init; }
 
     /// <summary>分支键名（BranchGate 节点）。</summary>
     public string? BranchKey { get; init; }
@@ -344,6 +420,24 @@ public sealed record FlowProjectionResponse
     /// <summary>是否支持随机匹配。</summary>
     public bool SupportsDutyFinder { get; init; }
 
+    /// <summary>Schema 版本号。</summary>
+    public int SchemaVersion { get; init; } = 1;
+
+    /// <summary>副本显示名称。</summary>
+    public string DisplayName { get; init; } = string.Empty;
+
+    /// <summary>小队人数。</summary>
+    public int PartySize { get; init; } = 4;
+
+    /// <summary>是否显式声明平坦地形允许全部坐标海拔为 Y=0。</summary>
+    public bool AllowZeroElevation { get; init; }
+
+    /// <summary>当前文档是否通过 <c>DutyFlowValidator</c> 严格校验。</summary>
+    public bool ValidationIsValid { get; init; } = true;
+
+    /// <summary>当前文档的校验问题列表。</summary>
+    public IReadOnlyList<FlowValidationIssueDto> ValidationIssues { get; init; } = [];
+
     /// <summary>全部流程节点。</summary>
     public IReadOnlyList<FlowNodeDto> Nodes { get; init; } = [];
 
@@ -361,6 +455,98 @@ public sealed record FlowProjectionResponse
 
     /// <summary>副本全部源码文件列表。</summary>
     public IReadOnlyList<SourceFileDto> SourceFiles { get; init; } = [];
+}
+
+/// <summary>单条流程文档校验问题 DTO。</summary>
+public sealed record FlowValidationIssueDto(
+    string Severity,
+    string Code,
+    string NodeId,
+    string Message);
+
+/// <summary>流程 JSON 校验请求（<c>POST /api/flow/validate</c>）。</summary>
+public sealed record FlowValidateRequest
+{
+    /// <summary>待校验的 <c>*.flow.json</c> 原始文本。</summary>
+    public string? SourceText { get; init; }
+}
+
+/// <summary>流程 JSON 校验响应（<c>POST /api/flow/validate</c>）。</summary>
+public sealed record FlowValidateResponse
+{
+    /// <summary>HTTP 请求是否成功处理。</summary>
+    public bool Ok { get; init; } = true;
+
+    /// <summary>是否零 Error（可安全保存与运行）。</summary>
+    public bool IsValid { get; init; }
+
+    /// <summary>错误级别问题数。</summary>
+    public int ErrorCount { get; init; }
+
+    /// <summary>警告级别问题数。</summary>
+    public int WarningCount { get; init; }
+
+    /// <summary>全部诊断问题列表。</summary>
+    public IReadOnlyList<FlowValidationIssueDto> Issues { get; init; } = [];
+
+    /// <summary>规范化序列化后的 JSON（解析成功时非空）。</summary>
+    public string? NormalizedJson { get; init; }
+
+    /// <summary>错误摘要（解析失败时非空）。</summary>
+    public string? Error { get; init; }
+
+    /// <summary>错误码（解析失败时非空）。</summary>
+    public string? ErrorCode { get; init; }
+}
+
+/// <summary>流程 JSON 保存请求（<c>POST /api/flow/save</c>）。</summary>
+public sealed record FlowSaveRequest
+{
+    /// <summary>可选预期 TerritoryId（用于防误覆盖）。</summary>
+    public uint? TerritoryId { get; init; }
+
+    /// <summary>待保存的 <c>*.flow.json</c> 原始文本。</summary>
+    public string? SourceText { get; init; }
+}
+
+/// <summary>流程 JSON 保存响应（<c>POST /api/flow/save</c>）。</summary>
+public sealed record FlowSaveResponse
+{
+    /// <summary>是否保存成功。</summary>
+    public bool Ok { get; init; }
+
+    /// <summary>目标 TerritoryId。</summary>
+    public uint TerritoryId { get; init; }
+
+    /// <summary>目标副本键名。</summary>
+    public string DutyKey { get; init; } = string.Empty;
+
+    /// <summary>落盘文件名。</summary>
+    public string FileName { get; init; } = string.Empty;
+
+    /// <summary>落盘绝对路径。</summary>
+    public string? FilePath { get; init; }
+
+    /// <summary>校验是否通过。</summary>
+    public bool IsValid { get; init; }
+
+    /// <summary>错误级别问题数。</summary>
+    public int ErrorCount { get; init; }
+
+    /// <summary>警告级别问题数。</summary>
+    public int WarningCount { get; init; }
+
+    /// <summary>校验诊断问题列表。</summary>
+    public IReadOnlyList<FlowValidationIssueDto> Issues { get; init; } = [];
+
+    /// <summary>规范化后的 JSON。</summary>
+    public string? NormalizedJson { get; init; }
+
+    /// <summary>错误摘要（失败时非空）。</summary>
+    public string? Error { get; init; }
+
+    /// <summary>错误码（失败时非空）。</summary>
+    public string? ErrorCode { get; init; }
 }
 
 /// <summary>Boss 状态机阶段摘要投影。</summary>

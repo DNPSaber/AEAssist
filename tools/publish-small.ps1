@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  AEAssist4 小版本发布（只自增 z：1.3.0 -> 1.3.1）：Release 构建打包 → 提交 version.json / pluginmaster.json 并打 Tag → 创建 GitHub Release。
+  AEAssist4 小版本发布（只自增 z：1.3.0 -> 1.3.1）：Release 构建打包 → 提交 version.json 并打 Tag → 创建 GitHub Release。
 
 .DESCRIPTION
   委托 tools\publish-release.ps1 执行完整发布流程，固定使用 -Bump patch（只增修订号 z），

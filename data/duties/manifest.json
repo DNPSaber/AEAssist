@@ -65,13 +65,6 @@
       "mechanicsFile": "mechanics/a31angramainyu.mechanics.json"
     },
     {
-      "dutyKey": "d12aurum_vale",
-      "territoryId": 172,
-      "contentFinderConditionId": 5,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d12aurum_vale.mechanics.json"
-    },
-    {
       "dutyKey": "t01caduceus",
       "territoryId": 241,
       "contentFinderConditionId": 93,
@@ -259,13 +252,6 @@
       "contentFinderConditionId": 217,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/deepdungeon_606.mechanics.json"
-    },
-    {
-      "dutyKey": "d02shisui_of_the_violet_tides",
-      "territoryId": 616,
-      "contentFinderConditionId": 235,
-      "hasCustomScript": false,
-      "mechanicsFile": "mechanics/d02shisui_of_the_violet_tides.mechanics.json"
     },
     {
       "dutyKey": "d08temple_of_the_fist",
@@ -499,11 +485,35 @@
       "mechanicsFile": "mechanics/d05aitiascope.mechanics.json"
     },
     {
+      "dutyKey": "t_k5fa_995",
+      "territoryId": 995,
+      "contentFinderConditionId": 790,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "d01sastasha",
       "territoryId": 1036,
       "contentFinderConditionId": 4,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/d01sastasha.mechanics.json"
+    },
+    {
+      "dutyKey": "d_f1d1_1037",
+      "territoryId": 1037,
+      "contentFinderConditionId": 2,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "d_w1d1_1038",
+      "territoryId": 1038,
+      "contentFinderConditionId": 3,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "d_f1r1_1039",
+      "territoryId": 1039,
+      "contentFinderConditionId": 1,
+      "hasCustomScript": false
     },
     {
       "dutyKey": "d06haukke",
@@ -513,6 +523,12 @@
       "mechanicsFile": "mechanics/d06haukke.mechanics.json"
     },
     {
+      "dutyKey": "d_s1d2_1041",
+      "territoryId": 1041,
+      "contentFinderConditionId": 8,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "d10stone_vigil",
       "territoryId": 1042,
       "contentFinderConditionId": 11,
@@ -520,11 +536,41 @@
       "mechanicsFile": "mechanics/d10stone_vigil.mechanics.json"
     },
     {
+      "dutyKey": "d_w1d4_1043",
+      "territoryId": 1043,
+      "contentFinderConditionId": 15,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "d14praetorium",
       "territoryId": 1044,
       "contentFinderConditionId": 16,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/d14praetorium.mechanics.json"
+    },
+    {
+      "dutyKey": "t_w1fa_1045",
+      "territoryId": 1045,
+      "contentFinderConditionId": 56,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "t_s1fa_1046",
+      "territoryId": 1046,
+      "contentFinderConditionId": 57,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "t_r1fa_1047",
+      "territoryId": 1047,
+      "contentFinderConditionId": 58,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "t_w1d5_1048",
+      "territoryId": 1048,
+      "contentFinderConditionId": 830,
+      "hasCustomScript": false
     },
     {
       "dutyKey": "d09alzadaals_legacy",
@@ -546,6 +592,24 @@
       "contentFinderConditionId": 32,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/d29keeper_of_the_lake.mechanics.json"
+    },
+    {
+      "dutyKey": "d_d2d1_1064",
+      "territoryId": 1064,
+      "contentFinderConditionId": 37,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "d_d2d2_1065",
+      "territoryId": 1065,
+      "contentFinderConditionId": 39,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "d_r2d2_1066",
+      "territoryId": 1066,
+      "contentFinderConditionId": 34,
+      "hasCustomScript": false
     },
     {
       "dutyKey": "v1sildihnsubterrane",
@@ -646,6 +710,12 @@
       "mechanicsFile": "mechanics/eurekaorthos_1108.mechanics.json"
     },
     {
+      "dutyKey": "d_d2d3_1109",
+      "territoryId": 1109,
+      "contentFinderConditionId": 31,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "d06aetherochemical_research_facility",
       "territoryId": 1110,
       "contentFinderConditionId": 38,
@@ -695,6 +765,12 @@
       "mechanicsFile": "mechanics/v20shishuchochin.mechanics.json"
     },
     {
+      "dutyKey": "d_o3d1_1142",
+      "territoryId": 1142,
+      "contentFinderConditionId": 238,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "d03bardams_mettle",
       "territoryId": 1143,
       "contentFinderConditionId": 240,
@@ -709,6 +785,12 @@
       "mechanicsFile": "mechanics/d04doma_castle.mechanics.json"
     },
     {
+      "dutyKey": "d_g3d1_1145",
+      "territoryId": 1145,
+      "contentFinderConditionId": 242,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "d06ala_mhigo",
       "territoryId": 1146,
       "contentFinderConditionId": 247,
@@ -721,6 +803,12 @@
       "contentFinderConditionId": 823,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/d13lunar_subterrane.mechanics.json"
+    },
+    {
+      "dutyKey": "d_y6d1_1167",
+      "territoryId": 1167,
+      "contentFinderConditionId": 826,
+      "hasCustomScript": false
     },
     {
       "dutyKey": "d09drowned_city_of_skalla",
@@ -765,6 +853,12 @@
       "mechanicsFile": "mechanics/d03skydeep_cenote.mechanics.json"
     },
     {
+      "dutyKey": "t_y6fa_1195",
+      "territoryId": 1195,
+      "contentFinderConditionId": 832,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "d04vanguard",
       "territoryId": 1198,
       "contentFinderConditionId": 831,
@@ -777,6 +871,12 @@
       "contentFinderConditionId": 827,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/d06alexandria.mechanics.json"
+    },
+    {
+      "dutyKey": "t_x6fa_1200",
+      "territoryId": 1200,
+      "contentFinderConditionId": 995,
+      "hasCustomScript": false
     },
     {
       "dutyKey": "d05origenics",
@@ -793,6 +893,12 @@
       "mechanicsFile": "mechanics/d09yuweyawata_field_station.mechanics.json"
     },
     {
+      "dutyKey": "d_w1d2_1245",
+      "territoryId": 1245,
+      "contentFinderConditionId": 7,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "criticalengagement_1252",
       "territoryId": 1252,
       "contentFinderConditionId": 1018,
@@ -805,6 +911,12 @@
       "contentFinderConditionId": 1027,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/d10underkeep.mechanics.json"
+    },
+    {
+      "dutyKey": "d_w1d3_1267",
+      "territoryId": 1267,
+      "contentFinderConditionId": 9,
+      "hasCustomScript": false
     },
     {
       "dutyKey": "vaultoneiron",
@@ -890,6 +1002,12 @@
       "mechanicsFile": "mechanics/d11meso_terminal.mechanics.json"
     },
     {
+      "dutyKey": "t_x6fe_1295",
+      "territoryId": 1295,
+      "contentFinderConditionId": 1061,
+      "hasCustomScript": false
+    },
+    {
       "dutyKey": "quest",
       "territoryId": 1298,
       "contentFinderConditionId": 1045,
@@ -925,6 +1043,13 @@
       "mechanicsFile": "mechanics/d11dzemael_darkhold.mechanics.json"
     },
     {
+      "dutyKey": "d12aurum_vale",
+      "territoryId": 1331,
+      "contentFinderConditionId": 5,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d12aurum_vale.mechanics.json"
+    },
+    {
       "dutyKey": "d13the_clyteum",
       "territoryId": 1345,
       "contentFinderConditionId": 1011,
@@ -937,6 +1062,19 @@
       "contentFinderConditionId": 1093,
       "hasCustomScript": false,
       "mechanicsFile": "mechanics/criticalengagement_1346.mechanics.json"
+    },
+    {
+      "dutyKey": "d_r2d1_1366",
+      "territoryId": 1366,
+      "contentFinderConditionId": 36,
+      "hasCustomScript": false
+    },
+    {
+      "dutyKey": "d02shisui_of_the_violet_tides",
+      "territoryId": 1367,
+      "contentFinderConditionId": 235,
+      "hasCustomScript": false,
+      "mechanicsFile": "mechanics/d02shisui_of_the_violet_tides.mechanics.json"
     }
   ]
 }

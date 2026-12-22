@@ -108,7 +108,7 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             return;
 
         var drawList = ImGui.GetWindowDrawList();
-        DrawLayers(drawList, in transform, snapshot);
+        DrawLayers(drawList, in transform, snapshot, _configuration.Mechanics.Debug);
     }
 
     /// <summary>
@@ -166,15 +166,19 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             safeDpi);
     }
 
-    private static void DrawLayers(ImDrawListPtr drawList, in RadarCanvasTransform transform, RadarRenderSnapshot snapshot)
+    private static void DrawLayers(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        RadarRenderSnapshot snapshot,
+        MechanicsDebugOverlaySettings? debug)
     {
         if (drawList.IsNull || !transform.IsValid)
             return;
 
         using var clip = new ClipRectScope(drawList, transform.CanvasMin, transform.CanvasMax);
-        using var channels = DrawListChannelsScope.Split(drawList, 4, 0);
+        using var channels = DrawListChannelsScope.Split(drawList, 5, 0);
 
-        // Layer 0: arena boundary.
+        // Layer 0: arena boundary & optional SIPP corridor cells.
         channels.SetCurrentChannel(0);
         var bgCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.06f, 0.08f, 0.11f, 0.90f));
         drawList.AddRectFilled(transform.CanvasMin, transform.CanvasMax, bgCol, 6f * transform.DpiScale);
@@ -196,41 +200,88 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
             }
         }
 
-        // Layer 1: timed hazards.
+        if (debug?.ShowCorridorCells == true && snapshot.SippCorridorCount > 0)
+        {
+            var cellCol = ImGui.ColorConvertFloat4ToU32(UiColors.Info with { W = 0.35f });
+            for (var i = 0; i < snapshot.SippCorridorCount; i++)
+            {
+                var cp = transform.WorldToScreen(snapshot.SippCorridorCenters[i]);
+                drawList.AddCircleFilled(cp, 2.5f * transform.DpiScale, cellCol, 6);
+            }
+        }
+
+        // Layer 1: timed hazards with accurate geometric shapes.
         channels.SetCurrentChannel(1);
         for (var i = 0; i < snapshot.HazardCount; i++)
         {
             ref readonly var item = ref snapshot.Hazards[i];
             var alpha = item.RemainingSec < 1.5f ? 0.50f : item.RemainingSec < 4.0f ? 0.30f : 0.15f;
-            var colorVec = UiColors.Error with { W = alpha };
-            var fillCol = ImGui.ColorConvertFloat4ToU32(colorVec);
-            var strokeCol = ImGui.ColorConvertFloat4ToU32(UiColors.Error with { W = MathF.Min(0.9f, alpha + 0.3f) });
-            var center = transform.WorldToScreen(item.Primitive.Origin);
-            var radiusPx = MathF.Max(2f, item.Primitive.Param1 * transform.PixelsPerYalm);
-            if (item.Primitive.Kind == HazardKind.Circle)
+            var fillCol = ImGui.ColorConvertFloat4ToU32(UiColors.Error with { W = alpha });
+            var strokeCol = ImGui.ColorConvertFloat4ToU32(UiColors.Error with { W = MathF.Min(0.95f, alpha + 0.35f) });
+            var prim = item.Primitive;
+            DrawHazardShape(drawList, in transform, in prim, fillCol, strokeCol);
+        }
+
+        // Layer 2: target waypoint path, knockback vectors, and optional slot anchors.
+        channels.SetCurrentChannel(2);
+        var kbCol = ImGui.ColorConvertFloat4ToU32(UiColors.Warning);
+        for (var i = 0; i < snapshot.KnockbackCount; i++)
+        {
+            ref readonly var kb = ref snapshot.Knockbacks[i];
+            var dir = kb.IsRadial
+                ? NormalizeOrDefault(snapshot.SelfPosition - kb.OriginXZ, new Vector2(0f, 1f))
+                : HazardPrimitive.DirectionFromFacing(kb.DirectionRad);
+            var endXZ = snapshot.SelfPosition + (dir * MathF.Abs(kb.DistanceYalms));
+            var from = transform.WorldToScreen(snapshot.SelfPosition);
+            var to = transform.WorldToScreen(endXZ);
+            drawList.AddLine(from, to, kbCol, 2.0f * transform.DpiScale);
+            drawList.AddCircle(to, 4.0f * transform.DpiScale, kbCol, 12, 1.4f);
+        }
+
+        if (snapshot.NeedsMove || (debug?.ShowSippPath == true && snapshot.WaypointCount > 0))
+        {
+            var guideVec = snapshot.IsUnavoidable ? UiColors.Error : UiColors.Success;
+            var lineCol = ImGui.ColorConvertFloat4ToU32(guideVec);
+            var prev = transform.WorldToScreen(snapshot.SelfPosition);
+            if (snapshot.WaypointCount > 0)
             {
-                drawList.AddCircleFilled(center, radiusPx, fillCol, 28);
-                drawList.AddCircle(center, radiusPx, strokeCol, 28, 1.2f);
-            }
-            else if (item.Primitive.Kind == HazardKind.Donut)
-            {
-                drawList.AddCircle(center, radiusPx, strokeCol, 28, MathF.Max(2f, (item.Primitive.Param1 - item.Primitive.Param2) * transform.PixelsPerYalm * 0.5f));
+                for (var i = 0; i < snapshot.WaypointCount; i++)
+                {
+                    var wp = transform.WorldToScreen(snapshot.Waypoints[i]);
+                    drawList.AddLine(prev, wp, lineCol, 2.0f);
+                    if (debug?.ShowSippPath == true)
+                        drawList.AddCircleFilled(wp, 2.6f * transform.DpiScale, lineCol, 8);
+                    prev = wp;
+                }
             }
             else
             {
-                drawList.AddCircle(center, radiusPx, strokeCol, 20, 1.2f);
+                var to = transform.WorldToScreen(snapshot.TargetPointXZ);
+                drawList.AddLine(prev, to, lineCol, 2.0f);
+                prev = to;
             }
+
+            drawList.AddCircleFilled(prev, 4.2f * transform.DpiScale, lineCol, 12);
         }
 
-        // Layer 2: target waypoint arrow.
-        channels.SetCurrentChannel(2);
-        if (snapshot.NeedsMove)
+        if (snapshot.HasSippWait && debug?.ShowSippPath == true)
         {
-            var from = transform.WorldToScreen(snapshot.SelfPosition);
-            var to = transform.WorldToScreen(snapshot.TargetPointXZ);
-            var lineCol = ImGui.ColorConvertFloat4ToU32(UiColors.Success);
-            drawList.AddLine(from, to, lineCol, 2.0f);
-            drawList.AddCircleFilled(to, 4.0f * transform.DpiScale, lineCol, 12);
+            var waitCol = ImGui.ColorConvertFloat4ToU32(UiColors.Warning);
+            var wp = transform.WorldToScreen(snapshot.WaitPointXZ);
+            drawList.AddCircle(wp, 5.0f * transform.DpiScale, waitCol, 4, 1.6f);
+        }
+
+        if (debug?.ShowSlotAnchors == true && snapshot.SlotAnchorCount > 0)
+        {
+            for (var i = 0; i < snapshot.SlotAnchorCount; i++)
+            {
+                ref readonly var sa = ref snapshot.SlotAnchors[i];
+                var col = ImGui.ColorConvertFloat4ToU32(sa.IsLocked ? UiColors.Warning : UiColors.Info);
+                var ap = transform.WorldToScreen(sa.AnchorXZ);
+                drawList.AddCircle(ap, 5.5f * transform.DpiScale, col, 12, 1.5f);
+                if (sa.IsSelf)
+                    drawList.AddLine(transform.WorldToScreen(snapshot.SelfPosition), ap, col, 1.2f);
+            }
         }
 
         // Layer 3: entities & self.
@@ -255,6 +306,217 @@ public sealed class MechanicsRadarOverlayRenderer : IUiOverlayRenderer
                 drawList.AddCircleFilled(p, 3.2f * transform.DpiScale, allyCol, 10);
             }
         }
+
+        // Layer 4: optional compact hazard labels (zero-allocation TryFormat buffer).
+        channels.SetCurrentChannel(4);
+        if (debug?.ShowHazardLabels == true)
+        {
+            var labelCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandText);
+            var maxLabels = Math.Min(snapshot.HazardCount, 16);
+            Span<char> buf = stackalloc char[40];
+            for (var i = 0; i < maxLabels; i++)
+            {
+                ref readonly var item = ref snapshot.Hazards[i];
+                var len = FormatHazardTag(in item, buf);
+                if (len <= 0)
+                    continue;
+                var p = transform.WorldToScreen(item.Primitive.Origin);
+                drawList.AddText(p, labelCol, buf[..len]);
+            }
+        }
+    }
+
+    private static void DrawHazardShape(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        in HazardPrimitive prim,
+        uint fillCol,
+        uint strokeCol)
+    {
+        var pxPerYalm = transform.PixelsPerYalm;
+        switch (prim.Kind)
+        {
+            case HazardKind.Circle:
+            {
+                var center = transform.WorldToScreen(prim.Origin);
+                var radiusPx = MathF.Max(2f, prim.Param1 * pxPerYalm);
+                drawList.AddCircleFilled(center, radiusPx, fillCol, 28);
+                drawList.AddCircle(center, radiusPx, strokeCol, 28, 1.2f);
+                break;
+            }
+            case HazardKind.Donut:
+            {
+                var center = transform.WorldToScreen(prim.Origin);
+                var outer = MathF.Max(2f, prim.Param1 * pxPerYalm);
+                var inner = MathF.Max(0f, prim.Param2 * pxPerYalm);
+                var thick = MathF.Max(2f, outer - inner);
+                drawList.AddCircle(center, (outer + inner) * 0.5f, strokeCol, 32, thick);
+                break;
+            }
+            case HazardKind.Cone:
+            case HazardKind.DonutSector:
+            {
+                const int segs = 16;
+                var innerR = prim.Kind == HazardKind.DonutSector ? MathF.Max(0f, prim.Param2) : 0f;
+                var halfAngle = prim.Kind == HazardKind.DonutSector ? prim.Param3 : prim.Param2;
+                var outerR = MathF.Max(0.5f, prim.Param1);
+                Span<Vector2> outerPts = stackalloc Vector2[segs + 1];
+                for (var s = 0; s <= segs; s++)
+                {
+                    var ang = prim.FacingRadians + halfAngle * ((2f * s / segs) - 1f);
+                    outerPts[s] = transform.WorldToScreen(prim.Origin + (HazardPrimitive.DirectionFromFacing(ang) * outerR));
+                }
+
+                if (innerR <= 0.1f)
+                {
+                    var center = transform.WorldToScreen(prim.Origin);
+                    drawList.AddLine(center, outerPts[0], strokeCol, 1.2f);
+                    drawList.AddLine(center, outerPts[segs], strokeCol, 1.2f);
+                    drawList.AddPolyline(ref outerPts[0], segs + 1, strokeCol, ImDrawFlags.None, 1.2f);
+                    for (var s = 0; s < segs; s++)
+                        drawList.AddTriangleFilled(center, outerPts[s], outerPts[s + 1], fillCol);
+                }
+                else
+                {
+                    Span<Vector2> innerPts = stackalloc Vector2[segs + 1];
+                    for (var s = 0; s <= segs; s++)
+                    {
+                        var ang = prim.FacingRadians + halfAngle * ((2f * s / segs) - 1f);
+                        innerPts[s] = transform.WorldToScreen(prim.Origin + (HazardPrimitive.DirectionFromFacing(ang) * innerR));
+                        if (s > 0)
+                            drawList.AddQuadFilled(innerPts[s - 1], outerPts[s - 1], outerPts[s], innerPts[s], fillCol);
+                    }
+                    drawList.AddPolyline(ref outerPts[0], segs + 1, strokeCol, ImDrawFlags.None, 1.2f);
+                    drawList.AddPolyline(ref innerPts[0], segs + 1, strokeCol, ImDrawFlags.None, 1.2f);
+                    drawList.AddLine(innerPts[0], outerPts[0], strokeCol, 1.2f);
+                    drawList.AddLine(innerPts[segs], outerPts[segs], strokeCol, 1.2f);
+                }
+                break;
+            }
+            case HazardKind.Rect:
+            {
+                var fwd = HazardPrimitive.DirectionFromFacing(prim.FacingRadians);
+                var right = new Vector2(fwd.Y, -fwd.X);
+                var hw = prim.Param2;
+                var front = prim.Origin + (fwd * prim.Param1);
+                var back = prim.Origin - (fwd * prim.Param3);
+                var p0 = transform.WorldToScreen(front - (right * hw));
+                var p1 = transform.WorldToScreen(front + (right * hw));
+                var p2 = transform.WorldToScreen(back + (right * hw));
+                var p3 = transform.WorldToScreen(back - (right * hw));
+                drawList.AddQuadFilled(p0, p1, p2, p3, fillCol);
+                drawList.AddQuad(p0, p1, p2, p3, strokeCol, 1.2f);
+                break;
+            }
+            case HazardKind.Cross:
+            {
+                var fwd = HazardPrimitive.DirectionFromFacing(prim.FacingRadians);
+                var right = new Vector2(fwd.Y, -fwd.X);
+                var len = prim.Param1;
+                var hw = prim.Param2;
+                DrawRectQuad(drawList, in transform, prim.Origin, fwd, right, len, len, hw, fillCol, strokeCol);
+                DrawRectQuad(drawList, in transform, prim.Origin, right, fwd, len, len, hw, fillCol, strokeCol);
+                break;
+            }
+            case HazardKind.Capsule:
+            {
+                var delta = prim.SecondaryPoint - prim.Origin;
+                var len = delta.Length();
+                if (len < 1e-3f)
+                {
+                    var c = transform.WorldToScreen(prim.Origin);
+                    drawList.AddCircleFilled(c, MathF.Max(2f, prim.Param1 * pxPerYalm), fillCol, 16);
+                    break;
+                }
+                var dir = delta / len;
+                var right = new Vector2(dir.Y, -dir.X);
+                DrawRectQuad(drawList, in transform, prim.Origin, dir, right, len, 0f, prim.Param1, fillCol, strokeCol);
+                break;
+            }
+            case HazardKind.Polygon when prim.VertexCount >= 3:
+            {
+                Span<Vector2> pts = stackalloc Vector2[8];
+                var n = Math.Min((int)prim.VertexCount, 8);
+                for (var v = 0; v < n; v++)
+                    pts[v] = transform.WorldToScreen(prim.PolygonVertices[v]);
+                drawList.AddConvexPolyFilled(ref pts[0], n, fillCol);
+                drawList.AddPolyline(ref pts[0], n, strokeCol, ImDrawFlags.Closed, 1.2f);
+                break;
+            }
+            default:
+            {
+                var center = transform.WorldToScreen(prim.Origin);
+                var radiusPx = MathF.Max(2f, prim.Param1 * pxPerYalm);
+                drawList.AddCircle(center, radiusPx, strokeCol, 20, 1.2f);
+                break;
+            }
+        }
+    }
+
+    private static void DrawRectQuad(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        Vector2 origin,
+        Vector2 fwd,
+        Vector2 right,
+        float frontLen,
+        float backLen,
+        float halfWidth,
+        uint fillCol,
+        uint strokeCol)
+    {
+        var front = origin + (fwd * frontLen);
+        var back = origin - (fwd * backLen);
+        var p0 = transform.WorldToScreen(front - (right * halfWidth));
+        var p1 = transform.WorldToScreen(front + (right * halfWidth));
+        var p2 = transform.WorldToScreen(back + (right * halfWidth));
+        var p3 = transform.WorldToScreen(back - (right * halfWidth));
+        drawList.AddQuadFilled(p0, p1, p2, p3, fillCol);
+        drawList.AddQuad(p0, p1, p2, p3, strokeCol, 1.2f);
+    }
+
+    private static Vector2 NormalizeOrDefault(Vector2 v, Vector2 fallback)
+    {
+        var lenSq = v.LengthSquared();
+        return lenSq > 1e-6f ? v / MathF.Sqrt(lenSq) : fallback;
+    }
+
+    internal static int FormatHazardTag(in RadarHazardItem item, Span<char> dest)
+    {
+        var pos = 0;
+        if (item.ActionId != 0u)
+        {
+            dest[pos++] = 'A';
+            if (!item.ActionId.TryFormat(dest[pos..], out var w))
+                return pos;
+            pos += w;
+        }
+        else if (item.RuleId != 0u)
+        {
+            dest[pos++] = 'R';
+            if (!item.RuleId.TryFormat(dest[pos..], out var w))
+                return pos;
+            pos += w;
+        }
+        else
+        {
+            return 0;
+        }
+
+        if (pos + 2 >= dest.Length)
+            return pos;
+        dest[pos++] = ' ';
+        var ms = (int)MathF.Max(0f, item.RemainingSec * 1000f);
+        if (!ms.TryFormat(dest[pos..], out var mw))
+            return pos;
+        pos += mw;
+        if (pos + 2 < dest.Length)
+        {
+            dest[pos++] = 'm';
+            dest[pos++] = 's';
+        }
+
+        return pos;
     }
 
     private string ResolveWindowTitle()

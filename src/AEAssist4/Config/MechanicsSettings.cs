@@ -105,6 +105,23 @@ public sealed class MechanicsCoopSettings
     };
 }
 
+/// <summary>Optional debug overlay toggles for the 2D tactical radar and 3D scene guides.</summary>
+[Serializable]
+public sealed class MechanicsDebugOverlaySettings
+{
+    /// <summary>Whether to draw SIPP candidate waypoints and refined path markers.</summary>
+    public bool ShowSippPath { get; set; }
+
+    /// <summary>Whether to draw compact ActionId/RuleId and countdown labels on hazards.</summary>
+    public bool ShowHazardLabels { get; set; }
+
+    /// <summary>Whether to draw combinatorial slot anchors and self-slot binding lines.</summary>
+    public bool ShowSlotAnchors { get; set; }
+
+    /// <summary>Whether to draw coarse SIPP corridor cell centers.</summary>
+    public bool ShowCorridorCells { get; set; }
+}
+
 /// <summary>Top-level persistent configuration for the Mechanics avoidance solver and 2D tactical radar.</summary>
 [Serializable]
 public sealed class MechanicsSettings
@@ -121,8 +138,14 @@ public sealed class MechanicsSettings
     /// <summary>Built-in strategy profile id: NaPf.</summary>
     public const string StrategyProfileNaPf = "NaPf";
 
-    /// <summary>Whether the mechanics solver and micro-movement are enabled (default false).</summary>
+    /// <summary>Whether the mechanics module is enabled (default false).</summary>
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Whether the mechanics solver may submit micro-movement and facing overrides to MovementArbiter (default false).
+    /// When false while visual guides are active, the module runs in pure visual-assist mode.
+    /// </summary>
+    public bool ControlMovement { get; set; }
 
     /// <summary>Whether the background tactical solver thread is enabled when active (default true).</summary>
     public bool AsyncSolverEnabled { get; set; } = true;
@@ -139,6 +162,9 @@ public sealed class MechanicsSettings
     /// <summary>2D radar and minimal 3D ground projection UI settings.</summary>
     public RadarUiSettings Radar { get; set; } = new();
 
+    /// <summary>Optional debug overlay layer toggles for 2D radar and 3D scene guides.</summary>
+    public MechanicsDebugOverlaySettings Debug { get; set; } = new();
+
     /// <summary>Geometric margins and SRD cooperative parameters.</summary>
     public MechanicsCoopSettings Coop { get; set; } = new();
 
@@ -148,11 +174,25 @@ public sealed class MechanicsSettings
     /// <summary>Per-duty persisted strategy selection overrides keyed by dutyKey.</summary>
     public Dictionary<string, DutyStrategySelection> EncounterStrategies { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Returns whether the solver and hazard sensor should be active this frame.
+    /// Strictly lazy: returns false when disabled (unless the standalone 2D radar is explicitly enabled)
+    /// or when enabled with movement control, 2D radar, and 3D scene guides all turned off.
+    /// </summary>
+    public bool ComputeIsEffectivelyActive()
+    {
+        var radarOn = Radar?.Enabled == true;
+        var sceneOn = Radar?.ShowWorld3DOverlay == true;
+        return Enabled ? (ControlMovement || radarOn || sceneOn) : radarOn;
+    }
+
     /// <summary>Normalizes nullable nested members and numeric bounds.</summary>
     public MechanicsSettings Normalize()
     {
         Radar ??= new RadarUiSettings();
         Radar.Normalize();
+
+        Debug ??= new MechanicsDebugOverlaySettings();
 
         Coop ??= new MechanicsCoopSettings();
         Coop.Normalize();

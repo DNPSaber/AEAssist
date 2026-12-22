@@ -1,15 +1,15 @@
 ﻿<#
 .SYNOPSIS
-  AEAssist4 一键发布：更新日志预检 → Release 构建与打包 → 提交 version.json / pluginmaster.json 并打 Tag → 创建 GitHub Release。
+  AEAssist4 一键发布：更新日志预检 → Release 构建与打包 → 提交 version.json 并打 Tag → 创建 GitHub Release。
 
 .DESCRIPTION
   通过 GitHub CLI (`gh`) 将 AEAssist4 发布为标准 Dalamud 自定义插件仓库资产：
     0. 预检 git / dotnet / gh 登录状态、工作区干净性及待发布提交日志，导出 Output\Release\ReleaseNotes-<ver>.md
     1. build-release.bat                          宿主 + 23 ACR + TimelineSkills + Timelines + Duties + 扁平 AEAssist4.zip + pluginmaster.json
-    2. 写入 version.json 与仓库根 pluginmaster.json，提交并创建 tag v<ver>，推送到 origin
+    2. 写入 version.json，提交并创建 tag v<ver>，推送到 origin
     3. gh release create v<ver> 上传 Output\Release\AEAssist4.zip 与 Output\Release\pluginmaster.json
   默认使用 -Bump minor（常规发布：y+1，z 归 0）；小改动发布见 publish-small.bat（-Bump patch：仅 z+1）。
-  加 -DryRun 仅完成构建、打包与校验并预览目标版本与发布命令，不改动 version.json、pluginmaster.json、git 或 GitHub。
+  加 -DryRun 仅完成构建、打包与校验并预览目标版本与发布命令，不改动 version.json、git 或 GitHub。
 
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish-release.ps1
@@ -29,7 +29,7 @@ param(
     [string]$RepoSlug = 'AEAssistDev/AEAssist',
     # 日志文件名前缀，区分常规发布与小版本发布日志。
     [string]$LogPrefix = 'publish-release',
-    # 仅构建打包并预览发布信息，不修改 version.json、pluginmaster.json、git 或 GitHub。
+    # 仅构建打包并预览发布信息，不修改 version.json、git 或 GitHub。
     [switch]$DryRun,
     # 允许工作区存在未提交改动时继续发布（默认拒绝脏工作区）。
     [switch]$AllowDirty,
@@ -215,7 +215,6 @@ try {
     $releaseNotesFile = ''
     $zipPath = Join-Path $repo 'Output\Release\AEAssist4.zip'
     $stagedMasterPath = Join-Path $repo 'Output\Release\pluginmaster.json'
-    $rootMasterPath = Join-Path $repo 'pluginmaster.json'
     $summaryMessage = ''
 
     try {
@@ -319,14 +318,12 @@ try {
         $previousReleaseVersion = $env:AEAssistReleaseVersion
         $previousReleaseBump = $env:AEAssistReleaseBump
         $previousRepoSlug = $env:AEAssistRepoSlug
-        $previousNotesFile = $env:AEAssistReleaseNotesFile
         try {
             $env:AEAssistNotesMode = 'strict'
             $env:AEAssistVersionFile = $versionPath
             $env:AEAssistReleaseVersion = $targetVersion
             $env:AEAssistReleaseBump = $Bump
             $env:AEAssistRepoSlug = $effectiveRepoSlug
-            $env:AEAssistReleaseNotesFile = $releaseNotesFile
             $code = Invoke-Logged -Title '构建与打包 (build-release.bat)' -LogPath $buildLog -Action { cmd.exe /c build-release.bat }
         } finally {
             $env:AEAssistNotesMode = $previousNotesMode
@@ -334,7 +331,6 @@ try {
             $env:AEAssistReleaseVersion = $previousReleaseVersion
             $env:AEAssistReleaseBump = $previousReleaseBump
             $env:AEAssistRepoSlug = $previousRepoSlug
-            $env:AEAssistReleaseNotesFile = $previousNotesFile
         }
         if ($code -ne 0) { throw "构建或打包失败（退出码 $code）。" }
 
@@ -350,10 +346,12 @@ try {
         $masterContent = Get-Content -LiteralPath $stagedMasterPath -Raw -Encoding UTF8
         $ghCommandPreview = "gh release create `"$tagName`" `"$zipPath`" `"$stagedMasterPath`" --repo `"$effectiveRepoSlug`" --title `"AEAssist4 $tagName`" --notes-file `"$releaseNotesFile`""
 
+        $customRepoUrl = "https://github.com/$effectiveRepoSlug/releases/latest/download/pluginmaster.json"
         $pkgSummaryLines = @(
             "TargetVersion : $targetVersion ($tagName)",
             ("ZipArtifact   : {0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB)),
             "PluginMaster  : $stagedMasterPath",
+            "CustomRepoUrl : $customRepoUrl",
             "ReleaseNotes  : $releaseNotesFile",
             "GhCommand     : $ghCommandPreview",
             "",
@@ -364,28 +362,27 @@ try {
 
         if ($DryRun) {
             Write-Host ''
-            Write-Host '=== DryRun 预览（未修改 version.json、pluginmaster.json、git 或 GitHub） ===' -ForegroundColor Yellow
+            Write-Host '=== DryRun 预览（未修改 version.json、git 或 GitHub） ===' -ForegroundColor Yellow
             Write-Host ($pkgSummaryLines -join [Environment]::NewLine)
             $outcome = 'success'
-            $summaryMessage = "DryRun 完成：目标版本 $targetVersion（$tagName）。`n`n产物：`n- $zipPath ({0:N2} MB)`n- $stagedMasterPath`n- $releaseNotesFile`n`n未改动 version.json、根目录 pluginmaster.json、git 或 GitHub。" -f ($zipInfo.Length / 1MB)
+            $summaryMessage = "DryRun 完成：目标版本 $targetVersion（$tagName）。`n`n产物：`n- $zipPath ({0:N2} MB)`n- $stagedMasterPath`n- $releaseNotesFile`n`n自定义插件库：$customRepoUrl`n`n未改动 version.json、git 或 GitHub。" -f ($zipInfo.Length / 1MB)
         } else {
-            $stage = '更新 version.json / pluginmaster.json 并推送 Tag'
+            $stage = '更新 version.json 并推送 Tag'
             $activeLog = $gitLog
             Write-VersionFileDoc -Path $versionPath -PublishedVersion $targetVersion
-            Copy-Item -LiteralPath $stagedMasterPath -Destination $rootMasterPath -Force
 
             try {
-                if ((Invoke-GitLogged -GitArgs @('add', '--', $VersionFile, 'pluginmaster.json')) -ne 0) {
-                    throw 'git add version.json pluginmaster.json 失败。'
+                if ((Invoke-GitLogged -GitArgs @('add', '--', $VersionFile)) -ne 0) {
+                    throw 'git add version.json 失败。'
                 }
 
-                & git diff --cached --quiet -- $VersionFile 'pluginmaster.json'
+                & git diff --cached --quiet -- $VersionFile
                 if ($LASTEXITCODE -ne 0) {
-                    if ((Invoke-GitLogged -GitArgs @('commit', '-m', "chore(release): 更新发布版本号为 $targetVersion", '--', $VersionFile, 'pluginmaster.json')) -ne 0) {
+                    if ((Invoke-GitLogged -GitArgs @('commit', '-m', "chore(release): 更新发布版本号为 $targetVersion", '--', $VersionFile)) -ne 0) {
                         throw 'git commit 失败。'
                     }
                 } else {
-                    $script:gitLines.Add('(version.json 与 pluginmaster.json 没有变化，跳过 commit)')
+                    $script:gitLines.Add('(version.json 没有变化，跳过 commit)')
                 }
 
                 if ((Invoke-GitLogged -GitArgs @('tag', $tagName)) -ne 0) {
@@ -411,7 +408,7 @@ try {
             }
 
             $outcome = 'success'
-            $summaryMessage = "版本 $targetVersion（$tagName）已发布至 GitHub Releases，仓库根目录 pluginmaster.json 与 version.json 已同步推送。`n`nGitHub Release：https://github.com/$effectiveRepoSlug/releases/tag/$tagName`n自定义插件库（Release 资产）：https://github.com/$effectiveRepoSlug/releases/latest/download/pluginmaster.json`n自定义插件库（仓库分支）：https://raw.githubusercontent.com/$effectiveRepoSlug/main/pluginmaster.json"
+            $summaryMessage = "版本 $targetVersion（$tagName）已发布至 GitHub Releases，version.json 与 Tag 已同步推送。`n`nGitHub Release：https://github.com/$effectiveRepoSlug/releases/tag/$tagName`n自定义插件库：$customRepoUrl"
         }
     } catch {
         $failureText = $_.Exception.Message

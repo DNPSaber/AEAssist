@@ -19,6 +19,9 @@ public sealed class StudioPathGuard
     /// <summary>允许的战斗日志与回放数据扩展名列表。</summary>
     public static readonly string[] AllowedLogAndReplayExtensions = [".jsonl", ".json"];
 
+    /// <summary>允许的副本流程定义扩展名列表。</summary>
+    public static readonly string[] AllowedFlowExtensions = [".flow.json"];
+
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private static readonly HashSet<string> ReservedWindowsDeviceNames = new(StringComparer.OrdinalIgnoreCase)
@@ -108,6 +111,63 @@ public sealed class StudioPathGuard
             || !candidate.StartsWith(_overridesRootWithSep, StringComparison.OrdinalIgnoreCase))
         {
             error = $"Override path '{cleanDutyKey}/{cleanFileName}' escapes overrides root.";
+            errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
+            return false;
+        }
+
+        fullPath = candidate;
+        return true;
+    }
+
+    /// <summary>
+    /// 校验并解析副本流程文件路径：<c>&lt;scriptsRoot&gt;/flows/&lt;territoryId&gt;.flow.json</c>。
+    /// 严格限定 <paramref name="territoryId"/> &gt; 0 并拦截任何路径穿越或根目录越界。
+    /// </summary>
+    public static bool TryResolveFlowFilePath(
+        string? scriptsRoot,
+        uint territoryId,
+        out string fullPath,
+        out string error,
+        out string errorCode)
+    {
+        fullPath = string.Empty;
+        error = string.Empty;
+        errorCode = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(scriptsRoot))
+        {
+            error = "Scripts root directory cannot be empty.";
+            errorCode = "STUDIO-PATH-EMPTY";
+            return false;
+        }
+
+        if (territoryId == 0u)
+        {
+            error = "Flow territoryId must be greater than zero.";
+            errorCode = "STUDIO-FLOW-INVALID-TERRITORY";
+            return false;
+        }
+
+        var rootFull = Path.GetFullPath(scriptsRoot);
+        var rootWithSep = EnsureTrailingSeparator(rootFull);
+        var flowsDir = Path.GetFullPath(Path.Combine(rootFull, "flows"));
+        var flowsDirWithSep = EnsureTrailingSeparator(flowsDir);
+        if (!flowsDirWithSep.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        {
+            error = "Flows directory escapes scripts root.";
+            errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
+            return false;
+        }
+
+        var fileName = $"{territoryId}.flow.json";
+        var candidate = Path.GetFullPath(Path.Combine(flowsDir, fileName));
+        var parentDir = Path.GetDirectoryName(candidate);
+        if (string.IsNullOrEmpty(parentDir)
+            || !string.Equals(EnsureTrailingSeparator(parentDir), flowsDirWithSep, StringComparison.OrdinalIgnoreCase)
+            || !candidate.StartsWith(flowsDirWithSep, StringComparison.OrdinalIgnoreCase)
+            || !candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        {
+            error = $"Flow path '{fileName}' escapes flows directory.";
             errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
             return false;
         }

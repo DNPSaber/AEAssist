@@ -382,8 +382,11 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .dot-pull { background: #38bdf8; }
 .dot-interact { background: #f59e0b; }
 .dot-boss { background: #ef4444; }
-.dot-transition { background: #a855f7; }
+.dot-shortcut { background: #a855f7; }
+.dot-transition { background: #c084fc; }
+.dot-wait { background: #22c55e; }
 .dot-branch { background: #22c55e; }
+.dot-danger { background: #ef4444; box-shadow: 0 0 6px rgba(239, 68, 68, 0.8); }
 .dot-tank { background: #3b82f6; }
 .dot-healer { background: #22c55e; }
 .dot-melee { background: #ef4444; }
@@ -392,6 +395,138 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .dot-ally { background: #94a3b8; }
 .dot-hazard { background: rgba(239, 68, 68, 0.75); }
 .dot-landmark { background: #facc15; }
+
+/* DutyFlow Visual Editor Extras */
+.new-flow-drawer {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(13, 21, 38, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.floor-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(13, 21, 38, 0.55);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.floor-bar-label {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.floor-pills {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.canvas-hint {
+  font-size: 10px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+
+.canvas-wrap canvas.mode-add { cursor: crosshair; }
+.canvas-wrap canvas.mode-drag { cursor: grabbing; }
+
+.inspector-tabs {
+  display: flex;
+  gap: 5px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(13, 21, 38, 0.45);
+  flex-shrink: 0;
+}
+
+.inspector-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.node-ops-bar {
+  display: flex;
+  gap: 4px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.flow-form-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 5px;
+}
+
+.form-section-title {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 10px;
+  font-weight: 650;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.check-row input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.wp-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 1fr 1fr 24px;
+  gap: 4px;
+  align-items: center;
+}
+
+.wp-row input { padding: 3px 5px; font-size: 11px; font-family: ui-monospace, Consolas, monospace; }
+.wp-idx { font-size: 10px; color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+
+.badge.dirty {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+button.active-toggle {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: #22c55e;
+  color: #bbf7d0;
+}
 
 /* Sub-panels & Tables */
 .sub-panel {

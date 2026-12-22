@@ -95,6 +95,16 @@ if errorlevel 1 (
 )
 
 echo.
+echo === [1b/5] tools\AEAssist4.Studio (interactive DutyFlow and replay studio) ===
+dotnet build tools\AEAssist4.Studio\AEAssist4.Studio.csproj -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:m %EXTRA%
+if errorlevel 1 (
+  echo.
+  echo [ERR] AEAssist4.Studio build failed.
+  set "EXITCODE=1"
+  goto done
+)
+
+echo.
 echo === [2/5] acr\AEAssist.ACR.sln (ACR: all ACR entry packages / Common / tools) ===
 dotnet build acr\AEAssist.ACR.sln -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:m %EXTRA%
 if errorlevel 1 (

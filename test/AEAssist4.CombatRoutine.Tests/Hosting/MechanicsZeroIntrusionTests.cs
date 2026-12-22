@@ -60,4 +60,41 @@ public sealed class MechanicsZeroIntrusionTests
         using var directHost = new AsyncTacticalComputeHost(new TacticalPipelineKernel(clock), clock);
         Assert.False(directHost.IsRunning);
     }
+
+    [Fact]
+    public void EnabledWithAllOutputsDisabledRemainsStrictlyLazy()
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = false;
+        config.Mechanics.Radar.Enabled = false;
+        config.Mechanics.Radar.ShowWorld3DOverlay = false;
+        config.Mechanics.AsyncSolverEnabled = true;
+
+        var clock = new ZeroClock();
+        using var encounterHost = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var coordinator = new MechanicsCoordinator(
+            config,
+            encounterHost,
+            new AutoHazardSensor(data: new AEAssist4.Simulator.Mocks.MockMemApiData()),
+            dispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker());
+
+        Assert.False(config.Mechanics.ControlMovement);
+        Assert.False(coordinator.RequiresFullFrameSampling);
+        Assert.False(coordinator.IsRadarVisible);
+        Assert.False(coordinator.Is3DProjectionEnabled);
+
+        var frame = new CombatRoutine.Contracts.CombatFrame
+        {
+            Header = new CombatRoutine.Contracts.CombatFrameHeader { SampledAtMs = 1000L }
+        };
+        coordinator.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+
+        Assert.False(encounterHost.IsCatalogLoaded);
+        Assert.False(dispatcher.IsAsyncThreadRunning);
+        Assert.False(dispatcher.IsWorkspaceAllocated);
+    }
 }

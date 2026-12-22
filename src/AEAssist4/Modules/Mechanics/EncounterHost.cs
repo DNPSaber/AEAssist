@@ -6,6 +6,38 @@ using AEAssist4.Framework.Log;
 
 namespace AEAssist4.Mechanics;
 
+/// <summary>Extended encounter script load state for diagnostics.</summary>
+public enum EncounterScriptState : byte
+{
+    /// <summary>No custom script for the active duty.</summary>
+    None = 0,
+    /// <summary>Background Roslyn compilation in progress.</summary>
+    Prewarming = 1,
+    /// <summary>Custom script compiled and active.</summary>
+    Loaded = 2,
+    /// <summary>Compilation or load failed.</summary>
+    Failed = 3,
+    /// <summary>Previous failure latched in the O(1) negative cache.</summary>
+    NegativeCached = 4
+}
+
+/// <summary>Read-only diagnostic snapshot of <see cref="EncounterHost"/>.</summary>
+public readonly record struct EncounterDebugInfo(
+    uint TerritoryId,
+    string DutyKey,
+    string DutiesDirectory,
+    bool CatalogLoaded,
+    int LoadedDutyCount,
+    string ActiveStageId,
+    int DeclarativeRuleCount,
+    int ActiveEffectCount,
+    string ActiveStrategyId,
+    bool HasScript,
+    EncounterScriptState ScriptState,
+    string ScriptErrorSummary,
+    int NegativeCacheCount,
+    uint PrewarmingTerritoryId);
+
 /// <summary>
 /// Lazy encounter host owning a private per-run <see cref="EncounterRunState"/> (no global blackboard).
 /// Loads pure-JSON duties from <c>Duties/</c> only after first activation, compiles optional custom
@@ -36,7 +68,13 @@ public sealed class EncounterHost : IDisposable
     private DutyStrategyCatalog _activeStrategies = DutyStrategyCatalog.Empty;
     private long _prewarmGeneration;
     private uint _prewarmingTerritoryId;
+    private string _activeStrategyId = string.Empty;
+    private string _lastScriptError = string.Empty;
+    private int _lastScriptState;
+    private PendingCompileLog? _pendingCompileLog;
     private bool _disposed;
+
+    private sealed record PendingCompileLog(string DutyKey, bool Succeeded, double ElapsedMs, int DiagnosticCount, string? Error);
 
     /// <summary>Constructs the lazy encounter host.</summary>
     public EncounterHost(
@@ -70,6 +108,39 @@ public sealed class EncounterHost : IDisposable
     /// <summary>Private per-run encounter state (never shared globally).</summary>
     public EncounterRunState RunState => _runState;
 
+    /// <summary>Active declarative engine stage id (empty if none).</summary>
+    public string ActiveStageId => _activeDeclarative?.CurrentStageId ?? string.Empty;
+
+    /// <summary>Effective strategy id applied to the active duty.</summary>
+    public string ActiveStrategyId => _activeStrategyId;
+
+    /// <summary>Returns a lightweight read-only diagnostic snapshot of the encounter host.</summary>
+    public EncounterDebugInfo GetDebugInfo()
+    {
+        var hasScript = _activeScriptResult?.Script is not null;
+        var state = (EncounterScriptState)Volatile.Read(ref _lastScriptState);
+        if (Volatile.Read(ref _prewarmingTerritoryId) != 0u && !hasScript)
+            state = EncounterScriptState.Prewarming;
+        else if (hasScript)
+            state = EncounterScriptState.Loaded;
+
+        return new EncounterDebugInfo(
+            TerritoryId: _activeTerritoryId,
+            DutyKey: _activeDutyKey ?? string.Empty,
+            DutiesDirectory: _dutiesDirectory ?? string.Empty,
+            CatalogLoaded: _catalogInitialized,
+            LoadedDutyCount: _catalog.Count,
+            ActiveStageId: _activeDeclarative?.CurrentStageId ?? string.Empty,
+            DeclarativeRuleCount: _activeDeclarative?.RuleCount ?? 0,
+            ActiveEffectCount: _activeDeclarative?.ActiveEffectCount ?? 0,
+            ActiveStrategyId: _activeStrategyId,
+            HasScript: hasScript,
+            ScriptState: state,
+            ScriptErrorSummary: Volatile.Read(ref _lastScriptError) ?? string.Empty,
+            NegativeCacheCount: _scriptCompiler.NegativeCacheCount,
+            PrewarmingTerritoryId: Volatile.Read(ref _prewarmingTerritoryId));
+    }
+
     /// <summary>Ensures the JSON duty catalog is loaded from disk (called lazily only when enabled).</summary>
     public void EnsureCatalogLoaded()
     {
@@ -81,7 +152,17 @@ public sealed class EncounterHost : IDisposable
         if (string.IsNullOrWhiteSpace(_dutiesDirectory) || !Directory.Exists(_dutiesDirectory))
             return;
 
+        var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
         var report = _catalog.LoadFromDirectory(_dutiesDirectory);
+        var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
+        CombatLog.TrustLoad(
+            "declarative_catalog",
+            0u,
+            report.IsSuccess,
+            elapsedMs,
+            kind: "catalog",
+            error: report.IsSuccess ? null : $"{report.Errors.Count} errors",
+            src: nameof(EncounterHost));
         if (!report.IsSuccess)
             CoreLogger.Warning($"Duties catalog loaded with {report.Errors.Count} issue(s) from {_dutiesDirectory}.");
     }
@@ -94,11 +175,22 @@ public sealed class EncounterHost : IDisposable
         if (string.IsNullOrWhiteSpace(_dutiesDirectory))
             return new DutyCatalogLoadReport();
 
+        var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
         var report = _catalog.LoadFromDirectory(_dutiesDirectory);
+        var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
+        CombatLog.TrustLoad(
+            "declarative_catalog",
+            0u,
+            report.IsSuccess,
+            elapsedMs,
+            kind: "catalog_reload",
+            error: report.IsSuccess ? null : $"{report.Errors.Count} errors",
+            src: nameof(EncounterHost));
         _activeTerritoryId = 0u;
         DisposeActiveScript();
         _activeDeclarative = null;
         _activeDutyKey = null;
+        _activeStrategyId = string.Empty;
         _activeStrategies = DutyStrategyCatalog.Empty;
         return report;
     }
@@ -117,6 +209,7 @@ public sealed class EncounterHost : IDisposable
             return false;
 
         EnsureCatalogLoaded();
+        FlushPendingCompileLog();
 
         var territoryId = frame.Encounter.TerritoryId ?? 0u;
         var sessionChanged = runtimeSessionId != _lastRuntimeSessionId;
@@ -132,6 +225,7 @@ public sealed class EncounterHost : IDisposable
         var world = _worldTracker.ProcessFrame(in frame, activeModule: null);
         if (_activeScriptResult?.Script is { } script)
         {
+            sink.SetActiveSource(HazardSourceKind.Script);
             script.Update(in world);
             script.Emit(in world, sink);
             return true;
@@ -139,6 +233,7 @@ public sealed class EncounterHost : IDisposable
 
         if (_activeDeclarative is { } engine)
         {
+            sink.SetActiveSource(HazardSourceKind.Declarative);
             engine.ProcessFrame(in frame, in world);
             engine.Emit(in world, sink);
             return true;
@@ -160,6 +255,7 @@ public sealed class EncounterHost : IDisposable
     public void ApplyCurrentStrategySelection()
     {
         var selection = _configuration.Mechanics.GetEffectiveSelection(_activeDutyKey);
+        _activeStrategyId = selection.StrategyId;
         _activeDeclarative?.SetActiveStrategy(selection.StrategyId);
         _activeScriptResult?.Script?.ApplyStrategy(selection);
     }
@@ -168,9 +264,13 @@ public sealed class EncounterHost : IDisposable
     public void ReleaseAll()
     {
         Interlocked.Increment(ref _prewarmGeneration);
-        _prewarmingTerritoryId = 0u;
+        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
+        Volatile.Write(ref _lastScriptError, string.Empty);
+        Interlocked.Exchange(ref _pendingCompileLog, null);
         _activeTerritoryId = 0u;
         _activeDutyKey = null;
+        _activeStrategyId = string.Empty;
         _activeDeclarative = null;
         _activeStrategies = DutyStrategyCatalog.Empty;
         DisposeActiveScript();
@@ -206,6 +306,7 @@ public sealed class EncounterHost : IDisposable
         _activeStrategies = bundle.Strategies;
 
         var selection = _configuration.Mechanics.GetEffectiveSelection(bundle.DutyKey);
+        _activeStrategyId = selection.StrategyId;
         if (bundle.Mechanics is not null)
         {
             _activeDeclarative = new DeclarativeEncounterEngine(bundle.Mechanics);
@@ -214,6 +315,11 @@ public sealed class EncounterHost : IDisposable
 
         if (!string.IsNullOrWhiteSpace(_dutiesDirectory) && HasCustomScript(bundle.DutyKey))
             ScheduleScriptPrewarm(territoryId, bundle.DutyKey, _dutiesDirectory);
+        else
+        {
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
+            Volatile.Write(ref _lastScriptError, string.Empty);
+        }
     }
 
     private bool HasCustomScript(string dutyKey)
@@ -241,7 +347,8 @@ public sealed class EncounterHost : IDisposable
             return;
 
         var generation = Interlocked.Increment(ref _prewarmGeneration);
-        _prewarmingTerritoryId = territoryId;
+        Volatile.Write(ref _prewarmingTerritoryId, territoryId);
+        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
         var cacheDir = Path.Combine(dutiesDir, "scripts", ".cache");
 
         _ = Task.Run(() =>
@@ -260,9 +367,11 @@ public sealed class EncounterHost : IDisposable
     private void RunScriptPrewarm(string dutyKey, string[] scriptPaths, string cacheDir, long generation)
     {
         EncounterScriptLoadResult? loaded = null;
+        var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
         try
         {
             loaded = _scriptCompiler.CompileFromFiles(scriptPaths, cacheDir);
+            var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
             if (_disposed || Volatile.Read(ref _prewarmGeneration) != generation)
             {
                 loaded.Dispose();
@@ -275,9 +384,16 @@ public sealed class EncounterHost : IDisposable
                 loaded.Script.ApplyStrategy(selection);
                 var prev = Interlocked.Exchange(ref _activeScriptResult, loaded);
                 prev?.Dispose();
+                Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Loaded);
+                Volatile.Write(ref _lastScriptError, string.Empty);
+                Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, true, elapsedMs, 0, null));
             }
             else
             {
+                var state = loaded.FromNegativeCache ? EncounterScriptState.NegativeCached : EncounterScriptState.Failed;
+                Volatile.Write(ref _lastScriptState, (int)state);
+                Volatile.Write(ref _lastScriptError, loaded.ErrorSummary ?? string.Empty);
+                Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, false, elapsedMs, 1, loaded.ErrorSummary));
                 loaded.Dispose();
             }
         }
@@ -289,8 +405,23 @@ public sealed class EncounterHost : IDisposable
         finally
         {
             if (Volatile.Read(ref _prewarmGeneration) == generation)
-                _prewarmingTerritoryId = 0u;
+                Volatile.Write(ref _prewarmingTerritoryId, 0u);
         }
+    }
+
+    private void FlushPendingCompileLog()
+    {
+        var pending = Interlocked.Exchange(ref _pendingCompileLog, null);
+        if (pending is null)
+            return;
+
+        CombatLog.TrustCompile(
+            pending.DutyKey,
+            pending.Succeeded,
+            pending.ElapsedMs,
+            pending.DiagnosticCount,
+            pending.Error,
+            src: nameof(EncounterHost));
     }
 
     private void DisposeActiveScript()

@@ -3,22 +3,42 @@
 
   const I18N = {
     'zh-CN': {
-      'tab.flow': '副本流程 DAG',
+      'tab.flow': '副本流程编辑器',
       'tab.encounter': 'Boss 机制与攻略',
       'tab.replay': '2D 回放与日志诊断',
       'btn.reload': '刷新索引',
       'btn.resetView': '重置视角',
+      'btn.cancel': '取消',
       'btn.compileCheck': '校验编译',
       'btn.saveOverride': '保存覆写',
       'btn.restoreDefault': '还原默认',
-      'flow.listTitle': '四人本流程',
+      'flow.listTitle': '副本流程',
+      'flow.newBtn': '+ 新建',
+      'flow.newPickDuty': '选择尚无流程的副本',
+      'flow.newCreate': '创建骨架',
       'flow.searchPlaceholder': '搜索 dutyKey / TerritoryId...',
-      'flow.selectPrompt': '选择左侧四人本查看流程 DAG',
+      'flow.selectPrompt': '选择左侧副本流程或新建骨架',
+      'flow.addMode': '+ 点击加点',
       'flow.viewDag': 'DAG 拓扑',
       'flow.viewMap': '2D 坐标图',
+      'flow.floorFilter': '楼层分层',
+      'flow.allFloors': '全部楼层',
+      'flow.dragHint': '拖拽节点/路点改 (X,Z)，保留 Y',
+      'flow.addHint': '点击画布空白处插入新节点',
       'flow.roleMatrix': 'T / H / D 职能行为矩阵',
-      'flow.inspectorTitle': '节点属性 & 源码覆写',
-      'flow.nodePrompt': '点击画布中的任意流程节点查看属性。',
+      'flow.inspectorTitle': '流程编辑器 & 校验',
+      'flow.validateBtn': '校验流程',
+      'flow.saveBtn': '保存 .flow.json',
+      'flow.revertBtn': '重载',
+      'flow.tabNode': '节点表单',
+      'flow.tabDoc': '文档头',
+      'flow.tabJson': 'JSON 源码',
+      'flow.nodeUp': '上移',
+      'flow.nodeDown': '下移',
+      'flow.nodeInsert': '+ 此后插入',
+      'flow.nodeAddWp': '+ 路点',
+      'flow.nodeDel': '删除',
+      'flow.nodePrompt': '点击画布中的任意流程节点编辑属性。',
       'enc.listTitle': 'Boss 机制模块',
       'enc.searchPlaceholder': '搜索 moduleKey / DataId...',
       'enc.selectPrompt': '选择左侧 Boss 模块查看场地与攻略站位',
@@ -41,28 +61,49 @@
       'replay.position': '本机站位',
       'replay.presetA': '攻略预设 A',
       'replay.presetB': '对比预设 B（留空单跑）',
+      'replay.job': '替身职业',
       'replay.runSim': '运行闭环仿真',
       'replay.loadSample': '加载演示日志',
       'replay.canvasTitle': '2D 场地轨迹回放',
       'replay.diagTitle': '诊断事件一键跳转',
     },
     en: {
-      'tab.flow': 'Dungeon Flow DAG',
+      'tab.flow': 'DutyFlow Editor',
       'tab.encounter': 'Boss & Strategies',
       'tab.replay': '2D Replay & Logs',
       'btn.reload': 'Reload Index',
       'btn.resetView': 'Reset View',
+      'btn.cancel': 'Cancel',
       'btn.compileCheck': 'Compile Check',
       'btn.saveOverride': 'Save Override',
       'btn.restoreDefault': 'Restore Default',
-      'flow.listTitle': 'Dungeon Flows',
+      'flow.listTitle': 'Duty Flows',
+      'flow.newBtn': '+ New',
+      'flow.newPickDuty': 'Pick duty without flow',
+      'flow.newCreate': 'Create Draft',
       'flow.searchPlaceholder': 'Search dutyKey / TerritoryId...',
-      'flow.selectPrompt': 'Select a dungeon flow on the left',
+      'flow.selectPrompt': 'Select a duty flow or create a draft',
+      'flow.addMode': '+ Click to Add',
       'flow.viewDag': 'DAG Layout',
       'flow.viewMap': '2D Coords',
+      'flow.floorFilter': 'Floors',
+      'flow.allFloors': 'All Floors',
+      'flow.dragHint': 'Drag node/wp to edit (X,Z), keeps Y',
+      'flow.addHint': 'Click empty canvas to insert a node',
       'flow.roleMatrix': 'T / H / D Role Behavior Matrix',
-      'flow.inspectorTitle': 'Node Inspector & Source Override',
-      'flow.nodePrompt': 'Click any node in the canvas to inspect properties.',
+      'flow.inspectorTitle': 'Flow Editor & Validator',
+      'flow.validateBtn': 'Validate',
+      'flow.saveBtn': 'Save .flow.json',
+      'flow.revertBtn': 'Reload',
+      'flow.tabNode': 'Node',
+      'flow.tabDoc': 'Header',
+      'flow.tabJson': 'JSON',
+      'flow.nodeUp': 'Up',
+      'flow.nodeDown': 'Down',
+      'flow.nodeInsert': '+ Insert',
+      'flow.nodeAddWp': '+ WP',
+      'flow.nodeDel': 'Delete',
+      'flow.nodePrompt': 'Click any node in the canvas to edit properties.',
       'enc.listTitle': 'Boss Encounters',
       'enc.searchPlaceholder': 'Search moduleKey / DataId...',
       'enc.selectPrompt': 'Select a Boss encounter to preview arena & spots',
@@ -85,12 +126,19 @@
       'replay.position': 'Party Position',
       'replay.presetA': 'Strategy Preset A',
       'replay.presetB': 'Compare Preset B (optional)',
+      'replay.job': 'Substitute Job',
       'replay.runSim': 'Run Replay Sim',
       'replay.loadSample': 'Load Sample Log',
       'replay.canvasTitle': '2D Trajectory Playback',
       'replay.diagTitle': 'Diagnostic One-Click Jump',
     },
   };
+
+  const NODE_KINDS = ['PullAnchor', 'Interactable', 'BossArena', 'Shortcut', 'Transition', 'Wait'];
+  const PULL_POLICIES = ['', 'SinglePack', 'WallToWall', 'NpcTankLead'];
+  const INTERACT_KINDS = ['Generic', 'Lever', 'Door', 'Chest', 'Npc', 'Shortcut', 'Lift', 'Portal'];
+  const ARENA_SHAPES = ['Unbounded', 'Circle', 'Rect', 'ConvexPolygon'];
+  const WAIT_CONDITIONS = ['None', 'PartyGathered', 'OutOfCombat', 'AreaChanged', 'HealerMp', 'DutyStarted', 'ManualSignal'];
 
   const authToken = document.querySelector('meta[name="ae-studio-token"]')?.content || '';
   let currentLang = document.querySelector('meta[name="ae-studio-lang"]')?.content || 'zh-CN';
@@ -99,14 +147,27 @@
   const state = {
     index: null,
     activeTab: 'flow',
+    pendingDutyHash: null,
     flow: {
-      current: null,
-      viewMode: 'dag',
+      currentMeta: null,
+      doc: null,
+      fileName: '-',
+      dirty: false,
+      isNewDraft: false,
+      viewMode: 'map',
+      inspectorTab: 'node',
+      addMode: false,
       selectedNodeId: null,
+      floorIdx: -1, // -1 = all floors
+      floors: [],
+      issues: [],
       hitBoxes: [],
+      wpHitBoxes: [],
+      lastTransform: null,
       panX: 0,
       panY: 0,
       zoom: 1,
+      jsonSyncTimer: null,
     },
     enc: {
       category: 'All',
@@ -140,7 +201,7 @@
     el.textContent = msg;
     el.className = `toast ${kind}`;
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    el._t = setTimeout(() => el.classList.add('hidden'), 3400);
   }
 
   function applyI18n() {
@@ -154,6 +215,7 @@
       if (dict[k]) el.setAttribute('placeholder', dict[k]);
     });
     $('btn-lang').textContent = currentLang === 'zh-CN' ? 'EN' : '中文';
+    renderFloorBar();
   }
 
   async function apiGet(url) {
@@ -175,6 +237,65 @@
     return { ok: res.ok, status: res.status, data };
   }
 
+  function round3(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(n * 1000) / 1000 : 0;
+  }
+
+  function switchTab(tab) {
+    if (!['flow', 'encounter', 'replay'].includes(tab)) return;
+    state.activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === tab));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tab}`));
+    requestAnimationFrame(() => {
+      if (tab === 'flow') redrawFlowCanvas();
+      else if (tab === 'encounter') redrawEncounterCanvas();
+      else if (tab === 'replay') redrawReplayCanvas();
+    });
+  }
+
+  function parseUrlHash() {
+    const raw = (window.location.hash || '').replace(/^#/, '');
+    if (!raw) return null;
+    const params = new URLSearchParams(raw);
+    return { tab: params.get('tab'), duty: params.get('duty') };
+  }
+
+  async function applyHashNavigation() {
+    const h = parseUrlHash();
+    if (!h) return;
+    if (h.tab) switchTab(h.tab);
+    if (h.duty) {
+      state.pendingDutyHash = h.duty.trim();
+      if (state.index) await tryOpenDutyByHint(state.pendingDutyHash);
+    }
+  }
+
+  async function tryOpenDutyByHint(hint) {
+    if (!hint || !state.index) return;
+    const lower = hint.toLowerCase();
+    const flows = state.index.flows || [];
+    const hit = flows.find(f =>
+      f.dutyKey.toLowerCase() === lower || String(f.territoryId) === lower
+    );
+    if (hit) {
+      state.pendingDutyHash = null;
+      switchTab('flow');
+      await selectFlow(hit.dutyKey, hit.territoryId);
+      return;
+    }
+    const duties = state.index.duties || [];
+    const duty = duties.find(d =>
+      d.dutyKey.toLowerCase() === lower || String(d.territoryId) === lower
+    );
+    if (duty) {
+      state.pendingDutyHash = null;
+      switchTab('flow');
+      createNewFlowDraft(duty.territoryId, duty.contentFinderConditionId, duty.dutyKey, duty.displayName, duty.partySize || 4);
+      showToast(`No saved flow for ${duty.dutyKey}; opened new draft.`, 'info');
+    }
+  }
+
   // ────────────────────────── Index Loading ──────────────────────────
   async function loadIndex(reload = false) {
     try {
@@ -183,170 +304,723 @@
       $('stat-flows').textContent = `${data.totalFlows} Flows`;
       $('stat-encounters').textContent = `${data.totalEncounters.toLocaleString()} Bosses`;
       renderFlowList();
+      populateNewFlowDutySelect();
       renderEncounterList();
+      if (state.pendingDutyHash) {
+        await tryOpenDutyByHint(state.pendingDutyHash);
+      } else if (!state.flow.doc && (data.flows || []).length > 0 && state.activeTab === 'flow') {
+        await selectFlow(data.flows[0].dutyKey, data.flows[0].territoryId);
+      }
     } catch (err) {
       showToast(`Index load failed: ${err.message}`, 'error');
     }
   }
 
-  // ────────────────────────── Tab 1: Flow DAG ──────────────────────────
+  function populateNewFlowDutySelect() {
+    const sel = $('flow-new-duty-select');
+    if (!sel) return;
+    const withoutFlow = (state.index?.duties || []).filter(d => !d.hasFlow);
+    sel.innerHTML = '';
+    const blank = document.createElement('option');
+    blank.value = '';
+    blank.textContent = `-- (${withoutFlow.length} available) --`;
+    sel.appendChild(blank);
+    withoutFlow.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = `${d.territoryId}|${d.contentFinderConditionId}|${d.dutyKey}|${d.partySize}|${d.displayName}`;
+      opt.textContent = `${d.displayName} (${d.dutyKey}, T:${d.territoryId})`;
+      sel.appendChild(opt);
+    });
+  }
+
+  // ────────────────────────── Tab 1: Interactive DutyFlow Editor ──────────────────────────
   function renderFlowList() {
     const list = $('flow-list');
     const q = ($('flow-search').value || '').trim().toLowerCase();
     const flows = (state.index?.flows || []).filter(f =>
       !q || f.dutyKey.toLowerCase().includes(q)
+        || (f.displayName || '').toLowerCase().includes(q)
         || String(f.territoryId).includes(q)
-        || (f.flowTypeName || '').toLowerCase().includes(q)
     );
     $('flow-filtered-count').textContent = String(flows.length);
     list.innerHTML = '';
 
     flows.forEach(f => {
+      const active = state.flow.doc && state.flow.doc.territoryId === f.territoryId && !state.flow.isNewDraft;
       const div = document.createElement('div');
-      div.className = `list-item ${state.flow.current?.dutyKey === f.dutyKey ? 'active' : ''}`;
+      div.className = `list-item ${active ? 'active' : ''}`;
       div.innerHTML = `
         <div class="list-item-top">
-          <span class="list-item-key">${escapeHtml(f.dutyKey)}</span>
-          ${f.hasOverride ? '<span class="tag-override">OVR</span>' : ''}
+          <span class="list-item-key">${escapeHtml(f.displayName || f.dutyKey)}</span>
+          ${f.hasOverride ? '<span class="tag-override">OVR</span>' : `<span class="meta-pill">${f.nodeCount ?? 0}n</span>`}
         </div>
         <div class="list-item-sub">
-          <span>T:${f.territoryId} / CFC:${f.contentFinderConditionId}</span>
-          <span>${f.bossCount} Boss</span>
+          <span>${escapeHtml(f.dutyKey)} · T:${f.territoryId}</span>
+          <span>Lv.${f.minLevel || 1} · ${f.bossCount}B</span>
         </div>`;
-      div.addEventListener('click', () => selectFlow(f.dutyKey));
+      div.addEventListener('click', () => selectFlow(f.dutyKey, f.territoryId));
       list.appendChild(div);
     });
   }
 
-  async function selectFlow(dutyKey) {
+  function defaultFlowSkeleton(tid, cfcId, dutyKey, displayName, partySize) {
+    return {
+      schemaVersion: 1,
+      territoryId: Number(tid) || 1,
+      contentFinderConditionId: Number(cfcId) || 0,
+      dutyKey: String(dutyKey || `duty_${tid}`),
+      displayName: String(displayName || dutyKey || `duty_${tid}`),
+      minLevel: 1,
+      partySize: Number(partySize) || 4,
+      supportsTrust: false,
+      supportsDutySupport: true,
+      supportsDutyFinder: true,
+      allowZeroElevation: false,
+      roleProfiles: [],
+      nodes: [
+        {
+          id: 'start_pull',
+          kind: 'PullAnchor',
+          position: { x: 0, y: 0.5, z: 0 },
+          toleranceYalms: 2.5,
+          clearRadiusYalms: 18,
+          waypoints: [],
+        },
+        {
+          id: 'boss_1',
+          kind: 'BossArena',
+          position: { x: 0, y: 0.5, z: -20 },
+          toleranceYalms: 2.5,
+          clearRadiusYalms: 18,
+          waitForParty: true,
+          partyGatherDistanceYalms: 18,
+          arenaBounds: { shape: 'Circle', center: { x: 0, y: 0.5, z: -20 }, radius: 18, vertices: [] },
+          waypoints: [],
+        },
+      ],
+    };
+  }
+
+  function createNewFlowDraft(tid, cfcId, dutyKey, displayName, partySize) {
+    const doc = defaultFlowSkeleton(tid, cfcId, dutyKey, displayName, partySize);
+    state.flow.currentMeta = null;
+    state.flow.doc = doc;
+    state.flow.fileName = `${doc.territoryId}.flow.json`;
+    state.flow.dirty = true;
+    state.flow.isNewDraft = true;
+    state.flow.selectedNodeId = doc.nodes[0].id;
+    state.flow.floorIdx = -1;
+    state.flow.issues = [];
+    state.flow.panX = 0;
+    state.flow.panY = 0;
+    state.flow.zoom = 1;
+    syncAllFlowViews(true);
+    renderFlowList();
+    runFlowValidate();
+  }
+
+  async function selectFlow(dutyKey, territoryId = 0) {
     try {
-      const data = await apiGet(`/api/flow?dutyKey=${encodeURIComponent(dutyKey)}`);
-      state.flow.current = data;
-      state.flow.selectedNodeId = data.nodes?.[0]?.nodeId || null;
+      const query = territoryId > 0
+        ? `territoryId=${encodeURIComponent(String(territoryId))}`
+        : `dutyKey=${encodeURIComponent(dutyKey)}`;
+      const data = await apiGet(`/api/flow?${query}`);
+      let parsed = null;
+      if (data.sourceText) {
+        try {
+          parsed = JSON.parse(data.sourceText);
+        } catch {
+          parsed = null;
+        }
+      }
+      if (!parsed) {
+        parsed = defaultFlowSkeleton(data.territoryId, data.contentFinderConditionId, data.dutyKey, data.displayName, data.partySize);
+      }
+      if (!Array.isArray(parsed.nodes)) parsed.nodes = [];
+      if (!Array.isArray(parsed.roleProfiles)) parsed.roleProfiles = [];
+
+      state.flow.currentMeta = data;
+      state.flow.doc = parsed;
+      state.flow.fileName = data.fileName || `${parsed.territoryId}.flow.json`;
+      state.flow.dirty = false;
+      state.flow.isNewDraft = false;
+      state.flow.selectedNodeId = parsed.nodes[0]?.id || null;
+      state.flow.floorIdx = -1;
+      state.flow.issues = data.validationIssues || [];
       state.flow.panX = 0;
       state.flow.panY = 0;
       state.flow.zoom = 1;
 
-      $('flow-stage-title').textContent = `${data.dutyKey} (Lv.${data.minLevel}-${data.maxLevel})`;
-      $('flow-meta-pills').innerHTML = `
-        <span class="meta-pill">Territory ${data.territoryId}</span>
-        <span class="meta-pill">${data.nodes.length} Nodes</span>
-        <span class="meta-pill">${data.compileElapsedMs} ms${data.fromCache ? ' cache' : ''}</span>`;
-      $('flow-file-label').textContent = data.fileName;
-      $('flow-code-editor').value = data.sourceText || '';
-      $('flow-override-badge').classList.toggle('hidden', !data.hasOverride);
-      $('flow-override-badge').classList.add('override');
-      $('flow-diag-panel').classList.add('hidden');
-
-      renderFlowRoleTable(data.roleProfiles || []);
-      renderFlowNodeDetail();
-      redrawFlowCanvas();
+      syncAllFlowViews(true);
+      $('flow-code-editor').value = data.sourceText || JSON.stringify(parsed, null, 2);
+      renderFlowDiagnostics(state.flow.issues, data.validationIsValid !== false);
       renderFlowList();
     } catch (err) {
       showToast(`Flow load failed: ${err.message}`, 'error');
     }
   }
 
+  function updateFlowHeaderAndDirty() {
+    const doc = state.flow.doc;
+    if (!doc) {
+      $('flow-stage-title').textContent = I18N[currentLang]['flow.selectPrompt'];
+      $('flow-meta-pills').innerHTML = '';
+      $('flow-file-label').textContent = '-';
+      $('flow-dirty-badge').classList.add('hidden');
+      return;
+    }
+    const nodes = doc.nodes || [];
+    $('flow-stage-title').textContent = `${doc.displayName || doc.dutyKey} (Lv.${doc.minLevel ?? 1})`;
+    $('flow-meta-pills').innerHTML = `
+      <span class="meta-pill">T:${doc.territoryId}</span>
+      <span class="meta-pill">CFC:${doc.contentFinderConditionId || 0}</span>
+      <span class="meta-pill">${nodes.length} Nodes</span>
+      ${doc.supportsTrust ? '<span class="meta-pill">Trust</span>' : ''}
+      ${doc.supportsDutySupport ? '<span class="meta-pill">DutySupport</span>' : ''}`;
+    $('flow-file-label').textContent = `flows/${doc.territoryId}.flow.json`;
+    const badge = $('flow-dirty-badge');
+    badge.classList.toggle('hidden', !state.flow.dirty);
+    badge.classList.add('dirty');
+    badge.textContent = state.flow.isNewDraft ? 'New Draft' : 'Unsaved';
+  }
+
+  function clusterFloors(nodes) {
+    const ys = nodes.map(n => Number(n?.position?.y ?? 0)).filter(Number.isFinite).sort((a, b) => a - b);
+    const clusters = [];
+    ys.forEach(y => {
+      const last = clusters[clusters.length - 1];
+      if (!last || Math.abs(y - last.avg) > 6) {
+        clusters.push({ minY: y, maxY: y, sum: y, count: 1, avg: y });
+      } else {
+        last.minY = Math.min(last.minY, y);
+        last.maxY = Math.max(last.maxY, y);
+        last.sum += y;
+        last.count++;
+        last.avg = last.sum / last.count;
+      }
+    });
+    return clusters.map(c => ({ minY: c.minY - 0.5, maxY: c.maxY + 0.5, avg: c.avg, count: c.count }));
+  }
+
+  function renderFloorBar() {
+    const pills = $('flow-floor-pills');
+    if (!pills) return;
+    const nodes = state.flow.doc?.nodes || [];
+    state.flow.floors = clusterFloors(nodes);
+    if (state.flow.floorIdx >= state.flow.floors.length) state.flow.floorIdx = -1;
+
+    pills.innerHTML = '';
+    const allBtn = document.createElement('button');
+    allBtn.className = `pill ${state.flow.floorIdx === -1 ? 'active' : ''}`;
+    allBtn.textContent = `${I18N[currentLang]['flow.allFloors']} (${nodes.length})`;
+    allBtn.addEventListener('click', () => {
+      state.flow.floorIdx = -1;
+      renderFloorBar();
+      redrawFlowCanvas();
+    });
+    pills.appendChild(allBtn);
+
+    state.flow.floors.forEach((f, idx) => {
+      const btn = document.createElement('button');
+      btn.className = `pill ${state.flow.floorIdx === idx ? 'active' : ''}`;
+      btn.textContent = `Y≈${f.avg.toFixed(1)} (${f.count})`;
+      btn.addEventListener('click', () => {
+        state.flow.floorIdx = idx;
+        renderFloorBar();
+        redrawFlowCanvas();
+      });
+      pills.appendChild(btn);
+    });
+  }
+
+  function syncJsonFromDoc() {
+    if (!state.flow.doc) return;
+    $('flow-code-editor').value = JSON.stringify(state.flow.doc, null, 2);
+  }
+
+  function syncAllFlowViews(syncJson = true) {
+    updateFlowHeaderAndDirty();
+    renderFloorBar();
+    renderFlowRoleTable(state.flow.doc?.roleProfiles || []);
+    renderFlowNodeForm();
+    renderFlowDocForm();
+    if (syncJson) syncJsonFromDoc();
+    redrawFlowCanvas();
+  }
+
+  function markFlowDirty(refreshForms = false, syncJson = true) {
+    state.flow.dirty = true;
+    updateFlowHeaderAndDirty();
+    renderFloorBar();
+    if (syncJson) syncJsonFromDoc();
+    if (refreshForms) {
+      renderFlowNodeForm();
+      renderFlowDocForm();
+    }
+    redrawFlowCanvas();
+  }
+
   function renderFlowRoleTable(profiles) {
     const tbody = $('flow-role-table').querySelector('tbody');
     tbody.innerHTML = '';
+    if (!profiles || profiles.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" class="muted-box">Using default role profiles</td></tr>';
+      return;
+    }
     profiles.forEach(p => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td><strong>${escapeHtml(p.role)}</strong></td>
-        <td>${escapeHtml(p.preferredPullPolicy)}</td>
-        <td>${p.maxNpcHealerDistanceYalms}y</td>
-        <td>${p.followOffsetFromNpcTankYalms}y</td>
-        <td>${p.dragAggroToNpcTank ? 'Yes' : 'No'}</td>
-        <td>${p.followNpcOracleWeight}</td>
-        <td>${p.engageDistanceYalms}y</td>
+        <td>${escapeHtml(p.pullPolicy || '')}</td>
+        <td>${p.maxHealerDistanceYalms ?? '-'}y</td>
+        <td>${p.followOffsetFromTankYalms ?? '-'}y</td>
+        <td>${p.dragAggroToTank ? 'Yes' : 'No'}</td>
+        <td>${p.engageDistanceYalms ?? '-'}y</td>
+        <td>${p.waitForHealerMpRatio != null ? `${Math.round(p.waitForHealerMpRatio * 100)}%` : '-'}</td>
         <td>${p.useSprintBetweenPulls ? 'Yes' : 'No'}</td>`;
       tbody.appendChild(tr);
     });
   }
 
-  function renderFlowNodeDetail() {
-    const box = $('flow-node-detail');
-    const node = state.flow.current?.nodes?.find(n => n.nodeId === state.flow.selectedNodeId);
-    if (!node) {
-      box.className = 'detail-card muted-box';
-      box.textContent = I18N[currentLang]['flow.nodePrompt'];
-      return;
-    }
-
-    box.className = 'detail-card';
-    const rows = [
-      ['NodeId', node.nodeId],
-      ['Kind', node.kind],
-      ['Next', node.nextNodeId || '(end)'],
-    ];
-    if (node.position) rows.push(['Position', `(${node.position.x}, ${node.position.y}, ${node.position.z})`]);
-    if (node.pullPolicy) rows.push(['PullPolicy', `${node.pullPolicy} (Clear ${node.clearRadiusYalms}y)`]);
-    if (node.dataId) rows.push(['DataId', `0x${node.dataId.toString(16).toUpperCase()} (${node.dataId})`]);
-    if (node.blackboardKey) rows.push(['BlackboardKey', node.blackboardKey]);
-    if (node.requiresYesNo != null) rows.push(['Interact', `InCombat=${node.inCombatAllowed}, YesNo=${node.requiresYesNo}`]);
-    if (node.bossModuleKey) rows.push(['BossModule', `${node.bossModuleKey} (DataId=${node.primaryDataId})`]);
-    if (node.arenaBounds) rows.push(['ArenaBounds', `${node.arenaBounds.shape} (${node.arenaBounds.centerX}, ${node.arenaBounds.centerZ}) R=${node.arenaBounds.halfWidthOrRadius}`]);
-    if (node.transitionKind) rows.push(['Transition', `${node.transitionKind} (Timeout ${node.timeoutSec}s)`]);
-    if (node.branchKey) rows.push(['Branch', `${node.branchKey} => T:${node.trueTargetNodeId} / F:${node.falseTargetNodeId}`]);
-
-    box.innerHTML = `<div class="kv-grid">${rows.map(([k, v]) =>
-      `<span class="kv-k">${escapeHtml(k)}</span><span class="kv-v">${escapeHtml(String(v))}</span>`).join('')}</div>`;
+  function buildIssueSeverityMap(issues) {
+    const map = new Map();
+    (issues || []).forEach(it => {
+      if (!it.nodeId) return;
+      const cur = map.get(it.nodeId);
+      if (it.severity === 'Error' || !cur) map.set(it.nodeId, it.severity);
+    });
+    return map;
   }
 
-  function redrawFlowCanvas() {
-    state.flow.hitBoxes = window.TrustCanvas.renderFlowCanvas($('flow-canvas'), state.flow.current, {
+  function redrawFlowCanvas(lockedTransform = null) {
+    const floorFilter = state.flow.floorIdx >= 0 ? state.flow.floors[state.flow.floorIdx] : null;
+    const res = window.TrustCanvas.renderFlowCanvas($('flow-canvas'), state.flow.doc, {
       mode: state.flow.viewMode,
       selectedNodeId: state.flow.selectedNodeId,
       panX: state.flow.panX,
       panY: state.flow.panY,
       zoom: state.flow.zoom,
+      floorFilter,
+      issueSeverityByNode: buildIssueSeverityMap(state.flow.issues),
+      lockedTransform,
     });
+    state.flow.hitBoxes = res.hitBoxes || [];
+    state.flow.wpHitBoxes = res.wpHitBoxes || [];
+    if (!lockedTransform) state.flow.lastTransform = res.transform;
   }
 
-  async function runFlowCompileCheck() {
-    const cur = state.flow.current;
-    if (!cur) return;
-    const { data } = await apiWrite('POST', '/api/compile-check', {
-      dutyKey: cur.dutyKey,
-      fileName: cur.fileName,
-      sourceText: $('flow-code-editor').value,
-    });
-    renderDiagnostics($('flow-diag-panel'), $('flow-code-editor'), data);
+  function getSelectedNode() {
+    const nodes = state.flow.doc?.nodes || [];
+    const idx = nodes.findIndex(n => n.id === state.flow.selectedNodeId);
+    return idx >= 0 ? { node: nodes[idx], index: idx } : { node: null, index: -1 };
   }
 
-  async function saveFlowOverride() {
-    const cur = state.flow.current;
-    if (!cur) return;
-    const { ok, data } = await apiWrite('POST', '/api/save-override', {
-      dutyKey: cur.dutyKey,
-      fileName: cur.fileName,
-      sourceText: $('flow-code-editor').value,
-    });
-    if (data.compile) renderDiagnostics($('flow-diag-panel'), $('flow-code-editor'), data.compile);
-    if (!ok) {
-      showToast(data.error || 'Save rejected', 'error');
+  function renderSelectOptions(values, selected) {
+    return values.map(v => `<option value="${escapeHtml(v)}" ${String(v) === String(selected ?? '') ? 'selected' : ''}>${escapeHtml(v || '(default)')}</option>`).join('');
+  }
+
+  function renderFlowDocForm() {
+    const box = $('flow-doc-form');
+    const doc = state.flow.doc;
+    if (!doc) {
+      box.innerHTML = '';
       return;
     }
-    showToast(`Saved override: ${cur.dutyKey}/${cur.fileName}`, 'success');
-    await loadIndex(false);
-    await selectFlow(cur.dutyKey);
+    box.className = 'flow-form-scroll';
+    box.innerHTML = `
+      <div class="form-grid-2">
+        <div class="form-row"><label>territoryId</label><input data-doc="territoryId" type="number" min="1" value="${Number(doc.territoryId || 0)}" /></div>
+        <div class="form-row"><label>cfcId</label><input data-doc="contentFinderConditionId" type="number" min="0" value="${Number(doc.contentFinderConditionId || 0)}" /></div>
+      </div>
+      <div class="form-row"><label>dutyKey</label><input data-doc="dutyKey" type="text" value="${escapeHtml(doc.dutyKey || '')}" /></div>
+      <div class="form-row"><label>displayName</label><input data-doc="displayName" type="text" value="${escapeHtml(doc.displayName || '')}" /></div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>minLevel</label><input data-doc="minLevel" type="number" min="1" max="100" value="${Number(doc.minLevel ?? 1)}" /></div>
+        <div class="form-row"><label>partySize</label><input data-doc="partySize" type="number" min="1" max="24" value="${Number(doc.partySize ?? 4)}" /></div>
+      </div>
+      <div class="form-section-title">Flags</div>
+      <label class="check-row"><input data-doc-bool="supportsTrust" type="checkbox" ${doc.supportsTrust ? 'checked' : ''} /> supportsTrust</label>
+      <label class="check-row"><input data-doc-bool="supportsDutySupport" type="checkbox" ${doc.supportsDutySupport ? 'checked' : ''} /> supportsDutySupport</label>
+      <label class="check-row"><input data-doc-bool="supportsDutyFinder" type="checkbox" ${doc.supportsDutyFinder ? 'checked' : ''} /> supportsDutyFinder</label>
+      <label class="check-row"><input data-doc-bool="allowZeroElevation" type="checkbox" ${doc.allowZeroElevation ? 'checked' : ''} /> allowZeroElevation (flat only)</label>
+      <div class="form-row"><label>schemaVersion</label><input type="number" value="${Number(doc.schemaVersion ?? 1)}" disabled /></div>`;
+
+    box.querySelectorAll('[data-doc]').forEach(el => {
+      el.addEventListener('change', () => {
+        const key = el.getAttribute('data-doc');
+        doc[key] = el.type === 'number' ? Number(el.value) : el.value;
+        markFlowDirty(false, true);
+      });
+    });
+    box.querySelectorAll('[data-doc-bool]').forEach(el => {
+      el.addEventListener('change', () => {
+        doc[el.getAttribute('data-doc-bool')] = Boolean(el.checked);
+        markFlowDirty(false, true);
+      });
+    });
   }
 
-  async function restoreFlowDefault() {
-    const cur = state.flow.current;
-    if (!cur) return;
-    const { ok, data } = await apiWrite(
-      'DELETE',
-      `/api/override?dutyKey=${encodeURIComponent(cur.dutyKey)}&fileName=${encodeURIComponent(cur.fileName)}`
-    );
-    if (!ok) {
-      showToast(data.error || 'Restore failed', 'error');
+  function renderFlowNodeForm() {
+    const box = $('flow-node-form');
+    const { node, index } = getSelectedNode();
+    if (!node) {
+      box.className = 'flow-form-scroll muted-box';
+      box.textContent = I18N[currentLang]['flow.nodePrompt'];
       return;
     }
-    showToast(`Restored default: ${cur.fileName}`, 'success');
+
+    const pos = node.position || { x: 0, y: 0, z: 0 };
+    const wps = Array.isArray(node.waypoints) ? node.waypoints : [];
+    const ab = node.arenaBounds || { shape: 'Unbounded', center: { x: pos.x, y: pos.y, z: pos.z }, radius: 18, halfWidth: 18, halfDepth: 18, rotationRad: 0 };
+    const dest = node.expectedDestination || null;
+
+    let specificHtml = '';
+    if (node.kind === 'PullAnchor') {
+      specificHtml = `
+        <div class="form-section-title">PullAnchor</div>
+        <div class="form-grid-2">
+          <div class="form-row"><label>clearRadiusYalms</label><input data-node-num="clearRadiusYalms" type="number" step="0.5" value="${node.clearRadiusYalms ?? 18}" /></div>
+          <div class="form-row"><label>pullPolicy</label><select data-node-opt="pullPolicy">${renderSelectOptions(PULL_POLICIES, node.pullPolicy ?? '')}</select></div>
+        </div>`;
+    } else if (node.kind === 'Interactable') {
+      specificHtml = `
+        <div class="form-section-title">Interactable</div>
+        <div class="form-grid-2">
+          <div class="form-row"><label>interactableKind</label><select data-node="interactableKind">${renderSelectOptions(INTERACT_KINDS, node.interactableKind || 'Generic')}</select></div>
+          <div class="form-row"><label>dataId</label><input data-node-num="dataId" type="number" min="0" value="${node.dataId ?? 0}" /></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-row"><label>searchRadius</label><input data-node-num="searchRadiusYalms" type="number" step="0.5" value="${node.searchRadiusYalms ?? 15}" /></div>
+          <div class="form-row"><label>maxInteract</label><input data-node-num="maxInteractDistanceYalms" type="number" step="0.5" value="${node.maxInteractDistanceYalms ?? 3.5}" /></div>
+          <div class="form-row"><label>timeoutSec</label><input data-node-num="interactTimeoutSec" type="number" step="1" value="${node.interactTimeoutSec ?? 15}" /></div>
+        </div>
+        <label class="check-row"><input data-node-bool="requiresYesNo" type="checkbox" ${node.requiresYesNo ? 'checked' : ''} /> requiresYesNo</label>
+        <label class="check-row"><input data-node-bool="allowInCombat" type="checkbox" ${node.allowInCombat ? 'checked' : ''} /> allowInCombat</label>`;
+    } else if (node.kind === 'BossArena') {
+      const abc = ab.center || { x: pos.x, y: pos.y, z: pos.z };
+      specificHtml = `
+        <div class="form-section-title">BossArena</div>
+        <div class="form-grid-2">
+          <div class="form-row"><label>bossKey</label><input data-node-opt="bossKey" type="text" value="${escapeHtml(node.bossKey || '')}" /></div>
+          <div class="form-row"><label>primaryBossDataId</label><input data-node-num="primaryBossDataId" type="number" min="0" value="${node.primaryBossDataId ?? 0}" /></div>
+        </div>
+        <div class="form-grid-2">
+          <label class="check-row"><input data-node-bool="waitForParty" type="checkbox" ${node.waitForParty !== false ? 'checked' : ''} /> waitForParty</label>
+          <div class="form-row"><label>gatherDist</label><input data-node-num="partyGatherDistanceYalms" type="number" step="0.5" value="${node.partyGatherDistanceYalms ?? 18}" /></div>
+        </div>
+        <div class="form-section-title">ArenaBounds</div>
+        <div class="form-row"><label>shape</label><select id="ab-shape">${renderSelectOptions(ARENA_SHAPES, ab.shape || 'Unbounded')}</select></div>
+        <div class="form-grid-3">
+          <div class="form-row"><label>cx</label><input id="ab-cx" type="number" step="0.5" value="${abc.x ?? 0}" /></div>
+          <div class="form-row"><label>cy</label><input id="ab-cy" type="number" step="0.5" value="${abc.y ?? 0}" /></div>
+          <div class="form-row"><label>cz</label><input id="ab-cz" type="number" step="0.5" value="${abc.z ?? 0}" /></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-row"><label>radius</label><input id="ab-r" type="number" step="0.5" value="${ab.radius ?? 18}" /></div>
+          <div class="form-row"><label>halfW</label><input id="ab-hw" type="number" step="0.5" value="${ab.halfWidth ?? 18}" /></div>
+          <div class="form-row"><label>halfD</label><input id="ab-hd" type="number" step="0.5" value="${ab.halfDepth ?? 18}" /></div>
+        </div>
+        <div class="form-row"><label>rotationRad</label><input id="ab-rot" type="number" step="0.05" value="${ab.rotationRad ?? 0}" /></div>`;
+    } else if (node.kind === 'Shortcut' || node.kind === 'Transition') {
+      specificHtml = `
+        <div class="form-section-title">${escapeHtml(node.kind)}</div>
+        <div class="form-grid-3">
+          <div class="form-row"><label>dataId</label><input data-node-num="dataId" type="number" min="0" value="${node.dataId ?? 0}" /></div>
+          <div class="form-row"><label>minDisp</label><input data-node-num="transitionMinDisplacementYalms" type="number" step="0.5" value="${node.transitionMinDisplacementYalms ?? 12}" /></div>
+          <div class="form-row"><label>timeoutSec</label><input data-node-num="transitionTimeoutSec" type="number" step="1" value="${node.transitionTimeoutSec ?? 20}" /></div>
+        </div>
+        <label class="check-row"><input data-node-bool="useReturnSpell" type="checkbox" ${node.useReturnSpell ? 'checked' : ''} /> useReturnSpell</label>
+        <div class="form-section-title">ExpectedDestination ${dest ? '' : '(none)'}</div>
+        <div class="form-grid-3">
+          <div class="form-row"><label>dest X</label><input id="dest-x" type="number" step="0.5" value="${dest ? dest.x : ''}" placeholder="-" /></div>
+          <div class="form-row"><label>dest Y</label><input id="dest-y" type="number" step="0.5" value="${dest ? dest.y : ''}" placeholder="-" /></div>
+          <div class="form-row"><label>dest Z</label><input id="dest-z" type="number" step="0.5" value="${dest ? dest.z : ''}" placeholder="-" /></div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-dest-clear" class="xs ghost">Clear Dest</button>
+          <button id="btn-dest-next" class="xs">Set From Next Node</button>
+        </div>`;
+    } else if (node.kind === 'Wait') {
+      specificHtml = `
+        <div class="form-section-title">Wait</div>
+        <div class="form-row"><label>waitCondition</label><select data-node="waitCondition">${renderSelectOptions(WAIT_CONDITIONS, node.waitCondition || 'None')}</select></div>
+        <div class="form-grid-3">
+          <div class="form-row"><label>threshold</label><input data-node-num="waitThreshold" type="number" step="0.05" value="${node.waitThreshold ?? 0}" /></div>
+          <div class="form-row"><label>timeoutSec</label><input data-node-num="waitTimeoutSec" type="number" step="1" value="${node.waitTimeoutSec ?? 12}" /></div>
+          <div class="form-row"><label>gatherDist</label><input data-node-num="partyGatherDistanceYalms" type="number" step="0.5" value="${node.partyGatherDistanceYalms ?? 18}" /></div>
+        </div>`;
+    }
+
+    const wpHtml = wps.length === 0
+      ? '<div class="muted-box" style="font-size:10px">No waypoints</div>'
+      : wps.map((wp, wi) => `
+          <div class="wp-row">
+            <span class="wp-idx">w${wi + 1}</span>
+            <input data-wp-i="${wi}" data-wp-c="x" type="number" step="0.5" value="${wp.x}" />
+            <input data-wp-i="${wi}" data-wp-c="y" type="number" step="0.5" value="${wp.y}" />
+            <input data-wp-i="${wi}" data-wp-c="z" type="number" step="0.5" value="${wp.z}" />
+            <button data-wp-del="${wi}" class="xs danger-ghost" style="padding:2px">x</button>
+          </div>`).join('');
+
+    box.className = 'flow-form-scroll';
+    box.innerHTML = `
+      <div class="form-grid-2">
+        <div class="form-row"><label>#${index + 1} id</label><input id="nf-id" type="text" value="${escapeHtml(node.id)}" /></div>
+        <div class="form-row"><label>kind</label><select id="nf-kind">${renderSelectOptions(NODE_KINDS, node.kind)}</select></div>
+      </div>
+      <div class="form-grid-2">
+        <div class="form-row"><label>label</label><input data-node-opt="label" type="text" value="${escapeHtml(node.label || '')}" /></div>
+        <div class="form-row"><label>nextNodeId</label><input data-node-opt="nextNodeId" type="text" value="${escapeHtml(node.nextNodeId || '')}" placeholder="(auto next)" /></div>
+      </div>
+      <div class="form-section-title">Position (X, Y, Z)</div>
+      <div class="form-grid-3">
+        <div class="form-row"><label>X</label><input id="nf-px" type="number" step="0.5" value="${pos.x}" /></div>
+        <div class="form-row"><label>Y</label><input id="nf-py" type="number" step="0.5" value="${pos.y}" /></div>
+        <div class="form-row"><label>Z</label><input id="nf-pz" type="number" step="0.5" value="${pos.z}" /></div>
+      </div>
+      <div class="form-row"><label>toleranceYalms</label><input data-node-num="toleranceYalms" type="number" step="0.25" min="0.1" value="${node.toleranceYalms ?? 2.5}" /></div>
+      ${specificHtml}
+      <div class="form-section-title">Waypoints (${wps.length})</div>
+      ${wpHtml}`;
+
+    $('nf-id').addEventListener('change', e => {
+      const oldId = node.id;
+      const newId = e.target.value.trim();
+      if (!newId) { e.target.value = oldId; return; }
+      node.id = newId;
+      state.flow.selectedNodeId = newId;
+      (state.flow.doc.nodes || []).forEach(other => {
+        if (other.nextNodeId === oldId) other.nextNodeId = newId;
+      });
+      markFlowDirty(false, true);
+    });
+    $('nf-kind').addEventListener('change', e => {
+      node.kind = e.target.value;
+      markFlowDirty(true, true);
+    });
+    ['x', 'y', 'z'].forEach(axis => {
+      $(`nf-p${axis}`).addEventListener('change', e => {
+        node.position = node.position || { x: 0, y: 0, z: 0 };
+        node.position[axis] = round3(e.target.value);
+        markFlowDirty(false, true);
+      });
+    });
+
+    box.querySelectorAll('[data-node]').forEach(el => {
+      el.addEventListener('change', () => {
+        node[el.getAttribute('data-node')] = el.value;
+        markFlowDirty(false, true);
+      });
+    });
+    box.querySelectorAll('[data-node-opt]').forEach(el => {
+      el.addEventListener('change', () => {
+        const key = el.getAttribute('data-node-opt');
+        const val = el.value.trim();
+        if (val) node[key] = val;
+        else delete node[key];
+        markFlowDirty(false, true);
+      });
+    });
+    box.querySelectorAll('[data-node-num]').forEach(el => {
+      el.addEventListener('change', () => {
+        node[el.getAttribute('data-node-num')] = Number(el.value) || 0;
+        markFlowDirty(false, true);
+      });
+    });
+    box.querySelectorAll('[data-node-bool]').forEach(el => {
+      el.addEventListener('change', () => {
+        node[el.getAttribute('data-node-bool')] = Boolean(el.checked);
+        markFlowDirty(false, true);
+      });
+    });
+
+    // ArenaBounds bindings
+    if ($('ab-shape')) {
+      const updateAb = () => {
+        node.arenaBounds = {
+          shape: $('ab-shape').value,
+          center: { x: round3($('ab-cx').value), y: round3($('ab-cy').value), z: round3($('ab-cz').value) },
+          radius: Number($('ab-r').value) || 0,
+          halfWidth: Number($('ab-hw').value) || 0,
+          halfDepth: Number($('ab-hd').value) || 0,
+          rotationRad: Number($('ab-rot').value) || 0,
+          vertices: node.arenaBounds?.vertices || [],
+        };
+        markFlowDirty(false, true);
+      };
+      ['ab-shape', 'ab-cx', 'ab-cy', 'ab-cz', 'ab-r', 'ab-hw', 'ab-hd', 'ab-rot'].forEach(id => {
+        $(id).addEventListener('change', updateAb);
+      });
+    }
+
+    // ExpectedDestination bindings
+    if ($('dest-x')) {
+      const updateDest = () => {
+        const xs = $('dest-x').value, ys = $('dest-y').value, zs = $('dest-z').value;
+        if (xs === '' && ys === '' && zs === '') delete node.expectedDestination;
+        else node.expectedDestination = { x: round3(xs), y: round3(ys), z: round3(zs) };
+        markFlowDirty(false, true);
+      };
+      ['dest-x', 'dest-y', 'dest-z'].forEach(id => $(id).addEventListener('change', updateDest));
+      $('btn-dest-clear').addEventListener('click', () => {
+        delete node.expectedDestination;
+        markFlowDirty(true, true);
+      });
+      $('btn-dest-next').addEventListener('click', () => {
+        const nextNode = state.flow.doc.nodes[index + 1];
+        if (!nextNode?.position) return;
+        node.expectedDestination = { x: nextNode.position.x, y: nextNode.position.y, z: nextNode.position.z };
+        markFlowDirty(true, true);
+      });
+    }
+
+    // Waypoint bindings
+    box.querySelectorAll('[data-wp-i]').forEach(el => {
+      el.addEventListener('change', () => {
+        const wi = Number(el.getAttribute('data-wp-i'));
+        const axis = el.getAttribute('data-wp-c');
+        if (node.waypoints && node.waypoints[wi]) {
+          node.waypoints[wi][axis] = round3(el.value);
+          markFlowDirty(false, true);
+        }
+      });
+    });
+    box.querySelectorAll('[data-wp-del]').forEach(el => {
+      el.addEventListener('click', () => {
+        const wi = Number(el.getAttribute('data-wp-del'));
+        node.waypoints.splice(wi, 1);
+        markFlowDirty(true, true);
+      });
+    });
+  }
+
+  function makeUniqueNodeId(base) {
+    const used = new Set((state.flow.doc?.nodes || []).map(n => n.id));
+    if (!used.has(base)) return base;
+    let n = 2;
+    while (used.has(`${base}_${n}`)) n++;
+    return `${base}_${n}`;
+  }
+
+  function insertNodeAfterSelection(posX = null, posZ = null) {
+    if (!state.flow.doc) return;
+    const nodes = state.flow.doc.nodes;
+    const { node: sel, index } = getSelectedNode();
+    const baseY = sel?.position?.y ?? 0.5;
+    const px = posX != null ? round3(posX) : round3((sel?.position?.x ?? 0) + 10);
+    const pz = posZ != null ? round3(posZ) : round3(sel?.position?.z ?? 0);
+    const newNode = {
+      id: makeUniqueNodeId(`node_${nodes.length + 1}`),
+      kind: 'PullAnchor',
+      position: { x: px, y: baseY, z: pz },
+      toleranceYalms: 2.5,
+      clearRadiusYalms: 18,
+      waypoints: [],
+    };
+    const at = index >= 0 ? index + 1 : nodes.length;
+    nodes.splice(at, 0, newNode);
+    state.flow.selectedNodeId = newNode.id;
+    markFlowDirty(true, true);
+  }
+
+  function centerCameraOnNode(nodeId) {
+    const doc = state.flow.doc;
+    if (!doc || state.flow.viewMode !== 'map') return;
+    const node = (doc.nodes || []).find(n => n.id === nodeId);
+    if (!node?.position) return;
+    const canvas = $('flow-canvas');
+    const rect = canvas.getBoundingClientRect();
+    const tr = state.flow.lastTransform;
+    if (!tr) return;
+    state.flow.panX = (rect.width * 0.5) - (rect.width * 0.5 + (node.position.x - tr.cx) * tr.scale);
+    state.flow.panY = (rect.height * 0.5) - (rect.height * 0.5 + (node.position.z - tr.cz) * tr.scale);
+    redrawFlowCanvas();
+  }
+
+  function renderFlowDiagnostics(issues, isValid) {
+    const panel = $('flow-diag-panel');
+    panel.classList.remove('hidden');
+    state.flow.issues = issues || [];
+    const errors = state.flow.issues.filter(i => i.severity === 'Error').length;
+    const warnings = state.flow.issues.length - errors;
+
+    if (isValid && state.flow.issues.length === 0) {
+      panel.innerHTML = '<div class="diag-item ok">OK · 0 errors, 0 warnings</div>';
+      redrawFlowCanvas();
+      return;
+    }
+
+    const summary = isValid
+      ? `<div class="diag-item ok">VALID · 0 errors, ${warnings} warning(s)</div>`
+      : `<div class="diag-item error">INVALID · ${errors} error(s), ${warnings} warning(s)</div>`;
+    const items = state.flow.issues.map(it => {
+      const cls = it.severity === 'Warning' ? 'warning' : 'error';
+      const nodeTag = it.nodeId ? `[${escapeHtml(it.nodeId)}] ` : '';
+      return `<div class="diag-item ${cls}" data-issue-node="${escapeHtml(it.nodeId || '')}"><strong>${escapeHtml(it.code)}</strong> ${nodeTag}${escapeHtml(it.message)}</div>`;
+    }).join('');
+    panel.innerHTML = summary + items;
+    panel.querySelectorAll('[data-issue-node]').forEach(el => {
+      el.addEventListener('click', () => {
+        const nid = el.getAttribute('data-issue-node');
+        if (!nid) return;
+        state.flow.selectedNodeId = nid;
+        switchFlowInspectorTab('node');
+        renderFlowNodeForm();
+        centerCameraOnNode(nid);
+      });
+    });
+    redrawFlowCanvas();
+  }
+
+  function switchFlowInspectorTab(ftab) {
+    state.flow.inspectorTab = ftab;
+    $('flow-inspector-tabs').querySelectorAll('.pill').forEach(p => {
+      p.classList.toggle('active', p.getAttribute('data-ftab') === ftab);
+    });
+    $('flow-pane-node').classList.toggle('hidden', ftab !== 'node');
+    $('flow-pane-doc').classList.toggle('hidden', ftab !== 'doc');
+    $('flow-pane-json').classList.toggle('hidden', ftab !== 'json');
+  }
+
+  async function runFlowValidate() {
+    if (!state.flow.doc) return;
+    const text = $('flow-code-editor').value;
+    const { ok, data } = await apiWrite('POST', '/api/flow/validate', { sourceText: text });
+    if (!ok) {
+      showToast(data.error || 'Validate failed', 'error');
+      return;
+    }
+    renderFlowDiagnostics(data.issues || [], Boolean(data.isValid));
+  }
+
+  async function saveFlowDocument() {
+    if (!state.flow.doc) return;
+    const text = $('flow-code-editor').value;
+    const expectedTid = state.flow.isNewDraft ? 0 : (state.flow.currentMeta?.territoryId || state.flow.doc.territoryId || 0);
+    const { ok, data } = await apiWrite('POST', '/api/flow/save', {
+      territoryId: expectedTid || null,
+      sourceText: text,
+    });
+    renderFlowDiagnostics(data.issues || [], Boolean(data.isValid));
+    if (!ok) {
+      showToast(data.error || 'Save rejected by validator', 'error');
+      return;
+    }
+    state.flow.dirty = false;
+    state.flow.isNewDraft = false;
+    showToast(`Saved ${data.fileName}`, 'success');
     await loadIndex(false);
-    await selectFlow(cur.dutyKey);
+    await selectFlow(data.dutyKey, data.territoryId);
+  }
+
+  async function revertFlowDocument() {
+    if (!state.flow.doc) return;
+    if (state.flow.isNewDraft) {
+      createNewFlowDraft(state.flow.doc.territoryId, state.flow.doc.contentFinderConditionId, state.flow.doc.dutyKey, state.flow.doc.displayName, state.flow.doc.partySize);
+      return;
+    }
+    await selectFlow(state.flow.doc.dutyKey, state.flow.doc.territoryId);
+    showToast('Reloaded flow from disk.', 'info');
   }
 
   // ────────────────────────── Tab 2: Boss Encounters ──────────────────────────
@@ -408,7 +1082,6 @@
       $('enc-override-badge').classList.add('override');
       $('enc-diag-panel').classList.add('hidden');
 
-      // Populate source files
       const fileSel = $('enc-file-select');
       fileSel.innerHTML = '';
       (data.sourceFiles || []).forEach(sf => {
@@ -420,7 +1093,6 @@
       });
       $('enc-code-editor').value = data.sourceText || '';
 
-      // Populate strategy presets
       const presetSel = $('enc-preset-select');
       presetSel.innerHTML = '';
       const presets = data.strategyCatalog?.presets || [];
@@ -901,18 +1573,9 @@
   // ────────────────────────── Wire Events ──────────────────────────
   function bindEvents() {
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const tab = btn.getAttribute('data-tab');
-        state.activeTab = tab;
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
-        document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${tab}`));
-        requestAnimationFrame(() => {
-          if (tab === 'flow') redrawFlowCanvas();
-          else if (tab === 'encounter') redrawEncounterCanvas();
-          else if (tab === 'replay') redrawReplayCanvas();
-        });
-      });
+      btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
     });
+    window.addEventListener('hashchange', applyHashNavigation);
 
     $('btn-lang').addEventListener('click', () => {
       currentLang = currentLang === 'zh-CN' ? 'en' : 'zh-CN';
@@ -920,7 +1583,44 @@
     });
     $('btn-reload-index').addEventListener('click', () => loadIndex(true));
 
-    // Flow events
+    // New flow creator drawer
+    $('btn-flow-new').addEventListener('click', () => {
+      populateNewFlowDutySelect();
+      $('flow-new-drawer').classList.toggle('hidden');
+    });
+    $('btn-flow-new-cancel').addEventListener('click', () => {
+      $('flow-new-drawer').classList.add('hidden');
+    });
+    $('flow-new-duty-select').addEventListener('change', e => {
+      if (!e.target.value) return;
+      const [tid, , key] = e.target.value.split('|');
+      $('flow-new-tid').value = tid;
+      $('flow-new-key').value = key;
+    });
+    $('btn-flow-new-confirm').addEventListener('click', () => {
+      const selVal = $('flow-new-duty-select').value;
+      let tid = Number($('flow-new-tid').value || 0);
+      let cfcId = 0;
+      let key = ($('flow-new-key').value || '').trim();
+      let display = key;
+      let partySize = 4;
+      if (selVal) {
+        const parts = selVal.split('|');
+        if (!tid) tid = Number(parts[0] || 0);
+        cfcId = Number(parts[1] || 0);
+        if (!key) key = parts[2] || '';
+        partySize = Number(parts[3] || 4);
+        display = parts[4] || key;
+      }
+      if (!tid || tid <= 0 || !key) {
+        showToast('Provide a valid TerritoryId (>0) and dutyKey.', 'error');
+        return;
+      }
+      $('flow-new-drawer').classList.add('hidden');
+      createNewFlowDraft(tid, cfcId, key, display, partySize);
+    });
+
+    // Flow toolbar & search
     $('flow-search').addEventListener('input', renderFlowList);
     $('btn-flow-view-dag').addEventListener('click', () => {
       state.flow.viewMode = 'dag';
@@ -938,45 +1638,205 @@
       state.flow.panX = 0; state.flow.panY = 0; state.flow.zoom = 1;
       redrawFlowCanvas();
     });
-
-    const flowCanvas = $('flow-canvas');
-    let dragging = false, dragX = 0, dragY = 0, moved = false;
-    flowCanvas.addEventListener('mousedown', e => {
-      dragging = true; moved = false; dragX = e.clientX; dragY = e.clientY;
+    $('btn-flow-add-mode').addEventListener('click', () => {
+      state.flow.addMode = !state.flow.addMode;
+      $('btn-flow-add-mode').classList.toggle('active-toggle', state.flow.addMode);
+      $('flow-canvas').classList.toggle('mode-add', state.flow.addMode);
+      $('flow-canvas-hint').textContent = state.flow.addMode
+        ? I18N[currentLang]['flow.addHint']
+        : I18N[currentLang]['flow.dragHint'];
     });
+
+    // Interactive Flow Canvas (drag node/waypoint to edit (X,Z) preserving Y; pan background; click-to-add)
+    const flowCanvas = $('flow-canvas');
+    let pointerDown = false;
+    let dragMode = null; // 'pan' | 'node' | 'wp'
+    let dragTarget = null;
+    let dragStartX = 0, dragStartY = 0;
+    let moved = false;
+    let lockedTr = null;
+
+    flowCanvas.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      const rect = flowCanvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      pointerDown = true;
+      moved = false;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragMode = 'pan';
+      dragTarget = null;
+      lockedTr = null;
+
+      if (state.flow.viewMode === 'map' && !state.flow.addMode && state.flow.doc) {
+        const wpHit = state.flow.wpHitBoxes.find(b => Math.hypot(b.x - sx, b.y - sy) <= b.r);
+        if (wpHit) {
+          dragMode = 'wp';
+          dragTarget = wpHit;
+          lockedTr = state.flow.lastTransform;
+          state.flow.selectedNodeId = wpHit.nodeId;
+          flowCanvas.classList.add('mode-drag');
+          return;
+        }
+        const nHit = state.flow.hitBoxes.find(b => Math.hypot(b.x - sx, b.y - sy) <= b.r);
+        if (nHit) {
+          dragMode = 'node';
+          dragTarget = nHit;
+          lockedTr = state.flow.lastTransform;
+          state.flow.selectedNodeId = nHit.nodeId;
+          flowCanvas.classList.add('mode-drag');
+        }
+      }
+    });
+
     window.addEventListener('mousemove', e => {
-      if (!dragging) return;
-      const dx = e.clientX - dragX;
-      const dy = e.clientY - dragY;
+      if (!pointerDown) return;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
       if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+
+      if ((dragMode === 'node' || dragMode === 'wp') && lockedTr && state.flow.doc) {
+        const rect = flowCanvas.getBoundingClientRect();
+        const world = lockedTr.toWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const node = state.flow.doc.nodes[dragTarget.nodeIndex];
+        if (node) {
+          if (dragMode === 'node') {
+            node.position = node.position || { x: 0, y: 0, z: 0 };
+            node.position.x = round3(world.x);
+            node.position.z = round3(world.z);
+          } else if (node.waypoints && node.waypoints[dragTarget.wpIndex]) {
+            node.waypoints[dragTarget.wpIndex].x = round3(world.x);
+            node.waypoints[dragTarget.wpIndex].z = round3(world.z);
+          }
+          state.flow.dirty = true;
+          updateFlowHeaderAndDirty();
+          redrawFlowCanvas(lockedTr);
+        }
+        return;
+      }
+
       state.flow.panX += dx;
       state.flow.panY += dy;
-      dragX = e.clientX;
-      dragY = e.clientY;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
       redrawFlowCanvas();
     });
-    window.addEventListener('mouseup', () => { dragging = false; });
-    flowCanvas.addEventListener('wheel', e => {
-      e.preventDefault();
-      state.flow.zoom = Math.max(0.4, Math.min(2.5, state.flow.zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
-      redrawFlowCanvas();
-    }, { passive: false });
-    flowCanvas.addEventListener('click', e => {
-      if (moved) return;
-      const rect = flowCanvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      const hit = state.flow.hitBoxes.find(b => Math.hypot(b.x - x, b.y - y) <= b.r);
-      if (hit) {
-        state.flow.selectedNodeId = hit.node.nodeId;
-        renderFlowNodeDetail();
+
+    window.addEventListener('mouseup', () => {
+      if (!pointerDown) return;
+      const wasEditDrag = (dragMode === 'node' || dragMode === 'wp') && moved;
+      pointerDown = false;
+      dragMode = null;
+      dragTarget = null;
+      lockedTr = null;
+      flowCanvas.classList.remove('mode-drag');
+      if (wasEditDrag) {
+        syncJsonFromDoc();
+        renderFlowNodeForm();
         redrawFlowCanvas();
       }
     });
 
-    $('btn-flow-compile').addEventListener('click', runFlowCompileCheck);
-    $('btn-flow-save').addEventListener('click', saveFlowOverride);
-    $('btn-flow-restore').addEventListener('click', restoreFlowDefault);
+    flowCanvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      state.flow.zoom = Math.max(0.35, Math.min(3.5, state.flow.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+      redrawFlowCanvas();
+    }, { passive: false });
+
+    flowCanvas.addEventListener('click', e => {
+      if (moved) return;
+      const rect = flowCanvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (state.flow.addMode && state.flow.viewMode === 'map' && state.flow.doc && state.flow.lastTransform) {
+        const world = state.flow.lastTransform.toWorld(sx, sy);
+        insertNodeAfterSelection(world.x, world.z);
+        return;
+      }
+
+      const hit = state.flow.hitBoxes.find(b => Math.hypot(b.x - sx, b.y - sy) <= b.r);
+      if (hit) {
+        state.flow.selectedNodeId = hit.nodeId;
+        renderFlowNodeForm();
+        redrawFlowCanvas();
+      }
+    });
+
+    // Inspector tabs & node ops
+    $('flow-inspector-tabs').querySelectorAll('.pill').forEach(p => {
+      p.addEventListener('click', () => switchFlowInspectorTab(p.getAttribute('data-ftab')));
+    });
+
+    $('btn-flow-node-up').addEventListener('click', () => {
+      const { index } = getSelectedNode();
+      if (index <= 0) return;
+      const nodes = state.flow.doc.nodes;
+      [nodes[index - 1], nodes[index]] = [nodes[index], nodes[index - 1]];
+      markFlowDirty(true, true);
+    });
+    $('btn-flow-node-down').addEventListener('click', () => {
+      const { index } = getSelectedNode();
+      const nodes = state.flow.doc?.nodes || [];
+      if (index < 0 || index >= nodes.length - 1) return;
+      [nodes[index], nodes[index + 1]] = [nodes[index + 1], nodes[index]];
+      markFlowDirty(true, true);
+    });
+    $('btn-flow-node-insert').addEventListener('click', () => insertNodeAfterSelection());
+    $('btn-flow-node-wp').addEventListener('click', () => {
+      const { node, index } = getSelectedNode();
+      if (!node) return;
+      node.waypoints = Array.isArray(node.waypoints) ? node.waypoints : [];
+      const prev = index > 0 ? state.flow.doc.nodes[index - 1] : null;
+      const mx = prev?.position ? round3((prev.position.x + node.position.x) * 0.5) : round3(node.position.x + 4);
+      const my = prev?.position ? round3((prev.position.y + node.position.y) * 0.5) : round3(node.position.y);
+      const mz = prev?.position ? round3((prev.position.z + node.position.z) * 0.5) : round3(node.position.z + 4);
+      node.waypoints.push({ x: mx, y: my, z: mz });
+      markFlowDirty(true, true);
+    });
+    $('btn-flow-node-del').addEventListener('click', () => {
+      const { index } = getSelectedNode();
+      const nodes = state.flow.doc?.nodes || [];
+      if (index < 0 || nodes.length <= 1) {
+        showToast('Flow must keep at least 1 node.', 'error');
+        return;
+      }
+      nodes.splice(index, 1);
+      state.flow.selectedNodeId = nodes[Math.min(index, nodes.length - 1)].id;
+      markFlowDirty(true, true);
+    });
+
+    // Two-way JSON textarea -> doc/form/canvas
+    $('flow-code-editor').addEventListener('input', () => {
+      if (!state.flow.doc) return;
+      state.flow.dirty = true;
+      updateFlowHeaderAndDirty();
+      clearTimeout(state.flow.jsonSyncTimer);
+      state.flow.jsonSyncTimer = setTimeout(() => {
+        try {
+          const parsed = JSON.parse($('flow-code-editor').value);
+          if (parsed && typeof parsed === 'object' && Array.isArray(parsed.nodes)) {
+            state.flow.doc = parsed;
+            if (!parsed.nodes.some(n => n.id === state.flow.selectedNodeId)) {
+              state.flow.selectedNodeId = parsed.nodes[0]?.id || null;
+            }
+            updateFlowHeaderAndDirty();
+            renderFloorBar();
+            renderFlowRoleTable(parsed.roleProfiles || []);
+            renderFlowNodeForm();
+            renderFlowDocForm();
+            redrawFlowCanvas();
+          }
+        } catch (err) {
+          renderFlowDiagnostics([{ severity: 'Error', code: 'DF_JSON_SYNTAX', nodeId: '', message: err.message }], false);
+        }
+      }, 280);
+    });
+
+    $('btn-flow-validate').addEventListener('click', runFlowValidate);
+    $('btn-flow-save').addEventListener('click', saveFlowDocument);
+    $('btn-flow-revert').addEventListener('click', revertFlowDocument);
 
     // Encounter events
     $('enc-search').addEventListener('input', renderEncounterList);
@@ -1082,5 +1942,8 @@
 
   applyI18n();
   bindEvents();
+  const initialHash = parseUrlHash();
+  if (initialHash?.tab) switchTab(initialHash.tab);
+  if (initialHash?.duty) state.pendingDutyHash = initialHash.duty.trim();
   loadIndex(false);
 })();

@@ -80,7 +80,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1  
 
 ```powershell
 .\build-release.bat     # Release 全量：AEAssist4.sln → acr/AEAssist.ACR.sln → TimelineSkills → Timelines/Duties staging → 扁平 AEAssist4.zip + pluginmaster.json
-.\publish-release.bat   # 常规发布（y+1, z=0）：预检日志 → 构建打包 → 提交 version.json/pluginmaster.json 并打 Tag 推送 → gh release create（-DryRun 仅预演）
+.\publish-release.bat   # 常规发布（y+1, z=0）：预检日志 → 构建打包 → 提交 version.json 并打 Tag 推送 → gh release create（上传 AEAssist4.zip 与 pluginmaster.json；-DryRun 仅预演）
 .\publish-small.bat     # 小版本发布（仅 z+1）：同上流程但仅递增 z；-Bump major 见 publish-release.bat
 dotnet build src/AEAssist4 -c Debug -p:Platform=x64  # 单工程
 dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke

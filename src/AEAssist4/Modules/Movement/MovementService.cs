@@ -24,6 +24,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
     private readonly IObjectTable _objectTable;
     private readonly IClock _clock;
     private bool _wasActive;
+    private bool _wasControllingMovement;
     private bool _disposed;
 
     /// <summary>构造统一运动驱动服务。</summary>
@@ -58,7 +59,13 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         if (_disposed)
             return;
 
-        var active = (_configuration.DutyFlow.Enabled || _configuration.Mechanics.Enabled)
+        var controlMove = _configuration.Mechanics.Enabled && _configuration.Mechanics.ControlMovement;
+        var dutyFlowActive = _configuration.DutyFlow.Enabled;
+        if (_wasControllingMovement && !controlMove)
+            _arbiter.ReleaseMicroOwnership();
+        _wasControllingMovement = controlMove;
+
+        var active = (dutyFlowActive || controlMove)
             && !_configuration.ShouldDisableInPvp(_duty.IsPvP());
         if (!active || _objectTable.LocalPlayer is not { } player)
         {
@@ -68,8 +75,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
         _wasActive = true;
         _arbiter.ArrivalDeadbandYalms = _configuration.Mechanics.Coop.ArrivalDeadbandYalms;
-        var micro = _configuration.Mechanics.Enabled ? _micro.LatestMicroRequest : MicroMovementRequest.None;
-        var macro = _configuration.DutyFlow.Enabled ? _macro.LatestMacroRequest : MacroMovementRequest.None;
+        var micro = controlMove ? _micro.LatestMicroRequest : MicroMovementRequest.None;
+        var macro = dutyFlowActive ? _macro.LatestMacroRequest : MacroMovementRequest.None;
         var nowSec = _clock.ElapsedMs / 1000f;
 
         if (macro.IsActive)
@@ -94,6 +101,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             return;
 
         _wasActive = false;
+        _wasControllingMovement = false;
         _arbiter.Reset();
     }
 }

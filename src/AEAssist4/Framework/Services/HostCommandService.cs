@@ -309,9 +309,47 @@ internal sealed class HostCommandService : IDisposable
             return;
         }
 
+        if (args.Length == 1 && string.Equals(action, "pause", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_dutyFlowService is not null)
+            {
+                _dutyFlowService.PauseCycle();
+                HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_paused")); // 副本流程已暂停
+            }
+            return;
+        }
+
+        if (args.Length == 1 && string.Equals(action, "resume", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_dutyFlowService is not null)
+            {
+                _dutyFlowService.ResumeCycle();
+                HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_resumed")); // 副本流程已恢复
+            }
+            return;
+        }
+
+        if (args.Length == 1 && string.Equals(action, "reload", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_dutyFlowService is not null)
+            {
+                if (_dutyFlowService.ReloadAndResume(DutyFlowResumeMode.ByOriginalNodeId, -1, out var reloadMsg))
+                    HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_reloaded", reloadMsg)); // 已重载并恢复：{0}
+                else
+                    HostChatFormatter.PrintError(_chatGui, _localization.Translate("command.trust_reload_failed", reloadMsg)); // 重载失败：{0}
+            }
+            return;
+        }
+
         if (args.Length == 2 && string.Equals(action, "step", StringComparison.OrdinalIgnoreCase)
             && int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out var stepIndex))
         {
+            if (_dutyFlowService is not null && _dutyFlowService.JumpToNode(stepIndex, out var stepMsg))
+            {
+                HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_step_ok", stepMsg)); // 已跳转节点：{0}
+                return;
+            }
+
             var total = _flowEngine?.TotalNodes ?? 0;
             HostChatFormatter.PrintError(
                 _chatGui,

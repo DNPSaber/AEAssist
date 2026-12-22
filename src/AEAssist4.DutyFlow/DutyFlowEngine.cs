@@ -2,6 +2,83 @@ using System.Numerics;
 
 namespace AEAssist4.DutyFlow;
 
+/// <summary>副本流程引擎当前的细分等待阶段。</summary>
+public enum DutyFlowWaitPhase : byte
+{
+    /// <summary>无等待计时。</summary>
+    None = 0,
+
+    /// <summary>等待治疗回蓝或靠近。</summary>
+    HealerWait = 1,
+
+    /// <summary>等待波次敌人进入战斗。</summary>
+    PullEngage = 2,
+
+    /// <summary>等待目标交互物件进入视野或出现。</summary>
+    InteractTarget = 3,
+
+    /// <summary>等待交互结果生效（物件消失或不可再交互）。</summary>
+    InteractCompletion = 4,
+
+    /// <summary>等待确认弹窗关闭。</summary>
+    YesNoConfirm = 5,
+
+    /// <summary>Boss 战前等待小队集合。</summary>
+    BossGather = 6,
+
+    /// <summary>等待 Boss 进入战斗。</summary>
+    BossEngage = 7,
+
+    /// <summary>确认 Boss 持续不存活。</summary>
+    BossGoneConfirm = 8,
+
+    /// <summary>等待捷径或转场触发。</summary>
+    TransitionStart = 9,
+
+    /// <summary>等待捷径/转场/返回落地。</summary>
+    TransitionPoll = 10,
+
+    /// <summary>等待条件节点满足。</summary>
+    WaitNode = 11,
+
+    /// <summary>死亡复活与回跑中。</summary>
+    DeathRecovery = 12
+}
+
+/// <summary>单局副本流程只读调试快照（零墙钟依赖）。</summary>
+public readonly record struct DutyFlowDebugSnapshot(
+    DutyFlowState State,
+    bool IsPaused,
+    int NodeIndex,
+    int TotalNodes,
+    string NodeId,
+    string NodeLabel,
+    DutyFlowNodeKind NodeKind,
+    string NextNodeId,
+    int WaypointIndex,
+    int TotalWaypoints,
+    Vector3 TargetPosition,
+    float Distance3DYalms,
+    float HorizontalDistanceYalms,
+    float HeightDeltaYalms,
+    float ToleranceYalms,
+    DutyFlowWaitCondition WaitCondition,
+    DutyFlowWaitPhase WaitPhase,
+    float WaitElapsedSec,
+    float WaitTimeoutSec,
+    float WaitRemainingSec,
+    ulong ActiveInteractGameObjectId,
+    uint ActiveInteractDataId,
+    bool InteractSubmitted,
+    bool AwaitingYesNoConfirm,
+    bool BossEngaged,
+    bool RecoveringFromDeath,
+    bool LastCombatActive,
+    bool LastSuspendAutoTarget,
+    DutyFlowFailureReason FailureReason,
+    string FailureDetail,
+    StuckWatchdogSnapshot StuckSnapshot);
+
 /// <summary>
 /// 单一纯 JSON 数据驱动副本流程状态机：
 /// <c>Idle -> RunningNode -> CombatHold -> Interacting -> WaitingTransition -> Completed / Failed</c>。
@@ -46,6 +123,7 @@ public sealed class DutyFlowEngine
     private Vector3? _lastReachedAnchorPos;
 
     private ulong _activeInteractGameObjectId;
+    private uint _activeInteractDataId;
     private bool _interactSubmitted;
     private bool _awaitingYesNoConfirm;
     private float _nextDialogStepSec = float.NegativeInfinity;
@@ -63,6 +141,11 @@ public sealed class DutyFlowEngine
 
     private bool _lastCombatActive;
     private bool _lastSuspendAutoTarget;
+    private bool _isPaused;
+    private float _pausedAtSec = float.NegativeInfinity;
+    private int _lastNotifiedNodeIndex = -1;
+    private DutyFlowState _lastNotifiedState = DutyFlowState.Idle;
+    private readonly HashSet<uint> _defeatedBossDataIds = [];
 
     /// <summary>构造副本流程状态机。</summary>
     public DutyFlowEngine(IDutyFlowPort port, StuckWatchdog? watchdog = null)
@@ -79,6 +162,12 @@ public sealed class DutyFlowEngine
 
     /// <summary>当前状态。</summary>
     public DutyFlowState State => _state;
+
+    /// <summary>当前是否处于原地暂停状态（保留文档、节点与相对超时进度）。</summary>
+    public bool IsPaused => _isPaused;
+
+    /// <summary>当前运行期间观测到的已击败主首领 DataId 集合。</summary>
+    public IReadOnlyCollection<uint> DefeatedBossDataIds => _defeatedBossDataIds;
 
     /// <summary>当前节点下标（0 基）。</summary>
     public int CurrentNodeIndex => _nodeIndex;
@@ -210,9 +299,209 @@ public sealed class DutyFlowEngine
         return true;
     }
 
+    /// <summary>原地暂停当前流程并冻结超时计时；不清空文档与节点进度。</summary>
+    public void Pause(float nowSec)
+    {
+        if (_isPaused || _state is DutyFlowState.Idle or DutyFlowState.Completed or DutyFlowState.Failed)
+            return;
+
+        _isPaused = true;
+        _pausedAtSec = float.IsFinite(nowSec) ? nowSec : 0f;
+        ApplyCombatState(active: false, suspendAutoTarget: false);
+    }
+
+    /// <summary>恢复原地暂停的流程，将全部相对起始时间戳平移暂停时长并重置卡死看门狗。</summary>
+    public void Resume(Vector3 currentPlayerPos, float nowSec)
+    {
+        if (!_isPaused)
+            return;
+
+        var safeNow = float.IsFinite(nowSec) ? nowSec : 0f;
+        var delta = float.IsFinite(_pausedAtSec) ? MathF.Max(0f, safeNow - _pausedAtSec) : 0f;
+        ShiftTimers(delta);
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
+        _watchdog.Reset(currentPlayerPos, safeNow);
+    }
+
+    /// <summary>
+    /// 在保留运行期语境的前提下热切换流程文档并从指定节点恢复，按当前战斗/交互/死亡/弹窗态应用安全边界。
+    /// </summary>
+    public DutyFlowValidationResult ResumeWithDocument(
+        DutyFlowDocument document,
+        DutyFlowRoleCategory playerRole,
+        int nodeIndex,
+        in DutyFlowContext ctx,
+        IReadOnlyCollection<uint>? externalDefeatedBossIds = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        var validation = CheckRunnable(document);
+        if (!validation.IsValid)
+        {
+            _failureReason = DutyFlowFailureReason.ValidationFailed;
+            _failureDetail = validation.Issues.Count > 0 ? validation.Issues[0].Message : "Validation failed.";
+            return validation;
+        }
+
+        if ((uint)nodeIndex >= (uint)document.Nodes.Count)
+        {
+            _failureReason = DutyFlowFailureReason.InvalidNodeIndex;
+            _failureDetail = $"Node index {nodeIndex} is out of range.";
+            return new DutyFlowValidationResult([
+                new DutyFlowValidationIssue(
+                    DutyFlowValidationSeverity.Error,
+                    "DF_NODE_INDEX",
+                    string.Empty,
+                    _failureDetail)
+            ]);
+        }
+
+        var mergedDefeated = new HashSet<uint>(_defeatedBossDataIds);
+        if (externalDefeatedBossIds is not null)
+        {
+            foreach (var id in externalDefeatedBossIds)
+            {
+                if (id != 0u)
+                    mergedDefeated.Add(id);
+            }
+        }
+
+        _document = document;
+        _nodeIndexById = new Dictionary<string, int>(document.Nodes.Count, StringComparer.Ordinal);
+        for (var i = 0; i < document.Nodes.Count; i++)
+            _nodeIndexById[document.Nodes[i].Id] = i;
+
+        _defeatedBossDataIds.Clear();
+        foreach (var id in mergedDefeated)
+            _defeatedBossDataIds.Add(id);
+
+        _roleProfile = document.ResolveRoleProfile(playerRole);
+        _failureReason = DutyFlowFailureReason.None;
+        _failureDetail = string.Empty;
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
+        _recoveringFromDeath = false;
+        _lastReachedAnchorPos = ctx.PlayerPosition;
+        ResetPerNodeState();
+        _nodeIndex = nodeIndex;
+        _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
+
+        var node = document.Nodes[nodeIndex];
+        if (ctx.IsDead || ctx.IsRevivePromptOpen)
+        {
+            _recoveringFromDeath = true;
+            ApplyCombatState(active: false, suspendAutoTarget: true);
+            SetState(DutyFlowState.WaitingTransition);
+        }
+        else if (ctx.IsYesNoOpen)
+        {
+            _awaitingYesNoConfirm = node.RequiresYesNo;
+            ApplyCombatState(active: false, suspendAutoTarget: true);
+            SetState(DutyFlowState.WaitingTransition);
+        }
+        else if (ctx.InCombat)
+        {
+            if (node.Kind == DutyFlowNodeKind.BossArena)
+            {
+                _arrivedAtNode = IsInsideBossArena(node, ctx.PlayerPosition);
+                if (IsBossAlive(in ctx, node.PrimaryBossDataId, out _))
+                    _bossEngaged = true;
+            }
+
+            ApplyCombatState(active: true, suspendAutoTarget: false);
+            SetState(DutyFlowState.CombatHold);
+        }
+        else
+        {
+            ApplyCombatState(active: false, suspendAutoTarget: false);
+            SetState(DutyFlowState.RunningNode);
+        }
+
+        return validation;
+    }
+
+    /// <summary>生成当前帧零墙钟只读调试快照。</summary>
+    public DutyFlowDebugSnapshot GetDebugSnapshot(Vector3 playerPos, float nowSec)
+    {
+        var nodeId = string.Empty;
+        var nodeLabel = string.Empty;
+        var kind = DutyFlowNodeKind.PullAnchor;
+        var nextNodeId = string.Empty;
+        var total = 0;
+        var totalWaypoints = 0;
+        var targetPos = playerPos;
+        var tolerance = 0f;
+        var waitCond = DutyFlowWaitCondition.None;
+
+        if (_document is not null)
+        {
+            total = _document.Nodes.Count;
+            if ((uint)_nodeIndex < (uint)total)
+            {
+                var node = _document.Nodes[_nodeIndex];
+                nodeId = node.Id;
+                nodeLabel = node.Label ?? string.Empty;
+                kind = node.Kind;
+                nextNodeId = node.NextNodeId ?? string.Empty;
+                totalWaypoints = node.Waypoints.Count;
+                tolerance = node.ToleranceYalms;
+                waitCond = node.WaitCondition;
+                targetPos = kind == DutyFlowNodeKind.PullAnchor && _waypointIndex < totalWaypoints
+                    ? node.Waypoints[_waypointIndex].ToVector3()
+                    : node.Position.ToVector3();
+            }
+        }
+
+        var dx = playerPos.X - targetPos.X;
+        var dy = playerPos.Y - targetPos.Y;
+        var dz = playerPos.Z - targetPos.Z;
+        var horizDist = MathF.Sqrt((dx * dx) + (dz * dz));
+        var dist3D = MathF.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
+        var evalNow = _isPaused && float.IsFinite(_pausedAtSec) ? _pausedAtSec : nowSec;
+        var (waitPhase, waitElapsed, waitTimeout) = ResolveWaitTelemetry(evalNow);
+        var waitRemaining = waitTimeout > 0f ? MathF.Max(0f, waitTimeout - waitElapsed) : 0f;
+
+        return new DutyFlowDebugSnapshot(
+            _state,
+            _isPaused,
+            _nodeIndex,
+            total,
+            nodeId,
+            nodeLabel,
+            kind,
+            nextNodeId,
+            _waypointIndex,
+            totalWaypoints,
+            targetPos,
+            dist3D,
+            horizDist,
+            dy,
+            tolerance,
+            waitCond,
+            waitPhase,
+            waitElapsed,
+            waitTimeout,
+            waitRemaining,
+            _activeInteractGameObjectId,
+            _activeInteractDataId,
+            _interactSubmitted,
+            _awaitingYesNoConfirm,
+            _bossEngaged,
+            _recoveringFromDeath,
+            _lastCombatActive,
+            _lastSuspendAutoTarget,
+            _failureReason,
+            _failureDetail,
+            _watchdog.GetSnapshot(evalNow));
+    }
+
     /// <summary>按帧被动推进单一状态机。</summary>
     public DutyFlowStepResult Tick(in DutyFlowContext ctx)
     {
+        if (_isPaused)
+            return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+
         if (_state is DutyFlowState.Idle or DutyFlowState.Completed or DutyFlowState.Failed)
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: _state == DutyFlowState.Failed && _failureReason is DutyFlowFailureReason.StuckAbort or DutyFlowFailureReason.ForcedAbort);
 
@@ -410,6 +699,7 @@ public sealed class DutyFlowEngine
         }
 
         _activeInteractGameObjectId = targetActor.GameObjectId;
+        _activeInteractDataId = targetActor.DataId;
         if (float.IsNegativeInfinity(_interactStartSec))
             _interactStartSec = ctx.NowSec;
 
@@ -575,7 +865,11 @@ public sealed class DutyFlowEngine
 
         // 解除限制时首领可能一击倒下，来不及观察到交战；看到它的尸体同样说明已经打过。
         if (!bossAlive && HasBossCorpse(in ctx, node.PrimaryBossDataId))
+        {
             _bossEngaged = true;
+            if (node.PrimaryBossDataId != 0u)
+                _defeatedBossDataIds.Add(node.PrimaryBossDataId);
+        }
 
         // 队友可能先开打：玩家进场后站位才交给避险与循环，仍在场外时继续走进去，否则会站在射程外直到战斗结束。
         var inArena = _arrivedAtNode || IsInsideBossArena(node, ctx.PlayerPosition);
@@ -631,6 +925,8 @@ public sealed class DutyFlowEngine
 
             if ((ctx.NowSec - _bossGoneSinceSec) >= BossGoneConfirmSec)
             {
+                if (node.PrimaryBossDataId != 0u)
+                    _defeatedBossDataIds.Add(node.PrimaryBossDataId);
                 ApplyCombatState(active: false, suspendAutoTarget: false);
                 AdvanceToNextNode(node, ctx.PlayerPosition, ctx.NowSec);
                 return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
@@ -704,6 +1000,7 @@ public sealed class DutyFlowEngine
         if (hasActor && shortcutActor.GameObjectId != 0UL)
         {
             _activeInteractGameObjectId = shortcutActor.GameObjectId;
+            _activeInteractDataId = shortcutActor.DataId;
             if (float.IsNegativeInfinity(_interactStartSec))
                 _interactStartSec = ctx.NowSec;
             SetState(DutyFlowState.Interacting);
@@ -769,6 +1066,7 @@ public sealed class DutyFlowEngine
         if (node.DataId != 0u && TryFindInteractTarget(in ctx, node.DataId, node.InteractableKind, pos, node.SearchRadiusYalms, out var actor))
         {
             _activeInteractGameObjectId = actor.GameObjectId;
+            _activeInteractDataId = actor.DataId;
             SetState(DutyFlowState.Interacting);
             var res = _port.TryInteract(actor.GameObjectId, actor.DataId, node.InteractableKind);
             if (res.IsWaiting)
@@ -1072,8 +1370,13 @@ public sealed class DutyFlowEngine
         _failureReason = DutyFlowFailureReason.None;
         _failureDetail = string.Empty;
         _nodeIndex = 0;
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
+        _lastNotifiedNodeIndex = -1;
+        _lastNotifiedState = DutyFlowState.Idle;
         _recoveringFromDeath = false;
         _lastReachedAnchorPos = null;
+        _defeatedBossDataIds.Clear();
         ResetPerNodeState();
         _watchdog.Clear();
     }
@@ -1101,6 +1404,7 @@ public sealed class DutyFlowEngine
         _healerWaitStartSec = float.NegativeInfinity;
         _approachStartSec = float.NegativeInfinity;
         _activeInteractGameObjectId = 0UL;
+        _activeInteractDataId = 0u;
         _interactSubmitted = false;
         _awaitingYesNoConfirm = false;
         _nextDialogStepSec = float.NegativeInfinity;
@@ -1117,14 +1421,76 @@ public sealed class DutyFlowEngine
 
     private void SetState(DutyFlowState next)
     {
-        var changed = _state != next;
+        var changed = _state != next || _nodeIndex != _lastNotifiedNodeIndex || next != _lastNotifiedState;
         _state = next;
         if (changed && _document is not null && (uint)_nodeIndex < (uint)_document.Nodes.Count)
         {
+            _lastNotifiedNodeIndex = _nodeIndex;
+            _lastNotifiedState = next;
             var node = _document.Nodes[_nodeIndex];
             _port.OnNodeChanged(_nodeIndex, node.Id, node.Kind, next);
         }
     }
+
+    private void ShiftTimers(float delta)
+    {
+        if (delta <= 0f || !float.IsFinite(delta))
+            return;
+
+        Shift(ref _bossGoneSinceSec, delta);
+        Shift(ref _engageWaitStartSec, delta);
+        Shift(ref _healerWaitStartSec, delta);
+        Shift(ref _approachStartSec, delta);
+        Shift(ref _nextDialogStepSec, delta);
+        Shift(ref _interactStartSec, delta);
+        Shift(ref _lastInteractAttemptSec, delta);
+        Shift(ref _transitionStartSec, delta);
+        Shift(ref _waitStartSec, delta);
+    }
+
+    private static void Shift(ref float value, float delta)
+    {
+        if (!float.IsNegativeInfinity(value) && float.IsFinite(value))
+            value += delta;
+    }
+
+    private (DutyFlowWaitPhase Phase, float ElapsedSec, float TimeoutSec) ResolveWaitTelemetry(float nowSec)
+    {
+        if (_document is null || (uint)_nodeIndex >= (uint)_document.Nodes.Count)
+            return (DutyFlowWaitPhase.None, 0f, 0f);
+
+        var node = _document.Nodes[_nodeIndex];
+        if (_recoveringFromDeath)
+            return (DutyFlowWaitPhase.DeathRecovery, 0f, 0f);
+        if (_awaitingYesNoConfirm)
+            return (DutyFlowWaitPhase.YesNoConfirm, Elapsed(_interactStartSec, nowSec), node.InteractTimeoutSec);
+        if (_interactSubmitted && node.Kind == DutyFlowNodeKind.Interactable)
+            return (DutyFlowWaitPhase.InteractCompletion, Elapsed(_interactStartSec, nowSec), node.InteractTimeoutSec);
+        if (!float.IsNegativeInfinity(_interactStartSec) && node.Kind == DutyFlowNodeKind.Interactable)
+            return (DutyFlowWaitPhase.InteractTarget, Elapsed(_interactStartSec, nowSec), node.InteractTimeoutSec);
+        if (_transitionSubmitted)
+            return (DutyFlowWaitPhase.TransitionPoll, Elapsed(_transitionStartSec, nowSec), node.TransitionTimeoutSec);
+        if (!float.IsNegativeInfinity(_approachStartSec) && node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition)
+            return (DutyFlowWaitPhase.TransitionStart, Elapsed(_approachStartSec, nowSec), node.TransitionTimeoutSec);
+        if (!float.IsNegativeInfinity(_bossGoneSinceSec))
+            return (DutyFlowWaitPhase.BossGoneConfirm, Elapsed(_bossGoneSinceSec, nowSec), BossGoneConfirmSec);
+        if (!float.IsNegativeInfinity(_waitStartSec) && node.Kind == DutyFlowNodeKind.BossArena)
+            return (DutyFlowWaitPhase.BossGather, Elapsed(_waitStartSec, nowSec), node.WaitTimeoutSec);
+        if (!float.IsNegativeInfinity(_engageWaitStartSec) && node.Kind == DutyFlowNodeKind.BossArena)
+            return (DutyFlowWaitPhase.BossEngage, Elapsed(_engageWaitStartSec, nowSec), BossEngageTimeoutSec);
+        if (!float.IsNegativeInfinity(_healerWaitStartSec))
+            return (DutyFlowWaitPhase.HealerWait, Elapsed(_healerWaitStartSec, nowSec), HealerWaitTimeoutSec);
+        if (!float.IsNegativeInfinity(_engageWaitStartSec))
+            return (DutyFlowWaitPhase.PullEngage, Elapsed(_engageWaitStartSec, nowSec), PullEngageTimeoutSec);
+        if (!float.IsNegativeInfinity(_waitStartSec) && node.Kind == DutyFlowNodeKind.Wait)
+            return (DutyFlowWaitPhase.WaitNode, Elapsed(_waitStartSec, nowSec), node.WaitTimeoutSec);
+        return (DutyFlowWaitPhase.None, 0f, 0f);
+    }
+
+    private static float Elapsed(float startSec, float nowSec) =>
+        float.IsNegativeInfinity(startSec) || !float.IsFinite(startSec) || !float.IsFinite(nowSec)
+            ? 0f
+            : MathF.Max(0f, nowSec - startSec);
 
     private void ApplyCombatState(bool active, bool suspendAutoTarget)
     {

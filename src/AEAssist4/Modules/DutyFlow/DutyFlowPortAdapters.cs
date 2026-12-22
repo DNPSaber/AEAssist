@@ -1,11 +1,21 @@
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Services;
 using DutyQueueOpts = AEAssist4.DutyFlow.DutyQueueOptions;
 using DutyQueueSt = AEAssist4.DutyFlow.DutyQueueState;
 using MemApiQueueOpts = AEAssist4.Framework.MemApi.DutyQueueOptions;
 using MemApiQueueSt = AEAssist4.Framework.MemApi.DutyQueueState;
 
 namespace AEAssist4.DutyFlow;
+
+/// <summary>单次端口调用的最近结果快照（零分配值类型）。</summary>
+public readonly record struct DutyFlowPortCallRecord(
+    string OpName,
+    DutyFlowPortStatus Status,
+    string Reason,
+    ulong TargetGameObjectId,
+    uint DataId,
+    float AtSec);
 
 /// <summary>把 <see cref="DutyFlowEngine"/> 接到真实游戏接口；未完成的操作一律返回等待，不假报成功。</summary>
 internal sealed class HostDutyFlowPort : IDutyFlowPort
@@ -14,6 +24,8 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     private readonly IMemApiDutyControl _dutyControl;
     private readonly IMemApiEventDialog _dialog;
     private readonly IMemApiReturn _return;
+    private readonly DutyFlowTraceBuffer? _trace;
+    private readonly IClock? _clock;
     private bool _dialogAnswered;
 
     /// <summary>Constructs the host duty-flow port.</summary>
@@ -21,13 +33,20 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         IMemApiWorldInteraction worldInteraction,
         IMemApiDutyControl dutyControl,
         IMemApiEventDialog dialog,
-        IMemApiReturn returnAction)
+        IMemApiReturn returnAction,
+        DutyFlowTraceBuffer? trace = null,
+        IClock? clock = null)
     {
         _worldInteraction = worldInteraction;
         _dutyControl = dutyControl;
         _dialog = dialog;
         _return = returnAction;
+        _trace = trace;
+        _clock = clock;
     }
+
+    /// <summary>最近一次流程端口调用快照。</summary>
+    public DutyFlowPortCallRecord LastCall { get; private set; }
 
     /// <inheritdoc />
     public DutyFlowCapabilities Capabilities => DutyFlowCapabilities.ConfirmYesNo | DutyFlowCapabilities.UseReturn;
@@ -36,13 +55,14 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     public DutyFlowPortResult TryInteract(ulong gameObjectId, uint dataId, DutyInteractableKind kind)
     {
         if (gameObjectId == 0)
-            return DutyFlowPortResult.Failed("InvalidGameObjectId");
+            return Record("TryInteract", DutyFlowPortResult.Failed("InvalidGameObjectId"), gameObjectId, dataId);
 
         _dialog.IgnoreOpenDialogs();
         _dialogAnswered = false;
-        return _worldInteraction.TryInteract(gameObjectId, checkLineOfSight: true)
+        var res = _worldInteraction.TryInteract(gameObjectId, checkLineOfSight: true)
             ? DutyFlowPortResult.Succeeded
             : DutyFlowPortResult.Waiting("InteractRetry");
+        return Record("TryInteract", res, gameObjectId, dataId);
     }
 
     /// <inheritdoc />
@@ -51,32 +71,32 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         if (_dialog.IsOpen())
         {
             _dialogAnswered |= _dialog.TryAnswer(accept);
-            return DutyFlowPortResult.Waiting("DialogClosing");
+            return Record("TryConfirmSelectYesNo", DutyFlowPortResult.Waiting("DialogClosing"));
         }
 
         // 点击之后确认框真正消失才算完成。
         if (!_dialogAnswered)
-            return DutyFlowPortResult.Waiting("DialogNotOpen");
+            return Record("TryConfirmSelectYesNo", DutyFlowPortResult.Waiting("DialogNotOpen"));
 
         _dialogAnswered = false;
-        return DutyFlowPortResult.Succeeded;
+        return Record("TryConfirmSelectYesNo", DutyFlowPortResult.Succeeded);
     }
 
     /// <inheritdoc />
     public DutyFlowPortResult TryUseReturn() =>
-        _return.TryAdvance()
+        Record("TryUseReturn", _return.TryAdvance()
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Waiting("return is unavailable or its dialog is not confirmed yet");
+            : DutyFlowPortResult.Waiting("return is unavailable or its dialog is not confirmed yet"));
 
     /// <inheritdoc />
     public DutyFlowPortResult TryConfirmRevive()
     {
         if (!_dutyControl.IsRevivePromptOpen())
-            return DutyFlowPortResult.Waiting("RevivePromptNotOpen");
+            return Record("TryConfirmRevive", DutyFlowPortResult.Waiting("RevivePromptNotOpen"));
 
-        return _dutyControl.TryConfirmRevive()
+        return Record("TryConfirmRevive", _dutyControl.TryConfirmRevive()
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Waiting("ReviveConfirmPending");
+            : DutyFlowPortResult.Waiting("ReviveConfirmPending"));
     }
 
     /// <inheritdoc />
@@ -87,19 +107,38 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
 
     /// <inheritdoc />
     public DutyFlowPortResult TryLeaveDuty(bool forced)
-        => _dutyControl.TryLeaveDuty(forced)
+        => Record("TryLeaveDuty", _dutyControl.TryLeaveDuty(forced)
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Waiting("LeaveDutyRetry");
+            : DutyFlowPortResult.Waiting("LeaveDutyRetry"));
 
     /// <inheritdoc />
     public void OnNodeChanged(int nodeIndex, string nodeId, DutyFlowNodeKind kind, DutyFlowState state)
     {
+        // 脱战跑图/交互/转场同样写入内存环形缓冲，避免仅战斗内落盘的 CombatLog 丢失节点记录。
+        _trace?.Push(
+            NowSec(),
+            DutyCycleState.RunningDuty,
+            state,
+            nodeIndex,
+            nodeId,
+            kind,
+            DutyFlowTraceEventKind.Node,
+            state.ToString());
+
         CombatLog.TrustFlowNode(
             nodeId,
             kind.ToString(),
             state.ToString(),
             src: nameof(HostDutyFlowPort));
     }
+
+    private DutyFlowPortResult Record(string op, DutyFlowPortResult result, ulong objId = 0UL, uint dataId = 0u)
+    {
+        LastCall = new DutyFlowPortCallRecord(op, result.Status, result.Reason, objId, dataId, NowSec());
+        return result;
+    }
+
+    private float NowSec() => _clock is not null ? _clock.ElapsedMs / 1000f : 0f;
 }
 
 /// <summary>
@@ -195,16 +234,24 @@ internal sealed class HostDutyPrepPort : IDutyPrepPort
 internal sealed class HostDutyCyclePort : IDutyCyclePort
 {
     private readonly IMemApiDutyControl _dutyControl;
+    private readonly IClock? _clock;
     private readonly PendingLootItem[] _lootScratch = new PendingLootItem[16];
 
     /// <summary>Constructs the host duty-cycle port.</summary>
-    public HostDutyCyclePort(IMemApiDutyControl dutyControl) => _dutyControl = dutyControl;
+    public HostDutyCyclePort(IMemApiDutyControl dutyControl, IClock? clock = null)
+    {
+        _dutyControl = dutyControl;
+        _clock = clock;
+    }
+
+    /// <summary>最近一次外层循环端口调用快照。</summary>
+    public DutyFlowPortCallRecord LastCall { get; private set; }
 
     /// <inheritdoc />
     public DutyFlowPortResult OpenDutyPanel(DutyEntryMode entryMode)
     {
         // MemApiDutyControl handles safe AgentDawn / AgentDawnStory opening and returns false for retry.
-        return DutyFlowPortResult.Succeeded;
+        return Record("OpenDutyPanel", DutyFlowPortResult.Succeeded);
     }
 
     /// <inheritdoc />
@@ -225,7 +272,7 @@ internal sealed class HostDutyCyclePort : IDutyCyclePort
                 LevelSync: options.LevelSync))
         };
 
-        return ok ? DutyFlowPortResult.Succeeded : DutyFlowPortResult.Waiting("QueuePanelNotReady");
+        return Record("QueueDuty", ok ? DutyFlowPortResult.Succeeded : DutyFlowPortResult.Waiting("QueuePanelNotReady"), dataId: contentFinderConditionId);
     }
 
     /// <inheritdoc />
@@ -238,24 +285,28 @@ internal sealed class HostDutyCyclePort : IDutyCyclePort
     };
 
     /// <inheritdoc />
-    public void CancelQueue() => _dutyControl.TryCancelDutyQueue();
+    public void CancelQueue()
+    {
+        var ok = _dutyControl.TryCancelDutyQueue();
+        Record("CancelQueue", ok ? DutyFlowPortResult.Succeeded : DutyFlowPortResult.Waiting("CancelQueueUnavailable"));
+    }
 
     /// <inheritdoc />
     public DutyFlowPortResult ConfirmDutyEntry()
     {
         if (!_dutyControl.IsDutyConfirmOpen())
-            return DutyFlowPortResult.Waiting("ConfirmWindowNotOpen");
+            return Record("ConfirmDutyEntry", DutyFlowPortResult.Waiting("ConfirmWindowNotOpen"));
 
-        return _dutyControl.TryConfirmDuty()
+        return Record("ConfirmDutyEntry", _dutyControl.TryConfirmDuty()
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Waiting("ConfirmDutyRetry");
+            : DutyFlowPortResult.Waiting("ConfirmDutyRetry"));
     }
 
     /// <inheritdoc />
     public DutyFlowPortResult LeaveDuty(bool forced)
-        => _dutyControl.TryLeaveDuty(forced)
+        => Record("LeaveDuty", _dutyControl.TryLeaveDuty(forced)
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Waiting("LeaveDutyRetry");
+            : DutyFlowPortResult.Waiting("LeaveDutyRetry"));
 
     /// <inheritdoc />
     public int CopyPendingLoot(Span<DutyPendingLootItem> destination)
@@ -288,8 +339,15 @@ internal sealed class HostDutyCyclePort : IDutyCyclePort
             DutyLootAction.Greed => LootRollAction.Greed,
             _ => LootRollAction.Pass
         };
-        return _dutyControl.TryRollLoot(slotIndex, memAction)
+        return Record("RollLoot", _dutyControl.TryRollLoot(slotIndex, memAction)
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Failed("RollLootFailed");
+            : DutyFlowPortResult.Failed("RollLootFailed"), dataId: (uint)slotIndex);
+    }
+
+    private DutyFlowPortResult Record(string op, DutyFlowPortResult result, ulong objId = 0UL, uint dataId = 0u)
+    {
+        var nowSec = _clock is not null ? _clock.ElapsedMs / 1000f : 0f;
+        LastCall = new DutyFlowPortCallRecord(op, result.Status, result.Reason, objId, dataId, nowSec);
+        return result;
     }
 }

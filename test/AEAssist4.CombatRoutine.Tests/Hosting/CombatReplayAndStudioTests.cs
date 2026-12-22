@@ -204,4 +204,188 @@ public sealed class CombatReplayAndStudioTests
         Assert.NotNull(report);
         Assert.True(report.Frames.Count > 0 || report.ElapsedWallMs >= 0);
     }
+
+    [Fact]
+    public async Task StudioGetFlowReturnsFullDocumentMetadataAndSourceText()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_flowget_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            await using var server = StartIsolatedStudioServer(tempRoot);
+            using var client = new HttpClient();
+            var ct = TestContext.Current.CancellationToken;
+
+            using var idxResp = await client.GetAsync(new Uri(server.BaseUri, "/api/index"), ct);
+            var idxBody = await idxResp.Content.ReadAsStringAsync(ct);
+            Assert.Equal(HttpStatusCode.OK, idxResp.StatusCode);
+            using (var idxDoc = JsonDocument.Parse(idxBody))
+            {
+                Assert.True(idxDoc.RootElement.TryGetProperty("duties", out var dutiesArr));
+                Assert.True(dutiesArr.GetArrayLength() > 0);
+                var foundHaukke = false;
+                foreach (var d in dutiesArr.EnumerateArray())
+                {
+                    if (d.GetProperty("territoryId").GetUInt32() == 1040u)
+                    {
+                        foundHaukke = d.GetProperty("hasFlow").GetBoolean();
+                        break;
+                    }
+                }
+                Assert.True(foundHaukke);
+            }
+
+            using var resp = await client.GetAsync(new Uri(server.BaseUri, "/api/flow?territoryId=1040"), ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            Assert.True(resp.StatusCode == HttpStatusCode.OK, $"Unexpected {resp.StatusCode}: {body}");
+
+            using var json = JsonDocument.Parse(body);
+            var root = json.RootElement;
+            Assert.True(root.GetProperty("ok").GetBoolean());
+            Assert.Equal(1040u, root.GetProperty("territoryId").GetUInt32());
+            Assert.Equal("1040.flow.json", root.GetProperty("fileName").GetString());
+            Assert.Equal("flows/1040.flow.json", root.GetProperty("flowSourcePath").GetString());
+            Assert.Equal(28, root.GetProperty("minLevel").GetInt32());
+            Assert.True(root.GetProperty("supportsDutySupport").GetBoolean());
+            Assert.True(root.GetProperty("validationIsValid").GetBoolean());
+            Assert.False(string.IsNullOrWhiteSpace(root.GetProperty("sourceText").GetString()));
+            Assert.True(root.GetProperty("nodes").GetArrayLength() > 0);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StudioValidateFlowDetectsDiscontinuousJumpAndZeroElevationCollapse()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_flowval_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            await using var server = StartIsolatedStudioServer(tempRoot);
+            using var client = new HttpClient();
+            var ct = TestContext.Current.CancellationToken;
+
+            const string badFlowJson = """
+                {
+                  "schemaVersion": 1,
+                  "territoryId": 9991,
+                  "contentFinderConditionId": 1,
+                  "dutyKey": "bad_jump_flat",
+                  "displayName": "Bad Jump Flat",
+                  "minLevel": 50,
+                  "partySize": 4,
+                  "supportsTrust": false,
+                  "supportsDutySupport": true,
+                  "supportsDutyFinder": true,
+                  "allowZeroElevation": false,
+                  "nodes": [
+                    { "id": "n1", "kind": "PullAnchor", "position": { "x": 0, "y": 0, "z": 0 }, "toleranceYalms": 2.5, "clearRadiusYalms": 18 },
+                    { "id": "n2", "kind": "PullAnchor", "position": { "x": 0, "y": 0, "z": 150 }, "toleranceYalms": 2.5, "clearRadiusYalms": 18 },
+                    { "id": "n3", "kind": "BossArena", "position": { "x": 0, "y": 0, "z": 160 }, "toleranceYalms": 2.5 }
+                  ]
+                }
+                """;
+            var reqBody = JsonSerializer.Serialize(new { sourceText = badFlowJson });
+            using var resp = await PostJsonAsync(client, server, "/api/flow/validate", reqBody);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            using var doc = JsonDocument.Parse(body);
+            Assert.False(doc.RootElement.GetProperty("isValid").GetBoolean());
+            Assert.Contains("DF_DISCONTINUOUS_NODES", body);
+            Assert.Contains("DF_ZERO_ELEVATION_COLLAPSE", body);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task StudioSaveFlowRequiresTokenRejectsInvalidAndSavesAtomically()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ae4_studio_flowsave_{Guid.NewGuid():N}");
+        var tempDuties = Path.Combine(tempRoot, "duties");
+        Directory.CreateDirectory(Path.Combine(tempDuties, "flows"));
+        try
+        {
+            var options = new StudioOptions
+            {
+                Port = 0,
+                ScriptsDirectory = tempDuties,
+                OverridesDirectory = Path.Combine(tempRoot, "overrides"),
+                CacheDirectory = Path.Combine(tempRoot, "cache"),
+                CombatLogsDirectory = Path.Combine(tempRoot, "logs"),
+                OpenBrowser = false
+            };
+            Directory.CreateDirectory(options.OverridesDirectory);
+            Directory.CreateDirectory(options.CacheDirectory);
+            Directory.CreateDirectory(options.CombatLogsDirectory);
+
+            await using var server = new StudioServer(options);
+            server.Start();
+            using var client = new HttpClient();
+            var ct = TestContext.Current.CancellationToken;
+
+            const string validFlow = """
+                {
+                  "schemaVersion": 1,
+                  "territoryId": 9992,
+                  "contentFinderConditionId": 123,
+                  "dutyKey": "unit_test_flow",
+                  "displayName": "Unit Test Flow",
+                  "minLevel": 30,
+                  "partySize": 4,
+                  "supportsTrust": false,
+                  "supportsDutySupport": true,
+                  "supportsDutyFinder": true,
+                  "allowZeroElevation": false,
+                  "nodes": [
+                    { "id": "start", "kind": "PullAnchor", "position": { "x": 0, "y": 1.5, "z": 0 }, "toleranceYalms": 2.5, "clearRadiusYalms": 18 },
+                    { "id": "boss", "kind": "BossArena", "position": { "x": 0, "y": 2.0, "z": -30 }, "toleranceYalms": 2.5 }
+                  ]
+                }
+                """;
+
+            // 1) Missing X-Studio-Token must return 401 Unauthorized.
+            using (var unauthReq = new HttpRequestMessage(HttpMethod.Post, new Uri(server.BaseUri, "/api/flow/save")))
+            {
+                unauthReq.Headers.Add("Origin", server.BaseUri.GetLeftPart(UriPartial.Authority));
+                unauthReq.Content = new StringContent(JsonSerializer.Serialize(new { sourceText = validFlow }), Encoding.UTF8, "application/json");
+                using var unauthResp = await client.SendAsync(unauthReq, ct);
+                Assert.Equal(HttpStatusCode.Unauthorized, unauthResp.StatusCode);
+            }
+
+            // 2) Invalid territoryId (0) must return 422 and NOT create any file.
+            var badTidJson = validFlow.Replace("9992", "0", StringComparison.Ordinal);
+            using (var badResp = await PostJsonAsync(client, server, "/api/flow/save", JsonSerializer.Serialize(new { sourceText = badTidJson })))
+            {
+                var badBody = await badResp.Content.ReadAsStringAsync(ct);
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, badResp.StatusCode);
+                Assert.Contains("DF_TERRITORY_ID", badBody);
+            }
+            Assert.False(File.Exists(Path.Combine(tempDuties, "flows", "0.flow.json")));
+
+            // 3) Valid flow saves atomically and reloads into FlowCatalog.
+            using (var okResp = await PostJsonAsync(client, server, "/api/flow/save", JsonSerializer.Serialize(new { territoryId = 9992, sourceText = validFlow })))
+            {
+                var okBody = await okResp.Content.ReadAsStringAsync(ct);
+                Assert.True(okResp.StatusCode == HttpStatusCode.OK, $"Unexpected {okResp.StatusCode}: {okBody}");
+                Assert.Contains("9992.flow.json", okBody);
+            }
+            var savedPath = Path.Combine(tempDuties, "flows", "9992.flow.json");
+            Assert.True(File.Exists(savedPath));
+            Assert.True(server.Workspace.FlowCatalog.TryGetByTerritory(9992u, out var loadedDoc));
+            Assert.Equal("unit_test_flow", loadedDoc.DutyKey);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+                Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

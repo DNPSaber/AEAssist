@@ -50,8 +50,20 @@ public sealed class DutyRunPlan
     /// <summary>Duty entry mode (Trust / DutySupport / DutyFinder).</summary>
     public DutyEntryMode EntryMode { get; set; } = DutyEntryMode.DutySupport;
 
-    /// <summary>NPC roster strategy (used only when EntryMode is Trust).</summary>
-    public DutyRosterStrategy RosterStrategy { get; set; } = DutyRosterStrategy.BalancedLeveling;
+    /// <summary>NPC roster strategy (used only when EntryMode is Trust; defaults to GameDefault).</summary>
+    public DutyRosterStrategy RosterStrategy { get; set; } = DutyRosterStrategy.GameDefault;
+
+    /// <summary>Duty selection mode (defaults to AutoByLevel for backward compatibility).</summary>
+    public DutySelectionMode SelectionMode { get; set; } = DutySelectionMode.AutoByLevel;
+
+    /// <summary>Target TerritoryId when SelectionMode is SpecificDuty (0 means unset).</summary>
+    public uint TargetTerritoryId { get; set; }
+
+    /// <summary>Target ContentFinderConditionId when SelectionMode is SpecificDuty (0 uses flow default).</summary>
+    public uint TargetConditionId { get; set; }
+
+    /// <summary>Target DutyKey when SelectionMode is SpecificDuty.</summary>
+    public string TargetDutyKey { get; set; } = string.Empty;
 
     /// <summary>Fixed NPC member IDs (used only when RosterStrategy is FixedRoster).</summary>
     public List<byte> FixedTrustMemberIds { get; set; } = [];
@@ -124,6 +136,7 @@ public sealed class DutyRunPlan
     {
         PlanId = string.IsNullOrWhiteSpace(PlanId) ? DefaultPlanId : PlanId.Trim();
         DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? PlanId : DisplayName.Trim();
+        TargetDutyKey ??= string.Empty;
         FixedTrustMemberIds ??= [];
         LevelBandRules ??= [];
         for (var i = 0; i < LevelBandRules.Count; i++)
@@ -162,6 +175,9 @@ public sealed class DutyFlowSettings
 
     /// <summary>Optional custom flows directory override (empty uses Duties/flows/).</summary>
     public string CustomFlowsDirectory { get; set; } = string.Empty;
+
+    /// <summary>Whether to render the compact in-duty floating status island overlay (default off).</summary>
+    public bool ShowInDutyOverlay { get; set; }
 
     /// <summary>Normalizes nullable collections and bounds.</summary>
     public DutyFlowSettings Normalize()
@@ -207,7 +223,8 @@ public sealed class DutyFlowSettings
             PlanId = DutyRunPlan.DefaultPlanId,
             DisplayName = "default-plan",
             EntryMode = DutyEntryMode.DutySupport,
-            RosterStrategy = DutyRosterStrategy.BalancedLeveling
+            SelectionMode = DutySelectionMode.AutoByLevel,
+            RosterStrategy = DutyRosterStrategy.GameDefault
         };
         plan.Normalize();
         return plan;

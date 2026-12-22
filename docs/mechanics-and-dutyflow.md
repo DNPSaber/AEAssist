@@ -11,18 +11,21 @@
    - `src/AEAssist4.DutyFlow/`：单一纯数据驱动流程状态机（`DutyFlowEngine`）、外层进退本状态机（`DutyCycleOrchestrator`）、战备确认状态机（`PrepAndRecoveryPlanner`）、三段式防卡死看门狗（`StuckWatchdog`）与静态校验器（`DutyFlowValidator`）。
    - `src/AEAssist4.Scripting/`：统一 Roslyn 隔离编译与安全扫描底座（`RoslynScriptCompiler` + 严格 O(1) 无锁内存负缓存 + `ScriptSafetyScanner` SemanticModel 白名单 + `CollectibleScriptLoadContext` 拒绝解析 Core），同时保留时间轴 `scripts[]` 编译与确定性计划提取能力。
 2. **薄宿主惰性模块层（`src/AEAssist4/Modules/`）**
-   - `Modules/Movement/`（命名空间 `AEAssist4.Movement`）：`MovementService`（`UpdatePriorities.MovementArbitration = 11`）、`MovementArbiter`、`MacroNavexController`、`RollingPatchSampler`、`MovementOwner`、`MovementModuleStartup`。避险与副本流程分别经 `IMicroMovementSource` / `IMacroMovementSource` 声明意图，只有仲裁器能启动寻路；同一目标不重复算路，失败后按 1 秒间隔重试。优先级固定为 `UserManual > Mechanics(微观) > DutyFlow(宏观)`；主动抢占显式通知 `MacroNavexController.NotifyArbitrationPreempted()`。
-   - `Modules/Mechanics/`（命名空间 `AEAssist4.Mechanics`）：`MechanicsCoordinator`、`MechanicsSolveDispatcher`、`EncounterHost`、`EncounterScriptCompiler`、`EncounterMechanicSink`、`BossArenaGate`、`AutoHazardSensor`、`CompositeWorldHintsProvider`、`MechanicsWorldHintsChannel`、`MechanicsUnplannedHitTracker`、`RadarRenderSnapshot`、`MechanicsRadarOverlayRenderer`、`MechanicsModule`、`MechanicsModuleStartup`（`ModuleOrder.Mechanics = 185`）。
-   - `Modules/DutyFlow/`（命名空间 `AEAssist4.DutyFlow`）：`DutyFlowService`（`UpdatePriorities.DutyFlowFrameUpdate = 10`）、`DutyFlowWorldSensor`、`DutyFlowPortAdapters`、`DutyFlowModule`、`DutyFlowModuleStartup`（`ModuleOrder.DutyFlow = 190`）。
+   - `Modules/Movement/`（命名空间 `AEAssist4.Movement`，8 个文件）：`MovementService`（`UpdatePriorities.MovementArbitration = 11`）、`MovementArbiter`、`MacroNavexController`、`RollingPatchSampler`、`MovementOwner`、`MovementModuleStartup` 等。避险与副本流程分别经 `IMicroMovementSource` / `IMacroMovementSource` 声明意图，只有仲裁器能启动寻路；同一目标不重复算路，失败后按 1 秒间隔重试。优先级固定为 `UserManual > Mechanics(微观) > DutyFlow(宏观)`；主动抢占显式通知 `MacroNavexController.NotifyArbitrationPreempted()`。`MovementArbiter` 暴露 `LastDecision`、`LastLockReason` 与 `ReleaseMicroOwnership()`（仅释放 `MicroSolver`/`HandoverPending`，不扰动手动或宏观寻路）。
+   - `Modules/Mechanics/`（命名空间 `AEAssist4.Mechanics`，17 个文件）：`MechanicsCoordinator`、`MechanicsSolveDispatcher`、`EncounterHost`、`EncounterScriptCompiler`、`EncounterMechanicSink`、`BossArenaGate`、`AutoHazardSensor`、`CompositeWorldHintsProvider`、`MechanicsWorldHintsChannel`、`MechanicsSolverHintsAdapter`、`MechanicsUnplannedHitTracker`、`RadarRenderSnapshot`、`MechanicsRadarOverlayRenderer`、`MechanicsSceneGuideOverlayRenderer`、`MechanicsDebugStateProvider`、`MechanicsModule`、`MechanicsModuleStartup`（`ModuleOrder.Mechanics = 185`）。
+   - `Modules/DutyFlow/`（命名空间 `AEAssist4.DutyFlow`，11 个文件）：`DutyFlowService`（`UpdatePriorities.DutyFlowFrameUpdate = 10`）、`DutyFlowWorldSensor`、`DutyFlowWorldState`、`DutyFlowPortAdapters`、`DutyFlowTraceBuffer`、`DutyFlowRecorder`、`DutyFlowStudioLauncher`、`DutyFlowOverlayRenderer`、`DutyFlowDebugStateProvider`、`DutyFlowModule`、`DutyFlowModuleStartup`（`ModuleOrder.DutyFlow = 190`）。
 3. **非编译纯数据层（`data/duties/`）**
    - 不参与任何 `.csproj` 编译；按副本拆分元数据、声明式机制 JSON、多攻略 JSON、标点 JSON、3D 流程 JSON 与极少数非编译绝本扩展 `.cs` 脚本。
 
 ## 2. 关键运行期边界与不变量
 
-- **非用户零侵入（彻底惰性）**：当 `Mechanics.Enabled == false && Radar.Enabled == false` 时，不启动 `AsyncTacticalComputeHost` 后台线程、不读盘解析 `data/duties/`、不分配 `SolverWorkspace`；关闭时停止线程并卸载可回收脚本 ALC。`DutyFlow` 未启用时同样零 JSON 读取与实体扫描。
+- **四开关解耦与彻底惰性**：`MechanicsSettings` 包含四个主开关：`Enabled`（默认 `false`）、`ControlMovement`（允许控制移动，默认 `false`）、`Radar.Enabled`（2D 雷达，默认 `false`）、`Radar.ShowWorld3DOverlay`（3D 场景辅助线，默认 `true`），以及 `Debug` 四个默认全 `false` 的可选调试图层（`ShowSippPath`、`ShowHazardLabels`、`ShowSlotAnchors`、`ShowCorridorCells`）。有效激活不变量为 `IsEffectivelyActive = Enabled ? (ControlMovement || Radar.Enabled || Radar.ShowWorld3DOverlay) : Radar.Enabled`；为 `false` 时不启动 `AsyncTacticalComputeHost` 后台线程、不读盘解析 `data/duties/`、不分配 `SolverWorkspace`，关闭时停止线程并卸载可回收脚本 ALC。仅 `Enabled && ControlMovement` 且满足强控门限（`NeedsMove`、未满足强制 Goal、未免疫击退预站位或 `LockedFacingRad`）时才向仲裁器发送 `HasActiveHazard: true` 接管移动；纯视觉辅助模式下照常解算安全点与 2D/3D 引导，但始终发 `MicroMovementRequest.None` 并停用 `WorldHintsChannel`，在 `ControlMovement` 关闭边沿调用 `MovementArbiter.ReleaseMicroOwnership()`，避免锁读条或饿死 `DutyFlow`。`DutyFlow` 未启用时同样零 JSON 读取与实体扫描。
+- **异步求解管线接线**：`MechanicsSolveDispatcher` 在 `AsyncSolverEnabled == false` 时同步调用 `_solver.Solve`（`SyncDirect`）；为 `true` 时正式经 `AsyncTacticalComputeHost`（`BeginSubmit` / `CommitSubmit` / `TryConsumeLatestPlan` / `TryGetActivePlan`）零分配提交与消费 `CommittedTrajectoryPlan`（危险拓扑边沿或玩家在危险内按 `P0Critical` 提交，否则 `P2Periodic`）。无危险无强制 Goal 时直接返回 `L0Stay`；首帧未产出或 `SyncRealtimeGuard` 熔断超预算时回退同步 `_solver.Solve` 保底（`AsyncBootstrapFallback`，熔断边沿写 `trust.guard.fallback`）。
+- **可视化引导与三端调试**：`RadarRenderSnapshot` 采用双缓冲零分配定长结构（含航点、击退矢量、槽位锚点与走廊粗格）；`MechanicsRadarOverlayRenderer` 完整绘制 `Donut`/`Cone`/`DonutSector`/`Rect`/`Cross`/`Capsule`/`Polygon` 真实几何与可选调试图层；`MechanicsSceneGuideOverlayRenderer` 在 `Enabled && Radar.ShowWorld3DOverlay` 下通过 `IMemApiWorldProjection` 在背景层绘制贴地场地边界、危险形状、击退箭头、双环安全点与引导折线。`DutyFlow` 与 `Mechanics` 均提供界面折叠调试面板、可选浮层（`DutyFlowSettings.ShowInDutyOverlay` 默认 `false`）与只读 Debug RPC section（`"duty-flow"`、`"mechanics"`）。
 - **同一份世界状态**：`MechanicsCoordinator` 与 `DutyFlowWorldSensor` 都实现 `ICombatFrameConsumer`，由 `CombatRoutineService` 每帧分发同一份 `CombatFrame`（含 NPC 队友与敌人）；消费方不得自行重扫或另判副本状态。门、钥匙等物件不在帧内，仍经 `IMemApiWorldInteraction` 读取。
 - **首领场地边界只在首领战内生效**：`BossArenaGate` 要求本场战斗已与首领交战，且玩家在该场地内（容许越出 1y）；赶路、清小怪或在其他房间时按无边界处理，雷达也不画场地。首领转阶段暂时消失时保持生效，脱战后清除。
-- **副本流程只由用户当次开启**：重启后不自动恢复，默认只跑 1 次；停止时取消自己发起的排本，出错后关闭开关并在界面显示原因。
+- **副本流程控制、默认编队与热重载**：重启后不自动恢复，默认只跑 1 次。编队默认 `DutyRosterStrategy.GameDefault = 3`（不提供 NPC 选择 UI，沿用游戏编队；`MemApiDutyControl.ApplyPreferredTrustMembers` 已修复越界并按成员计数安全填充）。支持入口方式（剧情辅助器 / 亲信战友 / 常规任务搜索器）与目标副本选择（`DutySelectionMode.AutoByLevel` 默认 / `SpecificDuty`），`TrySelectDutyForLevel` 强制校验 `SupportsEntryMode` 不匹配立即报错。`DutyFlowService` 提供 `PauseCycle()`（平移相对起始时间戳并重置看门狗、发 `MacroMovementRequest.None`，不清 `_catalog`、不调 `_arbiter.Reset`）、`ResumeCycle()`、`AbortCycle()`（排本中取消排本；副本内原地停止不退本并保留 `DutyFlowTraceBuffer` 64 条环形记录）、`ReloadAndResume(DutyFlowResumeMode, int)`（支持 `ByOriginalNodeId`、`NearestValidNode`［跟踪当场已击败首领与 `|ΔY| <= 5y`］、`ManualNodeIndex` 及副本内原地接管）；`DutyFlowCatalog.TryReloadAtomic` 先在临时表解析校验，失败保留上一合法版本。聊天命令同步接通 `/ae trust pause`、`/ae trust resume`、`/ae trust reload` 与 `/ae trust step <index>`。
+- **游戏内实采录制器（`DutyFlowRecorder`）**：默认关闭零开销；开启后按水平位移 `>= 42y` 或 `|ΔY| >= 3y` 自动采样 3D 路点，记录交互过的 `EventObject`（含 `DataId` 与 `YesNo`）、单帧瞬移/跨区与首领生命周期，支持手动打标（路点/交互/首领/捷径）与一键经 `DutyFlowValidator.Validate` 校验后原子落盘 `<flowsDir>/<territoryId>.flow.json` 并触发原子热重载。
 - **合法移动（`MemApiMovement`）**：基于主线程原生 `RMIWalk` Hook 写入相机投影输入，配合 `SetFacing(radians)` 执行凝视/强移/回返预锁向与 `IsManualMovementActive()` 原生人工抢占检测；**零 WASD 键位轮询、零 `/automove`、零 `SetPos` 瞬移**。
 - **黑板归位**：已移除全局共享黑板服务与契约。时间轴跨阶段黑板归位为 `TimelineInterpreter` 专属的单局 `TimelineBlackboard`（随 `RunGeneration` 原子清空，写 `enc.bb.write` / `enc.bb.reset`）；`EncounterHost` 拥有单局私有 `EncounterRunState`（切图/团灭/会话切换原子复位并解除熔断）。
 - **安全脚本隔离**：非编译扩展脚本通过 `RoslynScriptCompiler` + `ScriptSafetyPolicy.CreateTrustPolicy()` 在 Emit 前基于 Roslyn `SemanticModel` 执行白名单检查（穿透 `using` 别名与 `global::`，阻断 `unsafe`/`dynamic`/`extern`/`SetPos`/`System.IO` 等），失败结果立即进入内存负缓存，杜绝 60fps 主线程重复编译；后台预热按请求代号序列化防切本竞态。
@@ -34,12 +37,12 @@
 
 | 资产类型 | 路径 | 当前数量与核实口径 |
 |---|---|---|
-| 单一真源索引 | `data/duties/manifest.json` | **132** 条 `entries` |
-| 副本元数据 | `data/duties/metadata/duties.json` | **132** 个副本（6 绝本 + 126 个 `BossModReborn/maplist.json` 验证副本；0 碰撞、0 假回退） |
-| 声明式机制 JSON | `data/duties/mechanics/*.mechanics.json` | **131** 份文件，**3,544** 条规则（0 `trigger.id == 0`、0 `Circle(6f)` 假兜底） |
+| 单一真源索引 | `data/duties/manifest.json` | **155** 条 `entries` |
+| 副本元数据 | `data/duties/metadata/duties.json` | **155** 个副本（含国服客户端 `DawnContent` 全量 **76** 条有效条目：68 四人迷宫 + 8 讨伐战；修正 `d12aurum_vale` `172 -> 1331`、`d02shisui_of_the_violet_tides` `616 -> 1367`；0 碰撞、0 死引用） |
+| 声明式机制 JSON | `data/duties/mechanics/*.mechanics.json` | **131** 份文件，**3,544** 条规则（3,543 条阶段规则 + 1 条全局规则；`d12aurum_vale` 与 `d02shisui_of_the_violet_tides` 已同步新 `territoryId`；0 `trigger.id == 0`、0 `Circle(6f)` 假兜底） |
 | 绝本多攻略 presets | `data/duties/strategies/*.strategies.json` | **6** 份（`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`） |
 | 标点 presets | `data/duties/waymarks/*.waymarks.json` | **6** 份，均已修正为真实 CFC `mapId`（`ucob=280`、`uwu=539`、`tea=694`、`dsw2=788`、`top=908`、`fru=1006`） |
-| 3D 示范流程 | `data/duties/flows/*.flow.json` | **1** 份（`1040.flow.json`，27 节点，首领房、钥匙与门已按客户端数据核对；最大跳距 ≤ 120y） |
+| 3D 流程 JSON | `data/duties/flows/*.flow.json` | **30** 份（共 **240** 节点）：保留人工精校实测 `1040.flow.json`（27 节点），另由真实 LGB 提取新增 **29** 份（16 份无传送连续步行迷宫草稿、6 份含真实 `Portal`/`Lift` 节点骨架、7 份单场地主线讨伐战）；均 0 Error / 0 Warning |
 | 非编译绝本脚本 | `data/duties/scripts/<key>/*EncounterScript.cs` | **6** 份（`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`，基于 `IEncounterScript`） |
 
 **已知边界与诚实缺口**：
@@ -51,17 +54,19 @@
 - 返回节点只在脱战后使用返回；读条被打断会重试，限时内用不了（例如复唱中）时，写明落点的节点改为步行，否则停止并说明原因。
 - 排本前可吃所选食物，剩余不足 `FoodRefreshRemainingSec`（默认 300 秒）时补吃；背包没有或 30 秒内没有出现进食增益时，界面与日志会说明，但不中断循环。精炼药、经验卷轴与魔晶石精炼仍未接入。
 - 返回与进食已在游戏内实测（基于 `eac581e6`）；副本内确认框依据 FFXIVClientStructs 实现，尚未在游戏内触发过。
-- 其余 22 份旧流程因存在 `> 120y` 断点未被导出，未合成 `Y=0` 或 `+26z` 假节点；后续需实采真实 3D 坐标后增量补齐。
+- 其余 **46** 条 `DawnContent` 副本因静态 LGB 图不连通、缺静态首领落点、跨多区讨伐（`1048`）或陡峭高差缺中间传送（`933`）未强行合成假文件，留待游戏内 `DutyFlowRecorder` 实采 + Studio 可视化编辑器微调补齐；新增的 29 份草稿中未从静态 LGB 获知首领 `DataId` 的节点当前为 `primaryBossDataId: 0`，需实采核对。
+- `DutyFlowValidator` 已加固：豁免 `Interactable(Portal|Lift)`、校验传送节点 `ExpectedDestination` 到下一非传送节点水平跳距 `<= 120y`、缺 `ExpectedDestination` 报 Warning `DF_TRANSITION_MISSING_DEST`、非传送相邻节点陡峭竖直落差 `|ΔY| > 15f && |ΔY| > horizontalDist` 报 Warning `DF_LARGE_ELEVATION_STEP`。
 - `dmu` 因未能核实无碰撞真实 `TerritoryId` 已从索引排除；`dsw1`（同处 `968/788`）已并入 `dsw2` 的 `P1_Door` 阶段。
 - `TacticalPipelineKernel` 当前为单阶段轨迹内核，未整体搬运旧版多阶段耦合巨型规划器；后续按实测需要增量演进。
 
 ## 4. 配套工具与热更新分发
 
 - **`tools/AEAssist4.DutyDataGen/`**：纯 JSON 数据导出与 `validate` 离线校验 CLI（零硬编码本机路径，验证零死引用、零 ID 碰撞、零 `MapID` 错填、零假流程、脚本安全禁用词）。
+- **`tools/AEAssist4.DutyDataGen.Lumina/`**：独立 Lumina 提取工具（仅引用 `Lumina.dll`/`Lumina.Excel.dll`，零 `src/` 依赖，输出隔离至 `artifacts/{obj,bin}/DutyDataGen.Lumina/`），提供 `sync-metadata` 与 `extract-flows`。
 - **`tools/AEAssist4.CombatReplay/`**：三引擎离线回放与 FFLogs 闭环仿真工具（直接复用 `AEAssist4.Mechanics` 与宿主单一 DI 实例）。
-- **`tools/AEAssist4.Studio/`**（入口 `open-studio.bat`）：本地 127.0.0.1 可视化回放与 `data/duties/` 编辑工作台（校验 `Host`/`Origin` 与 `X-Studio-Token`，拒绝前端透传任意本地目录或文件路径）。
+- **`tools/AEAssist4.Studio/`**（入口 `open-studio.bat`，并由 `DutyFlowModule` 顶部「打开流程编辑器」按钮通过 `DutyFlowStudioLauncher` 一键直达 `#tab=flow&duty=<key>`；已纳入 `build-release.bat` 构建至 `Output/Tools/Studio/`）：本地 127.0.0.1 交互式 DutyFlow 可视化编辑器与回放工作台（校验 `Host`/`Origin` 与 `X-Studio-Token`，拒绝越界路径；支持 `GET /api/flow`、`POST /api/flow/validate` 与 `POST /api/flow/save`，经 `DutyFlowValidator.Validate` 0 Error 才原子落盘 `flows/<territoryId>.flow.json`）。Tab 1 支持 2D 坐标画布拖拽节点与路点（保留原 `Y`）、点击加点、楼层分层过滤、新建无流程副本骨架、表单/JSON 源码双向同步与诊断跳转。
 - **`Duties` 随包数据分发**：`build-release.bat` 将 `data/duties/` staging 到 `Output/<Config>/Duties/` 并直接打入扁平发布包 `AEAssist4.zip` 的 `Duties/` 目录；运行时由 `RuntimePathLayout.ResolveDutiesDirectory` 按优先级解析（`{RuntimeRoot}/Duties` → 开发兄弟目录 → 仓库 `data/duties`），也支持通过配置 `Mechanics.CustomDutiesDirectory` 覆盖。
-- **结构化战斗日志**：`combat-log-v1` 的 `cat="trust"` 保留 10 类低频边沿事件（见 [combat-log-schema-v1.md](combat-log-schema-v1.md)），可用 `node tools/combat-log-analyzer.mjs diagnose <target> --focus trust` 聚合分析。
+- **结构化战斗日志**：`combat-log-v1` 的 `cat="trust"` 全部 10 类低频边沿事件均已接线（见 [combat-log-schema-v1.md](combat-log-schema-v1.md)），可用 `node tools/combat-log-analyzer.mjs diagnose <target> --focus trust` 聚合分析。
 
 ## 5. 常用验证命令
 

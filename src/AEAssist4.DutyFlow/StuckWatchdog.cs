@@ -69,6 +69,19 @@ public readonly record struct StuckRecoveryDecision(
     bool ShouldAbortDuty,
     float StuckDurationSec);
 
+/// <summary>防卡死看门狗只读运行态快照（零分配值类型）。</summary>
+public readonly record struct StuckWatchdogSnapshot(
+    StuckRecoveryStage Stage,
+    Vector3 AnchorPos,
+    bool HasAnchor,
+    float StuckDurationSec,
+    float RemainingToAbortSec,
+    int DeflectCount,
+    int ReplanCount,
+    int JumpCount,
+    int DeflectSign,
+    StuckWatchdogConfig Config);
+
 /// <summary>
 /// 三段式合规防卡死看门狗（3s 微偏 → 7s 重算 → 180s 中止，确定性可测、零墙钟依赖、零堆分配）。
 /// </summary>
@@ -81,6 +94,9 @@ public sealed class StuckWatchdog
     private float _lastReplanTriggerSec = float.NegativeInfinity;
     private float _lastJumpTriggerSec = float.NegativeInfinity;
     private int _deflectSign = 1;
+    private int _deflectCount;
+    private int _replanCount;
+    private int _jumpCount;
     private StuckRecoveryStage _stage = StuckRecoveryStage.Normal;
 
     /// <summary>构造防卡死看门狗。</summary>
@@ -119,7 +135,30 @@ public sealed class StuckWatchdog
         _lastReplanTriggerSec = float.NegativeInfinity;
         _lastJumpTriggerSec = float.NegativeInfinity;
         _deflectSign = 1;
+        _deflectCount = 0;
+        _replanCount = 0;
+        _jumpCount = 0;
         _stage = StuckRecoveryStage.Normal;
+    }
+
+    /// <summary>获取当前只读运行态快照（零墙钟、零堆分配）。</summary>
+    public StuckWatchdogSnapshot GetSnapshot(float nowSec)
+    {
+        var stuckSec = _hasAnchor && float.IsFinite(nowSec)
+            ? MathF.Max(0f, nowSec - _lastProgressSec)
+            : 0f;
+        var remaining = MathF.Max(0f, _config.AbortAfterSec - stuckSec);
+        return new StuckWatchdogSnapshot(
+            _stage,
+            _anchorPos,
+            _hasAnchor,
+            stuckSec,
+            remaining,
+            _deflectCount,
+            _replanCount,
+            _jumpCount,
+            _deflectSign,
+            _config);
     }
 
     /// <summary>评估当前帧是否卡死并产出对应阶段的脱困决策。</summary>
@@ -175,6 +214,7 @@ public sealed class StuckWatchdog
             {
                 _lastReplanTriggerSec = nowSec;
                 _deflectSign = -_deflectSign;
+                _replanCount++;
             }
 
             return new StuckRecoveryDecision(
@@ -191,13 +231,19 @@ public sealed class StuckWatchdog
         if (stuckSec >= _config.DeflectAfterSec)
         {
             if (_stage == StuckRecoveryStage.Normal)
+            {
                 _deflectSign = -_deflectSign;
+                _deflectCount++;
+            }
             _stage = StuckRecoveryStage.MicroDeflect;
 
             var deflectDir = ComputeDeflectedDirectionXZ(desiredForwardOrToTarget, _deflectSign * _config.DeflectAngleRadians);
             var shouldJump = _config.AllowJumpOnDeflect && (nowSec - _lastJumpTriggerSec) >= _config.JumpCooldownSec;
             if (shouldJump)
+            {
                 _lastJumpTriggerSec = nowSec;
+                _jumpCount++;
+            }
 
             return new StuckRecoveryDecision(
                 StuckRecoveryStage.MicroDeflect,

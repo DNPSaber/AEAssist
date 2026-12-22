@@ -296,6 +296,8 @@ public sealed class CommittedTrajectoryPlan
     public const int MaxSegments = 32;
     /// <summary>最大禁止弧数。</summary>
     public const int MaxForbiddenArcs = 8;
+    /// <summary>最大诊断走廊中心点数。</summary>
+    public const int MaxCorridorCenters = 64;
 
     /// <summary>轨迹段数组。</summary>
     public readonly TrajectorySegment[] Segments = new TrajectorySegment[MaxSegments];
@@ -305,6 +307,30 @@ public sealed class CommittedTrajectoryPlan
     public readonly ForbiddenFacingArc[] ForbiddenArcs = new ForbiddenFacingArc[MaxForbiddenArcs];
     /// <summary>有效禁止弧数。</summary>
     public int ForbiddenArcCount;
+    /// <summary>诊断用 L1 SIPP 走廊单元中心缓冲。</summary>
+    public readonly Vector2[] CorridorCenters = new Vector2[MaxCorridorCenters];
+    /// <summary>有效走廊单元中心数。</summary>
+    public int CorridorCenterCount;
+    /// <summary>最终目标安全点 XZ。</summary>
+    public Vector2 TargetPointXZ;
+    /// <summary>首步航点 XZ。</summary>
+    public Vector2 NextWaypointXZ;
+    /// <summary>是否包含 SIPP 原地等待。</summary>
+    public bool HasSippWait;
+    /// <summary>SIPP 等待点 XZ。</summary>
+    public Vector2 WaitPointXZ;
+    /// <summary>SIPP 等待秒数。</summary>
+    public float WaitDurationSec;
+    /// <summary>目标点最小危险 SDF。</summary>
+    public float TargetMinHazardSdf;
+    /// <summary>评估候选点数。</summary>
+    public int EvaluatedCandidates;
+    /// <summary>展开 SIPP 节点数。</summary>
+    public int ExpandedSippNodes;
+    /// <summary>窄缝重搜次数。</summary>
+    public int NarrowGapRetries;
+    /// <summary>是否需要移动。</summary>
+    public bool NeedsMove;
     /// <summary>特殊模式标记位。</summary>
     public TacticalSpecialModeFlags SpecialModeFlags;
     /// <summary>静止时间窗。</summary>
@@ -337,7 +363,12 @@ public sealed class CommittedTrajectoryPlan
     /// <summary>清空本槽。</summary>
     public void Clear()
     {
-        SegmentCount = 0; ForbiddenArcCount = 0; SpecialModeFlags = TacticalSpecialModeFlags.None;
+        SegmentCount = 0; ForbiddenArcCount = 0; CorridorCenterCount = 0;
+        TargetPointXZ = Vector2.Zero; NextWaypointXZ = Vector2.Zero;
+        HasSippWait = false; WaitPointXZ = Vector2.Zero; WaitDurationSec = 0f;
+        TargetMinHazardSdf = 0f; EvaluatedCandidates = 0; ExpandedSippNodes = 0; NarrowGapRetries = 0;
+        NeedsMove = false;
+        SpecialModeFlags = TacticalSpecialModeFlags.None;
         StillnessWindow = default; Tier = SolveTier.None; WantAntiKnockback = false; WantSprint = false;
         MustInterruptCast = false; SolvedAtSec = 0f; CommitAtSec = 0f; Epoch = 0; Generation = 0;
         InputSampledAtMs = 0; SolveDurationMicroseconds = 0; WasPreempted = false; IsValid = false;
@@ -350,6 +381,13 @@ public sealed class CommittedTrajectoryPlan
         if (SegmentCount > 0) Array.Copy(source.Segments, Segments, SegmentCount);
         ForbiddenArcCount = Math.Clamp(source.ForbiddenArcCount, 0, MaxForbiddenArcs);
         if (ForbiddenArcCount > 0) Array.Copy(source.ForbiddenArcs, ForbiddenArcs, ForbiddenArcCount);
+        CorridorCenterCount = Math.Clamp(source.CorridorCenterCount, 0, MaxCorridorCenters);
+        if (CorridorCenterCount > 0) Array.Copy(source.CorridorCenters, CorridorCenters, CorridorCenterCount);
+        TargetPointXZ = source.TargetPointXZ; NextWaypointXZ = source.NextWaypointXZ;
+        HasSippWait = source.HasSippWait; WaitPointXZ = source.WaitPointXZ; WaitDurationSec = source.WaitDurationSec;
+        TargetMinHazardSdf = source.TargetMinHazardSdf; EvaluatedCandidates = source.EvaluatedCandidates;
+        ExpandedSippNodes = source.ExpandedSippNodes; NarrowGapRetries = source.NarrowGapRetries;
+        NeedsMove = source.NeedsMove;
         SpecialModeFlags = source.SpecialModeFlags; StillnessWindow = source.StillnessWindow;
         Tier = source.Tier; WantAntiKnockback = source.WantAntiKnockback; WantSprint = source.WantSprint;
         MustInterruptCast = source.MustInterruptCast; SolvedAtSec = source.SolvedAtSec; CommitAtSec = source.CommitAtSec;

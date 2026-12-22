@@ -3,6 +3,27 @@ using AEAssist4.Framework.MemApi;
 
 namespace AEAssist4.Movement;
 
+/// <summary>Human-readable reason why <see cref="MovementArbiter"/> currently holds ownership.</summary>
+public enum MovementLockReason : byte
+{
+    /// <summary>No automated movement lock active.</summary>
+    Idle = 0,
+    /// <summary>User is actively providing manual movement input.</summary>
+    ManualOverride = 1,
+    /// <summary>Waiting for manual-override release hysteresis.</summary>
+    ManualHysteresis = 2,
+    /// <summary>Waiting for Navex to clear its active plan before micro handover.</summary>
+    HandoverWaitingNavex = 3,
+    /// <summary>Micro avoidance solver is actively driving movement.</summary>
+    MicroHazard = 4,
+    /// <summary>Micro avoidance solver is holding a facing lock.</summary>
+    MicroFacing = 5,
+    /// <summary>Brief hold window after hazard clearance.</summary>
+    MicroHoldClear = 6,
+    /// <summary>Macro navigation (DutyFlow / Navex) holds ownership.</summary>
+    MacroNavex = 7
+}
+
 /// <summary>
 /// Unified movement sovereignty arbiter enforcing strict priority:
 /// <c>UserManualOverride</c> (0.4s hysteresis) &gt; <c>MicroSolver</c> (0.5s clear hold) &gt; <c>MacroNavex</c>.
@@ -52,6 +73,12 @@ public sealed class MovementArbiter
     /// <summary>Current movement owner.</summary>
     public MovementOwner Owner => _owner;
 
+    /// <summary>Latest arbitration decision recorded on the most recent frame update.</summary>
+    public MovementArbiterDecision LastDecision { get; private set; }
+
+    /// <summary>Reason corresponding to the current <see cref="Owner"/> lock.</summary>
+    public MovementLockReason LastLockReason { get; private set; } = MovementLockReason.Idle;
+
     /// <summary>Arrival deadband radius clamped to [0.25, 0.40] yalms.</summary>
     public float ArrivalDeadbandYalms
     {
@@ -89,6 +116,24 @@ public sealed class MovementArbiter
         _owner = MovementOwner.None;
         _userOverrideUntilSec = float.NegativeInfinity;
         _microHoldUntilSec = float.NegativeInfinity;
+        LastDecision = default;
+        LastLockReason = MovementLockReason.Idle;
+    }
+
+    /// <summary>
+    /// Immediately releases micro-solver ownership without disturbing manual input or macro navigation.
+    /// Safe to call on a mid-fight <c>ControlMovement</c> toggle off edge.
+    /// </summary>
+    public void ReleaseMicroOwnership()
+    {
+        if (_owner is not (MovementOwner.MicroSolver or MovementOwner.HandoverPending))
+            return;
+
+        _movement.Stop();
+        _owner = MovementOwner.None;
+        _microHoldUntilSec = float.NegativeInfinity;
+        LastDecision = default;
+        LastLockReason = MovementLockReason.Idle;
     }
 
     /// <summary>Executes single-frame movement and facing arbitration.</summary>
@@ -104,23 +149,23 @@ public sealed class MovementArbiter
             _userOverrideUntilSec = nowSec + _userOverrideHysteresisSec;
             var navexStopped = ReleaseAllAutomatedMovement();
             _owner = MovementOwner.UserManualOverride;
-            return new MovementArbiterDecision(
+            return Record(new MovementArbiterDecision(
                 _owner,
                 LocalMovementActive: false,
                 NavexStopRequested: navexStopped,
                 WithinArrivalDeadband: false,
-                RemainingHysteresisSec: _userOverrideHysteresisSec);
+                RemainingHysteresisSec: _userOverrideHysteresisSec), MovementLockReason.ManualOverride);
         }
 
         if (_owner == MovementOwner.UserManualOverride && nowSec < _userOverrideUntilSec)
         {
             _movement.Stop();
-            return new MovementArbiterDecision(
+            return Record(new MovementArbiterDecision(
                 _owner,
                 LocalMovementActive: false,
                 NavexStopRequested: false,
                 WithinArrivalDeadband: false,
-                RemainingHysteresisSec: MathF.Max(0f, _userOverrideUntilSec - nowSec));
+                RemainingHysteresisSec: MathF.Max(0f, _userOverrideUntilSec - nowSec)), MovementLockReason.ManualHysteresis);
         }
 
         if (_owner == MovementOwner.UserManualOverride)
@@ -135,12 +180,12 @@ public sealed class MovementArbiter
             if (_navigation.IsAvailable && _navigation.CurrentPlanId != 0)
             {
                 _movement.Stop();
-                return new MovementArbiterDecision(
+                return Record(new MovementArbiterDecision(
                     MovementOwner.HandoverPending,
                     LocalMovementActive: false,
                     NavexStopRequested: false,
                     WithinArrivalDeadband: false,
-                    RemainingHysteresisSec: 0f);
+                    RemainingHysteresisSec: 0f), MovementLockReason.HandoverWaitingNavex);
             }
 
             _owner = MovementOwner.MicroSolver;
@@ -167,12 +212,12 @@ public sealed class MovementArbiter
                 }
 
                 _owner = MovementOwner.HandoverPending;
-                return new MovementArbiterDecision(
+                return Record(new MovementArbiterDecision(
                     MovementOwner.HandoverPending,
                     LocalMovementActive: false,
                     NavexStopRequested: navexStopped,
                     WithinArrivalDeadband: false,
-                    RemainingHysteresisSec: 0f);
+                    RemainingHysteresisSec: 0f), MovementLockReason.HandoverWaitingNavex);
             }
 
             if (_owner != MovementOwner.MicroSolver)
@@ -197,12 +242,12 @@ public sealed class MovementArbiter
             if (remainingHold > 1e-4f)
             {
                 _movement.Stop();
-                return new MovementArbiterDecision(
+                return Record(new MovementArbiterDecision(
                     MovementOwner.MicroSolver,
                     LocalMovementActive: false,
                     NavexStopRequested: false,
                     WithinArrivalDeadband: true,
-                    RemainingHysteresisSec: remainingHold);
+                    RemainingHysteresisSec: remainingHold), MovementLockReason.MicroHoldClear);
             }
 
             _movement.Stop();
@@ -220,12 +265,12 @@ public sealed class MovementArbiter
                 && MacroNavexController.IsWithinArrival(playerPos3D, macro.Destination3D, stopDistance))
             {
                 _movement.Stop();
-                return new MovementArbiterDecision(
+                return Record(new MovementArbiterDecision(
                     MovementOwner.MacroNavex,
                     LocalMovementActive: false,
                     NavexStopRequested: false,
                     WithinArrivalDeadband: true,
-                    RemainingHysteresisSec: 0f);
+                    RemainingHysteresisSec: 0f), MovementLockReason.MacroNavex);
             }
 
             if (step.IsDegraded)
@@ -243,24 +288,31 @@ public sealed class MovementArbiter
             if (macro.ShouldJump)
                 _movement.TryJump();
 
-            return new MovementArbiterDecision(
+            return Record(new MovementArbiterDecision(
                 MovementOwner.MacroNavex,
                 LocalMovementActive: _movement.IsOverrideActive,
                 NavexStopRequested: false,
                 WithinArrivalDeadband: false,
-                RemainingHysteresisSec: 0f);
+                RemainingHysteresisSec: 0f), MovementLockReason.MacroNavex);
         }
 
         // 6. Idle: release all movement overrides and the plan this arbiter started.
         ReleaseMacroTarget();
         _movement.Stop();
         _owner = MovementOwner.None;
-        return new MovementArbiterDecision(
+        return Record(new MovementArbiterDecision(
             MovementOwner.None,
             LocalMovementActive: false,
             NavexStopRequested: false,
             WithinArrivalDeadband: true,
-            RemainingHysteresisSec: 0f);
+            RemainingHysteresisSec: 0f), MovementLockReason.Idle);
+    }
+
+    private MovementArbiterDecision Record(MovementArbiterDecision decision, MovementLockReason reason)
+    {
+        LastDecision = decision;
+        LastLockReason = reason;
+        return decision;
     }
 
     private MovementArbiterDecision DriveMicroMovement(Vector3 playerPos3D, in MicroMovementRequest micro, float nowSec)
@@ -279,13 +331,13 @@ public sealed class MovementArbiter
         if (!micro.IsActive)
         {
             _movement.Stop();
-            return new MovementArbiterDecision(
+            return Record(new MovementArbiterDecision(
                 MovementOwner.MicroSolver,
                 LocalMovementActive: false,
                 NavexStopRequested: false,
                 WithinArrivalDeadband: true,
                 RemainingHysteresisSec: remaining,
-                FacingApplied: facingApplied);
+                FacingApplied: facingApplied), facingApplied ? MovementLockReason.MicroFacing : MovementLockReason.MicroHoldClear);
         }
 
         var dist = HorizontalDistance(playerPos3D, micro.TargetPoint3D);
@@ -294,33 +346,33 @@ public sealed class MovementArbiter
             if (micro.FallbackDirection3D.LengthSquared() > 1e-6f)
             {
                 _movement.MoveInDirection(micro.FallbackDirection3D);
-                return new MovementArbiterDecision(
+                return Record(new MovementArbiterDecision(
                     MovementOwner.MicroSolver,
                     LocalMovementActive: _movement.IsOverrideActive,
                     NavexStopRequested: false,
                     WithinArrivalDeadband: false,
                     RemainingHysteresisSec: remaining,
-                    FacingApplied: facingApplied);
+                    FacingApplied: facingApplied), MovementLockReason.MicroHazard);
             }
 
             _movement.Stop();
-            return new MovementArbiterDecision(
+            return Record(new MovementArbiterDecision(
                 MovementOwner.MicroSolver,
                 LocalMovementActive: false,
                 NavexStopRequested: false,
                 WithinArrivalDeadband: true,
                 RemainingHysteresisSec: remaining,
-                FacingApplied: facingApplied);
+                FacingApplied: facingApplied), facingApplied ? MovementLockReason.MicroFacing : MovementLockReason.MicroHoldClear);
         }
 
         _movement.MoveTowards(micro.TargetPoint3D, _arrivalDeadbandYalms);
-        return new MovementArbiterDecision(
+        return Record(new MovementArbiterDecision(
             MovementOwner.MicroSolver,
             LocalMovementActive: _movement.IsOverrideActive,
             NavexStopRequested: false,
             WithinArrivalDeadband: false,
             RemainingHysteresisSec: remaining,
-            FacingApplied: facingApplied);
+            FacingApplied: facingApplied), MovementLockReason.MicroHazard);
     }
 
     private void ReleaseMacroTarget()

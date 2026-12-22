@@ -22,6 +22,7 @@ public static class Program
         string? logsDir = null;
         string? cacheDir = null;
         string? acrDir = null;
+        string? openDuty = null;
         var lang = "auto";
         var openBrowser = true;
 
@@ -56,6 +57,9 @@ public static class Program
                 case "--lang" when i + 1 < args.Length:
                     lang = args[++i];
                     break;
+                case "--open-duty" when i + 1 < args.Length:
+                    openDuty = args[++i];
+                    break;
                 case "--no-browser":
                     openBrowser = false;
                     break;
@@ -80,6 +84,7 @@ public static class Program
             DefaultAcrDirectory = acrDir,
             AllowedAcrDirectories = allowedAcrDirs.Count > 0 ? allowedAcrDirs : null,
             Lang = lang,
+            OpenDuty = openDuty,
             OpenBrowser = openBrowser,
         };
 
@@ -101,7 +106,8 @@ public static class Program
         {
             try
             {
-                Process.Start(new ProcessStartInfo(server.BaseUri.ToString()) { UseShellExecute = true });
+                var launchUrl = BuildLaunchUrl(server.BaseUri, openDuty);
+                Process.Start(new ProcessStartInfo(launchUrl) { UseShellExecute = true });
             }
             catch (Exception ex)
             {
@@ -124,6 +130,16 @@ public static class Program
         Console.WriteLine("  --cache-dir <path>      Roslyn compile cache directory for optional .cs overrides");
         Console.WriteLine("  --acr-dir <path>        Server-whitelisted ACR directory for Tri-Engine replay");
         Console.WriteLine("  --lang <zh-CN|en|auto>  Initial UI language");
+        Console.WriteLine("  --open-duty <key|tid>   Open directly on the Flow tab for a dutyKey or TerritoryId");
         Console.WriteLine("  --no-browser            Do not auto-open browser");
+    }
+
+    private static string BuildLaunchUrl(Uri baseUri, string? openDuty)
+    {
+        if (string.IsNullOrWhiteSpace(openDuty))
+            return baseUri.ToString();
+
+        var root = baseUri.ToString().TrimEnd('/');
+        return $"{root}/#tab=flow&duty={Uri.EscapeDataString(openDuty.Trim())}";
     }
 }

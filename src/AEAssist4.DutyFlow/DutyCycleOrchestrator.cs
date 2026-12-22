@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace AEAssist4.DutyFlow;
 
 /// <summary>副本自动刷本入口模式。</summary>
@@ -23,7 +25,33 @@ public enum DutyRosterStrategy : byte
     LowestLevelFirst = 1,
 
     /// <summary>固定编队。</summary>
-    FixedRoster = 2
+    FixedRoster = 2,
+
+    /// <summary>沿用游戏默认编队（不覆盖 NPC 选择）。</summary>
+    GameDefault = 3
+}
+
+/// <summary>副本目标选择方式。</summary>
+public enum DutySelectionMode : byte
+{
+    /// <summary>按等级段规则或当前等级自动匹配。</summary>
+    AutoByLevel = 0,
+
+    /// <summary>显式指定单个目标副本。</summary>
+    SpecificDuty = 1
+}
+
+/// <summary>热重载后的节点续接模式。</summary>
+public enum DutyFlowResumeMode : byte
+{
+    /// <summary>按原节点 ID 精确续接。</summary>
+    ByOriginalNodeId = 0,
+
+    /// <summary>按玩家当前 3D 位置与已击败首领自动匹配最近有效节点。</summary>
+    NearestValidNode = 1,
+
+    /// <summary>按调试面板手动指定的节点下标恢复。</summary>
+    ManualNodeIndex = 2
 }
 
 /// <summary>战利品自动掷骰规则。</summary>
@@ -138,8 +166,20 @@ public sealed class DutyCyclePlan
     /// <summary>排本重试间隔秒数。</summary>
     public float QueueRetryIntervalSec { get; set; } = 5f;
 
+    /// <summary>目标选本模式（默认按等级自动匹配）。</summary>
+    public DutySelectionMode SelectionMode { get; set; } = DutySelectionMode.AutoByLevel;
+
+    /// <summary>指定副本模式的 TerritoryId（0 表示未指定）。</summary>
+    public uint TargetTerritoryId { get; set; }
+
+    /// <summary>指定副本模式的 ContentFinderConditionId（0 表示取文档默认值）。</summary>
+    public uint TargetConditionId { get; set; }
+
+    /// <summary>指定副本模式的 DutyKey。</summary>
+    public string TargetDutyKey { get; set; } = string.Empty;
+
     /// <summary>亲信战友编队策略。</summary>
-    public DutyRosterStrategy RosterStrategy { get; set; } = DutyRosterStrategy.BalancedLeveling;
+    public DutyRosterStrategy RosterStrategy { get; set; } = DutyRosterStrategy.GameDefault;
 
     /// <summary>固定编队队员 ID 列表。</summary>
     public List<byte> FixedTrustMemberIds { get; set; } = [];
@@ -274,6 +314,27 @@ public readonly record struct DutyCycleStepResult(
     };
 }
 
+/// <summary>外层自动进退本循环只读调试快照。</summary>
+public readonly record struct DutyCycleDebugSnapshot(
+    DutyCycleState State,
+    bool IsPaused,
+    DutyEntryMode EntryMode,
+    DutySelectionMode SelectionMode,
+    uint SelectedTerritoryId,
+    uint SelectedConditionId,
+    string SelectedDutyKey,
+    string SelectedDisplayName,
+    int CompletedRuns,
+    int TargetRuns,
+    int ConsecutiveAbortedRuns,
+    int QueueAttemptsWithoutQueue,
+    float StateElapsedSec,
+    DutyFoodIssue FoodIssue,
+    bool IsNpcRepairWindowInUse,
+    string ErrorDetail,
+    DutyPrepStatus LastPrepStatus,
+    DutyFlowDebugSnapshot FlowSnapshot);
+
 /// <summary>
 /// 亲信/剧情辅助器/常规排本通用外层进退本状态机。
 /// 仅从目录驱动的 <see cref="DutyFlowCatalog"/> 选本，无任何硬编码副本目录。
@@ -309,6 +370,8 @@ public sealed class DutyCycleOrchestrator
     private float _lastQueueAttemptSec = float.NegativeInfinity;
     private int _queueAttemptsWithoutQueue;
     private DutyPrepStatus _lastPrepStatus;
+    private bool _isPaused;
+    private float _pausedAtSec = float.NegativeInfinity;
 
     /// <summary>构造外层进退本编排器。</summary>
     public DutyCycleOrchestrator(
@@ -325,6 +388,15 @@ public sealed class DutyCycleOrchestrator
 
     /// <summary>当前循环状态。</summary>
     public DutyCycleState State => _state;
+
+    /// <summary>当前是否处于原地暂停状态。</summary>
+    public bool IsPaused => _isPaused;
+
+    /// <summary>当前选中的 ContentFinderConditionId。</summary>
+    public uint SelectedConditionId => _selectedConditionId;
+
+    /// <summary>当前生效的循环方案。</summary>
+    public DutyCyclePlan Plan => _plan;
 
     /// <summary>已完成刷本次数。</summary>
     public int CompletedRuns => _completedRuns;
@@ -354,9 +426,113 @@ public sealed class DutyCycleOrchestrator
         _lastQueueAttemptSec = float.NegativeInfinity;
         _queueAttemptsWithoutQueue = 0;
         _lastPrepStatus = default;
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
         _prepPlanner.Reset();
         _flowEngine.Stop();
         TransitionTo(DutyCycleState.SelectingDuty, nowSec);
+    }
+
+    /// <summary>原地更新运行方案参数，保留已完成次数与当前副本进度。</summary>
+    public void UpdatePlan(DutyCyclePlan plan) =>
+        _plan = plan ?? throw new ArgumentNullException(nameof(plan));
+
+    /// <summary>原地暂停外层循环并冻结节点推进与计时；不退本、不清空当前副本文档。</summary>
+    public void Pause(float nowSec)
+    {
+        if (_isPaused || _state is DutyCycleState.Stopped or DutyCycleState.Finished or DutyCycleState.Error)
+            return;
+
+        _isPaused = true;
+        _pausedAtSec = float.IsFinite(nowSec) ? nowSec : 0f;
+        if (_state == DutyCycleState.RunningDuty)
+            _flowEngine.Pause(_pausedAtSec);
+    }
+
+    /// <summary>从原地暂停恢复，平移相对时间戳并恢复内层流程引擎。</summary>
+    public void Resume(in DutyFlowContext flowCtx)
+    {
+        if (!_isPaused)
+            return;
+
+        var safeNow = float.IsFinite(flowCtx.NowSec) ? flowCtx.NowSec : 0f;
+        var delta = float.IsFinite(_pausedAtSec) ? MathF.Max(0f, safeNow - _pausedAtSec) : 0f;
+        if (delta > 0f)
+        {
+            _stateEnteredSec += delta;
+            if (!float.IsNegativeInfinity(_flowCompletedSec))
+                _flowCompletedSec += delta;
+            if (!float.IsNegativeInfinity(_lastQueueAttemptSec))
+                _lastQueueAttemptSec += delta;
+        }
+
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
+        if (_state == DutyCycleState.RunningDuty)
+            _flowEngine.Resume(flowCtx.PlayerPosition, safeNow);
+    }
+
+    /// <summary>在副本运行期间热切换新流程文档并从指定节点继续。</summary>
+    public DutyFlowValidationResult ResumeAtNode(
+        DutyFlowDocument document,
+        int nodeIndex,
+        in DutyFlowContext flowCtx,
+        IReadOnlyCollection<uint>? defeatedBossIds = null)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var validation = _flowEngine.ResumeWithDocument(document, flowCtx.PlayerRole, nodeIndex, in flowCtx, defeatedBossIds);
+        if (!validation.IsValid)
+            return validation;
+
+        _selectedDocument = document;
+        _selectedConditionId = document.ContentFinderConditionId;
+        _flowCompletedSec = float.NegativeInfinity;
+        _abortedCurrentRun = false;
+        _errorDetail = string.Empty;
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
+        TransitionTo(DutyCycleState.RunningDuty, flowCtx.NowSec);
+        return validation;
+    }
+
+    /// <summary>在副本内从已停止或错误态原地接管运行指定节点，无需退本重排。</summary>
+    public DutyFlowValidationResult StartInDutyAtNode(
+        DutyFlowDocument document,
+        int nodeIndex,
+        in DutyFlowContext flowCtx,
+        DutyCyclePlan? plan = null,
+        IReadOnlyCollection<uint>? defeatedBossIds = null)
+    {
+        if (plan is not null)
+            _plan = plan;
+
+        return ResumeAtNode(document, nodeIndex, in flowCtx, defeatedBossIds);
+    }
+
+    /// <summary>生成当前帧只读调试快照（零墙钟依赖）。</summary>
+    public DutyCycleDebugSnapshot GetDebugSnapshot(Vector3 playerPos, float nowSec)
+    {
+        var evalNow = _isPaused && float.IsFinite(_pausedAtSec) ? _pausedAtSec : nowSec;
+        var elapsed = _state == DutyCycleState.Stopped ? 0f : MathF.Max(0f, evalNow - _stateEnteredSec);
+        return new DutyCycleDebugSnapshot(
+            _state,
+            _isPaused,
+            _plan.EntryMode,
+            _plan.SelectionMode,
+            _selectedDocument?.TerritoryId ?? 0u,
+            _selectedConditionId,
+            _selectedDocument?.DutyKey ?? string.Empty,
+            _selectedDocument?.DisplayName ?? string.Empty,
+            _completedRuns,
+            _plan.TargetRunCount,
+            _consecutiveAbortedRuns,
+            _queueAttemptsWithoutQueue,
+            elapsed,
+            _prepPlanner.FoodIssue,
+            _prepPlanner.IsNpcRepairWindowInUse,
+            _errorDetail,
+            _lastPrepStatus,
+            _flowEngine.GetDebugSnapshot(playerPos, evalNow));
     }
 
     /// <summary>停止循环，取消由本循环发起的排本，并彻底释放单局流程与战备状态引用。</summary>
@@ -369,17 +545,69 @@ public sealed class DutyCycleOrchestrator
         _selectedConditionId = 0u;
         _abortedCurrentRun = false;
         _errorDetail = string.Empty;
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
         _state = DutyCycleState.Stopped;
     }
 
-    /// <summary>按等级段规则与 <see cref="DutyFlowCatalog"/> 解析目标副本。</summary>
+    /// <summary>按等级段规则或显式指定副本与 <see cref="DutyFlowCatalog"/> 解析目标副本。</summary>
     public bool TrySelectDutyForLevel(
         DutyCyclePlan plan,
         byte playerLevel,
         out DutyFlowDocument document,
-        out uint conditionId)
+        out uint conditionId) =>
+        TrySelectDutyForLevel(plan, playerLevel, out document, out conditionId, out _);
+
+    /// <summary>按等级段规则或显式指定副本解析目标副本，并强制校验入口模式支持性。</summary>
+    public bool TrySelectDutyForLevel(
+        DutyCyclePlan plan,
+        byte playerLevel,
+        out DutyFlowDocument document,
+        out uint conditionId,
+        out string errorDetail)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        errorDetail = string.Empty;
+
+        if (plan.SelectionMode == DutySelectionMode.SpecificDuty)
+        {
+            DutyFlowDocument? specific = null;
+            if (plan.TargetTerritoryId != 0u && _catalog.TryGetByTerritory(plan.TargetTerritoryId, out var byTargetTerr))
+                specific = byTargetTerr;
+            else if (!string.IsNullOrWhiteSpace(plan.TargetDutyKey) && _catalog.TryGetByDutyKey(plan.TargetDutyKey, out var byTargetKey))
+                specific = byTargetKey;
+            else if (plan.TargetConditionId != 0u && _catalog.TryGetByConditionId(plan.TargetConditionId, out var byTargetCfc))
+                specific = byTargetCfc;
+
+            if (specific is null)
+            {
+                document = null!;
+                conditionId = 0u;
+                errorDetail = $"Selected duty (territory={plan.TargetTerritoryId}, cfc={plan.TargetConditionId}, key='{plan.TargetDutyKey}') was not found in catalog.";
+                return false;
+            }
+
+            if (!SupportsEntryMode(specific, plan.EntryMode))
+            {
+                document = null!;
+                conditionId = 0u;
+                errorDetail = $"Duty '{specific.DutyKey}' (territory={specific.TerritoryId}) does not support entry mode '{plan.EntryMode}'.";
+                return false;
+            }
+
+            var resolvedCfc = plan.TargetConditionId != 0u ? plan.TargetConditionId : specific.ContentFinderConditionId;
+            if (resolvedCfc == 0u)
+            {
+                document = null!;
+                conditionId = 0u;
+                errorDetail = $"Duty '{specific.DutyKey}' has no valid ContentFinderConditionId.";
+                return false;
+            }
+
+            document = specific;
+            conditionId = resolvedCfc;
+            return true;
+        }
 
         for (var i = 0; i < plan.LevelBandRules.Count; i++)
         {
@@ -387,23 +615,34 @@ public sealed class DutyCycleOrchestrator
             if (!rule.MatchesLevel(playerLevel))
                 continue;
 
+            DutyFlowDocument? matched = null;
             if (rule.TerritoryId != 0u && _catalog.TryGetByTerritory(rule.TerritoryId, out var byTerr))
+                matched = byTerr;
+            else if (!string.IsNullOrWhiteSpace(rule.DutyKey) && _catalog.TryGetByDutyKey(rule.DutyKey, out var byKey))
+                matched = byKey;
+
+            if (matched is null)
+                continue;
+
+            if (!SupportsEntryMode(matched, plan.EntryMode))
             {
-                document = byTerr;
-                conditionId = rule.ContentFinderConditionId != 0u
-                    ? rule.ContentFinderConditionId
-                    : byTerr.ContentFinderConditionId;
-                return conditionId != 0u;
+                document = null!;
+                conditionId = 0u;
+                errorDetail = $"Level-band rule matched duty '{matched.DutyKey}', which does not support entry mode '{plan.EntryMode}'.";
+                return false;
             }
 
-            if (!string.IsNullOrWhiteSpace(rule.DutyKey) && _catalog.TryGetByDutyKey(rule.DutyKey, out var byKey))
+            document = matched;
+            conditionId = rule.ContentFinderConditionId != 0u
+                ? rule.ContentFinderConditionId
+                : matched.ContentFinderConditionId;
+            if (conditionId == 0u)
             {
-                document = byKey;
-                conditionId = rule.ContentFinderConditionId != 0u
-                    ? rule.ContentFinderConditionId
-                    : byKey.ContentFinderConditionId;
-                return conditionId != 0u;
+                errorDetail = $"Duty '{matched.DutyKey}' has no valid ContentFinderConditionId.";
+                return false;
             }
+
+            return true;
         }
 
         DutyFlowDocument? best = null;
@@ -426,6 +665,7 @@ public sealed class DutyCycleOrchestrator
 
         document = null!;
         conditionId = 0u;
+        errorDetail = $"No matching DutyFlowDocument found in catalog for level {playerLevel} and entry mode '{plan.EntryMode}'.";
         return false;
     }
 
@@ -436,7 +676,7 @@ public sealed class DutyCycleOrchestrator
         Span<byte> destination)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (destination.IsEmpty)
+        if (destination.IsEmpty || plan.RosterStrategy == DutyRosterStrategy.GameDefault)
             return 0;
 
         if (plan.RosterStrategy == DutyRosterStrategy.FixedRoster)
@@ -481,7 +721,7 @@ public sealed class DutyCycleOrchestrator
         var nowSec = flowCtx.NowSec;
         var inDuty = flowCtx.InDuty;
 
-        if (_state is DutyCycleState.Stopped or DutyCycleState.Finished or DutyCycleState.Error)
+        if (_isPaused || _state is DutyCycleState.Stopped or DutyCycleState.Finished or DutyCycleState.Error)
             return BuildResult(default);
 
         switch (_state)
@@ -500,8 +740,8 @@ public sealed class DutyCycleOrchestrator
                     return BuildResult(default);
                 }
 
-                if (!TrySelectDutyForLevel(_plan, ctx.PlayerLevel, out var selected, out var conditionId))
-                    return EnterError("No matching DutyFlowDocument found in catalog for current level/mode.");
+                if (!TrySelectDutyForLevel(_plan, ctx.PlayerLevel, out var selected, out var conditionId, out var selectError))
+                    return EnterError(selectError);
 
                 var runnable = _flowEngine.CheckRunnable(selected);
                 if (!runnable.IsValid)
@@ -901,6 +1141,8 @@ public sealed class DutyCycleOrchestrator
         CancelOwnQueue();
         _flowEngine.Stop();
         _errorDetail = detail;
+        _isPaused = false;
+        _pausedAtSec = float.NegativeInfinity;
         _state = DutyCycleState.Error;
         return BuildResult(flowOut);
     }

@@ -3,6 +3,22 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
+/// <summary>Origin source classification for an active hazard primitive.</summary>
+public enum HazardSourceKind : byte
+{
+    /// <summary>Emitted by the declarative JSON encounter engine.</summary>
+    Declarative = 0,
+    /// <summary>Emitted by a custom C# encounter script.</summary>
+    Script = 1,
+    /// <summary>Sensed automatically from an entity cast.</summary>
+    AutoCast = 2,
+    /// <summary>Sensed automatically from a generic combat event.</summary>
+    AutoEvent = 3
+}
+
+/// <summary>Lightweight diagnostic metadata paired with a <see cref="HazardPrimitive"/>.</summary>
+public readonly record struct HazardMetadata(uint ActionId, uint RuleId, HazardSourceKind Source);
+
 /// <summary>
 /// Zero-allocation frame-local <see cref="IMechanicSink"/> collecting declarative engine and custom script outputs:
 /// hazards, arena bounds, goals, facing locks / special modes, combat hints (raidwide / tank buster / cleanse masks),
@@ -10,21 +26,34 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed class EncounterMechanicSink : IMechanicSink
 {
+    /// <summary>Maximum knockback specs retained per frame.</summary>
+    public const int MaxKnockbacks = 8;
+
     private readonly HazardPrimitive[] _hazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
+    private readonly HazardMetadata[] _hazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
     private readonly RadarMarkerSpec[] _radarMarkers = new RadarMarkerSpec[32];
     private readonly SlotAssignmentSpec[] _slotAssignments = new SlotAssignmentSpec[8];
+    private readonly KinematicsSpec[] _knockbacks = new KinematicsSpec[MaxKnockbacks];
     private int _hazardCount;
     private int _radarMarkerCount;
     private int _slotAssignmentCount;
+    private int _knockbackCount;
+    private HazardSourceKind _activeSource = HazardSourceKind.Declarative;
 
     /// <summary>Current frame hazards emitted by the encounter engine/script.</summary>
     public ReadOnlySpan<HazardPrimitive> Hazards => _hazards.AsSpan(0, _hazardCount);
+
+    /// <summary>Parallel diagnostic metadata for <see cref="Hazards"/>.</summary>
+    public ReadOnlySpan<HazardMetadata> HazardMeta => _hazardMeta.AsSpan(0, _hazardCount);
 
     /// <summary>Current frame radar markers emitted by the encounter engine/script.</summary>
     public ReadOnlySpan<RadarMarkerSpec> RadarMarkers => _radarMarkers.AsSpan(0, _radarMarkerCount);
 
     /// <summary>Current frame slot assignments emitted by the encounter engine/script.</summary>
     public ReadOnlySpan<SlotAssignmentSpec> SlotAssignments => _slotAssignments.AsSpan(0, _slotAssignmentCount);
+
+    /// <summary>Active knockback specs emitted this frame.</summary>
+    public ReadOnlySpan<KinematicsSpec> Knockbacks => _knockbacks.AsSpan(0, _knockbackCount);
 
     /// <summary>Whether any arena bounds were submitted this frame.</summary>
     public bool HasArenaBounds { get; private set; }
@@ -37,6 +66,12 @@ public sealed class EncounterMechanicSink : IMechanicSink
 
     /// <summary>Latest goal specification emitted this frame.</summary>
     public GoalSpec Goal { get; private set; } = GoalSpec.None();
+
+    /// <summary>Whether the submitted goal is mandatory (stack/spread/tower/move-to).</summary>
+    public bool GoalIsMandatory { get; private set; }
+
+    /// <summary>Original goal hint kind submitted this frame.</summary>
+    public GoalHintKind LastGoalHintKind { get; private set; }
 
     /// <summary>Locked facing direction (radians) emitted by gaze/forced-march/return mechanics.</summary>
     public float? LockedFacingRad { get; private set; }
@@ -76,6 +111,9 @@ public sealed class EncounterMechanicSink : IMechanicSink
 
     private float _nowSec;
 
+    /// <summary>Sets the active source classification for subsequent submissions in this frame.</summary>
+    public void SetActiveSource(HazardSourceKind source) => _activeSource = source;
+
     /// <summary>Clears all frame-local buffers before calling Emit/ProcessFrame.</summary>
     public void BeginFrame(float nowSec)
     {
@@ -83,10 +121,14 @@ public sealed class EncounterMechanicSink : IMechanicSink
         _hazardCount = 0;
         _radarMarkerCount = 0;
         _slotAssignmentCount = 0;
+        _knockbackCount = 0;
+        _activeSource = HazardSourceKind.Declarative;
         HasArenaBounds = false;
         ArenaBounds = ArenaBounds.CreateUnbounded();
         HasGoal = false;
         Goal = GoalSpec.None();
+        GoalIsMandatory = false;
+        LastGoalHintKind = GoalHintKind.PointAnchor;
         LockedFacingRad = null;
         SuppressActions = false;
         SuppressTargetFacingActions = false;
@@ -107,7 +149,9 @@ public sealed class EncounterMechanicSink : IMechanicSink
         if (_hazardCount >= _hazards.Length)
             return;
 
-        _hazards[_hazardCount++] = hazard.ToPrimitive();
+        _hazards[_hazardCount] = hazard.ToPrimitive();
+        _hazardMeta[_hazardCount] = new HazardMetadata(0u, hazard.Id, _activeSource);
+        _hazardCount++;
     }
 
     /// <inheritdoc />
@@ -121,9 +165,12 @@ public sealed class EncounterMechanicSink : IMechanicSink
     public void SubmitGoal(in GoalHintSpec goal)
     {
         HasGoal = true;
+        GoalIsMandatory = goal.IsMandatory;
+        LastGoalHintKind = goal.Kind;
         Goal = goal.Kind switch
         {
             GoalHintKind.SoakDisk => GoalSpec.CreateSoakDisk(goal.TargetXZ, MathF.Max(0.5f, goal.RadiusYalms), goal.Weight > 0f ? goal.Weight : 12f),
+            GoalHintKind.StackOnAlly => GoalSpec.CreateSoakDisk(goal.TargetXZ, MathF.Max(1.0f, goal.RadiusYalms), goal.Weight > 0f ? goal.Weight : 8f),
             _ => GoalSpec.CreatePointAnchor(goal.TargetXZ, goal.DeadbandYalms > 0f ? goal.DeadbandYalms : 0.35f, goal.Weight > 0f ? goal.Weight : 2.5f)
         };
     }
@@ -179,6 +226,8 @@ public sealed class EncounterMechanicSink : IMechanicSink
                 break;
             case KinematicsKind.Knockback:
                 NextKnockbackInSec = MinPositive(NextKnockbackInSec, kinematics.EndSec - _nowSec);
+                if (_knockbackCount < _knockbacks.Length)
+                    _knockbacks[_knockbackCount++] = kinematics;
                 break;
             case KinematicsKind.Pyretic:
                 ImminentSpecialMode = WorldSpecialMode.Pyretic;

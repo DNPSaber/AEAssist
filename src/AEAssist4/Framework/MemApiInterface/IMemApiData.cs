@@ -57,6 +57,15 @@ public interface IMemApiData
     /// <summary>读取指定动作的目标兼容性与冷却组类型信息，未找到时返回 null。</summary>
     ActionTargetInfo? GetActionTargetInfo(uint actionId) => null;
 
+    /// <summary>按 <c>ContentFinderConditionId</c> 读取本地化副本名称，来源未提供时返回 null。</summary>
+    string? GetContentFinderConditionName(uint contentFinderConditionId) => null;
+
+    /// <summary>按 <c>TerritoryId</c> 读取本地化副本名称，来源未提供时返回 null。</summary>
+    string? GetTerritoryDutyName(uint territoryId) => null;
+
+    /// <summary>列出 Lumina <c>DawnContent</c> 收录的支持副本摘要；来源未提供时返回空表。</summary>
+    IReadOnlyList<DawnDutyInfo> GetDawnSupportedDuties() => [];
+
     /// <summary>读取动作的几何形状与范围参数（Lumina <c>Action</c> 的 <c>CastType</c>/<c>EffectRange</c>/<c>XAxisModifier</c>）；未找到时返回 false。</summary>
     bool TryGetActionGeometry(uint actionId, out ActionGeometryInfo info)
     {
@@ -92,6 +101,13 @@ public readonly record struct ActionTargetInfo(
     bool CanTargetParty,
     bool CanTargetAlly,
     bool CanTargetDead);
+
+/// <summary>Lumina <c>DawnContent</c> 收录的副本基础摘要（具体入口支持位以流程文档为准）。</summary>
+public readonly record struct DawnDutyInfo(
+    uint ContentFinderConditionId,
+    uint TerritoryId,
+    string Name,
+    byte MinLevel);
 
 /// <summary>动作的几何形状与范围参数（来自 Lumina <c>Action</c> 表）。</summary>
 public readonly record struct ActionGeometryInfo(

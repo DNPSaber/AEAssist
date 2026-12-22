@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Platforms>x64</Platforms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>AEAssist4.DutyDataGen.Lumina</AssemblyName>
+    <RootNamespace>AEAssist4.DutyDataGen.Lumina</RootNamespace>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\obj\DutyDataGen.Lumina\</BaseIntermediateOutputPath>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\bin\DutyDataGen.Lumina\</OutputPath>
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And '$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)</DalamudDevPath>
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\artifacts\dalamud-dev\Dalamud.dll')">$(MSBuildThisFileDirectory)..\..\artifacts\dalamud-dev</DalamudDevPath>
+    <DalamudDevPath Condition="'$(DalamudDevPath)' == ''">$(AppData)\XIVLauncherCN\addon\Hooks\dev</DalamudDevPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Lumina">
+      <HintPath>$(DalamudDevPath)\Lumina.dll</HintPath>
+    </Reference>
+    <Reference Include="Lumina.Excel">
+      <HintPath>$(DalamudDevPath)\Lumina.Excel.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

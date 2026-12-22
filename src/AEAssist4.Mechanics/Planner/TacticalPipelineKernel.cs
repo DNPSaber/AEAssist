@@ -41,6 +41,17 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         }
 
         output.Tier = res.Tier;
+        output.NeedsMove = res.NeedsMove;
+        output.TargetPointXZ = res.TargetPoint;
+        output.NextWaypointXZ = res.NextWaypoint;
+        output.HasSippWait = res.HasSippWait;
+        output.WaitPointXZ = res.WaitPoint;
+        output.WaitDurationSec = res.WaitDurationSec;
+        output.TargetMinHazardSdf = res.TargetMinHazardSdf;
+        output.EvaluatedCandidates = res.EvaluatedCandidates;
+        output.ExpandedSippNodes = res.ExpandedSippNodes;
+        output.NarrowGapRetries = res.NarrowGapRetries;
+        output.CorridorCenterCount = _workspace.CopyCorridorCenters(output.CorridorCenters);
         output.WantSprint = res.WantSprint;
         output.WantAntiKnockback = res.WantAntiKnockback;
         output.MustInterruptCast = res.MustInterruptCast;

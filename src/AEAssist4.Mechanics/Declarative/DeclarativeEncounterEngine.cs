@@ -75,6 +75,12 @@ public sealed class DeclarativeEncounterEngine
     public ArenaBoundsSpec CurrentArena => _currentArena;
     /// <summary>当前活跃效果数量。</summary>
     public int ActiveEffectCount => _activeCount;
+    /// <summary>已编译声明式规则总数（含全局与各阶段）。</summary>
+    public int RuleCount => _rules.Length;
+    /// <summary>文档声明的阶段数量。</summary>
+    public int StageCount => _document.Stages.Count;
+    /// <summary>当前激活的攻略过滤 ID。</summary>
+    public string ActiveStrategyId => _activeStrategyId;
 
     /// <summary>应用当前攻略 ID 过滤条件。</summary>
     public void SetActiveStrategy(string? strategyId) =>

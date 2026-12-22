@@ -61,7 +61,7 @@ public sealed class DebugRpcEndToEndTests
                 .Select(item => item!["name"]!.GetValue<string>())
                 .Order()
                 .ToArray();
-            Assert.Equal(["actions", "config", "frame", "identity", "runtime", "scheduler", "state", "stats", "targetSelection", "verdicts", "window"], sections);
+            Assert.Equal(["actions", "config", "duty-flow", "frame", "identity", "mechanics", "runtime", "scheduler", "state", "stats", "targetSelection", "verdicts", "window"], sections);
 
             // 2. 问一个具体问题，拿一个具体答案。冷启动（没加载 rotation、没跑过帧）也得答得出来。
             var identity = Fetch(client, url + "/query?path=identity", dispatcher, null, null);

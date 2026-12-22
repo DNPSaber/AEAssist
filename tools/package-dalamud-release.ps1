@@ -5,7 +5,6 @@ param(
     [string]$OutZip = "",
     [string]$OutPluginMaster = "",
     [string]$RepoSlug = "",
-    [string]$ReleaseNotesFile = "",
     [string]$Version = "",
     [switch]$IncludePdb
 )
@@ -267,38 +266,7 @@ try {
     $Archive.Dispose()
 }
 
-# 8. Resolve Changelog string for pluginmaster.json.
-$ChangelogText = ""
-$CandidateNotesPath = $ReleaseNotesFile
-if ([string]::IsNullOrWhiteSpace($CandidateNotesPath) -and -not [string]::IsNullOrWhiteSpace($env:AEAssistReleaseNotesFile)) {
-    $CandidateNotesPath = $env:AEAssistReleaseNotesFile
-}
-if ([string]::IsNullOrWhiteSpace($CandidateNotesPath)) {
-    $defaultNotesPath = Join-Path $ConfigurationDir "ReleaseNotes-$ResolvedVersion.md"
-    if (Test-Path -LiteralPath $defaultNotesPath) {
-        $CandidateNotesPath = $defaultNotesPath
-    }
-}
-if (-not [string]::IsNullOrWhiteSpace($CandidateNotesPath) -and (Test-Path -LiteralPath $CandidateNotesPath)) {
-    $ChangelogText = (Get-Content -LiteralPath $CandidateNotesPath -Raw -Encoding UTF8).Trim()
-} else {
-    $runNode = Join-Path $RepoRoot "tools\run-node.cmd"
-    $notesScript = Join-Path $RepoRoot "tools\generate-release-notes.mjs"
-    if ((Test-Path -LiteralPath $runNode) -and (Test-Path -LiteralPath $notesScript) -and (Test-Path -LiteralPath $VersionFile)) {
-        $prevPref = $ErrorActionPreference
-        $ErrorActionPreference = "Continue"
-        try {
-            $generated = & $runNode $notesScript $VersionFile --markdown - --version $ResolvedVersion 2>$null
-            if ($LASTEXITCODE -eq 0 -and $null -ne $generated) {
-                $ChangelogText = (($generated -join "`n").Trim())
-            }
-        } finally {
-            $ErrorActionPreference = $prevPref
-        }
-    }
-}
-
-# 9. Generate Dalamud Custom Repository pluginmaster.json (JSON array of 1 entry).
+# 8. Generate Dalamud Custom Repository pluginmaster.json (JSON array of 1 entry; omits Changelog because detailed notes live in GitHub Releases and the plugin's built-in changelog).
 $DownloadUrl = "https://github.com/$EffectiveRepoSlug/releases/download/v$ResolvedVersion/AEAssist4.zip"
 $LastUpdateUnix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
@@ -337,7 +305,6 @@ $PluginEntry = [ordered]@{
     DownloadLinkUpdate  = $DownloadUrl
     DownloadLinkTesting = $DownloadUrl
     LastUpdate          = $LastUpdateUnix
-    Changelog           = $ChangelogText
 }
 
 $CategoryTagsValue = Get-ManifestProp $PluginManifest "CategoryTags" $null
@@ -353,7 +320,7 @@ $PluginMasterJson = (ConvertTo-Json -InputObject @(, $PluginEntry) -Depth 6) -re
 $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText($EffectiveOutPluginMaster, $PluginMasterJson + "`n", $Utf8NoBom)
 
-# 10. Strict self-validation of flat ZIP and pluginmaster.json.
+# 9. Strict self-validation of flat ZIP and pluginmaster.json.
 $VerifyArchive = [System.IO.Compression.ZipFile]::OpenRead($EffectiveOutZip)
 try {
     $EntrySet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -417,6 +384,9 @@ if ([int]$FirstEntry.DalamudApiLevel -lt 15) {
 }
 if ([string]$FirstEntry.DownloadLinkInstall -ne $DownloadUrl -or [string]$FirstEntry.DownloadLinkUpdate -ne $DownloadUrl) {
     throw "pluginmaster.json validation failed: download links do not match '$DownloadUrl'."
+}
+if ($null -ne $FirstEntry.PSObject.Properties['Changelog']) {
+    throw "pluginmaster.json validation failed: Changelog field must be omitted."
 }
 
 $ZipInfo = Get-Item -LiteralPath $EffectiveOutZip

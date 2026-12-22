@@ -35,6 +35,9 @@ public sealed class StudioOptions
     /// <summary>默认界面语言（<c>zh-CN</c> / <c>en</c> / <c>auto</c>）。</summary>
     public string Lang { get; init; } = "auto";
 
+    /// <summary>启动打开浏览器时默认跳转的副本流程键名或 TerritoryId。</summary>
+    public string? OpenDuty { get; init; }
+
     /// <summary>CLI 启动完成后是否自动打开系统默认浏览器。</summary>
     public bool OpenBrowser { get; init; } = true;
 }

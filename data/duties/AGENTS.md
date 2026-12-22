@@ -4,19 +4,20 @@
 
 ## 目录布局与当前规模
 
-- `manifest.json` — 单一真源索引（132 条 `entries`）。
-- `metadata/duties.json` — 132 个经核实副本元数据（6 绝本 + 126 个 `BossModReborn/maplist.json` 验证副本，零 `TerritoryId` 碰撞）。
-- `mechanics/*.mechanics.json` — 131 份声明式机制文件（3,544 条规则，零 `trigger.id == 0`、零 `Circle(6f)` 假兜底）。
+- `manifest.json` — 单一真源索引（155 条 `entries`）。
+- `metadata/duties.json` — 155 个经核实副本元数据（含国服 `DawnContent` 全量 76 条有效条目：68 四人迷宫 + 8 讨伐战；已修正 `d12aurum_vale` `172 -> 1331`、`d02shisui_of_the_violet_tides` `616 -> 1367`；零 `TerritoryId` 碰撞、零死引用）。
+- `mechanics/*.mechanics.json` — 131 份声明式机制文件（3,544 条规则：3,543 条阶段规则 + 1 条全局规则；已同步 `1331`/`1367` `territoryId`，零 `trigger.id == 0`、零 `Circle(6f)` 假兜底）。
 - `strategies/*.strategies.json` — 6 份绝本多攻略预设（`ucob`/`uwu`/`tea`/`dsw2`/`top`/`fru`）。
 - `waymarks/*.waymarks.json` — 6 份标点预设，`mapId` 对齐真实 CFC ID（`ucob=280`、`uwu=539`、`tea=694`、`dsw2=788`、`top=908`、`fru=1006`）。
-- `flows/*.flow.json` — 1 份经校验 3D 示范流程（`1040.flow.json`，27 节点，坐标与交互物 ID 须取自客户端图层数据，最大跳距 ≤ 120y）。
+- `flows/*.flow.json` — 30 份经校验 3D 流程（共 240 节点）：保留人工精校实测 `1040.flow.json`（27 节点），另有 29 份由 `tools/AEAssist4.DutyDataGen.Lumina` 基于真实客户端 LGB 提取（16 份无传送连续步行迷宫草稿、6 份含真实 `Portal`/`Lift` 骨架、7 份单场地主线讨伐战）；均 0 Error / 0 Warning，其余 46 条 `DawnContent` 副本留待游戏内 `DutyFlowRecorder` 实采 + Studio 可视化编辑器微调补齐。
 - `scripts/<key>/*EncounterScript.cs` — 6 份非编译绝本扩展脚本（基于 `AEAssist4.Mechanics.IEncounterScript`，经 `AEAssist4.Scripting.RoslynScriptCompiler` + `ScriptSafetyPolicy.CreateTrustPolicy()` 隔离编译）。
 
 ## 修改与校验
 
 - 严禁写入 `return cfcGroupId` 假回退 `TerritoryId`、`Y=0` 塌缩或盲 `+26z` 假流程节点、以及违反 `ScriptSafetyPolicy` 的禁用命名空间/成员（如 `SetPos`/`System.IO`）。
+- 流程文件可通过游戏内 `DutyFlowRecorder` 实采导出或 `tools/AEAssist4.Studio/`（`POST /api/flow/validate`、`POST /api/flow/save`）可视化编辑保存；两处均强制经 `DutyFlowValidator.Validate` 0 Error 才原子落盘。`DutyFlowValidator` 豁免 `Interactable(Portal|Lift)`、校验传送落点到下一非传送节点水平跳距 `<= 120y`，并对缺 `ExpectedDestination`（`DF_TRANSITION_MISSING_DEST`）与陡峭竖直落差 `|ΔY| > 15f && |ΔY| > horizontalDist`（`DF_LARGE_ELEVATION_STEP`）发出告警。
 - `strategies` 与 `waymarks` 的 `dutyKey` / `strategyId` 必须严格一致；`ArenaShape` / `PartyPosition` 枚举序列化格式须与 `MechanicsJsonContext` 对齐。
-- 改动后必须跑通离线严格校验：
+- 元数据与 LGB 提取使用独立工具 `tools/AEAssist4.DutyDataGen.Lumina`（输出隔离至 `artifacts/{obj,bin}/DutyDataGen.Lumina/`）；改动后必须跑通离线严格校验：
 
 ```powershell
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/duties
